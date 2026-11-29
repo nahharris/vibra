@@ -20,6 +20,7 @@
 
 mod attacks;
 mod controls;
+mod publish;
 mod windows;
 
 pub(crate) use windows::*;

@@ -54,10 +54,10 @@ Crates: `vibra-fs-scope`, `vibra-host`, `vibra-workspace`, `vibra-cli`,
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-fs-scope/src/lib.rs:53` | `#[cfg(not(windows))]` | the gate that selects `other`; becomes `cfg(any(target_os = "linux", target_os = "macos"))` for `posix` and the rest for `other` |
+| `crates/vibra-fs-scope/src/lib.rs:196` | `#[cfg(not(windows))]` | the gate that selects `other`; becomes `cfg(any(target_os = "linux", target_os = "macos"))` for `posix` and the rest for `other` |
 | `crates/vibra-fs-scope/src/other.rs:1` | `//! Every platform other than Windows: no root can be acquired, so` | the surface every platform module must offer, as signatures |
-| `crates/vibra-fs-scope/src/windows.rs:179` | `pub fn open_root` | the root's checks the POSIX root repeats: not a link, a directory, a local volume, names reportable |
-| `crates/vibra-fs-scope/src/windows.rs:266` | `pub fn open_parent` | the held parent a creation is relative to |
+| `crates/vibra-fs-scope/src/windows.rs:244` | `pub fn open_root` | the root's checks the POSIX root repeats: not a link, a directory, a local volume, names reportable |
+| `crates/vibra-fs-scope/src/windows.rs:331` | `pub fn open_parent` | the held parent a creation is relative to |
 | `crates/vibra-fs-scope/src/name.rs:64` | `pub fn check_name` | every name of a request, on every platform |
 | `crates/vibra-fs-scope/Cargo.toml:11` | `[target.'cfg(windows)'.dependencies]` | a `cfg(any(target_os = "linux", target_os = "macos"))` table for `libc` beside it |
 | `crates/vibra-host/src/system/fs.rs:50` | `pub(super) const SUPPORTED: bool = cfg!(windows);` | becomes a read of `vibra_fs_scope::supported()` |
@@ -160,7 +160,10 @@ tests); `vibra_fs_scope::supported()`.
    case-insensitive volume (APFS by default, a casefolded ext4 directory) a
    request in another case reports the stored case, so the caller's name
    test fails as on Windows; an uncertain name is never reported.
-7. The primitives of step 05: `create_new` by `openat(parent, leaf, O_CREAT
+7. The primitives of step 05: `create_new` and `create_for_publish` (the
+   one creation whose file `renamable()` reports true, and the only file
+   `rename_into` accepts; any other is `Denied` before any call, as on
+   Windows, although POSIX renames by name) by `openat(parent, leaf, O_CREAT
    | O_EXCL | O_NOFOLLOW | O_WRONLY | O_CLOEXEC, 0o644)`, `EEXIST` as
    `AlreadyExists` and nothing replaced; `flush` by `fsync` (Linux) or
    `fsync` then `fcntl(F_FULLFSYNC)` (macOS); `preflight` by `fstatat(…,

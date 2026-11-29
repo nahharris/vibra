@@ -17,7 +17,7 @@ Crates: `vibra-fs-scope`, `vibra-syntax`, `vibra-workspace`, `vibra-cli`,
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-fs-scope/src/windows.rs:366` | `pub fn create_new` | the creation primitive |
+| `crates/vibra-fs-scope/src/windows.rs:442` | `pub fn create_new` | the creation primitive |
 
 The files owned below are those the findings can touch.
 

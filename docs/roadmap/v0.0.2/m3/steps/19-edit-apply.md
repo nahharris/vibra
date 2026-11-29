@@ -42,12 +42,13 @@ Crates: `vibra-workspace`, `vibra-cli`, `vibra-schema`, `vibra-conformance`.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-fs-scope/src/lib.rs:51` | `pub use windows::{ScopedDir, ScopedListing, ScopedParent, close, is_regular_file}` | the held root and its operations; the same names from `posix` after step 06 |
-| `crates/vibra-fs-scope/src/windows.rs:228` | `pub fn open_for_replace` | a destination's real names, link count, and bytes before the move |
-| `crates/vibra-fs-scope/src/windows.rs:366` | `pub fn create_new` | the reserved files and the coordination file, created exclusively |
-| `crates/vibra-fs-scope/src/windows.rs:266` | `pub fn open_parent` | the held directory of each destination |
-| `crates/vibra-fs-scope/src/lib.rs:225` | `pub fn read_at_most` | the bytes read through a destination's handle for the replayed observations |
-| `crates/vibra-fs-scope/src/lib.rs:201` | `pub fn real_names` | the real-name check |
+| `crates/vibra-fs-scope/src/lib.rs:192` | `pub use windows::{` | the held root and its operations; the same names from `posix` after step 06 |
+| `crates/vibra-fs-scope/src/windows.rs:293` | `pub fn open_for_replace` | a destination's real names, link count, and bytes before the move |
+| `crates/vibra-fs-scope/src/windows.rs:442` | `pub fn create_new` | the coordination file, created exclusively with no delete access |
+| `crates/vibra-fs-scope/src/windows.rs:451` | `pub fn create_for_publish` | every reserved file, created exclusively with the delete access a rename by handle needs; a file made any other way is not renamable |
+| `crates/vibra-fs-scope/src/windows.rs:331` | `pub fn open_parent` | the held directory of each destination |
+| `crates/vibra-fs-scope/src/lib.rs:415` | `pub fn read_at_most` | the bytes read through a destination's handle for the replayed observations |
+| `crates/vibra-fs-scope/src/lib.rs:391` | `pub fn real_names` | the real-name check |
 | `crates/vibra-workspace/src/discovery.rs:92` | `fs::read(marker)` | where a package's `project.vibon` is read: inside the hold the seam of step 02 takes around discovery |
 | `crates/vibra-workspace/src/dependencies.rs:367` | `fs::read(&marker)` | where a `@path` dependency's project file is read: the set grows here and the acquisition loop restarts |
 | `crates/vibra-workspace/src/format_plan.rs:239` | `pub fn write` | the current writer of `fmt --write`, outside the scoped adapter, replaced by the publisher |

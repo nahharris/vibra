@@ -369,6 +369,8 @@ pub(super) fn map_error(error: ScopeError, progress: Progress) -> Answer {
         ScopeError::Io(error) if error.kind() == io::ErrorKind::PermissionDenied => {
             "permissionDenied"
         }
+        // Only the publish primitive answers these, and no driver calls it.
+        ScopeError::Busy | ScopeError::Denied | ScopeError::ReadOnly => "other",
         ScopeError::Io(_) => "other",
     };
     Answer::Err(case, progress)

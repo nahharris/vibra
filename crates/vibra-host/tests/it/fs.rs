@@ -14,7 +14,7 @@
 //! The rows "names agree with the adapter" and "no remove and no rename" run
 //! on every platform, and "not Windows" on Linux and macOS.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use vibra_syntax::decode_string;
 
@@ -47,8 +47,9 @@ fn names_agree_with_the_adapter() {
 
 // --- No remove and no rename -----------------------------------------------
 
-/// The identifiers of a delete disposition, a delete access, a rename, and
-/// a removal, which neither the adapter nor the driver names.
+/// The identifiers of a delete disposition, a delete access, a rename, a
+/// removal, and the adapter's publish primitive, which the driver names
+/// none of.
 const MUTATIONS: &[&str] = &[
     "DELETE",
     "FILE_DELETE_ON_CLOSE",
@@ -68,6 +69,15 @@ const MUTATIONS: &[&str] = &[
     "remove_file",
     "remove_dir",
     "remove_dir_all",
+    "rename_into",
+    "create_for_publish",
+    "create_directory",
+    "preflight",
+    "lock",
+    "flush",
+    "is_still",
+    "RenameMode",
+    "LockMode",
 ];
 
 /// The identifiers of `source` outside comments and `#[cfg(test)]`
@@ -115,44 +125,22 @@ fn mutations(source: &str) -> Vec<String> {
         .collect()
 }
 
-fn rust_sources(directory: &Path, found: &mut Vec<PathBuf>) {
-    for entry in std::fs::read_dir(directory).expect("a source directory") {
-        let path = entry.expect("an entry").path();
-        if path.is_dir() {
-            rust_sources(&path, found);
-        } else if path.extension().is_some_and(|extension| extension == "rs") {
-            found.push(path);
-        }
-    }
-}
-
-/// Row "no remove and no rename": `vibra-fs-scope/src` and the directory
-/// driver name no delete disposition or delete access, no rename, and no
-/// removal (03 Actions: "Append, remove, and rename do not exist yet").
+/// Row "no remove and no rename": the directory driver names no delete
+/// disposition or delete access, no rename, no removal, and none of the
+/// adapter's publish primitive (03 Actions: "Append, remove, and rename do not
+/// exist yet"). The adapter itself has the publish primitive, which only the
+/// workspace engine's publisher calls.
 #[test]
 fn no_remove_and_no_rename() {
-    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut files = vec![manifest.join("src").join("system").join("fs.rs")];
-    rust_sources(
-        &manifest.join("..").join("vibra-fs-scope").join("src"),
-        &mut files,
-    );
-    assert!(
-        files.iter().any(|path| path.ends_with("windows.rs")),
-        "the scan reads the adapter"
-    );
-    let found = files
-        .iter()
-        .flat_map(|path| {
-            let source = std::fs::read_to_string(path).expect("a readable source");
-            mutations(&source)
-                .into_iter()
-                .map(move |line| format!("{}:{line}", path.display()))
-        })
-        .collect::<Vec<_>>();
+    let driver = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("src")
+        .join("system")
+        .join("fs.rs");
+    let source = std::fs::read_to_string(&driver).expect("a readable source");
+    let found = mutations(&source);
     assert!(
         found.is_empty(),
-        "the adapter or the driver can remove or rename:\n{}",
+        "the driver can remove, rename, or publish:\n{}",
         found.join("\n")
     );
 }
@@ -173,6 +161,10 @@ fn the_mutation_scan_finds_each_form() {
     assert_eq!(
         mutations("    FileDispositionInformation,\n"),
         ["1: `FileDispositionInformation`"]
+    );
+    assert_eq!(
+        mutations("    staged.rename_into(&parent, leaf, mode)?;\n"),
+        ["1: `rename_into`"]
     );
     assert!(mutations("share: FILE_SHARE_DELETE,\n").is_empty());
     assert!(mutations("// a created entry is never removed or renamed\n").is_empty());

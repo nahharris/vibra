@@ -37,12 +37,12 @@ Crates: `vibra-fs-scope`.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-fs-scope/src/lib.rs:51` | `pub use windows::{ScopedDir, ScopedListing, ScopedParent, close, is_regular_file}` | the held root and its operations |
-| `crates/vibra-fs-scope/src/lib.rs:248` | `pub fn replace_contents` | the truncate-and-write step the publisher no longer uses for a document |
-| `crates/vibra-fs-scope/src/lib.rs:218` | `pub fn links` | the link count the caller checks |
-| `crates/vibra-fs-scope/src/windows.rs:228` | `pub fn open_for_replace` | the destination is opened first for its real names and link count |
-| `crates/vibra-fs-scope/src/windows.rs:266` | `pub fn open_parent` | the held directory a reserved file is created in |
-| `crates/vibra-fs-scope/src/windows.rs:366` | `pub fn create_new` | exclusive creation relative to the held directory |
+| `crates/vibra-fs-scope/src/lib.rs:192` | `pub use windows::{` | the held root and its operations |
+| `crates/vibra-fs-scope/src/lib.rs:438` | `pub fn replace_contents` | the truncate-and-write step the publisher no longer uses for a document |
+| `crates/vibra-fs-scope/src/lib.rs:408` | `pub fn links` | the link count the caller checks |
+| `crates/vibra-fs-scope/src/windows.rs:293` | `pub fn open_for_replace` | the destination is opened first for its real names and link count |
+| `crates/vibra-fs-scope/src/windows.rs:331` | `pub fn open_parent` | the held directory a reserved file is created in |
+| `crates/vibra-fs-scope/src/windows.rs:442` | `pub fn create_new` | exclusive creation relative to the held directory |
 | `crates/vibra-fs-scope/src/name.rs:64` | `pub fn check_name` | every name of a request |
 | `crates/vibra-fs-scope/tests/it/attacks.rs:1` | `//!` | the model of an attack row on a real filesystem |
 
@@ -156,7 +156,8 @@ known bytes.
 | `ATK-publish-symlink-refused` | negative | `src/app` replaced by a symbolic link to a directory outside `D` | `open_parent` is `DeniedReparse`; nothing is created anywhere | 03 rule 1: "without following symbolic links, junctions, or other reparse points" |
 | `ATK-publish-alias-refused` | negative | the request names `MAIN~1.VIB` or `Main.vib` while the real name is `main.vib` | the real names differ from the request and the caller refuses before creating | 03 rule 2: "A different-case or short-name alias MUST NOT satisfy a name test the real name fails" |
 | `ATK-publish-hard-link-refused` | negative | `main.vib` has a second hard link elsewhere in `D` | `open_for_replace` reports `links() == 2`; the caller refuses before creating; both names unchanged | 03: "Replacing it MUST be refused with `denied` when the platform reports a link count above one" |
-| reserved name exists | negative | a leftover `.main.vib.vibra-publish` is present | `create_new` is `AlreadyExists`; after `remove_file` of the leftover the sequence completes | architecture, section 3, "The write path" item 8 |
+| reserved name exists | negative | a leftover `.main.vib.vibra-publish` is present | `create_for_publish` is `AlreadyExists`; after `remove_file` of the leftover the sequence completes | architecture, section 3, "The write path" item 8 |
+| `ATK-publish-rename-needs-publish-creation` | negative | `rename_into` of a file made by `create_new`, by `open_read`, and by `open_for_replace` | `renamable()` is false and each rename is `Denied` before any call; the directory is unchanged; against: a file made by `create_for_publish` is renamable and its rename succeeds | 03 rule 4: least authority of a created handle; architecture, section 3, "The write path" item 8 |
 | `ATK-publish-remove-follows-no-link` | negative | `.main.vib.vibra-publish` is a symbolic link to a file outside `D`; separately a directory | `remove_file` is `DeniedReparse`, then `NotAFile`; the outside file, the link, and the directory are unchanged | 03 rule 1; 03 rule 4: "Never truncate or create before authorization" |
 | `ATK-publish-directory-created-once` | positive | `create_directory("deep")` in `src/app`, then again, then with `Deep` present | created; `AlreadyExists`; `AlreadyExists` | 03 rule 4: "an existing entry, under any alias, is not replaced" |
 | rename into another directory refused | negative | `rename_into` given a `leaf` containing `\` or `..` | `DeniedName`; nothing moved | 03 rule 3: the name profile |

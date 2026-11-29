@@ -24,7 +24,7 @@ Crates: none.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-fs-scope/src/windows.rs:366` | `pub fn create_new` | the one creation primitive |
+| `crates/vibra-fs-scope/src/windows.rs:442` | `pub fn create_new` | the one creation primitive |
 
 The files of steps 05, 06, 09, 11, 17, 19: `crates/vibra-fs-scope/src/`,
 `crates/vibra-syntax/src/slot.rs`, `crates/vibra-workspace/src/slot.rs`,
