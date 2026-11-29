@@ -27,7 +27,7 @@ Crates: `vibra-cli`, `vibra-schema`, `docs/reference`.
 | `crates/vibra-syntax/src/source/keyword.rs:158` | `pub const TAG_SETS` | tag sets |
 | `crates/vibra-syntax/src/source/keyword.rs:76` | `pub const TYPE_HEADS` | type heads |
 | `crates/vibra-diagnostics/src/registry.rs:185` | `pub enum DiagnosticCode` | the registry |
-| `crates/vibra-cli/src/inventory.rs:292` | `pub fn capabilities` | the command inventory |
+| `crates/vibra-cli/src/inventory.rs:336` | `pub fn capabilities` | the command inventory |
 | `crates/vibra-schema/src/lib.rs:64` | `pub const COMMAND_RESULT_SCHEMA` | the published schemas |
 
 From step 02: `reference/mod.rs` with `SUPPORTED = false`, the `Reference`

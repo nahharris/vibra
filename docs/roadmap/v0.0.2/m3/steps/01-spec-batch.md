@@ -31,8 +31,8 @@ Crates: `vibra-diagnostics`, `vibra-cli`.
 | `crates/vibra-diagnostics/src/registry.rs:185` | `pub enum DiagnosticCode` | the three new codes |
 | `crates/vibra-diagnostics/src/registry.rs:403` | `ProjectStaleLock => "@project.staleLock"` | the model of a registry row with its domain, level, and fix capability |
 | `crates/vibra-cli/src/inventory.rs:68` | `const UNSUPPORTED: Line` | the model of an unsupported line |
-| `crates/vibra-cli/tests/it/inventory.rs:35` | `assert_eq!(specified.len(), 18);` | the count of surface lines the test pins |
-| `crates/vibra-cli/tests/it/inventory.rs:111` | `assert_eq!(expected.len(), 10, "{expected:?}");` | the count of profile rows the test pins; `reference` is pushed beside `help` |
+| `crates/vibra-cli/tests/it/inventory.rs:37` | `assert_eq!(specified.len(), 24);` | the count of surface lines the test pins |
+| `crates/vibra-cli/tests/it/inventory.rs:151` | `assert_eq!(expected.len(), 12, "{expected:?}");` | the count of profile rows the test pins; `reference` is pushed beside `help` |
 | `crates/vibra-conformance/tests/it/diagnostic_registry.rs:15` | `const CHAPTER` | the test that compares the chapter's table with the registry |
 | `crates/vibra-conformance/tests/it/spec_examples.rs:1` | `//! Every fenced example of the specification is read by the reader.` | the test that reads every new `vibon` fence |
 

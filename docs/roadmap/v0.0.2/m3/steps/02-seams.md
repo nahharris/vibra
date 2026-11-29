@@ -43,7 +43,7 @@ Crates: `vibra-workspace`, `vibra-types`, `vibra-syntax`, `vibra-fmt`,
 | --- | --- | --- |
 | `crates/vibra-cli/src/lib.rs:124` | `fn execute` | gains one arm per new command |
 | `crates/vibra-cli/src/inventory.rs:68` | `const UNSUPPORTED: Line` | `supported` becomes a read of the command module's constant |
-| `crates/vibra-cli/src/inventory.rs:254` | `pub static OPERATION_PROFILES` | gains `eval` and `edit` beside the `reference` of step 01 |
+| `crates/vibra-cli/src/inventory.rs:295` | `pub static OPERATION_PROFILES` | holds `eval`, `edit`, and `reference` since step 01 |
 | `crates/vibra-cli/src/args.rs:130` | `pub fn parse` | the operands and options of the new commands, the two expectations |
 | `crates/vibra-cli/src/render.rs:313` | `pub fn emit` | the counting sink and the exhausted envelope |
 | `crates/vibra-cli/src/check.rs:172` | `pub fn run` | passes the expectations to the engine |
