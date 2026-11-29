@@ -285,7 +285,7 @@ canonical.
 | --- | --- | --- | --- | --- |
 | preview | input bytes differ from the formatted bytes | `false` | the formatted text | `[]` |
 | written | `true` | `true` | `null` | the approvals the write voids, as a plan's `voids` |
-| diagnostics prevent writing | as computed | `false` | the planned text | |
+| diagnostics prevent writing | as computed | `false` | the planned text | `[]` |
 
 - The formatter MUST NOT rename an identifier, drop or add an `as`, or
   reorder operands, labelled arguments, field initializers, or dict pairs. A
@@ -423,10 +423,11 @@ Every structured response is a closed object with these fields:
   the command's exhausted payload, in which every list is empty, every
   string from the program or the source is empty or `null`, and the fields
   that state what was committed (`applied`, `resultingRevision`, `written`,
-  `path`) are kept. A mutating command renders its result before its first
-  move, so an exhausted envelope never states a write whose report it could
-  not return: its `applied` and `written` are `false` and nothing was
-  written. It never emits truncated JSON and never silently omits facts.
+  `durable`, `path`) are kept. A mutating command renders the largest result
+  its write can end with before its first move, so an exhausted envelope
+  never states a write whose report it could not return and is never
+  emitted after a move: its `applied` and `written` are `false` and nothing
+  was written. It never emits truncated JSON and never silently omits facts.
 
 | Result | Exit | Status | Meaning |
 | --- | --- | --- | --- |
@@ -453,6 +454,7 @@ when every document is written:
 | the result would exceed `outputBytes`: nothing written | `@command.diagnostics` | 1 | `unknown` | none |
 | a package another vibra command holds; a failure before the first move | `@command.operationalFailure` | 3 | `unknown` | none |
 | a move that failed after another succeeded | `@command.operationalFailure` | 3 | `unknown` | those before the failure, as `documents[].written` says; `applied: false`; the report describes the plan and not the tree |
+| a directory flush that failed after a move, or a destination that does not name the staged object after its rename | `@command.operationalFailure` | 3 | `unknown` | every document moved so far; the one whose flush failed `durable: false`; `applied` as `written` derives it |
 | an ill-formed operand or subject | `@command.invalidInput` | 2 | `unknown` | none |
 
 - A bare guard that is disproved has status `refuted`; one that is not
@@ -484,14 +486,14 @@ in the
 | `help` | `usage`: string; `capabilities`: `CommandCapability[]` |
 | `project init` | `workspace`: string; `created`: string[] |
 | `project inspect` | `project`: VIBON text or null; `targets`: `TargetSummary[]`; `dependencies`: `DependencySummary[]` |
-| `fmt` | `path`: string; `changed`: boolean; `written`: boolean, the one commit indicator of every mutating command, per document: true once the document's move and its directory's flush returned; `text`: string or null; `voids`: `Voided[]` |
+| `fmt` | `path`: string; `changed`: boolean; `written`: boolean, the one commit indicator of every mutating command, per document: true once the document's move returned; `durable` is true once its directory's flush after the move returned; `durable`: boolean; `text`: string or null; `voids`: `Voided[]` |
 | `check` | `accepted`: boolean; `obligations`: `ObligationRecord[]` |
-| `lint` | `accepted`: boolean; `plan`: `EditPlan` or null |
+| `lint` | `accepted`: boolean, the verdict of the result the command wrote or previewed; `plan`: `EditPlan` or null; `applied`: boolean, as for `edit`; `resultingRevision`: digest or null |
 | `query` | `subject`: string; `resolvedKind`: one of `position`, `entity`, `slot`, `diagnosticCode`, `workspace`, or null; `identity`: `Identity` or null; `metadata`: object; `expansions`: object |
 | `reference` | `kind`: string; `format`: one of `@vibon`, `@json`, `@markdown`; `text`: string |
 | `eval` | `subject`: `Identity` or null; `value`: canonical VIBON text or null; `observationError`: `ObservationError` or null |
 | `run` | `target`: atom string; `programResult`: canonical value text or null; `applicationCode`: integer 0–255 or null; `stdout`: string; `stderr`: string; `auditTrace`: `AuditEvent[]`, the events of phase `@entry`; `drivers`: `{provider, version}[]`; `policies`: object from policy hash to the canonical text of the normalized `@scopePolicy.v1` document; `startup`: `StartupRecord`; `trap`: `TrapRecord` or null |
-| `approve` | `target`: atom string; `entry`: `Identity`; `claim`: digest; `bindings`: `PresentedBinding[]`; `designLimits`: `{atom, sentence}[]`; `codeUnderRepair`: atom string list, the units whose modules an approval does not pin; `previous`: `{state, identity}` or null, the approval found before a write; `approval`: `{state, identity}`, `state` one of `@none`, `@current`, `@stale`; `written`: boolean; `path`: confined path or null |
+| `approve` | `target`: atom string; `entry`: `Identity`; `claim`: digest; `bindings`: `PresentedBinding[]`; `designLimits`: `{atom, sentence}[]`; `codeUnderRepair`: atom string list, the units whose modules an approval does not pin; `previous`: `{state, identity}` or null, the approval found before a write; `approval`: `{state, identity}`, `state` one of `@none`, `@current`, `@stale`; `written`: boolean; `durable`: boolean; `path`: confined path or null |
 | `test` | `selected`, `passed`, `failed`: non-negative integers; `tests`: `TestItem[]`; `approvals`: `{target, identity, state, selection}[]`, `selection` one of `@equal`, `@covers`, `@part`, `@other` |
 | `build` | `target`: atom string; `triple`: string; `executable`: confined path or null; `manifest`: canonical build VIBON text or null; `semanticIdentity`: digest or null; `artifactIdentity`: digest or null |
 | `project add`, `project remove`, every `edit` | `plan`: `EditPlan` or null; `applied`: boolean, true exactly when every document of the plan is `written`; `resultingRevision`: digest or null |
@@ -499,7 +501,8 @@ in the
 
 | Record | Fields |
 | --- | --- |
-| `CommandCapability` | one per line of the command surface, in its order: `command`, the command name; `operations`: string[], the [case operations](07-diagnostics-and-conformance.md#case-operations-and-inputs) whose observation a supported command produces, and its own name for `help` and `reference`; `profiles`: string[], the profiles of those operations in the [profile table](07-diagnostics-and-conformance.md#conformance-profiles), and `toolingV2`, whose CLI contract covers it, for `help`; `supported`: boolean; `schemaIds`: exact published identifiers of the documents it emits. The three lists are empty for an unsupported command |
+| `CommandCapability` | one per line of the command surface, in its order: `command`, the command name; `operations`: string[], the [case operations](07-diagnostics-and-conformance.md#case-operations-and-inputs) whose observation a supported command produces, and its own name for `help` and `reference`; `profiles`: string[], the profiles of those operations in the [profile table](07-diagnostics-and-conformance.md#conformance-profiles), and `toolingV2`, whose CLI contract covers them, for `help` and `reference`; `supported`: boolean; `schemaIds`: exact published identifiers of the documents it emits. The three lists are empty for an unsupported command |
+| `Voided` | one approval current for the snapshot before that a write voids, as an edit plan's `voids` lists it: `target`: atom string, the approved target; `identity`: digest, the approval document's identity; `causes`: `{kind, subject}[]`, every independently known voiding cause, the one list of causes an approval's state uses: `kind` one of `@file`, `@binding`, `@claim`, `@selection`, `@toolchain`, in that order, and the file, the leaf, the entry, the selector, or the toolchain digest as `subject` |
 | `TargetSummary` | `name`; `kind`; `root`; `entry` (nullable); `bindingStatus`: `exact`, `recovered`, or `unavailable` |
 | `DependencySummary` | `name`, the dependency's key, which is the name of the library it binds; `kind`; `source`; `status`: `captured`, `verified`, `unavailable`, or `refuted`; `identity` (nullable) |
 | `TestItem` | `name`, the selector, an atom; `result`, the `@test.*` atom; `failure` (nullable); `trap` (nullable); `auditTrace`: `AuditEvent[]`, the test's events in completion order, each a `@host` event of phase `@entry`, since a test completes only host calls under its own world and has no startup; `diagnostics`: string[], the codes of the envelope's diagnostics attributed to the item; `status`, that of the command result the item's result corresponds to: `passed` for `@test.passed`, `refuted` for `@test.assertionFailed` and `@test.invalid`, `unknown` for `@test.trap` and `@test.exhausted`, and `unsupported` for `@test.unavailable` |
@@ -762,8 +765,10 @@ change it. A rename or move changes it, and the edit preview says so.
 `query SUBJECT` accepts `path:offset` (a UTF-8 byte offset into a confined
 source), `@workspace`, a registered diagnostic code, or an **atom that names
 a slot**: each part is a key at the node the parts before it reached. A word
-selects a child module, a declaration or import of that name, a member,
-case, or associated type, a field of a record value, or a member or choice
+selects a child module (an existing one, or one to create, the words after
+the last existing container being the path of the module to create and its
+missing directories), a declaration or import of that name, a member, case,
+or associated type, a field of a record value, or a member or choice
 of an `impl` block; a reserved word selects the section it introduces, and
 `impl` the `impl` blocks of an owner; a string selects a test of a module
 (`@tests.main."counts"`), an `impl` block by the canonical text of its
@@ -994,9 +999,11 @@ node of the kind the slot holds, or, for `insert`, the source text of one or
 more items of the container's kind. The tool parses the text as that kind,
 consuming the whole text; places the parsed node in the document's tree
 where the grammar requires it; prints the composed tree with the formatter;
-and parses the printed document again, which MUST hold the node at the slot
-and, at every other slot, the node it held before. No text is spliced into
-text, and no edit produces a document the reader rejects. A text whose parse
+and parses the printed document again, which MUST equal the composed tree in
+the formatter's canonical form: the node at the slot, and every subtree the
+composition did not touch, equal by canonical text, with comments by
+attachment. No text is spliced into text, and no edit produces a document
+the reader rejects. A text whose parse
 fails or that is not consumed whole (an unterminated string or doc string, a
 closer, a section keyword, a second declaration or operand, a trailing
 token), and a composed document the reader rejects, is a syntax rejection
@@ -1004,9 +1011,13 @@ of the operation: `@command.diagnostics` with the syntax diagnostics located
 in the text and `plan: null`, distinct from a checker rejection of the
 result. A slot that selects nothing, a required section removed, an insert
 into something that is not a container, a subject in `@std` or under a
-vendored tree, or an operand that is not a VIBON string is invalid input.
-Arbitrary syntax patterns, free text replacement, and patch languages are
-not compiler operations.
+vendored tree, or an operand that is not a VIBON string is invalid input. A
+subject that names the root's project file as a whole (`@"project.vibon"`)
+resolves from the document's bytes, so a project record that does not
+decode can be replaced; the staged result is then captured, validated, and
+reported as any plan is, with `workspaceRevision: null` for the state that
+had no snapshot. Arbitrary syntax patterns, free text replacement, and patch
+languages are not compiler operations.
 
 The result of a plan is captured through a **staged tree**, the captured
 tree with the plan's additions, replacements, and removals laid over it, by
@@ -1020,13 +1031,15 @@ untouched module is in the result.
 operations, documents, edits, resultingDiagnostics, postconditions, voids,
 complete}`. `operations` lists the operation records as the caller wrote
 them, each `subject` an atom. `documents` lists each affected input as
-`{path, change, revision, written}`, with `change` one of `@changed`,
-`@created`, `@removed`, `revision` the `sha256:` digest of the document's
-exact bytes, absent for a created document, and `written` the commit
-indicator: `false` in a preview, `true` once the document's move and its
-directory's flush returned. An edit has a confined path, a half-open UTF-8
-byte span, replacement text, the expected syntax identity
-(`<sourceId>#<start>-<end>` with the node's kind atom), and a source
+`{path, change, revision, written, durable}`, with `change` one of
+`@changed`, `@created`, `@removed`, `revision` the `sha256:` digest of the
+document's exact bytes, absent for a created document, `written` the
+commit indicator: `false` in a preview, `true` once the document's move
+returned, and `durable` the durability statement: `true` once the
+document's directory was flushed after its move, `false` otherwise. An
+edit has a confined path, a half-open UTF-8 byte span, replacement text,
+the expected syntax identity (`<sourceId>#<start>-<end>` with the node's
+kind atom), and a source
 fingerprint (the `sha256:` digest of the replaced bytes). Edits are ordered
 by path and span and do not overlap. `postconditions` lists, as
 `{declaration, kind, subject, before, after, uses}` sorted by `declaration`
@@ -1041,12 +1054,16 @@ texts), `@admission` (a target's admission ceiling, under its entry's
 identity), and `@recipe` (a binding's recipe identity, `subject` the leaf).
 `voids` lists, as `{target, identity, causes}`, every approval current for
 the snapshot before that the result would void, `causes` every
-independently known cause as `{kind, subject}` with `kind` one of `@file`,
-`@claim`, `@binding` and the file, entry, or leaf as `subject`, in that
-order. `complete` is `false` when a project edit prevented a complete
-staged capture; the capture's diagnostics are then the
-`resultingDiagnostics`, `postconditions` is empty, and `voids` keeps the
-causes the captured bytes alone decide. Every field of the report is
+independently known cause as `{kind, subject}`, the one list of causes an
+approval's state uses: `kind` one of `@file`, `@binding`, `@claim`,
+`@selection`, `@toolchain`, in that order, and the file, the leaf, the
+entry, the selector, or the toolchain digest as `subject`. `complete` is
+`false` when the plan's semantic facts are unavailable: a project edit
+prevented a complete staged capture (the capture's diagnostics are then
+the `resultingDiagnostics`, `postconditions` is empty, and `voids` keeps
+the causes the captured bytes alone decide), the state before had no
+snapshot (`postconditions` and `voids` are empty), or a write installed an
+object that is not the staged one. Every field of the report is
 computed by the engine from the snapshot before and the staged snapshot
 after; the caller's text is never the record.
 
@@ -1059,16 +1076,19 @@ hold over its package set:
 
 1. hold every local package of the set, exclusively, through its
    coordination file, before the first read;
-2. capture, compute the plan, and render the applied result, refusing when
-   it exceeds the output bound;
+2. capture, compute the plan, and render the largest result the write can
+   end with (the report with every document's bits, the revision, and one
+   bounded failure record), refusing when it exceeds the output bound;
 3. verify the expected revision and admit the pin on the pre-state and on
    the result;
 4. preflight every destination and replay every observation the captures
-   recorded (the digest of every file read, every directory listing, every
+   recorded (the digest of every file read, the approval documents
+   included, every directory listing as the base tree answered it, every
    kind, every absence) against the live tree, refusing on a difference;
 5. stage every document under its reserved name, flushed, then move the
-   documents into place in path order, each directory flushed after its
-   moves, and report `written` per document.
+   documents into place in path order, each move followed by its
+   directory's flush before the next move, and report `written` and
+   `durable` per document.
 
 A plan that is stale, ambiguous, or overlapping fails with nothing written;
 so does one whose result would void an approval the caller pinned with
@@ -1079,16 +1099,28 @@ after another succeeded stops the write: `documents[].written` says which
 documents were written and which were not, `resultingRevision` is the
 revision of the tree as it is, the result is `@command.operationalFailure`
 with `@module.ioError` or `@project.ioError` related to the failed document,
-`applied` is `false`, and the report describes the plan and not the tree.
+`applied` is `false`, and the report describes the plan and not the tree. A
+directory flush that fails after a move stops the write the same way,
+related to the directory: the moved document is `written` and not
+`durable`, and `applied` follows `written`. A destination that, after its
+rename, does not name the object the writer staged is a moved document
+whose result is not the staged one: `written: true`, the result
+`@command.operationalFailure` related to the document, `resultingRevision`
+the revision of the tree as it is, and `complete: false`.
 
 **Coordination.** Every local package has one coordination file,
 `.vibra-lock`, beside its `project.vibon`, created by the first write in it
 and never removed; its presence means nothing and the operating system's
 lock on it means everything. A command's package set is every local package
 its capture reads: the invoked root, every `@path` dependency reached from
-it, and any package a staged project edit adds. A command that takes a
-snapshot holds the file of every package of its set shared, from before its
-first read until its capture is complete, and creates nothing; a command
+it, and any package a staged project edit adds. A file belongs to the
+package of the nearest `project.vibon` above it, and the layout rule of the
+[packages chapter](04-programs-and-packages.md#discovery-and-the-source-snapshot)
+keeps a target root out of another package's directory, so one lock per
+package is one lock per file; a syntax-only file is held through its own
+package, which MUST be in the set. A command that takes a snapshot holds
+the file of every package of its set shared, from before its first read
+until its capture is complete, and creates nothing; a command
 given `--write` holds the file of every package of its set exclusive, from
 before its first read until its last move, and computes its plan inside
 that hold. Locks are acquired in the byte order of the packages' real root
@@ -1110,8 +1142,11 @@ written under a reserved name derived from its destination,
 `.<leaf>.vibra-publish` in the destination's directory, and flushed, before
 the first move; a destination is then replaced by one rename of its
 reserved file, created by one rename into a name that MUST NOT exist, or
-removed by one unlink; each directory is flushed after its moves. A
-destination's name therefore never refers to a partial document. What is
+removed by one unlink; after a rename the writer checks, through the handle
+it kept on the staged file, that the destination names the object it
+staged; each move is followed by its directory's flush before the next
+move. A destination's name therefore never refers to a partial document,
+and a result never claims a document the move did not install. What is
 known to make a move fail (a directory or a link in the destination's
 place, a second hard link, another device, a read-only attribute) is
 refused before any file is written; a move that fails after another

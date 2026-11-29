@@ -212,19 +212,19 @@ command-line context.
 | a file with the wrong extension | `@data.invalidExtension`, at offset 0 of that document |
 | a target or test root that is missing, not a directory, absolute, or escapes | `@project.invalidTargetRoot`, the target's `root` value; for the test root, offset 0 of the source `tests` |
 | target roots that overlap each other or `tests` | `@project.overlappingTargetRoots`, the later target's `root` value, or the `root` value of the target that overlaps `tests`; no related span |
-| a target or dependency named `tests` or `std` | `@project.reservedUnitName`, the target's `name` value or the dependency's key |
+| a target or dependency named `tests`, `std`, or `workspace` | `@project.reservedUnitName`, the target's `name` value or the dependency's key |
 | two different units with one name anywhere in the snapshot, including a transitive dependency named like a root target | `@project.duplicateName`, the later name in discovery order, a target's `name` value or a dependency's key, related to the earlier one |
 | a dependency key that names no target of its package, or a binary target | `@name.unknownSymbol` or `@name.wrongEntityKind`, the key |
 | a path dependency whose directory holds no `project.vibon` | `@project.notFound`, its `path` value |
-| other project input or output failure; a move of a write that failed after another succeeded, related to the document and the system's reason, the documents before it written | `@project.ioError` |
-| module enumeration or read failure, unreadable or dangling entry; a move of a write that failed after another succeeded, related to the document and the system's reason, the documents before it written | `@module.ioError`, at offset 0 of the entry's project-relative path |
+| other project input or output failure; a move of a write that failed after another succeeded, related to the document and the system's reason, the documents before it written; a directory flush that failed after a move, related to the directory, the moved document written and not durable; a destination that does not name the staged object after its rename, related to the document | `@project.ioError` |
+| module enumeration or read failure, unreadable or dangling entry; a move of a write that failed after another succeeded, related to the document and the system's reason, the documents before it written; a directory flush that failed after a move, related to the directory, the moved document written and not durable; a destination that does not name the staged object after its rename, related to the document | `@module.ioError`, at offset 0 of the entry's project-relative path |
 | an invalid source path segment | `@module.invalidSegment`, at offset 0 of that source |
 | two source paths that differ only by case | `@module.caseCollision`, at offset 0 of the later path in source-identity order; no related span |
 | a link that leaves the source root | `@module.pathEscape`, at offset 0 of the entry's project-relative path |
 | one source identity for two modules, including dependency inputs | `@module.sourceIdCollision`, at offset 0 of the project module |
 | an import cycle | `@module.importCycle`: primary span on the later edge, related spans along the cycle |
 | a dependency cycle | `@project.dependencyCycle`, the entry that closes it in discovery order, related along the cycle; an entry that names its own package has no related span |
-| a `.vib` file beside a directory of the same name | `@module.fileDirectoryCollision`, at offset 0 of that source |
+| a `.vib` file beside a directory of the same name that holds a module | `@module.fileDirectoryCollision`, at offset 0 of that source |
 | a path whose unit is not visible to the importing module, or that reaches no module | `@module.unknownPath`, the reference |
 | a lock whose `project` digest or dependency set differs from the project; a missing vendor directory or vendored content whose content hash differs from the lock | `@project.staleLock`, the lock's `format` field or the lock entry |
 | the approval the caller pinned with `--expect-approval` is missing, has another identity, or is stale: its entry claim, pinned files, selection, or toolchain no longer match the snapshot | `@project.staleApproval`, the approval's `format` field when the document exists, else no location; related to each voiding cause and, for a pinned file, offset 0 of that file |
@@ -439,7 +439,7 @@ change to this table, with a positive case and a nearest negative case.
 | a valid command or construct outside the tool's profile; a driver the platform does not support, at admission | `@tool.unavailable`, the whole form, the command-line context, or, for a driver, the target's `name` value |
 | a plan whose workspace or document revision no longer matches | `@tool.stalePlan`, no location |
 | a plan that is ambiguous or overlapping: two operations whose slots nest or overlap, or a subject one of whose parts selects several candidates and no ordinal settles which | `@tool.invalidPlan`, no location; for an ambiguous subject, one related span per candidate in source order |
-| an MCP or tool action the server's permissions, or an approval the caller pinned, deny | `@tool.actionDenied`, no location; for a pinned approval, related to the first voiding cause |
+| an MCP or tool action the server's permissions, or an approval the caller pinned, deny | `@tool.actionDenied`, no location; for a pinned approval, related to every voiding cause in the order of the approval's `causes` list |
 | a tool limit reached, with an unknown, incomplete status | `@tool.limitExceeded`; the predicate when the limit stopped an obligation, whose status is then `unknown` and which gets no `@contract.unproved`; for [source nesting](05-tooling.md#program-arguments-execution-and-evaluation), the first token in source order nested more than the limit, the document's only diagnostic; for a test item that exhausts its work, attributed to the item; otherwise no location |
 | a value that cannot be shown: a function, a plan, or a grant, including one an interface value holds | `@tool.unsupportedValue`, the observed expression when one exists |
 | a build for a platform the toolchain does not emit | `@tool.unsupportedTarget`, no location |
@@ -516,7 +516,7 @@ this specification. They are never regenerated from an engine's output.
 | `query` | a captured workspace, a subject, an offset, options | the versioned query result |
 | `edit` | a captured workspace, `operations`: one file holding the VIBON operation list | the edit plan, previewed |
 | `interpret` | one pure module, checked as a one-module workspace; its first function with no parameters is called | the canonical result or an observation failure; no host world |
-| `eval` | the same tree, a subject, `arguments`: files each holding one `@value.v2` document | the canonical result document, or an observation error, or the diagnostics of a refused or limited evaluation |
+| `eval` | one confined tree with its `project.vibon`, a subject, `arguments`: files each holding one `@value.v2` document | the canonical result document, or an observation error, or the diagnostics of a refused or limited evaluation |
 | `workspaceRun` | the same tree, one binary target | one `@targetRun.v2` document: startup, the entry's result, and the ordered audit trace in the supplied world |
 | `workspaceTest` | the same tree | one suite result with each test's trace, each test in a fresh world |
 
@@ -1084,9 +1084,9 @@ These are minimum obligations. None of these tests exists yet.
     no identity change on a body edit, and a visible one on rename or move;
     edits across files written document by document under one exclusive
     hold, each replacement atomic, every vibra command reading before or
-    after; an interrupted write reported with each document's `written`,
-    never as applied; vendored and escaping paths denied; MCP permissions
-    make no grant.
+    after; an interrupted write reported with each document's `written` and
+    `durable`, never as applied when a move failed; vendored and escaping
+    paths denied; MCP permissions make no grant.
 
 ## Conformance profiles
 

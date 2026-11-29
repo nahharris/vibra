@@ -282,8 +282,14 @@ parts. Its canonical directory MUST exist inside the canonical project root,
 compared by path components; otherwise it is `@project.invalidTargetRoot`.
 Canonical target roots MUST be pairwise disjoint, neither equal nor nested,
 or the later one is `@project.overlappingTargetRoots` at its `root` value,
-with no related span. These checks finish before any source directory is
-listed.
+with no related span. A file belongs to the package of the nearest
+`project.vibon` above it, so a target root MUST NOT lie at or beneath a
+directory inside the project root that holds another `project.vibon`: such
+a root is `@project.invalidTargetRoot` at its `root` value, related to that
+marker at offset 0. These checks finish before any source directory is
+listed. A `project.vibon` found in a directory walked beneath a target root
+is the same fault, decided when that directory is listed and before any
+source byte beneath it is read.
 
 Below a root, a symbolic link or junction MUST resolve inside both the
 project root and its own source root. An escaping link or a directory cycle
