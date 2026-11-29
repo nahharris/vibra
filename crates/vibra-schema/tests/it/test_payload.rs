@@ -20,7 +20,7 @@ fn diagnostic(code: DiagnosticCode) -> DiagnosticDocument {
 
 fn item(result: TestResult, status: Status) -> TestItem {
     TestItem {
-        name: "@tests.math::\"adds\"".to_owned(),
+        name: "@tests.math.\"adds\"".to_owned(),
         result,
         failure: None,
         trap: None,
@@ -197,7 +197,7 @@ fn a_suite_result_that_the_items_do_not_give_is_rejected() {
 fn a_test_item_projects_the_test_record() {
     let document = run(CommandOutcome::TestFailed, Status::Refuted, vec![failed()]);
     let item = &document["payload"]["tests"][0];
-    assert_eq!(item["name"], "@tests.math::\"adds\"");
+    assert_eq!(item["name"], "@tests.math.\"adds\"");
     assert_eq!(item["result"], "@test.assertionFailed");
     assert_eq!(item["trap"], Value::Null);
     assert_eq!(item["auditTrace"], json!([]));
@@ -265,7 +265,7 @@ fn a_test_item_relates_its_result_to_its_fields() {
         ),
         ("/payload/tests/0/failure/kind", json!("@assertion")),
         ("/payload/tests/0/auditTrace", json!([{"kind": "@host"}])),
-        ("/payload/tests/0/name", json!("@app.math::\"adds\"")),
+        ("/payload/tests/0/name", json!("@app.math.\"adds\"")),
         ("/payload/tests/0/result", json!("@test.skipped")),
         ("/payload/tests/0/result", Value::Null),
         (
@@ -277,6 +277,42 @@ fn a_test_item_relates_its_result_to_its_fields() {
         let mut bad = good.clone();
         *bad.pointer_mut(pointer).expect("the field") = replacement;
         assert!(validate_command_result(&bad).is_err(), "{pointer}");
+    }
+}
+
+/// 05 "Command payloads": `TestItem.name` is the selector, an atom, in its
+/// canonical text: words, the first `tests`, then the test's name as a string
+/// part. The old form, a word or a value as the last part, a first part other
+/// than `tests`, and a string before the last part are no selector.
+#[test]
+fn a_test_item_name_is_a_selector_atom() {
+    let good = run(CommandOutcome::Ok, Status::Passed, vec![passed()]);
+    for name in [
+        "@tests.math.\"adds\"",
+        "@tests.a.b.\"adds one\"",
+        "@tests.main.\"\"",
+        "@tests.math.\"a \\\"b\\\"\"",
+        "@tests.math.\"tab\\there\"",
+    ] {
+        let mut document = good.clone();
+        document["payload"]["tests"][0]["name"] = json!(name);
+        validate_command_result(&document)
+            .unwrap_or_else(|violation| panic!("{name}: {violation}"));
+    }
+    for name in [
+        r#"@tests.math::"adds""#,
+        "@tests.math.adds",
+        "@tests.math.(1)",
+        "@app.math.\"adds\"",
+        "@tests.\"adds\"",
+        "@tests.\"math\".\"adds\"",
+        "@tests.math.\"a\"b\"",
+        "@tests.math.\"adds\" ",
+        "tests.math.\"adds\"",
+    ] {
+        let mut document = good.clone();
+        document["payload"]["tests"][0]["name"] = json!(name);
+        assert!(validate_command_result(&document).is_err(), "{name}");
     }
 }
 

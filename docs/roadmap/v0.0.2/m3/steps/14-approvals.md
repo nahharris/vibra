@@ -45,7 +45,7 @@ Crates: `vibra-workspace`, `conformance/cases`.
 | `crates/vibra-workspace/src/binding.rs:264` | `pub fn check` | the binding check that yields the target's recipes and their identities |
 | `crates/vibra-workspace/src/revision.rs:178` | `pub fn embedded_toolchain_record` | the toolchain digest |
 | `crates/vibra-workspace/src/snapshot.rs:125` | `pub struct SourceUnit` | the units and their files: which are pinned |
-| `crates/vibra-workspace/src/test_runner.rs:694` | `fn check_selection(` | the path every test run takes; the hook of step 02 follows it |
+| `crates/vibra-workspace/src/test_runner.rs:712` | `fn check_selection(` | the path every test run takes; the hook of step 02 follows it |
 | `examples/gate/tests/main.vib:49` | `files: Dict(RelativePath Str)` | fixture data as a source constant of the `@tests` unit |
 
 From steps 08 and 13: `identity::identities`. From step 04: the selector

@@ -28,8 +28,8 @@ Crates: `vibra-interp`, `vibra-workspace`, `vibra-cli`, `vibra-schema`,
 | `crates/vibra-interp/src/evaluate.rs:243` | `pub fn run_test` | takes a memory budget alone; gains `Limits` |
 | `crates/vibra-interp/src/evaluate.rs:284` | `let mut machine = Machine::new(set, Mode::Test, budget.bytes, u64::MAX);` | the unbounded reduction count the step replaces |
 | `crates/vibra-interp/src/lib.rs:71` | `pub struct Limits` | the interpreter's work limit |
-| `crates/vibra-workspace/src/test_runner.rs:452` | `pub fn run_tests_in` | gains a reduction budget beside the memory budget |
-| `crates/vibra-workspace/src/test_runner.rs:143` | `pub enum TestOutcome` | the exhausted outcome widens |
+| `crates/vibra-workspace/src/test_runner.rs:470` | `pub fn run_tests_in` | gains a reduction budget beside the memory budget |
+| `crates/vibra-workspace/src/test_runner.rs:161` | `pub enum TestOutcome` | the exhausted outcome widens |
 | `crates/vibra-cli/src/test.rs:45` | `pub const MEMORY_LIMIT` | the name of the memory limit; `testReductions` joins it |
 | `crates/vibra-schema/src/test_payload.rs:130` | `pub struct TestItem` | the structured result |
 

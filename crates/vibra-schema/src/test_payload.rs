@@ -128,7 +128,8 @@ pub struct AuditEvent(pub serde_json::Value);
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TestItem {
-    /// The test's selector, such as `@tests.math::"adds"`.
+    /// The test's selector, an atom, in JSON its canonical text, such as
+    /// `@tests.math."adds"`.
     pub name: String,
     /// The `@test.*` result.
     pub result: TestResult,

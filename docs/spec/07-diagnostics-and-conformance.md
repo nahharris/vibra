@@ -852,7 +852,7 @@ The example is shape only; the identity of `ExitCode` is a placeholder:
 | `result` | atom | the suite's `@command.*` result |
 | `tests` | list of test records in discovery order | every selected test |
 
-A test record has `name` (`Str`, the selector); `result` (a `@test.*` atom);
+A test record has `name` (`Atom`, the selector); `result` (a `@test.*` atom);
 `failure` (optional record `kind: @assertion` or `@observation`,
 `assertion: Str`, `expected: Str` optional, `actual: Str` optional,
 `primarySpan`: span record, `observationError` optional record

@@ -1418,9 +1418,11 @@ crash durability, and no guide says otherwise.
   records, since the vectors' lists are not those of a real program.
 - **Subjects and selectors.** A subject in a case is an atom
   ([Q48](spec-questions.md#q48-the-slot-subject-grammar)); a test selector
-  is the atom `@tests.main."counts"` everywhere, in `case.toml`, in the
-  `test-run.vibon` observations, and in every envelope
-  ([Q59](spec-questions.md#q59-one-selector-everywhere)).
+  is the atom `@tests.main."counts"` everywhere, on the command line, in
+  the `test-run.vibon` observations, and in every envelope
+  ([Q59](spec-questions.md#q59-one-selector-everywhere)). A `workspaceTest`
+  case has no selector input, so what a command line accepts as a selector
+  is covered by host tests of `vibra-cli`, each named after its row.
 - **Attack cases.** An attack the corpus can express (a stale approval, an
   invalid subject, a limit reached, a plan that voids an approval) is a
   case. One that needs a real filesystem (a link, an alias, a hard link, a

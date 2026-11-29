@@ -31,9 +31,9 @@
       ],
       "properties": {
         "name": {
-          "description": "The test's selector: the test module's atom, ::, and the name as one canonical string literal.",
+          "description": "The test's selector, an atom in its canonical text: the test module's atom followed by the test's name as a string part, such as @tests.math.\"adds one\".",
           "type": "string",
-          "pattern": "^@tests(\\.[A-Za-z][A-Za-z0-9]*)+::\".*\"$"
+          "pattern": "^@tests(\\.[A-Za-z][A-Za-z0-9]*)+\\.\"([^\"\\\\]|\\\\.)*\"$"
         },
         "result": {
           "enum": [

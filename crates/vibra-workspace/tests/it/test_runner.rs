@@ -5,6 +5,7 @@
 //! selection".
 
 use vibra_interp::MemoryBudget;
+use vibra_syntax::{DataNode, DataValue};
 use vibra_workspace::{
     InvalidSelection, SuiteResult, TestOutcome, TestRun, TestSelector, run_tests,
 };
@@ -48,21 +49,75 @@ fn names(run: &TestRun) -> Vec<String> {
         .collect()
 }
 
+/// 05 "Tests and selection": a selector is one atom, the test module's atom
+/// followed by the test's name as a string part.
 #[test]
-fn a_selector_is_a_tests_module_and_a_canonical_string() {
-    let selector =
-        TestSelector::parse("@tests.math::\"adds one\"").expect("a selector");
+fn a_selector_is_one_atom_whose_last_part_is_a_string() {
+    let selector = TestSelector::parse("@tests.math.\"adds one\"").expect("a selector");
     assert_eq!(selector.module(), "@tests.math");
     assert_eq!(selector.name(), "adds one");
-    assert_eq!(selector.to_string(), "@tests.math::\"adds one\"");
+    assert_eq!(selector.to_string(), "@tests.math.\"adds one\"");
+    let nested = TestSelector::parse("@tests.a.b.\"x\"").expect("a nested module");
+    assert_eq!((nested.module(), nested.name()), ("@tests.a.b", "x"));
+}
+
+/// `V2-TOOL-selector-atom-round-trip`: a selector is printed as the atom's
+/// one canonical text, which is read back as the same selector, whatever
+/// spelling of the atom was read.
+#[test]
+fn a_selector_prints_its_canonical_text_and_reads_it_back() {
+    for (written, canonical) in [
+        ("@tests.main.\"counts\"", "@tests.main.\"counts\""),
+        ("@tests.math.\"\\u{61}dds\"", "@tests.math.\"adds\""),
+        ("@tests.math.\"a \\\"b\\\"\"", "@tests.math.\"a \\\"b\\\"\""),
+        ("@tests.math.\"tab\\there\"", "@tests.math.\"tab\\there\""),
+        ("@tests.math.\"\"", "@tests.math.\"\""),
+    ] {
+        let selector = TestSelector::parse(written).expect("a selector");
+        assert_eq!(selector.to_string(), canonical, "{written}");
+        let atom = vibra_syntax::parse_data(None, written.as_bytes());
+        let node = &atom.root().expect("a root").children()[0];
+        assert_eq!(
+            vibra_syntax::source::Atom::of(node, written)
+                .and_then(|atom| atom.canonical())
+                .as_deref(),
+            Some(canonical),
+            "the reader's canonical text of {written}"
+        );
+        assert_eq!(
+            TestSelector::parse(canonical).as_ref(),
+            Ok(&selector),
+            "{canonical}"
+        );
+    }
+}
+
+/// 05 "Tests and selection": a malformed selector is invalid input. The old
+/// form `@tests.math::"adds"`, a last part that is a word or a value, a
+/// first part other than `tests`, a string before the last part, and any
+/// text around the one atom are each malformed.
+#[test]
+fn a_selector_that_is_no_such_atom_is_malformed() {
     for malformed in [
-        "@app.math::\"adds\"",
-        "@tests::\"adds\"",
-        "@tests.math:: \"adds\"",
-        "@tests.math::adds",
-        "@tests.math::\"\\u{61}dds\"",
+        r#"@tests.math::"adds""#,
+        "@tests.math:\"adds\"",
+        "@tests.math.adds",
+        "@tests.math.(1)",
+        "@app.math.\"adds\"",
+        "@Tests.math.\"adds\"",
+        "@\"tests\".math.\"adds\"",
+        "@tests.\"math\".\"adds\"",
+        "@tests.math. \"adds\"",
+        " @tests.math.\"adds\"",
+        "@tests.math.\"adds\" ",
+        "@tests.math.\"adds\" @tests.math.\"adds\"",
+        "@tests.math.\"adds",
+        "@tests.math.\"\\q\"",
+        "tests.math.\"adds\"",
+        "\"adds\"",
         "@tests.math",
-        "@tests.Math-x::\"adds\"",
+        "@tests.Math-x.\"adds\"",
+        "",
     ] {
         assert_eq!(
             TestSelector::parse(malformed),
@@ -97,15 +152,56 @@ fn a_selector_selects_one_test() {
                  test \"adds\" do assert.equal(3i32 math.add(1i32 2i32)) endtest\n\n\
                  test \"other\" do assert.true(false) endtest\n";
     let files = [("tests/math.vib", tests)];
-    let run = run(&files, Some("@tests.math::\"adds\"")).expect("a run");
-    assert_eq!(names(&run), ["@tests.math::\"adds\""]);
+    let run = run(&files, Some("@tests.math.\"adds\"")).expect("a run");
+    assert_eq!(names(&run), ["@tests.math.\"adds\""]);
     assert_eq!(run.result(), SuiteResult::Ok);
-    for unknown in ["@tests.math::\"missing\"", "@tests.other::\"adds\""] {
+    for unknown in ["@tests.math.\"missing\"", "@tests.other.\"adds\""] {
         assert_eq!(
             self::run(&files, Some(unknown)),
             Err(InvalidSelection::Unknown(unknown.to_owned()))
         );
     }
+}
+
+/// 07 "Persistent observations": a test record's `name` is the selector, an
+/// atom (Q59), never a string that spells one.
+#[test]
+fn the_observation_names_each_test_by_its_atom() {
+    let tests = "use @std.assert enduse\n\n\
+                 test \"counts\" do assert.true(true) endtest\n\n\
+                 test \"a \\\"b\\\"\" do assert.true(true) endtest\n";
+    let run = run(&[("tests/main.vib", tests)], None).expect("a run");
+    let document = run.document();
+    let parsed = vibra_syntax::parse_data(None, document.as_bytes());
+    let Some(DataValue::Record(fields)) = parsed.value().map(DataNode::value) else {
+        panic!("a record: {document}");
+    };
+    let Some(DataValue::List(records)) = fields
+        .iter()
+        .find(|field| field.name() == "tests")
+        .map(|field| field.value().value())
+    else {
+        panic!("a list of tests: {document}");
+    };
+    let names = records
+        .iter()
+        .map(|record| match record.value() {
+            DataValue::Record(fields) => fields
+                .iter()
+                .find(|field| field.name() == "name")
+                .map(|field| field.value().value()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(names.len(), 2, "{document}");
+    let expected = ["@tests.main.\"counts\"", "@tests.main.\"a \\\"b\\\"\""];
+    for (name, expected) in names.into_iter().zip(expected) {
+        match name {
+            Some(DataValue::Atom(atom)) => assert_eq!(atom, expected, "{document}"),
+            other => panic!("the name {other:?} is no atom: {document}"),
+        }
+    }
+    assert!(!document.contains("::"), "{document}");
 }
 
 #[test]
@@ -119,13 +215,13 @@ fn a_selector_parses_its_module_and_the_test_modules_it_imports() {
         ("tests/uses.vib", uses),
         ("tests/broken.vib", broken),
     ];
-    let run = run(&files, Some("@tests.uses::\"uses\"")).expect("a run");
-    assert_eq!(names(&run), ["@tests.uses::\"uses\""]);
+    let run = run(&files, Some("@tests.uses.\"uses\"")).expect("a run");
+    assert_eq!(names(&run), ["@tests.uses.\"uses\""]);
     assert_eq!(run.result(), SuiteResult::Ok);
     assert!(run.diagnostics().is_empty(), "{:?}", run.diagnostics());
     // An imported test module is required: its parse errors come first.
     let files = [("tests/helpers.vib", broken), ("tests/uses.vib", uses)];
-    let run = self::run(&files, Some("@tests.uses::\"uses\"")).expect("a run");
+    let run = self::run(&files, Some("@tests.uses.\"uses\"")).expect("a run");
     assert_eq!(run.result(), SuiteResult::Diagnostics);
     assert!(run.items().is_empty());
     assert!(

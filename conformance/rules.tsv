@@ -1276,4 +1276,5 @@ V2-TOOL-atom-constant-pattern-value-part	active	01-source-language.md#atoms
 V2-TOOL-atom-singleton-inferred	active	01-source-language.md#atoms
 V2-TOOL-atom-escape-equal	active	01-source-language.md#atoms
 V2-TOOL-atom-singleton-type	active	02-type-system.md#scalars
+V2-TOOL-selector-atom-accepted	active	05-tooling.md#tests-and-selection
 V2-PROJECT-target-name-string-part-invalid	active	04-programs-and-packages.md#project-file

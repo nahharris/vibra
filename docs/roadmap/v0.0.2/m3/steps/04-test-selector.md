@@ -81,10 +81,10 @@ report keeps its text).
 | Case id | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
 | `V2-TOOL-selector-atom-accepted` | positive, `workspaceTest` | `test '@tests.main."counts"'` (PowerShell quoting) | one item, `name: @tests.main."counts"` in the observation | 05: "A test selector is one atom" |
-| `V2-TOOL-selector-atom-old-form-invalid` | negative | `test '@tests.main::"counts"'` | `@command.invalidInput`, exit 2 | 05: "A malformed selector is invalid input" |
-| `V2-TOOL-selector-atom-word-last-invalid` | negative | `test @tests.main.counts` | `@command.invalidInput` | 05: "the test's name as a string part" |
-| `V2-TOOL-selector-atom-not-tests-invalid` | negative | `test '@app.main."counts"'` | `@command.invalidInput` | 05: "the first is `tests`" |
-| `V2-TOOL-selector-atom-round-trip` | positive | the selector parsed and printed | the canonical text | 05 |
+| `V2-TOOL-selector-atom-old-form-invalid` | negative, host test of `vibra-cli` | `test '@tests.main::"counts"'` | `@command.invalidInput`, exit 2 | 05: "A malformed selector is invalid input" |
+| `V2-TOOL-selector-atom-word-last-invalid` | negative, host test of `vibra-cli` | `test @tests.main.counts` | `@command.invalidInput` | 05: "the test's name as a string part" |
+| `V2-TOOL-selector-atom-not-tests-invalid` | negative, host test of `vibra-cli` | `test '@app.main."counts"'` | `@command.invalidInput` | 05: "the first is `tests`" |
+| `V2-TOOL-selector-atom-round-trip` | positive, host test of `vibra-workspace` | the selector parsed and printed | the canonical text | 05 |
 | observations rewritten | positive | `git grep -c '::\"' conformance/cases` | prints nothing; 118 files changed in the diff | Q59 |
 | payload schema | positive | a `test` envelope | `tests[].name` validates as an atom string beginning `@tests.` and holding a string part | 05 Command payloads |
 | JSON validates | positive | every envelope of the rows above | validates | 05 |

@@ -15,13 +15,13 @@ use crate::render::{Response, emit};
 fn trapped(format: OutputFormat) -> (i32, String) {
     let items = vec![
         (
-            "@tests.math::\"first\"".to_owned(),
+            "@tests.math.\"first\"".to_owned(),
             TestOutcome::Trap {
                 trap: Trap::InvalidCheckedProgram,
                 origin: None,
             },
         ),
-        ("@tests.math::\"second\"".to_owned(), TestOutcome::Passed),
+        ("@tests.math.\"second\"".to_owned(), TestOutcome::Passed),
     ];
     let mut response =
         Response::new(format, "test", CommandOutcome::Ok, Payload::Empty {});
@@ -54,7 +54,7 @@ fn a_trapped_test_is_a_trap_record_and_the_suite_traps() {
         (&Value::from(2), &Value::from(1), &Value::from(1))
     );
     let first = &payload["tests"][0];
-    assert_eq!(first["name"], "@tests.math::\"first\"");
+    assert_eq!(first["name"], "@tests.math.\"first\"");
     assert_eq!(first["result"], "@test.trap");
     assert_eq!(first["status"], "unknown");
     assert_eq!(
@@ -80,7 +80,7 @@ fn a_trapped_test_is_a_trap_record_and_the_suite_traps() {
     );
     assert_eq!(human_code, 5);
     assert!(
-        human.contains("@tests.math::\"first\" @test.trap"),
+        human.contains("@tests.math.\"first\" @test.trap"),
         "{human}"
     );
     assert!(

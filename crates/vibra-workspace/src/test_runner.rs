@@ -39,10 +39,8 @@ use vibra_interp::{
 use vibra_ir::{
     CheckedModuleSet, CheckedProgram, SourceOrigin, Trap, Type, encode_type,
 };
-use vibra_syntax::source::Declaration;
-use vibra_syntax::{
-    canonical_string, decode_string, is_identifier, parse_source, span_record,
-};
+use vibra_syntax::source::{Atom, AtomPart, Declaration};
+use vibra_syntax::{CstNode, canonical_string, parse_data, parse_source, span_record};
 use vibra_types::{CheckResult, check_workspace, load_stdlib};
 
 use crate::approval::{Expectations, TestApproval};
@@ -57,7 +55,11 @@ pub const TEST_RUN_FORMAT: &str = "@testRun.v2";
 /// module.
 const TESTS_UNIT: &str = "@tests";
 
-/// One selected test: `@tests.math::"adds one"`.
+/// The first part of every selector: the word of [`TESTS_UNIT`].
+const TESTS_WORD: &str = "tests";
+
+/// One selected test, the atom `@tests.math."adds one"`: the test module's
+/// atom followed by the test's name as a string part.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TestSelector {
     module: String,
@@ -65,34 +67,47 @@ pub struct TestSelector {
 }
 
 impl TestSelector {
-    /// Reads a selector: a module atom that begins `@tests.`, `::`, and the
-    /// test's name as one canonical string literal, with no other
-    /// whitespace.
+    /// Reads a selector: the whole text is one atom, read by the reader's
+    /// own atom grammar, whose parts before the last are words, the first
+    /// `tests`, and whose last part is a string. Any spelling of that atom
+    /// is the selector, so `@tests.math."\u{61}dds"` is
+    /// `@tests.math."adds"`.
     ///
     /// # Errors
     ///
-    /// The text is not a selector: invalid input.
+    /// The text is no such atom: invalid input.
     pub fn parse(text: &str) -> Result<Self, InvalidSelection> {
         let malformed = || InvalidSelection::Malformed(text.to_owned());
-        let (module, literal) = text.split_once("::").ok_or_else(malformed)?;
-        let segments = module
-            .strip_prefix(TESTS_UNIT)
-            .and_then(|rest| rest.strip_prefix('.'))
+        let document = parse_data(None, text.as_bytes());
+        if !document.diagnostics().is_empty() {
+            return Err(malformed());
+        }
+        let whole = ByteSpan::new(0, text.len());
+        let atom = match document.root().map(CstNode::children) {
+            Some([node]) if node.span() == whole => Atom::of(node, text),
+            _ => None,
+        }
+        .ok_or_else(malformed)?;
+        let mut parts = atom.parts();
+        let Some(AtomPart::Text(name)) = parts.pop() else {
+            return Err(malformed());
+        };
+        let words = parts
+            .iter()
+            .map(|part| match part {
+                AtomPart::Word(word) => Some(*word),
+                AtomPart::Text(_) | AtomPart::Value(_) => None,
+            })
+            .collect::<Option<Vec<_>>>()
+            .filter(|words| words.first() == Some(&TESTS_WORD))
             .ok_or_else(malformed)?;
-        if !segments.split('.').all(is_identifier) {
-            return Err(malformed());
-        }
-        let name = decode_string(literal).ok_or_else(malformed)?;
-        if canonical_string(&name) != literal {
-            return Err(malformed());
-        }
         Ok(Self {
-            module: module.to_owned(),
+            module: format!("@{}", words.join(".")),
             name,
         })
     }
 
-    /// The module path atom.
+    /// The test module's atom, such as `@tests.math`.
     #[must_use]
     pub fn module(&self) -> &str {
         &self.module
@@ -105,11 +120,14 @@ impl TestSelector {
     }
 }
 
+/// The selector's canonical text: the module's words, `.`, and the name as
+/// its canonical string literal, which is the atom's one canonical text, so
+/// [`TestSelector::parse`] reads it back as the same selector.
 impl fmt::Display for TestSelector {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             formatter,
-            "{}::{}",
+            "{}.{}",
             self.module,
             canonical_string(&self.name)
         )
@@ -345,7 +363,7 @@ impl TestRun {
 
     fn record(&self, item: &TestItem) -> String {
         let mut fields = vec![
-            format!("name: {}", canonical_string(&item.selector.to_string())),
+            format!("name: {}", item.selector),
             format!("result: {}", item.outcome.result()),
         ];
         match &item.outcome {
