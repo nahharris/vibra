@@ -1,0 +1,237 @@
+# Step 09: query-subjects
+
+Kind: vertical. The one slot grammar, parser, and resolver for `query` and
+for every edit: a subject is an atom of Q48 (each part a key at the node
+the parts before it reached), a position, a registered diagnostic code, or
+`@workspace`. The `query` command becomes available: every subject form is
+parsed and resolved; the `--include` and `--expand` options are validated;
+the diagnostic-code and `@workspace` subjects are answered; a position,
+entity, or slot subject is resolved to its node or declaration with compact
+metadata. The structural record is step 10 and the semantic members step
+16; until they land their includes answer `unavailable` fields through the
+dispatcher of step 02, never a wrong fact.
+Depends on: 02, 03, 04.
+Crates: `vibra-workspace`, `vibra-cli`, `vibra-schema`, `vibra-conformance`,
+`conformance/cases`, `conformance/tools`.
+
+## Prerequisites
+
+- Read: [05 Workspace queries](../../../../spec/05-tooling.md#workspace-queries)
+  as the batch leaves it (the atom that names a slot); [05 Command payloads](../../../../spec/05-tooling.md#command-payloads) (`query`);
+  [05 Program arguments, execution and evaluation](../../../../spec/05-tooling.md#program-arguments-execution-and-evaluation) ("Limits");
+  [05 Versioned envelope and results](../../../../spec/05-tooling.md#versioned-envelope-and-results) (`workspaceRevision`);
+  [05 Tests and selection](../../../../spec/05-tooling.md#tests-and-selection) (the selector atom);
+  [02 Declared types](../../../../spec/02-type-system.md#declared-types) (the anchor of an `impl`);
+  [01 Grammar](../../../../spec/01-source-language.md#grammar) (the sections and their reserved words);
+  [07 Case operations and inputs](../../../../spec/07-diagnostics-and-conformance.md#case-operations-and-inputs);
+  [architecture](../architecture.md) "Boundary types" (Query and slots), risk 2;
+  [questions](../spec-questions.md) Q18, Q30, Q32, Q33, Q36, Q37, Q42, Q48, Q62.
+
+## Entry points
+
+| Existing | Symbol | Use |
+| --- | --- | --- |
+| `crates/vibra-workspace/src/format_plan.rs:53` | `pub struct WorkspaceCapture` | the one capture a query answers from |
+| `crates/vibra-workspace/src/format_plan.rs:150` | `pub fn revision` | the revision the result names |
+| `crates/vibra-resolve/src/snapshot.rs:218` | `pub struct Resolution` | declarations by identity and path |
+| `crates/vibra-resolve/src/paths.rs:545` | `if let Some(binding) = self` | the module scope: one binding per name, a declaration or an import |
+| `crates/vibra-syntax/src/source/section.rs:46` | `pub struct Construct` | a declaration's sections and nested items, for a section or `impl` part |
+| `crates/vibra-syntax/src/source/keyword.rs:46` | `pub const SECTIONS: &[&str] = &[` | the reserved words that select a section |
+| `crates/vibra-syntax/src/source/declaration.rs:81` | `pub struct Atom<'a> {` | the typed parts of the subject atom (step 03) |
+| `crates/vibra-diagnostics/src/registry.rs:185` | `pub enum DiagnosticCode` | the code subject |
+| `crates/vibra-diagnostics/src/registry.rs:224` | `pub const fn summary` | its summary |
+| `crates/vibra-cli/src/check.rs:172` | `pub fn run` | the shape of a command over a capture, with limits reached |
+| `crates/vibra-conformance/src/format.rs:23` | `pub struct FormatHandler` | the model of a `toolingV2` handler |
+
+From step 02: the dispatcher table of `query::mod`, `projection::to_vibon`,
+and the empty `slot.rs`. Proposed: `slot::{Subject, AtomPart, Slot,
+SlotKind, parse_subject, resolve}`; `query::subject::resolve_subject`,
+`query::{query, QueryOptions, QueryResult, Include, Expand}`;
+`vibra-cli::query::run`; `vibra-schema::query_payload::QueryPayload` with
+the schema `urn:vibra:schema:v2:query`;
+`vibra-conformance::query::QueryHandler`.
+
+## Files owned
+
+- `crates/vibra-workspace/src/slot.rs`
+- `crates/vibra-workspace/src/query/subject.rs`
+- `crates/vibra-workspace/tests/it/slot.rs`
+- `crates/vibra-workspace/tests/it/query_subject.rs`
+- `crates/vibra-cli/src/query.rs`
+- `crates/vibra-cli/tests/it/query_subject.rs`
+- `crates/vibra-schema/src/query_payload.rs`
+- `crates/vibra-schema/schemas/v2/query/compact.json`
+- `crates/vibra-schema/schemas/v2/query/diagnostic.json`
+- `crates/vibra-schema/tests/it/query_payload.rs`
+- `crates/vibra-conformance/src/query.rs`
+- `crates/vibra-conformance/tests/it/engine_reads.rs`
+- `conformance/tools/revisions.ps1`
+- the case directories of the matrix below
+
+## Ordered tasks
+
+1. `parse_subject`: `path:offset` (a confined workspace path with `/`, a
+   decimal offset); `@workspace`; an atom that is a registered diagnostic
+   code; any other atom, read by the reader of step 03 into its parts.
+   Anything else is invalid input. Invariant: the parse touches no file;
+   the registered codes and `@workspace` are read before any slot, so a
+   unit named `workspace` is `@project.reservedUnitName` at capture and a
+   module that spells a registered code is reached by a position.
+2. `slot::resolve(capture, subject)`: walks the atom part by part from the
+   root. The table of Q48, one row per node kind and part kind, and no
+   other rule: at a unit or a module directory a word selects the child
+   module; at a module a word selects the binding of that name in the
+   module's scope (a declaration or an import, one per name in a
+   well-formed module) and a string the test of that name; at a
+   declaration, a test, or an `impl` block a reserved word selects the
+   section it introduces (an absent optional section resolves to an empty
+   span at its canonical position; a section the construct does not admit
+   selects nothing); at a type or an interface a word selects the member,
+   case, or associated type of that name and the word `impl` the owner's
+   `impl` blocks; at the `impl` blocks a string selects the block whose
+   target's anchor spelling equals it; at an `impl` block a word selects a
+   member or an associated-type choice; at the root a string selects the
+   confined data document at that path (`project.vibon` of the root or of a
+   local package, else nothing); at a record value a word selects a field;
+   at a list an integer value selects the entry at that position from 0; at
+   a list of records keyed by `name`, a dict, or a list of scalars another
+   value or a string selects the record, entry, or scalar equal to it. A
+   part that selects nothing is `InvalidInput`. A part that selects several
+   candidates (two bindings of one name, two tests of one name, two blocks
+   of one target, which a written plan may leave) is settled by an integer
+   value part that follows it, the candidate at that position in source
+   order from 0; with no such part the subject is `Ambiguous(candidates)`.
+   A module whose file does not exist under an existing unit resolves to a
+   slot with `exists: false` (the module to create of step 17). Invariant:
+   the slot's `kind` is the one the fragment parser of step 17 takes for
+   it; the resolver is the only one, and `query` and every edit call it.
+3. `resolve_subject` and `query`: a code subject reads the registry and
+   takes no snapshot (`workspaceRevision` null, Q37); every other subject
+   needs the capture. A capture fault is `@command.diagnostics` with the
+   empty payload and `workspaceRevision: null`; a snapshot with a document
+   over the nesting limit answers the limit alone with the captured
+   snapshot's revision (Q36). A path that is no module or project file of
+   a local unit, an offset past the end or inside a scalar, an atom that
+   selects nothing, an unknown include or expand name: invalid input. An
+   ambiguous atom: `@command.diagnostics` with one `@tool.invalidPlan`, no
+   primary location, one related span per candidate in source order
+   (Q42). Invariant: the result names the capture's revision whenever a
+   snapshot was taken.
+4. The compact metadata with no include: `{nodeId, identity,
+   resolvedKind}`; `resolvedKind` one of `position`, `entity`, `slot`,
+   `diagnosticCode`, `workspace`; `identity` of an entity subject from the
+   resolution, of a position or a slot the declaration whose span contains
+   it (for a data slot, `null`); `nodeId` the slot's node for a slot
+   subject. Each member not yet produced (steps 10, 16, 21, 29, 33) answers
+   `{status: "unavailable", value: null}` through the dispatcher's table.
+5. `QueryPayload`, the `compact` and `diagnostic` member schemas, and the
+   envelope's validation.
+6. `vibra-cli::query::run`, `SUPPORTED = true`; the human format prints
+   the subject, kind, identity, and each present member as text.
+7. `QueryHandler`: runs the subject with the case's include and expand
+   lists; `expect.query` is a VIBON file compared with the projection of
+   the payload as decoded values ([Q30](../spec-questions.md#q30-the-query-case-inputs-expectation-comparison));
+   `expect.index` as canonical bytes. `revisions.ps1` learns to rewrite
+   `workspaceRevision: "sha256:…"` and `revision: "sha256:…"` fields of a
+   VIBON expectation under `expect.query` and `expect.edit`, as it
+   rewrites the `revision` of every other observation.
+8. The architecture test `engine_reads.rs`: every call of `std::fs` read
+   functions in `vibra-workspace/src` is inside the one `FileTree`
+   implementation the capture reads through (step 02), `approval.rs`, or
+   `edit/journal.rs`; no `query` or `slot` module reads a file.
+
+## Positions
+
+| Rule | Positions, each with a positive and a negative row |
+| --- | --- |
+| every part is a key at its node | a module; a declaration; an import; a test; a section; an absent section; a member; a case; an `impl` block; an `impl` member; an `impl` choice; a data document; a field; a list entry by position; a record by `name`; a dict entry; a code; `@workspace`; a position; against: a part that selects nothing at each node kind, and one that selects two |
+| the ordinal settles a candidate set | two imports of one name, the second by `(1)`; against: no ordinal (ambiguous, candidates related); an ordinal after a part that selected one thing (nothing) |
+
+## Test matrix
+
+Cases are `query` under `toolingV2`; a row with no case id is a host test.
+`T` has `src/app/math.vib` with `double` and an import `str`, a model module
+with `type User` and `impl Printable`, `tests/math.vib` with the test
+`"doubles"`, and a `@path` dependency.
+
+| Case id | Kind | Input | Expected | Specification |
+| --- | --- | --- | --- | --- |
+| `V2-TOOL-query-revision-named` | positive | `@workspace`, no include | `@command.ok`; `workspaceRevision` is the tree's; `resolvedKind: "workspace"`; `metadata` compact | 05: "A query answers from one captured revision" |
+| `V2-TOOL-query-entity-compact` | positive | `@app.math.double` | `resolvedKind: "entity"`, `identity: {kind: "@fn", canonical: "sha256:…"}` | 05 Workspace queries: a word selects "a declaration or import of that name" |
+| `V2-TOOL-query-entity-unknown` | negative | `@app.math.nope` | `@command.invalidInput`, exit 2, no diagnostic | 05: "A part that selects nothing is invalid input" |
+| `V2-TOOL-query-code-known` | positive | `@type.mismatch` | `resolvedKind: "diagnosticCode"`, `metadata.diagnostic` with `level: "@error"`, `domain: "type"`, `fixCapability: "@none"`; `workspaceRevision: null` | 05 Index records: "A diagnostic code used as a query subject reads the compiler's registry" |
+| `V2-TOOL-query-code-unknown` | negative | `@typo.mismatch` | `@command.invalidInput` | Q37; 05: a part that selects nothing |
+| `V2-TOOL-query-position-compact` | positive | `src/app/main.vib:12` inside `double`'s body | `resolvedKind: "position"`, `identity` of `double`, `nodeId` `src/app/main.vib#<start>-<end>` | 05: "`nodeId` is `<sourceId>#<start>-<end>`" |
+| `V2-TOOL-query-position-not-a-module` | negative | `notes.txt:0` | `@command.invalidInput` | Q36 |
+| `V2-TOOL-query-position-dependency` | positive | a position in a `@path` dependency's module | answered | Q32 |
+| `V2-TOOL-query-slot-section` | positive | `@app.math.double.do` | `resolvedKind: "slot"`, `identity` of `double`, `nodeId` the body section's span | 05: "a reserved word selects the section it introduces" |
+| `V2-TOOL-query-slot-absent-section` | positive | `@app.math.double.requires` on a `fn` with no `requires` | `resolvedKind: "slot"`, `nodeId` a zero-width span at the section's canonical position | Q1: "A section slot exists for every section the construct admits … written or not" |
+| `V2-TOOL-query-slot-import` | positive | `@app.math.str` where `str` is an import | `resolvedKind: "slot"`, `nodeId` the `use` form's span, `identity: null` | 05: "a declaration or import of that name" |
+| `V2-TOOL-query-slot-test` | positive | `'@tests.math."doubles"'` | `resolvedKind: "slot"`, `identity` of the test (`kind: "@test"`) | 05: "a string selects a test of a module" |
+| `V2-TOOL-query-slot-impl` | positive | `'@app.model.User.impl."Printable"'` and `'@app.model.User.impl."Printable".render'` | `resolvedKind: "slot"`; the block's span, then the member's with the member's identity | 05: "an `impl` block by the canonical text of its target" |
+| `V2-TOOL-query-slot-impl-choice` | positive | `'@app.list.List.impl."Iter(U8)".Item'` | the associated-type choice's span | 05: "a member or choice of an `impl` block" |
+| `V2-TOOL-query-slot-module` | positive | `@app.math` | `resolvedKind: "slot"`, `nodeId` the document node's span, `identity` the module's | 05: "a child module" |
+| `V2-TOOL-query-slot-data` | positive | `'@"project.vibon".targets.(@app).effects'` | `resolvedKind: "slot"`, `nodeId` the list's span in `project.vibon`, `identity: null` | 05: "the confined data document at that workspace path" |
+| `V2-TOOL-query-slot-data-entry` | positive | `'@"project.vibon".targets.(@app).effects.(0)'`, `'@"project.vibon".targets.(@app).grants.(@notes.reader)'`, `'@"project.vibon".dependencies."money"'`, `'@"project.vibon".package.name'` | the list entry, the grant record, the dict entry, the field | 05: "a value in parentheses selects a list entry by position, a record of a list keyed by `name` or a dict entry by its key" |
+| `V2-TOOL-query-slot-dependency-project` | positive | `'@"money/project.vibon".targets'` | the dependency's project file's list | Q44 |
+| `V2-TOOL-query-slot-section-not-admitted` | negative | `@app.math.double.performs` | `@command.invalidInput` | 01: `performs` on a `fn` is `@syntax.invalidSection`; Q1 |
+| `V2-TOOL-query-slot-unknown` | negative | `@app.math.nope`, `'@tests.math."nope"'`, `'@app.model.User.impl."Nope"'`, `'@"project.vibon".targets.(@nope)'`, `'@"nope.vibon"'`, `@nope.math` | each `@command.invalidInput` | 05: "A part that selects nothing is invalid input" |
+| `V2-TOOL-query-slot-ambiguous` | negative | `@app.math.str` on a tree where a written plan left two bindings `str` (an import and a declaration) | `@command.diagnostics` with one `@tool.invalidPlan`, no location, two related spans in source order | 05: "one that selects several candidates with no ordinal after it is `@tool.invalidPlan` with each candidate related"; Q42 |
+| `V2-TOOL-query-slot-ordinal` | positive | `@app.math.str.(1)` on the same tree | the second candidate's span | 05: "the candidate at that position in source order" |
+| `V2-TOOL-query-slot-ordinal-misplaced` | negative | `@app.math.double.(0)` where `double` is one declaration | `@command.invalidInput` | Q48: an integer part at a node that offers no position selects nothing |
+| `V2-TOOL-query-slot-word-string-distinct` | negative | `@tests.math.doubles` (a word where the test's name is a string) | `@command.invalidInput` | 01 Atoms: "`@a.b` and `@a."b"` are different atoms" |
+| `V2-TOOL-query-include-unknown` | negative | `--include types` | `@command.invalidInput` | 05: the option table is closed |
+| `V2-TOOL-query-include-pending` | positive | `@app.math.double --include type` before step 16 | `metadata.type` is `{status: "unavailable", value: null}` | 05: "`unavailable` (with a `null` value)" |
+| `V2-TOOL-query-nesting-limit` | negative | a tree with a module nested 1,025 levels; subject `@workspace` | `@tool.limitExceeded` alone, status `unknown`, `limits.reached: ["sourceNesting"]`, empty payload, `workspaceRevision` the captured tree's revision | 05 Limits: "No later stage runs on the snapshot that holds such a document"; 05: "`workspaceRevision` is `null` only when no snapshot was taken" |
+| `V2-TOOL-query-capture-fault` | negative | a tree whose `project.vibon` has an invalid shape | `@command.diagnostics` with the capture's one diagnostic, empty payload, `workspaceRevision: null` | 05: "A run whose project could not be captured … answers `@command.diagnostics`" |
+| `V2-TOOL-query-reserved-unit-workspace` | negative | a tree with a unit named `workspace` | `@project.reservedUnitName` at capture | 04: "named `tests`, `std`, or `workspace` is `@project.reservedUnitName`" |
+| `ATK-engine-reads-enumerated` | negative | the architecture test given a `slot.rs` containing `std::fs::read` | the test reports it | 05 One workspace engine: "Semantic phases consume immutable inputs they are given" |
+| `ATK-slot-one-resolver` | negative | `git grep -n "fn resolve" crates/vibra-workspace/src` and the call sites of `slot::resolve` in `query/` and `edit/` | one definition; every subject of `query` and of every edit goes through it; a hook that makes `edit` resolve a subject another way fails the test | Q48: one grammar, one resolver |
+| subject grammar | negative | `src/app/main.vib:x`, `src/app/main.vib`, `main.vib:3`, `@`, a code without its `@`, `@app.math.(other)`, `@thing(0).foo` | each `@command.invalidInput` (the last two are `@syntax.invalidName` on the operand, which the command line reports as invalid input) | 05 Workspace queries; 01 Atoms |
+| JSON validates | positive | every envelope of the rows above | validates against the command-result schema with the query payload | 05: "A producer MUST validate every document it emits" |
+| revisions in VIBON expectations | positive | `revisions.ps1 -Check` over a case with `expect.query` | finds and checks the `workspaceRevision` field | 05 Snapshot identity; Q30 |
+
+## Diagnostics and schema changes
+
+Codes: `@tool.limitExceeded` (the pending includes answer a status, not a
+diagnostic), `@tool.invalidPlan` (an ambiguous subject, Q42),
+`@project.reservedUnitName`. Schema: `urn:vibra:schema:v2:query` (new), the
+`query` payload of the command-result schema with its `compact` and
+`diagnostic` members; `resolvedKind` admits `slot`.
+
+## Validation
+
+```powershell
+$env:RUSTFLAGS='-D warnings'
+cargo fmt --all --check
+cargo clippy --locked --offline --workspace --all-targets --all-features -- -D warnings
+cargo test --locked --offline -p vibra-workspace -p vibra-schema -p vibra-cli -p vibra-conformance --all-features
+cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases
+pwsh -NoProfile -File conformance/tools/revisions.ps1 -Root conformance/cases -Check
+$env:RUSTDOCFLAGS='-D warnings'
+cargo doc --locked --offline --workspace --no-deps --all-features
+```
+
+Read: all exit 0; `help` now lists `query` as supported with `["query"]`.
+
+## Stays unavailable
+
+The includes `syntax` (10), `context`, `source`, `signature`, `type`,
+`visibility`, `diagnostics` (16), `effects` (21), `index` (33); every
+expansion (21, 29). Each answers the unavailable status.
+
+## Excluded
+
+Structural and semantic facts; expansions; the index; the fragment parser,
+the composition, and the staged tree (17).
+
+## Completion evidence
+
+- [ ] `conformance/rules.tsv` has one `active` row per case id of this
+      step.
+- [ ] `query::query` takes a `&WorkspaceCapture` and no path: the report
+      quotes the signature.
+- [ ] The report quotes the resolver's table of node kind and part kind as
+      one match, and `ATK-slot-one-resolver` was seen to fail with a second
+      resolver.
+- [ ] The validation commands exit 0.

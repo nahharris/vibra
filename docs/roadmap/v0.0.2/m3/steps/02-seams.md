@@ -3,13 +3,16 @@
 Kind: infrastructure. Every file two M3 steps would otherwise share gains
 its seam here, before any feature lands: module files, dispatch arms that
 answer unavailable, payload variants and schema files, hooks that record
-nothing, the admission hooks under approvals and expectations, the journal
-probe, the query dispatcher, the operation table, case operations and
-manifest keys with the VIBON projection, the output bound with its
-exhausted envelope. No observable behaviour changes except the `help`
+nothing, the one `FileTree` the capture reads through with the record of
+what it consulted, the coordination holds around a package's reads, the
+pin admission and approval-state hooks, the journal probe, the query
+dispatcher, the slot module, the operation table with a test of its
+dispatch, case operations and manifest keys with the VIBON projection over
+the tool's JSON domain, the output bound with its exhausted envelope and
+the `fits` check. No observable behaviour changes except the `help`
 inventory's `operations` of `eval`, `edit`, and `reference`, which the new
 case operations fix, and the envelope's `approvals` field, empty until step
-12.
+14.
 Depends on: 01.
 Crates: `vibra-workspace`, `vibra-types`, `vibra-syntax`, `vibra-fmt`,
 `vibra-cli`, `vibra-schema`, `vibra-conformance`.
@@ -44,8 +47,11 @@ Crates: `vibra-workspace`, `vibra-types`, `vibra-syntax`, `vibra-fmt`,
 | `crates/vibra-conformance/src/standard.rs:192` | `pub fn standard_dispatcher` | registers the three stub handlers |
 | `crates/vibra-conformance/src/manifest.rs:113` | `pub struct CaseInputs` | `subject`, `include`, `expand`, `arguments`, `operations` keys |
 | `crates/vibra-conformance/src/manifest.rs:171` | `pub struct CaseExpectations` | `query`, `index`, `eval`, `edit` |
-| `crates/vibra-workspace/src/snapshot.rs:167` | `pub fn capture` | calls `journal::pending` first and `approval::capture` |
-| `crates/vibra-workspace/src/semantic.rs:85` | `pub fn check_snapshot` | calls `approval::admit` with the expectations |
+| `crates/vibra-workspace/src/snapshot.rs:167` | `pub fn capture` | calls `journal::pending` first and `approval::capture`; reads every file through the `FileTree` |
+| `crates/vibra-workspace/src/snapshot.rs:188` | `match fs::read(&candidate.canonical) {` | a read that goes through the `FileTree` afterwards |
+| `crates/vibra-workspace/src/discovery.rs:92` | `fs::read(marker)` | the root package's `project.vibon`: `coordination::hold_shared` is called before it |
+| `crates/vibra-workspace/src/dependencies.rs:367` | `fs::read(&marker)` | a dependency's project file: its package's `hold_shared` is called before it |
+| `crates/vibra-workspace/src/semantic.rs:85` | `pub fn check_snapshot` | calls `approval::pin::admit` first and `approval::state` after the check |
 | `crates/vibra-workspace/src/test_runner.rs:516` | `let (check, diagnostics) = match check_selection(snapshot, selector, &modules) {` | the path every test run takes; calls `approval::admit_test_run` after it |
 | `crates/vibra-types/src/check/expr.rs:591` | `pub(crate) struct BodyChecker` | one call into `facts` where an expression's type is final, with the dispatch inputs |
 | `crates/vibra-types/src/check/mod.rs:74` | `pub struct CheckResult` | `facts()` and `checked_edges()` return the empty tables; `finish_body` is called where a body's checking ends |
@@ -58,13 +64,18 @@ its "not yet" value, with a doc comment naming the step that fills it.
 
 - `crates/vibra-workspace/Cargo.toml`
 - `crates/vibra-workspace/src/lib.rs`
+- `crates/vibra-workspace/src/discovery.rs`
+- `crates/vibra-workspace/src/dependencies.rs`
 - `crates/vibra-workspace/src/snapshot.rs`
+- `crates/vibra-workspace/src/tree.rs`
 - `crates/vibra-workspace/src/semantic.rs`
 - `crates/vibra-workspace/src/test_runner.rs`
+- `crates/vibra-workspace/src/slot.rs`
 - `crates/vibra-workspace/src/identity/mod.rs`
 - `crates/vibra-workspace/src/identity/claim.rs`
 - `crates/vibra-workspace/src/identity/witness.rs`
 - `crates/vibra-workspace/src/approval.rs`
+- `crates/vibra-workspace/src/approval/pin.rs`
 - `crates/vibra-workspace/src/approve_write.rs`
 - `crates/vibra-workspace/src/present.rs`
 - `crates/vibra-workspace/src/eval.rs`
@@ -77,8 +88,9 @@ its "not yet" value, with a doc comment naming the step that fills it.
 - `crates/vibra-workspace/src/query/index.rs`
 - `crates/vibra-workspace/src/edit/mod.rs`
 - `crates/vibra-workspace/src/edit/plan.rs`
-- `crates/vibra-workspace/src/edit/slot.rs`
+- `crates/vibra-workspace/src/edit/staged.rs`
 - `crates/vibra-workspace/src/edit/operations.rs`
+- `crates/vibra-workspace/src/edit/coordination.rs`
 - `crates/vibra-workspace/src/edit/apply.rs`
 - `crates/vibra-workspace/src/edit/journal.rs`
 - `crates/vibra-workspace/src/edit/recover.rs`
@@ -159,17 +171,30 @@ its "not yet" value, with a doc comment naming the step that fills it.
 ## Ordered tasks
 
 1. `vibra-workspace`: add the dependency `vibra-fs-scope`, the `mod` lines
-   and the `pub use` of the boundary types' names as empty modules; in
-   `snapshot.rs` the call `journal::pending(root)` before any file is read,
-   whose result (none) lets the capture proceed, and the call
-   `approval::capture(root)` whose result (no record) joins the revision
-   records; in `semantic.rs` `check_snapshot` takes an `Expectations
-   {revision, approval}` and calls `approval::admit(..)`, whose result (no
-   diagnostic, no approval in force) joins the check; in `test_runner.rs`,
-   after `check_selection`, the call `approval::admit_test_run(..)` whose
-   result (no diagnostic, an empty list) joins the run, and `TestRun`
-   carries the list. Invariant: `cargo test -p vibra-workspace` passes
-   unchanged; the revision of `examples/hello` is unchanged.
+   and the `pub use` of the boundary types' names as empty modules;
+   `tree.rs` with the trait `FileTree` (`read`, `list`, `kind`,
+   `consulted`) and its one real implementation over the filesystem, which
+   records every path it reads, lists, or finds absent; `discovery.rs`,
+   `dependencies.rs`, and `snapshot.rs` take a `&dyn FileTree` and read
+   through it and through nothing else, so a capture over another
+   implementation (step 17's staged tree) sees exactly what this one sees;
+   in `discovery.rs` the call `coordination::hold_shared(root, package)`
+   before the root's `project.vibon` is read, in `dependencies.rs` the same
+   before each `@path` dependency's project file, and `release` after the
+   capture's last read, each a no-op until step 19; in `snapshot.rs` the
+   call `journal::pending(root)` before any file is read, whose result
+   (none) lets the capture proceed, and the call `approval::capture(root)`
+   whose result (no record) joins the revision records; in `semantic.rs`
+   `check_snapshot` takes an `Expectations {revision, approval}`, calls
+   `approval::pin::admit(..)` first (no pin, no refusal) and
+   `approval::state(..)` after the check (no approval found), whose list
+   joins the envelope; in `test_runner.rs`, after `check_selection`, the
+   call `approval::admit_test_run(..)` whose result (no refusal, an empty
+   list) joins the run, and `TestRun` carries the list; `slot.rs` empty,
+   for step 09. Invariant: `cargo test -p vibra-workspace` passes
+   unchanged; the revision of `examples/hello` is unchanged; `git grep
+   "std::fs::read" crates/vibra-workspace/src` shows `tree.rs`,
+   `approval.rs`, and `edit/journal.rs` only.
 2. `vibra-types`: `check/facts.rs` with `Fact<T>`, `NodeFact`,
    `CheckedEdge`, `BodyVerdict`, and the recording functions as no-ops:
    `record_expr(node, inputs)` where `inputs` carries the expected and
@@ -183,14 +208,17 @@ its "not yet" value, with a doc comment naming the step that fills it.
 3. `vibra-syntax::position`, `vibra-syntax::slot`, and `vibra-fmt::fragment`:
    empty modules with their `mod` lines. `edit::apply` holds the stubs
    `apply`, `publish_source`, and `publish_approval`, each returning
-   `Applied::Failed` with a diagnostic naming the step, so that steps 17
+   `Applied::Failed` with a diagnostic naming the step, so that steps 19
    and 18 never share a file; `edit::journal` holds `pending` answering
-   `None`; `edit::recover` and `approve_write` hold stubs. `edit::mod`
+   `None`; `edit::coordination` holds `hold_shared` and `release` as
+   no-ops; `edit::recover` and `approve_write` hold stubs. `edit::mod`
    holds the operation table: one entry per operation kind (`replace`,
    `insert`, `remove`, `rename`, `imports`, `fix`, `format`, `recover`) to a
    planner in the kind's own module, each answering unavailable until its
    step, so the conformance handler and the CLI dispatch through the table
-   and no later step edits them.
+   and no later step edits them; a host test drives every kind through the
+   handler and through the CLI and sees each kind's unavailable answer, so
+   the generic dispatch is proven before any planner exists.
 4. `vibra-cli`: the command modules, each `pub const SUPPORTED: bool =
    false` and `pub fn run(&Invocation) -> Response` answering
    `@command.unavailable`; `edit/` has one module per subcommand
@@ -214,12 +242,14 @@ its "not yet" value, with a doc comment naming the step that fills it.
    `@tool.limitExceeded` with no location, `limits.reached:
    ["outputBytes"]`, `complete: false`, and the payload's `exhausted()`
    form, which every `Payload` variant defines (every list empty, every
-   program-derived string empty or `null`, the commit fields kept).
+   program-derived string empty or `null`, the commit fields kept); and
+   `render::fits(envelope)`, which renders into a counting sink that keeps
+   nothing and says whether the bound holds, for the writers of step 19.
    Invariant: the exhausted form of every payload renders under 4 KiB.
 6. `vibra-schema`: the `Payload` variants `Query`, `Eval`, `Edit`,
    `Approve`, `Lint`, `Reference`, each a `Box` of an empty struct in its
    module; the envelope field `approvals` (a list of `{target, identity}`,
-   `[]` until step 12); the command-result schema split so each payload is
+   `[]` until step 14); the command-result schema split so each payload is
    one file under `schemas/v2/payloads/`, referenced by `$ref`;
    `payloads/query.json` with one optional member per include and
    expansion, each a `$ref` to its own file under `schemas/v2/query/`,
@@ -229,16 +259,19 @@ its "not yet" value, with a doc comment naming the step that fills it.
 7. `vibra-workspace::query::mod`: the dispatcher table from each include
    and expansion name to a `MemberFn` in the member's own module, each
    answering `{status: "unavailable", value: null}`; `query` resolves the
-   subject (step 07 fills it) and walks the table.
+   subject (step 09 fills it) and walks the table.
 8. `vibra-conformance`: `ConformanceOperation::{Eval, Edit}` with their
    profiles and `as_str`; `CaseInputs` gains `subject`, `include`,
    `expand`, `arguments`, `operations`; `CaseExpectations` gains `query`,
    `index`, `eval`, `edit`; `projection::to_vibon(json)`, the VIBON
-   projection of any JSON document as [Q30](../spec-questions.md#q30-the-query-case-inputs-expectation-comparison)
-   defines it, and the comparison of a projected result with an expectation
-   file as decoded values; the `query`, `eval`, and `edit` handlers
-   registered and answering unavailable; the architecture table's new
-   arrow.
+   projection of a JSON document of the tool's domain as
+   [Q30](../spec-questions.md#q30-the-query-case-inputs-expectation-comparison)
+   and [Q60](../spec-questions.md#q60-the-domain-of-the-vibon-projection)
+   define it (keys sorted canonically, integers mapped by value within the
+   safe range, anything else refused), and the comparison of a projected
+   result with an expectation file as decoded values; the `query`, `eval`,
+   and `edit` handlers registered and answering unavailable; the
+   architecture table's new arrow.
 
 ## Test matrix
 
@@ -248,10 +281,12 @@ its "not yet" value, with a doc comment naming the step that fills it.
 | unavailable operands not validated | positive | `vibra --format json query nonsense --include bogus` | `@command.unavailable`, exit 4, no diagnostic | 05 Command surface: "A well-formed line of such a command is unavailable whatever its operands hold" |
 | expect-revision parsed | positive | `vibra --format json edit imports src/app/main.vib --expect-revision sha256:00` | `@command.unavailable` (the command is not yet supported); the option is accepted by the grammar | Q14 |
 | expect-revision repeated | negative | the same with the option twice | `@command.invalidInput`, exit 2 | 05 Command surface: "a repeated single option … are invalid input" |
-| expect-approval parsed | positive | `vibra --format json check --expect-approval sha256:00` | `@command.ok` or `@command.diagnostics` as without the option: no approval exists yet to compare, and the hook answers nothing until step 12 | Q40 |
+| expect-approval parsed | positive | `vibra --format json check --expect-approval sha256:00` | `@command.ok` or `@command.diagnostics` as without the option: no approval exists yet to compare, and the hook answers nothing until step 14 | Q40 |
 | expect-approval on a read-only query | negative | `vibra --format json query @workspace --expect-approval sha256:00` | `@command.invalidInput`: the option belongs to `check`, `test`, `run`, and the mutating commands | 05 Command surface: "An unknown command or option … are invalid input" |
 | approvals field present | positive | every envelope of the existing CLI tests | `approvals: []` and the envelope validates | Q40 |
-| journal probe silent | positive | `check` on a tree with no journal | the capture proceeds; `journal::pending` returned `None` and read one path | Q15 item 5 |
+| journal probe silent | positive | `check` on a tree with no journal | the capture proceeds; `journal::pending` returned `None` and read one path | Q15 item 6 |
+| one file tree | positive | `git grep -n "std::fs::read\|read_dir\|metadata(" crates/vibra-workspace/src` | `tree.rs`, `approval.rs`, and `edit/journal.rs` only; a capture over a recording `FileTree` lists every path it consulted, the absent `project-lock.vibon` included | the architecture, "The seams of step 02" |
+| holds silent | positive | `check` under a hook that records `coordination::hold_shared` and `release` | one hold per package before its `project.vibon` is read and one release after the last read; both no-ops | Q56 |
 | `ATK-output-bound-oversized-scalar` | negative | a test hook makes `fmt` preview a `text` of 17 MiB | the exhausted envelope: status `unknown`, `@tool.limitExceeded`, `limits.reached: ["outputBytes"]`, `complete: false`, `text: null`, `written: false`; the document written is under the bound and validates | 05: "the tool emits the exhausted envelope instead … It never emits truncated JSON" |
 | `ATK-output-bound-oversized-item` | negative | a test hook makes `check` render one diagnostic whose message is 17 MiB | the exhausted envelope with `diagnostics` holding the one `@tool.limitExceeded` only, `obligations: []` | the same |
 | exhausted forms fit | positive | `Payload::exhausted()` of every variant, in an envelope with every scalar at its longest fixed value | each renders under 4 KiB and validates | Q28 |
@@ -259,8 +294,13 @@ its "not yet" value, with a doc comment naming the step that fills it.
 | query members by reference | positive | a query payload with every member present as an empty object | validates against `payloads/query.json` through the `$ref`s | Q33 |
 | manifest keys | positive | a `case.toml` with `operation = "query"`, `subject`, `include`, `expand`, `expect.query` | decodes; `operation = "eval"` with `arguments` decodes under `interpreterV2`; `operation = "edit"` with `operations = "ops.vibon"` decodes under `toolingV2` | 07 Case operations and inputs; Q30, Q31 |
 | manifest: wrong profile | negative | `operation = "eval"` with `profile = "toolingV2"` | rejected | 07 Conformance profiles: "a case manifest that names any other is malformed" |
-| projection | positive | a table of JSON documents: an object of identifiers, an object with a `sha256:` key, a nested array, `2`, `-1`, `1.5`, `true`, `null`, a string `"@fn"` | the record, the dict, the list, `2u64`, `-1i64`, `1.5f64`, `true`, `@null`, the string, each as Q30's table says; a record and a dict whose keys spell alike compare unequal | 07 Case operations and inputs: the projection |
+| projection | positive | a table of JSON documents: an object of identifiers, an object with a `sha256:` key, a nested array, `2`, `-1`, `true`, `null`, a string `"@fn"` | the record, the dict, the list, `2u64`, `-1i64`, `true`, `@null`, the string, each as Q30's table says; a record and a dict whose keys spell alike compare unequal | 07 Case operations and inputs: the projection |
+| `ATK-projection-reordered-keys` | positive | two serializations of one object, `{"b": 1, "a": 2}` and `{"a": 2, "b": 1}`, as a record and as a dict | both project to the same value, keys sorted by their UTF-8 bytes | 07: "sorted by the UTF-8 bytes of their keys"; Q60 |
+| `ATK-projection-boundary-numbers` | positive | `0`, `9007199254740991`, `-1`, `-9007199254740991`, and `1E0` spelled as JSON allows | `0u64`, `9007199254740991u64`, `-1i64`, `-9007199254740991i64`; `1E0` is refused as outside the domain (a spelling the tool never emits) | 07: "mapped by its value … whatever its spelling"; Q60 |
+| `ATK-projection-out-of-domain-refused` | negative | `1.5`, `1e3`, `9007199254740992`, `-9007199254740992`, `18446744073709551615` | each refused; the handler reports the case malformed and compares nothing | 07: "any other number is outside the domain and refused" |
 | projection compares as values | positive | an expectation file laid out over several lines with a comment, against the projected result | equal | 07: "A projected expectation is compared as decoded values" |
+| operation table dispatch | positive | every operation kind driven through the `edit` handler and the CLI's `edit` arms | each answers unavailable through the table; a kind removed from the table fails the test | the architecture, "The seams of step 02" |
+| `fits` | positive | an envelope of 15 MiB, then one of 17 MiB | `true`, then `false`; nothing is written to the output | Q58 |
 | handlers unavailable | positive | a `query` case run through the runner | reported unavailable, not passed | 07: "A missing conformance handler is an unavailable observation, not a passing one" |
 | facts hooks are silent | positive | `cargo test -p vibra-types` | passes unchanged; `CheckResult::facts()` and `checked_edges()` of any check are empty | architecture, "The seams of step 02" |
 | approval hooks are silent | positive | `cargo test -p vibra-workspace -p vibra-cli` | passes unchanged; the `examples/hello` revision pin is unchanged; `TestRun`'s list is empty | the same |
@@ -307,6 +347,9 @@ Every behaviour; this step makes room.
 - [ ] `git grep -n "facts::" crates/vibra-types/src/check` shows exactly
       four call sites, in `expr.rs`, `pattern.rs`, `declare.rs`, and
       `mod.rs`.
-- [ ] `git grep -n "admit_test_run\|journal::pending" crates/vibra-workspace/src`
-      shows one call each, after `check_selection` and first in `capture`.
+- [ ] `git grep -n "admit_test_run\|journal::pending\|hold_shared"` under
+      `crates/vibra-workspace/src` shows one call of the first after
+      `check_selection`, one of the second first in `capture`, and two of
+      the third, before the root's and before a dependency's project file
+      is read.
 - [ ] The validation commands exit 0, and the corpus counts are unchanged.

@@ -15,10 +15,10 @@ Crates: `vibra-diagnostics`, `vibra-cli`.
   [questions](../spec-questions.md) it cites, Q1 to Q50 as they bear on the
   chapters; [AGENTS.md](../../../../../AGENTS.md) "Specification changes";
   [architecture](../architecture.md) "The principle".
-- The four chapters as they stand: [03](../../../../spec/03-effects.md),
-  [04](../../../../spec/04-programs-and-packages.md),
-  [05](../../../../spec/05-tooling.md),
-  [07](../../../../spec/07-diagnostics-and-conformance.md).
+- The four chapters as they stand: [05](../../../../spec/03-effects.md),
+  [06](../../../../spec/04-programs-and-packages.md),
+  [07](../../../../spec/05-tooling.md),
+  [09](../../../../spec/07-diagnostics-and-conformance.md).
 
 ## Entry points
 

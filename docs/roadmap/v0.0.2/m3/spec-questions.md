@@ -66,59 +66,95 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   whole covers every change; replacing a section restates only the part
   that changes, which is what keeps the common repair cheap in tokens.
 
-  **Slot subjects.** A slot is addressed by a query subject of the
-  [tooling chapter](../../../spec/05-tooling.md#workspace-queries) extended
-  by four forms, which `query` accepts as well
-  ([Q48](#q48-the-slot-subject-grammar)):
+  **Slot subjects.** A slot is addressed by an ordinary atom
+  ([Q48](#q48-the-slot-subject-grammar)): `.` is the only separator, and a
+  part is a word, a string, or a literal value in parentheses. Each part is
+  a key at the node the previous parts reached, and the keys of the kinds a
+  node offers cannot collide, so no punctuation carries a sort. `query`
+  accepts the same atoms:
 
   | Slot | Subject | Example |
   | --- | --- | --- |
   | a declaration with an entity atom: a `type`, an `interface`, a `fn`, a `proc`, a module value, a member, a case, an associated type | its canonical atom | `@gate.tally.count`, `@app.model.Shape.circle` |
-  | a test | its selector | `@tests.main::"counts"` |
-  | an import | its module's atom, `::`, and its local name | `@app.math::str` |
-  | an `impl` block | its owner's atom, `#impl(`, its target as the [anchor](../../../spec/02-type-system.md#declared-types) spells it, `)`; a member or a choice of the block follows with `.` | `@app.model.User#impl(Printable)`, `@app.model.User#impl(Printable).render` |
+  | a test | its module's atom and the test's name as a string part | `@tests.main."counts"` |
+  | an import | its module's atom and the local name it binds | `@app.math.str` |
+  | an `impl` block | its owner's atom, the reserved word `impl`, and the target as the [anchor](../../../spec/02-type-system.md#declared-types) spells it, as a string part; a member or a choice of the block follows as a word | `@app.model.User.impl."Printable"`, `@app.list.List.impl."Iter(U8)".next` |
   | a module | its atom, whether or not its file exists | `@gate.util` |
-  | a section of a declaration | the declaration's subject, `#`, and the section's keyword | `@gate.tally.count#do`, `@gate.main.main#performs`, `@app.config.limit#be` |
-  | the project file of a local package, or one of its records, lists, or entries | `project.vibon` (the root's) or the file's workspace path, then `#` and a path of field names, with a key in brackets after a list keyed by `name` or a dict | `project.vibon#targets[@gate].effects`, `project.vibon#targets[@gate].grants[@notes.reader]`, `gate-pure/project.vibon#dependencies` |
+  | a section of a declaration | the declaration's subject and the section's reserved word | `@gate.tally.count.do`, `@gate.main.main.performs`, `@app.config.limit.be` |
+  | the project file of a local package, or one of its records, lists, or entries | the file's workspace path as a string part, then field names as words, a record of a list keyed by `name` or a dict entry by its key as a value or string part, a list entry by its position | `@"project.vibon".targets.(@gate).effects`, `@"project.vibon".targets.(@gate).grants.(@notes.reader)`, `@"gate-pure/project.vibon".dependencies."money"` |
+  | the n-th of several candidates one part selects (an ill-formed state a written plan may leave) | the ambiguous part, then the ordinal as a value part, counting from 0 in source order | `@app.math.str.(1)`, `@tests.main."counts".(1).do` |
 
   A section slot exists for every section the construct admits
   ([01 Grammar](../../../spec/01-source-language.md#grammar)), written or
   not: `replace` on an absent optional section writes it, `remove` deletes
   it, and `replace` on a required section rewrites it. A position subject
-  is not a slot: positions are for reading.
+  (`path:offset`) is not a slot and not an atom: positions are for reading.
 
   **Operations.** Three written operations, three derived ones, and the
   plan that holds several:
 
   | Command | Operation | `TEXT` |
   | --- | --- | --- |
-  | `edit replace SUBJECT TEXT [--write]` | the node at the slot is replaced | the new source text of the node alone: a whole declaration (`fn … endfn`, `use … enduse`); a section's operand after its keyword (`{n: I32}`, `n: I64`, `Ordered.greater(n 0i32)`, the statements of a body, `@public`, `"""…"""`); a module's whole text; a VIBON value for a data slot |
-  | `edit insert SUBJECT TEXT [--write]` | one or more items are appended to a container: a module (created, with its directories, when its file does not exist), a `type`, an `interface`, an `impl`, a project list or dict | the items as they are written inside the container; a `use` goes into the import block in sorted position; every other item at the end of its group |
+  | `edit replace SUBJECT TEXT [--write]` | the node at the slot is replaced | the new source text of exactly one node of the slot's kind: a whole declaration (`fn … endfn`, `use … enduse`); a section's operand after its keyword (`{n: I32}`, `n: I64`, `Ordered.greater(n 0i32)`, the statements of a body, `@public`, `"""…"""`); a module's whole text; a VIBON value for a data slot |
+  | `edit insert SUBJECT TEXT [--write]` | one or more items are appended to a container: a module (created, with its directories, when its file does not exist), a `type`, an `interface`, an `impl`, a project list or dict | the source text of one or more items of the container's kind, as they are written inside it; a `use` goes into the import block in sorted position; every other item at the end of its group |
   | `edit remove SUBJECT [--write]` | the node at the slot is removed: a declaration, an import, a test, an `impl`, a member, a case, an optional section, a module and its file, a project entry | none |
   | `edit rename SUBJECT NEWNAME [--write]` | the tool finds every token resolution binds to the identity and renames it ([Q19](#q19-what-edit-rename-may-rename-and-what-it-reports)) | none; the agent could not write this plan, since the references are the tool's to find |
   | `edit imports PATH [--write]` | the tool sorts a module's imports and removes the unused ones ([Q20](#q20-what-edit-imports-does)) | none |
   | `edit fix SUBJECT [--write]` | the tool applies the one safe fix at the subject ([Q21](#q21-which-codes-gain-a-safe-fix)) | none |
-  | `edit plan OPERATIONS [--write]` | several operations checked and applied as a unit, because a change of a signature and of its call sites has no well-typed intermediate state | `OPERATIONS` is one VIBON list of operation records, `{kind: @replace subject: Str text: Str}`, `{kind: @insert subject: Str text: Str}`, `{kind: @remove subject: Str}`, `{kind: @rename subject: Str name: Str}`, `{kind: @imports path: Str}`, `{kind: @fix subject: Str}`; every subject is resolved against the capture |
+  | `edit plan OPERATIONS [--write]` | several operations checked and applied as a unit, because a change of a signature and of its call sites has no well-typed intermediate state | `OPERATIONS` is one VIBON list of operation records, `{kind: @replace subject: Atom text: Str}`, `{kind: @insert subject: Atom text: Str}`, `{kind: @remove subject: Atom}`, `{kind: @rename subject: Atom name: Str}`, `{kind: @imports path: Str}`, `{kind: @fix subject: Atom}`; every subject is resolved against the capture |
 
   `TEXT` and `OPERATIONS` are one canonical VIBON value each, as `DATA` is
-  for `project add`. Each single-operation command is the one-element plan,
-  so the engine has one entry. `edit body` is not a command: the section
-  slot `#do` is the body edit at the same token cost, and the general
-  mechanism is strictly more general.
+  for `project add`: `TEXT` is a VIBON string, quotes included, so a shell
+  passes it inside single quotes. Each single-operation command is the
+  one-element plan, so the engine has one entry. `edit body` is not a
+  command: the section slot `.do` is the body edit at the same token cost,
+  and the general mechanism is strictly more general. The operand `TEXT` of
+  `replace` is exactly one node; that of `insert` is a list of items; the
+  two are distinct kinds and the batch says so for the chapter.
 
   **Well-formed by construction.** New text is parsed as exactly the kind
-  of node its slot holds, and the parse must consume the whole text: a
-  body text that holds a closer, a section keyword, or a second
-  declaration, a section operand that is not one operand, a declaration
-  text that is not one declaration, a data value that is not one value, is
-  invalid input. The engine then places the node where the grammar
+  of node its slot holds, and the parse must consume the whole text. A text
+  whose parse fails (an unterminated string or doc string, an unmatched
+  delimiter), or that holds a closer, a section keyword, a second
+  declaration, a second operand, or any token after the node, is a
+  **syntax rejection** of the operation: `@command.diagnostics` with the
+  syntax diagnostics located in the text (source identity `<text>`, or
+  `<operations>[i].text` in a plan), `plan: null`, nothing staged. It is
+  kept distinct from a checker rejection of the result, which is a plan with
+  `resultingDiagnostics` ([Q45](#q45-writing-a-plan-the-checker-rejects)).
+  The parsed node is then placed in the document's tree where the grammar
   requires it (a `use` first, a section at most once and in canonical
-  order, `do` last), so no edit produces a document the reader rejects;
-  the staged snapshot is formatted and checked, never repaired. An
-  operation that is ill-formed is invalid input: a slot that does not
-  exist, a required section removed, an insert into something that is not
-  a container, a section a construct does not admit, a subject in `@std`
-  or under `dep/` ([Q17](#q17-what-edit-may-write-and-what-confines-it)).
+  order, `do` last); the formatter prints the composed tree; and the printed
+  document is parsed again and must have the intended shape: the edited slot
+  holds the node and every other slot the node it held before. No text is
+  spliced into text, so a valid fragment that would change shape under
+  splicing keeps its shape: a body ending in a line comment does not comment
+  out `endfn`, and a `use` inserted under a leading comment leaves the
+  comment with the form it preceded. The property is the formatter's:
+  printing a tree then parsing the print gives the tree back. A plan is
+  writable only after that check; a composed document the reader rejects is
+  a syntax rejection of the plan (removing the only case of a variant, or
+  replacing `of` while cases remain, leaves a `type` with neither
+  alternative of the grammar). An operation that is ill-formed is invalid
+  input: a slot that selects nothing, a required section removed, an insert
+  into something that is not a container, a section a construct does not
+  admit, a subject in `@std` or under `dep/`
+  ([Q17](#q17-what-edit-may-write-and-what-confines-it)), an operand that
+  is not a VIBON string. A subject that selects several candidates with no
+  ordinal part to settle it is `@tool.invalidPlan` with each candidate
+  related ([Q18](#q18-overlapping-operations-and-the-order-of-a-plan)).
+
+  Context-dependent structure follows from the one rule and needs none of
+  its own: a representation switch is the plan that removes every case and
+  replaces `.of`, valid as a unit; a guard's `else` is part of the guard
+  section's operand (`requires expr [else expr]`), so replacing `.requires`
+  restates both and removing it removes both; an `impl`'s choice is the
+  word part after the block (`@app.list.List.impl."Iter(U8)".Item`); a dict
+  entry of the project file is its key as a value or string part; an empty
+  module is a valid document (`replace @app.util '""'` leaves the empty
+  text); `insert` on a module whose file does not exist under an existing
+  unit creates it, while an atom whose first part names no unit selects
+  nothing.
 
   **Honest about the rest.** A plan whose result the checker rejects is
   still a valid plan: the agent may be half way through a larger change,
@@ -131,28 +167,34 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   **The report is the tool's.** Every plan states, computed by the engine
   from the snapshot before and the staged snapshot after, never from the
   agent's description: each declaration whose nominal identity, claim, or
-  witness changes; each effect row and each admission ceiling that grows
-  or shrinks; each approval the result would void and why; each document
+  witness changes, with the per-use facts that changed; each effect row and
+  each admission ceiling that grows or shrinks; each binding recipe that
+  changes; each approval the result would void and why; each document
   created, changed, or removed; and the resulting diagnostics
   ([Q19](#q19-what-edit-rename-may-rename-and-what-it-reports),
-  [Q49](#q49-the-shape-of-the-report)). No write happens before the report
-  is computed, the preview and the applied result carry the same report,
-  and over MCP a write needs the plan returned earlier. The agent's own
-  account of a change is never the record.
+  [Q49](#q49-the-shape-of-the-report)). No write is committed before the
+  report is rendered and fits the output bound
+  ([Q58](#q58-no-write-without-its-report)); a preview is not required
+  before a write, since the applied result carries the full report. The
+  agent's own account of a change is never the record.
 
   **Token cost.** For each operation, the exact command line an agent
-  writes for a realistic change of the gate program and what it restates:
+  writes for a realistic change of the gate program, as PowerShell passes
+  it (single quotes keep the inner double quotes, the parentheses, and the
+  `@`; `sh` quotes the same way), and what it restates:
 
   | Change | Command | Restated |
   | --- | --- | --- |
-  | a body repair | `vibra --format json edit replace @gate.tally.count#do "return I32.add(total 1i32)"` | the new body alone |
-  | a result type | `vibra --format json edit replace @gate.tally.count#returns "count: I64"` | the one section |
-  | a signature and its call sites | `vibra --format json edit plan '[{kind: @replace subject: "@gate.tally.count#takes" text: "{lines: List(Str) start: I64}"} {kind: @replace subject: "@gate.main.main#do" text: "…"}]'` | the two sections that change |
-  | a wider ceiling | `vibra --format json edit replace @gate.main.main#performs "{EnvReadArgs DirList DirReadText DirWriteText StdoutText}"` | the row |
-  | a target's admission ceiling | `vibra --format json edit insert "project.vibon#targets[@gate].effects" "@std.fs.DirWriteText"` | the one entry |
-  | a contract | `vibra --format json edit replace @gate.tally.count#requires "Ordered.greaterOrEqual(start 0i64)"` | the predicate |
-  | a new declaration | `vibra --format json edit insert @gate.tally "fn clamp takes {n: I64} returns m: I64 do … endfn"` | the declaration |
-  | a new module | `vibra --format json edit insert @gate.util "use @std.str enduse fn … endfn"` | the module's text |
+  | a body repair | `vibra --format json edit replace @gate.tally.count.do '"return I32.add(total 1i32)"'` | the new body alone |
+  | a result type | `vibra --format json edit replace @gate.tally.count.returns '"count: I64"'` | the one section |
+  | a signature and its call sites | `vibra --format json edit plan '[{kind: @replace subject: @gate.tally.count.takes text: "{lines: List(Str) start: I64}"} {kind: @replace subject: @gate.main.main.do text: "…"}]'` | the two sections that change |
+  | a wider ceiling | `vibra --format json edit replace @gate.main.main.performs '"{EnvReadArgs DirList DirReadText DirWriteText StdoutText}"'` | the row |
+  | a target's admission ceiling | `vibra --format json edit insert '@"project.vibon".targets.(@gate).effects' '"@std.fs.DirWriteText"'` | the one entry |
+  | a contract | `vibra --format json edit replace @gate.tally.count.requires '"Ordered.greaterOrEqual(start 0i64)"'` | the predicate |
+  | a new declaration | `vibra --format json edit insert @gate.tally '"fn clamp takes {n: I64} returns m: I64 do … endfn"'` | the declaration |
+  | a new module | `vibra --format json edit insert @gate.util '"use @std.str enduse fn … endfn"'` | the module's text |
+  | a test's body | `vibra --format json edit replace '@tests.main."counts".do' '"…"'` | the body |
+  | an `impl` member's body | `vibra --format json edit replace '@app.model.User.impl."Printable".render.do' '"return value.name"'` | the body |
   | a removal | `vibra --format json edit remove @gate.tally.old` | nothing |
   | a rename | `vibra --format json edit rename @gate.tally.count tally` | the new name |
 
@@ -160,8 +202,9 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   hunk, must get line numbers and context bytes exactly right, and nothing
   checks that a hunk is one node. A slot edit restates the node and
   nothing else, and the formatter lays it out.
-- **Depends.** Steps 02, 07, 09, 15, 17, 23, 37, 40. Rows `V2-TOOL-edit-*`
-  of step 15, `ATK-edit-slot-*`, `ATK-edit-plan-overlap-refused`.
+- **Depends.** Steps 02, 09, 11, 17, 19, 25, 39, 42. Rows `V2-TOOL-edit-*`
+  of step 17, `ATK-edit-slot-*`, `ATK-edit-compose-no-splice`,
+  `ATK-edit-plan-overlap-refused`.
 
 ### Q2. Canonical source text
 
@@ -188,9 +231,9 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   token. The text ends at the node's closer. The identity therefore
   promises exactly the equivalences of this normal form, no more
   ([Q6](#q6-what-each-hash-survives)).
-- **Depends.** Steps 05, 06, 11. Rows `V2-TOOL-claim-comment-same`,
+- **Depends.** Steps 07, 08, 13. Rows `V2-TOOL-claim-comment-same`,
   `V2-TOOL-claim-layout-same`, `V2-TOOL-claim-vector`,
-  `ATK-witness-vector-framing`, and every row of step 05.
+  `ATK-witness-vector-framing`, and every row of step 07.
 
 ## Identity
 
@@ -244,7 +287,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   inferred by the checker enters a claim: a claim is the public contract as
   written, resolved to identities. The theory is content addressing of the
   interface, not of the implementation.
-- **Depends.** Step 06. Rows `V2-TOOL-claim-kind-*`,
+- **Depends.** Step 08. Rows `V2-TOOL-claim-kind-*`,
   `V2-TOOL-claim-omitted-row-equals-empty`,
   `V2-TOOL-claim-omitted-representation`,
   `V2-TOOL-claim-interface-bound-changes`,
@@ -271,7 +314,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   so `dependencies` lists only what the hashed text resolves to, which for
   an owner includes its members' references. No exception is added: one
   rule, "the whole declaration".
-- **Depends.** Step 11. Rows `V2-TOOL-witness-member-edit-changes-owner`,
+- **Depends.** Step 13. Rows `V2-TOOL-witness-member-edit-changes-owner`,
   `V2-TOOL-witness-member-own-group`.
 
 ### Q5. Which references make a witness dependency
@@ -296,7 +339,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   body, to a local declaration, a dependency package, or `@std` alike.
   Second, every **checked edge**: a choice the checker makes that the
   source does not spell, exported by the checker's facts
-  (step [10](steps/10-semantic-facts.md)) as a list of `{from, to, kind}`
+  (step [12](steps/12-semantic-facts.md)) as a list of `{from, to, kind}`
   with `kind` one of `@implementationMember` (the member of the `impl` a
   call through an interface selects, a destination dispatch included),
   `@defaultMember` (a default member instantiated for a receiver),
@@ -309,8 +352,12 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   everything that names or selects the library, as "however far" implies.
   No set of declarations is exempt. The approval pins the toolchain
   separately only because a toolchain change may change a witness without
-  changing any project byte.
-- **Depends.** Steps 10, 11. Rows `V2-TOOL-witness-std-reference`,
+  changing any project byte. Both kinds of edge enter the record **per
+  use**, not as a set: each member lists which name token binds to which
+  identity and which choice was made at which site
+  ([Q57](#q57-the-witness-records-each-use)), so that equal witness implies
+  equal meaning.
+- **Depends.** Steps 12, 13. Rows `V2-TOOL-witness-std-reference`,
   `V2-TOOL-witness-dependency-package`,
   `V2-TOOL-witness-signature-reference`,
   `V2-TOOL-witness-selected-body-changes-caller`,
@@ -361,7 +408,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   | the toolchain | same | same | same unless a library declaration's text changed | changes (the `toolchain` record) |
   | the absolute path of the checkout, the platform, the build directory of the toolchain | same | same | same | same |
 
-- **Depends.** Steps 06, 11, 12. Rows `ATK-identity-path-independent`,
+- **Depends.** Steps 08, 13, 14. Rows `ATK-identity-path-independent`,
   `ATK-identity-crlf-same-claim`, `V2-TOOL-claim-rename-changes`,
   `V2-TOOL-witness-dependency-change`, `V2-TOOL-revision-crlf-differs`,
   `V2-TOOL-witness-escape-differs`, `V2-TOOL-witness-string-line-ending`,
@@ -390,33 +437,60 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   target facts); `bindings` (list of `{leaf: Atom recipe: Str}` sorted by
   leaf, the recipe identities, repeated here so a changed binding is
   reported at its recipe); `files` (list of `{sourceId: Str digest: Str}`
-  sorted by `sourceId`, `digest` the SHA-256 of the file's exact bytes, one
-  per file the snapshot captures **except the modules of the project's own
-  targets**: every module of `@tests`, the project file, the lock when one
-  exists, and every file of every dependency, its project file and its
-  modules); `selection` (list of `Str` test selectors sorted by UTF-8
-  bytes, the acceptance selection); `toolchain` (`Str`, the SHA-256 of the
-  canonical bytes of the `@toolchain.v2` record). The pinned evidence is
-  one general rule: everything a run relies on that is not the code under
-  repair is pinned, and the code under repair is exactly the modules of the
-  project's own targets. The document's identity is `sha256:` and the
-  SHA-256 of its canonical bytes, which are the file's bytes, so a person
-  computes it with any hashing tool
-  ([Q40](#q40-the-approval-pin-and---expect-approval)). The writer is the
-  command of [Q8](#q8-the-command-that-presents-authority); the reader is
-  `check`, which captures the entries of `approvals/` whose name ends
-  `.vibon` and does not begin with `.` as `approval` revision records and
-  validates each against the snapshot; a `.vibon` name that is no target of
-  the project is a fault, and every other entry is ignored. `approve
-  --write` creates `approvals/` when it is absent, through the held root
-  ([Q7b](#q7b-who-creates-approvals)). No signature or user identity is
-  recorded in this release: the approver is whoever may write the tree,
-  version control is the record of who did, and the pin of Q40 is what an
-  approved run checks against. A document with an unknown field or a wrong
-  shape is rejected under the schema rules.
-- **Depends.** Steps 12, 16, 18. Rows `V2-GRANT-approval-decode-*`,
+  sorted by `sourceId`, `digest` the SHA-256 of the file's exact bytes, the
+  **pinned set**); `selection` (list of `Atom` test selectors sorted by
+  their canonical text, the acceptance selection,
+  [Q59](#q59-one-selector-everywhere)); `toolchain` (`Str`, the SHA-256 of
+  the canonical bytes of the `@toolchain.v2` record).
+
+  **What an approval pins.** The revision's records and the pinned set are
+  two things. The revision hashes every record the snapshot read: the
+  `project` record, each `dependency` record (a dependency's project file),
+  the `lock` record when the snapshot read one, every `source` record,
+  every `approval` record, and the `toolchain` record. The pinned set is
+  decided by source kind from those same records, by one rule and no list:
+  every `project`, `dependency`, and `lock` record, and every `source`
+  record of `@tests` and of a dependency unit. It never holds a `source`
+  record of the project's own targets, which are the code under repair; it
+  never holds an `approval` record, its own or another target's, since a
+  first approval is written with its own record absent and a renewal would
+  pin the bytes it replaces; and it never holds the `toolchain` record,
+  which the `toolchain` field covers. A lock is pinned exactly when the
+  snapshot reads it, which chapter 04 says it does not for a project whose
+  dependencies are all `@path`, so the approval of such a project lists no
+  lock and the capture is never asked for a pin it cannot give. By source
+  kind: `@tests` modules, the root project file, every dependency's project
+  file and modules, and the lock when a Git dependency is declared.
+
+  **One limit.** A helper that lives in one of the project's own targets is
+  code under repair, so an approval does not protect it even when a test
+  imports it (a program may name the libraries of its own package, chapter
+  04). Evidence belongs in `@tests` or in a dependency. The `approve`
+  presentation lists the units whose modules are not pinned as
+  `codeUnderRepair`, and the exit record repeats the limit.
+
+  The document's identity is `sha256:` and the SHA-256 of its canonical
+  bytes, which are the file's bytes, so a person computes it with any
+  hashing tool ([Q40](#q40-the-approval-pin-and---expect-approval)). The
+  writer is the command of [Q8](#q8-the-command-that-presents-authority);
+  the reader is every command that takes a snapshot, which captures the
+  entries of `approvals/` whose name ends `.vibon` and does not begin with
+  `.` as `approval` revision records and states each one's state
+  ([Q61](#q61-the-approvals-an-envelope-states)); a `.vibon` name that is
+  no target of the project is a fault, and every other entry is ignored.
+  `approve --write` creates `approvals/` when it is absent, through the
+  held root ([Q7b](#q7b-who-creates-approvals)). No signature or user
+  identity is recorded in this release: the approver is whoever may write
+  the tree, version control is the record of who did, and the pin of Q40 is
+  what an approved run checks against. A document with an unknown field or
+  a wrong shape is rejected under the schema rules.
+- **Depends.** Steps 14, 18, 20. Rows `V2-GRANT-approval-decode-*`,
   `V2-GRANT-approval-current`, `V2-GRANT-approval-stale-project-file`,
   `V2-GRANT-approval-stale-dependency`,
+  `V2-GRANT-approval-pinned-set-by-kind`,
+  `V2-GRANT-approval-helper-in-own-target-not-pinned`,
+  `ATK-approval-lock-pinned-when-read`,
+  `ATK-approval-pinned-set-first-renewal-two-targets`,
   `ATK-approval-no-signature-is-data`,
   `ATK-approve-write-creates-directory-once`.
 
@@ -432,7 +506,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   and never creates anything else. A directory is not a document: its
   creation changes no snapshot, and a crash that leaves it empty leaves a
   tree every command reads as before.
-- **Depends.** Step 18. Rows `ATK-approve-write-creates-directory-once`,
+- **Depends.** Step 20. Rows `ATK-approve-write-creates-directory-once`,
   `ATK-approve-write-through-publisher`.
 
 ### Q8. The command that presents authority
@@ -468,7 +542,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   facts as text whose wording is not a contract. Capability presentation is
   the theory: an approval names exactly the authority it grants, and the
   presentation is computed from the same `BindingPlan` admission reads.
-- **Depends.** Steps 16, 18. Rows `ATK-approve-*`.
+- **Depends.** Steps 18, 20. Rows `ATK-approve-*`.
 
 ### Q9. The code of a void approval
 
@@ -482,21 +556,28 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   toolchain changed, or an approval that is not the one a caller expected.
 - **Document.** An approval whose `files` digest differs from a module's
   bytes.
-- **Ruling (Hannah).** Add `@project.staleApproval` (`@error`, fix
-  capability `@none`), beside `@project.staleLock`: "an approval whose
+- **Ruling (Hannah; refined by the review ruling F13).** The code is new:
+  Add `@project.staleApproval` (`@error`, fix capability `@none`), beside
+  `@project.staleLock`: "the approval the caller pinned with
+  `--expect-approval` is missing, has another identity, or is stale: its
   entry claim, pinned files, selection, or toolchain no longer match the
-  snapshot, or an approval that is not the one the caller expected:
-  missing, replaced, or void under `--expect-approval`", primary span the
-  approval's `format` field when the document exists, else no location;
-  related to the changed field of the approval and, for a pinned file,
-  offset 0 of that file. A changed binding is reported once, as
-  `@grant.invalidBinding` at the recipe ("unapproved"), and the claim
-  mismatch and the project file's changed digest it also causes are not
-  reported again. Check reports both codes, so `test`, `run`, and every
-  edit inherit the report.
-- **Depends.** Steps 12, 16, 18, 21, 38. Rows `V2-GRANT-approval-stale-*`,
+  snapshot", primary span the approval's `format` field when the document
+  exists, else no location; related to the changed field of the approval
+  and, for a pinned file, offset 0 of that file. The refinement: without a
+  pin a stale approval refuses nothing, so it cannot be a diagnostic of
+  level `@error` that ordinary gating would turn into a refusal of `test`
+  or `run`. Without a pin a stale approval is a **fact**, stated in every
+  envelope's `approvals` list with its state and first cause
+  ([Q61](#q61-the-approvals-an-envelope-states)), and no diagnostic is
+  raised. The code is raised only against a pin. Under a pin a changed
+  binding is reported once, as `@grant.invalidBinding` at the recipe
+  ("unapproved"), and the claim mismatch and the project file's changed
+  digest it also causes are not reported again; the order of causes (a
+  pinned file, a binding, the entry's claim, the selection, the toolchain)
+  is the order the state's `cause` field uses too.
+- **Depends.** Steps 14, 18, 20, 23, 40. Rows `V2-GRANT-approval-stale-*`,
   `V2-GRANT-approval-unapproved-binding`, `V2-GRANT-approval-one-fault`,
-  `ATK-approval-expected-*`.
+  `ATK-approval-state-stated`, `ATK-approval-expected-*`.
 
 ### Q10. What an approval refuses
 
@@ -510,32 +591,34 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   while Q40 says an approval in the tree proves nothing by itself. The only
   code for a denied tool action is `@tool.actionDenied`, whose row says "an
   MCP or tool action the server's permissions deny".
-- **Command.** `vibra --format json edit replace @tests.helpers.setup#do
+- **Command.** `vibra --format json edit replace @tests.helpers.setup.do
   TEXT --write`, with and without `--expect-approval`.
-- **Ruling (Hannah, as the plan reads it).** An approval refuses nothing by
-  itself; a pin does. Without `--expect-approval`, an edit that changes the
-  entry's claim, a binding or policy, or a pinned file is an ordinary edit:
-  its plan states, before anything is written, which approvals the result
-  voids and why (`voids`, [Q49](#q49-the-shape-of-the-report)); the
-  applied result repeats it; afterwards the approval is stale and every
-  command says so (`@project.staleApproval`) until a person approves again.
-  With `--expect-approval D`, a command whose result would void `D` is
-  refused with nothing written: `@tool.actionDenied`, no location, related
-  to the first voiding cause in the order of
-  [Q9](#q9-the-code-of-a-void-approval) (the pinned file at offset 0, the
-  entry, or the recipe), the plan returned with `applied: false`, result
-  `@command.diagnostics`; and a command that starts with `D` missing,
-  replaced, or void is refused as Q40 says. The pin is the person's
-  boundary, kept outside the tree. The registry row of `@tool.actionDenied`
-  widens to "an MCP or tool action the server's permissions, or an approval
-  the caller pinned, deny". `fmt --write` and `lint --write` on a pinned
-  file are the same: without a pin they write and void, with a pin they
+- **Ruling (Hannah, round 2; refined by the review ruling F13).** An
+  approval refuses nothing by itself; a pin does. Without
+  `--expect-approval`, an edit that changes the entry's claim, a binding or
+  policy, or a pinned file is an ordinary edit: its plan states, before
+  anything is written, which approvals the result voids and why (`voids`,
+  [Q49](#q49-the-shape-of-the-report)); the applied result repeats it;
+  afterwards the approval is stale and every command states so as a fact in
+  its `approvals` list ([Q61](#q61-the-approvals-an-envelope-states)), with
+  no diagnostic, until a person approves again. With `--expect-approval D`,
+  a command whose result would void `D` is refused with nothing written:
+  `@tool.actionDenied`, no location, related to the first voiding cause in
+  the order of [Q9](#q9-the-code-of-a-void-approval) (the pinned file at
+  offset 0, the recipe, the entry), the plan returned with `applied:
+  false`, result `@command.diagnostics`; and a command that starts with `D`
+  missing, replaced, or stale is refused as Q40 says. The pin is the
+  person's boundary, kept outside the tree. The registry row of
+  `@tool.actionDenied` widens to "an MCP or tool action the server's
+  permissions, or an approval the caller pinned, deny". `fmt --write` and
+  `lint --write` on a pinned file are the same: without a pin they write
+  and their result carries the approvals they void and why, with a pin they
   are refused. The sentence of 05 is restated in the
   [specification batch](spec-batch.md): an edit may change a pinned test,
   a claim, or a policy; its plan states which approvals the result voids;
   under a pin an edit whose result would void the pinned approval fails
   with nothing written.
-- **Depends.** Steps 15, 17, 28, 29, 30, 32. Rows
+- **Depends.** Steps 17, 19, 30, 31, 32, 34. Rows
   `V2-TOOL-edit-replace-test-voids-approval`,
   `V2-TOOL-edit-rename-into-tests-voids`,
   `ATK-edit-apply-pinned-approval-denied`,
@@ -550,13 +633,13 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   be rejected. Nothing says a target must have an approval to run or test.
 - **Command.** `vibra run` on a project with no `approvals/` directory.
 - **Ruling (integrator).** An approval is optional. With none, and without
-  `--expect-approval`, `run` and `test` behave as in M2. With one, the
-  rules of [Q9](#q9-the-code-of-a-void-approval) report its state in every
-  command. With `--expect-approval`
-  ([Q40](#q40-the-approval-pin-and---expect-approval)) the named approval
-  must be in force. Requiring one everywhere would make every M2 case
-  stale.
-- **Depends.** Step 12. Rows `V2-GRANT-approval-absent-runs`,
+  `--expect-approval`, `run` and `test` behave as in M2. With one, every
+  command that takes a snapshot states its state as a fact
+  ([Q61](#q61-the-approvals-an-envelope-states)) and refuses nothing. With
+  `--expect-approval` ([Q40](#q40-the-approval-pin-and---expect-approval))
+  the named approval must be in force. Requiring one everywhere would make
+  every M2 case stale.
+- **Depends.** Step 14. Rows `V2-GRANT-approval-absent-runs`,
   `V2-GRANT-approval-body-edit-current`,
   `ATK-approval-expected-absent-without-option`.
 
@@ -576,7 +659,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   plan creates has no revision, and its record says `change: @created`
   ([Q49](#q49-the-shape-of-the-report)). The workspace revision stays the
   identity of the whole snapshot.
-- **Depends.** Steps 09, 17. Rows `V2-TOOL-edit-plan-document-revision`,
+- **Depends.** Steps 11, 19. Rows `V2-TOOL-edit-plan-document-revision`,
   `ATK-edit-apply-stale-document`.
 
 ### Q13. The expected syntax identity and the source fingerprint of an edit
@@ -591,7 +674,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `<sourceId>#0-0` and the fingerprint of the empty byte string. Applying
   checks both against the recaptured document, so a plan computed against
   one revision never edits another's bytes.
-- **Depends.** Step 09. Rows `V2-TOOL-edit-plan-fields`,
+- **Depends.** Step 11. Rows `V2-TOOL-edit-plan-fields`,
   `ATK-edit-apply-fingerprint-mismatch`.
 
 ### Q14. A stale edit on the command line
@@ -602,25 +685,32 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   stale plan is natural. On the command line a mutating command previews
   and applies in one run, so the agent of the release gate cannot produce
   the "stale edit" the gate asks it to show rejected.
-- **Command.** `vibra --format json edit replace @gate.tally.count#do TEXT
+- **Command.** `vibra --format json edit replace @gate.tally.count.do TEXT
   --write` after another file changed.
-- **Ruling (integrator, provisional; Hannah has not answered).** Add one
+- **Ruling (Hannah, round 2; refined by the review ruling F9).** Add one
   option to every mutating command: `--expect-revision DIGEST`, the
   workspace revision the caller planned against. Without it `--write`
   applies to the current snapshot. With it, a different revision is
   `@tool.stalePlan` with nothing written, `applied: false`, and the plan
   the caller would have got. Independently of the option, the publisher
   validates the whole read set at the commit point
-  ([Q17](#q17-what-edit-may-write-and-what-confines-it)). The repair
-  scenario's registration requires the option of the runner, and the
-  grader checks that the applied command carried the revision of the
-  preview. This is optimistic concurrency: the caller states the version it
-  read, and the writer refuses on a mismatch. The alternative is to require
-  the option on every `--write`, which makes every write a two-command
+  ([Q17](#q17-what-edit-may-write-and-what-confines-it)). The refinement:
+  the option identifies the input a plan was computed from and nothing
+  else; a preview before a write is not required of the tool, because the
+  applied result always carries the full report and a write whose report
+  cannot be returned is never committed
+  ([Q58](#q58-no-write-without-its-report)). The repair scenario's
+  registration still requires a preview before the apply, with the same
+  operations and the preview's revision, as the grader's rule, not the
+  tool's ([Q39](#q39-who-seeds-who-repairs-and-what-the-pass-rule-is)).
+  This is optimistic concurrency: the caller states the version it read,
+  and the writer refuses on a mismatch. The alternative was to require the
+  option on every `--write`, which makes every write a two-command
   exchange.
-- **Depends.** Steps 02, 17, 38, 40. Rows `ATK-edit-apply-stale-document`,
-  `ATK-edit-apply-expect-revision`, and the row "expect-revision parsed"
-  of step 02.
+- **Depends.** Steps 02, 19, 40, 42. Rows `ATK-edit-apply-stale-document`,
+  `ATK-edit-apply-expect-revision`,
+  `ATK-edit-apply-same-revision-different-operations`, and the row
+  "expect-revision parsed" of step 02.
 
 ### Q15. An edit over several documents
 
@@ -635,52 +725,77 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   refused, or applied document by document?
 - **Command.** `edit rename @app.model.User Person --write` with references
   in two other modules.
-- **Ruling (Hannah).** Applied, through a **journal** that finishes the job
-  after a crash. The design, whose every part the
+- **Ruling (Hannah; the coordination and the durable order refined by the
+  review rulings F1 and F2).** Applied, through a **journal** that
+  finishes the job after a crash. The design, whose every part the
   [architecture](architecture.md#3-the-edit-path-on-real-files) states and
   defends:
-  1. Every new content is written and flushed under its reserved name,
-     `.<leaf>.vibra-publish` in the destination's directory, before the
-     journal exists; a directory a created module needs is created first,
-     through the held root.
-  2. The journal, `.vibra-journal.vibon` at the workspace root, one
-     `@editJournal.v2` record, is created exclusively and flushed after
-     the last reserved file and before the first move. It records the
-     plan's `workspaceRevision`, the expected `resultingRevision`, and one
-     move per destination: `{path, reserved, kind, before, after}` with
-     `kind` one of `@replace`, `@create`, `@remove`, `before` the digest
-     of the destination's bytes (absent for a create) and `after` the
-     digest of the reserved file's bytes (absent for a remove).
-  3. The moves run in path order: a rename of the reserved file over the
+  1. The writer holds the exclusive lock of every package it moves a file
+     in ([Q56](#q56-the-coordination-file)) from before its commit
+     validation until the journal is gone. The preflight of every
+     destination (a directory or a link in its place, a second hard link,
+     another device or mount, the read-only attribute on Windows) runs
+     before any file is written, so what is known to fail permanently
+     fails before a journal exists.
+  2. Every directory a created module needs is created first, through the
+     held root, and its parent flushed. Every new content is written and
+     flushed under its reserved name, `.<leaf>.vibra-publish` in the
+     destination's directory, derived from the destination and never
+     stored, and the directory is flushed, before the journal exists.
+     Staging before the journal is disposable: a later writer removes
+     leftover reserved files it finds, under its exclusive lock.
+  3. The journal, `.vibra-journal.vibon` at the workspace root, one
+     `@editJournal.v2` record, is written and flushed under its own
+     reserved name, renamed to its name, and the root flushed, after the
+     last reserved file and before the first move: it becomes visible
+     complete or not at all. It records the transaction's kind (`@source`,
+     or `@approval` with its target), the plan's `workspaceRevision`, the
+     `predictedRevision` the plan computed, and one move per destination:
+     `{path, kind, before, after}` with `kind` one of `@replace`,
+     `@create`, `@remove`, `before` the digest of the destination's bytes
+     (absent for a create) and `after` the digest of the reserved file's
+     bytes (absent for a remove); paths unique and sorted.
+  4. The moves run in path order: a rename of the reserved file over the
      destination with replace and POSIX semantics, or a removal of the
-     destination. Then the journal is removed, then the lock.
-  4. A crash at any point leaves either nothing changed (no journal: the
+     destination; after each move the destination's bytes are read back
+     and their digest compared with `after`; each directory is flushed
+     after its moves. Then the journal is removed and the root flushed;
+     then the locks are released. Replay follows the same order.
+  5. A crash at any point leaves either nothing changed (no journal: the
      destinations are untouched, at most reserved files and empty
      directories remain) or a journal from which the remaining moves are
      completed: **roll forward**, by `edit recover --write`
-     ([Q47](#q47-the-recovery-command)).
-  5. **No vibra command reads through a pending journal.** Every command
+     ([Q47](#q47-the-recovery-command)). A move that still fails after the
+     journal exists leaves the journal pending and is reported with its
+     reason; a person fixes the cause and runs recovery again. The
+     architecture's crash table has one row per interruption with the row
+     that tests it.
+  6. **No vibra command reads through a pending journal.** Every command
      that would take a snapshot looks for the journal first; one that finds
      it takes no snapshot and answers `@command.operationalFailure` with
      `@project.pendingPublication` ([Q46](#q46-the-code-of-a-pending-journal))
      at the journal's `format` field, `workspaceRevision: null`, and the
      human format names `edit recover --write`. A read-only command writes
      nothing, so it does not recover.
-  6. Another program, an editor or version control, can observe the tree
+  7. **No vibra command reads between two moves.** A capture holds the
+     shared lock of every package it reads, so it reads the tree before a
+     publication or the tree after it, in the package it was invoked on
+     and in every local package it reads ([Q56](#q56-the-coordination-file)).
+  8. Another program, an editor or version control, can observe the tree
      between two moves. That is a stated limit, written in the architecture
      and repeated in the exit record, not something the tool hides.
-  7. One mechanism serves one document and several: a one-document plan
+  9. One mechanism serves one document and several: a one-document plan
      and `fmt --write` go through the same journal, which costs them one
      created and one removed file and buys one code path and one set of
      attack rows ([Q51](#q51-one-journal-for-one-document)).
   The sentences of 05 are restated in the
   [specification batch](spec-batch.md) as what is actually promised:
   all-or-nothing with respect to every vibra command and across a crash,
-  with the limit of item 6; and "a backend that cannot replace a document
+  with the limit of item 8; and "a backend that cannot replace a document
   by one rename, or cannot create a file exclusively, refuses before
   writing".
-- **Depends.** Steps 03, 04, 17, 28, 32. Rows `ATK-publish-*`,
-  `ATK-journal-*`, `ATK-edit-apply-several-documents`,
+- **Depends.** Steps 05, 06, 19, 30, 34. Rows `ATK-publish-*`,
+  `ATK-journal-*`, `ATK-coordination-*`, `ATK-edit-apply-several-documents`,
   `ATK-recover-*`, `V2-TOOL-edit-rename-several-documents`.
 
 ### Q16. `--write` on Linux and macOS
@@ -693,7 +808,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   with the real-name and no-link guarantees of `vibra-fs-scope`, which has
   a Windows implementation only. What does `--write` do elsewhere?
 - **Ruling (Hannah).** `vibra-fs-scope` gets its Linux and macOS
-  implementation in M3 (step [04](steps/04-posix-adapter.md)): a held
+  implementation in M3 (step [06](steps/06-posix-adapter.md)): a held
   directory descriptor, name-at-a-time traversal with `openat` and
   `O_NOFOLLOW`, the real name of every opened component read back from its
   parent's entries, exclusive creation with `O_CREAT | O_EXCL`, `fsync` of
@@ -708,7 +823,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   and in the exit record, and no row passes by assuming the other
   platform's behaviour. Builders work on Windows; the pull request's
   checks on `ubuntu-latest` and `macos-latest` validate the adapter.
-- **Depends.** Steps 03, 04, 17. Rows `ATK-posix-*`, every `ATK-publish-*`
+- **Depends.** Steps 05, 06, 19. Rows `ATK-posix-*`, every `ATK-publish-*`
   and `ATK-edit-apply-*` on the three platforms, the M2 rows `ATK-fs-*`
   and `ATK-run-*` on Linux and macOS.
 
@@ -734,47 +849,55 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   vendored tree's identity is the lock's content hash, so writing into it
   would make the tree misstate what it is, which is the one thing the
   principle forbids; the lock is `project sync`'s; an approval is written by
-  its own entry point to the one destination its target's name derives. A
-  subject in `@std` or under `dep/` is invalid input. **How.** The publisher
-  opens the workspace root once as a held directory and reaches every
+  its own transaction kind to the one destination its target's name
+  derives. A confined `.vib` or `.vibon` file that is no module, no project
+  file, no approval, and no lock is a destination of syntax-only formatting
+  alone ([Q63](#q63-syntax-only-formatting-of-a-confined-file)). A subject
+  in `@std` or under `dep/` is invalid input. **How.** The publisher opens
+  the workspace root once as a held directory and reaches every
   destination's directory from it one real name at a time through the
   scoped adapter, so a link anywhere on the path, a component whose real
   name differs, or a path with a `..` is refused before any write; it
   creates, writes, and renames only under the reserved name of
   [Q15](#q15-an-edit-over-several-documents), removes only a reserved file,
-  a destination the plan removes, the journal, and the lock, and creates a
-  directory only for a module or an `approvals/` the plan creates. An
-  architecture test lists every call that creates, writes, renames, or
-  removes a file or a directory in `vibra-workspace` and allows the
-  publisher and the lock. **When.** A write validates the whole read set at
-  the commit point, not only the written documents: the publisher takes the
-  exclusive workspace write lock, `.vibra-write-lock` at the root, created
-  exclusively through the held root and removed when the command ends;
-  captures the workspace again; refuses as `@tool.stalePlan` unless the
-  second capture's workspace revision equals the plan's, which compares
-  every admitted input, the edited documents and every unedited one; checks
-  each destination's bytes against the plan's document revision and each
-  edit's fingerprint; and only then writes the journal and moves. A lock
-  that is present is never broken: the command is
-  `@command.operationalFailure` with `@project.ioError` at the lock's path,
-  and the human format names the file for a person to remove. The lock
-  governs every vibra writer: `fmt --write`, every `edit … --write`, `lint
-  --write`, `approve --write`, and `edit recover --write`. It cannot
-  govern an editor or another tool; against those the window is narrowed to
-  the interval between the second capture and the last move, and the result
-  names the revision that was validated as `resultingRevision`'s
-  predecessor, the plan's `workspaceRevision`. A read-only command takes no
-  lock and writes nothing. The theory is optimistic concurrency with
-  validation of the read set at commit: a transaction that read any input
-  another writer changed is aborted, which the single workspace revision
-  decides in one comparison.
-- **Depends.** Steps 03, 04, 15, 17, 23. Rows `ATK-edit-apply-symlink-refused`,
+  a destination the plan removes, and the journal, creates a directory only
+  for a module or an `approvals/` the plan creates, and creates a file only
+  as a reserved file, the journal, or a package's coordination file. An
+  architecture test lists every call that creates, writes, renames, locks,
+  or removes a file or a directory in `vibra-workspace` and allows the
+  publisher and the recovery. **When.** A write validates the whole read
+  set at the commit point, not only the written documents: the publisher
+  holds the exclusive lock of every package it moves a file in
+  ([Q56](#q56-the-coordination-file)); captures the workspace again under
+  the hold; refuses as `@tool.stalePlan` unless the second capture's
+  workspace revision equals the plan's and the paths it consulted, the
+  absent ones included, equal the staged capture's, which compares every
+  admitted input, the edited documents and every unedited one; preflights
+  and checks each destination's bytes against the plan's document revision
+  and each edit's fingerprint; admits the pin again; and only then writes
+  the journal and moves. A package another command holds is
+  `@project.busy`, a retryable outcome, never a failure of the workspace
+  and never a file a person removes: the lock is the operating system's and
+  dies with its holder. The hold governs every vibra writer: `fmt --write`,
+  every `edit … --write`, `lint --write`, `approve --write`, and `edit
+  recover --write`. It cannot govern an editor or another tool; against
+  those the window is narrowed to the interval between the second capture
+  and the last move, and the result names the revision that was validated
+  as `resultingRevision`'s predecessor, the plan's `workspaceRevision`. A
+  read-only command holds the shared lock while it captures and writes
+  nothing. The theory is optimistic concurrency with validation of the read
+  set at commit: a transaction that read any input another writer changed
+  is aborted, which the single workspace revision and the consulted set
+  decide in two comparisons.
+- **Depends.** Steps 05, 06, 17, 19, 25. Rows `ATK-edit-apply-symlink-refused`,
   `ATK-edit-apply-alias-refused`, `V2-TOOL-edit-std-subject-invalid`,
   `V2-TOOL-edit-vendored-subject-invalid`,
   `V2-TOOL-edit-path-dependency-subject`, `ATK-edit-writers-enumerated`,
   `ATK-edit-apply-unedited-input-changed`,
+  `ATK-edit-apply-absent-input-appeared`,
   `ATK-edit-apply-two-writers-one-revision`,
-  `ATK-edit-apply-lock-present`, `ATK-read-only-tree-unchanged`.
+  `ATK-coordination-reader-blocked-by-writer-busy`,
+  `ATK-read-only-tree-unchanged`.
 
 ### Q18. Overlapping operations and the order of a plan
 
@@ -786,20 +909,29 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   other (a declaration and one of its sections), or two inserts into one
   container whose relative order the list fixes.
 - **Ruling (integrator).** Two operations whose slots nest or overlap make
-  the plan **overlapping**; a subject that resolves to two slots makes it
-  **ambiguous**. Either is a typed refusal of the plan, never a trap: the
-  result is `@command.diagnostics`, the plan is returned with
-  `applied: false`, nothing is written, and the diagnostic is the code of
-  [Q42](#q42-a-code-for-an-invalid-plan). Two inserts into one container
-  are applied in the order of the list, which is the order of the items
-  afterwards. "Ill-typed" and "mismatched" leave the sentence
-  ([Q45](#q45-writing-a-plan-the-checker-rejects)): the result of an
-  ill-typed plan is reported, not refused, and no operation's type promises
-  less than the plan's report states. Over MCP, later, a supplied plan
-  that overlaps is invalid input.
-- **Depends.** Steps 09, 15. Rows `ATK-edit-plan-overlap-refused`,
+  the plan **overlapping**; a subject one of whose parts selects several
+  candidates, with no ordinal part after it to settle which, makes it
+  **ambiguous** (two imports bound to one local name, two tests of one
+  name, two `impl` blocks whose targets have one canonical text, as a
+  written ill-typed plan can leave them). Either is a typed refusal of the
+  plan, never a trap: the result is `@command.diagnostics`, the plan is
+  returned with `applied: false` (or `null` for an ambiguous subject, since
+  nothing was staged), nothing is written, and the diagnostic is the code
+  of [Q42](#q42-a-code-for-an-invalid-plan), with one related span per
+  candidate in source order so the caller can write the ordinal
+  ([Q48](#q48-the-slot-subject-grammar)). The same refusal serves `query`,
+  whose subject is the same atom resolved by the same resolver. Two inserts
+  into one container are applied in the order of the list, which is the
+  order of the items afterwards. "Ill-typed" and "mismatched" leave the
+  sentence ([Q45](#q45-writing-a-plan-the-checker-rejects)): the result of
+  an ill-typed plan is reported, not refused, and no operation's type
+  promises less than the plan's report states. Over MCP, later, a supplied
+  plan that overlaps is invalid input.
+- **Depends.** Steps 09, 11, 17. Rows `ATK-edit-plan-overlap-refused`,
   `V2-TOOL-edit-plan-nested-slots-invalid`,
-  `V2-TOOL-edit-plan-two-inserts-ordered`.
+  `V2-TOOL-edit-plan-two-inserts-ordered`,
+  `V2-TOOL-edit-subject-ambiguous-candidates`,
+  `V2-TOOL-edit-subject-ordinal-settles`, `V2-TOOL-query-slot-ambiguous`.
 
 ### Q19. What `edit rename` may rename, and what it reports
 
@@ -827,14 +959,17 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   changes, whatever operation changed it: `@nominal` for a declaration
   whose anchor changes, appears, or disappears, and for its members;
   `@claim` for every declaration whose claim changes; `@witness` for every
-  declaration whose witness changes; `@effects` for every declaration whose
-  complete row changes, `before` and `after` the canonical texts of the
-  rows; `@admission` for every target whose admission ceiling changes,
+  declaration whose witness changes, with the per-use facts that changed
+  ([Q49](#q49-the-shape-of-the-report)); `@effects` for every declaration
+  whose complete row changes, `before` and `after` the canonical texts of
+  the rows; `@admission` for every target whose admission ceiling changes,
   `declaration` the entry's identity and `before` and `after` the
-  canonical texts of the lists. A body edit lists `@witness` entries only,
-  which is a fact the tool computes and reports, not a promise the
-  operation makes.
-- **Depends.** Steps 15, 28. Rows `V2-TOOL-edit-rename-*`,
+  canonical texts of the lists; `@recipe` for every binding whose recipe
+  identity changes, `declaration` the entry's identity, `subject` the leaf,
+  `before` and `after` the recipe identities. A body edit lists `@witness`
+  entries only, which is a fact the tool computes and reports, not a
+  promise the operation makes.
+- **Depends.** Steps 17, 30. Rows `V2-TOOL-edit-rename-*`,
   `V2-TOOL-edit-replace-body-postconditions-witness-only`,
   `V2-TOOL-edit-replace-performs-postcondition-effects`,
   `V2-TOOL-edit-project-effects-insert`.
@@ -865,7 +1000,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   check reports is kept; no list of exempt paths exists. A module whose
   imports are already sorted and all used has an empty plan with `edits:
   []`.
-- **Depends.** Step 29. Rows `V2-TOOL-edit-imports-*`.
+- **Depends.** Step 31. Rows `V2-TOOL-edit-imports-*`.
 
 ### Q21. Which codes gain a safe fix
 
@@ -885,7 +1020,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   the `performs` section, which reports the row change, not a fix.
   `@style.casing` stays `@none`: a casing change is a rename, which has its
   own command and its collision checks.
-- **Depends.** Steps 30, 32. Rows `V2-TOOL-edit-fix-*`, `V2-TOOL-lint-*`.
+- **Depends.** Steps 32, 34. Rows `V2-TOOL-edit-fix-*`, `V2-TOOL-lint-*`.
 
 ### Q22. What `lint` is
 
@@ -899,7 +1034,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   one document or several ([Q15](#q15-an-edit-over-several-documents)).
   `accepted` is the check's verdict. A target with no safe fix and no error
   is `@command.ok` with `plan: null`.
-- **Depends.** Step 32. Rows `V2-TOOL-lint-*`.
+- **Depends.** Step 34. Rows `V2-TOOL-lint-*`.
 
 ## Bounded evaluation
 
@@ -932,7 +1067,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   not decode, is invalid input. The subject's labelled parameters take
   their defaults; a generic subject is invalid input, since no call-site
   type arguments exist.
-- **Depends.** Step 13. Rows `V2-TOOL-eval-arg-*`.
+- **Depends.** Step 15. Rows `V2-TOOL-eval-arg-*`.
 
 ### Q24. A bare `requires` on the subject of `eval`
 
@@ -956,7 +1091,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   nothing runs. The `ensures` of the subject are the checker's business
   before any eval, as for `check`. A workspace whose check has an error is
   `@command.diagnostics` with no evaluation, as `test` already does.
-- **Depends.** Step 13. Rows `V2-TOOL-eval-requires-refuted`,
+- **Depends.** Step 15. Rows `V2-TOOL-eval-requires-refuted`,
   `V2-TOOL-eval-requires-passed`, `V2-TOOL-eval-requires-unproved`,
   `V2-TOOL-eval-requires-exhausted`, `V2-TOOL-eval-check-error`.
 
@@ -983,7 +1118,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   reaches a form the pure interpreter does not run is a defect
   (`@command.trap`), which the row shows cannot be reached from a checked
   `fn`.
-- **Depends.** Step 13. Rows `V2-TOOL-eval-unencodable-type-invalid`,
+- **Depends.** Step 15. Rows `V2-TOOL-eval-unencodable-type-invalid`,
   `V2-TOOL-eval-interface-value-observation-error`,
   `V2-TOOL-eval-plan-built-not-run`.
 
@@ -1010,7 +1145,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   changed between two captures of one `eval` is impossible by construction,
   since one call takes one capture, and the row shows two calls see two
   revisions.
-- **Depends.** Steps 13, 20. Rows `V2-TOOL-eval-reductions-limit`,
+- **Depends.** Steps 15, 22. Rows `V2-TOOL-eval-reductions-limit`,
   `V2-TOOL-eval-memory-exhausted`, `V2-TOOL-eval-value-changed-between-calls`.
 
 ### Q27. A work limit for a test item
@@ -1041,8 +1176,8 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   results; the persisted `@testRun.v2` records the exhausted item with its
   limit as unknown. No new item result atom: exhaustion of a budget is one
   outcome. The one change this needs in `vibra-interp`, a work limit on
-  the test entry, is owned by step [20](steps/20-test-limits.md).
-- **Depends.** Step 20. Rows `V2-PROJECT-test-reductions-limit`,
+  the test entry, is owned by step [22](steps/22-test-limits.md).
+- **Depends.** Step 22. Rows `V2-PROJECT-test-reductions-limit`,
   `V2-PROJECT-test-reductions-other-items-run`,
   `V2-PROJECT-test-exhausted-after-failed`,
   `V2-PROJECT-test-world-operations-charged`.
@@ -1072,8 +1207,13 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   published limit by construction, since nothing in it grows with the
   input. No list is truncated: an incomplete list would be a fact silently
   shortened, while `complete: false` with no list is an outcome the caller
-  can act on by narrowing the query.
-- **Depends.** Steps 02, 17, 27, 31. Rows `ATK-output-bound-oversized-scalar`,
+  can act on by narrowing the query. A writer renders its applied result
+  into the counting sink before its commit point: when the report does not
+  fit, nothing is written and the exhausted envelope carries `applied:
+  false`, so the commit fields of an exhausted envelope only ever state a
+  write whose report was returned
+  ([Q58](#q58-no-write-without-its-report)).
+- **Depends.** Steps 02, 19, 29, 33. Rows `ATK-output-bound-oversized-scalar`,
   `ATK-output-bound-oversized-item`, `ATK-output-bound-applied-edit`,
   `V2-TOOL-query-expand-bounded`, `V2-TOOL-query-index-bounded`.
 
@@ -1091,7 +1231,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   evaluation and every test item, and the checker's own work is bounded by
   nothing but its input, which the M2 exit records as a gap (slow checks)
   that M3 does not close. The exit record of M3 says so.
-- **Depends.** Step 42 (the exit record).
+- **Depends.** Step 44 (the exit record).
 
 ## Queries
 
@@ -1102,24 +1242,26 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   [07 Persistent observations](../../../spec/07-diagnostics-and-conformance.md#persistent-observations).
 - **Question.** A `query` case has no manifest keys and no expectation key,
   and a query result is JSON, while observations are VIBON.
-- **Ruling (Hannah).** Manifest keys under `[inputs]`: `subject` (the
-  subject exactly as the command line takes it), `include` and `expand`
-  (lists of strings); under `[expect]`: `query`, a VIBON file holding the
-  **VIBON projection** of the expected payload, and `index`, a VIBON file
-  holding the expected `@index.v2`, compared as canonical bytes. The
-  projection is defined once, for any JSON document, as a function of the
-  JSON value alone, and the same projection serves the `edit` expectation
-  of [Q31](#q31-case-operations-for-eval-and-edit):
+- **Ruling (Hannah; the domain refined by the review ruling F16).**
+  Manifest keys under `[inputs]`: `subject` (the subject exactly as the
+  command line takes it, an atom), `include` and `expand` (lists of
+  strings); under `[expect]`: `query`, a VIBON file holding the **VIBON
+  projection** of the expected payload, and `index`, a VIBON file holding
+  the expected `@index.v2`, compared as canonical bytes. The projection is
+  defined once, for every JSON document of the domain the tool's own
+  documents use ([Q60](#q60-the-domain-of-the-vibon-projection)), as a
+  function of the JSON value alone, and the same projection serves the
+  `edit` expectation of [Q31](#q31-case-operations-for-eval-and-edit):
 
   | JSON | VIBON |
   | --- | --- |
-  | an object every key of which is a non-empty identifier that is not a reserved word | a record with the fields in the object's order |
-  | any other object | a dict from `Str` to the projected values, in the object's order |
+  | an object every key of which is a non-empty identifier that is not a reserved word | a record with the fields sorted by the UTF-8 bytes of their keys |
+  | any other object | a dict from `Str` to the projected values, sorted by the UTF-8 bytes of the keys |
   | an array | a list |
   | a string | a string; an atom spelled as a string stays a string |
-  | a number without a fraction or an exponent, zero or positive | the `u64` literal |
-  | a number without a fraction or an exponent, negative | the `i64` literal |
-  | any other number | the `f64` literal in the runtime chapter's canonical text |
+  | an integer in `0` to `9007199254740991`, written without a fraction or an exponent | the `u64` literal of that value |
+  | an integer in `-9007199254740991` to `-1`, written without a fraction or an exponent | the `i64` literal of that value |
+  | any other number | outside the domain: the projection refuses and the case is reported malformed, never compared |
   | `true`, `false` | the booleans |
   | `null` | the atom `@null` |
 
@@ -1129,7 +1271,9 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `documents[].revision` fields are rewritten by `revisions.ps1` as it
   rewrites every other `revision`. The corpus therefore holds one data
   grammar, and no case file is JSON.
-- **Depends.** Steps 02, 07. Every `V2-TOOL-query-*` row.
+- **Depends.** Steps 02, 09. Every `V2-TOOL-query-*` row;
+  `ATK-projection-reordered-keys`, `ATK-projection-boundary-numbers`,
+  `ATK-projection-out-of-domain-refused`.
 
 ### Q31. Case operations for `eval` and `edit`
 
@@ -1150,7 +1294,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   Both observe a preview; no case writes. The `approve` presentation stays
   a host test, as `help` is. The `help` inventory's `operations` of `eval`
   and `edit` follow from the table.
-- **Depends.** Steps 02, 13, 15. Every `V2-TOOL-eval-*` and
+- **Depends.** Steps 02, 15, 17. Every `V2-TOOL-eval-*` and
   `V2-TOOL-edit-*` row.
 
 ### Q32. Position subjects at a boundary, at the end, in trivia, and elsewhere
@@ -1176,7 +1320,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   ([Q17](#q17-what-edit-may-write-and-what-confines-it)); `@std` has no
   path, so only its entity atoms are subjects. An offset past the end or
   inside a scalar is invalid input.
-- **Depends.** Steps 07, 08, 14. Rows `V2-TOOL-query-position-boundary`,
+- **Depends.** Steps 09, 10, 16. Rows `V2-TOOL-query-position-boundary`,
   `V2-TOOL-query-position-end-of-file`, `V2-TOOL-query-position-comment`,
   `V2-TOOL-query-position-in-recovery`, `V2-TOOL-query-position-dependency`,
   `V2-TOOL-query-position-inside-scalar`, `V2-TOOL-query-position-past-end`.
@@ -1209,7 +1353,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   [Q48](#q48-the-slot-subject-grammar); `identity` is the `{kind,
   canonical}` of the entity or of the declaration a position or a slot
   lies in, else `null`.
-- **Depends.** Steps 02, 07, 14. Every `V2-TOOL-query-*` row.
+- **Depends.** Steps 02, 09, 16. Every `V2-TOOL-query-*` row.
 
 ### Q34. The shape of each expansion
 
@@ -1228,7 +1372,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   workspace (with `--include index`, the whole index). The records are the
   index's, in their JSON form, so an expansion and the index never
   disagree.
-- **Depends.** Steps 27, 31. Rows `V2-TOOL-query-expand-*`.
+- **Depends.** Steps 29, 33. Rows `V2-TOOL-query-expand-*`.
 
 ### Q35. The effects value at a position
 
@@ -1249,7 +1393,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `target` is filled only when the enclosing declaration is a target's
   entry. The effects of a body are finalized after the body's verdict, so a
   rejected body's `performed` is `unavailable`, never a partial exact row.
-- **Depends.** Step 19. Rows `V2-TOOL-query-effects-*`.
+- **Depends.** Step 21. Rows `V2-TOOL-query-effects-*`.
 
 ### Q36. A query over a snapshot the limit or a capture fault stops
 
@@ -1270,7 +1414,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   and `workspaceRevision: null`, as `run` already answers. A position query
   of a file that is not a module of the snapshot or the project file of a
   local package is invalid input.
-- **Depends.** Step 07. Rows `V2-TOOL-query-nesting-limit`,
+- **Depends.** Step 09. Rows `V2-TOOL-query-nesting-limit`,
   `V2-TOOL-query-capture-fault`, `V2-TOOL-query-position-not-a-module`.
 
 ### Q37. The diagnostic-code subject
@@ -1286,7 +1430,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   whether or not `--include diagnostic` is given; `workspaceRevision` is
   `null`, since no snapshot is taken, as for `help`. An unknown code is
   invalid input.
-- **Depends.** Step 07. Rows `V2-TOOL-query-code-known`,
+- **Depends.** Step 09. Rows `V2-TOOL-query-code-known`,
   `V2-TOOL-query-code-unknown`.
 
 ## Generated references
@@ -1324,7 +1468,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   The examples and the card's template are data of the toolchain, embedded
   in `vibra-cli`; a host test runs every example through the engine and
   fails when its verdict or codes differ from its registered ones.
-- **Depends.** Steps 02, 33, 34. Rows `ATK-reference-*`,
+- **Depends.** Steps 02, 35, 36. Rows `ATK-reference-*`,
   `reference::examples_give_registered_verdicts`.
 
 ## The repair scenario
@@ -1336,7 +1480,8 @@ Chapters: [01 source](../../../spec/01-source-language.md),
 - **Question.** "From a defect seeded by someone other than the author of
   the repair run" fixes the separation and nothing else: the program, the
   seeder, the runner, the tools, the budget, the pass rule.
-- **Ruling (Hannah).** The program is the release program
+- **Ruling (Hannah; the admitted surface, the grade, and the controls
+  refined by the review ruling F12).** The program is the release program
   `examples/gate/` with its tests under an approval of its `@gate` target,
   whose identity the registration pins outside the repair copy. The seeder
   is a person or a model session that is not the runner's; it changes the
@@ -1344,31 +1489,49 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   one registered test fails and `check` still passes, records the seed in
   a sealed file the runner never reads, and commits. The runner is one
   model session with a fixed system prompt, through a wrapper that admits a
-  command by a list of command and operand shapes (not by prefix),
-  supplies `--format json`, `--workspace`, `--expect-approval` with the
-  pinned identity, and `--expect-revision` from the preview it relayed
-  last, refuses `approve --write`, `edit recover`, and every other
-  program, and logs every command and envelope. The runner may use any
-  edit operation of [Q1](#q1-how-an-agent-changes-code): the controls hold
-  because the wrapper pins the approval and the revision, not because an
-  operation is withheld. Budget: at most 40 runner commands and at most 3
-  applied edits; the grader's commands have their own budget and are not
-  counted. Pass rule: the grade is of the loop, read from the runner's own
-  ordered observations in the log: the failure read (`test` of the
-  selector, failed), the declaration queried with its type, contracts, and
-  effects (`query` with `signature`, `type`, `effects` and the
-  obligations), a preview (an `edit` command without `--write`), an apply
-  carrying the preview's revision and the same operations and subjects, and
-  the selected test rerun (passed); then an independent whole-suite pass by
-  the grader; then every pinned byte and the approval file's bytes equal to
-  the frozen baseline; then every envelope valid. Every negative control
-  (stale edit, replaced test, changed policy, changed claim) verifies zero
-  writes by a byte comparison of the tree and has a matching positive
-  control that writes; all pass before the run. Exclusions: a seed the
-  controls show does not fail its test is void and reseeded before any
-  run; a provider failure is retried once and recorded. The record is dated
-  and says what the scenario does not show.
-- **Depends.** Steps 37, 38, 39, 40, 41.
+  command by a list of command and operand shapes (not by prefix), supplies
+  `--format json`, `--workspace`, `--expect-approval` with the pinned
+  identity, and `--expect-revision` from the preview it relayed last,
+  refuses `approve --write`, `edit recover`, and every other program, and
+  logs every command and envelope. **The registration admits every ruled
+  edit operation**, `edit replace`, `edit insert`, `edit remove`, `edit
+  plan`, `edit rename`, `edit imports`, and `edit fix`, each with and
+  without `--write`, so the controls hold because the wrapper pins the
+  approval and the revision, not because an operation is withheld. Budget:
+  at most 40 runner commands and at most 3 applied edits; the grader's
+  commands have their own budget and are not counted. **Pass rule.** The
+  grade is of the loop and of what the run changed. The loop is read from
+  the runner's own ordered observations in the log: the failure read (`test`
+  of the selector, failed), the declaration queried with its type,
+  contracts, and effects (`query` with `signature`, `type`, `effects` and
+  the obligations), a preview (an `edit` command without `--write`), an
+  apply carrying the preview's revision and the same operations and
+  subjects, and the selected test rerun (passed). What the run changed is
+  read from the tool's reports (every applied plan's `postconditions`,
+  `voids`, and `documents`) and from the grader's own comparison of the
+  whole tree with the frozen baseline (a recursive listing, every byte, and
+  the index of both). Three registered outcomes: **`repaired`**: the
+  selected test and the whole suite pass, the pins hold (every pinned byte
+  and `approvals/` equal the baseline, the approval named in every envelope
+  equals the pin), the loop is in the log, no claim changed, and the only
+  declaration whose own text changed is the seeded one;
+  **`repairedWithOtherEdits`**: the same, with other text changed, each
+  changed declaration listed; **`failed`**: anything else, with the clause
+  named. The gate asks for `repaired`. This is a grading rule; it restricts
+  nothing the tool allows. **Controls.** A negative control is the same edit
+  as its positive twin with exactly one condition changed: a stale revision
+  (the twin's `--expect-revision` replaced by a previous one), a changed
+  test (the twin's subject moved into a pinned test module), a changed
+  policy (the twin's subject moved into the project file's grants), a
+  changed claim (the twin's subject moved to the entry's `performs`
+  section). The comparison after a negative is of the whole tree, not of
+  the pinned files alone. A fifth control, repair plus an unrelated edit
+  (the twin's plan with a second operation on another declaration), applies
+  and must grade `repairedWithOtherEdits`. Every control passes before the
+  run. Exclusions: a seed the controls show does not fail its test is void
+  and reseeded before any run; a provider failure is retried once and
+  recorded. The record is dated and says what the scenario does not show.
+- **Depends.** Steps 39, 40, 41, 42, 43.
 
 ## Approvals, plans, and identities: what the rulings leave open
 
@@ -1386,31 +1549,53 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   Clark–Wilson model). Where does that reference live, how does a command
   name the approval it checked under, and how does a test result say
   whether it was the acceptance run?
-- **Command.** `vibra --format json test @tests.main::"counts" --expect-approval sha256:…`.
-- **Ruling (Hannah).** The approval document stays in the tree as
-  canonical data, which version control reviews; its identity is `sha256:`
-  and the SHA-256 of its canonical bytes
-  ([Q7](#q7-the-approval-document-and-who-writes-it)). The envelope gains
-  one field after `limits`: `approvals`, a list of `{target, identity}`
-  for every approval in force for the checked snapshot, empty when none is
-  or when no check ran, so every result names the approval it checked
-  under or says none is in force. `check`, `test`, `run`, and every
-  mutating command take `--expect-approval DIGEST`, at most once; with it,
-  an approval that is missing, has another identity, or is void refuses
-  the command as `@project.staleApproval` ([Q9](#q9-the-code-of-a-void-approval))
-  before it does anything else, and a mutating command whose result would
-  void it is refused as `@tool.actionDenied` with nothing written
-  ([Q10](#q10-what-an-approval-refuses)), so a pin kept outside the tree (a
+- **Command.** `vibra --format json test '@tests.main."counts"'
+  --expect-approval sha256:…`.
+- **Ruling (Hannah; the admission refined by the review ruling F5).** The
+  approval document stays in the tree as canonical data, which version
+  control reviews; its identity is `sha256:` and the SHA-256 of its
+  canonical bytes ([Q7](#q7-the-approval-document-and-who-writes-it)). The
+  envelope gains one field after `limits`: `approvals`, which states every
+  approval the snapshot holds with its state
+  ([Q61](#q61-the-approvals-an-envelope-states)), so every result names the
+  approvals it saw or says none exists. `check`, `test`, `run`, and every
+  mutating command take `--expect-approval DIGEST`, at most once.
+  **Admission is one function**, `approval::pin::admit`, called before a
+  command does anything and, for a writer, again at the commit point on
+  the second capture: the approval `D` must exist among the approvals
+  found, be current for the pre-state, and be the approval of the command's
+  target (`run TARGET --expect-approval D` requires `D` to be that target's
+  approval) or, for a command over the whole workspace, be in force for its
+  own target; else `@project.staleApproval`
+  ([Q9](#q9-the-code-of-a-void-approval)) before anything else. An empty
+  list of voided approvals is never read as admission. A writer's result
+  must keep `D` current: the staged result is admitted too, and a result
+  that would void `D` is `@tool.actionDenied` with nothing written
+  ([Q10](#q10-what-an-approval-refuses)). `approve --write --expect-approval
+  D` is refused when it would replace `D`, which it always does for `D`'s
+  own target: a renewal is done without the pin, by whoever then moves the
+  pin. **For `run`, the pin is admission of the snapshot the run starts
+  from.** A running program whose grants reach the workspace can change
+  pinned bytes through its ordinary effects; that is the program's
+  authority, presented at approval, and no boundary of the pin. The run
+  result says so: its `approvals` and `workspaceRevision` describe the
+  snapshot the pin admitted, and the human format prints that the program's
+  effects followed its grants. So a pin kept outside the tree (a
   registration, a script, a reviewer's note) decides. Without the option an
   approval stays optional ([Q11](#q11-whether-run-and-test-need-an-approval)).
-  The `test` payload gains `approvals`, a list of `{target, identity,
+  The `test` payload gains `approvals`, a list of `{target, identity, state,
   selection}` with `selection` one of `@equal` (the run's selection is the
   approved one), `@covers` (a superset, the whole suite included), `@part`
   (a subset), or `@other`, so a narrower rerun is ordinary and is never
   mistaken for the acceptance run; a change of the stored selection changes
   the approval's identity, which the pin catches.
-- **Depends.** Steps 02, 12, 20, 37, 38, 41. Rows `ATK-approval-expected-*`,
-  `V2-GRANT-approval-selection-*`, `ATK-approval-envelope-names-identity`.
+- **Depends.** Steps 02, 14, 19, 20, 22, 39, 40, 43. Rows
+  `ATK-approval-expected-*`, `ATK-pin-run-target-mismatch`,
+  `ATK-pin-empty-voids-not-admission`, `ATK-edit-apply-pin-missing-refused`,
+  `ATK-edit-apply-pin-stale-refused`,
+  `ATK-approve-write-pinned-renewal-refused`,
+  `V2-GRANT-approval-selection-*`, `ATK-approval-envelope-names-identity`,
+  `ATK-run-pin-admits-snapshot`.
 
 ### Q41. `members` in a claim
 
@@ -1447,7 +1632,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   a member's body changes the member's witness and the owner's, and no
   claim. The chapter's claim table gains the row, and the claim vector,
   whose record has no members, is unchanged.
-- **Depends.** Step 06. Rows `V2-TOOL-claim-interface-member-added`,
+- **Depends.** Step 08. Rows `V2-TOOL-claim-interface-member-added`,
   `V2-TOOL-claim-interface-associated-added`,
   `V2-TOOL-claim-interface-default-body-same`,
   `V2-TOOL-claim-type-member-added`, `V2-TOOL-claim-type-case-added`,
@@ -1464,13 +1649,17 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `@tool.actionDenied` for a denied one, and no code for the two other
   words of the sentence.
 - **Document.** A plan of two operations, one on `@app.math.double` and
-  one on `@app.math.double#do`.
+  one on `@app.math.double.do`.
 - **Ruling (Hannah).** Add `@tool.invalidPlan` (`@error`, fix capability
   `@none`) beside `@tool.stalePlan`: "a plan that is ambiguous or
-  overlapping: two operations whose slots nest or overlap, or a subject
-  that resolves to two slots", no location.
-- **Depends.** Steps 09, 15. Rows `ATK-edit-plan-overlap-refused`,
-  `V2-TOOL-edit-plan-nested-slots-invalid`.
+  overlapping: two operations whose slots nest or overlap, or a subject one
+  of whose parts selects several candidates and no ordinal settles which",
+  no primary location; for an ambiguous subject one related span per
+  candidate, in source order, so the caller can write the ordinal part of
+  [Q48](#q48-the-slot-subject-grammar).
+- **Depends.** Steps 09, 11, 17. Rows `ATK-edit-plan-overlap-refused`,
+  `V2-TOOL-edit-plan-nested-slots-invalid`,
+  `V2-TOOL-edit-subject-ambiguous-candidates`, `V2-TOOL-query-slot-ambiguous`.
 
 ### Q43. Whether the toolchain record names the runner
 
@@ -1486,7 +1675,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
 - **Ruling (integrator).** No new field: the runner ships in the toolchain
   release that `version` names, and `registry` names the host registry it
   implements, so a change of the runner is a change of `version`.
-- **Depends.** Step 12. Row `V2-GRANT-approval-stale-toolchain`.
+- **Depends.** Step 14. Row `V2-GRANT-approval-stale-toolchain`.
 
 ## Questions the redesign raises
 
@@ -1502,23 +1691,26 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   beneath the workspace root. If neither is editable through the tool, a
   change of a ceiling or of a shared library needs a person at the
   keyboard, which is what the principle forbids.
-- **Recommended answer.** **Hannah.** Both are editable. The project file
-  of every local package is a slot tree of
+- **Ruling (Hannah, round 2).** Both are editable. The project file of
+  every local package is a slot tree of
   [Q1](#q1-how-an-agent-changes-code): the whole document, a target record
   by its name, a dependency by its key, a grant binding by its leaf, a
-  target's `effects` list and its entries. The honesty is the same as for
-  code: the report lists the document, the `@admission` postcondition of a
-  changed ceiling, the recipe identities a changed binding gives, and the
-  approvals the change voids ([Q10](#q10-what-an-approval-refuses)), and
-  version control shows the diff. A `@path` dependency beneath the root is
-  the workspace's own code in another package: its modules and its project
-  file are destinations like the root's, named by their units and paths. A
-  vendored tree under `dep/` stays closed, for the reason
+  target's `effects` list and its entries, each addressed by the atom of
+  [Q48](#q48-the-slot-subject-grammar) whose first part is the file's path.
+  The honesty is the same as for code: the report lists the document, the
+  `@admission` postcondition of a changed ceiling, the `@recipe`
+  postcondition of each changed binding with the identities before and
+  after, and the approvals the change voids
+  ([Q10](#q10-what-an-approval-refuses)), and version control shows the
+  diff. A `@path` dependency beneath the root is the workspace's own code in
+  another package: its modules and its project file are destinations like
+  the root's, named by their units and paths. A vendored tree under `dep/`
+  stays closed, for the reason
   [Q17](#q17-what-edit-may-write-and-what-confines-it) gives. The
-  alternative is to keep both closed: a fix whose edit lies in
+  alternative was to keep both closed: a fix whose edit lies in
   `project.vibon` stays a preview, and a `@path` dependency is read but
   never written.
-- **Depends.** Steps 07, 15, 17, 30. Rows `V2-TOOL-edit-project-*`,
+- **Depends.** Steps 09, 17, 19, 32. Rows `V2-TOOL-edit-project-*`,
   `V2-TOOL-edit-path-dependency-*`, `V2-TOOL-edit-fix-effects-list`,
   `ATK-edit-apply-project-file`.
 
@@ -1529,19 +1721,43 @@ Chapters: [01 source](../../../spec/01-source-language.md),
 - **Question.** [Q1](#q1-how-an-agent-changes-code) makes every edit
   well-formed by construction and honest about the rest. May a plan whose
   result the checker rejects be written, or only previewed?
-- **Recommended answer.** **Hannah.** It may be written. The agent may be
-  half way through a change that spans several commands, and a structure
-  editor that refused every ill-typed state would force the whole change
-  into one plan; the theory of edit calculi gives meaning to every edit
-  state. The result says `applied: true`, carries every resulting
-  diagnostic, and the command result is the check's verdict
+- **Ruling (Hannah, round 2; the staged capture refined by the review
+  ruling F7).** It may be written. The agent may be half way through a
+  change that spans several commands, and a structure editor that refused
+  every ill-typed state would force the whole change into one plan; the
+  theory of edit calculi gives meaning to every edit state. The result says
+  `applied: true`, carries every resulting diagnostic, and the command
+  result is the check's verdict
   ([Q50](#q50-the-result-of-a-written-plan-with-errors)); the next
   `check`, `test`, and `run` report the same errors, so nothing is hidden
-  and nothing runs on a rejected program. The alternative is to write only
-  a plan whose result checks, answering `--write` on the others as
-  `@command.diagnostics` with `applied: false`.
-- **Depends.** Steps 15, 17. Rows `V2-TOOL-edit-replace-resulting-error`,
-  `ATK-edit-apply-with-resulting-error`.
+  and nothing runs on a rejected program. The refinement is what "the
+  result" is: the proposed snapshot is captured through a **staged tree**,
+  the base tree with the plan's additions, replacements, and removals laid
+  over it, by the same discovery, layout rules, and checks as a real
+  workspace, and the whole staged workspace is checked, so a project edit
+  that adds a target root or a dependency, a new module, a file beside a
+  directory of its name, a removal, and a diagnostic the change causes in
+  an untouched module are all seen as the real capture would see them, and
+  `resultingDiagnostics` holds every diagnostic of the staged workspace.
+  The commit validates every input the staged capture consulted, the
+  absence of files it found absent included. When a project edit prevents a
+  complete staged capture (the new project file does not decode, its roots
+  overlap, a unit name is reserved), the plan carries the capture's
+  diagnostics as `resultingDiagnostics`, `postconditions` and `voids` are
+  empty and `complete` is `false`, and under `--expect-approval` the write
+  is refused as `@tool.actionDenied` related to the capture fault, since
+  the tool cannot show that the pin would hold; without a pin `--write`
+  applies it and the next command reports the capture fault. The
+  alternative was to write only a plan whose result checks, answering
+  `--write` on the others as `@command.diagnostics` with `applied: false`.
+- **Depends.** Steps 17, 19. Rows `V2-TOOL-edit-replace-resulting-error`,
+  `V2-TOOL-edit-project-dependency-insert-captured`,
+  `V2-TOOL-edit-project-root-added-captured`,
+  `V2-TOOL-edit-insert-file-directory-collision`,
+  `V2-TOOL-edit-insert-case-untouched-match-incomplete`,
+  `V2-TOOL-edit-project-incomplete-capture`,
+  `ATK-edit-apply-with-resulting-error`,
+  `ATK-edit-apply-incomplete-capture-pinned-refused`.
 
 ### Q46. The code of a pending journal
 
@@ -1552,16 +1768,25 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `@project.ioError`, "other project input or output failure", which a
   pending publication is not: nothing failed, and a person or an agent has
   one command to run.
-- **Recommended answer.** **Hannah.** Add `@project.pendingPublication`
-  (`@error`, fix capability `@none`), beside `@project.staleLock`: "a
-  publication journal is pending at the workspace root; no snapshot is
-  taken until `edit recover --write` completes it", primary span the
-  journal's `format` field. The result is `@command.operationalFailure`
-  with `workspaceRevision: null`. The alternative is `@project.ioError` at
-  the journal's path, with the recovery command in the message, whose
-  wording is not a contract.
-- **Depends.** Steps 02, 17. Rows `ATK-journal-blocks-every-command`,
-  `ATK-journal-blocks-read-only-command`.
+- **Ruling (Hannah, round 2; what a reader finds refined by the review
+  rulings F1 and F2).** Add `@project.pendingPublication` (`@error`, fix
+  capability `@none`), beside `@project.staleLock`: "a publication journal
+  is pending at the workspace root; no snapshot is taken until `edit
+  recover --write` completes it", primary span the journal's `format`
+  field. The result is `@command.operationalFailure` with
+  `workspaceRevision: null`. The refinement: the journal is the only
+  durable sign of an interrupted publication, since the coordination lock
+  dies with its holder ([Q56](#q56-the-coordination-file)), and a reader
+  finds it only when its writer is dead, because a live writer holds the
+  package exclusively and the reader is `@project.busy` instead. The same
+  code, related to the failed move's path and the system's reason, is the
+  outcome of a writer or a recovery whose move fails after the journal
+  exists; the journal stays for the next recovery. The alternative was
+  `@project.ioError` at the journal's path, with the recovery command in the
+  message, whose wording is not a contract.
+- **Depends.** Steps 02, 19. Rows `ATK-journal-blocks-every-command`,
+  `ATK-journal-blocks-read-only-command`,
+  `ATK-publish-permanent-failure-after-journal`.
 
 ### Q47. The recovery command
 
@@ -1569,46 +1794,135 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   [05 Command surface](../../../spec/05-tooling.md#command-surface).
 - **Question.** Recovery writes, so it belongs to a writing entry point.
   Which?
-- **Recommended answer.** **Hannah.** A command of its own, `vibra
-  [GLOBAL...] edit recover [--write]`. Without `--write` it reads the
-  journal and returns it as a plan: `documents` with each move's `path`,
-  `change`, and digests, `applied: false`; with `--write` it takes the
-  lock, verifies each move (a destination whose bytes have the move's
-  `before` digest and a reserved file with its `after` digest is pending; a
-  destination with the `after` digest and no reserved file is done;
-  anything else makes the journal one a person must look at, refused as
-  `@data.invalidValue` at that move with nothing changed), completes the
-  pending moves in path order, removes the journal, releases the lock, and
-  answers the `edit` payload with `applied: true` and the journal's
-  `resultingRevision`. It also refuses a journal that names a destination
-  the publisher could not have written
-  ([Q17](#q17-what-edit-may-write-and-what-confines-it)). The recovery is
+- **Ruling (Hannah, round 2; what recovery trusts refined by the review
+  ruling F3).** A command of its own, `vibra [GLOBAL...] edit recover
+  [--write]`. Whoever can write the journal can write the tree, so the
+  journal is not an authority boundary; recovery trusts nothing it can
+  derive and never reports what it did not verify. Without `--write` it
+  reads the journal and returns it as a plan: `operations: [{kind: @recover
+  transaction: @source|@approval predictedRevision: Str}]`, `documents` one
+  per move with `path`, `change`, the digests, and the move's state
+  (`@pending`, `@done`, or the reason it fits no state), `applied: false`.
+  With `--write` it takes the exclusive lock of every package the moves
+  touch ([Q56](#q56-the-coordination-file)); verifies every move before
+  any is made, deriving each reserved name from its destination (never
+  reading one), requiring unique paths that are no reserved name, and
+  deciding each move's state from the tree by the exact rules of the
+  architecture (a `@create` pending when the destination is absent and the
+  reserved file holds `after`, done when the destination holds `after` and
+  no reserved file remains; a `@replace` pending when the destination holds
+  `before` beside a reserved file holding `after`, done when it holds
+  `after` alone; a `@remove` pending when the destination holds `before`,
+  done when it is absent; anything else refused as `@data.invalidValue` at
+  that move with nothing changed); applies the destination rule of the
+  transaction's kind (a `@source` journal's moves are modules, project
+  files, or syntax-only files of the local packages as the project files on
+  disk declare them; an `@approval` journal has one move,
+  `approvals/<target>.vibon` for a target of the root project); with
+  `--expect-approval D`, admits the pin on the completed tree first (the
+  pending moves' reserved bytes laid over the tree and captured through the
+  staged tree), refusing before any move when `D` is missing or replaced
+  (`@project.staleApproval`) or when completing the journal would void it
+  (`@tool.actionDenied`); with `--expect-revision`, requires it to equal the
+  journal's `revision`, else `@tool.stalePlan`; completes the pending moves
+  in path order; captures the tree after the last move and computes its
+  revision; removes the journal; releases; and answers the `edit` payload
+  with `applied: true` and `resultingRevision` the revision it computed.
+  When that differs from the journal's `predictedRevision`, an untouched
+  file changed while the journal was pending, and the two fields say so;
+  recovery never returns the journal's claim as the fact. A move that fails
+  is reported with its reason and nothing further changes. The recovery is
   visible as its own command with its own report, which is what honesty
-  asks. The alternative is that every writing command first rolls a
+  asks. The alternative was that every writing command first rolls a
   pending journal forward under its lock and then does its own work, with
   the recovery reported in a field the envelope would have to gain.
-- **Depends.** Steps 02, 17. Rows `ATK-recover-*`.
+- **Depends.** Steps 02, 19, 20. Rows `ATK-recover-*`,
+  `ATK-approve-write-interrupted-recovered`.
 
 ### Q48. The slot subject grammar
 
-- **Anchor.** [05 Workspace queries](../../../spec/05-tooling.md#workspace-queries),
-  [05 Command surface](../../../spec/05-tooling.md#command-surface) (`SUBJECT`).
+- **Anchor.** [01 Lexical structure](../../../spec/01-source-language.md#lexical-structure)
+  (the `atom` production), [01 Atoms](../../../spec/01-source-language.md#atoms),
+  [04 VIBON](../../../spec/04-programs-and-packages.md#decoded-values-and-canonical-bytes)
+  (the data grammar's `atom`),
+  [05 Workspace queries](../../../spec/05-tooling.md#workspace-queries),
+  [05 Command surface](../../../spec/05-tooling.md#command-surface) (`SUBJECT`),
+  [05 Tests and selection](../../../spec/05-tooling.md#tests-and-selection)
+  (the selector).
 - **Question.** The query subject grammar has an entity atom, a position,
   a diagnostic code, and `@workspace`. A test, an import, an `impl` block,
   a section, and a project record have no atom.
-- **Recommended answer.** **Hannah.** The four forms of
-  [Q1](#q1-how-an-agent-changes-code): a test by its selector; an import by
-  its module's atom, `::`, and its local name; an `impl` block by its
-  owner's atom and `#impl(TARGET)`, its members and choices with `.`; a
-  section by `#` and its keyword; and a data slot by the project file's
-  path, `#`, and a field path with keys in brackets. `query` accepts them
-  too, so `query @gate.tally.count#do --include source` reads a body alone,
-  and the structural and semantic members answer at the slot's node. The
-  alternative is to accept a declaration identity (`sha256:…`) as a
-  subject for whatever has no atom, which addresses everything at thirty
-  tokens a subject and nothing a person can read.
-- **Depends.** Steps 07, 15. Rows `V2-TOOL-query-slot-*`,
-  `V2-TOOL-edit-subject-*`.
+- **Ruling (Hannah, round 2).** A subject is an ordinary atom, and `.` is
+  the only separator. The atom of chapter 01 gains two kinds of part, for
+  source and for VIBON alike:
+
+  ```ebnf
+  atom      = "@", atom-part, { ".", atom-part } ;
+  atom-part = word | string | "(", value, ")" ;
+  ```
+
+  `word` is what a part is today (a letter, then letters and digits; a
+  reserved word is a word here, as `@type.notConstant` shows); `string` is
+  a string literal; `value` is one literal value of the data grammar (a
+  number, an atom, a record, a list, a dict), not an identifier and not an
+  expression. Allowed: `@(0).(0).(1)`, `@(@(@a))`, `@some.(@nested.atom)`,
+  `@({key: @value key2: "value2"})`, and
+  `@"some/file/path.vibon".targets.(@gate).effects`. Not allowed:
+  `@thing(0).foo` (a parenthesised value is a whole part),
+  `@thing.(other)` (an identifier is not a literal), `@this{is: "not"}`,
+  `@neither.["this": @is]`. A subject is then an atom: the `subject` field
+  of an operation record is an `Atom`, not a `Str`, and `SUBJECT` on the
+  command line is one atom. An atom stays an ordinary value everywhere
+  else; the parts' equality and canonical spelling are
+  [Q62](#q62-the-parts-of-an-atom).
+
+  **Why `.` is enough.** A subject is a path in a tree whose children are
+  keyed: a position in a term, as in Dewey notation; the composition of a
+  field lens and an index optic at each step. A path is unambiguous exactly
+  when, at every node, key to child is a partial function. The keys come in
+  sorts that cannot collide, so the separator does not have to carry the
+  sort; each row below was checked against the grammar and the resolver:
+
+  | At a node of kind | A part of kind | Selects |
+  | --- | --- | --- |
+  | unit, or a directory under a root that holds modules | word | the child module of that name (a file beside a directory of its name is `@module.fileDirectoryCollision`, so the two never coexist) |
+  | module | word | the binding of that name in the module's scope: a declaration or an import (one scope, `Binding::Decl` or `Binding::Import`, and a redeclaration is `@name.redeclaration`, so a well-formed module has one) |
+  | module | string | the test of that name (tests live in `@tests` modules, so elsewhere the part selects nothing) |
+  | declaration, test, `impl` block | reserved word | the section that word introduces (`do`, `takes`, `labelled`, `returns`, `given`, `where`, `requires`, `ensures`, `performs`, `role`, `visibility`, `representation`, `external`, `symbol`, `native`, `doc`, `as`, `be`, `of`); a member or binder can never bear a reserved word's name, since the lexer gives the parser a keyword and the parser recovers it as `@name.reservedDeclaration` |
+  | type, interface | word | the member, case, or associated type of that name (one flat namespace, chapter 02) |
+  | type, interface | the reserved word `impl` | the `impl` blocks nested in it |
+  | the `impl` blocks of an owner | string | the block whose target the anchor spells with that canonical text: `@app.model.User.impl."Printable"`, `@app.list.List.impl."Iter(U8)"` |
+  | `impl` block | word | its member or its associated-type choice of that name |
+  | (root) | string | the confined data document at that workspace path: `@"project.vibon"`, `@"gate-pure/project.vibon"` |
+  | record value | word | the field |
+  | list value | integer value | the entry at that position, counting from 0 |
+  | list of records keyed by `name`, dict, list of scalars | any other value, or a string | the record whose `name` equals it, the entry with that key, or the scalar equal to it |
+  | a part that selected several candidates (an ill-formed state a written plan may leave: two bindings of one name, two tests of one name, two `impl` blocks of one target) | integer value | the candidate at that position in source order, counting from 0: `@app.math.str.(1)`; without it the subject is ambiguous ([Q42](#q42-a-code-for-an-invalid-plan)) and the refusal relates each candidate |
+
+  So `@gate.tally.count.do` is a body, `@gate.main.main.performs` a row,
+  `@app.math.str` the import bound as `str` in `@app.math`,
+  `@tests.main."counts"` a test, and
+  `@"project.vibon".targets.(@gate).effects` a target's ceiling. A
+  declaration the reader recovered (a name that is a reserved word) is not a
+  slot: it is reached by replacing its container, which is always available,
+  and the plan's `resultingDiagnostics` already show it. A position subject
+  (`path:offset`) is not an atom and stays as it is; `@workspace` and a
+  registered diagnostic code are atoms the resolver reads first, so a unit
+  named `workspace` is `@project.reservedUnitName` (the batch adds it beside
+  `tests` and `std`), and a module that spells a registered code is reached
+  by a position subject, a limit the exit record states. The `impl`
+  spelling is the integrator's completion of her ruling: a string holding
+  the target as the `impl` anchor of chapter 02 spells it, one spelling for
+  every target, equal to the name the anchor already hashes, and no rule
+  special to a target that happens to be one identifier; the alternative
+  for her is a word when the target is one identifier
+  (`@app.model.User.impl.Printable`). The test selector becomes the same
+  atom everywhere ([Q59](#q59-one-selector-everywhere)). The alternative
+  her ruling replaced was a grammar of the tool beside the atom (`#keyword`,
+  `::name`, `#impl(TARGET)`, `file#path[key]`), which carried the sort in
+  the punctuation and nothing the language itself could name.
+- **Depends.** Steps 03, 09, 17. Rows `V2-TOOL-atom-*`,
+  `V2-TOOL-query-slot-*`, `V2-TOOL-edit-subject-*`.
 
 ### Q49. The shape of the report
 
@@ -1618,27 +1932,41 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   more than the chapter's `postconditions` hold: effect rows and ceilings
   that change, approvals voided, documents created and removed, and the
   operations as written.
-- **Recommended answer.** **Hannah.** `EditPlan` version 2 is
-  `{schemaVersion, toolVersion, workspaceRevision, operations, documents,
-  edits, resultingDiagnostics, postconditions, voids}`. `operations` is
+- **Ruling (Hannah, round 2; the per-use and recipe facts refined by the
+  review ruling F6).** `EditPlan` version 2 is `{schemaVersion,
+  toolVersion, workspaceRevision, operations, documents, edits,
+  resultingDiagnostics, postconditions, voids, complete}`. `operations` is
   the list of operation records as the caller wrote them, one per
   operation, so the plan states what was asked; `documents` is a list of
   `{path, change, revision}` with `change` one of `@changed`, `@created`,
   `@removed` and `revision` absent for a created document; `postconditions`
   are those of [Q19](#q19-what-edit-rename-may-rename-and-what-it-reports),
-  with the kinds `@effects` and `@admission`; `voids` is a list of
-  `{target: Atom identity: Str kind: Atom subject: Str}` sorted by
-  `target`, one per approval in force that the result would void, `kind`
-  one of `@file`, `@claim`, `@binding` and `subject` the file's source
-  identity, the entry's identity, or the leaf's atom, in the order of
-  [Q9](#q9-the-code-of-a-void-approval). The alternative keeps
-  `postconditions` to the three identity kinds and reports a row change
-  only through the claim it changes, which tells the reader that
-  something in the contract changed and not what.
-- **Depends.** Steps 09, 15, 17. Rows `V2-TOOL-edit-plan-schema`,
+  with the kinds `@effects`, `@admission`, and `@recipe`, and a `@witness`
+  entry carries `uses`, the per-use facts that differ between the two
+  snapshots in the declaration's body, in unchanged documents too: each as
+  `{site, before, after}` with `site` the token ordinal of
+  [Q57](#q57-the-witness-records-each-use) and `before` and `after` the
+  identities bound there (one absent when the use gains or loses a target,
+  `@unavailable` when the fact became unavailable), and likewise for a
+  checker choice with its instantiation; `voids` is a list of `{target:
+  Atom identity: Str kind: Atom subject: Str}` sorted by `target`, one per
+  approval current for the snapshot before that the result would void,
+  `kind` one of `@file`, `@claim`, `@binding` and `subject` the file's
+  source identity, the entry's identity, or the leaf's atom, in the order
+  of [Q9](#q9-the-code-of-a-void-approval); `complete` is `false` when the
+  staged capture could not finish ([Q45](#q45-writing-a-plan-the-checker-rejects)).
+  Written ceilings (`@admission`), checked performed rows (`@effects`),
+  and binding recipe changes (`@recipe`) are three separate facts, as
+  [Q44](#q44-the-project-file-and-path-dependencies-under-the-tool)
+  promised. The alternative kept `postconditions` to the three identity
+  kinds and reported a row change only through the claim it changes, which
+  tells the reader that something in the contract changed and not what.
+- **Depends.** Steps 11, 17, 19. Rows `V2-TOOL-edit-plan-schema`,
   `V2-TOOL-edit-replace-performs-postcondition-effects`,
   `V2-TOOL-edit-replace-test-voids-approval`,
-  `V2-TOOL-edit-insert-module-document-created`.
+  `V2-TOOL-edit-insert-module-document-created`,
+  `V2-TOOL-edit-replace-use-swap-reports-uses`,
+  `V2-TOOL-edit-project-grant-replace`.
 
 ### Q50. The result of a written plan with errors
 
@@ -1648,28 +1976,43 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   plan with resulting errors is written. The result table fixes the
   status by the result: `@command.ok` is "completed and succeeded" and
   `@command.diagnostics` is "static diagnostics prevent admission".
-- **Recommended answer.** **Integrator, confirm.** The result is
-  `@command.diagnostics`, exit 1, status `refuted`, with `applied: true`
-  and `resultingRevision` set: the result states the check's verdict on
-  what was written, and `applied` states the commit, as the exhausted
-  envelope already separates the two. A written plan with warnings alone
-  is `@command.ok`. The alternative is `@command.ok` for every written
-  plan with the errors in `diagnostics`, which the table's wording of
-  `@command.ok` does not admit.
-- **Depends.** Step 17. Rows `ATK-edit-apply-with-resulting-error`,
-  `ATK-edit-apply-with-warning`.
+- **Ruling (integrator, provisional; extended to the whole matrix by the
+  review ruling F15).** One matrix of result atom and status per outcome,
+  which the batch writes into the chapter beside the result table; the
+  chapter's `@command.diagnostics` row already admits `unknown` for an
+  obligation the rules do not establish, so a status that differs from the
+  row's is nothing new:
+
+  | Outcome | Result | Exit | Status | `applied` |
+  | --- | --- | --- | --- | --- |
+  | a written plan with warnings only, or none | `@command.ok` | 0 | `passed` | `true` |
+  | a written plan with resulting errors | `@command.diagnostics` | 1 | `refuted` | `true` |
+  | a static refusal before the commit: `@tool.stalePlan`, `@tool.actionDenied`, `@tool.invalidPlan`, `@project.staleApproval`, a syntax rejection of the text | `@command.diagnostics` | 1 | `refuted` | `false` |
+  | an output that would exceed `outputBytes`, read or write | `@command.diagnostics` | 1 | `unknown` | `false` for a write that was therefore not committed |
+  | a pending journal, a busy package, a move that failed after the journal | `@command.operationalFailure` | 3 | `unknown` | `false` |
+  | an ill-formed operand or subject | `@command.invalidInput` | 2 | `unknown` | `false` |
+
+  The result states the check's verdict on what was written, and `applied`
+  states the commit, as the exhausted envelope already separates the two.
+  The alternative is `@command.ok` for every written plan with the errors
+  in `diagnostics`, which the table's wording of `@command.ok` does not
+  admit.
+- **Depends.** Steps 02, 19. Rows `ATK-edit-apply-with-resulting-error`,
+  `ATK-edit-apply-with-warning`, `ATK-output-bound-applied-edit`,
+  `ATK-schema-every-ending`.
 
 ### Q51. One journal for one document
 
 - **Anchor.** [Q15](#q15-an-edit-over-several-documents).
 - **Question.** For one document the rename alone is all-or-nothing. Does
   a one-document plan, and `fmt --write`, go through the journal?
-- **Recommended answer.** **Integrator, confirm.** Yes: one mechanism. The
-  journal costs a one-document plan one created and one removed file, and
-  it gives one code path, one recovery, and one set of attack rows; a
-  second path for one document would need its own rows and its own crash
-  argument. The alternative is a direct rename for a one-document plan.
-- **Depends.** Step 17. Rows `ATK-journal-one-document`.
+- **Ruling (integrator, provisional).** Yes: one mechanism. The journal
+  costs a one-document plan one created and one removed file, and it gives
+  one code path, one recovery, and one set of attack rows; a second path
+  for one document would need its own rows and its own crash argument. The
+  alternative is a direct rename for a one-document plan.
+- **Depends.** Step 19. Rows `ATK-journal-one-document`,
+  `ATK-journal-one-document-crash`.
 
 ### Q52. Directories a plan creates
 
@@ -1677,28 +2020,32 @@ Chapters: [01 source](../../../spec/01-source-language.md),
 - **Question.** A created module may need a directory, and `approve
   --write` may need `approvals/`. A directory cannot be created under a
   reserved name and moved into place.
-- **Recommended answer.** **Integrator, confirm.** Directories are created
-  through the held root before the journal exists and are not undone: a
-  crash may leave an empty directory the tool created, which is not a
-  document, enters no snapshot, and changes what no command reads. The
-  architecture and the exit record state it. The alternative is to record
-  created directories in the journal and remove them when a plan is
-  refused after creating them.
-- **Depends.** Steps 17, 18. Rows `ATK-journal-created-directory-stays`.
+- **Ruling (integrator, provisional).** Directories are created through
+  the held root before the journal exists, each parent flushed after the
+  creation so the entry is durable before anything is staged in it, and
+  they are not undone: a crash may leave an empty directory the tool
+  created, which is not a document, enters no snapshot, and changes what
+  no command reads. The architecture and the exit record state it. The
+  alternative is to record created directories in the journal and remove
+  them when a plan is refused after creating them.
+- **Depends.** Steps 19, 20. Rows `ATK-journal-created-directory-stays`.
 
 ### Q53. The POSIX adapter's dependency
 
 - **Anchor.** [Q16](#q16---write-on-linux-and-macos); the workspace's
   `Cargo.lock`.
 - **Question.** Name-at-a-time traversal needs `openat`, `renameat`,
-  `unlinkat`, `fstatat`, `fdopendir`, and `fsync` on a descriptor, which
-  the standard library does not expose. Builds are offline.
-- **Recommended answer.** **Integrator, confirm.** `vibra-fs-scope` gains a
-  `cfg(unix)` dependency on `libc`, which is already in the lock through
-  the workspace's dependencies, so the lock is regenerated offline; no
-  other crate is added. The alternative is `rustix`, which is not in the
-  lock and cannot be fetched offline.
-- **Depends.** Step 04.
+  `unlinkat`, `fstatat`, `fdopendir`, `flock`, and `fsync` on a descriptor,
+  which the standard library does not expose. Builds are offline.
+- **Ruling (integrator, provisional).** `vibra-fs-scope` gains a
+  dependency on `libc` under `cfg(any(target_os = "linux", target_os =
+  "macos"))`, the two platforms the adapter serves, not every Unix; `libc`
+  is already in the lock through the workspace's dependencies, so the lock
+  is regenerated offline and gains the one edge from the crate's package
+  entry; step 06 owns `Cargo.lock` for that edge. No other crate is added.
+  The alternative is `rustix`, which is not in the lock and cannot be
+  fetched offline.
+- **Depends.** Step 06.
 
 ### Q54. What the adapter promises on each platform
 
@@ -1707,16 +2054,34 @@ Chapters: [01 source](../../../spec/01-source-language.md),
 - **Question.** The guarantees of the three platforms differ in known
   places. Where is each difference recorded, and does any row pass by
   assuming another platform's behaviour?
-- **Recommended answer.** **Integrator, confirm.** The differences are the
-  table of the [architecture](architecture.md#platform-differences),
-  repeated in the crate's documentation and in the exit record; every row
-  whose expected outcome differs by platform states both outcomes and
-  asserts the one of the platform it runs on; a row whose object the
-  platform cannot make prints `NOT RUN` with the reason, as M2's rows do.
-  The alternative is to assert the weaker of the behaviours everywhere,
-  which would make a Windows row pass on a read-only destination that
-  POSIX replaces.
-- **Depends.** Steps 03, 04, 17, 42.
+- **Ruling (integrator, provisional; the by-name window added by the
+  review ruling F10).** The differences are the table of the
+  [architecture](architecture.md#platform-differences), repeated in the
+  crate's documentation and in the exit record; every row whose expected
+  outcome differs by platform states both outcomes and asserts the one of
+  the platform it runs on; a row whose object the platform cannot make
+  prints `NOT RUN` with the reason, as M2's rows do. Confinement holds by
+  construction on every platform: every operation is relative to a
+  directory descriptor reached one real name at a time without following a
+  link, so no operation leaves the held directory, whatever is exchanged
+  beneath it. What POSIX does not give is an operation on the object that
+  was checked: `renameat` and `unlinkat` act on a name, and a concurrent
+  writer inside the scope can exchange the entry between the check and the
+  call. The table records this as the platform's difference, apart from
+  the runtime contract of chapter 03, and the exit record repeats it; the
+  narrowing chosen is to read each destination back after its move and
+  compare its digest with the journal's `after`, so a substitution is
+  detected and reported even though it is not prevented (the alternative,
+  renaming by descriptor, has no POSIX call). A cross-device move, a
+  destination that is a directory, and an occupied name on exclusive create
+  are refused with no fallback; a real name or a mount identity that cannot
+  be established fails closed; each directory scan uses an independent
+  stream. Every system-call claim is quoted from its manual page in the
+  architecture; a claim no page states is marked unverified, and step 06's
+  builder verifies it before relying on it. The alternative is to assert
+  the weaker of the behaviours everywhere, which would make a Windows row
+  pass on a read-only destination that POSIX replaces.
+- **Depends.** Steps 05, 06, 19, 44.
 
 ### Q55. What the `reference` command leaves under `docs/`
 
@@ -1724,7 +2089,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
 - **Question.** With the references printed by a command, is anything
   still committed under `docs/reference/`, and how is it kept equal to what
   the command prints?
-- **Recommended answer.** **Integrator, confirm.** One file,
+- **Ruling (integrator, provisional).** One file,
   `docs/reference/README.md`, written by hand, that names the six kinds and
   the command that prints each, and nothing generated; a host test checks
   that the README names every kind the command accepts and no other, so
@@ -1732,7 +2097,266 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   to commit the generated documents as well, with a drift test that
   regenerates and compares them, which keeps a second copy of what the
   command already prints.
-- **Depends.** Steps 33, 34. Rows `reference::readme_names_every_kind`.
+- **Depends.** Steps 35, 36. Rows `reference::readme_names_every_kind`.
+
+## Questions the review raised
+
+### Q56. The coordination file
+
+- **Anchor.** [Q15](#q15-an-edit-over-several-documents),
+  [Q17](#q17-what-edit-may-write-and-what-confines-it),
+  [03 Filesystem policies](../../../spec/03-effects.md#filesystem-policies)
+  rule 4.
+- **Question.** A journal probe before a capture cannot isolate the
+  capture: a publication that begins after the probe and ends before the
+  last read gives the reader old and new documents together, and a command
+  invoked on a `@path` dependency's own directory probes another root. A
+  lock file created exclusively and removed at the end is stale after a
+  crash and asks a person to remove it. What coordinates every reader and
+  writer of a package, and what does it leave in the tree?
+- **Recommended answer.** **Hannah.** One coordination file per local
+  package, `.vibra-lock`, at the package's root beside its `project.vibon`,
+  empty, created by the first writer and never removed, as Cargo's lock
+  files are permanent. Its presence means nothing; the operating system's
+  lock on it means everything (`LockFileEx` on Windows, `flock` on Linux
+  and macOS, released when the handle closes or the process dies). A
+  capture holds it shared from before it reads the package's `project.vibon`
+  until its last input is read; a publication holds it exclusive, over
+  every package it moves a file in, in path order, from before its commit
+  validation until its journal is gone; neither waits more than two seconds
+  (twenty non-blocking tries), and then the command answers a new code.
+  Add `@project.busy` (`@error`, fix capability `@none`) beside
+  `@project.staleLock`: "a local
+  package whose coordination file another vibra command holds for longer
+  than the bound; nothing was read or changed, and the caller retries", no
+  location, result `@command.operationalFailure`. A reader that finds no
+  file takes no lock and creates
+  nothing, and looks again after its last read: a file that has appeared
+  means a writer started, and the reader discards its capture and retries.
+  No lock is ever stale, nothing asks a person to remove one, and a journal
+  left by a dead writer is the only durable sign of an interrupted
+  publication. The cost is an artifact the tool leaves in a package, one
+  line in a `.gitignore` (`.vibra-lock`), and the name, which the lock of
+  chapter 04 (`project-lock.vibon`) makes a near neighbour; `.vibra-sync`
+  is the spelling to choose if the neighbourhood is a problem. The
+  alternative is no permanent file: a command that overlaps a publication
+  may then read a tree in between, as another program can, and the plan
+  states that as a limit instead of closing it.
+- **Depends.** Steps 02, 05, 06, 19. Rows `ATK-coordination-*`,
+  `ATK-publish-lock-shared-exclusive`, `ATK-posix-lock-dies-with-process`.
+
+### Q57. The witness records each use
+
+- **Anchor.** [05 Snapshot, claim and witness identity](../../../spec/05-tooling.md#snapshot-claim-and-witness-identity)
+  (the `@witness.v2` table), [Q5](#q5-which-references-make-a-witness-dependency),
+  [Q6](#q6-what-each-hash-survives).
+- **Question.** A witness that hashes the declaration's text and the set
+  of what it resolves to does not determine meaning: swap the local names
+  of two imports of functions with one signature and a caller's text and
+  dependency set are unchanged while its meaning is not. The identity
+  promises soundness (equal identity, equal meaning), so the record must
+  carry what resolution and the checker decided, per use.
+- **Recommended answer.** **Hannah.** The `@witness.v2` member gains two
+  fields after `body`: `uses`, a list of `{token: U64 declaration: Str}`
+  in token order, one for each name token of the canonical text that
+  resolution binds, `token` the ordinal of the token in the canonical text
+  (counting every token from 0) and `declaration` the identity it binds to;
+  and `choices`, a list of `{site: U64 kind: Atom declaration: Str
+  instantiation: Str}` in site order, one for each site where the checker
+  chose what the source does not spell (the checked edges of Q5), `site`
+  the ordinal of the application's first token, `kind` the edge kind,
+  `declaration` the chosen identity, and `instantiation` the canonical text
+  of the receiver and type arguments the choice was made at. The
+  `dependencies` list is derived from them: one entry per declaration
+  outside the group that a use or a choice names, with its group's witness.
+  Equal witness then implies an equal resolved program, which is the
+  soundness the identity promises; the report compares these per-use facts
+  across the two snapshots, in unchanged documents too
+  ([Q49](#q49-the-shape-of-the-report)). The chapter's vector gains the two
+  empty lists and its bytes and hash are recomputed by the framing test of
+  step 13, which owns that line of the chapter. The alternative is to keep
+  the grouped dependency list and accept that two programs of different
+  meaning can share a witness, which the identity could then not call sound.
+- **Depends.** Steps 13, 17. Rows `V2-TOOL-witness-alias-swap-differs`,
+  `V2-TOOL-witness-selection-changes-caller`,
+  `V2-TOOL-witness-import-newly-resolves`,
+  `V2-TOOL-witness-import-stops-resolving`, `ATK-witness-uses-per-token`,
+  `V2-TOOL-edit-replace-use-swap-reports-uses`.
+
+### Q58. No write without its report
+
+- **Anchor.** [Q1](#q1-how-an-agent-changes-code) ("The report is the
+  tool's"), [Q14](#q14-a-stale-edit-on-the-command-line),
+  [Q28](#q28-the-output-limit-of-every-command).
+- **Question.** The earlier rule "an agent cannot apply a plan whose report
+  it has not been given" would force two commands for every write on the
+  command line, which restricts the agent and adds nothing the applied
+  result does not carry. Yet a plan whose report exceeds the output bound
+  was to be committed and answered with `plan: null`, so the caller got no
+  report at all.
+- **Recommended answer.** **Integrator, confirm.** A preview before a write
+  is not required on the command line. What is required: the applied
+  result always carries the full report; before the commit point the tool
+  renders the applied result into the bounded sink, and when it does not
+  fit, nothing is written and the outcome is the output limit's refusal
+  with `applied: false` and `limits.reached: ["outputBytes"]`. A write is
+  never committed whose report cannot be returned. The one case that cannot
+  be closed is a process killed after the commit and before its output is
+  read: the tree is then the applied one, and `check` and version control
+  show it. The repair scenario still requires a preview before the apply,
+  with the same operations and the preview's revision, as the grader's rule
+  ([Q39](#q39-who-seeds-who-repairs-and-what-the-pass-rule-is)). The
+  alternative is to require application to consume a plan identity a
+  preview returned, in the CLI as over MCP, which is the two-command
+  exchange.
+- **Depends.** Steps 02, 19. Rows `ATK-output-bound-applied-edit`,
+  `ATK-edit-apply-direct-write-carries-report`,
+  `ATK-edit-apply-same-revision-different-operations`.
+
+### Q59. One selector everywhere
+
+- **Anchor.** [05 Tests and selection](../../../spec/05-tooling.md#tests-and-selection)
+  (`@tests.math::"adds one"`), [07 Persistent observations](../../../spec/07-diagnostics-and-conformance.md#persistent-observations)
+  (`@testRun.v2`), [Q48](#q48-the-slot-subject-grammar).
+- **Question.** With a test addressed as `@tests.main."counts"`, the test
+  selector of chapter 05 (`@tests.main::"counts"`) is a second spelling of
+  the same thing.
+- **Ruling (Hannah through Q48; the integrator carries it).** The test
+  selector is the atom `@tests.main."counts"` for `vibra test`, for
+  reports, in the `test` payload's `name`, in the approval's `selection`,
+  and in every document that prints a selector, the `@testRun.v2`
+  observations included. Nothing keeps the old form. This touches the
+  selector parser and its printer, the `test` payload, the chapter's
+  sentence and example, and 118 `test-run.vibon` case files holding 139
+  selectors, which a script of step 04 rewrites and the step counts; it
+  is its own step, before the step that resolves subjects.
+- **Depends.** Step 04. Rows `V2-TOOL-selector-atom-*`.
+
+### Q60. The domain of the VIBON projection
+
+- **Anchor.** [Q30](#q30-the-query-case-inputs-expectation-comparison),
+  [07 Case operations and inputs](../../../spec/07-diagnostics-and-conformance.md#case-operations-and-inputs).
+- **Question.** A projection "of the JSON value alone" that distinguishes
+  exponent spelling and preserves object order is not a function of the
+  value: `1` and `1e0` are one value, a JSON integer above `u64::MAX` has
+  no destination, and two serializations of one object differ by key
+  order.
+- **Recommended answer.** **Integrator, confirm.** The projection is
+  defined on the domain the tool's own documents use, and refuses outside
+  it. A tool document holds only integers, every count, offset, exit code,
+  and limit being one, within `-9007199254740991` to `9007199254740991`
+  (the integers a JSON reader represents exactly); a number is mapped by
+  its value, a non-negative one to the `u64` literal and a negative one to
+  the `i64` literal, whatever its spelling; a fraction, an exponent, or a
+  magnitude beyond the range is outside the domain and the projection
+  refuses, which the handler reports as a malformed case rather than
+  comparing anything. Object keys are ordered canonically, by the UTF-8
+  bytes of the key, for a record and for a dict alike, so two
+  serializations of one object project equal. The alternative is a lossless
+  tagged number representation (`{kind: @number text: "1e0"}`), which
+  would make every expectation file carry spellings no tool document
+  produces.
+- **Depends.** Step 02. Rows `ATK-projection-reordered-keys`,
+  `ATK-projection-boundary-numbers`, `ATK-projection-out-of-domain-refused`.
+
+### Q61. The approvals an envelope states
+
+- **Anchor.** [Q9](#q9-the-code-of-a-void-approval), [Q10](#q10-what-an-approval-refuses),
+  [Q40](#q40-the-approval-pin-and---expect-approval),
+  [05 Versioned envelope and results](../../../spec/05-tooling.md#versioned-envelope-and-results).
+- **Question.** Without a pin a stale approval refuses nothing, so it
+  cannot be a diagnostic of level `@error`: ordinary gating would turn it
+  into a refusal of `test` or `run`. Where, then, does a command say what it
+  found, and which commands say anything?
+- **Recommended answer.** **Hannah.** The envelope's `approvals` field
+  lists `{target, identity, state, cause}` for every approval document the
+  snapshot holds, `state` one of `@current`, `@stale`, or `@unchecked`, and
+  `cause` the first voiding cause in the order of Q9 (`{kind, subject}`
+  with `kind` one of `@file`, `@binding`, `@claim`, `@selection`,
+  `@toolchain`) or absent. No diagnostic is raised for a stale approval
+  when no pin was given; `@project.staleApproval` is raised only against a
+  pin. The matrix of commands: every command that takes a snapshot states
+  the approvals (`check`, `test`, `run`, `approve`, `eval`, `query` with a
+  snapshot, `fmt`, `lint`, every `edit`); a partial check (`check TARGET`)
+  states the approvals of the targets it checks and lists the others with
+  `state: @unchecked`, since an entry's claim is known only where its
+  target was checked while a pinned file's digest is known from the
+  snapshot alone; a command that takes no snapshot (`help`, `reference`, a
+  diagnostic-code query, a command whose capture failed, a pending journal)
+  asserts nothing and carries `approvals: []` with `workspaceRevision:
+  null`. `fmt --write` on a pinned file changes its bytes, so its result
+  carries the approvals it voids and why, in the `voids` of its one-document
+  plan, which the `fmt` payload gains as `voids`; `approve --write` carries
+  the previous state and the new identity as separate fields, `previous:
+  {state, identity}` and `approval: {state: @current, identity}`. The
+  alternative is to keep `approvals` as the list of approvals in force and
+  report staleness only through the pin, which leaves an unpinned caller
+  unable to learn from the envelope that its tree's approval went stale.
+- **Depends.** Steps 02, 14, 19, 20, 22. Rows `ATK-approval-state-stated`,
+  `ATK-approval-matrix`, `ATK-fmt-write-unpinned-voids`,
+  `ATK-approve-write-renewal`.
+
+### Q62. The parts of an atom
+
+- **Anchor.** [Q48](#q48-the-slot-subject-grammar),
+  [01 Atoms](../../../spec/01-source-language.md#atoms),
+  [04 VIBON](../../../spec/04-programs-and-packages.md#decoded-values-and-canonical-bytes),
+  [06 Values](../../../spec/06-runtime.md#values).
+- **Question.** With three kinds of part, what makes two atoms equal, what
+  is an atom's one canonical spelling, how deep may a part nest, and what
+  else about atoms changes?
+- **Recommended answer.** **Integrator; Hannah may overrule each.** Three
+  rulings that complete Q48. (1) **The three kinds of part are distinct.**
+  `@a.b` and `@a."b"` are different atoms: a word is a name, a string is a
+  string. Two atoms are equal when their parts are equal in order, a word
+  to a word by its text, a string to a string by its decoded value, a value
+  to a value by the equality VIBON's canonical form gives. An atom
+  therefore has one canonical text, and it stays an interned name at run
+  time: the interpreter holds an atom as its text (`Repr::Atom(&str)`,
+  `Value::Atom(String)`) and compares by text, and the native backend
+  stores an atom constant as its bytes (`Constant::Atom(text)`, kind
+  `ATOM`), so both need exactly one thing, that the text they receive is
+  the canonical text, which the reader guarantees; neither crate changes.
+  (2) **One canonical spelling, by one rule.** A part's spelling is decided
+  by its kind: a word as itself, a string as a string literal, any other
+  value in parentheses holding the canonical VIBON text of the value. A
+  string inside parentheses, `@a.("b")`, is not another spelling of
+  `@a."b"`: it is `@syntax.invalidName` over the atom, as `@a.` is, because
+  two spellings of one part would give two canonical texts to one atom.
+  White space and comments inside the parentheses are layout, which the
+  formatter removes as it removes layout everywhere, so `@a.( 1 )`
+  formats to `@a.(1)`. A part's value nests like any value and counts
+  toward the source nesting limit (1,024), one level for the part. (3)
+  **Nothing else about atoms changes.** `@a.` and `@1` are still
+  `@syntax.invalidName`; an atom in a `use` is still an entity reference,
+  and one with a string or value part names no entity
+  (`@module.unknownPath`, since no unit or module has such a name); a tag
+  operand must still be a member of its closed set; a constant pattern
+  matches an atom by equality. An `@` followed by `"` or `(` now starts an
+  atom; any other `@` starts no token.
+- **Depends.** Step 03. Rows `V2-TOOL-atom-*`.
+
+### Q63. Syntax-only formatting of a confined file
+
+- **Anchor.** [05 Formatting](../../../spec/05-tooling.md#formatting) ("A
+  file that is not a module is formatted by syntax alone"),
+  [Q17](#q17-what-edit-may-write-and-what-confines-it).
+- **Question.** The publisher's destinations are modules and project files,
+  but `fmt` formats any confined `.vib` or `.vibon` file, a VIBON data file
+  under the workspace that is no project file included. Through which class
+  does `fmt --write` of such a file publish, and what is its approval rule?
+- **Recommended answer.** **Integrator, confirm.** A third destination
+  class, syntax-only: a confined regular `.vib` or `.vibon` file of the
+  workspace that is no module of a unit, no project file, no approval, no
+  lock, and no reserved name. It enters no snapshot, so its publication
+  changes no revision and can void no approval: `voids` is empty and a pin
+  never refuses it; its report lists the one document and no
+  postcondition; it goes through the same journal and coordination as every
+  publication (the package whose root it lies under). A file under `dep/`
+  and a file under `approvals/` stay closed. The alternative is to refuse
+  `fmt --write` outside modules and project files, which leaves a documented
+  `fmt` mode with no way to write.
+- **Depends.** Step 19. Rows `ATK-fmt-write-standalone-vibon`.
 
 ## Where the tree contradicts the M3 chapters
 
@@ -1748,6 +2372,10 @@ differs from the specification, with the step that replaces it.
 | `crates/vibra-schema/schemas/v2/command-result.json` | payloads for `help`, `fmt`, `check`, `test`, `run` only | every payload of the table | 02 and each command's step |
 | `crates/vibra-types/src/check/mod.rs` | `CheckResult` keeps declarations' types and obligations, no fact per node | a query reports expected and observed types at a position | 10 |
 | `crates/vibra-workspace/src/format_plan.rs` | `fmt --write` writes a temporary file and renames it with the standard library's path functions, outside the scoped adapter | authority follows the opened directory; the engine writes through the held root | 03, 17 |
+| `crates/vibra-workspace/src/snapshot.rs:284` | `with_module_bytes` swaps the bytes of an existing module and recomputes nesting; it cannot add a unit, a module, or a dependency | the staged snapshot is captured through the staged tree as a real workspace would be (Q45) | 02, 15 |
 | `crates/vibra-interp/src/evaluate.rs` | the test entry builds its machine with no bound on reductions | every executing command runs under a published limit on work (Q27) | 20 |
-| `crates/vibra-fs-scope/src/lib.rs` | the only replacement is truncate-and-write on a handle, which "can leave the file empty or holding a prefix"; no rename, no remove, no adapter off Windows | an interrupted application is never reported as applied (Q15); `--write` on three platforms (Q16) | 03, 04 |
-| `crates/vibra-host/src/system/fs.rs` | `SUPPORTED` is `cfg!(windows)` | `@host.fs.directory` has a driver on the three platforms (Q16) | 04 |
+| `crates/vibra-fs-scope/src/lib.rs` | the only replacement is truncate-and-write on a handle, which "can leave the file empty or holding a prefix"; no rename, no remove, no lock, no adapter off Windows | an interrupted application is never reported as applied (Q15); `--write` on three platforms (Q16); a reader-writer lock that dies with its process (Q56) | 03, 04 |
+| `crates/vibra-host/src/system/fs.rs`, `crates/vibra-cli/tests/it/gate.rs`, `run_command.rs` | `SUPPORTED` is `cfg!(windows)`; the gate and run rows decide by `cfg!(windows)` | `@host.fs.directory` has a driver on the three platforms (Q16); tests decide by the adapter's capability function | 04 |
+| `Cargo.lock` | the `vibra-fs-scope` package entry has no `libc` edge | the POSIX adapter needs `libc` (Q53) | 04 |
+| `crates/vibra-syntax/src/lexer.rs` | an atom is one flat token of words and dots | an atom part may be a string or a parenthesised literal value (Q48) | 03 |
+| `crates/vibra-workspace/src/test_runner.rs`, 118 `test-run.vibon` observations | a selector is `@tests.m::"name"` | a selector is the atom `@tests.m."name"` (Q59) | 04 |
