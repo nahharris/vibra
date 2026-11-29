@@ -1,24 +1,28 @@
 # Step 01: spec-batch
 
 Kind: infrastructure, a specification prerequisite. The sentences of the
-[specification batch](../spec-batch.md) are written into chapters 03, 04,
-05, and 07, and the three code-side tables that the host tests compare with
-the chapters follow: the three new codes enter the registry of
-`vibra-diagnostics`, and the new lines of the command surface enter the
-inventory of `vibra-cli` as unsupported. No command's behaviour changes.
+[specification batch](../spec-batch.md) are written into chapters 01, 02,
+03, 04, 05, and 07, except the two `vibon` fences that need the atom
+reader, which step 03 writes with the reader, and the three code-side
+tables that the host tests compare with the chapters follow: the three new
+codes enter the registry of `vibra-diagnostics`, and the new lines of the
+command surface enter the inventory of `vibra-cli` as unsupported. No
+command's behaviour changes.
 Depends on: —.
 Crates: `vibra-diagnostics`, `vibra-cli`.
 
 ## Prerequisites
 
 - Read: the whole [specification batch](../spec-batch.md); the
-  [questions](../spec-questions.md) it cites, Q1 to Q50 as they bear on the
+  [questions](../spec-questions.md) it cites, as they bear on the
   chapters; [AGENTS.md](../../../../../AGENTS.md) "Specification changes";
   [architecture](../architecture.md) "The principle".
-- The four chapters as they stand: [05](../../../../spec/03-effects.md),
-  [06](../../../../spec/04-programs-and-packages.md),
-  [07](../../../../spec/05-tooling.md),
-  [09](../../../../spec/07-diagnostics-and-conformance.md).
+- The six chapters as they stand: [01](../../../../spec/01-source-language.md),
+  [02](../../../../spec/02-type-system.md),
+  [03](../../../../spec/03-effects.md),
+  [04](../../../../spec/04-programs-and-packages.md),
+  [05](../../../../spec/05-tooling.md),
+  [07](../../../../spec/07-diagnostics-and-conformance.md).
 
 ## Entry points
 
@@ -35,11 +39,13 @@ Crates: `vibra-diagnostics`, `vibra-cli`.
 Proposed: nothing new; three enum variants, three registry rows, and the
 inventory lines `approve TARGET [--write]`, `reference KIND`, `edit replace
 SUBJECT TEXT [--write]`, `edit insert SUBJECT TEXT [--write]`, `edit remove
-SUBJECT [--write]`, `edit plan OPERATIONS [--write]`, `edit recover
-[--write]`, each `supported: false`.
+SUBJECT [--write]`, `edit plan OPERATIONS [--write]`, each
+`supported: false`.
 
 ## Files owned
 
+- `docs/spec/01-source-language.md`
+- `docs/spec/02-type-system.md`
 - `docs/spec/03-effects.md`
 - `docs/spec/04-programs-and-packages.md`
 - `docs/spec/05-tooling.md`
@@ -52,13 +58,17 @@ SUBJECT [--write]`, `edit plan OPERATIONS [--write]`, `edit recover
 ## Ordered tasks
 
 1. Apply every row of the batch to its chapter, sentence for sentence, the
-   blocks and tables included, at the place the row names. Invariant: the
+   blocks and tables included, at the place the row names, except the two
+   rows the batch marks as step 03's (the `@approval.v2` example with its
+   introducing sentence, the `@testRun.v2` example): their fences spell an
+   atom with a string part, which the reader of this step cannot read, and
+   `spec_examples` reads every fence of the chapters. Invariant: the
    chapter reads as current status; no sentence says what used to be true,
    and no sentence of the batch is left out or reworded.
 2. `vibra-diagnostics`: the variants `ProjectStaleApproval`,
-   `ProjectPendingPublication`, `ToolInvalidPlan`, each `@error`, fix
-   capability `@none`, with the summary the batch gives its registry row.
-   Invariant: `DiagnosticCode::ALL` lists them, and the registry test of
+   `ProjectBusy`, `ToolInvalidPlan`, each `@error`, fix capability `@none`,
+   with the summary the batch gives its registry row. Invariant:
+   `DiagnosticCode::ALL` lists them, and the registry test of
    `vibra-conformance` passes against the chapter's table.
 3. `vibra-cli`: the inventory lines of the new surface, each unsupported,
    in the chapter's order; the three old `edit` lines move to their new
@@ -67,11 +77,11 @@ SUBJECT [--write]`, `edit plan OPERATIONS [--write]`, `edit recover
    line of an unsupported command is `@command.unavailable` whatever its
    operands. `OPERATION_PROFILES` gains `("reference", "toolingV2")`; the
    test pushes `reference` beside `help`. The inventory test's counts
-   become 25 lines and 12 profile rows. Invariant: `help` lists every line
+   become 24 lines and 12 profile rows. Invariant: `help` lists every line
    of the chapter's block with its support, and every existing CLI test
    passes unchanged.
-4. Read every `vibon` fence the batch adds (`@approval.v2`,
-   `@editJournal.v2`) with the reader: `spec_examples` passes.
+4. `spec_examples` passes unchanged: this step adds no fence the current
+   reader cannot read.
 
 ## Positions
 
@@ -83,19 +93,19 @@ SUBJECT [--write]`, `edit plan OPERATIONS [--write]`, `edit recover
 
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
-| every row applied | positive | each row of the batch | its replacement is in the chapter at the place named, verbatim; the current sentence is gone | the batch |
+| every row applied | positive | each row of the batch but the two of step 03 | its replacement is in the chapter at the place named, verbatim; the current sentence is gone | the batch |
 | registry agrees | positive | `diagnostic_registry::*` | passes with the three codes | 07: "Every other mention of a code or its level MUST agree with it" |
-| surface agrees | positive | `inventory::the_inventory_has_one_row_per_line_of_the_command_surface` | 25 lines, the inventory's rows equal | 05 Command surface |
-| new lines unavailable | positive | `vibra --format json edit replace @a.b "x"`, `edit recover`, `approve @a`, `reference card` | each `@command.unavailable`, exit 4, no diagnostic | 05: "A known command the tool does not yet support is unavailable" |
+| surface agrees | positive | `inventory::the_inventory_has_one_row_per_line_of_the_command_surface` | 24 lines, the inventory's rows equal | 05 Command surface |
+| new lines unavailable | positive | `vibra --format json edit replace @a.b "x"`, `approve @a`, `reference card` | each `@command.unavailable`, exit 4, no diagnostic | 05: "A known command the tool does not yet support is unavailable" |
 | profiles agree | positive | `inventory::the_operation_table_is_the_profile_table_of_the_chapter_and_help` | 12 rows plus `help` and `reference` | 07 Conformance profiles |
-| fences read | positive | `spec_examples` | every new `vibon` fence reads with no diagnostic | 07: "every example of this specification" |
+| fences read | positive | `spec_examples` | every fence of the chapters reads as before; the two fences of step 03 are not in the chapters yet | 07: "every example of this specification" |
 | nothing else changes | positive | `cargo test -p vibra-cli -p vibra-diagnostics -p vibra-conformance` and the corpus runner | pass; the corpus counts are unchanged | the standing rule |
 
 ## Diagnostics and schema changes
 
-Codes: `@project.staleApproval`, `@project.pendingPublication`,
-`@tool.invalidPlan` enter the registry (Q9, Q46, Q42). Schema: none in
-this step; the chapters describe the documents later steps implement.
+Codes: `@project.staleApproval`, `@project.busy`, `@tool.invalidPlan`
+enter the registry (Q9, Q56, Q42). Schema: none in this step; the
+chapters describe the documents later steps implement.
 
 ## Validation
 
@@ -123,6 +133,6 @@ Every behaviour; this step makes the chapters say what the plan builds.
 
 - [ ] A diff of each chapter against the batch shows every row applied and
       nothing else changed; the report lists each row with its line.
-- [ ] `git grep -n "staleApproval\|pendingPublication\|invalidPlan"
+- [ ] `git grep -n "staleApproval\|ProjectBusy\|invalidPlan"
       crates/vibra-diagnostics/src` shows the three registry rows.
 - [ ] The validation commands exit 0.

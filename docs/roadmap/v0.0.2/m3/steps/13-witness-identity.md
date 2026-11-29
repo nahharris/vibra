@@ -17,7 +17,7 @@ Crates: `vibra-workspace`, `conformance/cases`, `docs/spec`.
   ("A `@witness.v2` record covers one recursive group", the table with
   `uses` and `choices` as the batch leaves it, the vector);
   [architecture](../architecture.md) rows I3, I23, "The theories";
-  [questions](../spec-questions.md) Q2, Q4, Q5, Q6, Q57.
+  [questions](../spec-questions.md) Q2, Q4, Q5, Q6, Q46, Q57.
 
 ## Entry points
 
@@ -59,9 +59,11 @@ witnesses}`; `Identities::witness` filled.
    from 0) and `declaration` the identity it binds to; `choices` one entry
    per checked edge whose site lies in the declaration, in site order,
    `{site, kind, declaration, instantiation}` with `site` the ordinal of
-   the application's first token, `kind` the edge kind, `declaration` the
-   chosen identity, and `instantiation` the canonical text of the receiver
-   and type arguments the choice was made at; `dependencies` sorted by
+   the first token of the edge's `site` node, `kind` the edge kind,
+   `declaration` the chosen identity (an `impl` member's by the one
+   derivation of Q46), and `instantiation` the edge's `instantiation`, each
+   read from the export of step 12 and rebuilt from nothing; `dependencies`
+   sorted by
    `declaration`, derived from `uses` and `choices`: one per declaration
    outside the group they name, with that group's witness. Canonical bytes
    through the schema writer; identity = `sha256:` of
@@ -93,6 +95,8 @@ Corpus rows are `workspaceCheck` trees read by the host test
 | `ATK-witness-vector-framing` | positive | the host test builds the chapter's placeholder record: one member with the vector's `body`, `uses: []`, `choices: []`, and `dependencies: []` | the canonical bytes and hash the test computes equal those written in the chapter (this step writes them; the report shows the byte count and hash); the record of the real `hello` tree's `main` has the same `body` and non-empty `uses` and `dependencies` (its `ExitCode`), so the two differ in those fields alone | 05: the witness vector; "their lists are not those of a real program"; Q57 |
 | `V2-TOOL-witness-alias-swap-differs` | negative | a module importing `fn a` as `x` and `fn b` as `y`, both `takes {} returns n: I32`, and `fn f` returning `I32.sub(x() y())`; then the two `as` names swapped | `f`'s text, claim, and set of dependencies are unchanged; `f`'s witness differs: `uses` binds the `x` token to `b` where it bound `a` | 05: "Equal witness implies an equal resolved program"; Q57 |
 | `V2-TOOL-witness-selection-changes-caller` | negative | `fn show takes {x: Pair} … Display.render(x)` where `Pair` is in another module with `impl Display`; a second `impl` is added and the first removed in that module, both with equal bodies | the caller's `choices` names the new `impl` member; its witness differs although no text of its own module changed | Q57: "a changed selected implementation in another module" |
+| `V2-TOOL-witness-two-sites-one-declaration` | negative | a body applying a generic default member twice at `I32` and once at `I64`; then the two `I32` sites exchanged with an `I64` site | three `choices` entries with distinct `site` ordinals and two distinct `instantiation` texts; after the exchange the witness differs while the set of selected declarations is unchanged | Q5, Q57: two sites, one declaration, different instantiations |
+| `V2-TOOL-witness-impl-target-comment-same` | positive | `fn show … Display.render(x)` selecting a member of `impl Display( /* c */ )`; then the comment and layout inside the target removed | the caller's `choices` records one identity for both; the witness is equal | Q46: a comment in a target changes no anchor |
 | `V2-TOOL-witness-import-newly-resolves` | negative | `fn f` calling `helper()` with no import that binds it (unresolved), then a `use` added that binds `helper` | `f`'s `uses` gains the token's target; its witness differs | Q57: "an import that newly resolves" |
 | `V2-TOOL-witness-import-stops-resolving` | negative | the reverse: the `use` removed | `f`'s `uses` loses the entry; its witness differs; the module's resulting diagnostic is the plan's business | Q57: "or stops resolving" |
 | `ATK-witness-uses-per-token` | negative | the host test reads `uses` of a body with two tokens bound to one declaration and compares the ordinals with the canonical text's tokens; then a hook makes the record collapse `uses` into a set | two entries with distinct ordinals; with the hook the alias-swap row no longer differs and the test fails | Q57 |
@@ -117,7 +121,7 @@ Corpus rows are `workspaceCheck` trees read by the host test
 | `V2-TOOL-witness-empty-section-same` | positive | `proc p` against `proc p performs {}` | equal witnesses, equal claims | Q6: an empty section is removed by the formatter; 01 Grammar: "the formatter removes it" |
 | `V2-TOOL-witness-representation-explicit-differs` | negative | a public type with `representation @public` against none | different witnesses, equal claims | Q6: the formatter keeps the section |
 | `V2-TOOL-witness-doc-indentation-differs` | negative | two doc strings with equal processed text and different indentation | different witnesses | Q6 |
-| `ATK-witness-deep-chain` | boundary | a chain of 20,000 declarations each calling the next, on a 256 KiB thread | witnesses computed, no overflow | architecture, risk 8; the standing rule on host recursion |
+| `ATK-witness-deep-chain` | boundary | a chain of 20,000 declarations each calling the next, on a 256 KiB thread | witnesses computed, no overflow | architecture, risk 10; the standing rule on host recursion |
 | `ATK-witness-no-self-dependency-with-edges` | boundary | the component graph of a tree whose only cycle is closed by a checked edge | acyclic; the cycle is one group | 05: "The groups form an acyclic graph" |
 
 ## Diagnostics and schema changes

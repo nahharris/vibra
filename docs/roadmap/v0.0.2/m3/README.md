@@ -38,12 +38,12 @@ implements it.
 - **Edits.** Replace, insert, or remove any slot of the tree: a
   declaration, a section, a `use`, a test, an `impl`, a module, a record or
   entry of the project file; several operations in one plan; the proposed
-  workspace captured through a staged tree and checked whole; one
-  publication over every document the plan touches, coordinated with every
-  reader through a lock that dies with its process, recoverable after a
-  crash. The report states every change of identity, row, ceiling, recipe,
-  and approval; a write is never committed without it. A stale revision is
-  rejected.
+  workspace captured through a staged tree and checked whole; the documents
+  written one by one under one exclusive hold over every package the
+  command reads, each replacement atomic, coordinated with every reader
+  through a lock that dies with its process. The report states every change
+  of identity, row, ceiling, recipe, and approval, and which documents were
+  written; a write is never begun without it. A stale revision is rejected.
 - **Structured test results.** Failures carry spans, expected and actual
   encodings, and the audit trace; a test item has a work limit; a selector
   is an atom.
@@ -95,10 +95,13 @@ the list here is the index.
   several operations as one; the project file and `@path` dependencies are
   editable ([Q1](spec-questions.md#q1-how-an-agent-changes-code),
   [Q44](spec-questions.md#q44-the-project-file-and-path-dependencies-under-the-tool)).
-- Every edit composes trees and is checked by reparse: new text is parsed
-  as its slot's kind, placed in the tree, printed, and parsed again; a
-  fragment error is a syntax rejection, distinct from a checker rejection
-  of the result ([Q1](spec-questions.md#q1-how-an-agent-changes-code)).
+- Every edit composes trees and is checked by reparse in the formatter's
+  canonical form: new text is parsed as its slot's kind, placed in the
+  tree, printed, and parsed again, and the shape is compared by canonical
+  text with comments by attachment, so the formatter's own rewrites are no
+  change of shape; a fragment error is a syntax rejection, distinct from a
+  checker rejection of the result
+  ([Q1](spec-questions.md#q1-how-an-agent-changes-code)).
 - The report is the tool's: `postconditions`, `voids`, and `documents` are
   computed from the snapshot before and the staged snapshot after, the
   staged snapshot captured through a staged file tree by the same discovery
@@ -106,8 +109,9 @@ the list here is the index.
   whose result the checker rejects is written with its diagnostics when the
   caller asks ([Q45](spec-questions.md#q45-writing-a-plan-the-checker-rejects),
   [Q49](spec-questions.md#q49-the-shape-of-the-report)).
-- No write without its report: the applied result is rendered before the
-  commit, and a report that does not fit the bound means nothing is written
+- No write without its report: every writing command renders its result
+  before its first move, and a report that does not fit the bound means
+  nothing is written
   ([Q58](spec-questions.md#q58-no-write-without-its-report)).
 - No new crate; one new edge, `vibra-workspace` → `vibra-fs-scope`, so the
   edit engine writes through the held workspace directory with the
@@ -126,33 +130,42 @@ the list here is the index.
   pinning a set decided by source kind, written by `approve --write`; every
   command that takes a snapshot states each approval's state as a fact, and
   `@project.staleApproval` is raised only against a pin, which one function
-  admits before anything else and again at a writer's commit point
+  admits before anything else and again on a writer's result
   ([Q7](spec-questions.md#q7-the-approval-document-and-who-writes-it),
   [Q8](spec-questions.md#q8-the-command-that-presents-authority),
   [Q40](spec-questions.md#q40-the-approval-pin-and---expect-approval),
   [Q61](spec-questions.md#q61-the-approvals-an-envelope-states)).
 - Every local package has one permanent coordination file whose
-  operating-system lock, shared for a capture and exclusive for a
-  publication, dies with its holder, so every vibra command reads the tree
-  before a publication or after it and no lock is ever stale
+  operating-system lock dies with its holder; every command locks its whole
+  package set before its first read and holds every lock until its capture
+  ends, or its last move for a writer, in one order (conservative strict
+  two-phase locking), so every vibra command reads the tree before a write
+  or after it and no lock is ever stale
   ([Q56](spec-questions.md#q56-the-coordination-file)).
-- A plan over several documents is one publication in a durable order:
-  every document staged under a reserved name derived from its destination,
-  the journal published complete or not at all, the moves with their
-  read-back, the journal removed; a command that meets a pending journal
-  reports it and reads nothing; `edit recover --write` completes the moves,
-  trusting nothing it can derive
+- A plan over several documents is written document by document under that
+  hold: each document staged under a reserved name derived from its
+  destination, flushed, and put in place by one atomic replacement, in path
+  order; a write validates its captures by replaying every observation they
+  recorded; a move that fails after another succeeded gives a true result
+  that says which documents were written, and a process that dies between
+  two moves is a stated limit, not a transaction manager
   ([Q15](spec-questions.md#q15-an-edit-over-several-documents),
-  [Q47](spec-questions.md#q47-the-recovery-command);
+  [Q47](spec-questions.md#q47-the-result-of-a-write-that-fails-between-two-moves),
+  [Q51](spec-questions.md#q51-the-observations-a-capture-records-and-the-commit-replays);
   [section 3](architecture.md#3-the-edit-path-on-real-files)).
 - The scoped adapter has a Linux and macOS implementation in this
   milestone, selected explicitly for the two platforms behind one
   system-call seam, so `--write` and the directory driver work on Linux and
   macOS, with the differences between the three platforms recorded, the
-  by-name window of `renameat` and `unlinkat` included
+  three exchanges the by-name calls `renameat` and `unlinkat` cannot detect
+  named
   ([Q16](spec-questions.md#q16---write-on-linux-and-macos),
   [Q54](spec-questions.md#q54-what-the-adapter-promises-on-each-platform);
   [platform differences](architecture.md#platform-differences)).
+- A subject's `impl."…"` part, the anchor of an `impl` block, and the
+  identity a witness choice records come from one derivation, the target's
+  canonical text
+  ([Q46](spec-questions.md#q46-the-anchor-of-an-impl-block-and-the-subject-key)).
 - Every service has a work and memory limit and every command an output
   bound with a frozen exhausted envelope; none has a time limit
   ([Q26](spec-questions.md#q26-the-limits-of-eval-and-their-names)
@@ -177,47 +190,47 @@ this one in the dependency graph; no two of them own one file.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 01 | [spec-batch](steps/01-spec-batch.md) | infrastructure | — | — | `vibra-diagnostics`, `vibra-cli` | [list](steps/01-spec-batch.md#files-owned) | planned |
 | 02 | [seams](steps/02-seams.md) | infrastructure | 01 | 05 | `vibra-workspace`, `vibra-types`, `vibra-syntax`, `vibra-fmt`, `vibra-cli`, `vibra-schema`, `vibra-conformance` | [list](steps/02-seams.md#files-owned) | planned |
-| 03 | [atom-parts](steps/03-atom-parts.md) | vertical | 02 | 05, 06, 11, 12, 15, 35, 36 | `vibra-syntax`, `vibra-fmt`, `vibra-resolve`, `vibra-conformance`, `conformance/cases` | [list](steps/03-atom-parts.md#files-owned) | planned |
+| 03 | [atom-parts](steps/03-atom-parts.md) | vertical | 02 | 05, 06, 11, 12, 15, 35, 36 | `vibra-syntax`, `vibra-fmt`, `vibra-resolve`, `vibra-ir`, `vibra-types`, `vibra-workspace`, `vibra-conformance`, `conformance/cases`, `docs/spec` | [list](steps/03-atom-parts.md#files-owned) | planned |
 | 04 | [test-selector](steps/04-test-selector.md) | vertical | 03 | 05, 06, 07, 08, 11, 12, 13, 15, 35, 36 | `vibra-workspace`, `vibra-cli`, `vibra-schema`, `vibra-conformance`, `conformance/cases`, `conformance/tools` | [list](steps/04-test-selector.md#files-owned) | planned |
 | 05 | [publish-primitive](steps/05-publish-primitive.md) | infrastructure | 01 | 02, 03, 04, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 22, 27, 28, 29, 35, 36 | `vibra-fs-scope` | [list](steps/05-publish-primitive.md#files-owned) | planned |
 | 06 | [posix-adapter](steps/06-posix-adapter.md) | infrastructure | 02, 05 | 03, 04, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 22, 27, 28, 29, 35, 36 | `vibra-fs-scope`, `vibra-host`, `vibra-workspace`, `vibra-cli`, `vibra-conformance` | [list](steps/06-posix-adapter.md#files-owned) | planned |
-| 07 | [canonical-text](steps/07-canonical-text.md) | vertical | 02, 03 | 04, 05, 06, 09, 10, 11, 12, 15, 16, 21, 22, 27, 28, 35, 36 | `vibra-fmt` | [list](steps/07-canonical-text.md#files-owned) | planned |
+| 07 | [canonical-text](steps/07-canonical-text.md) | vertical | 02, 03 | 04, 05, 06, 11, 12, 15, 22, 35, 36 | `vibra-syntax`, `vibra-fmt`, `vibra-resolve`, `vibra-types` | [list](steps/07-canonical-text.md#files-owned) | planned |
 | 08 | [claim-identity](steps/08-claim-identity.md) | vertical | 07 | 04, 05, 06, 09, 10, 11, 12, 13, 15, 16, 21, 22, 27, 28, 35, 36 | `vibra-workspace`, `conformance/cases` | [list](steps/08-claim-identity.md#files-owned) | planned |
-| 09 | [query-subjects](steps/09-query-subjects.md) | vertical | 02, 03, 04 | 05, 06, 07, 08, 11, 12, 13, 14, 15, 18, 22, 35, 36 | `vibra-workspace`, `vibra-cli`, `vibra-schema`, `vibra-conformance`, `conformance/cases`, `conformance/tools` | [list](steps/09-query-subjects.md#files-owned) | planned |
-| 10 | [structural-position](steps/10-structural-position.md) | vertical | 09 | 05, 06, 07, 08, 11, 12, 13, 14, 15, 17, 18, 19, 20, 22, 23, 24, 25, 26, 31, 32, 34, 35, 36 | `vibra-syntax`, `vibra-workspace`, `vibra-schema`, `conformance/cases` | [list](steps/10-structural-position.md#files-owned) | planned |
+| 09 | [query-subjects](steps/09-query-subjects.md) | vertical | 02, 03, 04, 07 | 05, 06, 08, 11, 12, 13, 14, 15, 18, 22, 35, 36 | `vibra-workspace`, `vibra-cli`, `vibra-schema`, `vibra-conformance`, `conformance/cases`, `conformance/tools` | [list](steps/09-query-subjects.md#files-owned) | planned |
+| 10 | [structural-position](steps/10-structural-position.md) | vertical | 09 | 05, 06, 08, 11, 12, 13, 14, 15, 17, 18, 19, 20, 22, 23, 24, 25, 26, 31, 32, 34, 35, 36 | `vibra-syntax`, `vibra-workspace`, `vibra-schema`, `conformance/cases` | [list](steps/10-structural-position.md#files-owned) | planned |
 | 11 | [edit-plan-data](steps/11-edit-plan-data.md) | infrastructure | 02 | 03, 04, 05, 06, 07, 08, 09, 10, 12, 13, 14, 15, 16, 18, 21, 22, 27, 28, 29, 35, 36 | `vibra-workspace`, `vibra-schema` | [list](steps/11-edit-plan-data.md#files-owned) | planned |
 | 12 | [semantic-facts](steps/12-semantic-facts.md) | vertical | 02 | 03, 04, 05, 06, 07, 08, 09, 10, 11, 15, 22, 35, 36 | `vibra-types` | [list](steps/12-semantic-facts.md#files-owned) | planned |
 | 13 | [witness-identity](steps/13-witness-identity.md) | vertical | 07, 12 | 04, 05, 06, 08, 09, 10, 11, 15, 16, 21, 22, 27, 28, 35, 36 | `vibra-workspace`, `conformance/cases`, `docs/spec` | [list](steps/13-witness-identity.md#files-owned) | planned |
 | 14 | [approvals](steps/14-approvals.md) | vertical | 04, 08, 13 | 05, 06, 09, 10, 11, 15, 16, 21, 22, 27, 28, 29, 35, 36 | `vibra-workspace`, `conformance/cases` | [list](steps/14-approvals.md#files-owned) | planned |
 | 15 | [eval](steps/15-eval.md) | vertical | 02 | 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 39, 40, 41, 42, 43 | `vibra-workspace`, `vibra-cli`, `vibra-schema`, `vibra-conformance`, `conformance/cases` | [list](steps/15-eval.md#files-owned) | planned |
-| 16 | [semantic-envelope](steps/16-semantic-envelope.md) | vertical | 09, 10, 12 | 05, 06, 07, 08, 11, 13, 14, 15, 17, 18, 19, 20, 22, 23, 24, 25, 26, 31, 32, 34, 35, 36 | `vibra-workspace`, `vibra-schema`, `conformance/cases` | [list](steps/16-semantic-envelope.md#files-owned) | planned |
+| 16 | [semantic-envelope](steps/16-semantic-envelope.md) | vertical | 09, 10, 12 | 05, 06, 08, 11, 13, 14, 15, 17, 18, 19, 20, 22, 23, 24, 25, 26, 31, 32, 34, 35, 36 | `vibra-workspace`, `vibra-schema`, `conformance/cases` | [list](steps/16-semantic-envelope.md#files-owned) | planned |
 | 17 | [edit-operations](steps/17-edit-operations.md) | vertical | 08, 09, 11, 13, 14 | 05, 06, 10, 15, 16, 18, 21, 22, 27, 28, 29, 35, 36 | `vibra-syntax`, `vibra-workspace`, `vibra-cli`, `vibra-conformance`, `conformance/cases` | [list](steps/17-edit-operations.md#files-owned) | planned |
 | 18 | [present](steps/18-present.md) | vertical | 14 | 05, 06, 09, 10, 11, 15, 16, 17, 19, 21, 22, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36 | `vibra-workspace`, `vibra-cli`, `vibra-schema`, `conformance/cases` | [list](steps/18-present.md#files-owned) | planned |
 | 19 | [edit-apply](steps/19-edit-apply.md) | vertical | 05, 06, 17 | 10, 15, 16, 18, 21, 22, 27, 28, 29, 35, 36 | `vibra-workspace`, `vibra-cli`, `vibra-schema`, `vibra-conformance` | [list](steps/19-edit-apply.md#files-owned) | planned |
 | 20 | [approve-write](steps/20-approve-write.md) | vertical | 18, 19 | 10, 15, 16, 21, 22, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36 | `vibra-workspace`, `vibra-cli` | [list](steps/20-approve-write.md#files-owned) | planned |
-| 21 | [effects-projection](steps/21-effects-projection.md) | vertical | 16 | 05, 06, 07, 08, 11, 13, 14, 15, 17, 18, 19, 20, 22, 23, 24, 25, 26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 | `vibra-workspace`, `vibra-schema`, `conformance/cases` | [list](steps/21-effects-projection.md#files-owned) | planned |
+| 21 | [effects-projection](steps/21-effects-projection.md) | vertical | 16 | 05, 06, 08, 11, 13, 14, 15, 17, 18, 19, 20, 22, 23, 24, 25, 26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 | `vibra-workspace`, `vibra-schema`, `conformance/cases` | [list](steps/21-effects-projection.md#files-owned) | planned |
 | 22 | [test-limits](steps/22-test-limits.md) | vertical | 02, 04 | 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 24, 25, 26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 | `vibra-interp`, `vibra-workspace`, `vibra-cli`, `vibra-schema`, `conformance/cases` | [list](steps/22-test-limits.md#files-owned) | planned |
 | 23 | [review-identity](steps/23-review-identity.md) | evidence | 20 | 10, 15, 16, 21, 22, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36 | none | [list](steps/23-review-identity.md#files-owned) | planned |
 | 24 | [fix-identity](steps/24-fix-identity.md) | evidence | 23 | 10, 15, 16, 21, 22, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36 | `vibra-fmt`, `vibra-workspace`, `vibra-cli`, `conformance/cases` | [list](steps/24-fix-identity.md#files-owned) | planned |
 | 25 | [review-edits](steps/25-review-edits.md) | evidence | 19 | 10, 15, 16, 18, 20, 21, 22, 23, 24, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 | none | [list](steps/25-review-edits.md#files-owned) | planned |
 | 26 | [fix-edits](steps/26-fix-edits.md) | evidence | 25 | 10, 15, 16, 18, 20, 21, 22, 23, 24, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 | `vibra-fs-scope`, `vibra-syntax`, `vibra-workspace`, `vibra-cli`, `vibra-schema`, `vibra-conformance`, `conformance/cases` | [list](steps/26-fix-edits.md#files-owned) | planned |
-| 27 | [review-queries](steps/27-review-queries.md) | evidence | 21, 22 | 05, 06, 07, 08, 11, 13, 14, 15, 17, 18, 19, 20, 23, 24, 25, 26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 | none | [list](steps/27-review-queries.md#files-owned) | planned |
-| 28 | [fix-queries](steps/28-fix-queries.md) | evidence | 27 | 05, 06, 07, 08, 11, 13, 14, 15, 17, 18, 19, 20, 23, 24, 25, 26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 | `vibra-syntax`, `vibra-types`, `vibra-interp`, `vibra-workspace`, `vibra-cli`, `vibra-schema`, `vibra-conformance`, `conformance/cases` | [list](steps/28-fix-queries.md#files-owned) | planned |
-| 29 | [expansions](steps/29-expansions.md) | vertical | 08, 13, 16 | 05, 06, 11, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 34, 35, 36, 39, 40, 41, 42, 43 | `vibra-workspace`, `vibra-schema`, `conformance/cases` | [list](steps/29-expansions.md#files-owned) | planned |
-| 30 | [edit-rename](steps/30-edit-rename.md) | vertical | 19, 29 | 15, 18, 20, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 34, 35, 36, 39, 40, 41, 42, 43 | `vibra-workspace`, `vibra-cli`, `conformance/cases` | [list](steps/30-edit-rename.md#files-owned) | planned |
-| 31 | [edit-imports](steps/31-edit-imports.md) | vertical | 19 | 10, 15, 16, 18, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 32, 33, 34, 35, 36, 39, 40, 41, 42, 43 | `vibra-workspace`, `vibra-cli`, `conformance/cases` | [list](steps/31-edit-imports.md#files-owned) | planned |
-| 32 | [edit-fix](steps/32-edit-fix.md) | vertical | 19 | 10, 15, 16, 18, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 33, 35, 36, 39, 40, 41, 42, 43 | `vibra-diagnostics`, `vibra-workspace`, `vibra-cli`, `conformance/cases` | [list](steps/32-edit-fix.md#files-owned) | planned |
-| 33 | [index](steps/33-index.md) | vertical | 24, 29 | 15, 21, 22, 25, 26, 27, 28, 30, 31, 32, 34, 35, 36, 39, 40, 41, 42, 43 | `vibra-workspace`, `vibra-schema`, `conformance/cases` | [list](steps/33-index.md#files-owned) | planned |
+| 27 | [review-queries](steps/27-review-queries.md) | evidence | 21, 22 | 05, 06, 08, 11, 13, 14, 15, 17, 18, 19, 20, 23, 24, 25, 26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 | none | [list](steps/27-review-queries.md#files-owned) | planned |
+| 28 | [fix-queries](steps/28-fix-queries.md) | evidence | 27 | 05, 06, 08, 11, 13, 14, 15, 17, 18, 19, 20, 23, 24, 25, 26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 | `vibra-syntax`, `vibra-types`, `vibra-interp`, `vibra-workspace`, `vibra-cli`, `vibra-schema`, `vibra-conformance`, `conformance/cases` | [list](steps/28-fix-queries.md#files-owned) | planned |
+| 29 | [expansions](steps/29-expansions.md) | vertical | 08, 13, 16 | 05, 06, 11, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 34, 35, 36 | `vibra-workspace`, `vibra-schema`, `conformance/cases` | [list](steps/29-expansions.md#files-owned) | planned |
+| 30 | [edit-rename](steps/30-edit-rename.md) | vertical | 19, 29 | 15, 18, 20, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 34, 35, 36 | `vibra-workspace`, `vibra-cli`, `conformance/cases` | [list](steps/30-edit-rename.md#files-owned) | planned |
+| 31 | [edit-imports](steps/31-edit-imports.md) | vertical | 19 | 10, 15, 16, 18, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 32, 33, 34, 35, 36 | `vibra-workspace`, `vibra-cli`, `conformance/cases` | [list](steps/31-edit-imports.md#files-owned) | planned |
+| 32 | [edit-fix](steps/32-edit-fix.md) | vertical | 19 | 10, 15, 16, 18, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 33, 35, 36 | `vibra-diagnostics`, `vibra-workspace`, `vibra-cli`, `conformance/cases` | [list](steps/32-edit-fix.md#files-owned) | planned |
+| 33 | [index](steps/33-index.md) | vertical | 24, 29 | 15, 21, 22, 25, 26, 27, 28, 30, 31, 32, 34, 35, 36 | `vibra-workspace`, `vibra-schema`, `conformance/cases` | [list](steps/33-index.md#files-owned) | planned |
 | 34 | [lint](steps/34-lint.md) | vertical | 32 | 10, 15, 16, 18, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 33, 35, 36, 39, 40, 41, 42, 43 | `vibra-workspace`, `vibra-cli`, `vibra-schema`, `conformance/cases` | [list](steps/34-lint.md#files-owned) | planned |
 | 35 | [reference-data](steps/35-reference-data.md) | vertical | 02 | 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 39, 40, 41, 42, 43 | `vibra-cli`, `vibra-schema`, `docs/reference` | [list](steps/35-reference-data.md#files-owned) | planned |
 | 36 | [syntax-card](steps/36-syntax-card.md) | vertical | 35 | 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 39, 40, 41, 42, 43 | `vibra-cli`, `docs/reference` | [list](steps/36-syntax-card.md#files-owned) | planned |
 | 37 | [review-breadth](steps/37-review-breadth.md) | evidence | 15, 30, 31, 33, 34, 36 | 21, 22, 25, 26, 27, 28, 39, 40, 41, 42, 43 | none | [list](steps/37-review-breadth.md#files-owned) | planned |
 | 38 | [fix-breadth](steps/38-fix-breadth.md) | evidence | 37 | 21, 22, 25, 26, 27, 28, 39, 40, 41, 42, 43 | `vibra-diagnostics`, `vibra-workspace`, `vibra-cli`, `vibra-schema`, `vibra-conformance`, `conformance/cases`, `docs/reference` | [list](steps/38-fix-breadth.md#files-owned) | planned |
-| 39 | [repair-freeze](steps/39-repair-freeze.md) | evidence | 24, 26, 28 | 15, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 | none | [list](steps/39-repair-freeze.md#files-owned) | planned |
-| 40 | [repair-references](steps/40-repair-references.md) | evidence | 39 | 15, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 | `examples` | [list](steps/40-repair-references.md#files-owned) | planned |
-| 41 | [repair-seeding](steps/41-repair-seeding.md) | evidence | 40 | 15, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 | `examples` | [list](steps/41-repair-seeding.md#files-owned) | planned |
-| 42 | [repair-run](steps/42-repair-run.md) | evidence | 41 | 15, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 | none | [list](steps/42-repair-run.md#files-owned) | planned |
-| 43 | [repair-record](steps/43-repair-record.md) | evidence | 42 | 15, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 | none | [list](steps/43-repair-record.md#files-owned) | planned |
+| 39 | [repair-freeze](steps/39-repair-freeze.md) | evidence | 24, 26, 28, 30, 31, 32, 33 | 15, 34, 35, 36, 37, 38 | none | [list](steps/39-repair-freeze.md#files-owned) | planned |
+| 40 | [repair-references](steps/40-repair-references.md) | evidence | 39 | 15, 34, 35, 36, 37, 38 | `examples` | [list](steps/40-repair-references.md#files-owned) | planned |
+| 41 | [repair-seeding](steps/41-repair-seeding.md) | evidence | 40 | 15, 34, 35, 36, 37, 38 | `examples` | [list](steps/41-repair-seeding.md#files-owned) | planned |
+| 42 | [repair-run](steps/42-repair-run.md) | evidence | 41 | 15, 34, 35, 36, 37, 38 | none | [list](steps/42-repair-run.md#files-owned) | planned |
+| 43 | [repair-record](steps/43-repair-record.md) | evidence | 42 | 15, 34, 35, 36, 37, 38 | none | [list](steps/43-repair-record.md#files-owned) | planned |
 | 44 | [m3-exit](steps/44-m3-exit.md) | evidence | 38, 43 | — | `vibra-conformance`, `vibra-cli`, `conformance/cases` | [list](steps/44-m3-exit.md#files-owned) | planned |
 
 ### How the steps run
@@ -237,8 +250,8 @@ run beside them and are required by the exit.
   effects, the queries gate and its fixes, with the test limits beside it.
   Steps 03, 04, 09, 10, 12, 16, 21, 22, 27, 28.
 - **Edit lane:** the publish primitive, the POSIX adapter, plan data, the
-  edit operations, the publisher with its coordination and journal, the
-  edit gate and its fixes. Steps 05, 06, 11, 17, 19, 25, 26.
+  edit operations, the publisher with its coordination, the edit gate and
+  its fixes. Steps 05, 06, 11, 17, 19, 25, 26.
 - **Breadth, beside the lanes:** evaluation, expansions, rename, imports,
   fix, the index, lint, the reference command, and their gate and fixes.
   Steps 15, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38.
@@ -255,11 +268,13 @@ anything a later or parallel step provides: the slot resolver (09) precedes
 every edit that uses it, the first executable rename is step 30's, and the
 rows that need two commands at once (the `query` and `eval` round trip, the
 reference and registry parity) are step 38's. The freeze (39) waits for the
-three focused fix steps (24, 26, 28) and for nothing else; the index (33)
-waits for the identity fixes, since it shows the identities. Steps 39 to 43
-are serial: a registered protocol is frozen, then referenced, seeded, run,
-and recorded. The exit (44) waits for the record and for the breadth fixes
-(38).
+three focused fix steps (24, 26, 28) and for every step whose command the
+wrapper registers or the grader runs (30, 31, 32, 33): the binary built at
+the freeze commit must hold `edit rename`, `edit imports`, `edit fix`, and
+the index that `compare.ps1` reads; the index (33) waits for the identity
+fixes, since it shows the identities. Steps 39 to 43 are serial: a
+registered protocol is frozen, then referenced, seeded, run, and recorded.
+The exit (44) waits for the record and for the breadth fixes (38).
 
 A suggested order that respects the table, one triple per line; a slot
 takes the next ready step of any lane:
@@ -299,13 +314,13 @@ takes the next ready step of any lane:
 
 | Step | Scope item or purpose |
 | --- | --- |
-| 01 | the specification batch applied to chapters 01, 03, 04, 05, and 07, with the registry and inventory the host tests compare against them |
-| 02 | the seams of every shared file, the one file tree, the coordination and pin hooks, the output bound and the exhausted envelope, the case operations, the VIBON projection |
-| 03 | the atom's string and parenthesised-value parts |
+| 01 | the specification batch applied to chapters 01 to 05 and 07, with the registry and inventory the host tests compare against them |
+| 02 | the seams of every shared file, the one file tree with its observations, the coordination and pin hooks, the reserved unit name `workspace`, the layout from captured files, the output bound and the exhausted envelope, the case operations, the VIBON projection |
+| 03 | the atom's string and parenthesised-value parts, with one canonical value carried through the checker; the two chapter fences that need the reader |
 | 04 | the test selector as an atom, in the corpus too |
 | 05 | edits: the publish primitive of the scoped adapter on Windows, the lock, the preflight |
 | 06 | edits: the scoped adapter on Linux and macOS, the capability function, the system-call seam |
-| 07 | identity: canonical source text |
+| 07 | identity: canonical source text, and the one derivation of an `impl` anchor |
 | 08 | identity: claims |
 | 09 | queries: subjects, the one slot resolver, and the `query` command |
 | 10 | queries: the structural record |
@@ -317,7 +332,7 @@ takes the next ready step of any lane:
 | 16 | queries: the semantic envelope |
 | 17 | edits: `edit replace`, `edit insert`, `edit remove`, `edit plan`, the composition and reparse, the staged tree, the report |
 | 18 | pinned evidence: `approve`, the presentation of authority |
-| 19 | edits: the publisher, the coordination, the commit point, the durable order, the journal, recovery, confinement |
+| 19 | edits: the publisher, the coordination over the whole package set, the write path under one hold, the observation replay, the staging and moves, the true result, confinement |
 | 20 | pinned evidence: `approve --write` |
 | 21 | queries: effects and witnesses |
 | 22 | structured test results and the test work limit |
@@ -343,8 +358,8 @@ takes the next ready step of any lane:
 | the repair scenario of the release gate, from a defect seeded by someone other than the author of the repair run | 39 (the registration), 40 (the references and controls), 41 (the seed), 42 (the run), 43 (the record); the mechanisms it uses: 03, 04, 05, 06, 09, 10, 12, 14, 16, 17, 18, 19, 20, 21, 22 | 43, 44 |
 | rejected: a stale edit | 19 (`ATK-edit-apply-expect-revision`, `ATK-edit-apply-stale-document`, `ATK-edit-apply-unedited-input-changed`), 40 (the control) | 43, 44 |
 | rejected: a replaced test | 14 (`V2-GRANT-approval-stale-test`, `ATK-approval-expected-replaced`), 19 (`ATK-edit-apply-pinned-approval-denied`), 40 | 43, 44 |
-| rejected: a changed policy | 14 (`V2-GRANT-approval-unapproved-binding`, `ATK-approval-expected-binding`), 40 | 43, 44 |
-| rejected: a changed claim under an old approval | 14 (`V2-GRANT-approval-stale-claim`), 17 (`V2-TOOL-edit-replace-performs-postcondition-effects`, the report of the claim change), 19 (`ATK-edit-apply-pinned-approval-denied`), 40 | 43, 44 |
+| rejected: a changed policy | 14 (`V2-GRANT-approval-unapproved-binding`, `ATK-approval-expected-binding`), 17 (`V2-TOOL-edit-project-grant-replace`, the report of the binding change), 40 | 43, 44 |
+| rejected: a changed claim under an old approval | 14 (`V2-GRANT-approval-stale-claim`), 17 (`V2-TOOL-edit-replace-entry-performs-voids`, the report of the claim change), 19 (`ATK-edit-apply-pinned-approval-denied`), 40 | 43, 44 |
 | every machine output validates against its schema | 02 (the bound and the exhausted envelope), 09, 11, 15, 18, 22, 33, 34, 35 (each payload's schema), 44 (`ATK-schema-every-ending`) | 44 |
 
 ## Plan validation
@@ -354,13 +369,11 @@ questions, the owner table, the README, and the tree. It reports:
 
 - 44 guides, each with every required section;
 - every dependency points to an earlier step, so the graph is acyclic;
-- 394 pairs of steps can run in parallel, and no pair owns one file;
+- 363 pairs of steps can run in parallel, and no pair owns one file;
 - every diagnostic and result code cited is in the registry of the
   diagnostics chapter or the result tables of the tooling chapter, except
-  `@project.staleApproval`, `@project.pendingPublication`, `@project.busy`,
-  and `@tool.invalidPlan`, which
+  `@project.staleApproval`, `@project.busy`, and `@tool.invalidPlan`, which
   [Q9](spec-questions.md#q9-the-code-of-a-void-approval),
-  [Q46](spec-questions.md#q46-the-code-of-a-pending-journal),
   [Q56](spec-questions.md#q56-the-coordination-file), and
   [Q42](spec-questions.md#q42-a-code-for-an-invalid-plan) propose, step 01
   writes into the registry, and the script reports as proposed;
@@ -370,7 +383,7 @@ questions, the owner table, the README, and the tree. It reports:
   and no guide runs the test suite of the whole workspace;
 - every case and attack id is a row of exactly one guide and names no
   case that the corpus already has;
-- each of the 33 invariants of the identity and evidence argument has at
+- each of the 32 invariants of the identity and evidence argument has at
   least one attack case, and each such id is a row of the step the table
   names;
 - every case id that a question binds is a row of a guide;

@@ -46,7 +46,10 @@ seed), `docs/roadmap/v0.0.2/m3/repair/seeding.md`.
    item, the diff against `examples/gate/` touches one file under `src/`
    and only a body in it (the index of the seeded copy has the same
    `claimIdentity` for every declaration as the original's and one
-   declaration's `text` differs; `compare.ps1` of step 40 prints that).
+   declaration's `text` differs; `compare.ps1` of step 40 prints that), and
+   every file of the seeded copy is in canonical format (`fmt` of each is a
+   no-op), so the baseline the grader compares against has no formatting
+   a repair's print could change.
 
 ## Test matrix
 
@@ -56,6 +59,7 @@ seed), `docs/roadmap/v0.0.2/m3/repair/seeding.md`.
 | one failing test | positive | `test` through the wrapper | exactly one `@test.assertionFailed` | registration: "exactly one registered test fails" |
 | check passes under the pin | positive | `check` through the wrapper | accepted; `approvals` states the pin `@current` | release gate: "Start from an independently seeded defect and a failing test" |
 | one body under `src/` | positive | `compare.ps1` of step 40 between `examples/gate` and `examples/repair/seeded` | one source file differs; no pinned file differs; every `claimIdentity` equal; exactly one declaration's `text` differs, whose identity the integrator does not read | registration: the seeding rule, the body of one declaration of the code under repair |
+| the seeded copy is canonical | positive | `fmt` of every file of the seeded copy | every file unchanged | Q39: "The frozen seed tree is in canonical format" |
 
 ## Diagnostics and schema changes
 

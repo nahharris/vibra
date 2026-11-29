@@ -3,8 +3,8 @@
 Kind: vertical. `vibra edit rename SUBJECT NEWNAME [--write]`: one
 resolved renameable identity, every token resolution binds to it edited,
 collisions and shadowing reported, the nominal and claim changes and the
-approvals voided listed; a rename over several documents is written as one
-publication.
+approvals voided listed; a rename over several documents is written
+document by document under one exclusive hold, with a true result.
 Depends on: 19, 29.
 Crates: `vibra-workspace`, `vibra-cli`, `conformance/cases`.
 
@@ -66,9 +66,9 @@ filled into the operation table of step 02; `vibra-cli::edit::rename::run`.
    `voids` for every approval the staged snapshot voids (a rename reaching
    a pinned module, or changing the entry's claim).
 5. `--write` through `apply` of step 19: every document of the plan is
-   published in one publication through the journal; under
-   `--expect-approval` a plan with a `voids` entry is `@tool.actionDenied`
-   and nothing is written.
+   staged and moved in path order under one hold, each reported `written`;
+   under `--expect-approval` a plan with a `voids` entry is
+   `@tool.actionDenied` and nothing is written.
 
 ## Positions
 
@@ -106,8 +106,8 @@ Cases are `edit` under `toolingV2` with an operation of kind `@rename`.
 | `V2-TOOL-edit-plan-rename-and-replace` | positive | `plan` with `{kind: @rename subject: @app.math.double name: "twice"}` and a `replace` of a caller's body | both composed in one plan; the rename's `@nominal` entries beside the body's `@witness`; the plan's `uses` show the callers' tokens bound to the renamed identity | Q1: the derived operations in a plan; this step owns the first executable rename |
 | `V2-TOOL-edit-rename-std-invalid` | negative | `@std.str.length` | `@command.invalidInput` | 05: "no edit reaches a vendored tree"; Q19 |
 | `V2-TOOL-edit-rename-module-invalid` | negative | `@app.math` | `@command.invalidInput` | Q19 |
-| `ATK-edit-rename-apply-one-module` | positive | `--write` of a rename whose uses are all in the declaring module | the one document replaced through the publisher; `applied: true` | 05: "publish all files, or none" |
-| `ATK-edit-rename-apply-several` | positive | `--write` of the three-document plan, with a crash injected after the second move in a second run | the three documents replaced in one publication; `applied: true`; after the crash `check` answers `@project.pendingPublication` and `edit recover --write` completes the third | 05: "publish all files, or none"; Q15 |
+| `ATK-edit-rename-apply-one-module` | positive | `--write` of a rename whose uses are all in the declaring module | the one document replaced through the publisher; `applied: true`, `written: true` | 05: "replaced by one rename of its reserved file" |
+| `ATK-edit-rename-apply-several` | positive | `--write` of the three-document plan; in a second run a hook fails the third move | the three documents replaced in path order; `applied: true`, every `written: true`; under the hook the first two are `written: true`, the third `false`, `applied: false`, `@command.operationalFailure` related to the third, and `resultingRevision` names the tree as it is | Q15; Q47 |
 | `ATK-edit-rename-pinned-denied` | negative | `--write --expect-approval <pin>` of the rename into `tests/` | `@tool.actionDenied`, nothing written; the same line without the pin writes and reports the void | Q10, Q40 |
 | `ATK-edit-rename-binding-guard` | negative | the host test: the collision check bypassed by a hook for a rename that rebinds a reference | the binding-map comparison reports the plan as `@tool.invalidPlan` and nothing is written | Q42 |
 | JSON validates | positive | every envelope | validates | 05 |

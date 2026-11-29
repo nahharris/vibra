@@ -4,15 +4,18 @@ Kind: infrastructure. Every file two M3 steps would otherwise share gains
 its seam here, before any feature lands: module files, dispatch arms that
 answer unavailable, payload variants and schema files, hooks that record
 nothing, the one `FileTree` the capture reads through with the record of
-what it consulted, the coordination holds around a package's reads, the
-pin admission and approval-state hooks, the journal probe, the query
+every observation it made, the acquisition loop of the coordination holds
+around discovery, the pin admission and approval-state hooks, the query
 dispatcher, the slot module, the operation table with a test of its
 dispatch, case operations and manifest keys with the VIBON projection over
 the tool's JSON domain, the output bound with its exhausted envelope and
 the `fits` check. No observable behaviour changes except the `help`
 inventory's `operations` of `eval`, `edit`, and `reference`, which the new
-case operations fix, and the envelope's `approvals` field, empty until step
-14.
+case operations fix, the envelope's `approvals` field, empty until step 14,
+and two rules that live in files only this step owns: the reserved unit
+name `workspace`, which the resolver of step 09 needs, and the layout read
+from the captured files, under which a directory that holds no module is no
+part of the layout, which the write path of step 19 needs.
 Depends on: 01.
 Crates: `vibra-workspace`, `vibra-types`, `vibra-syntax`, `vibra-fmt`,
 `vibra-cli`, `vibra-schema`, `vibra-conformance`.
@@ -23,7 +26,10 @@ Crates: `vibra-workspace`, `vibra-types`, `vibra-syntax`, `vibra-fmt`,
   "Boundary types"; [05 Command surface](../../../../spec/05-tooling.md#command-surface);
   [05 Versioned envelope and results](../../../../spec/05-tooling.md#versioned-envelope-and-results);
   [07 Case operations and inputs](../../../../spec/07-diagnostics-and-conformance.md#case-operations-and-inputs);
-  [questions](../spec-questions.md) Q14, Q28, Q30, Q31, Q33, Q40, Q46.
+  [04 Discovery and the source snapshot](../../../../spec/04-programs-and-packages.md#discovery-and-the-source-snapshot)
+  (the reserved unit names, the collision);
+  [questions](../spec-questions.md) Q14, Q28, Q30, Q31, Q33, Q40, Q48,
+  Q51, Q52, Q56, Q60.
 - The M2 seams: [m2 step 01](../../m2/steps/01-seams.md) and
   [m2 step 04](../../m2/steps/04-checker-effects-seam.md), whose shape this
   step repeats.
@@ -47,10 +53,13 @@ Crates: `vibra-workspace`, `vibra-types`, `vibra-syntax`, `vibra-fmt`,
 | `crates/vibra-conformance/src/standard.rs:192` | `pub fn standard_dispatcher` | registers the three stub handlers |
 | `crates/vibra-conformance/src/manifest.rs:113` | `pub struct CaseInputs` | `subject`, `include`, `expand`, `arguments`, `operations` keys |
 | `crates/vibra-conformance/src/manifest.rs:171` | `pub struct CaseExpectations` | `query`, `index`, `eval`, `edit` |
-| `crates/vibra-workspace/src/snapshot.rs:167` | `pub fn capture` | calls `journal::pending` first and `approval::capture`; reads every file through the `FileTree` |
+| `crates/vibra-workspace/src/snapshot.rs:167` | `pub fn capture` | runs the acquisition loop around discovery and calls `approval::capture`; reads every file through the `FileTree` |
 | `crates/vibra-workspace/src/snapshot.rs:188` | `match fs::read(&candidate.canonical) {` | a read that goes through the `FileTree` afterwards |
-| `crates/vibra-workspace/src/discovery.rs:92` | `fs::read(marker)` | the root package's `project.vibon`: `coordination::hold_shared` is called before it |
-| `crates/vibra-workspace/src/dependencies.rs:367` | `fs::read(&marker)` | a dependency's project file: its package's `hold_shared` is called before it |
+| `crates/vibra-workspace/src/snapshot.rs:465` | `pub(crate) fn is_reserved_unit(name: &str) -> bool {` | gains `workspace` beside `tests` and `std` |
+| `crates/vibra-workspace/src/snapshot.rs:867` | `fn collision_faults(` | reads its directories from the captured files: a directory with no module beneath it is none |
+| `crates/vibra-workspace/src/discovery.rs:92` | `fs::read(marker)` | the root package's `project.vibon`: read inside the hold the loop takes on the known set |
+| `crates/vibra-workspace/src/dependencies.rs:228` | `/// `@project.reservedUnitName` and `@project.duplicateName` among the names` | where discovery enforces the reserved names, through `is_reserved_unit` |
+| `crates/vibra-workspace/src/dependencies.rs:367` | `fs::read(&marker)` | a dependency's project file: the set grows here and the loop restarts with the larger set |
 | `crates/vibra-workspace/src/semantic.rs:85` | `pub fn check_snapshot` | calls `approval::pin::admit` first and `approval::state` after the check |
 | `crates/vibra-workspace/src/test_runner.rs:516` | `let (check, diagnostics) = match check_selection(snapshot, selector, &modules) {` | the path every test run takes; calls `approval::admit_test_run` after it |
 | `crates/vibra-types/src/check/expr.rs:591` | `pub(crate) struct BodyChecker` | one call into `facts` where an expression's type is final, with the dispatch inputs |
@@ -92,8 +101,6 @@ its "not yet" value, with a doc comment naming the step that fills it.
 - `crates/vibra-workspace/src/edit/operations.rs`
 - `crates/vibra-workspace/src/edit/coordination.rs`
 - `crates/vibra-workspace/src/edit/apply.rs`
-- `crates/vibra-workspace/src/edit/journal.rs`
-- `crates/vibra-workspace/src/edit/recover.rs`
 - `crates/vibra-workspace/src/edit/rename.rs`
 - `crates/vibra-workspace/src/edit/imports.rs`
 - `crates/vibra-workspace/src/edit/fix.rs`
@@ -108,6 +115,7 @@ its "not yet" value, with a doc comment naming the step that fills it.
 - `crates/vibra-syntax/src/lib.rs`
 - `crates/vibra-syntax/src/position.rs`
 - `crates/vibra-syntax/src/slot.rs`
+- `crates/vibra-syntax/src/canonical.rs`
 - `crates/vibra-syntax/tests/it/main.rs`
 - `crates/vibra-fmt/src/lib.rs`
 - `crates/vibra-fmt/src/fragment.rs`
@@ -127,7 +135,6 @@ its "not yet" value, with a doc comment naming the step that fills it.
 - `crates/vibra-cli/src/edit/insert.rs`
 - `crates/vibra-cli/src/edit/remove.rs`
 - `crates/vibra-cli/src/edit/plan.rs`
-- `crates/vibra-cli/src/edit/recover.rs`
 - `crates/vibra-cli/src/edit/rename.rs`
 - `crates/vibra-cli/src/edit/imports.rs`
 - `crates/vibra-cli/src/edit/fix.rs`
@@ -173,28 +180,38 @@ its "not yet" value, with a doc comment naming the step that fills it.
 1. `vibra-workspace`: add the dependency `vibra-fs-scope`, the `mod` lines
    and the `pub use` of the boundary types' names as empty modules;
    `tree.rs` with the trait `FileTree` (`read`, `list`, `kind`,
-   `consulted`) and its one real implementation over the filesystem, which
-   records every path it reads, lists, or finds absent; `discovery.rs`,
-   `dependencies.rs`, and `snapshot.rs` take a `&dyn FileTree` and read
-   through it and through nothing else, so a capture over another
-   implementation (step 17's staged tree) sees exactly what this one sees;
-   in `discovery.rs` the call `coordination::hold_shared(root, package)`
-   before the root's `project.vibon` is read, in `dependencies.rs` the same
-   before each `@path` dependency's project file, and `release` after the
-   capture's last read, each a no-op until step 19; in `snapshot.rs` the
-   call `journal::pending(root)` before any file is read, whose result
-   (none) lets the capture proceed, and the call `approval::capture(root)`
-   whose result (no record) joins the revision records; in `semantic.rs`
-   `check_snapshot` takes an `Expectations {revision, approval}`, calls
-   `approval::pin::admit(..)` first (no pin, no refusal) and
-   `approval::state(..)` after the check (no approval found), whose list
-   joins the envelope; in `test_runner.rs`, after `check_selection`, the
-   call `approval::admit_test_run(..)` whose result (no refusal, an empty
-   list) joins the run, and `TestRun` carries the list; `slot.rs` empty,
-   for step 09. Invariant: `cargo test -p vibra-workspace` passes
-   unchanged; the revision of `examples/hello` is unchanged; `git grep
-   "std::fs::read" crates/vibra-workspace/src` shows `tree.rs`,
-   `approval.rs`, and `edit/journal.rs` only.
+   `observations`) and its one real implementation over the filesystem,
+   which records every observation it makes (the digest of each file read,
+   each directory listing, each kind asked, each path found absent) for the
+   replay of [Q51](../spec-questions.md#q51-the-observations-a-capture-records-and-the-commit-replays);
+   `discovery.rs`, `dependencies.rs`, and `snapshot.rs` take a
+   `&dyn FileTree` and read through it and through nothing else, so a
+   capture over another implementation (step 17's staged tree) sees exactly
+   what this one sees; `capture` takes a `Mode` (`Shared`, `Exclusive`) and
+   runs the acquisition loop of
+   [Q56](../spec-questions.md#q56-the-coordination-file): `coordination::acquire(root, &known, mode)`
+   before any read of the packages known so far (the invoked root), then
+   discovery, and when discovery names a package not held (a `@path`
+   dependency) `coordination::release` and the loop again with the larger
+   set, at most `ROUNDS` times, then the busy outcome; `release` after the
+   capture's last read; `acquire` and `release` are no-ops until step 19
+   and the loop therefore runs once. In `snapshot.rs` `is_reserved_unit`
+   gains `workspace`, so a target or dependency of that name is
+   `@project.reservedUnitName` where `tests` and `std` are, and
+   `collision_faults` reads its directories from the captured module files,
+   so a directory that holds no module beneath it is no part of the layout
+   and collides with nothing ([Q52](../spec-questions.md#q52-directories-a-plan-creates));
+   the call `approval::capture(root)` whose result (no record) joins the
+   revision records; in `semantic.rs` `check_snapshot` takes an
+   `Expectations {revision, approval}`, calls `approval::pin::admit(..)`
+   first (no pin, no refusal) and `approval::state(..)` after the check (no
+   approval found), whose list joins the envelope; in `test_runner.rs`,
+   after `check_selection`, the call `approval::admit_test_run(..)` whose
+   result (no refusal, an empty list) joins the run, and `TestRun` carries
+   the list; `slot.rs` empty, for step 09. Invariant: `cargo test -p
+   vibra-workspace` passes unchanged but for the two rows below; the
+   revision of `examples/hello` is unchanged; `git grep "std::fs::read"
+   crates/vibra-workspace/src` shows `tree.rs` and `approval.rs` only.
 2. `vibra-types`: `check/facts.rs` with `Fact<T>`, `NodeFact`,
    `CheckedEdge`, `BodyVerdict`, and the recording functions as no-ops:
    `record_expr(node, inputs)` where `inputs` carries the expected and
@@ -205,25 +222,25 @@ its "not yet" value, with a doc comment naming the step that fills it.
    verdict. `CheckResult::facts()` and `checked_edges()` return the empty
    tables. Invariant: no checker test changes; the shared files make no
    fact decision of their own.
-3. `vibra-syntax::position`, `vibra-syntax::slot`, and `vibra-fmt::fragment`:
-   empty modules with their `mod` lines. `edit::apply` holds the stubs
-   `apply`, `publish_source`, and `publish_approval`, each returning
+3. `vibra-syntax::position`, `vibra-syntax::slot`,
+   `vibra-syntax::canonical`, and `vibra-fmt::fragment`: empty modules with
+   their `mod` lines. `edit::apply` holds the stubs `apply`,
+   `publish_source`, and `publish_approval`, each returning
    `Applied::Failed` with a diagnostic naming the step, so that steps 19
-   and 18 never share a file; `edit::journal` holds `pending` answering
-   `None`; `edit::coordination` holds `hold_shared` and `release` as
-   no-ops; `edit::recover` and `approve_write` hold stubs. `edit::mod`
-   holds the operation table: one entry per operation kind (`replace`,
-   `insert`, `remove`, `rename`, `imports`, `fix`, `format`, `recover`) to a
-   planner in the kind's own module, each answering unavailable until its
-   step, so the conformance handler and the CLI dispatch through the table
-   and no later step edits them; a host test drives every kind through the
-   handler and through the CLI and sees each kind's unavailable answer, so
-   the generic dispatch is proven before any planner exists.
+   and 18 never share a file; `edit::coordination` holds `acquire` and
+   `release` as no-ops; `approve_write` holds a stub. `edit::mod` holds the
+   operation table: one entry per operation kind (`replace`, `insert`,
+   `remove`, `rename`, `imports`, `fix`, `format`) to a planner in the
+   kind's own module, each answering unavailable until its step, so the
+   conformance handler and the CLI dispatch through the table and no later
+   step edits them; a host test drives every kind through the handler and
+   through the CLI and sees each kind's unavailable answer, so the generic
+   dispatch is proven before any planner exists.
 4. `vibra-cli`: the command modules, each `pub const SUPPORTED: bool =
    false` and `pub fn run(&Invocation) -> Response` answering
    `@command.unavailable`; `edit/` has one module per subcommand
-   (`replace`, `insert`, `remove`, `plan`, `recover`, `rename`, `imports`,
-   `fix`) and `write.rs` for the common `--write` path; `approve/` has
+   (`replace`, `insert`, `remove`, `plan`, `rename`, `imports`, `fix`) and
+   `write.rs` for the common `--write` path; `approve/` has
    `mod.rs` and `write.rs`; `reference/mod.rs`; the `execute` arms;
    `inventory::Line.supported` read from the modules; `OPERATION_PROFILES`
    with `("eval", "interpreterV2")` and `("edit", "toolingV2")`; `args.rs`
@@ -248,8 +265,9 @@ its "not yet" value, with a doc comment naming the step that fills it.
    Invariant: the exhausted form of every payload renders under 4 KiB.
 6. `vibra-schema`: the `Payload` variants `Query`, `Eval`, `Edit`,
    `Approve`, `Lint`, `Reference`, each a `Box` of an empty struct in its
-   module; the envelope field `approvals` (a list of `{target, identity}`,
-   `[]` until step 14); the command-result schema split so each payload is
+   module; the envelope field `approvals` (a list of
+   `{target, identity, state, causes}`, `[]` until step 14); the
+   command-result schema split so each payload is
    one file under `schemas/v2/payloads/`, referenced by `$ref`;
    `payloads/query.json` with one optional member per include and
    expansion, each a `$ref` to its own file under `schemas/v2/query/`,
@@ -267,8 +285,9 @@ its "not yet" value, with a doc comment naming the step that fills it.
    projection of a JSON document of the tool's domain as
    [Q30](../spec-questions.md#q30-the-query-case-inputs-expectation-comparison)
    and [Q60](../spec-questions.md#q60-the-domain-of-the-vibon-projection)
-   define it (keys sorted canonically, integers mapped by value within the
-   safe range, anything else refused), and the comparison of a projected
+   define it (keys sorted canonically, the empty object the empty dict,
+   integers written with no fraction and no exponent mapped by value within
+   the safe range, anything else refused), and the comparison of a projected
    result with an expectation file as decoded values; the `query`, `eval`,
    and `edit` handlers registered and answering unavailable; the
    architecture table's new arrow.
@@ -284,9 +303,11 @@ its "not yet" value, with a doc comment naming the step that fills it.
 | expect-approval parsed | positive | `vibra --format json check --expect-approval sha256:00` | `@command.ok` or `@command.diagnostics` as without the option: no approval exists yet to compare, and the hook answers nothing until step 14 | Q40 |
 | expect-approval on a read-only query | negative | `vibra --format json query @workspace --expect-approval sha256:00` | `@command.invalidInput`: the option belongs to `check`, `test`, `run`, and the mutating commands | 05 Command surface: "An unknown command or option … are invalid input" |
 | approvals field present | positive | every envelope of the existing CLI tests | `approvals: []` and the envelope validates | Q40 |
-| journal probe silent | positive | `check` on a tree with no journal | the capture proceeds; `journal::pending` returned `None` and read one path | Q15 item 6 |
-| one file tree | positive | `git grep -n "std::fs::read\|read_dir\|metadata(" crates/vibra-workspace/src` | `tree.rs`, `approval.rs`, and `edit/journal.rs` only; a capture over a recording `FileTree` lists every path it consulted, the absent `project-lock.vibon` included | the architecture, "The seams of step 02" |
-| holds silent | positive | `check` under a hook that records `coordination::hold_shared` and `release` | one hold per package before its `project.vibon` is read and one release after the last read; both no-ops | Q56 |
+| one file tree | positive | `git grep -n "std::fs::read\|read_dir\|metadata(" crates/vibra-workspace/src` | `tree.rs` and `approval.rs` only; a capture over a recording `FileTree` lists every observation it made: one digest per file read, one listing per directory listed, one kind per kind asked, and the absence of `project-lock.vibon` | the architecture, "The seams of step 02"; Q51 |
+| acquisition loop silent | positive | `check` on a tree with a `@path` dependency under a hook that records `coordination::acquire` and `release` | `acquire` with the root alone before the root's `project.vibon` is read; `release` and `acquire` with both packages when discovery names the dependency; one `release` after the last read; every call a no-op | Q56 |
+| `V2-PROJECT-reserved-unit-workspace` | negative, `workspaceCheck` | a project with a target named `workspace` | `@project.reservedUnitName` at the name, as for `tests` | 04: "named `tests`, `std`, or `workspace` is `@project.reservedUnitName`" |
+| `V2-PROJECT-unit-named-workspaces-admitted` | positive, `workspaceCheck` | a project with a target named `workspaces` and a dependency named `workspaceTools` | accepted: only the exact name is reserved | the same |
+| `V2-PROJECT-empty-directory-no-collision` | positive, `workspaceCheck` | `src/app/text.vib` beside an empty directory `src/app/text/` | accepted, no `@module.fileDirectoryCollision`; the revision equals the tree's without the directory; with `src/app/text/child.vib` added the collision is reported at `text.vib` | 04: "beside a directory `text/` that holds a module"; Q52 |
 | `ATK-output-bound-oversized-scalar` | negative | a test hook makes `fmt` preview a `text` of 17 MiB | the exhausted envelope: status `unknown`, `@tool.limitExceeded`, `limits.reached: ["outputBytes"]`, `complete: false`, `text: null`, `written: false`; the document written is under the bound and validates | 05: "the tool emits the exhausted envelope instead … It never emits truncated JSON" |
 | `ATK-output-bound-oversized-item` | negative | a test hook makes `check` render one diagnostic whose message is 17 MiB | the exhausted envelope with `diagnostics` holding the one `@tool.limitExceeded` only, `obligations: []` | the same |
 | exhausted forms fit | positive | `Payload::exhausted()` of every variant, in an envelope with every scalar at its longest fixed value | each renders under 4 KiB and validates | Q28 |
@@ -296,7 +317,8 @@ its "not yet" value, with a doc comment naming the step that fills it.
 | manifest: wrong profile | negative | `operation = "eval"` with `profile = "toolingV2"` | rejected | 07 Conformance profiles: "a case manifest that names any other is malformed" |
 | projection | positive | a table of JSON documents: an object of identifiers, an object with a `sha256:` key, a nested array, `2`, `-1`, `true`, `null`, a string `"@fn"` | the record, the dict, the list, `2u64`, `-1i64`, `true`, `@null`, the string, each as Q30's table says; a record and a dict whose keys spell alike compare unequal | 07 Case operations and inputs: the projection |
 | `ATK-projection-reordered-keys` | positive | two serializations of one object, `{"b": 1, "a": 2}` and `{"a": 2, "b": 1}`, as a record and as a dict | both project to the same value, keys sorted by their UTF-8 bytes | 07: "sorted by the UTF-8 bytes of their keys"; Q60 |
-| `ATK-projection-boundary-numbers` | positive | `0`, `9007199254740991`, `-1`, `-9007199254740991`, and `1E0` spelled as JSON allows | `0u64`, `9007199254740991u64`, `-1i64`, `-9007199254740991i64`; `1E0` is refused as outside the domain (a spelling the tool never emits) | 07: "mapped by its value … whatever its spelling"; Q60 |
+| `ATK-projection-boundary-numbers` | positive | `0`, `9007199254740991`, `-1`, `-9007199254740991`, and `1E0` spelled as JSON allows | `0u64`, `9007199254740991u64`, `-1i64`, `-9007199254740991i64`; `1E0` is refused as outside the lexical domain (a spelling the tool never emits) | 07: "written as an integer with no fraction and no exponent"; Q60 |
+| `ATK-projection-empty-object` | positive | a `query` envelope with no `--expand`, whose `expansions` member is `{}`; and `{}` nested in a dict value | each `{}` projects to the empty dict `[:]`, never to a record; the expectation `expansions: [:]` compares equal | 07: "any other object a dict from `Str`, the empty object included"; Q60; 04: "`{}` is the empty tuple" |
 | `ATK-projection-out-of-domain-refused` | negative | `1.5`, `1e3`, `9007199254740992`, `-9007199254740992`, `18446744073709551615` | each refused; the handler reports the case malformed and compares nothing | 07: "any other number is outside the domain and refused" |
 | projection compares as values | positive | an expectation file laid out over several lines with a comment, against the projected result | equal | 07: "A projected expectation is compared as decoded values" |
 | operation table dispatch | positive | every operation kind driven through the `edit` handler and the CLI's `edit` arms | each answers unavailable through the table; a kind removed from the table fails the test | the architecture, "The seams of step 02" |
@@ -328,7 +350,7 @@ cargo doc --locked --offline --workspace --no-deps --all-features
 ```
 
 Read: all exit 0; the corpus counts are those of the tree before this
-step, unchanged.
+step plus the three `V2-PROJECT-` rows above.
 
 ## Stays unavailable
 
@@ -347,9 +369,10 @@ Every behaviour; this step makes room.
 - [ ] `git grep -n "facts::" crates/vibra-types/src/check` shows exactly
       four call sites, in `expr.rs`, `pattern.rs`, `declare.rs`, and
       `mod.rs`.
-- [ ] `git grep -n "admit_test_run\|journal::pending\|hold_shared"` under
-      `crates/vibra-workspace/src` shows one call of the first after
-      `check_selection`, one of the second first in `capture`, and two of
-      the third, before the root's and before a dependency's project file
-      is read.
+- [ ] `git grep -n "admit_test_run\|coordination::acquire\|coordination::release"`
+      under `crates/vibra-workspace/src` shows one call of the first after
+      `check_selection` and the acquisition loop of `capture` as the only
+      caller of the other two.
+- [ ] `conformance/rules.tsv` has one `active` row per `V2-PROJECT-` case
+      of this step.
 - [ ] The validation commands exit 0, and the corpus counts are unchanged.

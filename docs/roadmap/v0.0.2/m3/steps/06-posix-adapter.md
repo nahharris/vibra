@@ -26,7 +26,7 @@ Crates: `vibra-fs-scope`, `vibra-host`, `vibra-workspace`, `vibra-cli`,
   [04 Startup order](../../../../spec/04-programs-and-packages.md#startup-order);
   [architecture](../architecture.md) section 3 ("The contract, in three
   parts", "Platform differences" with the by-name rows), "Boundary types"
-  (the adapter and the `sys::Calls` seam), rows I9, I29, I31;
+  (the adapter and the `sys::Calls` seam), rows I9, I29, I30;
   [M0 file-scope feasibility](../../m0/file-scope-feasibility.md);
   [M2 architecture](../../m2/architecture.md#3-fake-and-real-drivers);
   [questions](../spec-questions.md) Q16, Q53, Q54, Q56.
@@ -36,14 +36,17 @@ Crates: `vibra-fs-scope`, `vibra-host`, `vibra-workspace`, `vibra-cli`,
   `O_PATH`), `openat(2)`, `fstat(2)` and `fstatat(2)` (`AT_SYMLINK_NOFOLLOW`,
   `st_mode`, `st_nlink`, `st_dev`, `st_ino`), `statx(2)` (`STATX_MNT_ID`,
   since Linux 5.8), `fstatfs(2)` (`f_type`), `fdopendir(3)` and
-  `readdir(3)`, `renameat(2)`, `unlinkat(2)`, `mkdirat(2)`, `fsync(2)`,
-  `flock(2)`; macOS `rename(2)`, `open(2)`, `flock(2)`, `fsync(2)`,
-  `fcntl(2)` (`F_FULLFSYNC`), `statfs(2)` (`f_fstypename`). The
-  architecture marks what Apple's pages were found not to state
-  (`renameat`, `unlinkat`, `openat`, `fstatat`, the atomicity of `rename`
-  and `O_EXCL`, the description of `f_fstypename`): **unverified against
-  the documentation**. The builder verifies each against the manual page
-  of the macOS the checks run on (`man 2 renameat` on `macos-latest`,
+  `readdir(3)`, `renameat(2)`, `renameat2(2)` (`RENAME_NOREPLACE`, since
+  Linux 3.15), `unlinkat(2)`, `mkdirat(2)`, `fsync(2)`, `flock(2)`; macOS
+  `rename(2)`, `renamex_np(2)` (`RENAME_EXCL`), `open(2)`, `flock(2)`,
+  `fsync(2)`, `fcntl(2)` (`F_FULLFSYNC`), `statfs(2)` (`f_fstypename`). The
+  architecture marks what the pages were not seen to state: on Linux
+  `renameat2` with `RENAME_NOREPLACE`; on macOS `renameat`, `unlinkat`,
+  `openat`, `fstatat`, the atomicity of `rename` and `O_EXCL`, `renamex_np`
+  with `RENAME_EXCL`, `F_FULLFSYNC` on a directory, the description of
+  `f_fstypename`: **unverified against the documentation**. The builder
+  verifies each against the manual page of the platform the checks run on
+  (`man 2 renameat2` on `ubuntu-latest`, `man 2 rename` on `macos-latest`,
   pasted into the report) before relying on it, and marks in the crate's
   documentation any that stays unverified.
 
@@ -163,26 +166,38 @@ tests); `vibra_fs_scope::supported()`.
    `fsync` then `fcntl(F_FULLFSYNC)` (macOS); `preflight` by `fstatat(…,
    AT_SYMLINK_NOFOLLOW)` of the destination when present (a directory, a
    link, `st_nlink` above one, another device: a typed refusal) with no
-   fallback of any kind; `rename_into` by `renameat(parent, reserved,
-   parent, leaf)` after the preflight, `EXDEV` and `EISDIR` refused as the
-   pages name them and never retried another way; `remove_file` by
-   `fstatat(parent, leaf, AT_SYMLINK_NOFOLLOW)` requiring a regular file,
-   then `unlinkat(parent, leaf, 0)`; `create_directory` by `mkdirat(parent,
-   leaf, 0o755)` with `EEXIST` as `AlreadyExists`; `ScopedParent::flush` by
-   `fsync` of the directory descriptor (and `F_FULLFSYNC` on macOS); `lock`
-   by `flock(fd, LOCK_SH | LOCK_NB)` or `LOCK_EX | LOCK_NB`, `EWOULDBLOCK`
-   as `Busy`, the lock ending with the descriptor. `read_at_most`,
-   `write_all`, `links`, `size`, `kind`, `list`, `stat` as the Windows
-   module answers them. Invariant: the surface of `posix.rs` is the surface
-   of `windows.rs`, item for item, so no caller has a `cfg`.
-8. The by-name window, recorded and narrowed: `renameat` and `unlinkat`
-   act on a name, so an entry exchanged between the check and the call is
-   what the call acts on. The crate's documentation records this in the
-   platform table as the platform's difference from the chapter 03 runtime
-   contract; the publisher of step 19 reads each destination back after its
-   move and compares the digest, so a substitution is detected and
-   reported. Invariant: confinement holds whatever is exchanged, since every
-   operation is relative to a held descriptor.
+   fallback of any kind; `rename_into` with `Replace` by
+   `renameat(parent, reserved, parent, leaf)` after the preflight, `EXDEV`
+   and `EISDIR` refused as the pages name them and never retried another
+   way; `rename_into` with `NoReplace` by `renameat2(parent, reserved,
+   parent, leaf, RENAME_NOREPLACE)` on Linux and `renamex_np(…,
+   RENAME_EXCL)` on macOS, `EEXIST` as `AlreadyExists`, `Unsupported` where
+   the kernel or the volume lacks the flag (`EINVAL`, `ENOTSUP`), never a
+   check followed by a plain rename; `remove_file` by `fstatat(parent, leaf,
+   AT_SYMLINK_NOFOLLOW)` requiring a regular file, then `unlinkat(parent,
+   leaf, 0)`; `create_directory` by `mkdirat(parent, leaf, 0o755)` with
+   `EEXIST` as `AlreadyExists`; `ScopedParent::flush` by `fsync` of the
+   directory descriptor (and `F_FULLFSYNC` on macOS); `lock` by `flock(fd,
+   LOCK_SH | LOCK_NB)` or `LOCK_EX | LOCK_NB` on a descriptor opened with
+   `O_CLOEXEC`, `EWOULDBLOCK` as `Busy`, the lock ending with the
+   descriptor; `is_still` by `fstat` of the descriptor against `fstatat
+   (parent, leaf, AT_SYMLINK_NOFOLLOW)`, equal `st_dev` and `st_ino`, a
+   regular file with `st_nlink` one. `read_at_most`, `write_all`, `links`,
+   `size`, `kind`, `list`, `stat` as the Windows module answers them.
+   Invariant: the surface of `posix.rs` is the surface of `windows.rs`,
+   item for item, so no caller has a `cfg`.
+8. The by-name window, recorded: `renameat` and `unlinkat` act on a name,
+   so an entry exchanged between the check and the call is what the call
+   acts on. The crate's documentation records in the platform table, as the
+   platform's difference from the chapter 03 runtime contract, exactly the
+   three exchanges the adapter cannot detect: a destination exchanged and
+   then overwritten by the staged bytes, a removed name whose object was
+   exchanged, a name moved inside the held directory after its scan; and it
+   claims to detect none of them. What is closed is the one exchange the
+   no-replace rename closes: a created document never overwrites an arrival.
+   Invariant: confinement holds whatever is exchanged, since every operation
+   is relative to a held descriptor; no sentence of the documentation says
+   an exchange is detected.
 9. `other.rs` stays for any platform that is neither Windows nor Linux nor
    macOS and answers `Unsupported` as before; `lib.rs`'s documentation
    gains the platform table of the architecture, with the page and the
@@ -210,8 +225,8 @@ tests); `vibra_fs_scope::supported()`.
 | --- | --- |
 | no link followed, no mount crossed | a plain path; against: a symbolic link as a directory component, as the last component, as the root; a bind mount or a mount point below the root; a mount identity the kernel cannot give |
 | the real name decides, from an independent scan | the stored name; against: another case on a case-insensitive volume (`NOT RUN` on a case-sensitive one); two entries of one inode; an entry gone during the scan |
-| one rename replaces, with no fallback | a replace with a reader holding the destination; a create; against: a destination that is a directory, a link, a file with two names, on another device; an occupied name on exclusive create |
-| the by-name window is recorded and detected | a source exchanged before `renameat`; a destination exchanged before `unlinkat`; against: the Windows removal by handle (not a window) |
+| one rename replaces, with no fallback | a replace with a reader holding the destination; a create by a no-replace rename; against: a destination that is a directory, a link, a file with two names, on another device; an occupied name on exclusive create or on no-replace rename |
+| the by-name window is recorded, not detected | each of the three exchanges, performed through the seam, acting on the exchanged entry inside the scope; against: the Windows removal by handle (no window); a documentation sentence that claims detection (none exists) |
 | every branch runs everywhere | each refusal through the scripted seam on each platform; against: a branch only a prepared volume reaches (named a real-host probe) |
 | the lock dies with its holder | a holder killed; against: a lock that outlives its process |
 | the platform table holds | a read-only destination (replaced on POSIX, the row asserting so); durability calls made; against: a remote volume (refused) |
@@ -240,10 +255,10 @@ bytes.
 | `ATK-posix-cross-device-refused` | negative, seam and real host | the destination on another device (the seam answers `EXDEV`; a real `tmpfs` where available) | refused with no copy fallback; nothing changed | `rename(2)` `EXDEV`: "oldpath and newpath are not on the same mounted filesystem"; Q54 |
 | `ATK-posix-hard-link-refused` | negative | `main.vib` has a second hard link elsewhere in `D` | `links()` is 2; the caller refuses before creating | 03: "Replacing it MUST be refused with `denied` when the platform reports a link count above one" |
 | `ATK-posix-read-only-destination` | positive | `main.vib` has mode `0444` in a writable directory | the rename succeeds and the destination holds the new bytes: on POSIX the file's mode does not protect its name; the row asserts the platform table's entry | the architecture's platform table (Q54) |
-| `ATK-posix-swapped-source-detected` | negative, seam | the seam exchanges the reserved file for another regular file between `flush` and `renameat` | `renameat` acts on the name and moves the other file; the caller's read-back of the destination differs from the digest it flushed and reports the substitution; nothing outside the scope changes | the architecture's platform table: the by-name window, "detected and reported, never prevented" |
-| `ATK-posix-swapped-destination-detected` | negative, seam | the seam exchanges the destination entry between the preflight and `renameat`, then between `fstatat` and `unlinkat` for a removal: for a symbolic link, a directory, another regular file | the link's target is untouched; the directory is not removed and the call fails; another file's name under the scope is replaced or removed and the read-back or the listing reports it; nothing outside the scope changes | the same |
+| `ATK-posix-exchange-undetected-recorded` | negative, seam | the seam performs each of the three exchanges: the destination exchanged for another regular file and then overwritten by the `Replace` rename; a removed name whose object was exchanged for another regular file before `unlinkat`; a name moved inside the held directory after the real-name scan | each call acts on the exchanged entry inside the scope and returns success; the adapter reports nothing, as its documentation says; nothing outside the scope changes; the row asserts the three sentences of the platform table and fails if a fourth claims detection | the architecture's platform table: "what the by-name window cannot detect" |
+| `ATK-posix-create-no-replace` | negative, seam and real host | `rename_into(…, NoReplace)` into an absent name; into a name that exists; and the seam answering `EINVAL` for `RENAME_NOREPLACE` | the first creates the name; the second is `AlreadyExists` with both files untouched; the third is `Unsupported`, and no plain `renameat` follows (the seam's call log shows none) | Q54: "never a check followed by a rename"; `renameat2(2)` `RENAME_NOREPLACE` (unverified against the documentation until the builder quotes the page) |
 | `ATK-posix-remove-swapped-entry` | negative, seam | between `fstatat` and `unlinkat` the seam replaces the reserved file by a symbolic link to a file outside, then by a directory | the link is removed and its target untouched; the directory is not removed and `remove_file` is an error; nothing outside changes | the architecture's platform table: the removal window changes nothing outside the scope |
-| `ATK-posix-lock-dies-with-process` | positive | a child process takes the exclusive lock and is killed; the parent then takes it | the parent's `flock(LOCK_EX \| LOCK_NB)` succeeds at once; while the child lived it was `EWOULDBLOCK`; a shared lock beside a shared lock succeeds, beside an exclusive one is `Busy` | `flock(2)`: "the lock is released … when all such file descriptors have been closed"; "Only one process may hold an exclusive lock for a given file at a given time"; the release at process death is derived, and the row shows it |
+| `ATK-posix-lock-dies-with-process` | positive | a child process takes the exclusive lock and is killed; the parent then takes it; a holder spawns a child that outlives it; a holder's name is replaced by another file after the lock | the parent's `flock(LOCK_EX \| LOCK_NB)` succeeds at once; while the child lived it was `EWOULDBLOCK`; a shared lock beside a shared lock succeeds, beside an exclusive one is `Busy`; the spawned child holds no descriptor (`O_CLOEXEC`), so a writer after the holder's death locks at once; `is_still` answers `false` on the replaced name | `flock(2)`: "the lock is released … when all such file descriptors have been closed"; "Only one process may hold an exclusive lock for a given file at a given time"; the release at process death is derived, and the row shows it; Q56 |
 | `ATK-posix-durability-calls` | positive, seam | the publish sequence under the seam recording the calls | `fsync` of the file before `renameat`, and `fsync` of the directory after; on macOS `F_FULLFSYNC` beside each `fsync`; the row shows the order of calls and the report says it is not evidence of durability across a power loss | `fsync(2)`: "an explicit fsync() on a file descriptor for the directory is also needed"; `fcntl(2)` `F_FULLFSYNC`: "asks the drive to flush all buffered data to the permanent storage device" |
 | `ATK-posix-seam-every-branch` | positive, seam | the scripted seam drives every error the adapter maps (`ELOOP`, `ENOTDIR`, `EEXIST`, `EXDEV`, `EISDIR`, `EWOULDBLOCK`, `EACCES`, a missing `STATX_MNT_ID`) through every primitive, on each platform of the workflow | every refusal branch of `posix.rs` is reached (a coverage listing of the branches in the report); each gives the typed `ScopeError` the table names | Q54: decision coverage from a deterministic seam |
 | `ATK-posix-directory-leaf-admitted` | positive | the gate program's `@notes.reader` leaf admitted through `vibra-host` on Linux and macOS | the driver exists; admission accepts; the M2 row `run_command::directory_target_other_platforms` now prints its "this platform has a driver" line | 04 Startup order: a driver on the three platforms |

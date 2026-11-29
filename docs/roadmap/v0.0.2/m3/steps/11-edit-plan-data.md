@@ -45,19 +45,21 @@ Planned}`; `vibra-schema::edit_plan::{EditPlanDocument, EditPayload}` with
    voids, complete}`; `Operation` one of `{kind: @replace subject text}`,
    `{kind: @insert subject text}`, `{kind: @remove subject}`, `{kind:
    @rename subject name}`, `{kind: @imports path}`, `{kind: @fix subject}`,
-   `{kind: @format path}`, `{kind: @recover transaction
-   predictedRevision}`, every `subject` an `Atom` (Q48); `PlanDocument
-   {path, change, revision}` with `change` one of `@changed`, `@created`,
-   `@removed` and `revision` the `sha256:` of the document's exact bytes,
-   absent for a created document (Q12); `Edit {path, span, replacement,
-   syntaxIdentity: {nodeId, syntaxKind}, fingerprint}` (Q13), a created
-   document's one edit at `path#0-0` with the empty fingerprint;
-   `Postcondition {declaration, kind, subject, before, after, uses}` with
-   `kind` one of `@nominal`, `@claim`, `@witness`, `@effects`,
-   `@admission`, `@recipe`, `subject`, `before`, `after` optional, and
-   `uses` a list of `{site, before, after}` present for `@witness` (Q19,
-   Q49, Q57); `Voided {target, identity, kind, subject}` with `kind` one of
-   `@file`, `@claim`, `@binding` (Q49); `complete` a boolean (Q45).
+   `{kind: @format path}`, every `subject` an `Atom` (Q48); `PlanDocument
+   {path, change, revision, written}` with `change` one of `@changed`,
+   `@created`, `@removed`, `revision` the `sha256:` of the document's exact
+   bytes, absent for a created document (Q12), and `written` the one commit
+   indicator of Q47, `false` until the publisher of step 19 sets it; `Edit
+   {path, span, replacement, syntaxIdentity: {nodeId, syntaxKind},
+   fingerprint}` (Q13), a created document's one edit at `path#0-0` with
+   the empty fingerprint; `Postcondition {declaration, kind, subject,
+   before, after, uses}` with `kind` one of `@nominal`, `@claim`,
+   `@witness`, `@ceiling`, `@effects`, `@admission`, `@recipe`, `subject`,
+   `before`, `after` optional, and `uses` a list of `{site, before, after}`
+   present for `@witness` (Q19, Q49, Q57); `Voided {target, identity,
+   causes}` with `causes` a list of `{kind, subject}`, `kind` one of
+   `@file`, `@claim`, `@binding`, in that order (Q49); `complete` a boolean
+   (Q45).
 2. `PlanBuilder`: collects edits, sorts by path then span start, and
    derives `documents` from the edits' paths with the revisions of the
    capture's bytes, a removed document from its operation. An overlap or a
@@ -73,8 +75,11 @@ Planned}`; `vibra-schema::edit_plan::{EditPlanDocument, EditPayload}` with
    one document and one edit; `S`, two documents and four edits with a
    `@claim` and three `@witness` postconditions, each with its `uses`; `C`,
    one created and one removed document; `V`, one edit with one `voids`
-   entry; `R`, one `@recipe` postcondition; `I`, a plan with `complete:
-   false` and the capture's diagnostics.
+   entry whose `causes` holds `@file` and `@binding`; `R`, one `@recipe`
+   postcondition; `L`, one `@ceiling` postcondition beside a `@claim`; `I`,
+   a plan with `complete: false`, the capture's diagnostics, and a `voids`
+   entry with the one cause `@file`; `W`, the plan `S` after a write whose
+   second document was not written.
 
 ## Test matrix
 
@@ -88,13 +93,16 @@ Host tests.
 | `V2-TOOL-edit-plan-fields` | positive | one edit | `syntaxIdentity.nodeId` is `path#start-end`; `fingerprint` is the SHA-256 of the replaced bytes | Q13 |
 | `V2-TOOL-edit-plan-operations-kept` | positive | the fixture `S` | `operations` lists the two records as written, in order, each `subject` an atom | 05: "`operations` lists the operation records as the caller wrote them, each `subject` an atom" |
 | `V2-TOOL-edit-plan-witness-uses` | positive | the fixture `S` | each `@witness` postcondition carries `uses` with `site`, `before`, `after`; a side absent where the use gains or loses its target | 05: the `@witness` entry "with `uses`" |
-| `V2-TOOL-edit-plan-recipe-and-incomplete` | positive | the fixtures `R` and `I` | `R` has one `@recipe` postcondition with `subject` the leaf and both identities; `I` has `complete: false`, empty `postconditions` and `voids`, and the capture's diagnostics | 05: `@recipe`; "`complete` is `false` when a project edit prevented a complete staged capture" |
+| `V2-TOOL-edit-plan-recipe-and-incomplete` | positive | the fixtures `R`, `L`, and `I` | `R` has one `@recipe` postcondition with `subject` the leaf and both identities; `L` has one `@ceiling` with the two rows' canonical texts and no `@effects`; `I` has `complete: false`, empty `postconditions`, the capture's diagnostics, and `voids` with the one cause `@file` | 05: `@recipe`, `@ceiling`; "`voids` keeps the causes the captured bytes alone decide" |
+| `V2-TOOL-edit-plan-written` | positive | the fixtures `S` (a preview) and `W` | in `S` every `documents[].written` is `false`; in `W` the first is `true` and the second `false`, and the payload's `applied` is `false`; the schema requires `written` on every document | Q47: "one common indicator of what was committed, per document" |
+| `V2-TOOL-edit-plan-voids-causes` | positive | the fixture `V` | one `voids` entry with `causes` `[{kind: @file …}, {kind: @binding …}]` in Q9's order; a `voids` entry with no cause is refused by the schema | Q49; Q61 |
 | sorted | positive | edits given out of order over two paths | sorted by path, then span | 05: "Edits are ordered by path and span" |
 | `ATK-edit-plan-overlap-refused` | negative | two edits whose spans overlap, then two whose spans nest | `Planned::Invalid` with the plan and `@tool.invalidPlan`; no trap | 05: "A plan that is stale, ambiguous, or overlapping fails with nothing written"; Q18 |
 | adjacent not overlapping | boundary | spans `3..5` and `5..7` | accepted | 05: "do not overlap" |
 | postconditions sorted | positive | five postconditions of every kind out of order | sorted by declaration then kind; `before` and `after` absent where the fixture leaves them | Q19 |
 | voids sorted | positive | two voids out of order | sorted by target | Q49 |
 | exhausted form | positive | `EditPayload::exhausted()` of an applied plan | `{plan: null, applied: true, resultingRevision: "sha256:…"}` validates | Q28 |
+| postconditions of every kind | positive | one postcondition of each of the seven kinds | each validates; `@ceiling` and `@effects` carry `before` and `after` as canonical rows | 05: the kinds |
 | schema rejects an unknown field | negative | a plan JSON with `extra: 1`, then an operation with an unknown `kind`, then an operation whose `subject` is not an atom | the schema refuses each | 05: "Unknown input fields and versions are rejected"; "each `subject` an atom" |
 
 ## Diagnostics and schema changes

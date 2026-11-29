@@ -18,7 +18,7 @@ Crates: `vibra-types`.
   ("Each fact is `exact`, `recovered`, or `unavailable` on its own");
   [05 Snapshot, claim and witness identity](../../../../spec/05-tooling.md#snapshot-claim-and-witness-identity)
   ("however far"); [architecture](../architecture.md) "Boundary types"
-  (Facts), rows I3, I18, risk 7; [questions](../spec-questions.md) Q5.
+  (Facts), rows I3, I18, risk 9; [questions](../spec-questions.md) Q5, Q46.
 
 ## Entry points
 
@@ -62,14 +62,22 @@ Proposed: the body of `check::facts`.
    `proc` application has kind `@procPlan` and an `await` a fact of its
    own with the plan's row. Pattern fact `{kind, scrutineeType, bindings,
    constructor}`.
-6. Checked edges, from the same inputs: `{from, to, kind}` for every
-   selected implementation member (`@implementationMember`), every default
-   member instantiated for a receiver (`@defaultMember`), every `impl` a
-   bound of the enclosing signature relies on (`@conformance`), and every
-   member the checker supplies without source (`@generatedMember`);
-   `from` the enclosing declaration, `to` the selected declaration. A call
-   whose selection failed exports no edge. Invariant: an edge is exported
-   only after the selection is final.
+6. Checked edges, exported from the hook that made each choice:
+   `{from, to, kind, site, instantiation}` for every selected
+   implementation member (`@implementationMember`), every default member
+   instantiated for a receiver (`@defaultMember`), every `impl` a bound of
+   the enclosing signature relies on (`@conformance`), and every member the
+   checker supplies without source (`@generatedMember`); `from` the
+   enclosing declaration, `to` the selected declaration (an `impl` member's
+   identity by the one derivation of Q46), `site` the node the choice was
+   made at (its source and span), and `instantiation` the canonical text of
+   the receiver and type arguments the choice was made at. Two sites that
+   select one declaration at different instantiations are two edges, and
+   two sites that select one declaration at one instantiation are two edges
+   with distinct sites; nothing downstream rebuilds a choice from a table of
+   `{from, to, kind}`. A call whose selection failed exports no edge.
+   Invariant: an edge is exported only after the selection is final, from
+   the hook that finalized it.
 7. `finish_body(declaration, verdict)`: the effect facts of the body are
    finalized here; a rejected body's performed row and every effect fact
    of its nodes are `unavailable`; the other facts of its nodes keep the
@@ -83,7 +91,7 @@ Proposed: the body of `check::facts`.
 | Rule | Positions, each with a positive and a negative row |
 | --- | --- |
 | a fact per node, a status per field | an expression; a pattern; a header; a `let` binder; a labelled argument; a `performs` entry; against: a call that fails to type (exact role, recovered type, unavailable dispatch); a node in a rejected body (effects unavailable) |
-| a checked edge per choice | a selected implementation member; an instantiated default; a bound's conformance; against: a direct call (no checked edge, a source reference) |
+| a checked edge per choice, with its site and instantiation | a selected implementation member; an instantiated default; a bound's conformance; two sites selecting one declaration at two instantiations; two sites selecting one declaration at one instantiation; against: a direct call (no checked edge, a source reference) |
 
 ## Test matrix
 
@@ -109,10 +117,11 @@ Host tests over `check_source` and small workspaces.
 | checked edge: selected implementation | positive | `Display.render(x)` at `I32` with `impl Display for I32` | one edge `@implementationMember` from the caller to the `impl`'s `render` | 05: "a change to the body of anything a declaration resolves to, however far"; Q5 |
 | checked edge: default member | positive | a call of a default member of `Ordered` at `I32` | one edge `@defaultMember` to the default's declaration | Q5 |
 | checked edge: conformance | positive | `fn show(T) given {T: Display}` applied at `I32` | one edge `@conformance` from the caller to the `impl Display for I32` | Q5 |
+| checked edge: two sites, one declaration | positive | one body applying a generic default member of `Ordered` twice, at `I32` and at `I64`, and twice at `I32` | four edges `@defaultMember` to one declaration, each with its own `site`; the two at `I32` differ by site alone and the two instantiations differ by `instantiation`; exchanging the two sites in the source exchanges the edges | Q5: "two sites that select one declaration at different instantiations are two edges" |
 | no edge for a direct call | positive | `double(n)` | no checked edge: the source reference is the edge | Q5 |
 | no edge after a failed selection | negative | a call with no implementation for its receiver (`@type.unsatisfiedBound`) | no checked edge from that call | Q5: an edge is exported only after the selection is final |
 | no fact outside the hooks | negative | `git grep` for `facts::record` and `facts::finish_body` | four call sites | architecture, "The seams of step 02" |
-| cost | boundary | the three largest corpus trees | time and memory within one fifth of the baseline | architecture, risk 7 |
+| cost | boundary | the three largest corpus trees | time and memory within one fifth of the baseline | architecture, risk 9 |
 
 ## Diagnostics and schema changes
 

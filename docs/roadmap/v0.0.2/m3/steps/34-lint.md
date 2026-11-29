@@ -45,9 +45,10 @@ Proposed: `edit::lint::plan_lint`; `vibra-cli::lint::run`;
 2. The payload `{accepted, plan}`; `accepted` the check's verdict; result
    as `check`'s, with the plan beside it; the exhausted form is
    `{accepted, plan: null}`.
-3. `--write` applies the plan through `apply` as one publication over
-   every document, through the journal; under `--expect-approval` a plan
-   with a `voids` entry is `@tool.actionDenied` and nothing is written.
+3. `--write` applies the plan through `apply`, every document staged and
+   moved in path order under one hold and reported `written`; under
+   `--expect-approval` a plan with a `voids` entry is `@tool.actionDenied`
+   and nothing is written.
 
 ## Test matrix
 
@@ -61,7 +62,7 @@ Cases are `workspaceCheck` trees run by the CLI tests.
 | `V2-TOOL-lint-unsafe-left` | positive | a `@type.mismatch` and a duplicate root | the plan has one edit; the mismatch stays in the envelope | Q21 |
 | `V2-TOOL-lint-pinned-voids` | positive | the missing import under an approval in force | the plan holds the fix and lists the approval under `voids` | Q10, Q49 |
 | `ATK-lint-write` | positive | `lint --write` with one fix in one document | the document written through `apply`; a following `lint` is clean | 05 |
-| `ATK-lint-write-several` | positive | `lint --write` with fixes in two documents, then with a crash injected after the first move | both written in one publication; after the crash `check` answers `@project.pendingPublication` and `edit recover --write` completes the second | 05: "publish all files, or none"; Q15 |
+| `ATK-lint-write-several` | positive | `lint --write` with fixes in two documents, then with a hook that fails the second move | both written in path order, each `written: true`; under the hook the first `written: true`, the second `false`, `applied: false`, and the result names the second document | Q15; Q47 |
 | `ATK-lint-write-pinned-denied` | negative | `lint --write --expect-approval <pin>` with the fix in `tests/` | `@tool.actionDenied`; nothing written | Q10, Q40 |
 | JSON validates | positive | every envelope | validates | 05 |
 

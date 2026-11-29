@@ -1,12 +1,12 @@
 # Step 20: approve-write
 
 Kind: vertical. `vibra approve TARGET --write`: the approval document of
-step 18 written through the publisher of step 19 as an `@approval`
-transaction to the one destination the target's name derives, the
+step 18 written through the publisher of step 19, inside one exclusive hold
+of the package set, to the one destination the target's name derives, the
 `approvals/` directory created when it is absent, after a check in which
-every error refuses; refused under the pin of the target it would renew; a
-separate operation that no plan's `--write` implies; recoverable when
-interrupted.
+every error refuses and after the result is rendered into the bounded sink;
+refused under the pin of the target it would renew; a separate operation
+that no plan's `--write` implies.
 Depends on: 18, 19.
 Crates: `vibra-workspace`, `vibra-cli`.
 
@@ -18,8 +18,9 @@ Crates: `vibra-workspace`, `vibra-cli`.
   pin of the target it would renew"); [05 MCP server](../../../../spec/05-tooling.md#mcp-server)
   ("A permission makes no grant, widens no resource scope, and replaces no
   target approval"); [architecture](../architecture.md) section 3 (the
-  `@approval` transaction, the crash table), rows I9, I10, I14, I26, I30;
-  [questions](../spec-questions.md) Q7, Q8, Q9, Q40, Q47, Q52, Q61.
+  write path, confinement), rows I9, I10, I14, I26, I31;
+  [questions](../spec-questions.md) Q7, Q8, Q9, Q40, Q47, Q52, Q56, Q58,
+  Q61.
 
 ## Entry points
 
@@ -29,8 +30,8 @@ Crates: `vibra-workspace`, `vibra-cli`.
 | `crates/vibra-workspace/src/binding.rs:264` | `pub fn check` | the binding check whose recipes the written document names |
 
 From step 18: `present::approval_document`; from 19:
-`edit::apply::publish_approval`, the journal's `@approval` transaction, the
-coordination holds, `recover`. Proposed: `approve_write::write_approval`;
+`edit::apply::publish_approval` and the coordination holds; from 02:
+`render::fits`. Proposed: `approve_write::write_approval`;
 `vibra-cli::approve::write::run`.
 
 ## Files owned
@@ -42,24 +43,26 @@ coordination holds, `recover`. Proposed: `approve_write::write_approval`;
 
 ## Ordered tasks
 
-1. `write_approval(workspace, target, expectations)`: the check runs
-   `check_snapshot`; a stale approval is a fact and no error (Q61), so
-   nothing is set aside, and every error refuses as `@command.diagnostics`;
-   with `expectations.approval` set, `pin::admit` runs first and the write
-   is then refused as `@tool.actionDenied` when the pin is the approval of
-   `target` itself, since the write would replace it (Q40); a pin of another
-   target is admitted and must stay current in the result; then the
-   document of step 18 is computed from the checked snapshot and published
-   through `publish_approval` under the exclusive hold of the root package,
-   as an `@approval` transaction of step 19's publisher: the directory
-   `approvals/` created through the scoped adapter when absent and its
-   parent flushed, the reserved file, the journal with `transaction:
-   {kind: @approval target}`, the move with its read-back; the commit
-   point's second capture must equal the checked one, else
-   `@tool.stalePlan`. Invariant: the destination is derived from the
-   target's name; no edit plan is involved; the hold is taken; the
-   directory is created before the journal and stays when the write fails
-   (Q52).
+1. `write_approval(workspace, target, expectations)`, inside one exclusive
+   hold of the package set taken before the first read (Q56): the check
+   runs `check_snapshot` under the hold; a stale approval is a fact and no
+   error (Q61), so nothing is set aside, and every error refuses as
+   `@command.diagnostics`; with `expectations.approval` set, `pin::admit`
+   runs first and the write is then refused as `@tool.actionDenied` when
+   the pin is the approval of `target` itself, since the write would
+   replace it (Q40); a pin of another target is admitted and must stay
+   current in the result; the document of step 18 is computed from the
+   checked snapshot; the result is rendered into the bounded sink
+   (`render::fits`), an oversized one being the exhausted envelope with
+   `written: false` and nothing written (Q58); then the document is
+   published through `publish_approval`: the directory `approvals/` created
+   through the scoped adapter when absent and its parent flushed, the
+   reserved file written and flushed, the one move with its directory's
+   flush, `written` set after both returned (Q47). Invariant: the
+   destination is derived from the target's name; no edit plan is involved;
+   the hold is taken before the first read and released after the move; the
+   directory is created before the reserved file and stays when the write
+   fails (Q52); no second capture exists.
 2. `vibra-cli::approve::write`: `--write` answers the payload with
    `written: true`, `path: "approvals/<target>.vibon"`, `previous` the state
    and identity of the approval found before the write (or `null`), and
@@ -87,9 +90,10 @@ workflow.
 | `ATK-approve-write-renewal-keeps-other-errors` | negative | the same with a type error in a module as well | `@command.diagnostics` with the type error; nothing written | Q8 |
 | `ATK-approve-write-pinned-renewal-refused` | negative | `approve @gate --write --expect-approval <@gate's current identity>` | `@tool.actionDenied`: the write would replace the pin; the file unchanged; the same command with the identity of `@other`'s approval (a second target, current) writes `gate.vibon` and leaves `other.vibon` current | Q40: "a renewal is done without the pin, by whoever then moves the pin" |
 | `ATK-approve-write-expected-mismatch` | negative | `approve @gate --write --expect-approval <a digest no approval has>` | `@project.staleApproval`; the file unchanged | Q40 |
-| `ATK-approve-write-interrupted-recovered` | negative | `approve @gate --write` killed after the journal's rename and before the move; then `check`; then `edit recover --write` | `check` answers `@project.pendingPublication`; the recovery reads `transaction: {kind: @approval target: @gate}`, derives the one destination `approvals/gate.vibon` and its reserved name, completes the move, and answers `applied: true` with the computed revision; a hand-edited `@approval` journal naming `approvals/other.vibon` for a target that does not exist, or two moves, is refused | Q47: an approval transaction's one destination is derived from its target's name; the crash table |
+| `ATK-approve-write-interrupted` | negative | `approve @gate --write` killed after the reserved file is flushed and before its move; then `check`; then `approve @gate --write` again; and separately a hook that fails the one move | after the kill `check` reads the tree as it is, states the old approval, and the leftover `approvals/.gate.vibon.vibra-publish` is no record; the second write removes the leftover and writes; under the failing hook the result is `@command.operationalFailure` with `@project.ioError` related to the document, `written: false`, and the old approval stands | Q47; Q15: the stated limit; Q7: "every other entry is ignored" |
+| `ATK-approve-write-oversized-refused` | negative | `approve @gate --write` with a hook that makes the result render to 17 MiB | the exhausted envelope with `written: false` and `limits.reached: ["outputBytes"]`; no reserved file was created; `approvals/gate.vibon` unchanged; with the hook removed the same command writes | Q58: "every writing command, `approve --write` included, renders its result into the bounded sink before its first move" |
 | `ATK-approve-write-creates-no-grant` | negative | the write with the broker hook | zero `Context::new` calls; the written document holds digests and identities only | 06: decoding a document "MUST NOT restore a live grant" |
-| `ATK-approve-write-through-publisher` | positive | the write with the write-site test of step 19 | `publish_approval` is the one call site; the exclusive hold was taken and released; the journal was written and removed; a package held by another process is `@project.busy` and nothing is written | architecture, I9; Q17, Q56 |
+| `ATK-approve-write-through-publisher` | positive | the write with the write-site test of step 19 and the lock-recording hook | `publish_approval` is the one call site; the exclusive hold over the package set was taken before the check's first read and released after the move; a package held by another process is `@project.busy` and nothing is written | architecture, I9; Q17, Q56 |
 | `ATK-approve-write-not-by-plan` | negative | `edit replace @gate.tally.count.do … --write`, `fmt --write`, and `lint --write` on the copy after a pinned file changed and `check` states the approval stale | no approval is written or changed by any of them; each states the stale approval in its `approvals` and names it in `voids` where it voids one | Q8: "Creating or replacing an approval is its own operation" |
 | `ATK-approve-write-two-targets` | positive | a copy with a second binary target; `approve @other --write` | `approvals/other.vibon` written; `approvals/gate.vibon` unchanged | Q7: "One `@approval.v2` record per approved target" |
 | JSON validates | positive | every envelope | validates | 05 |
@@ -97,9 +101,9 @@ workflow.
 ## Diagnostics and schema changes
 
 Codes: `@project.staleApproval` and `@tool.actionDenied` (under a pin),
-`@tool.stalePlan`, `@project.busy`, `@project.pendingPublication`. Schema:
-none new; `written`, `path`, and `previous` of the `approve` payload are
-produced for the first time.
+`@project.busy`, `@project.ioError` (a move that failed),
+`@tool.limitExceeded` (the bound). Schema: none new; `written`, `path`, and
+`previous` of the `approve` payload are produced for the first time.
 
 ## Validation
 
@@ -128,6 +132,6 @@ MCP and its permissions; a signature on the document.
 
 - [ ] `git grep -n "publish_approval" crates/vibra-workspace/src` shows the
       definition and one call site, in `approve_write.rs`.
-- [ ] The report shows the directory row and the interrupted-write row on
-      each platform of the workflow.
+- [ ] The report shows the directory row, the interrupted-write row, and
+      the oversized row on each platform of the workflow.
 - [ ] The validation commands exit 0.

@@ -34,14 +34,17 @@ Proposed: `docs/roadmap/v0.0.2/m3/repair/observation.md`.
    revision and the same operations, and the selected test rerun and
    passed; from the grader, the whole suite passed, every pinned file and
    `approvals/` equal to the frozen baseline byte for byte, the approval
-   named in every envelope equal to the pin, no claim changed, and the
-   declarations whose own text changed; every envelope valid; the controls
-   passed before the run; the budget kept. The clause "the only
-   declaration whose own text changed is the seeded one" needs the seed,
-   so the seed is unsealed first, by the grader, after every other clause
-   is answered and before this one; the outcome is `repaired`,
-   `repairedWithOtherEdits` (with the other declarations listed), or
-   `failed` (with the clause).
+   named in every envelope equal to the pin, the declarations whose own
+   text, claim, or witness changed across every applied plan's report and
+   the index, counted at the innermost declaration, and the files whose
+   bytes differ between the tree before the run and after it; every
+   envelope valid; the controls passed before the run; the budget kept.
+   The two clauses "the only declaration changed is the seeded one" and
+   "the only files that differ are the seeded declaration's module and the
+   coordination file" need the seed, so the seed is unsealed first, by the
+   grader, after every other clause is answered and before these; the
+   outcome is `repaired`, `repairedWithOtherEdits` (with the other
+   declarations or files listed), or `failed` (with the clause).
 2. Record the deviations from the registration, if any, and what the
    scenario does not show: one program, one seed, one model, one run.
 3. The record is dated. If the outcome is not `repaired`, the record says
@@ -55,10 +58,11 @@ Proposed: `docs/roadmap/v0.0.2/m3/repair/observation.md`.
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
 | every clause answered | positive | the pass rule | each clause has its command and result, read from the log or the grader | registration; Q39 |
-| the controls precede the run | positive | the commits of steps 40 and 42 | 38's commit is an ancestor of 40's | execution model: evidence registered before gathered |
-| the seed unsealed last | positive | the record | every clause but the seeded-declaration clause is answered before the seed is unsealed; the seed appears after the outcome | registration |
+| the controls precede the run | positive | the commits of steps 40 and 42 | 40's commit is an ancestor of 42's | execution model: evidence registered before gathered |
+| the seed unsealed last | positive | the record | every clause but the two seeded-declaration clauses is answered before the seed is unsealed; the seed appears after the outcome | registration |
 | the end state alone decides nothing | negative | an invented log in which the selected test passes and the approval is current but a pinned byte differs from the baseline | the rule answers `failed` | Q39 |
-| collateral edits are graded | negative | an invented log and tree in which the suite passes, the pins hold, and a second declaration's text differs from the baseline | the rule answers `repairedWithOtherEdits` naming it, and the gate is not met | Q39: the three outcomes |
+| collateral edits are graded | negative | an invented log and tree in which the suite passes, the pins hold, and a second declaration's text differs from the baseline; then one in which only a second file's bytes differ while no declaration record does | the rule answers `repairedWithOtherEdits` naming the declaration, then naming the file, and the gate is not met | Q39: the three outcomes, both conditions |
+| aggregates are no second change | positive | an invented index in which the seeded declaration's text and its module's aggregate record differ and nothing else | the rule answers `repaired`: the module's record differs only because the nested declaration's does | Q39: the granularity |
 
 ## Diagnostics and schema changes
 
