@@ -41,7 +41,7 @@ Crates: `vibra-workspace`, `vibra-cli`, `vibra-schema`, `vibra-conformance`,
 | `crates/vibra-resolve/src/paths.rs:545` | `if let Some(binding) = self` | the module scope: one binding per name, a declaration or an import |
 | `crates/vibra-syntax/src/source/section.rs:46` | `pub struct Construct` | a declaration's sections and nested items, for a section or `impl` part |
 | `crates/vibra-syntax/src/source/keyword.rs:46` | `pub const SECTIONS: &[&str] = &[` | the reserved words that select a section |
-| `crates/vibra-syntax/src/source/declaration.rs:81` | `pub struct Atom<'a> {` | the typed parts of the subject atom (step 03) |
+| `crates/vibra-syntax/src/source/declaration.rs:84` | `pub struct Atom<'a> {` | the typed parts of the subject atom (step 03) |
 | `crates/vibra-diagnostics/src/registry.rs:185` | `pub enum DiagnosticCode` | the code subject |
 | `crates/vibra-diagnostics/src/registry.rs:224` | `pub const fn summary` | its summary |
 | `crates/vibra-cli/src/check.rs:190` | `pub fn run` | the shape of a command over a capture, with limits reached |

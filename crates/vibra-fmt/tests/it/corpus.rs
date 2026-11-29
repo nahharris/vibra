@@ -6,13 +6,15 @@
 //! is evaluated. The formatter changes whitespace and comment placement,
 //! moves the sections and members of a declaration to their canonical
 //! order, and removes an empty `takes {}`, `labelled {}`, `given {}`, or
-//! `performs {}`; it changes no token.
+//! `performs {}`; it changes no token. An atom has one spelling, its
+//! canonical text, so an atom token is compared by that text.
 
 use std::path::{Path, PathBuf};
 
 use vibra_fmt::format_document;
+use vibra_syntax::source::Atom;
 use vibra_syntax::source::keyword::is_section;
-use vibra_syntax::{DocumentMode, lex, parse};
+use vibra_syntax::{DocumentMode, SyntaxKind, TokenKind, lex, parse, parse_data};
 
 /// The sections the formatter removes when their brace is empty.
 const REMOVABLE_WHEN_EMPTY: [&str; 4] = ["takes", "labelled", "given", "performs"];
@@ -83,13 +85,32 @@ fn corpus_inputs(directory: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-/// The texts of the tokens of `text` that are not whitespace or comments.
-fn significant_tokens(text: &str) -> Vec<&str> {
+/// The canonical text of the atom token `token`, read as a data document.
+fn canonical_atom(token: &str) -> Option<String> {
+    let document = parse_data(None, token.as_bytes());
+    let node = document
+        .root()?
+        .children()
+        .iter()
+        .find(|node| node.kind() == SyntaxKind::Atom)?;
+    Atom::of(node, token)?.canonical()
+}
+
+/// The texts of the tokens of `text` that are not whitespace or comments,
+/// an atom's as its canonical text.
+fn significant_tokens(text: &str) -> Vec<String> {
     lex(text)
         .tokens
         .iter()
         .filter(|token| !token.kind.is_trivia())
-        .map(|token| token.span.text(text).unwrap_or_default())
+        .map(|token| {
+            let written = token.span.text(text).unwrap_or_default();
+            if token.kind == TokenKind::Atom {
+                canonical_atom(written).unwrap_or_else(|| written.to_owned())
+            } else {
+                written.to_owned()
+            }
+        })
         .collect()
 }
 
@@ -115,8 +136,12 @@ fn without_empty_sections<'a>(tokens: &[&'a str]) -> Vec<&'a str> {
 /// when a declaration's sections or members moved, the same tokens in an
 /// order that only a move can explain.
 fn assert_same_tokens(input: &str, output: &str, at: &Path) {
-    let before = without_empty_sections(&significant_tokens(input));
-    let after = significant_tokens(output);
+    let input_tokens = significant_tokens(input);
+    let output_tokens = significant_tokens(output);
+    let before = without_empty_sections(
+        &input_tokens.iter().map(String::as_str).collect::<Vec<_>>(),
+    );
+    let after = output_tokens.iter().map(String::as_str).collect::<Vec<_>>();
     if before == after {
         return;
     }

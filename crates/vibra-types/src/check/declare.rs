@@ -50,6 +50,7 @@ use vibra_syntax::{CstNode, Document, parse_source, parse_source_with};
 
 use super::effects;
 use super::facts;
+use super::literal::without_at;
 use crate::stdlib::declaration_identity;
 
 /// One module handed to the checker.
@@ -1159,12 +1160,13 @@ impl<'a> Program<'a> {
                 );
                 data.applied(arguments).ok_or(NoType::Unsupported)
             }
-            TypeForm::Atom(atom) => Ok(Type::AtomSingleton(
-                atom.text()
-                    .strip_prefix('@')
-                    .unwrap_or(atom.text())
-                    .to_owned(),
-            )),
+            // The singleton of the atom's canonical text, so a type written
+            // `@a."\u{41}"` admits the value `@a."A"`.
+            TypeForm::Atom(atom) => atom
+                .canonical()
+                .map(|canonical| Type::AtomSingleton(without_at(&canonical).to_owned()))
+                // The reader reported a token that is no atom.
+                .ok_or(NoType::Unresolved),
             TypeForm::Tuple(components) => Ok(Type::Tuple(
                 components
                     .into_iter()

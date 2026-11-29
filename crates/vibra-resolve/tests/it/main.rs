@@ -10,6 +10,7 @@
 
 mod support;
 
+mod atom_parts;
 mod bodies;
 mod declarations;
 mod identity;

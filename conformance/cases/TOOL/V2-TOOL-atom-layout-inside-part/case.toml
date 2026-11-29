@@ -1,0 +1,14 @@
+id = "V2-TOOL-atom-layout-inside-part"
+rule = "V2-TOOL-atom-layout-inside-part"
+profile = "toolingV2"
+operation = "format"
+description = "05-tooling.md#formatting: inside an atom's parenthesised part the formatter removes layout, since an atom has one spelling"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+source = "tree/src/app/main.vib"
+
+[expect]
+verdict = "accepted"
+formatted = "formatted.vib"

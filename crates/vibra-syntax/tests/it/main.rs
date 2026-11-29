@@ -10,6 +10,7 @@
 
 mod support;
 
+mod atom;
 mod callable;
 mod data;
 mod examples;

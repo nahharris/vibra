@@ -38,7 +38,7 @@ Crates: `vibra-syntax`, `vibra-workspace`, `vibra-cli`, `vibra-conformance`,
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-syntax/src/document.rs:200` | `pub fn parse_source` | the reader the fragment parser wraps, and the reparse of the printed document |
+| `crates/vibra-syntax/src/document.rs:201` | `pub fn parse_source` | the reader the fragment parser wraps, and the reparse of the printed document |
 | `crates/vibra-syntax/src/document.rs:145` | `pub fn parse_data` | the reader of a data slot's text |
 | `crates/vibra-syntax/src/source/keyword.rs:21` | `pub const CONSTRUCTS` | the constructs and closers: the kinds a declaration slot holds |
 | `crates/vibra-syntax/src/source/keyword.rs:86` | `pub const ADMISSIBLE_SECTIONS` | the sections each construct admits: the section slots that exist |
@@ -51,7 +51,7 @@ Crates: `vibra-syntax`, `vibra-workspace`, `vibra-cli`, `vibra-conformance`,
 | `crates/vibra-workspace/src/format_plan.rs:393` | `pub fn plan_format` | the formatting of a staged module |
 | `crates/vibra-resolve/src/snapshot.rs:54` | `pub struct ResolvedDeclaration` | a declaration's identity and span |
 | `crates/vibra-resolve/src/snapshot.rs:280` | `pub fn references` | the resolution a staged check gives |
-| `crates/vibra-workspace/src/project.rs:568` | `pub fn project_schema` | the typed document a data slot is addressed in |
+| `crates/vibra-workspace/src/project.rs:571` | `pub fn project_schema` | the typed document a data slot is addressed in |
 
 From steps 08, 13, 11, 14: `identity::identities`, `edit::plan::PlanBuilder`,
 `approval::voided`, the per-use facts of the witness record. From step 09:

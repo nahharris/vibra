@@ -36,6 +36,7 @@
 //! The layout of a whole top-level form, with its declarations, anonymous
 //! callables, expressions, and types, is one iterative loop.
 
+use vibra_syntax::source::Atom;
 use vibra_syntax::{CstNode, SyntaxKind};
 
 use crate::comments::Comments;
@@ -95,9 +96,28 @@ pub(crate) fn word<'a>(node: &'a CstNode, written: impl Into<String>) -> [Work<'
     [Work::Text(node, written.into()), Work::After(node)]
 }
 
-/// A token written as itself, with its comments.
+/// A token written as itself, with its comments: an atom as its canonical
+/// text.
 pub(crate) fn token<'a>(node: &'a CstNode, text: &str) -> [Work<'a>; 2] {
-    word(node, node.text(text))
+    word(node, printed(node, text))
+}
+
+/// The text of a leaf in the canonical format: an atom as its one canonical
+/// text, so no layout and no comment stands inside a parenthesised part;
+/// every other token as written.
+pub(crate) fn printed(node: &CstNode, text: &str) -> String {
+    Atom::of(node, text)
+        .and_then(|atom| atom.canonical())
+        .unwrap_or_else(|| node.text(text).to_owned())
+}
+
+/// The comments written inside an atom leaf, which the layout moves out of
+/// the token to lines of their own before it, as it does for a comment
+/// inside any bracketed form.
+fn inner_comments(node: &CstNode, text: &str) -> Vec<String> {
+    Atom::of(node, text)
+        .map(|atom| atom.comments().into_iter().map(str::to_owned).collect())
+        .unwrap_or_default()
 }
 
 /// A closing token after the contents it closes: the comments before it one
@@ -161,6 +181,9 @@ pub(crate) fn run<'a>(
             Work::Emit(item) => out.push(item),
             Work::Text(node, written) => {
                 comments.before(node, out);
+                for comment in inner_comments(node, text) {
+                    out.extend([Item::Line, Item::Comment(comment), Item::Line]);
+                }
                 out.push(Item::Text(written));
             }
             Work::Before(node) => comments.before(node, out),
@@ -206,6 +229,7 @@ fn tokens<'a>(nodes: &[&'a CstNode], text: &str, next: &mut Vec<Work<'a>>) {
         }
         let token = leaf.text(text);
         let punctuation = leaf.kind() == SyntaxKind::Punctuation;
+        let spelled = printed(leaf, text);
         let mut written = String::new();
         if let Some(previous) = previous {
             let glued_after = matches!(previous, "(" | "{" | "[" | ".");
@@ -215,7 +239,7 @@ fn tokens<'a>(nodes: &[&'a CstNode], text: &str, next: &mut Vec<Work<'a>>) {
                 written.push(' ');
             }
         }
-        written.push_str(token);
+        written.push_str(&spelled);
         next.extend(word(leaf, written));
         previous = Some(if punctuation { token } else { "" });
     }

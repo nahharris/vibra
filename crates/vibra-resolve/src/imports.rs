@@ -19,6 +19,9 @@
 //! package, and a module of `@tests` every local target. Any other unit is
 //! `@module.unknownPath` at the reference. The modules of `@std` are the
 //! embedded unit's, walked like any other unit's.
+//!
+//! "Atoms": a part of a locator that is a string or a value names no
+//! entity, so a locator with one is `@module.unknownPath` at the locator.
 
 use std::collections::VecDeque;
 
@@ -85,7 +88,6 @@ fn resolve_import(
         return ImportTarget::Unresolved;
     };
     let source_id = module.source_id.as_str();
-    let parts = locator.parts();
     let unknown_path = |out: &mut Vec<Diagnostic>, message: String| {
         out.push(at(
             DiagnosticCode::ModuleUnknownPath,
@@ -94,6 +96,17 @@ fn resolve_import(
             message,
         ));
         ImportTarget::Unresolved
+    };
+    // A part that is a string or a value names no entity: no unit or module
+    // has such a name.
+    let Some(parts) = locator.words() else {
+        return unknown_path(
+            out,
+            format!(
+                "`{}` names no entity: a part that is a string or a value names none",
+                locator.text()
+            ),
+        );
     };
     let Some(first) = parts.first() else {
         return ImportTarget::Unresolved;

@@ -374,7 +374,7 @@ impl<'a> Graph<'a> {
         let name = match (view.alias(), view.locator()) {
             (Some(alias), _) => Some((alias.text().to_owned(), alias.span())),
             (None, Some(locator)) => {
-                let parts = locator.parts();
+                let parts = locator.words().unwrap_or_default();
                 let last = parts.len().saturating_sub(1);
                 parts.last().and_then(|part| {
                     atom_part_span(locator.text(), locator.span(), last)

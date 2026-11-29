@@ -1,0 +1,12 @@
+id = "V2-TOOL-atom-constant-pattern-value-part"
+rule = "V2-TOOL-atom-constant-pattern-value-part"
+profile = "interpreterV2"
+operation = "interpret"
+description = "01-source-language.md#atoms: the arm case @k.(1) matches @k.(1) and @k.(2) falls through: parts are equal by the canonical form of their values"
+
+[inputs]
+source = "main.vib"
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

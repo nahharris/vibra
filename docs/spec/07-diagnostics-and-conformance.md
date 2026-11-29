@@ -869,7 +869,7 @@ document).
   result: @command.ok
   tests: [
     {
-      name: "@tests.notes::\"counts the lines of a note\""
+      name: @tests.notes."counts the lines of a note"
       result: @test.passed
       auditTrace: {
         format: @auditTrace.v2

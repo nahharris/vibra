@@ -754,7 +754,35 @@ which approvals its result voids and why, against which approved identity.
 | `toolchain` | `Str` | `sha256:` and the SHA-256 of the canonical bytes of the `@toolchain.v2` record |
 
 The document's identity is `sha256:` and the SHA-256 of its canonical bytes,
-which are the file's bytes.
+which are the file's bytes. The example is shape only; its identities and
+digests are placeholders:
+
+```vibon
+{
+  format: @approval.v2
+  target: @hello
+  entry: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+  claim: "sha256:ee7305039b18bffa7745b5a96ed3790419bb8d26782a75558a3c5a354004302a"
+  bindings: [
+    {
+      leaf: @out
+      recipe: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+    }
+  ]
+  files: [
+    {
+      sourceId: "project.vibon"
+      digest: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+    }
+    {
+      sourceId: "tests/main.vib"
+      digest: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+    }
+  ]
+  selection: [@tests.main."prints"]
+  toolchain: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+}
+```
 
 A declared type's identity follows the logical anchor of the
 [type chapter](02-type-system.md#declared-types). Editing a body does not

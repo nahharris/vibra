@@ -10,7 +10,7 @@ use std::path::Path;
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 
 use crate::cst::{CstNode, match_brackets};
-use crate::data::{DataNode, DataShaper};
+use crate::data::{DataNode, DataShaper, report_atoms};
 use crate::lexer::{check_encoding, lex};
 use crate::source::SourceOptions;
 
@@ -171,6 +171,7 @@ fn parse_data_with(
     };
     let lexed = lex(text);
     diagnostics.extend(lexed.diagnostics);
+    report_atoms(text, &lexed.tokens, &mut diagnostics);
     let mut shaper = if check_keys {
         DataShaper::new(text)
     } else {
@@ -223,6 +224,7 @@ pub fn parse_source_with(
     };
     let lexed = lex(text);
     diagnostics.extend(lexed.diagnostics);
+    report_atoms(text, &lexed.tokens, &mut diagnostics);
     let root = crate::source::parse(text, &lexed.tokens, options, &mut diagnostics);
     Document::finish(
         DocumentMode::Source,

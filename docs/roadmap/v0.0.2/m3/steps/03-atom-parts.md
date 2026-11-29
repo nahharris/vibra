@@ -90,10 +90,10 @@ text; the formatter's atom layout; `Literal::Atom` holds the canonical text;
 1. The lexer: `@` followed by a letter, a digit, `_`, `"`, or `(` starts an
    atom. A word part is lexed as today; a string part is the string token;
    a `(` opens a parenthesised part that the parser reads as one `data`
-   value of chapter 04 and closes at the matching `)`. The atom is a node,
-   `SyntaxKind::Atom`, whose children are its parts and the `.` and
-   parenthesis punctuation; a word-only atom keeps one leaf child so every
-   existing consumer of `Atom::text()` reads the same text. A `(` opens a
+   value of chapter 04 and closes at the matching `)`. The atom is one
+   token leaf, `SyntaxKind::Atom`, since chapter 01 makes it a lexical
+   production; its parts are read from the leaf's text by `Atom::parts()`,
+   and `Atom::text()` reads the same text as before. A `(` opens a
    part only directly after `@` or `.`, so `@thing(0)` is the atom `@thing`
    followed by a postfix application, which the grammar already parses and
    the checker rejects as applying a value that is not callable; no rule is

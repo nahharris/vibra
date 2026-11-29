@@ -29,7 +29,7 @@ Crates: `vibra-types`.
 | `crates/vibra-types/src/check/expr/dispatch.rs:1089` | `fn contract_target(` | the selection site; step 02's `record_choice` call there carries the chosen function, the receiver, and every type argument |
 | `crates/vibra-types/src/check/expr/dispatch.rs:473` | `fn select_one(` | the conformance solver; step 02's `record_choice` call in the goal loop that accepts its evidence carries the implementation and its full assignment |
 | `crates/vibra-types/src/check/pattern.rs:308` | `pub(crate) fn match_coverage` | patterns and their bindings |
-| `crates/vibra-types/src/check/declare.rs:780` | `pub(crate) fn declare` | headers |
+| `crates/vibra-types/src/check/declare.rs:781` | `pub(crate) fn declare` | headers |
 | `crates/vibra-types/src/check/mod.rs:78` | `pub struct CheckResult` | `facts()`, `checked_edges()` |
 | `crates/vibra-resolve/src/snapshot.rs:180` | `pub struct VisibleLocals` | the locals the resolver already records per position |
 

@@ -1250,7 +1250,7 @@ fn opaque_number(value: &DataValue) -> Option<String> {
 ///
 /// A dict's keys are encoded first, each into its own buffer, as work items
 /// of their own; then the entries are sorted by those bytes and emitted.
-fn write_opaque(
+pub(crate) fn write_opaque(
     root: &DataNode,
     values: &mut Vec<Diagnostic>,
     keys: &mut Vec<Diagnostic>,
