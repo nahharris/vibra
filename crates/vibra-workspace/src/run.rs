@@ -61,6 +61,7 @@ use vibra_ir::{CheckedProgram, SourceOrigin, Trap, Value};
 use vibra_syntax::span_record;
 use vibra_types::{GrantShape, load_stdlib};
 
+use crate::approval::Expectations;
 use crate::entry::EntryFacts;
 use crate::project::TargetKind;
 use crate::revision::workspace_revision;
@@ -248,16 +249,18 @@ fn bytes_record(bytes: &[u8]) -> String {
 }
 
 /// Runs the binary target `target` of `snapshot`, or its one binary target
-/// when `target` is `None`, under `launch` and `budget`.
+/// when `target` is `None`, under `launch` and `budget`, its check under
+/// the `expectations` of the command line.
 #[must_use]
 pub fn run_target(
     snapshot: &SourceSnapshot,
     target: Option<&str>,
     launch: Launch<'_>,
     budget: MemoryBudget,
+    expectations: &Expectations,
 ) -> RunOutcome {
     let revision = workspace_revision(&snapshot.revision_records()).unwrap_or_default();
-    match prepare(snapshot, target, &revision) {
+    match prepare(snapshot, target, &revision, expectations) {
         Err(ended) => *ended,
         Ok(prepared) => match launch {
             Launch::World(world) => {
@@ -387,6 +390,7 @@ fn prepare(
     snapshot: &SourceSnapshot,
     target: Option<&str>,
     revision: &str,
+    expectations: &Expectations,
 ) -> Result<Prepared, Box<RunOutcome>> {
     let project = snapshot.project().project();
     let invalid = || {
@@ -414,7 +418,7 @@ fn prepare(
     };
     let selected = selected.ok_or_else(invalid)?;
     let name = selected.name();
-    let check = check_snapshot(snapshot, Some(name));
+    let check = check_snapshot(snapshot, Some(name), expectations);
     let diagnostics = check.diagnostics().to_vec();
     if check.has_errors() {
         let result = if check.only_unavailable() {
@@ -991,7 +995,9 @@ mod tests {
         let snapshot = tree.snapshot().expect("the tree captures");
         let revision =
             workspace_revision(&snapshot.revision_records()).unwrap_or_default();
-        let Ok(prepared) = prepare(&snapshot, None, &revision) else {
+        let Ok(prepared) =
+            prepare(&snapshot, None, &revision, &crate::Expectations::default())
+        else {
             panic!("the target prepares");
         };
         let world = HostWorld::default();

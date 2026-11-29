@@ -52,7 +52,8 @@ fn the_binary_takes_only_root_and_rejects_an_unknown_option() {
 }
 
 /// The one case of `root` made a `query` case of `toolingV2`, the profile of
-/// its operation, with a tree. No standard handler runs `query`.
+/// its operation, with a tree and a subject. The standard `query` handler
+/// answers it unavailable.
 fn as_query_case(root: &Path) {
     let directory = root.join("SRC-READER/V2-SRC-READER-x");
     let manifest = directory.join("case.toml");
@@ -62,7 +63,8 @@ fn as_query_case(root: &Path) {
         .replace("operation = \"reader\"", "operation = \"query\"")
         .replace(
             "data = [\"input.vibon\"]",
-            "tree = \"workspace\"\nproject = \"workspace/project.vibon\"",
+            "tree = \"workspace\"\nproject = \"workspace/project.vibon\"\n\
+             subject = \"@workspace\"",
         );
     std::fs::write(&manifest, text).expect("rewrite");
     write(&directory, "workspace/project.vibon", "{}");

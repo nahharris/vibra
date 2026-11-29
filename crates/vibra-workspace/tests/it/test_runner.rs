@@ -33,7 +33,12 @@ fn run_with(
     let tree = TempDir::project("tests", LIBRARY, &all);
     let snapshot = capture(tree.path()).expect("the project captures");
     let selector = selector.map(|text| TestSelector::parse(text).expect("a selector"));
-    run_tests(&snapshot, selector.as_ref(), budget)
+    run_tests(
+        &snapshot,
+        selector.as_ref(),
+        budget,
+        &vibra_workspace::Expectations::default(),
+    )
 }
 
 fn names(run: &TestRun) -> Vec<String> {

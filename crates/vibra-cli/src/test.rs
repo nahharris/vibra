@@ -32,9 +32,8 @@ use vibra_schema::{
     TestResult, TrapRecord,
 };
 use vibra_workspace::{
-    AuditTrace, Discovery, FailureKind, SourceOrigin, SuiteResult,
-    TestAssertionFailure, TestOutcome, TestSelector, WorkspaceCapture,
-    observation_type, run_tests,
+    AuditTrace, FailureKind, SourceOrigin, SuiteResult, TestAssertionFailure,
+    TestOutcome, TestSelector, observation_type, run_tests,
 };
 
 use crate::args::Invocation;
@@ -44,6 +43,9 @@ use crate::run::MEMORY_BUDGET;
 
 /// The name `limits.reached` gives the memory limit.
 pub const MEMORY_LIMIT: &str = "memory";
+
+/// Whether this tool supports the command: the inventory reads it.
+pub const SUPPORTED: bool = true;
 
 /// The response to a well-formed `test` line.
 #[must_use]
@@ -64,8 +66,7 @@ pub fn run(invocation: &Invocation) -> Response {
             }
         },
     };
-    let capture =
-        WorkspaceCapture::capture(&invocation.globals.workspace, Discovery::Search);
+    let capture = crate::check::capture(invocation);
     let mut response = Response::captured(format, name.clone(), &capture);
     let Some(snapshot) = capture.snapshot() else {
         finish(
@@ -78,7 +79,12 @@ pub fn run(invocation: &Invocation) -> Response {
         reach(&mut response, capture.limits_reached());
         return response;
     };
-    let run = match run_tests(snapshot, selector.as_ref(), MEMORY_BUDGET) {
+    let run = match run_tests(
+        snapshot,
+        selector.as_ref(),
+        MEMORY_BUDGET,
+        &invocation.expectations(),
+    ) {
         Ok(run) => run,
         Err(invalid) => return refusal(format, name, &invalid),
     };

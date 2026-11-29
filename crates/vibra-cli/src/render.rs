@@ -4,12 +4,19 @@
 //! exactly one envelope to standard output and its logs to standard error. In
 //! human format the usage text, a format preview, and the test report go to
 //! standard output, and each diagnostic is one line on standard error.
+//!
+//! "Versioned envelope and results": a JSON envelope is bounded by
+//! [`OUTPUT_LIMIT`], the limit [`OUTPUT_LIMIT_NAME`] of the published limit
+//! profile. The renderer counts the document into a sink that keeps nothing
+//! and stops at the bound ([`fits`]); an envelope that does not fit is
+//! replaced by its exhausted envelope, so no truncated JSON is ever written
+//! (Q28).
 
 use std::collections::BTreeMap;
 use std::io::Write;
 
 use serde_json::Value as Json;
-use vibra_diagnostics::{ByteSpan, Diagnostic, LineIndex};
+use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode, LineIndex};
 use vibra_schema::{
     CommandOutcome, DiagnosticDocument, Envelope, Limits, Payload, SchemaViolation,
     SpanDocument, Status, TestPayload, TestResult,
@@ -20,6 +27,81 @@ use vibra_workspace::{
 
 use crate::args::OutputFormat;
 use crate::exit_code;
+
+/// The bound on one JSON envelope, its final newline included: 16 MiB, the
+/// limit `outputBytes` of `m1Default` (Q28).
+pub const OUTPUT_LIMIT: u64 = 16 * 1024 * 1024;
+
+/// The name `limits.reached` gives [`OUTPUT_LIMIT`].
+pub const OUTPUT_LIMIT_NAME: &str = "outputBytes";
+
+/// A sink that counts the bytes written to it, keeps none, and fails the
+/// write that would pass its bound, so a serializer stops there.
+struct Counting {
+    /// The bytes counted so far.
+    count: u64,
+    /// The most it admits.
+    bound: u64,
+}
+
+impl Write for Counting {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let more = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        match self.count.checked_add(more) {
+            Some(count) if count <= self.bound => {
+                self.count = count;
+                Ok(bytes.len())
+            }
+            _ => Err(std::io::Error::other("the output bound is reached")),
+        }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Whether `envelope`, rendered as one line of JSON with its newline, fits
+/// under [`OUTPUT_LIMIT`]. It renders into a sink that keeps nothing and
+/// stops at the bound, so it holds no buffer and writes nothing; a writer
+/// asks it of the largest result its write can end with before its first
+/// move (Q58).
+#[must_use]
+pub fn fits(envelope: &Envelope) -> bool {
+    let mut sink = Counting {
+        count: 0,
+        // The final newline.
+        bound: OUTPUT_LIMIT - 1,
+    };
+    serde_json::to_writer(&mut sink, envelope).is_ok()
+}
+
+/// `envelope` when it fits under the bound, else its exhausted envelope.
+///
+/// # Errors
+///
+/// A defect of the toolchain: the diagnostic cannot be rendered, or the
+/// exhausted envelope does not fit either.
+fn bounded(envelope: Envelope) -> Result<Envelope, String> {
+    if fits(&envelope) {
+        return Ok(envelope);
+    }
+    let diagnostic = Diagnostic::new(
+        DiagnosticCode::ToolLimitExceeded,
+        ByteSpan::empty_at(0),
+        format!(
+            "the envelope would exceed `{OUTPUT_LIMIT_NAME}`, {OUTPUT_LIMIT} bytes"
+        ),
+    );
+    let document = DiagnosticDocument::render(&diagnostic, &LineIndex::new(""))
+        .map_err(|error| error.to_string())?;
+    let exhausted = envelope.exhausted(OUTPUT_LIMIT_NAME, document);
+    if fits(&exhausted) {
+        Ok(exhausted)
+    } else {
+        Err("the exhausted envelope exceeds the output bound".to_owned())
+    }
+}
 
 /// The result of one command, before it is rendered.
 #[derive(Clone, Debug)]
@@ -321,13 +403,15 @@ pub fn emit<W: Write, E: Write>(
     }
     match response.format {
         OutputFormat::Json => {
-            let built = envelope(response).and_then(|built| {
-                serialize(&built).map_err(|violation| violation.to_string())
+            let built = envelope(response).and_then(bounded).and_then(|built| {
+                serialize(&built)
+                    .map(|json| (json, built.result))
+                    .map_err(|violation| violation.to_string())
             });
             match built {
-                Ok(json) => {
+                Ok((json, result)) => {
                     let _ = writeln!(stdout, "{json}");
-                    exit_code(response.result)
+                    exit_code(result)
                 }
                 Err(message) => trap(response, &message, stdout, stderr, serialize),
             }

@@ -45,6 +45,9 @@ use crate::render::{Response, origin_json, reach, span_document, status_for};
 /// of the published limit profile.
 pub const MEMORY_BUDGET: MemoryBudget = MemoryBudget::DEFAULT;
 
+/// Whether this tool supports the command: the inventory reads it.
+pub const SUPPORTED: bool = true;
+
 /// The response to a well-formed `run` line.
 #[must_use]
 pub fn run(invocation: &Invocation) -> Response {
@@ -81,6 +84,7 @@ pub fn run(invocation: &Invocation) -> Response {
             capture: capture_output,
         },
         MEMORY_BUDGET,
+        &invocation.expectations(),
     );
     respond(response, &outcome, &project_source)
 }

@@ -753,6 +753,7 @@ endproc
                 capture: true,
             },
             vibra_workspace::MemoryBudget::DEFAULT,
+            &vibra_workspace::Expectations::default(),
         )
     }
 

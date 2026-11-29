@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:query:type",
+  "description": "The type member: the expected and observed types. Each shape is an empty schema until the step that produces it.",
+  "$defs": {
+    "type": {}
+  }
+}

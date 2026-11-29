@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:test",
+  "description": "The test payload. selected counts the items, passed only the items whose result is @test.passed, and failed is their difference; the validator checks these counts, which a schema cannot state.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["selected", "passed", "failed", "tests"],
+  "properties": {
+    "selected": { "type": "integer", "minimum": 0 },
+    "passed": { "type": "integer", "minimum": 0 },
+    "failed": { "type": "integer", "minimum": 0 },
+    "tests": {
+      "description": "Every selected test, in discovery order.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/testItem" }
+    }
+  },
+  "$defs": {
+    "testItem": {
+      "description": "TestItem: the JSON projection of a test record of @testRun.v2. failure is present exactly for @test.assertionFailed and trap exactly for @test.trap.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "result",
+        "failure",
+        "trap",
+        "auditTrace",
+        "diagnostics",
+        "status"
+      ],
+      "properties": {
+        "name": {
+          "description": "The test's selector: the test module's atom, ::, and the name as one canonical string literal.",
+          "type": "string",
+          "pattern": "^@tests(\\.[A-Za-z][A-Za-z0-9]*)+::\".*\"$"
+        },
+        "result": {
+          "enum": [
+            "@test.passed",
+            "@test.assertionFailed",
+            "@test.trap",
+            "@test.invalid",
+            "@test.unavailable",
+            "@test.exhausted"
+          ]
+        },
+        "failure": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/testFailure" }]
+        },
+        "trap": {
+          "oneOf": [{ "type": "null" }, { "$ref": "urn:vibra:schema:v2:command-result#/$defs/trapRecord" }]
+        },
+        "auditTrace": {
+          "description": "The events of the test's @auditTrace.v2 document, in completion order. A test completes only host calls under its own world, so each is a @host event of phase @entry.",
+          "type": "array",
+          "items": { "$ref": "urn:vibra:schema:v2:command-result#/$defs/hostEvent" }
+        },
+        "diagnostics": {
+          "description": "The code of every envelope diagnostic attributed to the item.",
+          "type": "array",
+          "items": { "$ref": "urn:vibra:schema:v2:diagnostic#/$defs/diagnosticCode" }
+        },
+        "status": { "enum": ["passed", "refuted", "unknown", "unsupported"] }
+      },
+      "allOf": [
+        {
+          "if": { "$ref": "#/$defs/itemPassed" },
+          "then": {
+            "properties": {
+              "failure": { "type": "null" },
+              "trap": { "type": "null" },
+              "status": { "const": "passed" }
+            }
+          }
+        },
+        {
+          "if": { "$ref": "#/$defs/itemFailed" },
+          "then": {
+            "properties": {
+              "failure": { "type": "object" },
+              "trap": { "type": "null" },
+              "status": { "const": "refuted" }
+            }
+          }
+        },
+        {
+          "if": { "$ref": "#/$defs/itemTrapped" },
+          "then": {
+            "properties": {
+              "failure": { "type": "null" },
+              "trap": { "type": "object" },
+              "status": { "const": "unknown" }
+            }
+          }
+        },
+        {
+          "if": { "$ref": "#/$defs/itemInvalid" },
+          "then": {
+            "properties": {
+              "failure": { "type": "null" },
+              "trap": { "type": "null" },
+              "status": { "const": "refuted" },
+              "diagnostics": { "minItems": 1 }
+            }
+          }
+        },
+        {
+          "if": { "$ref": "#/$defs/itemUnavailable" },
+          "then": {
+            "properties": {
+              "failure": { "type": "null" },
+              "trap": { "type": "null" },
+              "status": { "const": "unsupported" },
+              "diagnostics": {
+                "contains": { "const": "@tool.unavailable" }
+              }
+            }
+          }
+        },
+        {
+          "if": { "$ref": "#/$defs/itemExhausted" },
+          "then": {
+            "properties": {
+              "failure": { "type": "null" },
+              "trap": { "type": "null" },
+              "status": { "const": "unknown" },
+              "diagnostics": { "minItems": 1 }
+            }
+          }
+        }
+      ]
+    },
+    "testFailure": {
+      "description": "TestItem.failure: the assertion that ended the test. observationError is null for an assertion and present for an observation.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "assertion",
+        "expected",
+        "actual",
+        "primarySpan",
+        "observationError"
+      ],
+      "properties": {
+        "kind": { "enum": ["assertion", "observation"] },
+        "assertion": { "type": ["string", "null"] },
+        "expected": { "type": ["string", "null"] },
+        "actual": { "type": ["string", "null"] },
+        "primarySpan": { "$ref": "urn:vibra:schema:v2:diagnostic#/$defs/span" },
+        "observationError": {
+          "oneOf": [{ "type": "null" }, { "$ref": "urn:vibra:schema:v2:command-result#/$defs/observationError" }]
+        }
+      },
+      "if": {
+        "properties": { "kind": { "const": "assertion" } },
+        "required": ["kind"]
+      },
+      "then": { "properties": { "observationError": { "type": "null" } } },
+      "else": { "properties": { "observationError": { "type": "object" } } }
+    },
+    "someTrapped": {
+      "properties": {
+        "tests": { "contains": { "$ref": "#/$defs/itemTrapped" } }
+      }
+    },
+    "itemPassed": {
+      "properties": { "result": { "const": "@test.passed" } },
+      "required": ["result"]
+    },
+    "itemFailed": {
+      "properties": { "result": { "const": "@test.assertionFailed" } },
+      "required": ["result"]
+    },
+    "itemTrapped": {
+      "properties": { "result": { "const": "@test.trap" } },
+      "required": ["result"]
+    },
+    "itemInvalid": {
+      "properties": { "result": { "const": "@test.invalid" } },
+      "required": ["result"]
+    },
+    "itemFixtureInvalid": {
+      "description": "An item invalid because its TestWorld.directory fixture conflicts; it counts as failed.",
+      "properties": {
+        "result": { "const": "@test.invalid" },
+        "diagnostics": { "contains": { "const": "@test.conflictingFixture" } }
+      },
+      "required": ["result", "diagnostics"]
+    },
+    "itemSelectionInvalid": {
+      "description": "An item invalid because its selection had static errors.",
+      "allOf": [
+        { "$ref": "#/$defs/itemInvalid" },
+        { "not": { "$ref": "#/$defs/itemFixtureInvalid" } }
+      ]
+    },
+    "itemUnavailable": {
+      "properties": { "result": { "const": "@test.unavailable" } },
+      "required": ["result"]
+    },
+    "itemExhausted": {
+      "properties": { "result": { "const": "@test.exhausted" } },
+      "required": ["result"]
+    }
+  }
+}

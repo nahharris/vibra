@@ -11,7 +11,9 @@ use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use crate::inventory::{LINES, Line, help_line};
+use vibra_workspace::Expectations;
+
+use crate::inventory::{EXPECT_APPROVAL, EXPECT_REVISION, LINES, Line, help_line};
 
 /// The global output mode accepted before a command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,6 +46,27 @@ pub struct Invocation {
     pub options: Vec<(&'static str, Option<OsString>)>,
     /// The program arguments after `--`; only `run` accepts them.
     pub program_arguments: Vec<OsString>,
+}
+
+impl Invocation {
+    /// The value of the option `name`, when the line gave it.
+    fn value_of(&self, name: &str) -> Option<String> {
+        self.options
+            .iter()
+            .find(|(option, _)| *option == name)
+            .and_then(|(_, value)| value.as_ref())
+            .map(text)
+    }
+
+    /// What the line expects of the workspace: `--expect-revision` and
+    /// `--expect-approval`, each given at most once.
+    #[must_use]
+    pub fn expectations(&self) -> Expectations {
+        Expectations {
+            revision: self.value_of(EXPECT_REVISION.name),
+            approval: self.value_of(EXPECT_APPROVAL.name),
+        }
+    }
 }
 
 /// Why a command line is invalid input.

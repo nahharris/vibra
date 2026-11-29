@@ -22,6 +22,7 @@ use std::rc::Rc;
 use vibra_ir::{Library, Type};
 
 use super::declare::{Program, TypeKind};
+use super::facts::{self, PatternInputs};
 
 /// The work one `match`, `let`, or parameter pattern may take: one unit for
 /// each matrix the search builds and one for each row it looks at. A
@@ -332,6 +333,11 @@ impl<'p, 'a> Coverage<'p, 'a> {
         coverage.uncovered = self
             .uncovered(arms, ty)?
             .map(|witness| spell(self.program, &witness, ty));
+        facts::record_pattern(&PatternInputs {
+            scrutinee: ty,
+            arms: arms.len(),
+            coverage: &coverage,
+        });
         Ok(coverage)
     }
 

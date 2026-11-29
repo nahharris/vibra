@@ -1350,6 +1350,7 @@ dependencies = [
  "sha2",
  "vibra-diagnostics",
  "vibra-fmt",
+ "vibra-fs-scope",
  "vibra-host",
  "vibra-interp",
  "vibra-ir",

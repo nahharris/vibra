@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use vibra_diagnostics::{Diagnostic, DiagnosticCode};
-use vibra_workspace::{SourceSnapshot, discover_project_at};
+use vibra_workspace::{Discovery, Mode, RealTree, SourceSnapshot};
 
 /// A counter, not the clock, makes a name unique within the process.
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -109,7 +109,12 @@ pub(crate) fn link_file(target: &Path, link: &Path) {
 
 /// The snapshot of the project at `root`, or its diagnostics.
 pub(crate) fn capture(root: &Path) -> Result<SourceSnapshot, Vec<Diagnostic>> {
-    SourceSnapshot::capture(discover_project_at(root)?)
+    let captured =
+        SourceSnapshot::capture(&RealTree::new(), root, Discovery::Exact, Mode::Shared);
+    if let Some(hold) = captured.hold {
+        hold.release();
+    }
+    captured.snapshot
 }
 
 /// The codes and source identities of a failure.

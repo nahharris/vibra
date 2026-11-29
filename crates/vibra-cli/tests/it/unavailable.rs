@@ -136,3 +136,107 @@ fn the_program_arguments_of_run_are_every_token_after_the_separator() {
     .expect("a well-formed line");
     assert!(bare.program_arguments.is_empty());
 }
+
+/// 05 "Command surface": a well-formed line of an unsupported command is
+/// unavailable whatever its operands hold, the options of the line's
+/// grammar included; a repeated single option, or an option the line does
+/// not take, is invalid input.
+#[test]
+fn the_expectations_are_grammar_and_unavailable_lines_stay_unavailable() {
+    let unavailable: [&[&str]; 3] = [
+        &["query", "nonsense", "--include", "bogus"],
+        &[
+            "edit",
+            "imports",
+            "src/app/main.vib",
+            "--expect-revision",
+            "sha256:00",
+        ],
+        &["lint", "--expect-approval", "sha256:00", "--write"],
+    ];
+    for line in unavailable {
+        let mut arguments = vec!["--format", "json"];
+        arguments.extend_from_slice(line);
+        let (code, document) = envelope(&arguments);
+        assert_eq!(code, 4, "{arguments:?}: {document}");
+        assert_eq!(document["result"], "@command.unavailable", "{arguments:?}");
+        assert_eq!(document["diagnostics"][0]["code"], "@tool.unavailable");
+    }
+    let invalid: [&[&str]; 3] = [
+        &[
+            "edit",
+            "imports",
+            "src/app/main.vib",
+            "--expect-revision",
+            "sha256:00",
+            "--expect-revision",
+            "sha256:00",
+        ],
+        &["query", "@workspace", "--expect-approval", "sha256:00"],
+        &["reference", "card", "--expect-revision", "sha256:00"],
+    ];
+    for line in invalid {
+        let mut arguments = vec!["--format", "json"];
+        arguments.extend_from_slice(line);
+        let (code, document) = envelope(&arguments);
+        assert_eq!(code, 2, "{arguments:?}: {document}");
+        assert_eq!(document["result"], "@command.invalidInput", "{arguments:?}");
+        assert_eq!(document["diagnostics"], json!([]), "{arguments:?}");
+    }
+}
+
+/// Q40: with no approval to compare, `--expect-approval` leaves `check` as
+/// it is without it until step 14.
+#[test]
+fn check_under_a_pin_answers_as_without_it() {
+    let tree = crate::support::TempDir::project(
+        "pinned-check",
+        crate::support::LIBRARY,
+        &[(
+            "src/app/main.vib",
+            "fn f returns r: I32 do return 1i32 endfn\n",
+        )],
+    );
+    let (plain_code, plain) =
+        crate::support::envelope_in(tree.path(), &["--format", "json", "check"]);
+    let (code, pinned) = crate::support::envelope_in(
+        tree.path(),
+        &[
+            "--format",
+            "json",
+            "check",
+            "--expect-approval",
+            "sha256:00",
+        ],
+    );
+    assert_eq!(code, plain_code);
+    assert_eq!(pinned["result"], plain["result"]);
+    assert_eq!(pinned["diagnostics"], plain["diagnostics"]);
+    assert_eq!(pinned["workspaceRevision"], plain["workspaceRevision"]);
+}
+
+/// The seams of step 02: each `edit` subcommand that plans one operation
+/// names a kind the operation table of `vibra_workspace::edit` holds, so its
+/// planner is reached through the table; removing the kind's entry fails
+/// this test.
+#[test]
+fn every_edit_subcommand_plans_through_the_table() {
+    use vibra_cli::edit::{fix, imports, insert, remove, rename, replace};
+    use vibra_workspace::edit::{OPERATIONS, OperationKind, planner};
+    let kinds = [
+        replace::KIND,
+        insert::KIND,
+        remove::KIND,
+        rename::KIND,
+        imports::KIND,
+        fix::KIND,
+    ];
+    for kind in kinds.into_iter().chain([OperationKind::Format]) {
+        assert!(planner(kind).is_some(), "{kind:?} has a planner");
+        assert!(
+            OPERATIONS.iter().any(|(entry, _)| *entry == kind),
+            "{kind:?}"
+        );
+    }
+    assert_eq!(OPERATIONS.len(), OperationKind::ALL.len());
+}

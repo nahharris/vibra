@@ -7,11 +7,14 @@
 //! [`plan_format`]; this module maps the plan to the envelope.
 
 use vibra_schema::{CommandOutcome, FmtPayload, Payload};
-use vibra_workspace::{Discovery, WorkspaceCapture, format_mode, plan_format};
+use vibra_workspace::{Discovery, Mode, WorkspaceCapture, format_mode, plan_format};
 
 use crate::args::Invocation;
 use crate::refusal;
 use crate::render::Response;
+
+/// Whether this tool supports the command: the inventory reads it.
+pub const SUPPORTED: bool = true;
 
 /// The response to a well-formed `fmt` line.
 #[must_use]
@@ -29,10 +32,23 @@ pub fn run(invocation: &Invocation) -> Response {
         .iter()
         .any(|(option, _)| *option == "--write");
     let workspace = &invocation.globals.workspace;
-    let capture = WorkspaceCapture::capture(workspace, Discovery::Search);
-    let plan = match plan_format(workspace, &capture, path) {
+    // A preview reads; `--write` holds its packages exclusively until its
+    // last move (Q56). The hold is released on every path.
+    let mode = if write { Mode::Exclusive } else { Mode::Shared };
+    let (capture, hold) =
+        WorkspaceCapture::capture_holding(workspace, Discovery::Search, mode);
+    let release = || {
+        if let Some(hold) = hold {
+            hold.release();
+        }
+    };
+    let plan = match plan_format(workspace, &capture, path, &invocation.expectations())
+    {
         Ok(plan) => plan,
-        Err(invalid) => return refusal(format, name, &invalid),
+        Err(invalid) => {
+            release();
+            return refusal(format, name, &invalid);
+        }
     };
     let mut diagnostics = plan.diagnostics().to_vec();
     let mut written = false;
@@ -42,6 +58,7 @@ pub fn run(invocation: &Invocation) -> Response {
             Err(diagnostic) => diagnostics.push(*diagnostic),
         }
     }
+    release();
     let has_errors = diagnostics
         .iter()
         .any(vibra_diagnostics::Diagnostic::is_error);

@@ -184,6 +184,11 @@ V1-PROJECT-graph-static-overlap	active	04-programs-and-packages.md#discovery-and
 V2-PROJECT-graph-reserved-tests	active	04-programs-and-packages.md#discovery-and-the-source-snapshot
 V2-PROJECT-graph-reserved-std	active	04-programs-and-packages.md#discovery-and-the-source-snapshot
 V2-PROJECT-graph-root-missing	active	04-programs-and-packages.md#discovery-and-the-source-snapshot
+V2-PROJECT-target-root-under-nested-project	active	04-programs-and-packages.md#discovery-and-the-source-snapshot
+V2-PROJECT-nested-marker-under-target-root	active	04-programs-and-packages.md#discovery-and-the-source-snapshot
+V2-PROJECT-reserved-unit-workspace	active	04-programs-and-packages.md#discovery-and-the-source-snapshot
+V2-PROJECT-unit-named-workspaces-admitted	active	04-programs-and-packages.md#discovery-and-the-source-snapshot
+V2-PROJECT-empty-directory-no-collision	active	04-programs-and-packages.md#discovery-and-the-source-snapshot
 V2-PROJECT-graph-duplicate-target	active	04-programs-and-packages.md#packages-units-and-targets
 V2-PROJECT-graph-duplicate-unit	active	04-programs-and-packages.md#packages-units-and-targets
 V1-PROJECT-graph-static-dot-root	active	04-programs-and-packages.md#discovery-and-the-source-snapshot

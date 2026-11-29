@@ -20,10 +20,10 @@ Crates: `vibra-workspace`, `vibra-cli`, `vibra-schema`, `vibra-conformance`,
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-workspace/src/test_runner.rs:61` | `pub struct TestSelector {` | the selector type |
-| `crates/vibra-workspace/src/test_runner.rs:74` | `pub fn parse(text: &str) -> Result<Self, InvalidSelection> {` | the parser of the old form, replaced |
-| `crates/vibra-workspace/src/test_runner.rs:107` | `impl fmt::Display for TestSelector {` | the printer of the old form, replaced |
-| `crates/vibra-cli/src/test.rs:55` | `Some(operand) => match operand.to_str().map(TestSelector::parse) {` | where the command line's operand is read |
+| `crates/vibra-workspace/src/test_runner.rs:62` | `pub struct TestSelector {` | the selector type |
+| `crates/vibra-workspace/src/test_runner.rs:75` | `pub fn parse(text: &str) -> Result<Self, InvalidSelection> {` | the parser of the old form, replaced |
+| `crates/vibra-workspace/src/test_runner.rs:108` | `impl fmt::Display for TestSelector {` | the printer of the old form, replaced |
+| `crates/vibra-cli/src/test.rs:57` | `Some(operand) => match operand.to_str().map(TestSelector::parse) {` | where the command line's operand is read |
 | `crates/vibra-schema/src/test_payload.rs:130` | `pub struct TestItem {` | the `name` field, which becomes an atom |
 | `conformance/cases/CONTRACT/V2-CONTRACT-unused-effect-test/test-run.vibon:5` | `@tests.run` | one of the 118 observations the script rewrites: its `name` field spells the old selector |
 | `conformance/tools/revisions.ps1:1` | `<#` | the model of a corpus-wide rewriting script |

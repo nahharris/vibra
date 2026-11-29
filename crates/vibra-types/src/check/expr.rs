@@ -38,6 +38,7 @@ use super::declare::{
     BoundData, Entity, NoType, Program, Scope, TypeKind, key_diagnostic,
 };
 use super::effects;
+use super::facts::{self, ExprInputs, NodeKey};
 use super::literal::{self, LiteralFault};
 use super::pattern::{Coverage, LimitReached, Pat};
 use dispatch::Dispatch;
@@ -1486,6 +1487,12 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         Out { ty, node }
     }
 
+    /// Whether this is the final pass over the bodies, whose constants are
+    /// known: the facts and choices of a provisional pass are not final.
+    pub(super) const fn settled(&self) -> bool {
+        self.layout.constants_known
+    }
+
     fn run(&mut self, root: Task<'a>) -> Out {
         let mut tasks = vec![root];
         let mut input: Option<Out> = None;
@@ -1511,7 +1518,21 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 Task::Closure(state) => self.step_closure(state, input.take()),
             };
             match step {
-                Step::Done(out) => input = Some(out),
+                Step::Done(out) => {
+                    if self.settled()
+                        && let Some(node) = &out.node
+                    {
+                        facts::record_expr(
+                            NodeKey::new(&self.source_id, node.origin.span()),
+                            &ExprInputs {
+                                expected: None,
+                                observed: out.ty.as_ref(),
+                                node: Some(node),
+                            },
+                        );
+                    }
+                    input = Some(out);
+                }
                 Step::Child(parent, child) => {
                     tasks.push(parent);
                     tasks.push(child);

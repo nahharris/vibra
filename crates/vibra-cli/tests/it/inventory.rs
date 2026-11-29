@@ -160,6 +160,9 @@ fn the_operation_table_is_the_profile_table_of_the_chapter_and_help() {
     assert_eq!(table, expected);
 }
 
+/// The profiles of a supported command are those of its operations; the
+/// three lists of an unsupported one are empty (05 "Command payloads",
+/// `CommandCapability`), whatever its row will offer.
 #[test]
 fn inventory_derived_from_the_profiles() {
     let capabilities = capabilities();
@@ -169,8 +172,105 @@ fn inventory_derived_from_the_profiles() {
             .iter()
             .map(|operation| profile_of(operation).expect("a known operation"))
             .collect::<Vec<_>>();
-        assert_eq!(capability.profiles, derived, "{}", capability.command);
+        if line.supported {
+            assert_eq!(capability.profiles, derived, "{}", capability.command);
+        } else {
+            assert!(capability.operations.is_empty(), "{}", capability.command);
+            assert!(capability.profiles.is_empty(), "{}", capability.command);
+            assert!(capability.schema_ids.is_empty(), "{}", capability.command);
+        }
     }
+}
+
+/// The seams of step 02: `eval`, every `edit` subcommand, and `reference`
+/// offer their case operations once supported, each of a known profile;
+/// `help` lists the same support as before, and the three lists of every
+/// unsupported command stay empty.
+#[test]
+fn the_new_rows_name_their_operations_and_help_is_unchanged() {
+    for line in &LINES {
+        let expected: &[&str] = match line.words {
+            ["eval"] => &["eval"],
+            ["edit", _] => &["edit"],
+            ["reference"] => &["reference"],
+            ["fmt"] => &["format"],
+            ["check"] => &["workspaceCheck"],
+            ["test"] => &["workspaceTest"],
+            ["run"] => &["workspaceRun"],
+            ["help"] => &["help"],
+            _ => &[],
+        };
+        assert_eq!(line.operations, expected, "{:?}", line.words);
+        for operation in line.operations {
+            assert!(profile_of(operation).is_some(), "{operation}");
+        }
+    }
+    let (code, document) = envelope(&["--format", "json", "help"]);
+    assert_eq!(code, 0);
+    let listed = document["payload"]["capabilities"]
+        .as_array()
+        .expect("capabilities")
+        .iter()
+        .map(|capability| {
+            (
+                capability["command"].as_str().expect("a name").to_owned(),
+                capability["supported"].as_bool().expect("a flag"),
+                capability["operations"].clone(),
+                capability["profiles"].clone(),
+            )
+        })
+        .collect::<Vec<_>>();
+    let supported = ["fmt", "check", "test", "run", "help"];
+    assert_eq!(listed.len(), 24);
+    for (command, flag, operations, profiles) in listed {
+        assert_eq!(flag, supported.contains(&command.as_str()), "{command}");
+        if !flag {
+            assert_eq!(operations, json!([]), "{command}");
+            assert_eq!(profiles, json!([]), "{command}");
+        }
+    }
+}
+
+/// 05 "Command surface": every mutating command, a line with `--write`,
+/// takes `--expect-revision DIGEST`; `check`, `test`, `run`, and every
+/// mutating command take `--expect-approval DIGEST`; each at most once, and
+/// no other line takes either.
+#[test]
+fn the_expectations_belong_to_their_lines() {
+    for line in &LINES {
+        let named = |name: &str| line.options.iter().any(|option| option.name == name);
+        let mutating = named("--write");
+        let pinned = mutating || matches!(line.words, ["check" | "test" | "run"]);
+        assert_eq!(named("--expect-revision"), mutating, "{:?}", line.words);
+        assert_eq!(named("--expect-approval"), pinned, "{:?}", line.words);
+        for option in line.options {
+            if option.name.starts_with("--expect-") {
+                assert!(option.takes_value && !option.repeatable, "{}", option.name);
+            }
+        }
+    }
+    let digest = format!("sha256:{}", "ab".repeat(32));
+    let invocation = parse(
+        &[
+            "edit".into(),
+            "imports".into(),
+            "src/app/main.vib".into(),
+            "--expect-revision".into(),
+            digest.clone().into(),
+            "--expect-approval".into(),
+            "sha256:00".into(),
+        ],
+        Path::new("."),
+    )
+    .expect("a well-formed line");
+    let expectations = invocation.expectations();
+    assert_eq!(expectations.revision.as_deref(), Some(digest.as_str()));
+    assert_eq!(expectations.approval.as_deref(), Some("sha256:00"));
+    let plain = parse(&["check".into()], Path::new(".")).expect("a well-formed line");
+    assert_eq!(
+        plain.expectations(),
+        vibra_workspace::Expectations::default()
+    );
 }
 
 /// No row of the inventory names a profile by hand: the `Line` record has no

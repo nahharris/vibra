@@ -18,7 +18,7 @@ use std::process::{Command, Stdio};
 use serde_json::{Value, json};
 use vibra_workspace::run::{CommandResult, Launch, run_target};
 use vibra_workspace::{
-    MemoryBudget, SourceSnapshot, decode_world, discover_project_at,
+    Discovery, MemoryBudget, Mode, RealTree, SourceSnapshot, decode_world,
 };
 
 use crate::support::{TempDir, VIBRA, files, single_document};
@@ -676,13 +676,22 @@ fn world_text() -> String {
 #[test]
 fn the_same_program_under_a_world() {
     let world = decode_world(None, world_text().as_bytes()).expect("the world decodes");
-    let project = discover_project_at(gate()).expect("the release program");
-    let snapshot = SourceSnapshot::capture(project).expect("its snapshot");
+    let captured = SourceSnapshot::capture(
+        &RealTree::new(),
+        &gate(),
+        Discovery::Exact,
+        Mode::Shared,
+    );
+    if let Some(hold) = captured.hold {
+        hold.release();
+    }
+    let snapshot = captured.snapshot.expect("its snapshot");
     let in_world = run_target(
         &snapshot,
         None,
         Launch::World(&world),
         MemoryBudget::DEFAULT,
+        &vibra_workspace::Expectations::default(),
     );
     assert_eq!(
         in_world.result,

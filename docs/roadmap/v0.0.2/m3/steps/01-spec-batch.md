@@ -30,7 +30,7 @@ Crates: `vibra-diagnostics`, `vibra-cli`.
 | --- | --- | --- |
 | `crates/vibra-diagnostics/src/registry.rs:185` | `pub enum DiagnosticCode` | the three new codes |
 | `crates/vibra-diagnostics/src/registry.rs:403` | `ProjectStaleLock => "@project.staleLock"` | the model of a registry row with its domain, level, and fix capability |
-| `crates/vibra-cli/src/inventory.rs:68` | `const UNSUPPORTED: Line` | the model of an unsupported line |
+| `crates/vibra-cli/src/inventory.rs:90` | `const UNSUPPORTED: Line` | the model of an unsupported line |
 | `crates/vibra-cli/tests/it/inventory.rs:37` | `assert_eq!(specified.len(), 24);` | the count of surface lines the test pins |
 | `crates/vibra-cli/tests/it/inventory.rs:151` | `assert_eq!(expected.len(), 12, "{expected:?}");` | the count of profile rows the test pins; `reference` is pushed beside `help` |
 | `crates/vibra-conformance/tests/it/diagnostic_registry.rs:15` | `const CHAPTER` | the test that compares the chapter's table with the registry |

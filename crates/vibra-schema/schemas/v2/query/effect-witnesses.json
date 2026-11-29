@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:query:effectWitnesses",
+  "description": "The effectWitnesses expansion. Each shape is an empty schema until the step that produces it.",
+  "$defs": {
+    "effectWitnesses": {}
+  }
+}

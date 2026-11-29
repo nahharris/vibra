@@ -49,6 +49,7 @@ use vibra_syntax::source::{
 use vibra_syntax::{CstNode, Document, parse_source, parse_source_with};
 
 use super::effects;
+use super::facts;
 use crate::stdlib::declaration_identity;
 
 /// One module handed to the checker.
@@ -1733,6 +1734,7 @@ impl<'a> Program<'a> {
             let what = effects::procs::describe(data);
             match header {
                 Ok((signature, bounds)) => {
+                    facts::record_header(index, &signature);
                     let (binders, bounds) = self.open_choices(&data.binders, bounds);
                     if let Some(data) = self.functions.get_mut(index) {
                         data.signature = Some(signature);

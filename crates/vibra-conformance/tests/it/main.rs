@@ -21,6 +21,7 @@ mod host_testing_feature;
 mod interpret;
 mod manifest;
 mod name_profile;
+mod projection;
 mod rules_directory;
 mod runner;
 mod spec_examples;

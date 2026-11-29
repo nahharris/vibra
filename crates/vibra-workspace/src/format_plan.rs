@@ -30,23 +30,17 @@ use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode, Level};
 use vibra_fmt::format_document;
 use vibra_syntax::{DocumentMode, parse};
 
-use crate::discovery::{DiscoveredProject, discover_project, discover_project_at};
+use crate::approval::Expectations;
+use crate::discovery::{DiscoveredProject, Discovery};
+use crate::edit::coordination::{Hold, Mode};
 use crate::nesting::SOURCE_NESTING;
 use crate::revision::workspace_revision;
 use crate::semantic::check_snapshot;
-use crate::snapshot::SourceSnapshot;
+use crate::snapshot::{Captured, SourceSnapshot};
+use crate::tree::RealTree;
 
 /// A counter, not the clock, makes a temporary name unique in the process.
 static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
-
-/// How the project of a workspace is found.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Discovery {
-    /// The nearest `project.vibon` at or above the workspace root.
-    Search,
-    /// The `project.vibon` of exactly the workspace root: a confined tree.
-    Exact,
-}
 
 /// The project found for a workspace, captured once.
 #[derive(Clone, Debug)]
@@ -58,29 +52,45 @@ pub struct WorkspaceCapture {
 }
 
 impl WorkspaceCapture {
-    /// Discovers the project of `workspace` and captures its snapshot.
+    /// Discovers the project of `workspace` and captures its snapshot as a
+    /// reading command does, releasing its hold once the capture is
+    /// complete.
+    #[must_use]
+    pub fn capture(workspace: &Path, discovery: Discovery) -> Self {
+        let (capture, hold) = Self::capture_holding(workspace, discovery, Mode::Shared);
+        if let Some(hold) = hold {
+            hold.release();
+        }
+        capture
+    }
+
+    /// Discovers the project of `workspace` and captures its snapshot,
+    /// holding its packages in `mode`, and returns the hold, which the caller
+    /// releases.
     ///
     /// The revision is that of the snapshot. When the walk fails, it covers
     /// the project record, the only input admitted, and the toolchain record;
     /// when discovery fails there is none.
-    #[must_use]
-    pub fn capture(workspace: &Path, discovery: Discovery) -> Self {
-        let discovered = match discovery {
-            Discovery::Search => discover_project(workspace),
-            Discovery::Exact => discover_project_at(workspace),
+    pub fn capture_holding(
+        workspace: &Path,
+        discovery: Discovery,
+        mode: Mode,
+    ) -> (Self, Option<Hold>) {
+        let Captured {
+            project,
+            snapshot,
+            hold,
+        } = SourceSnapshot::capture(&RealTree::new(), workspace, discovery, mode);
+        let Some(project) = project else {
+            let capture = Self {
+                project: None,
+                snapshot: None,
+                diagnostics: snapshot.err().unwrap_or_default(),
+                revision: None,
+            };
+            return (capture, hold);
         };
-        let project = match discovered {
-            Ok(project) => project,
-            Err(diagnostics) => {
-                return Self {
-                    project: None,
-                    snapshot: None,
-                    diagnostics,
-                    revision: None,
-                };
-            }
-        };
-        match SourceSnapshot::capture(project.clone()) {
+        let capture = match snapshot {
             Ok(snapshot) => {
                 let revision = workspace_revision(&snapshot.revision_records()).ok();
                 Self {
@@ -104,7 +114,8 @@ impl WorkspaceCapture {
                     diagnostics,
                 }
             }
-        }
+        };
+        (capture, hold)
     }
 
     /// The discovered project, when discovery succeeded.
@@ -372,7 +383,8 @@ fn source_id_in(project: &DiscoveredProject, file: &Path) -> Option<String> {
 }
 
 /// Plans the format of `path`, a workspace-relative document, in the
-/// workspace `capture` holds, whose root is `workspace`.
+/// workspace `capture` holds, whose root is `workspace`, under the
+/// `expectations` of the command line.
 ///
 /// # Errors
 ///
@@ -382,6 +394,7 @@ pub fn plan_format(
     workspace: &Path,
     capture: &WorkspaceCapture,
     path: &str,
+    expectations: &Expectations,
 ) -> Result<FormatPlan, InvalidPath> {
     let mode = format_mode(path)?;
     let revision = capture.revision().map(str::to_owned);
@@ -453,7 +466,13 @@ pub fn plan_format(
         && let Some((snapshot, source_id, _)) = &module
         && let Some(text) = &text
     {
-        diagnostics.extend(check_candidate(snapshot, source_id, &relative, text));
+        diagnostics.extend(check_candidate(
+            snapshot,
+            source_id,
+            &relative,
+            text,
+            expectations,
+        ));
     }
     Ok(FormatPlan {
         changed: text.as_ref().is_some_and(|text| bytes != text.as_bytes()),
@@ -475,6 +494,7 @@ fn check_candidate(
     source_id: &str,
     path: &str,
     candidate: &str,
+    expectations: &Expectations,
 ) -> Vec<Diagnostic> {
     let Some(replaced) = snapshot.with_module_bytes(source_id, candidate.as_bytes())
     else {
@@ -483,7 +503,7 @@ fn check_candidate(
     if !replaced.limit_faults().is_empty() {
         return Vec::new();
     }
-    let check = check_snapshot(&replaced, None);
+    let check = check_snapshot(&replaced, None, expectations);
     let own = check
         .diagnostics()
         .iter()

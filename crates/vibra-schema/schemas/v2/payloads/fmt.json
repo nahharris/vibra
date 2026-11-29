@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:fmt",
+  "description": "The fmt payload: a preview carries the formatted text, a written file carries null text, and only a changed file is written.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["path", "changed", "written", "text"],
+  "properties": {
+    "path": { "type": "string", "minLength": 1 },
+    "changed": { "type": "boolean" },
+    "written": { "type": "boolean" },
+    "text": { "type": ["string", "null"] }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "changed": { "const": true },
+        "written": { "const": true },
+        "text": { "type": "null" }
+      }
+    },
+    {
+      "properties": { "written": { "const": false } }
+    }
+  ]
+}

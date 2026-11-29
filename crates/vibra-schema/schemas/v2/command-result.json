@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:vibra:schema:v2:command-result",
   "title": "Vibra command result",
-  "description": "The versioned envelope of every structured command response. The payload is keyed by the command; this version publishes the help, fmt, check, test, and run payloads and the empty payload.",
+  "description": "The versioned envelope of every structured command response. The payload is keyed by the command, each payload its own schema under payloads/; this version publishes the help, fmt, check, test, and run payloads and the empty payload.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -14,6 +14,7 @@
     "result",
     "diagnostics",
     "limits",
+    "approvals",
     "payload"
   ],
   "properties": {
@@ -85,6 +86,11 @@
       "items": { "$ref": "urn:vibra:schema:v2:diagnostic" }
     },
     "limits": { "$ref": "#/$defs/limits" },
+    "approvals": {
+      "description": "One record for every approval document the checked snapshot holds; empty when none exists or no snapshot was taken.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/approvalRecord" }
+    },
     "payload": { "type": "object" }
   },
   "allOf": [
@@ -96,7 +102,7 @@
           "status": { "const": "passed" },
           "workspaceRevision": { "type": "null" },
           "diagnostics": { "maxItems": 0 },
-          "payload": { "$ref": "#/$defs/helpPayload" }
+          "payload": { "$ref": "urn:vibra:schema:v2:help" }
         }
       }
     },
@@ -104,7 +110,7 @@
       "description": "fmt that admitted its path carries the fmt payload. Diagnostics prevent writing, and the planned text is null only when the file was never read or is not UTF-8; a preview always carries its text.",
       "if": { "$ref": "#/$defs/fmtResponse" },
       "then": {
-        "properties": { "payload": { "$ref": "#/$defs/fmtPayload" } },
+        "properties": { "payload": { "$ref": "urn:vibra:schema:v2:fmt" } },
         "if": {
           "properties": { "result": { "const": "@command.diagnostics" } },
           "required": ["result"]
@@ -128,7 +134,7 @@
       "description": "check that checked the workspace carries the check payload; it is accepted exactly when the result is ok.",
       "if": { "$ref": "#/$defs/checkResponse" },
       "then": {
-        "properties": { "payload": { "$ref": "#/$defs/checkPayload" } },
+        "properties": { "payload": { "$ref": "urn:vibra:schema:v2:check" } },
         "if": {
           "properties": { "result": { "const": "@command.ok" } },
           "required": ["result"]
@@ -159,8 +165,8 @@
               "anyOf": [
                 {
                   "allOf": [
-                    { "$ref": "#/$defs/testPayload" },
-                    { "$ref": "#/$defs/someTrapped" }
+                    { "$ref": "urn:vibra:schema:v2:test" },
+                    { "$ref": "urn:vibra:schema:v2:test#/$defs/someTrapped" }
                   ]
                 },
                 { "$ref": "#/$defs/emptyPayload" }
@@ -169,7 +175,7 @@
           }
         },
         "else": {
-          "properties": { "payload": { "$ref": "#/$defs/testPayload" } },
+          "properties": { "payload": { "$ref": "urn:vibra:schema:v2:test" } },
           "allOf": [
             {
               "if": {
@@ -180,7 +186,7 @@
                 "properties": {
                   "payload": {
                     "properties": {
-                      "tests": { "items": { "$ref": "#/$defs/itemPassed" } }
+                      "tests": { "items": { "$ref": "urn:vibra:schema:v2:test#/$defs/itemPassed" } }
                     }
                   }
                 }
@@ -196,7 +202,7 @@
                   "diagnostics": { "minItems": 1 },
                   "payload": {
                     "properties": {
-                      "tests": { "items": { "$ref": "#/$defs/itemInvalid" } }
+                      "tests": { "items": { "$ref": "urn:vibra:schema:v2:test#/$defs/itemInvalid" } }
                     }
                   }
                 }
@@ -214,17 +220,17 @@
                       "tests": {
                         "contains": {
                           "anyOf": [
-                            { "$ref": "#/$defs/itemFailed" },
-                            { "$ref": "#/$defs/itemFixtureInvalid" }
+                            { "$ref": "urn:vibra:schema:v2:test#/$defs/itemFailed" },
+                            { "$ref": "urn:vibra:schema:v2:test#/$defs/itemFixtureInvalid" }
                           ]
                         },
                         "items": {
                           "not": {
                             "anyOf": [
-                              { "$ref": "#/$defs/itemTrapped" },
-                              { "$ref": "#/$defs/itemExhausted" },
-                              { "$ref": "#/$defs/itemUnavailable" },
-                              { "$ref": "#/$defs/itemSelectionInvalid" }
+                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemTrapped" },
+                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemExhausted" },
+                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemUnavailable" },
+                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemSelectionInvalid" }
                             ]
                           }
                         }
@@ -246,12 +252,12 @@
                   "payload": {
                     "properties": {
                       "tests": {
-                        "contains": { "$ref": "#/$defs/itemExhausted" },
+                        "contains": { "$ref": "urn:vibra:schema:v2:test#/$defs/itemExhausted" },
                         "items": {
                           "not": {
                             "anyOf": [
-                              { "$ref": "#/$defs/itemTrapped" },
-                              { "$ref": "#/$defs/itemSelectionInvalid" }
+                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemTrapped" },
+                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemSelectionInvalid" }
                             ]
                           }
                         }
@@ -271,13 +277,13 @@
                   "payload": {
                     "properties": {
                       "tests": {
-                        "contains": { "$ref": "#/$defs/itemUnavailable" },
+                        "contains": { "$ref": "urn:vibra:schema:v2:test#/$defs/itemUnavailable" },
                         "items": {
                           "not": {
                             "anyOf": [
-                              { "$ref": "#/$defs/itemTrapped" },
-                              { "$ref": "#/$defs/itemExhausted" },
-                              { "$ref": "#/$defs/itemSelectionInvalid" }
+                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemTrapped" },
+                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemExhausted" },
+                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemSelectionInvalid" }
                             ]
                           }
                         }
@@ -305,14 +311,14 @@
           "properties": {
             "payload": {
               "anyOf": [
-                { "$ref": "#/$defs/runPayload" },
+                { "$ref": "urn:vibra:schema:v2:run" },
                 { "$ref": "#/$defs/emptyPayload" }
               ]
             }
           }
         },
         "else": {
-          "properties": { "payload": { "$ref": "#/$defs/runPayload" } }
+          "properties": { "payload": { "$ref": "urn:vibra:schema:v2:run" } }
         },
         "allOf": [
           {
@@ -512,65 +518,6 @@
       },
       "required": ["command", "result"]
     },
-    "runPayload": {
-      "description": "The run payload. auditTrace holds the events of phase @entry and startup.auditTrace the startup events and the startup reads, so no event is in both; drivers and policies are those of the run's @auditTrace.v2 document, and every policy hash of a grant projection is a key of policies, which the validator checks. stdout and stderr show bytes that are not UTF-8 as U+FFFD.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "target",
-        "programResult",
-        "applicationCode",
-        "stdout",
-        "stderr",
-        "auditTrace",
-        "drivers",
-        "policies",
-        "startup",
-        "trap"
-      ],
-      "properties": {
-        "target": { "type": "string", "pattern": "^@[A-Za-z][A-Za-z0-9]*$" },
-        "programResult": { "type": ["string", "null"] },
-        "applicationCode": {
-          "oneOf": [
-            { "type": "null" },
-            { "type": "integer", "minimum": 0, "maximum": 255 }
-          ]
-        },
-        "stdout": { "type": "string" },
-        "stderr": { "type": "string" },
-        "auditTrace": { "type": "array", "items": { "$ref": "#/$defs/hostEvent" } },
-        "drivers": { "type": "array", "items": { "$ref": "#/$defs/driverRecord" } },
-        "policies": {
-          "type": "object",
-          "propertyNames": { "pattern": "^sha256:[0-9a-f]{64}$" },
-          "additionalProperties": { "type": "string", "minLength": 1 }
-        },
-        "startup": { "$ref": "#/$defs/startupRecord" },
-        "trap": {
-          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/trapRecord" }]
-        }
-      },
-      "allOf": [
-        {
-          "description": "The program result and the application code are known together: the entry returned.",
-          "if": { "properties": { "applicationCode": { "type": "null" } } },
-          "then": { "properties": { "programResult": { "type": "null" } } },
-          "else": { "properties": { "programResult": { "type": "string" } } }
-        },
-        {
-          "description": "With no startup, or after a startup failure, the entry did not run.",
-          "if": {
-            "properties": {
-              "startup": {
-                "properties": { "status": { "enum": ["notStarted", "failed"] } }
-              }
-            }
-          },
-          "then": { "properties": { "applicationCode": { "type": "null" } } }
-        }
-      ]
-    },
     "driverRecord": {
       "type": "object",
       "additionalProperties": false,
@@ -580,341 +527,6 @@
         "version": { "type": "string" }
       }
     },
-    "startupRecord": {
-      "description": "StartupRecord: notStarted has no binding, no event, and no failure; acquired processed every leaf, none of which stopped startup; failed is a leaf that stopped it, or a defect trap with a null failure.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["status", "bindings", "auditTrace", "failure"],
-      "properties": {
-        "status": { "enum": ["notStarted", "acquired", "failed"] },
-        "bindings": { "type": "array", "items": { "$ref": "#/$defs/bindingRecord" } },
-        "auditTrace": {
-          "type": "array",
-          "items": {
-            "anyOf": [
-              { "$ref": "#/$defs/startupEvent" },
-              { "$ref": "#/$defs/startupReadEvent" }
-            ]
-          }
-        },
-        "failure": {
-          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/startupFailure" }]
-        }
-      },
-      "allOf": [
-        {
-          "if": { "properties": { "status": { "const": "notStarted" } } },
-          "then": {
-            "properties": {
-              "bindings": { "maxItems": 0 },
-              "auditTrace": { "maxItems": 0 },
-              "failure": { "type": "null" }
-            }
-          }
-        },
-        {
-          "if": { "properties": { "status": { "const": "acquired" } } },
-          "then": {
-            "properties": {
-              "failure": { "type": "null" },
-              "bindings": {
-                "items": {
-                  "properties": { "status": { "enum": ["refused", "released"] } }
-                }
-              }
-            }
-          }
-        }
-      ]
-    },
-    "startupFailure": {
-      "description": "The leaf that stopped startup, and its recipe in the project document.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["binding", "code", "origin"],
-      "properties": {
-        "binding": { "type": "string", "pattern": "^@" },
-        "code": {
-          "enum": ["@grant.requiredUnavailable", "@grant.acquisitionFailed"]
-        },
-        "origin": { "$ref": "urn:vibra:schema:v2:diagnostic#/$defs/span" }
-      }
-    },
-    "bindingRecord": {
-      "description": "One processed leaf: every acquired binding of a finished command is released, and only a released one has a grant projection.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "name",
-        "recipeIdentity",
-        "providerIdentity",
-        "status",
-        "grantProjection"
-      ],
-      "properties": {
-        "name": { "type": "string", "pattern": "^@" },
-        "recipeIdentity": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
-        "providerIdentity": { "$ref": "#/$defs/driverRecord" },
-        "status": { "enum": ["refused", "failed", "released"] },
-        "grantProjection": {
-          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/grantProjection" }]
-        }
-      },
-      "if": { "properties": { "status": { "const": "released" } } },
-      "then": { "properties": { "grantProjection": { "type": "object" } } },
-      "else": { "properties": { "grantProjection": { "type": "null" } } }
-    },
-    "startupEvent": {
-      "description": "A @startup event: a grant exactly when acquired, and a failure always for a failed leaf.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["kind", "binding", "provider", "status", "grant", "failure"],
-      "properties": {
-        "kind": { "const": "@startup" },
-        "binding": { "type": "string", "pattern": "^@" },
-        "provider": { "type": "string", "pattern": "^@" },
-        "status": { "enum": ["@acquired", "@refused", "@failed"] },
-        "grant": {
-          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/grantProjection" }]
-        },
-        "failure": {
-          "oneOf": [
-            { "type": "null" },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["code", "message"],
-              "properties": {
-                "code": {
-                  "enum": ["@grant.requiredUnavailable", "@grant.acquisitionFailed"]
-                },
-                "message": { "type": "string" }
-              }
-            }
-          ]
-        }
-      },
-      "allOf": [
-        {
-          "if": { "properties": { "status": { "const": "@acquired" } } },
-          "then": {
-            "properties": {
-              "grant": { "type": "object" },
-              "failure": { "type": "null" }
-            }
-          },
-          "else": { "properties": { "grant": { "type": "null" } } }
-        },
-        {
-          "if": { "properties": { "status": { "const": "@failed" } } },
-          "then": { "properties": { "failure": { "type": "object" } } }
-        }
-      ]
-    },
-    "testPayload": {
-      "description": "The test payload. selected counts the items, passed only the items whose result is @test.passed, and failed is their difference; the validator checks these counts, which a schema cannot state.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["selected", "passed", "failed", "tests"],
-      "properties": {
-        "selected": { "type": "integer", "minimum": 0 },
-        "passed": { "type": "integer", "minimum": 0 },
-        "failed": { "type": "integer", "minimum": 0 },
-        "tests": {
-          "description": "Every selected test, in discovery order.",
-          "type": "array",
-          "items": { "$ref": "#/$defs/testItem" }
-        }
-      }
-    },
-    "someTrapped": {
-      "properties": {
-        "tests": { "contains": { "$ref": "#/$defs/itemTrapped" } }
-      }
-    },
-    "itemPassed": {
-      "properties": { "result": { "const": "@test.passed" } },
-      "required": ["result"]
-    },
-    "itemFailed": {
-      "properties": { "result": { "const": "@test.assertionFailed" } },
-      "required": ["result"]
-    },
-    "itemTrapped": {
-      "properties": { "result": { "const": "@test.trap" } },
-      "required": ["result"]
-    },
-    "itemInvalid": {
-      "properties": { "result": { "const": "@test.invalid" } },
-      "required": ["result"]
-    },
-    "itemFixtureInvalid": {
-      "description": "An item invalid because its TestWorld.directory fixture conflicts; it counts as failed.",
-      "properties": {
-        "result": { "const": "@test.invalid" },
-        "diagnostics": { "contains": { "const": "@test.conflictingFixture" } }
-      },
-      "required": ["result", "diagnostics"]
-    },
-    "itemSelectionInvalid": {
-      "description": "An item invalid because its selection had static errors.",
-      "allOf": [
-        { "$ref": "#/$defs/itemInvalid" },
-        { "not": { "$ref": "#/$defs/itemFixtureInvalid" } }
-      ]
-    },
-    "itemUnavailable": {
-      "properties": { "result": { "const": "@test.unavailable" } },
-      "required": ["result"]
-    },
-    "itemExhausted": {
-      "properties": { "result": { "const": "@test.exhausted" } },
-      "required": ["result"]
-    },
-    "testItem": {
-      "description": "TestItem: the JSON projection of a test record of @testRun.v2. failure is present exactly for @test.assertionFailed and trap exactly for @test.trap.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "name",
-        "result",
-        "failure",
-        "trap",
-        "auditTrace",
-        "diagnostics",
-        "status"
-      ],
-      "properties": {
-        "name": {
-          "description": "The test's selector: the test module's atom, ::, and the name as one canonical string literal.",
-          "type": "string",
-          "pattern": "^@tests(\\.[A-Za-z][A-Za-z0-9]*)+::\".*\"$"
-        },
-        "result": {
-          "enum": [
-            "@test.passed",
-            "@test.assertionFailed",
-            "@test.trap",
-            "@test.invalid",
-            "@test.unavailable",
-            "@test.exhausted"
-          ]
-        },
-        "failure": {
-          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/testFailure" }]
-        },
-        "trap": {
-          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/trapRecord" }]
-        },
-        "auditTrace": {
-          "description": "The events of the test's @auditTrace.v2 document, in completion order. A test completes only host calls under its own world, so each is a @host event of phase @entry.",
-          "type": "array",
-          "items": { "$ref": "#/$defs/hostEvent" }
-        },
-        "diagnostics": {
-          "description": "The code of every envelope diagnostic attributed to the item.",
-          "type": "array",
-          "items": { "$ref": "urn:vibra:schema:v2:diagnostic#/$defs/diagnosticCode" }
-        },
-        "status": { "enum": ["passed", "refuted", "unknown", "unsupported"] }
-      },
-      "allOf": [
-        {
-          "if": { "$ref": "#/$defs/itemPassed" },
-          "then": {
-            "properties": {
-              "failure": { "type": "null" },
-              "trap": { "type": "null" },
-              "status": { "const": "passed" }
-            }
-          }
-        },
-        {
-          "if": { "$ref": "#/$defs/itemFailed" },
-          "then": {
-            "properties": {
-              "failure": { "type": "object" },
-              "trap": { "type": "null" },
-              "status": { "const": "refuted" }
-            }
-          }
-        },
-        {
-          "if": { "$ref": "#/$defs/itemTrapped" },
-          "then": {
-            "properties": {
-              "failure": { "type": "null" },
-              "trap": { "type": "object" },
-              "status": { "const": "unknown" }
-            }
-          }
-        },
-        {
-          "if": { "$ref": "#/$defs/itemInvalid" },
-          "then": {
-            "properties": {
-              "failure": { "type": "null" },
-              "trap": { "type": "null" },
-              "status": { "const": "refuted" },
-              "diagnostics": { "minItems": 1 }
-            }
-          }
-        },
-        {
-          "if": { "$ref": "#/$defs/itemUnavailable" },
-          "then": {
-            "properties": {
-              "failure": { "type": "null" },
-              "trap": { "type": "null" },
-              "status": { "const": "unsupported" },
-              "diagnostics": {
-                "contains": { "const": "@tool.unavailable" }
-              }
-            }
-          }
-        },
-        {
-          "if": { "$ref": "#/$defs/itemExhausted" },
-          "then": {
-            "properties": {
-              "failure": { "type": "null" },
-              "trap": { "type": "null" },
-              "status": { "const": "unknown" },
-              "diagnostics": { "minItems": 1 }
-            }
-          }
-        }
-      ]
-    },
-    "testFailure": {
-      "description": "TestItem.failure: the assertion that ended the test. observationError is null for an assertion and present for an observation.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "kind",
-        "assertion",
-        "expected",
-        "actual",
-        "primarySpan",
-        "observationError"
-      ],
-      "properties": {
-        "kind": { "enum": ["assertion", "observation"] },
-        "assertion": { "type": ["string", "null"] },
-        "expected": { "type": ["string", "null"] },
-        "actual": { "type": ["string", "null"] },
-        "primarySpan": { "$ref": "urn:vibra:schema:v2:diagnostic#/$defs/span" },
-        "observationError": {
-          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/observationError" }]
-        }
-      },
-      "if": {
-        "properties": { "kind": { "const": "assertion" } },
-        "required": ["kind"]
-      },
-      "then": { "properties": { "observationError": { "type": "null" } } },
-      "else": { "properties": { "observationError": { "type": "object" } } }
-    },
     "hostEvent": {
       "description": "A @host event of phase @entry, which has the invocation whose body performed its await as its parent.",
       "allOf": [
@@ -923,18 +535,6 @@
           "properties": {
             "phase": { "const": "@entry" },
             "parent": { "type": "integer" }
-          }
-        }
-      ]
-    },
-    "startupReadEvent": {
-      "description": "A @host event of phase @startup: a read a recipe performs, which has no parent.",
-      "allOf": [
-        { "$ref": "#/$defs/anyHostEvent" },
-        {
-          "properties": {
-            "phase": { "const": "@startup" },
-            "parent": { "type": "null" }
           }
         }
       ]
@@ -1044,66 +644,6 @@
         }
       }
     },
-    "fmtPayload": {
-      "description": "The fmt payload: a preview carries the formatted text, a written file carries null text, and only a changed file is written.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["path", "changed", "written", "text"],
-      "properties": {
-        "path": { "type": "string", "minLength": 1 },
-        "changed": { "type": "boolean" },
-        "written": { "type": "boolean" },
-        "text": { "type": ["string", "null"] }
-      },
-      "oneOf": [
-        {
-          "properties": {
-            "changed": { "const": true },
-            "written": { "const": true },
-            "text": { "type": "null" }
-          }
-        },
-        {
-          "properties": { "written": { "const": false } }
-        }
-      ]
-    },
-    "checkPayload": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["accepted", "obligations"],
-      "properties": {
-        "accepted": { "type": "boolean" },
-        "obligations": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/obligationRecord" }
-        }
-      }
-    },
-    "obligationRecord": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "kind",
-        "declaration",
-        "predicateIdentity",
-        "source",
-        "status",
-        "ruleIds",
-        "dependencies",
-        "counterexample"
-      ],
-      "properties": {
-        "kind": { "enum": ["requires", "ensures", "where"] },
-        "declaration": { "type": "string", "minLength": 1 },
-        "predicateIdentity": { "type": "string", "minLength": 1 },
-        "source": { "$ref": "urn:vibra:schema:v2:diagnostic#/$defs/span" },
-        "status": { "enum": ["passed", "refuted", "unknown", "unsupported"] },
-        "ruleIds": { "type": "array", "items": { "type": "string", "minLength": 1 } },
-        "dependencies": { "type": "array", "items": { "type": "string", "minLength": 1 } },
-        "counterexample": { "type": ["string", "null"] }
-      }
-    },
     "limits": {
       "type": "object",
       "additionalProperties": false,
@@ -1125,39 +665,35 @@
         }
       }
     },
+    "approvalRecord": {
+      "description": "An approval of the checked snapshot: its target, its identity, its state, and every voiding cause independently known, empty for a current approval and for an unchecked one; a stale approval has at least one.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "identity", "state", "causes"],
+      "properties": {
+        "target": { "type": "string" },
+        "identity": { "type": "string" },
+        "state": { "enum": ["@current", "@stale", "@unchecked"] },
+        "causes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "subject"],
+            "properties": {
+              "kind": { "enum": ["@file", "@binding", "@claim", "@selection", "@toolchain"] },
+              "subject": { "type": "string" }
+            }
+          }
+        }
+      },
+      "if": { "properties": { "state": { "const": "@stale" } } },
+      "then": { "properties": { "causes": { "minItems": 1 } } },
+      "else": { "properties": { "causes": { "maxItems": 0 } } }
+    },
     "emptyPayload": {
       "type": "object",
       "maxProperties": 0
-    },
-    "helpPayload": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["usage", "capabilities"],
-      "properties": {
-        "usage": { "type": "string", "minLength": 1 },
-        "capabilities": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/commandCapability" }
-        }
-      }
-    },
-    "commandCapability": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["command", "operations", "profiles", "supported", "schemaIds"],
-      "properties": {
-        "command": { "type": "string", "minLength": 1 },
-        "operations": { "type": "array", "items": { "type": "string", "minLength": 1 } },
-        "profiles": { "type": "array", "items": { "type": "string", "minLength": 1 } },
-        "supported": { "type": "boolean" },
-        "schemaIds": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^urn:vibra:schema:v2:[a-z][a-z0-9-]*$"
-          }
-        }
-      }
     }
   }
 }

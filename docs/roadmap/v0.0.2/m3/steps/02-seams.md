@@ -41,35 +41,35 @@ Crates: `vibra-workspace`, `vibra-types`, `vibra-syntax`, `vibra-fmt`,
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-cli/src/lib.rs:124` | `fn execute` | gains one arm per new command |
-| `crates/vibra-cli/src/inventory.rs:68` | `const UNSUPPORTED: Line` | `supported` becomes a read of the command module's constant |
-| `crates/vibra-cli/src/inventory.rs:295` | `pub static OPERATION_PROFILES` | holds `eval`, `edit`, and `reference` since step 01 |
-| `crates/vibra-cli/src/args.rs:130` | `pub fn parse` | the operands and options of the new commands, the two expectations |
-| `crates/vibra-cli/src/render.rs:313` | `pub fn emit` | the counting sink and the exhausted envelope |
-| `crates/vibra-cli/src/check.rs:172` | `pub fn run` | passes the expectations to the engine |
-| `crates/vibra-cli/src/run.rs:50` | `pub fn run` | the same |
-| `crates/vibra-cli/src/test.rs:50` | `pub fn run` | the same |
-| `crates/vibra-schema/src/envelope.rs:199` | `pub enum Payload` | one variant per new payload |
-| `crates/vibra-schema/src/envelope.rs:217` | `pub struct Envelope` | the `approvals` field |
-| `crates/vibra-schema/src/validate.rs:260` | `pub fn validate_command_result` | loads the payload schemas by `$ref` |
+| `crates/vibra-cli/src/lib.rs:131` | `fn execute` | gains one arm per new command |
+| `crates/vibra-cli/src/inventory.rs:90` | `const UNSUPPORTED: Line` | `supported` becomes a read of the command module's constant |
+| `crates/vibra-cli/src/inventory.rs:341` | `pub static OPERATION_PROFILES` | holds `eval`, `edit`, and `reference` since step 01 |
+| `crates/vibra-cli/src/args.rs:153` | `pub fn parse` | the operands and options of the new commands, the two expectations |
+| `crates/vibra-cli/src/render.rs:395` | `pub fn emit` | the counting sink and the exhausted envelope |
+| `crates/vibra-cli/src/check.rs:190` | `pub fn run` | passes the expectations to the engine |
+| `crates/vibra-cli/src/run.rs:53` | `pub fn run` | the same |
+| `crates/vibra-cli/src/test.rs:52` | `pub fn run` | the same |
+| `crates/vibra-schema/src/envelope.rs:267` | `pub enum Payload` | one variant per new payload |
+| `crates/vibra-schema/src/envelope.rs:354` | `pub struct Envelope` | the `approvals` field |
+| `crates/vibra-schema/src/validate.rs:278` | `pub fn validate_command_result` | loads the payload schemas by `$ref` |
 | `crates/vibra-conformance/src/profile.rs:150` | `pub enum ConformanceOperation` | `Eval`, `Edit` |
-| `crates/vibra-conformance/src/standard.rs:192` | `pub fn standard_dispatcher` | registers the three stub handlers |
+| `crates/vibra-conformance/src/standard.rs:201` | `pub fn standard_dispatcher` | registers the three stub handlers |
 | `crates/vibra-conformance/src/manifest.rs:113` | `pub struct CaseInputs` | `subject`, `include`, `expand`, `arguments`, `operations` keys |
-| `crates/vibra-conformance/src/manifest.rs:171` | `pub struct CaseExpectations` | `query`, `index`, `eval`, `edit` |
-| `crates/vibra-workspace/src/snapshot.rs:167` | `pub fn capture` | runs the acquisition loop around discovery and calls `approval::capture`; reads every file through the `FileTree` |
+| `crates/vibra-conformance/src/manifest.rs:182` | `pub struct CaseExpectations` | `query`, `index`, `eval`, `edit` |
+| `crates/vibra-workspace/src/snapshot.rs:225` | `pub fn capture` | runs the acquisition loop around discovery and calls `approval::capture`; reads every file through the `FileTree` |
 | `crates/vibra-workspace/src/snapshot.rs:188` | `match fs::read(&candidate.canonical) {` | a read that goes through the `FileTree` afterwards |
-| `crates/vibra-workspace/src/snapshot.rs:465` | `pub(crate) fn is_reserved_unit(name: &str) -> bool {` | gains `workspace` beside `tests` and `std` |
-| `crates/vibra-workspace/src/snapshot.rs:867` | `fn collision_faults(` | reads its directories from the captured files: a directory with no module beneath it is none |
+| `crates/vibra-workspace/src/snapshot.rs:631` | `pub(crate) fn is_reserved_unit(name: &str) -> bool {` | gains `workspace` beside `tests` and `std` |
+| `crates/vibra-workspace/src/snapshot.rs:1111` | `fn collision_faults(` | reads its directories from the captured files: a directory with no module beneath it is none |
 | `crates/vibra-workspace/src/discovery.rs:92` | `fs::read(marker)` | the root package's `project.vibon`: read inside the hold the loop takes on the known set |
-| `crates/vibra-workspace/src/dependencies.rs:228` | `/// `@project.reservedUnitName` and `@project.duplicateName` among the names` | where discovery enforces the reserved names, through `is_reserved_unit` |
+| `crates/vibra-workspace/src/dependencies.rs:229` | `/// `@project.reservedUnitName` and `@project.duplicateName` among the names` | where discovery enforces the reserved names, through `is_reserved_unit` |
 | `crates/vibra-workspace/src/dependencies.rs:367` | `fs::read(&marker)` | a dependency's project file: the set grows here and the loop restarts with the larger set |
-| `crates/vibra-workspace/src/semantic.rs:85` | `pub fn check_snapshot` | calls `approval::pin::admit` first and `approval::state` after the check |
+| `crates/vibra-workspace/src/semantic.rs:110` | `pub fn check_snapshot` | calls `approval::pin::admit` first and `approval::state` after the check |
 | `crates/vibra-workspace/src/test_runner.rs:516` | `let (check, diagnostics) = match check_selection(snapshot, selector, &modules) {` | the path every test run takes; calls `approval::admit_test_run` after it |
-| `crates/vibra-types/src/check/expr.rs:591` | `pub(crate) struct BodyChecker` | one call into `facts` where an expression's type is final, with the dispatch inputs |
-| `crates/vibra-types/src/check/expr/dispatch.rs:1041` | `fn contract_target(` | the selection site: the target function and its binders are final here, before the checker keeps only a reference and an instantiation; one `record_choice` call |
-| `crates/vibra-types/src/check/expr/dispatch.rs:425` | `fn select_one(` | the conformance solver, whose `Found::One` with a `Selected` view the goal loop of `evidence` accepts; one `record_choice` call per accepted goal, in that loop |
-| `crates/vibra-types/src/check/expr/dispatch.rs:1180` | `pub(super) fn resolve_bounds(` | where a bound's evidence is finalized; it calls `evidence`, so the hook in the goal loop covers it |
-| `crates/vibra-types/src/check/mod.rs:74` | `pub struct CheckResult` | `facts()` and `checked_edges()` return the empty tables; `finish_body` is called where a body's checking ends |
+| `crates/vibra-types/src/check/expr.rs:592` | `pub(crate) struct BodyChecker` | one call into `facts` where an expression's type is final, with the dispatch inputs |
+| `crates/vibra-types/src/check/expr/dispatch.rs:1089` | `fn contract_target(` | the selection site: the target function and its binders are final here, before the checker keeps only a reference and an instantiation; one `record_choice` call |
+| `crates/vibra-types/src/check/expr/dispatch.rs:473` | `fn select_one(` | the conformance solver, whose `Found::One` with a `Selected` view the goal loop of `evidence` accepts; one `record_choice` call per accepted goal, in that loop |
+| `crates/vibra-types/src/check/expr/dispatch.rs:1245` | `pub(super) fn resolve_bounds(` | where a bound's evidence is finalized; it calls `evidence`, so the hook in the goal loop covers it |
+| `crates/vibra-types/src/check/mod.rs:78` | `pub struct CheckResult` | `facts()` and `checked_edges()` return the empty tables; `finish_body` is called where a body's checking ends |
 | `crates/vibra-conformance/tests/it/architecture_boundary.rs:23` | `const ARCHITECTURE` | the new arrow `vibra-workspace` → `vibra-fs-scope` |
 
 Proposed: the modules listed under "Files owned", each empty or returning

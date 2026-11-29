@@ -122,6 +122,17 @@ pub struct CaseInputs {
     /// For `workspaceRun` and `workspaceTest`, a `@hostWorld.v2` document of
     /// the case directory, outside the tree.
     pub host_world: Option<String>,
+    /// For `query` and `eval`, the subject exactly as the command line takes
+    /// it.
+    pub subject: Option<String>,
+    /// For `query`, the values of `--include`, in order.
+    pub include: Vec<String>,
+    /// For `query`, the values of `--expand`, in order.
+    pub expand: Vec<String>,
+    /// For `eval`, the argument files, each one `@value.v2` document.
+    pub arguments: Vec<String>,
+    /// For `edit`, the one file holding the VIBON operation list.
+    pub operations: Option<String>,
 }
 
 /// One expected related span of a diagnostic.
@@ -189,6 +200,14 @@ pub struct CaseExpectations {
     pub test_run: Option<String>,
     /// The `@targetRun.v2` snapshot.
     pub target_run: Option<String>,
+    /// For `query`, the VIBON projection of the expected payload.
+    pub query: Option<String>,
+    /// For `query`, the expected `@index.v2` document.
+    pub index: Option<String>,
+    /// For `eval`, the expected `@value.v2` document.
+    pub eval: Option<String>,
+    /// For `edit`, the VIBON projection of the expected `edit` payload.
+    pub edit: Option<String>,
     /// The atom of the host event the execution ends with, such as
     /// `@runtime.memoryExhausted`.
     pub host_event: Option<DiagnosticCode>,
@@ -207,6 +226,10 @@ impl CaseExpectations {
             ("result", self.result.as_deref()),
             ("testRun", self.test_run.as_deref()),
             ("targetRun", self.target_run.as_deref()),
+            ("query", self.query.as_deref()),
+            ("index", self.index.as_deref()),
+            ("eval", self.eval.as_deref()),
+            ("edit", self.edit.as_deref()),
         ]
         .into_iter()
         .filter_map(|(key, path)| path.map(|path| (key, path)))
@@ -301,13 +324,20 @@ impl TryFrom<RawCaseManifest> for CaseManifest {
             data: raw.inputs.data,
             tree: raw.inputs.tree,
             host_world: raw.inputs.host_world,
+            subject: raw.inputs.subject,
+            include: raw.inputs.include,
+            expand: raw.inputs.expand,
+            arguments: raw.inputs.arguments,
+            operations: raw.inputs.operations,
         };
         check_shape(operation, &inputs)?;
+        check_operation_keys(operation, &inputs)?;
         if let Some(world) = inputs.host_world.as_deref() {
             validate_host_world(operation, world, inputs.tree.as_deref())?;
         }
 
         let expectations = decode_expectations(raw.expect)?;
+        check_expectation_keys(operation, &expectations)?;
         for diagnostic in &expectations.diagnostics {
             let sources = std::iter::once(diagnostic.source_id.as_deref()).chain(
                 diagnostic
@@ -382,6 +412,8 @@ const fn input_shape(operation: ConformanceOperation) -> [(&'static str, Presenc
         ConformanceOperation::Format => [Required, Required, Required, Forbidden],
         ConformanceOperation::WorkspaceCheck
         | ConformanceOperation::Query
+        | ConformanceOperation::Edit
+        | ConformanceOperation::Eval
         | ConformanceOperation::WorkspaceRun
         | ConformanceOperation::WorkspaceTest => {
             [Required, Required, Forbidden, Forbidden]
@@ -447,6 +479,114 @@ fn check_shape(
         return Err(ManifestError::Invalid(format!(
             "format input `{source}` must be beneath the declared tree `{tree}`"
         )));
+    }
+    Ok(())
+}
+
+/// A file a case names under `inputs` beside its tree: relative to the case
+/// and confined to it, and a `.vibon` document.
+fn validate_case_file(key: &str, file: &str) -> Result<(), ManifestError> {
+    let path = Path::new(file);
+    let escapes = path.components().any(|component| {
+        matches!(
+            component,
+            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+        )
+    });
+    if file.is_empty() || escapes || !file.ends_with(".vibon") {
+        return Err(ManifestError::Invalid(format!(
+            "{key} input `{file}` must be a relative `.vibon` file of the case"
+        )));
+    }
+    Ok(())
+}
+
+/// The keys of the `query`, `eval`, and `edit` operations ("Case operations
+/// and inputs"; Q30, Q31): `subject` belongs to `query` and `eval`, which
+/// require it; `include` and `expand` to `query`; `arguments` to `eval`;
+/// and `operations` to `edit`, which requires it. No other operation takes
+/// any of them.
+fn check_operation_keys(
+    operation: ConformanceOperation,
+    inputs: &CaseInputs,
+) -> Result<(), ManifestError> {
+    use ConformanceOperation::{Edit, Eval, Query};
+    let keys = [
+        (
+            "subject",
+            inputs.subject.is_some(),
+            matches!(operation, Query | Eval),
+            true,
+        ),
+        (
+            "include",
+            !inputs.include.is_empty(),
+            operation == Query,
+            false,
+        ),
+        (
+            "expand",
+            !inputs.expand.is_empty(),
+            operation == Query,
+            false,
+        ),
+        (
+            "arguments",
+            !inputs.arguments.is_empty(),
+            operation == Eval,
+            false,
+        ),
+        (
+            "operations",
+            inputs.operations.is_some(),
+            operation == Edit,
+            true,
+        ),
+    ];
+    for (key, declared, belongs, required) in keys {
+        if declared && !belongs {
+            return Err(ManifestError::Invalid(format!(
+                "{operation} cases take no `{key}` input"
+            )));
+        }
+        if belongs && required && !declared {
+            return Err(ManifestError::Invalid(format!(
+                "{operation} requires the `{key}` input"
+            )));
+        }
+    }
+    if inputs.subject.as_deref() == Some("") {
+        return Err(ManifestError::Invalid(
+            "the `subject` input is empty".to_owned(),
+        ));
+    }
+    for file in &inputs.arguments {
+        validate_case_file("arguments", file)?;
+    }
+    if let Some(file) = inputs.operations.as_deref() {
+        validate_case_file("operations", file)?;
+    }
+    Ok(())
+}
+
+/// `query` and `index` are expectations of a `query` case, `eval` of an
+/// `eval` case, and `edit` of an `edit` case.
+fn check_expectation_keys(
+    operation: ConformanceOperation,
+    expectations: &CaseExpectations,
+) -> Result<(), ManifestError> {
+    use ConformanceOperation::{Edit, Eval, Query};
+    for (key, declared, belongs) in [
+        ("query", expectations.query.is_some(), operation == Query),
+        ("index", expectations.index.is_some(), operation == Query),
+        ("eval", expectations.eval.is_some(), operation == Eval),
+        ("edit", expectations.edit.is_some(), operation == Edit),
+    ] {
+        if declared && !belongs {
+            return Err(ManifestError::Invalid(format!(
+                "{operation} cases have no `{key}` expectation"
+            )));
+        }
     }
     Ok(())
 }
@@ -518,6 +658,8 @@ fn is_declared_input(inputs: &CaseInputs, source_id: &str) -> bool {
         || inputs.project.as_deref() == Some(source_id)
         || inputs.data.iter().any(|input| input == source_id)
         || inputs.host_world.as_deref() == Some(source_id)
+        || inputs.operations.as_deref() == Some(source_id)
+        || inputs.arguments.iter().any(|input| input == source_id)
         || inputs.tree.as_deref().is_some_and(|tree| {
             source_id == tree
                 || source_id
@@ -568,6 +710,10 @@ fn decode_expectations(
         result: raw.result,
         test_run: raw.test_run,
         target_run: raw.target_run,
+        query: raw.query,
+        index: raw.index,
+        eval: raw.eval,
+        edit: raw.edit,
         host_event,
     })
 }
@@ -674,6 +820,16 @@ struct RawInputs {
     tree: Option<String>,
     #[serde(default)]
     host_world: Option<String>,
+    #[serde(default)]
+    subject: Option<String>,
+    #[serde(default)]
+    include: Vec<String>,
+    #[serde(default)]
+    expand: Vec<String>,
+    #[serde(default)]
+    arguments: Vec<String>,
+    #[serde(default)]
+    operations: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -698,6 +854,14 @@ struct RawExpectations {
     test_run: Option<String>,
     #[serde(default)]
     target_run: Option<String>,
+    #[serde(default)]
+    query: Option<String>,
+    #[serde(default)]
+    index: Option<String>,
+    #[serde(default)]
+    eval: Option<String>,
+    #[serde(default)]
+    edit: Option<String>,
     #[serde(default)]
     host_event: Option<String>,
 }

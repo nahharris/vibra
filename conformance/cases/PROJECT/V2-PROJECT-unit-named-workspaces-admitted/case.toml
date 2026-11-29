@@ -1,0 +1,12 @@
+id = "V2-PROJECT-unit-named-workspaces-admitted"
+rule = "V2-PROJECT-unit-named-workspaces-admitted"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "04-programs-and-packages.md#discovery-and-the-source-snapshot: only the exact names tests, std, and workspace are reserved, so a target named workspaces and a dependency named workspaceTools are admitted"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

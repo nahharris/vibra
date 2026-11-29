@@ -18,7 +18,7 @@ Crates: `vibra-workspace`, `vibra-cli`, `vibra-schema`, `conformance/cases`.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-cli/src/check.rs:172` | `pub fn run` | the target coverage `lint` shares |
+| `crates/vibra-cli/src/check.rs:190` | `pub fn run` | the target coverage `lint` shares |
 | `crates/vibra-cli/src/check.rs:39` | `pub fn outcome` | the verdict `accepted` follows |
 
 From 32: `applicable_fixes`; from 11: the builder; from 19: `apply`.

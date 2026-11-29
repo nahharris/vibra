@@ -216,7 +216,13 @@ pub(crate) fn run_system(
         arguments: materialized.arguments,
         capture: true,
     };
-    let outcome = run_target(&snapshot, None, launch, MemoryBudget::DEFAULT);
+    let outcome = run_target(
+        &snapshot,
+        None,
+        launch,
+        MemoryBudget::DEFAULT,
+        &vibra_workspace::Expectations::default(),
+    );
     let mut observed = Observed::of(&outcome);
     observed.unroot(&materialized.rerooted);
     (outcome, observed)
@@ -253,6 +259,7 @@ pub(crate) fn run_both(document: &str, main: &str, world_text: &str) -> Both {
         None,
         Launch::World(&world),
         MemoryBudget::DEFAULT,
+        &vibra_workspace::Expectations::default(),
     );
     let directory = TempDir::new("dual-system");
     let system = if cfg!(windows) {

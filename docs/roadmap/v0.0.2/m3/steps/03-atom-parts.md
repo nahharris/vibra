@@ -46,7 +46,7 @@ Crates: `vibra-syntax`, `vibra-fmt`, `vibra-resolve`, `vibra-ir`,
 | `crates/vibra-resolve/src/imports.rs:1` | `//!` | the entity references a `use` locator makes; a string or value part names no entity |
 | `crates/vibra-ir/src/types.rs:30` | `pub(crate) fn is_atom_path(text: &str) -> bool {` | the word-only validation of an atom singleton, which becomes a validation by the atom's parts |
 | `crates/vibra-types/src/check/literal.rs:73` | `SyntaxKind::Atom => Some(Literal::Atom(` | the literal built from the written token, which becomes the node's canonical text |
-| `crates/vibra-types/src/check/declare.rs:1161` | `TypeForm::Atom(atom) => Ok(Type::AtomSingleton(` | the written singleton type, which copies the source span's text today and becomes a read of the canonical value |
+| `crates/vibra-types/src/check/declare.rs:1162` | `TypeForm::Atom(atom) => Ok(Type::AtomSingleton(` | the written singleton type, which copies the source span's text today and becomes a read of the canonical value |
 | `crates/vibra-workspace/src/project.rs:423` | `fn target_name(atom: &str) -> Option<&'static str> {` | the target-name validator, which decides by the absence of a dot and becomes word-only |
 | `crates/vibra-conformance/tests/it/spec_examples.rs:117` | `const READINGS: &[Row] = &[` | the test that reads every fence of the chapters with the reader of this step |
 

@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:approve",
+  "description": "The approve payload. This version publishes none of its fields, so the schema admits every object.",
+  "type": "object"
+}

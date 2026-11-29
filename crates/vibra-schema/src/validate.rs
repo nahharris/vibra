@@ -20,7 +20,10 @@ use std::sync::OnceLock;
 use jsonschema::{Resource, Validator};
 use serde_json::Value;
 
-use crate::{COMMAND_RESULT_SCHEMA, DIAGNOSTIC_SCHEMA, DIAGNOSTIC_SCHEMA_ID};
+use crate::{
+    COMMAND_RESULT_SCHEMA, COMMAND_RESULT_SCHEMA_ID, DIAGNOSTIC_SCHEMA,
+    REFERENCED_SCHEMAS,
+};
 
 /// A document that does not validate against its schema.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,13 +74,28 @@ fn diagnostic_validator() -> Result<Validator, String> {
     jsonschema::validator_for(&schema).map_err(|error| error.to_string())
 }
 
+/// The validator of the schema `id`, with every published schema it may
+/// reference, the command result schema among them, registered by its
+/// identifier.
+fn validator_of(id: &str) -> Result<Validator, String> {
+    let mut every = vec![(COMMAND_RESULT_SCHEMA_ID, COMMAND_RESULT_SCHEMA)];
+    every.extend_from_slice(REFERENCED_SCHEMAS);
+    let mut options = jsonschema::options();
+    let mut root = None;
+    for (name, text) in every {
+        let value = schema_value(text)?;
+        if name == id {
+            root = Some(value);
+        } else {
+            options = options.with_resource(name, Resource::from_contents(value));
+        }
+    }
+    let root = root.ok_or_else(|| format!("no published schema is `{id}`"))?;
+    options.build(&root).map_err(|error| error.to_string())
+}
+
 fn command_result_validator() -> Result<Validator, String> {
-    let schema = schema_value(COMMAND_RESULT_SCHEMA)?;
-    let diagnostic = schema_value(DIAGNOSTIC_SCHEMA)?;
-    jsonschema::options()
-        .with_resource(DIAGNOSTIC_SCHEMA_ID, Resource::from_contents(diagnostic))
-        .build(&schema)
-        .map_err(|error| error.to_string())
+    validator_of(COMMAND_RESULT_SCHEMA_ID)
 }
 
 /// Every span in `value` whose start is after its end.
@@ -264,6 +282,18 @@ pub fn validate_command_result(value: &Value) -> Result<(), SchemaViolation> {
         VALIDATOR.get_or_init(command_result_validator),
         value,
     )
+}
+
+/// Validates `value` against the published schema `id` alone: a payload or
+/// a query member schema, which the command result schema references.
+///
+/// # Errors
+///
+/// Fails with every reason the document does not validate, or when no
+/// published schema is `id`.
+pub fn validate_against(id: &str, value: &Value) -> Result<(), SchemaViolation> {
+    let validator = validator_of(id);
+    check("schema", &validator, value)
 }
 
 /// Validates `value` against `urn:vibra:schema:v2:diagnostic`.

@@ -66,7 +66,7 @@ Crates: `vibra-fs-scope`, `vibra-host`, `vibra-workspace`, `vibra-cli`,
 | `crates/vibra-fs-scope/tests/it/main.rs:12` | `#![cfg(windows)]` | the adapter's host tests, compiled on three platforms afterwards |
 | `crates/vibra-host/tests/it/system.rs:21` | `#[cfg(not(windows))]` | the driver tests that model "no driver here"; the gates become reads of the capability function |
 | `crates/vibra-workspace/tests/it/attacks_run.rs:15` | `#[cfg(windows)]` | the twelve `ATK-run-*` rows, compiled on three platforms afterwards |
-| `crates/vibra-conformance/tests/it/architecture_boundary.rs:847` | `const FS_SCOPE_UNSAFE_SOURCE: &str = "src/windows.rs";` | the one file that may hold `unsafe`; becomes the platform modules and the seam's real implementation |
+| `crates/vibra-conformance/tests/it/architecture_boundary.rs:850` | `const FS_SCOPE_UNSAFE_SOURCE: &str = "src/windows.rs";` | the one file that may hold `unsafe`; becomes the platform modules and the seam's real implementation |
 
 Proposed: `crates/vibra-fs-scope/src/posix.rs` with `ScopedDir`,
 `ScopedParent`, `ScopedListing`, `close`, `is_regular_file`, and the

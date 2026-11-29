@@ -37,15 +37,15 @@ Crates: `vibra-workspace`, `conformance/cases`.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-workspace/src/snapshot.rs:300` | `pub fn revision_records` | the approval records join these |
-| `crates/vibra-workspace/src/snapshot.rs:321` | `fn input_records(&self) -> Vec<RevisionRecord> {` | the records by kind the pinned set is decided from |
+| `crates/vibra-workspace/src/snapshot.rs:460` | `pub fn revision_records` | the approval records join these |
+| `crates/vibra-workspace/src/snapshot.rs:481` | `fn input_records(&self) -> Vec<RevisionRecord> {` | the records by kind the pinned set is decided from |
 | `crates/vibra-workspace/src/revision.rs:26` | `pub enum RevisionKind` | `Project`, `Lock`, `Approval`, `Source`, `Dependency`, `Toolchain`: the kinds the rule names |
 | `crates/vibra-workspace/src/project.rs:568` | `pub fn project_schema` | the model of a document schema |
 | `crates/vibra-syntax/src/schema.rs:510` | `pub fn decode` | the typed decoder |
 | `crates/vibra-workspace/src/binding.rs:264` | `pub fn check` | the binding check that yields the target's recipes and their identities |
 | `crates/vibra-workspace/src/revision.rs:178` | `pub fn embedded_toolchain_record` | the toolchain digest |
-| `crates/vibra-workspace/src/snapshot.rs:110` | `pub struct SourceUnit` | the units and their files: which are pinned |
-| `crates/vibra-workspace/src/test_runner.rs:665` | `fn check_selection(` | the path every test run takes; the hook of step 02 follows it |
+| `crates/vibra-workspace/src/snapshot.rs:125` | `pub struct SourceUnit` | the units and their files: which are pinned |
+| `crates/vibra-workspace/src/test_runner.rs:694` | `fn check_selection(` | the path every test run takes; the hook of step 02 follows it |
 | `examples/gate/tests/main.vib:49` | `files: Dict(RelativePath Str)` | fixture data as a source constant of the `@tests` unit |
 
 From steps 08 and 13: `identity::identities`. From step 04: the selector

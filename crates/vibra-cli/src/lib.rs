@@ -1,7 +1,8 @@
 //! The `vibra` command line: the argument grammar of the whole command
 //! surface, `help`, `fmt`, `check`, `test`, `run`, the support inventory,
 //! invalid input, and the unavailable outcome of every command no step has
-//! landed yet.
+//! landed yet. Every command with a module of its own states its support in
+//! the module's `SUPPORTED`, which the inventory reads.
 //!
 //! `docs/spec/05-tooling.md`, "Command surface" and "Versioned envelope and
 //! results", are the normative definitions. [`run()`] is a pure function of its
@@ -21,11 +22,17 @@
     )
 )]
 
+pub mod approve;
 pub mod args;
 pub mod check;
+pub mod edit;
+pub mod eval;
 pub mod fmt;
 pub mod help;
 pub mod inventory;
+pub mod lint;
+pub mod query;
+pub mod reference;
 pub mod render;
 pub mod run;
 pub mod test;
@@ -138,12 +145,25 @@ fn execute(invocation: &Invocation) -> Response {
         ["check"] => check::run(invocation),
         ["test"] => test::run(invocation),
         ["run"] => run::run(invocation),
+        ["lint"] => lint::run(invocation),
+        ["approve"] => approve::run(invocation),
+        ["eval"] => eval::run(invocation),
+        ["query"] => query::run(invocation),
+        ["reference"] => reference::run(invocation),
+        ["edit", "replace"] => edit::replace::run(invocation),
+        ["edit", "insert"] => edit::insert::run(invocation),
+        ["edit", "remove"] => edit::remove::run(invocation),
+        ["edit", "plan"] => edit::plan::run(invocation),
+        ["edit", "rename"] => edit::rename::run(invocation),
+        ["edit", "imports"] => edit::imports::run(invocation),
+        ["edit", "fix"] => edit::fix::run(invocation),
         _ => unavailable(format, line.name()),
     }
 }
 
-/// The response to a known command this tool does not support.
-fn unavailable(format: OutputFormat, name: String) -> Response {
+/// The response to a known command this tool does not support: one
+/// `@tool.unavailable` with no location, whatever the line's operands hold.
+pub(crate) fn unavailable(format: OutputFormat, name: String) -> Response {
     let diagnostic = Diagnostic::new(
         DiagnosticCode::ToolUnavailable,
         ByteSpan::empty_at(0),

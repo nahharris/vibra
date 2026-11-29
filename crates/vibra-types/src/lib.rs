@@ -20,10 +20,11 @@ mod check;
 mod stdlib;
 
 pub use check::{
-    COMPILE_TIME_REDUCTIONS, CheckResult, CheckedTest, DataReference, EntryLeaf,
-    EntrySignature, GrantShape, Interpretation, LeafType, Obligation, ObligationKind,
-    ObligationStatus, PROOF_DERIVATIONS, RowEntry, TargetCheck, TargetEntry,
-    check_source, check_targets, check_workspace, interpret,
+    BodyVerdict, COMPILE_TIME_REDUCTIONS, CheckResult, CheckedEdge, CheckedTest,
+    DataReference, EdgeKind, EntryLeaf, EntrySignature, Fact, FactStatus, Facts,
+    GrantShape, Interpretation, LeafType, NodeFact, NodeKey, Obligation,
+    ObligationKind, ObligationStatus, PROOF_DERIVATIONS, RowEntry, TargetCheck,
+    TargetEntry, check_source, check_targets, check_workspace, interpret,
 };
 
 pub use stdlib::{

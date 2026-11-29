@@ -23,7 +23,7 @@ Crates: `vibra-conformance`, `vibra-cli`, `conformance/cases`.
 | `crates/vibra-conformance/tests/it/coverage.rs:1` | `//!` | the one audit engine; M3 adds a data table and one test |
 | `crates/vibra-conformance/tests/it/coverage/m2.rs:1` | `//!` | the model of a milestone's data table |
 | `crates/vibra-cli/tests/it/support.rs:43` | `pub(crate) fn envelope` | the harness that validates every envelope |
-| `crates/vibra-schema/src/envelope.rs:67` | `pub const ALL: [Self; 8]` | every result the ending test must reach |
+| `crates/vibra-schema/src/envelope.rs:73` | `pub const ALL: [Self; 8]` | every result the ending test must reach |
 
 Proposed: `tests/it/coverage/m3.rs` with `mod m3;` in `coverage.rs`;
 `crates/vibra-cli/tests/it/endings.rs`; `docs/roadmap/v0.0.2/m3/exit.md`.

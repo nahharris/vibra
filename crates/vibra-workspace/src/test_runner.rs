@@ -45,6 +45,7 @@ use vibra_syntax::{
 };
 use vibra_types::{CheckResult, check_workspace, load_stdlib};
 
+use crate::approval::{Expectations, TestApproval};
 use crate::resolve::resolve_input_of;
 use crate::revision::workspace_revision;
 use crate::snapshot::{SourceFile, SourceSnapshot, UnitKind};
@@ -280,9 +281,17 @@ pub struct TestRun {
     diagnostics: Vec<Diagnostic>,
     revision: String,
     limits: Vec<String>,
+    approvals: Vec<TestApproval>,
 }
 
 impl TestRun {
+    /// The approvals the run's payload states ([`crate::approval::admit_test_run`]):
+    /// none until step 14.
+    #[must_use]
+    pub fn approvals(&self) -> &[TestApproval] {
+        &self.approvals
+    }
+
     /// The suite result, by the precedence trap, operational exhaustion,
     /// unavailable, test failed, ok.
     #[must_use]
@@ -413,7 +422,8 @@ struct Discovered {
 }
 
 /// Runs the tests of `snapshot` that `selector` selects, every test with no
-/// selector, each under `budget` in a fresh copy of the default host world.
+/// selector, each under `budget` in a fresh copy of the default host world,
+/// under the `expectations` of the command line.
 ///
 /// # Errors
 ///
@@ -423,8 +433,15 @@ pub fn run_tests(
     snapshot: &SourceSnapshot,
     selector: Option<&TestSelector>,
     budget: MemoryBudget,
+    expectations: &Expectations,
 ) -> Result<TestRun, InvalidSelection> {
-    run_tests_in(snapshot, selector, &HostWorld::default(), budget)
+    run_tests_in(
+        snapshot,
+        selector,
+        &HostWorld::default(),
+        budget,
+        expectations,
+    )
 }
 
 /// [`run_tests`], each test in a fresh copy of `world`.
@@ -437,6 +454,7 @@ pub fn run_tests_in(
     selector: Option<&TestSelector>,
     world: &HostWorld,
     budget: MemoryBudget,
+    expectations: &Expectations,
 ) -> Result<TestRun, InvalidSelection> {
     let revision = workspace_revision(&snapshot.revision_records()).unwrap_or_default();
     if !snapshot.limit_faults().is_empty() {
@@ -448,6 +466,7 @@ pub fn run_tests_in(
             diagnostics: snapshot.limit_faults().to_vec(),
             revision,
             limits: snapshot.limits_reached(),
+            approvals: Vec::new(),
         });
     }
     let modules = test_modules(snapshot, selector)?;
@@ -485,6 +504,7 @@ pub fn run_tests_in(
             diagnostics: parse_errors,
             revision,
             limits: snapshot.limits_reached(),
+            approvals: Vec::new(),
         });
     }
     if let Some(selector) = selector {
@@ -505,6 +525,7 @@ pub fn run_tests_in(
                 diagnostics: vec![error.diagnostic().clone()],
                 revision,
                 limits: snapshot.limits_reached(),
+                approvals: Vec::new(),
             });
         }
     };
@@ -513,13 +534,20 @@ pub fn run_tests_in(
         target: None,
         library,
     };
-    let (check, diagnostics) = match check_selection(snapshot, selector, &modules) {
+    let (check, mut diagnostics) = match check_selection(snapshot, selector, &modules) {
         Ok(check) => {
             let diagnostics = check.diagnostics().to_vec();
             (Some(check), diagnostics)
         }
         Err(defect) => (None, vec![*defect]),
     };
+    let (refusal, approvals) = crate::approval::admit_test_run(
+        snapshot,
+        selector,
+        check.as_ref(),
+        expectations,
+    );
+    diagnostics.extend(refusal);
     let mut limits = snapshot.limits_reached();
     limits.extend(
         check
@@ -570,6 +598,7 @@ pub fn run_tests_in(
         diagnostics,
         revision,
         limits,
+        approvals,
     })
 }
 
@@ -1033,10 +1062,20 @@ mod isolation {
     fn a_defect_trap_after_host_calls_ends_only_its_own_test() -> Result<(), String> {
         let tree = tree(TESTS)?;
         let snapshot = tree.snapshot()?;
-        let control = run_tests(&snapshot, None, MemoryBudget::DEFAULT)
-            .map_err(|error| error.to_string())?;
+        let control = run_tests(
+            &snapshot,
+            None,
+            MemoryBudget::DEFAULT,
+            &crate::approval::Expectations::default(),
+        )
+        .map_err(|error| error.to_string())?;
         FAULT_AT.set(Some((0, 2)));
-        let run = run_tests(&snapshot, None, MemoryBudget::DEFAULT);
+        let run = run_tests(
+            &snapshot,
+            None,
+            MemoryBudget::DEFAULT,
+            &crate::approval::Expectations::default(),
+        );
         FAULT_AT.set(None);
         let run = run.map_err(|error| error.to_string())?;
         let [first, second] = run.items() else {

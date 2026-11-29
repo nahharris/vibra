@@ -24,13 +24,13 @@ Crates: `vibra-types`.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-types/src/check/expr.rs:591` | `pub(crate) struct BodyChecker` | the checker of bodies; the hook of step 02 is called where a type is final, with the dispatch inputs |
-| `crates/vibra-types/src/check/expr/dispatch.rs:47` | `Selected(usize, Vec<Option<Type>>),` | the implementation the checker selects for a call through an interface, the source of a checked edge |
-| `crates/vibra-types/src/check/expr/dispatch.rs:1041` | `fn contract_target(` | the selection site; step 02's `record_choice` call there carries the chosen function, the receiver, and every type argument |
-| `crates/vibra-types/src/check/expr/dispatch.rs:425` | `fn select_one(` | the conformance solver; step 02's `record_choice` call in the goal loop that accepts its evidence carries the implementation and its full assignment |
-| `crates/vibra-types/src/check/pattern.rs:307` | `pub(crate) fn match_coverage` | patterns and their bindings |
-| `crates/vibra-types/src/check/declare.rs:779` | `pub(crate) fn declare` | headers |
-| `crates/vibra-types/src/check/mod.rs:74` | `pub struct CheckResult` | `facts()`, `checked_edges()` |
+| `crates/vibra-types/src/check/expr.rs:592` | `pub(crate) struct BodyChecker` | the checker of bodies; the hook of step 02 is called where a type is final, with the dispatch inputs |
+| `crates/vibra-types/src/check/expr/dispatch.rs:48` | `Selected(usize, Vec<Option<Type>>),` | the implementation the checker selects for a call through an interface, the source of a checked edge |
+| `crates/vibra-types/src/check/expr/dispatch.rs:1089` | `fn contract_target(` | the selection site; step 02's `record_choice` call there carries the chosen function, the receiver, and every type argument |
+| `crates/vibra-types/src/check/expr/dispatch.rs:473` | `fn select_one(` | the conformance solver; step 02's `record_choice` call in the goal loop that accepts its evidence carries the implementation and its full assignment |
+| `crates/vibra-types/src/check/pattern.rs:308` | `pub(crate) fn match_coverage` | patterns and their bindings |
+| `crates/vibra-types/src/check/declare.rs:780` | `pub(crate) fn declare` | headers |
+| `crates/vibra-types/src/check/mod.rs:78` | `pub struct CheckResult` | `facts()`, `checked_edges()` |
 | `crates/vibra-resolve/src/snapshot.rs:180` | `pub struct VisibleLocals` | the locals the resolver already records per position |
 
 Proposed: the body of `check::facts`.

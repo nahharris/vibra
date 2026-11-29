@@ -26,7 +26,7 @@ Crates: `vibra-workspace`, `vibra-cli`.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-workspace/src/semantic.rs:85` | `pub fn check_snapshot` | the check the renewal runs |
+| `crates/vibra-workspace/src/semantic.rs:110` | `pub fn check_snapshot` | the check the renewal runs |
 | `crates/vibra-workspace/src/binding.rs:264` | `pub fn check` | the binding check whose recipes the written document names |
 
 From step 18: `present::approval_document`; from 19:

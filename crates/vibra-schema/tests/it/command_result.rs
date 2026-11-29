@@ -3,8 +3,11 @@
 use serde_json::{Value, json};
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode, LineIndex};
 use vibra_schema::{
-    CommandCapability, CommandOutcome, DiagnosticDocument, Envelope, HelpPayload,
-    Limits, Payload, Status, validate_command_result,
+    ApprovalCause, ApprovalCauseKind, ApprovalRecord, ApprovalState, ApprovePayload,
+    COMMAND_RESULT_SCHEMA, CommandCapability, CommandOutcome, DiagnosticDocument,
+    EditPayload, Envelope, EvalPayload, HelpPayload, Limits, LintPayload, Payload,
+    QUERY_SCHEMA_ID, QueryPayload, REFERENCED_SCHEMAS, ReferencePayload, Status,
+    validate_against, validate_command_result,
 };
 
 fn limits() -> Limits {
@@ -49,7 +52,7 @@ fn value(envelope: &Envelope) -> Value {
 }
 
 #[test]
-fn the_envelope_has_exactly_the_nine_fields_in_order_and_validates() {
+fn the_envelope_has_exactly_the_ten_fields_in_order_and_validates() {
     let json = help().to_validated_json().expect("validates");
     let keys = [
         "schemaVersion",
@@ -60,6 +63,7 @@ fn the_envelope_has_exactly_the_nine_fields_in_order_and_validates() {
         "result",
         "diagnostics",
         "limits",
+        "approvals",
         "payload",
     ];
     let mut at = 0;
@@ -68,7 +72,8 @@ fn the_envelope_has_exactly_the_nine_fields_in_order_and_validates() {
         at += found;
     }
     let parsed: Value = serde_json::from_str(&json).expect("one JSON value");
-    assert_eq!(parsed.as_object().expect("object").len(), 9);
+    assert_eq!(parsed.as_object().expect("object").len(), 10);
+    assert_eq!(parsed["approvals"], json!([]));
     assert_eq!(parsed["schemaVersion"], 2);
     assert_eq!(parsed["workspaceRevision"], Value::Null);
     assert_eq!(
@@ -238,4 +243,164 @@ fn the_validated_value_is_an_error_not_a_panic_for_an_invalid_envelope() {
         .expect_err("violates the schema");
     assert_eq!(violation.document(), "command-result");
     assert!(!violation.messages().is_empty());
+}
+
+/// Q40: every approval document the checked snapshot holds is one record
+/// `{target, identity, state, causes}`; a current or unchecked approval has
+/// no cause and a stale one at least one; the record is closed.
+#[test]
+fn the_approvals_are_closed_records_whose_causes_follow_the_state() {
+    let record = |state, causes: Vec<ApprovalCause>| ApprovalRecord {
+        target: "@app".to_owned(),
+        identity: format!("sha256:{}", "1".repeat(64)),
+        state,
+        causes,
+    };
+    let file = ApprovalCause {
+        kind: ApprovalCauseKind::File,
+        subject: "src/app/main.vib".to_owned(),
+    };
+    let mut good = help();
+    good.approvals = vec![
+        record(ApprovalState::Current, Vec::new()),
+        record(ApprovalState::Unchecked, Vec::new()),
+        record(ApprovalState::Stale, vec![file.clone()]),
+    ];
+    validate_command_result(&value(&good)).expect("validates");
+    let record_at = |state, causes| {
+        let mut envelope = help();
+        envelope.approvals = vec![record(state, causes)];
+        value(&envelope)
+    };
+    assert!(
+        validate_command_result(&record_at(ApprovalState::Current, vec![file.clone()]))
+            .is_err()
+    );
+    assert!(
+        validate_command_result(&record_at(ApprovalState::Unchecked, vec![file]))
+            .is_err()
+    );
+    assert!(
+        validate_command_result(&record_at(ApprovalState::Stale, Vec::new())).is_err()
+    );
+    let mut extra = value(&good);
+    extra["approvals"][0]["extra"] = json!(1);
+    assert!(validate_command_result(&extra).is_err());
+    let mut kind = value(&good);
+    kind["approvals"][2]["causes"][0]["kind"] = json!("@source");
+    assert!(validate_command_result(&kind).is_err());
+    let mut missing = value(&good);
+    missing.as_object_mut().expect("object").remove("approvals");
+    assert!(validate_command_result(&missing).is_err());
+}
+
+/// The six payloads of the M3 commands are the empty object, which the
+/// envelope of their unavailable lines carries and validates.
+#[test]
+fn the_new_payloads_are_the_empty_object() {
+    let payloads = [
+        ("query", Payload::Query(Box::new(QueryPayload {}))),
+        ("eval", Payload::Eval(Box::new(EvalPayload {}))),
+        ("edit imports", Payload::Edit(Box::new(EditPayload {}))),
+        ("approve", Payload::Approve(Box::new(ApprovePayload {}))),
+        ("lint", Payload::Lint(Box::new(LintPayload {}))),
+        (
+            "reference",
+            Payload::Reference(Box::new(ReferencePayload {})),
+        ),
+    ];
+    for (command, payload) in payloads {
+        let mut unavailable =
+            envelope(command, Status::Unsupported, CommandOutcome::Unavailable);
+        unavailable.diagnostics.push(unavailable_diagnostic());
+        unavailable.payload = payload;
+        let document = value(&unavailable);
+        assert_eq!(document["payload"], json!({}), "{command}");
+        validate_command_result(&document).expect(command);
+    }
+}
+
+/// Every payload and every query member is one schema file of its own,
+/// registered under its `$id`, and the command result schema reaches each
+/// payload by `$ref`, never by an inline definition.
+#[test]
+fn each_payload_and_member_is_its_own_schema() {
+    for (id, text) in REFERENCED_SCHEMAS {
+        let schema: Value = serde_json::from_str(text).expect(id);
+        assert_eq!(schema["$id"], json!(id), "{id}");
+    }
+    let root: Value = serde_json::from_str(COMMAND_RESULT_SCHEMA).expect("the root");
+    for inline in [
+        "helpPayload",
+        "fmtPayload",
+        "checkPayload",
+        "testPayload",
+        "runPayload",
+    ] {
+        assert!(root["$defs"].get(inline).is_none(), "{inline} moved out");
+    }
+    for command in ["help", "fmt", "check", "test", "run"] {
+        let reference = format!("\"$ref\": \"urn:vibra:schema:v2:{command}\"");
+        assert!(COMMAND_RESULT_SCHEMA.contains(&reference), "{command}");
+    }
+    assert!(validate_against("urn:vibra:schema:v2:nothing", &json!({})).is_err());
+}
+
+/// Q33: a query payload with every member present, each the empty object,
+/// validates against `payloads/query.json` through the members' `$ref`s;
+/// a member whose reference cannot resolve would fail to build.
+#[test]
+fn a_query_payload_with_every_member_validates_through_the_references() {
+    let includes = [
+        "syntax",
+        "context",
+        "source",
+        "signature",
+        "type",
+        "effects",
+        "visibility",
+        "diagnostics",
+        "diagnostic",
+        "index",
+    ];
+    let expansions = [
+        "references",
+        "members",
+        "calls",
+        "applications",
+        "effectWitnesses",
+        "declarations",
+    ];
+    let members = |names: &[&str]| {
+        names
+            .iter()
+            .map(|name| ((*name).to_owned(), json!({})))
+            .collect::<serde_json::Map<_, _>>()
+    };
+    let payload = json!({
+        "metadata": members(&includes),
+        "expansions": members(&expansions),
+    });
+    validate_against(QUERY_SCHEMA_ID, &payload).expect("every member validates");
+    let query: Value = serde_json::from_str(
+        REFERENCED_SCHEMAS
+            .iter()
+            .find(|(id, _)| *id == QUERY_SCHEMA_ID)
+            .map(|(_, text)| *text)
+            .expect("the query schema"),
+    )
+    .expect("parses");
+    for name in includes {
+        assert!(
+            query["properties"]["metadata"]["properties"][name]["$ref"].is_string(),
+            "{name}"
+        );
+    }
+    for name in expansions {
+        assert!(
+            query["properties"]["expansions"]["properties"][name]["$ref"].is_string(),
+            "{name}"
+        );
+    }
+    assert!(validate_against(QUERY_SCHEMA_ID, &json!({"metadata": 1})).is_err());
 }

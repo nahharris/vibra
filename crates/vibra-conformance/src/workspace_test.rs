@@ -38,8 +38,13 @@ impl ProfileHandler for WorkspaceTestHandler {
             Ok(snapshot) => snapshot,
             Err(diagnostics) => return Ok(CaseObservation::refuted(diagnostics)),
         };
-        let run =
-            run_tests_in(&snapshot, None, &case.host_world()?, MemoryBudget::DEFAULT)?;
+        let run = run_tests_in(
+            &snapshot,
+            None,
+            &case.host_world()?,
+            MemoryBudget::DEFAULT,
+            &vibra_workspace::Expectations::default(),
+        )?;
         let mut observation = CaseObservation::new(verdict(run.result()));
         observation.diagnostics = run.diagnostics().to_vec();
         observation

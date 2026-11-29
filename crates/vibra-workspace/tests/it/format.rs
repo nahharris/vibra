@@ -12,7 +12,13 @@ const CANONICAL: &str =
 
 fn plan(root: &TempDir, path: &str) -> vibra_workspace::FormatPlan {
     let capture = WorkspaceCapture::capture(root.path(), Discovery::Exact);
-    plan_format(root.path(), &capture, path).expect("an admitted extension")
+    plan_format(
+        root.path(),
+        &capture,
+        path,
+        &vibra_workspace::Expectations::default(),
+    )
+    .expect("an admitted extension")
 }
 
 fn codes(plan: &vibra_workspace::FormatPlan) -> Vec<DiagnosticCode> {
@@ -95,8 +101,24 @@ fn another_extension_is_invalid_input() {
         TempDir::project("fmt-extension", LIBRARY, &[("src/app/main.vib", MESSY)]);
     root.write("README.md", "# readme\n");
     let capture = WorkspaceCapture::capture(root.path(), Discovery::Exact);
-    assert!(plan_format(root.path(), &capture, "README.md").is_err());
-    assert!(plan_format(root.path(), &capture, "../x.md").is_err());
+    assert!(
+        plan_format(
+            root.path(),
+            &capture,
+            "README.md",
+            &vibra_workspace::Expectations::default()
+        )
+        .is_err()
+    );
+    assert!(
+        plan_format(
+            root.path(),
+            &capture,
+            "../x.md",
+            &vibra_workspace::Expectations::default()
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -108,7 +130,13 @@ fn without_a_project_a_document_is_formatted_with_no_revision() {
         capture.diagnostics()[0].code(),
         DiagnosticCode::ProjectNotFound
     );
-    let plan = plan_format(root.path(), &capture, "a.vib").expect("admitted");
+    let plan = plan_format(
+        root.path(),
+        &capture,
+        "a.vib",
+        &vibra_workspace::Expectations::default(),
+    )
+    .expect("admitted");
     assert_eq!(plan.revision(), None);
     assert_eq!(plan.text(), Some(CANONICAL));
 }

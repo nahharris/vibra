@@ -31,6 +31,7 @@ use super::{
 use crate::check::callables::{mark_tail, substitute_with};
 use crate::check::declare::{BoundData, BoundGoal, GoalHead, key_diagnostic};
 use crate::check::effects;
+use crate::check::facts::{self, ChoiceInputs, ChoiceView, NodeKey};
 use crate::check::interfaces::same_head;
 
 /// The most goals one search for evidence visits.
@@ -100,6 +101,22 @@ pub(super) struct Evidence {
     /// where the evidence leaves it abstract.
     choices: Vec<(String, Option<Type>)>,
     view: View,
+}
+
+impl View {
+    /// The view as a choice records it.
+    fn chosen(view: Option<&Self>) -> ChoiceView<'_> {
+        match view {
+            Some(Self::Public) => ChoiceView::Public,
+            Some(Self::Evidence) => ChoiceView::Evidence,
+            Some(Self::Selected(implementation, binders)) => ChoiceView::Selected {
+                implementation: *implementation,
+                binders,
+            },
+            Some(Self::Structural) => ChoiceView::Structural,
+            None => ChoiceView::Unresolved,
+        }
+    }
 }
 
 /// A further goal the evidence rests on.
@@ -384,17 +401,21 @@ impl<'a> BodyChecker<'_, 'a> {
     }
 
     /// The evidence that `receiver` implements `interface` at `arguments`,
-    /// of which `None` are still undetermined.
+    /// of which `None` are still undetermined. `site` is the application
+    /// whose choice it makes final, `None` for an inference trial; once the
+    /// search succeeds, each implementation it selected is recorded there.
     pub(super) fn evidence(
         &self,
+        site: Option<ByteSpan>,
         receiver: &Type,
         interface: usize,
         arguments: &[Option<Type>],
     ) -> Found {
         let (found, mut goals) = self.select_one(receiver, interface, arguments);
-        if !matches!(found, Found::One(_)) {
+        let Found::One(root) = &found else {
             return found;
-        }
+        };
+        let mut accepted = Vec::new();
         let mut visited = 0_usize;
         while let Some(goal) = goals.pop() {
             visited = visited.saturating_add(1);
@@ -417,6 +438,33 @@ impl<'a> BodyChecker<'_, 'a> {
                 return Found::None;
             }
             goals.extend(more);
+            accepted.push((goal, sub));
+        }
+        if let Some(span) = site.filter(|_| self.settled()) {
+            let chosen = std::iter::once((receiver, interface, arguments, root)).chain(
+                accepted.iter().map(|(goal, sub)| {
+                    (
+                        &goal.receiver,
+                        goal.interface,
+                        goal.arguments.as_slice(),
+                        sub,
+                    )
+                }),
+            );
+            for (receiver, interface, arguments, evidence) in chosen {
+                if let View::Selected(implementation, assignment) = &evidence.view {
+                    facts::record_choice(
+                        NodeKey::new(&self.source_id, span),
+                        &ChoiceInputs::Conformance {
+                            receiver,
+                            interface,
+                            arguments,
+                            implementation: *implementation,
+                            assignment,
+                        },
+                    );
+                }
+            }
         }
         found
     }
@@ -912,7 +960,7 @@ impl<'a> BodyChecker<'_, 'a> {
         let arguments = (0..params)
             .map(|at| state.instance(&Type::Binder(at)))
             .collect::<Vec<_>>();
-        match self.evidence(&receiver, interface, &arguments) {
+        match self.evidence(Some(state.application), &receiver, interface, &arguments) {
             Found::One(evidence) => self.apply_evidence(state, evidence),
             Found::Many => {
                 self.report(
@@ -1097,6 +1145,23 @@ impl<'a> BodyChecker<'_, 'a> {
                 (function, binders)
             }),
         };
+        if self.settled() {
+            facts::record_choice(
+                NodeKey::new(&self.source_id, application),
+                &ChoiceInputs::Member {
+                    interface: dispatch.interface,
+                    member: &dispatch.member,
+                    receiver: &receiver,
+                    arguments: &arguments,
+                    member_arguments: &member_arguments,
+                    choices: &choices,
+                    view: View::chosen(dispatch.view.as_ref()),
+                    target: target
+                        .as_ref()
+                        .map(|(function, binders)| (*function, binders.as_slice())),
+                },
+            );
+        }
         if let Some((function, binders)) = target {
             if program
                 .functions
@@ -1210,7 +1275,12 @@ impl<'a> BodyChecker<'_, 'a> {
                 };
                 let span = sources.get(at).copied().flatten().unwrap_or(application);
                 let known = arguments.iter().cloned().map(Some).collect::<Vec<_>>();
-                let evidence = match self.evidence(&actual, bound.interface, &known) {
+                let evidence = match self.evidence(
+                    Some(application),
+                    &actual,
+                    bound.interface,
+                    &known,
+                ) {
                     Found::One(evidence) => evidence,
                     Found::None | Found::Many => {
                         if let Some(done) = resolved.get_mut(at) {
@@ -1394,7 +1464,7 @@ impl<'a> BodyChecker<'_, 'a> {
         let Some(ordered) = self.program.library_interface(Library::Ordered) else {
             return true;
         };
-        !matches!(self.evidence(key, ordered, &[]), Found::One(_))
+        !matches!(self.evidence(None, key, ordered, &[]), Found::One(_))
     }
 
     /// Fixes the open type parameters of `pattern`, a written interface
@@ -1424,7 +1494,8 @@ impl<'a> BodyChecker<'_, 'a> {
             .iter()
             .map(|argument| closed(argument, assignment))
             .collect::<Vec<_>>();
-        let Found::One(evidence) = self.evidence(actual, interface, &known) else {
+        let Found::One(evidence) = self.evidence(None, actual, interface, &known)
+        else {
             return false;
         };
         let Some(found_arguments) =
@@ -1495,8 +1566,9 @@ impl<'a> BodyChecker<'_, 'a> {
                     .iter()
                     .position(|data| data.id.as_ref() == Some(id));
                 let known = arguments.iter().cloned().map(Some).collect::<Vec<_>>();
-                let found =
-                    interface.map(|interface| self.evidence(actual, interface, &known));
+                let found = interface.map(|interface| {
+                    self.evidence(Some(span), actual, interface, &known)
+                });
                 let Some(Found::One(evidence)) = found else {
                     return self.conform(expected, actual, node, span, code);
                 };
@@ -1598,7 +1670,8 @@ impl<'a> BodyChecker<'_, 'a> {
         let arguments = (0..dispatch.params)
             .map(|at| closed(&Type::Binder(at), &assignment))
             .collect::<Vec<_>>();
-        let evidence = match self.evidence(&receiver, interface, &arguments) {
+        let evidence = match self.evidence(Some(span), &receiver, interface, &arguments)
+        {
             Found::One(evidence) => evidence,
             Found::Many => {
                 self.report(

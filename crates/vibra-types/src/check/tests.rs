@@ -406,3 +406,60 @@ fn callable_depth_counts_its_parameters() {
     );
     assert_eq!(faults(&source), []);
 }
+
+/// The seams of step 02 (architecture, "The seams of step 02"): a check
+/// answers the empty fact tables, and `record_choice` is given, for one
+/// application whose implementation's bound rests on two more, one call from
+/// `contract_target` and three from the goal loop of `evidence`, each with
+/// the full instantiation at the application.
+#[test]
+fn the_facts_hooks_are_silent_and_see_every_choice() -> Result<(), String> {
+    let source = "interface Sized\n  fn size takes {value: Self} returns r: I32 endfn\nendinterface\ntype Small of I32\n  impl Sized\n    fn size takes {value: Self} returns r: I32 do return 1i32 endfn\n  endimpl\nendtype\ntype Flag of Bool\n  impl Sized\n    fn size takes {value: Self} returns r: I32 do return 2i32 endfn\n  endimpl\nendtype\ntype Pair(A B) of {a: A b: B} given {A: Sized B: Sized}\n  impl Sized\n    fn size takes {value: Self} returns r: I32 do return 3i32 endfn\n  endimpl\nendtype\nfn main returns r: I32 do return Sized.size(Pair(a: Small(4i32) b: Flag(true))) endfn\n";
+    let (result, choices) =
+        super::facts::observe::choices(|| check_source(SOURCE, source));
+    assert!(
+        result.diagnostics().is_empty(),
+        "{:#?}",
+        result.diagnostics()
+    );
+    assert_eq!(result.facts(), &super::Facts::default());
+    assert!(result.checked_edges().is_empty());
+    let application = at(source, "Sized.size(Pair(a: Small(4i32) b: Flag(true)))", 0);
+    let own = choices
+        .iter()
+        .filter(|choice| {
+            choice.site.source_id.as_ref() == SOURCE && choice.site.span == application
+        })
+        .collect::<Vec<_>>();
+    let (members, conformances): (Vec<&&super::facts::observe::Choice>, Vec<_>) =
+        own.iter().partition(|choice| choice.kind == "member");
+    let [member] = members.as_slice() else {
+        return Err(format!("one member choice: {own:#?}"));
+    };
+    assert_eq!(member.site.span, application);
+    assert!(member.receiver.contains("Pair"), "{member:#?}");
+    assert!(member.implementation.is_some(), "{member:#?}");
+    assert_eq!(conformances.len(), 3, "{own:#?}");
+    let mut receivers = conformances
+        .iter()
+        .map(|choice| {
+            assert_eq!(choice.site.span, application);
+            assert!(choice.implementation.is_some(), "{choice:#?}");
+            assert!(
+                choice.arguments.iter().all(|argument| argument != "_"),
+                "{choice:#?}"
+            );
+            choice.receiver.clone()
+        })
+        .collect::<Vec<_>>();
+    receivers.sort();
+    assert_eq!(receivers.len(), 3);
+    assert!(receivers.iter().any(|receiver| receiver.contains("Flag")));
+    assert!(receivers.iter().any(|receiver| receiver.contains("Small")));
+    assert!(
+        receivers
+            .iter()
+            .any(|receiver| receiver.contains("Pair") && receiver.contains("Small"))
+    );
+    Ok(())
+}

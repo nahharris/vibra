@@ -35,8 +35,8 @@ Crates: `vibra-workspace`, `vibra-cli`, `vibra-schema`, `vibra-conformance`,
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-workspace/src/format_plan.rs:53` | `pub struct WorkspaceCapture` | the one capture a query answers from |
-| `crates/vibra-workspace/src/format_plan.rs:150` | `pub fn revision` | the revision the result names |
+| `crates/vibra-workspace/src/format_plan.rs:47` | `pub struct WorkspaceCapture` | the one capture a query answers from |
+| `crates/vibra-workspace/src/format_plan.rs:161` | `pub fn revision` | the revision the result names |
 | `crates/vibra-resolve/src/snapshot.rs:218` | `pub struct Resolution` | declarations by identity and path |
 | `crates/vibra-resolve/src/paths.rs:545` | `if let Some(binding) = self` | the module scope: one binding per name, a declaration or an import |
 | `crates/vibra-syntax/src/source/section.rs:46` | `pub struct Construct` | a declaration's sections and nested items, for a section or `impl` part |
@@ -44,7 +44,7 @@ Crates: `vibra-workspace`, `vibra-cli`, `vibra-schema`, `vibra-conformance`,
 | `crates/vibra-syntax/src/source/declaration.rs:81` | `pub struct Atom<'a> {` | the typed parts of the subject atom (step 03) |
 | `crates/vibra-diagnostics/src/registry.rs:185` | `pub enum DiagnosticCode` | the code subject |
 | `crates/vibra-diagnostics/src/registry.rs:224` | `pub const fn summary` | its summary |
-| `crates/vibra-cli/src/check.rs:172` | `pub fn run` | the shape of a command over a capture, with limits reached |
+| `crates/vibra-cli/src/check.rs:190` | `pub fn run` | the shape of a command over a capture, with limits reached |
 | `crates/vibra-conformance/src/format.rs:23` | `pub struct FormatHandler` | the model of a `toolingV2` handler |
 
 From step 02: the dispatcher table of `query::mod`, `projection::to_vibon`,

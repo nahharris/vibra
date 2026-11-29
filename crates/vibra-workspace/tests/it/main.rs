@@ -31,3 +31,53 @@ mod dependencies;
 mod dual_run;
 mod entry;
 mod run;
+
+/// Q52, `V2-PROJECT-empty-directory-no-collision`: the layout is read from
+/// the captured module files, so a directory that holds no module beside
+/// `text.vib` is no part of it: the capture is accepted and its revision is
+/// the tree's without the directory. With a module beneath the directory,
+/// `text.vib` collides with it. A git checkout keeps no empty directory, so
+/// the corpus case holds a file that is not a module there instead.
+mod layout {
+    use vibra_diagnostics::DiagnosticCode;
+    use vibra_workspace::{Discovery, WorkspaceCapture};
+
+    use crate::support::{LIBRARY, TempDir};
+
+    const TEXT: &str = "fn main returns r: I32 do return 1i32 endfn\n";
+
+    fn captured(label: &str, files: &[(&str, &str)]) -> WorkspaceCapture {
+        let tree = TempDir::project(label, LIBRARY, files);
+        WorkspaceCapture::capture(tree.path(), Discovery::Exact)
+    }
+
+    #[test]
+    fn an_empty_directory_beside_a_module_collides_with_nothing() {
+        let plain = captured("layout-plain", &[("src/app/text.vib", TEXT)]);
+        let empty = captured(
+            "layout-empty",
+            &[
+                ("src/app/text.vib", TEXT),
+                ("src/app/text/", ""),
+                ("src/app/Text/", ""),
+            ],
+        );
+        assert!(plain.diagnostics().is_empty(), "{:?}", plain.diagnostics());
+        assert!(empty.diagnostics().is_empty(), "{:?}", empty.diagnostics());
+        assert!(plain.revision().is_some());
+        assert_eq!(empty.revision(), plain.revision());
+        let nested = captured(
+            "layout-nested",
+            &[("src/app/text.vib", TEXT), ("src/app/text/child.vib", TEXT)],
+        );
+        let collisions = nested
+            .diagnostics()
+            .iter()
+            .filter(|diagnostic| {
+                diagnostic.code() == DiagnosticCode::ModuleFileDirectoryCollision
+            })
+            .map(|diagnostic| diagnostic.source_id())
+            .collect::<Vec<_>>();
+        assert_eq!(collisions, [Some("src/app/text.vib")]);
+    }
+}

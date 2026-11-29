@@ -24,6 +24,7 @@ mod cycle;
 mod declare;
 mod effects;
 mod expr;
+mod facts;
 mod generics;
 mod interfaces;
 mod literal;
@@ -47,6 +48,9 @@ use declare::{BuildInputs, PackageName, Program, Source, parse_all};
 pub use effects::entry::{
     DataReference, EntryLeaf, EntrySignature, GrantShape, LeafType, RowEntry,
     TargetCheck, TargetEntry,
+};
+pub use facts::{
+    BodyVerdict, CheckedEdge, EdgeKind, Fact, FactStatus, Facts, NodeFact, NodeKey,
 };
 pub use obligation::{Obligation, ObligationKind, ObligationStatus};
 
@@ -345,6 +349,9 @@ fn check_with(
     result.targets = targets;
     diagnostics.append(&mut result.diagnostics);
     result.diagnostics = diagnostics;
+    for (declaration, _) in &result.functions {
+        facts::finish_body(declaration, &result.diagnostics);
+    }
     if result.has_errors() {
         result.module_set = None;
         if !result.types_known() {

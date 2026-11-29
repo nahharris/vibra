@@ -16,7 +16,7 @@ Crates: `vibra-fmt`, `vibra-workspace`, `vibra-cli`, `conformance/cases`.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-fmt/src/lib.rs:42` | `pub fn format_document` | the text source |
+| `crates/vibra-fmt/src/lib.rs:43` | `pub fn format_document` | the text source |
 | `crates/vibra-resolve/src/identity.rs:131` | `pub fn identity` | the anchor |
 
 The files owned below are those the findings can touch.

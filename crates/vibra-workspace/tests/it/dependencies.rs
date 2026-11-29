@@ -69,7 +69,7 @@ fn money_tree(label: &str, main: &str, extra: &[(&str, &str)]) -> TempDir {
 
 fn check(root: &Path) -> WorkspaceCheck {
     let snapshot = capture(root).expect("the project captures");
-    check_snapshot(&snapshot, None)
+    check_snapshot(&snapshot, None, &vibra_workspace::Expectations::default())
 }
 
 fn codes(diagnostics: &[Diagnostic]) -> Vec<(DiagnosticCode, Option<&str>)> {
@@ -158,8 +158,13 @@ fn a_test_module_imports_a_dependency() {
     let test = "use @std.assert enduse\n\nuse @money.amount enduse\n\ntest \"keeps cents\" do assert.equal(5i32 amount.cents(5i32)) endtest\n";
     let tree = money_tree("dep-test", USES_MONEY, &[("tests/money.vib", test)]);
     let snapshot = capture(tree.path()).expect("captured");
-    let run =
-        run_tests(&snapshot, None, MemoryBudget::DEFAULT).expect("a valid selection");
+    let run = run_tests(
+        &snapshot,
+        None,
+        MemoryBudget::DEFAULT,
+        &vibra_workspace::Expectations::default(),
+    )
+    .expect("a valid selection");
     let outcomes = run
         .items()
         .iter()
@@ -753,7 +758,11 @@ fn checking_a_program_reports_a_fault_of_its_own_library() {
         ],
     );
     let snapshot = capture(tree.path()).expect("captured");
-    let program = check_snapshot(&snapshot, Some("@hello"));
+    let program = check_snapshot(
+        &snapshot,
+        Some("@hello"),
+        &vibra_workspace::Expectations::default(),
+    );
     let sources = program
         .diagnostics()
         .iter()

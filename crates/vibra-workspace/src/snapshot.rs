@@ -3,12 +3,16 @@
 //! `docs/spec/04-programs-and-packages.md`, "Discovery and the source
 //! snapshot", in the order this module applies it:
 //!
-//! 1. Unit names and target roots. A target or dependency named `tests` or
-//!    `std` is `@project.reservedUnitName`. A root is a non-empty relative
-//!    path without `.` or `..` parts whose canonical directory exists inside
-//!    the canonical project root, and is not itself a link
-//!    (`@project.invalidTargetRoot`). The optional `tests/` root follows the
-//!    same rules.
+//! 1. Unit names and target roots. A target or dependency named `tests`,
+//!    `std`, or `workspace` is `@project.reservedUnitName`. A root is a
+//!    non-empty relative path without `.` or `..` parts whose canonical
+//!    directory exists inside the canonical project root, and is not itself a
+//!    link (`@project.invalidTargetRoot`). A file belongs to the package of
+//!    the nearest `project.vibon` above it, so a root at or beneath a
+//!    directory inside the project root that holds another `project.vibon`
+//!    is `@project.invalidTargetRoot` at its `root` value, related to that
+//!    marker, decided by one kind per directory from the project root down to
+//!    the target root. The optional `tests/` root follows the same rules.
 //! 2. Overlap. Canonical roots are pairwise disjoint, the later one is
 //!    `@project.overlappingTargetRoots`, and every target root is disjoint
 //!    from `tests/`. These checks finish before any source directory is
@@ -21,7 +25,11 @@
 //!    exact extension `.vib`; every name on its path is an identifier that is
 //!    not a reserved word (`@module.invalidSegment`). Paths that differ only
 //!    by case are `@module.caseCollision`, and `text.vib` beside `text/` is
-//!    `@module.fileDirectoryCollision`.
+//!    `@module.fileDirectoryCollision`. The layout is a function of the
+//!    module files: a directory with no module beneath it is no part of it
+//!    and collides with nothing. A `project.vibon` in a directory the walk
+//!    lists is `@project.invalidTargetRoot` at the root's `root` value,
+//!    decided when that directory is listed.
 //! 4. Dependencies. After the root's own checks pass, [`crate::dependencies`]
 //!    reads the dependency graph; each dependency's unit is walked under the
 //!    same rules, with its package's directory as its project root.
@@ -31,21 +39,28 @@
 //! 6. Nesting. Each module is measured against the source nesting limit
 //!    ([`crate::nesting_fault`]); a module nested past it is kept, with its fault
 //!    in [`SourceSnapshot::limit_faults`], so that its text can be shown.
+//!
+//! [`SourceSnapshot::capture`] reads through one [`FileTree`] and through
+//! nothing else, inside the acquisition loop of Q56: it acquires the
+//! invoked root, discovers, and starts again with the larger set when the
+//! dependency graph names a package not held, at most
+//! [`coordination::ROUNDS`] times. The [`Hold`] it returns belongs to the
+//! caller.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
-use std::fs;
-use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 use vibra_syntax::{is_reserved_word, parse_source};
 
 use crate::dependencies::{Dependencies, name_faults};
-use crate::discovery::DiscoveredProject;
+use crate::discovery::{DiscoveredProject, Discovery, load, locate};
+use crate::edit::coordination::{self, Hold, Mode};
 use crate::nesting::{SOURCE_NESTING, nesting_fault};
 use crate::project::{PROJECT_FILE_NAME, Package, TargetKind};
 use crate::revision::{RevisionKind, RevisionRecord, embedded_toolchain_record};
+use crate::tree::{EntryKind, FileTree};
 
 /// The name of the test unit's root directory, and its source identity.
 pub const TESTS_ROOT: &str = "tests";
@@ -155,24 +170,168 @@ pub struct SourceSnapshot {
     units: Vec<SourceUnit>,
     /// Each dependency's project file, by its path from the project root.
     dependency_files: Vec<(String, Vec<u8>)>,
+    /// The revision records of the approval documents, which
+    /// [`crate::approval::capture`] reads.
+    approvals: Vec<RevisionRecord>,
     unavailable: Vec<Diagnostic>,
     /// `@tool.limitExceeded` for each module nested past the source nesting
     /// limit, in module order.
     limit_faults: Vec<Diagnostic>,
 }
 
+/// What one capture gives: the project when discovery found it, the snapshot
+/// or every fault that stopped it, and the hold the command now owns.
+#[derive(Debug)]
+pub struct Captured {
+    /// The discovered project, when discovery succeeded.
+    pub project: Option<DiscoveredProject>,
+    /// The snapshot, or the faults of discovery, of the walk, or
+    /// `@project.busy`.
+    pub snapshot: Result<SourceSnapshot, Vec<Diagnostic>>,
+    /// The locks the capture took, which the caller releases; `None` when
+    /// it took none.
+    pub hold: Option<Hold>,
+}
+
+/// One round of the acquisition loop.
+enum Round {
+    /// The capture is complete under the hold.
+    Done(Box<Result<SourceSnapshot, Vec<Diagnostic>>>),
+    /// The dependency graph names packages the hold does not cover.
+    Grow(Vec<PathBuf>),
+}
+
+/// `@project.busy`: a package another vibra command holds.
+fn busy(package: &Path) -> Vec<Diagnostic> {
+    vec![Diagnostic::new(
+        DiagnosticCode::ProjectBusy,
+        ByteSpan::empty_at(0),
+        format!(
+            "another vibra command holds the package at {}; nothing was read or changed",
+            package.display()
+        ),
+    )]
+}
+
 impl SourceSnapshot {
-    /// Checks the unit names and roots, walks every root and `tests/`, and
-    /// copies the modules' bytes.
-    pub fn capture(project: DiscoveredProject) -> Result<Self, Vec<Diagnostic>> {
-        let mut roots = validate_roots(&project)?;
-        let dependencies = crate::dependencies::load(&project)?;
+    /// Discovers the project of `start` and captures its snapshot through
+    /// `tree`, holding its package set in `mode`: the root is located,
+    /// acquired, and its marker read; the unit names and roots are checked;
+    /// the dependency graph is read, and when it names a package the hold
+    /// does not cover, the hold is released and the round starts again with
+    /// the larger set; then every root and `tests/` is walked, the modules'
+    /// bytes are copied, and the approval documents are read. The hold is
+    /// returned and never released here.
+    pub fn capture(
+        tree: &dyn FileTree,
+        start: &Path,
+        discovery: Discovery,
+        mode: Mode,
+    ) -> Captured {
+        let root = match locate(tree, start, discovery) {
+            Ok(root) => root,
+            Err(diagnostics) => {
+                return Captured {
+                    project: None,
+                    snapshot: Err(diagnostics),
+                    hold: None,
+                };
+            }
+        };
+        let mut known = vec![root.clone()];
+        for _ in 0..coordination::ROUNDS {
+            let hold = match coordination::acquire(&root, &known, mode) {
+                Ok(hold) => hold,
+                Err(held) => {
+                    return Captured {
+                        project: None,
+                        snapshot: Err(busy(held.package())),
+                        hold: None,
+                    };
+                }
+            };
+            let found = match load(tree, &root) {
+                Ok(found) => found,
+                Err(diagnostics) => {
+                    return Captured {
+                        project: None,
+                        snapshot: Err(diagnostics),
+                        hold: Some(hold),
+                    };
+                }
+            };
+            match Self::round(tree, &found, &known) {
+                Round::Done(snapshot) => {
+                    return Captured {
+                        project: Some(found),
+                        snapshot: *snapshot,
+                        hold: Some(hold),
+                    };
+                }
+                Round::Grow(packages) => {
+                    coordination::release(hold);
+                    known.extend(packages);
+                }
+            }
+        }
+        // No project and no revision: a package another command holds
+        // leaves nothing read (Q56).
+        Captured {
+            project: None,
+            snapshot: Err(busy(&root)),
+            hold: None,
+        }
+    }
+
+    /// One round of [`Self::capture`] over the discovered `project`,
+    /// whose packages `held` are held.
+    fn round(
+        tree: &dyn FileTree,
+        project: &DiscoveredProject,
+        held: &[PathBuf],
+    ) -> Round {
+        let mut roots = match validate_roots(tree, project) {
+            Ok(roots) => roots,
+            Err(diagnostics) => return Round::Done(Box::new(Err(diagnostics))),
+        };
+        let loaded = crate::dependencies::load(tree, project);
+        let outside = loaded
+            .packages
+            .iter()
+            .filter(|package| !held.contains(package))
+            .cloned()
+            .collect::<Vec<_>>();
+        if !outside.is_empty() {
+            return Round::Grow(outside);
+        }
+        let dependencies = match loaded.dependencies {
+            Ok(dependencies) => dependencies,
+            Err(diagnostics) => return Round::Done(Box::new(Err(diagnostics))),
+        };
         add_dependency_roots(&mut roots, &dependencies);
+        Round::Done(Box::new(Self::read(
+            tree,
+            project.clone(),
+            &roots,
+            &dependencies,
+        )))
+    }
+
+    /// Walks every root and copies the modules' bytes.
+    fn read(
+        tree: &dyn FileTree,
+        project: DiscoveredProject,
+        roots: &[Root],
+        dependencies: &Dependencies,
+    ) -> Result<Self, Vec<Diagnostic>> {
         let mut diagnostics = Vec::new();
         let mut walks = Vec::with_capacity(roots.len());
-        for root in &roots {
-            let mut walk =
-                Walk::new(root.project_root.as_deref().unwrap_or(project.root()), root);
+        for root in roots {
+            let mut walk = Walk::new(
+                tree,
+                root.project_root.as_deref().unwrap_or(project.root()),
+                root,
+            );
             walk.run();
             walk.collisions();
             diagnostics.append(&mut walk.diagnostics);
@@ -185,7 +344,7 @@ impl SourceSnapshot {
         for (root, candidates) in roots.iter().zip(walks) {
             let mut modules = Vec::with_capacity(candidates.len());
             for candidate in candidates {
-                match fs::read(&candidate.canonical) {
+                match tree.read(&candidate.canonical) {
                     Ok(bytes) => modules.push(SourceFile {
                         source_id: candidate.source_id,
                         path: module_path(&root.name, &candidate.segments),
@@ -222,16 +381,17 @@ impl SourceSnapshot {
         if !collisions.is_empty() {
             return Err(collisions);
         }
+        let approvals = crate::approval::capture(tree, project.root())?;
         let limit_faults = limit_faults(&units);
         Ok(Self {
             project,
             units,
             dependency_files: dependencies.files().to_vec(),
+            approvals,
             unavailable: dependencies.unavailable().to_vec(),
             limit_faults,
         })
     }
-
     /// `@tool.unavailable` at each `@git` dependency entry of every project
     /// file read: a valid construct outside this release.
     #[must_use]
@@ -338,6 +498,7 @@ impl SourceSnapshot {
                 module.bytes.clone(),
             )
         }));
+        records.extend(self.approvals.iter().cloned());
         records
     }
 }
@@ -406,6 +567,9 @@ struct Root {
     canonical: PathBuf,
     /// The span of the target's `root` value; `None` for `tests/`.
     span: Option<ByteSpan>,
+    /// The source identity of the project file that writes the `root`
+    /// value; `tests` for `tests/`.
+    span_source: String,
     /// The canonical directory of a dependency's package, its project root
     /// for the walk; `None` for the root project's units.
     project_root: Option<PathBuf>,
@@ -431,6 +595,7 @@ fn add_dependency_roots(roots: &mut Vec<Root>, dependencies: &Dependencies) {
         relative: unit.root().to_owned(),
         canonical: unit.canonical_root().to_path_buf(),
         span: Some(unit.root_span().1),
+        span_source: unit.root_span().0.to_owned(),
         project_root: Some(unit.package_root().to_path_buf()),
         package: Some(unit.package().clone()),
         dependencies: unit.dependencies().to_vec(),
@@ -461,9 +626,10 @@ fn source_id_collisions(units: &[SourceUnit]) -> Vec<Diagnostic> {
     sorted(diagnostics)
 }
 
-/// Whether `name` is a reserved unit name.
+/// Whether `name` is a reserved unit name: `tests`, `std`, or
+/// `workspace`, exactly.
 pub(crate) fn is_reserved_unit(name: &str) -> bool {
-    matches!(name, "tests" | "std")
+    matches!(name, "tests" | "std" | "workspace")
 }
 
 /// Whether `value` is a non-empty relative path without `.` or `..` parts.
@@ -483,13 +649,14 @@ pub(crate) fn lexically_relative(value: &str) -> bool {
 /// The canonical directory of `relative` below `project_root`, or the code of
 /// the fault and its reason.
 pub(crate) fn canonical_root(
+    tree: &dyn FileTree,
     project_root: &Path,
     relative: &str,
 ) -> Result<Option<PathBuf>, (DiagnosticCode, String)> {
     let lexical = project_root.join(relative);
-    let metadata = match fs::symlink_metadata(&lexical) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+    let kind = match tree.kind(&lexical) {
+        Ok(Some(kind)) => kind,
+        Ok(None) => return Ok(None),
         Err(error) => {
             return Err((
                 DiagnosticCode::ProjectIoError,
@@ -497,19 +664,19 @@ pub(crate) fn canonical_root(
             ));
         }
     };
-    if metadata.file_type().is_symlink() {
+    if kind.is_link() {
         return Err((
             DiagnosticCode::ProjectInvalidTargetRoot,
             "a source root is not a link".to_owned(),
         ));
     }
-    let canonical = fs::canonicalize(&lexical).map_err(|error| {
-        (
+    let Some(canonical) = kind.canonical().map(Path::to_path_buf) else {
+        return Err((
             DiagnosticCode::ProjectIoError,
-            format!("cannot resolve the root: {error}"),
-        )
-    })?;
-    if !canonical.is_dir() {
+            "cannot resolve the root".to_owned(),
+        ));
+    };
+    if !kind.is_directory() {
         return Err((
             DiagnosticCode::ProjectInvalidTargetRoot,
             "a source root is a directory".to_owned(),
@@ -524,7 +691,59 @@ pub(crate) fn canonical_root(
     Ok(Some(canonical))
 }
 
-fn validate_roots(project: &DiscoveredProject) -> Result<Vec<Root>, Vec<Diagnostic>> {
+/// The path from `project_root`, `/` separated, of the first
+/// `project.vibon` in a directory from `project_root`'s child on the path
+/// `relative` down to `relative` itself: one kind per directory.
+pub(crate) fn nested_marker(
+    tree: &dyn FileTree,
+    project_root: &Path,
+    relative: &str,
+) -> Result<Option<String>, (DiagnosticCode, String)> {
+    let mut directory = project_root.to_path_buf();
+    let mut path = String::new();
+    for part in relative.split(['/', '\\']).filter(|part| !part.is_empty()) {
+        directory.push(part);
+        if !path.is_empty() {
+            path.push('/');
+        }
+        path.push_str(part);
+        let marker = format!("{path}/{PROJECT_FILE_NAME}");
+        match tree.kind(&directory.join(PROJECT_FILE_NAME)) {
+            Ok(Some(kind)) if kind.followed() == Some(EntryKind::File) => {
+                return Ok(Some(marker));
+            }
+            Ok(_) => {}
+            Err(error) => {
+                return Err((
+                    DiagnosticCode::ProjectIoError,
+                    format!("cannot inspect {marker}: {error}"),
+                ));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// `@project.invalidTargetRoot` at `span` of `source_id`, a root that lies
+/// in the directory of the package whose project file is `marker`.
+fn nested_root(source_id: &str, span: ByteSpan, marker: String) -> Diagnostic {
+    Diagnostic::new(
+        DiagnosticCode::ProjectInvalidTargetRoot,
+        span,
+        "a source root lies in no other package's directory",
+    )
+    .with_source_id(source_id)
+    .with_related_source(
+        marker,
+        ByteSpan::empty_at(0),
+        "the project file of another package",
+    )
+}
+
+fn validate_roots(
+    tree: &dyn FileTree,
+    project: &DiscoveredProject,
+) -> Result<Vec<Root>, Vec<Diagnostic>> {
     let project_root = project.root();
     let mut diagnostics = Vec::new();
     let mut roots = Vec::new();
@@ -538,20 +757,37 @@ fn validate_roots(project: &DiscoveredProject) -> Result<Vec<Root>, Vec<Diagnost
             ));
             continue;
         }
-        match canonical_root(project_root, target.root()) {
-            Ok(Some(canonical)) => roots.push(Root {
-                name: target.name().to_owned(),
-                kind: match target.kind() {
-                    TargetKind::Bin => UnitKind::Bin,
-                    TargetKind::Lib => UnitKind::Lib,
-                },
-                relative: target.root().replace('\\', "/"),
-                canonical,
-                span: Some(target.root_span()),
-                project_root: None,
-                package: None,
-                dependencies: Vec::new(),
-            }),
+        match canonical_root(tree, project_root, target.root()) {
+            Ok(Some(canonical)) => {
+                match nested_marker(tree, project_root, target.root()) {
+                    Ok(None) => roots.push(Root {
+                        name: target.name().to_owned(),
+                        kind: match target.kind() {
+                            TargetKind::Bin => UnitKind::Bin,
+                            TargetKind::Lib => UnitKind::Lib,
+                        },
+                        relative: target.root().replace('\\', "/"),
+                        canonical,
+                        span: Some(target.root_span()),
+                        span_source: PROJECT_FILE_NAME.to_owned(),
+                        project_root: None,
+                        package: None,
+                        dependencies: Vec::new(),
+                    }),
+                    Ok(Some(marker)) => diagnostics.push(nested_root(
+                        PROJECT_FILE_NAME,
+                        target.root_span(),
+                        marker,
+                    )),
+                    Err((code, message)) => {
+                        diagnostics.push(project_fault(
+                            code,
+                            target.root_span(),
+                            message,
+                        ));
+                    }
+                }
+            }
             Ok(None) => diagnostics.push(project_fault(
                 DiagnosticCode::ProjectInvalidTargetRoot,
                 target.root_span(),
@@ -563,13 +799,14 @@ fn validate_roots(project: &DiscoveredProject) -> Result<Vec<Root>, Vec<Diagnost
         }
     }
 
-    let tests = match canonical_root(project_root, TESTS_ROOT) {
+    let tests = match canonical_root(tree, project_root, TESTS_ROOT) {
         Ok(canonical) => canonical.map(|canonical| Root {
             name: "@tests".to_owned(),
             kind: UnitKind::Tests,
             relative: TESTS_ROOT.to_owned(),
             canonical,
             span: None,
+            span_source: TESTS_ROOT.to_owned(),
             project_root: None,
             package: None,
             dependencies: Vec::new(),
@@ -630,8 +867,8 @@ struct Candidate {
 }
 
 /// The walk of one root.
-#[derive(Debug)]
 struct Walk<'a> {
+    tree: &'a dyn FileTree,
     project_root: &'a Path,
     root: &'a Root,
     candidates: Vec<Candidate>,
@@ -651,8 +888,9 @@ enum Entry {
 }
 
 impl<'a> Walk<'a> {
-    fn new(project_root: &'a Path, root: &'a Root) -> Self {
+    fn new(tree: &'a dyn FileTree, project_root: &'a Path, root: &'a Root) -> Self {
         Self {
+            tree,
             project_root,
             root,
             candidates: Vec::new(),
@@ -703,24 +941,8 @@ impl<'a> Walk<'a> {
         if !self.visited.insert(canonical.clone()) {
             return;
         }
-        let mut names = match fs::read_dir(lexical) {
-            Ok(entries) => {
-                let mut names = Vec::new();
-                for entry in entries {
-                    match entry {
-                        Ok(entry) => names.push(entry.file_name()),
-                        Err(error) => {
-                            self.fault(
-                                DiagnosticCode::ModuleIoError,
-                                relative,
-                                format!("cannot list the directory: {error}"),
-                            );
-                            return;
-                        }
-                    }
-                }
-                names
-            }
+        let names = match self.tree.list(lexical) {
+            Ok(names) => names,
             Err(error) => {
                 self.fault(
                     DiagnosticCode::ModuleIoError,
@@ -730,7 +952,11 @@ impl<'a> Walk<'a> {
                 return;
             }
         };
-        names.sort();
+        if names.iter().any(|name| name == PROJECT_FILE_NAME)
+            && self.marker(&lexical.join(PROJECT_FILE_NAME), relative)
+        {
+            return;
+        }
         self.active.push(canonical);
         for name in names {
             self.entry(lexical, relative, segments, &name);
@@ -738,9 +964,43 @@ impl<'a> Walk<'a> {
         self.active.pop();
     }
 
+    /// Whether the entry `marker` of the directory `relative` is a project
+    /// file, reporting the root that holds it.
+    fn marker(&mut self, marker: &Path, relative: &str) -> bool {
+        match self.tree.kind(marker) {
+            Ok(Some(kind)) if kind.followed() == Some(EntryKind::File) => {
+                let span = self.root.span.unwrap_or(ByteSpan::empty_at(0));
+                let diagnostic = nested_root(
+                    &self.root.span_source,
+                    span,
+                    format!("{relative}/{PROJECT_FILE_NAME}"),
+                );
+                self.diagnostics.push(diagnostic);
+                true
+            }
+            Ok(_) => false,
+            Err(error) => {
+                self.fault(
+                    DiagnosticCode::ModuleIoError,
+                    &format!("{relative}/{PROJECT_FILE_NAME}"),
+                    format!("cannot inspect the entry: {error}"),
+                );
+                true
+            }
+        }
+    }
+
     fn classify(&mut self, path: &Path, relative: &str) -> Entry {
-        let metadata = match fs::symlink_metadata(path) {
-            Ok(metadata) => metadata,
+        let kind = match self.tree.kind(path) {
+            Ok(Some(kind)) => kind,
+            Ok(None) => {
+                self.fault(
+                    DiagnosticCode::ModuleIoError,
+                    relative,
+                    "cannot inspect the entry: it no longer exists",
+                );
+                return Entry::Other;
+            }
             Err(error) => {
                 self.fault(
                     DiagnosticCode::ModuleIoError,
@@ -750,16 +1010,15 @@ impl<'a> Walk<'a> {
                 return Entry::Other;
             }
         };
-        let canonical = match fs::canonicalize(path) {
-            Ok(canonical) => canonical,
-            Err(error) => {
-                self.fault(
-                    DiagnosticCode::ModuleIoError,
-                    relative,
-                    format!("the entry cannot be resolved: {error}"),
-                );
-                return Entry::Other;
-            }
+        let (Some(canonical), Some(followed)) =
+            (kind.canonical().map(Path::to_path_buf), kind.followed())
+        else {
+            self.fault(
+                DiagnosticCode::ModuleIoError,
+                relative,
+                "the entry cannot be resolved: its link is dangling",
+            );
+            return Entry::Other;
         };
         if !self.inside(&canonical) {
             self.fault(
@@ -769,27 +1028,10 @@ impl<'a> Walk<'a> {
             );
             return Entry::Other;
         }
-        let followed = if metadata.file_type().is_symlink() {
-            match fs::metadata(path) {
-                Ok(followed) => followed,
-                Err(error) => {
-                    self.fault(
-                        DiagnosticCode::ModuleIoError,
-                        relative,
-                        format!("the link cannot be followed: {error}"),
-                    );
-                    return Entry::Other;
-                }
-            }
-        } else {
-            metadata
-        };
-        if followed.is_dir() {
-            Entry::Directory(canonical)
-        } else if followed.is_file() {
-            Entry::File(canonical)
-        } else {
-            Entry::Other
+        match followed {
+            EntryKind::Directory => Entry::Directory(canonical),
+            EntryKind::File => Entry::File(canonical),
+            EntryKind::Other => Entry::Other,
         }
     }
 
@@ -861,13 +1103,30 @@ impl<'a> Walk<'a> {
     }
 }
 
-/// The collisions among `candidates` (sorted by source identity) and
-/// `directories`: a module beside a directory of its name, and two paths that
-/// differ only by ASCII case, each at the later path.
+/// The collisions among `candidates` (sorted by source identity) and the
+/// directories of the layout: a module beside a directory of its name, and
+/// two paths that differ only by ASCII case, each at the later path. The
+/// layout is a function of the module files, so of `directories` only those
+/// with a module beneath them take part.
 fn collision_faults(
     candidates: &[Candidate],
     directories: &BTreeMap<Vec<String>, String>,
 ) -> Vec<(DiagnosticCode, String, &'static str)> {
+    let mut holding = BTreeSet::new();
+    for candidate in candidates {
+        let mut prefix = candidate.segments.clone();
+        while prefix.pop().is_some() && !prefix.is_empty() {
+            if !holding.insert(prefix.clone()) {
+                break;
+            }
+        }
+    }
+    let directories = directories
+        .iter()
+        .filter(|(segments, _)| holding.contains(*segments))
+        .map(|(segments, relative)| (segments.clone(), relative.clone()))
+        .collect::<BTreeMap<_, _>>();
+    let directories = &directories;
     let mut faults = Vec::new();
     let lower = |segments: &[String]| {
         segments
@@ -921,11 +1180,290 @@ fn collision_faults(
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
-    use std::path::PathBuf;
+    use std::ffi::OsString;
+    use std::io;
+    use std::path::{Path, PathBuf};
 
-    use vibra_diagnostics::DiagnosticCode;
+    use sha2::{Digest, Sha256};
+    use vibra_diagnostics::{Diagnostic, DiagnosticCode};
 
-    use super::{Candidate, collision_faults};
+    use super::{Candidate, Captured, SourceSnapshot, collision_faults};
+    use crate::discovery::Discovery;
+    use crate::edit::coordination::{self, Event, Mode};
+    use crate::test_tree::Tree;
+    use crate::tree::{FileTree, Kind, Observation, RealTree};
+
+    /// A real tree that marks each read of a `project.vibon` among the
+    /// coordination calls, by its path under `root` written with `/`.
+    struct Marking {
+        tree: RealTree,
+        root: PathBuf,
+    }
+
+    impl FileTree for Marking {
+        fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
+            if path.file_name() == Some(super::PROJECT_FILE_NAME.as_ref()) {
+                let relative = path.strip_prefix(&self.root).unwrap_or(path);
+                let parts = relative
+                    .components()
+                    .map(|part| part.as_os_str().to_string_lossy().into_owned())
+                    .collect::<Vec<_>>();
+                coordination::mark(&format!("read {}", parts.join("/")));
+            }
+            self.tree.read(path)
+        }
+
+        fn list(&self, path: &Path) -> io::Result<Vec<OsString>> {
+            self.tree.list(path)
+        }
+
+        fn kind(&self, path: &Path) -> io::Result<Option<Kind>> {
+            self.tree.kind(path)
+        }
+
+        fn observations(&self) -> Vec<Observation> {
+            self.tree.observations()
+        }
+    }
+
+    const MONEY: &str = "{format: @project.v2 package: {name: \"money\" version: \"1.0.0\"} targets: [{name: @money kind: @lib root: \"src/money\"}] dependencies: [:]}";
+
+    const AMOUNT: &str = "fn cents\n  takes {value: I32}\n  returns result: I32\n  visibility @public\n  do\n    return value\nendfn\n";
+
+    /// The root `app` with one library target rooted at `root` and
+    /// `dependencies`.
+    fn app(root: &str, dependencies: &str) -> String {
+        format!(
+            "{{format: @project.v2 package: {{name: \"app\" version: \"0.1.0\"}} targets: [{{name: @app kind: @lib root: \"{root}\"}}] dependencies: {dependencies}}}"
+        )
+    }
+
+    /// The canonical root of `tree`, as the capture names it.
+    fn canonical(tree: &Tree) -> Result<PathBuf, String> {
+        RealTree::new()
+            .kind(tree.path())
+            .map_err(|error| error.to_string())?
+            .and_then(|kind| kind.canonical().map(Path::to_path_buf))
+            .ok_or_else(|| "the tree's root exists".to_owned())
+    }
+
+    /// Captures `tree` through `view`, as a reading command does.
+    fn capture(view: &dyn FileTree, tree: &Tree) -> Captured {
+        SourceSnapshot::capture(view, tree.path(), Discovery::Exact, Mode::Shared)
+    }
+
+    /// The faults of a capture that failed.
+    fn faults(captured: Captured) -> Result<Vec<Diagnostic>, String> {
+        if let Some(hold) = captured.hold {
+            hold.release();
+        }
+        match captured.snapshot {
+            Ok(_) => Err("the capture fails".to_owned()),
+            Err(faults) => Ok(faults),
+        }
+    }
+
+    /// Q56: the root alone is held while its marker is read; the dependency
+    /// graph names a package the hold does not cover, so the hold is
+    /// released and the round starts again with both; the capture returns
+    /// its hold, and only the command releases it.
+    #[test]
+    fn the_capture_holds_the_root_then_the_set_it_discovers() -> Result<(), String> {
+        let root_text =
+            app("src/app", "[\"money\": {kind: @path path: \"lib/money\"}]");
+        let tree = Tree::new(&[
+            ("project.vibon", root_text.as_str()),
+            ("src/app/main.vib", AMOUNT),
+            ("lib/money/project.vibon", MONEY),
+            ("lib/money/src/money/amount.vib", AMOUNT),
+        ])?;
+        let root = canonical(&tree)?;
+        let money = root.join("lib").join("money");
+        let view = Marking {
+            tree: RealTree::new(),
+            root: root.clone(),
+        };
+        let ((), events) = coordination::record(|| {
+            let captured = capture(&view, &tree);
+            coordination::mark("returned");
+            assert!(captured.snapshot.is_ok(), "{:?}", captured.snapshot.err());
+            if let Some(hold) = captured.hold {
+                hold.release();
+            }
+        });
+        let mut both = vec![root.clone(), money.clone()];
+        both.sort_by(|left, right| {
+            left.as_os_str()
+                .as_encoded_bytes()
+                .cmp(right.as_os_str().as_encoded_bytes())
+        });
+        let read = |label: &str| Event::Mark(format!("read {label}"));
+        assert_eq!(
+            events,
+            [
+                Event::Acquire(vec![root.clone()], Mode::Shared),
+                read("project.vibon"),
+                read("lib/money/project.vibon"),
+                Event::Release(vec![root]),
+                Event::Acquire(both.clone(), Mode::Shared),
+                read("project.vibon"),
+                read("lib/money/project.vibon"),
+                Event::Mark("returned".to_owned()),
+                Event::Release(both),
+            ]
+        );
+        Ok(())
+    }
+
+    /// Q51: the capture reads through its tree and through nothing else, and
+    /// the tree keeps every observation: a digest per file read, a listing
+    /// per directory listed, a kind per kind asked, and each absence, the
+    /// absent `approvals/` directory included.
+    #[test]
+    fn a_capture_records_every_observation_of_its_tree() -> Result<(), String> {
+        let root_text = app("src/app", "[:]");
+        let tree = Tree::new(&[
+            ("project.vibon", root_text.as_str()),
+            ("src/app/main.vib", AMOUNT),
+        ])?;
+        let root = canonical(&tree)?;
+        let view = RealTree::new();
+        let captured = capture(&view, &tree);
+        if let Some(hold) = captured.hold {
+            hold.release();
+        }
+        let snapshot = captured.snapshot.map_err(|faults| format!("{faults:?}"))?;
+        let observations = view.observations();
+        let digest = |text: &str| {
+            let hex = Sha256::digest(text.as_bytes())
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>();
+            format!("sha256:{hex}")
+        };
+        let reads = observations
+            .iter()
+            .filter_map(|observation| match observation {
+                Observation::Read { path, digest } => {
+                    Some((path.clone(), digest.clone()))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let main = root.join("src").join("app").join("main.vib");
+        assert_eq!(
+            reads,
+            [
+                (root.join(super::PROJECT_FILE_NAME), digest(&root_text)),
+                (main.clone(), digest(AMOUNT)),
+            ]
+        );
+        assert_eq!(snapshot.modules().count(), 1);
+        assert!(observations.contains(&Observation::Listing {
+            path: root.join("src").join("app"),
+            entries: vec![OsString::from("main.vib")],
+        }));
+        assert!(observations.iter().any(|observation| matches!(
+            observation,
+            Observation::Kind { path, kind } if *path == main && kind.is_plain_file()
+        )));
+        assert!(observations.contains(&Observation::Absent {
+            path: root.join(crate::approval::APPROVALS),
+        }));
+        assert!(observations.contains(&Observation::Absent {
+            path: root.join("tests"),
+        }));
+        Ok(())
+    }
+
+    /// 04 "Discovery and the source snapshot" and Q56: a target root inside
+    /// another package's directory is `@project.invalidTargetRoot` at the
+    /// root value, related to that `project.vibon` at offset 0, before any
+    /// source directory is listed; the same directory declared as a
+    /// dependency, with the root's target elsewhere, is accepted.
+    #[test]
+    fn a_target_root_under_a_nested_project_is_refused() -> Result<(), String> {
+        let root_text = app("nested/src/lib", "[:]");
+        let tree = Tree::new(&[
+            ("project.vibon", root_text.as_str()),
+            ("nested/project.vibon", MONEY),
+            ("nested/src/lib/main.vib", AMOUNT),
+        ])?;
+        let view = RealTree::new();
+        let faults = faults(capture(&view, &tree))?;
+        let [fault] = faults.as_slice() else {
+            return Err(format!("one fault: {faults:?}"));
+        };
+        assert_eq!(fault.code(), DiagnosticCode::ProjectInvalidTargetRoot);
+        assert_eq!(fault.source_id(), Some(super::PROJECT_FILE_NAME));
+        let value = root_text
+            .find("\"nested/src/lib\"")
+            .ok_or("the root value is written")?;
+        assert_eq!(fault.primary_span().start(), value);
+        let [related] = fault.related() else {
+            return Err(format!("one related span: {fault:?}"));
+        };
+        assert_eq!(related.source_id.as_deref(), Some("nested/project.vibon"));
+        assert_eq!(related.span.start(), 0);
+        assert!(
+            !view
+                .observations()
+                .iter()
+                .any(|observation| matches!(observation, Observation::Listing { .. })),
+            "no directory is listed"
+        );
+        let accepted = app("src/app", "[\"money\": {kind: @path path: \"nested\"}]");
+        let tree = Tree::new(&[
+            ("project.vibon", accepted.as_str()),
+            ("src/app/main.vib", AMOUNT),
+            ("nested/project.vibon", MONEY),
+            ("nested/src/money/amount.vib", AMOUNT),
+        ])?;
+        tree.snapshot().map(|_| ())
+    }
+
+    /// 04: a `project.vibon` found in a directory walked beneath a target
+    /// root is `@project.invalidTargetRoot`, related to it, decided when its
+    /// directory is listed; no source byte beneath it is read.
+    #[test]
+    fn a_marker_beneath_a_target_root_is_refused() -> Result<(), String> {
+        let root_text = app("src/app", "[:]");
+        let tree = Tree::new(&[
+            ("project.vibon", root_text.as_str()),
+            ("src/app/main.vib", AMOUNT),
+            ("src/app/sub/project.vibon", MONEY),
+            ("src/app/sub/inner.vib", AMOUNT),
+        ])?;
+        let root = canonical(&tree)?;
+        let view = RealTree::new();
+        let faults = faults(capture(&view, &tree))?;
+        let [fault] = faults.as_slice() else {
+            return Err(format!("one fault: {faults:?}"));
+        };
+        assert_eq!(fault.code(), DiagnosticCode::ProjectInvalidTargetRoot);
+        let value = root_text
+            .find("\"src/app\"")
+            .ok_or("the root value is written")?;
+        assert_eq!(fault.primary_span().start(), value);
+        let [related] = fault.related() else {
+            return Err(format!("one related span: {fault:?}"));
+        };
+        assert_eq!(
+            related.source_id.as_deref(),
+            Some("src/app/sub/project.vibon")
+        );
+        assert_eq!(related.span.start(), 0);
+        let sub = root.join("src").join("app").join("sub");
+        assert!(view.observations().iter().any(|observation| matches!(
+            observation,
+            Observation::Listing { path, .. } if *path == sub
+        )));
+        assert!(!view.observations().iter().any(|observation| matches!(
+            observation,
+            Observation::Read { path, .. } if path.starts_with(&sub)
+        )));
+        Ok(())
+    }
 
     fn candidate(source_id: &str, segments: &[&str]) -> Candidate {
         Candidate {
@@ -957,13 +1495,51 @@ mod tests {
             (vec!["Dir".to_owned()], "src/app/Dir".to_owned()),
             (vec!["dir".to_owned()], "src/app/dir".to_owned()),
         ]);
-        let faults = collision_faults(&[], &directories);
+        let modules = [
+            candidate("src/app/Dir/x.vib", &["Dir", "x"]),
+            candidate("src/app/dir/y.vib", &["dir", "y"]),
+        ];
+        let faults = collision_faults(&modules, &directories);
         assert_eq!(
             faults
                 .iter()
                 .map(|(code, source, _)| (*code, source.as_str()))
                 .collect::<Vec<_>>(),
             [(DiagnosticCode::ModuleCaseCollision, "src/app/dir")]
+        );
+    }
+
+    /// Q52: the layout is a function of the module files, so a directory
+    /// with no module beneath it collides with nothing.
+    #[test]
+    fn a_directory_without_a_module_is_no_part_of_the_layout() {
+        let directories = BTreeMap::from([
+            (vec!["Dir".to_owned()], "src/app/Dir".to_owned()),
+            (vec!["dir".to_owned()], "src/app/dir".to_owned()),
+            (vec!["text".to_owned()], "src/app/text".to_owned()),
+        ]);
+        let modules = [candidate("src/app/text.vib", &["text"])];
+        assert!(collision_faults(&modules, &directories).is_empty());
+        let nested = [
+            candidate("src/app/text.vib", &["text"]),
+            candidate("src/app/text/deep/child.vib", &["text", "deep", "child"]),
+        ];
+        let directories = BTreeMap::from([
+            (vec!["text".to_owned()], "src/app/text".to_owned()),
+            (
+                vec!["text".to_owned(), "deep".to_owned()],
+                "src/app/text/deep".to_owned(),
+            ),
+        ]);
+        assert_eq!(
+            collision_faults(&nested, &directories)
+                .iter()
+                .map(|(code, source, _)| (*code, source.as_str()))
+                .collect::<Vec<_>>(),
+            [(
+                DiagnosticCode::ModuleFileDirectoryCollision,
+                "src/app/text.vib"
+            )]
         );
     }
 }

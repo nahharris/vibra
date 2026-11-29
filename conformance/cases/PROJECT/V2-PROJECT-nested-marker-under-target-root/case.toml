@@ -1,0 +1,19 @@
+id = "V2-PROJECT-nested-marker-under-target-root"
+rule = "V2-PROJECT-nested-marker-under-target-root"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "04-programs-and-packages.md#discovery-and-the-source-snapshot: a project.vibon found in a directory walked beneath a target root is @project.invalidTargetRoot at the root value, related to that project file"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@project.invalidTargetRoot"
+level = "@error"
+source = "project.vibon"
+span = { start = 104, end = 113 }
+related = [{ source = "src/app/sub/project.vibon", span = { start = 0, end = 0 } }]

@@ -57,12 +57,15 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
     // snapshot with the embedded standard library, and its test runner runs
     // the checked tests in the reference interpreter. It is the only crate
     // that holds an interpreter and the host broker at once (M2 architecture,
-    // section 1); no language crate depends on it.
+    // section 1); no language crate depends on it. Its coordination of the
+    // packages a command reads or writes takes its locks through the
+    // file-scope adapter.
     (
         "vibra-workspace",
         &[
             "vibra-diagnostics",
             "vibra-fmt",
+            "vibra-fs-scope",
             "vibra-host",
             "vibra-interp",
             "vibra-ir",
@@ -209,7 +212,7 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
     ),
     // The Windows file-scope adapter of the v0.0.2 M0 feasibility check. It
     // knows no language: it opens files below a held directory handle. Only
-    // `vibra-host` depends on it.
+    // `vibra-host` and `vibra-workspace` depend on it.
     ("vibra-fs-scope", &[]),
 ];
 

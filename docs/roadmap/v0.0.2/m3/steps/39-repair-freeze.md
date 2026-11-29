@@ -23,7 +23,7 @@ Crates: `examples`.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-cli/src/lib.rs:68` | `pub fn run` | the one interface the runner may use, through `vibra --format json` |
+| `crates/vibra-cli/src/lib.rs:75` | `pub fn run` | the one interface the runner may use, through `vibra --format json` |
 | `examples/gate/project.vibon:1` | `{` | the release program the scenario repairs |
 
 Proposed: `docs/roadmap/v0.0.2/m3/repair/registration.md`;

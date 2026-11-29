@@ -44,8 +44,8 @@ pub struct Line {
     pub passthrough: bool,
     /// Whether this tool supports the command.
     pub supported: bool,
-    /// The operations a supported command offers. Its profiles are derived
-    /// from them by [`OPERATION_PROFILES`].
+    /// The operations the command offers once supported. Its profiles are
+    /// derived from them by [`OPERATION_PROFILES`].
     pub operations: &'static [&'static str],
     /// The schemas a supported command's documents use.
     pub schema_ids: &'static [&'static str],
@@ -64,6 +64,28 @@ const WRITE: OptionSpec = OptionSpec {
     takes_value: false,
     repeatable: false,
 };
+
+/// `--expect-revision DIGEST`: the workspace revision a mutating command was
+/// planned against.
+pub const EXPECT_REVISION: OptionSpec = OptionSpec {
+    name: "--expect-revision",
+    takes_value: true,
+    repeatable: false,
+};
+
+/// `--expect-approval DIGEST`: the approval `check`, `test`, `run`, and every
+/// mutating command are pinned to.
+pub const EXPECT_APPROVAL: OptionSpec = OptionSpec {
+    name: "--expect-approval",
+    takes_value: true,
+    repeatable: false,
+};
+
+/// The options of a mutating command: the lines with `--write`.
+const MUTATING: &[OptionSpec] = &[WRITE, EXPECT_REVISION, EXPECT_APPROVAL];
+
+/// The options of `check`, `test`, and `run`.
+const PINNED: &[OptionSpec] = &[EXPECT_APPROVAL];
 
 const UNSUPPORTED: Line = Line {
     words: &[],
@@ -98,7 +120,7 @@ pub static LINES: [Line; 24] = [
         synopsis: "project add target|dependency DATA [--write]",
         first_operand: &["target", "dependency"],
         required: 2,
-        options: &[WRITE],
+        options: MUTATING,
         ..UNSUPPORTED
     },
     Line {
@@ -106,7 +128,7 @@ pub static LINES: [Line; 24] = [
         synopsis: "project remove target|dependency NAME [--write]",
         first_operand: &["target", "dependency"],
         required: 2,
-        options: &[WRITE],
+        options: MUTATING,
         ..UNSUPPORTED
     },
     Line {
@@ -118,8 +140,8 @@ pub static LINES: [Line; 24] = [
         words: &["fmt"],
         synopsis: "fmt PATH [--write]",
         required: 1,
-        options: &[WRITE],
-        supported: true,
+        options: MUTATING,
+        supported: crate::fmt::SUPPORTED,
         operations: &["format"],
         schema_ids: &[COMMAND_RESULT_SCHEMA_ID, DIAGNOSTIC_SCHEMA_ID],
         ..UNSUPPORTED
@@ -128,7 +150,8 @@ pub static LINES: [Line; 24] = [
         words: &["check"],
         synopsis: "check [TARGET]",
         optional: 1,
-        supported: true,
+        options: PINNED,
+        supported: crate::check::SUPPORTED,
         operations: &["workspaceCheck"],
         schema_ids: &[COMMAND_RESULT_SCHEMA_ID, DIAGNOSTIC_SCHEMA_ID],
         ..UNSUPPORTED
@@ -137,14 +160,16 @@ pub static LINES: [Line; 24] = [
         words: &["lint"],
         synopsis: "lint [TARGET] [--write]",
         optional: 1,
-        options: &[WRITE],
+        options: MUTATING,
+        supported: crate::lint::SUPPORTED,
         ..UNSUPPORTED
     },
     Line {
         words: &["test"],
         synopsis: "test [TEST]",
         optional: 1,
-        supported: true,
+        options: PINNED,
+        supported: crate::test::SUPPORTED,
         operations: &["workspaceTest"],
         schema_ids: &[COMMAND_RESULT_SCHEMA_ID, DIAGNOSTIC_SCHEMA_ID],
         ..UNSUPPORTED
@@ -153,8 +178,9 @@ pub static LINES: [Line; 24] = [
         words: &["run"],
         synopsis: "run [TARGET] [-- ARG...]",
         optional: 1,
+        options: PINNED,
         passthrough: true,
-        supported: true,
+        supported: crate::run::SUPPORTED,
         operations: &["workspaceRun"],
         schema_ids: &[COMMAND_RESULT_SCHEMA_ID, DIAGNOSTIC_SCHEMA_ID],
         ..UNSUPPORTED
@@ -163,7 +189,8 @@ pub static LINES: [Line; 24] = [
         words: &["approve"],
         synopsis: "approve TARGET [--write]",
         required: 1,
-        options: &[WRITE],
+        options: MUTATING,
+        supported: crate::approve::SUPPORTED,
         ..UNSUPPORTED
     },
     Line {
@@ -175,6 +202,8 @@ pub static LINES: [Line; 24] = [
             takes_value: true,
             repeatable: true,
         }],
+        supported: crate::eval::SUPPORTED,
+        operations: &["eval"],
         ..UNSUPPORTED
     },
     Line {
@@ -204,61 +233,78 @@ pub static LINES: [Line; 24] = [
                 repeatable: false,
             },
         ],
+        supported: crate::query::SUPPORTED,
         ..UNSUPPORTED
     },
     Line {
         words: &["reference"],
         synopsis: "reference KIND",
         required: 1,
+        supported: crate::reference::SUPPORTED,
+        operations: &["reference"],
         ..UNSUPPORTED
     },
     Line {
         words: &["edit", "replace"],
         synopsis: "edit replace SUBJECT TEXT [--write]",
         required: 2,
-        options: &[WRITE],
+        options: MUTATING,
+        supported: crate::edit::replace::SUPPORTED,
+        operations: &["edit"],
         ..UNSUPPORTED
     },
     Line {
         words: &["edit", "insert"],
         synopsis: "edit insert SUBJECT TEXT [--write]",
         required: 2,
-        options: &[WRITE],
+        options: MUTATING,
+        supported: crate::edit::insert::SUPPORTED,
+        operations: &["edit"],
         ..UNSUPPORTED
     },
     Line {
         words: &["edit", "remove"],
         synopsis: "edit remove SUBJECT [--write]",
         required: 1,
-        options: &[WRITE],
+        options: MUTATING,
+        supported: crate::edit::remove::SUPPORTED,
+        operations: &["edit"],
         ..UNSUPPORTED
     },
     Line {
         words: &["edit", "plan"],
         synopsis: "edit plan OPERATIONS [--write]",
         required: 1,
-        options: &[WRITE],
+        options: MUTATING,
+        supported: crate::edit::plan::SUPPORTED,
+        operations: &["edit"],
         ..UNSUPPORTED
     },
     Line {
         words: &["edit", "rename"],
         synopsis: "edit rename SUBJECT NEWNAME [--write]",
         required: 2,
-        options: &[WRITE],
+        options: MUTATING,
+        supported: crate::edit::rename::SUPPORTED,
+        operations: &["edit"],
         ..UNSUPPORTED
     },
     Line {
         words: &["edit", "imports"],
         synopsis: "edit imports PATH [--write]",
         required: 1,
-        options: &[WRITE],
+        options: MUTATING,
+        supported: crate::edit::imports::SUPPORTED,
+        operations: &["edit"],
         ..UNSUPPORTED
     },
     Line {
         words: &["edit", "fix"],
         synopsis: "edit fix SUBJECT [--write]",
         required: 1,
-        options: &[WRITE],
+        options: MUTATING,
+        supported: crate::edit::fix::SUPPORTED,
+        operations: &["edit"],
         ..UNSUPPORTED
     },
     Line {
@@ -271,7 +317,7 @@ pub static LINES: [Line; 24] = [
     Line {
         words: &["help"],
         synopsis: "help",
-        supported: true,
+        supported: crate::help::SUPPORTED,
         operations: &["help"],
         schema_ids: &[COMMAND_RESULT_SCHEMA_ID],
         ..UNSUPPORTED
@@ -331,25 +377,32 @@ pub fn profiles(line: &Line) -> Vec<String> {
     profiles
 }
 
-/// The `CommandCapability` of every row, in order.
+/// The `CommandCapability` of every row, in order. The three lists are
+/// empty for an unsupported command (`docs/spec/05-tooling.md`, "Command
+/// payloads"), whatever operations its row will offer.
 #[must_use]
 pub fn capabilities() -> Vec<CommandCapability> {
     LINES
         .iter()
-        .map(|line| CommandCapability {
-            command: line.name(),
-            operations: line
-                .operations
-                .iter()
-                .map(|text| (*text).to_owned())
-                .collect(),
-            profiles: profiles(line),
-            supported: line.supported,
-            schema_ids: line
-                .schema_ids
-                .iter()
-                .map(|text| (*text).to_owned())
-                .collect(),
+        .map(|line| {
+            let owned = |texts: &[&str]| -> Vec<String> {
+                if line.supported {
+                    texts.iter().map(|text| (*text).to_owned()).collect()
+                } else {
+                    Vec::new()
+                }
+            };
+            CommandCapability {
+                command: line.name(),
+                operations: owned(line.operations),
+                profiles: if line.supported {
+                    profiles(line)
+                } else {
+                    Vec::new()
+                },
+                supported: line.supported,
+                schema_ids: owned(line.schema_ids),
+            }
         })
         .collect()
 }

@@ -23,7 +23,7 @@ Crates: `vibra-workspace`, `vibra-schema`.
 | `crates/vibra-diagnostics/src/diagnostic.rs:60` | `pub struct DocumentRevision` | the revision of a document a fix was computed against |
 | `crates/vibra-diagnostics/src/span.rs:23` | `pub struct ByteSpan` | an edit's half-open span |
 | `crates/vibra-schema/src/diagnostic.rs:119` | `pub struct DiagnosticDocument` | `resultingDiagnostics` are rendered with it |
-| `crates/vibra-schema/src/envelope.rs:217` | `pub struct Envelope` | the plan rides in the `edit` payload |
+| `crates/vibra-schema/src/envelope.rs:354` | `pub struct Envelope` | the plan rides in the `edit` payload |
 
 Proposed: `edit::plan::{EditPlan, Operation, Change, PlanDocument, Edit,
 Postcondition, PostconditionKind, Voided, SyntaxIdentity, PlanBuilder,

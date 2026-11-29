@@ -7,10 +7,15 @@
 //! that target only. A binary target's entry and admission ceiling are
 //! checked with its unit ([`crate::entry`]), and its recipes against the
 //! entry's leaves ([`crate::binding`]).
+//!
+//! The approval hooks frame the check: [`approval::pin::admit`] decides the
+//! pin of `--expect-approval` before anything else, and [`approval::state`]
+//! states every approval document after the check.
 
 use vibra_diagnostics::{Diagnostic, Level};
 use vibra_types::{CheckResult, check_targets};
 
+use crate::approval::{self, ApprovalState, Expectations};
 use crate::entry::{EntryFacts, check_target, target_entry};
 use crate::project::{Target, TargetKind};
 use crate::resolve::resolve_input;
@@ -23,9 +28,28 @@ pub struct WorkspaceCheck {
     check: Option<CheckResult>,
     entries: Vec<EntryFacts>,
     limits: Vec<String>,
+    approvals: Vec<ApprovalState>,
 }
 
 impl WorkspaceCheck {
+    /// A check that stopped with `diagnostics` before anything was checked.
+    fn stopped(diagnostics: Vec<Diagnostic>, limits: Vec<String>) -> Self {
+        Self {
+            diagnostics,
+            check: None,
+            entries: Vec::new(),
+            limits,
+            approvals: Vec::new(),
+        }
+    }
+
+    /// The state of every approval document the checked snapshot holds:
+    /// none until step 14.
+    #[must_use]
+    pub fn approvals(&self) -> &[ApprovalState] {
+        &self.approvals
+    }
+
     /// Every diagnostic: those of the project file first, in the order of
     /// their spans, then the check's.
     #[must_use]
@@ -80,19 +104,22 @@ impl WorkspaceCheck {
 /// `target` is `None`, otherwise the target of that unit name only. A name
 /// that is no target selects nothing. A snapshot with a module nested past
 /// the source nesting limit is not checked: its diagnostics are the limit's
-/// alone ([`SourceSnapshot::limit_faults`]).
+/// alone ([`SourceSnapshot::limit_faults`]). The pin `expectations` names is
+/// decided first; a refused pin is the check's only diagnostic.
 #[must_use]
 pub fn check_snapshot(
     snapshot: &SourceSnapshot,
     target: Option<&str>,
+    expectations: &Expectations,
 ) -> WorkspaceCheck {
+    if let Err(refusal) = approval::pin::admit(expectations, snapshot) {
+        return WorkspaceCheck::stopped(refusal, Vec::new());
+    }
     if !snapshot.limit_faults().is_empty() {
-        return WorkspaceCheck {
-            diagnostics: snapshot.limit_faults().to_vec(),
-            check: None,
-            entries: Vec::new(),
-            limits: snapshot.limits_reached(),
-        };
+        return WorkspaceCheck::stopped(
+            snapshot.limit_faults().to_vec(),
+            snapshot.limits_reached(),
+        );
     }
     let project = snapshot.project().project();
     let covered = project
@@ -126,12 +153,7 @@ pub fn check_snapshot(
                 diagnostics.extend(check_target(project, binary, None).0);
             }
             diagnostics.push(error.diagnostic().clone());
-            return WorkspaceCheck {
-                diagnostics,
-                check: None,
-                entries: Vec::new(),
-                limits: snapshot.limits_reached(),
-            };
+            return WorkspaceCheck::stopped(diagnostics, snapshot.limits_reached());
         }
     };
     let requests = binaries
@@ -159,10 +181,12 @@ pub fn check_snapshot(
             .iter()
             .map(|limit| (*limit).to_owned()),
     );
+    let approvals = approval::state(snapshot, Some(&check));
     WorkspaceCheck {
         diagnostics,
         check: Some(check),
         entries,
         limits,
+        approvals,
     }
 }

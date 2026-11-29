@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::str::FromStr;
 
 use vibra_diagnostics::{Diagnostic, DiagnosticCode};
-use vibra_workspace::{HostWorld, SourceSnapshot, discover_project_at};
+use vibra_workspace::{Discovery, HostWorld, Mode, RealTree, SourceSnapshot};
 
 use crate::corpus::{Case, CorpusError};
 use crate::manifest::{ManifestError, Verdict, decode_host_world};
@@ -164,9 +164,16 @@ pub enum ConformanceOperation {
     /// A captured workspace, a subject, an offset, and options: the query
     /// result.
     Query,
+    /// A captured workspace and one file holding the VIBON operation list:
+    /// the edit plan, previewed.
+    Edit,
     /// One pure module, checked as a one-module workspace, whose first
     /// function with no parameters is called.
     Interpret,
+    /// One confined tree, a subject, and its arguments, each a `@value.v2`
+    /// document: the canonical result, an observation error, or the
+    /// diagnostics of a refused or limited evaluation.
+    Eval,
     /// The same tree, one binary target: startup, the entry's result, and the
     /// audit trace.
     WorkspaceRun,
@@ -184,7 +191,9 @@ impl ConformanceOperation {
         Self::WorkspaceCheck,
         Self::Format,
         Self::Query,
+        Self::Edit,
         Self::Interpret,
+        Self::Eval,
         Self::WorkspaceRun,
         Self::WorkspaceTest,
     ];
@@ -200,7 +209,9 @@ impl ConformanceOperation {
             Self::WorkspaceCheck => "workspaceCheck",
             Self::Format => "format",
             Self::Query => "query",
+            Self::Edit => "edit",
             Self::Interpret => "interpret",
+            Self::Eval => "eval",
             Self::WorkspaceRun => "workspaceRun",
             Self::WorkspaceTest => "workspaceTest",
         }
@@ -217,10 +228,10 @@ impl ConformanceOperation {
             | Self::SourceGraph
             | Self::Resolve
             | Self::WorkspaceCheck => ConformanceProfile::StaticV2,
-            Self::Interpret | Self::WorkspaceRun | Self::WorkspaceTest => {
+            Self::Interpret | Self::Eval | Self::WorkspaceRun | Self::WorkspaceTest => {
                 ConformanceProfile::InterpreterV2
             }
-            Self::Format | Self::Query => ConformanceProfile::ToolingV2,
+            Self::Format | Self::Query | Self::Edit => ConformanceProfile::ToolingV2,
         }
     }
 }
@@ -293,6 +304,14 @@ pub struct CaseObservation {
     pub test_run: Option<String>,
     /// The `@targetRun.v2` observation.
     pub target_run: Option<String>,
+    /// The VIBON projection of a `query` payload.
+    pub query: Option<String>,
+    /// The `@index.v2` observation.
+    pub index: Option<String>,
+    /// The `@value.v2` observation of an `eval`.
+    pub eval: Option<String>,
+    /// The VIBON projection of an `edit` payload.
+    pub edit: Option<String>,
     /// The host event the execution ended with.
     pub host_event: Option<DiagnosticCode>,
 }
@@ -312,15 +331,22 @@ impl CaseObservation {
             result: None,
             test_run: None,
             target_run: None,
+            query: None,
+            index: None,
+            eval: None,
+            edit: None,
             host_event: None,
         }
     }
 }
 
-/// A handler failure while running a case.
+/// A handler failure while running a case, or a handler that answers its
+/// case unavailable: an operation outside this release, which is an
+/// unavailable observation and never a passing one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HandlerError {
     message: String,
+    unavailable: bool,
 }
 
 impl HandlerError {
@@ -329,7 +355,24 @@ impl HandlerError {
     pub fn new(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
+            unavailable: false,
         }
+    }
+
+    /// The answer of a handler whose operation is outside this release.
+    #[must_use]
+    pub fn unavailable(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            unavailable: true,
+        }
+    }
+
+    /// Whether the handler answered its case unavailable rather than
+    /// failing.
+    #[must_use]
+    pub const fn is_unavailable(&self) -> bool {
+        self.unavailable
     }
 
     /// The explanation.
@@ -383,7 +426,16 @@ impl Case {
     pub(crate) fn snapshot(
         &self,
     ) -> Result<Result<SourceSnapshot, Vec<Diagnostic>>, HandlerError> {
-        Ok(discover_project_at(&self.tree()?).and_then(SourceSnapshot::capture))
+        let captured = SourceSnapshot::capture(
+            &RealTree::new(),
+            &self.tree()?,
+            Discovery::Exact,
+            Mode::Shared,
+        );
+        if let Some(hold) = captured.hold {
+            hold.release();
+        }
+        Ok(captured.snapshot)
     }
 
     /// A fresh copy of the case's `hostWorld`, or the default world when it

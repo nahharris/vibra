@@ -26,7 +26,7 @@ Crates: `vibra-syntax`, `vibra-fmt`, `vibra-resolve`, `vibra-types`.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-fmt/src/lib.rs:42` | `pub fn format_document` | the formatter whose token stream the text is taken from |
+| `crates/vibra-fmt/src/lib.rs:43` | `pub fn format_document` | the formatter whose token stream the text is taken from |
 | `crates/vibra-syntax/src/cst.rs:370` | `pub fn leaves` | the leaves of a node in order |
 | `crates/vibra-syntax/src/cst.rs:364` | `pub fn text` | a leaf's text |
 | `crates/vibra-syntax/src/source/section.rs:46` | `pub struct Construct` | the node of one declaration |

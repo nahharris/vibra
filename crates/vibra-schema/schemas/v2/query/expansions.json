@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:query:expansions",
+  "description": "The expansions references, members, calls, applications, and declarations, each a list under its name. Each shape is an empty schema until the step that produces it.",
+  "$defs": {
+    "references": {},
+    "members": {},
+    "calls": {},
+    "applications": {},
+    "declarations": {}
+  }
+}

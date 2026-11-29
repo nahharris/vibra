@@ -77,7 +77,12 @@ fn the_suite_result_follows_the_precedence_over_all_five_outcomes() {
 fn a_trap_ends_only_its_own_test() -> Result<(), String> {
     let (_tree, snapshot) = snapshot()?;
     TRAP_FIRST.set(true);
-    let run = run_tests(&snapshot, None, MemoryBudget::DEFAULT);
+    let run = run_tests(
+        &snapshot,
+        None,
+        MemoryBudget::DEFAULT,
+        &crate::approval::Expectations::default(),
+    );
     TRAP_FIRST.set(false);
     let run = run.map_err(|error| error.to_string())?;
     let outcomes = run
@@ -115,7 +120,12 @@ fn a_trap_ends_only_its_own_test() -> Result<(), String> {
 fn a_trap_record_writes_its_origin_when_known() -> Result<(), String> {
     let (_tree, snapshot) = snapshot()?;
     TRAP_FIRST.set(true);
-    let run = run_tests(&snapshot, None, MemoryBudget::DEFAULT);
+    let run = run_tests(
+        &snapshot,
+        None,
+        MemoryBudget::DEFAULT,
+        &crate::approval::Expectations::default(),
+    );
     TRAP_FIRST.set(false);
     let mut run = run.map_err(|error| error.to_string())?;
     // `assert.true(true)` of the first test: line 3 of `TESTS` starts at
