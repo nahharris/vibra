@@ -26,6 +26,8 @@ Crates: `vibra-types`.
 | --- | --- | --- |
 | `crates/vibra-types/src/check/expr.rs:591` | `pub(crate) struct BodyChecker` | the checker of bodies; the hook of step 02 is called where a type is final, with the dispatch inputs |
 | `crates/vibra-types/src/check/expr/dispatch.rs:47` | `Selected(usize, Vec<Option<Type>>),` | the implementation the checker selects for a call through an interface, the source of a checked edge |
+| `crates/vibra-types/src/check/expr/dispatch.rs:1041` | `fn contract_target(` | the selection site; step 02's `record_choice` call there carries the chosen function, the receiver, and every type argument |
+| `crates/vibra-types/src/check/expr/dispatch.rs:425` | `fn select_one(` | the conformance solver; step 02's `record_choice` call in the goal loop that accepts its evidence carries the implementation and its full assignment |
 | `crates/vibra-types/src/check/pattern.rs:307` | `pub(crate) fn match_coverage` | patterns and their bindings |
 | `crates/vibra-types/src/check/declare.rs:779` | `pub(crate) fn declare` | headers |
 | `crates/vibra-types/src/check/mod.rs:74` | `pub struct CheckResult` | `facts()`, `checked_edges()` |
@@ -62,22 +64,31 @@ Proposed: the body of `check::facts`.
    `proc` application has kind `@procPlan` and an `await` a fact of its
    own with the plan's row. Pattern fact `{kind, scrutineeType, bindings,
    constructor}`.
-6. Checked edges, exported from the hook that made each choice:
+6. Checked edges, exported from the `record_choice` hook of step 02 at the
+   two sites of `check/expr/dispatch.rs` where a choice is final:
    `{from, to, kind, site, instantiation}` for every selected
-   implementation member (`@implementationMember`), every default member
-   instantiated for a receiver (`@defaultMember`), every `impl` a bound of
-   the enclosing signature relies on (`@conformance`), and every member the
-   checker supplies without source (`@generatedMember`); `from` the
-   enclosing declaration, `to` the selected declaration (an `impl` member's
-   identity by the one derivation of Q46), `site` the node the choice was
-   made at (its source and span), and `instantiation` the canonical text of
-   the receiver and type arguments the choice was made at. Two sites that
-   select one declaration at different instantiations are two edges, and
-   two sites that select one declaration at one instantiation are two edges
-   with distinct sites; nothing downstream rebuilds a choice from a table of
-   `{from, to, kind}`. A call whose selection failed exports no edge.
-   Invariant: an edge is exported only after the selection is final, from
-   the hook that finalized it.
+   implementation member (`@implementationMember`, from `contract_target`
+   with a `Selected` view), every default member instantiated for a
+   receiver (`@defaultMember`, from `contract_target` when the default is
+   taken), every `impl` a bound of the enclosing signature or of a selected
+   implementation relies on (`@conformance`, from the goal loop of
+   `evidence`, one per accepted goal, so an implementation whose bounds
+   rest on two more implementations gives three edges at one application),
+   and every member the checker supplies without source
+   (`@generatedMember`); `from` the enclosing declaration, `to` the selected
+   declaration (an `impl` member's identity by the one derivation of Q46),
+   `site` the node the choice was made at (its source and span), and
+   `instantiation` the canonical text of the receiver and of every interface
+   and member type argument the hook carried, the full instantiation and
+   not the callable type the checker keeps, so a type parameter that
+   disappears from the final callable type still distinguishes two choices.
+   Two sites that select one declaration at different instantiations are two
+   edges, and two sites that select one declaration at one instantiation are
+   two edges with distinct sites; nothing downstream rebuilds a choice from
+   a table of `{from, to, kind}` or from the four node hooks. A call whose
+   selection failed exports no edge. Invariant: an edge is exported only
+   after the selection is final, from the hook that finalized it, and this
+   step edits `facts.rs` alone: the hook sites are step 02's.
 7. `finish_body(declaration, verdict)`: the effect facts of the body are
    finalized here; a rejected body's performed row and every effect fact
    of its nodes are `unavailable`; the other facts of its nodes keep the
@@ -118,9 +129,11 @@ Host tests over `check_source` and small workspaces.
 | checked edge: default member | positive | a call of a default member of `Ordered` at `I32` | one edge `@defaultMember` to the default's declaration | Q5 |
 | checked edge: conformance | positive | `fn show(T) given {T: Display}` applied at `I32` | one edge `@conformance` from the caller to the `impl Display for I32` | Q5 |
 | checked edge: two sites, one declaration | positive | one body applying a generic default member of `Ordered` twice, at `I32` and at `I64`, and twice at `I32` | four edges `@defaultMember` to one declaration, each with its own `site`; the two at `I32` differ by site alone and the two instantiations differ by `instantiation`; exchanging the two sites in the source exchanges the edges | Q5: "two sites that select one declaration at different instantiations are two edges" |
+| checked edge: identical exposed shapes | positive | a generic default member `fn pick(T U) given {Self: Ordered(T)} takes {x: T} returns y: T` whose `U` the callable type does not mention, selected twice for one receiver with `U` inferred as `I32` and as `Str`, the argument and result types equal | two edges whose `instantiation` texts differ in `U` although the callable types at the two sites are equal; a hook that builds the instantiation from the callable type gives equal texts and the test fails | Q5; architecture, "The seams of step 02": the full instantiation |
+| checked edge: several conformances at one application | positive | `fn show(T) given {T: Display}` applied at `Pair(I32 Str)` where `impl Display for Pair(A B) given {A: Display, B: Display}` | three `@conformance` edges at the one site: the `Pair` implementation and the two implementations its bounds rest on, each with its own `to` and `instantiation`; removing the `B: Display` bound drops one edge | Q5; the goal loop of `evidence` |
 | no edge for a direct call | positive | `double(n)` | no checked edge: the source reference is the edge | Q5 |
 | no edge after a failed selection | negative | a call with no implementation for its receiver (`@type.unsatisfiedBound`) | no checked edge from that call | Q5: an edge is exported only after the selection is final |
-| no fact outside the hooks | negative | `git grep` for `facts::record` and `facts::finish_body` | four call sites | architecture, "The seams of step 02" |
+| no fact outside the hooks | negative | `git grep` for `facts::record` and `facts::finish_body` | six call sites, the two of `expr/dispatch.rs` included; `git diff --stat` of this step names no file under `check/expr/` | architecture, "The seams of step 02" |
 | cost | boundary | the three largest corpus trees | time and memory within one fifth of the baseline | architecture, risk 9 |
 
 ## Diagnostics and schema changes

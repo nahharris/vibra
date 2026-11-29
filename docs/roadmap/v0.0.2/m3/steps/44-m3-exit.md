@@ -72,7 +72,9 @@ Proposed: `tests/it/coverage/m3.rs` with `mod m3;` in `coverage.rs`;
    the by-name calls `renameat` and `unlinkat` cannot detect stated apart
    from the chapter 03 contract, the limits the plan states (a process that
    dies between two moves leaves a mixed tree, with the pin's sentence; a
-   process killed after its last move and before its output is read; a
+   written document whose directory flush failed is not durable and is not
+   flushed again; a process killed after its last move and before its
+   output is read; a
    helper in one of the project's own targets is not protected by an
    approval; another program between two moves; the coordination lock holds
    among commands that lock the same object; a module that spells a
@@ -94,7 +96,7 @@ Proposed: `tests/it/coverage/m3.rs` with `mod m3;` in `coverage.rs`;
 | `m3_evidence_rows_have_cases` | positive | rows I1 to I32 | each `V2-` identity an active case, each `ATK-` a host test | architecture, section 2 |
 | `m3_coverage_14` | positive | the items of required coverage 14 | each has a case or host test; "edits across files written document by document" and "an interrupted write reported with each document's `written`" are answered by the write-path rows of step 19 | 07 Required coverage 14 |
 | `m3_no_unavailable_m3_form` | positive | every case expecting `@tool.unavailable` | none is an M3 form | 07: "Unavailable is not invalid" |
-| `ATK-schema-every-ending` | positive | every command through every reachable result, the exhausted envelope, the busy package, a move that failed after another succeeded, and a syntax rejection included, on each platform; every row of the outcome matrix of Q50 | every envelope validates and each outcome gives the result, exit, status, and `written` the matrix names; the unreachable pairs are listed with their sentence | 05: "A producer MUST validate every document it emits"; release gate: "including denied, stale, malformed, and exhausted paths"; Q50 |
+| `ATK-schema-every-ending` | positive | every command through every reachable result, the exhausted envelope, the busy package, a move that failed after another succeeded, a flush that failed after a move, and a syntax rejection included, on each platform; every row of the outcome matrix of Q50, for `edit`, `fmt`, `lint`, and `approve` alike | every envelope validates and each outcome gives the result, exit, status, `written`, and `durable` the matrix names; the unreachable pairs are listed with their sentence | 05: "A producer MUST validate every document it emits"; release gate: "including denied, stale, malformed, and exhausted paths"; Q50 |
 | read-only at the exit | positive | every preview command of the surface over the tree of step 19's row | the tree is byte-for-byte equal, directory listing included | Q17 |
 | both suites | positive | the corpus runner and the test command of this step | 0 failed, 0 unknown, 0 unavailable required, on each platform | execution model, "Milestone completion" |
 

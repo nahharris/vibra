@@ -173,9 +173,12 @@ tests); `vibra_fs_scope::supported()`.
    parent, leaf, RENAME_NOREPLACE)` on Linux and `renamex_np(…,
    RENAME_EXCL)` on macOS, `EEXIST` as `AlreadyExists`, `Unsupported` where
    the kernel or the volume lacks the flag (`EINVAL`, `ENOTSUP`), never a
-   check followed by a plain rename; `remove_file` by `fstatat(parent, leaf,
-   AT_SYMLINK_NOFOLLOW)` requiring a regular file, then `unlinkat(parent,
-   leaf, 0)`; `create_directory` by `mkdirat(parent, leaf, 0o755)` with
+   check followed by a plain rename; the descriptor of the staged file stays
+   open across either rename, so the caller's `is_still(parent, leaf)`
+   afterwards compares it with the destination name (Q47); `remove_file` by
+   `fstatat(parent, leaf, AT_SYMLINK_NOFOLLOW)` requiring a regular file,
+   then `unlinkat(parent, leaf, 0)`; `create_directory` by `mkdirat(parent,
+   leaf, 0o755)` with
    `EEXIST` as `AlreadyExists`; `ScopedParent::flush` by `fsync` of the
    directory descriptor (and `F_FULLFSYNC` on macOS); `lock` by `flock(fd,
    LOCK_SH | LOCK_NB)` or `LOCK_EX | LOCK_NB` on a descriptor opened with
@@ -193,11 +196,16 @@ tests); `vibra_fs_scope::supported()`.
    three exchanges the adapter cannot detect: a destination exchanged and
    then overwritten by the staged bytes, a removed name whose object was
    exchanged, a name moved inside the held directory after its scan; and it
-   claims to detect none of them. What is closed is the one exchange the
-   no-replace rename closes: a created document never overwrites an arrival.
-   Invariant: confinement holds whatever is exchanged, since every operation
-   is relative to a held descriptor; no sentence of the documentation says
-   an exchange is detected.
+   claims to detect none of them. The exchange of the reserved source (the
+   reserved name exchanged for another file between the flush and
+   `renameat`) is not in that list: the adapter does not see it, and the
+   writer of step 19 detects it after the rename by `is_still` of its
+   staged descriptor against the destination name; the documentation says
+   that the detection is the writer's. What is closed is the one exchange
+   the no-replace rename closes: a created document never overwrites an
+   arrival. Invariant: confinement holds whatever is exchanged, since every
+   operation is relative to a held descriptor; no sentence of the
+   documentation says the adapter detects an exchange.
 9. `other.rs` stays for any platform that is neither Windows nor Linux nor
    macOS and answers `Unsupported` as before; `lib.rs`'s documentation
    gains the platform table of the architecture, with the page and the
@@ -256,6 +264,7 @@ bytes.
 | `ATK-posix-hard-link-refused` | negative | `main.vib` has a second hard link elsewhere in `D` | `links()` is 2; the caller refuses before creating | 03: "Replacing it MUST be refused with `denied` when the platform reports a link count above one" |
 | `ATK-posix-read-only-destination` | positive | `main.vib` has mode `0444` in a writable directory | the rename succeeds and the destination holds the new bytes: on POSIX the file's mode does not protect its name; the row asserts the platform table's entry | the architecture's platform table (Q54) |
 | `ATK-posix-exchange-undetected-recorded` | negative, seam | the seam performs each of the three exchanges: the destination exchanged for another regular file and then overwritten by the `Replace` rename; a removed name whose object was exchanged for another regular file before `unlinkat`; a name moved inside the held directory after the real-name scan | each call acts on the exchanged entry inside the scope and returns success; the adapter reports nothing, as its documentation says; nothing outside the scope changes; the row asserts the three sentences of the platform table and fails if a fourth claims detection | the architecture's platform table: "what the by-name window cannot detect" |
+| `ATK-posix-reserved-source-exchanged-identity` | negative, seam | the seam exchanges the reserved name's entry for another regular file between the flush and `renameat`, the staged descriptor kept open; separately the destination is exchanged and then overwritten by the rename | in the first case the rename succeeds and `is_still(parent, leaf)` on the staged descriptor answers `false` (the destination's inode is the other file's); in the second it answers `true` (the staged object is installed), so the two exchanges are told apart at the seam; the adapter itself reports nothing in either | Q54: "the exchange of the reserved source … is detected after the fact by the writer"; Q47 |
 | `ATK-posix-create-no-replace` | negative, seam and real host | `rename_into(…, NoReplace)` into an absent name; into a name that exists; and the seam answering `EINVAL` for `RENAME_NOREPLACE` | the first creates the name; the second is `AlreadyExists` with both files untouched; the third is `Unsupported`, and no plain `renameat` follows (the seam's call log shows none) | Q54: "never a check followed by a rename"; `renameat2(2)` `RENAME_NOREPLACE` (unverified against the documentation until the builder quotes the page) |
 | `ATK-posix-remove-swapped-entry` | negative, seam | between `fstatat` and `unlinkat` the seam replaces the reserved file by a symbolic link to a file outside, then by a directory | the link is removed and its target untouched; the directory is not removed and `remove_file` is an error; nothing outside changes | the architecture's platform table: the removal window changes nothing outside the scope |
 | `ATK-posix-lock-dies-with-process` | positive | a child process takes the exclusive lock and is killed; the parent then takes it; a holder spawns a child that outlives it; a holder's name is replaced by another file after the lock | the parent's `flock(LOCK_EX \| LOCK_NB)` succeeds at once; while the child lived it was `EWOULDBLOCK`; a shared lock beside a shared lock succeeds, beside an exclusive one is `Busy`; the spawned child holds no descriptor (`O_CLOEXEC`), so a writer after the holder's death locks at once; `is_still` answers `false` on the replaced name | `flock(2)`: "the lock is released … when all such file descriptors have been closed"; "Only one process may hold an exclusive lock for a given file at a given time"; the release at process death is derived, and the row shows it; Q56 |

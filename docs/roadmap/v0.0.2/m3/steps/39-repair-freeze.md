@@ -9,7 +9,7 @@ freeze commit holds every operation the wrapper admits (`edit rename`,
 the freeze waits for steps 30 to 33; the other breadth commands run beside
 the scenario and are required by the exit, not by this freeze.
 Depends on: 24, 26, 28, 30, 31, 32, 33.
-Crates: none.
+Crates: `examples`.
 
 ## Prerequisites
 
@@ -26,11 +26,14 @@ Crates: none.
 | `crates/vibra-cli/src/lib.rs:68` | `pub fn run` | the one interface the runner may use, through `vibra --format json` |
 | `examples/gate/project.vibon:1` | `{` | the release program the scenario repairs |
 
-Proposed: `docs/roadmap/v0.0.2/m3/repair/registration.md`.
+Proposed: `docs/roadmap/v0.0.2/m3/repair/registration.md`;
+`examples/gate/approvals/gate.vibon`, written by `approve --write` at the
+freeze commit and committed with the registration.
 
 ## Files owned
 
 - `docs/roadmap/v0.0.2/m3/repair/registration.md`
+- `examples/gate/approvals/`
 
 ## Ordered tasks
 
@@ -69,19 +72,29 @@ Proposed: `docs/roadmap/v0.0.2/m3/repair/registration.md`.
    applied edits, one retry of a provider failure; the grader's commands
    counted apart); the pass rule of Q39 with its three registered outcomes
    (`repaired`, `repairedWithOtherEdits`, `failed`), `repaired` requiring
-   both that across every applied plan's report the only declaration whose
-   own text, claim, or witness changed is the seeded one, at the
-   granularity of the innermost declaration, and that the only files whose
-   bytes differ between the tree before the run and after it are the seeded
-   declaration's module and the coordination file, the grade read from the
-   runner's ordered log, from every applied plan's report, and from the
-   grader's comparison of the whole tree and the index with the frozen
-   baseline; the exclusions; the five controls, each negative one actual
-   edit previewed on its own copy and applied with and without the one pin
-   that should refuse it, the comparison after a refused control of the
-   whole tree, and the control "repair plus an unrelated edit" that must
-   grade `repairedWithOtherEdits`, all before the run; the record's
-   contents; the freeze commit and the date.
+   both that the only declaration with an own change (its own text in the
+   index, its claim, or its own use and choice facts, a `@witness`
+   postcondition with non-empty `uses`) is the seeded one, at the
+   granularity of the innermost declaration, a witness changed only through
+   a dependency listed as propagated and not counted, and that the union of
+   every document written by every application of the run, read from each
+   envelope's `documents[].written`, interrupted applications included,
+   holds the seeded declaration's module alone, every applied edit span in
+   it inside the seeded declaration, the grade read from the runner's
+   ordered log, from every applied plan's report, and from the grader's
+   comparison of the whole tree and the index with the frozen baseline; the
+   provisioning of every copy (the reference, the controls, the seeded copy)
+   with the coordination file of each of its packages before any command,
+   so that the baseline and a refused edit's tree compare equal and the file
+   clause has no exception; the exclusions; the seven controls, each
+   negative one actual edit previewed on its own copy and applied with and
+   without the one pin that should refuse it, the comparison after a
+   refused control of the whole tree, the control "repair plus an unrelated
+   edit" that must grade `repairedWithOtherEdits`, and the two controls of
+   the grade (a one-body repair with a real caller graded `repaired`, a
+   comment written to another module and reverted in a later plan graded
+   `repairedWithOtherEdits`), all before the run; the record's contents; the
+   freeze commit and the date.
 2. The grader is the toolchain at the freeze commit; a later commit may
    build it only if it changes no engine code.
 3. From the freeze commit the registration changes only by a dated
@@ -98,8 +111,9 @@ Checks of the registration itself, by reading, recorded in the report.
 | the seed tree is canonical | positive | `fmt` of every file of `examples/gate/` at the freeze commit | every file unchanged, so a printed document differs from the baseline only where the plan's edits lie | Q39: "The frozen seed tree is in canonical format" |
 | the pin is outside the copy | positive | the pin section | the identity is written in the registration and supplied by the wrapper; the copy's approval file cannot change it | Q40 |
 | the loop is complete | positive | the pass rule | names reading the failure, querying the declaration, its type, contracts, and effects, previewing, applying with the preview's revision and the same operations, and rerunning the selected test, all read from the runner's log; then the grader's whole-suite pass and the whole-tree comparison | release gate, step 3; Q39 |
-| the grade sees what changed | positive | the pass rule | the three outcomes are defined from the plans' reports and the grader's tree and index comparison; `repaired` requires both that the only declaration whose own text, claim, or witness changed is the seeded one, counted at the innermost declaration so a module's or an owner's aggregate record is no second change, and that the only files whose bytes differ are the seeded module and the coordination file; collateral text or files grade `repairedWithOtherEdits`, which the gate does not accept | Q39: "The grade is of the loop and of what the run changed" |
-| the five controls | positive | the controls section | stale edit, changed test, changed policy, changed claim, each one actual edit with the command, the expected code under the pin, the application without the pin, the whole-tree zero-write check after the refusal, and the twin; and repair plus an unrelated edit, graded `repairedWithOtherEdits` | README exit evidence; Q39 |
+| the grade sees what changed | positive | the pass rule | the three outcomes are defined from the plans' reports and the grader's tree and index comparison; `repaired` requires both that the only declaration with an own change (text, claim, or own use and choice facts) is the seeded one, counted at the innermost declaration so a module's or an owner's aggregate record is no second change and a caller's propagated witness is listed and not counted, and that the union of documents written across every application holds the seeded module alone with every edit span inside the seeded declaration; collateral text or files, a write later restored included, grade `repairedWithOtherEdits`, which the gate does not accept | Q39: "The grade is of the loop and of what the run changed" |
+| the seven controls | positive | the controls section | stale edit, changed test, changed policy, changed claim, each one actual edit with the command, the expected code under the pin, the application without the pin, the whole-tree zero-write check after the refusal, and the twin; repair plus an unrelated edit, graded `repairedWithOtherEdits`; the one-body repair with a real caller, graded `repaired`; the comment written and reverted, graded `repairedWithOtherEdits` | README exit evidence; Q39 |
+| the copies are provisioned | positive | the provisioning section | every copy holds `.vibra-lock` in the root and in `gate-pure/` before its first command, the committed approval `examples/gate/approvals/gate.vibon` is the one the pin names, and the baseline listing is taken after provisioning, so a refused edit's whole-tree comparison sees no difference | Q39; Q56 |
 | the principle kept | positive | the admission list and the controls | every refusal the controls expect is a pin, a revision, or an ill-formed line; no control expects the tool to refuse a change for what it changes; the grade restricts the scenario, not the tool | architecture, "The principle" |
 | the rule is decidable | positive | three invented command logs | each gives one answer | M2 README: "under its registered rule" |
 | an unregistered choice | negative | a draft that leaves the runner's model open, or the pin blank | the freeze is refused until fixed | execution model: evidence is registered before it is gathered |
@@ -128,7 +142,9 @@ Seeding, running, changing the specification; the breadth commands.
 
 ## Completion evidence
 
-- [ ] `repair/registration.md` is committed and names its freeze commit in
-      the following commit's report.
-- [ ] The nine rows are answered in the report.
+- [ ] `repair/registration.md` and `examples/gate/approvals/gate.vibon`
+      are committed, the approval's identity equals the registration's pin,
+      and the registration names its freeze commit in the following
+      commit's report.
+- [ ] The ten rows are answered in the report.
 - [ ] No defect was seeded and no run was made.

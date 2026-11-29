@@ -103,25 +103,36 @@ Proposed: `vibra_syntax::slot::{SlotKind, parse, compose, same_shape}`;
    item at the end of its list or dict), or becomes the whole module;
    trivia is kept with the node it belonged to. The composed tree is
    printed by `format_document` and the print is parsed again;
-   `same_shape` is **canonical shape equality**: the edited slot must hold
-   a node whose canonical text (`fragment::canonical_text` of step 07)
-   equals the fragment's, every other slot a node whose canonical text
-   equals the one it held before, and every comment of the composed tree
-   must stand in the print before the form it preceded; tokens are not
-   compared, since the formatter drops an empty `performs {}` and respells
-   an atom's part, and neither is a change of shape. A print the reader
+   `same_shape` is **canonical shape equality** of the printed tree with
+   the composed tree: the edited slot must hold a node whose canonical text
+   (`fragment::canonical_text` of step 07) equals the fragment's, every
+   subtree the composition did not touch (every node off the path from the
+   root to the slot) must have the canonical text it has in the composed
+   tree, the nodes on that path differing by the edited slot alone (editing
+   `double.do` changes the canonical text of `double` and of its module,
+   which is no finding), and every comment of the composed tree must stand
+   in the print before the form it preceded; tokens are not compared, since
+   the formatter drops an empty `performs {}` and respells an atom's part,
+   and neither is a change of shape. A print the reader
    rejects (a `type` left with neither `of` nor a case; an `impl` left with
    a stray choice) is a syntax rejection of the whole plan with the reader's
    diagnostics. Invariant: no text is spliced into text at any point; the
    row `ATK-edit-compose-no-splice` reads the source for a string
    concatenation into a document and finds none; `same_shape` compares
-   canonical texts and comment attachment and nothing else.
+   canonical texts of untouched subtrees and comment attachment and nothing
+   else.
 3. `edit::staged::StagedTree`: the capture's `FileTree` with the plan's
    additions, replacements, and removals laid over it (a path to new bytes,
-   or to absence), `list` and `kind` answering as the overlay says, and
+   or to absence, a created module's missing directories as virtual
+   directories), `list` and `kind` answering as the overlay says, and
    `observations()` recording every observation the base tree answered (the
    digest of a file read, a listing, a kind, an absence) for the replay of
-   Q51; an observation the overlay answered is not recorded.
+   Q51: a listing the overlay extends (a base directory into which the plan
+   adds, replaces, or removes an entry) is answered merged and recorded as
+   the base listing before the overlay is applied, so a sibling that
+   arrives in that directory is a difference at the replay; an observation
+   the overlay answered whole (a document the plan supplies, a listing of a
+   virtual directory) is not recorded.
    `SourceSnapshot::capture` over it discovers, lays out, and checks the
    proposed workspace exactly as it does a real one, so a directory that
    holds no module is no part of its layout (Q52). Invariant: no second
@@ -153,9 +164,18 @@ Proposed: `vibra_syntax::slot::{SlotKind, parse, compose, same_shape}`;
    `change`, its exact-byte revision, and `written: false`; `edits` one per
    changed document with its syntax identity and fingerprint; a created
    document's one edit has the identity `path#0-0` and the empty
-   fingerprint. Invariant: every field of the report is derived from the
-   two snapshots; no field reads the operation's text; the plan carries the
-   observations of both captures for the replay of step 19.
+   fingerprint. When the capture of the tree as it is failed at the root's
+   `project.vibon` (a record that does not decode), the marker-only capture
+   it leaves is the base: the resolver of step 09 admits the subject
+   `@"project.vibon"` alone against it, the plan replaces the whole
+   document, the staged tree is captured and checked by the same path, and
+   the report says what it can: `workspaceRevision: null`, the one
+   document's `revision` the digest of the marker's bytes, `postconditions`
+   and `voids` empty, `complete: false`, `resultingDiagnostics` the staged
+   workspace's (Q45, "The route back"). Invariant: every field of the
+   report is derived from the two snapshots; no field reads the
+   operation's text; the plan carries the observations of both captures
+   for the replay of step 19.
 5. The CLI: `edit replace SUBJECT TEXT`, `edit insert SUBJECT TEXT`, `edit
    remove SUBJECT`, `edit plan OPERATIONS`, each a preview that answers
    the `edit` payload `{plan, applied: false, resultingRevision: null}`;
@@ -228,7 +248,7 @@ say so. Subjects are written as PowerShell passes them; `replace S T` is
 | `V2-TOOL-edit-remove-only-case-syntax` | negative | `remove @app.model.Single.only` where `only` is the one case | `@command.diagnostics` with the reader's `@syntax.invalidForm` over the composed `type`; `plan: null` | Q1: "a composed document the reader rejects is a syntax rejection of the plan"; 01 Grammar: `type-decl` |
 | `V2-TOOL-edit-plan-representation-switch` | positive | `plan` removing every case of `Shape` and replacing `.of` with `"F64"` | one plan, valid as a unit; `@claim` for `Shape`; `@nominal` for each case removed | Q1: "a representation switch is the plan that removes every case and replaces `.of`" |
 | `V2-TOOL-edit-insert-module-document-created` | positive | `insert @app.util '"use @std.str enduse fn … endfn"'` where no `src/app/util.vib` exists | `documents` holds `{path: "src/app/util.vib", change: @created}` with no `revision`; one edit `#0-0`; `@nominal` for the module and its declaration | Q12, Q13, Q49 |
-| `V2-TOOL-edit-insert-module-nested-directory` | positive | `insert @app.deep.util '"…"'` where `src/app/deep/` does not exist | the created document's path under the new directory; the preview creates nothing | Q1: "created, with its directories" |
+| `V2-TOOL-edit-insert-module-nested-directory` | positive | `insert @app.deep.util '"…"'` where neither `src/app/deep/` nor `src/app/deep.vib` exists; then the same line where `src/app/deep/` exists and is empty | both previews plan `documents: [{path: "src/app/deep/util.vib", change: @created}]`, `deep` a virtual directory in the staged tree, and a `check` of the staged tree resolves `@app.deep.util`; the preview creates nothing | Q1: "created, with its directories"; Q48: the parts after the last existing container |
 | `V2-TOOL-edit-insert-module-unknown-unit` | negative | `insert @nope.util '"…"'` | `@command.invalidInput`: the first part names no unit | Q1: "an atom whose first part names no unit selects nothing" |
 | `V2-TOOL-edit-insert-into-module-directory-invalid` | negative | `insert @app.text '"…"'` where `src/app/text/child.vib` exists and no `text.vib` | `@command.invalidInput`: the word selects the directory of modules, which is no container of items; with the directory empty the same line creates `text.vib` | Q48: "the directory of modules of that name when one holds a module, else the module file"; Q52 |
 | `V2-TOOL-edit-insert-file-directory-collision` | negative | `insert '@"project.vibon".targets' '"{name: @tool kind: @bin root: \"src/tool\" entry: @tool.main.main effects: []}"'` where `src/tool/` holds `text.vib` beside `text/child.vib` | the staged capture of the new root reports `@module.fileDirectoryCollision` in `resultingDiagnostics`; `complete: false`; `voids` keeps the approval the project file's change voids, cause `@file` | 04 Discovery: "beside a directory `text/` that holds a module"; Q45 |
@@ -260,6 +280,7 @@ say so. Subjects are written as PowerShell passes them; `replace S T` is
 | `V2-TOOL-edit-project-root-added-captured` | positive | `insert '@"project.vibon".targets' '"{name: @tool kind: @bin root: \"src/tool\" entry: @tool.main.main effects: []}"'` with `src/tool/main.vib` present | the new unit's modules are captured and checked; their diagnostics are in the plan | Q45 |
 | `V2-TOOL-edit-project-incomplete-capture` | positive | `replace '@"project.vibon".package.name' '"\"x\""'` making the document fail to decode, under a current approval | `resultingDiagnostics` holds the decoder's `@data.invalidValue`; `postconditions: []`; `voids` names the approval with the one cause `{kind: @file subject: "project.vibon"}`, known from the bytes; `complete: false`; `@command.diagnostics` | Q45: "`voids` keeps every void the captured bytes alone decide" |
 | `V2-TOOL-edit-project-whole-replace` | positive | `replace '@"project.vibon"' '"{format: @project.v2 …}"'` | the document replaced; the staged capture's diagnostics are the resulting ones | Q44 |
+| `V2-TOOL-edit-project-record-restored` | positive | on a tree whose `project.vibon` lacks a required field (the result of `V2-TOOL-edit-project-incomplete-capture` applied), `replace '@"project.vibon"' TEXT` with the valid record; then `replace '@"project.vibon".package.name' …` on the same tree | the first is planned from the marker-only capture: `workspaceRevision: null`, one document `@changed` with the marker's digest as `revision`, `postconditions: []`, `voids: []`, `complete: false`, `resultingDiagnostics` those of the staged workspace (none), `@command.ok`; the second is `@command.invalidInput`, since only the whole document resolves against a marker-only capture | Q45: "The route back" |
 | `V2-TOOL-edit-project-field-invalid` | negative | `insert '@"project.vibon".package' '"x: 1"'` | `@command.invalidInput`: a record is not a container | 04 Schemas; Q1 |
 | `V2-TOOL-edit-path-dependency-subject` | positive | `replace @money.cents.fromI64.do '"…"'` | the plan over `money/src/money/cents.vib`; `voids` when an approval pins it | Q17, Q44 |
 | `V2-TOOL-edit-path-dependency-project` | positive | `insert '@"money/project.vibon".targets' '"…"'` | the dependency's project file edited | Q44 |
@@ -274,12 +295,12 @@ say so. Subjects are written as PowerShell passes them; `replace S T` is
 | `V2-TOOL-edit-replace-formatted` | positive | a body on one line with odd spacing | the replacement is the formatter's layout | 05: the composed tree is printed with the formatter |
 | `V2-TOOL-edit-replace-equal-text` | positive | a body replaced by its own text | `edits: []`, an empty report, `@command.ok` | Q1 |
 | `V2-TOOL-edit-subject-impl` | positive | `remove '@app.model.User.impl."Printable"'` | the block removed; `@claim` for `User`; a caller's `@type.unsatisfiedBound` | Q48 |
-| `V2-TOOL-edit-subject-test` | positive | `remove '@tests.math."doubles"'` | the test removed; `voids` under an approval whose selection names it | Q48, Q10 |
+| `V2-TOOL-edit-subject-test` | positive | `remove '@tests.math."doubles"'` under a current approval whose selection names it | the test removed; `voids` holds the approval with exactly `causes: [{kind: @file subject: "tests/math.vib"}, {kind: @selection subject: "@tests.math.\"doubles\""}]`, both independently known, in Q9's order | Q48, Q10; Q9: one list of causes |
 | `ATK-edit-slot-parse-consumes-all` | negative | the host test over `slot::parse` for every kind with one trailing token appended | `Syntax` each time, located at the token; with the check removed the composed module has an `@error` node and `same_shape` fails | I28 |
 | `ATK-edit-slot-places-section` | negative | a section inserted by a hook at the end of a construct instead of in canonical order | the reparse differs from the formatter's canonical order and `same_shape` fails; with placement in place the printed candidate equals the reader's canonical order | 01 Grammar: the sections' constraints; 01 Canonical format |
 | `ATK-edit-compose-no-splice` | negative | the host test scans `slot.rs`, `staged.rs`, and `operations.rs` for a string concatenation or a byte-range replacement into a document's text, and drives every row above with `same_shape` disabled by a hook, then with `same_shape` comparing tokens instead of canonical texts | no splice site; with the check disabled the two comment shape rows fail; with token comparison the `performs {}` and respelled-atom rows are refused although their shape is unchanged, and the test fails | Q1: "No text is spliced into text"; I28 |
 | `ATK-edit-slot-every-construct` | positive | the host test enumerates `CONSTRUCTS` and `ADMISSIBLE_SECTIONS` and resolves one slot of each kind on a tree that holds one of each | every kind resolves and parses; a kind the tables do not list is `InvalidInput` | Q1: the slot kinds are the reader's tables |
-| `ATK-edit-staged-same-capture` | negative | the host test writes a plan's documents to a temporary copy of the tree and captures it, and captures the staged tree in memory; then a hook makes the staged tree skip a directory listing | the two captures are equal in units, modules, dependencies, and diagnostics; the staged tree's `observations()` holds one entry per base-answered read, listing, kind, and absence and none for an overlay-answered one; with the hook they differ and the test fails | Q45: "by the same discovery, layout rules, and checks as a real workspace"; Q51 |
+| `ATK-edit-staged-same-capture` | negative | the host test writes a plan's documents to a temporary copy of the tree and captures it, and captures the staged tree in memory, for a plan that creates `src/app/util.vib` in an existing directory; then a hook makes the staged tree skip a directory listing, then one that records the merged listing of `src/app/` instead of the base's | the two captures are equal in units, modules, dependencies, and diagnostics; the staged tree's `observations()` holds one entry per base-answered read, listing, kind, and absence, the base listing of `src/app/` (without `util.vib`) included, and none for an overlay-answered one; with either hook the observations differ and the test fails | Q45: "by the same discovery, layout rules, and checks as a real workspace"; Q51: "a listing the overlay extends is recorded as the base listing" |
 | `ATK-edit-report-recomputed` | negative | the host test applies a plan's edits by hand to a copy, captures it, and compares `Identities` with their `uses`, rows, ceilings, recipes, and approval states with the plan's `postconditions[].after` and `voids`; then a hook makes the planner copy a postcondition from the operation's text | equal; with the hook the test fails | I11 |
 | JSON validates | positive | every envelope | validates | 05 |
 
@@ -328,6 +349,7 @@ subject.
       `ATK-edit-report-recomputed` were seen to fail with their checks
       removed; the report says how.
 - [ ] The report quotes `slot::parse`'s whole-text check, `same_shape`'s
-      comparison of canonical texts and comment attachment, and the
-      planner's line that captures the staged tree.
+      comparison of the untouched subtrees' canonical texts and comment
+      attachment, the staged tree's recording of a base listing it
+      extends, and the planner's line that captures the staged tree.
 - [ ] The validation commands exit 0.

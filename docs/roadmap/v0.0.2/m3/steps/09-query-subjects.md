@@ -91,7 +91,15 @@ the schema `urn:vibra:schema:v2:query`;
    which no edit takes: it is no container of items and nothing to replace
    or remove), else the module file of that name, existing or to create
    (`exists: false`), so `@app.text` beside `src/app/text/child.vib` has one
-   meaning and an empty `text/` is no node at all; at a module file a word
+   meaning and an empty `text/` is no node at all; a word that names
+   neither an existing directory of modules nor an existing module file and
+   is followed by another part is a virtual directory of modules, so in
+   `@app.deep.util` with no `deep/` and no `deep.vib` the parts after the
+   last existing container are the path of the module to create,
+   `src/app/deep/util.vib`, a slot with `exists: false` whose missing
+   directories the staged tree holds as virtual and the write creates; a
+   part that names an existing module file is that file, never a directory,
+   so a part after it is a binding lookup in it (Q48); at a module file a word
    selects the binding of that name in the module's scope (a declaration or
    an import, one per name in a well-formed module), a reserved word
    included, since a module introduces no section, so a recovered
@@ -126,6 +134,13 @@ the schema `urn:vibra:schema:v2:query`;
    candidate at that position in source order from 0, the candidates built
    from the syntax tree in source order and not from what resolution kept
    after recovery; with no such part the subject is `Ambiguous(candidates)`.
+   The resolver also takes the marker-only capture a failed decode of the
+   root's `project.vibon` leaves (the marker's bytes and the kinds the
+   capture asked, no snapshot) and admits against it exactly one subject,
+   the root document as a whole (`@"project.vibon"`), resolved from the
+   document's bytes, so the plan of step 17 can replace a project record
+   that does not decode (Q45); every other subject against it selects
+   nothing.
    Invariant: the slot's `kind` is the one the fragment parser of step 17
    takes for it; the resolver is the only one, and `query` and every edit
    call it; the `impl."…"` match calls `implementation_name` and nothing
@@ -162,8 +177,9 @@ the schema `urn:vibra:schema:v2:query`;
    rewrites the `revision` of every other observation.
 8. The architecture test `engine_reads.rs`: every call of `std::fs` read
    functions in `vibra-workspace/src` is inside the one `FileTree`
-   implementation the capture reads through (step 02) or `approval.rs`; no
-   `query` or `slot` module reads a file.
+   implementation the capture reads through (step 02), `tree.rs`, and
+   nowhere else, the approval capture included; no `query` or `slot` module
+   reads a file.
 
 ## Positions
 
@@ -194,7 +210,9 @@ with `type User` and `impl Printable`, `tests/math.vib` with the test
 | `V2-TOOL-query-slot-import` | positive | `@app.math.str` where `str` is an import | `resolvedKind: "slot"`, `nodeId` the `use` form's span, `identity: null` | 05: "a declaration or import of that name" |
 | `V2-TOOL-query-slot-test` | positive | `'@tests.math."doubles"'` | `resolvedKind: "slot"`, `identity` of the test (`kind: "@test"`) | 05: "a string selects a test of a module" |
 | `V2-TOOL-query-slot-impl` | positive | `'@app.model.User.impl."Printable"'` and `'@app.model.User.impl."Printable".render'` | `resolvedKind: "slot"`; the block's span, then the member's with the member's identity | 05: "an `impl` block by the canonical text of its target" |
-| `V2-TOOL-query-slot-impl-canonical` | positive | `'@app.list.List.impl."Iter(U8)"'` on a tree whose block is written `impl Iter( /* c */ U8 )`; then `'@app.list.List.impl."Iter( U8 )"'` | the first selects the block, since the subject's string is the target's canonical text; the second is `@command.invalidInput`, since the string is not canonical | Q46; 02: the anchor's canonical text |
+| `V2-TOOL-query-slot-impl-canonical` | positive | `'@app.list.List.impl."Iter(U8)"'` on a tree whose block is written `impl Iter( // c\n U8 )`, a line comment inside the target; then `'@app.list.List.impl."Iter( U8 )"'` | the first selects the block, since the subject's string is the target's canonical text; the second is `@command.invalidInput`, since the string is not canonical | Q46; 02: the anchor's canonical text |
+| `V2-TOOL-query-slot-impl-atom-respelled` | positive | `'@app.feed.Feed.impl."Feed(@\"A\")"'` on a tree whose block is written `impl Feed(@"\u{41}")`, then on the same tree after `fmt` | both select the block: the subject key is the target's canonical text with the atom canonicalized, and formatting changes neither the key nor the anchor | Q46: "one anchor and one subject key before and after formatting"; Q62 |
+| `V2-TOOL-query-slot-module-nested-to-create` | positive | `@app.deep.util` on a tree with neither `src/app/deep/` nor `src/app/deep.vib`; then `@app.deep.util` on a tree with `src/app/deep.vib` and no binding `util` in it | the first is a slot with `exists: false` at `src/app/deep/util.vib`, `deep` a virtual directory; the second is `@command.invalidInput`: `deep` is a module file, so `util` is a binding lookup that selects nothing | Q48: "the parts after the last existing container are the path of the module to create"; "a part that names an existing module file is that file, never a directory" |
 | `V2-TOOL-query-slot-module-directory` | positive | `@app.text` on a tree with `src/app/text/child.vib` and no `text.vib`; `@app.text.child` | `resolvedKind: "slot"`, a slot of kind `moduleDirectory` with `nodeId: null`; then the child module's slot | Q48: "the directory of modules of that name when one holds a module" |
 | `V2-TOOL-query-slot-module-beside-empty-directory` | positive | `@app.text` on a tree with `src/app/text.vib` and an empty `src/app/text/` | the module file's slot; the empty directory is no node | Q52 |
 | `V2-TOOL-query-slot-dict-integer-key` | positive | `'@"data.vibon".counts.(1u8)'` and `'@"data.vibon".counts.(1)'` on a `.vibon` data file whose `counts` is a dict keyed by `U8` | both select the entry with key `1u8`; neither is read as a position | Q48: "at a dict every value part is a key, an integer included" |

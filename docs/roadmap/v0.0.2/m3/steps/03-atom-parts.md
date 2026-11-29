@@ -46,6 +46,7 @@ Crates: `vibra-syntax`, `vibra-fmt`, `vibra-resolve`, `vibra-ir`,
 | `crates/vibra-resolve/src/imports.rs:1` | `//!` | the entity references a `use` locator makes; a string or value part names no entity |
 | `crates/vibra-ir/src/types.rs:30` | `pub(crate) fn is_atom_path(text: &str) -> bool {` | the word-only validation of an atom singleton, which becomes a validation by the atom's parts |
 | `crates/vibra-types/src/check/literal.rs:73` | `SyntaxKind::Atom => Some(Literal::Atom(` | the literal built from the written token, which becomes the node's canonical text |
+| `crates/vibra-types/src/check/declare.rs:1161` | `TypeForm::Atom(atom) => Ok(Type::AtomSingleton(` | the written singleton type, which copies the source span's text today and becomes a read of the canonical value |
 | `crates/vibra-workspace/src/project.rs:423` | `fn target_name(atom: &str) -> Option<&'static str> {` | the target-name validator, which decides by the absence of a dot and becomes word-only |
 | `crates/vibra-conformance/tests/it/spec_examples.rs:117` | `const READINGS: &[Row] = &[` | the test that reads every fence of the chapters with the reader of this step |
 
@@ -77,6 +78,7 @@ text; the formatter's atom layout; `Literal::Atom` holds the canonical text;
 - `crates/vibra-resolve/tests/it/atom_parts.rs`
 - `crates/vibra-ir/src/types.rs`
 - `crates/vibra-types/src/check/literal.rs`
+- `crates/vibra-types/src/check/declare.rs`
 - `crates/vibra-types/src/check/tests/atom.rs`
 - `crates/vibra-workspace/src/project.rs`
 - `docs/spec/05-tooling.md`
@@ -116,17 +118,25 @@ text; the formatter's atom layout; `Literal::Atom` holds the canonical text;
    as a comment the formatter moves out of the token, as it treats a
    comment inside any bracketed form. Invariant: formatting an atom is
    idempotent.
-4. One canonical value carried through (Q62): `literal.rs` builds
-   `Literal::Atom` from the atom node's canonical text, never from the
-   written token, so `@a."A"` and `@a."\u{41}"` are one literal, one
-   singleton, and one pattern; `vibra-ir::types::validate` accepts an
-   `AtomSingleton` whose text is a canonical atom of any parts (the
-   word-only `is_atom_path` is replaced by the atom production), so the
-   inferred singleton of `@tests.main."counts"` checks; a constant pattern
-   matches an atom by equality of canonical texts. `vibra-interp`,
+4. One canonical value carried through one accessor (Q62),
+   `Atom::canonical()`; the consumers of an atom's value, listed from the
+   tree: `literal.rs:73` builds `Literal::Atom` from the canonical text,
+   never from the written token, so `@a."A"` and `@a."\u{41}"` are one
+   literal, one inferred singleton (`literal.rs:138`), and one constant
+   pattern; `declare.rs:1161` builds the written singleton type
+   `Type::AtomSingleton` from the canonical text instead of copying
+   `atom.text()`, the source span, so a parameter written `@a."\u{41}"`
+   admits `@a."A"` and IR validation sees one singleton; `data.rs:535`, the
+   VIBON reader, holds the canonical text (task 3); `vibra-ir::types`
+   (`:674`) validates an `AtomSingleton` whose text is a canonical atom of
+   any parts (the word-only `is_atom_path` is replaced by the atom
+   production), so the inferred singleton of `@tests.main."counts"` checks;
+   a constant pattern matches an atom by equality of canonical texts. The
+   raw text (`Atom::text()`) stays for spans and trivia. `vibra-interp`,
    `vibra-lower`, and `vibra-native` are not changed: each receives the
    canonical text, which is what it already stores and compares. Invariant:
-   no second place reads an atom from its token text.
+   no second place reads an atom's value from its token text; `git grep -n
+   "atom.text()" crates/vibra-types/src` prints nothing.
 5. The validators stay word-only (Q62): `project.rs::target_name` requires
    one word part, so `@"app"` is `@data.invalidValue` as a target name;
    `is_reserved_unit` and the unit names of discovery are words, so an
@@ -175,7 +185,7 @@ Cases under `syntaxV2` (`parse`), `staticV2` (`check`), and `toolingV2`
 | `V2-TOOL-atom-constant-pattern-value-part` | positive, `check` and `interpret` | a `match` with the arm `case @k.(1)` applied to `@k.(1)` and to `@k.(2)` | the first matches, the second falls through | 01 Atoms: equality of parts in order |
 | `V2-TOOL-atom-singleton-type` | positive, `check` | `let a: @tests.main."counts" be @tests.main."counts" endlet` | accepted: the singleton of the canonical text, validated by the atom's parts and not by a word-only production | 02: atom singleton types; Q62 |
 | `V2-TOOL-atom-singleton-inferred` | positive, `check` and `interpret` | `let a be @k."x y" endlet` passed where its inferred singleton is expected, and a `match` over it | the inferred singleton `@k."x y"` checks; the arm `case @k."x y"` matches | Q62: "including an inferred singleton" |
-| `V2-TOOL-atom-escape-equal` | positive, `check` and `interpret` | `let a: @a."A" be @a."\u{41}" endlet`; a `match` on `@a."\u{41}"` with the arm `case @a."A"`; the value encoded | accepted; the arm matches; the encoding prints `@a."A"` once for both spellings | 01 Atoms: "a string to a string by its value"; Q62 |
+| `V2-TOOL-atom-escape-equal` | positive, `check` and `interpret` | `let a: @a."A" be @a."\u{41}" endlet`; a `fn` whose parameter is written `@a."\u{41}"` applied to `@a."A"`; a `match` on `@a."\u{41}"` with the arm `case @a."A"`; the value encoded | accepted in both directions: the written singleton and the literal read one canonical value; the arm matches; the encoding prints `@a."A"` once for both spellings | 01 Atoms: "a string to a string by its value"; Q62 |
 | `V2-PROJECT-target-name-string-part-invalid` | negative, `workspaceCheck` | a project file whose target is named `@"app"`, then `@(1)` | `@data.invalidValue` at the name: a target name is one word | 04 Project file: "a one-part atom whose part is a word"; Q62 |
 | encoding round trip | positive | `@value.v2` documents holding atoms of each part kind | decode and encode give the canonical text; `vibra-ir`'s `write_atom` is unchanged | 06 Values |
 | canonical equality | positive | the host test over `Atom::canonical()` for every row above | equal atoms have equal texts and different atoms different ones; `@a.b` differs from `@a."b"` | Q62 (1) |
@@ -221,9 +231,10 @@ representation of an atom.
 - [ ] `conformance/rules.tsv` has one `active` row per case id of this
       step.
 - [ ] The report quotes the lexer's start rule for `@` and the parser's
-      atom node, the line of `literal.rs` that reads the canonical text,
-      and the one validation of `types.rs`, and shows the `git diff --stat`
-      row empty for `vibra-interp`, `vibra-lower`, and `vibra-native`.
+      atom node, the lines of `literal.rs` and `declare.rs` that read the
+      canonical text, and the one validation of `types.rs`, and shows the
+      `git diff --stat` row empty for `vibra-interp`, `vibra-lower`, and
+      `vibra-native`.
 - [ ] `spec_examples` reads the two fences this step wrote; the report
       shows the diff of the two chapters.
 - [ ] The validation commands exit 0.

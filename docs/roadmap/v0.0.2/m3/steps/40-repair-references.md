@@ -45,31 +45,47 @@ whole-tree and index comparison), `examples/repair/grade.ps1` (the rule),
    `envelopes/<n>.json`; counts commands and applied edits against the
    budget; validates each envelope against the schema.
 2. `compare.ps1`: the recursive listing and every byte of the **whole
-   copy** against the frozen baseline commit, and the index of both (`query
-   @workspace --include index --expand declarations`), reporting every file
-   that differs, every declaration whose `text`, `claimIdentity`, or
-   `witnessIdentity` differs at the granularity of the innermost
-   declaration (an owner or module whose record differs only because a
-   nested declaration's does is not reported as a change of its own), and
-   every applied plan's `postconditions`, `voids`, and `documents` read from
-   the envelopes; `-Pinned` restricts it to the pinned files and
+   copy** against the baseline recorded from the copy after provisioning
+   and before the run (the frozen commit plus the coordination file of
+   each package, which every copy receives before its first command), and
+   the index of both (`query @workspace --include index --expand
+   declarations`), reporting every file that differs; every declaration
+   whose `text`, `claimIdentity`, or `witnessIdentity` differs at the
+   granularity of the innermost declaration (an owner or module whose
+   record differs only because a nested declaration's does is not reported
+   as a change of its own), each classified as an **own change** (its
+   `text` differs, or a `@claim` or `@nominal` postcondition names it, or a
+   `@witness` postcondition names it with non-empty `uses`) or as
+   **propagated** (only its `witnessIdentity` differs and its `@witness`
+   postconditions carry empty `uses`); the **union of every document
+   written** across every envelope of the run, from `documents[].written`,
+   interrupted applications included, with each applied edit's span; and
+   every applied plan's `postconditions`, `voids`, and `documents` read
+   from the envelopes; `-Pinned` restricts it to the pinned files and
    `approvals/` for the pin clause. A refused control's zero-write check is
    the whole-copy comparison.
 3. `grade.ps1`: applies the registered rule to a log, the applied plans'
    reports, and `compare.ps1`'s output, and prints one of `repaired`,
    `repairedWithOtherEdits`, or `failed` with the clause; `repaired` needs
-   both that the only declaration changed across the reports and the index
-   is the seeded one and that the only files whose bytes differ are the
-   seeded declaration's module and `.vibra-lock`; the seeded declaration's
-   identity is an argument, supplied at grading time from the unsealed
-   seed.
+   both that the only declaration with an own change across the reports and
+   the index is the seeded one, propagated declarations listed and not
+   counted, and that the union of written documents holds the seeded
+   declaration's module alone with every edit span inside the seeded
+   declaration, the final tree and index equal to the baseline elsewhere;
+   the seeded declaration's identity is an argument, supplied at grading
+   time from the unsealed seed.
 4. The reference run: a person performs the registered loop on a copy with
    a known defect (not the seed): `test` to read the failure, `query` the
    declaration with `--include signature,type,effects` and the obligations,
    `edit replace SUBJECT.do TEXT` preview, the same with `--write`, `test`
    of the selector. Each envelope validates and names the pinned approval;
-   the log is kept as the reference and grades `repaired`.
-5. `controls.ps1`: the five controls, each on its own copy. Each negative
+   the log is kept as the reference and grades `repaired`; the known
+   defect is in a declaration with a real caller (`main`, whose `runIn`
+   caller's witness follows its body), so the grade lists the caller as
+   propagated and counts it as no own change.
+5. `controls.ps1`: the seven controls, each on its own copy provisioned
+   with the coordination file of each package before its first command,
+   the baseline listing taken after that. Each negative
    is one actual edit, previewed on its copy, then applied with the one pin
    that should refuse it and, on a fresh copy, without it: a stale edit (the
    reference run's `edit replace <the declaration>.do TEXT --write` with
@@ -89,11 +105,18 @@ whole-tree and index comparison), `examples/repair/grade.ps1` (the rule),
    comparison names exactly the edited file. The fifth, repair plus an
    unrelated edit: the reference plan with a second `replace` of another
    declaration's body in `src/`, which applies and grades
-   `repairedWithOtherEdits`. The wrapper checks on every `--write` that the
-   applied operations are the previewed ones, and a control whose write
-   differs from its preview is refused by the wrapper, which the row below
-   shows. Each refusal's zero-write check passes and each application is
-   seen before any run.
+   `repairedWithOtherEdits`. The sixth, the grade's positive control: the
+   reference run itself, whose caller is propagated and graded `repaired`.
+   The seventh, a collateral write restored: two applied plans, the first
+   replacing another `src/` declaration's body by the same body with a
+   comment added, the second replacing it by the original body and
+   repairing the known defect; the final tree and index equal a clean
+   repair's, and the grade is `repairedWithOtherEdits` naming the other
+   module from the union of written documents. The wrapper checks on every
+   `--write` that the applied operations are the previewed ones, and a
+   control whose write differs from its preview is refused by the wrapper,
+   which the row below shows. Each refusal's zero-write check passes and
+   each application is seen before any run.
 6. `repair/references.md`: the reference log and the controls' results.
 
 ## Test matrix
@@ -105,7 +128,9 @@ whole-tree and index comparison), `examples/repair/grade.ps1` (the rule),
 | `ATK-repair-wrapper-pins-approval` | positive | `run.ps1 vibra test '@tests.main."…"'` | the line run carries `--format json`, `--workspace <copy>`, `--expect-approval <pin>`; the envelope's `approvals` names the pin | Q40 |
 | `ATK-repair-wrapper-supplies-revision` | positive | an `edit replace … --write` after a preview | the line run carries `--expect-revision` of the preview relayed last | Q14 |
 | `ATK-repair-wrapper-checks-operations` | negative | an `edit replace … --write` whose subject or text differs from the last preview relayed | refused by the wrapper and logged as refused; the tool is never asked | Q39: "the wrapper checks that the applied operations are the previewed ones" |
-| the reference loop | positive | the registered sequence on the known defect | every envelope validates; the selected test passes at the end; the approval stays current; `compare.ps1` names the one module and `.vibra-lock` and no other file; `grade.ps1` prints `repaired` | release gate, step 3 |
+| the reference loop | positive | the registered sequence on the known defect | every envelope validates; the selected test passes at the end; the approval stays current; `compare.ps1` names the one module and no other file (the coordination files are provisioned and equal); `grade.ps1` prints `repaired` | release gate, step 3 |
+| `ATK-repair-grade-propagated-witness` | positive | the reference run's log and tree: the repaired `main` has the caller `runIn` in `tests/main.vib`, whose witness changed through the dependency and whose text, claim, and `uses` did not | `compare.ps1` lists `runIn` as propagated and `main` as the one own change; `grade.ps1` prints `repaired`; a grader that counts every changed `witnessIdentity` as an own change prints `repairedWithOtherEdits` and the test fails | Q39: "a declaration whose witness changed only through a dependency … is propagated … and does not count" |
+| `ATK-repair-control-collateral-reverted` | negative | the seventh control: a comment written into another `src/` module by one applied plan and removed by a later plan that also repairs the defect | the final tree and index equal a clean repair's; `compare.ps1`'s union of written documents names the other module from the first envelope; `grade.ps1` prints `repairedWithOtherEdits` naming it; a grader that reads the final tree alone prints `repaired` and the test fails | Q39: "the union of every document written by every application of the run" |
 | control: stale edit | negative | the reference edit with the revision before the preview's | `@tool.stalePlan`; `compare.ps1` over the whole copy equal; with the preview's revision it applies | README exit evidence |
 | control: changed test | negative | `edit replace` of a pinned test's body with a valid body, under the pin and without | under the pin `@tool.actionDenied` with the cause `@file` naming the test module and the whole copy equal; without the pin it applies, `compare.ps1` names the test module, and `check` states the approval `@stale` | README exit evidence; Q39 |
 | control: changed policy | negative | `edit replace` of the `@notes.reader` grant's policy with a valid policy, under the pin and without | under the pin `@tool.actionDenied` with the causes `@file project.vibon` and `@binding @notes.reader` and the whole copy equal; without the pin it applies and `compare.ps1` names `project.vibon` | README exit evidence; Q39 |
@@ -124,10 +149,11 @@ pwsh -NoProfile -File examples/repair/controls.ps1 -Vibra target/debug/vibra.exe
 git diff --check
 ```
 
-Read: the controls print `9 of 9 controls as registered` (the stale edit
+Read: the controls print `11 of 11 controls as registered` (the stale edit
 refused and its twin applied; the three pinned edits refused and applied
-without the pin; the unrelated-edit grade); `git diff --check` prints
-nothing. The binary is built from the freeze commit.
+without the pin; the unrelated-edit grade; the propagated-witness grade;
+the collateral-write grade); `git diff --check` prints nothing. The binary
+is built from the freeze commit.
 
 ## Stays unavailable
 

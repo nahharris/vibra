@@ -145,10 +145,13 @@ the list here is the index.
 - A plan over several documents is written document by document under that
   hold: each document staged under a reserved name derived from its
   destination, flushed, and put in place by one atomic replacement, in path
-  order; a write validates its captures by replaying every observation they
-  recorded; a move that fails after another succeeded gives a true result
-  that says which documents were written, and a process that dies between
-  two moves is a stated limit, not a transaction manager
+  order, each move followed by its directory's flush; a write validates its
+  captures by replaying every observation they recorded and renders the
+  largest result it can end with before its first move; `written` states
+  the move and `durable` the flush, apart; a move or a flush that fails
+  after another move succeeded gives a true result that says which
+  documents were written and which are durable, and a process that dies
+  between two moves is a stated limit, not a transaction manager
   ([Q15](spec-questions.md#q15-an-edit-over-several-documents),
   [Q47](spec-questions.md#q47-the-result-of-a-write-that-fails-between-two-moves),
   [Q51](spec-questions.md#q51-the-observations-a-capture-records-and-the-commit-replays);
@@ -226,7 +229,7 @@ this one in the dependency graph; no two of them own one file.
 | 36 | [syntax-card](steps/36-syntax-card.md) | vertical | 35 | 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 39, 40, 41, 42, 43 | `vibra-cli`, `docs/reference` | [list](steps/36-syntax-card.md#files-owned) | planned |
 | 37 | [review-breadth](steps/37-review-breadth.md) | evidence | 15, 30, 31, 33, 34, 36 | 21, 22, 25, 26, 27, 28, 39, 40, 41, 42, 43 | none | [list](steps/37-review-breadth.md#files-owned) | planned |
 | 38 | [fix-breadth](steps/38-fix-breadth.md) | evidence | 37 | 21, 22, 25, 26, 27, 28, 39, 40, 41, 42, 43 | `vibra-diagnostics`, `vibra-workspace`, `vibra-cli`, `vibra-schema`, `vibra-conformance`, `conformance/cases`, `docs/reference` | [list](steps/38-fix-breadth.md#files-owned) | planned |
-| 39 | [repair-freeze](steps/39-repair-freeze.md) | evidence | 24, 26, 28, 30, 31, 32, 33 | 15, 34, 35, 36, 37, 38 | none | [list](steps/39-repair-freeze.md#files-owned) | planned |
+| 39 | [repair-freeze](steps/39-repair-freeze.md) | evidence | 24, 26, 28, 30, 31, 32, 33 | 15, 34, 35, 36, 37, 38 | `examples` | [list](steps/39-repair-freeze.md#files-owned) | planned |
 | 40 | [repair-references](steps/40-repair-references.md) | evidence | 39 | 15, 34, 35, 36, 37, 38 | `examples` | [list](steps/40-repair-references.md#files-owned) | planned |
 | 41 | [repair-seeding](steps/41-repair-seeding.md) | evidence | 40 | 15, 34, 35, 36, 37, 38 | `examples` | [list](steps/41-repair-seeding.md#files-owned) | planned |
 | 42 | [repair-run](steps/42-repair-run.md) | evidence | 41 | 15, 34, 35, 36, 37, 38 | none | [list](steps/42-repair-run.md#files-owned) | planned |

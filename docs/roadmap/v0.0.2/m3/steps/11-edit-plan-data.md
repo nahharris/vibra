@@ -46,10 +46,12 @@ Planned}`; `vibra-schema::edit_plan::{EditPlanDocument, EditPayload}` with
    `{kind: @insert subject text}`, `{kind: @remove subject}`, `{kind:
    @rename subject name}`, `{kind: @imports path}`, `{kind: @fix subject}`,
    `{kind: @format path}`, every `subject` an `Atom` (Q48); `PlanDocument
-   {path, change, revision, written}` with `change` one of `@changed`,
-   `@created`, `@removed`, `revision` the `sha256:` of the document's exact
-   bytes, absent for a created document (Q12), and `written` the one commit
-   indicator of Q47, `false` until the publisher of step 19 sets it; `Edit
+   {path, change, revision, written, durable}` with `change` one of
+   `@changed`, `@created`, `@removed`, `revision` the `sha256:` of the
+   document's exact bytes, absent for a created document (Q12), `written`
+   the one commit indicator of Q47 (the move returned), and `durable` the
+   durability statement (the directory's flush after the move returned),
+   both `false` until the publisher of step 19 sets them; `Edit
    {path, span, replacement, syntaxIdentity: {nodeId, syntaxKind},
    fingerprint}` (Q13), a created document's one edit at `path#0-0` with
    the empty fingerprint; `Postcondition {declaration, kind, subject,
@@ -58,8 +60,10 @@ Planned}`; `vibra-schema::edit_plan::{EditPlanDocument, EditPayload}` with
    `before`, `after` optional, and `uses` a list of `{site, before, after}`
    present for `@witness` (Q19, Q49, Q57); `Voided {target, identity,
    causes}` with `causes` a list of `{kind, subject}`, `kind` one of
-   `@file`, `@claim`, `@binding`, in that order (Q49); `complete` a boolean
-   (Q45).
+   `@file`, `@binding`, `@claim`, `@selection`, `@toolchain`, in that order,
+   the one list of causes of Q9 that an approval's state uses too, with the
+   `Cause` type of step 14 shared, not a second enumeration (Q49); `complete`
+   a boolean (Q45, Q47).
 2. `PlanBuilder`: collects edits, sorts by path then span start, and
    derives `documents` from the edits' paths with the revisions of the
    capture's bytes, a removed document from its operation. An overlap or a
@@ -79,7 +83,8 @@ Planned}`; `vibra-schema::edit_plan::{EditPlanDocument, EditPayload}` with
    postcondition; `L`, one `@ceiling` postcondition beside a `@claim`; `I`,
    a plan with `complete: false`, the capture's diagnostics, and a `voids`
    entry with the one cause `@file`; `W`, the plan `S` after a write whose
-   second document was not written.
+   second document was not written; `F`, the plan `S` after a write whose
+   second document was written and whose directory flush then failed.
 
 ## Test matrix
 
@@ -94,8 +99,8 @@ Host tests.
 | `V2-TOOL-edit-plan-operations-kept` | positive | the fixture `S` | `operations` lists the two records as written, in order, each `subject` an atom | 05: "`operations` lists the operation records as the caller wrote them, each `subject` an atom" |
 | `V2-TOOL-edit-plan-witness-uses` | positive | the fixture `S` | each `@witness` postcondition carries `uses` with `site`, `before`, `after`; a side absent where the use gains or loses its target | 05: the `@witness` entry "with `uses`" |
 | `V2-TOOL-edit-plan-recipe-and-incomplete` | positive | the fixtures `R`, `L`, and `I` | `R` has one `@recipe` postcondition with `subject` the leaf and both identities; `L` has one `@ceiling` with the two rows' canonical texts and no `@effects`; `I` has `complete: false`, empty `postconditions`, the capture's diagnostics, and `voids` with the one cause `@file` | 05: `@recipe`, `@ceiling`; "`voids` keeps the causes the captured bytes alone decide" |
-| `V2-TOOL-edit-plan-written` | positive | the fixtures `S` (a preview) and `W` | in `S` every `documents[].written` is `false`; in `W` the first is `true` and the second `false`, and the payload's `applied` is `false`; the schema requires `written` on every document | Q47: "one common indicator of what was committed, per document" |
-| `V2-TOOL-edit-plan-voids-causes` | positive | the fixture `V` | one `voids` entry with `causes` `[{kind: @file …}, {kind: @binding …}]` in Q9's order; a `voids` entry with no cause is refused by the schema | Q49; Q61 |
+| `V2-TOOL-edit-plan-written` | positive | the fixtures `S` (a preview), `W`, and `F` | in `S` every `documents[].written` and `durable` is `false`; in `W` the first is `written: true, durable: true` and the second `written: false, durable: false`, and the payload's `applied` is `false`; in `F` both are `written: true`, the first `durable: true`, the second `durable: false`, and `applied` is `true`; the schema requires `written` and `durable` on every document | Q47: "one common indicator of what was committed, per document"; "durability is a separate statement" |
+| `V2-TOOL-edit-plan-voids-causes` | positive | the fixture `V`, then a `voids` entry holding every kind | one `voids` entry with `causes` `[{kind: @file …}, {kind: @binding …}]` in Q9's order; the five kinds `@file`, `@binding`, `@claim`, `@selection`, `@toolchain` each validate and a sixth is refused; a `voids` entry with no cause is refused by the schema | Q49; Q61; Q9: one list of causes |
 | sorted | positive | edits given out of order over two paths | sorted by path, then span | 05: "Edits are ordered by path and span" |
 | `ATK-edit-plan-overlap-refused` | negative | two edits whose spans overlap, then two whose spans nest | `Planned::Invalid` with the plan and `@tool.invalidPlan`; no trap | 05: "A plan that is stale, ambiguous, or overlapping fails with nothing written"; Q18 |
 | adjacent not overlapping | boundary | spans `3..5` and `5..7` | accepted | 05: "do not overlap" |

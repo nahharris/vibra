@@ -74,7 +74,11 @@ other platform each is `ScopeError::Unsupported` until step 06.
    an existing `leaf` fails the call, answered `AlreadyExists`, so a created
    document never overwrites an arrival (whether the check and the rename
    are one operation is unverified against the documentation; the crate's
-   documentation says so). The handle is consumed. Invariant: the request
+   documentation says so). The handle stays open, so the caller asks
+   `is_still(parent, leaf)` afterwards whether the destination names the
+   object it staged; on Windows the rename is by handle, so the answer is
+   always true, and the check is made all the same, one code path for the
+   three platforms (Q47). Invariant: the request
    names one component relative to a held handle; no path is joined; a
    `NoReplace` rename is never a check followed by a `Replace` rename.
 3. `ScopedParent::remove_file(leaf)`: open `leaf` relative to the held
@@ -142,7 +146,7 @@ known bytes.
 
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
-| publish replaces | positive | create `.main.vib.vibra-publish` in `src/app`, write new bytes, flush, rename over `main.vib` | `main.vib` holds the new bytes; no reserved file remains; the directory listing has the one entry it had | 05: the publication |
+| publish replaces | positive | create `.main.vib.vibra-publish` in `src/app`, write new bytes, flush, rename over `main.vib`, then `is_still(parent, "main.vib")` on the kept handle | `main.vib` holds the new bytes; `is_still` answers `true`; no reserved file remains; the directory listing has the one entry it had | 05: the publication |
 | publish creates | positive | the same with no `main.vib` present | `main.vib` exists with the bytes | 05: a created document; Q7b |
 | `ATK-publish-failure-before-rename` | negative | a hook fails the write after half the bytes, and separately fails the flush | `main.vib` holds the old bytes; the reserved file holds a prefix or all of the new bytes; nothing else changed | 05: "An interrupted application is never reported as applied" |
 | `ATK-publish-reader-keeps-old-bytes` | positive | a second handle holds `main.vib` open for reading across the publish | that handle reads the old bytes to its end; a new open of `main.vib` reads the new bytes | the architecture's quote of `FILE_RENAME_POSIX_SEMANTICS`: "Existing handles to the replaced file continue to be valid… Any subsequent opens of the target name will open the renamed file" |

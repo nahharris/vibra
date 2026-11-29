@@ -37,7 +37,9 @@ Crates: `vibra-syntax`, `vibra-fmt`, `vibra-resolve`, `vibra-types`.
 
 Proposed: `vibra_syntax::canonical::canonical_tokens(tokens) -> String`;
 `vibra_fmt::fragment::canonical_text(document, node) -> Option<String>`,
-and `canonical_declaration_text(document, construct)`;
+`canonical_ordinals(document, node)`, the map from each source token's span
+to its ordinal in the canonical text or none, and
+`canonical_declaration_text(document, construct)`;
 `vibra_resolve::identity::implementation_name(target: &[Token])`.
 
 ## Files owned
@@ -61,34 +63,46 @@ and `canonical_declaration_text(document, construct)`;
    between two adjacent tokens, except none after `(`, `[`, `{`, none
    before `)`, `]`, `}`, none before `:` and one after it, none between
    a postfix operand and its application `(` or its `.`, and none inside an
-   atom, whose canonical text (step 03) is one token sequence printed with
-   no space. A document the formatter returns unchanged because of recovery
-   gives `None`.
+   atom, which is printed as its canonical text (step 03) and counts as one
+   token. `canonical_ordinals(document, node)` gives, for each source token
+   of the node, its ordinal in that text, or none for a token the formatter
+   drops (a comment, the keyword and braces of an empty section), read from
+   the same image, so the witness of step 13 maps a use's or a choice's
+   origin span to its ordinal after normalization. A document the formatter
+   returns unchanged because of recovery gives `None`.
    Invariant: the text has no line ending outside a token and no comment,
    and the tokens are the formatter's.
 2. Every token keeps the spelling the formatter gives it: a doc string
    (with its line endings), a string or character literal (an escape stays
-   an escape), a number with its suffix. The report records this as the
-   consequence of Q2 and Q6: two spellings of one scalar are two texts.
+   an escape), a number with its suffix; an atom is the one token the
+   formatter respells, printed as `Atom::canonical()` (step 03), so
+   `@a."\u{41}"` and `@a."A"` are one text. The report records this as the
+   consequence of Q2, Q6, and Q62: two spellings of one scalar are two
+   texts, and two spellings of one atom are one.
 3. Iterative over the tree; no recursion proportional to source nesting
    beyond the formatter's own.
 4. `vibra_syntax::canonical::canonical_tokens(tokens)`: the one layout rule
    of Q2 over a run of tokens, comment and whitespace leaves dropped, every
-   token's spelling kept, one space between adjacent tokens except after an
-   opener, before a closer, before `:`, around `.`, and inside an atom.
+   token's spelling kept except an atom, which is printed as its canonical
+   text (`Atom::canonical()`, the one accessor of step 03, as the formatter
+   prints it), one space between adjacent tokens except after an opener,
+   before a closer, before `:`, around `.`, and inside an atom.
    `fragment::canonical_text` of a type-expression node equals
    `canonical_tokens` of its tokens, which a host test asserts over every
-   `impl` target of the corpus. Invariant: one function; the formatter's
-   token stream and the reader's tokens of one node give equal texts.
+   `impl` target of the corpus, a target with an escaped atom part
+   included. Invariant: one function; the formatter's token stream and the
+   reader's tokens of one node give equal texts.
 5. The anchor of an `impl` block (Q46): `vibra-resolve`'s
    `implementation_name` takes the target's tokens and returns
    `canonical_tokens` of them; the resolver (`lib.rs`) and the checker
    (`interfaces.rs`) pass the target node's tokens, never the span's raw
-   text, so `Iter( U8 )`, `Iter(U8)`, and `Iter(/* c */ U8)` are one anchor
-   and `Feed(@"a  b")` and `Feed(@"a b")` are two. Every corpus observation
-   whose identity changes under the new derivation (a target with odd
-   layout or a comment) is rewritten by `revisions.ps1` and counted in the
-   report. Invariant: no second derivation of an `impl` name exists; a
+   text, so `Iter( U8 )`, `Iter(U8)`, and `Iter(// c\n U8)` are one anchor,
+   `Feed(@"\u{41}")` and `Feed(@"A")` are one anchor before and after
+   formatting, and `Feed(@"a  b")` and `Feed(@"a b")` are two. Every corpus
+   observation whose identity changes under the new derivation (a target
+   with odd layout or a comment) is rewritten by `revisions.ps1` and
+   counted in the report. Invariant: no second derivation of an `impl` name
+   exists; a
    `git grep` for the old white-space loop finds nothing.
 
 ## Test matrix
@@ -109,10 +123,13 @@ Host tests in `vibra-fmt`.
 | a line ending inside a string | negative | a string literal with CRLF inside against LF inside | two texts | Q6: "a line ending inside a string or a doc string is data" |
 | an expression node | positive | the predicate of a `requires` | its text alone | 05: "each text the canonical source of the expression" |
 | an atom with value parts | positive | `@a.( 1 ).(@b)` in a body | `@a.(1).(@b)`: no space inside the atom | Q2; Q62 |
+| an atom with an escape | positive | `@a."\u{41}"` in a body, then `@a."A"` | one text, `@a."A"`: the atom is the one token the canonical text respells; a string literal `"\u{41}"` beside it keeps its escape | Q62; Q6 |
+| origin to ordinal | positive | `canonical_ordinals` over a body with `performs {}` before a name token and an atom with an escape before another, then the same body formatted | each surviving token maps to the ordinal it has in the formatted source; the three tokens of the empty section map to none; the two spellings give equal maps | Q57: "the ordinals count the tokens of the canonical text after normalization" |
 | a recovered document | boundary | a declaration with a missing closer | `None` | 05 Formatting: "Source the parser recovered from ambiguously is kept byte for byte" |
 | deep nesting | boundary | 1,024 nested lists on a 256 KiB thread | a text, no overflow | architecture, risk 12 |
 | `ATK-impl-anchor-two-singleton-targets` | negative | one type with `impl Feed(@"a  b")` and `impl Feed(@"a b")` | two anchor names, two block identities, two member identities; the checker's two keys are two | Q46; 02: "`Feed(@"a  b")` and `Feed(@"a b")` name two" |
-| `ATK-impl-anchor-comment-same` | positive | `impl Feed(U8)`, then `impl Feed(/* c */ U8)`, then `impl Feed( U8 )` | one anchor name and one identity for the three; a caller's witness choice records the same identity for each | Q46; 02: "a target holding a comment name one block" |
+| `ATK-impl-anchor-comment-same` | positive | `impl Feed(U8)`, then `impl Feed(// c\n U8)` (a line comment inside the target), then `impl Feed( U8 )` | one anchor name and one identity for the three; a caller's witness choice records the same identity for each | Q46; 02: "a target holding a comment name one block" |
+| `ATK-impl-anchor-atom-respelled-same` | positive | `impl Feed(@"\u{41}")`, then the same module after `fmt`, which prints `impl Feed(@"A")` | one anchor name, one block identity, one member identity before and after formatting; `implementation_name` over the reader's tokens of the unformatted target equals `fragment::canonical_text` of the formatted one; a hook that keeps the raw spelling of the atom part makes them differ and the test fails | Q46: "`Feed(@"\u{41}")` and `Feed(@"A")` are one anchor and one subject key before and after formatting"; Q62 |
 | `ATK-impl-anchor-one-derivation` | negative | the host test over every `impl` of the corpus: the resolver's anchor name, the checker's block name, and `fragment::canonical_text` of the target node compared; then a hook that makes the checker pass the raw span | the three agree for every block; with the hook the comment row differs and the test fails; `git grep -n "implementation_name" crates` shows one definition and its three callers (resolve, types, the slot resolver of step 09 once it lands) | Q46: "one derivation" |
 
 ## Diagnostics and schema changes

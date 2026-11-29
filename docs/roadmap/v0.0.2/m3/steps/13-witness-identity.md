@@ -28,8 +28,8 @@ Crates: `vibra-workspace`, `conformance/cases`, `docs/spec`.
 | `crates/vibra-resolve/src/lib.rs:119` | `pub fn resolve` | the resolution the engine already has |
 | `crates/vibra-types/src/check/mod.rs:74` | `pub struct CheckResult` | `checked_edges()` of step 12 |
 
-From step 07: `vibra_fmt::fragment::canonical_text`; from 12: the checked
-edges. Proposed: `identity::witness::{Group, groups, WitnessRecord,
+From step 07: `vibra_fmt::fragment::canonical_text` and
+`canonical_ordinals`; from 12: the checked edges. Proposed: `identity::witness::{Group, groups, WitnessRecord,
 witnesses}`; `Identities::witness` filled.
 
 ## Files owned
@@ -56,7 +56,11 @@ witnesses}`; `Identities::witness` filled.
    the whole declaration; `uses` one entry per name token of that text that
    resolution binds, in token order, `{token, declaration}` with `token`
    the ordinal of the token in the canonical text (every token counted
-   from 0) and `declaration` the identity it binds to; `choices` one entry
+   from 0, an atom one token, a token the formatter drops none) and
+   `declaration` the identity it binds to, the ordinal found by
+   `fragment::canonical_ordinals` of step 07 from the span resolution bound,
+   so an empty section dropped before the token or an atom respelled
+   changes no surviving token's ordinal (Q57); `choices` one entry
    per checked edge whose site lies in the declaration, in site order,
    `{site, kind, declaration, instantiation}` with `site` the ordinal of
    the first token of the edge's `site` node, `kind` the edge kind,
@@ -96,7 +100,9 @@ Corpus rows are `workspaceCheck` trees read by the host test
 | `V2-TOOL-witness-alias-swap-differs` | negative | a module importing `fn a` as `x` and `fn b` as `y`, both `takes {} returns n: I32`, and `fn f` returning `I32.sub(x() y())`; then the two `as` names swapped | `f`'s text, claim, and set of dependencies are unchanged; `f`'s witness differs: `uses` binds the `x` token to `b` where it bound `a` | 05: "Equal witness implies an equal resolved program"; Q57 |
 | `V2-TOOL-witness-selection-changes-caller` | negative | `fn show takes {x: Pair} … Display.render(x)` where `Pair` is in another module with `impl Display`; a second `impl` is added and the first removed in that module, both with equal bodies | the caller's `choices` names the new `impl` member; its witness differs although no text of its own module changed | Q57: "a changed selected implementation in another module" |
 | `V2-TOOL-witness-two-sites-one-declaration` | negative | a body applying a generic default member twice at `I32` and once at `I64`; then the two `I32` sites exchanged with an `I64` site | three `choices` entries with distinct `site` ordinals and two distinct `instantiation` texts; after the exchange the witness differs while the set of selected declarations is unchanged | Q5, Q57: two sites, one declaration, different instantiations |
-| `V2-TOOL-witness-impl-target-comment-same` | positive | `fn show … Display.render(x)` selecting a member of `impl Display( /* c */ )`; then the comment and layout inside the target removed | the caller's `choices` records one identity for both; the witness is equal | Q46: a comment in a target changes no anchor |
+| `V2-TOOL-witness-impl-target-comment-same` | positive | `fn show … Display.render(x)` selecting a member of `impl Display( // c\n )`, a line comment inside the target; then the comment and layout inside the target removed | the caller's `choices` records one identity for both; the witness is equal | Q46: a comment in a target changes no anchor |
+| `V2-TOOL-witness-impl-target-atom-respelled-same` | positive | a caller selecting a member of `impl Feed(@"\u{41}")`; then the module after `fmt`, which prints `impl Feed(@"A")` | the caller's `choices` records one identity for both; the caller's and the block's witnesses are equal | Q46: one anchor before and after formatting; Q62 |
+| `ATK-witness-ordinals-after-normalization` | negative | a body with `performs {}` before a bound name token and an atom `@k."\u{41}"` before another, and the same body formatted; then a hook that counts the source tokens instead | equal `uses` ordinals for the two spellings, taken from `canonical_ordinals`; with the hook the ordinals differ by the dropped section's three tokens and the test fails | Q57: "the ordinals count the tokens of the canonical text after normalization" |
 | `V2-TOOL-witness-import-newly-resolves` | negative | `fn f` calling `helper()` with no import that binds it (unresolved), then a `use` added that binds `helper` | `f`'s `uses` gains the token's target; its witness differs | Q57: "an import that newly resolves" |
 | `V2-TOOL-witness-import-stops-resolving` | negative | the reverse: the `use` removed | `f`'s `uses` loses the entry; its witness differs; the module's resulting diagnostic is the plan's business | Q57: "or stops resolving" |
 | `ATK-witness-uses-per-token` | negative | the host test reads `uses` of a body with two tokens bound to one declaration and compares the ordinals with the canonical text's tokens; then a hook makes the record collapse `uses` into a set | two entries with distinct ordinals; with the hook the alias-swap row no longer differs and the test fails | Q57 |

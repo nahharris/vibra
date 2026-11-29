@@ -46,6 +46,7 @@ Markdown link.
 | Decoded values and canonical bytes, the grammar | `data   = string \| character \| boolean \| integer \| float \| void \| atom` and the paragraph after it | the same line; after "Every terminal is spelled as in the LINK(source language, 01-source-language.md#lexical-structure):" add "an atom's parts are words, strings, or parenthesised values of this grammar, as the source language defines them, and an atom's canonical text is its one spelling;" | Q48, Q62 |
 | Discovery, the reserved unit names | "or dependency named `tests` or `std` is `@project.reservedUnitName`." | "or dependency named `tests`, `std`, or `workspace` is `@project.reservedUnitName`." | Q48 |
 | Discovery and the source snapshot, the collision | "A file `text.vib` beside a directory `text/` is `@module.fileDirectoryCollision`." | "A file `text.vib` beside a directory `text/` that holds a module is `@module.fileDirectoryCollision`; the layout is a function of the module files, so a directory that holds no module is no part of it and collides with nothing." | Q52 |
+| Discovery and the source snapshot, the roots | "Canonical target roots MUST be pairwise disjoint, neither equal nor nested, or the later one is `@project.overlappingTargetRoots` at its `root` value, with no related span. These checks finish before any source directory is listed." | "Canonical target roots MUST be pairwise disjoint, neither equal nor nested, or the later one is `@project.overlappingTargetRoots` at its `root` value, with no related span. A file belongs to the package of the nearest `project.vibon` above it, so a target root MUST NOT lie at or beneath a directory inside the project root that holds another `project.vibon`: such a root is `@project.invalidTargetRoot` at its `root` value, related to that marker at offset 0. These checks finish before any source directory is listed. A `project.vibon` found in a directory walked beneath a target root is the same fault, decided when that directory is listed and before any source byte beneath it is read." | Q56 |
 | Project file, the `target` row | "`name` is a one-part atom whose part is not a reserved word" | "`name` is a one-part atom whose part is a word that is not a reserved word" | Q62 |
 | Startup order, last paragraph | "In this release `@host.fs.directory` has a driver on Windows only, so on every other platform admission refuses a target with a directory leaf." | "`@host.fs.directory` has a driver on Windows, Linux, and macOS; on a platform with none, admission refuses a target with a directory leaf." | Q16 |
 | Dependencies and lock, second paragraph | "Local dependencies are not copied and are fingerprinted in every snapshot." | "Local dependencies are not copied and are fingerprinted in every snapshot. Their modules and project files are the workspace's own code: the tooling chapter's edits reach them as they reach the root project's." | Q44 |
@@ -69,17 +70,17 @@ Markdown link.
 | Versioned envelope and results, the envelope | the object without `approvals` | the object with `"approvals": []` after `limits`; the bullet: "`approvals` lists `{target, identity, state, causes}` for every approval document the checked snapshot holds, `state` one of `@current`, `@stale`, `@unchecked`, and `causes` the list of every voiding cause that is independently known, each `{kind, subject}` with `kind` one of `@file`, `@binding`, `@claim`, `@selection`, `@toolchain`, in that order, empty for a current approval. A cause the captured bytes decide (a pinned file, a binding, the selection, the toolchain) is known whatever was checked, so it makes the approval `@stale` under a partial check and under a syntax-only `fmt` alike; `@unchecked` is stated only when no cause is known and the one undecided cause, the entry's claim, needs a check that was not run. The list is a statement of fact and raises no diagnostic; it is empty when no approval exists or no snapshot was taken. For `run`, it describes the snapshot the run started from; what the program then wrote under its grants is the program's authority." | Q40, Q61 |
 | Versioned envelope and results, `workspaceRevision` | "`workspaceRevision` is `null` only when no snapshot was taken (help, a command-line error, or failed discovery) and for invalid input." | "`workspaceRevision` is `null` only when no snapshot was taken (help, `reference`, a command-line error, failed discovery, or a package another vibra command holds) and for invalid input." | Q38, Q56 |
 | Versioned envelope and results, `limits.reached` | "`\"memory\"` for the memory limit, and `\"sourceNesting\"`, `\"compileTimeReductions\"`, and `\"proofDerivations\"` for the limits of …" | "`\"memory\"` for the memory limit, and `\"sourceNesting\"`, `\"compileTimeReductions\"`, `\"evalReductions\"`, `\"testReductions\"`, `\"proofDerivations\"`, and `\"outputBytes\"` for the limits of …" | Q26 to Q28 |
-| Versioned envelope and results, output | "When output would exceed its limit, the tool emits a bounded, valid document with status `unknown`. It never emits truncated JSON and never silently omits facts." | "When output would exceed its limit, `outputBytes`, the tool emits the exhausted envelope instead: the envelope with status `unknown`, result `@command.diagnostics`, one `@tool.limitExceeded`, `complete: false`, and the command's exhausted payload, in which every list is empty, every string from the program or the source is empty or `null`, and the fields that state what was committed (`applied`, `resultingRevision`, `written`, `path`) are kept. A mutating command renders its result before its first move, so an exhausted envelope never states a write whose report it could not return: its `applied` and `written` are `false` and nothing was written. It never emits truncated JSON and never silently omits facts." | Q28, Q58 |
+| Versioned envelope and results, output | "When output would exceed its limit, the tool emits a bounded, valid document with status `unknown`. It never emits truncated JSON and never silently omits facts." | "When output would exceed its limit, `outputBytes`, the tool emits the exhausted envelope instead: the envelope with status `unknown`, result `@command.diagnostics`, one `@tool.limitExceeded`, `complete: false`, and the command's exhausted payload, in which every list is empty, every string from the program or the source is empty or `null`, and the fields that state what was committed (`applied`, `resultingRevision`, `written`, `durable`, `path`) are kept. A mutating command renders the largest result its write can end with before its first move, so an exhausted envelope never states a write whose report it could not return and is never emitted after a move: its `applied` and `written` are `false` and nothing was written. It never emits truncated JSON and never silently omits facts." | Q28, Q58 |
 | Versioned envelope and results, the result table, the `@command.diagnostics` row | "`@command.diagnostics` \| 1 \| `refuted` \| static diagnostics prevent admission" | "`@command.diagnostics` \| 1 \| `refuted`, or `unknown` when a limit or an unproved obligation leaves the verdict open \| static diagnostics prevent admission, or a mutating command was refused before its first move, or its written result has errors" | Q50 |
 | Versioned envelope and results, after the result table | none | the matrix below | Q50 |
-| Command payloads, the table | the `edit` row; the `fmt` row; no `approve`, no `reference`; the `test` row | `project add`, `project remove`, every `edit`: "`plan`: `EditPlan` or null; `applied`: boolean, true exactly when every document of the plan is `written`; `resultingRevision`: digest or null" (`EditPlan` as below); `fmt`: the row with "`voids`: `Voided[]`" added and `written` described as "the one commit indicator of every mutating command, per document: true once the document's move and its directory's flush returned"; new rows `approve`: "`target`: atom string; `entry`: `Identity`; `claim`: digest; `bindings`: `PresentedBinding[]`; `designLimits`: `{atom, sentence}[]`; `codeUnderRepair`: atom string list, the units whose modules an approval does not pin; `previous`: `{state, identity}` or null, the approval found before a write; `approval`: `{state, identity}`, `state` one of `@none`, `@current`, `@stale`; `written`: boolean; `path`: confined path or null"; `reference`: "`kind`: string; `format`: one of `@vibon`, `@json`, `@markdown`; `text`: string"; `test`: "…; `tests`: `TestItem[]`; `approvals`: `{target, identity, state, selection}[]`, `selection` one of `@equal`, `@covers`, `@part`, `@other`" | Q8, Q38, Q40, Q49, Q61 |
+| Command payloads, the table | the `edit` row; the `fmt` row; the `lint` row; no `approve`, no `reference`; the `test` row | `project add`, `project remove`, every `edit`: "`plan`: `EditPlan` or null; `applied`: boolean, true exactly when every document of the plan is `written`; `resultingRevision`: digest or null" (`EditPlan` as below); `fmt`: the row with "`voids`: `Voided[]`" and "`durable`: boolean" added and `written` described as "the one commit indicator of every mutating command, per document: true once the document's move returned; `durable` is true once its directory's flush after the move returned"; `lint`: "`accepted`: boolean, the verdict of the result the command wrote or previewed; `plan`: `EditPlan` or null; `applied`: boolean, as for `edit`; `resultingRevision`: digest or null"; new rows `approve`: "`target`: atom string; `entry`: `Identity`; `claim`: digest; `bindings`: `PresentedBinding[]`; `designLimits`: `{atom, sentence}[]`; `codeUnderRepair`: atom string list, the units whose modules an approval does not pin; `previous`: `{state, identity}` or null, the approval found before a write; `approval`: `{state, identity}`, `state` one of `@none`, `@current`, `@stale`; `written`: boolean; `durable`: boolean; `path`: confined path or null"; `reference`: "`kind`: string; `format`: one of `@vibon`, `@json`, `@markdown`; `text`: string"; `test`: "…; `tests`: `TestItem[]`; `approvals`: `{target, identity, state, selection}[]`, `selection` one of `@equal`, `@covers`, `@part`, `@other`" | Q8, Q22, Q38, Q40, Q47, Q49, Q50, Q61 |
 | Command payloads, `CommandCapability` | "the [case operations] whose observation a supported command produces, and its own name for `help`" | "the [case operations] whose observation a supported command produces, and its own name for `help` and `reference`" | Q38 |
 | Command payloads, `TestItem` | "`name`, the selector" (the field's words as they stand) | the same field, "the selector, an atom" | Q59 |
 | Snapshot, claim and witness identity, the `@claim.v2` table | no `members` row | after `implementations`: "`members` \| optional list of `{name: Str kind: Atom access: Atom signature: G}` sorted by the UTF-8 bytes of `name`, `signature` optional \| present for a declaration that has members: for an interface one entry per abstract member, default member, and associated type; for a type one entry per case and per `fn` and `proc` member; `signature` the member's signature record over the owner's binders, absent for an associated type" | Q41 |
 | Snapshot, claim and witness identity, the `@witness.v2` table | "`members` \| list of `{path: Atom declaration: Str body: Str}` sorted by the UTF-8 bytes of the spelling of `path` \| every member, by name: its canonical path, its identity, and the canonical source text of the whole declaration"; "`dependencies` \| … \| one per declaration outside the group that a member's body resolves to, with the witness identity of that declaration's own group" | "`members` \| list of `{path: Atom declaration: Str body: Str uses: List({token: U64 declaration: Str}) choices: List({site: U64 kind: Atom declaration: Str instantiation: Str})}` sorted by the UTF-8 bytes of the spelling of `path` \| every member, by name: its canonical path, its identity, the canonical source text of the whole declaration, one `uses` entry per name token of that text that resolution binds, in token order, with the token's ordinal in the text and the identity it binds to, and one `choices` entry per site where the checker chose what the source does not spell, with the site's ordinal, the edge kind (`@implementationMember`, `@defaultMember`, `@conformance`, `@generatedMember`), the chosen identity, and the canonical text of the receiver and type arguments of the choice"; "`dependencies` \| … \| one per declaration outside the group that a use or a choice of a member names, with the witness identity of that declaration's own group"; the paragraph after the table gains "Equal witness implies an equal resolved program: the record carries which token binds to which identity and which choice was made at which site, so a change of meaning that leaves the text and the set of dependencies unchanged still changes the witness." | Q5, Q57 |
 | Snapshot, claim and witness identity, the witness vector | the record shown and its bytes and hash | the record with `uses: []` and `choices: []` after `body`; the byte count and hash recomputed and written by the witness step's framing test | Q57 |
 | Snapshot, claim and witness identity, the approval paragraph | "An approval separately protects the test bodies it selected, their helper code and data, the selection, and the runner, tool, driver, and policy versions. A manifest MUST distinguish the code under repair from the protected test code: pinning every body would make repair impossible. Changing a guard, a consequence, a test, or an implementation's choice is never a witness-only change. A report says which category changed and against which approved revision." | "An approval is one `@approval.v2` document per target at `approvals/<target>.vibon`, written by `approve --write` and read by every command that takes a snapshot. It pins the entry's claim and bindings, the selection, the toolchain, and the **pinned set**: by source kind, every `project`, `dependency`, and `lock` record the snapshot read and every `source` record of `@tests` and of a dependency unit; never a `source` record of the project's own targets, which are the code under repair (pinning every body would make repair impossible; a helper that lives in one of those targets is code under repair and is not protected even when a test imports it, so evidence belongs in `@tests` or in a dependency); never an `approval` record; never the `toolchain` record, which the `toolchain` field covers. A lock is pinned exactly when the snapshot reads one. An approval is stale when anything it pins changes, which every command states as a fact in its `approvals` list with every cause that is independently known (a changed binding as cause `@binding`); a stale approval refuses nothing by itself. The pin a caller gives with `--expect-approval` is the boundary: it refuses as `@project.staleApproval` (a changed binding as `@grant.invalidBinding`, one diagnostic whatever the causes) before anything else, and a mutating command whose result would void it as `@tool.actionDenied`. Changing a guard, a consequence, a test, or an implementation's choice is never a witness-only change. An edit's plan says which approvals its result voids and why, against which approved identity." Then the `@approval.v2` table below; the example and the sentence that introduces it are step 03's. | Q7, Q7b, Q9, Q10, Q40, Q61 |
-| Workspace queries, first paragraph | "`query SUBJECT` accepts `path:offset` (a UTF-8 byte offset into a confined source), a canonical entity atom, a registered diagnostic code, or `@workspace`." | "`query SUBJECT` accepts `path:offset` (a UTF-8 byte offset into a confined source), `@workspace`, a registered diagnostic code, or an **atom that names a slot**: each part is a key at the node the parts before it reached. A word selects a child module, a declaration or import of that name, a member, case, or associated type, a field of a record value, or a member or choice of an `impl` block; a reserved word selects the section it introduces, and `impl` the `impl` blocks of an owner; a string selects a test of a module (`@tests.main."counts"`), an `impl` block by the canonical text of its target (`@app.model.User.impl."Printable"`), or, as the first part, the confined data document at that workspace path (`@"project.vibon".targets.(@gate).effects`); a value in parentheses selects a list entry by position, a record of a list keyed by `name` or a dict entry by its key, or, after a part that selected several candidates, the candidate at that position in source order. A part that selects nothing is invalid input; one that selects several candidates with no ordinal after it is `@tool.invalidPlan` with each candidate related." | Q48 |
+| Workspace queries, first paragraph | "`query SUBJECT` accepts `path:offset` (a UTF-8 byte offset into a confined source), a canonical entity atom, a registered diagnostic code, or `@workspace`." | "`query SUBJECT` accepts `path:offset` (a UTF-8 byte offset into a confined source), `@workspace`, a registered diagnostic code, or an **atom that names a slot**: each part is a key at the node the parts before it reached. A word selects a child module (an existing one, or one to create, the words after the last existing container being the path of the module to create and its missing directories), a declaration or import of that name, a member, case, or associated type, a field of a record value, or a member or choice of an `impl` block; a reserved word selects the section it introduces, and `impl` the `impl` blocks of an owner; a string selects a test of a module (`@tests.main."counts"`), an `impl` block by the canonical text of its target (`@app.model.User.impl."Printable"`), or, as the first part, the confined data document at that workspace path (`@"project.vibon".targets.(@gate).effects`); a value in parentheses selects a list entry by position, a record of a list keyed by `name` or a dict entry by its key, or, after a part that selected several candidates, the candidate at that position in source order. A part that selects nothing is invalid input; one that selects several candidates with no ordinal after it is `@tool.invalidPlan` with each candidate related." | Q48 |
 | Index records, last paragraph | "A diagnostic code used as a query subject reads the compiler's registry." | "A diagnostic code used as a query subject reads the compiler's registry; the registered codes and `@workspace` are read before any slot, so a module that spells a registered code is reached by a position subject." | Q48 |
 | Command payloads, `query` | "`resolvedKind`: string or null" | "`resolvedKind`: one of `position`, `entity`, `slot`, `diagnosticCode`, `workspace`, or null" | Q33, Q48 |
 | Transactional edit plans, the whole section | the section as written | the section below | Q1, Q10, Q12, Q13, Q15, Q17, Q18, Q19, Q20, Q44, Q45, Q47, Q49, Q51, Q56, Q58, Q63 |
@@ -129,6 +130,7 @@ when every document is written:
 | the result would exceed `outputBytes`: nothing written | `@command.diagnostics` | 1 | `unknown` | none |
 | a package another vibra command holds; a failure before the first move | `@command.operationalFailure` | 3 | `unknown` | none |
 | a move that failed after another succeeded | `@command.operationalFailure` | 3 | `unknown` | those before the failure, as `documents[].written` says; `applied: false`; the report describes the plan and not the tree |
+| a directory flush that failed after a move, or a destination that does not name the staged object after its rename | `@command.operationalFailure` | 3 | `unknown` | every document moved so far; the one whose flush failed `durable: false`; `applied` as `written` derives it |
 | an ill-formed operand or subject | `@command.invalidInput` | 2 | `unknown` | none |
 
 ### Snapshot, claim and witness identity: the `@approval.v2` record
@@ -186,8 +188,10 @@ the kind the slot holds, or, for `insert`, the source text of one or more
 items of the container's kind. The tool parses the text as that kind,
 consuming the whole text; places the parsed node in the document's tree
 where the grammar requires it; prints the composed tree with the
-formatter; and parses the printed document again, which MUST hold the node
-at the slot and, at every other slot, the node it held before. No text is
+formatter; and parses the printed document again, which MUST equal the
+composed tree in the formatter's canonical form: the node at the slot, and
+every subtree the composition did not touch, equal by canonical text, with
+comments by attachment. No text is
 spliced into text, and no edit produces a document the reader rejects. A
 text whose parse fails or that is not consumed whole (an unterminated
 string or doc string, a closer, a section keyword, a second declaration or
@@ -197,8 +201,13 @@ diagnostics located in the text and `plan: null`, distinct from a checker
 rejection of the result. A slot that selects nothing, a required section
 removed, an insert into something that is not a container, a subject in
 `@std` or under a vendored tree, or an operand that is not a VIBON string is
-invalid input. Arbitrary syntax patterns, free text replacement, and patch
-languages are not compiler operations.
+invalid input. A subject that names the root's project file as a whole
+(`@"project.vibon"`) resolves from the document's bytes, so a project
+record that does not decode can be replaced; the staged result is then
+captured, validated, and reported as any plan is, with
+`workspaceRevision: null` for the state that had no snapshot. Arbitrary
+syntax patterns, free text replacement, and patch languages are not
+compiler operations.
 
 The result of a plan is captured through a **staged tree**, the captured
 tree with the plan's additions, replacements, and removals laid over it, by
@@ -212,11 +221,13 @@ untouched module is in the result.
 operations, documents, edits, resultingDiagnostics, postconditions, voids,
 complete}`. `operations` lists the operation records as the caller wrote
 them, each `subject` an atom. `documents` lists each affected input as
-`{path, change, revision, written}`, with `change` one of `@changed`,
-`@created`, `@removed`, `revision` the `sha256:` digest of the document's
-exact bytes, absent for a created document, and `written` the commit
-indicator: `false` in a preview, `true` once the document's move and its
-directory's flush returned. An edit has a confined path, a half-open UTF-8
+`{path, change, revision, written, durable}`, with `change` one of
+`@changed`, `@created`, `@removed`, `revision` the `sha256:` digest of the
+document's exact bytes, absent for a created document, `written` the
+commit indicator: `false` in a preview, `true` once the document's move
+returned, and `durable` the durability statement: `true` once the
+document's directory was flushed after its move, `false` otherwise. An
+edit has a confined path, a half-open UTF-8
 byte span, replacement text, the expected syntax identity
 (`<sourceId>#<start>-<end>` with the node's kind atom), and a source
 fingerprint (the `sha256:` digest of the replaced bytes). Edits are ordered
@@ -233,12 +244,16 @@ texts), `@admission` (a target's admission ceiling, under its entry's
 identity), and `@recipe` (a binding's recipe identity, `subject` the leaf).
 `voids` lists, as `{target, identity, causes}`, every approval current for
 the snapshot before that the result would void, `causes` every
-independently known cause as `{kind, subject}` with `kind` one of `@file`,
-`@claim`, `@binding` and the file, entry, or leaf as `subject`, in that
-order. `complete` is `false` when a project edit prevented a complete
-staged capture; the capture's diagnostics are then the
-`resultingDiagnostics`, `postconditions` is empty, and `voids` keeps the
-causes the captured bytes alone decide. Every field of the report is
+independently known cause as `{kind, subject}`, the one list of causes an
+approval's state uses: `kind` one of `@file`, `@binding`, `@claim`,
+`@selection`, `@toolchain`, in that order, and the file, the leaf, the
+entry, the selector, or the toolchain digest as `subject`. `complete` is
+`false` when the plan's semantic facts are unavailable: a project edit
+prevented a complete staged capture (the capture's diagnostics are then
+the `resultingDiagnostics`, `postconditions` is empty, and `voids` keeps
+the causes the captured bytes alone decide), the state before had no
+snapshot (`postconditions` and `voids` are empty), or a write installed an
+object that is not the staged one. Every field of the report is
 computed by the engine from the snapshot before and the staged snapshot
 after; the caller's text is never the record.
 
@@ -251,16 +266,19 @@ hold over its package set:
 
 1. hold every local package of the set, exclusively, through its
    coordination file, before the first read;
-2. capture, compute the plan, and render the applied result, refusing when
-   it exceeds the output bound;
+2. capture, compute the plan, and render the largest result the write can
+   end with (the report with every document's bits, the revision, and one
+   bounded failure record), refusing when it exceeds the output bound;
 3. verify the expected revision and admit the pin on the pre-state and on
    the result;
 4. preflight every destination and replay every observation the captures
-   recorded (the digest of every file read, every directory listing, every
+   recorded (the digest of every file read, the approval documents
+   included, every directory listing as the base tree answered it, every
    kind, every absence) against the live tree, refusing on a difference;
 5. stage every document under its reserved name, flushed, then move the
-   documents into place in path order, each directory flushed after its
-   moves, and report `written` per document.
+   documents into place in path order, each move followed by its
+   directory's flush before the next move, and report `written` and
+   `durable` per document.
 
 A plan that is stale, ambiguous, or overlapping fails with nothing written;
 so does one whose result would void an approval the caller pinned with
@@ -271,14 +289,26 @@ after another succeeded stops the write: `documents[].written` says which
 documents were written and which were not, `resultingRevision` is the
 revision of the tree as it is, the result is `@command.operationalFailure`
 with `@module.ioError` or `@project.ioError` related to the failed document,
-`applied` is `false`, and the report describes the plan and not the tree.
+`applied` is `false`, and the report describes the plan and not the tree. A
+directory flush that fails after a move stops the write the same way,
+related to the directory: the moved document is `written` and not
+`durable`, and `applied` follows `written`. A destination that, after its
+rename, does not name the object the writer staged is a moved document
+whose result is not the staged one: `written: true`, the result
+`@command.operationalFailure` related to the document, `resultingRevision`
+the revision of the tree as it is, and `complete: false`.
 
 **Coordination.** Every local package has one coordination file,
 `.vibra-lock`, beside its `project.vibon`, created by the first write in it
 and never removed; its presence means nothing and the operating system's
 lock on it means everything. A command's package set is every local package
 its capture reads: the invoked root, every `@path` dependency reached from
-it, and any package a staged project edit adds. A command that takes a
+it, and any package a staged project edit adds. A file belongs to the
+package of the nearest `project.vibon` above it, and the layout rule of the
+LINK(packages chapter, 04-programs-and-packages.md#discovery-and-the-source-snapshot)
+keeps a target root out of another package's directory, so one lock per
+package is one lock per file; a syntax-only file is held through its own
+package, which MUST be in the set. A command that takes a
 snapshot holds the file of every package of its set shared, from before its
 first read until its capture is complete, and creates nothing; a command
 given `--write` holds the file of every package of its set exclusive, from
@@ -302,8 +332,11 @@ written under a reserved name derived from its destination,
 `.<leaf>.vibra-publish` in the destination's directory, and flushed, before
 the first move; a destination is then replaced by one rename of its
 reserved file, created by one rename into a name that MUST NOT exist, or
-removed by one unlink; each directory is flushed after its moves. A
-destination's name therefore never refers to a partial document. What is
+removed by one unlink; after a rename the writer checks, through the handle
+it kept on the staged file, that the destination names the object it
+staged; each move is followed by its directory's flush before the next
+move. A destination's name therefore never refers to a partial document,
+and a result never claims a document the move did not install. What is
 known to make a move fail (a directory or a link in the destination's
 place, a second hard link, another device, a read-only attribute) is
 refused before any file is written; a move that fails after another
@@ -340,12 +373,12 @@ plan's `--write`.
 | --- | --- | --- | --- |
 | The registry table | no rows for the three codes | after `@project.staleLock`: "`@project.staleApproval` \| `@error`" and "`@project.busy` \| `@error`"; after `@tool.stalePlan`: "`@tool.invalidPlan` \| `@error`" | Q9, Q56, Q42 |
 | Availability, discovery and resolution, the table | none | after the `@project.staleLock` row: "the approval the caller pinned with `--expect-approval` is missing, has another identity, or is stale: its entry claim, pinned files, selection, or toolchain no longer match the snapshot \| `@project.staleApproval`, the approval's `format` field when the document exists, else no location; related to each voiding cause and, for a pinned file, offset 0 of that file"; "a local package whose coordination file another vibra command holds for longer than the bound, or whose coordination file is no regular file with one link \| `@project.busy`, no location (`@project.ioError` at the file for the second); nothing was read or changed, and the caller retries" | Q9, Q56 |
-| Runtime and tool failures, `@module.ioError` and `@project.ioError` | the two rows as they stand | each row gains "a move of a write that failed after another succeeded, related to the document and the system's reason, the documents before it written" | Q47 |
-| Runtime and tool failures, the table | "an MCP or tool action the server's permissions deny \| `@tool.actionDenied`, no location" | "an MCP or tool action the server's permissions, or an approval the caller pinned, deny \| `@tool.actionDenied`, no location; for a pinned approval, related to the first voiding cause"; new row after `@tool.stalePlan`: "a plan that is ambiguous or overlapping: two operations whose slots nest or overlap, or a subject one of whose parts selects several candidates and no ordinal settles which \| `@tool.invalidPlan`, no location; for an ambiguous subject, one related span per candidate in source order" | Q10, Q42 |
+| Runtime and tool failures, `@module.ioError` and `@project.ioError` | the two rows as they stand | each row gains "a move of a write that failed after another succeeded, related to the document and the system's reason, the documents before it written; a directory flush that failed after a move, related to the directory, the moved document written and not durable; a destination that does not name the staged object after its rename, related to the document" | Q47 |
+| Runtime and tool failures, the table | "an MCP or tool action the server's permissions deny \| `@tool.actionDenied`, no location" | "an MCP or tool action the server's permissions, or an approval the caller pinned, deny \| `@tool.actionDenied`, no location; for a pinned approval, related to every voiding cause in the order of the approval's `causes` list"; new row after `@tool.stalePlan`: "a plan that is ambiguous or overlapping: two operations whose slots nest or overlap, or a subject one of whose parts selects several candidates and no ordinal settles which \| `@tool.invalidPlan`, no location; for an ambiguous subject, one related span per candidate in source order" | Q10, Q42 |
 | Runtime and tool failures, `@tool.limitExceeded` | "a tool limit reached, with an unknown, incomplete status \| `@tool.limitExceeded`; the predicate …; for source nesting …; otherwise no location" | the same row with "for a test item that exhausts its work, attributed to the item" added before "otherwise no location" | Q27 |
 | Case operations and inputs, the table | no `eval`, no `edit` | after `interpret`: "`eval` \| the same tree, a subject, `arguments`: files each holding one `@value.v2` document \| the canonical result document, or an observation error, or the diagnostics of a refused or limited evaluation"; after `query`: "`edit` \| a captured workspace, `operations`: one file holding the VIBON operation list \| the edit plan, previewed" | Q31 |
 | Case operations and inputs, the bullets | "The keys of a `query` case's subject, offset, and options are not defined." | "A `query` case names `subject` (an atom, a position, or `@workspace`), `include`, and `expand` under `inputs`; its expectation `query` is the VIBON projection of the payload, and `index` an `@index.v2` document. An `edit` case names `operations`; its expectation `edit` is the projection of the `edit` payload. An `eval` case names `subject` and `arguments`; its expectation `eval` is a `@value.v2` document. The VIBON projection of a JSON document is a function of the JSON text alone, on the lexical domain the tool's documents use: an object with at least one member whose every key is a non-empty identifier that is not a reserved word is a record, any other object a dict from `Str`, the empty object included, the fields or entries of either sorted by the UTF-8 bytes of their keys; an array a list; a string a string; a number written as an integer with no fraction and no exponent within `-9007199254740991` to `9007199254740991` is mapped by its value to the `u64` literal when non-negative and to the `i64` literal when negative, and any other number is outside the domain and refused, the case reported malformed; `true` and `false` the booleans; `null` the atom `@null`. A projected expectation is compared as decoded values." | Q30, Q31, Q60 |
 | Conformance profiles, the table | `interpreterV2` … `interpret`, `workspaceRun`, `workspaceTest`; `toolingV2` … `format`, `query` | `interpreterV2` … `interpret`, `eval`, `workspaceRun`, `workspaceTest`; `toolingV2` … `format`, `query`, `edit` | Q31 |
 | Conformance profiles, after the table | "`help` offers no case operation; its own operation `help` belongs to `toolingV2`, whose CLI contract covers it." | "`help` and `reference` offer no case operation; their own operations `help` and `reference` belong to `toolingV2`, whose CLI contract covers them." | Q38 |
 | Persistent observations, the `@testRun.v2` example | `name: "@tests.notes::\"counts the lines of a note\""` | `name: @tests.notes."counts the lines of a note"` (an atom, as the `name` field's type becomes `Atom`); this fence is step 03's, since the current reader cannot read it | Q59 |
-| Required coverage 14 | "stale and replaced plans, changed policy, and a dirty tree rejected; tampering with a protected test body, helper, fixture, or selection rejected, while the code under repair stays editable; no identity change on a body edit, and a visible one on rename or move; atomic edits across files; interrupted application; vendored and escaping paths denied; MCP permissions make no grant." | "stale and replaced plans and a dirty tree rejected; a changed policy, test body, helper, fixture, or selection stated as voiding the approval that pinned it, and refused under a pin, while the code under repair stays editable; no identity change on a body edit, and a visible one on rename or move; edits across files written document by document under one exclusive hold, each replacement atomic, every vibra command reading before or after; an interrupted write reported with each document's `written`, never as applied; vendored and escaping paths denied; MCP permissions make no grant." | Q10, Q15, Q47 |
+| Required coverage 14 | "stale and replaced plans, changed policy, and a dirty tree rejected; tampering with a protected test body, helper, fixture, or selection rejected, while the code under repair stays editable; no identity change on a body edit, and a visible one on rename or move; atomic edits across files; interrupted application; vendored and escaping paths denied; MCP permissions make no grant." | "stale and replaced plans and a dirty tree rejected; a changed policy, test body, helper, fixture, or selection stated as voiding the approval that pinned it, and refused under a pin, while the code under repair stays editable; no identity change on a body edit, and a visible one on rename or move; edits across files written document by document under one exclusive hold, each replacement atomic, every vibra command reading before or after; an interrupted write reported with each document's `written` and `durable`, never as applied when a move failed; vendored and escaping paths denied; MCP permissions make no grant." | Q10, Q15, Q47 |

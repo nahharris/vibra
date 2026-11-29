@@ -68,14 +68,16 @@ admit_result, Pinned}`.
 
 1. The schema of Q7 and its decoder; `Approval::identity()` is `sha256:`
    of the canonical bytes; `selection` is a list of selector atoms;
-   `capture(root)` lists the entries of `approvals/` whose name ends
+   `capture(tree)` lists, through the one `FileTree` of step 02 and through
+   nothing else, so that the listing and each read are observations the
+   commit replays (Q51), the entries of `approvals/` whose name ends
    `.vibon` and does not begin with `.`, in sorted order, and returns each
    as an `approval` record identified by its project-relative path; a file
    that is a link is `@project.ioError` at the document, a `.vibon` name
    that is not `<target>.vibon` for a target of the project is
    `@data.invalidValue` at the document, and every other entry is ignored.
    Invariant: the revision changes when an approval changes; capture writes
-   nothing.
+   nothing; `approval.rs` names no `std::fs` function.
 2. `pinned(snapshot)`: the files an approval pins, as `{sourceId, digest}`
    sorted, decided by the kind of each record the snapshot read: every
    `Project`, `Dependency`, and `Lock` record, and every `Source` record of
@@ -132,9 +134,11 @@ admit_result, Pinned}`.
    a test without this call.
 6. `voided(before, after, check, identities)`: the approvals `@current` for
    the capture `before` that the staged snapshot `after` makes `@stale`,
-   each with every known cause (`@file` with the source identity, `@binding`
-   with the leaf, `@claim` with the entry), sorted by target: the `voids`
-   every plan reports (Q10, Q49). With no check (an incomplete staged
+   each with every known cause as the one `Cause` type of task 3 in Q9's
+   order (`@file` with the source identity, `@binding` with the leaf,
+   `@claim` with the entry, `@selection` with the selector atom,
+   `@toolchain` with the digest), sorted by target: the `voids` every plan
+   reports (Q10, Q49). With no check (an incomplete staged
    capture, Q45) it is `state` with the check absent, so the causes the
    bytes decide are kept. Invariant: `voided` is `state` run on the staged
    snapshot and nothing else, so a plan never reports a void that a `check`
