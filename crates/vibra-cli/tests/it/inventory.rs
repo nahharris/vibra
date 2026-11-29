@@ -3,9 +3,11 @@
 
 use std::path::Path;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use vibra_cli::args::parse;
 use vibra_cli::inventory::{LINES, OPERATION_PROFILES, capabilities, profile_of};
+
+use crate::support::envelope;
 
 /// The specification chapter the command surface is written in.
 const TOOLING: &str = include_str!("../../../../docs/spec/05-tooling.md");
@@ -32,7 +34,7 @@ fn specified_lines() -> Vec<String> {
 #[test]
 fn the_inventory_has_one_row_per_line_of_the_command_surface() {
     let specified = specified_lines();
-    assert_eq!(specified.len(), 18);
+    assert_eq!(specified.len(), 24);
     let rows = LINES
         .iter()
         .map(|line| line.synopsis.to_owned())
@@ -64,6 +66,44 @@ fn every_parsed_command_has_an_inventory_row() {
     for spelling in ["--help", "-h"] {
         let invocation = parse(&[spelling.into()], Path::new(".")).expect("help");
         assert_eq!(invocation.line.name(), "help");
+    }
+}
+
+/// `docs/spec/05-tooling.md`, "Command surface": a known command the tool does
+/// not yet support is unavailable whatever its operands hold. The lines the
+/// specification batch of M3 adds are such commands until their steps land.
+#[test]
+fn the_lines_of_the_m3_surface_are_unavailable_whatever_their_operands() {
+    let lines: [&[&str]; 9] = [
+        &["edit", "replace", "@a.b", "\"x\""],
+        &["approve", "@a"],
+        &["reference", "card"],
+        &["approve", "notAnAtom", "--write"],
+        &["reference", "noSuchKind"],
+        &["edit", "insert", "@a", "not VIBON", "--write"],
+        &["edit", "remove", "@a.b", "--write"],
+        &["edit", "plan", "[]", "--write"],
+        &["edit", "replace", "src/a.vib:4", "x", "--write"],
+    ];
+    for line in lines {
+        let mut arguments = vec!["--format", "json"];
+        arguments.extend_from_slice(line);
+        let (code, document) = envelope(&arguments);
+        assert_eq!(code, 4, "{arguments:?}: {document}");
+        assert_eq!(document["result"], "@command.unavailable", "{arguments:?}");
+        assert_eq!(document["status"], "unsupported", "{arguments:?}");
+        assert_eq!(document["workspaceRevision"], json!(null), "{arguments:?}");
+        assert_eq!(
+            document["diagnostics"]
+                .as_array()
+                .expect("diagnostics")
+                .iter()
+                .map(|diagnostic| diagnostic["code"].as_str().expect("a code"))
+                .collect::<Vec<_>>(),
+            ["@tool.unavailable"],
+            "{arguments:?}: the command-line context's one diagnostic"
+        );
+        assert_eq!(document["payload"], json!({}), "{arguments:?}");
     }
 }
 
@@ -108,8 +148,9 @@ fn specified_profiles() -> Vec<(String, String)> {
 #[test]
 fn the_operation_table_is_the_profile_table_of_the_chapter_and_help() {
     let mut expected = specified_profiles();
-    assert_eq!(expected.len(), 10, "{expected:?}");
+    assert_eq!(expected.len(), 12, "{expected:?}");
     expected.push(("help".to_owned(), "toolingV2".to_owned()));
+    expected.push(("reference".to_owned(), "toolingV2".to_owned()));
     let mut table = OPERATION_PROFILES
         .iter()
         .map(|(operation, profile)| ((*operation).to_owned(), (*profile).to_owned()))

@@ -49,6 +49,7 @@ Source chapter, "Lexical structure".
 | `letter` | 03 | `V2-SRC-DECL-type-wrapper`, `V2-SRC-READER-name-invalid` | `@syntax.invalidName` | tree |
 | `digit` | 03 | `V2-SRC-READER-tree-list`, `V2-SRC-READER-numeric-suffix`, `V2-SRC-READER-name-invalid` | `@syntax.invalidNumericLiteral`, `@syntax.invalidName` | tree |
 | `atom` | 03 / 17 | `V2-SRC-DECL-use-plain`, `V2-SRC-READER-vibon-literals`, `V2-TYPE-CONTROL-match-atom-singleton`, `V2-TYPE-CONTROL-match-atom-open`, `V2-TYPE-INTERFACE-widen-atom` | `@syntax.invalidName`, `@pattern.nonExhaustive` | tree, `@value.v2` |
+| `word` | 03 | `V2-SRC-DECL-use-plain`, `V2-SRC-READER-name-invalid` | `@syntax.invalidName` | tree |
 | `atom-part` | 03 | `V2-SRC-DECL-use-plain`, `V2-SRC-READER-name-invalid` | `@syntax.invalidName` | tree |
 | `discard` | 03 / 11 | `V2-SRC-EXPR-patterns`, `V2-TYPE-NAMES-discard-repeats`, `V2-TYPE-CONTROL-discard-fallible`, `V2-TYPE-CONTROL-unhandled-fallible` | `@type.unhandledFallible` | tree, `@resolved.v2` |
 | `void` | 03 / 15 | `V2-SRC-EXPR-literals`, `V2-SRC-READER-vibon-literals`, `V2-SRC-EXPR-pattern-void`, `V2-TYPE-CONTROL-if-statement-void` | `@type.mismatch` | tree, `@value.v2` |

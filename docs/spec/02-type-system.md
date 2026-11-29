@@ -188,9 +188,13 @@ package `hello` version `0.1.0`, module `@hello.main`, no owner, kind
 An `impl` block is no declaration, but it has an identity hashed the same
 way: its anchor has its module's package, version, and path, the type or
 interface it is nested in as owner path, the kind `@impl`, and its target as
-the name. The target is its source text with every run of white space
-dropped next to `(`, `)`, `{`, `}`, and `:`, and shortened to one space
-elsewhere, so `Iter( U8 )` and `Iter(U8)` name one block. A member of an
+the name. The target is the canonical text of its type expression: its
+tokens with trivia excluded, laid out by the one rule of the
+[tooling chapter](05-tooling.md#snapshot-claim-and-witness-identity) for
+canonical source text, the contents of literals preserved, so `Iter( U8 )`,
+`Iter(U8)`, and a target holding a comment name one block, while
+`Feed(@"a  b")` and `Feed(@"a b")` name two, as their keys are two. The same
+text keys the block as a query subject. A member of an
 `impl` block is identified by the block's identity followed by `.` and the
 member's name.
 

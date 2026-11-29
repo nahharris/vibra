@@ -31,9 +31,12 @@ entry  = data, ":", data ;
 ```
 
 Every terminal is spelled as in the
-[source language](01-source-language.md#lexical-structure): literals keep
-their numeric suffixes, `true` and `false` are the booleans, and `//` starts
-a comment. `true` and `false` are the `boolean` production, and outside a
+[source language](01-source-language.md#lexical-structure): an atom's parts
+are words, strings, or parenthesised values of this grammar, as the source
+language defines them, and an atom's canonical text is its one spelling;
+literals keep their numeric suffixes, `true` and `false` are the booleans,
+and `//` starts a comment. `true` and `false` are the `boolean` production,
+and outside a
 field name they are the only identifiers the data grammar admits: any other
 identifier, a doc string, and an application such as
 `Option.some(value: 1i32)` are `@syntax.invalidForm` at the token. An
@@ -250,7 +253,7 @@ output.
 | --- | --- | --- |
 | project | `format`, `package`, `targets`, `dependencies` | all required; `targets` a list with at least one target; `dependencies` a dict from `Str` name to dependency, possibly empty |
 | package | `name`, `version` | strings; `name` satisfies the source identifier grammar, is not a reserved word, and is camelCase, which here means that its first letter is lower case; `version` is one semantic version, never a range |
-| target | `name`, `kind`, `root`, `entry`, `effects`, `grants` | `name` is a one-part atom whose part is not a reserved word; `kind` is `@bin` or `@lib`; `root` a `Str`; a binary requires `entry` (an entity reference), `effects` (a list of entity references), and `grants` (a dict from leaf atom to grant binding); a library omits all three |
+| target | `name`, `kind`, `root`, `entry`, `effects`, `grants` | `name` is a one-part atom whose part is a word that is not a reserved word; `kind` is `@bin` or `@lib`; `root` a `Str`; a binary requires `entry` (an entity reference), `effects` (a list of entity references), and `grants` (a dict from leaf atom to grant binding); a library omits all three |
 | grant binding | `provider`, `resource`, `policy`, `limits`, `after` | `provider`, `resource`, `after` required; `policy` and `limits` optional; a present `limits` holds at least one bound; see [Targets](#targets) |
 | resource | `kind`, then the fields the [provider table](#targets) names for that kind, in its order | all required; `kind` is one of the table's resource kinds |
 | limits | `invocations`, `inputBytes`, `outputBytes` | each an optional `U64`; at least one present |
@@ -300,8 +303,10 @@ exact case. Two paths under one root that differ only by case are
 source-identity order with no related span, and on a case-insensitive
 filesystem
 a reference whose case differs from the file's actual name is
-`@module.unknownPath`. A file `text.vib` beside a directory `text/` is
-`@module.fileDirectoryCollision`. Entries are sorted by project-relative
+`@module.unknownPath`. A file `text.vib` beside a directory `text/` that
+holds a module is `@module.fileDirectoryCollision`; the layout is a function
+of the module files, so a directory that holds no module is no part of it
+and collides with nothing. Entries are sorted by project-relative
 path. Source identities are project-relative paths with `/` separators, and
 bytes are copied exactly into an immutable snapshot: repeated snapshots of an
 unchanged tree are identical. The source identity of an embedded
@@ -317,7 +322,8 @@ from every target root: a target root that overlaps it is
 `@project.overlappingTargetRoots` at that target's `root` value. A `tests`
 at the project root that is a link or not a directory is
 `@project.invalidTargetRoot` with the source `tests`, at offset 0. A target
-or dependency named `tests` or `std` is `@project.reservedUnitName`.
+or dependency named `tests`, `std`, or `workspace` is
+`@project.reservedUnitName`.
 
 ## Packages, units, and targets
 
@@ -558,9 +564,8 @@ the [tooling chapter](05-tooling.md#command-payloads) report each leaf with
 these same three outcomes. A driver the platform does
 not support at all is a different case: it is rejected at admission, as
 `@tool.unavailable` at the target's `name` value, before any leaf is
-processed. In this release `@host.fs.directory` has a driver on Windows
-only, so on every other platform admission refuses a target with a
-directory leaf.
+processed. `@host.fs.directory` has a driver on Windows, Linux, and macOS;
+on a platform with none, admission refuses a target with a directory leaf.
 
 The [runtime chapter](06-runtime.md#entry-outcome) defines the outcomes,
 the release of the acquired grants on every ending of the process, a
@@ -657,7 +662,8 @@ record. Check, test, run, and build work offline from the project tree and
 the lock. A lock is required exactly when a Git dependency is declared:
 while every dependency is `@path`, `project-lock.vibon` is neither read nor
 required. Local dependencies are not copied and are fingerprinted in every
-snapshot.
+snapshot. Their modules and project files are the workspace's own code: the
+tooling chapter's edits reach them as they reach the root project's.
 
 | Field | Type | Meaning |
 | --- | --- | --- |

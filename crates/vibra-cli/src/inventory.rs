@@ -80,8 +80,8 @@ const UNSUPPORTED: Line = Line {
     schema_ids: &[],
 };
 
-/// The eighteen command lines, in the order of the command surface.
-pub static LINES: [Line; 18] = [
+/// The twenty-four command lines, in the order of the command surface.
+pub static LINES: [Line; 24] = [
     Line {
         words: &["project", "init"],
         synopsis: "project init [DEST]",
@@ -160,6 +160,13 @@ pub static LINES: [Line; 18] = [
         ..UNSUPPORTED
     },
     Line {
+        words: &["approve"],
+        synopsis: "approve TARGET [--write]",
+        required: 1,
+        options: &[WRITE],
+        ..UNSUPPORTED
+    },
+    Line {
         words: &["eval"],
         synopsis: "eval SUBJECT [--arg VIBON]...",
         required: 1,
@@ -200,8 +207,35 @@ pub static LINES: [Line; 18] = [
         ..UNSUPPORTED
     },
     Line {
-        words: &["edit", "fix"],
-        synopsis: "edit fix SUBJECT [--write]",
+        words: &["reference"],
+        synopsis: "reference KIND",
+        required: 1,
+        ..UNSUPPORTED
+    },
+    Line {
+        words: &["edit", "replace"],
+        synopsis: "edit replace SUBJECT TEXT [--write]",
+        required: 2,
+        options: &[WRITE],
+        ..UNSUPPORTED
+    },
+    Line {
+        words: &["edit", "insert"],
+        synopsis: "edit insert SUBJECT TEXT [--write]",
+        required: 2,
+        options: &[WRITE],
+        ..UNSUPPORTED
+    },
+    Line {
+        words: &["edit", "remove"],
+        synopsis: "edit remove SUBJECT [--write]",
+        required: 1,
+        options: &[WRITE],
+        ..UNSUPPORTED
+    },
+    Line {
+        words: &["edit", "plan"],
+        synopsis: "edit plan OPERATIONS [--write]",
         required: 1,
         options: &[WRITE],
         ..UNSUPPORTED
@@ -216,6 +250,13 @@ pub static LINES: [Line; 18] = [
     Line {
         words: &["edit", "imports"],
         synopsis: "edit imports PATH [--write]",
+        required: 1,
+        options: &[WRITE],
+        ..UNSUPPORTED
+    },
+    Line {
+        words: &["edit", "fix"],
+        synopsis: "edit fix SUBJECT [--write]",
         required: 1,
         options: &[WRITE],
         ..UNSUPPORTED
@@ -240,7 +281,7 @@ pub static LINES: [Line; 18] = [
 /// The row of `help`.
 #[must_use]
 pub fn help_line() -> &'static Line {
-    &LINES[17]
+    &LINES[23]
 }
 
 /// The one table from an operation to the conformance profile it belongs to.
@@ -248,21 +289,24 @@ pub fn help_line() -> &'static Line {
 /// `docs/spec/07-diagnostics-and-conformance.md`, "Conformance profiles":
 /// each case operation is the own operation of exactly one profile, and a
 /// command's `profiles` are the profiles of the operations it offers. `help`
-/// offers its own name, which `docs/spec/05-tooling.md`, `CommandCapability`,
-/// gives `toolingV2`, whose CLI contract covers it. No row of [`LINES`]
-/// names a profile.
-pub static OPERATION_PROFILES: [(&str, &str); 11] = [
+/// and `reference` offer their own names, which the same chapter gives
+/// `toolingV2`, whose CLI contract covers them. No row of [`LINES`] names a
+/// profile.
+pub static OPERATION_PROFILES: [(&str, &str); 14] = [
     ("reader", "readerV2"),
     ("projectDecode", "staticV2"),
     ("sourceGraph", "staticV2"),
     ("resolve", "staticV2"),
     ("workspaceCheck", "staticV2"),
     ("interpret", "interpreterV2"),
+    ("eval", "interpreterV2"),
     ("workspaceRun", "interpreterV2"),
     ("workspaceTest", "interpreterV2"),
     ("format", "toolingV2"),
     ("query", "toolingV2"),
+    ("edit", "toolingV2"),
     ("help", "toolingV2"),
+    ("reference", "toolingV2"),
 ];
 
 /// The profile of `operation`; `None` for a name the table does not hold.

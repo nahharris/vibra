@@ -143,12 +143,12 @@ fn every_domain_is_the_first_component_of_its_code_with_the_specified_counts() {
         ("effect", 4),
         ("external", 3),
         ("data", 5),
-        ("project", 10),
+        ("project", 12),
         ("runtime", 3),
         ("style", 1),
         ("contract", 7),
         ("grant", 6),
-        ("tool", 9),
+        ("tool", 10),
         ("test", 1),
     ];
     assert_eq!(

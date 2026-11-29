@@ -21,7 +21,7 @@ fn help_json() {
     let capabilities = document["payload"]["capabilities"]
         .as_array()
         .expect("capabilities");
-    assert_eq!(capabilities.len(), 18);
+    assert_eq!(capabilities.len(), 24);
     let supported = capabilities
         .iter()
         .filter(|capability| capability["supported"] == true)
@@ -140,7 +140,7 @@ fn help_marks_unavailable() {
         .lines()
         .filter_map(|line| line.strip_prefix("  vibra [GLOBAL...] "))
         .collect::<Vec<_>>();
-    assert_eq!(commands.len(), 18);
+    assert_eq!(commands.len(), 24);
     for line in &commands {
         if [
             "help",

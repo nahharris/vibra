@@ -402,6 +402,10 @@ diagnostic_registry! {
         "a VIBON dict repeats a key after decoding";
     ProjectStaleLock => "@project.staleLock", Project, Error, None,
         "the lock does not match the project or the vendored content";
+    ProjectStaleApproval => "@project.staleApproval", Project, Error, None,
+        "the approval the caller pinned is missing, has another identity, or is stale";
+    ProjectBusy => "@project.busy", Project, Error, None,
+        "another vibra command holds a local package's coordination file";
     ProjectDependencyCycle => "@project.dependencyCycle", Project, Error, None,
         "package dependencies form a cycle";
     ProjectEntryOutsideTarget => "@project.entryOutsideTarget", Project, Error, None,
@@ -458,6 +462,8 @@ diagnostic_registry! {
         "a valid command or construct is outside the tool's profile";
     ToolStalePlan => "@tool.stalePlan", Tool, Error, None,
         "a plan's workspace or document revision no longer matches";
+    ToolInvalidPlan => "@tool.invalidPlan", Tool, Error, None,
+        "a plan is ambiguous or overlapping";
     ToolActionDenied => "@tool.actionDenied", Tool, Error, None,
         "the server's permissions deny a tool action";
     ToolLimitExceeded => "@tool.limitExceeded", Tool, Error, None,
@@ -488,7 +494,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     /// The count of the specification table.
-    const REGISTERED_CODES: usize = 117;
+    const REGISTERED_CODES: usize = 120;
 
     #[test]
     fn the_registry_has_every_code_in_the_specification_table() {
