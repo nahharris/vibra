@@ -19,6 +19,7 @@ mod ceilings;
 mod contracts;
 mod discharge;
 mod entry;
+mod facts;
 mod grants;
 mod interfaces;
 mod procs;
@@ -409,13 +410,13 @@ fn callable_depth_counts_its_parameters() {
     assert_eq!(faults(&source), []);
 }
 
-/// The seams of step 02 (architecture, "The seams of step 02"): a check
-/// answers the empty fact tables, and `record_choice` is given, for one
-/// application whose implementation's bound rests on two more, one call from
-/// `contract_target` and three from the goal loop of `evidence`, each with
-/// the full instantiation at the application.
+/// The seams of step 02 (architecture, "The seams of step 02"):
+/// `record_choice` is given, for one application whose implementation's
+/// bound rests on two more, one call from `contract_target` and three from
+/// the goal loop of `evidence`, each with the full instantiation at the
+/// application, and each is a checked edge there.
 #[test]
-fn the_facts_hooks_are_silent_and_see_every_choice() -> Result<(), String> {
+fn the_facts_hooks_see_every_choice() -> Result<(), String> {
     let source = "interface Sized\n  fn size takes {value: Self} returns r: I32 endfn\nendinterface\ntype Small of I32\n  impl Sized\n    fn size takes {value: Self} returns r: I32 do return 1i32 endfn\n  endimpl\nendtype\ntype Flag of Bool\n  impl Sized\n    fn size takes {value: Self} returns r: I32 do return 2i32 endfn\n  endimpl\nendtype\ntype Pair(A B) of {a: A b: B} given {A: Sized B: Sized}\n  impl Sized\n    fn size takes {value: Self} returns r: I32 do return 3i32 endfn\n  endimpl\nendtype\nfn main returns r: I32 do return Sized.size(Pair(a: Small(4i32) b: Flag(true))) endfn\n";
     let (result, choices) =
         super::facts::observe::choices(|| check_source(SOURCE, source));
@@ -424,9 +425,17 @@ fn the_facts_hooks_are_silent_and_see_every_choice() -> Result<(), String> {
         "{:#?}",
         result.diagnostics()
     );
-    assert_eq!(result.facts(), &super::Facts::default());
-    assert!(result.checked_edges().is_empty());
     let application = at(source, "Sized.size(Pair(a: Small(4i32) b: Flag(true)))", 0);
+    assert_eq!(
+        result
+            .checked_edges()
+            .iter()
+            .filter(|edge| edge.site.span == application)
+            .count(),
+        4,
+        "{:#?}",
+        result.checked_edges()
+    );
     let own = choices
         .iter()
         .filter(|choice| {

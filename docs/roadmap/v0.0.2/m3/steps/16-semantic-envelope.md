@@ -19,7 +19,7 @@ Crates: `vibra-workspace`, `vibra-schema`, `conformance/cases`.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-types/src/check/mod.rs:78` | `pub struct CheckResult` | `facts()` of step 12 |
+| `crates/vibra-types/src/check/mod.rs:80` | `pub struct CheckResult` | `facts()` of step 12 |
 | `crates/vibra-resolve/src/snapshot.rs:180` | `pub struct VisibleLocals` | `visibleLocals` |
 | `crates/vibra-resolve/src/snapshot.rs:108` | `pub struct ResolvedImport` | `visibleImports` |
 | `crates/vibra-ir/src/encode.rs:340` | `pub fn encode_open_type` | the type document |

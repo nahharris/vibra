@@ -860,12 +860,28 @@ empty. Structural facts do not imply the source checked.
   `@unknown`. A role comes from the grammar or schema slot, not from how the
   token looks: `@std.io` is an atom value in an expression and an entity
   reference in an import. A `performs` entry resolves a name to an
-  interface. A project entry, driver, or policy reference resolves only
-  because its typed data slot says so.
+  interface. Name binding decides the role of a name, never typing. A
+  binder (a `let` name, a parameter, a name a pattern binds, the name of
+  a `returns` entry, or a type parameter's name in a declaration's
+  parameter list) is `@localBinding`, with the identity
+  `binder:<sourceId>:<start>-<end>` of its own span, and a use that binds
+  to a local or to a type parameter is `@localBinding` with that binder's
+  identity. A use that binds to a declaration (a function, type,
+  interface, constant, member, or variant), a `performs` entry included,
+  is `@codeReference` with the declaration's identity, and a
+  declaration's own name where it is declared is `@declaration`. `Self`
+  in a type position is `@codeReference` to the interface or type
+  declaration that encloses it. A name
+  that binds to nothing is `@unknown`: its role is `exact` and its
+  identity `unavailable`. `@entityReference` is an atom or a path in a slot
+  that names an entity and not code, such as a `use` path. A project
+  entry, driver, or policy reference resolves only because its typed data
+  slot says so.
 - **Contexts:** `module`, `initializer`, `function`, `proc`, `parameter`,
   `anonymousFunction`, `letValue`, `letElseFallback`, `returnOperand`,
   `branch`, `argument`, `result`, `contractPredicate`,
-  `contractConsequence`, `trivia`, `recovery`.
+  `contractConsequence`, `trivia`, `recovery`. `result` is the context of a
+  signature's `returns` entry, as `parameter` is of a `takes` entry.
 - **Locals.** A `let` opens no nested scope. The visible locals at a
   position are the earlier successful `let`s of the same sequence; a `let`'s
   own names are not visible in its initializer or its `else`. `_` has the
@@ -897,8 +913,12 @@ resultType, dispatch}`.
   `Result(T E)` for `where … else`, whatever the checker can fold.
 - `dispatch` is `null` or `{contract, member, receiver, selection,
   destination}`. `selection` is `static`, `default`, `dynamic`, or
-  `closed`. `destination` is `true` for a member with no receiver slot that
-  was chosen by the expected type.
+  `closed`: `static` for an implementation selected for a concrete receiver,
+  structural conformance included; `default` when the interface's default
+  member is taken; `closed` when the receiver is a type parameter in scope
+  and the selection is the activation's evidence; `dynamic` when the
+  receiver is an interface value. `destination` is `true` for a member with
+  no receiver slot that was chosen by the expected type.
 - Applying a `proc` member builds a plan and performs nothing. An `await` is
   reported separately, with the plan's type, its complete row, and its
   witness.

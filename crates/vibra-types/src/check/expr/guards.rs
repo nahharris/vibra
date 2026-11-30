@@ -319,13 +319,16 @@ impl<'a> BodyChecker<'_, 'a> {
             let slot = self.new_slot(Some(&signature.result));
             let mark = self.locals.len();
             if let Some(name) = views.result {
-                self.locals.push(Local {
-                    name: name.text().to_owned(),
-                    slot,
-                    ty: Some(signature.result.clone()),
-                    frame: self.frames.len(),
-                    generic: None,
-                });
+                self.bind_name(
+                    Local {
+                        name: name.text().to_owned(),
+                        slot,
+                        ty: Some(signature.result.clone()),
+                        frame: self.frames.len(),
+                        generic: None,
+                    },
+                    name.span(),
+                );
             }
             let checked = self.guard(
                 view,
@@ -433,13 +436,16 @@ impl<'a> BodyChecker<'_, 'a> {
             let slot = self.new_slot(Some(&signature.result));
             let locals = self.locals.len();
             if let Some(name) = guards.result {
-                self.locals.push(Local {
-                    name: name.text().to_owned(),
-                    slot,
-                    ty: Some(signature.result.clone()),
-                    frame: self.frames.len(),
-                    generic: None,
-                });
+                self.bind_name(
+                    Local {
+                        name: name.text().to_owned(),
+                        slot,
+                        ty: Some(signature.result.clone()),
+                        frame: self.frames.len(),
+                        generic: None,
+                    },
+                    name.span(),
+                );
             }
             guards.candidate = Some((slot, locals));
         }

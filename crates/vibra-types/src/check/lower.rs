@@ -1055,6 +1055,7 @@ pub(crate) fn check_program(
         library_faults: reviewed.library,
         targets: Vec::new(),
         limits_reached: reviewed.limits,
+        facts: std::sync::Arc::default(),
     };
     if result.types_known() {
         result.types = types_document(&program, &obligations);

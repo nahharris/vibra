@@ -20,7 +20,7 @@ Crates: `vibra-cli`, `docs/reference`.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-types/src/check/mod.rs:378` | `pub fn check_source` | checking a one-module example |
+| `crates/vibra-types/src/check/mod.rs:383` | `pub fn check_source` | checking a one-module example |
 | `crates/vibra-workspace/src/semantic.rs:110` | `pub fn check_snapshot` | checking a project example |
 
 From 35: `reference::data` and the payload. Proposed: `reference::card`,

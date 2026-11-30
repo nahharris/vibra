@@ -27,7 +27,7 @@ Crates: `vibra-workspace`, `conformance/cases`.
 | `crates/vibra-ir/src/signature.rs:105` | `pub struct SignatureRecord` | the signature a claim embeds |
 | `crates/vibra-ir/src/signature.rs:223` | `pub struct ImplementationRecord` | the implementation records |
 | `crates/vibra-ir/src/encode.rs:340` | `pub fn encode_open_type` | the open type encoding of a signature |
-| `crates/vibra-types/src/check/mod.rs:249` | `pub fn types_document` | where the checker already writes every signature record (`@types.v2`) |
+| `crates/vibra-types/src/check/mod.rs:254` | `pub fn types_document` | where the checker already writes every signature record (`@types.v2`) |
 | `crates/vibra-workspace/src/entry.rs:42` | `pub struct EntryFacts` | the entry of each target |
 | `crates/vibra-workspace/src/binding.rs:264` | `pub fn check` | the binding check that yields a target's `BindingPlan`, for its target fact |
 | `crates/vibra-host/src/recipe.rs:715` | `pub fn recipe_identity` | the recipe identity a target fact carries |

@@ -50,7 +50,9 @@ pub use effects::entry::{
     TargetCheck, TargetEntry,
 };
 pub use facts::{
-    BodyVerdict, CheckedEdge, EdgeKind, Fact, FactStatus, Facts, NodeFact, NodeKey,
+    ApplicationFact, ApplicationKind, BodyVerdict, CheckedEdge, Dispatch, EdgeKind,
+    Fact, FactStatus, Facts, Identity, NodeContext, NodeFact, NodeKey, NodeRole,
+    PatternFact, PatternKind, Selection, without_facts,
 };
 pub use obligation::{Obligation, ObligationKind, ObligationStatus};
 
@@ -93,6 +95,8 @@ pub struct CheckResult {
     /// The limits a local declaration reached, by name, in the order first
     /// reached.
     limits_reached: Vec<&'static str>,
+    /// The facts the check recorded ([`facts`]).
+    facts: Arc<Facts>,
 }
 
 /// One test of a covered module of `@tests`: the function its body was
@@ -148,6 +152,7 @@ impl CheckResult {
             library_faults: Vec::new(),
             targets: Vec::new(),
             limits_reached: Vec::new(),
+            facts: Arc::default(),
         }
     }
 
@@ -343,15 +348,15 @@ fn check_with(
     }
     let documents = parse_all(&sources);
     let inputs = build_inputs(input, stdlib, units);
+    let recording = facts::begin();
     let program = Program::build(&sources, &documents, &inputs);
+    recording.index(&program);
     let targets = effects::entry::check_targets(&program, targets);
     let mut result = lower::check_program(program, &documents);
     result.targets = targets;
     diagnostics.append(&mut result.diagnostics);
     result.diagnostics = diagnostics;
-    for (declaration, _) in &result.functions {
-        facts::finish_body(declaration, &result.diagnostics);
-    }
+    result.facts = Arc::new(recording.finish(&result.diagnostics));
     if result.has_errors() {
         result.module_set = None;
         if !result.types_known() {

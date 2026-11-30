@@ -48,7 +48,7 @@ Proposed: the body of `check::facts`.
    make no fact decision; a fact is recorded once per node.
 2. Roles by slot: `@atomValue`, `@entityReference`, `@codeReference`,
    `@literal`, `@localBinding`, `@discard`, `@declaration`, `@application`,
-   `@unknown`; contexts by enclosing form (the fifteen of the chapter).
+   `@unknown`; contexts by enclosing form (the sixteen of the chapter).
    The role and the context of a node are `exact` whenever the grammar
    slot is known, whatever the checker found.
 3. Types: `expected` with whether it was written, `observed`; both open
@@ -122,19 +122,19 @@ Host tests over `check_source` and small workspaces.
 | mixed statuses on one node | positive | `double("x")` where `double` takes `I32` | role `@application` and context `exact`; `observedType` `recovered`; `dispatch` `unavailable` | 05: "Each semantic field is `{status, value}`"; 07 Recovery: "Each fact is `exact`, `recovered`, or `unavailable` on its own" |
 | lookup and projection | positive | `xs(0u64)` and `user.name` | `@collectionLookup`, `@recordProjection` | 05: the six kinds |
 | pattern fact | positive | `case Shape.circle(radius: r)` | kind `@variant`, bindings `[r: @f64]`, constructor `circle`'s identity | 05 Pattern fact |
-| contexts | positive | one node in each of the fifteen contexts | the context named | 05: the context list |
+| contexts | positive | one node in each of the sixteen contexts | the context named | 05: the context list |
 | recovered beside exact | positive | two declarations, one with a type error | the sound one's facts are `exact`, the broken body's typed fields `recovered` | 07 Recovery: "A valid node beside a recovery stays exact" |
 | effects finalized after the verdict | positive | a `proc` body with a type error in its last statement | after `finish_body` the body's performed row is `unavailable`; before it no effect fact is readable | 05: "A rejected body never shows exact rows or proofs" |
 | checked edge: selected implementation | positive | `Display.render(x)` at `I32` with `impl Display for I32` | one edge `@implementationMember` from the caller to the `impl`'s `render` | 05: "a change to the body of anything a declaration resolves to, however far"; Q5 |
 | checked edge: default member | positive | a call of a default member of `Ordered` at `I32` | one edge `@defaultMember` to the default's declaration | Q5 |
 | checked edge: conformance | positive | `fn show(T) given {T: Display}` applied at `I32` | one edge `@conformance` from the caller to the `impl Display for I32` | Q5 |
 | checked edge: two sites, one declaration | positive | one body applying a generic default member of `Ordered` twice, at `I32` and at `I64`, and twice at `I32` | four edges `@defaultMember` to one declaration, each with its own `site`; the two at `I32` differ by site alone and the two instantiations differ by `instantiation`; exchanging the two sites in the source exchanges the edges | Q5: "two sites that select one declaration at different instantiations are two edges" |
-| checked edge: identical exposed shapes | positive | a generic default member `fn pick(T U) given {Self: Ordered(T)} takes {x: T} returns y: T` whose `U` the callable type does not mention, selected twice for one receiver with `U` inferred as `I32` and as `Str`, the argument and result types equal | two edges whose `instantiation` texts differ in `U` although the callable types at the two sites are equal; a hook that builds the instantiation from the callable type gives equal texts and the test fails | Q5; architecture, "The seams of step 02": the full instantiation |
+| checked edge: a member type argument distinguishes two choices | positive | a default member with a labelled `List(U)` parameter, selected twice for one receiver with `U` as `I32` and as `Str` | two edges whose `instantiation` texts differ in `U`. A member whose `U` no parameter or result mentions cannot be written: chapter 02 refuses it (`@type.undispatchableContractMember`) and could not infer `U` | Q5; 02 "Contract calls", "Inference and checking" |
 | checked edge: several conformances at one application | positive | `fn show(T) given {T: Display}` applied at `Pair(I32 Str)` where `impl Display for Pair(A B) given {A: Display, B: Display}` | three `@conformance` edges at the one site: the `Pair` implementation and the two implementations its bounds rest on, each with its own `to` and `instantiation`; removing the `B: Display` bound drops one edge | Q5; the goal loop of `evidence` |
 | no edge for a direct call | positive | `double(n)` | no checked edge: the source reference is the edge | Q5 |
 | no edge after a failed selection | negative | a call with no implementation for its receiver (`@type.unsatisfiedBound`) | no checked edge from that call | Q5: an edge is exported only after the selection is final |
 | no fact outside the hooks | negative | `git grep` for `facts::record` and `facts::finish_body` | six call sites, the two of `expr/dispatch.rs` included; `git diff --stat` of this step names no file under `check/expr/` | architecture, "The seams of step 02" |
-| cost | boundary | the three largest corpus trees | time and memory within one fifth of the baseline | architecture, risk 9 |
+| cost | boundary | the three largest corpus trees | the least time of seven checks with recording is within one fifth of the least time without; the bytes the facts keep are estimated, since `unsafe` is forbidden and no allocator can count; the test is ignored in a run of the whole suite and run alone | architecture, risk 9 |
 
 ## Diagnostics and schema changes
 

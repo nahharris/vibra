@@ -350,12 +350,23 @@ enum Piece {
     Skip,
 }
 
+/// What a `let … else` keeps while its fallback is checked: the pattern's
+/// binders, the span of the name of each, the pattern, and the initializer.
+type Waiting = (
+    Vec<Local>,
+    Vec<Option<ByteSpan>>,
+    Option<IrPattern>,
+    Option<Node>,
+);
+
 #[derive(Debug)]
 enum Pending<'a> {
     Nothing,
     /// A `let` binding a generic anonymous callable to `name`.
     GenericLet {
         name: String,
+        /// The span of the name.
+        binder: ByteSpan,
     },
     Let {
         pattern: Option<Pattern<'a>>,
@@ -365,8 +376,9 @@ enum Pending<'a> {
         value_span: ByteSpan,
     },
     /// A `let … else` whose fallback is being checked: the pattern's
-    /// binders, the pattern, and the initializer.
-    Fallback(Box<(Vec<Local>, Option<IrPattern>, Option<Node>)>),
+    /// binders, the span of the name of each, the pattern, and the
+    /// initializer.
+    Fallback(Box<Waiting>),
     Expr {
         span: ByteSpan,
         last: bool,
@@ -437,6 +449,9 @@ struct Local {
 struct Locals {
     locals: Vec<Local>,
     named: BTreeMap<String, Vec<usize>>,
+    /// The span of the name that binds each local, when one is written and
+    /// the check records facts: what a use of it refers to.
+    binders: Vec<Option<ByteSpan>>,
 }
 
 impl Locals {
@@ -448,18 +463,31 @@ impl Locals {
         self.locals.get(index)
     }
 
-    fn push(&mut self, local: Local) {
+    /// Binds `local`, written as the name at `binder`.
+    fn bind(&mut self, local: Local, binder: Option<ByteSpan>) {
         self.named
             .entry(local.name.clone())
             .or_default()
             .push(self.locals.len());
         self.locals.push(local);
+        self.binders.push(binder);
     }
 
-    fn extend(&mut self, locals: impl IntoIterator<Item = Local>) {
+    /// Binds each of `locals`, written as the name at the span beside it.
+    fn extend_bound(
+        &mut self,
+        locals: impl IntoIterator<Item = Local>,
+        binders: impl IntoIterator<Item = Option<ByteSpan>>,
+    ) {
+        let mut binders = binders.into_iter();
         for local in locals {
-            self.push(local);
+            self.bind(local, binders.next().flatten());
         }
+    }
+
+    /// The span of the name that binds the local at `index`.
+    fn binder(&self, index: usize) -> Option<ByteSpan> {
+        self.binders.get(index).copied().flatten()
     }
 
     /// Ends every local from `len` on.
@@ -468,6 +496,7 @@ impl Locals {
             let Some(local) = self.locals.pop() else {
                 break;
             };
+            self.binders.pop();
             if let Some(positions) = self.named.get_mut(&local.name) {
                 positions.pop();
                 if positions.is_empty() {
@@ -480,6 +509,7 @@ impl Locals {
     fn clear(&mut self) {
         self.locals.clear();
         self.named.clear();
+        self.binders.clear();
     }
 
     /// The index of the innermost local named `name`.
@@ -633,6 +663,13 @@ pub(crate) struct BodyChecker<'p, 'a> {
     destinations: BTreeMap<ByteSpan, ByteSpan>,
     /// The span of the written result type of the callable being checked.
     result_span: Option<ByteSpan>,
+    /// Whether the check records facts of this module's nodes: the settled
+    /// pass of a module the recording holds.
+    recording: bool,
+    /// What the name at the head of each expression binds to, by the
+    /// expression's start, with the span of the path it reads, while facts
+    /// are recorded: what [`facts::record_expr`] hands on.
+    paths: BTreeMap<usize, (ByteSpan, facts::Bound)>,
     /// Forms the checked IR cannot hold, reported only when the body has no
     /// other fault.
     gaps: Vec<(ByteSpan, String)>,
@@ -696,6 +733,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             .modules
             .get(module)
             .map_or_else(|| Arc::from(""), |data| Arc::clone(&data.source_id));
+        let recording = layout.constants_known && facts::records(&source_id);
         Self {
             program,
             layout,
@@ -720,6 +758,8 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             self_interface: None,
             destinations: BTreeMap::new(),
             result_span: None,
+            recording,
+            paths: BTreeMap::new(),
             gaps: Vec::new(),
             sites: Vec::new(),
             closures: Vec::new(),
@@ -1005,20 +1045,23 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         {
             let span = pattern_span(*pattern, self.text);
             let typed = self.type_pattern(*pattern, span, Some(ty));
+            let binders = self.pattern_binders(&typed);
             match typed.lowered {
                 Some(IrPattern::Bind(fresh)) if fresh + 1 == self.slots.len() => {
                     self.slots.pop();
-                    self.locals
-                        .extend(typed.bindings.into_iter().map(|local| Local {
+                    self.locals.extend_bound(
+                        typed.bindings.into_iter().map(|local| Local {
                             slot: index,
                             ..local
-                        }));
+                        }),
+                        binders,
+                    );
                 }
                 Some(IrPattern::Discard) => {}
                 Some(lowered)
                     if self.irrefutable(&typed.cover, ty, span) != Some(false) =>
                 {
-                    self.locals.extend(typed.bindings);
+                    self.locals.extend_bound(typed.bindings, binders);
                     destructured.push((index, ty.clone(), lowered, span));
                 }
                 _ => return None,
@@ -1030,13 +1073,16 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             else {
                 continue;
             };
-            self.locals.push(Local {
-                name: name.text().to_owned(),
-                slot: signature.parameters.len() + at,
-                ty: entries.get(at).map(|(_, ty)| ty.clone()),
-                frame,
-                generic: None,
-            });
+            self.bind_name(
+                Local {
+                    name: name.text().to_owned(),
+                    slot: signature.parameters.len() + at,
+                    ty: entries.get(at).map(|(_, ty)| ty.clone()),
+                    frame,
+                    generic: None,
+                },
+                name.span(),
+            );
         }
         let bound = start..self.slots.len();
         let (failed, guards) = self.guards(views, signature, &destructured, &bound);
@@ -1062,6 +1108,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             let slot = base + index;
             let span = pattern_span(*pattern, self.text);
             let typed = self.type_pattern(*pattern, span, Some(ty));
+            let binders = self.pattern_binders(&typed);
             if typed.lowered.is_some()
                 && self.irrefutable(&typed.cover, ty, span) == Some(false)
             {
@@ -1076,20 +1123,21 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 Some(IrPattern::Bind(fresh)) if fresh + 1 == self.slots.len() => {
                     // A bare name binds the parameter's own slot.
                     self.slots.pop();
-                    self.locals.extend(
+                    self.locals.extend_bound(
                         typed
                             .bindings
                             .into_iter()
                             .map(|local| Local { slot, ..local }),
+                        binders,
                     );
                 }
                 Some(IrPattern::Discard) => {}
                 Some(lowered) => {
-                    self.locals.extend(typed.bindings);
+                    self.locals.extend_bound(typed.bindings, binders);
                     destructured.push((slot, ty.clone(), lowered, span));
                 }
                 None => {
-                    self.locals.extend(typed.bindings);
+                    self.locals.extend_bound(typed.bindings, binders);
                     failed = true;
                 }
             }
@@ -1100,13 +1148,16 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             else {
                 continue;
             };
-            self.locals.push(Local {
-                name: name.text().to_owned(),
-                slot: base + params.len() + at,
-                ty: entries.get(at).map(|(_, ty)| ty.clone()),
-                frame,
-                generic: None,
-            });
+            self.bind_name(
+                Local {
+                    name: name.text().to_owned(),
+                    slot: base + params.len() + at,
+                    ty: entries.get(at).map(|(_, ty)| ty.clone()),
+                    frame,
+                    generic: None,
+                },
+                name.span(),
+            );
         }
         (failed, destructured)
     }
@@ -1436,6 +1487,45 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         slot
     }
 
+    /// The span of the name that binds each binder of the typed pattern
+    /// `typed`, in the order of its bindings; when facts are recorded, its
+    /// levels, its binders, and their types are handed to
+    /// [`facts::record_pattern`].
+    fn pattern_binders(&self, typed: &patterns::Typed<'a>) -> Vec<Option<ByteSpan>> {
+        if self.recording {
+            let bindings = typed
+                .binders
+                .iter()
+                .zip(&typed.bindings)
+                .map(|(binder, local)| (*binder, local.ty.as_ref()))
+                .collect::<Vec<_>>();
+            facts::record_pattern(&facts::PatternInputs {
+                program: self.program,
+                module: self.module,
+                source_id: &self.source_id,
+                levels: &typed.levels,
+                bindings: &bindings,
+            });
+        }
+        typed.binders.iter().copied().map(Some).collect()
+    }
+
+    /// Binds `local`, written as the bare name at `binder`: a labelled
+    /// parameter or a result name; the binder is handed to
+    /// [`facts::record_pattern`] when facts are recorded.
+    fn bind_name(&mut self, local: Local, binder: ByteSpan) {
+        if self.recording {
+            facts::record_pattern(&facts::PatternInputs {
+                program: self.program,
+                module: self.module,
+                source_id: &self.source_id,
+                levels: &[],
+                bindings: &[(binder, local.ty.as_ref())],
+            });
+        }
+        self.locals.bind(local, Some(binder));
+    }
+
     /// The index of the innermost local named `name`.
     fn local_index(&self, name: &str) -> Option<usize> {
         self.locals.innermost(name)
@@ -1496,9 +1586,25 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
     fn run(&mut self, root: Task<'a>) -> Out {
         let mut tasks = vec![root];
         let mut input: Option<Out> = None;
+        // Each expression begun and not yet done, for its fact: the depth of
+        // the task stack it is done at, its span, the role of its slot, and
+        // the type its context expects.
+        let mut open: Vec<(usize, ByteSpan, Option<facts::NodeRole>, Option<Type>)> =
+            Vec::new();
+        let recorded = self.recording;
         while let Some(task) = tasks.pop() {
             let step = match task {
-                Task::Expr(expr, ctx) => self.start_expr(expr, ctx),
+                Task::Expr(expr, ctx) => {
+                    if recorded {
+                        open.push((
+                            tasks.len(),
+                            expr_span(&expr),
+                            facts::role(&expr),
+                            ctx.expected().cloned(),
+                        ));
+                    }
+                    self.start_expr(expr, ctx)
+                }
                 Task::Return(span) => self.finish_return(span, input.take()),
                 Task::Try(span, operand) => {
                     self.finish_try(span, operand, input.take())
@@ -1519,15 +1625,21 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             };
             match step {
                 Step::Done(out) => {
-                    if self.settled()
-                        && let Some(node) = &out.node
+                    if open.last().is_some_and(|(depth, ..)| *depth == tasks.len())
+                        && let Some((_, span, role, expected)) = open.pop()
                     {
+                        let path = self.paths.remove(&span.start());
                         facts::record_expr(
-                            NodeKey::new(&self.source_id, node.origin.span()),
+                            NodeKey::new(&self.source_id, span),
                             &ExprInputs {
-                                expected: None,
+                                program: self.program,
+                                layout: self.layout,
+                                role,
+                                expected: expected.as_ref(),
+                                written: self.destinations.contains_key(&span),
                                 observed: out.ty.as_ref(),
-                                node: Some(node),
+                                node: out.node.as_ref(),
+                                path: path.as_ref(),
                             },
                         );
                     }
@@ -1862,6 +1974,8 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         suffixes: &[(Suffix<'a>, ByteSpan)],
     ) -> (Head, usize) {
         if let Some(index) = self.local_index(name) {
+            let binder = self.locals.binder(index);
+            self.note_path(span, span.end(), facts::Bound::Local(binder));
             if let Some(generic) = self
                 .locals
                 .get(index)
@@ -1873,6 +1987,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         }
         let program = self.program;
         let Some(mut entity) = program.lookup(self.module, name) else {
+            self.note_path(span, span.end(), facts::Bound::Nothing);
             return (Head::Error, 0);
         };
         let mut consumed = 0;
@@ -1886,6 +2001,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                         .get(module)
                         .and_then(|data| data.scope.get(field.text()).copied())
                     else {
+                        self.note_path(span, suffix_span.end(), facts::Bound::Nothing);
                         return (Head::Error, consumed + 1);
                     };
                     entity = next;
@@ -1896,6 +2012,15 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     let Some(data) = program.types.get(index) else {
                         return (Head::Error, consumed + 1);
                     };
+                    let bound = if let Some(&function) = data.members.get(field.text())
+                    {
+                        facts::Bound::Function(function)
+                    } else if data.case(field.text()).is_some() {
+                        facts::Bound::Case(index, field.text().to_owned())
+                    } else {
+                        facts::Bound::Nothing
+                    };
+                    self.note_path(span, suffix_span.end(), bound);
                     if let Some(&function) = data.members.get(field.text()) {
                         let head = if program.supported_fn(function) {
                             Head::Function(function)
@@ -1916,6 +2041,17 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     return (Head::Error, consumed + 1);
                 }
                 Entity::Interface(index) => {
+                    let member = program
+                        .interfaces
+                        .get(index)
+                        .and_then(|data| data.member(field.text()))
+                        .is_some();
+                    let bound = if member {
+                        facts::Bound::Member(index, field.text().to_owned())
+                    } else {
+                        facts::Bound::Nothing
+                    };
+                    self.note_path(span, suffix_span.end(), bound);
                     let supported = program.interfaces.get(index).is_some_and(|data| {
                         data.id.is_some()
                             && data
@@ -1937,6 +2073,16 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             }
         }
         let whole = ByteSpan::new(span.start(), end);
+        let bound = match entity {
+            Entity::Fn(index) => Some(facts::Bound::Function(index)),
+            Entity::Value(index) => Some(facts::Bound::Value(index)),
+            Entity::Type(index) => Some(facts::Bound::Type(index)),
+            Entity::Interface(index) => Some(facts::Bound::Interface(index)),
+            Entity::Module(_) => None,
+        };
+        if let Some(bound) = bound {
+            self.note_path(span, end, bound);
+        }
         let head = match entity {
             Entity::Fn(index) if program.supported_fn(index) => Head::Function(index),
             Entity::Value(index) if program.supported_value(index) => {
@@ -1963,6 +2109,15 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             }
         };
         (head, consumed)
+    }
+
+    /// Notes, while facts are recorded, what the name at `span` binds to,
+    /// with the path it heads, which ends at `end`.
+    fn note_path(&mut self, span: ByteSpan, end: usize, bound: facts::Bound) {
+        if self.recording {
+            self.paths
+                .insert(span.start(), (ByteSpan::new(span.start(), end), bound));
+        }
     }
 
     /// A reference to a declaration this checker does not lower: one of the
@@ -4413,7 +4568,8 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                         pattern_span,
                         state.subject.as_ref(),
                     );
-                    self.locals.extend(typed.bindings);
+                    let binders = self.pattern_binders(&typed);
+                    self.locals.extend_bound(typed.bindings, binders);
                     state.covers.push((typed.cover, pattern_span));
                     typed.lowered
                 }
@@ -4621,10 +4777,10 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             }
             match statement {
                 Statement::Let(view) => {
-                    if let Some((name, callable, callable_span)) =
+                    if let Some((name, binder, callable, callable_span)) =
                         self.generic_let(&view)
                     {
-                        state.pending = Pending::GenericLet { name };
+                        state.pending = Pending::GenericLet { name, binder };
                         return Step::Child(
                             Task::Body(state),
                             Task::Anon(
@@ -4688,14 +4844,14 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         }
     }
 
-    /// The name, the callable, and its span, of a `let` that binds a generic
+    /// The name, its span, the callable, and its span, of a `let` that binds a generic
     /// anonymous callable to a bare name, which keeps it generic: one with
     /// no written type and no `else`, whose initializer is the callable
     /// alone.
     fn generic_let(
         &self,
         view: &LetView<'a>,
-    ) -> Option<(String, Callable<'a>, ByteSpan)> {
+    ) -> Option<(String, ByteSpan, Callable<'a>, ByteSpan)> {
         if view.written_type().is_some() || view.fallback().is_some() {
             return None;
         }
@@ -4726,7 +4882,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             return None;
         }
         let span = primary_node(postfix).map_or(postfix.node().span(), CstNode::span);
-        Some((name.text().to_owned(), callable, span))
+        Some((name.text().to_owned(), name.span(), callable, span))
     }
 
     /// Takes the value of the statement or fallback that `state` waits for,
@@ -4734,20 +4890,23 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
     fn arrive(&mut self, state: &mut BodyState<'a>, out: Out) -> Option<Task<'a>> {
         match std::mem::replace(&mut state.pending, Pending::Nothing) {
             Pending::Nothing => {}
-            Pending::GenericLet { name } => {
+            Pending::GenericLet { name, binder } => {
                 state.last_type = None;
                 let generic = self.generic.take().map(Rc::new);
                 if generic.is_none() {
                     state.failed = true;
                 }
                 // The name has no slot: each use is a closure of its own.
-                self.locals.push(Local {
-                    name,
-                    slot: 0,
-                    ty: None,
-                    frame: self.frames.len(),
-                    generic: generic.clone(),
-                });
+                self.bind_name(
+                    Local {
+                        name,
+                        slot: 0,
+                        ty: None,
+                        frame: self.frames.len(),
+                        generic: generic.clone(),
+                    },
+                    binder,
+                );
                 state.pieces.push(generic.map(|_| Piece::Skip));
             }
             Pending::Let {
@@ -4788,6 +4947,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     return None;
                 };
                 let typed = self.type_pattern(pattern, pattern_span, ty.as_ref());
+                let binders = self.pattern_binders(&typed);
                 let irrefutable = match (&ty, &typed.lowered) {
                     (Some(ty), Some(_)) => {
                         self.irrefutable(&typed.cover, ty, pattern_span)
@@ -4805,6 +4965,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     }
                     state.pending = Pending::Fallback(Box::new((
                         typed.bindings,
+                        binders,
                         typed.lowered,
                         node,
                     )));
@@ -4826,7 +4987,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     );
                     state.failed = true;
                 }
-                self.locals.extend(typed.bindings);
+                self.locals.extend_bound(typed.bindings, binders);
                 let piece = match (typed.lowered, node) {
                     (Some(IrPattern::Discard), Some(node)) => {
                         Some(Piece::Let(None, node))
@@ -4845,8 +5006,8 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 state.pieces.push(piece);
             }
             Pending::Fallback(waiting) => {
-                let (bindings, pattern, value) = *waiting;
-                self.locals.extend(bindings);
+                let (bindings, binders, pattern, value) = *waiting;
+                self.locals.extend_bound(bindings, binders);
                 let piece = match (pattern, value, out.node) {
                     (Some(pattern), Some(value), Some(fallback)) => {
                         Some(Piece::LetElse(Box::new((pattern, value, fallback))))
