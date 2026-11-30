@@ -12,6 +12,7 @@ mod support;
 
 mod atom;
 mod callable;
+mod canonical;
 mod data;
 mod examples;
 mod expr;

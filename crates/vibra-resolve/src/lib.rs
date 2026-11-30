@@ -52,6 +52,7 @@ pub use snapshot::{
 };
 
 use graph::{Graph, ImportTarget};
+use vibra_syntax::canonical::type_expr_nodes;
 
 /// The declaration record of every member of a local `impl` block. Its
 /// identity is its block's, `.`, and its name; its access is that of the
@@ -75,15 +76,13 @@ fn implementation_members(
             else {
                 continue;
             };
-            let span = target.span();
-            let written = text.get(span.start()..span.end()).unwrap_or_default();
-            let name = implementation_name(written);
+            let name = implementation_name(text, &type_expr_nodes(&target));
             let identity = implementation_identity(
                 data.package.name(),
                 data.package.version(),
                 &data.path,
                 &owner.name,
-                written,
+                &name,
             );
             for member in block.view.members() {
                 let Some(member_name) = member.name() else {

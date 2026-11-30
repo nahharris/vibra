@@ -25,7 +25,7 @@ Crates: `vibra-workspace`, `conformance/cases`, `docs/spec`.
 | --- | --- | --- |
 | `crates/vibra-resolve/src/snapshot.rs:151` | `pub struct ResolvedReference` | the spelled edges of the reference graph |
 | `crates/vibra-resolve/src/snapshot.rs:54` | `pub struct ResolvedDeclaration` | the nodes, with their spans |
-| `crates/vibra-resolve/src/lib.rs:119` | `pub fn resolve` | the resolution the engine already has |
+| `crates/vibra-resolve/src/lib.rs:118` | `pub fn resolve` | the resolution the engine already has |
 | `crates/vibra-types/src/check/mod.rs:78` | `pub struct CheckResult` | `checked_edges()` of step 12 |
 
 From step 07: `vibra_fmt::fragment::canonical_text` and

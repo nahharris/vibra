@@ -23,7 +23,7 @@ Crates: none.
 | Existing | Symbol | Use |
 | --- | --- | --- |
 | `crates/vibra-fmt/src/lib.rs:43` | `pub fn format_document` | the text the identities hash comes from here |
-| `crates/vibra-resolve/src/identity.rs:131` | `pub fn identity` | the anchor |
+| `crates/vibra-resolve/src/identity.rs:133` | `pub fn identity` | the anchor |
 
 The files of steps 07, 08, 13, 14, 18, 20: `crates/vibra-fmt/src/fragment.rs`,
 `crates/vibra-workspace/src/identity/`, `approval.rs`, `present.rs`,

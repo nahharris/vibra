@@ -10,6 +10,7 @@ use vibra_resolve::{PackageId, ResolveInput, SourceModule, SourceUnit, UnitKind}
 use super::{CheckResult, check_source, check_workspace, interpret};
 use crate::stdlib::load_stdlib;
 
+mod anchor;
 mod atom;
 mod bodies;
 mod bounds;

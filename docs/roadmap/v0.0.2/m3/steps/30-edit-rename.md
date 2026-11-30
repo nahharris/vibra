@@ -23,7 +23,7 @@ Crates: `vibra-workspace`, `vibra-cli`, `conformance/cases`.
 | Existing | Symbol | Use |
 | --- | --- | --- |
 | `crates/vibra-resolve/src/snapshot.rs:151` | `pub struct ResolvedReference` | every token bound to the subject |
-| `crates/vibra-resolve/src/identity.rs:195` | `pub struct DeclarationId` | the identities before and after |
+| `crates/vibra-resolve/src/identity.rs:192` | `pub struct DeclarationId` | the identities before and after |
 | `crates/vibra-syntax/src/source/keyword.rs:37` | `pub const TOP_LEVEL` | reserved words `NEWNAME` may not be |
 | `crates/vibra-types/src/stdlib/roles.rs:19` | `pub enum Role` | the prelude names `NEWNAME` may not be |
 

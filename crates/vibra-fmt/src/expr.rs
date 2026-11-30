@@ -36,6 +36,7 @@
 //! The layout of a whole top-level form, with its declarations, anonymous
 //! callables, expressions, and types, is one iterative loop.
 
+use vibra_diagnostics::ByteSpan;
 use vibra_syntax::source::Atom;
 use vibra_syntax::{CstNode, SyntaxKind};
 
@@ -166,13 +167,15 @@ pub(crate) fn significant(node: &CstNode) -> Vec<&CstNode> {
         .collect()
 }
 
-/// Lays out `start` into `out`. `None` when the tree is not of a shape the
-/// reader accepts.
+/// Lays out `start` into `out`, and pushes to `origins` the span of the
+/// source token of each token it writes, in the order it writes them.
+/// `None` when the tree is not of a shape the reader accepts.
 pub(crate) fn run<'a>(
     start: Work<'a>,
     text: &str,
     comments: &mut Comments,
     out: &mut Vec<Item>,
+    origins: &mut Vec<ByteSpan>,
 ) -> Option<()> {
     let mut work = vec![start];
     while let Some(step) = work.pop() {
@@ -185,6 +188,7 @@ pub(crate) fn run<'a>(
                     out.extend([Item::Line, Item::Comment(comment), Item::Line]);
                 }
                 out.push(Item::Text(written));
+                origins.push(node.span());
             }
             Work::Before(node) => comments.before(node, out),
             Work::After(node) => comments.after(node, out),

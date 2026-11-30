@@ -176,14 +176,6 @@ fn an_implementation_member_is_identified_through_its_block() {
             "size".to_owned()
         )
     );
-    assert_eq!(
-        vibra_resolve::implementation_name(" Iter(  U8\n  Str ) "),
-        "Iter(U8 Str)"
-    );
-    assert_eq!(
-        vibra_resolve::implementation_name("From( {a: I32  b: U8} )"),
-        "From({a:I32 b:U8})"
-    );
     assert_ne!(
         block,
         vibra_resolve::implementation_identity(

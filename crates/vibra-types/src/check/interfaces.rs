@@ -13,6 +13,7 @@
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 use vibra_ir::external::compiler::CompilerIntrinsic;
 use vibra_ir::{FnType, NamedTypes, Substitution, Type, TypeId};
+use vibra_syntax::canonical::type_expr_nodes;
 use vibra_syntax::source::{Callable, Given, Ident, Impl, Path, TypeExpr, TypeForm};
 
 use super::declare::{
@@ -41,6 +42,17 @@ struct ImplHead<'a> {
     arguments: Vec<Type>,
     head: ByteSpan,
     block: Impl<'a>,
+}
+
+/// The name the checker gives the `impl` block `block` of the document
+/// `text`, the name its identity and the identities of its members are
+/// hashed from: [`vibra_resolve::implementation_name`] of the tokens of its
+/// target, the one derivation the resolver's anchor shares (Q46). A block
+/// with no target has the empty name.
+pub(crate) fn block_name(block: &Impl<'_>, text: &str) -> String {
+    block.target().map_or_else(String::new, |target| {
+        vibra_resolve::implementation_name(text, &type_expr_nodes(&target))
+    })
 }
 
 impl<'a> Program<'a> {
@@ -1000,15 +1012,13 @@ impl<'a> Program<'a> {
         let choices_complete = declared_associated
             .iter()
             .all(|(name, _)| chosen.iter().any(|(chosen, _, _)| chosen == name));
-        let target = block.target().map_or("", |target| {
-            let span = target.span();
-            self.modules
-                .get(module)
-                .and_then(|data| data.text)
-                .and_then(|text| text.get(span.start()..span.end()))
-                .unwrap_or_default()
-        });
-        let implementation = self.implementation_identity(module, &host, target);
+        let target = self
+            .modules
+            .get(module)
+            .and_then(|data| data.text)
+            .map(|text| block_name(&block, text))
+            .unwrap_or_default();
+        let implementation = self.implementation_identity(module, &host, &target);
         let mut members: Vec<(String, usize)> = Vec::new();
         let mut seen: Vec<(String, ByteSpan)> = Vec::new();
         for member in block.members() {

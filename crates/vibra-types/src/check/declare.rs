@@ -1533,8 +1533,8 @@ impl<'a> Program<'a> {
     }
 
     /// The identity of the `impl` block nested in `owner` in the module
-    /// `module` whose target is written `target`: see
-    /// [`vibra_resolve::implementation_identity`].
+    /// `module` whose target's [`vibra_resolve::implementation_name`] is
+    /// `target`: see [`vibra_resolve::implementation_identity`].
     pub(crate) fn implementation_identity(
         &self,
         module: usize,

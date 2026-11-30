@@ -114,7 +114,7 @@ Host tests in `vibra-fmt`.
 | the witness vector's body | positive | `proc main\n  returns code: ExitCode\n  do\n    return ExitCode(0u8)\nendproc` | `proc main returns code: ExitCode do return ExitCode(0u8) endproc` | 05: the `@witness.v2` vector |
 | a comment is dropped | positive | the same with `// note` after `do` | the same text | Q2 |
 | layout is dropped | positive | the same on one line, and with three blank lines | the same text | Q2 |
-| a doc string stays | positive | `fn f doc """d""" returns n: I32 do return 1i32 endfn` | `fn f doc """d""" returns n: I32 do return 1i32 endfn` | Q2; 01 Literals: a doc string is delimited by three double quotes |
+| a doc string stays | positive | `fn f doc """d""" returns n: I32 do return 1i32 endfn` | `fn f returns n: I32 doc """d""" do return 1i32 endfn` (the sections in the canonical order of chapter 01) | Q2; 01 Literals: a doc string is delimited by three double quotes |
 | a multi-line doc string keeps its line endings | positive | a `doc` section whose string spans three lines | the text holds the token with its two line endings and no other line ending | Q2: "the text has no line ending outside a token" |
 | doc indentation differs | negative | two doc strings with equal processed text and different indentation | two texts | Q6 |
 | brackets and colons | positive | `{a: I32 b: Str}` written `{ a : I32 b : Str }` | `{a: I32 b: Str}` | 04 Canonical serialization: "exactly one space between two adjacent elements … one after each `:`" |

@@ -23,7 +23,7 @@ Crates: `vibra-workspace`, `conformance/cases`.
 | Existing | Symbol | Use |
 | --- | --- | --- |
 | `crates/vibra-resolve/src/snapshot.rs:54` | `pub struct ResolvedDeclaration` | the anchor, identity, access, and span of each declaration |
-| `crates/vibra-resolve/src/identity.rs:131` | `pub fn identity` | the declaration identity |
+| `crates/vibra-resolve/src/identity.rs:133` | `pub fn identity` | the declaration identity |
 | `crates/vibra-ir/src/signature.rs:105` | `pub struct SignatureRecord` | the signature a claim embeds |
 | `crates/vibra-ir/src/signature.rs:223` | `pub struct ImplementationRecord` | the implementation records |
 | `crates/vibra-ir/src/encode.rs:340` | `pub fn encode_open_type` | the open type encoding of a signature |

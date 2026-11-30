@@ -12,5 +12,6 @@ mod atom;
 mod corpus;
 mod data;
 mod expr;
+mod fragment;
 mod source;
 mod types;
