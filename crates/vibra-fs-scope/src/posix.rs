@@ -401,8 +401,7 @@ impl ScopedDir {
         base: RawFd,
         visit: impl FnMut(&sys::Entry) -> bool,
     ) -> Result<(), Errno> {
-        let fd = calls.openat(base, ".", How::Directory)?;
-        read_stream(calls, Owned::new(fd), visit)
+        read_stream(calls, Owned::new(base), visit)
     }
 }
 
