@@ -555,8 +555,8 @@ fn atk_posix_create_no_replace() {
 }
 
 // Row `ATK-posix-remove-swapped-entry`: between `fstatat` and `unlinkat` the
-// reserved file is exchanged for a link to a file outside, then for a
-// directory.
+// reserved file is exchanged for a link to a file outside, then for an
+// empty directory, then for one that holds a file.
 #[test]
 fn atk_posix_remove_swapped_entry() {
     let row = "ATK-posix-remove-swapped-entry";
@@ -587,6 +587,24 @@ fn atk_posix_remove_swapped_entry() {
         outside,
         "{row}: its target untouched"
     );
+
+    // An empty directory, which a removal of a directory would take: flags
+    // 0 do not.
+    fs::write(&entry, b"a leftover").unwrap();
+    let empty = entry.clone();
+    let installed =
+        install(Script::new().before(When::call(Call::Unlinkat), move || {
+            fs::remove_file(&empty).unwrap();
+            fs::create_dir(&empty).unwrap();
+        }));
+    let removed = parent.remove_file(&name);
+    drop(installed);
+    assert!(
+        removed.is_err(),
+        "{row}: the empty directory is no file: {removed:?}"
+    );
+    assert!(entry.is_dir(), "{row}: the empty directory kept");
+    fs::remove_dir(&entry).unwrap();
 
     fs::write(&entry, b"a leftover").unwrap();
     let directory = entry.clone();
