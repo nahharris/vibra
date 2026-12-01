@@ -196,6 +196,7 @@ fn every_exhausted_form_fits_and_validates() {
                 passed: 0,
                 failed: 0,
                 tests: Vec::new(),
+                approvals: Vec::new(),
             }),
         ),
         ("run", Payload::Run(Box::new(run))),

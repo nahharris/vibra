@@ -21,7 +21,7 @@ Crates: none.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-interp/src/evaluate.rs:243` | `pub fn run_test` | the test entry with its limits |
+| `crates/vibra-interp/src/evaluate.rs:383` | `pub fn run_test` | the test entry with its limits |
 
 The files of the six steps: `crates/vibra-workspace/src/query/subject.rs`,
 `structural.rs`, `semantic.rs`, `effects.rs`, `test_runner.rs`,

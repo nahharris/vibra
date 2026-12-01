@@ -703,3 +703,181 @@ fn test_trace_origin_in_a_library_module() {
         );
     }
 }
+
+/// A copy of the tree at `source`, relative to this crate, with each
+/// `(file, old, new)` edit applied; each `old` occurs once in its file.
+fn copy_of(label: &str, source: &str, edits: &[(&str, &str, &str)]) -> TempDir {
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(source);
+    let directory = TempDir::new(label);
+    for file in crate::support::files(&source) {
+        let text = std::fs::read_to_string(source.join(&file)).expect("a tree file");
+        directory.write(&file, &text);
+    }
+    for (file, old, new) in edits {
+        let text = directory.read(file);
+        assert_eq!(
+            text.matches(old).count(),
+            1,
+            "`{old}` occurs once in {file}"
+        );
+        directory.write(file, &text.replacen(old, new, 1));
+    }
+    directory
+}
+
+/// The 1-based line and column of byte `offset` of `text`, a column
+/// counting characters.
+fn position(text: &str, offset: usize) -> (usize, usize) {
+    let before = &text[..offset];
+    let line = before.matches('\n').count() + 1;
+    let start = before.rfind('\n').map_or(0, |newline| newline + 1);
+    (line, before[start..].chars().count() + 1)
+}
+
+/// The usage test of the release program, its selector.
+const USAGE: &str = "@tests.main.\"more than one argument is a usage error\"";
+
+/// Rows "structured failure" and "selector run" (05 `TestItem.failure`,
+/// "Tests and selection"): the release program's usage test, its expected
+/// exit code made wrong, selected alone, is the one item, failed, with the
+/// failure's every field: `kind`, the assertion's symbol, the canonical
+/// texts of the two operands, the call's span, and no observation error.
+#[test]
+fn test_gate_structured_failure() {
+    let call = "assert.equal(3u8 code)";
+    let gate = copy_of(
+        "test-gate-failure",
+        "../../examples/gate",
+        &[("tests/main.vib", "assert.equal(2u8 code)", call)],
+    );
+    let (code, document) = test(&gate, &[USAGE]);
+    assert_eq!(code, 1, "{document}");
+    assert_eq!(document["result"], "@command.testFailed");
+    assert_eq!(names(&document), [USAGE]);
+    assert_eq!(counts(&document), (1, 0, 1));
+    let text = gate.read("tests/main.vib");
+    let start = text.find(call).expect("the call");
+    let end = start + call.len();
+    let (start_line, start_column) = position(&text, start);
+    let (end_line, end_column) = position(&text, end);
+    let item = &document["payload"]["tests"][0];
+    assert_eq!(item["result"], "@test.assertionFailed");
+    assert_eq!(item["status"], "refuted");
+    assert_eq!(item["trap"], Value::Null);
+    assert_eq!(item["diagnostics"], json!([]));
+    assert_eq!(
+        item["failure"],
+        json!({
+            "kind": "assertion",
+            "assertion": "assert.equal",
+            "expected": "3u8",
+            "actual": "2u8",
+            "primarySpan": {
+                "sourceId": "tests/main.vib",
+                "start": start,
+                "end": end,
+                "startPosition": {"line": start_line, "column": start_column},
+                "endPosition": {"line": end_line, "column": end_column}
+            },
+            "observationError": null
+        })
+    );
+}
+
+/// Row "selector run": the unchanged release program's usage test,
+/// selected, is the one item, and passes.
+#[test]
+fn test_gate_selector_runs_one_item() {
+    let gate = copy_of("test-gate-selector", "../../examples/gate", &[]);
+    let (code, document) = test(&gate, &[USAGE]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(names(&document), [USAGE]);
+    assert_eq!(results(&document), [json!("@test.passed")]);
+    assert_eq!(counts(&document), (1, 1, 0));
+}
+
+/// `tests/files.vib`: one test writing two files through its test world.
+const TWO_WRITES: &str = "use @std.assert enduse\n\nuse @std.test.TestWorld enduse\n\n\
+    use @std.fs.DirWriteText enduse\n\nuse @std.fs.RelativePath enduse\n\n\
+    test \"writes two\"\n  takes {world: TestWorld}\n  performs {TestWorld DirWriteText}\n  do\n    \
+    let Result.ok(value: a) be RelativePath([\"a.txt\"]) endlet\n    \
+    let Result.ok(value: b) be RelativePath([\"b.txt\"]) endlet\n    \
+    let {writeText: writer} be await TestWorld.directory(world) endlet\n    \
+    assert.equal(Result.ok(value: void) await DirWriteText.write(writer a \"one\"))\n    \
+    assert.equal(Result.ok(value: void) await DirWriteText.write(writer b \"two\"))\nendtest\n";
+
+/// Row "trace per item" (05 `TestItem`, "the test's events in completion
+/// order"): a test with two host calls has two `@host` events of phase
+/// `@entry`, the first write's before the second's.
+#[test]
+fn test_trace_per_item() {
+    let root = project("test-trace-two", &[("tests/files.vib", TWO_WRITES)]);
+    let (code, document) = test(&root, &[]);
+    assert_eq!(code, 0, "{document}");
+    let trace = document["payload"]["tests"][0]["auditTrace"]
+        .as_array()
+        .expect("an audit trace");
+    assert_eq!(trace.len(), 2, "{document}");
+    for event in trace {
+        assert_eq!(event["kind"], "@host");
+        assert_eq!(event["phase"], "@entry");
+        assert_eq!(event["op"], "fs.writeText");
+    }
+    assert!(
+        trace[0]["args"][1]
+            .as_str()
+            .is_some_and(|text| text.contains("one"))
+    );
+    assert!(
+        trace[1]["args"][1]
+            .as_str()
+            .is_some_and(|text| text.contains("two"))
+    );
+    assert!(trace[0]["invocation"].as_u64() < trace[1]["invocation"].as_u64());
+    assert!(
+        trace[0]["origin"]["start"].as_u64() < trace[1]["origin"]["start"].as_u64()
+    );
+}
+
+/// The release program with the approval written for it, whose stored
+/// selection is the one test below.
+const APPROVED: &str = "../../conformance/cases/GRANT/V2-GRANT-approval-current/tree";
+
+const APPROVED_TEST: &str =
+    "@tests.main.\"the summary counts each note and the total\"";
+
+/// Row "approvals rendered" (Q40, Q61): the payload's `approvals` states
+/// the approval the snapshot holds, the envelope's same target, identity,
+/// and state, with how the run's selection relates to the stored one:
+/// `@equal` for the approved test alone, `@covers` for the whole suite, and
+/// `@other` for another test alone.
+#[test]
+fn test_approvals_rendered() {
+    let tree = copy_of("test-approvals", APPROVED, &[]);
+    for (selector, selection) in [
+        (Some(APPROVED_TEST), "@equal"),
+        (None, "@covers"),
+        (Some(USAGE), "@other"),
+    ] {
+        // `envelope_in` holds trees without an approval; this one has one.
+        let mut line = vec!["--format", "json", "test"];
+        line.extend(selector);
+        let outcome = run_in(tree.path(), &line);
+        let document = crate::support::single_document(&outcome.stdout);
+        vibra_schema::validate_command_result(&document)
+            .unwrap_or_else(|violation| panic!("{line:?}: {violation}"));
+        assert_eq!(outcome.code, 0, "{selector:?}: {document}");
+        let stated = &document["approvals"][0];
+        assert_eq!(stated["state"], "@current", "{document}");
+        assert_eq!(
+            document["payload"]["approvals"],
+            json!([{
+                "target": "@gate",
+                "identity": stated["identity"],
+                "state": "@current",
+                "selection": selection
+            }]),
+            "{selector:?}"
+        );
+    }
+}

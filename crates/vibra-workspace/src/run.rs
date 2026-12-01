@@ -757,6 +757,11 @@ impl Prepared {
                         RuntimeError::Unavailable { .. } => {
                             (CommandResult::Unavailable, diagnostic, None)
                         }
+                        // A reduction limit bounds a test body; a run's entry is
+                        // built with none, so it never reaches one.
+                        RuntimeError::ReductionsExhausted { .. } => {
+                            (CommandResult::OperationalFailure, diagnostic, None)
+                        }
                         RuntimeError::UnsupportedValue { .. } => {
                             (CommandResult::OperationalFailure, diagnostic, None)
                         }

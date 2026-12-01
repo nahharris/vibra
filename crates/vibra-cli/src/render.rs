@@ -441,6 +441,20 @@ fn write_test_report<W: Write>(test: &TestPayload, stdout: &mut W) {
             let _ = writeln!(stdout, "  trap: {}", trap.trap_code);
         }
     }
+    for approval in &test.approvals {
+        let state = match approval.state {
+            StateAtom::Current => "@current",
+            StateAtom::Stale => "@stale",
+            StateAtom::Unchecked => "@unchecked",
+        };
+        let _ = writeln!(
+            stdout,
+            "approval {} {} {state}, selection {}",
+            approval.target,
+            approval.identity,
+            approval.selection.as_atom()
+        );
+    }
     let _ = writeln!(
         stdout,
         "passed {}, failed {}, selected {}",

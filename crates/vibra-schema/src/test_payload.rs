@@ -1,8 +1,10 @@
 //! The `test` payload and its records.
 //!
 //! `docs/spec/05-tooling.md`, "Command payloads": the `test` payload is
-//! `selected`, `passed`, `failed`, and `tests`, one `TestItem` per selected
-//! test. Each field of a `TestItem` is the JSON projection of the test record
+//! `selected`, `passed`, `failed`, `tests`, one `TestItem` per selected
+//! test, and `approvals`, one `{target, identity, state, selection}` per
+//! approval the snapshot holds. Each field of a `TestItem` is the JSON
+//! projection of the test record
 //! of the `@testRun.v2` observation
 //! (`docs/spec/07-diagnostics-and-conformance.md`, "Persistent
 //! observations"), with `null` for an absent optional field or an
@@ -11,7 +13,7 @@
 use serde::Serialize;
 
 use crate::diagnostic::SpanDocument;
-use crate::envelope::Status;
+use crate::envelope::{ApprovalState, Status};
 
 /// The `@test.*` result of one item.
 ///
@@ -27,14 +29,15 @@ pub enum TestResult {
     /// A toolchain defect trap.
     #[serde(rename = "@test.trap")]
     Trap,
-    /// The selection had static errors.
+    /// The selection had static errors, or the test's fixture conflicts.
     #[serde(rename = "@test.invalid")]
     Invalid,
     /// The item needs an unsupported construct.
     #[serde(rename = "@test.unavailable")]
     Unavailable,
-    /// The test exhausted its memory budget: the host event
-    /// `@runtime.memoryExhausted` stopped it.
+    /// The test exhausted its memory, the host event
+    /// `@runtime.memoryExhausted`, or its work limit, `@tool.limitExceeded`
+    /// naming `testReductions`.
     #[serde(rename = "@test.exhausted")]
     Exhausted,
 }
@@ -147,6 +150,53 @@ pub struct TestItem {
     pub status: Status,
 }
 
+/// How a test run's selection relates to the selection an approval stores.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum TestSelection {
+    /// The run's selection is the approved one.
+    #[serde(rename = "@equal")]
+    Equal,
+    /// The run covers the approved selection: a superset, the whole suite
+    /// included.
+    #[serde(rename = "@covers")]
+    Covers,
+    /// The run is part of the approved selection: a subset.
+    #[serde(rename = "@part")]
+    Part,
+    /// Neither.
+    #[serde(rename = "@other")]
+    Other,
+}
+
+impl TestSelection {
+    /// The exact atom spelling.
+    #[must_use]
+    pub const fn as_atom(self) -> &'static str {
+        match self {
+            Self::Equal => "@equal",
+            Self::Covers => "@covers",
+            Self::Part => "@part",
+            Self::Other => "@other",
+        }
+    }
+}
+
+/// One entry of the `test` payload's `approvals`: an approval the snapshot
+/// holds, its state as the envelope states it, and how the run's selection
+/// relates to the approved one, so a narrower rerun is never mistaken for
+/// the acceptance run.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct TestApprovalRecord {
+    /// The approved target, an atom string.
+    pub target: String,
+    /// The approval document's identity.
+    pub identity: String,
+    /// Its state.
+    pub state: ApprovalState,
+    /// How the run's selection relates to the approved one.
+    pub selection: TestSelection,
+}
+
 /// The `test` payload.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct TestPayload {
@@ -158,4 +208,7 @@ pub struct TestPayload {
     pub failed: u64,
     /// Every selected test, in discovery order.
     pub tests: Vec<TestItem>,
+    /// Every approval the snapshot holds, with how the run's selection
+    /// relates to the approved one.
+    pub approvals: Vec<TestApprovalRecord>,
 }

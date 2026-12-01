@@ -15,7 +15,7 @@ Crates: `vibra-syntax`, `vibra-types`, `vibra-interp`, `vibra-workspace`,
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-interp/src/evaluate.rs:243` | `pub fn run_test` | the test entry |
+| `crates/vibra-interp/src/evaluate.rs:383` | `pub fn run_test` | the test entry |
 
 The files owned below are those the findings can touch.
 

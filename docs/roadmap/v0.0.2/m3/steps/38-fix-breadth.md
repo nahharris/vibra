@@ -15,7 +15,7 @@ Crates: `vibra-diagnostics`, `vibra-workspace`, `vibra-cli`, `vibra-schema`,
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-interp/src/evaluate.rs:313` | `pub fn evaluate` | the evaluator |
+| `crates/vibra-interp/src/evaluate.rs:461` | `pub fn evaluate` | the evaluator |
 
 The files owned below are those the findings can touch.
 

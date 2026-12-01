@@ -528,6 +528,11 @@ V2-PROJECT-test-empty-suite	active	05-tooling.md#tests-and-selection
 V2-PROJECT-test-exhaustion-isolated	active	04-programs-and-packages.md#tests
 V2-PROJECT-test-equal-typed-from-actual	active	02-type-system.md#inference-and-checking
 V2-PROJECT-test-return-in-anon-fn	active	01-source-language.md#test
+V2-PROJECT-test-reductions-limit	active	07-diagnostics-and-conformance.md#persistent-observations
+V2-PROJECT-test-reductions-other-items-run	active	05-tooling.md#tests-and-selection
+V2-PROJECT-test-exhausted-after-failed	active	05-tooling.md#tests-and-selection
+V2-PROJECT-test-world-operations-charged	active	05-tooling.md#program-arguments-execution-and-evaluation
+V2-PROJECT-test-reductions-within	active	05-tooling.md#program-arguments-execution-and-evaluation
 V2-TYPE-INTERFACE-impl-in-type	active	02-type-system.md#implementations
 V2-TYPE-INTERFACE-impl-in-interface	active	02-type-system.md#implementations
 V2-TYPE-INTERFACE-impl-same-module-redundant	active	02-type-system.md#implementations

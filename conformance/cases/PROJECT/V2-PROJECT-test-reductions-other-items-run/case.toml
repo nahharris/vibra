@@ -1,0 +1,18 @@
+id = "V2-PROJECT-test-reductions-other-items-run"
+rule = "V2-PROJECT-test-reductions-other-items-run"
+profile = "interpreterV2"
+operation = "workspaceTest"
+description = "05-tooling.md#tests-and-selection: a test that reaches its work limit is @test.exhausted and the test after it still runs and passes; the suite is an operational failure, observed as unknown (limit profile m1Default)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "unknown"
+testRun = "test-run.vibon"
+
+[[expect.diagnostics]]
+code = "@tool.limitExceeded"
+level = "@error"
+span = { start = 0, end = 0 }

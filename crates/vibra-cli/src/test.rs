@@ -11,7 +11,8 @@
 //! 3. A well-formed selector that names no module or no test is invalid
 //!    input.
 //! 4. Every selected test is checked, then each runs under the published
-//!    memory budget, [`MEMORY_BUDGET`]. The suite result is the engine's:
+//!    memory budget, [`MEMORY_BUDGET`], and the published reduction budget
+//!    of one item, [`WORK_BUDGET`]. The suite result is the engine's:
 //!    static errors make every item `@test.invalid`, and otherwise the
 //!    precedence is trap, operational exhaustion, unavailable, test failed,
 //!    ok.
@@ -22,18 +23,25 @@
 //!    `@test.conflictingFixture`, its trap, its exhaustion, or its
 //!    observation error).
 //! 6. Memory exhaustion is the host event `@runtime.memoryExhausted` on its
-//!    item: the item is `@test.exhausted`, the limit `memory` is reached,
-//!    and the observation is incomplete. It is not a trap.
+//!    item, and a reached work limit the tool limit `@tool.limitExceeded`
+//!    with no location: the item is `@test.exhausted`, the limit `memory` or
+//!    `testReductions` is reached, in the order the items reached them,
+//!    after the limits checking reached, and the observation is incomplete.
+//!    Neither is a trap.
+//! 7. The payload's `approvals` states every approval the envelope states,
+//!    with how the run's selection relates to the approved one.
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 use vibra_schema::{
-    AuditEvent, CommandOutcome, ObservationError, ObservationErrorCode, Payload,
-    Status, TestFailure, TestFailureKind, TestItem as ItemRecord, TestPayload,
-    TestResult, TrapRecord,
+    ApprovalState as StateAtom, AuditEvent, CommandOutcome, ObservationError,
+    ObservationErrorCode, Payload, Status, TestApprovalRecord, TestFailure,
+    TestFailureKind, TestItem as ItemRecord, TestPayload, TestResult, TestSelection,
+    TrapRecord,
 };
+use vibra_workspace::approval::{ApprovalStatus, SelectionRelation, TestApproval};
 use vibra_workspace::{
-    AuditTrace, FailureKind, SourceOrigin, SuiteResult, TestAssertionFailure,
-    TestOutcome, TestSelector, observation_type, run_tests,
+    AuditTrace, FailureKind, Limit, SourceOrigin, SuiteResult, TestAssertionFailure,
+    TestOutcome, TestSelector, WORK_BUDGET, observation_type, run_tests,
 };
 
 use crate::args::Invocation;
@@ -45,6 +53,9 @@ use crate::run::MEMORY_BUDGET;
 
 /// The name `limits.reached` gives the memory limit.
 pub const MEMORY_LIMIT: &str = "memory";
+
+/// The name `limits.reached` gives the reduction limit of one test item.
+pub const TEST_REDUCTIONS_LIMIT: &str = "testReductions";
 
 /// Whether this tool supports the command: the inventory reads it.
 pub const SUPPORTED: bool = true;
@@ -77,6 +88,7 @@ pub fn run(invocation: &Invocation) -> Response {
             Vec::new(),
             Vec::new(),
             capture.diagnostics(),
+            Vec::new(),
         );
         reach(&mut response, capture.limits_reached());
         return response;
@@ -100,14 +112,17 @@ pub fn run(invocation: &Invocation) -> Response {
         .iter()
         .map(|item| audit_events(item.trace(), &response))
         .collect::<Vec<_>>();
+    let exhausted = item_limits(&items);
     finish(
         &mut response,
         run.result(),
         items,
         traces,
         run.diagnostics(),
+        run.approvals().iter().map(approval_entry).collect(),
     );
     reach(&mut response, run.limits_reached().to_vec());
+    reach(&mut response, exhausted);
     let states = run
         .approvals()
         .iter()
@@ -115,6 +130,48 @@ pub fn run(invocation: &Invocation) -> Response {
         .collect::<Vec<_>>();
     response.approvals = approval_records(&states);
     response
+}
+
+/// The name `limits.reached` gives the budget an item exhausted.
+const fn limit_name(limit: Limit) -> &'static str {
+    match limit {
+        Limit::Memory => MEMORY_LIMIT,
+        Limit::Reductions => TEST_REDUCTIONS_LIMIT,
+    }
+}
+
+/// The limits the items reached, each once, in the order of reaching: the
+/// items run one after another in discovery order.
+fn item_limits(items: &[(String, TestOutcome)]) -> Vec<String> {
+    let mut reached: Vec<String> = Vec::new();
+    for (_, outcome) in items {
+        if let TestOutcome::Exhausted(limit) = outcome {
+            let name = limit_name(*limit);
+            if !reached.iter().any(|known| known == name) {
+                reached.push(name.to_owned());
+            }
+        }
+    }
+    reached
+}
+
+/// The payload entry of one approval as the run states it.
+fn approval_entry(tested: &TestApproval) -> TestApprovalRecord {
+    TestApprovalRecord {
+        target: tested.approval.target.clone(),
+        identity: tested.approval.identity.clone(),
+        state: match tested.approval.state {
+            ApprovalStatus::Current => StateAtom::Current,
+            ApprovalStatus::Stale => StateAtom::Stale,
+            ApprovalStatus::Unchecked => StateAtom::Unchecked,
+        },
+        selection: match tested.selection {
+            SelectionRelation::Equal => TestSelection::Equal,
+            SelectionRelation::Covers => TestSelection::Covers,
+            SelectionRelation::Part => TestSelection::Part,
+            SelectionRelation::Other => TestSelection::Other,
+        },
+    }
 }
 
 /// The command result of a suite result.
@@ -137,7 +194,7 @@ const fn test_result(outcome: &TestOutcome) -> TestResult {
         TestOutcome::Trap { .. } => TestResult::Trap,
         TestOutcome::Invalid(_) => TestResult::Invalid,
         TestOutcome::Unavailable(_) => TestResult::Unavailable,
-        TestOutcome::Exhausted => TestResult::Exhausted,
+        TestOutcome::Exhausted(_) => TestResult::Exhausted,
     }
 }
 
@@ -150,7 +207,7 @@ const fn item_status(outcome: &TestOutcome) -> Status {
         TestOutcome::Trap { .. } => CommandOutcome::Trap,
         TestOutcome::Invalid(_) => CommandOutcome::Diagnostics,
         TestOutcome::Unavailable(_) => CommandOutcome::Unavailable,
-        TestOutcome::Exhausted => CommandOutcome::OperationalFailure,
+        TestOutcome::Exhausted(_) => CommandOutcome::OperationalFailure,
     })
 }
 
@@ -165,13 +222,18 @@ fn ending_diagnostic(outcome: &TestOutcome) -> Option<Diagnostic> {
                 None => Diagnostic::new(trap.code(), ByteSpan::empty_at(0), message),
             })
         }
-        TestOutcome::Exhausted => Some(Diagnostic::new(
+        TestOutcome::Exhausted(Limit::Memory) => Some(Diagnostic::new(
             DiagnosticCode::RuntimeMemoryExhausted,
             ByteSpan::empty_at(0),
             format!(
                 "the memory budget of {} bytes is exhausted",
                 MEMORY_BUDGET.bytes
             ),
+        )),
+        TestOutcome::Exhausted(Limit::Reductions) => Some(Diagnostic::new(
+            DiagnosticCode::ToolLimitExceeded,
+            ByteSpan::empty_at(0),
+            format!("the limit of {WORK_BUDGET} reductions of a test item is reached"),
         )),
         TestOutcome::Unavailable(diagnostic)
         | TestOutcome::Invalid(Some(diagnostic)) => Some(diagnostic.clone()),
@@ -205,14 +267,15 @@ fn count(items: usize) -> u64 {
     u64::try_from(items).unwrap_or(u64::MAX)
 }
 
-/// Fills `response` with the suite result `result`, the payload of `items`,
-/// and every diagnostic once.
+/// Fills `response` with the suite result `result`, the payload of `items`
+/// and `approvals`, and every diagnostic once.
 fn finish(
     response: &mut Response,
     result: SuiteResult,
     items: Vec<(String, TestOutcome)>,
     traces: Vec<Vec<AuditEvent>>,
     diagnostics: &[Diagnostic],
+    approvals: Vec<TestApprovalRecord>,
 ) {
     let mut envelope = diagnostics.to_vec();
     let mut attributed = Vec::with_capacity(items.len());
@@ -233,9 +296,6 @@ fn finish(
         });
     }
     envelope.sort_by(|left, right| sort_key(left).cmp(&sort_key(right)));
-    let exhausted = items
-        .iter()
-        .any(|(_, outcome)| matches!(outcome, TestOutcome::Exhausted));
     let tests = items
         .into_iter()
         .zip(attributed)
@@ -274,16 +334,13 @@ fn finish(
         .count();
     response.result = command_outcome(result);
     response.status = status_for(response.result);
-    if exhausted {
-        response.limits.reached.push(MEMORY_LIMIT.to_owned());
-        response.limits.complete = false;
-    }
     response.diagnostics = envelope;
     response.payload = Payload::Test(TestPayload {
         selected: count(selected),
         passed: count(passed),
         failed: count(selected - passed),
         tests,
+        approvals,
     });
 }
 

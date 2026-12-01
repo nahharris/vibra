@@ -125,7 +125,12 @@ fn misordered_spans(value: &Value, path: &str, found: &mut Vec<String>) {
     }
 }
 
-/// The count and attribution relations of a `test` payload.
+/// The count and attribution relations of a `test` payload. `failed` is
+/// always `selected` minus `passed`. The counts are the counts of the items
+/// in a complete payload: one whose `tests` is not empty, or whose envelope
+/// states a complete observation. The exhausted payload empties `tests` and
+/// keeps the counts (`docs/spec/05-tooling.md`, "Versioned envelope and
+/// results").
 fn test_relations(envelope: &Value, found: &mut Vec<String>) {
     if envelope.get("command").and_then(Value::as_str) != Some("test") {
         return;
@@ -153,16 +158,32 @@ fn test_relations(envelope: &Value, found: &mut Vec<String>) {
     )
     .ok();
     let failed = selected.zip(passed).map(|(all, good)| all - good);
-    for (field, expected) in [
-        ("selected", selected),
-        ("passed", passed),
-        ("failed", failed),
-    ] {
-        if count(field) != expected {
-            found.push(format!(
-                "/payload/{field}: {:?} is not the count of the items, {expected:?}",
-                count(field)
-            ));
+    let difference = count("selected")
+        .zip(count("passed"))
+        .and_then(|(all, good)| all.checked_sub(good));
+    if count("failed") != difference {
+        found.push(format!(
+            "/payload/failed: {:?} is not selected minus passed, {difference:?}",
+            count("failed")
+        ));
+    }
+    let complete = envelope
+        .get("limits")
+        .and_then(|limits| limits.get("complete"))
+        .and_then(Value::as_bool)
+        == Some(true);
+    if !tests.is_empty() || complete {
+        for (field, expected) in [
+            ("selected", selected),
+            ("passed", passed),
+            ("failed", failed),
+        ] {
+            if count(field) != expected {
+                found.push(format!(
+                    "/payload/{field}: {:?} is not the count of the items, {expected:?}",
+                    count(field)
+                ));
+            }
         }
     }
     let codes = envelope

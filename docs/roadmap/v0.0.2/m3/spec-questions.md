@@ -1203,7 +1203,11 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   An operation of the test world is charged a stated, deterministic
   amount, 1,024 reductions for the call and one more per byte of the data
   it moves (the bytes of a written or read file, a stream, a variable's
-  value); no clock enters a program result. An item that reaches the limit
+  value): the data an operation moves is the value it delivers to a
+  resource or returns from one, and what names the resource, such as a
+  path or a variable's name, is not moved; an operation that returns a
+  typed error is charged the call alone. No clock enters a program result.
+  An item that reaches the limit
   ends `@test.exhausted`, whose meaning widens to "the item exhausted its
   memory or its work limit", with the diagnostic `@tool.limitExceeded` (no
   location) attributed to the item, `limits.reached` naming

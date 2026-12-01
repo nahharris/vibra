@@ -448,6 +448,22 @@ impl<'a> Machine<'a> {
         self.origin
     }
 
+    /// Charges a test body `reductions` on its reduction count, as the
+    /// limit profile charges an operation of the test world
+    /// (`docs/spec/05-tooling.md`, "Limits"), and halts when the count
+    /// passes the limit. Outside a test body nothing is charged.
+    pub(crate) fn charge(&mut self, reductions: u64) -> Result<(), Halt> {
+        if self.mode != Mode::Test {
+            return Ok(());
+        }
+        self.stats.reduction_count =
+            self.stats.reduction_count.saturating_add(reductions);
+        if self.stats.reduction_count > self.reduction_limit {
+            return Err(Halt::Reductions);
+        }
+        Ok(())
+    }
+
     /// Runs the machine from `step` until its work is done.
     pub(crate) fn execute(&mut self, mut step: Step<'a>) -> Result<Val<'a>, Halt> {
         loop {

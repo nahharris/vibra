@@ -95,12 +95,14 @@ pub use snapshot::{
 pub use source_graph::{GRAPH_FORMAT, GraphDependency, SourceGraph};
 pub use test_runner::{
     InvalidSelection, SuiteResult, TEST_RUN_FORMAT, TestItem, TestOutcome, TestRun,
-    TestSelector, observation_type, run_tests, run_tests_in,
+    TestSelector, WORK_BUDGET, observation_type, run_tests, run_tests_in,
 };
 pub use tree::{FileTree, RealTree};
 // The types the runner's outcomes are made of, so that a consumer of
 // `run_tests` reads them without depending on the interpreter or the IR.
-pub use vibra_interp::{FailureKind, LimitProfile, MemoryBudget, TestAssertionFailure};
+pub use vibra_interp::{
+    FailureKind, Limit, LimitProfile, Limits, MemoryBudget, TestAssertionFailure,
+};
 // The host world a test runs in and the trace it records, so that a
 // consumer of `run_tests_in` builds the one and reads the other without
 // depending on the host.

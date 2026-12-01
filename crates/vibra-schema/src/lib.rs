@@ -69,8 +69,9 @@ pub use run_payload::{
     StartupFailureDocument, StartupRecordDocument, StartupStatus,
 };
 pub use test_payload::{
-    AuditEvent, ObservationError, ObservationErrorCode, TestFailure, TestFailureKind,
-    TestItem, TestPayload, TestResult, TrapRecord,
+    AuditEvent, ObservationError, ObservationErrorCode, TestApprovalRecord,
+    TestFailure, TestFailureKind, TestItem, TestPayload, TestResult, TestSelection,
+    TrapRecord,
 };
 pub use validate::{
     SchemaViolation, validate_against, validate_command_result, validate_diagnostic,

@@ -1,9 +1,10 @@
 //! Every tool limit a command reaches is named in `limits.reached`
 //! (`docs/spec/05-tooling.md`, "Limits"): the reduction limit of one
 //! compile-time evaluation is `compileTimeReductions`, and the derivation
-//! limit of the discharge of one obligation is `proofDerivations`. Each is
-//! reported by `@tool.limitExceeded`, the outcome is unknown, and the
-//! observation incomplete.
+//! limit of the discharge of one obligation is `proofDerivations`; and the
+//! reduction limit of one test item is `testReductions`. Each is reported
+//! by `@tool.limitExceeded`, the outcome is unknown, and the observation
+//! incomplete.
 
 use std::fmt::Write as _;
 
@@ -118,5 +119,55 @@ fn run_names_the_compile_time_reduction_limit() {
     assert_reached(
         &run("limit-run-reductions", &reductions()),
         "compileTimeReductions",
+    );
+}
+
+/// A procedure that awaits itself in tail position without end, and a test
+/// that awaits it: past the 100,000,000 reductions of one test item.
+const SPINS: &str = "proc spin takes {n: U64} returns done: Void do\n  \
+                     return await spin(U64.add(n 1u64))\nendproc\n\n\
+                     test \"spins\" do\n  await spin(0u64)\nendtest\n";
+
+/// The envelope of `vibra --format json test` over the test module
+/// `tests/run.vib` holding the assert import and `body`.
+fn test_items(label: &str, body: &str) -> Value {
+    let module = format!("use @std.assert enduse\n\n{body}");
+    let directory = TempDir::project(
+        label,
+        LIBRARY,
+        &[
+            (
+                "src/app/main.vib",
+                "fn answer returns r: I32 do return 42i32 endfn\n",
+            ),
+            ("tests/run.vib", &module),
+        ],
+    );
+    envelope_in(directory.path(), &["--format", "json", "test"]).1
+}
+
+/// Rows `V2-PROJECT-test-reductions-limit` and "JSON: exhausted item": a
+/// test whose body awaits a tail-recursive `proc` without end is
+/// `@test.exhausted`, status `unknown`, with `@tool.limitExceeded`, which
+/// has no location, attributed to it; the suite is an operational failure
+/// that names `testReductions`.
+#[test]
+fn test_names_the_test_reduction_limit() {
+    let value = test_items("limit-test-work", SPINS);
+    assert_reached(&value, "testReductions");
+    assert_eq!(value["result"], "@command.operationalFailure", "{value}");
+    assert_eq!(codes(&value), ["@tool.limitExceeded"]);
+    let span = &value["diagnostics"][0]["primarySpan"];
+    assert_eq!(
+        (&span["sourceId"], &span["start"], &span["end"]),
+        (&Value::Null, &json!(0), &json!(0))
+    );
+    let item = &value["payload"]["tests"][0];
+    assert_eq!(item["result"], "@test.exhausted");
+    assert_eq!(item["diagnostics"], json!(["@tool.limitExceeded"]));
+    assert_eq!(item["status"], "unknown");
+    assert_eq!(
+        (&item["failure"], &item["trap"]),
+        (&Value::Null, &Value::Null)
     );
 }

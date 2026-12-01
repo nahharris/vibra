@@ -296,7 +296,8 @@ impl Payload {
     /// the output would exceed its bound (`docs/spec/05-tooling.md`,
     /// "Versioned envelope and results"; Q28): every list empty, every
     /// string from the program or the source empty or `null` as its field
-    /// admits, and the fields that state what was committed kept. Nothing
+    /// admits, the fields that state what was committed kept, and so are the
+    /// `test` payload's counts, which are neither lists nor strings. Nothing
     /// in it grows with the input but the fields its schema requires to name
     /// the command's subject: `fmt`'s `path`, `run`'s `target`, and
     /// `approve`'s `target` and `path`. The help
@@ -316,11 +317,13 @@ impl Payload {
                 accepted: false,
                 obligations: Vec::new(),
             }),
-            Self::Test(_) => Self::Test(TestPayload {
-                selected: 0,
-                passed: 0,
-                failed: 0,
+            // A count is neither a list nor a string: the counts are kept.
+            Self::Test(test) => Self::Test(TestPayload {
+                selected: test.selected,
+                passed: test.passed,
+                failed: test.failed,
                 tests: Vec::new(),
+                approvals: Vec::new(),
             }),
             Self::Run(run) => Self::Run(Box::new(RunPayload {
                 target: run.target.clone(),

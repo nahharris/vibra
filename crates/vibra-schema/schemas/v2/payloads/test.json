@@ -4,7 +4,7 @@
   "description": "The test payload. selected counts the items, passed only the items whose result is @test.passed, and failed is their difference; the validator checks these counts, which a schema cannot state.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["selected", "passed", "failed", "tests"],
+  "required": ["selected", "passed", "failed", "tests", "approvals"],
   "properties": {
     "selected": { "type": "integer", "minimum": 0 },
     "passed": { "type": "integer", "minimum": 0 },
@@ -13,9 +13,26 @@
       "description": "Every selected test, in discovery order.",
       "type": "array",
       "items": { "$ref": "#/$defs/testItem" }
+    },
+    "approvals": {
+      "description": "One entry for every approval the snapshot holds: its target, its identity, its state as the envelope states it, and how the run's selection relates to the approved one.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/testApproval" }
     }
   },
   "$defs": {
+    "testApproval": {
+      "description": "An approval as a test run states it. selection is @equal when the run's selection is the approved one, @covers for a superset (the whole suite included), @part for a subset, and @other otherwise.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "identity", "state", "selection"],
+      "properties": {
+        "target": { "type": "string" },
+        "identity": { "type": "string" },
+        "state": { "enum": ["@current", "@stale", "@unchecked"] },
+        "selection": { "enum": ["@equal", "@covers", "@part", "@other"] }
+      }
+    },
     "testItem": {
       "description": "TestItem: the JSON projection of a test record of @testRun.v2. failure is present exactly for @test.assertionFailed and trap exactly for @test.trap.",
       "type": "object",

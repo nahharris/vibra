@@ -194,7 +194,10 @@ limit a command reaches is `@tool.limitExceeded` and is named in
 `proofDerivations`; the bound on the JSON envelope is `outputBytes`.
 `m1Default` allows an `eval` 10,000,000 reductions, a test item 100,000,000,
 and an envelope 16 MiB, and charges an operation of the test world 1,024
-reductions and one more per byte it moves.
+reductions and one more per byte it moves. The data an operation moves is
+the value it delivers to a resource or returns from one; what names the
+resource, such as a path or a variable's name, is not moved, and an
+operation that returns a typed error is charged the call alone.
 
 `m1Default` also bounds **source nesting** at 1,024 levels. A *form*
 encloses the tokens written inside it:

@@ -22,7 +22,7 @@ Crates: none.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-interp/src/evaluate.rs:313` | `pub fn evaluate` | the one entry evaluation may use |
+| `crates/vibra-interp/src/evaluate.rs:461` | `pub fn evaluate` | the one entry evaluation may use |
 
 The files of the nine steps: `crates/vibra-workspace/src/eval.rs`,
 `query/expansions.rs`, `query/index.rs`, `edit/rename.rs`, `edit/imports.rs`,

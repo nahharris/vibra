@@ -1,0 +1,13 @@
+use @std.assert enduse
+
+// Counts `n` down to zero, one await per step.
+proc down takes {n: U64} returns zero: U64 do
+  let Result.ok(value: next) be U64.subChecked(n 1u64) else
+    return n
+  endlet
+  return await down(next)
+endproc
+
+test "counts down" do
+  assert.equal(0u64 await down(100000u64))
+endtest

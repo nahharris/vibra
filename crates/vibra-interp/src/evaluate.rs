@@ -4,7 +4,10 @@
 use std::rc::Rc;
 
 use vibra_diagnostics::ByteSpan;
-use vibra_ir::authority::{GrantToken, HostContext};
+use vibra_ir::authority::{
+    GrantToken, HostArgument, HostContext, HostOk, HostReply, Issued,
+};
+use vibra_ir::external::host::{HostOp, TestWorldOp};
 use vibra_ir::{
     CheckedFunction, CheckedModuleSet, CheckedProgram, Expr, ObservedValue,
     SourceOrigin, Trap, Type, Value,
@@ -224,6 +227,135 @@ pub fn run_entry(
     finish(machine, value, signature.result.clone(), budget)
 }
 
+/// A memory budget with no bound on work: the limits of an execution that
+/// only its memory bounds.
+impl From<MemoryBudget> for Limits {
+    fn from(memory: MemoryBudget) -> Self {
+        Self {
+            reductions: u64::MAX,
+            memory,
+        }
+    }
+}
+
+/// What the limit profile charges an operation of the test world for the
+/// call, in reductions (`docs/spec/05-tooling.md`, "Limits"). The data the
+/// operation moves is charged one more reduction per byte: the value it
+/// delivers to a resource or returns from one. What names the resource, a
+/// path or a variable's name, is not moved, and an operation that returns a
+/// typed error is charged the call alone.
+const CALL_CHARGE: u64 = 1_024;
+
+/// The bytes of a length, saturated.
+fn byte_count(length: usize) -> u64 {
+    u64::try_from(length).unwrap_or(u64::MAX)
+}
+
+/// What a host call is charged before it is made: the call, and one
+/// reduction per byte of the data its arguments move, the contents of a
+/// written file or the bytes written to a stream.
+pub(crate) fn request_charge(op: HostOp, arguments: &[HostArgument<'_>]) -> u64 {
+    let moved = match op {
+        HostOp::FsWriteFile
+        | HostOp::FsWriteText
+        | HostOp::IoStdoutText
+        | HostOp::IoStdoutBytes
+        | HostOp::IoStderrText
+        | HostOp::IoStderrBytes => arguments
+            .iter()
+            .map(|argument| match argument {
+                HostArgument::Text(text) => byte_count(text.len()),
+                HostArgument::Bytes(bytes) => byte_count(bytes.len()),
+                HostArgument::Path(_) | HostArgument::Count(_) => 0,
+            })
+            .fold(0, u64::saturating_add),
+        _ => 0,
+    };
+    CALL_CHARGE.saturating_add(moved)
+}
+
+/// What the reply of a host call is charged: one reduction per byte of the
+/// data it returns from a resource, the contents of a read file, the bytes
+/// read from a stream, a variable's value, the names of a directory's
+/// entries, the program's arguments, or generated random bytes. A typed
+/// error, a file's metadata, and a clock's reading move no data.
+pub(crate) fn reply_charge(op: HostOp, reply: &HostReply) -> u64 {
+    let moves = matches!(
+        op,
+        HostOp::FsReadFile
+            | HostOp::FsReadText
+            | HostOp::FsReadEntries
+            | HostOp::IoStdinText
+            | HostOp::IoStdinBytes
+            | HostOp::EnvReadVar
+            | HostOp::EnvReadArgs
+            | HostOp::RandomGenerateBytes
+    );
+    match reply {
+        HostReply::Ok(HostOk::Text(text)) if moves => byte_count(text.len()),
+        HostReply::Ok(HostOk::Bytes(bytes)) if moves => byte_count(bytes.len()),
+        HostReply::Ok(HostOk::Names(names)) if moves => names
+            .iter()
+            .map(|name| byte_count(name.len()))
+            .fold(0, u64::saturating_add),
+        _ => 0,
+    }
+}
+
+/// The bytes of `value` when it is a `Str`.
+fn str_bytes(value: &Value) -> u64 {
+    match value {
+        Value::Str(text) => byte_count(text.len()),
+        _ => 0,
+    }
+}
+
+/// The bytes of the `Str` values of `entries`, a dictionary's entries; the
+/// keys, which name a file or a variable, are not counted.
+fn value_bytes(entries: &[(Value, Value)]) -> u64 {
+    entries
+        .iter()
+        .map(|(_, value)| str_bytes(value))
+        .fold(0, u64::saturating_add)
+}
+
+/// What a member of `TestWorld` is charged before it runs: the call, and
+/// one reduction per byte of the values it is given to install, the
+/// contents of the files of `directory`, the standard input of `streams`,
+/// and the variables' values and the arguments of `environment`; a path or
+/// a variable's name is not counted. `arguments` are its labelled arguments
+/// in slot order.
+pub(crate) fn world_charge(op: TestWorldOp, arguments: &[Value]) -> u64 {
+    let moved = match (op, arguments) {
+        (TestWorldOp::Directory, [Value::Dict(entries), ..]) => value_bytes(entries),
+        // The variables' values and the arguments, in whichever slot order.
+        (TestWorldOp::Environment, installed) => installed
+            .iter()
+            .map(|value| match value {
+                Value::Dict(entries) => value_bytes(entries),
+                Value::List(values) => {
+                    values.iter().map(str_bytes).fold(0, u64::saturating_add)
+                }
+                _ => 0,
+            })
+            .fold(0, u64::saturating_add),
+        (TestWorldOp::Streams, [Value::Str(stdin)]) => byte_count(stdin.len()),
+        _ => 0,
+    };
+    CALL_CHARGE.saturating_add(moved)
+}
+
+/// What a member of `TestWorld` is charged for what it issues: one
+/// reduction per byte `output` reads from the world's streams.
+pub(crate) fn issued_charge(issued: &Issued) -> u64 {
+    match issued {
+        Issued::Output { stdout, stderr } => {
+            byte_count(stdout.len()).saturating_add(byte_count(stderr.len()))
+        }
+        Issued::Grant(_) | Issued::Bundle(_) => 0,
+    }
+}
+
 /// Runs a test body: an entry of result type `Void`, in which the
 /// assertion rows are defined. A false assertion ends the body and is
 /// reported as its failure.
@@ -235,18 +367,26 @@ pub fn run_entry(
 /// receives `world` as its argument; host-bound members and narrowings
 /// run through `host`.
 ///
+/// The body runs within `limits`: the reductions it may perform and the
+/// memory it may account for. Each operation of its world is charged on
+/// the reduction count, 1,024 reductions for the call and one per byte of
+/// the data it moves (`docs/spec/05-tooling.md`, "Limits"); no clock enters
+/// the count. A [`MemoryBudget`] alone bounds no work.
+///
 /// # Errors
 ///
-/// A trap, the exhaustion of `budget`, an entry that does not return
-/// `Void`, a `world` the body does not take, or a form this interpreter
-/// does not run, such as a host-bound member when `host` is `None`.
+/// A trap, the exhaustion of the memory budget, the reduction limit
+/// reached ([`RuntimeError::ReductionsExhausted`]), an entry that does not
+/// return `Void`, a `world` the body does not take, or a form this
+/// interpreter does not run, such as a host-bound member when `host` is
+/// `None`.
 pub fn run_test(
     program: &CheckedProgram,
     world: Option<GrantToken>,
     host: Option<&mut dyn HostContext>,
-    budget: MemoryBudget,
+    limits: impl Into<Limits>,
 ) -> Result<TestExecution, RuntimeError> {
-    test_run(program, world, host, budget, None).map(|(execution, _)| execution)
+    test_run(program, world, host, limits.into(), None).map(|(execution, _)| execution)
 }
 
 /// [`run_test`], with the [`Invocation`] current at each entry of the
@@ -259,17 +399,17 @@ pub fn run_test(
 /// As [`run_test`].
 pub fn run_test_probing(
     program: &CheckedProgram,
-    budget: MemoryBudget,
+    limits: impl Into<Limits>,
     probe: usize,
 ) -> Result<(TestExecution, Vec<Invocation>), RuntimeError> {
-    test_run(program, None, None, budget, Some(probe))
+    test_run(program, None, None, limits.into(), Some(probe))
 }
 
 fn test_run(
     program: &CheckedProgram,
     world: Option<GrantToken>,
     host: Option<&mut dyn HostContext>,
-    budget: MemoryBudget,
+    limits: Limits,
     probe: Option<usize>,
 ) -> Result<(TestExecution, Vec<Invocation>), RuntimeError> {
     let set: &CheckedModuleSet = program.module_set();
@@ -281,7 +421,8 @@ fn test_run(
             message: format!("a test body returning {result_type}"),
         });
     }
-    let mut machine = Machine::new(set, Mode::Test, budget.bytes, u64::MAX);
+    let budget = limits.memory;
+    let mut machine = Machine::new(set, Mode::Test, budget.bytes, limits.reductions);
     machine.probe = probe;
     if let Some(host) = host {
         machine.host.context = Some(host);
@@ -294,6 +435,13 @@ fn test_run(
             None
         }
         Err(Halt::Failed(failure)) => Some(*failure),
+        // A reached reduction limit ends the body as it ends an evaluation:
+        // an incomplete outcome, never a value of the program.
+        Err(Halt::Reductions) => {
+            return Err(RuntimeError::ReductionsExhausted {
+                reductions: limits.reductions,
+            });
+        }
         Err(halt) => return Err(runtime_error(halt, machine.origin(), budget)),
     };
     let execution = TestExecution {
@@ -356,4 +504,136 @@ pub fn evaluate_reading(
         Err(_) => defect,
     };
     (evaluation, machine.reads)
+}
+
+/// The amounts the limit profile charges an operation of the test world:
+/// 1,024 reductions for the call and one per byte of the data it moves
+/// (`docs/spec/05-tooling.md`, "Limits"). Each expectation is written from
+/// that sentence.
+#[cfg(test)]
+mod tests {
+    use vibra_ir::Value;
+    use vibra_ir::authority::{GrantToken, HostArgument, HostOk, HostReply, Issued};
+    use vibra_ir::external::host::{HostOp, TestWorldOp};
+
+    use super::{issued_charge, reply_charge, request_charge, world_charge};
+
+    #[test]
+    fn a_write_is_charged_the_call_and_each_byte_written() {
+        let path = ["notes".to_owned(), "a.txt".to_owned()];
+        let text = [HostArgument::Path(&path), HostArgument::Text("hello")];
+        assert_eq!(request_charge(HostOp::FsWriteText, &text), 1_029);
+        let bytes = [HostArgument::Path(&path), HostArgument::Bytes(&[1, 2, 3])];
+        assert_eq!(request_charge(HostOp::FsWriteFile, &bytes), 1_027);
+        let empty = [HostArgument::Path(&path), HostArgument::Text("")];
+        assert_eq!(request_charge(HostOp::FsWriteText, &empty), 1_024);
+        assert_eq!(
+            request_charge(HostOp::IoStdoutText, &[HostArgument::Text("ab")]),
+            1_026
+        );
+        assert_eq!(
+            request_charge(HostOp::IoStderrBytes, &[HostArgument::Bytes(&[0; 7])]),
+            1_031
+        );
+    }
+
+    #[test]
+    fn a_read_is_charged_the_call_and_each_byte_read() {
+        let path = ["a.txt".to_owned()];
+        let at = [HostArgument::Path(&path)];
+        assert_eq!(request_charge(HostOp::FsReadText, &at), 1_024);
+        let text = HostReply::Ok(HostOk::Text("four".to_owned()));
+        assert_eq!(reply_charge(HostOp::FsReadText, &text), 4);
+        assert_eq!(reply_charge(HostOp::IoStdinText, &text), 4);
+        assert_eq!(reply_charge(HostOp::EnvReadVar, &text), 4);
+        let bytes = HostReply::Ok(HostOk::Bytes(vec![0; 9]));
+        assert_eq!(reply_charge(HostOp::FsReadFile, &bytes), 9);
+        assert_eq!(reply_charge(HostOp::IoStdinBytes, &bytes), 9);
+        // A variable's name is no data the call moves; its value is.
+        assert_eq!(
+            request_charge(HostOp::EnvReadVar, &[HostArgument::Text("HOME")]),
+            1_024
+        );
+        // A write's reply moves nothing.
+        assert_eq!(
+            reply_charge(HostOp::FsWriteText, &HostReply::Ok(HostOk::Void)),
+            0
+        );
+    }
+
+    /// R2 of step 22: the data an operation moves is the value it delivers
+    /// to a resource or returns from one; what names the resource is not
+    /// moved; a typed error is the call alone.
+    #[test]
+    fn the_data_returned_is_charged_and_the_names_of_resources_are_not() {
+        let names =
+            HostReply::Ok(HostOk::Names(vec!["a.txt".to_owned(), "bc".to_owned()]));
+        assert_eq!(reply_charge(HostOp::FsReadEntries, &names), 7);
+        assert_eq!(reply_charge(HostOp::EnvReadArgs, &names), 7);
+        let random = HostReply::Ok(HostOk::Bytes(vec![0; 16]));
+        assert_eq!(reply_charge(HostOp::RandomGenerateBytes, &random), 16);
+        let path = ["dir".to_owned(), "x".to_owned()];
+        assert_eq!(
+            request_charge(HostOp::FsReadEntries, &[HostArgument::Path(&path)]),
+            1_024
+        );
+        assert_eq!(
+            request_charge(HostOp::RandomGenerateBytes, &[HostArgument::Count(16)]),
+            1_024
+        );
+        let stat = HostReply::Ok(HostOk::Metadata {
+            kind: vibra_ir::authority::HostFsKind::File,
+            size: 99,
+        });
+        assert_eq!(reply_charge(HostOp::FsMetadataStat, &stat), 0);
+        assert_eq!(
+            reply_charge(HostOp::TimeNowWall, &HostReply::Ok(HostOk::I64(5))),
+            0
+        );
+        let error = vibra_ir::authority::HostErrorCase::new(
+            vibra_ir::external::host::HostErrorType::Fs,
+            "notFound",
+        )
+        .map(HostReply::Err);
+        assert_eq!(
+            error.map(|reply| reply_charge(HostOp::FsReadText, &reply)),
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn a_member_of_the_world_is_charged_the_call_and_the_data_it_places() {
+        let files = Value::Dict(vec![
+            (Value::Str("a".to_owned()), Value::Str("xyz".to_owned())),
+            (Value::Str("b".to_owned()), Value::Str("hi".to_owned())),
+        ]);
+        assert_eq!(world_charge(TestWorldOp::Directory, &[files]), 1_029);
+        assert_eq!(
+            world_charge(TestWorldOp::Streams, &[Value::Str("in".to_owned())]),
+            1_026
+        );
+        assert_eq!(world_charge(TestWorldOp::Clocks, &[]), 1_024);
+        // R3: the variables' values and the arguments are installed; the
+        // variables' names are not.
+        let variables = Value::Dict(vec![(
+            Value::Str("HOME".to_owned()),
+            Value::Str("/h".to_owned()),
+        )]);
+        let arguments = Value::List(vec![
+            Value::Str("one".to_owned()),
+            Value::Str("ab".to_owned()),
+        ]);
+        assert_eq!(
+            world_charge(TestWorldOp::Environment, &[arguments, variables]),
+            1_024 + 2 + 5
+        );
+        assert_eq!(
+            issued_charge(&Issued::Output {
+                stdout: b"out".to_vec(),
+                stderr: b"e".to_vec(),
+            }),
+            4
+        );
+        assert_eq!(issued_charge(&Issued::Grant(GrantToken::new(1, 2, 0))), 0);
+    }
 }

@@ -1,0 +1,13 @@
+id = "V2-PROJECT-test-reductions-within"
+rule = "V2-PROJECT-test-reductions-within"
+profile = "interpreterV2"
+operation = "workspaceTest"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a test that counts down from 100,000 through a tail-recursive proc ends within its work limit and passes (limit profile m1Default)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"
+testRun = "test-run.vibon"

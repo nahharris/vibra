@@ -6,15 +6,17 @@
 //! document. The verdict is the status of the suite's `@command.*` result:
 //! `ok` is accepted, `diagnostics` and `testFailed` are refuted,
 //! `unavailable` is unsupported, and `operationalFailure` and `trap` are
-//! unknown. A test that exhausts its memory budget ends with the host event
-//! `@runtime.memoryExhausted`, which the case expects with
-//! `expect.hostEvent`; its item is `@test.exhausted` in the observation. A
+//! unknown. Each test runs within the reductions and the memory of one item
+//! under `m1Default`. A test that exhausts its memory budget ends with the
+//! host event `@runtime.memoryExhausted`, which the case expects with
+//! `expect.hostEvent`, and one that reaches its reduction limit with
+//! `@tool.limitExceeded`; its item is `@test.exhausted` in the observation. A
 //! test whose `TestWorld.directory` fixture conflicts is `@test.invalid`,
 //! and its `@test.conflictingFixture` joins the observed diagnostics.
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
-use vibra_interp::MemoryBudget;
-use vibra_workspace::{SuiteResult, TestOutcome, run_tests_in};
+use vibra_interp::{Limit, Limits, MemoryBudget};
+use vibra_workspace::{SuiteResult, TestOutcome, WORK_BUDGET, run_tests_in};
 
 use crate::corpus::Case;
 use crate::manifest::Verdict;
@@ -42,7 +44,10 @@ impl ProfileHandler for WorkspaceTestHandler {
             &snapshot,
             None,
             &case.host_world()?,
-            MemoryBudget::DEFAULT,
+            Limits {
+                reductions: WORK_BUDGET,
+                memory: MemoryBudget::DEFAULT,
+            },
             &vibra_workspace::Expectations::default(),
         )?;
         let mut observation = CaseObservation::new(verdict(run.result()));
@@ -54,16 +59,26 @@ impl ProfileHandler for WorkspaceTestHandler {
                 _ => None,
             }));
         observation.test_run = Some(run.document());
-        if run
-            .items()
-            .iter()
-            .any(|item| item.outcome() == &TestOutcome::Exhausted)
-        {
+        let exhausted = |limit: Limit| {
+            run.items()
+                .iter()
+                .any(|item| item.outcome() == &TestOutcome::Exhausted(limit))
+        };
+        if exhausted(Limit::Memory) {
             observation.host_event = Some(DiagnosticCode::RuntimeMemoryExhausted);
             observation.diagnostics.push(Diagnostic::new(
                 DiagnosticCode::RuntimeMemoryExhausted,
                 ByteSpan::empty_at(0),
                 "a test exhausted its memory budget",
+            ));
+        }
+        // A reached work limit is a tool limit, no host event: its
+        // `@tool.limitExceeded` has no location (Q27).
+        if exhausted(Limit::Reductions) {
+            observation.diagnostics.push(Diagnostic::new(
+                DiagnosticCode::ToolLimitExceeded,
+                ByteSpan::empty_at(0),
+                "a test reached its reduction limit",
             ));
         }
         Ok(observation)

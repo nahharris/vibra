@@ -32,8 +32,8 @@ use vibra_host::driver::DriverIdentity;
 use vibra_host::trace::{self, AuditTrace, StdlibIdentity, TraceHeader};
 use vibra_host::world::{DRIVER_VERSION, HostWorld, WORLD_FORMAT, WorldDriver};
 use vibra_interp::{
-    FailureKind, Instrumentation, MemoryBudget, RuntimeError, TestAssertionFailure,
-    run_test,
+    FailureKind, Instrumentation, Limit, LimitProfile, Limits, MemoryBudget,
+    RuntimeError, TestAssertionFailure, run_test,
 };
 use vibra_ir::{
     CheckedModuleSet, CheckedProgram, SourceOrigin, Trap, Type, encode_type,
@@ -57,6 +57,14 @@ const TESTS_UNIT: &str = "@tests";
 
 pub use crate::selector::{InvalidSelection, TestSelector};
 
+/// The reductions one test item may perform under `m1Default`: 100,000,000,
+/// ten compile-time evaluations (`docs/spec/05-tooling.md`, "Limits"). Each
+/// operation of the test world is charged on the same count.
+pub const WORK_BUDGET: u64 = LimitProfile::M1_DEFAULT
+    .compile_time
+    .reductions
+    .saturating_mul(10);
+
 /// How one test ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TestOutcome {
@@ -79,9 +87,11 @@ pub enum TestOutcome {
     /// `@test.unavailable`: the test's declaration closure reaches a form
     /// this toolchain does not implement, the `@tool.unavailable` at it.
     Unavailable(Diagnostic),
-    /// `@test.exhausted`: the test exceeded its memory budget, the host
-    /// event `@runtime.memoryExhausted`. It is never counted as passed.
-    Exhausted,
+    /// `@test.exhausted`: the test exhausted a budget, its memory
+    /// ([`Limit::Memory`], the host event `@runtime.memoryExhausted`) or its
+    /// work ([`Limit::Reductions`], `@tool.limitExceeded` naming
+    /// `testReductions`). It is never counted as passed.
+    Exhausted(Limit),
 }
 
 impl TestOutcome {
@@ -94,7 +104,7 @@ impl TestOutcome {
             Self::Trap { .. } => "@test.trap",
             Self::Invalid(_) => "@test.invalid",
             Self::Unavailable(_) => "@test.unavailable",
-            Self::Exhausted => "@test.exhausted",
+            Self::Exhausted(_) => "@test.exhausted",
         }
     }
 }
@@ -177,7 +187,7 @@ impl SuiteResult {
     ) -> Self {
         let rank = |outcome: &TestOutcome| match outcome {
             TestOutcome::Trap { .. } => 4,
-            TestOutcome::Exhausted => 3,
+            TestOutcome::Exhausted(_) => 3,
             TestOutcome::Unavailable(_) => 2,
             TestOutcome::AssertionFailed(_) | TestOutcome::Invalid(Some(_)) => 1,
             TestOutcome::Passed | TestOutcome::Invalid(None) => 0,
@@ -341,8 +351,9 @@ struct Discovered {
 }
 
 /// Runs the tests of `snapshot` that `selector` selects, every test with no
-/// selector, each under `budget` in a fresh copy of the default host world,
-/// under the `expectations` of the command line.
+/// selector, each within [`WORK_BUDGET`] reductions and the memory `budget`
+/// in a fresh copy of the default host world, under the `expectations` of
+/// the command line.
 ///
 /// # Errors
 ///
@@ -358,12 +369,16 @@ pub fn run_tests(
         snapshot,
         selector,
         &HostWorld::default(),
-        budget,
+        Limits {
+            reductions: WORK_BUDGET,
+            memory: budget,
+        },
         expectations,
     )
 }
 
-/// [`run_tests`], each test in a fresh copy of `world`.
+/// [`run_tests`], each test within `limits`, the reduction budget and the
+/// memory budget of one item, in a fresh copy of `world`.
 ///
 /// # Errors
 ///
@@ -372,7 +387,7 @@ pub fn run_tests_in(
     snapshot: &SourceSnapshot,
     selector: Option<&TestSelector>,
     world: &HostWorld,
-    budget: MemoryBudget,
+    limits: Limits,
     expectations: &Expectations,
 ) -> Result<TestRun, InvalidSelection> {
     let revision = workspace_revision(&snapshot.revision_records()).unwrap_or_default();
@@ -473,8 +488,8 @@ pub fn run_tests_in(
         }
         Err(defect) => (None, vec![*defect]),
     };
-    let mut limits = snapshot.limits_reached();
-    limits.extend(
+    let mut reached = snapshot.limits_reached();
+    reached.extend(
         check
             .iter()
             .flat_map(|check| check.limits_reached().iter())
@@ -502,7 +517,7 @@ pub fn run_tests_in(
                     world,
                     header: &header,
                 },
-                budget,
+                limits,
             );
             TestItem {
                 selector: test.selector,
@@ -522,7 +537,7 @@ pub fn run_tests_in(
         items,
         diagnostics,
         revision,
-        limits,
+        limits: reached,
         approvals,
     })
 }
@@ -667,7 +682,7 @@ fn run_one(
     selector: &TestSelector,
     index: usize,
     world: &World<'_>,
-    budget: MemoryBudget,
+    limits: Limits,
 ) -> (TestOutcome, Option<Instrumentation>, AuditTrace) {
     let checked = check.tests().iter().find(|test| {
         test.module() == selector.module() && test.name() == selector.name()
@@ -701,7 +716,7 @@ fn run_one(
             world_trace(world.header),
         );
     };
-    let (ended, trace) = execute(set, function, index, world, budget);
+    let (ended, trace) = execute(set, function, index, world, limits);
     let (outcome, instrumentation) = outcome(ended);
     (outcome, instrumentation, trace)
 }
@@ -719,7 +734,12 @@ fn outcome(
             };
             (outcome, Some(execution.instrumentation))
         }
-        Err(RuntimeError::MemoryExhausted { .. }) => (TestOutcome::Exhausted, None),
+        Err(RuntimeError::MemoryExhausted { .. }) => {
+            (TestOutcome::Exhausted(Limit::Memory), None)
+        }
+        Err(RuntimeError::ReductionsExhausted { .. }) => {
+            (TestOutcome::Exhausted(Limit::Reductions), None)
+        }
         Err(RuntimeError::Trap { trap, origin, .. }) => {
             (TestOutcome::Trap { trap, origin }, None)
         }
@@ -756,7 +776,7 @@ fn execute(
     function: usize,
     index: usize,
     world: &World<'_>,
-    budget: MemoryBudget,
+    limits: Limits,
 ) -> (
     Result<vibra_interp::TestExecution, RuntimeError>,
     AuditTrace,
@@ -803,7 +823,7 @@ fn execute(
         let host: &mut dyn vibra_ir::authority::HostContext = &mut faulting;
         #[cfg(not(test))]
         let host: &mut dyn vibra_ir::authority::HostContext = &mut context;
-        run_test(&program, root, Some(host), budget)
+        run_test(&program, root, Some(host), limits)
     };
     let mut trace = context.trace().clone();
     trace.bind_driver(world_driver());
