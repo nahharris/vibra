@@ -1,0 +1,12 @@
+id = "V2-TOOL-claim-layout-same-changed"
+rule = "V2-TOOL-claim-layout-same"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: layout between tokens is in no claim (the second tree)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

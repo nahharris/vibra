@@ -1,0 +1,837 @@
+//! Step 08: the `@claim.v2` record and its identity
+//! (`docs/spec/05-tooling.md`, "Snapshot, claim and witness identity").
+
+use vibra_workspace::identity::claim::{ClaimParts, ClaimRecord};
+
+/// The placeholder identity of the chapter's vectors: the anchor of
+/// `proc main` of module `@hello.main` of package `hello` `0.1.0`.
+const HELLO_MAIN: &str =
+    "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad";
+
+/// The claim vector's signature record, written out of field order and
+/// over several lines: the writer's bytes come from the schema.
+fn vector_signature() -> String {
+    format!(
+        "{{typeInfo: {{effects: {{roots: []}} result: {{arguments: [] seed: \"{HELLO_MAIN}\"\n \
+         path: @std.process.ExitCode kind: @declared}} labels: [:] parameters: [] kind: @proc}} \
+         binders: []}}"
+    )
+}
+
+/// The placeholder record of the chapter's claim vector, field by field.
+fn vector_parts() -> ClaimParts {
+    ClaimParts {
+        declaration: HELLO_MAIN.to_owned(),
+        kind: "@proc".to_owned(),
+        access: "@public".to_owned(),
+        signature: Some(vector_signature()),
+        ..ClaimParts::default()
+    }
+}
+
+/// `V2-TOOL-claim-vector`: 436 canonical bytes, their first and last bytes,
+/// and the identity of the chapter. The vector is a `proc` and holds no
+/// `representationAccess`, so renaming that field changed neither.
+#[test]
+fn the_claim_vector() {
+    let record = ClaimRecord::new(&vector_parts()).expect("the vector is a claim");
+    let bytes = record.canonical_bytes();
+    assert_eq!(bytes.len(), 436, "{bytes}");
+    assert!(
+        bytes.starts_with("{format: @claim.v2 declaration: \"sha256:213e"),
+        "{bytes}"
+    );
+    assert!(
+        bytes.ends_with("implementations: [] targets: []}"),
+        "{bytes}"
+    );
+    assert_eq!(
+        record.identity(),
+        "sha256:ee7305039b18bffa7745b5a96ed3790419bb8d26782a75558a3c5a354004302a"
+    );
+}
+
+/// `ATK-claim-record-is-schema-typed`: a record written with its fields out
+/// of order, on several lines, has the canonical bytes of the vector; a
+/// record with a field the schema does not have, or with a field of the
+/// wrong type, is refused.
+#[test]
+fn atk_claim_record_is_schema_typed() {
+    let reversed = format!(
+        "{{targets: []\n implementations: [] guards: [] defaults: [:] signature: {}\n \
+         access: @public kind: @proc declaration: \"{HELLO_MAIN}\" format: @claim.v2}}",
+        vector_signature()
+    );
+    let record = ClaimRecord::decode(reversed.as_bytes()).expect("the reversed record");
+    assert_eq!(
+        record.canonical_bytes(),
+        ClaimRecord::new(&vector_parts())
+            .expect("the vector")
+            .canonical_bytes()
+    );
+    assert_eq!(
+        record.identity(),
+        "sha256:ee7305039b18bffa7745b5a96ed3790419bb8d26782a75558a3c5a354004302a"
+    );
+    let unknown = reversed.replace("guards: []", "guards: [] doc: \"d\"");
+    assert!(ClaimRecord::decode(unknown.as_bytes()).is_err());
+    let mistyped = reversed.replace("kind: @proc", "kind: \"proc\"");
+    assert!(ClaimRecord::decode(mistyped.as_bytes()).is_err());
+    let mut missing = vector_parts();
+    missing.kind = "@impl".to_owned();
+    assert!(ClaimRecord::new(&missing).is_err());
+}
+
+/// The trees of the corpus rows of step 08, each loaded, resolved, and
+/// checked, and the relation its row states asserted between the claims of
+/// its declarations.
+mod corpus_claims {
+    use std::path::{Path, PathBuf};
+
+    use vibra_resolve::{Resolution, ResolveInput, ResolvedDeclaration, resolve};
+    use vibra_workspace::identity::claim::{ClaimInputs, ClaimRecord, claim_of};
+    use vibra_workspace::identity::{Identities, identities};
+    use vibra_workspace::{
+        Expectations, SourceSnapshot, WorkspaceCheck, check_snapshot, resolve_input,
+        workspace_revision,
+    };
+
+    use crate::support::{TempDir, capture};
+
+    /// The tree of the corpus case `case` of the `TOOL` section.
+    pub(super) fn tree(case: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../conformance/cases/TOOL")
+            .join(case)
+            .join("tree")
+    }
+
+    /// One tree, captured, resolved, and checked.
+    pub(super) struct Checked {
+        pub(super) snapshot: SourceSnapshot,
+        pub(super) input: ResolveInput,
+        pub(super) resolution: Resolution,
+        pub(super) check: WorkspaceCheck,
+    }
+
+    impl Checked {
+        pub(super) fn of(root: &Path) -> Self {
+            let snapshot = capture(root).expect("the tree captures");
+            let input = resolve_input(&snapshot).expect("the library loads");
+            let resolution = resolve(&input);
+            let check = check_snapshot(&snapshot, None, &Expectations::default());
+            assert!(!check.has_errors(), "{:?}", check.diagnostics());
+            Self {
+                snapshot,
+                input,
+                resolution,
+                check,
+            }
+        }
+
+        pub(super) fn identities(&self) -> Identities {
+            identities(&self.snapshot, &self.input, &self.resolution, &self.check)
+                .expect("the tree is checked")
+        }
+
+        pub(super) fn revision(&self) -> String {
+            workspace_revision(&self.snapshot.revision_records()).expect("a revision")
+        }
+
+        /// The declaration `name` owned by `owner` (empty for none) in the
+        /// module `module`.
+        pub(super) fn declaration(
+            &self,
+            module: &str,
+            owner: &str,
+            name: &str,
+        ) -> &ResolvedDeclaration {
+            self.resolution
+                .declarations()
+                .iter()
+                .find(|declaration| {
+                    let anchor = declaration.anchor();
+                    anchor.module() == module
+                        && anchor.owner() == owner
+                        && anchor.name() == name
+                })
+                .unwrap_or_else(|| panic!("no declaration {module} {owner} {name}"))
+        }
+
+        /// The declaration identity of `name` in `@app.main`.
+        pub(super) fn anchor(&self, owner: &str, name: &str) -> String {
+            self.declaration("@app.main", owner, name)
+                .identity()
+                .as_str()
+                .to_owned()
+        }
+
+        /// The claim identity of `name` in `@app.main`, through
+        /// [`identities`].
+        pub(super) fn claim(&self, owner: &str, name: &str) -> String {
+            let identity = self.anchor(owner, name);
+            let identities = self.identities();
+            identities
+                .declarations
+                .get(&identity)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{owner}.{name} has no claim: {:?}",
+                        identities.omitted.get(&identity)
+                    )
+                })
+                .claim
+                .clone()
+        }
+
+        /// The claim record of `name` in `module`.
+        pub(super) fn record(
+            &self,
+            module: &str,
+            owner: &str,
+            name: &str,
+        ) -> ClaimRecord {
+            let inputs =
+                ClaimInputs::new(&self.snapshot, &self.resolution, &self.check);
+            claim_of(self.declaration(module, owner, name), &inputs).expect("a claim")
+        }
+    }
+
+    /// The rule's tree and its `-changed` tree.
+    fn pair(rule: &str) -> (Checked, Checked) {
+        (
+            Checked::of(&tree(rule)),
+            Checked::of(&tree(&format!("{rule}-changed"))),
+        )
+    }
+
+    /// `V2-TOOL-claim-vector`, its second half: the real `hello` entry's
+    /// record is the vector's but for the identity the vector's `ExitCode`
+    /// seed holds as a placeholder, the access (the tooling chapter's index
+    /// example gives the real `main` `access: @private`), and its `targets`.
+    #[test]
+    fn the_real_hello_entry_differs_from_the_vector_in_its_placeholders_and_targets() {
+        let hello = Checked::of(&tree("V2-TOOL-claim-vector"));
+        let real = hello.record("@hello.main", "", "main");
+        let exit_code = real
+            .document()
+            .root()
+            .get("signature")
+            .and_then(|signature| signature.get("typeInfo"))
+            .and_then(|type_info| type_info.get("result"))
+            .and_then(|result| result.get("seed"))
+            .and_then(|seed| seed.as_str())
+            .expect("the result's seed")
+            .to_owned();
+        let vector = ClaimRecord::new(&super::vector_parts())
+            .expect("the vector")
+            .canonical_bytes();
+        let expected = vector
+            .replacen(
+                &format!("seed: \"{}\"", super::HELLO_MAIN),
+                &format!("seed: \"{exit_code}\""),
+                1,
+            )
+            .replacen("access: @public", "access: @private", 1)
+            .replace(
+                "targets: []",
+                "targets: [{target: @hello effects: [] bindings: []}]",
+            );
+        assert_eq!(real.canonical_bytes(), expected);
+        assert_ne!(exit_code, super::HELLO_MAIN);
+    }
+
+    /// `V2-TOOL-claim-body-edit-same`.
+    #[test]
+    fn body_edit_same() {
+        let (first, second) = pair("V2-TOOL-claim-body-edit-same");
+        assert_eq!(first.anchor("", "main"), second.anchor("", "main"));
+        assert_eq!(first.claim("", "main"), second.claim("", "main"));
+    }
+
+    /// A declaration's witness through [`identities`]: a body edit leaves
+    /// the claim and changes the witness, which is the one step 13's
+    /// witnesses give the declaration's group.
+    #[test]
+    fn identities_hold_each_declarations_witness() {
+        let (first, second) = pair("V2-TOOL-claim-body-edit-same");
+        let main = first.anchor("", "main");
+        let (first, second) = (first.identities(), second.identities());
+        let (before, after) = (
+            first.declarations.get(&main).expect("main has identities"),
+            second.declarations.get(&main).expect("main has identities"),
+        );
+        assert_eq!(before.claim, after.claim);
+        assert_ne!(before.witness, after.witness);
+        for (identities, held) in [(&first, before), (&second, after)] {
+            assert_eq!(
+                identities.witnesses.witness(&main),
+                Some(held.witness.as_str())
+            );
+            assert_eq!(identities.witnesses.group(&main), Some(held.group));
+            assert!(held.witness.starts_with("sha256:"));
+        }
+    }
+
+    /// `V2-TOOL-claim-comment-same`.
+    #[test]
+    fn comment_same() {
+        let (first, second) = pair("V2-TOOL-claim-comment-same");
+        assert_eq!(first.claim("", "f"), second.claim("", "f"));
+    }
+
+    /// `V2-TOOL-claim-layout-same`: a default and a guard are in both.
+    #[test]
+    fn layout_same() {
+        let (first, second) = pair("V2-TOOL-claim-layout-same");
+        assert_eq!(first.claim("", "f"), second.claim("", "f"));
+        let bytes = first.record("@app.main", "", "f").canonical_bytes();
+        assert!(
+            bytes.contains(
+                "defaults: [\"by\": \"2i32\"] guards: [{kind: @requires predicate: \"Ordered.greater(x 0i32)\"}]"
+            ),
+            "{bytes}"
+        );
+    }
+
+    /// `V2-TOOL-claim-signature-changes`.
+    #[test]
+    fn signature_changes() {
+        let (first, second) = pair("V2-TOOL-claim-signature-changes");
+        assert_ne!(first.claim("", "f"), second.claim("", "f"));
+    }
+
+    /// `V2-TOOL-claim-given-order-same`: a bound is written on its binder,
+    /// so both trees list `T` then `U`, each with its bound, and their claims
+    /// are equal.
+    #[test]
+    fn given_order_same() {
+        let (first, second) = pair("V2-TOOL-claim-given-order-same");
+        assert_eq!(first.claim("", "f"), second.claim("", "f"));
+        for checked in [&first, &second] {
+            let bytes = checked.record("@app.main", "", "f").canonical_bytes();
+            let t =
+                bytes.find("{name: \"T\" bound: {contract: {path: @std.core.Equatable");
+            let u =
+                bytes.find("{name: \"U\" bound: {contract: {path: @std.core.Ordered");
+            assert!(t.is_some() && u.is_some() && t < u, "{bytes}");
+        }
+    }
+
+    /// `V2-TOOL-claim-header-order-changes`: `fn f(T U)` against
+    /// `fn f(U T)`; the binders follow the header, and `t: T` is binder 0 in
+    /// the first and binder 1 in the second.
+    #[test]
+    fn header_order_changes() {
+        let (first, second) = pair("V2-TOOL-claim-header-order-changes");
+        assert_ne!(first.claim("", "f"), second.claim("", "f"));
+        let first = first.record("@app.main", "", "f").canonical_bytes();
+        let second = second.record("@app.main", "", "f").canonical_bytes();
+        assert!(
+            first.contains(
+                "parameters: [{kind: @binder index: 0u64} {kind: @binder index: 1u64}]"
+            ),
+            "{first}"
+        );
+        assert!(
+            second.contains(
+                "parameters: [{kind: @binder index: 1u64} {kind: @binder index: 0u64}]"
+            ),
+            "{second}"
+        );
+        let u = second.find("{name: \"U\" bound: {contract: {path: @std.core.Ordered");
+        let t =
+            second.find("{name: \"T\" bound: {contract: {path: @std.core.Equatable");
+        assert!(u.is_some() && t.is_some() && u < t, "{second}");
+    }
+    /// `V2-TOOL-claim-default-changes`.
+    #[test]
+    fn default_changes() {
+        let (first, second) = pair("V2-TOOL-claim-default-changes");
+        assert_ne!(first.claim("", "f"), second.claim("", "f"));
+    }
+
+    /// `V2-TOOL-claim-default-escape-changes`.
+    #[test]
+    fn default_escape_changes() {
+        let (first, second) = pair("V2-TOOL-claim-default-escape-changes");
+        assert_ne!(first.claim("", "f"), second.claim("", "f"));
+    }
+
+    /// `V2-TOOL-claim-guard-changes`.
+    #[test]
+    fn guard_changes() {
+        let (first, second) = pair("V2-TOOL-claim-guard-changes");
+        assert_ne!(first.claim("", "f"), second.claim("", "f"));
+    }
+
+    /// `V2-TOOL-claim-representation-changes`.
+    #[test]
+    fn representation_changes() {
+        let (first, second) = pair("V2-TOOL-claim-representation-changes");
+        assert_ne!(first.claim("", "Celsius"), second.claim("", "Celsius"));
+    }
+
+    /// `V2-TOOL-claim-impl-choice-changes`: the type's claim holds the
+    /// implementation record, whose choice differs.
+    #[test]
+    fn impl_choice_changes() {
+        let (first, second) = pair("V2-TOOL-claim-impl-choice-changes");
+        assert_ne!(first.claim("", "Countdown"), second.claim("", "Countdown"));
+        let bytes = first.record("@app.main", "", "Countdown").canonical_bytes();
+        assert!(bytes.contains("choices: [\"Item\": @u8]}]"), "{bytes}");
+        let bytes = second
+            .record("@app.main", "", "Countdown")
+            .canonical_bytes();
+        assert!(bytes.contains("choices: [\"Item\": @u16]}]"), "{bytes}");
+    }
+    /// `V2-TOOL-claim-binding-changes`: the entry's claim differs and no
+    /// other claim does.
+    #[test]
+    fn binding_changes() {
+        let (first, second) = pair("V2-TOOL-claim-binding-changes");
+        assert_ne!(first.claim("", "main"), second.claim("", "main"));
+        let (mut first, mut second) = (first.identities(), second.identities());
+        let main =
+            Checked::of(&tree("V2-TOOL-claim-binding-changes")).anchor("", "main");
+        first.declarations.remove(&main);
+        second.declarations.remove(&main);
+        assert!(!first.declarations.is_empty());
+        assert_eq!(first, second);
+    }
+
+    /// `V2-TOOL-claim-rename-changes`.
+    #[test]
+    fn rename_changes() {
+        let (first, second) = pair("V2-TOOL-claim-rename-changes");
+        assert_ne!(first.anchor("", "f"), second.anchor("", "g"));
+        assert_ne!(first.claim("", "f"), second.claim("", "g"));
+    }
+
+    /// `V2-TOOL-claim-doc-same`.
+    #[test]
+    fn doc_same() {
+        let (first, second) = pair("V2-TOOL-claim-doc-same");
+        assert_eq!(first.claim("", "f"), second.claim("", "f"));
+    }
+
+    /// `V2-TOOL-claim-omitted-row-equals-empty`.
+    #[test]
+    fn omitted_row_equals_empty() {
+        let (first, second) = pair("V2-TOOL-claim-omitted-row-equals-empty");
+        assert_eq!(first.claim("", "p"), second.claim("", "p"));
+    }
+
+    /// `V2-TOOL-claim-omitted-representation`.
+    #[test]
+    fn omitted_representation() {
+        let (first, second) = pair("V2-TOOL-claim-omitted-representation");
+        assert_eq!(first.claim("", "Celsius"), second.claim("", "Celsius"));
+    }
+
+    /// `V2-TOOL-claim-kind-type-where`: `kind: @type`, the resolved access
+    /// of the representation, `typeInfo` `@i32`, one `@where` guard.
+    #[test]
+    fn kind_type_where() {
+        let checked = Checked::of(&tree("V2-TOOL-claim-kind-type-where"));
+        let record = checked.record("@app.main", "", "Positive");
+        let root = record.document().root();
+        assert_eq!(
+            root.get("kind").and_then(|kind| kind.as_atom()),
+            Some("@type")
+        );
+        assert_eq!(
+            root.get("representationAccess")
+                .and_then(|access| access.as_atom()),
+            Some("@private")
+        );
+        assert_eq!(
+            root.get("signature")
+                .and_then(|signature| signature.get("typeInfo"))
+                .and_then(|type_info| type_info.as_atom()),
+            Some("@i32")
+        );
+        let bytes = record.canonical_bytes();
+        assert!(
+            bytes.contains("guards: [{kind: @where predicate: \"positive\"}]"),
+            "{bytes}"
+        );
+    }
+    /// `V2-TOOL-claim-kind-interface`: the interface's signature is its
+    /// binders alone, `members` holds `render` with its signature, and
+    /// `render` has its own claim with `receiver: 0u64`.
+    #[test]
+    fn kind_interface() {
+        let checked = Checked::of(&tree("V2-TOOL-claim-kind-interface"));
+        let render = checked.record("@app.main", "P", "render");
+        let receiver = render
+            .document()
+            .root()
+            .get("signature")
+            .and_then(|signature| signature.get("receiver"))
+            .and_then(|receiver| receiver.as_integer());
+        assert_eq!(receiver, Some(0));
+        let interface = checked.record("@app.main", "", "P");
+        let root = interface.document().root();
+        assert_eq!(
+            root.get("kind").and_then(|kind| kind.as_atom()),
+            Some("@interface")
+        );
+        let bytes = interface.canonical_bytes();
+        assert!(
+            bytes.contains("signature: {binders: []} defaults"),
+            "{bytes}"
+        );
+        let members = root
+            .get("members")
+            .and_then(|members| members.as_list())
+            .expect("members");
+        assert_eq!(members.len(), 1, "{bytes}");
+        let member = members.first().expect("render");
+        assert_eq!(
+            member.get("name").and_then(|name| name.as_str()),
+            Some("render")
+        );
+        assert_eq!(
+            member.get("kind").and_then(|kind| kind.as_atom()),
+            Some("@fn")
+        );
+        let signature = "signature: {binders: [] receiver: 0u64 typeInfo: {kind: @fn parameters: [{kind: @self}] labels: [:] result: {kind: @declared path: @std.str.Str";
+        assert!(
+            bytes.contains(&format!(
+                "{{name: \"render\" kind: @fn access: @private {signature}"
+            )),
+            "{bytes}"
+        );
+        let own = render.canonical_bytes();
+        assert!(own.contains(signature), "{own}");
+    }
+
+    /// `V2-TOOL-claim-interface-bound-changes`: the binder `T` carries
+    /// `Equatable` in the first tree and `Ordered` in the second.
+    #[test]
+    fn interface_bound_changes() {
+        let (first, second) = pair("V2-TOOL-claim-interface-bound-changes");
+        assert_ne!(first.claim("", "Q"), second.claim("", "Q"));
+        let bytes = first.record("@app.main", "", "Q").canonical_bytes();
+        assert!(
+            bytes.contains("signature: {binders: [{name: \"T\" bound: {contract: {path: @std.core.Equatable"),
+            "{bytes}"
+        );
+        let bytes = second.record("@app.main", "", "Q").canonical_bytes();
+        assert!(
+            bytes.contains("signature: {binders: [{name: \"T\" bound: {contract: {path: @std.core.Ordered"),
+            "{bytes}"
+        );
+    }
+
+    /// `V2-TOOL-claim-interface-member-added`.
+    #[test]
+    fn interface_member_added() {
+        let (first, second) = pair("V2-TOOL-claim-interface-member-added");
+        assert_ne!(first.claim("", "P"), second.claim("", "P"));
+        assert_eq!(first.claim("P", "render"), second.claim("P", "render"));
+    }
+
+    /// `V2-TOOL-claim-interface-associated-added`: the interface's claim
+    /// differs, and its `members` lists `Item` with no signature.
+    #[test]
+    fn interface_associated_added() {
+        let (first, second) = pair("V2-TOOL-claim-interface-associated-added");
+        assert_ne!(first.claim("", "P"), second.claim("", "P"));
+        let bytes = second.record("@app.main", "", "P").canonical_bytes();
+        assert!(
+            bytes.contains("members: [{name: \"Item\" kind: @associatedType access: @private} {name: \"render\""),
+            "{bytes}"
+        );
+        let item = second.record("@app.main", "P", "Item").canonical_bytes();
+        assert!(
+            item.contains("kind: @associatedType access: @private defaults"),
+            "{item}"
+        );
+    }
+
+    /// `V2-TOOL-claim-interface-default-body-same`: the interface's claim
+    /// and both members' claims are equal.
+    #[test]
+    fn interface_default_body_same() {
+        let (first, second) = pair("V2-TOOL-claim-interface-default-body-same");
+        assert_eq!(first.claim("", "P"), second.claim("", "P"));
+        assert_eq!(first.claim("P", "label"), second.claim("P", "label"));
+        assert_eq!(first.claim("P", "render"), second.claim("P", "render"));
+    }
+    /// `V2-TOOL-claim-type-member-added`.
+    #[test]
+    fn type_member_added() {
+        let (first, second) = pair("V2-TOOL-claim-type-member-added");
+        assert_ne!(first.claim("", "User"), second.claim("", "User"));
+        assert_eq!(
+            first.claim("User", "nameLength"),
+            second.claim("User", "nameLength")
+        );
+    }
+
+    /// `V2-TOOL-claim-type-case-added`: a variant type's signature is its
+    /// binders alone, and its `members` lists its cases.
+    #[test]
+    fn type_case_added() {
+        let (first, second) = pair("V2-TOOL-claim-type-case-added");
+        assert_ne!(first.claim("", "Shape"), second.claim("", "Shape"));
+        assert_eq!(
+            first.claim("Shape", "circle"),
+            second.claim("Shape", "circle")
+        );
+        let bytes = second.record("@app.main", "", "Shape").canonical_bytes();
+        assert!(
+            bytes.contains("kind: @type access: @private representationAccess: @private signature: {binders: []} defaults"),
+            "{bytes}"
+        );
+        assert!(
+            bytes.contains("members: [{name: \"circle\" kind: @case access: @private signature: {binders: [] typeInfo: {kind: @record fields: {radius: @f64}}}} {name: \"empty\" kind: @case access: @private signature: {binders: [] typeInfo: {kind: @tuple arguments: []}}}]"),
+            "{bytes}"
+        );
+    }
+    /// `V2-TOOL-claim-type-member-signature-changes`.
+    #[test]
+    fn type_member_signature_changes() {
+        let (first, second) = pair("V2-TOOL-claim-type-member-signature-changes");
+        assert_ne!(first.claim("", "User"), second.claim("", "User"));
+        assert_ne!(
+            first.claim("User", "nameLength"),
+            second.claim("User", "nameLength")
+        );
+    }
+
+    /// `V2-TOOL-claim-type-member-body-same`.
+    #[test]
+    fn type_member_body_same() {
+        let (first, second) = pair("V2-TOOL-claim-type-member-body-same");
+        assert_eq!(first.claim("", "User"), second.claim("", "User"));
+        assert_eq!(
+            first.claim("User", "nameLength"),
+            second.claim("User", "nameLength")
+        );
+    }
+
+    /// `V2-TOOL-claim-kind-case`.
+    #[test]
+    fn kind_case() {
+        let checked = Checked::of(&tree("V2-TOOL-claim-kind-case"));
+        let circle = checked
+            .record("@app.main", "Shape", "circle")
+            .canonical_bytes();
+        assert!(
+            circle.contains(
+                "kind: @case access: @private signature: {binders: [] typeInfo: {kind: @record fields: {radius: @f64}}}"
+            ),
+            "{circle}"
+        );
+        let empty = checked
+            .record("@app.main", "Shape", "empty")
+            .canonical_bytes();
+        assert!(
+            empty.contains(
+                "signature: {binders: [] typeInfo: {kind: @tuple arguments: []}}"
+            ),
+            "{empty}"
+        );
+    }
+
+    /// `V2-TOOL-claim-kind-case-generic`: each case of `type Lookup(T)` has
+    /// its owner's binder, and a field of type `T` is binder 0.
+    #[test]
+    fn kind_case_generic() {
+        let checked = Checked::of(&tree("V2-TOOL-claim-kind-case-generic"));
+        let found = checked
+            .record("@app.main", "Lookup", "found")
+            .canonical_bytes();
+        assert!(
+            found.contains(
+                "kind: @case access: @private signature: {binders: [{name: \"T\"}] typeInfo: {kind: @record fields: {value: {kind: @binder index: 0u64}}}}"
+            ),
+            "{found}"
+        );
+        let lookup = checked.record("@app.main", "", "Lookup").canonical_bytes();
+        assert!(
+            lookup.contains("signature: {binders: [{name: \"T\"}]} defaults"),
+            "{lookup}"
+        );
+        assert!(
+            lookup.contains("{name: \"found\" kind: @case access: @private signature: {binders: [{name: \"T\"}] typeInfo: {kind: @record fields: {value: {kind: @binder index: 0u64}}}}}"),
+            "{lookup}"
+        );
+        assert!(
+            lookup.contains("{name: \"missing\" kind: @case access: @private signature: {binders: [{name: \"T\"}] typeInfo: {kind: @tuple arguments: []}}}"),
+            "{lookup}"
+        );
+        let missing = checked
+            .record("@app.main", "Lookup", "missing")
+            .canonical_bytes();
+        assert!(
+            missing.contains(
+                "signature: {binders: [{name: \"T\"}] typeInfo: {kind: @tuple arguments: []}}"
+            ),
+            "{missing}"
+        );
+    }
+    /// `V2-TOOL-claim-kind-module-value`.
+    #[test]
+    fn kind_module_value() {
+        let checked = Checked::of(&tree("V2-TOOL-claim-kind-module-value"));
+        let bytes = checked.record("@app.main", "", "n").canonical_bytes();
+        assert!(
+            bytes.contains(
+                "kind: @value access: @private signature: {binders: [] typeInfo: @i32}"
+            ),
+            "{bytes}"
+        );
+    }
+
+    /// `V2-TOOL-claim-kind-test`: a test is described as the procedure
+    /// `{kind: @proc parameters: [TestWorld] labels: [:] result: @void
+    /// effects: {TestWorld}}`, with no binders, no guards, no defaults.
+    #[test]
+    fn kind_test() {
+        let checked = Checked::of(&tree("V2-TOOL-claim-kind-test"));
+        let record = checked.record("@tests.main", "", "t");
+        let root = record.document().root();
+        assert_eq!(
+            root.get("kind").and_then(|kind| kind.as_atom()),
+            Some("@test")
+        );
+        let bytes = record.canonical_bytes();
+        assert!(bytes.contains("defaults: [:] guards: []"), "{bytes}");
+        let signature = root.get("signature").expect("a signature");
+        assert_eq!(
+            signature
+                .get("binders")
+                .and_then(|binders| binders.as_list())
+                .map(<[_]>::len),
+            Some(0),
+            "{bytes}"
+        );
+        let procedure = signature.get("typeInfo").expect("a type");
+        assert_eq!(
+            procedure.get("kind").and_then(|kind| kind.as_atom()),
+            Some("@proc")
+        );
+        assert_eq!(
+            procedure.get("result").and_then(|result| result.as_atom()),
+            Some("@void")
+        );
+        fn world(node: Option<&vibra_syntax::TypedNode>) -> Vec<String> {
+            node.and_then(vibra_syntax::TypedNode::as_list)
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|item| item.get("path").and_then(|path| path.as_atom()))
+                .map(str::to_owned)
+                .collect()
+        }
+        assert_eq!(
+            world(procedure.get("parameters")),
+            ["@std.test.TestWorld"],
+            "{bytes}"
+        );
+        assert_eq!(
+            world(
+                procedure
+                    .get("effects")
+                    .and_then(|effects| effects.get("roots"))
+            ),
+            ["@std.test.TestWorld"],
+            "{bytes}"
+        );
+        // `@std.test.TestWorld` is an interface, so 06 encodes the
+        // parameter as an interface type.
+        assert_eq!(
+            procedure
+                .get("parameters")
+                .and_then(vibra_syntax::TypedNode::as_list)
+                .and_then(<[_]>::first)
+                .and_then(|world| world.get("kind"))
+                .and_then(|kind| kind.as_atom()),
+            Some("@interface"),
+            "{bytes}"
+        );
+        let identities = checked.identities();
+        let test = checked
+            .declaration("@tests.main", "", "t")
+            .identity()
+            .as_str();
+        assert!(identities.declarations.contains_key(test), "{identities:?}");
+    }
+    /// `V2-TOOL-revision-crlf-differs` and `ATK-identity-crlf-same-claim`:
+    /// the revisions differ and every declaration's claim is equal.
+    #[test]
+    fn revision_crlf_differs_and_every_claim_is_equal() {
+        let (first, second) = pair("V2-TOOL-revision-crlf-differs");
+        assert_ne!(first.revision(), second.revision());
+        let (first, second) = (first.identities(), second.identities());
+        assert_eq!(first.declarations.len(), 2, "{first:?}");
+        assert_eq!(first, second);
+    }
+
+    /// No declaration of any claim tree is omitted: none has a checker
+    /// error, and every module has a canonical form, so every declaration
+    /// of every kind has a claim.
+    #[test]
+    fn every_declaration_of_the_claim_trees_has_a_claim() {
+        let root =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/cases/TOOL");
+        let mut trees = std::fs::read_dir(&root)
+            .expect("the TOOL cases")
+            .filter_map(|entry| entry.ok().map(|entry| entry.file_name()))
+            .filter_map(|name| name.to_str().map(str::to_owned))
+            .filter(|name| {
+                name.starts_with("V2-TOOL-claim-")
+                    || name.starts_with("V2-TOOL-revision-crlf-")
+            })
+            .collect::<Vec<_>>();
+        trees.sort();
+        assert_eq!(trees.len(), 57);
+        for name in trees {
+            let identities = Checked::of(&tree(&name)).identities();
+            assert!(
+                identities.omitted.is_empty(),
+                "{name}: {:?}",
+                identities.omitted
+            );
+            assert!(!identities.declarations.is_empty(), "{name}");
+        }
+    }
+    /// Copies the files of `from` under `to`.
+    fn copy_tree(from: &Path, to: &Path) {
+        let mut pending = vec![PathBuf::new()];
+        while let Some(relative) = pending.pop() {
+            for entry in std::fs::read_dir(from.join(&relative)).expect("a directory") {
+                let entry = entry.expect("an entry");
+                let name = relative.join(entry.file_name());
+                if entry.file_type().expect("a type").is_dir() {
+                    std::fs::create_dir_all(to.join(&name)).expect("a directory");
+                    pending.push(name);
+                } else {
+                    std::fs::copy(entry.path(), to.join(&name)).expect("a copy");
+                }
+            }
+        }
+    }
+
+    /// `ATK-identity-path-independent`: one tree captured at two absolute
+    /// paths, one with a space and a non-ASCII name, gives equal claims and
+    /// an equal revision.
+    #[test]
+    fn atk_identity_path_independent() {
+        let source = tree("V2-TOOL-claim-binding-changes");
+        let plain = TempDir::new("claim-path");
+        let odd = TempDir::new("claim path");
+        let odd_root = odd.join("árbol ü");
+        std::fs::create_dir_all(&odd_root).expect("the directory");
+        copy_tree(&source, plain.path());
+        copy_tree(&source, &odd_root);
+        let (first, second) = (Checked::of(plain.path()), Checked::of(&odd_root));
+        assert_eq!(first.revision(), second.revision());
+        let (first, second) = (first.identities(), second.identities());
+        assert_eq!(first.declarations.len(), 2, "{first:?}");
+        assert_eq!(first, second);
+    }
+}

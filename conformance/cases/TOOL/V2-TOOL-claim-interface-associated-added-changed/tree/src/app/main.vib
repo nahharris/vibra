@@ -1,0 +1,4 @@
+interface P
+  type Item endtype
+  fn render takes {value: Self} returns t: Str endfn
+endinterface

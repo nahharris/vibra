@@ -16,7 +16,7 @@ use vibra_ir::{
     CheckedGlobal, CheckedModuleSet, Constant, ExitGuard, Expr, FnType, FunctionBody,
     Guard, Implementation, ImplementationRecord, InterfaceDefinition, InterfaceKey,
     InterfaceMember, Invariant, Library, LibraryTypes, ModuleSetParts, NamedTypes,
-    Node, SignatureRecord, SourceOrigin, Type, TypeBody, TypeDefinition, Value,
+    Node, Row, SignatureRecord, SourceOrigin, Type, TypeBody, TypeDefinition, Value,
     Visibility, encode_open_type, encode_type,
 };
 use vibra_syntax::Document;
@@ -1052,6 +1052,7 @@ pub(crate) fn check_program(
         tests: Vec::new(),
         test_set: None,
         obligations: Vec::new(),
+        interface_binders: BTreeMap::new(),
         library_faults: reviewed.library,
         targets: Vec::new(),
         limits_reached: reviewed.limits,
@@ -1060,6 +1061,7 @@ pub(crate) fn check_program(
     if result.types_known() {
         result.types = types_document(&program, &obligations);
         result.obligations = obligations;
+        result.interface_binders = interface_binders(&program);
     }
     if result.has_errors() {
         if result.only_unavailable() {
@@ -1120,6 +1122,11 @@ fn checked_tests(
             name: test.name.clone(),
             function: lowered.get(&index).copied(),
             unavailable: unavailable.get(&Target::Test(index)).cloned(),
+            world: effects::procs::test_world(program, test).map(|(_, world)| world),
+            row: match effects::procs::test_context(program, test) {
+                BodyContext::Procedure(row) => row,
+                BodyContext::Pure => Row::empty(),
+            },
         })
         .collect()
 }
@@ -1755,6 +1762,26 @@ fn binders_of(
                 None => None,
             };
             Binder::new(name.clone(), bound).map_err(|error| error.to_string())
+        })
+        .collect()
+}
+
+/// The binders of every interface of the local units, by identity: its
+/// header parameters with the bounds the check resolved.
+fn interface_binders(program: &Program<'_>) -> BTreeMap<String, Vec<Binder>> {
+    program
+        .interfaces
+        .iter()
+        .filter(|data| {
+            program
+                .modules
+                .get(data.module)
+                .is_some_and(|module| module.in_scope && !module.embedded)
+        })
+        .filter_map(|data| {
+            let id = data.id.as_ref()?;
+            let binders = binders_of(program, &data.params, &data.bounds).ok()?;
+            Some((id.seed().to_owned(), binders))
         })
         .collect()
 }

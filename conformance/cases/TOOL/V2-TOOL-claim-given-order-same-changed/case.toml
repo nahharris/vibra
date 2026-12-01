@@ -1,0 +1,12 @@
+id = "V2-TOOL-claim-given-order-same-changed"
+rule = "V2-TOOL-claim-given-order-same"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a bound is written on its binder, so the order of given entries is in no claim (the second tree)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

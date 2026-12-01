@@ -627,13 +627,22 @@ A `@claim.v2` record has these fields, in this order:
 | `declaration` | `Str` | the declaration's identity |
 | `kind` | atom | a declaration kind atom of the [type chapter](02-type-system.md#declared-types) |
 | `access` | atom | `@public` or `@private` |
-| `representation` | optional atom | `@public` or `@private`, for a type |
-| `signature` | optional [signature record](06-runtime.md#open-signatures) | for a callable, a type, or a module value: its binders with their bounds, its receiver slot, and its type |
+| `representationAccess` | optional atom | `@public` or `@private`, for a type: the access of its representation |
+| `signature` | optional [signature record](06-runtime.md#open-signatures) | for a callable, a type, an interface, or a module value: its binders with their bounds, its receiver slot, and its type when it has one |
 | `defaults` | dict from `Str` label to `Str` | the canonical source text of the constant default of each labelled parameter; written even when empty |
 | `guards` | list of `{kind: Atom predicate: Str consequence: Str}` in written order | `consequence` optional; `kind` one of `@requires`, `@ensures`, `@where`; each text the canonical source of the expression |
 | `implementations` | list of [implementation records](06-runtime.md#open-signatures) | every implementation written in the declaration, sorted by the canonical bytes of `contract`, then of `receiver` |
 | `members` | optional list of `{name: Str kind: Atom access: Atom signature: G}` sorted by the UTF-8 bytes of `name`, `signature` optional | present for a declaration that has members: for an interface one entry per abstract member, default member, and associated type; for a type one entry per case and per `fn` and `proc` member; `signature` the member's signature record over the owner's binders, absent for an associated type |
 | `targets` | list of target facts sorted by `target` | one per binary target whose `entry` is this declaration; written even when empty |
+
+A bound is written on its binder, so the order of `given` entries is in no
+claim and the order of the header's type parameters is. A test performs its
+row and the runner calls it, so its claim describes it as a procedure:
+`signature` is `{binders: [] typeInfo: {kind: @proc parameters: P labels:
+[:] result: @void effects: R}}`, where `P` is `[]`, or the type
+`@std.test.TestWorld` when `takes` is written, and `R` is the written row,
+the empty row when `performs` is omitted; `defaults` is `[:]` and `guards`
+is empty.
 
 A **target fact** is `{target: Atom effects: E bindings: B}`: the target's
 name; its admission ceiling `E`, a list of entity reference records sorted

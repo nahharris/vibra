@@ -87,6 +87,8 @@ pub struct CheckResult {
     tests: Vec<CheckedTest>,
     test_set: Option<Arc<CheckedModuleSet>>,
     obligations: Vec<Obligation>,
+    /// The binders of each interface of the local units, by identity.
+    interface_binders: std::collections::BTreeMap<String, Vec<vibra_ir::Binder>>,
     /// The faults the contract review found in the embedded library's own
     /// declarations, which [library_faults] hands the loader.
     library_faults: Vec<Diagnostic>,
@@ -107,6 +109,8 @@ pub struct CheckedTest {
     name: String,
     function: Option<usize>,
     unavailable: Option<Diagnostic>,
+    world: Option<vibra_ir::Type>,
+    row: vibra_ir::Row,
 }
 
 impl CheckedTest {
@@ -135,6 +139,20 @@ impl CheckedTest {
     pub const fn unavailable(&self) -> Option<&Diagnostic> {
         self.unavailable.as_ref()
     }
+
+    /// The type of the test's parameter, the resolved `@std.test.TestWorld`,
+    /// when `takes` is written; `None` for a test with no `takes`.
+    #[must_use]
+    pub const fn world(&self) -> Option<&vibra_ir::Type> {
+        self.world.as_ref()
+    }
+
+    /// The test's resolved row: the written `performs`, the empty row when
+    /// it is omitted.
+    #[must_use]
+    pub const fn row(&self) -> &vibra_ir::Row {
+        &self.row
+    }
 }
 
 impl CheckResult {
@@ -149,6 +167,7 @@ impl CheckResult {
             tests: Vec::new(),
             test_set: None,
             obligations: Vec::new(),
+            interface_binders: std::collections::BTreeMap::new(),
             library_faults: Vec::new(),
             targets: Vec::new(),
             limits_reached: Vec::new(),
@@ -170,6 +189,15 @@ impl CheckResult {
     #[must_use]
     pub fn targets(&self) -> &[TargetCheck] {
         &self.targets
+    }
+
+    /// The binders of the interface of the local units whose identity is
+    /// `interface`: its header parameters in written order, each with the
+    /// bound the check resolved, absent for `Any`. `None` when the types
+    /// are not known or the interface is not one of the local units.
+    #[must_use]
+    pub fn interface_binders(&self, interface: &str) -> Option<&[vibra_ir::Binder]> {
+        self.interface_binders.get(interface).map(Vec::as_slice)
     }
 
     /// The tests of the covered modules of `@tests`, in the order of their

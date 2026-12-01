@@ -266,34 +266,42 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   alike:
   - `fn`, `proc`, member `fn` and `proc`: `signature` (the signature record
     with the row, empty when omitted, and the receiver slot), `defaults`,
-    `guards` (`@requires`, `@ensures`), no `representation`.
-  - `type`: `representation` (the resolved visibility), `signature` (its
-    binders and the representation type as `typeInfo`), `guards` (the
-    `@where` rows), `implementations` (every nested `impl`, sorted), empty
-    `defaults`, and `members` with one entry per case and per member
-    callable ([Q41](#q41-members-in-a-claim)), so adding, removing, or
-    renaming a member or a case changes the type's claim.
+    `guards` (`@requires`, `@ensures`), no `representationAccess`.
+  - `type`: `representationAccess` (the resolved visibility of its
+    representation), `signature` (its binders and, for a type declared
+    with `of`, the representation type as `typeInfo`; a variant type has
+    none, its cases being in `members`), `guards` (the `@where` rows),
+    `implementations` (every nested `impl`, sorted), empty `defaults`, and
+    `members` with one entry per case and per member callable
+    ([Q41](#q41-members-in-a-claim)), so adding, removing, or renaming a
+    member or a case changes the type's claim.
   - `case`: `signature` whose `typeInfo` is the record of its fields, or
     the empty tuple for a fieldless case.
   - `interface`: its claim is its contract: `signature` holds its binders
-    with their bounds and, as `typeInfo`, the interface's own type, so a
-    changed bound changes the claim; `kind` tells an operation interface
-    from a plain one; and the shape of every required member and
+    with their bounds and no `typeInfo`, since an interface is no type, so
+    a changed bound changes the claim; `kind` is `@interface` for every
+    interface; and the shape of every required member and
     associated type is in `members` ([Q41](#q41-members-in-a-claim)), so
-    adding a member or an associated type changes the interface's claim.
+    adding a member or an associated type changes the interface's claim,
+    and a `@proc` entry there is what makes an operation interface.
     Each member keeps a claim of its own, so a member's claim stays
     queryable; a default member's body is in witnesses only.
   - associated type: `signature` absent; `kind`, `access`.
   - module value: `signature` with `binders: []` and the written type.
-  - `test`: `kind: @test`, `signature` with `Fn({} Void)` or
-    `Fn({TestWorld} Void)` and the written row as `effects`, no guards.
+  - `test`: `kind: @test`, described as a procedure: `signature` is
+    `{binders: [] typeInfo: {kind: @proc parameters: P labels: [:] result:
+    @void effects: R}}`, `P` is `[]` or the type `@std.test.TestWorld` when
+    `takes` is written, `R` the written row (empty when `performs` is
+    omitted); `defaults: [:]`, no guards.
   - the entry of a target: `targets` with one fact per target; every other
     declaration writes `targets: []`.
   A `doc` string is in no claim: the chapter's list of what a claim covers
   names signatures, defaults, anchors, representations, guards,
   implementations, and bindings, and documentation is none of them. The
-  order of `given` bounds is in a claim: the signature record lists binders
-  "in written order" and binder references index that list. Nothing
+  order of `given` entries is in no claim: a `given` section is a finite map
+  from a header parameter to its bound, each bound is written on its
+  binder, and binders are in header order, so the order of the header's
+  type parameters is in a claim and binder references index it. Nothing
   inferred by the checker enters a claim: a claim is the public contract as
   written, resolved to identities. The theory is content addressing of the
   interface, not of the implementation.
@@ -416,7 +424,8 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   | an empty `takes {}`, `labelled {}`, `given {}`, or `performs {}` against the omitted section | same | same | same (the formatter removes the section) | changes |
   | an explicit `representation` equal to the visibility against the omitted section | same | same (the default is written as its value) | changes (the formatter keeps the section) | changes |
   | the indentation of a doc string, with equal processed text | same | same (no claim holds a doc string) | changes | changes |
-  | the order of `given` bounds | same | changes | changes | changes |
+  | the order of `given` entries | same | same (each bound is on its binder) | changes | changes |
+  | the order of a header's type parameters | same | changes | changes | changes |
   | a member or a case added to a type, or an abstract member or associated type added to an interface | same | changes (the owner's) | changes (the owner's text) | changes |
   | a rename or a move to another module | changes, and every member's | changes, and every claim whose signature names it | changes, and every dependent's | changes |
   | a binding or policy of a target the declaration enters | same | changes (the entry's) | same | changes |
@@ -431,7 +440,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `V2-TOOL-witness-empty-section-same`,
   `V2-TOOL-witness-representation-explicit-differs`,
   `V2-TOOL-witness-doc-indentation-differs`,
-  `V2-TOOL-claim-given-order-changes`.
+  `V2-TOOL-claim-given-order-same`, `V2-TOOL-claim-header-order-changes`.
 
 ## Approvals and pinned evidence
 
@@ -1695,13 +1704,13 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   signature record over the interface's binders, absent for an associated
   type; a default member is listed by name, kind, and signature, and its
   body is not in the record. For a type: one entry per case (`kind:
-  @case`, `signature` with `binders: []` and, as `typeInfo`, the record of
-  its fields or the empty tuple) and per `fn` and `proc` member (`kind`,
-  `access` its own, `signature` its signature record over the type's
-  binders); a record's fields are in the representation type already. A
-  type's claim therefore changes when a member or a case is added, removed,
-  or renamed, or when a member's signature, access, or default changes;
-  a member's body changes the member's witness and the owner's, and no
+  @case`, `signature` with the owner's binders and, as `typeInfo`, the
+  record of its fields or the empty tuple) and per `fn` and `proc` member
+  (`kind`, `access` its own, `signature` its signature record over the
+  type's binders); a record's fields are in the representation type
+  already. A type's claim therefore changes when a member or a case is
+  added, removed, or renamed, or when a member's signature, access, or
+  default changes; a member's body changes the member's witness and the owner's, and no
   claim. The chapter's claim table gains the row, and the claim vector,
   whose record has no members, is unchanged.
 - **Depends.** Step 08. Rows `V2-TOOL-claim-interface-member-added`,

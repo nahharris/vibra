@@ -1,0 +1,1 @@
+fn f returns r: I32 doc """d""" do return 1i32 endfn

@@ -41,7 +41,7 @@ Crates: `vibra-workspace`, `conformance/cases`.
 | `crates/vibra-workspace/src/snapshot.rs:487` | `fn input_records(&self) -> Vec<RevisionRecord> {` | the records by kind the pinned set is decided from |
 | `crates/vibra-workspace/src/revision.rs:26` | `pub enum RevisionKind` | `Project`, `Lock`, `Approval`, `Source`, `Dependency`, `Toolchain`: the kinds the rule names |
 | `crates/vibra-workspace/src/project.rs:571` | `pub fn project_schema` | the model of a document schema |
-| `crates/vibra-syntax/src/schema.rs:534` | `pub fn decode` | the typed decoder |
+| `crates/vibra-syntax/src/schema.rs:568` | `pub fn decode` | the typed decoder |
 | `crates/vibra-workspace/src/binding.rs:264` | `pub fn check` | the binding check that yields the target's recipes and their identities |
 | `crates/vibra-workspace/src/revision.rs:178` | `pub fn embedded_toolchain_record` | the toolchain digest |
 | `crates/vibra-workspace/src/snapshot.rs:125` | `pub struct SourceUnit` | the units and their files: which are pinned |

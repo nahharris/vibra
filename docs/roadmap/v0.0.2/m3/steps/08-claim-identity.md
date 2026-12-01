@@ -80,7 +80,7 @@ step leaves `witness` empty strings and the field documented as such).
 
 | Rule | Positions, each with a positive and a negative row |
 | --- | --- |
-| a claim is content-addressed | a comment; layout; a body edit; against: a signature, a bound, a `given` order, a default, a guard, a representation, an `impl` choice, a target binding |
+| a claim is content-addressed | a comment; layout; a body edit; a `given` order; against: a signature, a bound, a header order, a default, a guard, a representation, an `impl` choice, a target binding |
 | a claim is per kind | `fn`, `proc`, member, `type` with `where`, `case`, `interface`, associated type, module value, `test`, entry |
 | an interface's claim is its contract | the interface alone; against: a bound changed, a member added, an associated type added; a default member's body changed leaves it |
 | a type's claim lists its members | the type alone; against: a member added, a case added, a member's signature changed; a member's body changed leaves it |
@@ -100,7 +100,8 @@ reuses them: its index shows the identities these rows compare.
 | `V2-TOOL-claim-comment-same` | positive | two trees differing by a comment inside a `fn` header | equal claim | Q2 |
 | `V2-TOOL-claim-layout-same` | positive | two trees, one formatted, one with every section on one line | equal claim | Q2 |
 | `V2-TOOL-claim-signature-changes` | negative | `returns n: I32` against `returns n: I64` | different claims | 05: "public signatures with their binders and bounds" |
-| `V2-TOOL-claim-given-order-changes` | negative | `given {T: Display U: Ordered}` against `given {U: Ordered T: Display}` | different claims | 06 Open signatures: the binders "each group in written order" |
+| `V2-TOOL-claim-given-order-same` | positive | `given {T: Equatable U: Ordered}` against `given {U: Ordered T: Equatable}` | equal claims | 05: "A bound is written on its binder" |
+| `V2-TOOL-claim-header-order-changes` | negative | `fn f(T U)` against `fn f(U T)`, each name keeping its bound and its uses | different claims | 06 Open signatures: the binders "each group in written order"; binder references index them |
 | `V2-TOOL-claim-default-changes` | negative | `labelled {by: I32 be 2i32}` against `be 3i32` | different claims | 05: "labelled defaults" |
 | `V2-TOOL-claim-default-escape-changes` | negative | a labelled default `"A"` against `"\u{41}"` | different claims | Q6 |
 | `V2-TOOL-claim-guard-changes` | negative | a bare `requires` added | different claims | 05: "guard predicates and consequences" |
@@ -122,8 +123,9 @@ reuses them: its index shows the identities these rows compare.
 | `V2-TOOL-claim-type-member-signature-changes` | negative | `nameLength`'s `returns length: U64` against `U32` | `User`'s claim and `nameLength`'s claim differ | Q41 |
 | `V2-TOOL-claim-type-member-body-same` | positive | `nameLength`'s body changed | `User`'s claim and `nameLength`'s claim are equal | Q41: "a member's body changes the member's witness and the owner's, and no claim" |
 | `V2-TOOL-claim-kind-case` | positive | `type Shape case circle {radius: F64} case empty endtype` | `circle`'s claim `signature.typeInfo` is the record `{radius: @f64}`; `empty`'s the empty tuple | Q3 |
+| `V2-TOOL-claim-kind-case-generic` | positive | `type Lookup(T) case found {value: T} case missing endtype` | each case's claim and `members` entry has `binders: [{name: "T"}]`; `found`'s `typeInfo` is `{kind: @record fields: {value: {kind: @binder index: 0u64}}}`, `missing`'s the empty tuple | 06 Open signatures: "those of each enclosing declaration"; Q41 |
 | `V2-TOOL-claim-kind-module-value` | positive | `let n: I32 be 1i32 endlet` | `kind: @value`, `signature` with `binders: []` | Q3 |
-| `V2-TOOL-claim-kind-test` | positive | `test "t" takes {w: TestWorld} performs {TestWorld} do endtest` | `kind: @test`, `signature.typeInfo` a `Fn` with the written row as `effects` | Q3 |
+| `V2-TOOL-claim-kind-test` | positive | `test "t" takes {w: TestWorld} performs {TestWorld} do endtest` | `kind: @test`, `signature` `{binders: [] typeInfo: {kind: @proc parameters: [TestWorld] labels: [:] result: @void effects: {TestWorld}}}`, `defaults: [:]`, no guards | 05: a test is described as a procedure; Q3 |
 | `V2-TOOL-revision-crlf-differs` | positive | one tree, then with CRLF endings | different workspace revisions, equal claims | 05: "deliberately not canonical bytes" |
 | `ATK-identity-crlf-same-claim` | negative | the host test of the row above over `Identities` | equal claims for every declaration | Q6 |
 | `ATK-identity-path-independent` | negative | the same tree captured at two absolute paths, one with a space and a non-ASCII name | equal claims and equal revision | 05: "never timestamps or absolute paths" |

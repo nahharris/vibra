@@ -3,8 +3,10 @@
 Every sentence of chapters 01 to 07 that a ruling of the
 [question list](spec-questions.md) changes or adds, with the current
 sentence, the replacement, and the question that rules it. Step
-[01](steps/01-spec-batch.md) applies this file to the chapters and is the
-only step that edits them, with two exceptions: the two `vibon` fences
+[01](steps/01-spec-batch.md) applies the rows a question rules. A row whose
+last cell cites a step's report states a ruling made while that step was
+built, and that step writes it into the chapter with the code that needs
+it. Two more edits belong to a later step: the two `vibon` fences
 whose example spells an atom with a string part (the `@approval.v2`
 example of chapter 05 and the `@testRun.v2` example of chapter 07) are
 written by step [03](steps/03-atom-parts.md), which lands the reader that
@@ -91,6 +93,10 @@ Markdown link.
 | Structural position and semantic envelope, Application fact, `dispatch` | "`selection` is `static`, `default`, `dynamic`, or `closed`." | "`selection` is `static`, `default`, `dynamic`, or `closed`: `static` for an implementation selected for a concrete receiver, structural conformance included; `default` when the interface's default member is taken; `closed` when the receiver is a type parameter in scope and the selection is the activation's evidence; `dynamic` when the receiver is an interface value." | step 12 report |
 | Snapshot, claim and witness identity, after the `@witness.v2` field table | none | a paragraph before "A dependency is pinned by its witness": "An `impl` block is a declaration and has a record of its own, at the path of its owner, the word `impl`, and the canonical text of its target as a string part: `@app.model.User.impl."Printable"`. A path that resolution binds as a whole to one declaration, such as `Str.length`, is one `uses` entry, at the path's first token. A workspace with a module that has no canonical text has no witness." | step 13 report |
 | Transactional edit plans, the whole section | the section as written | the section below | Q1, Q10, Q12, Q13, Q15, Q17, Q18, Q19, Q20, Q44, Q45, Q47, Q49, Q51, Q56, Q58, Q63 |
+| Snapshot, claim and witness identity, the `@claim.v2` table, the fifth row | "`representation` \| optional atom \| `@public` or `@private`, for a type" | "`representationAccess` \| optional atom \| `@public` or `@private`, for a type: the access of its representation"; a reserved word is no field name, and `access` is the sibling field with the same two values | step 08 report |
+| Snapshot, claim and witness identity, the `@claim.v2` table, the `signature` row | "for a callable, a type, or a module value: its binders with their bounds, its receiver slot, and its type" | "for a callable, a type, an interface, or a module value: its binders with their bounds, its receiver slot, and its type when it has one" | step 08 report |
+| Snapshot, claim and witness identity, after the `@claim.v2` table | none | "A bound is written on its binder, so the order of `given` entries is in no claim and the order of the header's type parameters is." | step 08 report |
+| Snapshot, claim and witness identity, after the `@claim.v2` table, after the sentence on bounds | none | "A test performs its row and the runner calls it, so its claim describes it as a procedure: `signature` is `{binders: [] typeInfo: {kind: @proc parameters: P labels: [:] result: @void effects: R}}`, where `P` is `[]`, or the type `@std.test.TestWorld` when `takes` is written, and `R` is the written row, the empty row when `performs` is omitted; `defaults` is `[:]` and `guards` is empty." | step 08 report |
 
 ### Command surface, the block
 
@@ -373,6 +379,12 @@ approvals the result voids, and under `--expect-approval` an edit whose
 result would void the pinned approval fails with nothing written. Creating
 or replacing an approval is `approve --write` and is never implied by a
 plan's `--write`.
+
+## 06 Runtime
+
+| Where | Current | Replacement | Rules |
+| --- | --- | --- | --- |
+| Open signatures, the signature record table, the `typeInfo` row | "an open type encoding \| a callable's type with its row, a type's representation, or a module value's type" | "optional open type encoding \| a callable's type with its row, the representation type of a type declared with `of`, or a module value's type; absent for an interface and for a variant type": an interface is no type and a variant type has no representation type, so their contract and cases are in the claim's `members` | step 08 report |
 
 ## 07 Diagnostics and conformance
 

@@ -1,0 +1,12 @@
+id = "V2-TOOL-claim-kind-case-generic"
+rule = "V2-TOOL-claim-kind-case-generic"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "06-runtime.md#open-signatures: a case's binders are its owner's, those of each enclosing declaration"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

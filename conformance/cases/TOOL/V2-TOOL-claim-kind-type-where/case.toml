@@ -1,0 +1,12 @@
+id = "V2-TOOL-claim-kind-type-where"
+rule = "V2-TOOL-claim-kind-type-where"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: the claim of a type with a where invariant"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

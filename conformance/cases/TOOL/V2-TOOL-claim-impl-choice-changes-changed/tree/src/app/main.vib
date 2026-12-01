@@ -1,0 +1,12 @@
+type Countdown of U8
+  visibility @public
+  impl Iter
+    type Item of U16 endtype
+    fn next
+      takes {value: Self}
+      returns step: Option({Item Self})
+      do
+        return Option.none()
+    endfn
+  endimpl
+endtype

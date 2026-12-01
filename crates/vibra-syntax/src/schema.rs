@@ -85,8 +85,16 @@ pub enum Slot {
     },
     /// A closed record.
     Record(RecordSchema),
-    /// A closed record selected by the atom in one of its fields.
+    /// A closed record selected by the atom in one of its fields, or one of
+    /// the variant's bare atoms.
     Variant(VariantSchema),
+    /// A record of any field names, each holding a value of one slot, such
+    /// as the structural record of a type encoding. Its canonical bytes write
+    /// the fields in the UTF-8 byte order of their names.
+    Fields(Box<Slot>),
+    /// The slot the function builds when a value is read: how a recursive
+    /// schema, such as the type encoding, refers to itself.
+    Lazy(fn() -> Slot),
     /// Data no schema describes.
     Opaque,
 }
@@ -237,6 +245,7 @@ impl RecordSchema {
 pub struct VariantSchema {
     tag: &'static str,
     cases: Vec<(&'static str, RecordSchema)>,
+    atoms: Vec<&'static str>,
 }
 
 impl VariantSchema {
@@ -246,7 +255,29 @@ impl VariantSchema {
         tag: &'static str,
         cases: Vec<(&'static str, RecordSchema)>,
     ) -> Self {
-        Self { tag, cases }
+        Self {
+            tag,
+            cases,
+            atoms: Vec::new(),
+        }
+    }
+
+    /// A variant that also admits each atom of `atoms`, spelled with its
+    /// `@`, written bare in place of a record: the scalar types of a type
+    /// encoding.
+    #[must_use]
+    pub const fn with_atoms(
+        tag: &'static str,
+        atoms: Vec<&'static str>,
+        cases: Vec<(&'static str, RecordSchema)>,
+    ) -> Self {
+        Self { tag, cases, atoms }
+    }
+
+    /// The bare atoms the variant admits in place of a record.
+    #[must_use]
+    pub fn atoms(&self) -> &[&'static str] {
+        &self.atoms
     }
 
     /// The tag field.
@@ -320,6 +351,9 @@ pub enum TypedValue {
     /// A record, its fields in schema order; an absent field without a
     /// default is not held.
     Record(Vec<TypedField>),
+    /// A record of any field names ([`Slot::Fields`]), each name with its
+    /// value, in the UTF-8 byte order of the names.
+    Fields(Vec<(String, TypedNode)>),
     /// Opaque data, as its canonical bytes.
     Opaque(String),
 }
@@ -792,7 +826,27 @@ impl Walk {
             (Slot::Variant(variant), DataValue::Record(fields)) => {
                 self.variant(variant, node, fields)
             }
+            (Slot::Variant(variant), DataValue::Atom(atom))
+                if variant.atoms.contains(&atom.as_str()) =>
+            {
+                Some(TypedValue::Atom(atom.clone()))
+            }
             (Slot::Variant(_), _) => self.wrong_form(node, "a record"),
+            (Slot::Fields(value), DataValue::Record(fields)) => {
+                let mut typed = Some(Vec::with_capacity(fields.len()));
+                for field in fields {
+                    let decoded = self.typed(value, field.value());
+                    typed = typed.zip(decoded).map(|(mut list, decoded)| {
+                        list.push((field.name().to_owned(), decoded));
+                        list
+                    });
+                }
+                let mut fields = typed?;
+                fields.sort_by(|left, right| left.0.as_bytes().cmp(right.0.as_bytes()));
+                Some(TypedValue::Fields(fields))
+            }
+            (Slot::Fields(_), _) => self.wrong_form(node, "a record"),
+            (Slot::Lazy(make), _) => self.slot(&make(), node),
             (Slot::Opaque, _) => write_opaque(node, &mut self.value, &mut self.keys)
                 .map(TypedValue::Opaque),
         }
@@ -1074,6 +1128,19 @@ pub fn compare(left: &TypedValue, right: &TypedValue) -> Ordering {
             }
             left.len().cmp(&right.len())
         }
+        (TypedValue::Fields(left), TypedValue::Fields(right)) => {
+            for (left, right) in left.iter().zip(right) {
+                let order = left
+                    .0
+                    .as_bytes()
+                    .cmp(right.0.as_bytes())
+                    .then_with(|| compare(&left.1.value, &right.1.value));
+                if order != Ordering::Equal {
+                    return order;
+                }
+            }
+            left.len().cmp(&right.len())
+        }
         _ => rank(left).cmp(&rank(right)),
     }
 }
@@ -1091,6 +1158,7 @@ const fn rank(value: &TypedValue) -> u8 {
         TypedValue::Dict(_) => 8,
         TypedValue::Record(_) => 9,
         TypedValue::Opaque(_) => 10,
+        TypedValue::Fields(_) => 11,
     }
 }
 
@@ -1152,6 +1220,18 @@ fn write_value(value: &TypedValue, out: &mut String) {
                 out.push_str(field.name);
                 out.push_str(": ");
                 write_typed(&field.value, out);
+            }
+            out.push('}');
+        }
+        TypedValue::Fields(fields) => {
+            out.push('{');
+            for (index, (name, value)) in fields.iter().enumerate() {
+                if index > 0 {
+                    out.push(' ');
+                }
+                out.push_str(name);
+                out.push_str(": ");
+                write_typed(value, out);
             }
             out.push('}');
         }
