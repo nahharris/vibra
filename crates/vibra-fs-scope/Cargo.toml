@@ -1,6 +1,6 @@
 [package]
 name = "vibra-fs-scope"
-description = "The Windows file-scope adapter: entries opened relative to a held directory handle, without following reparse points, each reporting the names the filesystem gives it. Its Windows module is the second place in the workspace with unsafe code."
+description = "The file-scope adapter on Windows, Linux, and macOS: entries opened relative to a held directory, one name at a time, without following links or crossing mounts, each reporting the names the filesystem gives it. Its platform modules and its system-call seam are the second place in the workspace with unsafe code."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -18,6 +18,10 @@ windows-sys = { workspace = true, features = [
     "Win32_Storage_FileSystem",
     "Win32_System_IO",
 ] }
+
+# The POSIX adapter serves Linux and macOS, not every Unix (Q53).
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+libc = "0.2.189"
 
 # Every workspace lint is restated here, because `[lints] workspace = true`
 # cannot be combined with an override. The architecture test

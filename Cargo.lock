@@ -1193,6 +1193,7 @@ dependencies = [
 name = "vibra-fs-scope"
 version = "0.0.1"
 dependencies = [
+ "libc",
  "windows-sys",
 ]
 
