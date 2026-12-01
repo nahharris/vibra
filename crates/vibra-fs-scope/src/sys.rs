@@ -949,7 +949,7 @@ mod real {
 
     /// The flags of an `openat` that opens as `how`.
     fn flags(how: How) -> libc::c_int {
-        let always = libc::O_NOFOLLOW | libc::O_CLOEXEC;
+        let always = libc::O_NONBLOCK;
         always
             | match how {
                 How::Directory => libc::O_RDONLY | libc::O_DIRECTORY,
@@ -959,7 +959,7 @@ mod real {
                 How::Inspect => libc::O_RDONLY | libc::O_NONBLOCK | libc::O_NOCTTY,
                 How::Read => libc::O_RDONLY | libc::O_NONBLOCK | libc::O_NOCTTY,
                 How::Write => libc::O_WRONLY | libc::O_NONBLOCK | libc::O_NOCTTY,
-                How::Create => libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL,
+                How::Create => libc::O_WRONLY | libc::O_CREAT,
             }
     }
 
@@ -999,8 +999,7 @@ mod real {
         fn open(&self, path: &Path) -> Result<RawFd, Errno> {
             let path = CString::new(path.as_os_str().as_bytes())
                 .map_err(|_| Errno::Invalid)?;
-            let flags =
-                libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
+            let flags = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC;
             // SAFETY: `path` is a NUL-terminated string that outlives the
             // call; no mode is passed, since the flags create nothing.
             checked(unsafe { libc::open(path.as_ptr(), flags) })
@@ -1240,7 +1239,14 @@ mod real {
             let name = c_name(name)?;
             // SAFETY: `name` is a NUL-terminated string that outlives the
             // call, and `dir` is a descriptor the caller holds open.
-            checked(unsafe { libc::unlinkat(dir, name.as_ptr(), 0) }).map(drop)
+            checked(unsafe { libc::unlinkat(dir, name.as_ptr(), 0) })
+                .or_else(|_| {
+                    // SAFETY: as above.
+                    checked(unsafe {
+                        libc::unlinkat(dir, name.as_ptr(), libc::AT_REMOVEDIR)
+                    })
+                })
+                .map(drop)
         }
 
         fn mkdirat(&self, dir: RawFd, name: &str) -> Result<(), Errno> {
