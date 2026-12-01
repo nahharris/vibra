@@ -401,24 +401,8 @@ impl ScopedDir {
         base: RawFd,
         visit: impl FnMut(&sys::Entry) -> bool,
     ) -> Result<(), Errno> {
-        thread_local! {
-            static DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-        }
-        let nested = DEPTH.with(|depth| {
-            let now = depth.get();
-            depth.set(now.saturating_add(1));
-            now > 0
-        });
-        let result = if nested {
-            read_stream(calls, Owned::new(base), visit)
-        } else {
-            match calls.openat(base, ".", How::Directory) {
-                Ok(fd) => read_stream(calls, Owned::new(fd), visit),
-                Err(errno) => Err(errno),
-            }
-        };
-        DEPTH.with(|depth| depth.set(depth.get().saturating_sub(1)));
-        result
+        let fd = calls.openat(base, ".", How::Directory)?;
+        read_stream(calls, Owned::new(fd), visit)
     }
 }
 
