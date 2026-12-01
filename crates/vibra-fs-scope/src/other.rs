@@ -1,8 +1,8 @@
-//! Every platform other than Windows: no root can be acquired, so
-//! [`ScopedDir::open_root`] returns [`ScopeError::Unsupported`] and no other
-//! operation can be reached. The signatures are those of the Windows adapter,
-//! the publish primitive's included, and each answers
-//! [`ScopeError::Unsupported`] after the name check.
+//! Every platform that is neither Windows nor Linux nor macOS: no root can be
+//! acquired, so [`ScopedDir::open_root`] returns [`ScopeError::Unsupported`]
+//! and no other operation can be reached. The signatures are those of the
+//! Windows and POSIX adapters, the publish primitive's included, and each
+//! answers [`ScopeError::Unsupported`] after the name check.
 
 use std::marker::PhantomData;
 use std::path::Path;

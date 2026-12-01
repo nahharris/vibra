@@ -18,10 +18,7 @@
 //! a prepared volume. The types compile on every platform; on a platform
 //! whose adapter makes no POSIX call, [`Script::install`] answers `None`.
 
-#![cfg_attr(
-    not(any(target_os = "linux", target_os = "macos")),
-    allow(dead_code)
-)]
+#![cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
 
 use std::any::Any;
 use std::cell::RefCell;
@@ -208,7 +205,10 @@ pub(crate) struct Stream {
 
 impl fmt::Debug for Stream {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.debug_struct("Stream").field("fd", &self.fd).finish()
+        formatter
+            .debug_struct("Stream")
+            .field("fd", &self.fd)
+            .finish()
     }
 }
 
@@ -612,7 +612,9 @@ impl Calls for Scripted {
     }
 
     fn openat(&self, dir: RawFd, name: &str, how: How) -> Result<RawFd, Errno> {
-        self.plain(Call::Openat, dir, name, || self.inner.openat(dir, name, how))
+        self.plain(Call::Openat, dir, name, || {
+            self.inner.openat(dir, name, how)
+        })
     }
 
     fn fstat(&self, fd: RawFd) -> Result<Stat, Errno> {
@@ -651,7 +653,9 @@ impl Calls for Scripted {
     }
 
     fn renameat(&self, dir: RawFd, from: &str, to: &str) -> Result<(), Errno> {
-        self.plain(Call::Renameat, dir, to, || self.inner.renameat(dir, from, to))
+        self.plain(Call::Renameat, dir, to, || {
+            self.inner.renameat(dir, from, to)
+        })
     }
 
     fn rename_exclusive(&self, dir: RawFd, from: &str, to: &str) -> Result<(), Errno> {
@@ -833,7 +837,11 @@ mod real {
 
     /// The answer of a call that returns `-1` on failure.
     fn checked(answer: libc::c_int) -> Result<libc::c_int, Errno> {
-        if answer == -1 { Err(last()) } else { Ok(answer) }
+        if answer == -1 {
+            Err(last())
+        } else {
+            Ok(answer)
+        }
     }
 
     /// `name` as a C string; a name with a NUL byte cannot be passed.
@@ -923,8 +931,10 @@ mod real {
 
     impl Calls for Real {
         fn open(&self, path: &Path) -> Result<RawFd, Errno> {
-            let path = CString::new(path.as_os_str().as_bytes()).map_err(|_| Errno::Invalid)?;
-            let flags = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
+            let path = CString::new(path.as_os_str().as_bytes())
+                .map_err(|_| Errno::Invalid)?;
+            let flags =
+                libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
             // SAFETY: `path` is a NUL-terminated string that outlives the
             // call; no mode is passed, since the flags create nothing.
             checked(unsafe { libc::open(path.as_ptr(), flags) })
@@ -937,7 +947,9 @@ mod real {
             // call, and `dir` is a descriptor the caller holds open. The mode
             // is passed as the `unsigned int` the variadic argument expects;
             // the call reads it only with `O_CREAT`.
-            checked(unsafe { libc::openat(dir, name.as_ptr(), flags(how), permissions) })
+            checked(unsafe {
+                libc::openat(dir, name.as_ptr(), flags(how), permissions)
+            })
         }
 
         fn fstat(&self, fd: RawFd) -> Result<Stat, Errno> {
@@ -991,7 +1003,10 @@ mod real {
             // SAFETY: the structure was zeroed, a valid value of it, and the
             // call wrote what it returns over it.
             let result = unsafe { buffer.assume_init_ref() };
-            Ok((result.stx_mask & libc::STATX_MNT_ID != 0).then_some(result.stx_mnt_id))
+            Ok(
+                (result.stx_mask & libc::STATX_MNT_ID != 0)
+                    .then_some(result.stx_mnt_id),
+            )
         }
 
         #[cfg(target_os = "macos")]
@@ -1019,7 +1034,9 @@ mod real {
             Ok(REMOTE
                 .iter()
                 .find(|(magic, _)| *magic == kind)
-                .map_or(Volume::Local, |(_, name)| Volume::Remote((*name).to_owned())))
+                .map_or(Volume::Local, |(_, name)| {
+                    Volume::Remote((*name).to_owned())
+                }))
         }
 
         #[cfg(target_os = "macos")]
@@ -1059,11 +1076,7 @@ mod real {
         }
 
         fn readdir(&self, stream: &mut Stream) -> Result<Option<Entry>, Errno> {
-            let dir = stream
-                .inner
-                .downcast_mut::<Dir>()
-                .ok_or(Errno::Invalid)?
-                .0;
+            let dir = stream.inner.downcast_mut::<Dir>().ok_or(Errno::Invalid)?.0;
             clear_errno();
             // SAFETY: `dir` is the open stream this value owns; the entry the
             // call returns stays valid until the next call on the stream,
@@ -1098,27 +1111,50 @@ mod real {
             let (from, to) = (c_name(from)?, c_name(to)?);
             // SAFETY: both names are NUL-terminated strings that outlive the
             // call, and `dir` is a descriptor the caller holds open.
-            checked(unsafe { libc::renameat(dir, from.as_ptr(), dir, to.as_ptr()) }).map(drop)
+            checked(unsafe { libc::renameat(dir, from.as_ptr(), dir, to.as_ptr()) })
+                .map(drop)
         }
 
         #[cfg(target_os = "linux")]
-        fn rename_exclusive(&self, dir: RawFd, from: &str, to: &str) -> Result<(), Errno> {
+        fn rename_exclusive(
+            &self,
+            dir: RawFd,
+            from: &str,
+            to: &str,
+        ) -> Result<(), Errno> {
             let (from, to) = (c_name(from)?, c_name(to)?);
             // SAFETY: both names are NUL-terminated strings that outlive the
             // call, and `dir` is a descriptor the caller holds open.
             checked(unsafe {
-                libc::renameat2(dir, from.as_ptr(), dir, to.as_ptr(), libc::RENAME_NOREPLACE)
+                libc::renameat2(
+                    dir,
+                    from.as_ptr(),
+                    dir,
+                    to.as_ptr(),
+                    libc::RENAME_NOREPLACE,
+                )
             })
             .map(drop)
         }
 
         #[cfg(target_os = "macos")]
-        fn rename_exclusive(&self, dir: RawFd, from: &str, to: &str) -> Result<(), Errno> {
+        fn rename_exclusive(
+            &self,
+            dir: RawFd,
+            from: &str,
+            to: &str,
+        ) -> Result<(), Errno> {
             let (from, to) = (c_name(from)?, c_name(to)?);
             // SAFETY: both names are NUL-terminated strings that outlive the
             // call, and `dir` is a descriptor the caller holds open.
             checked(unsafe {
-                libc::renameatx_np(dir, from.as_ptr(), dir, to.as_ptr(), libc::RENAME_EXCL)
+                libc::renameatx_np(
+                    dir,
+                    from.as_ptr(),
+                    dir,
+                    to.as_ptr(),
+                    libc::RENAME_EXCL,
+                )
             })
             .map(drop)
         }

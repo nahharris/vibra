@@ -203,7 +203,8 @@ impl ScopedDir {
     pub fn stat(&self, names: &[&str]) -> Result<Metadata, WalkError> {
         name::check_each(names)?;
         let calls = sys::active();
-        let (opened, real_names) = self.walk_to(&*calls, names, How::Inspect, Need::Any)?;
+        let (opened, real_names) =
+            self.walk_to(&*calls, names, How::Inspect, Need::Any)?;
         let kind = entry_kind(opened.stat.kind);
         let size = if kind == EntryKind::File {
             opened.stat.size
@@ -321,7 +322,9 @@ impl ScopedDir {
         }
         self.same_mount(calls, fd.fd(), "", &stat)?;
         match (need, stat.kind) {
-            (Need::Directory, Kind::File | Kind::Other) => Err(ScopeError::NotADirectory),
+            (Need::Directory, Kind::File | Kind::Other) => {
+                Err(ScopeError::NotADirectory)
+            }
             (Need::File, Kind::Directory | Kind::Other) => Err(ScopeError::NotAFile),
             _ => Ok(Opened { fd, stat }),
         }
@@ -375,7 +378,9 @@ impl ScopedDir {
         .map_err(io_error)?;
         let mut found = found.into_iter();
         match (found.next(), found.next()) {
-            (Some(name), None) => String::from_utf8(name).map_err(|_| ScopeError::NotUnicode),
+            (Some(name), None) => {
+                String::from_utf8(name).map_err(|_| ScopeError::NotUnicode)
+            }
             _ => Err(ScopeError::DeniedName),
         }
     }
@@ -432,7 +437,12 @@ fn read_stream(
 /// directory open is looked at once more: a symbolic link in the name's
 /// place is [`ScopeError::DeniedReparse`], whatever the platform answered
 /// first. The look opens nothing.
-fn classify(calls: &dyn Calls, base: RawFd, component: &str, errno: Errno) -> ScopeError {
+fn classify(
+    calls: &dyn Calls,
+    base: RawFd,
+    component: &str,
+    errno: Errno,
+) -> ScopeError {
     if errno == Errno::NotDirectory
         && calls
             .fstatat(base, component)
@@ -499,7 +509,8 @@ impl ScopedParent<'_> {
             .map_err(mapped)?;
         let mut real_names = self.real_names.clone();
         real_names.push(leaf.to_owned());
-        let mut file = ScopedFile::new(sys::into_file(Owned::new(fd)), real_names, 0, 1);
+        let mut file =
+            ScopedFile::new(sys::into_file(Owned::new(fd)), real_names, 0, 1);
         file.renamable = renamable;
         Ok(file)
     }
@@ -631,7 +642,8 @@ impl ScopedFile {
         let calls = sys::active();
         let mine = calls.fstat(sys::fd_of(&self.file)).map_err(io_error)?;
         let staged = calls.fstatat(parent.base(), &source).map_err(mapped)?;
-        if staged.kind != Kind::File || staged.dev != mine.dev || staged.ino != mine.ino {
+        if staged.kind != Kind::File || staged.dev != mine.dev || staged.ino != mine.ino
+        {
             return Err(ScopeError::Denied);
         }
         match mode {
