@@ -373,6 +373,10 @@ enum Action {
     Before(Box<dyn FnMut()>),
     /// The call is made and answers another inode number.
     OtherInode,
+    /// The call is made and answers another device.
+    OtherDevice,
+    /// The call is made and answers another mount identifier.
+    OtherMount,
 }
 
 impl fmt::Debug for Action {
@@ -381,6 +385,8 @@ impl fmt::Debug for Action {
             Self::Fail(errno) => write!(formatter, "Fail({errno:?})"),
             Self::Before(_) => formatter.write_str("Before"),
             Self::OtherInode => formatter.write_str("OtherInode"),
+            Self::OtherDevice => formatter.write_str("OtherDevice"),
+            Self::OtherMount => formatter.write_str("OtherMount"),
         }
     }
 }
@@ -400,6 +406,7 @@ struct Step {
 pub struct Script {
     steps: Vec<Step>,
     without_mount_id: bool,
+    remote_volume: bool,
 }
 
 impl Script {
@@ -438,11 +445,32 @@ impl Script {
         self.step(when, Action::OtherInode)
     }
 
+    /// The call `when`, an `fstat` or an `fstatat`, answers a device that is
+    /// not the entry's, as an entry across a mount has.
+    #[must_use]
+    pub fn other_device(self, when: When) -> Self {
+        self.step(when, Action::OtherDevice)
+    }
+
+    /// The call `when`, a `statx`, answers a mount identifier that is not
+    /// the entry's, as an entry below a bind mount has.
+    #[must_use]
+    pub fn other_mount(self, when: When) -> Self {
+        self.step(when, Action::OtherMount)
+    }
+
     /// Every `statx` answers a result whose mask lacks `STATX_MNT_ID`, as a
     /// kernel before Linux 5.8 does.
     #[must_use]
     pub fn without_mount_id(mut self) -> Self {
         self.without_mount_id = true;
+        self
+    }
+
+    /// Every `fstatfs` answers a remote filesystem, as on an NFS mount.
+    #[must_use]
+    pub fn remote_volume(mut self) -> Self {
+        self.remote_volume = true;
         self
     }
 
@@ -457,6 +485,7 @@ impl Script {
             state: RefCell::new(State {
                 steps: self.steps,
                 without_mount_id: self.without_mount_id,
+                remote_volume: self.remote_volume,
                 log: Vec::new(),
             }),
         });
@@ -490,12 +519,21 @@ impl Drop for Installed {
     }
 }
 
-/// The steps, the log, and the mount-identifier switch of a script.
+/// The steps, the log, and the switches of a script.
 #[derive(Debug)]
 struct State {
     steps: Vec<Step>,
     without_mount_id: bool,
+    remote_volume: bool,
     log: Vec<Logged>,
+}
+
+/// What a call answers in place of the real values.
+#[derive(Clone, Copy, Debug, Default)]
+struct Changes {
+    other_inode: bool,
+    other_device: bool,
+    other_mount: bool,
 }
 
 /// What the steps of one call decided.
@@ -503,7 +541,7 @@ struct State {
 struct Fired {
     hooks: Vec<Box<dyn FnMut()>>,
     fail: Option<Errno>,
-    other_inode: bool,
+    changes: Changes,
 }
 
 /// The scripted implementation: the steps of a script over the calls that
@@ -538,7 +576,9 @@ impl Scripted {
             match step.action.take() {
                 Some(Action::Fail(errno)) => fired.fail = Some(errno),
                 Some(Action::Before(hook)) => fired.hooks.push(hook),
-                Some(Action::OtherInode) => fired.other_inode = true,
+                Some(Action::OtherInode) => fired.changes.other_inode = true,
+                Some(Action::OtherDevice) => fired.changes.other_device = true,
+                Some(Action::OtherMount) => fired.changes.other_mount = true,
                 None => {}
             }
         }
@@ -562,7 +602,7 @@ impl Scripted {
         fd: RawFd,
         name: &str,
         real: impl FnOnce() -> Result<T, Errno>,
-    ) -> (Result<T, Errno>, bool) {
+    ) -> (Result<T, Errno>, Changes) {
         let fired = self.fire(call, name);
         for mut hook in fired.hooks {
             hook();
@@ -572,7 +612,7 @@ impl Scripted {
             None => real(),
         };
         self.record(call, fd, name, result.as_ref().err().copied());
-        (result, fired.other_inode)
+        (result, fired.changes)
     }
 
     fn plain<T>(
@@ -592,16 +632,19 @@ impl Scripted {
         name: &str,
         real: impl FnOnce() -> Result<Stat, Errno>,
     ) -> Result<Stat, Errno> {
-        let (result, other) = self.run(call, fd, name, real);
-        result.map(|stat| {
-            if other {
-                Stat {
-                    ino: stat.ino ^ (1 << 40),
-                    ..stat
-                }
+        let (result, changes) = self.run(call, fd, name, real);
+        result.map(|stat| Stat {
+            ino: if changes.other_inode {
+                stat.ino ^ (1 << 40)
             } else {
-                stat
-            }
+                stat.ino
+            },
+            dev: if changes.other_device {
+                stat.dev ^ 1
+            } else {
+                stat.dev
+            },
+            ..stat
         })
     }
 }
@@ -627,15 +670,26 @@ impl Calls for Scripted {
 
     fn statx(&self, dir: RawFd, name: &str) -> Result<Option<u64>, Errno> {
         let without = self.state.borrow().without_mount_id;
-        self.plain(Call::Statx, dir, name, || {
+        let (result, changes) = self.run(Call::Statx, dir, name, || {
             self.inner
                 .statx(dir, name)
                 .map(|mount| mount.filter(|_| !without))
-        })
+        });
+        result
+            .map(|mount| mount.map(|id| if changes.other_mount { id ^ 1 } else { id }))
     }
 
     fn fstatfs(&self, fd: RawFd) -> Result<Volume, Errno> {
-        self.plain(Call::Fstatfs, fd, "", || self.inner.fstatfs(fd))
+        let remote = self.state.borrow().remote_volume;
+        self.plain(Call::Fstatfs, fd, "", || {
+            self.inner.fstatfs(fd).map(|volume| {
+                if remote {
+                    Volume::Remote("nfs".to_owned())
+                } else {
+                    volume
+                }
+            })
+        })
     }
 
     fn fdopendir(&self, fd: RawFd) -> Result<Stream, Errno> {
