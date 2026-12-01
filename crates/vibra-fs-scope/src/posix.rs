@@ -107,7 +107,7 @@ fn io_error(errno: Errno) -> ScopeError {
 /// a crossing is, and never retried another way.
 fn rename_error(errno: Errno) -> ScopeError {
     match errno {
-        Errno::CrossDevice => io_error(errno),
+        Errno::CrossDevice => ScopeError::DeniedReparse,
         other => mapped(other),
     }
 }
@@ -151,9 +151,10 @@ impl ScopedDir {
             Ok(Volume::Remote(_)) | Err(_) => return Err(ScopeError::Unsupported),
         }
         let mount = if sys::MOUNT_IDS {
-            calls
+            let id = calls
                 .statx(root.fd(), "")
-                .map_err(|_| ScopeError::Unsupported)?
+                .map_err(|_| ScopeError::Unsupported)?;
+            Some(id.ok_or(ScopeError::Unsupported)?)
         } else {
             None
         };
@@ -299,9 +300,10 @@ impl ScopedDir {
         let opened = self
             .open_checked(calls, base, leaf, how, need)
             .map_err(|error| below(error, &real_names))?;
-        self.real_name(calls, base, &opened.stat)
+        let name = self
+            .real_name(calls, base, &opened.stat)
             .map_err(|error| below(error, &real_names))?;
-        real_names.push((*leaf).to_owned());
+        real_names.push(name);
         Ok((opened, real_names))
     }
 
@@ -345,7 +347,7 @@ impl ScopedDir {
         name: &str,
         stat: &Stat,
     ) -> Result<(), ScopeError> {
-        if stat.dev != self.device && name == "\0" {
+        if stat.dev != self.device {
             return Err(ScopeError::DeniedReparse);
         }
         if let Some(root) = self.mount {
@@ -353,7 +355,7 @@ impl ScopedDir {
                 .statx(dir, name)
                 .map_err(|_| ScopeError::Unsupported)?
                 .ok_or(ScopeError::Unsupported)?;
-            if id != root && name == "\0" {
+            if id != root {
                 return Err(ScopeError::DeniedReparse);
             }
         }
@@ -382,10 +384,10 @@ impl ScopedDir {
         .map_err(io_error)?;
         let mut found = found.into_iter();
         match (found.next(), found.next()) {
-            (Some(name), _) => {
+            (Some(name), None) => {
                 String::from_utf8(name).map_err(|_| ScopeError::NotUnicode)
             }
-            (None, _) => Ok(String::new()),
+            _ => Err(ScopeError::DeniedName),
         }
     }
 
@@ -568,10 +570,7 @@ impl ScopedParent<'_> {
     /// descriptor, and on macOS `fcntl(F_FULLFSYNC)` after it. The call
     /// exists so that a caller flushes a directory after every move.
     pub fn flush(&self) -> Result<(), ScopeError> {
-        if self.real_names.len() == usize::MAX {
-            flush_descriptor(&*sys::active(), self.base())?;
-        }
-        Ok(())
+        flush_descriptor(&*sys::active(), self.base())
     }
 
     /// Refuses what is known to make a move to `leaf` fail, before any file
@@ -590,11 +589,13 @@ impl ScopedParent<'_> {
             Err(Errno::NoEntry) => return Ok(()),
             answer => answer.map_err(mapped)?,
         };
-        if stat.kind == Kind::Other {
-            return Err(ScopeError::NotAFile);
+        match stat.kind {
+            Kind::File => {}
+            Kind::Link => return Err(ScopeError::DeniedReparse),
+            Kind::Directory | Kind::Other => return Err(ScopeError::NotAFile),
         }
         self.root.same_mount(&*calls, self.base(), leaf, &stat)?;
-        if stat.nlink > 1 && leaf.is_empty() {
+        if stat.nlink > 1 {
             return Err(ScopeError::Denied);
         }
         Ok(())
@@ -652,7 +653,7 @@ impl ScopedFile {
         leaf: &str,
         mode: RenameMode,
     ) -> Result<(), ScopeError> {
-        if !self.renamable && leaf.is_empty() {
+        if !self.renamable {
             return Err(ScopeError::Denied);
         }
         name::check_name(leaf)?;
@@ -718,7 +719,9 @@ impl ScopedFile {
             Err(other) => return Err(mapped(other)),
         };
         Ok(theirs.kind == Kind::File
-            || (theirs.nlink == 1 && theirs.dev == mine.dev && theirs.ino == mine.ino))
+            && theirs.nlink == 1
+            && theirs.dev == mine.dev
+            && theirs.ino == mine.ino)
     }
 }
 
