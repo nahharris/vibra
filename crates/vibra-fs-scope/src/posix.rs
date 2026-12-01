@@ -125,8 +125,8 @@ impl ScopedDir {
     /// Acquires `path` as a root: `open(2)` of the path with `O_RDONLY |
     /// O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC`, once. A path whose last
     /// component is a symbolic link is [`ScopeError::DeniedReparse`], whether
-    /// the open answers `ELOOP` or, as Linux and macOS answer `O_DIRECTORY`
-    /// on a link, `ENOTDIR` with `lstat` reporting a link; one
+    /// the open answers `ELOOP` or `ENOTDIR`, which `lstat` then tells apart
+    /// as the walk's `fstatat` does; one
     /// that `fstat` does not report as a directory is
     /// [`ScopeError::NotADirectory`]. A root on a remote volume (`fstatfs`),
     /// one whose mount identifier the kernel does not give (Linux `statx`
@@ -137,11 +137,7 @@ impl ScopedDir {
         let calls = sys::active();
         let root = match calls.open(path) {
             Ok(fd) => Owned::new(fd),
-            Err(Errno::NotDirectory)
-                if calls.lstat(path).is_ok_and(|stat| stat.kind == Kind::Link) =>
-            {
-                return Err(ScopeError::DeniedReparse);
-            }
+            Err(Errno::NotDirectory) => return Err(not_a_directory(calls.lstat(path))),
             Err(errno) => return Err(mapped(errno)),
         };
         let stat = calls.fstat(root.fd()).map_err(io_error)?;
@@ -444,23 +440,36 @@ fn read_stream(
 }
 
 /// The failure of an `openat`, as the closed error enum. `ENOTDIR` of a
-/// directory open is looked at once more: a symbolic link in the name's
-/// place is [`ScopeError::DeniedReparse`], whatever the platform answered
-/// first. The look opens nothing.
+/// directory open is looked at once more, by [`not_a_directory`]. The look
+/// opens nothing.
 fn classify(
     calls: &dyn Calls,
     base: RawFd,
     component: &str,
     errno: Errno,
 ) -> ScopeError {
-    if errno == Errno::NotDirectory
-        && calls
-            .fstatat(base, component)
-            .is_ok_and(|stat| stat.kind == Kind::Link)
-    {
-        return ScopeError::DeniedReparse;
+    if errno == Errno::NotDirectory {
+        return not_a_directory(calls.fstatat(base, component));
     }
     mapped(errno)
+}
+
+/// What an `ENOTDIR` of a directory open means, from a second look at the
+/// name that does not follow a link. Linux and macOS answer `ENOTDIR`, not
+/// `ELOOP`, when `O_DIRECTORY | O_NOFOLLOW` meets a symbolic link, so the
+/// name held a file or a link when it was opened. A file or another
+/// non-directory in its place now is [`ScopeError::NotADirectory`]. Anything
+/// else (a link, a directory, or no entry) means the entry is a link or was
+/// exchanged between the two calls; the walk cannot tell which, so it fails
+/// closed as [`ScopeError::DeniedReparse`].
+fn not_a_directory(now: Result<Stat, Errno>) -> ScopeError {
+    match now {
+        Ok(Stat {
+            kind: Kind::File | Kind::Other,
+            ..
+        }) => ScopeError::NotADirectory,
+        _ => ScopeError::DeniedReparse,
+    }
 }
 
 fn entry_kind(kind: Kind) -> EntryKind {

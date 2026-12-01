@@ -847,6 +847,19 @@ fn atk_posix_seam_every_branch() {
         is_denied_reparse,
     );
     drop(installed);
+    // The entry was exchanged between the open and the second look: a
+    // directory, or nothing, is in the name's place by then.
+    for (name, label) in [
+        ("d", "walk: openat ENOTDIR, a directory in its place"),
+        ("gone", "walk: openat ENOTDIR, no entry in its place"),
+    ] {
+        let installed = install(
+            Script::new()
+                .fail(When::call(Call::Openat).named(name), Errno::NotDirectory),
+        );
+        branches.refused(label, root.open_parent(&[name]), is_denied_reparse);
+        drop(installed);
+    }
     let installed = install(
         Script::new().fail(When::call(Call::Openat).named("f.txt"), Errno::IsDirectory),
     );
