@@ -762,8 +762,8 @@ fn atk_posix_seam_every_branch() {
         ),
         (
             Errno::NotDirectory,
-            is_not_a_directory,
-            "open_root: open ENOTDIR",
+            is_denied_reparse,
+            "open_root: open ENOTDIR, a directory in its place",
         ),
         (Errno::NoEntry, is_not_found, "open_root: open ENOENT"),
         (Errno::Access, is_io, "open_root: open EACCES"),
@@ -772,6 +772,14 @@ fn atk_posix_seam_every_branch() {
         branches.refused(label, open_root(), expected);
         drop(installed);
     }
+    let installed =
+        install(Script::new().fail(When::call(Call::Open), Errno::NotDirectory));
+    branches.refused(
+        "open_root: open ENOTDIR of a file",
+        ScopedDir::open_root(&inside.join("f.txt")),
+        is_not_a_directory,
+    );
+    drop(installed);
     let installed =
         install(Script::new().fail(When::call(Call::Open), Errno::NotDirectory));
     branches.refused(
