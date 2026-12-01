@@ -46,9 +46,9 @@ Crates: `vibra-syntax`, `vibra-workspace`, `vibra-cli`, `vibra-conformance`,
 | `crates/vibra-syntax/src/source/section.rs:148` | `pub struct Section` | a section's keyword and operand spans |
 | `crates/vibra-fmt/src/lib.rs:43` | `pub fn format_document(document: &Document) -> Option<String> {` | the printer of a composed tree |
 | `crates/vibra-workspace/src/snapshot.rs:225` | `pub fn capture(` | the capture, which reads through the `FileTree` of step 02 and so captures a staged tree as it captures a real one |
-| `crates/vibra-workspace/src/snapshot.rs:444` | `pub fn with_module_bytes(&self, source_id: &str, bytes: &[u8]) -> Option<Self> {` | the byte swap this step retires: it cannot add a unit, a module, or a dependency |
+| `crates/vibra-workspace/src/snapshot.rs:450` | `pub fn with_module_bytes(&self, source_id: &str, bytes: &[u8]) -> Option<Self> {` | the byte swap this step retires: it cannot add a unit, a module, or a dependency |
 | `crates/vibra-workspace/src/semantic.rs:110` | `pub fn check_snapshot` | the re-check of the staged snapshot, whole |
-| `crates/vibra-workspace/src/format_plan.rs:393` | `pub fn plan_format` | the formatting of a staged module |
+| `crates/vibra-workspace/src/format_plan.rs:405` | `pub fn plan_format` | the formatting of a staged module |
 | `crates/vibra-resolve/src/snapshot.rs:54` | `pub struct ResolvedDeclaration` | a declaration's identity and span |
 | `crates/vibra-resolve/src/snapshot.rs:280` | `pub fn references` | the resolution a staged check gives |
 | `crates/vibra-workspace/src/project.rs:571` | `pub fn project_schema` | the typed document a data slot is addressed in |

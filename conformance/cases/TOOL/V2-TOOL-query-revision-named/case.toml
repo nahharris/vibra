@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-revision-named"
+rule = "V2-TOOL-query-revision-named"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a query answers from one captured revision; @workspace is the compact payload alone, with no identity and no node"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@workspace'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

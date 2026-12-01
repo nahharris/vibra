@@ -27,7 +27,7 @@ fn help_json() {
         .filter(|capability| capability["supported"] == true)
         .map(|capability| capability["command"].as_str().expect("command"))
         .collect::<Vec<_>>();
-    assert_eq!(supported, ["fmt", "check", "test", "run", "help"]);
+    assert_eq!(supported, ["fmt", "check", "test", "run", "query", "help"]);
     assert!(
         document["payload"]["usage"]
             .as_str()
@@ -77,6 +77,14 @@ fn help_names_what_it_supports_and_nothing_else() {
                 Some("run") => (
                     json!(["workspaceRun"]),
                     json!(["interpreterV2"]),
+                    json!([
+                        "urn:vibra:schema:v2:command-result",
+                        "urn:vibra:schema:v2:diagnostic"
+                    ]),
+                ),
+                Some("query") => (
+                    json!(["query"]),
+                    json!(["toolingV2"]),
                     json!([
                         "urn:vibra:schema:v2:command-result",
                         "urn:vibra:schema:v2:diagnostic"
@@ -148,6 +156,7 @@ fn help_marks_unavailable() {
             "check [TARGET]",
             "test [TEST]",
             "run [TARGET] [-- ARG...]",
+            "query SUBJECT [--include METADATA] [--expand RELATIONS]",
         ]
         .contains(line)
         {
@@ -161,8 +170,8 @@ fn help_marks_unavailable() {
             .iter()
             .filter(|line| !line.contains("unavailable"))
             .count(),
-        5,
-        "exactly help, fmt, check, test, and run are shown as working"
+        6,
+        "exactly help, fmt, check, test, run, and query are shown as working"
     );
     assert!(outcome.stderr.is_empty());
 }

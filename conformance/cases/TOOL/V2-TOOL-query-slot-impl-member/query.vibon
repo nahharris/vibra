@@ -1,0 +1,11 @@
+{
+  subject: "@app.model.User.impl.\"Printable\".render"
+  resolvedKind: "slot"
+  identity: {canonical: "sha256:b5673072a84a68814279628bd09935dffba4aed2aa7bd11e16ce7e9f61efee4c.render" kind: "@fn"}
+  metadata: {
+    identity: {canonical: "sha256:b5673072a84a68814279628bd09935dffba4aed2aa7bd11e16ce7e9f61efee4c.render" kind: "@fn"}
+    nodeId: "src/app/model.vib#136-220"
+    resolvedKind: "slot"
+  }
+  expansions: [:]
+}

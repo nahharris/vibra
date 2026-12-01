@@ -184,8 +184,8 @@ fn inventory_derived_from_the_profiles() {
 
 /// The seams of step 02: `eval`, every `edit` subcommand, and `reference`
 /// offer their case operations once supported, each of a known profile;
-/// `help` lists the same support as before, and the three lists of every
-/// unsupported command stay empty.
+/// `query` offers its operation; `help` lists the supported commands, and
+/// the three lists of every unsupported command stay empty.
 #[test]
 fn the_new_rows_name_their_operations_and_help_is_unchanged() {
     for line in &LINES {
@@ -197,6 +197,7 @@ fn the_new_rows_name_their_operations_and_help_is_unchanged() {
             ["check"] => &["workspaceCheck"],
             ["test"] => &["workspaceTest"],
             ["run"] => &["workspaceRun"],
+            ["query"] => &["query"],
             ["help"] => &["help"],
             _ => &[],
         };
@@ -220,7 +221,7 @@ fn the_new_rows_name_their_operations_and_help_is_unchanged() {
             )
         })
         .collect::<Vec<_>>();
-    let supported = ["fmt", "check", "test", "run", "help"];
+    let supported = ["fmt", "check", "test", "run", "query", "help"];
     assert_eq!(listed.len(), 24);
     for (command, flag, operations, profiles) in listed {
         assert_eq!(flag, supported.contains(&command.as_str()), "{command}");

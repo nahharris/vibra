@@ -54,7 +54,7 @@ pub use envelope::{
 };
 pub use eval_payload::EvalPayload;
 pub use lint_payload::LintPayload;
-pub use query_payload::QueryPayload;
+pub use query_payload::{QueryIdentity, QueryPayload, ResolvedKind};
 pub use reference_payload::ReferencePayload;
 pub use run_payload::{
     BindingRecordDocument, BindingStatus, DriverRecord, RunPayload,

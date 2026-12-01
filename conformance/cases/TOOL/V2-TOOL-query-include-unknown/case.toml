@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-include-unknown"
+rule = "V2-TOOL-query-include-unknown"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: an include outside the option table is invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.double'
+include = ["types"]
+
+[expect]
+verdict = "refuted"

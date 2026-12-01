@@ -33,19 +33,22 @@ written in schema order with no defaulted field and no comment, so
 canonicalizing it is collapsing its layout. The script refuses a manifest
 that has a comment.
 
-Every expected observation of a case that holds `revision: "sha256:..."` is
-an observation of the case's tree, and every such revision must be the
-case's.
+Every expected observation of a case that holds `revision: "sha256:..."` or
+`workspaceRevision: "sha256:..."` is an observation of the case's tree, and
+every such revision must be the case's. The observations are the files
+beside `case.toml` and the VIBON files its `[expect]` table names under
+`query` and `edit`, wherever they lie in the case.
 
 .PARAMETER Root
 The corpus directory, such as `conformance/cases`.
 
 .PARAMETER Write
-Rewrites every expected `revision` of the corpus to the computed one.
+Rewrites every expected `revision` and `workspaceRevision` of the corpus to
+the computed one.
 
 .PARAMETER Check
-Changes nothing; exits 1 and names each case whose expected `revision`
-differs from the computed one.
+Changes nothing; exits 1 and names each case whose expected `revision` or
+`workspaceRevision` differs from the computed one.
 
 .PARAMETER Tree
 Prints the revision of the project tree at this path and changes nothing.
@@ -215,7 +218,21 @@ if ($Write -eq $Check) {
     throw 'pass exactly one of -Write and -Check'
 }
 
-$pattern = 'revision: "sha256:[0-9a-f]{64}"'
+# A `revision` or `workspaceRevision` field, not the tail of a longer name.
+$pattern = '(?<![A-Za-z0-9])(revision|workspaceRevision): "sha256:[0-9a-f]{64}"'
+
+# The files the `[expect]` table of a manifest names under `query` and
+# `edit`, relative to the case directory.
+function Get-ExpectedPayloadFiles([string] $CaseText, [string] $CaseDirectory) {
+    $expect = [regex]::Match($CaseText, '(?ms)^\[expect\]\s*$(.*?)(?=^\[|\z)')
+    if (-not $expect.Success) { return }
+    foreach ($entry in [regex]::Matches(
+            $expect.Groups[1].Value, '(?m)^(?:query|edit)\s*=\s*"([^"]*)"')) {
+        $file = Join-Path $CaseDirectory $entry.Groups[1].Value
+        if (Test-Path -LiteralPath $file -PathType Leaf) { Get-Item -LiteralPath $file }
+    }
+}
+
 $stale = [System.Collections.Generic.List[string]]::new()
 $rewritten = [System.Collections.Generic.List[string]]::new()
 foreach ($manifest in Get-ChildItem -LiteralPath $Root -Recurse -File -Filter 'case.toml') {
@@ -223,23 +240,28 @@ foreach ($manifest in Get-ChildItem -LiteralPath $Root -Recurse -File -Filter 'c
     $caseText = [System.IO.File]::ReadAllText($manifest.FullName, $utf8)
     $treeMatch = [regex]::Match($caseText, '(?m)^tree\s*=\s*"([^"]*)"')
     if (-not $treeMatch.Success) { continue }
-    $observations = Get-ChildItem -LiteralPath $caseDirectory -File |
-        Where-Object { $_.Name -ne 'case.toml' } |
+    $candidates = @(Get-ChildItem -LiteralPath $caseDirectory -File |
+            Where-Object { $_.Name -ne 'case.toml' }) +
+        @(Get-ExpectedPayloadFiles $caseText $caseDirectory)
+    $observations = $candidates |
+        Sort-Object -Property FullName -Unique |
         Where-Object { [regex]::IsMatch([System.IO.File]::ReadAllText($_.FullName, $utf8), $pattern) }
     if (-not $observations) { continue }
     $caseId = [regex]::Match($caseText, '(?m)^id\s*=\s*"([^"]*)"').Groups[1].Value
     $revision = Get-TreeRevision (Join-Path $caseDirectory $treeMatch.Groups[1].Value) $toolchain
-    $expected = "revision: `"$revision`""
+    $value = "`"$revision`""
     foreach ($observation in $observations) {
         $text = [System.IO.File]::ReadAllText($observation.FullName, $utf8)
-        $differs = [regex]::Matches($text, $pattern) | Where-Object { $_.Value -ne $expected }
+        $differs = [regex]::Matches($text, $pattern) |
+            Where-Object { $_.Value -ne "$($_.Groups[1].Value): $value" }
         if (-not $differs) { continue }
+        $relative = $observation.FullName.Substring($caseDirectory.Length).TrimStart('\', '/')
         if ($Check) {
-            $stale.Add("$caseId ($($observation.Name))")
+            $stale.Add("$caseId ($relative)")
         } else {
             [System.IO.File]::WriteAllText(
                 $observation.FullName,
-                [regex]::Replace($text, $pattern, $expected),
+                [regex]::Replace($text, $pattern, "`$1: $value"),
                 $utf8
             )
             $rewritten.Add($observation.FullName)

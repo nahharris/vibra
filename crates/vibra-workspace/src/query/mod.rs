@@ -2,7 +2,7 @@
 //!
 //! `docs/spec/05-tooling.md`, "Workspace queries", and
 //! `docs/roadmap/v0.0.2/m3/spec-questions.md`, Q33. [`query`] resolves the
-//! subject ([`subject::resolve`]) and walks [`INCLUDES`] and [`EXPANSIONS`]:
+//! subject ([`subject::resolve_subject`]) and walks [`INCLUDES`] and [`EXPANSIONS`]:
 //! one entry per name, each a [`MemberFn`] in the member's own module, so the
 //! step that produces a member fills its module and no other file. Every
 //! member is unavailable until its step.
@@ -125,26 +125,94 @@ pub struct QueryOptions {
     pub expand: Vec<Expand>,
 }
 
-/// A subject resolved against the capture. Step 09 gives it its kind and
-/// identity.
+/// The kind of thing a subject resolved to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResolvedKind {
+    /// The smallest node at a position.
+    Position,
+    /// A declaration named by its entity path.
+    Entity,
+    /// A section, a data value, a module, an import, a test, an `impl`
+    /// block, or another slot of Q48.
+    Slot,
+    /// A registered diagnostic code.
+    DiagnosticCode,
+    /// `@workspace`.
+    Workspace,
+}
+
+impl ResolvedKind {
+    /// The kind's name in a payload.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Position => "position",
+            Self::Entity => "entity",
+            Self::Slot => "slot",
+            Self::DiagnosticCode => "diagnosticCode",
+            Self::Workspace => "workspace",
+        }
+    }
+}
+
+/// An identity `{kind, canonical}`: a declaration's kind atom and identity,
+/// or `@diagnosticCode` and the code.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Identity {
+    /// The kind atom, `@` included.
+    pub kind: String,
+    /// The canonical identity.
+    pub canonical: String,
+}
+
+/// A subject resolved against the capture ([`subject::resolve_subject`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Resolved {
-    subject: String,
+    pub(crate) subject: String,
+    pub(crate) kind: ResolvedKind,
+    pub(crate) identity: Option<Identity>,
+    pub(crate) node_id: Option<String>,
+    pub(crate) code: Option<vibra_diagnostics::DiagnosticCode>,
+    pub(crate) slot: Option<crate::slot::Slot>,
+    pub(crate) revision: Option<String>,
 }
 
 impl Resolved {
-    /// The subject `subject`, resolved to nothing yet.
-    #[must_use]
-    pub fn new(subject: &str) -> Self {
-        Self {
-            subject: subject.to_owned(),
-        }
-    }
-
     /// The subject as written.
     #[must_use]
     pub fn subject(&self) -> &str {
         &self.subject
+    }
+
+    /// What the subject resolved to.
+    #[must_use]
+    pub const fn kind(&self) -> ResolvedKind {
+        self.kind
+    }
+
+    /// The identity of the entity, or of the declaration a position or a
+    /// slot lies in; the code's for a code subject.
+    #[must_use]
+    pub const fn identity(&self) -> Option<&Identity> {
+        self.identity.as_ref()
+    }
+
+    /// `<sourceId>#<start>-<end>` of the node, when the subject names one.
+    #[must_use]
+    pub fn node_id(&self) -> Option<&str> {
+        self.node_id.as_deref()
+    }
+
+    /// The code of a code subject.
+    #[must_use]
+    pub const fn code(&self) -> Option<vibra_diagnostics::DiagnosticCode> {
+        self.code
+    }
+
+    /// The slot of a position, entity, or slot subject.
+    #[must_use]
+    pub const fn slot(&self) -> Option<&crate::slot::Slot> {
+        self.slot.as_ref()
     }
 }
 
@@ -173,7 +241,10 @@ impl MemberStatus {
 
 /// The value of a member: one variant per member, which its step adds.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum MemberValue {}
+pub enum MemberValue {
+    /// The registry entry of a code subject.
+    Diagnostic(subject::RegistryEntry),
+}
 
 /// One member of `metadata` or `expansions`: `{status, value}`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -225,8 +296,19 @@ pub static EXPANSIONS: [(Expand, MemberFn); 6] = [
 /// Why a query has no result.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum QueryRefusal {
-    /// The subject is ill-formed or selects nothing.
+    /// The subject is ill-formed or selects nothing: invalid input, with no
+    /// diagnostic.
     InvalidInput(String),
+    /// A part of the subject selects several candidates and no ordinal
+    /// settles which: one `@tool.invalidPlan` with no primary location and
+    /// one related span per candidate, in source order (Q42).
+    Ambiguous(Box<vibra_diagnostics::Diagnostic>),
+    /// The workspace could not be captured: the capture's diagnostics, and
+    /// no revision.
+    CaptureFault(Vec<vibra_diagnostics::Diagnostic>),
+    /// The snapshot holds a document past the source nesting limit: the
+    /// limit alone, with the captured snapshot's revision (Q36).
+    LimitExceeded(Vec<vibra_diagnostics::Diagnostic>),
 }
 
 /// The result of one query.
@@ -234,7 +316,18 @@ pub enum QueryRefusal {
 pub struct QueryResult {
     /// The subject as written.
     pub subject: String,
-    /// Each member of `metadata` asked for, in the order of the option table.
+    /// What the subject resolved to.
+    pub resolved_kind: ResolvedKind,
+    /// The identity of the entity, or of the declaration a position or a
+    /// slot lies in.
+    pub identity: Option<Identity>,
+    /// `<sourceId>#<start>-<end>` of the node the subject names.
+    pub node_id: Option<String>,
+    /// The revision of the snapshot the answer is from; `None` for a code
+    /// subject, which takes none.
+    pub workspace_revision: Option<String>,
+    /// Each member of `metadata` asked for, in the order of the option
+    /// table; for a code subject, `diagnostic` whether asked or not (Q37).
     pub metadata: Vec<(Include, Member)>,
     /// Each member of `expansions` asked for, in the order of the option
     /// table.
@@ -245,16 +338,20 @@ pub struct QueryResult {
 ///
 /// # Errors
 ///
-/// The refusal of [`subject::resolve`].
+/// The refusal of [`subject::resolve_subject`].
 pub fn query(
     capture: &WorkspaceCapture,
     subject: &str,
     options: &QueryOptions,
 ) -> Result<QueryResult, QueryRefusal> {
-    let resolved = subject::resolve(capture, subject)?;
+    let resolved = subject::resolve_subject(capture, subject)?;
+    let code = resolved.code().is_some();
     let metadata = INCLUDES
         .iter()
-        .filter(|(include, _)| options.include.contains(include))
+        .filter(|(include, _)| {
+            options.include.contains(include)
+                || (code && *include == Include::Diagnostic)
+        })
         .map(|(include, member)| (*include, member(capture, &resolved, options)))
         .collect();
     let expansions = EXPANSIONS
@@ -264,6 +361,10 @@ pub fn query(
         .collect();
     Ok(QueryResult {
         subject: resolved.subject().to_owned(),
+        resolved_kind: resolved.kind(),
+        identity: resolved.identity().cloned(),
+        node_id: resolved.node_id().map(str::to_owned),
+        workspace_revision: resolved.revision.clone(),
         metadata,
         expansions,
     })
@@ -280,10 +381,16 @@ mod tests {
     /// each answers `{status: "unavailable", value: null}`.
     #[test]
     fn every_member_is_unavailable_through_the_table() -> Result<(), String> {
-        let tree = Tree::new(&[(
-            "project.vibon",
-            "{format: @project.v2 package: {name: \"a\" version: \"0.1.0\"} targets: [] dependencies: [:]}",
-        )])?;
+        let tree = Tree::new(&[
+            (
+                "project.vibon",
+                "{format: @project.v2 package: {name: \"a\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}",
+            ),
+            (
+                "src/app/main.vib",
+                "fn one returns r: I32 do return 1i32 endfn\n",
+            ),
+        ])?;
         let capture = WorkspaceCapture::capture(tree.path(), Discovery::Exact);
         assert_eq!(INCLUDES.map(|(include, _)| include), Include::ALL);
         assert_eq!(EXPANSIONS.map(|(expand, _)| expand), Expand::ALL);

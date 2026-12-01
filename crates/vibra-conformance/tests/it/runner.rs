@@ -51,29 +51,30 @@ fn the_binary_takes_only_root_and_rejects_an_unknown_option() {
     assert!(text(&output.stderr).contains("--root"));
 }
 
-/// The one case of `root` made a `query` case of `toolingV2`, the profile of
-/// its operation, with a tree and a subject. The standard `query` handler
-/// answers it unavailable.
-fn as_query_case(root: &Path) {
+/// The one case of `root` made an `edit` case of `toolingV2`, the profile of
+/// its operation, with a tree and an operation list. The standard `edit`
+/// handler answers it unavailable.
+fn as_edit_case(root: &Path) {
     let directory = root.join("SRC-READER/V2-SRC-READER-x");
     let manifest = directory.join("case.toml");
     let text = std::fs::read_to_string(&manifest).expect("the manifest");
     let text = text
         .replace("profile = \"readerV2\"", "profile = \"toolingV2\"")
-        .replace("operation = \"reader\"", "operation = \"query\"")
+        .replace("operation = \"reader\"", "operation = \"edit\"")
         .replace(
             "data = [\"input.vibon\"]",
             "tree = \"workspace\"\nproject = \"workspace/project.vibon\"\n\
-             subject = \"@workspace\"",
+             operations = \"ops.vibon\"",
         );
     std::fs::write(&manifest, text).expect("rewrite");
     write(&directory, "workspace/project.vibon", "{}");
+    write(&directory, "ops.vibon", "[]");
 }
 
 #[test]
 fn a_case_with_no_handler_is_unavailable_and_fails_the_run() {
     let root = one_reader_case("");
-    as_query_case(&root);
+    as_edit_case(&root);
     let output = conformance(&["--root".as_ref(), root.as_os_str()]);
     assert_eq!(output.status.code(), Some(1));
     let stdout = text(&output.stdout);
@@ -114,7 +115,7 @@ fn the_standard_dispatcher_runs_reader_cases_only() {
         report.cases()[0].provided_profile,
         Some(ConformanceProfile::ReaderV2)
     );
-    as_query_case(&root);
+    as_edit_case(&root);
     let corpus = Corpus::discover(&root).expect("the corpus loads");
     let report = ConformanceRunner::new(standard_dispatcher()).run(&corpus);
     assert!(matches!(
@@ -212,7 +213,7 @@ fn a_narrower_profile_does_not_run_a_broader_case() {
     // A `readerV2` handler that claims every case is not given a
     // `toolingV2` one.
     let root = one_reader_case("");
-    as_query_case(&root);
+    as_edit_case(&root);
     let status = status_under(
         &root,
         ConformanceProfile::ReaderV2,

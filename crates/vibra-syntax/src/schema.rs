@@ -179,6 +179,18 @@ impl FieldSchema {
     pub const fn name(&self) -> &'static str {
         self.name
     }
+
+    /// The type of the field's value.
+    #[must_use]
+    pub const fn slot(&self) -> &Slot {
+        &self.slot
+    }
+
+    /// Whether the field must be written.
+    #[must_use]
+    pub const fn is_required(&self) -> bool {
+        matches!(self.presence, Presence::Required)
+    }
 }
 
 /// A closed record: its fields in canonical order.
@@ -235,6 +247,18 @@ impl VariantSchema {
         cases: Vec<(&'static str, RecordSchema)>,
     ) -> Self {
         Self { tag, cases }
+    }
+
+    /// The tag field.
+    #[must_use]
+    pub const fn tag(&self) -> &'static str {
+        self.tag
+    }
+
+    /// The cases, each a tag atom and its record.
+    #[must_use]
+    pub fn cases(&self) -> &[(&'static str, RecordSchema)] {
+        &self.cases
     }
 }
 

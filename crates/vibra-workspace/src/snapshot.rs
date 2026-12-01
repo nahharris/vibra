@@ -438,6 +438,12 @@ impl SourceSnapshot {
         self.units.iter().flat_map(|unit| unit.modules.iter())
     }
 
+    /// The project file of each `@path` dependency read, by its path from
+    /// the workspace root, with its bytes.
+    pub(crate) fn dependency_files(&self) -> &[(String, Vec<u8>)] {
+        &self.dependency_files
+    }
+
     /// This snapshot with the bytes of the module `source_id` replaced by
     /// `bytes`, or `None` when no module has that source identity.
     #[must_use]

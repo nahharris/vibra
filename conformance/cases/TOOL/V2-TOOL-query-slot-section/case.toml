@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-section"
+rule = "V2-TOOL-query-slot-section"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a reserved word at a declaration selects the section it introduces: do spans its body"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.double.do'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

@@ -1,0 +1,19 @@
+id = "V2-TOOL-query-capture-fault"
+rule = "V2-TOOL-query-capture-fault"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#versioned-envelope-and-results: a project that cannot be captured answers its capture diagnostic, a format of the wrong form at the value, and no payload"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@workspace'
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@data.invalidShape"
+level = "@error"
+source = "project.vibon"
+span = { start = 9, end = 11 }

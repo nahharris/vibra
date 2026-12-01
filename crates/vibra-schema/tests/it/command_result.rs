@@ -6,8 +6,8 @@ use vibra_schema::{
     ApprovalCause, ApprovalCauseKind, ApprovalRecord, ApprovalState, ApprovePayload,
     COMMAND_RESULT_SCHEMA, CommandCapability, CommandOutcome, DiagnosticDocument,
     EditPayload, Envelope, EvalPayload, HelpPayload, Limits, LintPayload, Payload,
-    QUERY_SCHEMA_ID, QueryPayload, REFERENCED_SCHEMAS, ReferencePayload, Status,
-    validate_against, validate_command_result,
+    QUERY_SCHEMA_ID, REFERENCED_SCHEMAS, ReferencePayload, Status, validate_against,
+    validate_command_result,
 };
 
 fn limits() -> Limits {
@@ -294,12 +294,11 @@ fn the_approvals_are_closed_records_whose_causes_follow_the_state() {
     assert!(validate_command_result(&missing).is_err());
 }
 
-/// The six payloads of the M3 commands are the empty object, which the
-/// envelope of their unavailable lines carries and validates.
+/// The payloads of the M3 commands not yet supported are the empty object,
+/// which the envelope of their unavailable lines carries and validates.
 #[test]
 fn the_new_payloads_are_the_empty_object() {
     let payloads = [
-        ("query", Payload::Query(Box::new(QueryPayload {}))),
         ("eval", Payload::Eval(Box::new(EvalPayload {}))),
         ("edit imports", Payload::Edit(Box::new(EditPayload {}))),
         ("approve", Payload::Approve(Box::new(ApprovePayload {}))),
@@ -346,9 +345,10 @@ fn each_payload_and_member_is_its_own_schema() {
     assert!(validate_against("urn:vibra:schema:v2:nothing", &json!({})).is_err());
 }
 
-/// Q33: a query payload with every member present, each the empty object,
-/// validates against `payloads/query.json` through the members' `$ref`s;
-/// a member whose reference cannot resolve would fail to build.
+/// Q33, Q37: a query payload with every member present, each in its
+/// unavailable form, validates against `payloads/query.json` through the
+/// members' `$ref`s; a member whose reference cannot resolve would fail to
+/// build.
 #[test]
 fn a_query_payload_with_every_member_validates_through_the_references() {
     let includes = [
@@ -374,11 +374,23 @@ fn a_query_payload_with_every_member_validates_through_the_references() {
     let members = |names: &[&str]| {
         names
             .iter()
-            .map(|name| ((*name).to_owned(), json!({})))
+            .map(|name| {
+                (
+                    (*name).to_owned(),
+                    json!({"status": "unavailable", "value": null}),
+                )
+            })
             .collect::<serde_json::Map<_, _>>()
     };
+    let mut metadata = members(&includes);
+    metadata.insert("nodeId".to_owned(), json!("src/app/main.vib#0-4"));
+    metadata.insert("identity".to_owned(), json!(null));
+    metadata.insert("resolvedKind".to_owned(), json!("slot"));
     let payload = json!({
-        "metadata": members(&includes),
+        "subject": "@app.main",
+        "resolvedKind": "slot",
+        "identity": null,
+        "metadata": metadata,
         "expansions": members(&expansions),
     });
     validate_against(QUERY_SCHEMA_ID, &payload).expect("every member validates");

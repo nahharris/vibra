@@ -17,6 +17,7 @@ mod deep_nesting;
 mod diagnostic_registry;
 mod effect_rows;
 mod encoding_readback;
+mod engine_reads;
 mod facts_cost;
 mod host_testing_feature;
 mod interpret;

@@ -1,0 +1,13 @@
+id = "V2-TOOL-query-code-unknown"
+rule = "V2-TOOL-query-code-unknown"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: an atom that is no registered code and selects no unit is invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@typo.mismatch'
+
+[expect]
+verdict = "refuted"

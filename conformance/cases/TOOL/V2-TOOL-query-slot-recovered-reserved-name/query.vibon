@@ -1,0 +1,11 @@
+{
+  subject: "@app.recovered.do"
+  resolvedKind: "slot"
+  identity: {canonical: "sha256:4dc980fc6212a1a6f5070fd254394cf79498881eb4590ce797a490bd37d87417" kind: "@fn"}
+  metadata: {
+    identity: {canonical: "sha256:4dc980fc6212a1a6f5070fd254394cf79498881eb4590ce797a490bd37d87417" kind: "@fn"}
+    nodeId: "src/app/recovered.vib#0-43"
+    resolvedKind: "slot"
+  }
+  expansions: [:]
+}

@@ -33,6 +33,7 @@ mod inventory;
 mod limits;
 mod nesting;
 mod output_bound;
+mod query_subject;
 mod run_command;
 mod test_command;
 mod unavailable;

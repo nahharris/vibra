@@ -20,7 +20,7 @@ Crates: `vibra-workspace`, `vibra-schema`, `conformance/cases`.
 | --- | --- | --- |
 | `crates/vibra-resolve/src/snapshot.rs:354` | `pub fn canonical_text` | the model of a canonical observation writer (`@resolved.v2`) |
 | `crates/vibra-ir/src/signature.rs:223` | `pub struct ImplementationRecord` | `implementations[].implementation` |
-| `crates/vibra-syntax/src/schema.rs:472` | `pub fn canonical_bytes` | canonical bytes of the index |
+| `crates/vibra-syntax/src/schema.rs:496` | `pub fn canonical_bytes` | canonical bytes of the index |
 
 From 08, 13, 24, 29: identities and the record builders. Proposed:
 `query::index::{index, IndexDocument}`, filled into the dispatcher's

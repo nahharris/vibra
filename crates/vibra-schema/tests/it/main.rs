@@ -11,4 +11,5 @@
 mod command_result;
 mod diagnostic;
 mod payloads;
+mod query_payload;
 mod test_payload;

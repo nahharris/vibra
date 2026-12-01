@@ -70,14 +70,14 @@ fn unavailable_each() {
         checked += 1;
     }
     assert_eq!(
-        checked, 19,
-        "every line of the inventory but `help`, `fmt`, `check`, `test`, and `run`"
+        checked, 18,
+        "every line of the inventory but `help`, `fmt`, `check`, `test`, `run`, and `query`"
     );
 }
 
 #[test]
 fn well_formed_lines_with_operands_and_options_are_unavailable() {
-    let lines: [&[&str]; 17] = [
+    let lines: [&[&str]; 16] = [
         &["project", "init"],
         &["project", "init", "dest"],
         &["project", "inspect"],
@@ -88,7 +88,6 @@ fn well_formed_lines_with_operands_and_options_are_unavailable() {
         &["build"],
         &["eval", "@app.main.f", "--arg", "1", "--arg", "2"],
         &["build", "@app", "--target", "x86_64-pc-windows-msvc"],
-        &["query", "@app.main.f", "--include", "m", "--expand", "r"],
         &["edit", "fix", "@app.main.f", "--write"],
         &["edit", "rename", "@app.main.f", "g", "--write"],
         &["edit", "imports", "src/a.vib", "--write"],
@@ -96,7 +95,7 @@ fn well_formed_lines_with_operands_and_options_are_unavailable() {
         &["mcp", "--read-only", "x"],
         &["check", "--write-nothing"],
     ];
-    for line in &lines[..16] {
+    for line in &lines[..15] {
         let mut arguments = vec!["--format", "json"];
         arguments.extend_from_slice(line);
         let (code, document) = envelope(&arguments);
@@ -105,7 +104,7 @@ fn well_formed_lines_with_operands_and_options_are_unavailable() {
     }
     // The last row is not well formed: it names an option no line has.
     let mut arguments = vec!["--format", "json"];
-    arguments.extend_from_slice(lines[16]);
+    arguments.extend_from_slice(lines[15]);
     assert_eq!(run(&arguments).code, 2);
 }
 
@@ -144,7 +143,7 @@ fn the_program_arguments_of_run_are_every_token_after_the_separator() {
 #[test]
 fn the_expectations_are_grammar_and_unavailable_lines_stay_unavailable() {
     let unavailable: [&[&str]; 3] = [
-        &["query", "nonsense", "--include", "bogus"],
+        &["eval", "nonsense", "--arg", "bogus"],
         &[
             "edit",
             "imports",

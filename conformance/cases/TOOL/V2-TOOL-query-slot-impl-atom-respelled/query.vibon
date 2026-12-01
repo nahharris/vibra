@@ -1,0 +1,11 @@
+{
+  subject: "@app.feed.Source.impl.\"Feed(@\\\"A\\\")\""
+  resolvedKind: "slot"
+  identity: {canonical: "sha256:635fd03a6259e62051ade6bffcae5ff26f959d5af159896ca9b210fbfbf6d55a" kind: "@type"}
+  metadata: {
+    identity: {canonical: "sha256:635fd03a6259e62051ade6bffcae5ff26f959d5af159896ca9b210fbfbf6d55a" kind: "@type"}
+    nodeId: "src/app/feed.vib#58-88"
+    resolvedKind: "slot"
+  }
+  expansions: [:]
+}

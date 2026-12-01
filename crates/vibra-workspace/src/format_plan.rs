@@ -22,7 +22,7 @@
 //! when the text changed and no error diagnostic is present.
 
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -37,7 +37,7 @@ use crate::nesting::SOURCE_NESTING;
 use crate::revision::workspace_revision;
 use crate::semantic::check_snapshot;
 use crate::snapshot::{Captured, SourceSnapshot};
-use crate::tree::RealTree;
+use crate::tree::{FileTree, RealTree};
 
 /// A counter, not the clock, makes a temporary name unique in the process.
 static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
@@ -329,8 +329,20 @@ fn path_fault(code: DiagnosticCode, path: &str, message: String) -> Box<Diagnost
     Box::new(Diagnostic::new(code, ByteSpan::empty_at(0), message).with_source_id(path))
 }
 
+/// The canonical path of the entry at `path`, inspected through `tree`;
+/// `NotFound` for an absent entry or a dangling link.
+fn canonical(tree: &RealTree, path: &Path) -> io::Result<PathBuf> {
+    tree.kind(path)?
+        .and_then(|kind| kind.canonical().map(Path::to_path_buf))
+        .ok_or_else(|| io::Error::from(ErrorKind::NotFound))
+}
+
 /// Where a confined path leads: its canonical file, or the fault.
-fn confine(root: &Path, relative: &str) -> Result<PathBuf, Box<Diagnostic>> {
+fn confine(
+    tree: &RealTree,
+    root: &Path,
+    relative: &str,
+) -> Result<PathBuf, Box<Diagnostic>> {
     let escape = || {
         path_fault(
             DiagnosticCode::ModulePathEscape,
@@ -339,7 +351,7 @@ fn confine(root: &Path, relative: &str) -> Result<PathBuf, Box<Diagnostic>> {
         )
     };
     let lexical = root.join(relative);
-    match fs::canonicalize(&lexical) {
+    match canonical(tree, &lexical) {
         Ok(canonical) if canonical.starts_with(root) => Ok(canonical),
         Ok(_) => Err(escape()),
         Err(error) if error.kind() == ErrorKind::NotFound => {
@@ -347,7 +359,7 @@ fn confine(root: &Path, relative: &str) -> Result<PathBuf, Box<Diagnostic>> {
             // be inside the root, so a link cannot hide an escape.
             let mut ancestor = lexical.parent();
             while let Some(directory) = ancestor {
-                if let Ok(canonical) = fs::canonicalize(directory) {
+                if let Ok(canonical) = canonical(tree, directory) {
                     if !canonical.starts_with(root) {
                         return Err(escape());
                     }
@@ -417,7 +429,9 @@ pub fn plan_format(
             ),
         ));
     };
-    let root = match fs::canonicalize(workspace) {
+    // The document is read through the one view of the filesystem.
+    let tree = RealTree::new();
+    let root = match canonical(&tree, workspace) {
         Ok(root) => root,
         Err(error) => {
             return Ok(refused(
@@ -430,7 +444,7 @@ pub fn plan_format(
             ));
         }
     };
-    let file = match confine(&root, &relative) {
+    let file = match confine(&tree, &root, &relative) {
         Ok(file) => file,
         Err(diagnostic) => return Ok(refused(&relative, diagnostic)),
     };
@@ -443,7 +457,7 @@ pub fn plan_format(
     });
     let bytes = match &module {
         Some((_, _, bytes)) if mode == DocumentMode::Source => bytes.clone(),
-        _ => match fs::read(&file) {
+        _ => match tree.read(&file) {
             Ok(bytes) => bytes,
             Err(error) => {
                 return Ok(refused(

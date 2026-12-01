@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-impl"
+rule = "V2-TOOL-query-slot-impl"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: an impl block is selected by the canonical text of its target; it is no declaration, so its identity is that of the type it is nested in"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.model.User.impl."Printable"'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

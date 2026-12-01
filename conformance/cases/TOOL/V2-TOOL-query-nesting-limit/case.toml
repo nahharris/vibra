@@ -1,0 +1,19 @@
+id = "V2-TOOL-query-nesting-limit"
+rule = "V2-TOOL-query-nesting-limit"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a captured module nested past 1,024 levels is @tool.limitExceeded alone at its first such token, and no later stage answers the subject"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@workspace'
+
+[expect]
+verdict = "unknown"
+
+[[expect.diagnostics]]
+code = "@tool.limitExceeded"
+level = "@error"
+source = "src/app/deep.vib"
+span = { start = 3089, end = 3093 }

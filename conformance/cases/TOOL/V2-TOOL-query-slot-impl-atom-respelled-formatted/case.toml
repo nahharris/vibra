@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-impl-atom-respelled-formatted"
+rule = "V2-TOOL-query-slot-impl-atom-respelled"
+profile = "toolingV2"
+operation = "query"
+description = "02-type-system.md#declared-types: after fmt writes the atom canonically, the same subject selects the block and its owner keeps its identity"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.feed.Source.impl."Feed(@\"A\")"'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

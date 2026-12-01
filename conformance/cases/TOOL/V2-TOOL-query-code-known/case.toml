@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-code-known"
+rule = "V2-TOOL-query-code-known"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#index-records: a diagnostic code used as a query subject reads the registry: metadata.diagnostic holds its level, domain, summary, and fix capability, with no include asked"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@type.mismatch'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

@@ -864,11 +864,11 @@ fn manifest_keys_belong_to_their_operations() {
 }
 
 /// 07 "Case operations and inputs": "A handler that does not exist is
-/// unavailable". The `query`, `eval`, and `edit` handlers are registered
-/// and answer every case unavailable, so a case is reported unavailable and
-/// never passed, whatever verdict it expects.
+/// unavailable". The `eval` and `edit` handlers are registered and answer
+/// every case unavailable, so a case is reported unavailable and never
+/// passed, whatever verdict it expects; the `query` handler runs its case.
 #[test]
-fn the_new_handlers_answer_unavailable() {
+fn the_new_handlers_run_or_answer_unavailable() {
     let project = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} \
                    targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}";
     let cases = [
@@ -876,7 +876,7 @@ fn the_new_handlers_answer_unavailable() {
             "V2-TOOL-query-x",
             "query",
             "subject = \"@workspace\"",
-            "unsupported",
+            "accepted",
         ),
         (
             "V2-TOOL-edit-x",
@@ -920,12 +920,16 @@ fn the_new_handlers_answer_unavailable() {
     let runner = ConformanceRunner::new(standard_dispatcher());
     for case in &corpus {
         let report = runner.run_case(case);
-        assert!(
-            matches!(report.status, CaseStatus::Unavailable { .. }),
-            "{}: {:?}",
-            report.case_id,
-            report.status
-        );
+        if report.case_id == "V2-TOOL-query-x" {
+            assert_eq!(report.status, CaseStatus::Passed, "{}", report.case_id);
+        } else {
+            assert!(
+                matches!(report.status, CaseStatus::Unavailable { .. }),
+                "{}: {:?}",
+                report.case_id,
+                report.status
+            );
+        }
     }
     assert_eq!(corpus.len(), 3);
 }

@@ -1,0 +1,11 @@
+{
+  subject: "money/src/money/cents.vib:36"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:f89d60bd1d423a63769d336517b0b1b642780cd4dd5ba44b0b6da52076c622c0" kind: "@fn"}
+  metadata: {
+    identity: {canonical: "sha256:f89d60bd1d423a63769d336517b0b1b642780cd4dd5ba44b0b6da52076c622c0" kind: "@fn"}
+    nodeId: "money/src/money/cents.vib#36-42"
+    resolvedKind: "position"
+  }
+  expansions: [:]
+}

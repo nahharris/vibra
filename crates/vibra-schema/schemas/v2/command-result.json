@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:vibra:schema:v2:command-result",
   "title": "Vibra command result",
-  "description": "The versioned envelope of every structured command response. The payload is keyed by the command, each payload its own schema under payloads/; this version publishes the help, fmt, check, test, and run payloads and the empty payload.",
+  "description": "The versioned envelope of every structured command response. The payload is keyed by the command, each payload its own schema under payloads/; this version publishes the help, fmt, check, test, run, and query payloads and the empty payload.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -413,6 +413,30 @@
       }
     },
     {
+      "description": "query that answered its subject carries the query payload. An ambiguous subject, a capture fault, and a reached snapshot limit keep the empty payload; an answer past the output bound carries the exhausted query payload.",
+      "if": { "$ref": "#/$defs/queryResponse" },
+      "then": {
+        "if": {
+          "properties": { "result": { "const": "@command.diagnostics" } },
+          "required": ["result"]
+        },
+        "then": {
+          "properties": {
+            "diagnostics": { "minItems": 1 },
+            "payload": {
+              "anyOf": [
+                { "$ref": "urn:vibra:schema:v2:query" },
+                { "$ref": "#/$defs/emptyPayload" }
+              ]
+            }
+          }
+        },
+        "else": {
+          "properties": { "payload": { "$ref": "urn:vibra:schema:v2:query" } }
+        }
+      }
+    },
+    {
       "description": "Every other response carries the empty payload.",
       "if": {
         "not": {
@@ -421,7 +445,8 @@
             { "$ref": "#/$defs/fmtResponse" },
             { "$ref": "#/$defs/checkResponse" },
             { "$ref": "#/$defs/testResponse" },
-            { "$ref": "#/$defs/runResponse" }
+            { "$ref": "#/$defs/runResponse" },
+            { "$ref": "#/$defs/queryResponse" }
           ]
         }
       },
@@ -515,6 +540,13 @@
             "@command.programFailed"
           ]
         }
+      },
+      "required": ["command", "result"]
+    },
+    "queryResponse": {
+      "properties": {
+        "command": { "const": "query" },
+        "result": { "enum": ["@command.ok", "@command.diagnostics"] }
       },
       "required": ["command", "result"]
     },

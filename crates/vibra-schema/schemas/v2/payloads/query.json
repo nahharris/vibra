@@ -3,10 +3,21 @@
   "$id": "urn:vibra:schema:v2:query",
   "description": "The query payload. metadata holds the compact metadata and one optional member per include, expansions one optional member per expansion; each member's shape is its own schema under query/.",
   "type": "object",
+  "additionalProperties": false,
+  "required": ["subject", "resolvedKind", "identity", "metadata", "expansions"],
   "properties": {
+    "subject": { "type": "string" },
+    "resolvedKind": { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/resolvedKind" },
+    "identity": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/identity" }
+      ]
+    },
     "metadata": {
       "type": "object",
       "allOf": [{ "$ref": "urn:vibra:schema:v2:query:compact#/$defs/compact" }],
+      "unevaluatedProperties": false,
       "properties": {
         "syntax": { "$ref": "urn:vibra:schema:v2:query:syntax#/$defs/syntax" },
         "context": { "$ref": "urn:vibra:schema:v2:query:context#/$defs/context" },
@@ -22,6 +33,7 @@
     },
     "expansions": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "references": { "$ref": "urn:vibra:schema:v2:query:expansions#/$defs/references" },
         "members": { "$ref": "urn:vibra:schema:v2:query:expansions#/$defs/members" },

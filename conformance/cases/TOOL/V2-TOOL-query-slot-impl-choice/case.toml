@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-impl-choice"
+rule = "V2-TOOL-query-slot-impl-choice"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a word after a block selects its associated-type choice"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.list.Bytes.impl."Iter(U8)".Item'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

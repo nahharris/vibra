@@ -1,0 +1,13 @@
+id = "V2-TOOL-query-slot-unknown-record"
+rule = "V2-TOOL-query-slot-unknown"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a part that selects nothing is invalid input: @\"project.vibon\".targets.(@nope)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@"project.vibon".targets.(@nope)'
+
+[expect]
+verdict = "refuted"
