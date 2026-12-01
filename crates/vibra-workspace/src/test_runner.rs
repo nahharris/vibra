@@ -733,7 +733,9 @@ fn check_selection(
         !tests.contains(module.path()) || needed.contains(module.path())
     })
     .map_err(|error| Box::new(error.diagnostic().clone()))?;
-    Ok(check_workspace(&input, &units))
+    Ok(vibra_types::without_facts(|| {
+        check_workspace(&input, &units)
+    }))
 }
 
 /// Runs the checked test `selector`, the `index`-th selected, in a fresh

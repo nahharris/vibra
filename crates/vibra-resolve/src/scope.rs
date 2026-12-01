@@ -35,6 +35,10 @@ use crate::identity::DeclarationKind;
 use crate::namespaces::at;
 use crate::paths::{Entity, Position, Scope, Walker};
 
+/// Every local binding made: its name, its binder's span, and the link of
+/// the binding visible before it.
+pub(crate) type Chain = Vec<(String, ByteSpan, Option<usize>)>;
+
 /// The lexical scopes open at a position, outermost first. Each frame holds
 /// the names it bound, in the order they were bound: a parameter, a labelled
 /// parameter, a result name, or a pattern binder.
@@ -53,8 +57,9 @@ pub(crate) struct Frames {
     opened: Vec<Option<usize>>,
     /// The newest visible binding, a link of `chain`.
     top: Option<usize>,
-    /// Every binding made, with the link of the binding visible before it.
-    chain: Vec<(String, Option<usize>)>,
+    /// Every binding made, its binder's span, and the link of the binding
+    /// visible before it.
+    chain: Chain,
 }
 
 /// The scopes [`Frames::take`] took.
@@ -93,7 +98,7 @@ impl Frames {
         if let Some(frame) = self.frames.last_mut() {
             frame.push(name.to_owned());
             self.named.entry(name.to_owned()).or_default().push(span);
-            self.chain.push((name.to_owned(), self.top));
+            self.chain.push((name.to_owned(), span, self.top));
             self.top = Some(self.chain.len() - 1);
         }
     }
@@ -104,9 +109,9 @@ impl Frames {
         self.top
     }
 
-    /// Every binding made, each with the link of the binding visible before
-    /// it, taken out at the end of the walk.
-    pub(crate) fn take_chain(&mut self) -> Vec<(String, Option<usize>)> {
+    /// Every binding made, each with its binder's span and the link of the
+    /// binding visible before it, taken out at the end of the walk.
+    pub(crate) fn take_chain(&mut self) -> Chain {
         std::mem::take(&mut self.chain)
     }
 

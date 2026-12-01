@@ -366,6 +366,23 @@ const SIZED: &str = "interface Sized\n  fn size takes {value: Self} returns r: I
                      type Flag of Bool\n  impl Sized\n    fn size takes {value: Self} \
                      returns r: I32 do return 2i32 endfn\n  endimpl\nendtype\n";
 
+/// A check that records no fact ([`crate::without_facts`], the check behind
+/// every command but `query`) still has every checked edge, an output of
+/// each check that the source graph's witnesses read, and no node fact.
+#[test]
+fn a_check_without_facts_keeps_its_checked_edges() -> Result<(), String> {
+    let source = format!(
+        "{SIZED}fn main returns r: I32 do return Sized.size(Small(1i32)) endfn\n"
+    );
+    let recorded = clean(&source)?;
+    let bare = crate::without_facts(|| clean(&source))?;
+    assert!(!own_edges(&recorded).is_empty());
+    assert_eq!(bare.checked_edges(), recorded.checked_edges());
+    assert_eq!(bare.facts().nodes().count(), 0);
+    assert!(recorded.facts().nodes().count() > 0);
+    Ok(())
+}
+
 /// 05: "a change to the body of anything a declaration resolves to, however
 /// far"; Q5: a call through an interface selects the implementation's
 /// member, one `@implementationMember` edge from the caller to it.
@@ -935,6 +952,85 @@ fn self_is_a_code_reference_to_its_declaration() -> Result<(), String> {
             "{declaration}"
         );
         assert_eq!(fact.context, exact(NodeContext::Parameter), "{declaration}");
+    }
+    Ok(())
+}
+
+/// 05 Roles: `Self` in an `impl` that an interface holds names the type the
+/// block implements for, as its target names it, and not the interface: a
+/// built-in type is a reference with the identity of its declaration in the
+/// library.
+#[test]
+fn self_in_an_interfaces_impl_names_the_type_implemented_for() -> Result<(), String> {
+    let source = "interface Display\n  fn render takes {value: Self} returns text: Str endfn\n\
+                  \x20 impl I32\n    fn render takes {value: Self} returns text: Str do \
+                  return \"i32\" endfn\n  endimpl\nendinterface\n";
+    let result = clean(source)?;
+    let target = node(&result, source, "I32", 0)?;
+    assert_eq!(target.role, exact(NodeRole::CodeReference));
+    assert!(
+        matches!(target.identity.value, Some(Identity::Declaration(_))),
+        "{target:?}"
+    );
+    let own = node(&result, source, "Self", 0)?;
+    assert_eq!(
+        own.identity,
+        exact(Identity::Declaration(declared(&result, source, "Display")?))
+    );
+    let implemented = node(&result, source, "Self", 1)?;
+    assert_eq!(implemented.role, exact(NodeRole::CodeReference));
+    assert_eq!(implemented.identity, target.identity);
+    assert_eq!(implemented.context, exact(NodeContext::Parameter));
+    Ok(())
+}
+
+/// 05 Roles: in a `given` bound the parameter is `@localBinding` with the
+/// type parameter's identity and the interface `@codeReference`, in a
+/// callable's and a type's header; an associated type's name where the
+/// interface declares it is `@declaration`, and its bare name in a member of
+/// the interface or of an `impl` of it is `@codeReference` to that
+/// declaration.
+#[test]
+fn given_bounds_and_associated_types_have_their_roles() -> Result<(), String> {
+    let source = "interface Container\n  type Item endtype\n  fn first takes {c: Self} \
+                  returns item: Item endfn\nendinterface\n\
+                  type Bag of List(I32)\n  impl Container\n    type Item of I32 endtype\n    \
+                  fn first takes {c: Self} returns item: Item do return 0i32 endfn\n  \
+                  endimpl\nendtype\n\
+                  type Holder(E) of {value: E} given {E: Container} endtype\n\
+                  fn size(T) takes {x: T} given {T: Container} returns r: I32 do \
+                  return 0i32 endfn\n";
+    let result = clean(source)?;
+    let declaration = node(&result, source, "Item", 0)?;
+    assert_eq!(declaration.role, exact(NodeRole::Declaration));
+    assert_eq!(declaration.context, exact(NodeContext::Module));
+    let Some(Identity::Declaration(item)) = declaration.identity.value.clone() else {
+        return Err(format!(
+            "`Item` has the identity {:?}",
+            declaration.identity
+        ));
+    };
+    for nth in [1, 3] {
+        let used = node(&result, source, "Item", nth)?;
+        assert_eq!(used.role, exact(NodeRole::CodeReference), "{nth}");
+        assert_eq!(
+            used.identity,
+            exact(Identity::Declaration(item.clone())),
+            "{nth}"
+        );
+        assert_eq!(used.context, exact(NodeContext::Result), "{nth}");
+    }
+    let container = Identity::Declaration(declared(&result, source, "Container")?);
+    for (param, bound) in [("E", 2), ("T", 3)] {
+        let binder = binder(at(source, param, 0));
+        let named = node(&result, source, param, 2)?;
+        assert_eq!(named.role, exact(NodeRole::LocalBinding), "{param}");
+        assert_eq!(named.identity, exact(binder), "{param}");
+        assert_eq!(named.context, exact(NodeContext::Module), "{param}");
+        let interface = node(&result, source, "Container", bound)?;
+        assert_eq!(interface.role, exact(NodeRole::CodeReference), "{param}");
+        assert_eq!(interface.identity, exact(container.clone()), "{param}");
+        assert_eq!(interface.context, exact(NodeContext::Module), "{param}");
     }
     Ok(())
 }

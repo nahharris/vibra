@@ -119,7 +119,7 @@ pub(crate) fn resolve_paths(
     graph: &Graph<'_>,
     out: &mut Vec<Diagnostic>,
     references: &mut Vec<Reference>,
-) -> (Vec<Visibility>, Vec<(String, Option<usize>)>) {
+) -> (Vec<Visibility>, crate::scope::Chain) {
     let mut walker = Walker::new(graph, out, references);
     walker.constants = constants::table(graph);
     for module in 0..graph.modules.len() {

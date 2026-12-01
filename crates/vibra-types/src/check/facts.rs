@@ -28,7 +28,7 @@ use vibra_ir::{
 };
 use vibra_syntax::SyntaxKind;
 use vibra_syntax::source::{
-    Body as Statements, Callable, Declaration, Expr, ExprForm, Ident, Impl, Let,
+    Body as Statements, Callable, Declaration, Expr, ExprForm, Given, Ident, Impl, Let,
     Module, Path, Pattern, PatternForm, Primary, Row, Statement, Suffix, TypeBody,
     TypeExpr, TypeForm,
 };
@@ -368,6 +368,24 @@ pub enum PatternKind {
     List,
 }
 
+impl PatternKind {
+    /// The kind's atom, `@` included.
+    #[must_use]
+    pub const fn as_atom(self) -> &'static str {
+        match self {
+            Self::Wildcard => "@wildcard",
+            Self::Binding => "@binding",
+            Self::Literal => "@literal",
+            Self::Constant => "@constant",
+            Self::Variant => "@variant",
+            Self::Record => "@record",
+            Self::Tuple => "@tuple",
+            Self::Wrapper => "@wrapper",
+            Self::List => "@list",
+        }
+    }
+}
+
 /// The pattern fact of a node.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PatternFact {
@@ -579,7 +597,8 @@ struct Recorder {
     /// The program index of each function and module value by its layout
     /// index, built once per layout.
     inverse: Option<Inverse>,
-    /// Whether this recording records nothing ([`without_facts`]).
+    /// Whether this recording records its checked edges alone
+    /// ([`without_facts`]).
     off: bool,
 }
 
@@ -611,9 +630,10 @@ thread_local! {
     static OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Runs `body` with no check it starts on this thread recording a fact,
-/// so a measurement of what recording costs compares a check run here with
-/// one run outside: [`CheckResult::facts`] of a check run here is empty.
+/// Runs `body` with no check it starts on this thread recording a node
+/// fact, a verdict, or a dispatch: the facts of a check run here hold its
+/// checked edges ([`CheckResult::checked_edges`]) alone, an output of every
+/// check, and [`Facts::nodes`] is empty.
 pub fn without_facts<R>(body: impl FnOnce() -> R) -> R {
     let outer = OFF.with(|off| off.replace(true));
     let value = body();
@@ -643,11 +663,14 @@ impl Recording {
     pub(crate) fn index(&self, program: &Program<'_>) {
         let tables = tables(program);
         RECORDERS.with(|recorders| {
-            if let Some(recorder) = recorders.borrow_mut().get_mut(self.depth - 1)
-                && recorder.recording()
-            {
-                let headers = std::mem::take(&mut recorder.headers);
+            if let Some(recorder) = recorders.borrow_mut().get_mut(self.depth - 1) {
+                // The tables name the checked edges, which every check
+                // records; the rest only a recording of facts reads.
                 recorder.tables = tables;
+                if !recorder.recording() {
+                    return;
+                }
+                let headers = std::mem::take(&mut recorder.headers);
                 for (function, signature) in headers {
                     recorder.header(program, function, &signature);
                 }
@@ -942,7 +965,8 @@ impl Recorder {
         };
         let key = NodeKey::new(&module.source_id, name.span());
         let identity = data.identity.clone();
-        let observed = Type::function(signature.clone());
+        let observed =
+            super::effects::procs::callable_type(program, data, signature.clone());
         let fact = self.node(key);
         fact.role = Fact::exact(NodeRole::Declaration);
         fact.context = Fact::exact(NodeContext::Module);
@@ -1107,6 +1131,26 @@ impl Recorder {
                         };
                         walk.push(Slot::Row(row, header));
                     }
+                    if let Some(given) = callable.given() {
+                        let header = if callable.is_anonymous() {
+                            NodeContext::AnonymousFunction
+                        } else {
+                            NodeContext::Module
+                        };
+                        let params =
+                            scope
+                                .params
+                                .iter()
+                                .cloned()
+                                .chain(callable.params().into_iter().map(|param| {
+                                    (param.text().to_owned(), param.span())
+                                }))
+                                .collect::<Vec<_>>();
+                        for (param, bound) in given.entries() {
+                            self.given_param(source_id, &param, &params, header);
+                            walk.push(Slot::Type(bound, header));
+                        }
+                    }
                     for guard in [callable.requires(), callable.ensures()]
                         .into_iter()
                         .flatten()
@@ -1226,7 +1270,9 @@ impl Recorder {
                     let scope = TypeScope {
                         params: self.type_binders(source_id, decl.params()),
                         self_bound: host.map(Bound::Type),
+                        associated: Vec::new(),
                     };
+                    self.given_roots(source_id, decl.given(), &scope, roots);
                     let mut written = Vec::new();
                     match decl.body() {
                         Some(TypeBody::Of(of)) => written.push(of),
@@ -1266,7 +1312,9 @@ impl Recorder {
                         self.callable_root(source_id, member, &scope, roots);
                     }
                     for block in decl.impls() {
-                        self.impl_roots(source_id, block, &scope, roots);
+                        self.impl_roots(
+                            program, index, source_id, block, &scope, None, roots,
+                        );
                     }
                 }
                 Declaration::Interface(decl) => {
@@ -1278,12 +1326,35 @@ impl Recorder {
                     let scope = TypeScope {
                         params: self.type_binders(source_id, decl.params()),
                         self_bound: host.map(Bound::Interface),
+                        associated: host
+                            .map(|host| associated_types(program, host))
+                            .unwrap_or_default(),
                     };
+                    for assoc in decl.assoc_types() {
+                        let Some(name) = assoc.name() else {
+                            continue;
+                        };
+                        let identity = scope
+                            .associated
+                            .iter()
+                            .find(|(associated, _)| associated == name.text())
+                            .map(|(_, identity)| identity.clone());
+                        let fact = self.node(NodeKey::new(source_id, name.span()));
+                        fact.role = Fact::exact(NodeRole::Declaration);
+                        fact.context = Fact::exact(NodeContext::Module);
+                        fact.identity = identity
+                            .map_or_else(Fact::unavailable, |identity| {
+                                Fact::exact(Identity::Declaration(identity))
+                            });
+                    }
+                    self.given_roots(source_id, decl.given(), &scope, roots);
                     for member in decl.members() {
                         self.callable_root(source_id, member, &scope, roots);
                     }
                     for block in decl.impls() {
-                        self.impl_roots(source_id, block, &scope, roots);
+                        self.impl_roots(
+                            program, index, source_id, block, &scope, host, roots,
+                        );
                     }
                 }
                 Declaration::Use(_) | Declaration::Let(_) | Declaration::Test(_) => {}
@@ -1312,21 +1383,83 @@ impl Recorder {
         roots.push((Slot::Callable(callable, context), scope));
     }
 
-    /// The slots of the `impl` block `block`, nested in `host`: its target
-    /// and its members.
+    /// The slots of the `impl` block `block` of the module at `module`,
+    /// nested in `host`: its target and its members. In the `impl` of a
+    /// type, the target is the interface implemented, whose associated types
+    /// its members name. In the `impl` of the interface at `interface`, the
+    /// target is the type implemented for, and `Self` names it as the target
+    /// names it: a type with no declaration is a reference with no identity.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the walk's state and the block's host, each read once"
+    )]
     fn impl_roots<'a>(
         &mut self,
+        program: &Program<'_>,
+        module: Option<usize>,
         source_id: &Arc<str>,
         block: Impl<'a>,
         host: &TypeScope,
+        interface: Option<usize>,
         roots: &mut Vec<(Slot<'a>, TypeScope)>,
     ) {
-        if let Some(target) = block.target() {
+        let target = block.target();
+        let named = target.and_then(|target| match target.form() {
+            Some(TypeForm::Path { path, .. }) => {
+                Some(module.and_then(|module| path_bound(program, module, &path)))
+            }
+            _ => None,
+        });
+        let mut scope = host.clone();
+        if interface.is_some() {
+            scope.self_bound = Some(named.flatten().unwrap_or(Bound::Declared(None)));
+        } else if let Some(Some(Bound::Interface(implemented))) = named {
+            scope.associated = associated_types(program, implemented);
+        }
+        if let Some(target) = target {
             roots.push((Slot::Type(target, NodeContext::Module), host.clone()));
         }
         for member in block.members() {
-            self.callable_root(source_id, member, host, roots);
+            self.callable_root(source_id, member, &scope, roots);
         }
+    }
+
+    /// The slots of the `given` section `given` of a declaration whose scope
+    /// is `scope`: each entry's parameter is recorded as a use of the type
+    /// parameter it names, in the header's context, and its bound is a type
+    /// position.
+    fn given_roots<'a>(
+        &mut self,
+        source_id: &Arc<str>,
+        given: Option<Given<'a>>,
+        scope: &TypeScope,
+        roots: &mut Vec<(Slot<'a>, TypeScope)>,
+    ) {
+        for (param, bound) in given.map(|given| given.entries()).unwrap_or_default() {
+            self.given_param(source_id, &param, &scope.params, NodeContext::Module);
+            roots.push((Slot::Type(bound, NodeContext::Module), scope.clone()));
+        }
+    }
+
+    /// Records the parameter `param` of a `given` entry, written in
+    /// `context`, as a use of the type parameter of `params` it names; a
+    /// name no parameter has is not recorded.
+    fn given_param(
+        &mut self,
+        source_id: &Arc<str>,
+        param: &Ident<'_>,
+        params: &[(String, ByteSpan)],
+        context: NodeContext,
+    ) {
+        let Some((_, binder)) =
+            params.iter().rev().find(|(name, _)| name == param.text())
+        else {
+            return;
+        };
+        let fact = self.node(NodeKey::new(source_id, param.span()));
+        fact.role = Fact::exact(NodeRole::LocalBinding);
+        fact.identity = Fact::exact(Identity::binder(source_id, *binder));
+        fact.context = Fact::exact(context);
     }
 
     /// Records the name of each type parameter of `params` as its binder,
@@ -1352,12 +1485,39 @@ impl Recorder {
 }
 
 /// The type parameters a declaration's header and body may name, each with
-/// the span of the name that declares it, the host's first, and what
-/// `Self` names there.
+/// the span of the name that declares it, the host's first; what `Self`
+/// names there; and the associated types named by their bare names there,
+/// each with its identity: an interface's own, in its members and its
+/// `impl` blocks, and the implemented interface's, in a type's `impl`.
 #[derive(Clone, Debug, Default)]
 struct TypeScope {
     params: Vec<(String, ByteSpan)>,
     self_bound: Option<Bound>,
+    associated: Vec<(String, String)>,
+}
+
+/// The associated types of the interface at `interface`, each with its
+/// identity, in declaration order.
+fn associated_types(program: &Program<'_>, interface: usize) -> Vec<(String, String)> {
+    let Some(data) = program.interfaces.get(interface) else {
+        return Vec::new();
+    };
+    let Some(module) = program.modules.get(data.module) else {
+        return Vec::new();
+    };
+    data.associated
+        .iter()
+        .map(|(name, _)| {
+            let identity = program.identity_of(
+                &module.path,
+                module.embedded,
+                &data.name,
+                "@associatedType",
+                name,
+            );
+            (name.clone(), identity)
+        })
+        .collect()
 }
 
 /// Pushes the paths of the type expression `written`, each in `context`,
@@ -1437,7 +1597,14 @@ impl Recorder {
                 .params
                 .iter()
                 .find(|(param, _)| param == name.text())
-                .map(|(_, binder)| Bound::Local(Some(*binder))),
+                .map(|(_, binder)| Bound::Local(Some(*binder)))
+                .or_else(|| {
+                    scope
+                        .associated
+                        .iter()
+                        .find(|(associated, _)| associated == name.text())
+                        .map(|(_, identity)| Bound::Declared(Some(identity.clone())))
+                }),
             _ => None,
         };
         let Some(bound) = lexical
@@ -1630,6 +1797,10 @@ pub(crate) enum Bound {
     Member(usize, String),
     /// The case of this name of the type at this index.
     Case(usize, String),
+    /// The declaration of this identity, such as an associated type; `None`
+    /// for a type with no declaration, such as a built-in type the library
+    /// does not declare.
+    Declared(Option<String>),
     /// Nothing in scope.
     Nothing,
 }
@@ -1669,6 +1840,7 @@ fn bound_fact(
         Bound::Interface(index) => program.interface_identity(*index),
         Bound::Member(index, name) => member_identity(program, *index, name),
         Bound::Case(index, case) => case_identity(program, *index, case),
+        Bound::Declared(identity) => identity.clone(),
     };
     (NodeRole::CodeReference, declaration(identity))
 }
@@ -1875,11 +2047,17 @@ fn application(
                             ApplicationKind::Function
                         },
                         callee: data.map(|data| data.identity.clone()),
-                        callee_type: data.and_then(|data| data.signature.clone()).map(
-                            |signature| {
-                                Type::function(signature).instantiate(type_arguments)
-                            },
-                        ),
+                        callee_type: data.and_then(|data| {
+                            let signature = data.signature.clone()?;
+                            Some(
+                                super::effects::procs::callable_type(
+                                    inputs.program,
+                                    data,
+                                    signature,
+                                )
+                                .instantiate(type_arguments),
+                            )
+                        }),
                         positional,
                         labels,
                         result_type,
@@ -2370,7 +2548,12 @@ fn instantiation<'t>(types: impl IntoIterator<Item = Option<&'t Type>>) -> Strin
 pub(crate) fn record_choice(site: NodeKey, inputs: &ChoiceInputs<'_>) {
     #[cfg(test)]
     observe::note(&site, inputs);
-    with_recorder(|recorder| recorder.choice(site, inputs));
+    // A choice's checked edge is recorded even under [`without_facts`].
+    RECORDERS.with(|recorders| {
+        if let Some(recorder) = recorders.borrow_mut().last_mut() {
+            recorder.choice(site, inputs);
+        }
+    });
 }
 
 impl Recorder {
@@ -2401,15 +2584,17 @@ impl Recorder {
                     (ChoiceView::Evidence, _) => Some(Selection::Closed),
                     (ChoiceView::Public, _) => Some(Selection::Dynamic),
                 };
-                self.members.insert(
-                    site.clone(),
-                    MemberChoice {
-                        interface,
-                        member: member.to_owned(),
-                        receiver: receiver.clone(),
-                        selection,
-                    },
-                );
+                if self.recording() {
+                    self.members.insert(
+                        site.clone(),
+                        MemberChoice {
+                            interface,
+                            member: member.to_owned(),
+                            receiver: receiver.clone(),
+                            selection,
+                        },
+                    );
+                }
                 let kind = match (view, chosen.as_ref().map(|(_, data)| data.role)) {
                     (ChoiceView::Unresolved, _) | (_, None) => None,
                     (_, Some(Role::Default)) => Some(EdgeKind::DefaultMember),

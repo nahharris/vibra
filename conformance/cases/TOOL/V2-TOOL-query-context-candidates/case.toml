@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-context-candidates"
+rule = "V2-TOOL-query-context-candidates"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a private declaration of an imported module is no candidate"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:59'
+include = ["context"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

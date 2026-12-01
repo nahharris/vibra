@@ -249,17 +249,17 @@ fn a_pending_include_is_unavailable() {
         &capture,
         "@app.math.double",
         &QueryOptions {
-            include: vec![Include::Type],
+            include: vec![Include::Effects],
             expand: Vec::new(),
         },
     )
     .expect("answered");
-    assert_eq!(result.metadata, [(Include::Type, Member::unavailable())]);
+    assert_eq!(result.metadata, [(Include::Effects, Member::unavailable())]);
     assert!(
         result
             .payload()
             .to_string()
-            .contains("\"type\":{\"status\":\"unavailable\",\"value\":null}")
+            .contains("\"effects\":{\"status\":\"unavailable\",\"value\":null}")
     );
 }
 

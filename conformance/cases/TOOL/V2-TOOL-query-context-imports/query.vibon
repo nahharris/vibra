@@ -1,0 +1,29 @@
+{
+  subject: "src/app/main.vib:101"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:02018c63f288fbd9c9b157fe12b15180d4c076fc74189476c17306fa976a03d8" kind: "@fn"}
+  metadata: {
+    context: [
+      "nodeId": "src/app/main.vib#101-105"
+      "role": {status: "exact" value: "@literal"}
+      "context": {status: "exact" value: "returnOperand"}
+      "identity": {status: "unavailable" value: @null}
+      "visibleLocals": {status: "exact" value: []}
+      "visibleImports": {status: "exact" value: [
+        {name: "gamma" identity: {canonical: "sha256:1e1d2a4d8a8c7283d1841fed2035b5b0ec9568b06963a174a09754590afff2b4" kind: "@module"}}
+        {name: "alpha" identity: {canonical: "sha256:1a148e95952ab115f2e8709692d147e92710bd31b9f8deb76cf7918dcbf990cc" kind: "@module"}}
+        {name: "beta" identity: {canonical: "sha256:2e392a18fd940b49f13c75bb03ab075e264949a0a205268d2bf73bb2239f1589" kind: "@module"}}
+      ]}
+      "declarationCandidates": {status: "exact" value: [
+        {canonical: "sha256:02018c63f288fbd9c9b157fe12b15180d4c076fc74189476c17306fa976a03d8" kind: "@fn"}
+        {canonical: "sha256:86418bf028bdf1b8b42256d446fce00c0d67693a19b21e9d54faad0f076c4774" kind: "@fn"}
+        {canonical: "sha256:d2da3c97ef268701c5e3cde35ec92637fb79c66c237d17cedc0de69edba3d4c9" kind: "@fn"}
+        {canonical: "sha256:e4cd1d43ef9ffb6acbc7e106b6c91c2ed2692d6942fa97bb4fdca64a8ff2b738" kind: "@fn"}
+      ]}
+    ]
+    identity: {canonical: "sha256:02018c63f288fbd9c9b157fe12b15180d4c076fc74189476c17306fa976a03d8" kind: "@fn"}
+    nodeId: "src/app/main.vib#101-105"
+    resolvedKind: "position"
+  }
+  expansions: [:]
+}

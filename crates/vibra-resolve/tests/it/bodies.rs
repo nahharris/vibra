@@ -224,6 +224,43 @@ let zero: I32 be 0i32 endlet
     assert_eq!(found, expected);
 }
 
+/// Each visible name carries its binder's span, in the same order as the
+/// names: a parameter, a `case` arm's binding, and an earlier `let`.
+#[test]
+fn each_visible_name_has_its_binders_span() {
+    let text = "fn f takes {x: Option(I32)} returns r: I32 do\n  \
+                let a be 1i32 endlet\n  \
+                return match x\n    case Option.some(value: n) n\n    \
+                case Option.none() a\n  endmatch\nendfn\n";
+    let resolution = resolve_main(text);
+    assert_clean(&resolution);
+    let at = |snippet: &str| {
+        resolution
+            .visible_locals()
+            .into_iter()
+            .find(|visible| visible.span().start() == span_of(text, snippet, 0).0)
+            .map(|visible| {
+                visible
+                    .names()
+                    .iter()
+                    .cloned()
+                    .zip(
+                        visible
+                            .binders()
+                            .iter()
+                            .map(|binder| (binder.start(), binder.end())),
+                    )
+                    .collect::<Vec<_>>()
+            })
+    };
+    let x = ("x".to_owned(), inside(text, "{x:", "x"));
+    let a = ("a".to_owned(), inside(text, "let a", "a"));
+    let n = ("n".to_owned(), inside(text, "value: n", "n"));
+    assert_eq!(at("n\n    case"), Some(vec![x.clone(), a.clone(), n]));
+    assert_eq!(at("a\n  endmatch"), Some(vec![x.clone(), a]));
+    assert_eq!(at("let a"), Some(vec![x]));
+}
+
 // Task 2: binders.
 
 #[test]

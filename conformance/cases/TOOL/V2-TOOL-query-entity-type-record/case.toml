@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-entity-type-record"
+rule = "V2-TOOL-query-entity-type-record"
+profile = "toolingV2"
+operation = "query"
+description = "02-type-system.md#representation-visibility: a public type with a private representation"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.model.Celsius'
+include = ["visibility"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

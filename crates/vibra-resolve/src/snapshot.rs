@@ -181,6 +181,7 @@ pub struct VisibleLocals {
     pub(crate) source_id: String,
     pub(crate) span: ByteSpan,
     pub(crate) names: Vec<String>,
+    pub(crate) binders: Vec<ByteSpan>,
 }
 
 impl VisibleLocals {
@@ -201,6 +202,13 @@ impl VisibleLocals {
     #[must_use]
     pub fn names(&self) -> &[String] {
         &self.names
+    }
+
+    /// The span of the binder of each name of [`Self::names`], in the same
+    /// order, in the module [`Self::source_id`].
+    #[must_use]
+    pub fn binders(&self) -> &[ByteSpan] {
+        &self.binders
     }
 }
 
@@ -229,9 +237,9 @@ pub struct Resolution {
     pub(crate) library_references: Vec<ResolvedReference>,
     pub(crate) diagnostics: Vec<Diagnostic>,
     pub(crate) visible: Vec<Visibility>,
-    /// Every local binding, each with the link of the binding visible
-    /// before it.
-    pub(crate) chain: Vec<(String, Option<usize>)>,
+    /// Every local binding, each with its binder's span and the link of the
+    /// binding visible before it.
+    pub(crate) chain: crate::scope::Chain,
 }
 
 impl Resolution {
@@ -247,17 +255,22 @@ impl Resolution {
             .iter()
             .map(|visibility| {
                 let mut names = Vec::new();
+                let mut binders = Vec::new();
                 let mut link = visibility.top;
-                while let Some((name, before)) = link.and_then(|at| self.chain.get(at))
+                while let Some((name, binder, before)) =
+                    link.and_then(|at| self.chain.get(at))
                 {
                     names.push(name.clone());
+                    binders.push(*binder);
                     link = *before;
                 }
                 names.reverse();
+                binders.reverse();
                 VisibleLocals {
                     source_id: visibility.source_id.clone(),
                     span: visibility.span,
                     names,
+                    binders,
                 }
             })
             .collect()

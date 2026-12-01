@@ -14,6 +14,8 @@ pub mod semantic;
 pub mod structural;
 pub mod subject;
 
+use std::sync::Arc;
+
 use crate::format_plan::WorkspaceCapture;
 
 /// One value of `--include`, in the order of the option table.
@@ -175,6 +177,7 @@ pub struct Resolved {
     pub(crate) code: Option<vibra_diagnostics::DiagnosticCode>,
     pub(crate) slot: Option<crate::slot::Slot>,
     pub(crate) revision: Option<String>,
+    pub(crate) checked: Option<Checked>,
 }
 
 impl Resolved {
@@ -246,6 +249,9 @@ pub enum MemberValue {
     Diagnostic(subject::RegistryEntry),
     /// The structural record of a position.
     Syntax(structural::Record),
+    /// A semantic member (`context`, `source`, `signature`, `type`,
+    /// `visibility`, `diagnostics`), as the JSON value it renders.
+    Semantic(subject::Json),
 }
 
 /// One member of `metadata` or `expansions`: `{status, value}`.
@@ -336,6 +342,73 @@ pub struct QueryResult {
     pub expansions: Vec<(Expand, Member)>,
 }
 
+/// What the semantic members read: one check of the snapshot and its
+/// resolution, made once per query that includes a member that reads them
+/// (`context`, `signature`, `type`, `visibility`, or `diagnostics`). The
+/// members project these results; none of them checks or resolves.
+#[derive(Clone, Debug)]
+pub struct Checked(Arc<CheckedInputs>);
+
+/// The results [`Checked`] shares.
+#[derive(Debug)]
+pub(crate) struct CheckedInputs {
+    /// The check of every local target and the `@tests` unit; its facts are
+    /// recorded only when a member projects them.
+    pub(crate) check: crate::WorkspaceCheck,
+    /// The resolution of the snapshot, when the embedded library loaded.
+    pub(crate) resolution: Option<vibra_resolve::Resolution>,
+}
+
+impl Checked {
+    /// The shared results.
+    pub(crate) fn inputs(&self) -> &CheckedInputs {
+        &self.0
+    }
+}
+
+impl PartialEq for Checked {
+    /// Two handles are equal when they share one check.
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for Checked {}
+
+/// The check and the resolution the members of `options` read, for a
+/// subject that names a node; `None` when no member reads them. The check
+/// records the semantic facts only when `context`, `signature`, or `type` is
+/// asked for: every other command and member checks without them.
+fn checked(
+    capture: &WorkspaceCapture,
+    resolved: &Resolved,
+    options: &QueryOptions,
+) -> Option<Checked> {
+    let reads = |includes: &[Include]| {
+        options
+            .include
+            .iter()
+            .any(|include| includes.contains(include))
+    };
+    let facts = reads(&[Include::Context, Include::Signature, Include::Type]);
+    if !(facts || reads(&[Include::Visibility, Include::Diagnostics]))
+        || resolved.slot().is_none()
+    {
+        return None;
+    }
+    let snapshot = capture.snapshot()?;
+    let expectations = crate::Expectations::default();
+    let check = if facts {
+        crate::semantic::check_snapshot_with_facts(snapshot, None, &expectations)
+    } else {
+        crate::check_snapshot(snapshot, None, &expectations)
+    };
+    let resolution = crate::resolve_input(snapshot)
+        .ok()
+        .map(|input| vibra_resolve::resolve(&input));
+    Some(Checked(Arc::new(CheckedInputs { check, resolution })))
+}
+
 /// Answers the query of `subject` with `options` against `capture`.
 ///
 /// # Errors
@@ -346,7 +419,8 @@ pub fn query(
     subject: &str,
     options: &QueryOptions,
 ) -> Result<QueryResult, QueryRefusal> {
-    let resolved = subject::resolve_subject(capture, subject)?;
+    let mut resolved = subject::resolve_subject(capture, subject)?;
+    resolved.checked = checked(capture, &resolved, options);
     let code = resolved.code().is_some();
     let metadata = INCLUDES
         .iter()

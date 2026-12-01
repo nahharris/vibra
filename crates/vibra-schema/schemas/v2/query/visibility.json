@@ -1,8 +1,21 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:vibra:schema:v2:query:visibility",
-  "description": "The visibility member: the access and the representation. Each shape is an empty schema until the step that produces it.",
+  "description": "The visibility member of an entity: its access and, for a type, the visibility of its representation, which is the declaration's own when it writes no representation section; null for a declaration that is no type.",
   "$defs": {
-    "visibility": {}
+    "visibility": {
+      "oneOf": [
+        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["access", "representation"],
+          "properties": {
+            "access": { "enum": ["@public", "@private"] },
+            "representation": { "enum": ["@public", "@private", null] }
+          }
+        }
+      ]
+    }
   }
 }

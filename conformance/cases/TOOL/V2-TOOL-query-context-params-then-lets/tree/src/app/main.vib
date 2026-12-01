@@ -1,0 +1,5 @@
+fn sum takes {x: I32 y: I32} returns r: I32 do
+  let a be I32.add(x y) endlet
+  let b be I32.add(a x) endlet
+  return I32.add(a b)
+endfn

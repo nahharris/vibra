@@ -1,8 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:vibra:schema:v2:query:diagnostics",
-  "description": "The diagnostics member: the diagnostics at the position or in the entity. Each shape is an empty schema until the step that produces it.",
+  "description": "The diagnostics member: at a position, the diagnostics whose primary span holds it; for an entity or a slot, those whose primary span lies in its node, each a DiagnosticDocument.",
   "$defs": {
-    "diagnostics": {}
+    "diagnostics": {
+      "oneOf": [
+        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+        { "type": "array", "items": { "$ref": "urn:vibra:schema:v2:diagnostic" } }
+      ]
+    }
   }
 }

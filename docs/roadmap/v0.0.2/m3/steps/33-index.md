@@ -18,7 +18,7 @@ Crates: `vibra-workspace`, `vibra-schema`, `conformance/cases`.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-resolve/src/snapshot.rs:352` | `pub fn canonical_text` | the model of a canonical observation writer (`@resolved.v2`) |
+| `crates/vibra-resolve/src/snapshot.rs:365` | `pub fn canonical_text` | the model of a canonical observation writer (`@resolved.v2`) |
 | `crates/vibra-ir/src/signature.rs:223` | `pub struct ImplementationRecord` | `implementations[].implementation` |
 | `crates/vibra-syntax/src/schema.rs:530` | `pub fn canonical_bytes` | canonical bytes of the index |
 

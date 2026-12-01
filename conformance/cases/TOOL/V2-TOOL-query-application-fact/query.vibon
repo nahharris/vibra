@@ -1,0 +1,25 @@
+{
+  subject: "src/app/main.vib:129"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:e2d7831623e373879f3e48f2e0ce61f70ede081a6b00e8377b5384e698547e74" kind: "@fn"}
+  metadata: {
+    identity: {canonical: "sha256:e2d7831623e373879f3e48f2e0ce61f70ede081a6b00e8377b5384e698547e74" kind: "@fn"}
+    nodeId: "src/app/main.vib#129-130"
+    resolvedKind: "position"
+    signature: {
+      declaration: {status: "exact" value: {binders: [] typeInfo: {kind: "@fn" parameters: ["@i32"] labels: [:] result: "@i32"}}}
+      application: {status: "exact" value: {
+        kind: "@function"
+        callee: {canonical: "sha256:738727a9ae8c75cbe0696492d57539414765ee4767e43cb432f2df2e066307ef" kind: "@fn"}
+        calleeType: {kind: "@fn" parameters: ["@i32"] labels: [:] result: "@i32"}
+        positional: ["@i32"]
+        labels: [:]
+        resultType: "@i32"
+        dispatch: {status: "exact" value: @null}
+      }}
+      pattern: {status: "unavailable" value: @null}
+      obligations: {status: "exact" value: []}
+    }
+  }
+  expansions: [:]
+}

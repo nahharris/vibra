@@ -106,8 +106,25 @@ impl WorkspaceCheck {
 /// the source nesting limit is not checked: its diagnostics are the limit's
 /// alone ([`SourceSnapshot::limit_faults`]). The pin `expectations` names is
 /// decided first; a refused pin is the check's only diagnostic.
+///
+/// The check records no node fact ([`vibra_types::without_facts`]), only
+/// its checked edges: a query alone projects the facts, from a check of its
+/// own that records them.
 #[must_use]
 pub fn check_snapshot(
+    snapshot: &SourceSnapshot,
+    target: Option<&str>,
+    expectations: &Expectations,
+) -> WorkspaceCheck {
+    vibra_types::without_facts(|| {
+        check_snapshot_with_facts(snapshot, target, expectations)
+    })
+}
+
+/// [`check_snapshot`], recording the checker's semantic facts
+/// ([`CheckResult::facts`]): the check behind a query that projects them.
+#[must_use]
+pub(crate) fn check_snapshot_with_facts(
     snapshot: &SourceSnapshot,
     target: Option<&str>,
     expectations: &Expectations,

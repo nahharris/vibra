@@ -103,6 +103,7 @@ pub fn resolve_subject(
             code: Some(code),
             slot: None,
             revision: None,
+            checked: None,
         });
     }
     let Some(snapshot) = capture.snapshot() else {
@@ -123,6 +124,7 @@ pub fn resolve_subject(
             code: None,
             slot: None,
             revision,
+            checked: None,
         });
     }
     let slot = resolve(capture, &subject).map_err(|refusal| match refusal {
@@ -153,6 +155,7 @@ pub fn resolve_subject(
         code: None,
         slot: Some(slot),
         revision,
+        checked: None,
     })
 }
 
@@ -328,6 +331,8 @@ fn module_identity(snapshot: &SourceSnapshot, source_id: &str) -> Option<Identit
 pub enum Json {
     /// `null`.
     Null,
+    /// `true` or `false`.
+    Bool(bool),
     /// A non-negative integer.
     Integer(u64),
     /// A string.
@@ -372,6 +377,7 @@ impl fmt::Display for Json {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Null => formatter.write_str("null"),
+            Self::Bool(value) => write!(formatter, "{value}"),
             Self::Integer(value) => write!(formatter, "{value}"),
             Self::String(text) => write_string(formatter, text),
             Self::Array(items) => {
@@ -442,6 +448,7 @@ fn member_json(member: &Member) -> Json {
             ),
         ]),
         Some(MemberValue::Syntax(record)) => record.json(),
+        Some(MemberValue::Semantic(value)) => value.clone(),
         None => Json::Object(vec![
             ("status".to_owned(), Json::string(member.status.as_str())),
             ("value".to_owned(), Json::Null),

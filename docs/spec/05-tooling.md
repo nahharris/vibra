@@ -865,6 +865,23 @@ empty. Structural facts do not imply the source checked.
 `observedType`, `visibleLocals`, `visibleImports`, `declarationCandidates`,
 `application`, `pattern`, `effects`, `obligations`.
 
+In a query result the semantic fields are held by the members `--include`
+names. `context` holds `nodeId`, `role`, `context`, `identity`,
+`visibleLocals`, `visibleImports`, and `declarationCandidates`. `type`
+holds `expectedType`, which is `{status, value, written}` with `written`
+whether the expected type was written, and `observedType`. `signature`
+holds `declaration`, `application`, `pattern`, and `obligations`.
+`declaration` is the [signature record](06-runtime.md#open-signatures) of
+the declaration the payload's `identity` names: the entity itself, or the
+declaration a position or a slot lies in; it is `exact` with `null` where
+there is no such declaration or it has no signature record, and
+`unavailable` when the checker's types are not known. At a position,
+`application` and `pattern` are the node's facts and `obligations` those
+whose span holds the node; at an entity or a slot, `application` and
+`pattern` are `unavailable`, as at a node that is neither, and
+`obligations` are those whose span lies in the subject's. `effects` holds
+`effects`. A member has one shape for every kind of subject.
+
 - `nodeId` is `<sourceId>#<start>-<end>`. A consumer joins facts by
   `(workspaceRevision, sourceId, nodeId)`, never by spelling.
 - Each semantic field is `{status, value}`. The status is `exact`,
@@ -886,8 +903,15 @@ empty. Structural facts do not imply the source checked.
   interface, constant, member, or variant), a `performs` entry included,
   is `@codeReference` with the declaration's identity, and a
   declaration's own name where it is declared is `@declaration`. `Self`
-  in a type position is `@codeReference` to the interface or type
-  declaration that encloses it. A name
+  in a type position is `@codeReference` to what it names: the interface
+  in a member of the interface, the type in the type and in an `impl` the
+  type holds, and in an `impl` an interface holds the type the block is
+  for, as its target names it; a type with no declaration leaves the
+  identity `unavailable`. In a `given` entry the parameter is a use of the
+  type parameter it names and the bound a use of its interface. An
+  associated type's name where its interface declares it is
+  `@declaration`, and its bare name in a member of the interface or of an
+  `impl` of it is `@codeReference` to that declaration. A name
   that binds to nothing is `@unknown`: its role is `exact` and its
   identity `unavailable`. `@entityReference` is an atom or a path in a slot
   that names an entity and not code, such as a `use` path. A project
@@ -899,14 +923,25 @@ empty. Structural facts do not imply the source checked.
   `contractConsequence`, `trivia`, `recovery`. `result` is the context of a
   signature's `returns` entry, as `parameter` is of a `takes` entry.
 - **Locals.** A `let` opens no nested scope. The visible locals at a
-  position are the earlier successful `let`s of the same sequence; a `let`'s
-  own names are not visible in its initializer or its `else`. `_` has the
-  discard role and no identity, definition, references, or rename.
+  position are every local binder a name written there may bind to, as
+  name binding scopes it: the parameters of the enclosing callables, the
+  names enclosing patterns bind, and the earlier successful `let`s of the
+  same sequence, in the order of their binders' spans. An entry of
+  `visibleLocals` is `{name, identity}`, the identity a use of that local
+  has. A `let`'s own names are not visible in its initializer or its
+  `else`. `_` has the discard role and no identity, definition,
+  references, or rename.
 - **Identities** are `{kind, canonical}`. A declaration uses its canonical
   logical identity. A local uses `binder:<sourceId>:<start>-<end>`, valid
   within one revision only. Lists of locals are in lexical order, imports in
-  written order, and candidates in identity order. A private entity is not a
-  candidate where it is not visible.
+  written order, and candidates in identity order. An entry of
+  `visibleImports` is `{name, identity}`: the name the import binds and the
+  identity of the module or declaration it names. The candidates are the
+  identities of the declarations a name written at the position may bind
+  to without a new import: the module's own top-level declarations, each
+  declaration an import names, and the public top-level declarations of
+  each module an import names. A private entity is not a candidate where
+  it is not visible.
 
 **Type document:** the JSON projection of the
 [canonical type encoding](06-runtime.md#types). At a position inside an

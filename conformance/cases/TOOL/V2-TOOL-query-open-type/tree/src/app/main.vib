@@ -1,0 +1,3 @@
+fn count(T) takes {xs: List(T)} returns n: U64 do
+  return List.length(xs)
+endfn

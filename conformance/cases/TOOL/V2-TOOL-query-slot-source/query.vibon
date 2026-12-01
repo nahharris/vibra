@@ -1,0 +1,22 @@
+{
+  subject: "@app.math.double.do"
+  resolvedKind: "slot"
+  identity: {canonical: "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5" kind: "@fn"}
+  metadata: {
+    diagnostics: []
+    identity: {canonical: "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5" kind: "@fn"}
+    nodeId: "src/app/math.vib#40-64"
+    resolvedKind: "slot"
+    source: {
+      span: {
+        sourceId: "src/app/math.vib"
+        start: 45u64
+        end: 64u64
+        startPosition: {line: 2u64 column: 3u64}
+        endPosition: {line: 2u64 column: 22u64}
+      }
+      text: "return I32.add(x x)"
+    }
+  }
+  expansions: [:]
+}

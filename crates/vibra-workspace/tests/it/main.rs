@@ -17,6 +17,7 @@ mod format;
 mod graph;
 mod probes;
 mod project;
+mod query_semantic;
 mod query_structural;
 mod query_subject;
 mod recursion;

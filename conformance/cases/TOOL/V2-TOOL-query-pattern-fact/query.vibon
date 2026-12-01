@@ -1,0 +1,45 @@
+{
+  subject: "src/app/main.vib:144"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:6d43c69698e6eb07448b50162980c04e790e46ec639760434438b65451e5f357" kind: "@fn"}
+  metadata: {
+    identity: {canonical: "sha256:6d43c69698e6eb07448b50162980c04e790e46ec639760434438b65451e5f357" kind: "@fn"}
+    nodeId: "src/app/main.vib#144-145"
+    resolvedKind: "position"
+    signature: {
+      declaration: {status: "exact" value: {
+        binders: []
+        typeInfo: {
+          kind: "@fn"
+          parameters: [{
+            kind: "@declared"
+            path: "@app.main.Shape"
+            seed: "sha256:eab8dc326d3996205786813c0c38d435225ee316f33ee992693d64ac94ecb604"
+            arguments: []
+          }]
+          labels: [:]
+          result: "@f64"
+        }
+      }}
+      application: {status: "unavailable" value: @null}
+      pattern: {status: "exact" value: {
+        kind: "@variant"
+        scrutineeType: {
+          kind: "@declared"
+          path: "@app.main.Shape"
+          seed: "sha256:eab8dc326d3996205786813c0c38d435225ee316f33ee992693d64ac94ecb604"
+          arguments: []
+        }
+        bindings: [
+          [
+            "identity": {canonical: "binder:src/app/main.vib:153-154" kind: "@localBinding"}
+            "type": "@f64"
+          ]
+        ]
+        constructor: {canonical: "sha256:02267da723f0a66717b4e767051d64b0beb2900fb7da58d28bb1718645239fa6" kind: "@case"}
+      }}
+      obligations: {status: "exact" value: []}
+    }
+  }
+  expansions: [:]
+}

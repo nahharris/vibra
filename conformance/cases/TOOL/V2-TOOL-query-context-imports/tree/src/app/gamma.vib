@@ -1,0 +1,1 @@
+fn one returns r: I32 visibility @public do return 1i32 endfn

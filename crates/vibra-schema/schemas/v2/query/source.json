@@ -1,8 +1,21 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:vibra:schema:v2:query:source",
-  "description": "The source member: the span and its text. Each shape is an empty schema until the step that produces it.",
+  "description": "The source member: the span and the text of an entity or a slot; a section's is its operand after its keyword, so a body's is its statements alone.",
   "$defs": {
-    "source": {}
+    "source": {
+      "oneOf": [
+        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["span", "text"],
+          "properties": {
+            "span": { "$ref": "urn:vibra:schema:v2:diagnostic#/$defs/span" },
+            "text": { "type": "string" }
+          }
+        }
+      ]
+    }
   }
 }
