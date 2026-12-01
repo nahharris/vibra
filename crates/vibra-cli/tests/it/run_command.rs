@@ -244,10 +244,18 @@ fn static_error() {
     assert!(stderr.contains("@type.argumentMismatch"), "{stderr}");
 }
 
+/// Writes one line to the process's standard error, past the test harness's
+/// capture, so that the line is in the log of every run, a passing one too.
+macro_rules! say {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
 #[test]
 fn required_refused() {
     if !vibra_fs_scope::supported() {
-        println!("NOT RUN: required refused (no directory driver on this platform)");
+        say!("NOT RUN: required refused (no directory driver on this platform)");
         return;
     }
     let tree = case_tree("V2-RUNTIME-run-reads-note");
@@ -542,16 +550,14 @@ fn directory_target() {
             .expect("policies");
         assert_eq!(policies.len(), 1, "the `.txt` policy of `@notes`");
     } else {
-        println!("NOT RUN: directory target (no directory driver on this platform)");
+        say!("NOT RUN: directory target (no directory driver on this platform)");
     }
 }
 
 #[test]
 fn directory_target_other_platforms() {
     if vibra_fs_scope::supported() {
-        println!(
-            "NOT RUN: directory target, other platforms (this platform has a driver)"
-        );
+        say!("NOT RUN: directory target, other platforms (this platform has a driver)");
         return;
     }
     let tree = case_tree("V2-RUNTIME-run-reads-note");

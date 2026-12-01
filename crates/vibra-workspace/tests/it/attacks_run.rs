@@ -16,6 +16,14 @@
 //! `ROW <row>: <platform>, passed: …`.
 
 mod on_disk {
+    /// Writes one line to the process's standard error, past the test harness's
+    /// capture, so that the line is in the log of every run, a passing one too.
+    macro_rules! say {
+        ($($arg:tt)*) => {{
+            use std::io::Write as _;
+            let _ = writeln!(std::io::stderr(), $($arg)*);
+        }};
+    }
     use std::collections::BTreeMap;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -190,7 +198,7 @@ mod on_disk {
 
     /// Prints the passing line of `row`, with the platform it ran on.
     fn passed(row: &str, what: &str) {
-        println!("ROW {row}: {}, passed: {what}", std::env::consts::OS);
+        say!("ROW {row}: {}, passed: {what}", std::env::consts::OS);
     }
 
     /// Whether the row can run here: the directory driver exists. Prints the
@@ -199,7 +207,7 @@ mod on_disk {
         if vibra_fs_scope::supported() {
             true
         } else {
-            println!("NOT RUN {row}: no directory driver on this platform");
+            say!("NOT RUN {row}: no directory driver on this platform");
             false
         }
     }
@@ -296,7 +304,7 @@ mod on_disk {
         if let Err(reason) =
             symlink_file(&secret, &attack.root.join("in").join("l.txt"))
         {
-            println!("NOT RUN {row}: {reason}");
+            say!("NOT RUN {row}: {reason}");
             return;
         }
         let ran = attack.run(&copy_default(), &copy_program());
@@ -359,7 +367,7 @@ mod on_disk {
         {
             Ok(short) => short,
             Err(reason) => {
-                println!("NOT RUN {row}: {reason}");
+                say!("NOT RUN {row}: {reason}");
                 return;
             }
         };
@@ -465,7 +473,7 @@ mod on_disk {
         let attack =
             Attack::new("{format: @hostWorld.v2 directories: [\"/dest/out\"]}");
         if let Err(reason) = case_insensitive(&attack.root.join("dest")) {
-            println!("NOT RUN {row}: {reason}");
+            say!("NOT RUN {row}: {reason}");
             return;
         }
         let document = project(
@@ -890,14 +898,12 @@ endproc
         let unc = match unc_of(&inside) {
             Ok(unc) => unc,
             Err(reason) => {
-                println!("NOT RUN {row}: {reason}");
+                say!("NOT RUN {row}: {reason}");
                 return;
             }
         };
         if let Err(error) = fs::metadata(&unc) {
-            println!(
-                "NOT RUN {row}: {unc} is not reachable without elevation: {error}"
-            );
+            say!("NOT RUN {row}: {unc} is not reachable without elevation: {error}");
             return;
         }
         let document = project(

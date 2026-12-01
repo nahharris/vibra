@@ -28,6 +28,14 @@ use vibra_workspace::{HostWorld, MemoryBudget, decode_world};
 
 use crate::support::{TempDir, capture};
 
+/// Writes one line to the process's standard error, past the test harness's
+/// capture, so that the line is in the log of every run, a passing one too.
+macro_rules! say {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
 // ---------------------------------------------------------------------------
 // The harness.
 // ---------------------------------------------------------------------------
@@ -512,12 +520,12 @@ pub(crate) fn agree(
     let both = run_both(document, main, world_text);
     let world = Observed::of(&both.world);
     match &both.system {
-        Err(reason) => println!("NOT RUN {row}: {reason}"),
+        Err(reason) => say!("NOT RUN {row}: {reason}"),
         Ok((_, system)) => {
             if let Err(report) = compare(&world, system) {
                 panic!("{row}: {report}");
             }
-            println!(
+            say!(
                 "ROW {row}: {}, both halves agree: {} code {:?}, {} events",
                 std::env::consts::OS,
                 world.result,
@@ -964,7 +972,7 @@ fn dual_disagreement_is_reported() {
         report.contains("world:") && report.contains("system:"),
         "{report}"
     );
-    println!(
+    say!(
         "ROW dual: disagreement is reported: {}, reported as `event {index} field `result``",
         std::env::consts::OS
     );
