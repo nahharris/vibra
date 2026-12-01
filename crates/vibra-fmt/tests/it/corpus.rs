@@ -41,9 +41,12 @@ fn documents_below(directory: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-/// The input documents a case manifest declares: the values of `source`,
-/// `project`, and `data` in its `[inputs]` table, and every document of its
-/// `tree` directory.
+/// The keys of an `[inputs]` table whose value names no document: a query's
+/// subject and its lists of metadata and relations.
+const NOT_DOCUMENTS: [&str; 3] = ["subject", "include", "expand"];
+
+/// The input documents a case manifest declares: the files its `[inputs]`
+/// table names, and every document of its `tree` directory.
 fn declared_inputs(case: &Path, manifest: &str, found: &mut Vec<PathBuf>) {
     let mut in_inputs = false;
     for line in manifest.lines() {
@@ -55,12 +58,13 @@ fn declared_inputs(case: &Path, manifest: &str, found: &mut Vec<PathBuf>) {
         let Some((key, value)) = line.split_once('=') else {
             continue;
         };
-        if !in_inputs {
+        let key = key.trim();
+        if !in_inputs || NOT_DOCUMENTS.contains(&key) {
             continue;
         }
         for relative in quoted(value) {
             let path = case.join(relative);
-            if key.trim() == "tree" {
+            if key == "tree" {
                 documents_below(&path, found);
             } else {
                 found.push(path);
