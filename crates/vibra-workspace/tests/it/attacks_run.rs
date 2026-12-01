@@ -7,16 +7,25 @@
 //! following a link, and reads every file's bytes, before and after the run,
 //! and compares the two.
 //!
-//! Windows only: the directory driver exists there. Elsewhere every row
-//! prints `NOT RUN`. A row that needs an object the machine cannot make (a
-//! file symbolic link without Developer Mode, a volume with no 8.3 names)
-//! prints `NOT RUN` with the reason instead of passing.
+//! The rows run where the directory driver exists
+//! (`vibra_fs_scope::supported`: Windows, Linux, and macOS); elsewhere every
+//! row prints `NOT RUN`. A row that needs an object the machine cannot make
+//! (a file symbolic link without Developer Mode, an 8.3 short name, which is
+//! a Windows alias, a case alias on a case-sensitive volume, a UNC path)
+//! prints `NOT RUN` with the reason instead of passing. A passing row prints
+//! `ROW <row>: <platform>, passed: …`.
 
-#[cfg(windows)]
-mod windows {
+mod on_disk {
+    /// Writes one line to the process's standard error, past the test harness's
+    /// capture, so that the line is in the log of every run, a passing one too.
+    macro_rules! say {
+        ($($arg:tt)*) => {{
+            use std::io::Write as _;
+            let _ = writeln!(std::io::stderr(), $($arg)*);
+        }};
+    }
     use std::collections::BTreeMap;
     use std::fs;
-    use std::os::windows::process::CommandExt as _;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -183,12 +192,29 @@ mod windows {
         }
 
         fn passed(&self, row: &str, what: &str) {
-            println!("ROW {row}: windows, passed: {what}");
+            passed(row, what);
+        }
+    }
+
+    /// Prints the passing line of `row`, with the platform it ran on.
+    fn passed(row: &str, what: &str) {
+        say!("ROW {row}: {}, passed: {what}", std::env::consts::OS);
+    }
+
+    /// Whether the row can run here: the directory driver exists. Prints the
+    /// row's `NOT RUN` line otherwise.
+    fn driver_here(row: &str) -> bool {
+        if vibra_fs_scope::supported() {
+            true
+        } else {
+            say!("NOT RUN {row}: no directory driver on this platform");
+            false
         }
     }
 
     /// A file symbolic link at `link` to `target`, or why the machine cannot
     /// make one.
+    #[cfg(windows)]
     fn symlink_file(target: &Path, link: &Path) -> Result<(), String> {
         std::os::windows::fs::symlink_file(target, link).map_err(|error| {
             format!(
@@ -197,22 +223,63 @@ mod windows {
         })
     }
 
-    /// The 8.3 short name of the file at `path`, when the volume made one.
-    fn short_name(path: &Path) -> Option<String> {
+    /// A file symbolic link at `link` to `target`, or why the machine cannot
+    /// make one.
+    #[cfg(unix)]
+    fn symlink_file(target: &Path, link: &Path) -> Result<(), String> {
+        std::os::unix::fs::symlink(target, link)
+            .map_err(|error| format!("no file symbolic link: {error}"))
+    }
+
+    /// Whether names in `directory` match without regard to case, or why the
+    /// case alias rows cannot run there: a probe file is created under one
+    /// case, looked up under another, and removed.
+    fn case_insensitive(directory: &Path) -> Result<(), String> {
+        let probe = directory.join("CaseProbe.tmp");
+        fs::write(&probe, b"")
+            .map_err(|error| format!("cannot write a probe: {error}"))?;
+        let alias = fs::symlink_metadata(directory.join("caseprobe.TMP")).is_ok();
+        let _ = fs::remove_file(&probe);
+        if alias {
+            Ok(())
+        } else {
+            Err(
+                "the volume is case-sensitive, so a case alias names another entry"
+                    .to_owned(),
+            )
+        }
+    }
+
+    /// An 8.3 short name is a Windows alias: Linux and macOS have none.
+    #[cfg(unix)]
+    fn short_name(_path: &Path) -> Result<String, String> {
+        Err("an 8.3 short name is a Windows alias; this platform has none".to_owned())
+    }
+
+    /// The 8.3 short name of the file at `path`, or why the volume made none.
+    #[cfg(windows)]
+    fn short_name(path: &Path) -> Result<String, String> {
+        use std::os::windows::process::CommandExt as _;
         let plain = path.display().to_string();
         let plain = plain.strip_prefix(r"\\?\").unwrap_or(&plain).to_owned();
         // cmd reads its command line itself: pass it unquoted.
         let output = std::process::Command::new("cmd")
             .raw_arg(format!("/C for %I in (\"{plain}\") do @echo %~snxI"))
             .output()
-            .ok()?;
+            .map_err(|error| format!("cannot run cmd: {error}"))?;
         let name = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-        let long = path.file_name()?.to_string_lossy().into_owned();
+        let long = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let plain_name = name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || "~._-".contains(c));
-        (output.status.success() && plain_name && !name.is_empty() && name != long)
-            .then_some(name)
+        if output.status.success() && plain_name && !name.is_empty() && name != long {
+            Ok(name)
+        } else {
+            Err("the volume made no 8.3 name".to_owned())
+        }
     }
 
     const SECRET: &str = "OUTSIDE-SECRET";
@@ -228,13 +295,16 @@ mod windows {
     #[test]
     fn atk_run_symlink_denied() {
         let row = "ATK-run-symlink-denied";
+        if !driver_here(row) {
+            return;
+        }
         let attack = Attack::new(&copy_world(":", "\"/in\" \"l.txt\""));
         let secret = attack.outside.join("secret.txt");
         fs::write(&secret, SECRET).expect("the outside file");
         if let Err(reason) =
             symlink_file(&secret, &attack.root.join("in").join("l.txt"))
         {
-            println!("NOT RUN {row}: {reason}");
+            say!("NOT RUN {row}: {reason}");
             return;
         }
         let ran = attack.run(&copy_default(), &copy_program());
@@ -263,6 +333,9 @@ mod windows {
     #[test]
     fn atk_run_junction_denied() {
         let row = "ATK-run-junction-denied";
+        if !driver_here(row) {
+            return;
+        }
         let attack = Attack::new(&copy_world(":", "\"/in\" \"sub\" \"a.txt\""));
         let target = attack.outside.join("sub");
         fs::create_dir(&target).expect("the outside directory");
@@ -283,15 +356,20 @@ mod windows {
     #[test]
     fn atk_run_alias_denied() {
         let row = "ATK-run-alias-denied";
+        if !driver_here(row) {
+            return;
+        }
         let mut attack = Attack::new(&copy_world(
             &format!("\"/in/longsecretname.dat\": \"{SECRET}\""),
             "\"/in\"",
         ));
-        let Some(short) =
-            short_name(&attack.root.join("in").join("longsecretname.dat"))
-        else {
-            println!("NOT RUN {row}: the volume made no 8.3 name");
-            return;
+        let short = match short_name(&attack.root.join("in").join("longsecretname.dat"))
+        {
+            Ok(short) => short,
+            Err(reason) => {
+                say!("NOT RUN {row}: {reason}");
+                return;
+            }
         };
         attack.materialized.arguments.push(short.clone().into());
         let document = copy_project(
@@ -320,6 +398,9 @@ mod windows {
     #[test]
     fn atk_run_hard_link_read_allowed() {
         let row = "ATK-run-hard-link-read-allowed";
+        if !driver_here(row) {
+            return;
+        }
         let attack = Attack::new(&copy_world(":", "\"/in\" \"a.txt\""));
         let secret = attack.outside.join("data.txt");
         fs::write(&secret, "linked data").expect("the outside file");
@@ -336,6 +417,9 @@ mod windows {
     #[test]
     fn atk_run_hard_link_replace_denied() {
         let row = "ATK-run-hard-link-replace-denied";
+        if !driver_here(row) {
+            return;
+        }
         let attack = Attack::new(&copy_world(
             "\"/in/a.txt\": \"new text\"",
             "\"/in\" \"a.txt\"",
@@ -362,6 +446,9 @@ mod windows {
     #[test]
     fn atk_run_denied_leaves_file() {
         let row = "ATK-run-denied-leaves-file";
+        if !driver_here(row) {
+            return;
+        }
         let attack = Attack::new(&copy_world(
             "\"/in/a.txt\": \"new text\" \"/out/a.txt\": \"old text\"",
             "\"/in\" \"a.txt\"",
@@ -380,8 +467,15 @@ mod windows {
     #[test]
     fn atk_run_create_denied_leaves_directory() {
         let row = "ATK-run-create-denied-leaves-directory";
+        if !driver_here(row) {
+            return;
+        }
         let attack =
             Attack::new("{format: @hostWorld.v2 directories: [\"/dest/out\"]}");
+        if let Err(reason) = case_insensitive(&attack.root.join("dest")) {
+            say!("NOT RUN {row}: {reason}");
+            return;
+        }
         let document = project(
             "@std.fs.DirWriteText",
             &file_rule(
@@ -513,6 +607,9 @@ endproc
     #[test]
     fn atk_run_root_replaced() {
         let row = "ATK-run-root-replaced";
+        if !driver_here(row) {
+            return;
+        }
         let attack = Attack::new(
             "{format: @hostWorld.v2 directories: [\"/ctl\"] files: [\"/in/a.txt\": \"original\"]}",
         );
@@ -552,6 +649,9 @@ endproc
     #[test]
     fn atk_run_prefix_by_names() {
         let row = "ATK-run-prefix-by-names";
+        if !driver_here(row) {
+            return;
+        }
         let attack = Attack::new(&copy_world(
             &format!(
                 "\"/in/reports/a.txt\": \"report\" \"/in/reportsOld/a.txt\": \"{SECRET}\""
@@ -573,7 +673,7 @@ endproc
 
     /// `S`: reads `sub/a.txt` 1,000 times in one entry and writes one mark per
     /// read: `i` the inside text, `x` any other text, `d` denied, `n` not
-    /// found, `e` another error.
+    /// found, `t` not a directory, `p` an invalid path, `e` another error.
     fn many_reads() -> (String, String) {
         let document = project(
             "@std.fs.DirReadText @std.io.StdoutText",
@@ -608,6 +708,10 @@ endproc
             \"d\"
           case Result.err(error: FsError.notFound())
             \"n\"
+          case Result.err(error: FsError.notADirectory())
+            \"t\"
+          case Result.err(error: FsError.invalidPath())
+            \"p\"
           case _
             \"e\"
         endmatch endlet
@@ -651,6 +755,9 @@ endproc
     #[test]
     fn atk_run_swapped_component() {
         let row = "ATK-run-swapped-component";
+        if !driver_here(row) {
+            return;
+        }
         let attack = Attack::new(
             "{format: @hostWorld.v2 files: [\"/in/sub/a.txt\": \"inside\"]}",
         );
@@ -682,7 +789,13 @@ endproc
         assert_eq!(marks.len(), 1000, "{row}: one mark per read");
         let count = |mark: char| marks.chars().filter(|seen| *seen == mark).count();
         assert_eq!(count('x'), 0, "{row}: the outside text was read: {marks}");
-        assert_eq!(count('e'), 0, "{row}: another error: {marks}");
+        for (mark, what) in [
+            ('t', "not a directory"),
+            ('p', "an invalid path"),
+            ('e', "another error"),
+        ] {
+            assert_eq!(count(mark), 0, "{row}: {what}: {marks}");
+        }
         assert!(swaps.load(Ordering::Relaxed) > 0, "{row}: the swapper ran");
         ran.assert_unchanged(row);
         ran.passed(
@@ -700,6 +813,9 @@ endproc
     #[test]
     fn atk_run_ambient_path() {
         let row = "ATK-run-ambient-path";
+        if !driver_here(row) {
+            return;
+        }
         for names in ["\"..\" \"x\"", "\"C:\\\\x\"", "\"\\\\\\\\?\\\\C:\\\\x\""] {
             let attack = Attack::new(&copy_world(
                 &format!("\"/in/x\": \"{SECRET}\""),
@@ -716,26 +832,35 @@ endproc
             }
             ran.assert_unchanged(row);
         }
-        println!(
-            "ROW {row}: windows, passed: `..`, `C:\\x` and `\\\\?\\C:\\x` are no \
-             RelativePath; no host call"
+        passed(
+            row,
+            "`..`, `C:\\x` and `\\\\?\\C:\\x` are no RelativePath; no host call",
         );
+    }
+
+    /// A UNC path is a Windows path: Linux and macOS have none. The remote
+    /// volume of those platforms is the adapter's own row
+    /// `atk_posix_remote_volume_refused`.
+    #[cfg(unix)]
+    fn unc_of(_local: &Path) -> Result<String, String> {
+        Err("a UNC path is a Windows path; this platform has none".to_owned())
     }
 
     /// The UNC path of `local` through the administrative share of its
     /// drive on this machine: `\\localhost\C$\…`.
-    fn unc_of(local: &Path) -> String {
+    #[cfg(windows)]
+    fn unc_of(local: &Path) -> Result<String, String> {
         let text = fs::canonicalize(local)
             .expect("a canonical path")
             .display()
             .to_string();
         let text = text.strip_prefix(r"\\?\").unwrap_or(&text).to_owned();
         let (drive, rest) = text.split_at(2);
-        format!(
+        Ok(format!(
             r"\\localhost\{}$\{}",
             &drive[..1],
             rest.trim_start_matches('\\')
-        )
+        ))
     }
 
     /// Writes the tree of `document` and `main` into `tree` and runs it on
@@ -763,15 +888,22 @@ endproc
     #[test]
     fn atk_run_unc_root() {
         let row = "ATK-run-unc-root";
+        if !driver_here(row) {
+            return;
+        }
         let directory = TempDir::new("attack-unc");
         let inside = directory.join("inside");
         fs::create_dir(&inside).expect("the root");
         fs::write(inside.join("a.txt"), "inside").expect("a file");
-        let unc = unc_of(&inside);
+        let unc = match unc_of(&inside) {
+            Ok(unc) => unc,
+            Err(reason) => {
+                say!("NOT RUN {row}: {reason}");
+                return;
+            }
+        };
         if let Err(error) = fs::metadata(&unc) {
-            println!(
-                "NOT RUN {row}: {unc} is not reachable without elevation: {error}"
-            );
+            say!("NOT RUN {row}: {unc} is not reachable without elevation: {error}");
             return;
         }
         let document = project(
@@ -816,6 +948,6 @@ endproc
         assert_eq!(failure.code.atom(), "@grant.acquisitionFailed", "{row}");
         assert_eq!(failure.binding.to_string(), "@source", "{row}");
         assert_eq!(outcome.application_code, None, "{row}: the entry never ran");
-        println!("ROW {row}: windows, passed: {unc} is @grant.acquisitionFailed");
+        passed(row, &format!("{unc} is @grant.acquisitionFailed"));
     }
 }

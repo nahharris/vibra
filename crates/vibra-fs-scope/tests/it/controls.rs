@@ -8,7 +8,26 @@ use vibra_fs_scope::{
     EntryKind, Metadata, ScopeError, ScopedDir, WalkError, check_name,
 };
 
-use crate::{Sandbox, create, file_id, not_run, read_opened};
+use crate::{Sandbox, case_insensitive, create, file_id, not_run, read_opened};
+
+/// The request name of a row that asks for `stored` under another case:
+/// `alias` on a case-insensitive volume, and on a case-sensitive one, where
+/// no case alias exists, `stored` itself, after the NOT RUN line of the
+/// alias.
+fn alias_or_stored<'a>(
+    sandbox: &Sandbox,
+    alias: &'a str,
+    stored: &'a str,
+    case: &str,
+) -> &'a str {
+    match case_insensitive(&sandbox.inside()) {
+        Ok(()) => alias,
+        Err(reason) => {
+            not_run(&format!("{case}, the case alias"), &reason);
+            stored
+        }
+    }
+}
 
 // Row "read a file".
 #[test]
@@ -67,7 +86,13 @@ fn the_parent_is_reported_before_creation() {
     fs::create_dir(sandbox.inside().join("Out")).unwrap();
     let before = sandbox.inside_snapshot();
     let root = sandbox.root();
-    let parent = root.open_parent(&["out"]).unwrap();
+    let out = alias_or_stored(
+        &sandbox,
+        "out",
+        "Out",
+        "the parent is reported before creation",
+    );
+    let parent = root.open_parent(&[out]).unwrap();
     assert_eq!(parent.real_names(), ["Out"]);
     drop(parent);
     assert_eq!(sandbox.inside_snapshot(), before, "r is unchanged");
@@ -163,7 +188,8 @@ fn list_a_subdirectory() {
     fs::create_dir_all(sub.join("inner")).unwrap();
     fs::write(sub.join("z.txt"), b"z").unwrap();
     let root = sandbox.root();
-    let listing = root.list(&["sub"]).unwrap();
+    let sub = alias_or_stored(&sandbox, "sub", "Sub", "list a subdirectory");
+    let listing = root.list(&[sub]).unwrap();
     assert_eq!(listing.real_names(), ["Sub"]);
     assert_eq!(listing.entries().unwrap(), ["inner", "z.txt"]);
     assert!(
@@ -256,7 +282,8 @@ fn opens_nested_directories_to_depth_three() {
     fs::write(deep.join("deep.txt"), b"deep").unwrap();
     let root = sandbox.root();
 
-    let mut read = root.open_read(&["a", "b", "c", "deep.txt"]).unwrap();
+    let c = alias_or_stored(&sandbox, "c", "C", "opens nested directories");
+    let mut read = root.open_read(&["a", "b", c, "deep.txt"]).unwrap();
     assert_eq!(read.real_names(), ["a", "b", "C", "deep.txt"]);
     assert_eq!(read_opened(&mut read), b"deep");
     drop(read);
@@ -299,33 +326,34 @@ fn a_failed_walk_reports_the_directories_it_opened() {
     fs::create_dir_all(sandbox.inside().join("PUB").join("d")).unwrap();
     fs::write(sandbox.inside().join("PUB").join("x.txt"), "x").unwrap();
     let root = sandbox.root();
+    let pub_name = alias_or_stored(&sandbox, "pub", "PUB", "a failed walk");
     let failed = |result: Result<(), WalkError>| {
         let failure = result.expect_err("the walk fails");
         (failure.error.to_string(), failure.opened)
     };
     let pub_ = vec!["PUB".to_owned()];
     assert_eq!(
-        failed(root.open_read(&["pub", "y.txt"]).map(drop)),
+        failed(root.open_read(&[pub_name, "y.txt"]).map(drop)),
         ("notFound".to_owned(), pub_.clone())
     );
     assert_eq!(
-        failed(root.open_for_replace(&["pub", "no", "y.txt"]).map(drop)),
+        failed(root.open_for_replace(&[pub_name, "no", "y.txt"]).map(drop)),
         ("notFound".to_owned(), pub_.clone())
     );
     assert_eq!(
-        failed(root.open_read(&["pub", "d"]).map(drop)),
+        failed(root.open_read(&[pub_name, "d"]).map(drop)),
         ("notAFile".to_owned(), pub_.clone())
     );
     assert_eq!(
-        failed(root.list(&["pub", "e"]).map(drop)),
+        failed(root.list(&[pub_name, "e"]).map(drop)),
         ("notFound".to_owned(), pub_.clone())
     );
     assert_eq!(
-        failed(root.stat(&["pub", "y.txt"]).map(drop)),
+        failed(root.stat(&[pub_name, "y.txt"]).map(drop)),
         ("notFound".to_owned(), pub_.clone())
     );
     assert_eq!(
-        failed(root.open_parent(&["pub", "no"]).map(drop)),
+        failed(root.open_parent(&[pub_name, "no"]).map(drop)),
         ("notFound".to_owned(), pub_)
     );
     assert_eq!(
@@ -334,22 +362,37 @@ fn a_failed_walk_reports_the_directories_it_opened() {
     );
     assert!(check_name("..").is_err());
     assert_eq!(
-        failed(root.open_read(&["pub", ".."]).map(drop)),
+        failed(root.open_read(&[pub_name, ".."]).map(drop)),
         ("deniedName".to_owned(), Vec::new()),
         "a name the profile refuses opens nothing"
     );
 }
 
-/// The UNC path of `local`, through the administrative share of its drive
-/// on this machine: `\\localhost\C$\…`.
-fn unc_of(local: &std::path::Path) -> String {
+/// The path of `local` on a remote volume, or why the machine reaches none:
+/// on Windows the UNC path through the administrative share of its drive on
+/// this machine, `\\localhost\C$\…`, when it is reachable without
+/// elevation; on Linux and macOS no NFS or SMB mount is made by a test.
+#[cfg(windows)]
+fn remote_of(local: &std::path::Path) -> Result<String, String> {
     let text = fs::canonicalize(local).unwrap().display().to_string();
     let text = text.strip_prefix(r"\\?\").unwrap_or(&text).to_owned();
     let (drive, rest) = text.split_at(2);
-    format!(
+    let unc = format!(
         r"\\localhost\{}$\{}",
         &drive[..1],
         rest.trim_start_matches('\\')
+    );
+    match fs::metadata(&unc) {
+        Ok(_) => Ok(unc),
+        Err(error) => Err(format!("{unc} is not reachable without elevation: {error}")),
+    }
+}
+
+#[cfg(unix)]
+fn remote_of(_local: &std::path::Path) -> Result<String, String> {
+    Err(
+        "no NFS or SMB mount is reachable without the permission to mount one"
+            .to_owned(),
     )
 }
 
@@ -362,14 +405,12 @@ fn unc_of(local: &std::path::Path) -> String {
 fn a_root_on_a_remote_volume_is_unsupported() {
     let sandbox = Sandbox::new("rootunc");
     fs::write(sandbox.inside().join("a.txt"), "inside").unwrap();
-    let unc = unc_of(&sandbox.inside());
-    if let Err(error) = fs::metadata(&unc) {
-        not_run(
-            "a_root_on_a_remote_volume_is_unsupported",
-            &format!("{unc} is not reachable without elevation: {error}"),
-        );
-        return;
-    }
+    let unc = match remote_of(&sandbox.inside()) {
+        Ok(unc) => unc,
+        Err(reason) => {
+            return not_run("a_root_on_a_remote_volume_is_unsupported", &reason);
+        }
+    };
     let root = ScopedDir::open_root(std::path::Path::new(&unc));
     assert!(
         matches!(root, Err(ScopeError::Unsupported)),
@@ -420,6 +461,7 @@ fn no_handle_kept() {
 const CHILD: &str = "VIBRA_FS_SCOPE_HANDLE_CHILD";
 
 /// The handle count of this process, read by another process.
+#[cfg(windows)]
 fn handle_count() -> Result<u64, String> {
     let output = Command::new("powershell")
         .args([
@@ -434,6 +476,17 @@ fn handle_count() -> Result<u64, String> {
         .trim()
         .parse()
         .map_err(|_| "powershell reported no handle count".to_owned())
+}
+
+/// The number of open descriptors of this process: the entries of
+/// `/proc/self/fd` on Linux, of `/dev/fd` on macOS. The listing's own
+/// descriptor is counted each time alike.
+#[cfg(unix)]
+fn handle_count() -> Result<u64, String> {
+    let listing = fs::read_dir("/proc/self/fd")
+        .or_else(|_| fs::read_dir("/dev/fd"))
+        .map_err(|error| format!("cannot list the open descriptors: {error}"))?;
+    u64::try_from(listing.count()).map_err(|error| error.to_string())
 }
 
 #[test]

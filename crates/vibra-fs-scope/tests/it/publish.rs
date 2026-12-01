@@ -22,9 +22,9 @@ use vibra_fs_scope::{
 };
 
 use crate::{
-    SECRET, Sandbox, assert_denied, is_already_exists, is_denied_name,
-    is_denied_reparse, is_not_a_file, not_run, read_opened, short_name, symlink_dir,
-    symlink_file,
+    SECRET, Sandbox, assert_denied, case_insensitive, is_already_exists,
+    is_denied_name, is_denied_reparse, is_not_a_file, not_run, read_opened, short_name,
+    symlink_dir, symlink_file,
 };
 
 const OLD: &[u8] = b"the old document\n";
@@ -74,6 +74,7 @@ fn app_listing(sandbox: &Sandbox) -> Vec<String> {
 }
 
 /// Sets or clears the read-only attribute of `path`.
+#[cfg(windows)]
 #[allow(
     clippy::permissions_set_readonly_false,
     reason = "on Windows this clears the read-only attribute and nothing else"
@@ -301,7 +302,10 @@ fn atk_publish_reader_keeps_old_bytes() {
 }
 
 // Row `ATK-publish-read-only-destination`: the attribute is set after the
-// preflight, so the rename itself meets it.
+// preflight, so the rename itself meets it. The platform table's Windows
+// entry; on Linux and macOS the mode does not protect the name, which the row
+// `posix::atk_posix_read_only_destination` asserts.
+#[cfg(windows)]
 #[test]
 fn atk_publish_read_only_destination() {
     let row = "ATK-publish-read-only-destination";
@@ -522,18 +526,26 @@ fn atk_publish_alias_refused() {
     let sandbox = workspace("alias");
     let long = app_dir(&sandbox).join("longmodulename.vib");
     fs::write(&long, OLD).unwrap();
+    let insensitive = case_insensitive(&app_dir(&sandbox));
     let before = sandbox.inside_snapshot();
     let root = sandbox.root();
-    let published = publish(&root, &APP, "Main.vib", NEW, RenameMode::Replace, None);
-    assert!(
-        matches!(&published, Err(Stopped::Alias(real)) if real == &["src", "app", "main.vib"]),
-        "{row}, case: {published:?}"
-    );
-    assert_eq!(
-        sandbox.inside_snapshot(),
-        before,
-        "{row}, case: nothing created"
-    );
+    match insensitive {
+        Ok(()) => {
+            let published =
+                publish(&root, &APP, "Main.vib", NEW, RenameMode::Replace, None);
+            assert!(
+                matches!(&published, Err(Stopped::Alias(real))
+                    if real == &["src", "app", "main.vib"]),
+                "{row}, case: {published:?}"
+            );
+            assert_eq!(
+                sandbox.inside_snapshot(),
+                before,
+                "{row}, case: nothing created"
+            );
+        }
+        Err(reason) => not_run(&format!("{row}, case"), &reason),
+    }
     match short_name(&long) {
         Ok(short) => {
             let published =
@@ -682,6 +694,9 @@ fn atk_publish_directory_created_once() {
     );
 
     let sandbox = workspace("mkdircase");
+    if let Err(reason) = case_insensitive(&app_dir(&sandbox)) {
+        return not_run(&format!("{row}, a case alias"), &reason);
+    }
     fs::create_dir(app_dir(&sandbox).join("Deep")).unwrap();
     fs::write(app_dir(&sandbox).join("deepfile"), OLD).unwrap();
     let before = sandbox.inside_snapshot();
@@ -863,11 +878,15 @@ fn child_process_helper() {
 
 /// Ends the process `pid`, which this test started.
 fn kill(pid: u32) {
-    let _ = Command::new("taskkill")
-        .args(["/PID", &pid.to_string(), "/F"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+    #[cfg(windows)]
+    let mut command = Command::new("taskkill");
+    #[cfg(windows)]
+    command.args(["/PID", &pid.to_string(), "/F"]);
+    #[cfg(unix)]
+    let mut command = Command::new("kill");
+    #[cfg(unix)]
+    command.args(["-9", &pid.to_string()]);
+    let _ = command.stdout(Stdio::null()).stderr(Stdio::null()).status();
 }
 
 #[track_caller]
@@ -1018,14 +1037,20 @@ fn atk_publish_preflight_refusals() {
         Err(error) => not_run(&format!("{row}, two hard links"), &error.to_string()),
     }
 
-    let read_only = workspace("preflightreadonly");
-    set_read_only(&main_vib(&read_only), true);
-    check(
-        &read_only,
-        |answer| matches!(answer, Err(ScopeError::ReadOnly)),
-        "the read-only attribute",
-    );
-    set_read_only(&main_vib(&read_only), false);
+    // The platform table's Windows entry; on Linux and macOS the preflight
+    // passes a read-only file, which `posix::atk_posix_read_only_destination`
+    // asserts.
+    #[cfg(windows)]
+    {
+        let read_only = workspace("preflightreadonly");
+        set_read_only(&main_vib(&read_only), true);
+        check(
+            &read_only,
+            |answer| matches!(answer, Err(ScopeError::ReadOnly)),
+            "the read-only attribute",
+        );
+        set_read_only(&main_vib(&read_only), false);
+    }
 }
 
 // Row "capability".

@@ -9,8 +9,8 @@
 //! "Tests and model profiles": "A comparison of a real driver against its
 //! model is sampled evidence with a stated domain"); it proves nothing about
 //! the drivers in general. The system half needs the directory driver, which
-//! exists on Windows only: elsewhere each row runs the world half and prints
-//! `NOT RUN`.
+//! exists where `vibra_fs_scope::supported` is true (Windows, Linux, and
+//! macOS): elsewhere each row runs the world half and prints `NOT RUN`.
 //!
 //! The attack runs of `attacks_run.rs` use [`materialize`] and
 //! [`run_system`] from here.
@@ -28,6 +28,14 @@ use vibra_workspace::{HostWorld, MemoryBudget, decode_world};
 
 use crate::support::{TempDir, capture};
 
+/// Writes one line to the process's standard error, past the test harness's
+/// capture, so that the line is in the log of every run, a passing one too.
+macro_rules! say {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
 // ---------------------------------------------------------------------------
 // The harness.
 // ---------------------------------------------------------------------------
@@ -74,12 +82,29 @@ fn needs_case_sensitivity(world: &HostWorld, names: &[String]) -> bool {
     folded.windows(2).any(|pair| pair[0] == pair[1])
 }
 
-/// Makes `directory`, which must be empty, case-sensitive. The volumes of
-/// every other platform are case-sensitive already.
+/// Makes `directory`, which must be empty, case-sensitive, or says why the
+/// volume cannot: on Linux and macOS case sensitivity belongs to the volume,
+/// so a probe file created under one case and looked up under another tells
+/// whether it already is (APFS, macOS's default, is not).
+#[cfg(not(windows))]
 fn make_case_sensitive(directory: &Path) -> Result<(), String> {
-    if !cfg!(windows) {
-        return Ok(());
+    let probe = directory.join("CaseProbe.tmp");
+    fs::write(&probe, b"").map_err(|error| format!("cannot write a probe: {error}"))?;
+    let alias = fs::symlink_metadata(directory.join("caseprobe.TMP")).is_ok();
+    let _ = fs::remove_file(&probe);
+    if alias {
+        Err(format!(
+            "the volume of {} is case-insensitive and cannot be made case-sensitive",
+            directory.display()
+        ))
+    } else {
+        Ok(())
     }
+}
+
+/// Makes `directory`, which must be empty, case-sensitive, with `fsutil`.
+#[cfg(windows)]
+fn make_case_sensitive(directory: &Path) -> Result<(), String> {
     let plain = directory.display().to_string();
     let plain = plain.strip_prefix(r"\\?\").unwrap_or(&plain).to_owned();
     let output = std::process::Command::new("fsutil.exe")
@@ -248,8 +273,9 @@ impl Both {
 }
 
 /// Runs the one binary target of `document` and `main` under the world of
-/// `world_text`, then, on Windows, under the system driver over that world
-/// written to disk, with every `@fixedPath` re-rooted there.
+/// `world_text`, then, where the directory driver exists, under the system
+/// driver over that world written to disk, with every `@fixedPath` re-rooted
+/// there.
 pub(crate) fn run_both(document: &str, main: &str, world_text: &str) -> Both {
     let world = world(world_text);
     let tree = TempDir::project("dual-world", document, &[(MAIN, main)]);
@@ -262,12 +288,12 @@ pub(crate) fn run_both(document: &str, main: &str, world_text: &str) -> Both {
         &vibra_workspace::Expectations::default(),
     );
     let directory = TempDir::new("dual-system");
-    let system = if cfg!(windows) {
+    let system = if vibra_fs_scope::supported() {
         materialize(&world, &directory.join("world")).map(|materialized| {
             run_system(&directory.join("tree"), document, main, materialized)
         })
     } else {
-        Err("no directory driver".to_owned())
+        Err("no directory driver on this platform".to_owned())
     };
     Both {
         world: in_world,
@@ -494,12 +520,12 @@ pub(crate) fn agree(
     let both = run_both(document, main, world_text);
     let world = Observed::of(&both.world);
     match &both.system {
-        Err(reason) => println!("NOT RUN {row}: {reason}"),
+        Err(reason) => say!("NOT RUN {row}: {reason}"),
         Ok((_, system)) => {
             if let Err(report) = compare(&world, system) {
                 panic!("{row}: {report}");
             }
-            println!(
+            say!(
                 "ROW {row}: {}, both halves agree: {} code {:?}, {} events",
                 std::env::consts::OS,
                 world.result,
@@ -699,7 +725,6 @@ pub(crate) fn uses(paths: &[&str]) -> String {
 }
 
 /// The read-error mapping, for the other case programs.
-#[cfg(windows)]
 pub(crate) fn read_code() -> &'static str {
     READ_CODE
 }
@@ -947,7 +972,7 @@ fn dual_disagreement_is_reported() {
         report.contains("world:") && report.contains("system:"),
         "{report}"
     );
-    println!(
+    say!(
         "ROW dual: disagreement is reported: {}, reported as `event {index} field `result``",
         std::env::consts::OS
     );

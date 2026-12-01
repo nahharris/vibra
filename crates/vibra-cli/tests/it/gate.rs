@@ -202,12 +202,21 @@ fn notes_argument(scene: &TempDir) -> String {
         .to_owned()
 }
 
-/// Whether the directory driver exists; prints `NOT RUN` for `row` when not.
+/// Writes one line to the process's standard error, past the test harness's
+/// capture, so that the line is in the log of every run, a passing one too.
+macro_rules! say {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
+/// Whether the directory driver exists (`vibra_fs_scope::supported`:
+/// Windows, Linux, and macOS); prints `NOT RUN` for `row` when not.
 fn has_directory_driver(row: &str) -> bool {
-    if cfg!(windows) {
+    if vibra_fs_scope::supported() {
         return true;
     }
-    println!("NOT RUN: {row}: no directory driver");
+    say!("NOT RUN: {row}: no directory driver on this platform");
     false
 }
 
