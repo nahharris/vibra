@@ -59,7 +59,7 @@ pub use envelope::{
 pub use eval_payload::EvalPayload;
 pub use lint_payload::LintPayload;
 pub use query_payload::{QueryIdentity, QueryPayload, ResolvedKind};
-pub use reference_payload::ReferencePayload;
+pub use reference_payload::{ReferenceFormat, ReferencePayload};
 pub use run_payload::{
     BindingRecordDocument, BindingStatus, DriverRecord, RunPayload,
     StartupFailureDocument, StartupRecordDocument, StartupStatus,
@@ -76,7 +76,7 @@ pub use validate::{
 pub const SCHEMA_VERSION: u32 = 2;
 
 /// The identifier of the command result schema.
-pub const COMMAND_RESULT_SCHEMA_ID: &str = "urn:vibra:schema:v2:command-result";
+pub const COMMAND_RESULT_SCHEMA_ID: &str = "urn:vibra:schema:v2:commandResult";
 
 /// The identifier of the diagnostic schema.
 pub const DIAGNOSTIC_SCHEMA_ID: &str = "urn:vibra:schema:v2:diagnostic";
@@ -89,7 +89,7 @@ pub const COMMAND_RESULT_SCHEMA: &str =
 pub const DIAGNOSTIC_SCHEMA: &str = include_str!("../schemas/v2/diagnostic.json");
 
 /// The identifier of the `EditPlan` schema.
-pub const EDIT_PLAN_SCHEMA_ID: &str = "urn:vibra:schema:v2:edit-plan";
+pub const EDIT_PLAN_SCHEMA_ID: &str = "urn:vibra:schema:v2:editPlan";
 
 /// The identifier of the `query` payload schema.
 pub const QUERY_SCHEMA_ID: &str = "urn:vibra:schema:v2:query";

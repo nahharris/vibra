@@ -1,6 +1,33 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:vibra:schema:v2:reference",
-  "description": "The reference payload: kind, format, and text. This version publishes none of its fields, so the schema admits every object.",
-  "type": "object"
+  "description": "The reference payload: one reference document. kind is the operand of the command line; text is the document, in the format its kind fixes: JSON for schemas, Markdown for card, and VIBON for the others.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "format", "text"],
+  "properties": {
+    "kind": {
+      "enum": ["grammar", "diagnostics", "commands", "schemas", "card", "examples"]
+    },
+    "format": { "enum": ["@vibon", "@json", "@markdown"] },
+    "text": { "type": "string" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "schemas" } } },
+      "then": { "properties": { "format": { "const": "@json" } } }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "card" } } },
+      "then": { "properties": { "format": { "const": "@markdown" } } }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": { "enum": ["grammar", "diagnostics", "commands", "examples"] }
+        }
+      },
+      "then": { "properties": { "format": { "const": "@vibon" } } }
+    }
+  ]
 }

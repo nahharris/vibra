@@ -6,8 +6,7 @@ use vibra_schema::{
     ApprovalCause, ApprovalCauseKind, ApprovalRecord, ApprovalState, ApprovePayload,
     COMMAND_RESULT_SCHEMA, CommandCapability, CommandOutcome, DiagnosticDocument,
     Envelope, EvalPayload, HelpPayload, Limits, LintPayload, Payload, QUERY_SCHEMA_ID,
-    REFERENCED_SCHEMAS, ReferencePayload, Status, validate_against,
-    validate_command_result,
+    REFERENCED_SCHEMAS, Status, validate_against, validate_command_result,
 };
 
 fn limits() -> Limits {
@@ -41,7 +40,7 @@ fn help() -> Envelope {
             operations: vec!["help".to_owned()],
             profiles: vec!["toolingV2".to_owned()],
             supported: true,
-            schema_ids: vec!["urn:vibra:schema:v2:command-result".to_owned()],
+            schema_ids: vec!["urn:vibra:schema:v2:commandResult".to_owned()],
         }],
     });
     help
@@ -296,17 +295,14 @@ fn the_approvals_are_closed_records_whose_causes_follow_the_state() {
 
 /// The payloads of the M3 commands not yet supported are the empty object,
 /// which the envelope of their unavailable lines carries and validates. The
-/// `edit` payload has its fields, tested in `edit_plan.rs`.
+/// `edit` payload has its fields, tested in `edit_plan.rs`, and so has the
+/// `reference` payload, tested in `reference_payload.rs`.
 #[test]
 fn the_new_payloads_are_the_empty_object() {
     let payloads = [
         ("eval", Payload::Eval(Box::new(EvalPayload {}))),
         ("approve", Payload::Approve(Box::new(ApprovePayload {}))),
         ("lint", Payload::Lint(Box::new(LintPayload {}))),
-        (
-            "reference",
-            Payload::Reference(Box::new(ReferencePayload {})),
-        ),
     ];
     for (command, payload) in payloads {
         let mut unavailable =
@@ -317,6 +313,51 @@ fn the_new_payloads_are_the_empty_object() {
         assert_eq!(document["payload"], json!({}), "{command}");
         validate_command_result(&document).expect(command);
     }
+}
+
+/// 05 "Versioned envelope and results": every part of a published schema
+/// identifier is a camelCase word with no hyphen, and every `$ref` names
+/// such an identifier.
+#[test]
+fn every_published_identifier_is_camel_case() {
+    let part = |text: &str| {
+        text.chars()
+            .next()
+            .is_some_and(|first| first.is_ascii_lowercase())
+            && text
+                .chars()
+                .all(|character| character.is_ascii_alphanumeric())
+    };
+    let identifiers = std::iter::once(COMMAND_RESULT_SCHEMA)
+        .chain(REFERENCED_SCHEMAS.iter().map(|(_, text)| *text))
+        .flat_map(|text| {
+            ["\"$id\": \"", "\"$ref\": \""]
+                .into_iter()
+                .flat_map(move |key| {
+                    text.match_indices(key).filter_map(move |(start, _)| {
+                        let value = text[start + key.len()..].split('"').next()?;
+                        let identifier = value.split('#').next()?;
+                        identifier.starts_with("urn:").then_some(identifier)
+                    })
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
+    assert!(identifiers.len() > REFERENCED_SCHEMAS.len());
+    for identifier in identifiers {
+        let rest = identifier
+            .strip_prefix("urn:vibra:schema:v2:")
+            .unwrap_or_else(|| panic!("{identifier}"));
+        assert!(rest.split(':').all(part), "{identifier}");
+    }
+    let hyphenated = ["urn:vibra:schema:v2:command", "result"].join("-");
+    let mut kebab = value(&help());
+    kebab["payload"]["capabilities"][0]["schemaIds"] = json!([hyphenated]);
+    assert!(validate_command_result(&kebab).is_err());
+    let mut nested = value(&help());
+    nested["payload"]["capabilities"][0]["schemaIds"] =
+        json!(["urn:vibra:schema:v2:query:effectWitnesses"]);
+    validate_command_result(&nested).expect("a camelCase member identifier");
 }
 
 /// Every payload and every query member is one schema file of its own,

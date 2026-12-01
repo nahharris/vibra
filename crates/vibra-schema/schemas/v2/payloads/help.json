@@ -25,7 +25,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "pattern": "^urn:vibra:schema:v2:[a-z][a-z0-9-]*$"
+            "pattern": "^urn:vibra:schema:v2:[a-z][A-Za-z0-9]*(:[a-z][A-Za-z0-9]*)*$"
           }
         }
       }

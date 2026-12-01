@@ -28,7 +28,7 @@ Crates: `vibra-workspace`, `vibra-schema`.
 Proposed: `edit::plan::{EditPlan, Operation, Change, PlanDocument, Edit,
 Postcondition, PostconditionKind, Voided, SyntaxIdentity, PlanBuilder,
 Planned}`; `vibra-schema::edit_plan::{EditPlanDocument, EditPayload}` with
-`urn:vibra:schema:v2:edit-plan`.
+`urn:vibra:schema:v2:editPlan`.
 
 ## Files owned
 
@@ -92,7 +92,7 @@ Host tests.
 
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
-| `V2-TOOL-edit-plan-schema` | positive | each fixture plan rendered to JSON | validates against `urn:vibra:schema:v2:edit-plan`; the `edit` payload validates in an envelope | 05: "`EditPlan`, version 2" |
+| `V2-TOOL-edit-plan-schema` | positive | each fixture plan rendered to JSON | validates against `urn:vibra:schema:v2:editPlan`; the `edit` payload validates in an envelope | 05: "`EditPlan`, version 2" |
 | `V2-TOOL-edit-plan-document-revision` | positive | a document of 5 bytes | `revision` is `sha256:` of those bytes | Q12 |
 | `V2-TOOL-edit-plan-created-document` | positive | the fixture `C` | the created document has `change: @created`, no `revision`, and one edit at `#0-0` with the empty fingerprint; the removed one has `change: @removed` and no edit | Q12, Q13, Q49 |
 | `V2-TOOL-edit-plan-fields` | positive | one edit | `syntaxIdentity.nodeId` is `path#start-end`; `fingerprint` is the SHA-256 of the replaced bytes | Q13 |
@@ -113,7 +113,7 @@ Host tests.
 ## Diagnostics and schema changes
 
 Codes: `@tool.invalidPlan` (Q42, in the registry since step 01). Schema:
-`urn:vibra:schema:v2:edit-plan` (new); the `edit` payload.
+`urn:vibra:schema:v2:editPlan` (new); the `edit` payload.
 
 ## Validation
 

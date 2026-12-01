@@ -27,8 +27,8 @@
     },
     "stdout": { "type": "string" },
     "stderr": { "type": "string" },
-    "auditTrace": { "type": "array", "items": { "$ref": "urn:vibra:schema:v2:command-result#/$defs/hostEvent" } },
-    "drivers": { "type": "array", "items": { "$ref": "urn:vibra:schema:v2:command-result#/$defs/driverRecord" } },
+    "auditTrace": { "type": "array", "items": { "$ref": "urn:vibra:schema:v2:commandResult#/$defs/hostEvent" } },
+    "drivers": { "type": "array", "items": { "$ref": "urn:vibra:schema:v2:commandResult#/$defs/driverRecord" } },
     "policies": {
       "type": "object",
       "propertyNames": { "pattern": "^sha256:[0-9a-f]{64}$" },
@@ -36,7 +36,7 @@
     },
     "startup": { "$ref": "#/$defs/startupRecord" },
     "trap": {
-      "oneOf": [{ "type": "null" }, { "$ref": "urn:vibra:schema:v2:command-result#/$defs/trapRecord" }]
+      "oneOf": [{ "type": "null" }, { "$ref": "urn:vibra:schema:v2:commandResult#/$defs/trapRecord" }]
     }
   },
   "allOf": [
@@ -133,10 +133,10 @@
       "properties": {
         "name": { "type": "string", "pattern": "^@" },
         "recipeIdentity": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
-        "providerIdentity": { "$ref": "urn:vibra:schema:v2:command-result#/$defs/driverRecord" },
+        "providerIdentity": { "$ref": "urn:vibra:schema:v2:commandResult#/$defs/driverRecord" },
         "status": { "enum": ["refused", "failed", "released"] },
         "grantProjection": {
-          "oneOf": [{ "type": "null" }, { "$ref": "urn:vibra:schema:v2:command-result#/$defs/grantProjection" }]
+          "oneOf": [{ "type": "null" }, { "$ref": "urn:vibra:schema:v2:commandResult#/$defs/grantProjection" }]
         }
       },
       "if": { "properties": { "status": { "const": "released" } } },
@@ -154,7 +154,7 @@
         "provider": { "type": "string", "pattern": "^@" },
         "status": { "enum": ["@acquired", "@refused", "@failed"] },
         "grant": {
-          "oneOf": [{ "type": "null" }, { "$ref": "urn:vibra:schema:v2:command-result#/$defs/grantProjection" }]
+          "oneOf": [{ "type": "null" }, { "$ref": "urn:vibra:schema:v2:commandResult#/$defs/grantProjection" }]
         },
         "failure": {
           "oneOf": [
@@ -193,7 +193,7 @@
     "startupReadEvent": {
       "description": "A @host event of phase @startup: a read a recipe performs, which has no parent.",
       "allOf": [
-        { "$ref": "urn:vibra:schema:v2:command-result#/$defs/anyHostEvent" },
+        { "$ref": "urn:vibra:schema:v2:commandResult#/$defs/anyHostEvent" },
         {
           "properties": {
             "phase": { "const": "@startup" },

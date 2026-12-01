@@ -1,7 +1,7 @@
 //! The edit plan document and the payload of `project add`, `project
 //! remove`, and every `edit`.
 //!
-//! `urn:vibra:schema:v2:edit-plan` is `EditPlan`, version 2
+//! `urn:vibra:schema:v2:editPlan` is `EditPlan`, version 2
 //! (`docs/spec/05-tooling.md`, "Transactional edit plans";
 //! `docs/roadmap/v0.0.2/m3/spec-questions.md`, Q49): `{schemaVersion,
 //! toolVersion, workspaceRevision, operations, documents, edits,

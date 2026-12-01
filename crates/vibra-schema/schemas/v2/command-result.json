@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:vibra:schema:v2:command-result",
+  "$id": "urn:vibra:schema:v2:commandResult",
   "title": "Vibra command result",
-  "description": "The versioned envelope of every structured command response. The payload is keyed by the command, each payload its own schema under payloads/; this version publishes the help, fmt, check, test, run, query, and edit payloads and the empty payload.",
+  "description": "The versioned envelope of every structured command response. The payload is keyed by the command, each payload its own schema under payloads/; this version publishes the help, fmt, check, test, run, query, edit, and reference payloads and the empty payload.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -444,6 +444,16 @@
       }
     },
     {
+      "description": "reference that answered its kind carries the reference payload, with no snapshot; an answer past the output bound carries the exhausted reference payload.",
+      "if": { "$ref": "#/$defs/referenceResponse" },
+      "then": {
+        "properties": {
+          "workspaceRevision": { "type": "null" },
+          "payload": { "$ref": "urn:vibra:schema:v2:reference" }
+        }
+      }
+    },
+    {
       "description": "Every other response carries the empty payload.",
       "if": {
         "not": {
@@ -454,7 +464,8 @@
             { "$ref": "#/$defs/testResponse" },
             { "$ref": "#/$defs/runResponse" },
             { "$ref": "#/$defs/queryResponse" },
-            { "$ref": "#/$defs/editResponse" }
+            { "$ref": "#/$defs/editResponse" },
+            { "$ref": "#/$defs/referenceResponse" }
           ]
         }
       },
@@ -580,6 +591,13 @@
             "@command.operationalFailure"
           ]
         }
+      },
+      "required": ["command", "result"]
+    },
+    "referenceResponse": {
+      "properties": {
+        "command": { "const": "reference" },
+        "result": { "enum": ["@command.ok", "@command.diagnostics"] }
       },
       "required": ["command", "result"]
     },

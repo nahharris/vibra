@@ -139,7 +139,7 @@ needs a change there stops and reports it.
 | Claim identity, `@claim.v2` with `members` | `vibra-workspace::identity::claim` | `@claim.v2` (VIBON, hashed) | 08 |
 | Query subjects, the one slot grammar with its parser and resolver for `query` and `edit`, the `query` command, the code subject | `vibra-workspace::slot`, `vibra-workspace::query::subject`, `vibra-cli::query`, `vibra-schema::query_payload` | `urn:vibra:schema:v2:query` | 09 |
 | Structural position record | `vibra-syntax::position`, `vibra-workspace::query::structural` | `sourcePositionQuery` v2, a `$def` of the query schema | 10 |
-| Edit plan data and schema: operations, documents with their `written` indicator, edits, postconditions, voids | `vibra-workspace::edit::plan`, `vibra-schema::edit_plan` | `urn:vibra:schema:v2:edit-plan` | 11 |
+| Edit plan data and schema: operations, documents with their `written` indicator, edits, postconditions, voids | `vibra-workspace::edit::plan`, `vibra-schema::edit_plan` | `urn:vibra:schema:v2:editPlan` | 11 |
 | Facts per node, checked edges with their site and instantiation, body verdicts | `vibra-types::check::facts` | none | 12 |
 | Witness identity, recursive groups, the per-use resolutions and checked choices of each member, `@witness.v2` | `vibra-workspace::identity::witness` | `@witness.v2` (VIBON, hashed) | 13 |
 | Approvals, `@approval.v2`, the pinned set by source kind, the state and causes of every approval in every envelope, pin admission (one function, before anything and again on a writer's result), test-run admission, the voiding report | `vibra-workspace::approval`, `vibra-workspace::approval::pin` | `@approval.v2` (VIBON); the `approvals` field of the envelope and of the `test` payload | 14 |

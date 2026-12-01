@@ -244,6 +244,7 @@ pub static LINES: [Line; 24] = [
         required: 1,
         supported: crate::reference::SUPPORTED,
         operations: &["reference"],
+        schema_ids: &[COMMAND_RESULT_SCHEMA_ID],
         ..UNSUPPORTED
     },
     Line {

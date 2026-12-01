@@ -1495,7 +1495,13 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `vibra reference card` in the human format prints the card alone and
   `vibra reference grammar > grammar.vibon` writes a file. `grammar`,
   `diagnostics`, `commands`, and `examples` are canonical VIBON laid out
-  by the formatter's rules; `schemas` is one JSON object from schema
+  by the formatter's rules, each a closed record whose first field is
+  `format`: `@referenceGrammar.v2`, `@referenceDiagnostics.v2` with its
+  list under `diagnostics`, `@referenceCommands.v2` with its list under
+  `commands`, and `@referenceExamples.v2` with its list under `examples`,
+  each decoded under its schema and stated field by field in
+  [05 Command payloads](../../../spec/05-tooling.md#command-payloads);
+  `schemas` is one JSON object from schema
   identifier to schema; `card` is Markdown rendered from a template whose
   every list comes from the `grammar` data and the library manifest, so
   nothing it says about the grammar can drift from the reader. The command

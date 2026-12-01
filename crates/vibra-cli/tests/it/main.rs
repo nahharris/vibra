@@ -37,6 +37,7 @@ mod output_bound;
 mod query_semantic;
 mod query_structural;
 mod query_subject;
+mod reference;
 mod run_command;
 mod test_command;
 mod unavailable;

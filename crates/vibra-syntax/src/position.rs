@@ -142,8 +142,8 @@ pub const STRUCTURE: &[(&str, &[&str])] = &[
     ("type", &["of"]),
     ("fn", &["do"]),
     ("proc", &["do"]),
-    ("anon-fn", &["do"]),
-    ("anon-proc", &["do"]),
+    ("anonFn", &["do"]),
+    ("anonProc", &["do"]),
     ("test", &["takes", "do"]),
     ("let", &["be"]),
     ("use", &["as"]),
@@ -160,7 +160,7 @@ pub const STRUCTURE: &[(&str, &[&str])] = &[
 #[must_use]
 pub fn admitted_sections(kind: &str, owner: Owner, variant: bool) -> Vec<&'static str> {
     let signature: &[&'static str] =
-        if matches!(kind, "fn" | "proc" | "anon-fn" | "anon-proc") {
+        if matches!(kind, "fn" | "proc" | "anonFn" | "anonProc") {
             SIGNATURE_SECTIONS
         } else {
             &[]
@@ -668,8 +668,8 @@ const fn row_name(kind: SyntaxKind) -> Option<&'static str> {
     Some(match kind {
         SyntaxKind::FnDecl => "fn",
         SyntaxKind::ProcDecl => "proc",
-        SyntaxKind::AnonFn => "anon-fn",
-        SyntaxKind::AnonProc => "anon-proc",
+        SyntaxKind::AnonFn => "anonFn",
+        SyntaxKind::AnonProc => "anonProc",
         SyntaxKind::TypeDecl => "type",
         SyntaxKind::InterfaceDecl => "interface",
         SyntaxKind::Impl => "impl",

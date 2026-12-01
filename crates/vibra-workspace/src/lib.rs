@@ -110,3 +110,13 @@ pub use vibra_ir::{SourceOrigin, Trap};
 // The obligation records a check found, so that a consumer of a
 // WorkspaceCheck reads them without depending on the checker.
 pub use vibra_types::Obligation;
+// The reader's tables, its data reader and typed decoder, and the formatter's
+// layout, which the `reference` command reads at the call without depending
+// on the reader or the formatter.
+pub use vibra_fmt::format_document;
+pub use vibra_syntax::canonical::canonical_tokens;
+pub use vibra_syntax::source::keyword;
+pub use vibra_syntax::{
+    FieldSchema, RESERVED_WORDS, RecordSchema, Schema, Slot, TypedDocument,
+    canonical_string, decode, parse_data,
+};

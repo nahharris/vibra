@@ -13,4 +13,5 @@ mod diagnostic;
 mod edit_plan;
 mod payloads;
 mod query_payload;
+mod reference_payload;
 mod test_payload;

@@ -7,7 +7,7 @@
   "required": ["plan", "applied", "resultingRevision"],
   "properties": {
     "plan": {
-      "oneOf": [{ "type": "null" }, { "$ref": "urn:vibra:schema:v2:edit-plan" }]
+      "oneOf": [{ "type": "null" }, { "$ref": "urn:vibra:schema:v2:editPlan" }]
     },
     "applied": { "type": "boolean" },
     "resultingRevision": {

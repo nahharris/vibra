@@ -357,7 +357,9 @@ keeps the audit events it completed before a later failure.
 ### Versioned envelope and results
 
 The contracts of this chapter use JSON Schema major version 2, with
-identifiers `urn:vibra:schema:v2:<document-kind>`. A producer MUST validate
+identifiers `urn:vibra:schema:v2:<documentKind>`, every part of an
+identifier a camelCase word with no hyphen, such as
+`urn:vibra:schema:v2:commandResult`. A producer MUST validate
 every document it emits against its published schema, including rules that
 relate fields.
 
@@ -538,6 +540,40 @@ host interface, or a value returned by the entry that is no `ExitCode`, is
 A human test report keeps selectors and result atoms, prints each item that
 did not pass with its diagnostic, failure, or trap, and ends with the
 passed, failed, and selected counts. Its exact wording is not a contract.
+
+**Reference documents.** The `text` of a `reference` payload is one document
+of its kind, computed from the toolchain's tables at the call. `schemas` is
+one JSON object from each published schema identifier to that schema, as
+the toolchain embeds it. `card` is Markdown. `grammar`, `diagnostics`, and
+`commands` are canonical VIBON laid out by the formatter's rules and ended
+with one LF, each a record with these fields, in this order.
+
+`@referenceGrammar.v2`, the `grammar` document:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `format` | `@referenceGrammar.v2` | required |
+| `reservedWords` | list of `Str` | every reserved word of the source grammar |
+| `constructs` | list of `{opener: Str closer: Str}` | each opener keyword with its typed closer |
+| `sections` | list of `Str` | the section keywords in canonical order |
+| `admissibleSections` | list of `{kind: Str sections: list of Str}` | each declaration kind with the sections it admits, in canonical order; the anonymous `fn` and `proc` are `anonFn` and `anonProc` |
+| `tagSets` | list of `{section: Str tags: list of atoms}` | each section whose operand is a tag, with its closed tag set |
+| `typeHeads` | list of `Str` | the reserved type heads |
+| `expressionWords` | list of `Str` | the reserved words that are ordinary tokens of an expression |
+
+`@referenceDiagnostics.v2`, the `diagnostics` document:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `format` | `@referenceDiagnostics.v2` | required |
+| `diagnostics` | list of `{code: atom level: atom domain: Str summary: Str fixCapability: atom}` | one record per code of the registry, in registry order: its code, its level `@error` or `@warning`, its domain, its summary, and its fix capability `@safe` or `@none`, the record a query of the code answers |
+
+`@referenceCommands.v2`, the `commands` document:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `format` | `@referenceCommands.v2` | required |
+| `commands` | list of `{command: Str operations: list of Str profiles: list of Str supported: Bool schemaIds: list of Str}` | one `CommandCapability` per line of the command surface, in its order, as `help` answers it |
 
 ### Snapshot, claim and witness identity
 

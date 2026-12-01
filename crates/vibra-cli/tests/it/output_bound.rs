@@ -9,8 +9,9 @@ use vibra_cli::render::{OUTPUT_LIMIT, Response, emit, fits};
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 use vibra_schema::{
     ApprovePayload, CheckPayload, CommandOutcome, Envelope, EvalPayload, FmtPayload,
-    HelpPayload, Limits, LintPayload, Payload, ReferencePayload, RunPayload,
-    StartupRecordDocument, StartupStatus, Status, TestPayload, validate_command_result,
+    HelpPayload, Limits, LintPayload, Payload, ReferenceFormat, ReferencePayload,
+    RunPayload, StartupRecordDocument, StartupStatus, Status, TestPayload,
+    validate_command_result,
 };
 
 /// 17 MiB: more than the bound.
@@ -177,13 +178,18 @@ fn every_exhausted_form_fits_and_validates() {
         ("lint", Payload::Lint(Box::new(LintPayload {}))),
         (
             "reference",
-            Payload::Reference(Box::new(ReferencePayload {})),
+            Payload::Reference(Box::new(ReferencePayload {
+                kind: "schemas".to_owned(),
+                format: ReferenceFormat::Json,
+                text: "{}\n".repeat(1024),
+            })),
         ),
     ];
     for (command, payload) in payloads {
         let mut response =
             Response::new(OutputFormat::Json, command, CommandOutcome::Ok, payload);
-        response.workspace_revision = Some(revision());
+        // `reference` takes no snapshot, so its envelope never has a revision.
+        response.workspace_revision = (command != "reference").then(revision);
         response.diagnostics.push(Diagnostic::new(
             DiagnosticCode::TypeMismatch,
             ByteSpan::empty_at(0),

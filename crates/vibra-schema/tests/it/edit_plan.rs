@@ -1,5 +1,5 @@
 //! M3 step 11: the JSON form of an edit plan and of the `edit` payload
-//! (`urn:vibra:schema:v2:edit-plan`, `urn:vibra:schema:v2:edit`;
+//! (`urn:vibra:schema:v2:editPlan`, `urn:vibra:schema:v2:edit`;
 //! `docs/spec/05-tooling.md`, "Transactional edit plans" and "Command
 //! payloads"; `docs/roadmap/v0.0.2/m3/spec-questions.md`, Q9, Q28, Q47,
 //! Q49).
@@ -428,7 +428,7 @@ fn refused(id: &str, value: &Value) -> bool {
 }
 
 /// `V2-TOOL-edit-plan-schema`: each fixture plan rendered to JSON validates
-/// against `urn:vibra:schema:v2:edit-plan`, and its `edit` payload validates
+/// against `urn:vibra:schema:v2:editPlan`, and its `edit` payload validates
 /// alone and in an envelope.
 #[test]
 fn every_fixture_plan_validates_alone_and_in_an_envelope() {

@@ -114,7 +114,7 @@ records.
 Codes: `@module.pathEscape`, `@module.ioError`, `@project.notFound`,
 `@syntax.unmatchedDelimiter`, `@type.mismatch`, `@tool.unavailable`.
 Schema: `fmt` and `check` payloads and `ObligationRecord` added to
-`urn:vibra:schema:v2:command-result`.
+`urn:vibra:schema:v2:commandResult`.
 
 ## Validation
 

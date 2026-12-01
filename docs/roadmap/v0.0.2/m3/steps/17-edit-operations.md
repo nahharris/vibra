@@ -41,7 +41,7 @@ Crates: `vibra-syntax`, `vibra-workspace`, `vibra-cli`, `vibra-conformance`,
 | `crates/vibra-syntax/src/document.rs:201` | `pub fn parse_source` | the reader the fragment parser wraps, and the reparse of the printed document |
 | `crates/vibra-syntax/src/document.rs:145` | `pub fn parse_data` | the reader of a data slot's text |
 | `crates/vibra-syntax/src/source/keyword.rs:21` | `pub const CONSTRUCTS` | the constructs and closers: the kinds a declaration slot holds |
-| `crates/vibra-syntax/src/source/keyword.rs:86` | `pub const ADMISSIBLE_SECTIONS` | the sections each construct admits: the section slots that exist |
+| `crates/vibra-syntax/src/source/keyword.rs:88` | `pub const ADMISSIBLE_SECTIONS` | the sections each construct admits: the section slots that exist |
 | `crates/vibra-syntax/src/source/section.rs:46` | `pub struct Construct` | a declaration's node, its sections, its nested items |
 | `crates/vibra-syntax/src/source/section.rs:148` | `pub struct Section` | a section's keyword and operand spans |
 | `crates/vibra-fmt/src/lib.rs:43` | `pub fn format_document(document: &Document) -> Option<String> {` | the printer of a composed tree |
@@ -310,7 +310,7 @@ Codes: `@tool.invalidPlan` (Q42); the syntax codes of a fragment error
 (`@syntax.unmatchedDelimiter`, `@syntax.invalidForm`) located in the text;
 the syntax, name, module, type, pattern, effect, data, and project codes of
 the staged check as resulting diagnostics. Schema: the `edit` payload and
-`urn:vibra:schema:v2:edit-plan` (11), produced here for the first time.
+`urn:vibra:schema:v2:editPlan` (11), produced here for the first time.
 
 ## Validation
 

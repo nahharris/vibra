@@ -49,12 +49,12 @@
           "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/testFailure" }]
         },
         "trap": {
-          "oneOf": [{ "type": "null" }, { "$ref": "urn:vibra:schema:v2:command-result#/$defs/trapRecord" }]
+          "oneOf": [{ "type": "null" }, { "$ref": "urn:vibra:schema:v2:commandResult#/$defs/trapRecord" }]
         },
         "auditTrace": {
           "description": "The events of the test's @auditTrace.v2 document, in completion order. A test completes only host calls under its own world, so each is a @host event of phase @entry.",
           "type": "array",
-          "items": { "$ref": "urn:vibra:schema:v2:command-result#/$defs/hostEvent" }
+          "items": { "$ref": "urn:vibra:schema:v2:commandResult#/$defs/hostEvent" }
         },
         "diagnostics": {
           "description": "The code of every envelope diagnostic attributed to the item.",
@@ -150,7 +150,7 @@
         "actual": { "type": ["string", "null"] },
         "primarySpan": { "$ref": "urn:vibra:schema:v2:diagnostic#/$defs/span" },
         "observationError": {
-          "oneOf": [{ "type": "null" }, { "$ref": "urn:vibra:schema:v2:command-result#/$defs/observationError" }]
+          "oneOf": [{ "type": "null" }, { "$ref": "urn:vibra:schema:v2:commandResult#/$defs/observationError" }]
         }
       },
       "if": {

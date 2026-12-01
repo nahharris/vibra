@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:vibra:schema:v2:edit-plan",
+  "$id": "urn:vibra:schema:v2:editPlan",
   "title": "EditPlan",
   "description": "An edit plan, version 2: the operation records as written, each affected document with its change, revision, and commit bits, the edits, the diagnostics of the staged workspace, the identities and facts the result changes, the approvals it voids, and whether its semantic facts are complete.",
   "type": "object",
@@ -51,7 +51,7 @@
     "voids": {
       "description": "Every approval current for the snapshot before that the result would void, sorted by target.",
       "type": "array",
-      "items": { "$ref": "urn:vibra:schema:v2:command-result#/$defs/voided" }
+      "items": { "$ref": "urn:vibra:schema:v2:commandResult#/$defs/voided" }
     },
     "complete": {
       "description": "False when the plan's semantic facts are unavailable.",

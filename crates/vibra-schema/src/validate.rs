@@ -269,7 +269,7 @@ fn check(
     }
 }
 
-/// Validates `value` against `urn:vibra:schema:v2:command-result`, and the
+/// Validates `value` against `urn:vibra:schema:v2:commandResult`, and the
 /// diagnostics it carries against `urn:vibra:schema:v2:diagnostic`.
 ///
 /// # Errors
