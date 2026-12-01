@@ -1,6 +1,57 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:vibra:schema:v2:edit",
-  "description": "The payload of project add, project remove, and every edit command: plan, applied, and resultingRevision. This version publishes none of its fields, so the schema admits every object.",
-  "type": "object"
+  "description": "The payload of project add, project remove, and every edit command: the plan or null, whether every document of the plan is written, and the revision of the tree a write produced or null. An applied plan has every document written and states its resulting revision; a plan that is not applied has a document not written, unless it has none.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["plan", "applied", "resultingRevision"],
+  "properties": {
+    "plan": {
+      "oneOf": [{ "type": "null" }, { "$ref": "urn:vibra:schema:v2:edit-plan" }]
+    },
+    "applied": { "type": "boolean" },
+    "resultingRevision": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "applied": { "const": true } }, "required": ["applied"] },
+      "then": {
+        "properties": {
+          "resultingRevision": { "type": "string" },
+          "plan": {
+            "if": { "type": "object" },
+            "then": {
+              "properties": {
+                "documents": {
+                  "items": { "properties": { "written": { "const": true } } }
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "plan": {
+            "if": { "type": "object" },
+            "then": {
+              "properties": {
+                "documents": {
+                  "anyOf": [
+                    { "maxItems": 0 },
+                    { "contains": { "properties": { "written": { "const": false } } } }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

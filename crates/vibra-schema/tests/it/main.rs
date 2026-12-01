@@ -10,6 +10,7 @@
 
 mod command_result;
 mod diagnostic;
+mod edit_plan;
 mod payloads;
 mod query_payload;
 mod test_payload;

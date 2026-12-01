@@ -46,7 +46,11 @@ pub use diagnostic::{
     DiagnosticDocument, DiagnosticRenderError, FixDocument, PositionDocument,
     RelatedSpanDocument, SpanDocument,
 };
-pub use edit_plan::EditPayload;
+pub use edit_plan::{
+    ChangeDocument, EditDocument, EditPayload, EditPlanDocument, OperationDocument,
+    PlanDocumentRecord, PostconditionDocument, PostconditionKindDocument,
+    SyntaxIdentityDocument, UseDocument, VoidedRecord,
+};
 pub use envelope::{
     ApprovalCause, ApprovalCauseKind, ApprovalRecord, ApprovalState, CheckPayload,
     CommandOutcome, Envelope, FmtPayload, HelpPayload, Limits, ObligationKind,
@@ -84,6 +88,9 @@ pub const COMMAND_RESULT_SCHEMA: &str =
 /// The published JSON Schema of [`DiagnosticDocument`], with its span.
 pub const DIAGNOSTIC_SCHEMA: &str = include_str!("../schemas/v2/diagnostic.json");
 
+/// The identifier of the `EditPlan` schema.
+pub const EDIT_PLAN_SCHEMA_ID: &str = "urn:vibra:schema:v2:edit-plan";
+
 /// The identifier of the `query` payload schema.
 pub const QUERY_SCHEMA_ID: &str = "urn:vibra:schema:v2:query";
 
@@ -120,6 +127,10 @@ pub const REFERENCED_SCHEMAS: &[(&str, &str)] = &[
     (
         "urn:vibra:schema:v2:edit",
         include_str!("../schemas/v2/payloads/edit.json"),
+    ),
+    (
+        EDIT_PLAN_SCHEMA_ID,
+        include_str!("../schemas/v2/edit-plan.json"),
     ),
     (
         "urn:vibra:schema:v2:approve",

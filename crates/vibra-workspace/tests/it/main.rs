@@ -11,6 +11,7 @@
 mod support;
 
 mod discovery;
+mod edit_plan;
 mod format;
 mod graph;
 mod probes;

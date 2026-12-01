@@ -1,0 +1,221 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:edit-plan",
+  "title": "EditPlan",
+  "description": "An edit plan, version 2: the operation records as written, each affected document with its change, revision, and commit bits, the edits, the diagnostics of the staged workspace, the identities and facts the result changes, the approvals it voids, and whether its semantic facts are complete.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "toolVersion",
+    "workspaceRevision",
+    "operations",
+    "documents",
+    "edits",
+    "resultingDiagnostics",
+    "postconditions",
+    "voids",
+    "complete"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 2 },
+    "toolVersion": { "type": "string", "minLength": 1 },
+    "workspaceRevision": {
+      "description": "The revision of the snapshot the plan was computed against, or null when the state before had no snapshot.",
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/digest" }]
+    },
+    "operations": {
+      "description": "The operation records as the caller wrote them, in order.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/operation" }
+    },
+    "documents": {
+      "description": "Every affected document, sorted by path.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/document" }
+    },
+    "edits": {
+      "description": "Every edit, sorted by path then span, no two overlapping.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/edit" }
+    },
+    "resultingDiagnostics": {
+      "type": "array",
+      "items": { "$ref": "urn:vibra:schema:v2:diagnostic" }
+    },
+    "postconditions": {
+      "description": "Every identity and fact of the local units the result changes, sorted by declaration then kind.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/postcondition" }
+    },
+    "voids": {
+      "description": "Every approval current for the snapshot before that the result would void, sorted by target.",
+      "type": "array",
+      "items": { "$ref": "urn:vibra:schema:v2:command-result#/$defs/voided" }
+    },
+    "complete": {
+      "description": "False when the plan's semantic facts are unavailable.",
+      "type": "boolean"
+    }
+  },
+  "allOf": [
+    {
+      "description": "A plan whose semantic facts are unavailable has no postcondition.",
+      "if": { "properties": { "complete": { "const": false } }, "required": ["complete"] },
+      "then": { "properties": { "postconditions": { "maxItems": 0 } } }
+    },
+    {
+      "description": "A plan of a state that had no snapshot is incomplete and voids nothing.",
+      "if": { "properties": { "workspaceRevision": { "type": "null" } }, "required": ["workspaceRevision"] },
+      "then": {
+        "properties": {
+          "complete": { "const": false },
+          "voids": { "maxItems": 0 }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "atom": {
+      "description": "An atom as its canonical text, @ included.",
+      "type": "string",
+      "pattern": "^@."
+    },
+    "operation": {
+      "description": "One operation record, by its kind.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "subject", "text"],
+          "properties": {
+            "kind": { "enum": ["@replace", "@insert"] },
+            "subject": { "$ref": "#/$defs/atom" },
+            "text": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "subject"],
+          "properties": {
+            "kind": { "enum": ["@remove", "@fix"] },
+            "subject": { "$ref": "#/$defs/atom" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "subject", "name"],
+          "properties": {
+            "kind": { "const": "@rename" },
+            "subject": { "$ref": "#/$defs/atom" },
+            "name": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "path"],
+          "properties": {
+            "kind": { "enum": ["@imports", "@format"] },
+            "path": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    },
+    "document": {
+      "description": "One affected document. The revision is the digest of its exact bytes, null exactly for a created document; written is true once its move returned, durable once its directory was flushed after the move.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "change", "revision", "written", "durable"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "change": { "enum": ["@changed", "@created", "@removed"] },
+        "revision": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/digest" }] },
+        "written": { "type": "boolean" },
+        "durable": { "type": "boolean" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "change": { "const": "@created" } }, "required": ["change"] },
+          "then": { "properties": { "revision": { "type": "null" } } },
+          "else": { "properties": { "revision": { "$ref": "#/$defs/digest" } } }
+        },
+        {
+          "if": { "properties": { "durable": { "const": true } }, "required": ["durable"] },
+          "then": { "properties": { "written": { "const": true } } }
+        }
+      ]
+    },
+    "edit": {
+      "description": "One edit: a half-open UTF-8 byte span of a document, its replacement text, the node it was computed against, and the digest of the bytes it replaces.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "span", "replacement", "syntaxIdentity", "fingerprint"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "span": { "$ref": "urn:vibra:schema:v2:diagnostic#/$defs/span" },
+        "replacement": { "type": "string" },
+        "syntaxIdentity": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["nodeId", "syntaxKind"],
+          "properties": {
+            "nodeId": { "type": "string", "pattern": "^.+#[0-9]+-[0-9]+$" },
+            "syntaxKind": { "$ref": "#/$defs/atom" }
+          }
+        },
+        "fingerprint": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "postcondition": {
+      "description": "One identity or fact the result changes. A witness carries the per-use facts that differ; a recipe names its leaf as subject.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["declaration", "kind", "subject", "before", "after", "uses"],
+      "properties": {
+        "declaration": { "type": "string", "minLength": 1 },
+        "kind": {
+          "enum": ["@nominal", "@claim", "@witness", "@ceiling", "@effects", "@admission", "@recipe"]
+        },
+        "subject": { "type": ["string", "null"] },
+        "before": { "type": ["string", "null"] },
+        "after": { "type": ["string", "null"] },
+        "uses": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "array", "items": { "$ref": "#/$defs/use" } }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "@witness" } }, "required": ["kind"] },
+          "then": { "properties": { "uses": { "type": "array" } } },
+          "else": { "properties": { "uses": { "type": "null" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "@recipe" } }, "required": ["kind"] },
+          "then": { "properties": { "subject": { "$ref": "#/$defs/atom" } } },
+          "else": { "properties": { "subject": { "type": "null" } } }
+        }
+      ]
+    },
+    "use": {
+      "description": "One use or checker choice whose bound identity differs: its token ordinal and the identity bound before and after, a side null when the use gains or loses its target and @unavailable when the fact is unavailable.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["site", "before", "after"],
+      "properties": {
+        "site": { "type": "integer", "minimum": 0 },
+        "before": { "type": ["string", "null"] },
+        "after": { "type": ["string", "null"] }
+      },
+      "not": {
+        "properties": { "before": { "type": "null" }, "after": { "type": "null" } }
+      }
+    }
+  }
+}

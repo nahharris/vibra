@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:vibra:schema:v2:command-result",
   "title": "Vibra command result",
-  "description": "The versioned envelope of every structured command response. The payload is keyed by the command, each payload its own schema under payloads/; this version publishes the help, fmt, check, test, run, and query payloads and the empty payload.",
+  "description": "The versioned envelope of every structured command response. The payload is keyed by the command, each payload its own schema under payloads/; this version publishes the help, fmt, check, test, run, query, and edit payloads and the empty payload.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -437,6 +437,13 @@
       }
     },
     {
+      "description": "project add, project remove, and every edit command that planned, refused, or wrote carry the edit payload, its plan null when none was staged or the output bound was reached.",
+      "if": { "$ref": "#/$defs/editResponse" },
+      "then": {
+        "properties": { "payload": { "$ref": "urn:vibra:schema:v2:edit" } }
+      }
+    },
+    {
       "description": "Every other response carries the empty payload.",
       "if": {
         "not": {
@@ -446,7 +453,8 @@
             { "$ref": "#/$defs/checkResponse" },
             { "$ref": "#/$defs/testResponse" },
             { "$ref": "#/$defs/runResponse" },
-            { "$ref": "#/$defs/queryResponse" }
+            { "$ref": "#/$defs/queryResponse" },
+            { "$ref": "#/$defs/editResponse" }
           ]
         }
       },
@@ -547,6 +555,31 @@
       "properties": {
         "command": { "const": "query" },
         "result": { "enum": ["@command.ok", "@command.diagnostics"] }
+      },
+      "required": ["command", "result"]
+    },
+    "editResponse": {
+      "properties": {
+        "command": {
+          "enum": [
+            "project add",
+            "project remove",
+            "edit replace",
+            "edit insert",
+            "edit remove",
+            "edit plan",
+            "edit rename",
+            "edit imports",
+            "edit fix"
+          ]
+        },
+        "result": {
+          "enum": [
+            "@command.ok",
+            "@command.diagnostics",
+            "@command.operationalFailure"
+          ]
+        }
       },
       "required": ["command", "result"]
     },
@@ -708,20 +741,37 @@
         "state": { "enum": ["@current", "@stale", "@unchecked"] },
         "causes": {
           "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["kind", "subject"],
-            "properties": {
-              "kind": { "enum": ["@file", "@binding", "@claim", "@selection", "@toolchain"] },
-              "subject": { "type": "string" }
-            }
-          }
+          "items": { "$ref": "#/$defs/approvalCause" }
         }
       },
       "if": { "properties": { "state": { "const": "@stale" } } },
       "then": { "properties": { "causes": { "minItems": 1 } } },
       "else": { "properties": { "causes": { "maxItems": 0 } } }
+    },
+    "approvalCause": {
+      "description": "One independently known voiding cause, the one list of causes an approval's state and a plan's voids use: the kind, and the file, the leaf, the entry, the selector, or the toolchain digest.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "subject"],
+      "properties": {
+        "kind": { "enum": ["@file", "@binding", "@claim", "@selection", "@toolchain"] },
+        "subject": { "type": "string" }
+      }
+    },
+    "voided": {
+      "description": "Voided: one approval current for the snapshot before that a write voids, with every independently known cause, in the order @file, @binding, @claim, @selection, @toolchain.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "identity", "causes"],
+      "properties": {
+        "target": { "type": "string", "pattern": "^@." },
+        "identity": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "causes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/approvalCause" }
+        }
+      }
     },
     "emptyPayload": {
       "type": "object",

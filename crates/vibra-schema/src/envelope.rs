@@ -340,7 +340,7 @@ impl Payload {
             })),
             Self::Query(_) => Self::Query(Box::default()),
             Self::Eval(_) => Self::Eval(Box::default()),
-            Self::Edit(_) => Self::Edit(Box::default()),
+            Self::Edit(edit) => Self::Edit(Box::new(edit.exhausted())),
             Self::Approve(_) => Self::Approve(Box::default()),
             Self::Lint(_) => Self::Lint(Box::default()),
             Self::Reference(_) => Self::Reference(Box::default()),

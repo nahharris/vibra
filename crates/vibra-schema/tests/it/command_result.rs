@@ -5,8 +5,8 @@ use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode, LineIndex};
 use vibra_schema::{
     ApprovalCause, ApprovalCauseKind, ApprovalRecord, ApprovalState, ApprovePayload,
     COMMAND_RESULT_SCHEMA, CommandCapability, CommandOutcome, DiagnosticDocument,
-    EditPayload, Envelope, EvalPayload, HelpPayload, Limits, LintPayload, Payload,
-    QUERY_SCHEMA_ID, REFERENCED_SCHEMAS, ReferencePayload, Status, validate_against,
+    Envelope, EvalPayload, HelpPayload, Limits, LintPayload, Payload, QUERY_SCHEMA_ID,
+    REFERENCED_SCHEMAS, ReferencePayload, Status, validate_against,
     validate_command_result,
 };
 
@@ -295,12 +295,12 @@ fn the_approvals_are_closed_records_whose_causes_follow_the_state() {
 }
 
 /// The payloads of the M3 commands not yet supported are the empty object,
-/// which the envelope of their unavailable lines carries and validates.
+/// which the envelope of their unavailable lines carries and validates. The
+/// `edit` payload has its fields, tested in `edit_plan.rs`.
 #[test]
 fn the_new_payloads_are_the_empty_object() {
     let payloads = [
         ("eval", Payload::Eval(Box::new(EvalPayload {}))),
-        ("edit imports", Payload::Edit(Box::new(EditPayload {}))),
         ("approve", Payload::Approve(Box::new(ApprovePayload {}))),
         ("lint", Payload::Lint(Box::new(LintPayload {}))),
         (

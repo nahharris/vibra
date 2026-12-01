@@ -62,7 +62,7 @@ Planned}`; `vibra-schema::edit_plan::{EditPlanDocument, EditPayload}` with
    causes}` with `causes` a list of `{kind, subject}`, `kind` one of
    `@file`, `@binding`, `@claim`, `@selection`, `@toolchain`, in that order,
    the one list of causes of Q9 that an approval's state uses too, with the
-   `Cause` type of step 14 shared, not a second enumeration (Q49); `complete`
+   `Cause` type of `crate::approval` shared, not a second enumeration (Q49); `complete`
    a boolean (Q45, Q47).
 2. `PlanBuilder`: collects edits, sorts by path then span start, and
    derives `documents` from the edits' paths with the revisions of the

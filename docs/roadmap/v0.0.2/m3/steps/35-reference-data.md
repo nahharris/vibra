@@ -28,7 +28,7 @@ Crates: `vibra-cli`, `vibra-schema`, `docs/reference`.
 | `crates/vibra-syntax/src/source/keyword.rs:76` | `pub const TYPE_HEADS` | type heads |
 | `crates/vibra-diagnostics/src/registry.rs:185` | `pub enum DiagnosticCode` | the registry |
 | `crates/vibra-cli/src/inventory.rs:386` | `pub fn capabilities` | the command inventory |
-| `crates/vibra-schema/src/lib.rs:81` | `pub const COMMAND_RESULT_SCHEMA:` | the published schemas |
+| `crates/vibra-schema/src/lib.rs:85` | `pub const COMMAND_RESULT_SCHEMA:` | the published schemas |
 
 From step 02: `reference/mod.rs` with `SUPPORTED = false`, the `Reference`
 payload variant. Proposed: `reference::{run, Kind}`, `reference::data`;
