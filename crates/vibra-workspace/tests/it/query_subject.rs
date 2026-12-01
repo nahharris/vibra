@@ -7,8 +7,8 @@
 
 use vibra_diagnostics::{ByteSpan, DiagnosticCode};
 use vibra_workspace::query::{
-    Include, Member, MemberStatus, QueryOptions, QueryRefusal, QueryResult,
-    ResolvedKind, query,
+    Include, Member, MemberStatus, MemberValue, QueryOptions, QueryRefusal,
+    QueryResult, ResolvedKind, query,
 };
 use vibra_workspace::{Discovery, WorkspaceCapture};
 
@@ -107,12 +107,37 @@ fn each_subject_has_its_kind_identity_and_node() {
     );
     let user = answer(&capture, "@app.model.User");
     assert_eq!(user.resolved_kind, ResolvedKind::Entity);
-    assert_eq!(block.identity, user.identity);
+    // A block is a declaration with an identity of its own (Q4, Q46): the
+    // anchor of its module, owned by `User`, of kind `@impl`, named by its
+    // target's canonical text; each member's identity starts with it.
+    let block_identity = block.identity.expect("the block's identity");
+    assert_eq!(block_identity.kind, "@impl");
+    assert_eq!(
+        block_identity.canonical,
+        vibra_resolve::implementation_identity(
+            "t",
+            "0.1.0",
+            "@app.model",
+            "User",
+            "Printable"
+        )
+        .as_str()
+    );
+    assert_ne!(Some(&block_identity), user.identity.as_ref());
     let member = answer(&capture, "@app.model.User.impl.\"Printable\".render");
     assert_eq!(member.resolved_kind, ResolvedKind::Slot);
     let member_identity = member.identity.expect("the member's identity");
     assert_eq!(member_identity.kind, "@fn");
     assert_ne!(Some(&member_identity), user.identity.as_ref());
+    assert_eq!(
+        member_identity.canonical,
+        format!("{}.render", block_identity.canonical)
+    );
+    // A position inside the block and outside its members lies in the
+    // block.
+    let target = MODEL.find("impl Printable").expect("the block") + "impl ".len();
+    let inside = answer(&capture, &format!("src/app/model.vib:{target}"));
+    assert_eq!(inside.identity.as_ref(), Some(&block_identity));
     let module = answer(&capture, "@app.math");
     assert_eq!(module.resolved_kind, ResolvedKind::Slot);
     assert_eq!(
@@ -161,6 +186,16 @@ fn a_code_subject_reads_the_registry() {
         panic!("{:?}", result.metadata);
     };
     assert_eq!(member.status, MemberStatus::Exact);
+    // Every field of the entry; the summary's wording is compiler data, not
+    // fixed text (07), so only its presence is asserted.
+    let Some(MemberValue::Diagnostic(entry)) = &member.value else {
+        panic!("{member:?}");
+    };
+    assert_eq!(
+        (entry.code, entry.level, entry.domain, entry.fix_capability),
+        ("@type.mismatch", "@error", "type", "@none")
+    );
+    assert!(!entry.summary.trim().is_empty());
     let rendered = result.payload().to_string();
     assert!(
         rendered.contains(

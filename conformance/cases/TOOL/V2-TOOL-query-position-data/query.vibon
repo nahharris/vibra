@@ -1,0 +1,23 @@
+{
+  subject: "project.vibon:27"
+  resolvedKind: "position"
+  identity: @null
+  metadata: {
+    identity: @null
+    nodeId: "project.vibon#26-33"
+    resolvedKind: "position"
+    syntax: {
+      category: "dataField"
+      mode: "data"
+      offset: 27u64
+      permittedForms: @null
+      permittedLabels: @null
+      schemaVersion: 2u64
+      sourceId: "project.vibon"
+      span: {end: 33u64 endPosition: {column: 10u64 line: 3u64} sourceId: "project.vibon" start: 26u64 startPosition: {column: 3u64 line: 3u64}}
+      status: "exact"
+      syntaxKind: "@identifier"
+    }
+  }
+  expansions: [:]
+}

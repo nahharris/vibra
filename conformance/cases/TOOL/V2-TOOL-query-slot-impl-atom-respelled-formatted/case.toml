@@ -2,7 +2,7 @@ id = "V2-TOOL-query-slot-impl-atom-respelled-formatted"
 rule = "V2-TOOL-query-slot-impl-atom-respelled"
 profile = "toolingV2"
 operation = "query"
-description = "02-type-system.md#declared-types: after fmt writes the atom canonically, the same subject selects the block and its owner keeps its identity"
+description = "02-type-system.md#declared-types: after fmt writes the atom canonically, the same subject selects the block and the block keeps its identity"
 
 [inputs]
 tree = "tree"

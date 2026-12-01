@@ -1,0 +1,23 @@
+{
+  subject: "src/app/twice.vib:128"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:5766938581e1f60af9ac950241d94fdb9598bf0f60a88573373d4ad025d2f1c0" kind: "@fn"}
+  metadata: {
+    identity: {canonical: "sha256:5766938581e1f60af9ac950241d94fdb9598bf0f60a88573373d4ad025d2f1c0" kind: "@fn"}
+    nodeId: "src/app/twice.vib#128-129"
+    resolvedKind: "position"
+    syntax: {
+      category: "expression"
+      mode: "source"
+      offset: 128u64
+      permittedForms: @null
+      permittedLabels: @null
+      schemaVersion: 2u64
+      sourceId: "src/app/twice.vib"
+      span: {end: 129u64 endPosition: {column: 17u64 line: 7u64} sourceId: "src/app/twice.vib" start: 128u64 startPosition: {column: 16u64 line: 7u64}}
+      status: "exact"
+      syntaxKind: "@punctuation"
+    }
+  }
+  expansions: [:]
+}

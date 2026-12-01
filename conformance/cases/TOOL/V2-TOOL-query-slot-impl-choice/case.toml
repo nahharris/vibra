@@ -2,7 +2,7 @@ id = "V2-TOOL-query-slot-impl-choice"
 rule = "V2-TOOL-query-slot-impl-choice"
 profile = "toolingV2"
 operation = "query"
-description = "05-tooling.md#workspace-queries: a word after a block selects its associated-type choice"
+description = "05-tooling.md#workspace-queries: a word after a block selects its associated-type choice, which lies in the block and has its identity"
 
 [inputs]
 tree = "tree"

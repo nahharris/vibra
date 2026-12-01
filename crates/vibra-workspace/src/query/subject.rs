@@ -12,9 +12,11 @@
 use std::fmt::{self, Write as _};
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
-use vibra_resolve::{Anchor, DeclarationKind, Resolution};
-use vibra_syntax::is_reserved_word;
-use vibra_syntax::source::AtomPart;
+use vibra_resolve::{
+    Anchor, DeclarationKind, Resolution, ResolvedDeclaration, implementation_identity,
+};
+use vibra_syntax::source::{AtomPart, Declaration};
+use vibra_syntax::{is_reserved_word, parse_source};
 
 use super::{
     Identity, Member, MemberStatus, MemberValue, QueryOptions, QueryRefusal,
@@ -22,7 +24,7 @@ use super::{
 };
 use crate::format_plan::WorkspaceCapture;
 use crate::slot::{
-    Candidate, Slot, SlotKind, SlotRefusal, Subject, parse_subject, resolve,
+    Candidate, Slot, SlotKind, SlotRefusal, Subject, block_name, parse_subject, resolve,
 };
 use crate::snapshot::SourceSnapshot;
 
@@ -211,7 +213,8 @@ const fn needs_resolution(kind: SlotKind) -> bool {
 
 /// The identity of `slot`: a module's own; none for a directory, a module
 /// to create, an import, or a data slot; otherwise that of the innermost
-/// declaration whose span contains the slot's.
+/// declaration whose span contains the slot's, an `impl` block included,
+/// which is a declaration with an identity of its own (Q4, Q46).
 fn identity_of(
     snapshot: &SourceSnapshot,
     resolution: Option<&Resolution>,
@@ -226,18 +229,70 @@ fn identity_of(
     if !needs_resolution(slot.kind) {
         return None;
     }
-    resolution?
+    let declaration = resolution?
         .declarations()
         .iter()
         .filter(|declaration| {
             declaration.source_id() == slot.path
                 && declaration.span().contains_span(slot.span)
         })
-        .min_by_key(|declaration| declaration.span().len())
-        .map(|declaration| Identity {
-            kind: declaration.anchor().kind().as_atom().to_owned(),
-            canonical: declaration.identity().as_str().to_owned(),
+        .min_by_key(|declaration| declaration.span().len())?;
+    if let Some(identity) = block_identity(snapshot, declaration, slot) {
+        return Some(identity);
+    }
+    Some(Identity {
+        kind: declaration.anchor().kind().as_atom().to_owned(),
+        canonical: declaration.identity().as_str().to_owned(),
+    })
+}
+
+/// The identity of the `impl` block of `owner`, a type or an interface,
+/// that holds `slot` outside every member: the anchor of the owner's
+/// package, version, and module, whose owner is `owner`'s name, whose kind
+/// is `@impl`, and whose name is the block's ([`block_name`]), the identity
+/// each of its members' identities starts with.
+fn block_identity(
+    snapshot: &SourceSnapshot,
+    owner: &ResolvedDeclaration,
+    slot: &Slot,
+) -> Option<Identity> {
+    let anchor = owner.anchor();
+    if !matches!(
+        anchor.kind(),
+        DeclarationKind::Type | DeclarationKind::Interface
+    ) {
+        return None;
+    }
+    let module = snapshot
+        .modules()
+        .find(|module| module.source_id() == slot.path)?;
+    let document = parse_source(Some(&slot.path), module.bytes());
+    let text = document.text()?;
+    let blocks = vibra_syntax::module(&document)?
+        .declarations()
+        .into_iter()
+        .flat_map(|declaration| match declaration {
+            Declaration::Type(view) => view.impls(),
+            Declaration::Interface(view) => view.impls(),
+            _ => Vec::new(),
         })
+        .collect::<Vec<_>>();
+    let block = blocks.into_iter().find(|block| {
+        let span = block.node().span();
+        span.contains_span(slot.span) && owner.span().contains_span(span)
+    })?;
+    let name = block_name(text, block)?;
+    let identity = implementation_identity(
+        anchor.package(),
+        anchor.version(),
+        anchor.module(),
+        anchor.name(),
+        &name,
+    );
+    Some(Identity {
+        kind: "@impl".to_owned(),
+        canonical: identity.as_str().to_owned(),
+    })
 }
 
 /// The identity of the module whose source is `source_id`: the anchor of its
@@ -273,19 +328,41 @@ fn module_identity(snapshot: &SourceSnapshot, source_id: &str) -> Option<Identit
 pub enum Json {
     /// `null`.
     Null,
+    /// A non-negative integer.
+    Integer(u64),
     /// A string.
     String(String),
+    /// An array.
+    Array(Vec<Self>),
     /// An object.
     Object(Vec<(String, Self)>),
 }
 
 impl Json {
-    fn string(text: &str) -> Self {
+    /// A string value.
+    #[must_use]
+    pub fn string(text: &str) -> Self {
         Self::String(text.to_owned())
     }
 
-    fn optional(text: Option<&str>) -> Self {
+    /// A string value, or `null`.
+    #[must_use]
+    pub fn optional(text: Option<&str>) -> Self {
         text.map_or(Self::Null, Self::string)
+    }
+
+    /// An integer value of a count or an offset.
+    #[must_use]
+    pub fn count(value: usize) -> Self {
+        Self::Integer(u64::try_from(value).unwrap_or(u64::MAX))
+    }
+
+    /// An array of strings, or `null`.
+    #[must_use]
+    pub fn strings(items: Option<&[&str]>) -> Self {
+        items.map_or(Self::Null, |items| {
+            Self::Array(items.iter().map(|item| Self::string(item)).collect())
+        })
     }
 }
 
@@ -295,7 +372,18 @@ impl fmt::Display for Json {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Null => formatter.write_str("null"),
+            Self::Integer(value) => write!(formatter, "{value}"),
             Self::String(text) => write_string(formatter, text),
+            Self::Array(items) => {
+                formatter.write_char('[')?;
+                for (index, item) in items.iter().enumerate() {
+                    if index > 0 {
+                        formatter.write_char(',')?;
+                    }
+                    item.fmt(formatter)?;
+                }
+                formatter.write_char(']')
+            }
             Self::Object(fields) => {
                 formatter.write_char('{')?;
                 for (index, (name, value)) in fields.iter().enumerate() {
@@ -353,6 +441,7 @@ fn member_json(member: &Member) -> Json {
                 Json::string(entry.fix_capability),
             ),
         ]),
+        Some(MemberValue::Syntax(record)) => record.json(),
         None => Json::Object(vec![
             ("status".to_owned(), Json::string(member.status.as_str())),
             ("value".to_owned(), Json::Null),

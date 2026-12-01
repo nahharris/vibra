@@ -1,0 +1,23 @@
+{
+  subject: "src/app/open.vib:39"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:4718d64edeb852872a06130ace0d32eb571b64fb3274e2b349683d521d4b4f8b" kind: "@fn"}
+  metadata: {
+    identity: {canonical: "sha256:4718d64edeb852872a06130ace0d32eb571b64fb3274e2b349683d521d4b4f8b" kind: "@fn"}
+    nodeId: "src/app/open.vib#39-39"
+    resolvedKind: "position"
+    syntax: {
+      category: "recovery"
+      mode: "source"
+      offset: 39u64
+      permittedForms: @null
+      permittedLabels: @null
+      schemaVersion: 2u64
+      sourceId: "src/app/open.vib"
+      span: {end: 39u64 endPosition: {column: 14u64 line: 2u64} sourceId: "src/app/open.vib" start: 39u64 startPosition: {column: 14u64 line: 2u64}}
+      status: "recovered"
+      syntaxKind: "@missing"
+    }
+  }
+  expansions: [:]
+}

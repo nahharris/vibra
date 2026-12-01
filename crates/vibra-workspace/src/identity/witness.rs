@@ -41,9 +41,8 @@ use vibra_diagnostics::{ByteSpan, Diagnostic};
 use vibra_fmt::fragment::CanonicalDocument;
 use vibra_resolve::{
     DeclarationKind, Resolution, ResolveInput, ResolvedDeclaration, ResolvedReference,
-    implementation_identity, implementation_name,
+    implementation_identity,
 };
-use vibra_syntax::canonical::type_expr_nodes;
 use vibra_syntax::source::Impl;
 use vibra_syntax::{
     CstNode, Declaration, Document, FieldSchema, IntegerSuffix, RecordSchema, Schema,
@@ -595,8 +594,8 @@ fn sources(input: &ResolveInput) -> Vec<Source> {
 
 /// The `impl` blocks of the module `source`, each with its identity, its
 /// path, and its span: the one derivation of the resolver's anchor
-/// ([`implementation_name`], [`implementation_identity`]) under the anchor of
-/// the type or interface that holds it, `owners` by span.
+/// ([`crate::slot::block_name`], [`implementation_identity`]) under the
+/// anchor of the type or interface that holds it, `owners` by span.
 fn implementation_blocks(
     source: &Source,
     at: usize,
@@ -619,10 +618,10 @@ fn implementation_blocks(
         };
         let anchor = owner.anchor();
         for block in impls {
-            let Some(target) = block.target() else {
+            let block_span = block.node().span();
+            let Some(name) = crate::slot::block_name(text, block) else {
                 continue;
             };
-            let name = implementation_name(text, &type_expr_nodes(&target));
             let identity = implementation_identity(
                 anchor.package(),
                 anchor.version(),
@@ -639,7 +638,7 @@ fn implementation_blocks(
                     canonical_string(&name)
                 ),
                 source: at,
-                span: block.node().span(),
+                span: block_span,
             });
         }
     }

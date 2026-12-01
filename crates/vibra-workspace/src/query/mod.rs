@@ -244,6 +244,8 @@ impl MemberStatus {
 pub enum MemberValue {
     /// The registry entry of a code subject.
     Diagnostic(subject::RegistryEntry),
+    /// The structural record of a position.
+    Syntax(structural::Record),
 }
 
 /// One member of `metadata` or `expansions`: `{status, value}`.

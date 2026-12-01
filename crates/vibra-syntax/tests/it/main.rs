@@ -18,6 +18,7 @@ mod examples;
 mod expr;
 mod lexer;
 mod nesting;
+mod position;
 mod schema;
 mod source;
 mod tree;

@@ -1,9 +1,9 @@
 {
   subject: "@app.list.Bytes.impl.\"Iter(U8)\""
   resolvedKind: "slot"
-  identity: {canonical: "sha256:10014ccab2e6fd38909953b1e49752b7c7b285dc9d43b771b8557b1db9b05fe3" kind: "@type"}
+  identity: {canonical: "sha256:5b3e607225f184d527d292be2ea5d45d1726f1d94c5981a8422ff99de1755c3b" kind: "@impl"}
   metadata: {
-    identity: {canonical: "sha256:10014ccab2e6fd38909953b1e49752b7c7b285dc9d43b771b8557b1db9b05fe3" kind: "@type"}
+    identity: {canonical: "sha256:5b3e607225f184d527d292be2ea5d45d1726f1d94c5981a8422ff99de1755c3b" kind: "@impl"}
     nodeId: "src/app/list.vib#31-90"
     resolvedKind: "slot"
   }

@@ -1,9 +1,9 @@
 {
   subject: "@app.model.User.impl.\"Printable\""
   resolvedKind: "slot"
-  identity: {canonical: "sha256:7e32428fcc9406680f1ce8f9e4b3fe856e114c50fc82f81dbb0552e69ff2cd0c" kind: "@type"}
+  identity: {canonical: "sha256:b5673072a84a68814279628bd09935dffba4aed2aa7bd11e16ce7e9f61efee4c" kind: "@impl"}
   metadata: {
-    identity: {canonical: "sha256:7e32428fcc9406680f1ce8f9e4b3fe856e114c50fc82f81dbb0552e69ff2cd0c" kind: "@type"}
+    identity: {canonical: "sha256:b5673072a84a68814279628bd09935dffba4aed2aa7bd11e16ce7e9f61efee4c" kind: "@impl"}
     nodeId: "src/app/model.vib#117-230"
     resolvedKind: "slot"
   }

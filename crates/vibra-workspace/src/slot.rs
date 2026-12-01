@@ -23,19 +23,16 @@ use std::str::FromStr;
 use vibra_diagnostics::{ByteSpan, DiagnosticCode};
 use vibra_resolve::implementation_name;
 use vibra_syntax::canonical::type_expr_nodes;
-use vibra_syntax::source::keyword::{
-    IMPLEMENTATION_MEMBER_EXCLUDED, INTERFACE_MEMBER_EXCLUDED, SECTIONS,
-    SIGNATURE_SECTIONS, STANDARD_LIBRARY_SECTIONS, admissible_sections, is_section,
-    section_rank,
-};
+use vibra_syntax::position::{Owner, admitted_sections, rank};
+use vibra_syntax::source::keyword::is_section;
 use vibra_syntax::source::{
     AssocChoice, AssocType, Atom, AtomPart, Callable, CallableKind, Case, Construct,
     Declaration, Impl, InterfaceDecl, Module, ModuleLet, Test, TypeDecl, Use,
     is_construct,
 };
 use vibra_syntax::{
-    CstNode, DataValue, IntegerLiteral, RecordSchema, Slot as DataSlot, SyntaxKind,
-    TypedNode, TypedValue, decode, parse_data, parse_source,
+    CstNode, DataValue, Document, IntegerLiteral, RecordSchema, Slot as DataSlot,
+    SyntaxKind, TypedNode, TypedValue, decode, parse_data, parse_source,
 };
 
 use crate::format_plan::WorkspaceCapture;
@@ -288,64 +285,47 @@ fn captured_document<'c>(
     data_document(capture, path).map(|bytes| (bytes, false))
 }
 
-fn resolve_position(
+/// The document a position subject names, parsed by the grammar of its
+/// mode: a captured module of a local unit, or the captured project file of
+/// a local package.
+///
+/// # Errors
+///
+/// [`SlotRefusal::InvalidInput`] for any other path.
+pub(crate) fn position_document(
     capture: &WorkspaceCapture,
     path: &str,
-    offset: usize,
-) -> Result<Slot, SlotRefusal> {
+) -> Result<Document, SlotRefusal> {
     let (bytes, source) = captured_document(capture, path).ok_or_else(|| {
         SlotRefusal::InvalidInput(format!(
             "`{path}` is no module of a local unit and no project file of a local package"
         ))
     })?;
-    let text = std::str::from_utf8(bytes)
-        .map_err(|_| SlotRefusal::InvalidInput(format!("`{path}` is not UTF-8")))?;
-    if offset > text.len() || !text.is_char_boundary(offset) {
-        return Err(SlotRefusal::InvalidInput(format!(
-            "offset {offset} is past the end of `{path}` or inside a character"
-        )));
-    }
-    let document = if source {
+    Ok(if source {
         parse_source(Some(path), bytes)
     } else {
         parse_data(Some(path), bytes)
-    };
-    let span = document.root().map_or(ByteSpan::empty_at(offset), |root| {
-        node_at(root, offset).span()
-    });
-    Ok(Slot {
-        path: path.to_owned(),
-        span,
-        kind: SlotKind::Position,
-        exists: true,
     })
 }
 
-/// The smallest node that contains `offset`, a loop and no recursion: at
-/// each level a zero-width child at the offset first, then the child whose
-/// span holds it, then, at the end of the node, the child that ends there.
-fn node_at(root: &CstNode, offset: usize) -> &CstNode {
-    let mut node = root;
-    loop {
-        let children = node.children();
-        let next = children
-            .iter()
-            .find(|child| child.span().is_empty() && child.span().start() == offset)
-            .or_else(|| children.iter().find(|child| child.span().contains(offset)))
-            .or_else(|| {
-                children
-                    .iter()
-                    .rev()
-                    .find(|child| {
-                        !child.span().is_empty() && child.span().end() == offset
-                    })
-                    .filter(|_| node.span().end() == offset)
-            });
-        match next {
-            Some(child) => node = child,
-            None => return node,
-        }
-    }
+/// A position subject: the smallest node that contains the offset, by the
+/// one position function of the reader ([`vibra_syntax::position::at`]).
+fn resolve_position(
+    capture: &WorkspaceCapture,
+    path: &str,
+    offset: usize,
+) -> Result<Slot, SlotRefusal> {
+    let document = position_document(capture, path)?;
+    let structural =
+        vibra_syntax::position::at(&document, offset).map_err(|error| {
+            SlotRefusal::InvalidInput(format!("offset {offset} of `{path}`: {error}"))
+        })?;
+    Ok(Slot {
+        path: path.to_owned(),
+        span: structural.span(),
+        kind: SlotKind::Position,
+        exists: true,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -469,15 +449,6 @@ fn layout(
 // ---------------------------------------------------------------------------
 // Source nodes.
 
-/// What a member is nested in, which decides the sections it admits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Owner {
-    Module,
-    Type,
-    Interface,
-    Impl,
-}
-
 /// An owner of `impl` blocks.
 #[derive(Clone, Copy, Debug)]
 enum Implementor<'a> {
@@ -566,25 +537,9 @@ impl<'a> Item<'a> {
     }
 }
 
-/// The sections that are a declaration's structure rather than a row of
-/// `ADMISSIBLE_SECTIONS`, by declaration kind (the source chapter's
-/// grammar): the body of a `type`, the signature and body of a callable, the
-/// `takes` and body of a `test`, the value of a module `let`, and the alias
-/// of a `use`.
-const STRUCTURE: &[(&str, &[&str])] = &[
-    ("type", &["of"]),
-    ("fn", &["do"]),
-    ("proc", &["do"]),
-    ("test", &["takes", "do"]),
-    ("let", &["be"]),
-    ("use", &["as"]),
-];
-
-/// The section words `item` admits, in canonical order: its row of
-/// `ADMISSIBLE_SECTIONS` and its structure, without the sections only the
-/// standard library writes (no subject reaches its modules) and those its
-/// owner excludes. A variant type's body is its case list, so it admits no
-/// `of`.
+/// The section words `item` admits, in canonical order: the one table of
+/// the reader ([`admitted_sections`]), which the structural record of a
+/// position reads too.
 fn admitted(item: Item<'_>) -> Vec<&'static str> {
     let (kind, owner) = match item {
         Item::Use(_) => ("use", Owner::Module),
@@ -602,39 +557,8 @@ fn admitted(item: Item<'_>) -> Vec<&'static str> {
         Item::Test(_) => ("test", Owner::Module),
         _ => return Vec::new(),
     };
-    let signature: &[&'static str] = if matches!(item, Item::Callable(..)) {
-        SIGNATURE_SECTIONS
-    } else {
-        &[]
-    };
-    let structure = STRUCTURE
-        .iter()
-        .find(|(row, _)| *row == kind)
-        .map_or(&[][..], |(_, sections)| *sections);
-    let excluded: &[&str] = match owner {
-        Owner::Impl => IMPLEMENTATION_MEMBER_EXCLUDED,
-        Owner::Interface => INTERFACE_MEMBER_EXCLUDED,
-        Owner::Module | Owner::Type => &[],
-    };
     let variant = matches!(item, Item::Type(view) if !view.cases().is_empty());
-    let mut sections = admissible_sections(kind)
-        .unwrap_or_default()
-        .iter()
-        .chain(signature)
-        .chain(structure)
-        .copied()
-        .filter(|section| !STANDARD_LIBRARY_SECTIONS.contains(section))
-        .filter(|section| !excluded.contains(section))
-        .filter(|section| !(variant && *section == "of"))
-        .collect::<Vec<_>>();
-    sections.sort_by_key(|section| rank(section));
-    sections
-}
-
-/// The canonical rank of a section word; `do`, which closes every body,
-/// last.
-fn rank(word: &str) -> usize {
-    section_rank(word).unwrap_or(SECTIONS.len())
+    admitted_sections(kind, owner, variant)
 }
 
 fn is_trivia(node: &CstNode) -> bool {
@@ -872,9 +796,7 @@ fn select<'a>(
             blocks
                 .into_iter()
                 .filter(|block| {
-                    block.target().is_some_and(|target| {
-                        implementation_name(text, &type_expr_nodes(&target)) == *name
-                    })
+                    block_name(text, *block).as_deref() == Some(name.as_str())
                 })
                 .map(Item::Impl)
                 .collect()
@@ -910,6 +832,16 @@ fn select<'a>(
         // Every other pair selects nothing.
         _ => Vec::new(),
     }
+}
+
+/// The name of the `impl` block `block` of the document `text`: the
+/// canonical text of its target (Q46), the key an `impl."…"` part matches
+/// and the name its identity hashes. The one call of
+/// [`implementation_name`] in the engine.
+pub(crate) fn block_name(text: &str, block: Impl<'_>) -> Option<String> {
+    block
+        .target()
+        .map(|target| implementation_name(text, &type_expr_nodes(&target)))
 }
 
 /// The position or ordinal a value part names: a non-negative integer
