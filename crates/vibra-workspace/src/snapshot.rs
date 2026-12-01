@@ -188,15 +188,39 @@ pub struct Captured {
     /// The snapshot, or the faults of discovery, of the walk, or
     /// `@project.busy`.
     pub snapshot: Result<SourceSnapshot, Vec<Diagnostic>>,
+    /// When the walk failed, the bytes of each input document it decoded
+    /// (an approval, a dependency's project file), by source identity: the
+    /// text the faults' spans are in. Empty when the capture succeeded.
+    pub documents: Vec<(String, Vec<u8>)>,
     /// The locks the capture took, which the caller releases; `None` when
     /// it took none.
     pub hold: Option<Hold>,
 }
 
+/// What stopped a walk: every fault, and the bytes of each input document
+/// the walk decoded, by source identity, so that a fault's span is
+/// rendered against the text it was computed from.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CaptureFault {
+    /// Every fault of the walk.
+    pub diagnostics: Vec<Diagnostic>,
+    /// The bytes of each input document the walk decoded.
+    pub documents: Vec<(String, Vec<u8>)>,
+}
+
+impl From<Vec<Diagnostic>> for CaptureFault {
+    fn from(diagnostics: Vec<Diagnostic>) -> Self {
+        Self {
+            diagnostics,
+            documents: Vec::new(),
+        }
+    }
+}
+
 /// One round of the acquisition loop.
 enum Round {
     /// The capture is complete under the hold.
-    Done(Box<Result<SourceSnapshot, Vec<Diagnostic>>>),
+    Done(Box<Result<SourceSnapshot, CaptureFault>>),
     /// The dependency graph names packages the hold does not cover.
     Grow(Vec<PathBuf>),
 }
@@ -234,6 +258,7 @@ impl SourceSnapshot {
                 return Captured {
                     project: None,
                     snapshot: Err(diagnostics),
+                    documents: Vec::new(),
                     hold: None,
                 };
             }
@@ -246,6 +271,7 @@ impl SourceSnapshot {
                     return Captured {
                         project: None,
                         snapshot: Err(busy(held.package())),
+                        documents: Vec::new(),
                         hold: None,
                     };
                 }
@@ -256,15 +282,21 @@ impl SourceSnapshot {
                     return Captured {
                         project: None,
                         snapshot: Err(diagnostics),
+                        documents: Vec::new(),
                         hold: Some(hold),
                     };
                 }
             };
             match Self::round(tree, &found, &known) {
                 Round::Done(snapshot) => {
+                    let (snapshot, documents) = match *snapshot {
+                        Ok(snapshot) => (Ok(snapshot), Vec::new()),
+                        Err(fault) => (Err(fault.diagnostics), fault.documents),
+                    };
                     return Captured {
                         project: Some(found),
-                        snapshot: *snapshot,
+                        snapshot,
+                        documents,
                         hold: Some(hold),
                     };
                 }
@@ -279,6 +311,7 @@ impl SourceSnapshot {
         Captured {
             project: None,
             snapshot: Err(busy(&root)),
+            documents: Vec::new(),
             hold: None,
         }
     }
@@ -292,7 +325,7 @@ impl SourceSnapshot {
     ) -> Round {
         let mut roots = match validate_roots(tree, project) {
             Ok(roots) => roots,
-            Err(diagnostics) => return Round::Done(Box::new(Err(diagnostics))),
+            Err(diagnostics) => return Round::Done(Box::new(Err(diagnostics.into()))),
         };
         let loaded = crate::dependencies::load(tree, project);
         let outside = loaded
@@ -306,7 +339,12 @@ impl SourceSnapshot {
         }
         let dependencies = match loaded.dependencies {
             Ok(dependencies) => dependencies,
-            Err(diagnostics) => return Round::Done(Box::new(Err(diagnostics))),
+            Err(diagnostics) => {
+                return Round::Done(Box::new(Err(CaptureFault {
+                    diagnostics,
+                    documents: loaded.documents,
+                })));
+            }
         };
         add_dependency_roots(&mut roots, &dependencies);
         Round::Done(Box::new(Self::read(
@@ -323,7 +361,7 @@ impl SourceSnapshot {
         project: DiscoveredProject,
         roots: &[Root],
         dependencies: &Dependencies,
-    ) -> Result<Self, Vec<Diagnostic>> {
+    ) -> Result<Self, CaptureFault> {
         let mut diagnostics = Vec::new();
         let mut walks = Vec::with_capacity(roots.len());
         for root in roots {
@@ -338,7 +376,7 @@ impl SourceSnapshot {
             walks.push(walk.candidates());
         }
         if !diagnostics.is_empty() {
-            return Err(sorted(diagnostics));
+            return Err(sorted(diagnostics).into());
         }
         let mut units = Vec::with_capacity(roots.len());
         for (root, candidates) in roots.iter().zip(walks) {
@@ -366,7 +404,7 @@ impl SourceSnapshot {
             });
         }
         if !diagnostics.is_empty() {
-            return Err(sorted(diagnostics));
+            return Err(sorted(diagnostics).into());
         }
         if !units.iter().any(|unit| unit.kind == UnitKind::Tests) {
             units.push(SourceUnit {
@@ -379,9 +417,9 @@ impl SourceSnapshot {
         }
         let collisions = source_id_collisions(&units);
         if !collisions.is_empty() {
-            return Err(collisions);
+            return Err(collisions.into());
         }
-        let approvals = crate::approval::capture(tree, project.root())?;
+        let approvals = crate::approval::capture(tree, &project)?;
         let limit_faults = limit_faults(&units);
         Ok(Self {
             project,
@@ -442,6 +480,11 @@ impl SourceSnapshot {
     /// the workspace root, with its bytes.
     pub(crate) fn dependency_files(&self) -> &[(String, Vec<u8>)] {
         &self.dependency_files
+    }
+
+    /// The `approval` records of the approval documents read.
+    pub(crate) fn approval_records(&self) -> &[RevisionRecord] {
+        &self.approvals
     }
 
     /// This snapshot with the bytes of the module `source_id` replaced by

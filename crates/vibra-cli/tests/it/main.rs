@@ -22,6 +22,7 @@ mod probes;
 #[path = "../../../vibra-workspace/tests/it/support.rs"]
 mod workspace_support;
 
+mod approval;
 mod check;
 mod examples;
 mod exit;

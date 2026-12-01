@@ -6,9 +6,11 @@ pub mod witness;
 
 use std::collections::BTreeMap;
 
+use vibra_diagnostics::Diagnostic;
 use vibra_resolve::{Resolution, ResolveInput};
+use vibra_types::CheckResult;
 
-use crate::semantic::WorkspaceCheck;
+use crate::entry::EntryFacts;
 use crate::snapshot::SourceSnapshot;
 
 /// The identities of one declaration.
@@ -61,7 +63,11 @@ impl std::error::Error for IdentityError {}
 
 /// The identities of every declaration of every unit of `snapshot`, local
 /// and dependency, in identity order, as `resolution` resolved `input` and
-/// `check` checked it. A declaration the check reported an error in, or
+/// the checker checked it: `check` is its result, `None` when nothing was
+/// checked, `entries` the entry facts of the binary targets it covered, and
+/// `diagnostics` every diagnostic of the check
+/// ([`crate::WorkspaceCheck::diagnostics`]). A declaration the check
+/// reported an error in, or
 /// whose claim needs a fact the check did not establish, has no claim:
 /// [`Identities::omitted`] says why. The witnesses read the check's edges,
 /// so the check runs first.
@@ -74,12 +80,14 @@ pub fn identities(
     snapshot: &SourceSnapshot,
     input: &ResolveInput,
     resolution: &Resolution,
-    check: &WorkspaceCheck,
+    check: Option<&CheckResult>,
+    entries: &[EntryFacts],
+    diagnostics: &[Diagnostic],
 ) -> Result<Identities, IdentityError> {
-    let checked = check.check().ok_or(IdentityError::Unchecked)?;
+    let checked = check.ok_or(IdentityError::Unchecked)?;
     let witnesses = witness::witnesses(input, resolution, checked.checked_edges())
         .map_err(IdentityError::Witness)?;
-    let inputs = claim::ClaimInputs::new(snapshot, resolution, check);
+    let inputs = claim::ClaimInputs::new(snapshot, resolution, Some(checked), entries);
     let mut identities = Identities {
         declarations: BTreeMap::new(),
         omitted: BTreeMap::new(),
@@ -91,7 +99,7 @@ pub fn identities(
         }
         let identity = declaration.identity().as_str().to_owned();
         let span = declaration.span();
-        let faulty = check.diagnostics().iter().any(|diagnostic| {
+        let faulty = diagnostics.iter().any(|diagnostic| {
             diagnostic.is_error()
                 && diagnostic.source_id() == Some(declaration.source_id())
                 && span.start() <= diagnostic.primary_span().start()

@@ -130,8 +130,15 @@ mod corpus_claims {
         }
 
         pub(super) fn identities(&self) -> Identities {
-            identities(&self.snapshot, &self.input, &self.resolution, &self.check)
-                .expect("the tree is checked")
+            identities(
+                &self.snapshot,
+                &self.input,
+                &self.resolution,
+                self.check.check(),
+                self.check.entries(),
+                self.check.diagnostics(),
+            )
+            .expect("the tree is checked")
         }
 
         pub(super) fn revision(&self) -> String {
@@ -191,8 +198,12 @@ mod corpus_claims {
             owner: &str,
             name: &str,
         ) -> ClaimRecord {
-            let inputs =
-                ClaimInputs::new(&self.snapshot, &self.resolution, &self.check);
+            let inputs = ClaimInputs::new(
+                &self.snapshot,
+                &self.resolution,
+                self.check.check(),
+                self.check.entries(),
+            );
             claim_of(self.declaration(module, owner, name), &inputs).expect("a claim")
         }
     }

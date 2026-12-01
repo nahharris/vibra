@@ -27,7 +27,7 @@ Crates: `vibra-workspace`, `vibra-cli`, `vibra-schema`, `conformance/cases`.
 | `crates/vibra-host/src/policy.rs:1060` | `pub fn hash` | its hash |
 | `crates/vibra-host/src/policy.rs:571` | `pub fn rules` | the rules, for plain terms |
 | `crates/vibra-workspace/src/entry.rs:42` | `pub struct EntryFacts` | the entry and its leaves |
-| `crates/vibra-cli/src/run.rs:53` | `pub fn run` | the model of a target command |
+| `crates/vibra-cli/src/run.rs:55` | `pub fn run` | the model of a target command |
 
 From step 14: `approval::{Approval, ApprovalState, pinned}`. Proposed:
 `present::{present, Presentation, PresentedBinding, approval_document}`;

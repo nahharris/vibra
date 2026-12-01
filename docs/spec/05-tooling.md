@@ -502,7 +502,7 @@ in the
 | Record | Fields |
 | --- | --- |
 | `CommandCapability` | one per line of the command surface, in its order: `command`, the command name; `operations`: string[], the [case operations](07-diagnostics-and-conformance.md#case-operations-and-inputs) whose observation a supported command produces, and its own name for `help` and `reference`; `profiles`: string[], the profiles of those operations in the [profile table](07-diagnostics-and-conformance.md#conformance-profiles), and `toolingV2`, whose CLI contract covers them, for `help` and `reference`; `supported`: boolean; `schemaIds`: exact published identifiers of the documents it emits. The three lists are empty for an unsupported command |
-| `Voided` | one approval current for the snapshot before that a write voids, as an edit plan's `voids` lists it: `target`: atom string, the approved target; `identity`: digest, the approval document's identity; `causes`: `{kind, subject}[]`, every independently known voiding cause, the one list of causes an approval's state uses: `kind` one of `@file`, `@binding`, `@claim`, `@selection`, `@toolchain`, in that order, and the file, the leaf, the entry, the selector, or the toolchain digest as `subject` |
+| `Voided` | one approval current for the snapshot before that a write voids, as an edit plan's `voids` lists it: `target`: atom string, the approved target; `identity`: digest, the approval document's identity; `causes`: `{kind, subject}[]`, every independently known voiding cause, the one list of causes an approval's state uses: `kind` one of `@file`, `@binding`, `@claim`, `@selection`, `@toolchain`, in that order, and the file, the leaf, the entry, a selector of the approval that names no declared test, or the toolchain digest as `subject` |
 | `TargetSummary` | `name`; `kind`; `root`; `entry` (nullable); `bindingStatus`: `exact`, `recovered`, or `unavailable` |
 | `DependencySummary` | `name`, the dependency's key, which is the name of the library it binds; `kind`; `source`; `status`: `captured`, `verified`, `unavailable`, or `refuted`; `identity` (nullable) |
 | `TestItem` | `name`, the selector, an atom; `result`, the `@test.*` atom; `failure` (nullable); `trap` (nullable); `auditTrace`: `AuditEvent[]`, the test's events in completion order, each a `@host` event of phase `@entry`, since a test completes only host calls under its own world and has no startup; `diagnostics`: string[], the codes of the envelope's diagnostics attributed to the item; `status`, that of the command result the item's result corresponds to: `passed` for `@test.passed`, `refuted` for `@test.assertionFailed` and `@test.invalid`, `unknown` for `@test.trap` and `@test.exhausted`, and `unsupported` for `@test.unavailable` |
@@ -636,7 +636,11 @@ A `@claim.v2` record has these fields, in this order:
 | `targets` | list of target facts sorted by `target` | one per binary target whose `entry` is this declaration; written even when empty |
 
 A bound is written on its binder, so the order of `given` entries is in no
-claim and the order of the header's type parameters is. A test performs its
+claim and the order of the header's type parameters is. A result's name is
+in no claim: no caller can name it, so a claim is the same under its
+renaming, as under the renaming of a positional parameter; a guard that
+names it is canonical text in `guards`, so a rename changes a claim exactly
+when a guard says so. A test performs its
 row and the runner calls it, so its claim describes it as a procedure:
 `signature` is `{binders: [] typeInfo: {kind: @proc parameters: P labels:
 [:] result: @void effects: R}}`, where `P` is `[]`, or the type
@@ -1156,8 +1160,9 @@ the snapshot before that the result would void, `causes` every
 independently known cause as `{kind, subject}`, the one list of causes an
 approval's state uses: `kind` one of `@file`, `@binding`, `@claim`,
 `@selection`, `@toolchain`, in that order, and the file, the leaf, the
-entry, the selector, or the toolchain digest as `subject`. `complete` is
-`false` when the plan's semantic facts are unavailable: a project edit
+entry, a selector of the approval that names no declared test, or the
+toolchain digest as `subject`. `complete` is `false` when the plan's
+semantic facts are unavailable: a project edit
 prevented a complete staged capture (the capture's diagnostics are then
 the `resultingDiagnostics`, `postconditions` is empty, and `voids` keeps
 the causes the captured bytes alone decide), the state before had no

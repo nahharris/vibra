@@ -24,7 +24,6 @@
 //! `target`.
 
 use std::collections::BTreeSet;
-use std::fmt;
 use std::sync::Arc;
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode, Level};
@@ -39,13 +38,14 @@ use vibra_interp::{
 use vibra_ir::{
     CheckedModuleSet, CheckedProgram, SourceOrigin, Trap, Type, encode_type,
 };
-use vibra_syntax::source::{Atom, AtomPart, Declaration};
-use vibra_syntax::{CstNode, canonical_string, parse_data, parse_source, span_record};
+use vibra_syntax::source::Declaration;
+use vibra_syntax::{canonical_string, parse_source, span_record};
 use vibra_types::{CheckResult, check_workspace, load_stdlib};
 
-use crate::approval::{Expectations, TestApproval};
+use crate::approval::{ApprovalState, Expectations, TestApproval, admit_test_run};
 use crate::resolve::resolve_input_of;
 use crate::revision::workspace_revision;
+use crate::semantic::check_snapshot;
 use crate::snapshot::{SourceFile, SourceSnapshot, UnitKind};
 
 /// The format atom of the observation.
@@ -55,106 +55,7 @@ pub const TEST_RUN_FORMAT: &str = "@testRun.v2";
 /// module.
 const TESTS_UNIT: &str = "@tests";
 
-/// The first part of every selector: the word of [`TESTS_UNIT`].
-const TESTS_WORD: &str = "tests";
-
-/// One selected test, the atom `@tests.math."adds one"`: the test module's
-/// atom followed by the test's name as a string part.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TestSelector {
-    module: String,
-    name: String,
-}
-
-impl TestSelector {
-    /// Reads a selector: the whole text is one atom, read by the reader's
-    /// own atom grammar, whose parts before the last are words, the first
-    /// `tests`, and whose last part is a string. Any spelling of that atom
-    /// is the selector, so `@tests.math."\u{61}dds"` is
-    /// `@tests.math."adds"`.
-    ///
-    /// # Errors
-    ///
-    /// The text is no such atom: invalid input.
-    pub fn parse(text: &str) -> Result<Self, InvalidSelection> {
-        let malformed = || InvalidSelection::Malformed(text.to_owned());
-        let document = parse_data(None, text.as_bytes());
-        if !document.diagnostics().is_empty() {
-            return Err(malformed());
-        }
-        let whole = ByteSpan::new(0, text.len());
-        let atom = match document.root().map(CstNode::children) {
-            Some([node]) if node.span() == whole => Atom::of(node, text),
-            _ => None,
-        }
-        .ok_or_else(malformed)?;
-        let mut parts = atom.parts();
-        let Some(AtomPart::Text(name)) = parts.pop() else {
-            return Err(malformed());
-        };
-        let words = parts
-            .iter()
-            .map(|part| match part {
-                AtomPart::Word(word) => Some(*word),
-                AtomPart::Text(_) | AtomPart::Value(_) => None,
-            })
-            .collect::<Option<Vec<_>>>()
-            .filter(|words| words.first() == Some(&TESTS_WORD))
-            .ok_or_else(malformed)?;
-        Ok(Self {
-            module: format!("@{}", words.join(".")),
-            name,
-        })
-    }
-
-    /// The test module's atom, such as `@tests.math`.
-    #[must_use]
-    pub fn module(&self) -> &str {
-        &self.module
-    }
-
-    /// The decoded test name.
-    #[must_use]
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-}
-
-/// The selector's canonical text: the module's words, `.`, and the name as
-/// its canonical string literal, which is the atom's one canonical text, so
-/// [`TestSelector::parse`] reads it back as the same selector.
-impl fmt::Display for TestSelector {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "{}.{}",
-            self.module,
-            canonical_string(&self.name)
-        )
-    }
-}
-
-/// A selection that is invalid input: it has no diagnostics.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum InvalidSelection {
-    /// The selector is not well formed.
-    Malformed(String),
-    /// The selector names no test module, or no test of its module.
-    Unknown(String),
-}
-
-impl fmt::Display for InvalidSelection {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Malformed(text) => {
-                write!(formatter, "`{text}` is not a test selector")
-            }
-            Self::Unknown(text) => write!(formatter, "`{text}` names no test"),
-        }
-    }
-}
-
-impl std::error::Error for InvalidSelection {}
+pub use crate::selector::{InvalidSelection, TestSelector};
 
 /// How one test ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -303,8 +204,8 @@ pub struct TestRun {
 }
 
 impl TestRun {
-    /// The approvals the run's payload states ([`crate::approval::admit_test_run`]):
-    /// none until step 14.
+    /// Every approval, with how the run's selection relates to the approved
+    /// one ([`crate::approval::admit_test_run`]).
     #[must_use]
     pub fn approvals(&self) -> &[TestApproval] {
         &self.approvals
@@ -475,6 +376,22 @@ pub fn run_tests_in(
     expectations: &Expectations,
 ) -> Result<TestRun, InvalidSelection> {
     let revision = workspace_revision(&snapshot.revision_records()).unwrap_or_default();
+    // The approvals are stated once the snapshot is captured, as `check`
+    // states them on the same tree, and the pin is decided on them before
+    // anything else: every return below states them.
+    let (refusal, approvals) =
+        admit_test_run(snapshot, selector, expectations, approval_states(snapshot));
+    if !refusal.is_empty() {
+        // A refused pin is the run's only diagnostic, and no test runs.
+        return Ok(TestRun {
+            result: SuiteResult::Diagnostics,
+            items: Vec::new(),
+            diagnostics: refusal,
+            revision,
+            limits: Vec::new(),
+            approvals,
+        });
+    }
     if !snapshot.limit_faults().is_empty() {
         // A module nested past the source nesting limit stops the run before
         // any test module is read, as a parse error would.
@@ -484,7 +401,7 @@ pub fn run_tests_in(
             diagnostics: snapshot.limit_faults().to_vec(),
             revision,
             limits: snapshot.limits_reached(),
-            approvals: Vec::new(),
+            approvals,
         });
     }
     let modules = test_modules(snapshot, selector)?;
@@ -507,10 +424,7 @@ pub fn run_tests_in(
                 && let Some(name) = test.name_value()
             {
                 discovered.push(Discovered {
-                    selector: TestSelector {
-                        module: module.path().to_owned(),
-                        name,
-                    },
+                    selector: TestSelector::new(module.path().to_owned(), name),
                 });
             }
         }
@@ -522,7 +436,7 @@ pub fn run_tests_in(
             diagnostics: parse_errors,
             revision,
             limits: snapshot.limits_reached(),
-            approvals: Vec::new(),
+            approvals,
         });
     }
     if let Some(selector) = selector {
@@ -543,7 +457,7 @@ pub fn run_tests_in(
                 diagnostics: vec![error.diagnostic().clone()],
                 revision,
                 limits: snapshot.limits_reached(),
-                approvals: Vec::new(),
+                approvals,
             });
         }
     };
@@ -552,20 +466,13 @@ pub fn run_tests_in(
         target: None,
         library,
     };
-    let (check, mut diagnostics) = match check_selection(snapshot, selector, &modules) {
+    let (check, diagnostics) = match check_selection(snapshot, selector, &modules) {
         Ok(check) => {
             let diagnostics = check.diagnostics().to_vec();
             (Some(check), diagnostics)
         }
         Err(defect) => (None, vec![*defect]),
     };
-    let (refusal, approvals) = crate::approval::admit_test_run(
-        snapshot,
-        selector,
-        check.as_ref(),
-        expectations,
-    );
-    diagnostics.extend(refusal);
     let mut limits = snapshot.limits_reached();
     limits.extend(
         check
@@ -662,7 +569,7 @@ fn test_modules<'s>(
     let Some(selected) = modules
         .iter()
         .copied()
-        .find(|module| module.path() == selector.module)
+        .find(|module| module.path() == selector.module())
     else {
         return Err(InvalidSelection::Unknown(selector.to_string()));
     };
@@ -701,6 +608,21 @@ fn names_module(locator: &str, path: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
 }
 
+/// The state of every approval of `snapshot`, as `check` states it on the
+/// same tree: the one check of every target and `@tests` that decides the
+/// entries' claims, run only when the snapshot holds an approval. It is
+/// apart from the check of the selection, which reads only the selected
+/// test modules (05, "Tests and selection", 2 and 4), so a selected and a
+/// whole-suite run state the same approvals.
+fn approval_states(snapshot: &SourceSnapshot) -> Vec<ApprovalState> {
+    if snapshot.approval_records().is_empty() {
+        return Vec::new();
+    }
+    check_snapshot(snapshot, None, &Expectations::default())
+        .approvals()
+        .to_vec()
+}
+
 /// Checks the selected test modules with their import closure: every
 /// module of `@tests`, or the selector's module. Only the test modules of
 /// `modules` are given to resolution, so a test module the selection does
@@ -714,10 +636,10 @@ fn check_selection(
     selector: Option<&TestSelector>,
     modules: &[&SourceFile],
 ) -> Result<CheckResult, Box<Diagnostic>> {
-    let units = vec![
-        selector
-            .map_or_else(|| TESTS_UNIT.to_owned(), |selected| selected.module.clone()),
-    ];
+    let units = vec![selector.map_or_else(
+        || TESTS_UNIT.to_owned(),
+        |selected| selected.module().to_owned(),
+    )];
     let tests = snapshot
         .units()
         .iter()
@@ -747,10 +669,9 @@ fn run_one(
     world: &World<'_>,
     budget: MemoryBudget,
 ) -> (TestOutcome, Option<Instrumentation>, AuditTrace) {
-    let checked = check
-        .tests()
-        .iter()
-        .find(|test| test.module() == selector.module && test.name() == selector.name);
+    let checked = check.tests().iter().find(|test| {
+        test.module() == selector.module() && test.name() == selector.name()
+    });
     let Some(checked) = checked else {
         return (
             TestOutcome::Unavailable(Diagnostic::new(

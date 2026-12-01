@@ -98,6 +98,15 @@ pub fn run(invocation: &Invocation) -> Response {
             response
                 .workspace_revision
                 .clone_from(&result.workspace_revision);
+            // An answer from the snapshot states its approvals; a code
+            // subject takes no snapshot and states none.
+            response.approvals = crate::render::approval_records(
+                &capture
+                    .snapshot()
+                    .filter(|_| result.workspace_revision.is_some())
+                    .map(|snapshot| vibra_workspace::approval::state(snapshot, None))
+                    .unwrap_or_default(),
+            );
             match serde_json::from_str::<QueryPayload>(&result.payload().to_string()) {
                 Ok(payload) => response.payload = Payload::Query(Box::new(payload)),
                 Err(error) => {

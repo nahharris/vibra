@@ -718,7 +718,12 @@ fn declaration_signature(
         let declaration = resolution.declarations().iter().find(|declaration| {
             declaration.identity().as_str() == identity.canonical
         })?;
-        let claims = ClaimInputs::new(capture.snapshot()?, resolution, &inputs.check);
+        let claims = ClaimInputs::new(
+            capture.snapshot()?,
+            resolution,
+            inputs.check.check(),
+            inputs.check.entries(),
+        );
         let claim = claim_of(declaration, &claims).ok()?;
         record_field(&claim.canonical_bytes(), "signature")
     });

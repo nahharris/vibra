@@ -52,7 +52,8 @@ pub(crate) fn envelope_in(directory: &Path, arguments: &[&str]) -> (i32, Value) 
     vibra_schema::validate_command_result(&value).unwrap_or_else(|violation| {
         panic!("the envelope of {arguments:?} violates its schema: {violation}")
     });
-    // No approval document exists before step 14 (Q40).
+    // These trees hold no approval document; the approval rows read the
+    // envelope with their own reader.
     assert_eq!(value["approvals"], serde_json::json!([]), "{arguments:?}");
     (outcome.code, value)
 }

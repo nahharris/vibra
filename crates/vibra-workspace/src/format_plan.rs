@@ -30,7 +30,7 @@ use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode, Level};
 use vibra_fmt::format_document;
 use vibra_syntax::{DocumentMode, parse};
 
-use crate::approval::Expectations;
+use crate::approval::{self, ApprovalState, Expectations, pin};
 use crate::discovery::{DiscoveredProject, Discovery};
 use crate::edit::coordination::{Hold, Mode};
 use crate::nesting::SOURCE_NESTING;
@@ -48,6 +48,7 @@ pub struct WorkspaceCapture {
     project: Option<DiscoveredProject>,
     snapshot: Option<SourceSnapshot>,
     diagnostics: Vec<Diagnostic>,
+    documents: Vec<(String, Vec<u8>)>,
     revision: Option<String>,
 }
 
@@ -79,6 +80,7 @@ impl WorkspaceCapture {
         let Captured {
             project,
             snapshot,
+            documents,
             hold,
         } = SourceSnapshot::capture(&RealTree::new(), workspace, discovery, mode);
         let Some(project) = project else {
@@ -86,6 +88,7 @@ impl WorkspaceCapture {
                 project: None,
                 snapshot: None,
                 diagnostics: snapshot.err().unwrap_or_default(),
+                documents,
                 revision: None,
             };
             return (capture, hold);
@@ -97,6 +100,7 @@ impl WorkspaceCapture {
                     project: Some(project),
                     snapshot: Some(snapshot),
                     diagnostics: Vec::new(),
+                    documents,
                     revision,
                 }
             }
@@ -112,6 +116,7 @@ impl WorkspaceCapture {
                     project: Some(project),
                     snapshot: None,
                     diagnostics,
+                    documents,
                 }
             }
         };
@@ -134,6 +139,14 @@ impl WorkspaceCapture {
     #[must_use]
     pub fn diagnostics(&self) -> &[Diagnostic] {
         &self.diagnostics
+    }
+
+    /// When the walk failed, the bytes of each input document it decoded
+    /// (an approval, a dependency's project file), by source identity: the
+    /// text the faults' spans are computed from.
+    #[must_use]
+    pub fn documents(&self) -> &[(String, Vec<u8>)] {
+        &self.documents
     }
 
     /// The limits the capture reached, by the name `limits.reached` gives
@@ -194,9 +207,19 @@ pub struct FormatPlan {
     text: Option<String>,
     diagnostics: Vec<Diagnostic>,
     revision: Option<String>,
+    approvals: Vec<ApprovalState>,
 }
 
 impl FormatPlan {
+    /// The state of every approval document of the captured snapshot: from
+    /// the bytes alone ([crate::approval::state] with no check), @stale
+    /// with the causes the bytes decide or @unchecked, unless a pin was
+    /// named, which is decided on a check of the snapshot as captured.
+    #[must_use]
+    pub fn approvals(&self) -> &[ApprovalState] {
+        &self.approvals
+    }
+
     /// The workspace-relative path, written with `/`.
     #[must_use]
     pub fn path(&self) -> &str {
@@ -410,6 +433,20 @@ pub fn plan_format(
 ) -> Result<FormatPlan, InvalidPath> {
     let mode = format_mode(path)?;
     let revision = capture.revision().map(str::to_owned);
+    // The approvals of the snapshot as captured, and the one decision of a
+    // pin, before anything is read or formatted: a pin is decided on a
+    // check of the captured snapshot, never on the candidate.
+    let (approvals, refusal) = match capture.snapshot() {
+        Some(snapshot) if pin::requested(expectations) => {
+            let check = check_snapshot(snapshot, None, &Expectations::default());
+            let approvals = check.approvals().to_vec();
+            let refusal =
+                pin::admit(expectations, Some(snapshot), &approvals, None).err();
+            (approvals, refusal)
+        }
+        Some(snapshot) => (approval::state(snapshot, None), None),
+        None => (Vec::new(), pin::admit(expectations, None, &[], None).err()),
+    };
     let refused = |relative: &str, diagnostic: Box<Diagnostic>| FormatPlan {
         path: relative.to_owned(),
         file: None,
@@ -417,8 +454,12 @@ pub fn plan_format(
         text: None,
         diagnostics: vec![*diagnostic],
         revision: revision.clone(),
+        approvals: approvals.clone(),
     };
     let written = path.replace('\\', "/");
+    if let Some(refusal) = refusal {
+        return Ok(refused(&written, refusal));
+    }
     let Some(relative) = normalize(path) else {
         return Ok(refused(
             &written,
@@ -480,13 +521,7 @@ pub fn plan_format(
         && let Some((snapshot, source_id, _)) = &module
         && let Some(text) = &text
     {
-        diagnostics.extend(check_candidate(
-            snapshot,
-            source_id,
-            &relative,
-            text,
-            expectations,
-        ));
+        diagnostics.extend(check_candidate(snapshot, source_id, &relative, text));
     }
     Ok(FormatPlan {
         changed: text.as_ref().is_some_and(|text| bytes != text.as_bytes()),
@@ -495,6 +530,7 @@ pub fn plan_format(
         text,
         diagnostics,
         revision,
+        approvals,
     })
 }
 
@@ -508,7 +544,6 @@ fn check_candidate(
     source_id: &str,
     path: &str,
     candidate: &str,
-    expectations: &Expectations,
 ) -> Vec<Diagnostic> {
     let Some(replaced) = snapshot.with_module_bytes(source_id, candidate.as_bytes())
     else {
@@ -517,7 +552,7 @@ fn check_candidate(
     if !replaced.limit_faults().is_empty() {
         return Vec::new();
     }
-    let check = check_snapshot(&replaced, None, expectations);
+    let check = check_snapshot(&replaced, None, &Expectations::default());
     let own = check
         .diagnostics()
         .iter()

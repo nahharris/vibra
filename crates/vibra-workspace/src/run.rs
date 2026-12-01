@@ -61,7 +61,7 @@ use vibra_ir::{CheckedProgram, SourceOrigin, Trap, Value};
 use vibra_syntax::span_record;
 use vibra_types::{GrantShape, load_stdlib};
 
-use crate::approval::Expectations;
+use crate::approval::{ApprovalState, Expectations};
 use crate::entry::EntryFacts;
 use crate::project::TargetKind;
 use crate::revision::workspace_revision;
@@ -181,6 +181,10 @@ pub struct RunOutcome {
     /// The lines of the tool's log: each release the driver reported as
     /// failed, which changes neither the result nor the observation.
     pub log: Vec<String>,
+    /// The state of every approval document of the snapshot the run started
+    /// from ([crate::approval::state]); what the program then wrote under
+    /// its grants is the program's authority.
+    pub approvals: Vec<ApprovalState>,
 }
 
 impl RunOutcome {
@@ -321,6 +325,7 @@ fn before_startup(
         stdout: Vec::new(),
         stderr: Vec::new(),
         log: Vec::new(),
+        approvals: Vec::new(),
     })
 }
 
@@ -382,6 +387,7 @@ struct Prepared {
     shape: EntryShape,
     program: CheckedProgram,
     diagnostics: Vec<Diagnostic>,
+    approvals: Vec<ApprovalState>,
 }
 
 /// Selects and checks the target, and lowers its entry; an outcome when the
@@ -420,6 +426,12 @@ fn prepare(
     let name = selected.name();
     let check = check_snapshot(snapshot, Some(name), expectations);
     let diagnostics = check.diagnostics().to_vec();
+    let approvals = check.approvals().to_vec();
+    // Every ending after the check states the approvals it saw.
+    let stated = |mut outcome: Box<RunOutcome>| {
+        outcome.approvals.clone_from(&approvals);
+        outcome
+    };
     if check.has_errors() {
         let result = if check.only_unavailable() {
             CommandResult::Unavailable
@@ -433,7 +445,7 @@ fn prepare(
         outcome
             .limits_reached
             .extend(check.limits_reached().iter().cloned());
-        return Err(outcome);
+        return Err(stated(outcome));
     }
     let library = match load_stdlib() {
         Ok(stdlib) => StdlibIdentity {
@@ -443,23 +455,23 @@ fn prepare(
         Err(error) => {
             let mut diagnostics = diagnostics;
             diagnostics.push(error.diagnostic().clone());
-            return Err(before_startup(
+            return Err(stated(before_startup(
                 revision,
                 Some(name),
                 CommandResult::Diagnostics,
                 diagnostics,
                 None,
-            ));
+            )));
         }
     };
     let Some(facts) = check.entries().iter().find(|facts| facts.target() == name)
     else {
-        return Err(defect(
+        return Err(stated(defect(
             revision,
             name,
             diagnostics,
             format!("the checked target `{name}` has no entry facts"),
-        ));
+        )));
     };
     let entry = check.check().and_then(|checked| {
         let set = checked.module_set()?;
@@ -473,29 +485,29 @@ fn prepare(
     let program = match entry {
         Some(Ok(program)) => program,
         Some(Err(error)) => {
-            return Err(defect(
+            return Err(stated(defect(
                 revision,
                 name,
                 diagnostics,
                 format!("the entry of `{name}` is not a valid entry: {error}"),
-            ));
+            )));
         }
         None => {
-            return Err(defect(
+            return Err(stated(defect(
                 revision,
                 name,
                 diagnostics,
                 format!("the entry of `{name}` was not lowered"),
-            ));
+            )));
         }
     };
     let Some(shape) = entry_shape(facts) else {
-        return Err(defect(
+        return Err(stated(defect(
             revision,
             name,
             diagnostics,
             format!("a grant leaf of `{name}` has no host interface"),
-        ));
+        )));
     };
     Ok(Prepared {
         target: name.to_owned(),
@@ -511,6 +523,7 @@ fn prepare(
         shape,
         program,
         diagnostics,
+        approvals,
     })
 }
 
@@ -776,6 +789,7 @@ impl Prepared {
             stdout,
             stderr,
             log: Vec::new(),
+            approvals: self.approvals,
         }
     }
 }

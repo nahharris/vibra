@@ -96,9 +96,12 @@ admit_result, Pinned}`.
    no leaf of the plan is absent from the approval (cause `@binding` with
    the leaf, known from the project file's bytes alone); `claim` equals the
    entry's current claim (cause `@claim` with the entry, known only where
-   the target was checked); `selection` names tests that exist and equals
-   the stored one (cause `@selection`, known from the test modules' names);
-   `toolchain` equals the embedded record's digest (cause `@toolchain`).
+   the target was checked); each selector of `selection` names a declared
+   test (cause `@selection` with the selector that names none, known from
+   the test modules' names; a document that selects another declared test
+   is another approval with another identity, current, and only a pin on the
+   old identity sees the change); `toolchain` equals the embedded record's
+   digest (cause `@toolchain`).
    The result is one `ApprovalStatus {target, identity, state, causes}` per
    approval: `@stale` with its causes when any is known, `@current` when
    every cause was decided and none fired, and `@unchecked` with no cause
@@ -125,13 +128,15 @@ admit_result, Pinned}`.
    an empty voiding list is never read as admission; the two functions are
    the only places that read `expectations.approval`; one fault gives one
    diagnostic.
-5. `admit_test_run(snapshot, selector, check, expectations)`: `state` and
-   `pin::admit` on the path that checks a selection, so a selected and a
-   whole-suite run both state their approvals and both are refused under a
-   stale or missing pin; for each approval, the relation of the run's
-   selected set to the approval's `selection`: `@equal`, `@covers` (a
-   superset), `@part` (a subset), `@other`. Invariant: the runner cannot run
-   a test without this call.
+5. `admit_test_run(snapshot, selector, expectations, states)`: `pin::admit`
+   on the states of the runner's one check of every target and `@tests`,
+   run once the snapshot is captured and before any test module is parsed,
+   so a selected and a whole-suite run both state their approvals, a run
+   that stops before its check states them as `check` does on the same
+   tree, and both are refused under a stale or missing pin; for each
+   approval, the relation of the run's selected set to the approval's
+   `selection`: `@equal`, `@covers` (a superset), `@part` (a subset),
+   `@other`. Invariant: the runner cannot run a test without this call.
 6. `voided(before, after, check, identities)`: the approvals `@current` for
    the capture `before` that the staged snapshot `after` makes `@stale`,
    each with every known cause as the one `Cause` type of task 3 in Q9's
@@ -150,9 +155,9 @@ admit_result, Pinned}`.
 
 | Rule | Positions, each with a positive and a negative row |
 | --- | --- |
-| an approval is stale when a pinned file or a pinned fact changes | a test module edited; a helper in another `@tests` module edited; a test module added; a test module removed; the project file edited (a comment too); a dependency's module edited; a dependency's project file edited; the lock edited where one is read; the entry's row; the entry's signature; a binding's policy; a binding's limits; a binding added; the selection; the toolchain; against: a body of the code under repair; a module of the code under repair added; a helper in a library target of the project's own package |
+| an approval is stale when a pinned file or a pinned fact changes | a test module edited; a helper in another `@tests` module edited; a test module added; a test module removed; the project file edited (a comment too); a dependency's module edited; a dependency's project file edited; the lock edited where one is read; the entry's row; the entry's signature; a binding's policy; a binding's limits; a binding added; a selector that names no declared test; the toolchain; a walk fault in an approval or a dependency's project file, rendered at its true position; against: a body of the code under repair; a module of the code under repair added; a helper in a library target of the project's own package; the entry's result renamed |
 | the pinned set is decided by kind | a project with `@path` dependencies only (no lock pinned); one with a Git dependency (the lock pinned); a first approval; a renewal; two targets; against: an approval record or the toolchain record in `files` (refused by the schema and never produced) |
-| a stale approval is a fact, not a diagnostic, with every known cause | every command that takes a snapshot states it; a byte cause under a partial check and under a syntax-only `fmt`; against: a pin, which makes it one diagnostic; a claim cause under a partial check that did not cover the target (unchecked) |
+| a stale approval is a fact, not a diagnostic, with every known cause | every command that takes a snapshot states it, a test run that stops before its check included; a byte cause under a partial check and under a syntax-only `fmt`; against: a pin, which makes it one diagnostic; a claim cause under a partial check that did not cover the target (unchecked) |
 | the pin decides, once, before anything | the expected approval present and current; against: missing, replaced by a freshly written current one, stale, of another target than `run`'s; each also without the option |
 | a test run is admitted | a selected run; the whole suite; against: either under a stale approval with the pin |
 | `voided` is `state` on the staged snapshot | a staged change to a pinned file; to the entry's row; to a binding; against: a staged change to the code under repair (no void) |
@@ -183,12 +188,12 @@ command-line option is a host test (`ATK-`) over the engine and the CLI.
 | `V2-GRANT-approval-stale-project-file` | positive | `A` with a comment added to `project.vibon` | stated `@stale`, cause `project.vibon` | 05: the `project` record is pinned; Q7 |
 | `V2-GRANT-approval-stale-dependency` | positive | `A` with a body of `gate-pure/src/gatePure/lines.vib` changed, then with its project file changed | stated `@stale` with that file as cause each time | 05: every `dependency` record and every `source` record of a dependency unit; Q7 |
 | `V2-GRANT-approval-stale-claim` | positive | `A` with the entry's `performs` row changed | stated `@stale`, cause `{kind: @claim subject: <the entry>}` | 05: "An approval is stale when anything it pins changes" |
-| `V2-GRANT-approval-stale-selection` | positive | `A` whose `selection` names another valid test of the module | stated `@stale`, cause `@selection`; the document's identity differs from the registered one | 05: "the selection" |
 | `V2-GRANT-approval-stale-toolchain` | positive | `A` whose `toolchain` digest is another | stated `@stale`, cause `@toolchain` | 05: "the toolchain"; Q43 |
 | `V2-GRANT-approval-unapproved-binding` | positive | `A` with the `@notes` policy's suffix changed | stated `@stale`, `causes: [{kind: @file subject: "project.vibon"}, {kind: @binding subject: "@notes.reader"}]`, both independently known, in Q9's order; under a pin (the ATK row below) one `@grant.invalidBinding` at the recipe, related to the file | 07: "a missing, extra, ill-typed, or unapproved grant binding"; Q9; Q61 |
 | `V2-GRANT-approval-binding-added` | positive | `A` with a new leaf and parameter | stated `@stale`, `causes` with `@file` and `@binding` with the new leaf | the same |
 | `V2-GRANT-approval-one-fault` | positive | `A` with the policy changed, which also changes the claim and the project file | `causes` lists `@file`, `@binding`, and `@claim`, each once; under a pin exactly one diagnostic, `@grant.invalidBinding` | 07: "One fault is reported once"; Q9 |
 | `V2-GRANT-approval-body-edit-current` | positive | `A` with a body of `src/gate/tally.vib` changed | stated `@current`: the code under repair is not pinned | 05: "pinning every body would make repair impossible" |
+| `V2-GRANT-approval-result-renamed-current` | positive | `A` with the entry's `returns code: ExitCode` renamed `returns status: ExitCode` | stated `@current`: no caller can name a result, so its name is in no claim, as a positional parameter's is not; a guard that names it would change the claim through `guards` | 05: "A result's name is in no claim" (step 14 report) |
 | `V2-GRANT-approval-module-added-current` | positive | `A` with a new module under `src/gate/` | stated `@current` | 05: the modules of the project's own targets are not pinned |
 | `V2-GRANT-approval-pinned-set-by-kind` | positive | `A` (dependencies all `@path`), with the host test reading `pinned(snapshot)` | the set is `project.vibon`, `gate-pure/project.vibon`, every module under `tests/` and under `gate-pure/`, and nothing else: no `src/gate/` module, no approval record, no toolchain record, no lock | 05: the pinned set by source kind; Q7 |
 | `ATK-approval-lock-pinned-when-read` | positive | a tree with a `@git` dependency under `dep/` and a `project-lock.vibon` the capture reads; its approval | `pinned` holds the lock with its digest; one byte of the lock changed is stated `@stale` with the lock as cause; on `A`, which reads no lock, a `project-lock.vibon` dropped into the tree changes nothing | 04: "while every dependency is `@path`, `project-lock.vibon` is neither read nor required"; Q7: "pinned exactly when the snapshot reads it" |
@@ -198,10 +203,14 @@ command-line option is a host test (`ATK-`) over the engine and the CLI.
 | `V2-GRANT-approval-case-collision` | negative | `A` with `tests/Main.vib` added beside `tests/main.vib` | the check fails at discovery with `@module.caseCollision`; `approvals: []` | 07: "two source paths that differ only by case" |
 | `V2-GRANT-approval-wrong-target` | negative | `approvals/nope.vibon` | `@data.invalidValue` at the document's `target` | Q7 |
 | `V2-GRANT-approval-ignored-entry` | positive | `A` with `approvals/.gate.vibon.vibra-publish` and `approvals/notes.txt` present | accepted; neither is a record | Q7: "every other entry is ignored" |
+| `ATK-approval-decode-fault-position` | negative | `check` on the tree of `V2-GRANT-approval-decode-unknown-field` | the one `@data.invalidShape` in `approvals/gate.vibon` at offset 2122, rendered at line 27, column 3, from the document's own bytes, which the failed capture keeps | 07: a span's position is computed from its document; step 14 report |
+| `ATK-approval-dependency-fault-position` | negative | `check` on `A` with `extra: 1u8` added as the sixth line of `gate-pure/project.vibon` | the one `@data.invalidShape` in `gate-pure/project.vibon`, rendered at line 6, column 3 | the same |
 | `V2-RUNTIME-run-stale-approval-refused` | negative, `workspaceRun` | `A` with a stale test, run under a world with `--expect-approval` of the stale approval | `@command.diagnostics` with one `@project.staleApproval`, empty `startup`, no events | Q40; 05 Command payloads: a run whose check fails |
 | `V2-RUNTIME-run-stale-approval-reported` | positive, `workspaceRun` | `A` with a stale test, run under a world without the option | the run proceeds; `approvals` states `@stale`; no diagnostic | Q10, Q11, Q61 |
 | `ATK-approval-state-stated` | positive | the CLI over every `workspaceCheck` tree above that says "stated", with `check` | each envelope's `approvals` holds the state and cause the row names, and `diagnostics` holds no `@project.staleApproval` | Q61 |
-| `ATK-approval-matrix` | positive | `check`, `check @gate` (partial), `test`, `run`, `approve @gate`, `eval`, `query @workspace`, `fmt tests/main.vib`, `lint`, `edit replace … ` (preview) on `A` with a stale approval of a second target whose cause is its claim; and `help`, `reference grammar`, `query @type.mismatch`, a tree whose capture fails, a busy package | every command that takes a snapshot states both approvals; the partial check states the uncovered target's as `@unchecked`, since its one cause needs the check; the five that take no snapshot carry `approvals: []` with `workspaceRevision: null` | Q61: the matrix |
+| `ATK-approval-matrix` | positive | `check`, `check @gate` (partial), `test`, `run`, `approve @gate`, `eval`, `query @workspace`, `fmt tests/main.vib`, `lint`, `edit replace … ` (preview) on `A` with a stale approval of a second target whose cause is its claim; `test` on that tree with a test module that does not parse, and `test` and a selected `test` with a module past the nesting limit; and `help`, `reference grammar`, `query @type.mismatch`, a tree whose capture fails, a busy package | every command that takes a snapshot states both approvals; the partial check states the uncovered target's as `@unchecked`, since its one cause needs the check; a test run that stops before its check states both as `check` does on the same tree; the five that take no snapshot carry `approvals: []` with `workspaceRevision: null` | Q61: the matrix |
+| `ATK-approval-test-parse-error-states` | positive | `test` on `A` with `tests/broken.vib` holding a string that reaches the end of the file, then `check` on the same tree | the run stops before its check with the two `@syntax.unmatchedDelimiter` and no item; its `approvals` equal `check`'s: `@stale`, cause `@file` `tests/broken.vib`; a selected run parses only its own module and does not stop | 05 "Tests and selection", 2; Q61 |
+| `ATK-approval-test-limit-fault-states` | positive | `test` and a selected `test` on `A` with `src/gate/deep.vib` nested one level past the source nesting limit, then `check` on the same tree | each run stops before reading a test module with `@tool.limitExceeded` and no item; its `approvals` equal `check`'s: `@unchecked`, since no pinned byte changed and the claim needs the check the limit stops | 05 "Tests and selection", 2; Q61 |
 | `ATK-approval-byte-cause-decides-unchecked` | positive | `A` with two targets, one pinned test byte changed; `check @other` (the partial check does not cover `@gate`), then `fmt notes.vibon` (syntax-only) | `@gate`'s approval is stated `@stale` with the cause `@file` by both commands, never `@unchecked`: the pinned digest is known from the bytes whatever was checked; with the byte restored and the entry's row changed instead, the partial check states `@unchecked` | Q61: "a cause the captured bytes decide … makes the approval `@stale` under a partial check and under a syntax-only `fmt` alike" |
 | `ATK-approval-fmt-syntax-only-states` | positive | `fmt notes.vibon` on `A` current, then with a dependency module byte changed, then with the entry's claim changed | `@current`, then `@stale` with `@file`, then `@unchecked`: the syntax-only command states what the bytes decide and nothing a check would | Q61: "Say what syntax-only `fmt` states" |
 | `ATK-approval-expected-current` | positive | `check --expect-approval <identity of A's approval>` on `A` | accepted; `approvals` states it `@current` | Q40 |
@@ -256,6 +265,15 @@ Read: all exit 0. `revisions.ps1` must list `approvals/*.vibon` as
 
 `approve`: no command presents or writes an approval until steps 18 and 20.
 
+The Git half of `ATK-approval-lock-pinned-when-read`: no `@git` dependency
+is captured in this release, so no lock is read. The half on `A`, a dropped
+`project-lock.vibon` that changes nothing, is tested.
+
+A test run that stops because the embedded standard library is defective:
+the library is embedded and loaded once, so no tree or option makes it
+fail. The run states its approvals before that return as before the
+other two, so the rows above hold the rule.
+
 ## Excluded
 
 The presentation and the writer (18, 20); the edit engine's use of `voided`
@@ -269,7 +287,7 @@ and `pin::admit_result` (17, 19).
 - [ ] The report quotes `state`'s order of causes and its rule for
       `@unchecked`, `pinned`'s one match over `RevisionKind`,
       `pin::admit`'s three conditions, `voided`'s call of `state`, and
-      `admit_test_run`'s call site after `check_selection`.
+      `admit_test_run`'s call site, before the test modules are parsed.
 - [ ] `git grep -n "expectations.approval" crates/vibra-workspace/src`
       shows `approval/pin.rs` only.
 - [ ] The validation commands exit 0.

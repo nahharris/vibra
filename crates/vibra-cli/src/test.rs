@@ -38,7 +38,9 @@ use vibra_workspace::{
 
 use crate::args::Invocation;
 use crate::refusal;
-use crate::render::{Response, origin_json, reach, span_document, status_for};
+use crate::render::{
+    Response, approval_records, origin_json, reach, span_document, status_for,
+};
 use crate::run::MEMORY_BUDGET;
 
 /// The name `limits.reached` gives the memory limit.
@@ -106,6 +108,12 @@ pub fn run(invocation: &Invocation) -> Response {
         run.diagnostics(),
     );
     reach(&mut response, run.limits_reached().to_vec());
+    let states = run
+        .approvals()
+        .iter()
+        .map(|tested| tested.approval.clone())
+        .collect::<Vec<_>>();
+    response.approvals = approval_records(&states);
     response
 }
 

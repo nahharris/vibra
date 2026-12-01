@@ -1,0 +1,1226 @@
+//! Step 14: approvals through the command line. The trees are the cases of
+//! `conformance/cases/GRANT/V2-GRANT-approval-*`, copied so that a row can
+//! change them; every expectation is written from
+//! `docs/spec/05-tooling.md`, "Snapshot, claim and witness identity",
+//! "Command surface", and "Versioned envelope and results", and from
+//! `docs/roadmap/v0.0.2/m3/spec-questions.md`, Q9, Q10, Q11, Q40, and Q61.
+//!
+//! A run needs the directory driver (`vibra_fs_scope::supported`): where it
+//! is absent each run row writes `NOT RUN` and the other rows still pass.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use serde_json::{Value, json};
+use vibra_workspace::approval::{self, Approval};
+use vibra_workspace::run::{CommandResult, Launch, run_target};
+use vibra_workspace::{
+    Discovery, Expectations, MemoryBudget, Mode, RealTree, SourceSnapshot,
+    decode_world, workspace_revision,
+};
+
+use crate::support::{TempDir, VIBRA, codes, run_in, single_document};
+
+/// The approval of `@gate`.
+const APPROVAL: &str = "approvals/gate.vibon";
+
+/// The approval of `@other` in the trees with two binary targets.
+const OTHER: &str = "approvals/other.vibon";
+
+/// The entry of `@gate`, the subject of a claim cause.
+const ENTRY: &str =
+    "sha256:9e05d52fa282bea74d0b45fbe673e577902b492b53604239b7afa085b517c979";
+
+/// The one test the approval of `A` selects.
+const FIRST: &str = "@tests.main.\"the summary counts each note and the total\"";
+
+/// Another test of the same module.
+const SECOND: &str =
+    "@tests.main.\"the log holds each note, the summary, and the metric's line\"";
+
+/// The variable the `@metrics` recipe reads.
+const METRICS: &str = "GATE_METRICS";
+
+/// What the program shows for `a.txt` (2 lines) and `b.txt` (3 lines).
+const TWO_NOTES_SHOWN: &str = "a: 2 lines\nb: 3 lines\n2 notes, 5 lines\n";
+
+/// The tree of the case `id` of `conformance/cases/GRANT`.
+fn case_tree(id: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../conformance/cases/GRANT")
+        .join(id)
+        .join("tree")
+}
+
+/// Copies every file under `from` to `to`.
+fn copy_tree(from: &Path, to: &Path) {
+    for entry in fs::read_dir(from).expect("a readable case tree") {
+        let path = entry.expect("an entry").path();
+        let target = to.join(path.file_name().expect("a name"));
+        if path.is_dir() {
+            fs::create_dir_all(&target).expect("a directory");
+            copy_tree(&path, &target);
+        } else {
+            fs::copy(&path, &target).expect("a copy");
+        }
+    }
+}
+
+/// A fresh copy of the tree of the case `id`.
+fn copy_case(id: &str, label: &str) -> TempDir {
+    let directory = TempDir::new(&format!("approval-{label}"));
+    copy_tree(&case_tree(id), directory.path());
+    directory
+}
+
+/// Tree `A` with its approval: the release program, current.
+fn tree_a(label: &str) -> TempDir {
+    copy_case("V2-GRANT-approval-current", label)
+}
+
+/// Tree `A` with a second binary target `@other`, both approved, current.
+fn tree_b(label: &str) -> TempDir {
+    let tree = copy_case("V2-GRANT-approval-two-targets-shared-tests", label);
+    edit(
+        &tree,
+        "tests/main.vib",
+        "// what one run",
+        "// What one run",
+    );
+    tree
+}
+
+/// Replaces the one `old` of the file `relative` of `tree` with `new`.
+fn edit(tree: &TempDir, relative: &str, old: &str, new: &str) {
+    let text = tree.read(relative);
+    assert_eq!(
+        text.matches(old).count(),
+        1,
+        "{old:?} occurs once in {relative}"
+    );
+    tree.write(relative, &text.replacen(old, new, 1));
+}
+
+/// A digest no input of these trees has.
+fn nobody(byte: &str) -> String {
+    format!("sha256:{}", byte.repeat(32))
+}
+
+/// The identity of the approval document `relative` under `tree`, as the
+/// decoder gives it; the engine's host test holds that identity to the
+/// SHA-256 of the file's bytes.
+fn identity_at(tree: &Path, relative: &str) -> String {
+    let bytes = fs::read(tree.join(relative)).expect("the approval");
+    Approval::decode(relative, &bytes)
+        .expect("the approval decodes")
+        .identity()
+        .to_owned()
+}
+
+/// [`identity_at`] of a copied tree.
+fn identity(tree: &TempDir, relative: &str) -> String {
+    identity_at(tree.path(), relative)
+}
+
+/// The snapshot of `tree`, which must capture.
+fn snapshot_of(tree: &Path) -> SourceSnapshot {
+    let captured =
+        SourceSnapshot::capture(&RealTree::new(), tree, Discovery::Exact, Mode::Shared);
+    if let Some(hold) = captured.hold {
+        hold.release();
+    }
+    captured.snapshot.expect("a snapshot")
+}
+
+/// The digest of the pinned file `source_id` of `tree`.
+fn pinned_digest(tree: &Path, source_id: &str) -> String {
+    approval::pinned(&snapshot_of(tree))
+        .into_iter()
+        .find(|file| file.source_id == source_id)
+        .map(|file| file.digest)
+        .expect("a pinned file")
+}
+
+/// The envelope of `vibra --format json ARGUMENTS...` run in `directory`,
+/// checked against the published schema, and the exit code.
+fn cli(directory: &Path, arguments: &[&str]) -> (i32, Value) {
+    let mut line = vec!["--format", "json"];
+    line.extend_from_slice(arguments);
+    let outcome = run_in(directory, &line);
+    let document = single_document(&outcome.stdout);
+    vibra_schema::validate_command_result(&document).unwrap_or_else(|violation| {
+        panic!("the envelope of {line:?} violates its schema: {violation}")
+    });
+    (outcome.code, document)
+}
+
+/// One stated approval: its target, state, and causes as `(kind, subject)`.
+type Stated = (String, String, Vec<(String, String)>);
+
+/// One row's expected approval, as [`Stated`] is written.
+type Expected<'a> = (&'a str, &'a str, Vec<(&'a str, &'a str)>);
+
+/// Each stated approval of `document`.
+fn stated(document: &Value) -> Vec<Stated> {
+    document["approvals"]
+        .as_array()
+        .expect("approvals")
+        .iter()
+        .map(|approval| {
+            let causes = approval["causes"]
+                .as_array()
+                .expect("causes")
+                .iter()
+                .map(|cause| {
+                    (
+                        cause["kind"].as_str().expect("a kind").to_owned(),
+                        cause["subject"].as_str().expect("a subject").to_owned(),
+                    )
+                })
+                .collect();
+            (
+                approval["target"].as_str().expect("a target").to_owned(),
+                approval["state"].as_str().expect("a state").to_owned(),
+                causes,
+            )
+        })
+        .collect()
+}
+
+/// One stated approval, for the expectations.
+fn one(
+    target: &str,
+    state: &str,
+    causes: &[(&str, &str)],
+) -> (String, String, Vec<(String, String)>) {
+    (
+        target.to_owned(),
+        state.to_owned(),
+        causes
+            .iter()
+            .map(|(kind, subject)| ((*kind).to_owned(), (*subject).to_owned()))
+            .collect(),
+    )
+}
+
+/// The source identities the related locations of the diagnostic `index`
+/// of `document` name.
+fn related_sources(document: &Value, index: usize) -> Vec<String> {
+    document["diagnostics"][index]["related"]
+        .as_array()
+        .expect("related")
+        .iter()
+        .filter_map(|related| related["span"]["sourceId"].as_str().map(str::to_owned))
+        .collect()
+}
+
+/// The text the primary span of the diagnostic `index` of `document`
+/// covers in `tree`.
+fn primary_text(tree: &TempDir, document: &Value, index: usize) -> (String, String) {
+    let span = &document["diagnostics"][index]["primarySpan"];
+    let source = span["sourceId"].as_str().expect("a source").to_owned();
+    let start =
+        usize::try_from(span["start"].as_u64().expect("a start")).expect("small");
+    let end = usize::try_from(span["end"].as_u64().expect("an end")).expect("small");
+    let text = tree.read(&source)[start..end].to_owned();
+    (source, text)
+}
+
+/// Whether the directory driver exists (`vibra_fs_scope::supported`);
+/// writes `NOT RUN` for `row` to standard error, past the harness's capture,
+/// when not.
+fn has_directory_driver(row: &str) -> bool {
+    use std::io::Write as _;
+    if vibra_fs_scope::supported() {
+        return true;
+    }
+    let _ = writeln!(
+        std::io::stderr(),
+        "NOT RUN: {row}: no directory driver on this platform"
+    );
+    false
+}
+
+/// A working directory for a run: `logs/` empty and `notes/` holding
+/// `a.txt` (two lines) and `b.txt` (three).
+fn scene(label: &str) -> TempDir {
+    let directory = TempDir::new(&format!("approval-run-{label}"));
+    fs::create_dir_all(directory.join("logs")).expect("the log directory");
+    directory.write("notes/a.txt", "one\ntwo\n");
+    directory.write("notes/b.txt", "1\n2\n3");
+    directory
+}
+
+/// What the built binary did.
+struct Ran {
+    code: i32,
+    stdout: String,
+    stderr: String,
+}
+
+/// `vibra --workspace WORKSPACE ARGUMENTS... -- NOTES`, run by the built
+/// binary in `directory` with `GATE_METRICS` unset.
+fn vibra_run(
+    directory: &Path,
+    workspace: &Path,
+    arguments: &[&str],
+    notes: &Path,
+) -> Ran {
+    let output = Command::new(VIBRA)
+        .arg("--workspace")
+        .arg(workspace)
+        .args(arguments)
+        .arg("--")
+        .arg(notes)
+        .current_dir(directory)
+        .env_remove(METRICS)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .expect("the binary runs");
+    Ran {
+        code: output.status.code().expect("an exit status"),
+        stdout: String::from_utf8(output.stdout).expect("UTF-8"),
+        stderr: String::from_utf8(output.stderr).expect("UTF-8"),
+    }
+}
+
+/// The envelope of `vibra --workspace W --format json run ...`.
+fn run_envelope(
+    directory: &Path,
+    workspace: &Path,
+    arguments: &[&str],
+    notes: &Path,
+) -> (i32, Value) {
+    let mut line = vec!["--format", "json", "run"];
+    line.extend_from_slice(arguments);
+    let ran = vibra_run(directory, workspace, &line, notes);
+    let document = single_document(&ran.stdout);
+    vibra_schema::validate_command_result(&document).unwrap_or_else(|violation| {
+        panic!("the envelope of {line:?} violates its schema: {violation}")
+    });
+    (ran.code, document)
+}
+
+/// The workspace revision of the snapshot of `tree`.
+fn revision_of(tree: &Path) -> String {
+    workspace_revision(&snapshot_of(tree).revision_records()).expect("a revision")
+}
+
+/// `ATK-approval-state-stated`: every `workspaceCheck` tree of the matrix
+/// that says "stated", through `check`: accepted with no diagnostic, and
+/// the state and causes the row names, in the order of Q9, each approval
+/// with the identity of its document's bytes. A changed binding also
+/// changes the claim, which holds the target's approved bindings and
+/// policies (05, the claim row of the identity table).
+#[test]
+fn atk_approval_state_stated() {
+    let file = |subject| ("@file", subject);
+    let claim = ("@claim", ENTRY);
+    let rows: Vec<(&str, Vec<Expected<'_>>)> = vec![
+        (
+            "V2-GRANT-approval-current",
+            vec![("@gate", "@current", vec![])],
+        ),
+        ("V2-GRANT-approval-absent-runs", vec![]),
+        (
+            "V2-GRANT-approval-stale-test",
+            vec![("@gate", "@stale", vec![file("tests/main.vib")])],
+        ),
+        (
+            "V2-GRANT-approval-stale-helper",
+            vec![("@gate", "@stale", vec![file("tests/helpers.vib")])],
+        ),
+        (
+            "V2-GRANT-approval-helper-in-own-target-not-pinned",
+            vec![("@gate", "@current", vec![])],
+        ),
+        (
+            "V2-GRANT-approval-stale-test-added",
+            vec![("@gate", "@stale", vec![file("tests/extra.vib")])],
+        ),
+        (
+            "V2-GRANT-approval-stale-fixture-constant",
+            vec![("@gate", "@stale", vec![file("tests/main.vib")])],
+        ),
+        (
+            "V2-GRANT-approval-stale-project-file",
+            vec![("@gate", "@stale", vec![file("project.vibon")])],
+        ),
+        (
+            "V2-GRANT-approval-stale-dependency",
+            vec![(
+                "@gate",
+                "@stale",
+                vec![file("gate-pure/src/gatePure/lines.vib")],
+            )],
+        ),
+        (
+            "V2-GRANT-approval-stale-claim",
+            vec![("@gate", "@stale", vec![claim])],
+        ),
+        (
+            "V2-GRANT-approval-unapproved-binding",
+            vec![(
+                "@gate",
+                "@stale",
+                vec![file("project.vibon"), ("@binding", "@notes.reader"), claim],
+            )],
+        ),
+        (
+            "V2-GRANT-approval-binding-added",
+            vec![(
+                "@gate",
+                "@stale",
+                vec![
+                    file("project.vibon"),
+                    file("tests/main.vib"),
+                    ("@binding", "@echo"),
+                    claim,
+                ],
+            )],
+        ),
+        (
+            "V2-GRANT-approval-one-fault",
+            vec![(
+                "@gate",
+                "@stale",
+                vec![file("project.vibon"), ("@binding", "@logs"), claim],
+            )],
+        ),
+        (
+            "V2-GRANT-approval-body-edit-current",
+            vec![("@gate", "@current", vec![])],
+        ),
+        (
+            "V2-GRANT-approval-module-added-current",
+            vec![("@gate", "@current", vec![])],
+        ),
+        (
+            "V2-GRANT-approval-result-renamed-current",
+            vec![("@gate", "@current", vec![])],
+        ),
+        (
+            "V2-GRANT-approval-pinned-set-by-kind",
+            vec![("@gate", "@current", vec![])],
+        ),
+        (
+            "V2-GRANT-approval-selection-missing",
+            vec![(
+                "@gate",
+                "@stale",
+                vec![("@selection", "@tests.main.\"no such test\"")],
+            )],
+        ),
+        (
+            "V2-GRANT-approval-two-targets-shared-tests",
+            vec![
+                ("@gate", "@stale", vec![file("tests/main.vib")]),
+                ("@other", "@stale", vec![file("tests/main.vib")]),
+            ],
+        ),
+        (
+            "V2-GRANT-approval-ignored-entry",
+            vec![("@gate", "@current", vec![])],
+        ),
+    ];
+    for (id, expected) in rows {
+        let tree = case_tree(id);
+        let (code, document) = cli(&tree, &["check"]);
+        assert_eq!(code, 0, "{id}: {document}");
+        assert_eq!(document["diagnostics"], json!([]), "{id}");
+        let expected = expected
+            .iter()
+            .map(|(target, state, causes)| one(target, state, causes))
+            .collect::<Vec<_>>();
+        assert_eq!(stated(&document), expected, "{id}");
+        for approval in document["approvals"].as_array().expect("approvals") {
+            let name = approval["target"]
+                .as_str()
+                .expect("a target")
+                .trim_start_matches('@');
+            let relative = format!("approvals/{name}.vibon");
+            assert_eq!(approval["identity"], identity_at(&tree, &relative), "{id}");
+        }
+    }
+
+    // The toolchain cause names the approved digest.
+    let tree = case_tree("V2-GRANT-approval-stale-toolchain");
+    let text = fs::read_to_string(tree.join(APPROVAL)).expect("the approval");
+    let approved = text
+        .split("toolchain: \"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .expect("a toolchain digest");
+    let (code, document) = cli(&tree, &["check"]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(
+        stated(&document),
+        [one("@gate", "@stale", &[("@toolchain", approved)])]
+    );
+
+    // The dependency's project file is pinned too.
+    let tree = tree_a("dependency-project");
+    edit(
+        &tree,
+        "gate-pure/project.vibon",
+        "{\n",
+        "{\n  // The pure helpers.\n",
+    );
+    let (_, document) = cli(tree.path(), &["check"]);
+    assert_eq!(
+        stated(&document),
+        [one(
+            "@gate",
+            "@stale",
+            &[("@file", "gate-pure/project.vibon")]
+        )]
+    );
+
+    // A test module removed: every source record of `@tests` is pinned.
+    let tree = tree_a("test-removed");
+    fs::remove_file(tree.join("tests/helpers.vib")).expect("remove the module");
+    let (code, document) = cli(tree.path(), &["check"]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(
+        stated(&document),
+        [one("@gate", "@stale", &[("@file", "tests/helpers.vib")])]
+    );
+
+    // A binding's limits: the project file and the leaf, each known from
+    // the bytes; the claim, which holds the approved bindings, may follow.
+    let tree = tree_a("binding-limits");
+    edit(
+        &tree,
+        "project.vibon",
+        "@args: {provider: @host.env.args resource: {kind: @processArguments} after: []}",
+        "@args: {provider: @host.env.args resource: {kind: @processArguments} limits: {invocations: 4u64} after: []}",
+    );
+    let (code, document) = cli(tree.path(), &["check"]);
+    assert_eq!(code, 0, "{document}");
+    let [(target, state, causes)] = &stated(&document)[..] else {
+        panic!("one approval: {document}");
+    };
+    assert_eq!((target.as_str(), state.as_str()), ("@gate", "@stale"));
+    let byte_causes = [
+        ("@file".to_owned(), "project.vibon".to_owned()),
+        ("@binding".to_owned(), "@args".to_owned()),
+    ];
+    assert_eq!(causes.get(..2), Some(&byte_causes[..]), "{document}");
+    assert!(
+        causes[2..].is_empty()
+            || causes[2..] == [("@claim".to_owned(), ENTRY.to_owned())],
+        "{document}"
+    );
+
+    // Two targets over the same tests, with no change: both current.
+    let tree = tree_b("two-current");
+    let (_, document) = cli(tree.path(), &["check"]);
+    assert_eq!(
+        stated(&document),
+        [
+            one("@gate", "@current", &[]),
+            one("@other", "@current", &[])
+        ]
+    );
+}
+
+/// `ATK-approval-envelope-names-identity`: `check`, `test`, and `run` on
+/// `A` each state the one approval, current, with the identity of its
+/// file's bytes.
+#[test]
+fn atk_approval_envelope_names_identity() {
+    let tree = tree_a("identity");
+    let expected = json!([{
+        "target": "@gate",
+        "identity": identity(&tree, APPROVAL),
+        "state": "@current",
+        "causes": []
+    }]);
+    for command in [&["check"][..], &["test"][..]] {
+        let (code, document) = cli(tree.path(), command);
+        assert_eq!(code, 0, "{command:?}: {document}");
+        assert_eq!(document["approvals"], expected, "{command:?}");
+    }
+    if !has_directory_driver("ATK-approval-envelope-names-identity, run") {
+        return;
+    }
+    let scene = scene("identity");
+    let (code, document) =
+        run_envelope(scene.path(), tree.path(), &[], &scene.join("notes"));
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(document["approvals"], expected);
+}
+
+/// `ATK-approval-expected-current`: a pin on the current approval admits
+/// the check.
+#[test]
+fn atk_approval_expected_current() {
+    let tree = tree_a("expected-current");
+    let pin = identity(&tree, APPROVAL);
+    let (code, document) = cli(tree.path(), &["check", "--expect-approval", &pin]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(document["diagnostics"], json!([]));
+    assert_eq!(stated(&document), [one("@gate", "@current", &[])]);
+}
+
+/// `ATK-approval-expected-missing`: with no approval the pin is one
+/// `@project.staleApproval` with no location, and nothing else.
+#[test]
+fn atk_approval_expected_missing() {
+    let tree = copy_case("V2-GRANT-approval-absent-runs", "expected-missing");
+    let pin = identity(&tree_a("expected-missing-source"), APPROVAL);
+    let (code, document) = cli(tree.path(), &["check", "--expect-approval", &pin]);
+    assert_eq!(code, 1, "{document}");
+    assert_eq!(document["result"], "@command.diagnostics");
+    assert_eq!(codes(&document), ["@project.staleApproval"]);
+    assert_eq!(
+        document["diagnostics"][0]["primarySpan"]["sourceId"],
+        Value::Null
+    );
+    assert_eq!(document["approvals"], json!([]));
+}
+
+/// `ATK-approval-expected-replaced`: a freshly written, current approval of
+/// another selection is stated, but is not the pin, which is refused at the
+/// fresh document's `format`.
+#[test]
+fn atk_approval_expected_replaced() {
+    let tree = tree_a("expected-replaced");
+    let pin = identity(&tree, APPROVAL);
+    edit(&tree, APPROVAL, FIRST, SECOND);
+    let (code, document) = cli(tree.path(), &["check", "--expect-approval", &pin]);
+    assert_eq!(code, 1, "{document}");
+    assert_eq!(codes(&document), ["@project.staleApproval"]);
+    assert_eq!(
+        primary_text(&tree, &document, 0),
+        (APPROVAL.to_owned(), "@approval.v2".to_owned())
+    );
+    assert_eq!(
+        document["approvals"][0]["identity"],
+        identity(&tree, APPROVAL)
+    );
+    assert_eq!(stated(&document), [one("@gate", "@current", &[])]);
+}
+
+/// `ATK-approval-expected-void`: a pin on a stale approval is the one
+/// `@project.staleApproval`, related to the changed file.
+#[test]
+fn atk_approval_expected_void() {
+    let tree = copy_case("V2-GRANT-approval-stale-test", "expected-void");
+    let pin = identity(&tree, APPROVAL);
+    let (code, document) = cli(tree.path(), &["check", "--expect-approval", &pin]);
+    assert_eq!(code, 1, "{document}");
+    assert_eq!(codes(&document), ["@project.staleApproval"]);
+    assert_eq!(related_sources(&document, 0), ["tests/main.vib"]);
+    assert_eq!(
+        stated(&document),
+        [one("@gate", "@stale", &[("@file", "tests/main.vib")])]
+    );
+}
+
+/// `ATK-approval-expected-binding`: a pin on an approval whose binding
+/// changed is one `@grant.invalidBinding` at the recipe, and nothing else.
+#[test]
+fn atk_approval_expected_binding() {
+    let tree = copy_case("V2-GRANT-approval-unapproved-binding", "expected-binding");
+    let pin = identity(&tree, APPROVAL);
+    let (code, document) = cli(tree.path(), &["check", "--expect-approval", &pin]);
+    assert_eq!(code, 1, "{document}");
+    assert_eq!(codes(&document), ["@grant.invalidBinding"]);
+    let (source, recipe) = primary_text(&tree, &document, 0);
+    assert_eq!(source, "project.vibon");
+    assert!(recipe.contains("\".md\""), "the reader's recipe: {recipe}");
+}
+
+/// `ATK-approval-expected-absent-without-option`: with no approval and no
+/// pin, `check`, `test`, and `run` are accepted and state nothing; with the
+/// replaced approval and no pin, the fresh document is stated current.
+#[test]
+fn atk_approval_expected_absent_without_option() {
+    let tree = copy_case("V2-GRANT-approval-absent-runs", "absent-without");
+    for command in [&["check"][..], &["test"][..]] {
+        let (code, document) = cli(tree.path(), command);
+        assert_eq!(code, 0, "{command:?}: {document}");
+        assert_eq!(document["approvals"], json!([]), "{command:?}");
+    }
+    if has_directory_driver("ATK-approval-expected-absent-without-option, run") {
+        let scene = scene("absent-without");
+        let (code, document) =
+            run_envelope(scene.path(), tree.path(), &[], &scene.join("notes"));
+        assert_eq!(code, 0, "{document}");
+        assert_eq!(document["approvals"], json!([]));
+    }
+    let replaced = tree_a("replaced-without");
+    edit(&replaced, APPROVAL, FIRST, SECOND);
+    let (code, document) = cli(replaced.path(), &["check"]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(
+        document["approvals"][0]["identity"],
+        identity(&replaced, APPROVAL)
+    );
+    assert_eq!(stated(&document), [one("@gate", "@current", &[])]);
+}
+
+/// `ATK-approval-matrix`: on `A` with a second target whose approval is
+/// stale by its claim, every command that takes a snapshot states both
+/// approvals; the partial check states the uncovered target's
+/// `@unchecked`, since its one cause needs the check; a test run that stops
+/// before its check (a test module that does not parse, a module past the
+/// nesting limit) states both as `check` does on the same tree; a command
+/// that takes no snapshot, or whose capture fails, carries `approvals: []`
+/// and `workspaceRevision: null`.
+#[test]
+fn atk_approval_matrix() {
+    let tree = tree_b("matrix");
+    let other = fs::read_to_string(tree.join(OTHER)).expect("the approval");
+    let claim = other
+        .split("claim: \"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .expect("a claim")
+        .to_owned();
+    edit(&tree, OTHER, &claim, &nobody("ab"));
+    let other_entry = other
+        .split("entry: \"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .expect("an entry")
+        .to_owned();
+    tree.write("notes.vibon", "{a: 1i32}\n");
+    let claimed = one("@other", "@stale", &[("@claim", &other_entry)]);
+
+    let (code, document) = cli(tree.path(), &["check"]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(
+        stated(&document),
+        [one("@gate", "@current", &[]), claimed.clone()]
+    );
+
+    let (code, document) = cli(tree.path(), &["check", "@gate"]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(
+        stated(&document),
+        [
+            one("@gate", "@current", &[]),
+            one("@other", "@unchecked", &[])
+        ]
+    );
+
+    let (code, document) = cli(tree.path(), &["test"]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(stated(&document), [one("@gate", "@current", &[]), claimed]);
+
+    // Neither claim is decided without a check.
+    let unchecked = [
+        one("@gate", "@unchecked", &[]),
+        one("@other", "@unchecked", &[]),
+    ];
+    for command in [&["query", "@workspace"][..], &["fmt", "tests/main.vib"][..]] {
+        let (code, document) = cli(tree.path(), command);
+        assert_eq!(code, 0, "{command:?}: {document}");
+        assert_eq!(stated(&document), unchecked, "{command:?}");
+    }
+
+    let unparsed = tree_b("matrix-unparsed");
+    unparsed.write("tests/broken.vib", UNPARSED_TEST);
+    let added = [("@file", "tests/broken.vib")];
+    stops_early_stating(
+        &unparsed,
+        &[&["test"]],
+        &["@syntax.unmatchedDelimiter", "@syntax.unmatchedDelimiter"],
+        &[
+            one("@gate", "@stale", &added),
+            one("@other", "@stale", &added),
+        ],
+    );
+    let deep = tree_b("matrix-deep");
+    deep.write("src/gate/deep.vib", &past_the_nesting_limit());
+    stops_early_stating(
+        &deep,
+        &[&["test"], &["test", FIRST]],
+        &["@tool.limitExceeded"],
+        &[
+            one("@gate", "@unchecked", &[]),
+            one("@other", "@unchecked", &[]),
+        ],
+    );
+
+    let fault = TempDir::project(
+        "approval-matrix-fault",
+        "{format: @project.v2 package: {name: \"t\"}}",
+        &[],
+    );
+    let none: [(&Path, &[&str]); 4] = [
+        (tree.path(), &["help"]),
+        (tree.path(), &["reference", "grammar"]),
+        (tree.path(), &["query", "@type.mismatch"]),
+        (fault.path(), &["check"]),
+    ];
+    for (directory, command) in none {
+        let (_, document) = cli(directory, command);
+        assert_eq!(document["approvals"], json!([]), "{command:?}");
+        assert_eq!(document["workspaceRevision"], Value::Null, "{command:?}");
+    }
+
+    if has_directory_driver("ATK-approval-matrix, run") {
+        let scene = scene("matrix");
+        let (code, document) =
+            run_envelope(scene.path(), tree.path(), &["@gate"], &scene.join("notes"));
+        assert_eq!(code, 0, "{document}");
+        let targets = stated(&document)
+            .into_iter()
+            .map(|(target, _, _)| target)
+            .collect::<Vec<_>>();
+        assert_eq!(targets, ["@gate", "@other"]);
+    }
+}
+
+/// `ATK-approval-byte-cause-decides-unchecked`: a pinned byte changed makes
+/// `@gate`'s approval stale under a partial check that does not cover it
+/// and under a syntax-only `fmt` alike; with the byte restored and the
+/// entry's row changed instead, the partial check states it `@unchecked`.
+#[test]
+fn atk_approval_byte_cause_decides_unchecked() {
+    let tree = tree_b("byte-cause");
+    tree.write("notes.vibon", "{a: 1i32}\n");
+    edit(
+        &tree,
+        "tests/main.vib",
+        "// What one run",
+        "// what one run",
+    );
+    let byte = one("@gate", "@stale", &[("@file", "tests/main.vib")]);
+    for command in [&["check", "@other"][..], &["fmt", "notes.vibon"][..]] {
+        let (code, document) = cli(tree.path(), command);
+        assert_eq!(code, 0, "{command:?}: {document}");
+        assert_eq!(stated(&document).first(), Some(&byte), "{command:?}");
+    }
+    edit(
+        &tree,
+        "tests/main.vib",
+        "// what one run",
+        "// What one run",
+    );
+    edit(
+        &tree,
+        "src/gate/main.vib",
+        "performs {EnvReadArgs DirList DirReadText DirWriteText StdoutText}\n  visibility @public",
+        "performs {EnvReadArgs EnvReadVar DirList DirReadText DirWriteText StdoutText}\n  visibility @public",
+    );
+    let (_, document) = cli(tree.path(), &["check", "@other"]);
+    assert_eq!(
+        stated(&document).first(),
+        Some(&one("@gate", "@unchecked", &[]))
+    );
+}
+
+/// `ATK-approval-fmt-syntax-only-states`: a syntax-only `fmt` states what
+/// the bytes decide and nothing a check would. With no byte cause the claim
+/// is the one undecided cause, so the approval is `@unchecked` (Q61, and
+/// 05: a syntax-only `fmt` never decides a claim); a dependency module's
+/// byte makes it `@stale` with `@file`; a changed entry row is a cause only
+/// a check knows, so it stays `@unchecked`.
+#[test]
+fn atk_approval_fmt_syntax_only_states() {
+    let tree = tree_a("fmt-states");
+    tree.write("notes.vibon", "{a: 1i32}\n");
+    let fmt = |tree: &TempDir| {
+        let (code, document) = cli(tree.path(), &["fmt", "notes.vibon"]);
+        assert_eq!(code, 0, "{document}");
+        stated(&document)
+    };
+    assert_eq!(fmt(&tree), [one("@gate", "@unchecked", &[])]);
+    edit(
+        &tree,
+        "gate-pure/src/gatePure/lines.vib",
+        "    return breaks",
+        "    return U64.add(breaks 0u64)",
+    );
+    assert_eq!(
+        fmt(&tree),
+        [one(
+            "@gate",
+            "@stale",
+            &[("@file", "gate-pure/src/gatePure/lines.vib")]
+        )]
+    );
+    edit(
+        &tree,
+        "gate-pure/src/gatePure/lines.vib",
+        "    return U64.add(breaks 0u64)",
+        "    return breaks",
+    );
+    edit(
+        &tree,
+        "src/gate/main.vib",
+        "performs {EnvReadArgs DirList DirReadText DirWriteText StdoutText}\n  visibility @public",
+        "performs {EnvReadArgs EnvReadVar DirList DirReadText DirWriteText StdoutText}\n  visibility @public",
+    );
+    assert_eq!(fmt(&tree), [one("@gate", "@unchecked", &[])]);
+}
+
+/// `ATK-pin-run-target-mismatch`: `@gate`'s approval does not admit
+/// `run @other`, and admits `run @gate`, which proceeds.
+#[test]
+fn atk_pin_run_target_mismatch() {
+    let tree = tree_b("run-target");
+    let pin = identity(&tree, APPROVAL);
+    let scene = scene("run-target");
+    let (code, document) = run_envelope(
+        scene.path(),
+        tree.path(),
+        &["@other", "--expect-approval", &pin],
+        &scene.join("notes"),
+    );
+    assert_eq!(code, 1, "{document}");
+    assert_eq!(codes(&document), ["@project.staleApproval"]);
+    if !has_directory_driver("ATK-pin-run-target-mismatch, run @gate") {
+        return;
+    }
+    let (code, document) = run_envelope(
+        scene.path(),
+        tree.path(),
+        &["@gate", "--expect-approval", &pin],
+        &scene.join("notes"),
+    );
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(document["payload"]["stdout"], TWO_NOTES_SHOWN);
+}
+
+/// `ATK-pin-empty-voids-not-admission` through the command line: a write
+/// pinned to an approval no document has is refused, and nothing is
+/// written.
+#[test]
+fn atk_pin_empty_voids_not_admission() {
+    let tree = tree_a("empty-voids");
+    let text = tree.read("tests/main.vib");
+    let unformatted = format!("{text}\n\n\n");
+    tree.write("tests/main.vib", &unformatted);
+    let (code, document) = cli(
+        tree.path(),
+        &[
+            "fmt",
+            "tests/main.vib",
+            "--write",
+            "--expect-approval",
+            &nobody("cd"),
+        ],
+    );
+    assert_eq!(code, 1, "{document}");
+    assert_eq!(codes(&document), ["@project.staleApproval"]);
+    assert_eq!(
+        tree.read("tests/main.vib"),
+        unformatted,
+        "nothing is written"
+    );
+}
+
+/// The `@logs` recipe of the copy whose log is a module of `@tests`: its
+/// file rule names `gate.vib`.
+const LOG_INTO_TESTS_RECIPE: &str =
+    "sha256:dc5f380a111b1bac8f80cf154aff239fe1e57f8d3c4a4cfa521db3a7c396b3b7";
+
+/// The entry's claim in that copy, which holds the changed policy.
+const LOG_INTO_TESTS_CLAIM: &str =
+    "sha256:ae735e86f84410a12466e0edb98b1db3436f5572992661fe1f634e710960ffbb";
+
+/// `ATK-run-pin-admits-snapshot`: the pin admits the snapshot the run starts
+/// from. `run @gate --expect-approval D` proceeds when the program writes
+/// `logs/gate.log`, and when a copy's `@logs` grant reaches a module of
+/// `@tests`, a pinned file; the envelope describes the starting snapshot;
+/// in human format the program's bytes go straight through and the tool
+/// writes nothing; a following `check` states the second copy's approval
+/// stale.
+#[test]
+fn atk_run_pin_admits_snapshot() {
+    if !has_directory_driver("ATK-run-pin-admits-snapshot") {
+        return;
+    }
+    let tree = tree_a("run-pin");
+    let pin = identity(&tree, APPROVAL);
+    let scene = scene("run-pin");
+    let revision = revision_of(tree.path());
+    let (code, document) = run_envelope(
+        scene.path(),
+        tree.path(),
+        &["@gate", "--expect-approval", &pin],
+        &scene.join("notes"),
+    );
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(document["workspaceRevision"], revision);
+    assert_eq!(stated(&document), [one("@gate", "@current", &[])]);
+    assert!(scene.join("logs/gate.log").is_file());
+    let human = vibra_run(
+        scene.path(),
+        tree.path(),
+        &["run", "@gate", "--expect-approval", &pin],
+        &scene.join("notes"),
+    );
+    assert_eq!(
+        (human.code, human.stdout.as_str(), human.stderr.as_str()),
+        (0, TWO_NOTES_SHOWN, "")
+    );
+
+    // The copy: its log is `tests/logs/gate.vib`, a module of `@tests`.
+    let copy = tree_a("run-pin-pinned");
+    let project_before = pinned_digest(copy.path(), "project.vibon");
+    edit(
+        &copy,
+        "project.vibon",
+        "names: [\"gate.log\"]",
+        "names: [\"gate.vib\"]",
+    );
+    edit(
+        &copy,
+        "src/gate/main.vib",
+        "RelativePath([\"gate.log\"])",
+        "RelativePath([\"gate.vib\"])",
+    );
+    let approval = copy.read(APPROVAL);
+    let logs_recipe = approval
+        .split("{leaf: @logs recipe: \"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .expect("the @logs recipe")
+        .to_owned();
+    let claim = approval
+        .split("claim: \"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .expect("the claim")
+        .to_owned();
+    let approval = approval
+        .replace(&logs_recipe, LOG_INTO_TESTS_RECIPE)
+        .replace(&claim, LOG_INTO_TESTS_CLAIM)
+        .replace(
+            &project_before,
+            &pinned_digest(copy.path(), "project.vibon"),
+        );
+    copy.write(APPROVAL, &approval);
+    fs::create_dir_all(copy.join("tests/logs")).expect("the log directory");
+    let pin = identity(&copy, APPROVAL);
+    let (_, before) = cli(copy.path(), &["check"]);
+    assert_eq!(stated(&before), [one("@gate", "@current", &[])], "{before}");
+    let revision = revision_of(copy.path());
+    let (code, document) = run_envelope(
+        &copy.join("tests"),
+        copy.path(),
+        &["@gate", "--expect-approval", &pin],
+        &scene.join("notes"),
+    );
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(document["workspaceRevision"], revision);
+    assert_eq!(stated(&document), [one("@gate", "@current", &[])]);
+    assert!(copy.join("tests/logs/gate.vib").is_file());
+    let (_, after) = cli(copy.path(), &["check"]);
+    assert_eq!(after["approvals"][0]["state"], "@stale", "{after}");
+    assert!(
+        stated(&after)[0]
+            .2
+            .contains(&("@file".to_owned(), "tests/logs/gate.vib".to_owned())),
+        "{after}"
+    );
+}
+
+/// `ATK-test-selected-run-admitted` and `ATK-test-whole-suite-admitted`:
+/// under a pin on a stale approval a selected and a whole-suite `test` are
+/// refused with the one `@project.staleApproval` and run nothing;
+/// `ATK-test-stale-unpinned-runs`: with no pin the tests run and the
+/// approval is stated stale with no diagnostic.
+#[test]
+fn atk_test_runs_are_admitted() {
+    let tree = copy_case("V2-GRANT-approval-stale-test", "test-admitted");
+    let pin = identity(&tree, APPROVAL);
+    for command in [
+        &["test", FIRST, "--expect-approval", &pin][..],
+        &["test", "--expect-approval", &pin][..],
+    ] {
+        let (code, document) = cli(tree.path(), command);
+        assert_eq!(code, 1, "{command:?}: {document}");
+        assert_eq!(document["result"], "@command.diagnostics");
+        assert_eq!(codes(&document), ["@project.staleApproval"]);
+        assert_eq!(document["payload"]["tests"], json!([]), "no item runs");
+    }
+    let (code, document) = cli(tree.path(), &["test"]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(document["diagnostics"], json!([]));
+    assert_eq!(document["payload"]["passed"], 7);
+    assert_eq!(
+        stated(&document),
+        [one("@gate", "@stale", &[("@file", "tests/main.vib")])]
+    );
+}
+
+/// The primary span of the one diagnostic of `document`, after asserting
+/// that it is `code` in `source_id`.
+fn only_fault<'d>(document: &'d Value, code: &str, source_id: &str) -> &'d Value {
+    assert_eq!(codes(document), [code], "{document}");
+    let span = &document["diagnostics"][0]["primarySpan"];
+    assert_eq!(span["sourceId"], source_id, "{document}");
+    span
+}
+
+/// `ATK-approval-decode-fault-position`: an approval with the unknown
+/// field `signer` stops the capture; the fault's span renders against the
+/// document's own text: `signer` begins line 27 of `approvals/gate.vibon`,
+/// after its two spaces of indentation.
+#[test]
+fn atk_approval_decode_fault_position() {
+    let tree = copy_case("V2-GRANT-approval-decode-unknown-field", "fault-position");
+    let (code, document) = cli(tree.path(), &["check"]);
+    assert_eq!(code, 1, "{document}");
+    let span = only_fault(&document, "@data.invalidShape", APPROVAL);
+    assert_eq!(span["start"], 2122);
+    assert_eq!(span["startPosition"], json!({"line": 27, "column": 3}));
+    assert_eq!(document["approvals"], json!([]));
+}
+
+/// `ATK-approval-dependency-fault-position`: a dependency's project file
+/// with the unknown field `extra` added as its sixth line, after `{`,
+/// `format`, `package`, `targets`, and `dependencies`, stops the capture;
+/// the fault's span renders against that file's text, at line 6, column 3.
+#[test]
+fn atk_approval_dependency_fault_position() {
+    let tree = tree_a("dependency-fault-position");
+    edit(
+        &tree,
+        "gate-pure/project.vibon",
+        "  dependencies: [:]\n",
+        "  dependencies: [:]\n  extra: 1u8\n",
+    );
+    let (code, document) = cli(tree.path(), &["check"]);
+    assert_eq!(code, 1, "{document}");
+    let span = only_fault(&document, "@data.invalidShape", "gate-pure/project.vibon");
+    assert_eq!(span["startPosition"], json!({"line": 6, "column": 3}));
+}
+
+/// The source nesting limit `m1Default` publishes.
+const NESTING_LIMIT: usize = 1_024;
+
+/// A module value whose initializer is nested one level past the limit:
+/// `NESTING_LIMIT + 1` `do` blocks around `1i32`.
+fn past_the_nesting_limit() -> String {
+    format!(
+        "let x: I32 be {}1i32{} endlet\n",
+        "do ".repeat(NESTING_LIMIT + 1),
+        " enddo".repeat(NESTING_LIMIT + 1)
+    )
+}
+
+/// A test module that does not parse: a string that reaches the end of the
+/// file, swallowing the `endlet` of its `let`.
+const UNPARSED_TEST: &str = "let x: Text be \"open endlet\n";
+
+/// Each test run of `runs` on `tree` stops before its check with the
+/// diagnostics `codes_of_run`, and no item; each states the approvals as
+/// `check` does on the same tree, and those are `expected`.
+fn stops_early_stating(
+    tree: &TempDir,
+    runs: &[&[&str]],
+    codes_of_run: &[&str],
+    expected: &[Stated],
+) {
+    let (exit, checked) = cli(tree.path(), &["check"]);
+    assert_eq!(exit, 1, "check: {checked}");
+    assert_eq!(stated(&checked), expected, "check: {checked}");
+    for command in runs {
+        let (exit, run) = cli(tree.path(), command);
+        assert_eq!(exit, 1, "{command:?}: {run}");
+        assert_eq!(run["result"], "@command.diagnostics", "{command:?}");
+        assert_eq!(codes(&run), codes_of_run, "{command:?}: {run}");
+        assert_eq!(run["payload"]["tests"], json!([]), "{command:?}: no item");
+        assert_eq!(run["approvals"], checked["approvals"], "{command:?}");
+        assert_eq!(run["workspaceRevision"], checked["workspaceRevision"]);
+    }
+}
+/// `ATK-approval-test-parse-error-states`: a test module that does not
+/// parse stops the run before its check (05, "Tests and selection", 2);
+/// the run states `@gate`'s approval as `check` does on that tree: `@stale`
+/// with the byte cause, the added test module, which is pinned. The string
+/// reaches the end of the file, and the `let` it swallows is never closed:
+/// two `@syntax.unmatchedDelimiter` (01, "Literals"; 07, the recovery
+/// table). A selected run parses only its own module, so it does not stop.
+#[test]
+fn atk_approval_test_parse_error_states() {
+    let tree = tree_a("test-parse-error");
+    tree.write("tests/broken.vib", UNPARSED_TEST);
+    stops_early_stating(
+        &tree,
+        &[&["test"]],
+        &["@syntax.unmatchedDelimiter", "@syntax.unmatchedDelimiter"],
+        &[one("@gate", "@stale", &[("@file", "tests/broken.vib")])],
+    );
+}
+
+/// `ATK-approval-test-limit-fault-states`: a module of `@gate` nested past
+/// the source nesting limit stops the run before any test module is read;
+/// the run states `@gate`'s approval as `check` does on that tree:
+/// `@unchecked`, since no pinned byte changed (the target's own module is
+/// not pinned) and the claim needs the check the limit stops.
+#[test]
+fn atk_approval_test_limit_fault_states() {
+    let tree = tree_a("test-limit-fault");
+    tree.write("src/gate/deep.vib", &past_the_nesting_limit());
+    stops_early_stating(
+        &tree,
+        &[&["test"], &["test", FIRST]],
+        &["@tool.limitExceeded"],
+        &[one("@gate", "@unchecked", &[])],
+    );
+}
+
+/// `V2-RUNTIME-run-stale-approval-refused`: the release program with a
+/// stale test, run under a world with a pin on the stale approval, is
+/// refused with the one `@project.staleApproval`, an empty startup, and no
+/// event.
+#[test]
+fn run_stale_approval_refused() {
+    let tree = copy_case("V2-GRANT-approval-stale-test", "run-refused");
+    let pin = identity(&tree, APPROVAL);
+    let world_case = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "../../conformance/cases/GRANT/V2-GRANT-release-optional-absent/world.vibon",
+    );
+    let world_text = fs::read(world_case).expect("the world");
+    let world = decode_world(None, &world_text).expect("the world decodes");
+    let snapshot = snapshot_of(tree.path());
+
+    let pinned = Expectations {
+        revision: None,
+        approval: Some(pin),
+    };
+    let refused = run_target(
+        &snapshot,
+        None,
+        Launch::World(&world),
+        MemoryBudget::DEFAULT,
+        &pinned,
+    );
+    assert_eq!(refused.result, CommandResult::Diagnostics);
+    assert_eq!(
+        refused
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.code().as_atom())
+            .collect::<Vec<_>>(),
+        ["@project.staleApproval"]
+    );
+    assert!(refused.startup.bindings.is_empty());
+    assert!(refused.trace.events.is_empty());
+    assert_eq!(refused.approvals.len(), 1);
+    let reported = run_target(
+        &snapshot,
+        None,
+        Launch::World(&world),
+        MemoryBudget::DEFAULT,
+        &Expectations::default(),
+    );
+    assert_eq!(
+        reported.result,
+        CommandResult::Ok,
+        "{:?}",
+        reported.diagnostics
+    );
+}

@@ -280,6 +280,9 @@ struct Loader<'t> {
     by_dir: BTreeMap<PathBuf, usize>,
     edges: Vec<Edge>,
     files: Vec<(String, Vec<u8>)>,
+    /// Every dependency project file read, one that does not decode
+    /// included: the text a fault's span is in.
+    read: Vec<(String, Vec<u8>)>,
     faults: Vec<Diagnostic>,
     unavailable: Vec<Diagnostic>,
 }
@@ -381,6 +384,7 @@ impl Loader<'_> {
             }
         };
         let id = project_id(&relative);
+        self.read.push((id.clone(), bytes.clone()));
         let project = match decode_project(&id, &bytes) {
             Ok(project) => project,
             Err(mut diagnostics) => {
@@ -648,6 +652,10 @@ pub struct Loaded {
     pub dependencies: Result<Dependencies, Vec<Diagnostic>>,
     /// The packages read, the root project's first, in the order reached.
     pub packages: Vec<PathBuf>,
+    /// The bytes of every dependency project file read, by source
+    /// identity, one that does not decode included: the text the faults'
+    /// spans are in.
+    pub documents: Vec<(String, Vec<u8>)>,
 }
 
 /// Reads the dependency graph of `project`, whose own unit names have
@@ -666,6 +674,7 @@ pub fn load(tree: &dyn FileTree, project: &DiscoveredProject) -> Loaded {
     Loaded {
         dependencies,
         packages,
+        documents: loader.read,
     }
 }
 
@@ -685,6 +694,7 @@ impl<'t> Loader<'t> {
             by_dir: BTreeMap::from([(root, 0)]),
             edges: Vec::new(),
             files: Vec::new(),
+            read: Vec::new(),
             faults: Vec::new(),
             unavailable: Vec::new(),
         }

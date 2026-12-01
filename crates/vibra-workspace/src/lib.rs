@@ -59,6 +59,7 @@ mod nesting;
 mod project;
 mod resolve;
 mod revision;
+mod selector;
 mod semantic;
 mod snapshot;
 mod source_graph;

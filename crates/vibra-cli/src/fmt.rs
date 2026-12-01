@@ -11,7 +11,7 @@ use vibra_workspace::{Discovery, Mode, WorkspaceCapture, format_mode, plan_forma
 
 use crate::args::Invocation;
 use crate::refusal;
-use crate::render::Response;
+use crate::render::{Response, approval_records};
 
 /// Whether this tool supports the command: the inventory reads it.
 pub const SUPPORTED: bool = true;
@@ -83,6 +83,7 @@ pub fn run(invocation: &Invocation) -> Response {
         }),
     );
     response.workspace_revision = plan.revision().map(str::to_owned);
+    response.approvals = approval_records(plan.approvals());
     if let Some(text) = plan.text() {
         response
             .sources

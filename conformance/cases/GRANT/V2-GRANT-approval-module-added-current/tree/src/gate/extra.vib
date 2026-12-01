@@ -1,0 +1,7 @@
+// One more module of the code under repair.
+
+fn more
+  returns text: Str
+  do
+    return "more"
+endfn

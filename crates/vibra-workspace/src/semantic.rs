@@ -8,15 +8,20 @@
 //! checked with its unit ([`crate::entry`]), and its recipes against the
 //! entry's leaves ([`crate::binding`]).
 //!
-//! The approval hooks frame the check: [`approval::pin::admit`] decides the
-//! pin of `--expect-approval` before anything else, and [`approval::state`]
-//! states every approval document after the check.
+//! The approvals frame the check: the check decides the claim of each
+//! approved target's entry ([`EntryClaims`]), [`approval::state`] states
+//! every approval document under those claims, and [`approval::pin::admit`]
+//! decides the pin of `--expect-approval` on those states before anything is
+//! reported; a refused pin is the check's only diagnostic.
+
+use std::collections::BTreeSet;
 
 use vibra_diagnostics::{Diagnostic, Level};
 use vibra_types::{CheckResult, check_targets};
 
-use crate::approval::{self, ApprovalState, Expectations};
+use crate::approval::{self, Approval, ApprovalState, EntryClaims, Expectations};
 use crate::entry::{EntryFacts, check_target, target_entry};
+use crate::identity::claim::{ClaimInputs, claim_of};
 use crate::project::{Target, TargetKind};
 use crate::resolve::resolve_input;
 use crate::snapshot::{SourceSnapshot, UnitKind};
@@ -28,6 +33,7 @@ pub struct WorkspaceCheck {
     check: Option<CheckResult>,
     entries: Vec<EntryFacts>,
     limits: Vec<String>,
+    claims: EntryClaims,
     approvals: Vec<ApprovalState>,
 }
 
@@ -39,12 +45,22 @@ impl WorkspaceCheck {
             check: None,
             entries: Vec::new(),
             limits,
+            claims: EntryClaims::default(),
             approvals: Vec::new(),
         }
     }
 
-    /// The state of every approval document the checked snapshot holds:
-    /// none until step 14.
+    /// The entry and claim identities of each approved binary target whose
+    /// claim the check decided: what [`approval::state`] compares an
+    /// approval with, and what [`approval::voided`] takes for a staged
+    /// snapshot's check.
+    #[must_use]
+    pub const fn claims(&self) -> &EntryClaims {
+        &self.claims
+    }
+
+    /// The state of every approval document the checked snapshot holds
+    /// ([`approval::state`]), stated whether or not a pin was refused.
     #[must_use]
     pub fn approvals(&self) -> &[ApprovalState] {
         &self.approvals
@@ -104,8 +120,10 @@ impl WorkspaceCheck {
 /// `target` is `None`, otherwise the target of that unit name only. A name
 /// that is no target selects nothing. A snapshot with a module nested past
 /// the source nesting limit is not checked: its diagnostics are the limit's
-/// alone ([`SourceSnapshot::limit_faults`]). The pin `expectations` names is
-/// decided first; a refused pin is the check's only diagnostic.
+/// alone ([`SourceSnapshot::limit_faults`]). Every approval is stated under
+/// the check, and the pin `expectations` names is decided on those states
+/// before anything is reported: a refused pin is the check's only
+/// diagnostic, and nothing it checked is kept.
 ///
 /// The check records no node fact ([`vibra_types::without_facts`]), only
 /// its checked edges: a query alone projects the facts, from a check of its
@@ -123,15 +141,28 @@ pub fn check_snapshot(
 
 /// [`check_snapshot`], recording the checker's semantic facts
 /// ([`CheckResult::facts`]): the check behind a query that projects them.
+/// It states the approvals and decides the pin as [`check_snapshot`] does.
 #[must_use]
 pub(crate) fn check_snapshot_with_facts(
     snapshot: &SourceSnapshot,
     target: Option<&str>,
     expectations: &Expectations,
 ) -> WorkspaceCheck {
-    if let Err(refusal) = approval::pin::admit(expectations, snapshot) {
-        return WorkspaceCheck::stopped(refusal, Vec::new());
+    let mut checked = check_covered(snapshot, target);
+    checked.claims = entry_claims(snapshot, &checked);
+    checked.approvals = approval::state(snapshot, Some(&checked.claims));
+    if let Err(refusal) =
+        approval::pin::admit(expectations, Some(snapshot), &checked.approvals, target)
+    {
+        let mut refused = WorkspaceCheck::stopped(vec![*refusal], Vec::new());
+        refused.approvals = checked.approvals;
+        return refused;
     }
+    checked
+}
+
+/// The check of the targets `target` selects, with no approval stated.
+fn check_covered(snapshot: &SourceSnapshot, target: Option<&str>) -> WorkspaceCheck {
     if !snapshot.limit_faults().is_empty() {
         return WorkspaceCheck::stopped(
             snapshot.limit_faults().to_vec(),
@@ -198,12 +229,71 @@ pub(crate) fn check_snapshot_with_facts(
             .iter()
             .map(|limit| (*limit).to_owned()),
     );
-    let approvals = approval::state(snapshot, Some(&check));
     WorkspaceCheck {
         diagnostics,
         check: Some(check),
         entries,
         limits,
-        approvals,
+        claims: EntryClaims::default(),
+        approvals: Vec::new(),
     }
+}
+
+/// The entry's declaration identity and claim identity of each binary
+/// target an approval of `snapshot` names that `check` covered and whose
+/// entry facts it holds. A target the check did not cover, or whose entry
+/// declaration has an error, is absent: its claim is undecided. With no
+/// approval nothing is resolved.
+fn entry_claims(snapshot: &SourceSnapshot, check: &WorkspaceCheck) -> EntryClaims {
+    let mut claims = EntryClaims::default();
+    let found = approval::approvals(snapshot);
+    let targets = found.iter().map(Approval::target).collect::<BTreeSet<_>>();
+    let wanted = check
+        .entries()
+        .iter()
+        .filter(|facts| targets.contains(facts.target()))
+        .collect::<Vec<_>>();
+    if wanted.is_empty() {
+        return claims;
+    }
+    let Ok(input) = resolve_input(snapshot) else {
+        return claims;
+    };
+    let resolution = vibra_resolve::resolve(&input);
+    let inputs =
+        ClaimInputs::new(snapshot, &resolution, check.check(), check.entries());
+    for facts in wanted {
+        let name = facts.signature().declaration();
+        let Some(declaration) = resolution
+            .declarations()
+            .iter()
+            .filter(|declaration| {
+                declaration.source_id() == facts.signature().source_id()
+                    && declaration.anchor().owner().is_empty()
+                    && declaration.span().start() <= name.start()
+                    && name.end() <= declaration.span().end()
+            })
+            .min_by_key(|declaration| declaration.span().len())
+        else {
+            continue;
+        };
+        let span = declaration.span();
+        let faulty = check.diagnostics().iter().any(|diagnostic| {
+            diagnostic.is_error()
+                && diagnostic.source_id() == Some(declaration.source_id())
+                && span.start() <= diagnostic.primary_span().start()
+                && diagnostic.primary_span().end() <= span.end()
+        });
+        if faulty {
+            continue;
+        }
+        if let Ok(record) = claim_of(declaration, &inputs) {
+            claims.insert(
+                facts.target(),
+                declaration.identity().as_str(),
+                &record.identity(),
+            );
+        }
+    }
+    claims
 }

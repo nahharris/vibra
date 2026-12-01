@@ -10,6 +10,7 @@
 
 mod support;
 
+mod approval;
 mod claim;
 mod discovery;
 mod edit_plan;

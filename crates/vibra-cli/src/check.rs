@@ -25,7 +25,7 @@ use vibra_workspace::{
 
 use crate::args::Invocation;
 use crate::refusal;
-use crate::render::{Response, reach, status_for};
+use crate::render::{Response, approval_records, reach, status_for};
 
 /// The result and status of a check.
 ///
@@ -206,6 +206,7 @@ pub fn run(invocation: &Invocation) -> Response {
         .unwrap_or_default();
     checked(&mut response, check.diagnostics().to_vec(), obligations);
     reach(&mut response, check.limits_reached().to_vec());
+    response.approvals = approval_records(check.approvals());
     if response.result == CommandOutcome::Ok {
         response.notice = Some("check passed".to_owned());
     }

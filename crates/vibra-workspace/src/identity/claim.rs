@@ -35,7 +35,7 @@ use vibra_syntax::{
 };
 use vibra_types::CheckResult;
 
-use crate::semantic::WorkspaceCheck;
+use crate::entry::EntryFacts;
 use crate::snapshot::SourceSnapshot;
 
 /// The format atom of a claim record.
@@ -722,19 +722,24 @@ impl Omission {
 #[derive(Debug)]
 pub struct ClaimInputs<'a> {
     resolution: &'a Resolution,
-    check: &'a WorkspaceCheck,
+    check: Option<&'a CheckResult>,
+    entries: &'a [EntryFacts],
     types: Option<TypesIndex>,
     modules: BTreeMap<String, ParsedModule>,
 }
 
 impl<'a> ClaimInputs<'a> {
-    /// The inputs of `snapshot` as `resolution` resolved it and `check`
-    /// checked it.
+    /// The inputs of `snapshot` as `resolution` resolved it and the checker
+    /// checked it: `check` is the checker's result, `None` when nothing was
+    /// checked ([`crate::WorkspaceCheck::check`]), and `entries` the entry
+    /// facts of the binary targets it covered
+    /// ([`crate::WorkspaceCheck::entries`]).
     #[must_use]
     pub fn new(
         snapshot: &SourceSnapshot,
         resolution: &'a Resolution,
-        check: &'a WorkspaceCheck,
+        check: Option<&'a CheckResult>,
+        entries: &'a [EntryFacts],
     ) -> Self {
         let modules = snapshot
             .modules()
@@ -753,7 +758,10 @@ impl<'a> ClaimInputs<'a> {
         Self {
             resolution,
             check,
-            types: check.types_document().and_then(TypesIndex::read),
+            entries,
+            types: check
+                .and_then(CheckResult::types_document)
+                .and_then(TypesIndex::read),
             modules,
         }
     }
@@ -767,7 +775,6 @@ impl<'a> ClaimInputs<'a> {
 
     fn module_set(&self) -> Option<&CheckedModuleSet> {
         self.check
-            .check()
             .and_then(CheckResult::module_set)
             .map(AsRef::as_ref)
     }
@@ -1086,7 +1093,6 @@ fn interface_parts(
     let identity = declaration.identity().as_str();
     let binders = inputs
         .check
-        .check()
         .and_then(|check| check.interface_binders(identity))
         .ok_or_else(|| {
             Omission::new("the check resolved no binders of the interface")
@@ -1161,8 +1167,7 @@ fn target_facts(
     declaration: &ResolvedDeclaration,
 ) -> Vec<TargetFact> {
     inputs
-        .check
-        .entries()
+        .entries
         .iter()
         .filter(|facts| {
             let name = facts.signature().declaration();
@@ -1203,7 +1208,6 @@ fn test_signature(
 ) -> Result<String, Omission> {
     let test = inputs
         .check
-        .check()
         .map(CheckResult::tests)
         .unwrap_or_default()
         .iter()

@@ -1,0 +1,12 @@
+id = "V2-GRANT-approval-stale-test-added"
+rule = "V2-GRANT-approval-stale-test-added"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a test module added: every source record of the test unit is pinned, so the approval is stale with the new file as cause"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

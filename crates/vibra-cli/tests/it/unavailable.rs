@@ -184,10 +184,11 @@ fn the_expectations_are_grammar_and_unavailable_lines_stay_unavailable() {
     }
 }
 
-/// Q40: with no approval to compare, `--expect-approval` leaves `check` as
-/// it is without it until step 14.
+/// Q40: with no approval to compare, `--expect-approval` refuses `check`
+/// with the one `@project.staleApproval` and nothing else, from the same
+/// revision as the check without it.
 #[test]
-fn check_under_a_pin_answers_as_without_it() {
+fn check_under_a_pin_with_no_approval_is_refused() {
     let tree = crate::support::TempDir::project(
         "pinned-check",
         crate::support::LIBRARY,
@@ -208,9 +209,9 @@ fn check_under_a_pin_answers_as_without_it() {
             "sha256:00",
         ],
     );
-    assert_eq!(code, plain_code);
-    assert_eq!(pinned["result"], plain["result"]);
-    assert_eq!(pinned["diagnostics"], plain["diagnostics"]);
+    assert_eq!((plain_code, code), (0, 1));
+    assert_eq!(pinned["result"], "@command.diagnostics");
+    assert_eq!(crate::support::codes(&pinned), ["@project.staleApproval"]);
     assert_eq!(pinned["workspaceRevision"], plain["workspaceRevision"]);
 }
 

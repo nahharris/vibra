@@ -1,0 +1,21 @@
+{
+  format: @approval.v2
+  target: @other
+  entry: "sha256:2f2faa7a448c1407689c17c1472c4b35ff50434eb6c2df99bb14f0bbda065851"
+  claim: "sha256:b78ef648b1713626b5018dae2260ce035d730569e24bc5a0663811b83e9bfd19"
+  bindings: [
+    {leaf: @out recipe: "sha256:c04d73b45a27fb886443acf450affe9dabbb976b10970e5fbcb0728e6d591fcb"}
+  ]
+  files: [
+    {sourceId: "gate-pure/project.vibon" digest: "sha256:6fcf306fd8715edbd130a47ddf4cd45ab8af91da1977fbcde13717b2f30eac51"}
+    {sourceId: "gate-pure/src/gatePure/errors.vib" digest: "sha256:ee1952b5755a3bba7de817c66663d0e4b439ecadce65996028e4aead8fd3261e"}
+    {sourceId: "gate-pure/src/gatePure/lines.vib" digest: "sha256:5abf6f983432bd5213008740bffef6a1870148d92528ddd2a96ed5b5dfaa2e84"}
+    {sourceId: "gate-pure/src/gatePure/metric.vib" digest: "sha256:ce998d6a0e875a41e715d9cb03f854cf3aa0d58de7fee93b61b136ec9a7d9cbf"}
+    {sourceId: "gate-pure/src/gatePure/paths.vib" digest: "sha256:212603b61ca3d02142e8eac4765893b34c60a2818b7bdf8559b2e227278572be"}
+    {sourceId: "project.vibon" digest: "sha256:99719f76a411ec2718899a7e40d81a049e2027bd440a72a830def5afb736af30"}
+    {sourceId: "tests/helpers.vib" digest: "sha256:51c4745d41ea71db4c269c8ac41f4ea136ad0d2e8df8af61066a94219b77cfee"}
+    {sourceId: "tests/main.vib" digest: "sha256:a4cf120d5ed6ac775293ac0e28e7032febd808f8f9bbac296419060441fa9a91"}
+  ]
+  selection: [@tests.main."the summary counts each note and the total"]
+  toolchain: "sha256:f0428d14658e9104078436ff31379a1a1e0c27b3d2888e0c0c7f1aae34964680"
+}

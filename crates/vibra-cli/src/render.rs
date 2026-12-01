@@ -18,11 +18,14 @@ use std::io::Write;
 use serde_json::Value as Json;
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode, LineIndex};
 use vibra_schema::{
+    ApprovalCause, ApprovalCauseKind, ApprovalRecord, ApprovalState as StateAtom,
     CommandOutcome, DiagnosticDocument, Envelope, Limits, Payload, SchemaViolation,
     SpanDocument, Status, TestPayload, TestResult,
 };
+use vibra_workspace::approval::{ApprovalStatus, CauseKind};
 use vibra_workspace::{
-    LimitProfile, SourceOrigin, SourceSnapshot, WorkspaceCapture, library_source,
+    ApprovalState, LimitProfile, RevisionKind, SourceOrigin, SourceSnapshot,
+    WorkspaceCapture, library_source,
 };
 
 use crate::args::OutputFormat;
@@ -132,6 +135,9 @@ pub struct Response {
     /// The limit profile, the limits reached, and whether the observation is
     /// complete.
     pub limits: Limits,
+    /// The state of every approval document of the snapshot the command took;
+    /// empty when it took none (05 "Versioned envelope and results"; Q61).
+    pub approvals: Vec<ApprovalRecord>,
 }
 
 impl Response {
@@ -156,6 +162,7 @@ impl Response {
             notice: None,
             log: Vec::new(),
             limits: limits(),
+            approvals: Vec::new(),
         }
     }
 
@@ -185,6 +192,29 @@ impl Response {
                 String::from_utf8_lossy(module.bytes()).into_owned(),
             );
         }
+        // A walk that failed keeps the bytes of each document it decoded, so
+        // a fault's span renders against the text it was computed from.
+        for (source_id, bytes) in capture.documents() {
+            response
+                .sources
+                .entry(source_id.clone())
+                .or_insert_with(|| String::from_utf8_lossy(bytes).into_owned());
+        }
+        // Every other input a span may name: a dependency's project file, a
+        // lock, a policy, an approval. The toolchain record is no document.
+        for record in capture
+            .snapshot()
+            .into_iter()
+            .flat_map(SourceSnapshot::revision_records)
+            .filter(|record| record.kind() != RevisionKind::Toolchain)
+        {
+            response
+                .sources
+                .entry(record.source_id().to_owned())
+                .or_insert_with(|| {
+                    String::from_utf8_lossy(record.bytes()).into_owned()
+                });
+        }
         response
     }
 }
@@ -205,6 +235,37 @@ pub const fn status_for(result: CommandOutcome) -> Status {
         | CommandOutcome::Trap
         | CommandOutcome::ProgramFailed => Status::Unknown,
     }
+}
+
+/// The envelope records of the approval states `states`, in their order.
+#[must_use]
+pub fn approval_records(states: &[ApprovalState]) -> Vec<ApprovalRecord> {
+    states
+        .iter()
+        .map(|approval| ApprovalRecord {
+            target: approval.target.clone(),
+            identity: approval.identity.clone(),
+            state: match approval.state {
+                ApprovalStatus::Current => StateAtom::Current,
+                ApprovalStatus::Stale => StateAtom::Stale,
+                ApprovalStatus::Unchecked => StateAtom::Unchecked,
+            },
+            causes: approval
+                .causes
+                .iter()
+                .map(|cause| ApprovalCause {
+                    kind: match cause.kind {
+                        CauseKind::File => ApprovalCauseKind::File,
+                        CauseKind::Binding => ApprovalCauseKind::Binding,
+                        CauseKind::Claim => ApprovalCauseKind::Claim,
+                        CauseKind::Selection => ApprovalCauseKind::Selection,
+                        CauseKind::Toolchain => ApprovalCauseKind::Toolchain,
+                    },
+                    subject: cause.subject.clone(),
+                })
+                .collect(),
+        })
+        .collect()
 }
 
 /// Records the limits `reached`, by name, in `response`: a reached limit is
@@ -283,6 +344,7 @@ fn envelope(response: &Response) -> Result<Envelope, String> {
         );
     }
     envelope.payload = response.payload.clone();
+    envelope.approvals.clone_from(&response.approvals);
     Ok(envelope)
 }
 

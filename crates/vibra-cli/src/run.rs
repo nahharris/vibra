@@ -39,7 +39,9 @@ use vibra_workspace::{MemoryBudget, SourceOrigin};
 use crate::args::{Invocation, OutputFormat};
 use crate::check::{captured_target, outcome as check_outcome};
 use crate::refusal;
-use crate::render::{Response, origin_json, reach, span_document, status_for};
+use crate::render::{
+    Response, approval_records, origin_json, reach, span_document, status_for,
+};
 
 /// The memory budget a run's entry and each test run under: the memory limit
 /// of the published limit profile.
@@ -122,6 +124,7 @@ pub(crate) fn respond(
     response.status = status_for(result);
     response.diagnostics.clone_from(&outcome.diagnostics);
     response.log.clone_from(&outcome.log);
+    response.approvals = approval_records(&outcome.approvals);
     if !outcome.limits_reached.is_empty() {
         // A reached limit is an unknown outcome and an incomplete
         // observation.

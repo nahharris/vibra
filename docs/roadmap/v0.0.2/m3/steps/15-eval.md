@@ -28,7 +28,7 @@ Crates: `vibra-workspace`, `vibra-cli`, `vibra-schema`, `vibra-conformance`,
 | `crates/vibra-types/src/check/mod.rs:288` | `pub fn functions` | the function index of a named declaration |
 | `crates/vibra-types/src/check/mod.rs:269` | `pub fn obligations` | the obligations of the check |
 | `crates/vibra-ir/src/encode.rs:852` | `pub fn value_document` | the `@value.v2` text of the result; its decoder reads an argument |
-| `crates/vibra-cli/src/test.rs:52` | `pub fn run` | the model of a command that executes under a budget |
+| `crates/vibra-cli/src/test.rs:54` | `pub fn run` | the model of a command that executes under a budget |
 | `crates/vibra-conformance/src/interpret.rs:53` | `pub struct InterpretHandler` | the model of an `interpreterV2` handler |
 
 Proposed: `eval::{eval, EvalRequest, EvalOutcome, decode_argument}`;

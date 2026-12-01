@@ -19,6 +19,9 @@ case's input bytes and the toolchain record, with no code of the engine:
   from the tree's root, and a `source` record each `.vib` file below the
   root of the library target the dependency's key names; a package reached
   twice is recorded once;
+- an `approval` record is each file of `approvals/` at the tree's root whose
+  name ends `.vibon` and does not begin with `.`, identified by that path
+  from the tree's root;
 - the `toolchain` record, identified `@toolchain`, is the canonical bytes of
   the `@toolchain.v2` document of release 0.0.2, whose `stdlib` is `sha256:`
   and the SHA-256 of the canonical bytes of `stdlib/manifest.vibon`.
@@ -181,6 +184,20 @@ function Get-TreeRevision([string] $TreePath, [string] $Toolchain) {
                 $id = $_.FullName.Substring($treeRoot.Length).TrimStart('\', '/').Replace('\', '/')
                 $records.Add([pscustomobject] @{
                     Kind = 'source'; Id = $id; Bytes = [System.IO.File]::ReadAllBytes($_.FullName)
+                })
+            }
+    }
+    $approvals = Join-Path $treeRoot 'approvals'
+    if (Test-Path -LiteralPath $approvals -PathType Container) {
+        Get-ChildItem -LiteralPath $approvals -File |
+            Where-Object {
+                $_.Name.EndsWith('.vibon', [System.StringComparison]::Ordinal) -and
+                -not $_.Name.StartsWith('.', [System.StringComparison]::Ordinal)
+            } |
+            ForEach-Object {
+                $records.Add([pscustomobject] @{
+                    Kind = 'approval'; Id = "approvals/$($_.Name)"
+                    Bytes = [System.IO.File]::ReadAllBytes($_.FullName)
                 })
             }
     }
