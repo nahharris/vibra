@@ -667,16 +667,14 @@ impl ScopedFile {
         }
         match mode {
             RenameMode::Replace => calls
-                .renameat(parent.base(), leaf, &source)
+                .renameat(parent.base(), &source, leaf)
                 .map_err(rename_error)?,
-            RenameMode::NoReplace => {
-                match calls.rename_exclusive(parent.base(), &source, leaf) {
-                    Err(Errno::Invalid | Errno::NotSupported) => calls
-                        .renameat(parent.base(), &source, leaf)
-                        .map_err(rename_error)?,
-                    other => other.map_err(rename_error)?,
-                }
-            }
+            RenameMode::NoReplace => calls
+                .rename_exclusive(parent.base(), &source, leaf)
+                .map_err(|errno| match errno {
+                    Errno::Invalid | Errno::NotSupported => ScopeError::Unsupported,
+                    other => rename_error(other),
+                })?,
         }
         let mut real_names = parent.real_names.clone();
         real_names.push(leaf.to_owned());
