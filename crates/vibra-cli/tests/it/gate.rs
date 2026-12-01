@@ -202,12 +202,13 @@ fn notes_argument(scene: &TempDir) -> String {
         .to_owned()
 }
 
-/// Whether the directory driver exists; prints `NOT RUN` for `row` when not.
+/// Whether the directory driver exists (`vibra_fs_scope::supported`:
+/// Windows, Linux, and macOS); prints `NOT RUN` for `row` when not.
 fn has_directory_driver(row: &str) -> bool {
-    if cfg!(windows) {
+    if vibra_fs_scope::supported() {
         return true;
     }
-    println!("NOT RUN: {row}: no directory driver");
+    println!("NOT RUN: {row}: no directory driver on this platform");
     false
 }
 
