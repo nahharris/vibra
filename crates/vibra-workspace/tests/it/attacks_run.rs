@@ -665,7 +665,7 @@ endproc
 
     /// `S`: reads `sub/a.txt` 1,000 times in one entry and writes one mark per
     /// read: `i` the inside text, `x` any other text, `d` denied, `n` not
-    /// found, `e` another error.
+    /// found, `t` not a directory, `p` an invalid path, `e` another error.
     fn many_reads() -> (String, String) {
         let document = project(
             "@std.fs.DirReadText @std.io.StdoutText",
@@ -700,6 +700,10 @@ endproc
             \"d\"
           case Result.err(error: FsError.notFound())
             \"n\"
+          case Result.err(error: FsError.notADirectory())
+            \"t\"
+          case Result.err(error: FsError.invalidPath())
+            \"p\"
           case _
             \"e\"
         endmatch endlet
@@ -777,7 +781,13 @@ endproc
         assert_eq!(marks.len(), 1000, "{row}: one mark per read");
         let count = |mark: char| marks.chars().filter(|seen| *seen == mark).count();
         assert_eq!(count('x'), 0, "{row}: the outside text was read: {marks}");
-        assert_eq!(count('e'), 0, "{row}: another error: {marks}");
+        for (mark, what) in [
+            ('t', "not a directory"),
+            ('p', "an invalid path"),
+            ('e', "another error"),
+        ] {
+            assert_eq!(count(mark), 0, "{row}: {what}: {marks}");
+        }
         assert!(swaps.load(Ordering::Relaxed) > 0, "{row}: the swapper ran");
         ran.assert_unchanged(row);
         ran.passed(
