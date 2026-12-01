@@ -25,8 +25,8 @@
 
 use vibra_diagnostics::ByteSpan;
 use vibra_syntax::canonical::canonical_tokens;
-use vibra_syntax::source::Construct;
-use vibra_syntax::{CstNode, Document, DocumentMode, SyntaxKind, parse_source};
+use vibra_syntax::source::{Construct, SourceOptions};
+use vibra_syntax::{CstNode, Document, DocumentMode, SyntaxKind, parse_source_with};
 
 /// A source document in canonical form: its formatted text and, for each
 /// token of that text, the span of the source token it came from.
@@ -42,6 +42,10 @@ pub struct CanonicalDocument {
     tokens: Vec<CstNode>,
     /// The span in the source document of each token of `tokens`.
     origins: Vec<ByteSpan>,
+    /// The position of each token of `tokens` in `origins`, sorted by the
+    /// start of its origin, so a node's image is found without a scan of
+    /// the whole document.
+    by_start: Vec<usize>,
 }
 
 /// Whether a leaf is a token of a canonical text.
@@ -58,6 +62,14 @@ impl CanonicalDocument {
     /// formatter returns unchanged.
     #[must_use]
     pub fn of(document: &Document) -> Option<Self> {
+        Self::of_with(document, SourceOptions::default())
+    }
+
+    /// [`of`](Self::of) for a document read with the reader `options`, such
+    /// as an embedded standard-library module: its formatted text is read
+    /// again with the same reader.
+    #[must_use]
+    pub fn of_with(document: &Document, options: SourceOptions) -> Option<Self> {
         if document.mode() != DocumentMode::Source || !document.diagnostics().is_empty()
         {
             return None;
@@ -65,7 +77,7 @@ impl CanonicalDocument {
         let source = document.text()?;
         let root = document.root()?;
         let (text, origins) = crate::source::format_with_origins(root, source)?;
-        let formatted = parse_source(None, text.as_bytes());
+        let formatted = parse_source_with(None, text.as_bytes(), options);
         if !formatted.diagnostics().is_empty() {
             return None;
         }
@@ -84,24 +96,39 @@ impl CanonicalDocument {
             let written = CstNode::leaf(token.kind(), *origin);
             canonical_tokens(&text, &[token]) == canonical_tokens(source, &[&written])
         });
+        let mut by_start: Vec<usize> = (0..origins.len()).collect();
+        by_start.sort_by_key(|index| origins.get(*index).map(|origin| origin.start()));
         spelled_alike.then_some(Self {
             text,
             tokens,
             origins,
+            by_start,
         })
     }
 
     /// The indices of the formatted tokens whose source token lies in
     /// `span`, in the order of the formatted text.
     fn image(&self, span: ByteSpan) -> Vec<usize> {
-        self.origins
+        let start =
+            |index: &usize| self.origins.get(*index).map(|origin| origin.start());
+        let first = self
+            .by_start
+            .partition_point(|index| start(index) < Some(span.start()));
+        let mut image: Vec<usize> = self
+            .by_start
+            .get(first..)
+            .unwrap_or_default()
             .iter()
-            .enumerate()
-            .filter(|(_, origin)| {
-                span.start() <= origin.start() && origin.end() <= span.end()
+            .take_while(|index| start(index) <= Some(span.end()))
+            .filter(|index| {
+                self.origins
+                    .get(**index)
+                    .is_some_and(|origin| origin.end() <= span.end())
             })
-            .map(|(index, _)| index)
-            .collect()
+            .copied()
+            .collect();
+        image.sort_unstable();
+        image
     }
 
     /// The canonical text of the source tokens in `span` of the document

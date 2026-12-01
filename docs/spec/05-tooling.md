@@ -655,6 +655,13 @@ member has the group's witness identity.
 | `members` | list of `{path: Atom declaration: Str body: Str uses: List({token: U64 declaration: Str}) choices: List({site: U64 kind: Atom declaration: Str instantiation: Str})}` sorted by the UTF-8 bytes of the spelling of `path` | every member, by name: its canonical path, its identity, the canonical source text of the whole declaration, one `uses` entry per name token of that text that resolution binds, in token order, with the token's ordinal in the text and the identity it binds to, and one `choices` entry per site where the checker chose what the source does not spell, with the site's ordinal, the edge kind (`@implementationMember`, `@defaultMember`, `@conformance`, `@generatedMember`), the chosen identity, and the canonical text of the receiver and type arguments of the choice |
 | `dependencies` | list of `{declaration: Str witness: Str}` sorted by `declaration` | one per declaration outside the group that a use or a choice of a member names, with the witness identity of that declaration's own group |
 
+An `impl` block is a declaration and has a record of its own, at the path
+of its owner, the word `impl`, and the canonical text of its target as a
+string part: `@app.model.User.impl."Printable"`. A path that resolution
+binds as a whole to one declaration, such as `Str.length`, is one `uses`
+entry, at the path's first token. A workspace with a module that has no
+canonical text has no witness.
+
 A dependency is pinned by its witness, so a change to the body of anything
 a declaration resolves to, however far, changes the declaration's witness.
 The groups form an acyclic graph, because a cycle of references is one
@@ -700,8 +707,8 @@ record below has 436 canonical bytes and hashes to
 
 Its canonical bytes begin `{format: @claim.v2 declaration: "sha256:213e`
 and end `implementations: [] targets: []}`. The witness record below has
-234 canonical bytes and hashes to
-`sha256:241dbcd0700fd2be1dab30d65e0fc9ed4c1d28eed647399a21969fd70f235e33`:
+255 canonical bytes and hashes to
+`sha256:9076ce3d767feabf024770671dd09ada2af942a348e3deea2e860f9e4728e326`:
 
 ```vibon
 {

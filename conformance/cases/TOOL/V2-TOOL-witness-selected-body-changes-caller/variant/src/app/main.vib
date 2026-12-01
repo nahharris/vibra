@@ -1,0 +1,21 @@
+interface Display
+  fn render
+    takes {value: Self}
+    returns text: Str
+  endfn
+  impl I32
+    fn render
+      takes {value: Self}
+      returns text: Str
+      do
+        return "int"
+    endfn
+  endimpl
+endinterface
+
+fn show
+  takes {x: I32}
+  returns text: Str
+  do
+    return Display.render(x)
+endfn

@@ -1,0 +1,12 @@
+id = "V2-TOOL-witness-conformance-edge"
+rule = "V2-TOOL-witness-conformance-edge"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a generic function applied at I32 rests on the conformance of I32 to Display, and a change of that implementation changes the applying declaration's witness; tree/ and variant/ are the two programs"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

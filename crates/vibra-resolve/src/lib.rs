@@ -54,16 +54,18 @@ pub use snapshot::{
 use graph::{Graph, ImportTarget};
 use vibra_syntax::canonical::type_expr_nodes;
 
-/// The declaration record of every member of a local `impl` block. Its
-/// identity is its block's, `.`, and its name; its access is that of the
-/// type or interface the block is nested in.
+/// The declaration record of every member of an `impl` block of a local
+/// module, or with `embedded` of an embedded library module. Its identity is
+/// its block's, `.`, and its name; its access is that of the type or
+/// interface the block is nested in.
 fn implementation_members(
     graph: &Graph<'_>,
     documents: &[vibra_syntax::Document],
+    embedded: bool,
 ) -> Vec<snapshot::ResolvedDeclaration> {
     let mut records = Vec::new();
     for (module, data) in graph.modules.iter().enumerate() {
-        if data.embedded {
+        if data.embedded != embedded {
             continue;
         }
         let text = documents
@@ -154,6 +156,33 @@ pub fn resolve(input: &ResolveInput) -> Resolution {
             })
         })
         .collect();
+    let declaration = |decl: &graph::Decl<'_>| snapshot::ResolvedDeclaration {
+        identity: decl.identity.clone(),
+        anchor: decl.anchor.clone(),
+        implementation: None,
+        access: decl.access,
+        source_id: graph.source_id(decl.module).to_owned(),
+        span: decl.span,
+    };
+    let library_declarations = graph
+        .decls
+        .iter()
+        .filter(|decl| graph.is_embedded(decl.module))
+        .map(declaration)
+        .chain(implementation_members(&graph, &documents, true))
+        .collect();
+    let (library_references, references): (Vec<_>, Vec<_>) = references
+        .into_iter()
+        .map(|(source_id, span, to)| snapshot::ResolvedReference {
+            source_id,
+            span,
+            to,
+        })
+        .partition(|reference| {
+            graph.modules.iter().any(|module| {
+                module.embedded && module.source_id == reference.source_id
+            })
+        });
     let mut resolution = Resolution {
         package: input.package().clone(),
         modules: graph
@@ -170,31 +199,13 @@ pub fn resolve(input: &ResolveInput) -> Resolution {
             .decls
             .iter()
             .filter(|decl| !graph.is_embedded(decl.module))
-            .map(|decl| snapshot::ResolvedDeclaration {
-                identity: decl.identity.clone(),
-                anchor: decl.anchor.clone(),
-                implementation: None,
-                access: decl.access,
-                source_id: graph.source_id(decl.module).to_owned(),
-                span: decl.span,
-            })
-            .chain(implementation_members(&graph, &documents))
+            .map(declaration)
+            .chain(implementation_members(&graph, &documents, false))
             .collect(),
         imports,
-        references: references
-            .into_iter()
-            .filter(|(source_id, _, _)| {
-                !graph
-                    .modules
-                    .iter()
-                    .any(|module| module.embedded && module.source_id == *source_id)
-            })
-            .map(|(source_id, span, to)| snapshot::ResolvedReference {
-                source_id,
-                span,
-                to,
-            })
-            .collect(),
+        references,
+        library_declarations,
+        library_references,
         diagnostics,
         visible,
         chain,

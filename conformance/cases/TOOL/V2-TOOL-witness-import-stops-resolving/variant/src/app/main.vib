@@ -1,0 +1,5 @@
+fn f
+  returns n: I32
+  do
+    return I32.add(helper() 1i32)
+endfn

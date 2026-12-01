@@ -1,0 +1,6 @@
+fn f
+  returns t: Str
+  do
+    return "a
+b"
+endfn

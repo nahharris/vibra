@@ -1,0 +1,12 @@
+id = "V2-TOOL-witness-empty-section-same"
+rule = "V2-TOOL-witness-empty-section-same"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: an empty performs section, which the formatter removes, leaves the witness equal; tree/ omits it and variant/ writes it"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

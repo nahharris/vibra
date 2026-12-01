@@ -221,6 +221,12 @@ pub struct Resolution {
     pub(crate) declarations: Vec<ResolvedDeclaration>,
     pub(crate) imports: Vec<ResolvedImport>,
     pub(crate) references: Vec<ResolvedReference>,
+    /// The declarations of the embedded library's modules, members of its
+    /// `impl` blocks included; not part of the observation.
+    pub(crate) library_declarations: Vec<ResolvedDeclaration>,
+    /// The resolved references inside the embedded library's modules; not
+    /// part of the observation.
+    pub(crate) library_references: Vec<ResolvedReference>,
     pub(crate) diagnostics: Vec<Diagnostic>,
     pub(crate) visible: Vec<Visibility>,
     /// Every local binding, each with the link of the binding visible
@@ -281,6 +287,22 @@ impl Resolution {
         &self.references
     }
 
+    /// The declarations of the embedded standard library's modules, members
+    /// of its `impl` blocks included, sorted by identity. They are not part
+    /// of the `@resolved.v2` observation, which holds the local package.
+    #[must_use]
+    pub fn library_declarations(&self) -> &[ResolvedDeclaration] {
+        &self.library_declarations
+    }
+
+    /// The resolved references inside the embedded standard library's
+    /// modules, sorted by span. They are not part of the `@resolved.v2`
+    /// observation.
+    #[must_use]
+    pub fn library_references(&self) -> &[ResolvedReference] {
+        &self.library_references
+    }
+
     /// The reader's and resolution's diagnostics, sorted by source, start,
     /// end, and registry order.
     #[must_use]
@@ -298,40 +320,16 @@ impl Resolution {
     pub(crate) fn sort(&mut self) {
         self.modules
             .sort_by(|left, right| left.path.as_bytes().cmp(right.path.as_bytes()));
-        self.declarations.sort_by(|left, right| {
-            (
-                &left.identity,
-                &left.source_id,
-                left.span.start(),
-                left.span.end(),
-            )
-                .cmp(&(
-                    &right.identity,
-                    &right.source_id,
-                    right.span.start(),
-                    right.span.end(),
-                ))
-        });
+        sort_declarations(&mut self.declarations);
+        sort_declarations(&mut self.library_declarations);
+        sort_references(&mut self.references);
+        sort_references(&mut self.library_references);
         self.imports.sort_by(|left, right| {
             (&left.source_id, left.span.start(), left.span.end()).cmp(&(
                 &right.source_id,
                 right.span.start(),
                 right.span.end(),
             ))
-        });
-        self.references.sort_by(|left, right| {
-            (
-                &left.source_id,
-                left.span.start(),
-                left.span.end(),
-                &left.to,
-            )
-                .cmp(&(
-                    &right.source_id,
-                    right.span.start(),
-                    right.span.end(),
-                    &right.to,
-                ))
         });
         self.diagnostics.sort_by(|left, right| {
             (
@@ -435,6 +433,42 @@ impl Resolution {
         out.push_str("]}");
         out
     }
+}
+
+/// Sorts `declarations` by identity, then source and span.
+fn sort_declarations(declarations: &mut [ResolvedDeclaration]) {
+    declarations.sort_by(|left, right| {
+        (
+            &left.identity,
+            &left.source_id,
+            left.span.start(),
+            left.span.end(),
+        )
+            .cmp(&(
+                &right.identity,
+                &right.source_id,
+                right.span.start(),
+                right.span.end(),
+            ))
+    });
+}
+
+/// Sorts `references` by source and span, then target.
+fn sort_references(references: &mut [ResolvedReference]) {
+    references.sort_by(|left, right| {
+        (
+            &left.source_id,
+            left.span.start(),
+            left.span.end(),
+            &left.to,
+        )
+            .cmp(&(
+                &right.source_id,
+                right.span.start(),
+                right.span.end(),
+                &right.to,
+            ))
+    });
 }
 
 fn separate(out: &mut String, index: usize) {

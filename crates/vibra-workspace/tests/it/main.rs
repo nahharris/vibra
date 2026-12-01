@@ -24,6 +24,7 @@ mod slot;
 mod snapshot;
 mod stack;
 mod test_runner;
+mod witness;
 
 // The tests of M2 steps 25 (`entry`), 26 (`binding`), 27 (`dependencies`),
 // 29 (`run`), and 33 (`dual_run`, `attacks_run`). Each step fills its files.

@@ -1,0 +1,9 @@
+use @app.lib.a as y enduse
+
+use @app.lib.b as x enduse
+
+fn f
+  returns n: I32
+  do
+    return I32.sub(x() y())
+endfn

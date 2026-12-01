@@ -1,0 +1,24 @@
+interface Feed(T)
+  fn feed
+    takes {value: Self item: T}
+    returns text: Str
+  endfn
+endinterface
+
+type Box of {n: I32}
+  impl Feed(@"A")
+    fn feed
+      takes {value: Self item: @"A"}
+      returns text: Str
+      do
+        return "box"
+    endfn
+  endimpl
+endtype
+
+fn show
+  takes {x: Box}
+  returns text: Str
+  do
+    return Feed.feed(x @"A")
+endfn
