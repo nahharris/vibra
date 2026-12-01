@@ -186,6 +186,8 @@ mod name;
 
 pub use name::check_name;
 
+pub mod sys;
+
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
@@ -193,9 +195,16 @@ pub use windows::{
     ScopedDir, ScopedListing, ScopedParent, close, is_regular_file, supported,
 };
 
-#[cfg(not(windows))]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod posix;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub use posix::{
+    ScopedDir, ScopedListing, ScopedParent, close, is_regular_file, supported,
+};
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 mod other;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub use other::{
     ScopedDir, ScopedListing, ScopedParent, close, is_regular_file, supported,
 };
@@ -368,7 +377,7 @@ pub struct ScopedFile {
 }
 
 impl ScopedFile {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     fn new(file: File, real_names: Vec<String>, size: u64, links: u32) -> Self {
         Self {
             file,
