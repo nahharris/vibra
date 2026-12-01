@@ -29,7 +29,16 @@ fn help_json() {
         .collect::<Vec<_>>();
     assert_eq!(
         supported,
-        ["fmt", "check", "test", "run", "query", "reference", "help"]
+        [
+            "fmt",
+            "check",
+            "test",
+            "run",
+            "approve",
+            "query",
+            "reference",
+            "help"
+        ]
     );
     assert!(
         document["payload"]["usage"]
@@ -91,6 +100,14 @@ fn help_names_what_it_supports_and_nothing_else() {
                     json!([
                         "urn:vibra:schema:v2:commandResult",
                         "urn:vibra:schema:v2:diagnostic"
+                    ]),
+                ),
+                Some("approve") => (
+                    json!([]),
+                    json!([]),
+                    json!([
+                        vibra_schema::COMMAND_RESULT_SCHEMA_ID,
+                        vibra_schema::DIAGNOSTIC_SCHEMA_ID
                     ]),
                 ),
                 Some("reference") => (
@@ -164,6 +181,7 @@ fn help_marks_unavailable() {
             "check [TARGET]",
             "test [TEST]",
             "run [TARGET] [-- ARG...]",
+            "approve TARGET [--write]",
             "query SUBJECT [--include METADATA] [--expand RELATIONS]",
             "reference KIND",
         ]
@@ -179,8 +197,8 @@ fn help_marks_unavailable() {
             .iter()
             .filter(|line| !line.contains("unavailable"))
             .count(),
-        7,
-        "exactly help, fmt, check, test, run, query, and reference are shown as working"
+        8,
+        "exactly help, fmt, check, test, run, approve, query, and reference are shown as working"
     );
     assert!(outcome.stderr.is_empty());
 }

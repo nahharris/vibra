@@ -298,7 +298,8 @@ impl Payload {
     /// string from the program or the source empty or `null` as its field
     /// admits, and the fields that state what was committed kept. Nothing
     /// in it grows with the input but the fields its schema requires to name
-    /// the command's subject: `fmt`'s `path` and `run`'s `target`. The help
+    /// the command's subject: `fmt`'s `path`, `run`'s `target`, and
+    /// `approve`'s `target` and `path`. The help
     /// payload belongs to a successful help only, so its exhausted form is
     /// the empty payload.
     #[must_use]
@@ -341,7 +342,7 @@ impl Payload {
             Self::Query(_) => Self::Query(Box::default()),
             Self::Eval(_) => Self::Eval(Box::default()),
             Self::Edit(edit) => Self::Edit(Box::new(edit.exhausted())),
-            Self::Approve(_) => Self::Approve(Box::default()),
+            Self::Approve(approve) => Self::Approve(Box::new(approve.exhausted())),
             Self::Lint(_) => Self::Lint(Box::default()),
             Self::Reference(reference) => {
                 Self::Reference(Box::new(reference.exhausted()))

@@ -73,14 +73,13 @@ fn every_parsed_command_has_an_inventory_row() {
 /// not yet support is unavailable whatever its operands hold. The lines the
 /// specification batch of M3 adds are such commands until their steps land.
 /// `reference` is supported, and its `card` kind stays unavailable until
-/// step 36.
+/// step 36; `approve` is supported, and its `--write` is tested in
+/// `approve.rs`.
 #[test]
 fn the_lines_of_the_m3_surface_are_unavailable_whatever_their_operands() {
-    let lines: [&[&str]; 8] = [
+    let lines: [&[&str]; 6] = [
         &["edit", "replace", "@a.b", "\"x\""],
-        &["approve", "@a"],
         &["reference", "card"],
-        &["approve", "notAnAtom", "--write"],
         &["edit", "insert", "@a", "not VIBON", "--write"],
         &["edit", "remove", "@a.b", "--write"],
         &["edit", "plan", "[]", "--write"],
@@ -222,7 +221,16 @@ fn the_new_rows_name_their_operations_and_help_is_unchanged() {
             )
         })
         .collect::<Vec<_>>();
-    let supported = ["fmt", "check", "test", "run", "query", "reference", "help"];
+    let supported = [
+        "fmt",
+        "check",
+        "test",
+        "run",
+        "approve",
+        "query",
+        "reference",
+        "help",
+    ];
     assert_eq!(listed.len(), 24);
     for (command, flag, operations, profiles) in listed {
         assert_eq!(flag, supported.contains(&command.as_str()), "{command}");

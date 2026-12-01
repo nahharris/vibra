@@ -39,7 +39,11 @@ mod run_payload;
 mod test_payload;
 mod validate;
 
-pub use approve_payload::ApprovePayload;
+pub use approve_payload::{
+    ApprovePayload, CandidateApproval, CandidateState, DesignLimitDocument,
+    EntityReference, PresentedBindingDocument, PreviousApproval, PreviousState,
+    RecipeLimits,
+};
 
 pub use capability::CommandCapability;
 pub use diagnostic::{
@@ -91,6 +95,9 @@ pub const DIAGNOSTIC_SCHEMA: &str = include_str!("../schemas/v2/diagnostic.json"
 /// The identifier of the `EditPlan` schema.
 pub const EDIT_PLAN_SCHEMA_ID: &str = "urn:vibra:schema:v2:editPlan";
 
+/// The identifier of the `approve` payload schema.
+pub const APPROVE_SCHEMA_ID: &str = "urn:vibra:schema:v2:approve";
+
 /// The identifier of the `query` payload schema.
 pub const QUERY_SCHEMA_ID: &str = "urn:vibra:schema:v2:query";
 
@@ -133,7 +140,7 @@ pub const REFERENCED_SCHEMAS: &[(&str, &str)] = &[
         include_str!("../schemas/v2/edit-plan.json"),
     ),
     (
-        "urn:vibra:schema:v2:approve",
+        APPROVE_SCHEMA_ID,
         include_str!("../schemas/v2/payloads/approve.json"),
     ),
     (

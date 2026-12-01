@@ -26,7 +26,7 @@ Crates: `vibra-diagnostics`, `vibra-workspace`, `vibra-cli`,
 | `crates/vibra-diagnostics/src/diagnostic.rs:86` | `pub struct Fix` | the fix a diagnostic carries |
 | `crates/vibra-diagnostics/src/diagnostic.rs:242` | `pub fn with_fix` | attaching it |
 | `crates/vibra-diagnostics/src/diagnostic.rs:399` | `fn no_code_is_registered_as_fixable` | the test that becomes the list of the two codes |
-| `crates/vibra-workspace/src/semantic.rs:132` | `pub fn check_snapshot` | where both codes reach the engine, which attaches the fixes by code and span |
+| `crates/vibra-workspace/src/semantic.rs:133` | `pub fn check_snapshot` | where both codes reach the engine, which attaches the fixes by code and span |
 
 Proposed: `edit::fix::{plan_fix, applicable_fixes}`, filled into the
 operation table of step 02; `vibra-cli::edit::fix::run`.

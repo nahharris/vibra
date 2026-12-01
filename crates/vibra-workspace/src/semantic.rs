@@ -17,6 +17,7 @@
 use std::collections::BTreeSet;
 
 use vibra_diagnostics::{Diagnostic, Level};
+use vibra_resolve::{Resolution, ResolvedDeclaration};
 use vibra_types::{CheckResult, check_targets};
 
 use crate::approval::{self, Approval, ApprovalState, EntryClaims, Expectations};
@@ -263,37 +264,46 @@ fn entry_claims(snapshot: &SourceSnapshot, check: &WorkspaceCheck) -> EntryClaim
     let inputs =
         ClaimInputs::new(snapshot, &resolution, check.check(), check.entries());
     for facts in wanted {
-        let name = facts.signature().declaration();
-        let Some(declaration) = resolution
-            .declarations()
-            .iter()
-            .filter(|declaration| {
-                declaration.source_id() == facts.signature().source_id()
-                    && declaration.anchor().owner().is_empty()
-                    && declaration.span().start() <= name.start()
-                    && name.end() <= declaration.span().end()
-            })
-            .min_by_key(|declaration| declaration.span().len())
-        else {
-            continue;
-        };
-        let span = declaration.span();
-        let faulty = check.diagnostics().iter().any(|diagnostic| {
-            diagnostic.is_error()
-                && diagnostic.source_id() == Some(declaration.source_id())
-                && span.start() <= diagnostic.primary_span().start()
-                && diagnostic.primary_span().end() <= span.end()
-        });
-        if faulty {
-            continue;
-        }
-        if let Ok(record) = claim_of(declaration, &inputs) {
-            claims.insert(
-                facts.target(),
-                declaration.identity().as_str(),
-                &record.identity(),
-            );
+        if let Some((declaration, claim)) =
+            entry_claim(&resolution, &inputs, check.diagnostics(), facts)
+        {
+            claims.insert(facts.target(), declaration.identity().as_str(), &claim);
         }
     }
     claims
+}
+
+/// The entry declaration of `facts` in `resolution`, the innermost top-level
+/// declaration around the entry's name, and its claim identity under
+/// `inputs`. An entry `diagnostics` report an error in, or whose claim
+/// cannot be written, has none.
+pub(crate) fn entry_claim<'r>(
+    resolution: &'r Resolution,
+    inputs: &ClaimInputs<'_>,
+    diagnostics: &[Diagnostic],
+    facts: &EntryFacts,
+) -> Option<(&'r ResolvedDeclaration, String)> {
+    let name = facts.signature().declaration();
+    let declaration = resolution
+        .declarations()
+        .iter()
+        .filter(|declaration| {
+            declaration.source_id() == facts.signature().source_id()
+                && declaration.anchor().owner().is_empty()
+                && declaration.span().start() <= name.start()
+                && name.end() <= declaration.span().end()
+        })
+        .min_by_key(|declaration| declaration.span().len())?;
+    let span = declaration.span();
+    let faulty = diagnostics.iter().any(|diagnostic| {
+        diagnostic.is_error()
+            && diagnostic.source_id() == Some(declaration.source_id())
+            && span.start() <= diagnostic.primary_span().start()
+            && diagnostic.primary_span().end() <= span.end()
+    });
+    if faulty {
+        return None;
+    }
+    let record = claim_of(declaration, inputs).ok()?;
+    Some((declaration, record.identity()))
 }

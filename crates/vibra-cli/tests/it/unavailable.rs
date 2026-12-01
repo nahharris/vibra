@@ -70,8 +70,8 @@ fn unavailable_each() {
         checked += 1;
     }
     assert_eq!(
-        checked, 17,
-        "every line of the inventory but `help`, `fmt`, `check`, `test`, `run`, `query`, and `reference`"
+        checked, 16,
+        "every line of the inventory but `help`, `fmt`, `check`, `test`, `run`, `approve`, `query`, and `reference`"
     );
 }
 

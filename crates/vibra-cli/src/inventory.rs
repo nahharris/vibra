@@ -191,6 +191,7 @@ pub static LINES: [Line; 24] = [
         required: 1,
         options: MUTATING,
         supported: crate::approve::SUPPORTED,
+        schema_ids: &[COMMAND_RESULT_SCHEMA_ID, DIAGNOSTIC_SCHEMA_ID],
         ..UNSUPPORTED
     },
     Line {

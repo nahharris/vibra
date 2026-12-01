@@ -8,6 +8,7 @@
     missing_docs
 )]
 
+mod approve_payload;
 mod command_result;
 mod diagnostic;
 mod edit_plan;

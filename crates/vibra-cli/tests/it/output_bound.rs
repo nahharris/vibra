@@ -8,10 +8,10 @@ use vibra_cli::args::OutputFormat;
 use vibra_cli::render::{OUTPUT_LIMIT, Response, emit, fits};
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 use vibra_schema::{
-    ApprovePayload, CheckPayload, CommandOutcome, Envelope, EvalPayload, FmtPayload,
-    HelpPayload, Limits, LintPayload, Payload, ReferenceFormat, ReferencePayload,
-    RunPayload, StartupRecordDocument, StartupStatus, Status, TestPayload,
-    validate_command_result,
+    ApprovePayload, CandidateApproval, CandidateState, CheckPayload, CommandOutcome,
+    Envelope, EvalPayload, FmtPayload, HelpPayload, Limits, LintPayload, Payload,
+    QueryIdentity, ReferenceFormat, ReferencePayload, RunPayload,
+    StartupRecordDocument, StartupStatus, Status, TestPayload, validate_command_result,
 };
 
 /// 17 MiB: more than the bound.
@@ -23,6 +23,34 @@ const SMALL: usize = 4 * 1024;
 /// The longest fixed revision: a full digest.
 fn revision() -> String {
     format!("sha256:{}", "f".repeat(64))
+}
+
+/// An `approve` preview with no binding.
+fn approve_payload() -> ApprovePayload {
+    ApprovePayload {
+        target: "@app".to_owned(),
+        entry: QueryIdentity {
+            kind: "@proc".to_owned(),
+            canonical: revision(),
+        },
+        claim: revision(),
+        bindings: Vec::new(),
+        design_limits: ["@authorityFollowsOpenedDirectory", "@hardLinkReplaceDenied"]
+            .map(|atom| vibra_schema::DesignLimitDocument {
+                atom: atom.to_owned(),
+                sentence: "s".to_owned(),
+            })
+            .to_vec(),
+        code_under_repair: vec!["@app".to_owned()],
+        previous: None,
+        approval: CandidateApproval {
+            state: CandidateState::None,
+            identity: revision(),
+        },
+        written: false,
+        durable: false,
+        path: None,
+    }
 }
 
 /// What `emit` wrote for `response` in JSON format: its exit code, the
@@ -174,7 +202,7 @@ fn every_exhausted_form_fits_and_validates() {
         ("query", Payload::Query(Box::default())),
         ("eval", Payload::Eval(Box::new(EvalPayload {}))),
         ("edit imports", Payload::Edit(Box::default())),
-        ("approve", Payload::Approve(Box::new(ApprovePayload {}))),
+        ("approve", Payload::Approve(Box::new(approve_payload()))),
         ("lint", Payload::Lint(Box::new(LintPayload {}))),
         (
             "reference",

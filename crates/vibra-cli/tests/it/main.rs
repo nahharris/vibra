@@ -23,6 +23,7 @@ mod probes;
 mod workspace_support;
 
 mod approval;
+mod approve;
 mod check;
 mod examples;
 mod exit;

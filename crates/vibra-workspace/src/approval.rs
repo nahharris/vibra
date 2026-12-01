@@ -242,7 +242,7 @@ pub struct Approval {
 }
 
 /// `sha256:` and the lower-case hexadecimal SHA-256 of `bytes`.
-fn digest(bytes: &[u8]) -> String {
+pub(crate) fn digest(bytes: &[u8]) -> String {
     let mut text = String::from("sha256:");
     for byte in Sha256::digest(bytes) {
         let _ = write!(text, "{byte:02x}");
@@ -722,7 +722,7 @@ pub fn pinned(snapshot: &SourceSnapshot) -> Vec<PinnedFile> {
 
 /// The canonical selector text of every test the modules of `@tests`
 /// declare: the bytes decide it, whatever was checked.
-fn declared_tests(snapshot: &SourceSnapshot) -> BTreeSet<String> {
+pub(crate) fn declared_tests(snapshot: &SourceSnapshot) -> BTreeSet<String> {
     let mut tests = BTreeSet::new();
     for module in snapshot
         .units()

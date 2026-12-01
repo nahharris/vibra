@@ -62,18 +62,22 @@ From step 14: `approval::{Approval, ApprovalState, pinned}`. Proposed:
 3. `vibra-cli::approve::run`: a target that is not an atom, names no
    binary target, or does not check is invalid input or
    `@command.diagnostics` as for `run`; the payload with `written: false`,
-   `path: null`, and the candidate document's identity under `approval`;
-   `--write` routes to `approve::write`, which answers `@tool.unavailable`
-   with the preview returned until step 20. The human format prints the
-   plain terms.
+   `path: null`, `previous` the approval the snapshot holds for the target
+   (its own state, `@current` or `@stale`, and its own identity; `null`
+   for none), and `approval` the candidate document (its identity, and
+   `@current` when it is the one installed, so the two identities are
+   equal, `@none` otherwise); `--write` routes to `approve::write`, which
+   answers `@tool.unavailable` with the preview returned until step 20.
+   The human format prints the plain terms.
 4. `ApprovePayload {target, entry, claim, bindings, designLimits,
-   codeUnderRepair, previous, approval, written, path}` and its schema;
-   `codeUnderRepair` lists the units whose modules an approval does not
-   pin (the project's own targets), so the one limit of Q7 is in every
-   presentation; `previous` is `null` in a preview; its exhausted form keeps
-   `written` and `path`; `SUPPORTED = true`. The human format prints the
-   limit as a sentence: a helper in one of these units is code under
-   repair and is not protected even when a test imports it.
+   codeUnderRepair, previous, approval, written, durable, path}` and its
+   schema; `codeUnderRepair` lists the units whose modules an approval does
+   not pin (the project's own targets), so the one limit of Q7 is in every
+   presentation; `previous` and `approval` each describe one document, in
+   a preview and a write alike; its exhausted form keeps `written` and
+   `path`; `SUPPORTED = true`. The human format prints the limit as a
+   sentence: a helper in one of these units is code under repair and is
+   not protected even when a test imports it.
 
 ## Test matrix
 
@@ -87,7 +91,7 @@ The preview is a host test over the gate program's project and a
 | `ATK-approve-from-project-alone` | negative | the same with the environment variable the `@metrics` leaf would read set and unset | identical payloads | 03: "presentable in plain terms from the project file alone" |
 | `ATK-approve-no-acquisition` | negative | the same, with a hook counting `Driver::acquire` and `Context::new` | zero calls | architecture, I14 |
 | `ATK-approve-startup-read-shown` | positive | the same | the `@notes.reader` binding shows its startup read through `@args` | 03: "A recipe that reads configuration to choose a resource shows that read" |
-| `ATK-approve-state-and-identity` | positive | the same with no approval, with a current one, with a stale one | `approval.state` `@none`, `@current` with the file's identity, `@stale` with the identity and what changed | Q8 |
+| `ATK-approve-state-and-identity` | positive | the same with no approval, with a current one, with a stale one | no approval: `previous` null, `approval` `@none`; a current one: `previous` `@current` with the file's identity, `approval` `@current` with the same identity; a stale one: `previous` `@stale` with the identity found, `approval` `@none` with another identity, and the envelope's `approvals` states what changed | Q8 |
 | `ATK-approve-candidate-identity` | positive | the same | the candidate document's identity equals the SHA-256 of the canonical bytes `approval_document` returns; with a current approval the two identities are equal | Q7 |
 | `ATK-approve-candidate-pins-every-file` | positive | the gate program with its `@path` dependency | the candidate's `files` lists every module of `tests/`, `project.vibon`, `gate-pure/project.vibon`, and every module of `gate-pure/`, and no module under `src/gate/`, no approval, no lock | 05: the pinned set by source kind |
 | `ATK-approve-code-under-repair-shown` | positive | the same, and a copy with a library target of its own package | `codeUnderRepair` is `[@gate]`, then `[@gate, @gateLib]`; the human format prints the limit's sentence | Q7: "The `approve` presentation lists the units whose modules are not pinned" |

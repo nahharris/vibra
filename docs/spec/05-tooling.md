@@ -495,7 +495,7 @@ in the
 | `reference` | `kind`: string; `format`: one of `@vibon`, `@json`, `@markdown`; `text`: string |
 | `eval` | `subject`: `Identity` or null; `value`: canonical VIBON text or null; `observationError`: `ObservationError` or null |
 | `run` | `target`: atom string; `programResult`: canonical value text or null; `applicationCode`: integer 0–255 or null; `stdout`: string; `stderr`: string; `auditTrace`: `AuditEvent[]`, the events of phase `@entry`; `drivers`: `{provider, version}[]`; `policies`: object from policy hash to the canonical text of the normalized `@scopePolicy.v1` document; `startup`: `StartupRecord`; `trap`: `TrapRecord` or null |
-| `approve` | `target`: atom string; `entry`: `Identity`; `claim`: digest; `bindings`: `PresentedBinding[]`; `designLimits`: `{atom, sentence}[]`; `codeUnderRepair`: atom string list, the units whose modules an approval does not pin; `previous`: `{state, identity}` or null, the approval found before a write; `approval`: `{state, identity}`, `state` one of `@none`, `@current`, `@stale`; `written`: boolean; `durable`: boolean; `path`: confined path or null |
+| `approve` | `target`: atom string; `entry`: `Identity`; `claim`: digest; `bindings`: `PresentedBinding[]`; `designLimits`: `{atom, sentence}[]`; `codeUnderRepair`: atom string list, the units whose modules an approval does not pin; `previous`: `{state, identity}` or null, the approval the snapshot holds for the target, `state` one of `@current`, `@stale`; `approval`: `{state, identity}`, the document the command computes, `state` `@current` when that document is the one installed and `@none` otherwise; `written`: boolean; `durable`: boolean; `path`: confined path or null |
 | `test` | `selected`, `passed`, `failed`: non-negative integers; `tests`: `TestItem[]`; `approvals`: `{target, identity, state, selection}[]`, `selection` one of `@equal`, `@covers`, `@part`, `@other` |
 | `build` | `target`: atom string; `triple`: string; `executable`: confined path or null; `manifest`: canonical build VIBON text or null; `semanticIdentity`: digest or null; `artifactIdentity`: digest or null |
 | `project add`, `project remove`, every `edit` | `plan`: `EditPlan` or null; `applied`: boolean, true exactly when every document of the plan is `written`; `resultingRevision`: digest or null |
@@ -513,6 +513,23 @@ in the
 | `ObservationError` | `code`: `"@tool.unsupportedValue"`, the observation error; `type`: the canonical `@type.v2` text of the operand's type, or null; `origin`: the `SpanDocument` of the observed expression's source origin, or null |
 | `StartupRecord` | `status`: `notStarted`, `acquired`, or `failed`; `bindings`; `auditTrace`: `AuditEvent[]`, the `@startup` events and the `@host` events of phase `@startup`; `failure`: null or `{binding, code, origin}`, where `origin` is the `SpanDocument` of the leaf's recipe in the project document and `code` is `@grant.requiredUnavailable` for a refused required leaf and `@grant.acquisitionFailed` for a failed acquisition; `null` with the status `failed` when a [fault of the broker](06-runtime.md#entry-outcome), a defect trap or memory exhaustion, ended startup, which no leaf stopped |
 | `StartupRecord.bindings[]` | one per processed leaf, in processing order: `name`; `recipeIdentity`: `sha256:` and the SHA-256 of `vibraRecipeIdentityV2`, a zero byte, and the canonical bytes of the recipe with its policy normalized, in which `after` keeps its written order, so two recipes that differ only in that order have different identities; `providerIdentity`: `{provider, version}`; `status`: `refused` or `failed`, two outcomes of the [startup order](04-programs-and-packages.md#startup-order), or `released` for an acquired leaf, since every acquired binding of a finished command is released; `acquired` is the status inside the `@startup` event, which is appended before release; `grantProjection` (nullable) |
+
+`PresentedBinding`, one leaf of an `approve` payload, which lists them in
+the [startup order](04-programs-and-packages.md#startup-order): data about
+the leaf's recipe, read from the project file alone, as a grant projection
+is data about a grant. Its fields, in this order:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `leaf` | atom string | the leaf |
+| `operationInterface` | `{path, seed}` | the operation interface the leaf's grant permits, as an entity reference record |
+| `provider` | atom string | the recipe's provider |
+| `resource` | string | the canonical VIBON text of the recipe's resource record |
+| `source` | atom string or null | the leaf whose grant performs the startup read that chooses the resource; null for a resource not read from the process |
+| `policy` | string | the hash of the normalized policy, or `""` for none, as a grant projection's `policy` |
+| `terms` | string or null | the policy in plain terms: the canonical text of the normalized `@scopePolicy.v1` document, as `run`'s `policies` holds it; null for none |
+| `limits` | `{invocations, inputBytes, outputBytes}` or null | the recipe's limits, each null when unset, as a grant projection's `limits`; null when none is set |
+| `after` | atom string list | the leaves acquired before this one, as written |
 
 A summary never executes an acquisition. A grant projection is data that
 describes a grant; it cannot be turned back into one, and its schema and

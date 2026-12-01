@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode, LineIndex};
 use vibra_schema::{
-    ApprovalCause, ApprovalCauseKind, ApprovalRecord, ApprovalState, ApprovePayload,
+    ApprovalCause, ApprovalCauseKind, ApprovalRecord, ApprovalState,
     COMMAND_RESULT_SCHEMA, CommandCapability, CommandOutcome, DiagnosticDocument,
     Envelope, EvalPayload, HelpPayload, Limits, LintPayload, Payload, QUERY_SCHEMA_ID,
     REFERENCED_SCHEMAS, Status, validate_against, validate_command_result,
@@ -295,13 +295,13 @@ fn the_approvals_are_closed_records_whose_causes_follow_the_state() {
 
 /// The payloads of the M3 commands not yet supported are the empty object,
 /// which the envelope of their unavailable lines carries and validates. The
-/// `edit` payload has its fields, tested in `edit_plan.rs`, and so has the
-/// `reference` payload, tested in `reference_payload.rs`.
+/// `edit` payload has its fields, tested in `edit_plan.rs`, and so have the
+/// `reference` and `approve` payloads, tested in `reference_payload.rs` and
+/// `approve_payload.rs`.
 #[test]
 fn the_new_payloads_are_the_empty_object() {
     let payloads = [
         ("eval", Payload::Eval(Box::new(EvalPayload {}))),
-        ("approve", Payload::Approve(Box::new(ApprovePayload {}))),
         ("lint", Payload::Lint(Box::new(LintPayload {}))),
     ];
     for (command, payload) in payloads {

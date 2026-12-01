@@ -492,6 +492,9 @@ pub fn emit<W: Write, E: Write>(
                 }
                 Payload::Test(test) => write_test_report(test, stdout),
                 Payload::Query(query) => crate::query::write_human(query, stdout),
+                Payload::Approve(approve) => {
+                    crate::approve::write_human(response, approve, stdout);
+                }
                 Payload::Reference(reference) => {
                     let _ = write!(stdout, "{}", reference.text);
                 }

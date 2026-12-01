@@ -16,6 +16,7 @@ mod discovery;
 mod edit_plan;
 mod format;
 mod graph;
+mod present;
 mod probes;
 mod project;
 mod query_semantic;
