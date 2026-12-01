@@ -1,0 +1,18 @@
+{
+  subject: "src/app/main.vib:93"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:fee86afdde2750786f850a2f3b3da704ff413e29a5b6753e40cc06f42d0d555e" kind: "@proc"}
+  metadata: {
+    effects: {
+      enclosing: {status: "exact" value: {identity: {status: "exact" value: @null} kind: {status: "exact" value: "anonymousFunction"} ceiling: {status: "exact" value: {roots: []}} performed: {status: "exact" value: {roots: []}}}}
+      application: {status: "exact" value: {immediate: {roots: []} latent: {roots: []} awaitSite: @null}}
+      target: {status: "exact" value: @null}
+      authority: {status: "exact" value: []}
+      awaited: {status: "exact" value: @null}
+    }
+    identity: {canonical: "sha256:fee86afdde2750786f850a2f3b3da704ff413e29a5b6753e40cc06f42d0d555e" kind: "@proc"}
+    nodeId: "src/app/main.vib#93-94"
+    resolvedKind: "position"
+  }
+  expansions: [:]
+}

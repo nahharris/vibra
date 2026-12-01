@@ -173,12 +173,16 @@ impl<'a> Walker<'_, 'a, '_> {
         self.frames.pop();
     }
 
-    /// A guard's predicate and its `else` consequence.
+    /// A guard's predicate and its `else` consequence, each of which sees
+    /// the locals in scope as a statement does: the parameters and, in
+    /// `ensures`, the result name.
     fn guard(&mut self, scope: &Scope, guard: Guard<'a>) {
         if let Some(predicate) = guard.predicate() {
+            self.record_visible(predicate.node().span());
             self.expr(scope, predicate);
         }
         if let Some(consequence) = guard.consequence() {
+            self.record_visible(consequence.node().span());
             self.expr(scope, consequence);
         }
     }

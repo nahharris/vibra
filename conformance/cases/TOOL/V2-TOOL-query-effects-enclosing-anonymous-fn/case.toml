@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-effects-enclosing-anonymous-fn"
+rule = "V2-TOOL-query-effects-enclosing-anonymous-fn"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#effect-and-authority-projections: inside an anonymous fn the enclosing body is the fn, with no identity and empty rows, and the application and authority are decided there"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:93'
+include = ["effects"]
+[expect]
+verdict = "accepted"
+query = "query.vibon"

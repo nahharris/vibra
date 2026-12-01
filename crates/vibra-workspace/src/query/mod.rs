@@ -377,8 +377,9 @@ impl Eq for Checked {}
 
 /// The check and the resolution the members of `options` read, for a
 /// subject that names a node; `None` when no member reads them. The check
-/// records the semantic facts only when `context`, `signature`, or `type` is
-/// asked for: every other command and member checks without them.
+/// records the semantic facts only when `context`, `signature`, `type`, or
+/// `effects` is asked for, or the `effectWitnesses` expansion: every other
+/// command and member checks without them.
 fn checked(
     capture: &WorkspaceCapture,
     resolved: &Resolved,
@@ -390,7 +391,12 @@ fn checked(
             .iter()
             .any(|include| includes.contains(include))
     };
-    let facts = reads(&[Include::Context, Include::Signature, Include::Type]);
+    let facts = reads(&[
+        Include::Context,
+        Include::Signature,
+        Include::Type,
+        Include::Effects,
+    ]) || options.expand.contains(&Expand::EffectWitnesses);
     if !(facts || reads(&[Include::Visibility, Include::Diagnostics]))
         || resolved.slot().is_none()
     {

@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-effects-application-awaited"
+rule = "V2-TOOL-query-effects-application-awaited"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#effect-and-authority-projections: an application that is the direct operand of an await has that await as its site"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:391'
+include = ["effects"]
+[expect]
+verdict = "accepted"
+query = "query.vibon"

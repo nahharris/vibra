@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-effects-target-null"
+rule = "V2-TOOL-query-effects-target-null"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#effect-and-authority-projections: a library proc is the entry of no target, so its target is null"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.main.copyNote'
+include = ["effects"]
+[expect]
+verdict = "accepted"
+query = "query.vibon"

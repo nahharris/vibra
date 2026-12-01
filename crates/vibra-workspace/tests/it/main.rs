@@ -19,6 +19,7 @@ mod graph;
 mod present;
 mod probes;
 mod project;
+mod query_effects;
 mod query_semantic;
 mod query_structural;
 mod query_subject;

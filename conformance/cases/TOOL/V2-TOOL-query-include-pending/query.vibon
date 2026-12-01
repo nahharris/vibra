@@ -3,8 +3,8 @@
   resolvedKind: "entity"
   identity: {canonical: "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5" kind: "@fn"}
   metadata: {
-    effects: {status: "unavailable" value: @null}
     identity: {canonical: "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5" kind: "@fn"}
+    index: {status: "unavailable" value: @null}
     nodeId: "src/app/math.vib#32-95"
     resolvedKind: "entity"
   }

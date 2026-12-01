@@ -19,7 +19,7 @@ Crates: `vibra-workspace`, `vibra-schema`, `conformance/cases`.
 | --- | --- | --- |
 | `crates/vibra-resolve/src/snapshot.rs:151` | `pub struct ResolvedReference` | `references` |
 | `crates/vibra-resolve/src/snapshot.rs:54` | `pub struct ResolvedDeclaration` | `declarations`, `members` |
-| `crates/vibra-types/src/check/mod.rs:80` | `pub struct CheckResult` | the application facts of step 12 |
+| `crates/vibra-types/src/check/mod.rs:84` | `pub struct CheckResult` | the application facts of step 12 |
 | `crates/vibra-cli/src/render.rs:457` | `pub fn emit` | the counting sink of step 02 that the bounded row reaches |
 
 Proposed: `query::expansions::{expand, Expand}`, filled into the

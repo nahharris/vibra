@@ -28,6 +28,10 @@ pub use check::{
     RowEntry, Selection, TargetCheck, TargetEntry, check_source, check_targets,
     check_workspace, interpret, without_facts,
 };
+pub use check::{
+    AwaitFact, BodyEffects, BodyKind, CalleeKind, EffectWitness, HostOperation,
+    WitnessHop,
+};
 
 pub use stdlib::{
     LibraryNames, OverlayModule, PRELUDE, Role, STDLIB_UNIT, Stdlib, StdlibDeclaration,

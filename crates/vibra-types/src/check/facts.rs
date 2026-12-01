@@ -22,20 +22,23 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, Level};
+use vibra_ir::external::host::{host_row, test_world_row};
 use vibra_ir::{
-    CallTarget, Construction, Expr as IrExpr, FnType, NamedTypes, Node, Type, TypeId,
-    encode_open_type,
+    CallTarget, Construction, EntityRef, Expr as IrExpr, FnType, NamedTypes, Node,
+    Type, TypeId, encode_open_type,
 };
 use vibra_syntax::SyntaxKind;
 use vibra_syntax::source::{
-    Body as Statements, Callable, Declaration, Expr, ExprForm, Given, Ident, Impl, Let,
-    Module, Path, Pattern, PatternForm, Primary, Row, Statement, Suffix, TypeBody,
-    TypeExpr, TypeForm,
+    Body as Statements, Callable, CallableKind, Declaration, Expr, ExprForm, Given,
+    Ident, Impl, Let, Module, Path, Pattern, PatternForm, Primary, Row, Statement,
+    Suffix, TypeBody, TypeExpr, TypeForm,
 };
 
 use super::CheckResult;
 use super::declare::{Entity, Program};
-use super::expr::Layout;
+use super::effects::analysis::{Await, Hop, Performed, Via, chain};
+use super::expr::{Layout, Target};
+use super::lower::Pass;
 
 /// How a fact was established.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -478,12 +481,163 @@ pub enum BodyVerdict {
     Rejected,
 }
 
+/// What kind of body a position lies in, as the effects projection names
+/// it (`docs/spec/05-tooling.md`, "Effect and authority projections").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BodyKind {
+    /// `function`: a `fn`.
+    Function,
+    /// `proc`: a `proc` that is no member of an interface or an
+    /// implementation.
+    Proc,
+    /// `operation`: a `proc` member of an interface or of an implementation
+    /// of one, whose ceiling includes its owner.
+    Operation,
+    /// `anonymousFunction`: an anonymous `fn` or `proc`.
+    AnonymousFunction,
+    /// `test`.
+    Test,
+}
+
+impl BodyKind {
+    /// The kind's name in a payload.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Function => "function",
+            Self::Proc => "proc",
+            Self::Operation => "operation",
+            Self::AnonymousFunction => "anonymousFunction",
+            Self::Test => "test",
+        }
+    }
+}
+
+/// What one hop of a witness chain calls.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CalleeKind {
+    /// `function`: a `fn`.
+    Function,
+    /// `proc`: a named `proc` applied directly.
+    Proc,
+    /// `operation`: an operation member, applied at a closed receiver or
+    /// directly.
+    Operation,
+    /// `functionValue`: a callback or a plan value, whose callee is not
+    /// statically known.
+    FunctionValue,
+    /// `contractMember`: an interface member applied at an open or `Self`
+    /// receiver or through an interface value.
+    ContractMember,
+}
+
+impl CalleeKind {
+    /// The kind's name in a payload.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Function => "function",
+            Self::Proc => "proc",
+            Self::Operation => "operation",
+            Self::FunctionValue => "functionValue",
+            Self::ContractMember => "contractMember",
+        }
+    }
+}
+
+/// One hop of a witness chain: the awaited operand and what it calls.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WitnessHop {
+    /// The source the operand is written in.
+    pub source_id: Arc<str>,
+    /// The awaited operand.
+    pub span: ByteSpan,
+    /// What it calls.
+    pub callee: CalleeKind,
+    /// The identity of the declaration it calls, when one is statically
+    /// known.
+    pub identity: Option<String>,
+    /// Whether the hop is marked indirect.
+    pub indirect: bool,
+}
+
+/// The witness of one performed root: the chain of calls that
+/// `@effect.outsideCeiling` reports, from the earliest `await` that
+/// contributes the root.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EffectWitness {
+    /// The operation interface.
+    pub root: EntityRef,
+    /// The chain, never empty.
+    pub hops: Vec<WitnessHop>,
+}
+
+/// One `await` of a body: where it is written, its operand, and the
+/// complete row of the plan it runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AwaitFact {
+    /// The `await` expression.
+    pub span: ByteSpan,
+    /// Its operand.
+    pub operand: ByteSpan,
+    /// The row the `await` contributes.
+    pub row: vibra_ir::Row,
+    /// The host operation its operand applies, when it applies a member
+    /// bound with `external @host`.
+    pub operation: Option<HostOperation>,
+}
+
+/// The host operation an `await` runs: the row of the host registry or of
+/// the test world that a member bound with `external @host` names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HostOperation {
+    /// The wire symbol, such as `fs.readText`.
+    pub symbol: &'static str,
+    /// The delivery class.
+    pub delivery: vibra_ir::external::host::Delivery,
+    /// The operand written for the member's grant, its first positional
+    /// argument, when it is written.
+    pub receiver: Option<ByteSpan>,
+}
+
+/// The effects of one body: its ceiling and, once its verdict is known, the
+/// row it performs, the witness of each root, and its `await` nodes. A
+/// rejected body's performed row, witnesses, and `await` rows are
+/// unavailable, never a partial exact row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BodyEffects {
+    /// The source the body is written in.
+    pub source_id: Arc<str>,
+    /// The declaration or the anonymous callable.
+    pub span: ByteSpan,
+    /// The declaration's identity; `None` for an anonymous callable.
+    pub identity: Option<String>,
+    /// What kind of body it is.
+    pub kind: BodyKind,
+    /// Its ceiling: the written row, an operation's owner included.
+    pub ceiling: Fact<vibra_ir::Row>,
+    /// The row it performs.
+    pub performed: Fact<vibra_ir::Row>,
+    /// The witness of each performed root, in the identity order of the
+    /// roots.
+    pub witnesses: Fact<Vec<EffectWitness>>,
+    /// Its own `await` nodes, in source order.
+    pub awaits: Fact<Vec<AwaitFact>>,
+    /// The grant `Self` denotes in it: the owner of a default member of an
+    /// operation interface, and of an anonymous callable written in one.
+    pub receiver: Option<vibra_ir::EntityRef>,
+    /// The declaration whose errors decide the verdict: the body's own, or
+    /// the one that holds an anonymous callable.
+    verdict: ByteSpan,
+}
+
 /// Every fact of one check.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Facts {
     nodes: BTreeMap<NodeKey, NodeFact>,
     edges: Vec<CheckedEdge>,
     verdicts: BTreeMap<String, BodyVerdict>,
+    effects: Vec<BodyEffects>,
 }
 
 impl Facts {
@@ -509,6 +663,13 @@ impl Facts {
     #[must_use]
     pub fn verdict(&self, declaration: &str) -> Option<BodyVerdict> {
         self.verdicts.get(declaration).copied()
+    }
+
+    /// The effects of every local body of a check that recorded them, each
+    /// finalized after its verdict.
+    #[must_use]
+    pub fn effects(&self) -> &[BodyEffects] {
+        &self.effects
     }
 }
 
@@ -701,6 +862,7 @@ impl Recording {
         for identity in identities {
             finish_body(&identity, diagnostics);
         }
+        finish_effects(diagnostics);
         RECORDERS.with(|recorders| {
             let mut recorders = recorders.borrow_mut();
             let facts = recorders
@@ -2459,6 +2621,338 @@ pub(crate) fn finish_body(declaration: &str, diagnostics: &[Diagnostic]) {
             },
         );
     });
+}
+
+/// Finalizes the effects of every body once `diagnostics`, every diagnostic
+/// of the check, are known: a body with an error within the declaration
+/// that decides its verdict is rejected, and its performed row, witnesses,
+/// and `await` rows become unavailable.
+fn finish_effects(diagnostics: &[Diagnostic]) {
+    with_recorder(|recorder| {
+        for body in &mut recorder.facts.effects {
+            let rejected = diagnostics.iter().any(|diagnostic| {
+                diagnostic.level() == Level::Error
+                    && diagnostic.source_id() == Some(body.source_id.as_ref())
+                    && body.verdict.contains_span(diagnostic.primary_span())
+            });
+            if rejected {
+                body.performed = Fact::unavailable();
+                body.witnesses = Fact::unavailable();
+                body.awaits = Fact::unavailable();
+            }
+        }
+    });
+}
+
+/// One body the effects analysis checked, as [`record_effects`] takes it.
+pub(crate) struct EffectsInput<'b> {
+    /// The declaration whose body it is or holds it.
+    pub(crate) target: Target,
+    /// The module it is written in.
+    pub(crate) module: usize,
+    /// Its ceiling.
+    pub(crate) ceiling: &'b vibra_ir::Row,
+    /// Its own `await` nodes.
+    pub(crate) awaits: &'b [Await],
+    /// The anonymous `fn` or `proc`, when it is one.
+    pub(crate) anonymous: Option<ByteSpan>,
+}
+
+/// Whether the innermost recording of this thread records facts, so that
+/// the effects analysis hands it its bodies ([`record_effects`]).
+pub(crate) fn records_effects() -> bool {
+    RECORDERS
+        .with(|recorders| recorders.borrow().last().is_some_and(Recorder::recording))
+}
+
+/// Records the effects of every local body of `pass`: each body of
+/// `bodies`, which runs in a procedure context or is an anonymous `fn`,
+/// with its ceiling, the row
+/// its `await` nodes perform, and the witness chain of each root
+/// ([`analysis::chain`]); each `fn`, whose rows are empty; and each
+/// declaration whose body was not checked, whose rows are unavailable.
+/// [`finish_effects`] finalizes them after the verdict.
+pub(crate) fn record_effects(
+    program: &Program<'_>,
+    pass: &Pass,
+    bodies: &[EffectsInput<'_>],
+) {
+    if !records_effects() {
+        return;
+    }
+    let mut found = Vec::new();
+    for body in bodies {
+        let Some(module) = program.modules.get(body.module).filter(|m| !m.embedded)
+        else {
+            continue;
+        };
+        let Some((identity, kind, span, verdict)) = declared(program, body.target)
+        else {
+            continue;
+        };
+        let (identity, kind, span) = match body.anonymous {
+            Some(anonymous) => (None, BodyKind::AnonymousFunction, anonymous),
+            None => (identity, kind, span),
+        };
+        let performed = Performed::of(body.awaits);
+        let mut witnesses = performed
+            .roots
+            .iter()
+            .map(|(root, witness)| EffectWitness {
+                root: root.clone(),
+                hops: chain(program, pass, body.module, &witness.via, root)
+                    .into_iter()
+                    .map(|(at, hop)| witness_hop(program, at, &hop))
+                    .collect(),
+            })
+            .collect::<Vec<_>>();
+        witnesses.sort_by(|left, right| left.root.seed().cmp(right.root.seed()));
+        let mut awaits = body
+            .awaits
+            .iter()
+            .map(|awaited| AwaitFact {
+                span: awaited.span,
+                operand: awaited.hop.span,
+                row: awaited.plan.effects.clone(),
+                operation: host_operation(program, &awaited.hop),
+            })
+            .collect::<Vec<_>>();
+        awaits.sort_by_key(|awaited| (awaited.span.start(), awaited.span.end()));
+        found.push(BodyEffects {
+            source_id: Arc::clone(&module.source_id),
+            span,
+            identity,
+            kind,
+            ceiling: Fact::exact(body.ceiling.clone()),
+            performed: Fact::exact(
+                vibra_ir::Row::new(performed.roots.keys().cloned()).unwrap_or_default(),
+            ),
+            witnesses: Fact::exact(witnesses),
+            awaits: Fact::exact(awaits),
+            receiver: receiver_grant(program, body.target),
+            verdict,
+        });
+    }
+    let checked = |target: Target| {
+        bodies
+            .iter()
+            .any(|body| body.target == target && body.anonymous.is_none())
+    };
+    let functions = (0..program.functions.len()).map(Target::Function);
+    let tests = (0..program.tests.len()).map(Target::Test);
+    for target in functions.chain(tests) {
+        if checked(target) {
+            continue;
+        }
+        let (local, external) = match target {
+            Target::Function(index) => {
+                program.functions.get(index).map_or((false, true), |data| {
+                    (local_module(program, data.module), data.external.is_some())
+                })
+            }
+            Target::Test(index) => {
+                program.tests.get(index).map_or((false, true), |data| {
+                    (local_module(program, data.module), false)
+                })
+            }
+            Target::Value(_) => (false, true),
+        };
+        let Some((identity, kind, span, verdict)) =
+            declared(program, target).filter(|_| local && !external)
+        else {
+            continue;
+        };
+        let Some(source_id) = source_of(program, target) else {
+            continue;
+        };
+        // A `fn` whose body was checked performs nothing; any other body
+        // the analysis did not see has no known row.
+        let pure = kind == BodyKind::Function
+            && matches!(target, Target::Function(index) if pass.functions.contains_key(&index));
+        let known = |value: vibra_ir::Row| {
+            if pure {
+                Fact::exact(value)
+            } else {
+                Fact::unavailable()
+            }
+        };
+        found.push(BodyEffects {
+            source_id,
+            span,
+            identity,
+            kind,
+            ceiling: known(vibra_ir::Row::empty()),
+            performed: known(vibra_ir::Row::empty()),
+            witnesses: if pure {
+                Fact::exact(Vec::new())
+            } else {
+                Fact::unavailable()
+            },
+            awaits: if pure {
+                Fact::exact(Vec::new())
+            } else {
+                Fact::unavailable()
+            },
+            receiver: receiver_grant(program, target),
+            verdict,
+        });
+    }
+    with_recorder(|recorder| recorder.facts.effects.extend(found));
+}
+
+/// Whether the module at `module` is one of the local units'.
+fn local_module(program: &Program<'_>, module: usize) -> bool {
+    program
+        .modules
+        .get(module)
+        .is_some_and(|data| !data.embedded)
+}
+
+/// The source of the declaration `target`.
+fn source_of(program: &Program<'_>, target: Target) -> Option<Arc<str>> {
+    let module = match target {
+        Target::Function(index) => program.functions.get(index)?.module,
+        Target::Test(index) => program.tests.get(index)?.module,
+        Target::Value(index) => program.values.get(index)?.module,
+    };
+    program
+        .modules
+        .get(module)
+        .map(|data| Arc::clone(&data.source_id))
+}
+
+/// The identity, the kind, the span of the body of the declaration
+/// `target`, and the span whose errors decide its verdict, which is its own.
+/// A module value holds anonymous callables only, so its kind is never read.
+fn declared(
+    program: &Program<'_>,
+    target: Target,
+) -> Option<(Option<String>, BodyKind, ByteSpan, ByteSpan)> {
+    match target {
+        Target::Function(index) => {
+            let data = program.functions.get(index)?;
+            let kind = if data.view.kind() == CallableKind::Fn {
+                BodyKind::Function
+            } else if data.contract.or(data.implements).is_some() {
+                BodyKind::Operation
+            } else {
+                BodyKind::Proc
+            };
+            let span = data.view.construct().span();
+            Some((Some(data.identity.clone()), kind, span, span))
+        }
+        Target::Test(index) => {
+            let test = program.tests.get(index)?;
+            let module = program.modules.get(test.module)?;
+            let identity = program.identity_of(
+                &module.path,
+                module.embedded,
+                "",
+                "@test",
+                &test.name,
+            );
+            let span = test.view.construct().span();
+            Some((Some(identity), BodyKind::Test, span, span))
+        }
+        Target::Value(index) => {
+            let span = program.values.get(index)?.view.node().span();
+            Some((None, BodyKind::AnonymousFunction, span, span))
+        }
+    }
+}
+
+/// The hop `hop` of a witness chain, written in the module at `module`.
+/// The operation interface whose default member `target` is: the grant
+/// its receiver slot `Self` denotes. `None` for any other declaration.
+fn receiver_grant(
+    program: &Program<'_>,
+    target: Target,
+) -> Option<vibra_ir::EntityRef> {
+    let Target::Function(index) = target else {
+        return None;
+    };
+    let interface = program.functions.get(index)?.contract?;
+    if !super::effects::rows::is_operation_interface(program, interface) {
+        return None;
+    }
+    let id = program.interfaces.get(interface)?.id.as_ref()?;
+    Some(id.entity().clone())
+}
+
+/// The host operation the awaited `hop` applies: a member of an interface
+/// bound with `external @host` to a row of the host registry or of the test
+/// world, applied to a receiver that may be a sealed grant, an interface
+/// value or an open type. `None` for any other call, among them a member a
+/// known type implements, which dispatch selects instead of the binding
+/// (`docs/spec/03-effects.md`, "Operation interfaces").
+fn host_operation(program: &Program<'_>, hop: &Hop) -> Option<HostOperation> {
+    let Via::Member {
+        interface,
+        member,
+        indirect: true,
+    } = &hop.via
+    else {
+        return None;
+    };
+    let data = program
+        .functions
+        .iter()
+        .find(|data| data.contract == Some(*interface) && data.name == *member)?;
+    if data.view.external()?.tag()?.text() != "@host" {
+        return None;
+    }
+    let symbol = data.view.symbol()?.value()?;
+    let (symbol, delivery) = match (host_row(&symbol), test_world_row(&symbol)) {
+        (Some(row), _) => (row.symbol, row.delivery),
+        (None, Some(row)) => (row.symbol, row.delivery),
+        (None, None) => return None,
+    };
+    Some(HostOperation {
+        symbol,
+        delivery,
+        receiver: hop.receiver,
+    })
+}
+
+fn witness_hop(program: &Program<'_>, module: usize, hop: &Hop) -> WitnessHop {
+    let (callee, identity) = match &hop.via {
+        Via::Direct(function) => {
+            let data = program.functions.get(*function);
+            let kind = match data {
+                Some(data) if data.view.kind() == CallableKind::Fn => {
+                    CalleeKind::Function
+                }
+                Some(data) if data.contract.or(data.implements).is_some() => {
+                    CalleeKind::Operation
+                }
+                _ => CalleeKind::Proc,
+            };
+            (kind, data.map(|data| data.identity.clone()))
+        }
+        Via::Member {
+            interface,
+            member,
+            indirect,
+        } => (
+            if *indirect {
+                CalleeKind::ContractMember
+            } else {
+                CalleeKind::Operation
+            },
+            member_identity(program, *interface, member),
+        ),
+        Via::Value | Via::Callback(_) => (CalleeKind::FunctionValue, None),
+    };
+    WitnessHop {
+        source_id: program
+            .modules
+            .get(module)
+            .map_or_else(|| Arc::from(""), |data| Arc::clone(&data.source_id)),
+        span: hop.span,
+        callee,
+        identity,
+        indirect: hop.via.indirect(),
+    }
 }
 
 /// The view a contract call was checked against, as a choice records it.

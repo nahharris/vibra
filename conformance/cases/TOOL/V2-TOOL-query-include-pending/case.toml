@@ -8,7 +8,7 @@ description = "05-tooling.md#command-payloads: a member no step produces yet ans
 tree = "tree"
 project = "tree/project.vibon"
 subject = '@app.math.double'
-include = ["effects"]
+include = ["index"]
 
 [expect]
 verdict = "accepted"

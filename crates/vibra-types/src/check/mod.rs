@@ -54,6 +54,10 @@ pub use facts::{
     Fact, FactStatus, Facts, Identity, NodeContext, NodeFact, NodeKey, NodeRole,
     PatternFact, PatternKind, Selection, without_facts,
 };
+pub use facts::{
+    AwaitFact, BodyEffects, BodyKind, CalleeKind, EffectWitness, HostOperation,
+    WitnessHop,
+};
 pub use obligation::{Obligation, ObligationKind, ObligationStatus};
 
 /// The package of a source checked alone.

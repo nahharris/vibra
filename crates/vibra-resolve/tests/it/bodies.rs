@@ -261,6 +261,42 @@ fn each_visible_name_has_its_binders_span() {
     assert_eq!(at("let a"), Some(vec![x]));
 }
 
+/// A guard's predicate and its consequence see the locals in scope, as a
+/// statement does: the parameters in `requires`, and the result name as
+/// well in `ensures` and its `else` consequence.
+#[test]
+fn a_guard_sees_the_parameters_and_ensures_the_result() {
+    let text = "fn f takes {x: I32} returns r: I32 requires Ordered.greater(x 0i32) \
+                ensures Ordered.greater(r x) else r do return x endfn\n";
+    let resolution = resolve_main(text);
+    assert_clean(&resolution);
+    let at = |snippet: &str| {
+        let start = span_of(text, snippet, 0).0;
+        resolution
+            .visible_locals()
+            .into_iter()
+            .find(|visible| visible.span().start() == start)
+            .map(|visible| {
+                visible
+                    .names()
+                    .iter()
+                    .cloned()
+                    .zip(
+                        visible
+                            .binders()
+                            .iter()
+                            .map(|binder| (binder.start(), binder.end())),
+                    )
+                    .collect::<Vec<_>>()
+            })
+    };
+    let x = ("x".to_owned(), inside(text, "{x:", "x"));
+    let r = ("r".to_owned(), inside(text, "r: I32", "r"));
+    assert_eq!(at("Ordered.greater(x"), Some(vec![x.clone()]));
+    assert_eq!(at("Ordered.greater(r"), Some(vec![x.clone(), r.clone()]));
+    assert_eq!(at("r do"), Some(vec![x, r]));
+}
+
 // Task 2: binders.
 
 #[test]

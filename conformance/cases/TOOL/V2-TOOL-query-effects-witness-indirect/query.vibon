@@ -1,0 +1,18 @@
+{
+  subject: "src/app/main.vib:237"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:c14a0b3971f95c0cf83310a7984e02c04ba64704459dfd7d7e01a9a0f6befcb2" kind: "@proc"}
+  metadata: {
+    effects: {
+      enclosing: {status: "exact" value: {identity: {status: "exact" value: {canonical: "sha256:c14a0b3971f95c0cf83310a7984e02c04ba64704459dfd7d7e01a9a0f6befcb2" kind: "@proc"}} kind: {status: "exact" value: "proc"} ceiling: {status: "exact" value: {roots: [{path: "@std.fs.DirWriteText" seed: "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"}]}} performed: {status: "exact" value: {roots: [{path: "@std.fs.DirWriteText" seed: "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"}]}}}}
+      application: {status: "exact" value: {immediate: {roots: []} latent: {roots: [{path: "@std.fs.DirWriteText" seed: "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"}]} awaitSite: {sourceId: "src/app/main.vib" start: 227u64 end: 243u64}}}
+      target: {status: "exact" value: @null}
+      authority: {status: "exact" value: []}
+      awaited: {status: "exact" value: @null}
+    }
+    identity: {canonical: "sha256:c14a0b3971f95c0cf83310a7984e02c04ba64704459dfd7d7e01a9a0f6befcb2" kind: "@proc"}
+    nodeId: "src/app/main.vib#237-238"
+    resolvedKind: "position"
+  }
+  expansions: {effectWitnesses: [{root: {path: "@std.fs.DirWriteText" seed: "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"} hops: [{span: {sourceId: "src/app/main.vib" start: 233u64 end: 243u64} callee: {kind: "functionValue" identity: @null}}]}]}
+}

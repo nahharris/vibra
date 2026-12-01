@@ -1,0 +1,19 @@
+use @std.fs.DirWriteText enduse
+
+use @std.fs.FsError enduse
+
+proc emit
+  takes {line: Str sink: Proc({Str} Result(Void FsError) {DirWriteText})}
+  returns outcome: Result(Void FsError)
+  performs {DirWriteText}
+  do
+    return await sink(line)
+endproc
+
+proc save
+  takes {sink: Proc({Str} Result(Void FsError) {DirWriteText})}
+  returns outcome: Result(Void FsError)
+  performs {DirWriteText}
+  do
+    return await emit("note" sink)
+endproc

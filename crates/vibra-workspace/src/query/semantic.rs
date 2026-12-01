@@ -49,7 +49,7 @@ use crate::identity::claim::{ClaimInputs, claim_of};
 use crate::slot::{Slot, SlotKind, Subject, parse_subject, position_document};
 
 /// The member that holds `value`.
-fn member(value: Json) -> Member {
+pub(super) fn member(value: Json) -> Member {
     Member {
         status: MemberStatus::Exact,
         value: Some(MemberValue::Semantic(value)),
@@ -57,7 +57,7 @@ fn member(value: Json) -> Member {
 }
 
 /// A JSON object of `fields`, in order.
-fn object(fields: Vec<(&str, Json)>) -> Json {
+pub(super) fn object(fields: Vec<(&str, Json)>) -> Json {
     Json::Object(
         fields
             .into_iter()
@@ -76,7 +76,7 @@ const fn status_name(status: FactStatus) -> &'static str {
 }
 
 /// `{status: "unavailable", value: null}`.
-fn unavailable() -> Json {
+pub(super) fn unavailable() -> Json {
     object(vec![
         ("status", Json::string("unavailable")),
         ("value", Json::Null),
@@ -85,7 +85,7 @@ fn unavailable() -> Json {
 
 /// `{status, value}` of `status` and `value`; unavailable when there is no
 /// value, since a field without one holds no fact.
-fn field(status: FactStatus, value: Option<Json>) -> Json {
+pub(super) fn field(status: FactStatus, value: Option<Json>) -> Json {
     match (status, value) {
         (FactStatus::Unavailable, _) | (_, None) => unavailable(),
         (status, Some(value)) => object(vec![
@@ -101,7 +101,7 @@ fn fact_field<T>(fact: &Fact<T>, render: impl FnOnce(&T) -> Option<Json>) -> Jso
 }
 
 /// An exact field of a value read from a result that states it whole.
-fn exact(value: Json) -> Json {
+pub(super) fn exact(value: Json) -> Json {
     field(FactStatus::Exact, Some(value))
 }
 
@@ -416,7 +416,7 @@ fn obligation_json(capture: &WorkspaceCapture, obligation: &Obligation) -> Json 
 
 /// The innermost node of `source_id` the check recorded facts for whose span
 /// holds `span`: the node itself when it has facts.
-fn fact_node<'f>(
+pub(super) fn fact_node<'f>(
     facts: &'f Facts,
     source_id: &str,
     span: ByteSpan,
@@ -608,7 +608,7 @@ impl Envelope {
 
 /// The node at the position subject of `resolved`: its document, offset,
 /// selected span, category, and structural status.
-fn position(resolved: &Resolved) -> Option<(&str, usize)> {
+pub(super) fn position(resolved: &Resolved) -> Option<(&str, usize)> {
     match parse_subject(resolved.subject()).ok()? {
         Subject::Position { path, offset } => Some((path, offset)),
         _ => None,

@@ -69,6 +69,9 @@ pub(crate) struct Hop {
     pub(crate) span: ByteSpan,
     /// What the plan runs.
     pub(crate) via: Via,
+    /// The first positional argument of a member applied to a receiver,
+    /// where the member's grant is written: the span of the written operand.
+    pub(crate) receiver: Option<ByteSpan>,
 }
 
 /// What an awaited plan runs.
@@ -94,7 +97,7 @@ pub(crate) enum Via {
 
 impl Via {
     /// Whether the hop is marked indirect.
-    const fn indirect(&self) -> bool {
+    pub(crate) const fn indirect(&self) -> bool {
         match self {
             Self::Direct(_) => false,
             Self::Member { indirect, .. } => *indirect,
@@ -201,9 +204,17 @@ pub(crate) fn hop(checker: &BodyChecker<'_, '_>, operand: &Node) -> Hop {
         }
         _ => Via::Value,
     };
+    let receiver = match (&via, &node.expr) {
+        (Via::Member { .. }, IrExpr::Call { arguments, .. }) => arguments
+            .positional
+            .first()
+            .map(|receiver| receiver.origin.span()),
+        _ => None,
+    };
     Hop {
         span: operand.origin.span(),
         via,
+        receiver,
     }
 }
 
@@ -224,6 +235,8 @@ struct Body<'c> {
     /// Whether it is an anonymous `proc`.
     #[cfg_attr(not(test), expect(dead_code, reason = "read by `observed`"))]
     anonymous: bool,
+    /// The anonymous `proc`, `proc` to `endproc`, when it is one.
+    span: Option<ByteSpan>,
 }
 
 /// Checks the rows of the bodies of `pass`, once per checked program, after
@@ -251,6 +264,32 @@ pub(crate) fn check_bodies(program: &Program<'_>, pass: &mut Pass) -> Vec<Diagno
             }
         }
         rows.push(performed);
+    }
+    // The effects of every body, as facts a query projects; the recording
+    // finalizes them after each body's verdict.
+    if crate::check::facts::records_effects() {
+        // An anonymous `fn` is a body of its own whose rows are empty.
+        let pure = Row::empty();
+        let inputs = bodies
+            .iter()
+            .map(|body| crate::check::facts::EffectsInput {
+                target: body.target,
+                module: body.module,
+                ceiling: &body.ceiling,
+                awaits: body.awaits,
+                anonymous: body.span,
+            })
+            .chain(anonymous_functions(program, pass).into_iter().map(
+                |(target, module, span)| crate::check::facts::EffectsInput {
+                    target,
+                    module,
+                    ceiling: &pure,
+                    awaits: &[],
+                    anonymous: Some(span),
+                },
+            ))
+            .collect::<Vec<_>>();
+        crate::check::facts::record_effects(program, pass, &inputs);
     }
     for (at, (body, performed)) in bodies.iter().zip(&rows).enumerate() {
         let Some(module) = program.modules.get(body.module) else {
@@ -338,6 +377,7 @@ fn bodies<'c>(program: &'c Program<'_>, pass: &'c Pass) -> Vec<Body<'c>> {
             written: entries(program, data.module, written),
             awaits: &checked.awaits.own,
             anonymous: false,
+            span: None,
         });
     }
     for (index, checked) in &pass.values {
@@ -362,9 +402,42 @@ fn bodies<'c>(program: &'c Program<'_>, pass: &'c Pass) -> Vec<Body<'c>> {
             written: entries(program, test.module, test.view.performs()),
             awaits: &checked.awaits.own,
             anonymous: false,
+            span: None,
         });
     }
     found
+}
+
+/// Each anonymous `fn` of every checked body of `pass`: the declaration
+/// whose body holds it, its module, and the anonymous `fn`, `fn` to
+/// `endfn`.
+fn anonymous_functions(
+    program: &Program<'_>,
+    pass: &Pass,
+) -> Vec<(Target, usize, ByteSpan)> {
+    let functions = pass.functions.iter().filter_map(|(index, checked)| {
+        let data = program.functions.get(*index)?;
+        Some((Target::Function(*index), data.module, checked))
+    });
+    let values = pass.values.iter().filter_map(|(index, checked)| {
+        let data = program.values.get(*index)?;
+        Some((Target::Value(*index), data.module, checked))
+    });
+    let tests = pass.tests.iter().filter_map(|(index, checked)| {
+        let test = program.tests.get(*index)?;
+        Some((Target::Test(*index), test.module, checked))
+    });
+    functions
+        .chain(values)
+        .chain(tests)
+        .flat_map(|(target, module, checked)| {
+            checked
+                .awaits
+                .functions
+                .iter()
+                .map(move |span| (target, module, *span))
+        })
+        .collect()
 }
 
 /// Adds each anonymous `proc` of `checked`, the body of `target` written in
@@ -385,6 +458,7 @@ fn anonymous<'c>(
             written: open.written.clone(),
             awaits: &open.awaits,
             anonymous: true,
+            span: Some(open.span),
         });
     }
 }

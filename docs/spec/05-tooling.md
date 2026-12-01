@@ -1048,22 +1048,41 @@ having a consequence never makes its predicate `passed`.
 
 ### Effect and authority projections
 
-The `effects` value is `{enclosing, application, target, authority}`, plus
-`witnesses` under `--expand effectWitnesses`.
+The `effects` value is `{enclosing, application, target, authority,
+awaited}`, plus `witnesses` under `--expand effectWitnesses`.
 
 | Field | Content |
 | --- | --- |
-| `enclosing` | `null` or `{identity, kind, ceiling, performed}`; `kind` is `function`, `proc`, `operation`, `anonymousFunction`, or `test`. An operation's ceiling includes its owner. |
+| `enclosing` | `null` or `{identity, kind, ceiling, performed}`; `kind` is `function`, `proc`, `operation`, `anonymousFunction`, or `test`. An operation's ceiling includes its owner. An anonymous `fn` or `proc` is a body of its own, with `identity` `null`; an anonymous `fn` has empty rows. |
 | `application` | `null` or `{immediate, latent, awaitSite}`. Building a plan performs none of its latent row. |
 | `target` | `null` or `{entry, bindings, possibleOperations, startupOperations}`: the reviewed recipes and drivers and the operations they allow, never a blanket permission. |
 | `authority` | the grant projections known at this position and, explicitly, what is unknown. It grants nothing. |
-| `witnesses` | `{root, hops}` per root, in identity order. A hop is `{span, callee}`; `callee` is `{kind, identity}` with kind `function`, `proc`, `operation`, `functionValue`, or `contractMember`. |
+| `awaited` | `null`, or at the application an `await` directly takes that applies a member bound with `external @host`, `{operation, delivery, binding}`: the wire symbol and the delivery class atom of the member's registry row, and `binding`, a fact of its own, the binding of `target` for the receiver's leaf when the enclosing declaration is a target's entry and the receiver is a grant its recipe binds (a parameter, or a leaf of a structural record parameter), otherwise unavailable. |
+| `witnesses` | `{root, hops}` per root, in identity order; `root` is an entity reference record, as every root of a row is. A hop is `{span, callee}`: `span` is a span record, and `callee` is `{kind, identity}` with kind `function`, `proc`, `operation`, `functionValue`, or `contractMember` and `identity` the canonical identity string, `null` for a function value. |
+
+The records of `target` and `authority` are these. No field of a payload
+record is named by a reserved word.
+
+| Record | Fields |
+| --- | --- |
+| `target` | `entry` (identity record), `bindings`, `possibleOperations`, `startupOperations`, `policies` |
+| binding | `leaf`, `operationInterface` (entity reference record), `provider`, `policy` (policy hash, or `""` for none), `limits` |
+| possible operation | `leaf`, `operation` (wire symbol), `delivery` (delivery class atom) |
+| startup operation | `leaf`, `operationInterface` |
+| authority entry | `name`, `operationInterface`, `leaf`, `policy`, `limits`, `status` |
+
+`policies` is a dict from each policy hash a binding names to its
+normalized `@scopePolicy.v1` document, as the `run` payload writes its
+`policies`: the hash is the policy in plain terms.
 
 A witness is the same chain, with the same tie-breaks, that
-`@effect.outsideCeiling` reports. For each `await` a report shows the
-operation, its delivery class, the driver bound for the target, and the
-policy in plain terms. A static summary names operation interfaces; it never
-invents which resource a run will touch.
+`@effect.outsideCeiling` reports. For each `await` the report is `awaited`
+at its operand: the operation, its delivery class, the driver bound for
+the target (`binding.provider`), and the policy in plain terms
+(`binding.policy`, its document under `target.policies`). The witness of an
+`await` is the witness of `effectWitnesses` whose first hop is at the
+`await`. A static summary names operation interfaces; it never invents
+which resource a run will touch.
 
 ### Index records
 

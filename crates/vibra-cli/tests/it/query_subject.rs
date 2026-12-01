@@ -119,14 +119,14 @@ fn the_options_come_from_the_closed_table() {
         &[
             "@app.math.double",
             "--include",
-            "effects,syntax",
+            "index,syntax",
             "--expand",
             "references",
         ],
     );
     assert_eq!(code, 0, "{document}");
     let unavailable = json!({"status": "unavailable", "value": null});
-    assert_eq!(document["payload"]["metadata"]["effects"], unavailable);
+    assert_eq!(document["payload"]["metadata"]["index"], unavailable);
     assert_eq!(document["payload"]["metadata"]["syntax"], unavailable);
     assert_eq!(document["payload"]["expansions"]["references"], unavailable);
     for options in [

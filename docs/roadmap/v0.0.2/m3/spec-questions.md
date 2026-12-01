@@ -1420,17 +1420,19 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   explicitly, what is unknown"; neither is defined further. A static
   summary "never invents which resource a run will touch".
 - **Ruling (integrator).** `immediate` is the row evaluating the operands
-  performs (empty, since operands are pure); `latent` the plan's complete
-  row; `awaitSite` the span record of the `await` whose direct operand the
-  application is, else `null`. `authority` is a list, one entry per
-  grant-typed parameter or local visible at the position, of
-  `{name, interface, leaf, policy, limits, status}`: for a parameter of a
-  target's entry, `leaf`, `policy` (the normalized rules), and `limits` come
-  from the recipe with `status: exact`; for every other binding they are
-  `null` with `status: unavailable`, which is the explicit unknown.
-  `target` is filled only when the enclosing declaration is a target's
-  entry. The effects of a body are finalized after the body's verdict, so a
-  rejected body's `performed` is `unavailable`, never a partial exact row.
+  performs: the union of the rows of the `await` nodes written inside them;
+  `latent` the plan's complete row; `awaitSite` the span record of the
+  `await` whose direct operand the application is, else `null`. `authority`
+  is a list, one entry per grant-typed parameter or local visible at the
+  position, of `{name, operationInterface, leaf, policy, limits, status}`:
+  for a parameter of a target's entry, `leaf`, `policy` (the hash of the
+  normalized policy, `""` for none), and `limits` come from the recipe with
+  `status: exact`; for every other binding they are `null` with
+  `status: unavailable`, which is the explicit unknown. `target` is filled
+  only when the enclosing declaration is a target's entry, and its
+  `policies` holds the document of each hash a binding names. The effects of a body are
+  finalized after the body's verdict, so a rejected body's `performed` is
+  `unavailable`, never a partial exact row.
 - **Depends.** Step 21. Rows `V2-TOOL-query-effects-*`.
 
 ### Q36. A query over a snapshot the limit or a capture fault stops
