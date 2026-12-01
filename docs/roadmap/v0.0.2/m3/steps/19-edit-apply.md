@@ -42,13 +42,13 @@ Crates: `vibra-workspace`, `vibra-cli`, `vibra-schema`, `vibra-conformance`.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-fs-scope/src/lib.rs:339` | `pub use windows::{` | the held root and its operations; the same names from `posix` after step 06 |
+| `crates/vibra-fs-scope/src/lib.rs:363` | `pub use windows::{` | the held root and its operations; the same names from `posix` after step 06 |
 | `crates/vibra-fs-scope/src/windows.rs:293` | `pub fn open_for_replace` | a destination's real names, link count, and bytes before the move |
 | `crates/vibra-fs-scope/src/windows.rs:442` | `pub fn create_new` | the coordination file, created exclusively with no delete access |
 | `crates/vibra-fs-scope/src/windows.rs:451` | `pub fn create_for_publish` | every reserved file, created exclusively with the delete access a rename by handle needs; a file made any other way is not renamable |
 | `crates/vibra-fs-scope/src/windows.rs:331` | `pub fn open_parent` | the held directory of each destination |
-| `crates/vibra-fs-scope/src/lib.rs:572` | `pub fn read_at_most` | the bytes read through a destination's handle for the replayed observations |
-| `crates/vibra-fs-scope/src/lib.rs:548` | `pub fn real_names` | the real-name check |
+| `crates/vibra-fs-scope/src/lib.rs:596` | `pub fn read_at_most` | the bytes read through a destination's handle for the replayed observations |
+| `crates/vibra-fs-scope/src/lib.rs:572` | `pub fn real_names` | the real-name check |
 | `crates/vibra-workspace/src/discovery.rs:169` | `let bytes = tree.read(&marker)` | where a package's `project.vibon` is read: inside the hold the seam of step 02 takes around discovery |
 | `crates/vibra-workspace/src/dependencies.rs:376` | `self.tree.read(&marker)` | where a `@path` dependency's project file is read: the set grows here and the acquisition loop restarts |
 | `crates/vibra-workspace/src/format_plan.rs:273` | `pub fn write` | the current writer of `fmt --write`, outside the scoped adapter, replaced by the publisher |
@@ -300,7 +300,7 @@ seam of the engine; a "kill" ends the process at the named point.
 | `ATK-coordination-run-releases-before-program` | positive | `run @gate` on `D` under a hook that records lock operations and pauses the program at its first effect, while `P --write` is issued in another process | the shared locks of both packages are released after the capture is complete and before the program's first effect; the writer applies while the program is paused; `test` of the whole suite releases likewise before its first item | Q56: "One owner"; I30 |
 | `ATK-coordination-lock-identity` | negative | a hook replaces `.vibra-lock` by another file between the open and the lock, then between the lock and the identity check | the holder's `is_still` fails and the package is retried on the new file; with the file removed and nothing in its place, a writer creates it and a reader records an absence | Q56: "the holder checks that the name still names the object it locked" |
 | `ATK-coordination-lock-not-regular-refused` | negative | `.vibra-lock` a symbolic link, a directory, and a file with two hard links | each `@project.ioError` at the file before any read; nothing locked | Q56: "a regular file with one link" |
-| `ATK-coordination-lock-not-inherited` | positive | a writer spawns a child process while holding its locks (a hook) and the child outlives it | the child holds no handle on the file; a writer that follows the parent's death acquires at once | Q56: "the handle is not inherited by a child" |
+| `ATK-coordination-lock-not-inherited` | positive | a writer spawns a child process while holding its locks (a hook) and the child outlives it | the child holds no handle on the file once it executes; a writer that follows the parent's death acquires at once | Q56: "the handle is not inherited by a child" |
 | `ATK-coordination-concurrent-first-creation` | positive | two writers on a package with no coordination file, started together | one creates the file, the other reopens the winner's file; one applies and the other is busy or applies after it; one file exists | Q56: "concurrent first creation reopens the winner's file" |
 | `ATK-edit-apply-fingerprint-mismatch` | negative | a plan whose edit fingerprint is altered | refused before any write | Q13 |
 | `ATK-edit-apply-pinned-approval-denied` | negative | the plan of `V2-TOOL-edit-replace-test-voids-approval` with `--write --expect-approval <the approval's identity>`; then the plan of `V2-TOOL-edit-subject-test` under the pin | `@tool.actionDenied` related to `tests/math.vib` at offset 0; `@command.diagnostics`; `applied: false`; every byte unchanged; for the second, related to the file at offset 0 and to the selector, the two causes of its `voids` entry in Q9's order | Q10: "a command whose result would void `D` is refused with nothing written"; Q9: one list of causes |

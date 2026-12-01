@@ -8,7 +8,9 @@ use vibra_fs_scope::{
     EntryKind, Metadata, ScopeError, ScopedDir, WalkError, check_name,
 };
 
-use crate::{Sandbox, case_insensitive, create, file_id, not_run, read_opened};
+use crate::{
+    Sandbox, case_insensitive, create, file_id, not_run, output_of, read_opened,
+};
 
 /// The request name of a row that asks for `stored` under another case:
 /// `alias` on a case-insensitive volume, and on a case-sensitive one, where
@@ -425,17 +427,19 @@ fn a_root_on_a_remote_volume_is_unsupported() {
 #[test]
 fn no_handle_kept() {
     let exe = std::env::current_exe().unwrap();
-    let output = Command::new(exe)
-        .args([
-            "controls::no_handle_kept_child",
-            "--exact",
-            "--ignored",
-            "--nocapture",
-            "--test-threads=1",
-        ])
-        .env(CHILD, "1")
-        .output()
-        .unwrap();
+    let output = output_of(
+        Command::new(exe)
+            .args([
+                "controls::no_handle_kept_child",
+                "--exact",
+                "--ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(CHILD, "1"),
+        None,
+    )
+    .unwrap();
     let stderr = String::from_utf8_lossy(&output.stderr);
     let stdout = String::from_utf8_lossy(&output.stdout);
     if let Some(line) = stderr.lines().find(|line| line.starts_with("NOT RUN")) {
@@ -463,15 +467,16 @@ const CHILD: &str = "VIBRA_FS_SCOPE_HANDLE_CHILD";
 /// The handle count of this process, read by another process.
 #[cfg(windows)]
 fn handle_count() -> Result<u64, String> {
-    let output = Command::new("powershell")
-        .args([
+    let output = output_of(
+        Command::new("powershell").args([
             "-NoProfile",
             "-NonInteractive",
             "-Command",
             &format!("(Get-Process -Id {}).HandleCount", std::process::id()),
-        ])
-        .output()
-        .map_err(|error| format!("cannot run powershell: {error}"))?;
+        ]),
+        None,
+    )
+    .map_err(|error| format!("cannot run powershell: {error}"))?;
     String::from_utf8_lossy(&output.stdout)
         .trim()
         .parse()

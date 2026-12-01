@@ -2444,7 +2444,8 @@ Chapters: [01 source](../../../spec/01-source-language.md),
     holder checks that the name still names the object it locked (the
     volume serial and file index, or the device and inode, agree) and
     retries otherwise; the handle is not inherited by a child process (no
-    inheritance on Windows, `O_CLOEXEC` on POSIX); concurrent first creation
+    inheritance on Windows; `O_CLOEXEC` on POSIX, where a child being
+    started holds a copy until it executes); concurrent first creation
     is an exclusive create whose loser reopens the winner's file. A program
     that removes or replaces the file is outside the guarantee, as any write
     behind the tool is.

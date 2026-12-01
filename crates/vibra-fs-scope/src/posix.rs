@@ -10,8 +10,8 @@
 //! real name is the name of the one entry of its parent whose inode is the
 //! opened entry's, read through a directory stream of its own. Intermediate
 //! descriptors live only for one operation; the next one walks from the root
-//! again. Every descriptor carries `O_CLOEXEC`, so no child process inherits
-//! one.
+//! again. Every descriptor carries `O_CLOEXEC`, so a child process keeps
+//! none once it executes its program.
 //!
 //! POSIX has no rename and no removal by descriptor: `renameat` and
 //! `unlinkat` act on a name in the held directory, which is the platform's
@@ -689,8 +689,10 @@ impl ScopedFile {
     /// retries within its bound. The lock is advisory, and every vibra
     /// command honours it. It ends when every descriptor of the open file is
     /// closed, so when the process ends; the crate never unlocks it
-    /// otherwise, and the descriptor carries `O_CLOEXEC`, so no child process
-    /// keeps it.
+    /// otherwise. The descriptor carries `O_CLOEXEC`, so a child process
+    /// keeps no copy once it executes its program; a child that another
+    /// thread is starting holds one until then, and with it the lock, which
+    /// the crate documentation states.
     pub fn lock(&self, mode: LockMode) -> Result<(), ScopeError> {
         match sys::active().flock(sys::fd_of(&self.file), mode) {
             Ok(()) => Ok(()),

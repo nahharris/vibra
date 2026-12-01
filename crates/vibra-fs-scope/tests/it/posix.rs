@@ -16,9 +16,10 @@ use std::time::{Duration, Instant};
 use vibra_fs_scope::{LockMode, RenameMode, ScopeError, ScopedDir};
 
 use crate::{
-    APP, NEW, OLD, SECRET, Sandbox, app_dir, assert_denied, case_insensitive, create,
-    is_already_exists, is_denied, is_denied_reparse, is_not_a_file, is_unsupported,
-    main_vib, not_run, publish_bytes, symlink_dir, symlink_file, workspace,
+    APP, NEW, NoChildStarting, OLD, SECRET, Sandbox, app_dir, assert_denied,
+    case_insensitive, create, is_already_exists, is_denied, is_denied_reparse,
+    is_not_a_file, is_unsupported, main_vib, not_run, output_of, publish_bytes,
+    start_child, symlink_dir, symlink_file, workspace,
 };
 
 /// The names in `src/app`, sorted.
@@ -92,29 +93,26 @@ struct Mounted {
 
 impl Drop for Mounted {
     fn drop(&mut self) {
-        let point = self.point.display().to_string();
-        let _ = if std::env::consts::OS == "macos" {
-            Command::new("hdiutil")
-                .args(["detach", "-force", &point])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
+        let (program, undo) = if std::env::consts::OS == "macos" {
+            ("hdiutil", ["detach", "-force"])
         } else {
-            Command::new("sudo")
-                .args(["-n", "umount", &point])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
+            ("sudo", ["-n", "umount"])
         };
+        let mut command = Command::new(program);
+        command
+            .args(undo)
+            .arg(&self.point)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        if let Ok(mut child) = start_child(&mut command, None) {
+            let _ = child.wait();
+        }
     }
 }
 
 /// Runs `program` with `args`; `Err` carries why it did not succeed.
 fn run(program: &str, args: &[&str]) -> Result<(), String> {
-    let output = Command::new(program)
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
+    let output = output_of(Command::new(program).args(args), None)
         .map_err(|error| format!("cannot run {program}: {error}"))?;
     if output.status.success() {
         Ok(())
@@ -199,7 +197,7 @@ fn remote_mount() -> Option<PathBuf> {
     const REMOTE: [&str; 7] =
         ["nfs", "nfs4", "cifs", "smb3", "smbfs", "afpfs", "webdav"];
     let table = if std::env::consts::OS == "macos" {
-        let output = Command::new("mount").output().ok()?;
+        let output = output_of(&mut Command::new("mount"), None).ok()?;
         String::from_utf8_lossy(&output.stdout).into_owned()
     } else {
         fs::read_to_string("/proc/mounts").ok()?
@@ -407,8 +405,11 @@ const CHILD: &str = "VIBRA_FS_SCOPE_POSIX_CHILD";
 
 const LOCK: &str = ".vibra-lock";
 
-fn spawn_child(task: &str, stdout: Stdio) -> Child {
-    Command::new(std::env::current_exe().unwrap())
+/// Starts this test binary as a child running [`lock_child_helper`] with
+/// `task`; `held` is the caller's [`NoChildStarting`], when it holds it.
+fn spawn_child(task: &str, stdout: Stdio, held: Option<&NoChildStarting>) -> Child {
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    command
         .args([
             "posix::lock_child_helper",
             "--exact",
@@ -418,9 +419,8 @@ fn spawn_child(task: &str, stdout: Stdio) -> Child {
         .env(CHILD, task)
         .stdin(Stdio::null())
         .stdout(stdout)
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap()
+        .stderr(Stdio::null());
+    start_child(&mut command, held).unwrap()
 }
 
 /// Waits for the child's `LOCKED pid=<pid>;` line and returns the pid.
@@ -451,7 +451,7 @@ fn lock_child_helper() {
     let holder = root.open_read(&[LOCK]).unwrap();
     holder.lock(LockMode::Exclusive).unwrap();
     let pid = if mode == "spawn" {
-        spawn_child("sleep|", Stdio::null()).id()
+        spawn_child("sleep|", Stdio::null(), None).id()
     } else {
         std::process::id()
     };
@@ -473,7 +473,11 @@ fn assert_busy_at_once(result: Result<(), ScopeError>, started: Instant, case: &
     );
 }
 
-// Row `ATK-posix-lock-dies-with-process`.
+// Row `ATK-posix-lock-dies-with-process`. The row asserts the lock free
+// after a holder of this process is dropped and after a child holder ends,
+// so it holds `NoChildStarting` through its last such assertion: a child
+// another test is starting meanwhile would hold a copy of a dropped
+// descriptor, and its lock, until it executes its program.
 #[test]
 fn atk_posix_lock_dies_with_process() {
     let row = "ATK-posix-lock-dies-with-process";
@@ -482,6 +486,7 @@ fn atk_posix_lock_dies_with_process() {
     fs::write(&lock_path, b"").unwrap();
     let root = sandbox.root();
 
+    let quiet = NoChildStarting::hold();
     let first = root.open_read(&[LOCK]).unwrap();
     let second = root.open_read(&[LOCK]).unwrap();
     first.lock(LockMode::Shared).unwrap();
@@ -502,7 +507,7 @@ fn atk_posix_lock_dies_with_process() {
 
     // A child holds the lock and is killed.
     let task = format!("hold|{}", sandbox.inside().display());
-    let mut holder = spawn_child(&task, Stdio::piped());
+    let mut holder = spawn_child(&task, Stdio::piped(), Some(&quiet));
     wait_locked(&mut holder);
     let next = root.open_read(&[LOCK]).unwrap();
     let started = Instant::now();
@@ -521,15 +526,18 @@ fn atk_posix_lock_dies_with_process() {
     // A holder spawns a child that outlives it; the child holds no
     // descriptor, so a writer after the holder's death locks at once.
     let task = format!("spawn|{}", sandbox.inside().display());
-    let mut holder = spawn_child(&task, Stdio::piped());
+    let mut holder = spawn_child(&task, Stdio::piped(), Some(&quiet));
     let sleeper = wait_locked(&mut holder);
     holder.kill().unwrap();
     holder.wait().unwrap();
     let writer = root.open_read(&[LOCK]).unwrap();
     let locked = writer.lock(LockMode::Exclusive);
-    let _ = Command::new("kill")
-        .args(["-9", &sleeper.to_string()])
-        .status();
+    let mut kill = Command::new("kill");
+    kill.args(["-9", &sleeper.to_string()]);
+    if let Ok(mut child) = start_child(&mut kill, Some(&quiet)) {
+        let _ = child.wait();
+    }
+    drop(quiet);
     assert!(
         locked.is_ok(),
         "{row}: the spawned child kept the lock: {locked:?}"

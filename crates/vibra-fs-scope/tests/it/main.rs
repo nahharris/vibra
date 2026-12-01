@@ -9,6 +9,8 @@
 //! standard error and returns; a NOT RUN case is never counted as passed.
 //! `posix` holds the rows of the POSIX adapter on the real filesystem, and
 //! `seam` the rows that drive it through the scripted system-call seam.
+//! Every child process starts through `start_child`, which `children`
+//! checks.
 
 #![allow(
     clippy::expect_used,
@@ -19,6 +21,7 @@
 )]
 
 mod attacks;
+mod children;
 mod controls;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod posix;

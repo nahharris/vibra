@@ -244,7 +244,8 @@ impl ScopedFile {
     /// file, shared or exclusive, LOCKFILE_FAIL_IMMEDIATELY; flock(2) with
     /// LOCK_SH or LOCK_EX and LOCK_NB. `Busy` when another holder is in the
     /// way; the caller retries within its bound. The handle is not inherited
-    /// by a child process (no inheritance on Windows, O_CLOEXEC on POSIX).
+    /// by a child process (no inheritance on Windows; O_CLOEXEC on POSIX, where a
+    /// child being started holds a copy until it executes).
     pub fn lock(&self, mode: LockMode) -> Result<(), ScopeError>;   // Busy | Io
     /// Whether this handle still is the object the name `leaf` of `parent`
     /// refers to (the volume serial and file index, or the device and inode,
@@ -1073,7 +1074,8 @@ two-phase locking over the whole package set:
   holder checks that the name still names the object it locked (the volume
   serial and file index, or the device and inode, agree) and retries
   otherwise; the handle is not inherited by a child process (no inheritance
-  on Windows, `O_CLOEXEC` on POSIX); concurrent first creation is an
+  on Windows; `O_CLOEXEC` on POSIX, where a child being started holds a
+  copy until it executes); concurrent first creation is an
   exclusive create whose loser reopens the winner's file. A program that
   removes or replaces the file is outside the guarantee, as any write
   behind the tool is.
@@ -1286,7 +1288,7 @@ difference that cannot be closed:
 | removal of a regular file | by handle, `FileDispositionInfoEx` with POSIX semantics: the object that was checked is the object removed | `fstatat(AT_SYMLINK_NOFOLLOW)` then `unlinkat(2)` **by name**: an entry exchanged between the two calls is what `unlinkat` removes | the same |
 | rename of the reserved file | by handle: the object that was flushed is the object renamed; the writer's `is_still` check after the rename always answers true | `renameat(2)` **by name**: a reserved name exchanged for another file between the flush and the call renames the other file; the adapter does not see it, and the writer detects it after the rename by `is_still` of its staged descriptor against the destination name and reports a moved document whose result is not the staged one (Q47) | the same |
 | what the by-name window cannot detect | no window | exactly three exchanges inside the held directory, none detectable by the adapter: a destination exchanged and then overwritten by the staged bytes; a removed name whose object was exchanged; a name moved inside the held directory after its scan. The exchange of the reserved source is not among them: it is detected after the fact by the writer, not by the adapter. Confinement is unaffected, since every operation is relative to a held descriptor and the exchanged object lies under the same scope; the three are recorded here, in the crate's documentation, and in the exit record, and no row claims the adapter detects them | the same |
-| the coordination lock | `LockFileEx` on one byte, shared or exclusive, `LOCKFILE_FAIL_IMMEDIATELY`; mandatory for other handles' reads and writes of that byte; released at handle close or process end (documented); the handle is not inheritable; the identity check compares the volume serial and file index of the handle with those of the name | `flock(2)` `LOCK_SH`, `LOCK_EX`, `LOCK_NB`; advisory, which every vibra command honours; released when every descriptor closes (documented), hence at process death (derived); `O_CLOEXEC`; the identity check compares `st_dev` and `st_ino` of the descriptor with those of the name | the same (`LOCK_SH`, `LOCK_EX`, `LOCK_NB` documented; the release at close is not stated on Apple's page: derived) |
+| the coordination lock | `LockFileEx` on one byte, shared or exclusive, `LOCKFILE_FAIL_IMMEDIATELY`; mandatory for other handles' reads and writes of that byte; released at handle close or process end (documented); the handle is not inheritable; the identity check compares the volume serial and file index of the handle with those of the name | `flock(2)` `LOCK_SH`, `LOCK_EX`, `LOCK_NB`; advisory, which every vibra command honours; released when every descriptor closes (documented), hence at process death (derived); `O_CLOEXEC`, so a child being started holds a copy until it executes; the identity check compares `st_dev` and `st_ino` of the descriptor with those of the name | the same (`LOCK_SH`, `LOCK_EX`, `LOCK_NB` documented; the release at close is not stated on Apple's page: derived) |
 | durability of a file's bytes | `FlushFileBuffers` on the handle | `fsync(2)` on the descriptor | `fsync(2)` then `fcntl(F_FULLFSYNC)` |
 | durability of a directory's entries | nothing documented; the NTFS journal is the assumption | `fsync(2)` on the directory descriptor | `fsync` and `F_FULLFSYNC` on the directory descriptor (the effect of `F_FULLFSYNC` on a directory is unverified against the documentation) |
 | a remote volume | `FILE_REMOTE_DEVICE` of the volume: refused | `fstatfs(2)` `f_type` of NFS, SMB, CIFS, FUSE: refused | `fstatfs(2)` `f_fstypename` of `nfs`, `smbfs`, `afpfs`, `webdav`: refused |
