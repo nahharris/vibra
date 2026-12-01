@@ -131,9 +131,11 @@
 //! - Creation is exclusive, for a file and for a directory: an existing entry
 //!   under any alias is [`ScopeError::AlreadyExists`] and nothing changes.
 //!   Nothing is created and then removed.
-//! - No handle the crate opens is inheritable (`O_CLOEXEC` on Linux and
-//!   macOS), so a child process never holds one, nor its lock. A lock is
-//!   never released except by closing its handle.
+//! - No handle the crate opens is inheritable. On Windows a child process
+//!   never holds one, nor its lock. On Linux and macOS every descriptor
+//!   carries `O_CLOEXEC`, so a child keeps none once it executes its
+//!   program; until then it holds a copy, as the next section states. A
+//!   lock is never released except by closing its handle.
 //!
 //! ## The by-name window on Linux and macOS
 //!
@@ -156,6 +158,20 @@
 //! operation is relative to a held descriptor and the exchanged entry lies
 //! in the same held directory. What is closed is the one exchange the
 //! no-replace rename closes: a created document never overwrites an arrival.
+//!
+//! ## A lock and a child being started, on Linux and macOS
+//!
+//! A `flock(2)` lock belongs to the open file description of the descriptor
+//! that took it, and is released when the last descriptor of that open file
+//! description closes. A child process holds a copy of every descriptor of
+//! its parent from its creation until it executes its program, when
+//! `O_CLOEXEC` closes the copy. So a child that another thread of the
+//! holder's process is starting holds the lock's open file description
+//! until it executes: a handle closed in that window leaves the lock held
+//! until the child executes, and a lock requested meanwhile is
+//! [`ScopeError::Busy`]. `Busy` is the true answer in that window; the
+//! adapter retries nothing. On macOS this follows from the release at close,
+//! which Apple's page does not state (derived as on Linux).
 //!
 //! ## What the platforms document
 //!
@@ -225,11 +241,19 @@
 //!   disk. For that an explicit fsync() on a file descriptor for the
 //!   directory is also needed".
 //! - `flock(2)`, the lock: `LOCK_EX` "Only one process may hold an exclusive
-//!   lock for a given file at a given time", and "the lock is released
-//!   either by an explicit LOCK_UN operation on any of these duplicate file
-//!   descriptors, or when all such file descriptors have been closed". The
-//!   release at the holder's death follows from that sentence and the
-//!   closing of every descriptor at exit: derived, not quoted.
+//!   lock for a given file at a given time"; "Locks created by flock() are
+//!   associated with an open file description (see open(2)). This means
+//!   that duplicate file descriptors (created by, for example, fork(2) or
+//!   dup(2)) refer to the same lock"; and "the lock is released either by an
+//!   explicit LOCK_UN operation on any of these duplicate file descriptors,
+//!   or when all such file descriptors have been closed". The release at the
+//!   holder's death follows from that sentence and the closing of every
+//!   descriptor at exit: derived, not quoted.
+//! - `fork(2)`, a child being started: "The child inherits copies of the
+//!   parent's set of open file descriptors. Each file descriptor in the
+//!   child refers to the same open file description (see open(2)) as the
+//!   corresponding file descriptor in the parent". `execve(2)`, the end of
+//!   the copy: "File descriptors that are marked close-on-exec are closed".
 //!
 //! macOS, from Apple's published manual pages of `xnu`:
 //!
@@ -311,7 +335,7 @@
 //! | removal of a regular file | by handle, `FileDispositionInfoEx` with POSIX semantics: the object that was checked is the object removed | `fstatat(AT_SYMLINK_NOFOLLOW)` then `unlinkat(2)` **by name**: an entry exchanged between the two calls is what `unlinkat` removes | the same |
 //! | rename of the reserved file | by handle, `NtSetInformationFile` with `FileRenameInformationEx`, of a file `create_for_publish` created (any other handle is `Denied` before any call): the object that was flushed is the object renamed; the writer's `is_still` check after the rename always answers true | `renameat(2)` **by name**, of a file `create_for_publish` created (any other is `Denied` before any call), whose name in the held directory must be its descriptor's object (`Denied` otherwise): a reserved name exchanged for another file between that check and the call renames the other file; the adapter does not see it, and the writer detects it after the rename by `is_still` of its staged descriptor against the destination name | the same |
 //! | what the by-name window cannot detect | no window | exactly three exchanges inside the held directory, none detected by the adapter: a destination exchanged and then overwritten by the staged bytes; a removed name whose object was exchanged; a name moved inside the held directory after its scan | the same |
-//! | the coordination lock | `LockFileEx` on one byte, shared or exclusive, `LOCKFILE_FAIL_IMMEDIATELY`; mandatory for other handles' reads and writes of that byte; released at handle close or process end (documented); the handle is not inheritable; the identity check compares the volume serial and file index of the handle with those of the name | `flock(2)` `LOCK_SH` or `LOCK_EX` with `LOCK_NB`, `EWOULDBLOCK` as `Busy`; advisory, which every vibra command honours; released when every descriptor closes (documented), hence at process death (derived); `O_CLOEXEC`; the identity check compares `st_dev` and `st_ino` of the descriptor with those of the name, a regular file with one link | the same (`LOCK_SH`, `LOCK_EX`, `LOCK_NB` documented; the release at close is not stated on Apple's page: derived) |
+//! | the coordination lock | `LockFileEx` on one byte, shared or exclusive, `LOCKFILE_FAIL_IMMEDIATELY`; mandatory for other handles' reads and writes of that byte; released at handle close or process end (documented); the handle is not inheritable; the identity check compares the volume serial and file index of the handle with those of the name | `flock(2)` `LOCK_SH` or `LOCK_EX` with `LOCK_NB`, `EWOULDBLOCK` as `Busy`; advisory, which every vibra command honours; released when every descriptor closes (documented), hence at process death (derived); `O_CLOEXEC`, so a child keeps no descriptor once it executes its program, and a child that another thread of the holder's process is starting holds a copy of the descriptor, and the lock with it, until then; the identity check compares `st_dev` and `st_ino` of the descriptor with those of the name, a regular file with one link | the same (`LOCK_SH`, `LOCK_EX`, `LOCK_NB` documented; the release at close is not stated on Apple's page: derived) |
 //! | durability of a file's bytes | `FlushFileBuffers` on the handle | `fsync(2)` on the descriptor | `fsync(2)` then `fcntl(F_FULLFSYNC)` |
 //! | durability of a directory's entries | nothing documented; the NTFS journal is the assumption | `fsync(2)` on the directory descriptor | `fsync` and `F_FULLFSYNC` on the directory descriptor (the effect of `F_FULLFSYNC` on a directory is unverified against the documentation) |
 //! | a remote volume | `FILE_REMOTE_DEVICE` of the volume: refused | `fstatfs(2)` `f_type` of NFS, SMB, CIFS, SMB2, FUSE: `Unsupported` | `fstatfs(2)` `f_fstypename` of `nfs`, `smbfs`, `afpfs`, `webdav`: `Unsupported` |

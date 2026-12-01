@@ -22,9 +22,9 @@ use vibra_fs_scope::{
 };
 
 use crate::{
-    SECRET, Sandbox, assert_denied, case_insensitive, is_already_exists,
-    is_denied_name, is_denied_reparse, is_not_a_file, not_run, read_opened, short_name,
-    symlink_dir, symlink_file,
+    NoChildStarting, SECRET, Sandbox, assert_denied, case_insensitive,
+    is_already_exists, is_denied_name, is_denied_reparse, is_not_a_file, not_run,
+    read_opened, short_name, start_child, symlink_dir, symlink_file,
 };
 
 const OLD: &[u8] = b"the old document\n";
@@ -822,9 +822,10 @@ fn directory_flush() {
 const CHILD: &str = "VIBRA_FS_SCOPE_PUBLISH_CHILD";
 
 /// Starts this test binary as a child running [`child_process_helper`] with
-/// `task`.
-fn spawn_child(task: &str, stdout: Stdio) -> Child {
-    Command::new(std::env::current_exe().unwrap())
+/// `task`; `held` is the caller's [`NoChildStarting`], when it holds it.
+fn spawn_child(task: &str, stdout: Stdio, held: Option<&NoChildStarting>) -> Child {
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    command
         .args([
             "publish::child_process_helper",
             "--exact",
@@ -834,9 +835,8 @@ fn spawn_child(task: &str, stdout: Stdio) -> Child {
         .env(CHILD, task)
         .stdin(Stdio::null())
         .stdout(stdout)
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap()
+        .stderr(Stdio::null());
+    start_child(&mut command, held).unwrap()
 }
 
 /// Waits for the child's `LOCKED pid=<pid>;` line and returns the pid.
@@ -867,7 +867,7 @@ fn child_process_helper() {
     let holder = root.open_read(&[LOCK]).unwrap();
     holder.lock(LockMode::Exclusive).unwrap();
     let pid = if mode == "spawn" {
-        spawn_child("sleep|", Stdio::null()).id()
+        spawn_child("sleep|", Stdio::null(), None).id()
     } else {
         std::process::id()
     };
@@ -876,8 +876,9 @@ fn child_process_helper() {
     drop(holder);
 }
 
-/// Ends the process `pid`, which this test started.
-fn kill(pid: u32) {
+/// Ends the process `pid`, which this test started, while the test holds
+/// `held`.
+fn kill(pid: u32, held: &NoChildStarting) {
     #[cfg(windows)]
     let mut command = Command::new("taskkill");
     #[cfg(windows)]
@@ -886,7 +887,10 @@ fn kill(pid: u32) {
     let mut command = Command::new("kill");
     #[cfg(unix)]
     command.args(["-9", &pid.to_string()]);
-    let _ = command.stdout(Stdio::null()).stderr(Stdio::null()).status();
+    command.stdout(Stdio::null()).stderr(Stdio::null());
+    if let Ok(mut child) = start_child(&mut command, Some(held)) {
+        let _ = child.wait();
+    }
 }
 
 #[track_caller]
@@ -903,7 +907,11 @@ fn assert_busy_at_once(result: Result<(), ScopeError>, started: Instant, case: &
 }
 
 // Row `ATK-publish-lock-shared-exclusive`, and the positions of "the lock
-// dies with its holder".
+// dies with its holder". The row asserts the lock free after holders of
+// this process are dropped and after a child holder ends, so it holds
+// `NoChildStarting` through its last such assertion: a child another test
+// is starting meanwhile would hold a copy of a dropped descriptor, and its
+// lock, until it executes its program.
 #[test]
 fn atk_publish_lock_shared_exclusive() {
     let row = "ATK-publish-lock-shared-exclusive";
@@ -915,6 +923,7 @@ fn atk_publish_lock_shared_exclusive() {
     fs::write(&lock_path, b"").unwrap();
     let root = sandbox.root();
 
+    let quiet = NoChildStarting::hold();
     let first = root.open_read(&[LOCK]).unwrap();
     let second = root.open_read(&[LOCK]).unwrap();
     let third = root.open_read(&[LOCK]).unwrap();
@@ -935,7 +944,7 @@ fn atk_publish_lock_shared_exclusive() {
 
     // A holder killed: the next holder proceeds, and no file was removed.
     let task = format!("hold|{}", sandbox.inside().display());
-    let mut holder = spawn_child(&task, Stdio::piped());
+    let mut holder = spawn_child(&task, Stdio::piped(), Some(&quiet));
     wait_locked(&mut holder);
     let next = root.open_read(&[LOCK]).unwrap();
     let started = Instant::now();
@@ -957,13 +966,14 @@ fn atk_publish_lock_shared_exclusive() {
     // `windows::tests::no_handle_is_inheritable` in the crate checks the
     // inheritance flag of every handle the adapter opens.
     let task = format!("spawn|{}", sandbox.inside().display());
-    let mut holder = spawn_child(&task, Stdio::piped());
+    let mut holder = spawn_child(&task, Stdio::piped(), Some(&quiet));
     let sleeper = wait_locked(&mut holder);
     holder.kill().unwrap();
     holder.wait().unwrap();
     let writer = root.open_read(&[LOCK]).unwrap();
     let locked = writer.lock(LockMode::Exclusive);
-    kill(sleeper);
+    kill(sleeper, &quiet);
+    drop(quiet);
     assert!(
         locked.is_ok(),
         "{row}: the spawned child kept the lock: {locked:?}"

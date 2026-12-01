@@ -1726,10 +1726,15 @@ mod on_disk {
                 .filter_map(|entry| fs::read_link(entry.path()).ok())
                 .any(|target| target == wanted);
         }
-        let output = std::process::Command::new("lsof")
-            .args(["-Fn", "-p", &std::process::id().to_string()])
-            .output()
-            .expect("lsof lists the open files");
+        let output = super::windows::output_of(
+            std::process::Command::new("lsof").args([
+                "-Fn",
+                "-p",
+                &std::process::id().to_string(),
+            ]),
+            None,
+        )
+        .expect("lsof lists the open files");
         String::from_utf8_lossy(&output.stdout)
             .lines()
             .any(|line| line.strip_prefix('n') == Some(&*wanted.to_string_lossy()))
