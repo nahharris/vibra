@@ -1,13 +1,14 @@
 //! The system-call seam of the POSIX adapter.
 //!
 //! Every system call the POSIX adapter makes goes through the one trait
-//! `Calls`, with one method per call: `open` and `openat`, `fstat` and
-//! `fstatat`, `statx`, `fstatfs`, `fdopendir`, `readdir`, and `closedir`,
+//! `Calls`, with one method per call: `open` and `openat`, `lstat`, `fstat`
+//! and `fstatat`, `statx`, `fstatfs`, `fdopendir`, `readdir`, and `closedir`,
 //! `renameat` and the no-replace rename, `unlinkat`, `mkdirat`, `fsync`, the
 //! `fcntl` of `F_FULLFSYNC`, `flock`, and `close`. Its real implementation is
 //! the only code of the adapter that calls `libc`, and it exists on Linux and
 //! macOS only. Every method takes a descriptor and at most one name, never a
-//! path with a separator, except `open`, which acquires the root once.
+//! path with a separator, except `open`, which acquires the root once, and
+//! `lstat`, which tells why that open failed.
 //!
 //! The scripted implementation, [`Script`], lies between the adapter and the
 //! real calls of the thread that installs it. It records every call, and for
@@ -100,6 +101,8 @@ impl Errno {
 pub enum Call {
     /// `open(2)` of the root's path.
     Open,
+    /// `lstat(2)` of the root's path, after its `open` failed.
+    Lstat,
     /// `openat(2)` of one name relative to a descriptor.
     Openat,
     /// `fstat(2)` of a descriptor.
@@ -236,6 +239,8 @@ pub(crate) trait Calls {
     /// `open(2)` of the root's `path` with `O_RDONLY | O_DIRECTORY |
     /// O_NOFOLLOW | O_CLOEXEC`.
     fn open(&self, path: &Path) -> Result<RawFd, Errno>;
+    /// `lstat(2)` of the root's `path`, not following a link.
+    fn lstat(&self, path: &Path) -> Result<Stat, Errno>;
     /// `openat(2)` of the one name `name` relative to `dir`.
     fn openat(&self, dir: RawFd, name: &str, how: How) -> Result<RawFd, Errno>;
     /// `fstat(2)` of `fd`.
@@ -654,6 +659,10 @@ impl Calls for Scripted {
         self.plain(Call::Open, -1, "", || self.inner.open(path))
     }
 
+    fn lstat(&self, path: &Path) -> Result<Stat, Errno> {
+        self.stat(Call::Lstat, -1, "", || self.inner.lstat(path))
+    }
+
     fn openat(&self, dir: RawFd, name: &str, how: How) -> Result<RawFd, Errno> {
         self.plain(Call::Openat, dir, name, || {
             self.inner.openat(dir, name, how)
@@ -766,6 +775,9 @@ struct Absent;
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 impl Calls for Absent {
     fn open(&self, _: &Path) -> Result<RawFd, Errno> {
+        Err(Errno::NotSupported)
+    }
+    fn lstat(&self, _: &Path) -> Result<Stat, Errno> {
         Err(Errno::NotSupported)
     }
     fn openat(&self, _: RawFd, _: &str, _: How) -> Result<RawFd, Errno> {
@@ -992,6 +1004,17 @@ mod real {
             // SAFETY: `path` is a NUL-terminated string that outlives the
             // call; no mode is passed, since the flags create nothing.
             checked(unsafe { libc::open(path.as_ptr(), flags) })
+        }
+
+        fn lstat(&self, path: &Path) -> Result<Stat, Errno> {
+            let path = CString::new(path.as_os_str().as_bytes())
+                .map_err(|_| Errno::Invalid)?;
+            let mut stat = MaybeUninit::<libc::stat>::uninit();
+            // SAFETY: `path` is a NUL-terminated string that outlives the
+            // call, and `stat` is writable storage for one `struct stat`.
+            checked(unsafe { libc::lstat(path.as_ptr(), stat.as_mut_ptr()) })?;
+            // SAFETY: the call succeeded, so it wrote the whole structure.
+            Ok(stat_of(unsafe { stat.assume_init_ref() }))
         }
 
         fn openat(&self, dir: RawFd, name: &str, how: How) -> Result<RawFd, Errno> {

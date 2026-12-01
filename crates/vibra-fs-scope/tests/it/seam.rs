@@ -772,6 +772,14 @@ fn atk_posix_seam_every_branch() {
         branches.refused(label, open_root(), expected);
         drop(installed);
     }
+    let installed =
+        install(Script::new().fail(When::call(Call::Open), Errno::NotDirectory));
+    branches.refused(
+        "open_root: open ENOTDIR of a link",
+        ScopedDir::open_root(&inside.join("l")),
+        is_denied_reparse,
+    );
+    drop(installed);
     let installed = install(Script::new().fail(When::call(Call::Fstat), Errno::Access));
     branches.refused("open_root: fstat fails", open_root(), is_io);
     drop(installed);

@@ -124,7 +124,9 @@ fn below(error: ScopeError, real_names: &[String]) -> WalkError {
 impl ScopedDir {
     /// Acquires `path` as a root: `open(2)` of the path with `O_RDONLY |
     /// O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC`, once. A path whose last
-    /// component is a symbolic link is [`ScopeError::DeniedReparse`]; one
+    /// component is a symbolic link is [`ScopeError::DeniedReparse`], whether
+    /// the open answers `ELOOP` or, as Linux and macOS answer `O_DIRECTORY`
+    /// on a link, `ENOTDIR` with `lstat` reporting a link; one
     /// that `fstat` does not report as a directory is
     /// [`ScopeError::NotADirectory`]. A root on a remote volume (`fstatfs`),
     /// one whose mount identifier the kernel does not give (Linux `statx`
@@ -133,7 +135,15 @@ impl ScopedDir {
     /// could be checked.
     pub fn open_root(path: &Path) -> Result<Self, ScopeError> {
         let calls = sys::active();
-        let root = Owned::new(calls.open(path).map_err(mapped)?);
+        let root = match calls.open(path) {
+            Ok(fd) => Owned::new(fd),
+            Err(Errno::NotDirectory)
+                if calls.lstat(path).is_ok_and(|stat| stat.kind == Kind::Link) =>
+            {
+                return Err(ScopeError::DeniedReparse);
+            }
+            Err(errno) => return Err(mapped(errno)),
+        };
         let stat = calls.fstat(root.fd()).map_err(io_error)?;
         match stat.kind {
             Kind::Directory => {}
