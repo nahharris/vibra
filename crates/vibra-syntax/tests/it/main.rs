@@ -20,6 +20,7 @@ mod lexer;
 mod nesting;
 mod position;
 mod schema;
+mod slot;
 mod source;
 mod tree;
 mod types;

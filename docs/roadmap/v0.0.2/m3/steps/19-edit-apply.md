@@ -51,8 +51,8 @@ Crates: `vibra-workspace`, `vibra-cli`, `vibra-schema`, `vibra-conformance`.
 | `crates/vibra-fs-scope/src/lib.rs:572` | `pub fn real_names` | the real-name check |
 | `crates/vibra-workspace/src/discovery.rs:169` | `let bytes = tree.read(&marker)` | where a package's `project.vibon` is read: inside the hold the seam of step 02 takes around discovery |
 | `crates/vibra-workspace/src/dependencies.rs:376` | `self.tree.read(&marker)` | where a `@path` dependency's project file is read: the set grows here and the acquisition loop restarts |
-| `crates/vibra-workspace/src/format_plan.rs:273` | `pub fn write` | the current writer of `fmt --write`, outside the scoped adapter, replaced by the publisher |
-| `crates/vibra-workspace/src/format_plan.rs:75` | `pub fn capture_holding` | where a command takes its snapshot and receives the hold; a writer asks for `Mode::Exclusive` and keeps the hold until its last move |
+| `crates/vibra-workspace/src/format_plan.rs:323` | `pub fn write` | the current writer of `fmt --write`, outside the scoped adapter, replaced by the publisher |
+| `crates/vibra-workspace/src/format_plan.rs:77` | `pub fn capture_holding` | where a command takes its snapshot and receives the hold; a writer asks for `Mode::Exclusive` and keeps the hold until its last move |
 | `crates/vibra-cli/src/render.rs:471` | `pub fn emit` | the counting sink; `fits` of step 02 renders the applied result before the first move |
 | `crates/vibra-host/src/system/fs.rs:1` | `//! The directory driver: `@host.fs.directory` over the file-scope adapter of` | the model of a confined writer over the adapter |
 

@@ -1,0 +1,3 @@
+fn helper returns r: I32 visibility @public do
+  return 1i32
+endfn

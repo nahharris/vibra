@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-subject-associated-type"
+rule = "V2-TOOL-edit-subject-associated-type"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: an associated type no member uses removed"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-remove-module-document-removed"
+rule = "V2-TOOL-edit-remove-module-document-removed"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a module and its file removed: its importer names no module"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

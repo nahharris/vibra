@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-replace-impl-choice"
+rule = "V2-TOOL-edit-replace-impl-choice"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: an implementation choice replaced: a claim change of the owner"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

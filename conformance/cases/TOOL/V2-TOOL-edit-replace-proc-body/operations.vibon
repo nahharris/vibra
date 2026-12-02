@@ -1,0 +1,1 @@
+[{kind: @replace subject: @app.files.readNote.do text: "return await DirReadText.read(reader second)"}]

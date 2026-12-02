@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-replace-takes-claim-postcondition"
+rule = "V2-TOOL-edit-replace-takes-claim-postcondition"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a takes section replaced: the callers mismatch, resulting errors"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

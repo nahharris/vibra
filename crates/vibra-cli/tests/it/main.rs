@@ -25,6 +25,7 @@ mod workspace_support;
 mod approval;
 mod approve;
 mod check;
+mod edit_operations;
 mod examples;
 mod exit;
 mod fmt;

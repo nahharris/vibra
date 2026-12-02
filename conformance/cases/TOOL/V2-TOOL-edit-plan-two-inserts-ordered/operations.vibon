@@ -1,0 +1,1 @@
+[{kind: @insert subject: @app.math text: "fn b returns r: I32 do return 2i32 endfn"} {kind: @insert subject: @app.math text: "fn a returns r: I32 do return 1i32 endfn"}]

@@ -185,6 +185,8 @@ pub struct SourceSnapshot {
 pub struct Captured {
     /// The discovered project, when discovery succeeded.
     pub project: Option<DiscoveredProject>,
+    /// The root discovery located, when it located one.
+    pub root: Option<PathBuf>,
     /// The snapshot, or the faults of discovery, of the walk, or
     /// `@project.busy`.
     pub snapshot: Result<SourceSnapshot, Vec<Diagnostic>>,
@@ -257,6 +259,7 @@ impl SourceSnapshot {
             Err(diagnostics) => {
                 return Captured {
                     project: None,
+                    root: None,
                     snapshot: Err(diagnostics),
                     documents: Vec::new(),
                     hold: None,
@@ -270,6 +273,7 @@ impl SourceSnapshot {
                 Err(held) => {
                     return Captured {
                         project: None,
+                        root: None,
                         snapshot: Err(busy(held.package())),
                         documents: Vec::new(),
                         hold: None,
@@ -279,10 +283,19 @@ impl SourceSnapshot {
             let found = match load(tree, &root) {
                 Ok(found) => found,
                 Err(diagnostics) => {
+                    // The marker's bytes, which the faults' spans are in:
+                    // what the route back of an edit plan starts from (Q45).
+                    let documents = tree
+                        .read(&root.join(crate::project::PROJECT_FILE_NAME))
+                        .map(|bytes| {
+                            vec![(crate::project::PROJECT_FILE_NAME.to_owned(), bytes)]
+                        })
+                        .unwrap_or_default();
                     return Captured {
                         project: None,
+                        root: Some(root),
                         snapshot: Err(diagnostics),
-                        documents: Vec::new(),
+                        documents,
                         hold: Some(hold),
                     };
                 }
@@ -295,6 +308,7 @@ impl SourceSnapshot {
                     };
                     return Captured {
                         project: Some(found),
+                        root: Some(root),
                         snapshot,
                         documents,
                         hold: Some(hold),
@@ -310,6 +324,7 @@ impl SourceSnapshot {
         // leaves nothing read (Q56).
         Captured {
             project: None,
+            root: None,
             snapshot: Err(busy(&root)),
             documents: Vec::new(),
             hold: None,

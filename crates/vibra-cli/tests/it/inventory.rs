@@ -73,11 +73,11 @@ fn every_parsed_command_has_an_inventory_row() {
 /// not yet support is unavailable whatever its operands hold. The lines the
 /// specification batch of M3 adds are such commands until their steps land.
 /// `reference` is supported, every kind of it; `approve` is supported, and
-/// its `--write` is tested in `approve.rs`.
+/// its `--write` is tested in `approve.rs`; the written edits are supported,
+/// and their `--write` stays unavailable until step 19.
 #[test]
 fn the_lines_of_the_m3_surface_are_unavailable_whatever_their_operands() {
-    let lines: [&[&str]; 5] = [
-        &["edit", "replace", "@a.b", "\"x\""],
+    let lines: [&[&str]; 4] = [
         &["edit", "insert", "@a", "not VIBON", "--write"],
         &["edit", "remove", "@a.b", "--write"],
         &["edit", "plan", "[]", "--write"],
@@ -227,6 +227,10 @@ fn the_new_rows_name_their_operations_and_help_is_unchanged() {
         "approve",
         "query",
         "reference",
+        "edit replace",
+        "edit insert",
+        "edit remove",
+        "edit plan",
         "help",
     ];
     assert_eq!(listed.len(), 24);

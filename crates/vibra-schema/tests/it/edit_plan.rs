@@ -376,7 +376,7 @@ fn payload_of(plan: EditPlanDocument) -> EditPayload {
     EditPayload {
         plan: Some(plan),
         applied,
-        resulting_revision: written.then(|| id("resulting")),
+        resulting_revision: (applied || written).then(|| id("resulting")),
     }
 }
 
@@ -560,7 +560,25 @@ fn every_document_states_what_was_committed() {
         refused(EDIT_SCHEMA_ID, &unrevised),
         "applied with no revision"
     );
-
+    // A plan with no document has every document written: it is applied
+    // and states its revision, in a preview as after a write.
+    let mut empty = s();
+    empty.documents.clear();
+    let nothing = payload_of(empty);
+    assert!(nothing.applied);
+    let mut unchanged = serde_json::to_value(&nothing).expect("serializes");
+    validate_against(EDIT_SCHEMA_ID, &unchanged).expect("applied with no document");
+    unchanged["applied"] = json!(false);
+    unchanged["resultingRevision"] = Value::Null;
+    assert!(
+        refused(EDIT_SCHEMA_ID, &unchanged),
+        "not applied with no document"
+    );
+    unchanged["applied"] = json!(true);
+    assert!(
+        refused(EDIT_SCHEMA_ID, &unchanged),
+        "applied with no document and no revision"
+    );
     for field in ["written", "durable"] {
         let mut missing = json_of(&s());
         missing["documents"][0]

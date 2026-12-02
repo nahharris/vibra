@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-replace-proc-body"
+rule = "V2-TOOL-edit-replace-proc-body"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a proc body with an await within its row"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

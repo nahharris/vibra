@@ -5,7 +5,10 @@
 //! accepts always has a row, and a command the tool does not support is named
 //! as such wherever it is shown.
 
-use vibra_schema::{COMMAND_RESULT_SCHEMA_ID, CommandCapability, DIAGNOSTIC_SCHEMA_ID};
+use vibra_schema::{
+    COMMAND_RESULT_SCHEMA_ID, CommandCapability, DIAGNOSTIC_SCHEMA_ID,
+    EDIT_PLAN_SCHEMA_ID,
+};
 
 /// An option of a command line.
 #[derive(Clone, Copy, Debug)]
@@ -86,6 +89,13 @@ const MUTATING: &[OptionSpec] = &[WRITE, EXPECT_REVISION, EXPECT_APPROVAL];
 
 /// The options of `check`, `test`, and `run`.
 const PINNED: &[OptionSpec] = &[EXPECT_APPROVAL];
+
+/// The documents an edit emits: the envelope, its diagnostics, and the plan.
+const EDIT_SCHEMA_IDS: &[&str] = &[
+    COMMAND_RESULT_SCHEMA_ID,
+    DIAGNOSTIC_SCHEMA_ID,
+    EDIT_PLAN_SCHEMA_ID,
+];
 
 const UNSUPPORTED: Line = Line {
     words: &[],
@@ -255,6 +265,7 @@ pub static LINES: [Line; 24] = [
         options: MUTATING,
         supported: crate::edit::replace::SUPPORTED,
         operations: &["edit"],
+        schema_ids: EDIT_SCHEMA_IDS,
         ..UNSUPPORTED
     },
     Line {
@@ -264,6 +275,7 @@ pub static LINES: [Line; 24] = [
         options: MUTATING,
         supported: crate::edit::insert::SUPPORTED,
         operations: &["edit"],
+        schema_ids: EDIT_SCHEMA_IDS,
         ..UNSUPPORTED
     },
     Line {
@@ -273,6 +285,7 @@ pub static LINES: [Line; 24] = [
         options: MUTATING,
         supported: crate::edit::remove::SUPPORTED,
         operations: &["edit"],
+        schema_ids: EDIT_SCHEMA_IDS,
         ..UNSUPPORTED
     },
     Line {
@@ -282,6 +295,7 @@ pub static LINES: [Line; 24] = [
         options: MUTATING,
         supported: crate::edit::plan::SUPPORTED,
         operations: &["edit"],
+        schema_ids: EDIT_SCHEMA_IDS,
         ..UNSUPPORTED
     },
     Line {

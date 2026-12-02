@@ -67,35 +67,37 @@ impl OperationKind {
     }
 }
 
-/// One operation of a plan. Its fields beside the kind are the operation
-/// record's, which step 11 defines.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Operation {
-    kind: OperationKind,
-}
+/// One operation of a plan: the operation record as the caller wrote it.
+pub use plan::Operation;
 
-impl Operation {
-    /// An operation of `kind`.
-    #[must_use]
-    pub const fn new(kind: OperationKind) -> Self {
-        Self { kind }
-    }
-
-    /// Its kind.
-    #[must_use]
-    pub const fn kind(&self) -> OperationKind {
-        self.kind
-    }
-}
-
-/// What a planner is given: the capture the plan is made against and the
-/// operation.
+/// What a planner is given: the capture the plan is made against, the
+/// operation, and every operation of the plan, which are one unit.
 #[derive(Clone, Copy, Debug)]
 pub struct Request<'a> {
     /// The capture of the workspace.
     pub capture: &'a WorkspaceCapture,
-    /// The operation to plan.
+    /// The operation to plan: the plan's first.
     pub operation: &'a Operation,
+    /// Every operation of the plan, in order, `operation` first.
+    pub operations: &'a [Operation],
+}
+
+/// A plan computed against a capture, with what the commit of step 19
+/// replays and writes: the observations of the capture before and of the
+/// staged capture, and the overlay of the staged tree, each workspace path
+/// with the bytes the plan writes there or `None` for a removal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Proposal {
+    /// The plan.
+    pub plan: plan::EditPlan,
+    /// The observations of both captures, the capture before first.
+    pub observations: Vec<crate::tree::Observation>,
+    /// The documents the plan writes or removes, by workspace path.
+    pub overlay: std::collections::BTreeMap<String, Option<Vec<u8>>>,
+    /// The staged text of each document a resulting diagnostic names, by
+    /// source identity, as the staged capture read it: the text its spans
+    /// index, a document no capture before held included.
+    pub texts: std::collections::BTreeMap<String, String>,
 }
 
 /// What a planner answers.
@@ -103,6 +105,22 @@ pub struct Request<'a> {
 pub enum Planned {
     /// The operation's kind is outside this release: one `@tool.unavailable`.
     Unavailable(Diagnostic),
+    /// The plan: valid as a unit, whatever its resulting diagnostics.
+    Plan(Box<Proposal>),
+    /// The plan as computed, which two of its operations make invalid (their
+    /// slots nest or overlap), and the `@tool.invalidPlan` that refuses it
+    /// (Q18).
+    Invalid(Box<Proposal>, Diagnostic),
+    /// A subject that selects several candidates: `@tool.invalidPlan` with
+    /// each candidate related, and no plan (Q1).
+    Ambiguous(Diagnostic),
+    /// An operation that is ill-formed: invalid input, and why (Q1).
+    InvalidInput(String),
+    /// A text that is not one node of its slot's kind, or a composed
+    /// document the reader rejects: the syntax diagnostics, and no plan (Q1);
+    /// with the text each diagnostic's spans index, by source identity: an
+    /// operation's text, or a composed or printed document.
+    Syntax(Vec<Diagnostic>, std::collections::BTreeMap<String, String>),
 }
 
 impl Planned {
@@ -145,43 +163,69 @@ pub fn planner(kind: OperationKind) -> Option<Planner> {
         .map(|(_, planner)| *planner)
 }
 
-/// Plans `operations` against `capture`, each through the table: the first
-/// answer that is not a plan, or `@tool.unavailable` for a kind the table
-/// does not hold.
+/// Plans `operations` against `capture` as one unit, through the table: the
+/// planner of the first operation's kind is given every operation, and
+/// answers `@tool.unavailable` for a kind it does not plan. `None` for no
+/// operation.
 #[must_use]
 pub fn plan(capture: &WorkspaceCapture, operations: &[Operation]) -> Option<Planned> {
-    let mut answer = None;
-    for operation in operations {
-        let request = Request { capture, operation };
-        let planned = match planner(operation.kind()) {
-            Some(planner) => planner(&request),
-            None => Planned::Unavailable(Diagnostic::new(
-                DiagnosticCode::ToolUnavailable,
-                ByteSpan::empty_at(0),
-                format!(
-                    "no planner for the edit operation `{}`",
-                    operation.kind().as_str()
-                ),
-            )),
-        };
-        let stops = matches!(planned, Planned::Unavailable(_));
-        answer = Some(planned);
-        if stops {
-            break;
-        }
-    }
-    answer
+    let operation = operations.first()?;
+    let request = Request {
+        capture,
+        operation,
+        operations,
+    };
+    Some(match planner(operation.kind()) {
+        Some(planner) => planner(&request),
+        None => Planned::Unavailable(Diagnostic::new(
+            DiagnosticCode::ToolUnavailable,
+            ByteSpan::empty_at(0),
+            format!(
+                "no planner for the edit operation `{}`",
+                operation.kind().as_str()
+            ),
+        )),
+    })
 }
 
 #[cfg(test)]
 mod tests {
+    use super::plan::AtomText;
     use super::{OPERATIONS, Operation, OperationKind, Planned, plan};
     use crate::discovery::Discovery;
     use crate::format_plan::WorkspaceCapture;
     use crate::test_tree::Tree;
 
+    /// One operation record of `kind`, its subject `@app.missing`.
+    fn sample(kind: OperationKind) -> Result<Operation, String> {
+        let subject = AtomText::parse("@app.missing").ok_or("an atom")?;
+        Ok(match kind {
+            OperationKind::Replace => Operation::Replace {
+                subject,
+                text: String::new(),
+            },
+            OperationKind::Insert => Operation::Insert {
+                subject,
+                text: String::new(),
+            },
+            OperationKind::Remove => Operation::Remove { subject },
+            OperationKind::Rename => Operation::Rename {
+                subject,
+                name: "other".to_owned(),
+            },
+            OperationKind::Imports => Operation::Imports {
+                path: "src/app/main.vib".to_owned(),
+            },
+            OperationKind::Fix => Operation::Fix { subject },
+            OperationKind::Format => Operation::Format {
+                path: "src/app/main.vib".to_owned(),
+            },
+        })
+    }
+
     /// The seams of step 02: every kind reaches its own planner through the
-    /// table, and each answers unavailable naming its kind.
+    /// table. The written operations of step 17 are planned; each other kind
+    /// answers unavailable naming its kind.
     #[test]
     fn every_kind_is_planned_through_the_table() -> Result<(), String> {
         let tree = Tree::new(&[(
@@ -194,17 +238,22 @@ mod tests {
             OperationKind::ALL
         );
         for kind in OperationKind::ALL {
-            let answer = plan(&capture, &[Operation::new(kind)]);
-            let Some(Planned::Unavailable(diagnostic)) = answer else {
-                return Err(format!("{kind:?} planned: {answer:?}"));
-            };
-            assert_eq!(
-                diagnostic.message(),
-                format!(
-                    "the edit operation `{}` is not available in this release",
-                    kind.as_str()
-                )
+            let answer = plan(&capture, &[sample(kind)?]);
+            let written = matches!(
+                kind,
+                OperationKind::Replace | OperationKind::Insert | OperationKind::Remove
             );
+            match answer {
+                Some(Planned::InvalidInput(_)) if written => {}
+                Some(Planned::Unavailable(diagnostic)) if !written => assert_eq!(
+                    diagnostic.message(),
+                    format!(
+                        "the edit operation `{}` is not available in this release",
+                        kind.as_str()
+                    )
+                ),
+                other => return Err(format!("{kind:?} planned: {other:?}")),
+            }
         }
         assert_eq!(plan(&capture, &[]), None);
         Ok(())

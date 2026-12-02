@@ -940,6 +940,15 @@ fn data_document<'c>(capture: &'c WorkspaceCapture, path: &str) -> Option<&'c [u
     {
         return Some(project.bytes());
     }
+    // A marker that does not decode leaves a marker-only capture, which
+    // admits the marker alone: the route back (Q45).
+    if capture.project().is_none() && path == crate::project::PROJECT_FILE_NAME {
+        return capture
+            .documents()
+            .iter()
+            .find(|(source_id, _)| source_id == path)
+            .map(|(_, bytes)| bytes.as_slice());
+    }
     capture.snapshot().and_then(|snapshot| {
         snapshot
             .dependency_files()

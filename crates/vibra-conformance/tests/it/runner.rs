@@ -52,8 +52,8 @@ fn the_binary_takes_only_root_and_rejects_an_unknown_option() {
 }
 
 /// The one case of `root` made an `edit` case of `toolingV2`, the profile of
-/// its operation, with a tree and an operation list. The standard `edit`
-/// handler answers it unavailable.
+/// its operation, with a tree and an operation list whose operation is
+/// outside this release. The standard `edit` handler answers it unavailable.
 fn as_edit_case(root: &Path) {
     let directory = root.join("SRC-READER/V2-SRC-READER-x");
     let manifest = directory.join("case.toml");
@@ -68,7 +68,11 @@ fn as_edit_case(root: &Path) {
         );
     std::fs::write(&manifest, text).expect("rewrite");
     write(&directory, "workspace/project.vibon", "{}");
-    write(&directory, "ops.vibon", "[]");
+    write(
+        &directory,
+        "ops.vibon",
+        "[{kind: @format path: \"src/app/main.vib\"}]",
+    );
 }
 
 #[test]

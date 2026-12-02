@@ -914,7 +914,11 @@ fn the_new_handlers_run_or_answer_unavailable() {
             &format!("{directory}/workspace/src/app/main.vib"),
             "",
         );
-        write(&root, &format!("{directory}/ops.vibon"), "[]");
+        write(
+            &root,
+            &format!("{directory}/ops.vibon"),
+            "[{kind: @format path: \"src/app/main.vib\"}]",
+        );
     }
     let corpus = Corpus::discover(&root).expect("the corpus loads");
     let runner = ConformanceRunner::new(standard_dispatcher());
@@ -937,10 +941,13 @@ fn the_new_handlers_run_or_answer_unavailable() {
 /// The seams of step 02: every operation kind driven through the `edit`
 /// handler is planned through the operation table of `vibra_workspace::edit`
 /// and answers unavailable with its planner's diagnostic; a kind removed
-/// from the table answers the fallback instead, which fails this test.
+/// from the table answers the fallback instead, which fails this test. The
+/// empty plan is no operation of the table: it is refuted as invalid input,
+/// with no payload.
 #[test]
 fn every_edit_kind_answers_unavailable_through_the_table() {
-    use vibra_workspace::edit::{Operation, OperationKind};
+    use vibra_workspace::edit::Operation;
+    use vibra_workspace::edit::plan::AtomText;
     use vibra_workspace::{Discovery, WorkspaceCapture};
     let root = scratch_directory("edit-table");
     write(
@@ -951,8 +958,23 @@ fn every_edit_kind_answers_unavailable_through_the_table() {
     );
     write(&root, "src/app/main.vib", "");
     let capture = WorkspaceCapture::capture(&root, Discovery::Exact);
-    for kind in OperationKind::ALL {
-        let error = vibra_conformance::edit::answer(&capture, &[Operation::new(kind)])
+    let subject = AtomText::parse("@app.main").expect("an atom");
+    let unplanned = [
+        Operation::Rename {
+            subject: subject.clone(),
+            name: "other".to_owned(),
+        },
+        Operation::Imports {
+            path: "src/app/main.vib".to_owned(),
+        },
+        Operation::Fix { subject },
+        Operation::Format {
+            path: "src/app/main.vib".to_owned(),
+        },
+    ];
+    for operation in unplanned {
+        let kind = operation.kind();
+        let error = vibra_conformance::edit::answer(&capture, &[operation])
             .expect_err("unavailable");
         assert!(error.is_unavailable(), "{kind:?}");
         assert_eq!(
@@ -963,7 +985,7 @@ fn every_edit_kind_answers_unavailable_through_the_table() {
             )
         );
     }
-    let empty =
-        vibra_conformance::edit::answer(&capture, &[]).expect_err("unavailable");
-    assert!(empty.is_unavailable());
+    let empty = vibra_conformance::edit::answer(&capture, &[]).expect("an observation");
+    assert_eq!(empty.verdict, Verdict::Refuted);
+    assert!(empty.edit.is_none(), "{empty:?}");
 }

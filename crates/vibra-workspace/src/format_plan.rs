@@ -46,6 +46,8 @@ static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
 #[derive(Clone, Debug)]
 pub struct WorkspaceCapture {
     project: Option<DiscoveredProject>,
+    root: Option<PathBuf>,
+    observations: Vec<crate::tree::Observation>,
     snapshot: Option<SourceSnapshot>,
     diagnostics: Vec<Diagnostic>,
     documents: Vec<(String, Vec<u8>)>,
@@ -77,15 +79,45 @@ impl WorkspaceCapture {
         discovery: Discovery,
         mode: Mode,
     ) -> (Self, Option<Hold>) {
+        Self::capture_through(&RealTree::new(), workspace, discovery, mode)
+    }
+
+    /// Discovers the project of `workspace` and captures its snapshot as
+    /// [`Self::capture`] does, through `tree`: the staged tree of an edit
+    /// plan, whose capture is that of the written tree (Q45).
+    #[must_use]
+    pub fn capture_in(
+        tree: &dyn FileTree,
+        workspace: &Path,
+        discovery: Discovery,
+    ) -> Self {
+        let (capture, hold) =
+            Self::capture_through(tree, workspace, discovery, Mode::Shared);
+        if let Some(hold) = hold {
+            hold.release();
+        }
+        capture
+    }
+
+    fn capture_through(
+        tree: &dyn FileTree,
+        workspace: &Path,
+        discovery: Discovery,
+        mode: Mode,
+    ) -> (Self, Option<Hold>) {
         let Captured {
             project,
+            root,
             snapshot,
             documents,
             hold,
-        } = SourceSnapshot::capture(&RealTree::new(), workspace, discovery, mode);
+        } = SourceSnapshot::capture(tree, workspace, discovery, mode);
+        let observations = tree.observations();
         let Some(project) = project else {
             let capture = Self {
                 project: None,
+                root,
+                observations,
                 snapshot: None,
                 diagnostics: snapshot.err().unwrap_or_default(),
                 documents,
@@ -98,6 +130,8 @@ impl WorkspaceCapture {
                 let revision = workspace_revision(&snapshot.revision_records()).ok();
                 Self {
                     project: Some(project),
+                    root,
+                    observations,
                     snapshot: Some(snapshot),
                     diagnostics: Vec::new(),
                     documents,
@@ -114,6 +148,8 @@ impl WorkspaceCapture {
                 Self {
                     revision: workspace_revision(&records).ok(),
                     project: Some(project),
+                    root,
+                    observations,
                     snapshot: None,
                     diagnostics,
                     documents,
@@ -127,6 +163,20 @@ impl WorkspaceCapture {
     #[must_use]
     pub const fn project(&self) -> Option<&DiscoveredProject> {
         self.project.as_ref()
+    }
+
+    /// The root discovery located: the project's, or the directory of a
+    /// marker that does not decode; `None` when discovery found no marker.
+    #[must_use]
+    pub fn root(&self) -> Option<&Path> {
+        self.root.as_deref()
+    }
+
+    /// Every observation the capture's tree made, in order: what the commit
+    /// of a plan made against it replays (Q51).
+    #[must_use]
+    pub fn observations(&self) -> &[crate::tree::Observation] {
+        &self.observations
     }
 
     /// The snapshot, when discovery and the walk succeeded.

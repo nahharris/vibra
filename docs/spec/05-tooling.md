@@ -501,7 +501,7 @@ in the
 | `approve` | `target`: atom string; `entry`: `Identity`; `claim`: digest; `bindings`: `PresentedBinding[]`; `designLimits`: `{atom, sentence}[]`; `codeUnderRepair`: atom string list, the units whose modules an approval does not pin; `previous`: `{state, identity}` or null, the approval the snapshot holds for the target, `state` one of `@current`, `@stale`; `approval`: `{state, identity}`, the document the command computes, `state` `@current` when that document is the one installed and `@none` otherwise; `written`: boolean; `durable`: boolean; `path`: confined path or null |
 | `test` | `selected`, `passed`, `failed`: non-negative integers; `tests`: `TestItem[]`; `approvals`: `{target, identity, state, selection}[]`, `selection` one of `@equal`, `@covers`, `@part`, `@other` |
 | `build` | `target`: atom string; `triple`: string; `executable`: confined path or null; `manifest`: canonical build VIBON text or null; `semanticIdentity`: digest or null; `artifactIdentity`: digest or null |
-| `project add`, `project remove`, every `edit` | `plan`: `EditPlan` or null; `applied`: boolean, true exactly when every document of the plan is `written`; `resultingRevision`: digest or null |
+| `project add`, `project remove`, every `edit` | `plan`: `EditPlan` or null; `applied`: boolean, true exactly when every document of the plan is `written`, so a plan with no document is applied, in a preview as with `--write`; `resultingRevision`: digest or null, the revision of the tree a write produced, and for a plan with no document the snapshot's |
 | `project sync` | `dependencies`: `DependencySummary[]`; `lock`: confined path or null; `written`: boolean |
 
 | Record | Fields |
@@ -1237,6 +1237,11 @@ procedure's written `performs` row, with the rows' canonical texts),
 `@effects` (a declaration's checked performed row, with the rows' canonical
 texts), `@admission` (a target's admission ceiling, under its entry's
 identity), and `@recipe` (a binding's recipe identity, `subject` the leaf).
+A row is a set of operation interfaces, so its canonical text is its
+resolved roots, each the atom of the interface it binds, sorted, in braces
+(`{@std.fs.DirReadText}`), whatever import a module spelled it through: a
+respelling that binds the same interfaces changes no row, and one name
+bound to another interface does.
 `voids` lists, as `{target, identity, causes}`, every approval current for
 the snapshot before that the result would void, `causes` every
 independently known cause as `{kind, subject}`, the one list of causes an

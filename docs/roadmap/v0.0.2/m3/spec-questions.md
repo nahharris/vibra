@@ -720,7 +720,8 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   option to every mutating command: `--expect-revision DIGEST`, the
   workspace revision the caller planned against. Without it `--write`
   applies to the current snapshot. With it, a different revision is
-  `@tool.stalePlan` with nothing written, `applied: false`, and the plan
+  `@tool.stalePlan` with nothing written, `applied` as the plan's
+  documents give it (`false` for a plan with a document), and the plan
   the caller would have got. Independently of the option, the publisher
   replays every observation of its captures before its first move
   ([Q17](#q17-what-edit-may-write-and-what-confines-it),
@@ -952,8 +953,9 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   name, two `impl` blocks whose targets have one canonical text, as a
   written ill-typed plan can leave them). Either is a typed refusal of the
   plan, never a trap: the result is `@command.diagnostics`, the plan is
-  returned with `applied: false` (or `null` for an ambiguous subject, since
-  nothing was staged), nothing is written, and the diagnostic is the code
+  returned with `applied` as its documents give it, `false` for a plan
+  with a document (or `null` for an ambiguous subject, since nothing was
+  staged), nothing is written, and the diagnostic is the code
   of [Q42](#q42-a-code-for-an-invalid-plan), with one related span per
   candidate in source order so the caller can write the ordinal
   ([Q48](#q48-the-slot-subject-grammar)). The same refusal serves `query`,
@@ -1309,10 +1311,12 @@ Chapters: [01 source](../../../spec/01-source-language.md),
 
   The handler projects the engine's JSON result and compares it with the
   expectation as decoded values of the grammar-only reader, so layout and
-  comments in the expectation file do not matter; `workspaceRevision` and
-  `documents[].revision` fields are rewritten by `revisions.ps1` as it
-  rewrites every other `revision`. The corpus therefore holds one data
-  grammar, and no case file is JSON.
+  comments in the expectation file do not matter; `revisions.ps1`
+  rewrites a `workspaceRevision` to the case's workspace revision, as it
+  rewrites every other workspace revision, and a `documents[].revision` to
+  the digest of the bytes of the document its `path` names in the case's
+  tree. The corpus therefore holds one data grammar, and no case file is
+  JSON.
 - **Depends.** Steps 02, 09. Every `V2-TOOL-query-*` row;
   `ATK-projection-reordered-keys`, `ATK-projection-boundary-numbers`,
   `ATK-projection-out-of-domain-refused`.

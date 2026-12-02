@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-insert-into-module-directory-invalid"
+rule = "V2-TOOL-edit-insert-into-module-directory-invalid"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: the word selects the directory of modules, which is no container of items"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

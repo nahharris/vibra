@@ -37,6 +37,10 @@ fn help_json() {
             "approve",
             "query",
             "reference",
+            "edit replace",
+            "edit insert",
+            "edit remove",
+            "edit plan",
             "help"
         ]
     );
@@ -115,6 +119,15 @@ fn help_names_what_it_supports_and_nothing_else() {
                     json!(["toolingV2"]),
                     json!(["urn:vibra:schema:v2:commandResult"]),
                 ),
+                Some("edit replace" | "edit insert" | "edit remove" | "edit plan") => (
+                    json!(["edit"]),
+                    json!(["toolingV2"]),
+                    json!([
+                        vibra_schema::COMMAND_RESULT_SCHEMA_ID,
+                        vibra_schema::DIAGNOSTIC_SCHEMA_ID,
+                        vibra_schema::EDIT_PLAN_SCHEMA_ID
+                    ]),
+                ),
                 other => panic!("{other:?} is not supported"),
             };
             assert_eq!(capability["operations"], operations);
@@ -184,6 +197,10 @@ fn help_marks_unavailable() {
             "approve TARGET [--write]",
             "query SUBJECT [--include METADATA] [--expand RELATIONS]",
             "reference KIND",
+            "edit replace SUBJECT TEXT [--write]",
+            "edit insert SUBJECT TEXT [--write]",
+            "edit remove SUBJECT [--write]",
+            "edit plan OPERATIONS [--write]",
         ]
         .contains(line)
         {
@@ -197,8 +214,9 @@ fn help_marks_unavailable() {
             .iter()
             .filter(|line| !line.contains("unavailable"))
             .count(),
-        8,
-        "exactly help, fmt, check, test, run, approve, query, and reference are shown as working"
+        12,
+        "exactly help, fmt, check, test, run, approve, query, reference, and the \
+         written edits are shown as working"
     );
     assert!(outcome.stderr.is_empty());
 }

@@ -36,22 +36,31 @@ written in schema order with no defaulted field and no comment, so
 canonicalizing it is collapsing its layout. The script refuses a manifest
 that has a comment.
 
-Every expected observation of a case that holds `revision: "sha256:..."` or
-`workspaceRevision: "sha256:..."` is an observation of the case's tree, and
-every such revision must be the case's. The observations are the files
-beside `case.toml` and the VIBON files its `[expect]` table names under
-`query` and `edit`, wherever they lie in the case.
+Every expected observation of a case that holds `revision: "sha256:..."`,
+`workspaceRevision: "sha256:..."`, or `resultingRevision: "sha256:..."` is
+an observation of the case's tree. The observations are the files beside
+`case.toml` and the VIBON files its `[expect]` table names under `query`
+and `edit`, wherever they lie in the case. Which revision a field holds
+depends on the observation:
+
+- in an `edit` observation, the previewed `edit` payload, `workspaceRevision`
+  is the case's revision, and so is `resultingRevision`, which a preview
+  states only for a plan with no document, the snapshot's; a bare
+  `revision` is the field of an entry of `documents`, the `sha256:` digest
+  of that document's exact bytes, computed from the file the entry's `path`
+  names in the case's tree, the state the plan is computed from;
+- in any other observation, `revision` and `workspaceRevision` are the
+  case's revision, and a `resultingRevision` is left alone.
 
 .PARAMETER Root
 The corpus directory, such as `conformance/cases`.
 
 .PARAMETER Write
-Rewrites every expected `revision` and `workspaceRevision` of the corpus to
-the computed one.
+Rewrites every expected revision of the corpus to the computed one.
 
 .PARAMETER Check
-Changes nothing; exits 1 and names each case whose expected `revision` or
-`workspaceRevision` differs from the computed one.
+Changes nothing; exits 1 and names each case whose expected revision
+differs from the computed one.
 
 .PARAMETER Tree
 Prints the revision of the project tree at this path and changes nothing.
@@ -235,19 +244,51 @@ if ($Write -eq $Check) {
     throw 'pass exactly one of -Write and -Check'
 }
 
-# A `revision` or `workspaceRevision` field, not the tail of a longer name.
-$pattern = '(?<![A-Za-z0-9])(revision|workspaceRevision): "sha256:[0-9a-f]{64}"'
+# A revision field, not the tail of a longer name.
+$pattern = '(?<![A-Za-z0-9])(revision|workspaceRevision|resultingRevision): "sha256:[0-9a-f]{64}"'
 
 # The files the `[expect]` table of a manifest names under `query` and
-# `edit`, relative to the case directory.
+# `edit`, relative to the case directory, each with the key that names it.
 function Get-ExpectedPayloadFiles([string] $CaseText, [string] $CaseDirectory) {
     $expect = [regex]::Match($CaseText, '(?ms)^\[expect\]\s*$(.*?)(?=^\[|\z)')
     if (-not $expect.Success) { return }
     foreach ($entry in [regex]::Matches(
-            $expect.Groups[1].Value, '(?m)^(?:query|edit)\s*=\s*"([^"]*)"')) {
-        $file = Join-Path $CaseDirectory $entry.Groups[1].Value
-        if (Test-Path -LiteralPath $file -PathType Leaf) { Get-Item -LiteralPath $file }
+            $expect.Groups[1].Value, '(?m)^(query|edit)\s*=\s*"([^"]*)"')) {
+        $file = Join-Path $CaseDirectory $entry.Groups[2].Value
+        if (Test-Path -LiteralPath $file -PathType Leaf) {
+            [pscustomobject] @{ Key = $entry.Groups[1].Value; File = Get-Item -LiteralPath $file }
+        }
     }
+}
+
+# The text of an `edit` observation with every revision as the case's tree
+# gives it: `workspaceRevision` and `resultingRevision` the workspace
+# revision, and the `revision` of each entry of `documents` the digest of
+# the bytes of the file its `path` names. An entry is a record with no
+# nested record; a `revision` outside one that names a `path` is refused.
+function Update-EditRevisions([string] $Text, [string] $Value, [string] $TreeRoot) {
+    $workspaceFields = '(?<![A-Za-z0-9])(workspaceRevision|resultingRevision): "sha256:[0-9a-f]{64}"'
+    $result = [regex]::Replace($Text, $workspaceFields, "`$1: $Value")
+    $documentField = '(?<![A-Za-z0-9])revision: "sha256:[0-9a-f]{64}"'
+    $entry = [regex]::new('\{[^{}]*\}')
+    $script:placed = 0
+    $result = $entry.Replace($result, [System.Text.RegularExpressions.MatchEvaluator] {
+        param($record)
+        if (-not [regex]::IsMatch($record.Value, $documentField)) { return $record.Value }
+        $path = [regex]::Match($record.Value, '(?<![A-Za-z0-9])path: "([^"]*)"')
+        if (-not $path.Success) { return $record.Value }
+        $file = Join-Path $TreeRoot $path.Groups[1].Value
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+            throw "a document entry names $($path.Groups[1].Value), which the case's tree does not hold"
+        }
+        $digest = Get-Sha256Hex ([System.IO.File]::ReadAllBytes($file))
+        $script:placed++
+        [regex]::Replace($record.Value, $documentField, "revision: `"$digest`"")
+    })
+    if ([regex]::Matches($Text, $documentField).Count -ne $script:placed) {
+        throw 'an edit observation holds a revision that is no field of a document entry'
+    }
+    $result
 }
 
 $stale = [System.Collections.Generic.List[string]]::new()
@@ -257,35 +298,39 @@ foreach ($manifest in Get-ChildItem -LiteralPath $Root -Recurse -File -Filter 'c
     $caseText = [System.IO.File]::ReadAllText($manifest.FullName, $utf8)
     $treeMatch = [regex]::Match($caseText, '(?m)^tree\s*=\s*"([^"]*)"')
     if (-not $treeMatch.Success) { continue }
+    $payloads = @(Get-ExpectedPayloadFiles $caseText $caseDirectory)
+    $editFiles = @($payloads | Where-Object { $_.Key -eq 'edit' } |
+        ForEach-Object { $_.File.FullName })
     $candidates = @(Get-ChildItem -LiteralPath $caseDirectory -File |
             Where-Object { $_.Name -ne 'case.toml' }) +
-        @(Get-ExpectedPayloadFiles $caseText $caseDirectory)
+        @($payloads | ForEach-Object { $_.File })
     $observations = $candidates |
         Sort-Object -Property FullName -Unique |
         Where-Object { [regex]::IsMatch([System.IO.File]::ReadAllText($_.FullName, $utf8), $pattern) }
     if (-not $observations) { continue }
     $caseId = [regex]::Match($caseText, '(?m)^id\s*=\s*"([^"]*)"').Groups[1].Value
-    $revision = Get-TreeRevision (Join-Path $caseDirectory $treeMatch.Groups[1].Value) $toolchain
+    $treeRoot = (Resolve-Path -LiteralPath (Join-Path $caseDirectory $treeMatch.Groups[1].Value)).Path
+    $revision = Get-TreeRevision $treeRoot $toolchain
     $value = "`"$revision`""
     foreach ($observation in $observations) {
         $text = [System.IO.File]::ReadAllText($observation.FullName, $utf8)
-        $differs = [regex]::Matches($text, $pattern) |
-            Where-Object { $_.Value -ne "$($_.Groups[1].Value): $value" }
-        if (-not $differs) { continue }
+        if ($editFiles -contains $observation.FullName) {
+            $expected = Update-EditRevisions $text $value $treeRoot
+        } else {
+            $expected = [regex]::Replace(
+                $text, '(?<![A-Za-z0-9])(revision|workspaceRevision): "sha256:[0-9a-f]{64}"',
+                "`$1: $value")
+        }
+        if ($expected -ceq $text) { continue }
         $relative = $observation.FullName.Substring($caseDirectory.Length).TrimStart('\', '/')
         if ($Check) {
             $stale.Add("$caseId ($relative)")
         } else {
-            [System.IO.File]::WriteAllText(
-                $observation.FullName,
-                [regex]::Replace($text, $pattern, "`$1: $value"),
-                $utf8
-            )
+            [System.IO.File]::WriteAllText($observation.FullName, $expected, $utf8)
             $rewritten.Add($observation.FullName)
         }
     }
 }
-
 if ($Check) {
     if ($stale.Count -gt 0) {
         foreach ($case in $stale) { Write-Output "stale revision: $case" }

@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-replace-test-voids-approval"
+rule = "V2-TOOL-edit-replace-test-voids-approval"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a pinned test helper changed: the approval is voided, cause file"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

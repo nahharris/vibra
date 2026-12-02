@@ -178,7 +178,10 @@ Proposed: `vibra_syntax::slot::{SlotKind, parse, compose, same_shape}`;
    for the replay of step 19.
 5. The CLI: `edit replace SUBJECT TEXT`, `edit insert SUBJECT TEXT`, `edit
    remove SUBJECT`, `edit plan OPERATIONS`, each a preview that answers
-   the `edit` payload `{plan, applied: false, resultingRevision: null}`;
+   the `edit` payload `{plan, applied, resultingRevision}`, `applied` true
+   exactly when every document of the plan is written: `false` with
+   `null` for a plan with a document, `true` with the snapshot's revision
+   for one with none;
    `SUBJECT` is one atom (or a position, which is invalid as an edit
    subject); `TEXT` is one canonical VIBON string and `OPERATIONS` one
    canonical VIBON list, else invalid input; a syntax rejection is
@@ -192,8 +195,10 @@ Proposed: `vibra_syntax::slot::{SlotKind, parse, compose, same_shape}`;
    02, so the handler serves every kind and no later step edits it;
    `expect.edit` is compared as the VIBON projection of the payload
    ([Q30](../spec-questions.md#q30-the-query-case-inputs-expectation-comparison)),
-   `workspaceRevision` and `documents[].revision` rewritten by
-   `revisions.ps1`.
+   `workspaceRevision` and `resultingRevision` rewritten by
+   `revisions.ps1` to the case's workspace revision, and each
+   `documents[].revision` to the digest of the bytes of the document its
+   `path` names in the case's tree.
 
 ## Positions
 
@@ -222,7 +227,8 @@ say so. Subjects are written as PowerShell passes them; `replace S T` is
 | `V2-TOOL-edit-replace-module-value` | positive | `@app.config.limit.be '"10i32"'` | one edit over the expression after `be` | Q1 |
 | `V2-TOOL-edit-replace-returns` | positive | `@app.math.double.returns '"twice: I64"'` | one edit over the section's operand; `postconditions` holds `@claim` for `double` and `@witness` for it and its callers; `resultingDiagnostics` holds the callers' `@type.mismatch` where one results | Q1, Q19 |
 | `V2-TOOL-edit-replace-takes-claim-postcondition` | positive | `.takes '"{n: I64}"'` | `@claim` for `double`; every caller's resulting diagnostic | 05 Claim: "public signatures with their binders and bounds" |
-| `V2-TOOL-edit-replace-performs-postcondition-ceiling` | positive | `@app.io.copy.performs '"{DirReadText DirWriteText}"'` widening the written row while the body performs `DirReadText` alone | `postconditions` holds `@ceiling` with `before` and `after` the canonical rows and `@claim` for the `proc`, and no `@effects`: the performed row is unchanged | Q19, Q49: "widening an unused `performs` changes `@ceiling` and the claim and no `@effects`" |
+| `V2-TOOL-edit-replace-performs-postcondition-ceiling` | positive | `@app.io.copy.performs '"{DirReadText DirWriteText}"'` widening the written row while the body performs `DirReadText` alone | `postconditions` holds `@ceiling` with `before` and `after` the canonical rows (`{@std.fs.DirReadText}`, then `{@std.fs.DirReadText @std.fs.DirWriteText}`) and `@claim` for the `proc`, and no `@effects`: the performed row is unchanged | Q19, Q49: "widening an unused `performs` changes `@ceiling` and the claim and no `@effects`" |
+| `V2-TOOL-edit-replace-performs-respelled-no-ceiling` | positive | `@app.io.copy.performs '"{fs.DirReadText}"'` in a module that imports `@std.fs` and `@std.fs.DirReadText`, respelling the written row through the module's import | no `@ceiling` and no `@effects`: a row's canonical text is its resolved roots, `{@std.fs.DirReadText}` on both sides | 05 Transactional edit plans: "a respelling that binds the same interfaces changes no row" |
 | `V2-TOOL-edit-replace-body-postcondition-effects` | positive | `@app.io.copy.do` replaced by a body that also writes, under a ceiling that already admits it | `postconditions` holds `@effects` with the two performed rows and `@witness`, and no `@ceiling` and no `@claim` | Q49: "a body that performs more changes `@effects` and no `@ceiling`" |
 | `V2-TOOL-edit-replace-empty-performs-shape` | positive | `@app.io.copy.performs '"{}"'` on a `proc` whose body performs nothing | the print drops the empty section, as the formatter does; `same_shape` passes, since the slot's canonical text is the empty row either way; `edits` holds the removal of the written section | Q1: "a `performs {}` written in the text is dropped by the print … and neither is a change of shape"; 01 Grammar |
 | `V2-TOOL-edit-replace-atom-respelled-shape` | positive | `@app.config.mode.be '"@k.( 1 )"'` | the print spells `@k.(1)`; `same_shape` passes; the replacement text is the formatter's | Q1; Q62 |
@@ -293,7 +299,7 @@ say so. Subjects are written as PowerShell passes them; `replace S T` is
 | `V2-TOOL-edit-insert-into-fn-invalid` | negative | `insert @app.math.double '"…"'` | `@command.invalidInput` | Q1: "an insert into something that is not a container" |
 | `V2-TOOL-edit-text-not-string-invalid` | negative | `TEXT` is `{body: "x"}` | `@command.invalidInput` | 05: `TEXT` is one canonical VIBON string |
 | `V2-TOOL-edit-replace-formatted` | positive | a body on one line with odd spacing | the replacement is the formatter's layout | 05: the composed tree is printed with the formatter |
-| `V2-TOOL-edit-replace-equal-text` | positive | a body replaced by its own text | `edits: []`, an empty report, `@command.ok` | Q1 |
+| `V2-TOOL-edit-replace-equal-text` | positive | a body replaced by its own text | `edits: []`, `documents: []`, an empty report, `@command.ok`; `applied: true` and `resultingRevision` equal to `workspaceRevision`, since every document of a plan with none is written | Q1; 05 Command payloads: "`applied`: boolean, true exactly when every document of the plan is `written`" |
 | `V2-TOOL-edit-subject-impl` | positive | `remove '@app.model.User.impl."Printable"'` | the block removed; `@claim` for `User`; a caller's `@type.unsatisfiedBound` | Q48 |
 | `V2-TOOL-edit-subject-test` | positive | `remove '@tests.math."doubles"'` under a current approval whose selection names it | the test removed; `voids` holds the approval with exactly `causes: [{kind: @file subject: "tests/math.vib"}, {kind: @selection subject: "@tests.math.\"doubles\""}]`, both independently known, in Q9's order | Q48, Q10; Q9: one list of causes |
 | `ATK-edit-slot-parse-consumes-all` | negative | the host test over `slot::parse` for every kind with one trailing token appended | `Syntax` each time, located at the token; with the check removed the composed module has an `@error` node and `same_shape` fails | I28 |
@@ -331,7 +337,9 @@ remove`, and `edit plan` as supported with `["edit"]`.
 ## Stays unavailable
 
 `--write` on every edit (19); `edit rename`, `edit imports`, `edit fix`,
-`lint`.
+`lint`. The row `V2-TOOL-edit-vendored-subject-invalid` has no case: no
+lock and no vendor directory is captured in this release, so no subject
+can name a module under `dep/`.
 
 ## Excluded
 

@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-replace-requires-adds-section"
+rule = "V2-TOOL-edit-replace-requires-adds-section"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: replace on an absent optional section writes it in canonical order"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

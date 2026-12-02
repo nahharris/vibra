@@ -1410,8 +1410,10 @@ crash durability, and no guide says otherwise.
   of two steps' rows, which append.
 - **Revisions.** A query or plan expectation that holds a
   `workspaceRevision` or a document `revision` is rewritten by
-  `revisions.ps1 -Write`, which already rewrites every `revision` field of
-  a VIBON expectation, and checked by `-Check`. An approval document in a
+  `revisions.ps1 -Write` and checked by `-Check`: a `workspaceRevision`
+  (and the `resultingRevision` of a preview) is the case's workspace
+  revision, and a document's `revision` the digest of the bytes of the
+  file its `path` names in the case's tree. An approval document in a
   case tree holds digests of the tree's own bytes, computed by hand or by
   the script's `-Tree` form, never by the engine.
 - **Identities.** A claim or witness expectation is written as its record
