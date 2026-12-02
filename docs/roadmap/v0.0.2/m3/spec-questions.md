@@ -1406,14 +1406,17 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `effectWitnesses` is given a shape.
 - **Ruling (integrator).** Each expansion is a list under its name in
   `expansions`, sorted as the index sorts the same records:
-  `references` the index's reference records whose `to` is the subject;
-  `members` the declaration records of the subject's members; `calls` the
-  application facts whose `callee` is the subject and whose kind is
-  `@function` or `@procPlan`; `applications` every application fact whose
-  `callee` is the subject; `declarations` the declaration records of the
-  workspace (with `--include index`, the whole index). The records are the
-  index's, in their JSON form, so an expansion and the index never
-  disagree.
+  `references` the index's reference records whose `to` is the subject, so
+  a record with no `to` is in no expansion; `members` the declaration
+  records of the subject's members; `calls` the application facts whose
+  `callee` is the subject and whose kind is `@function` or `@procPlan`;
+  `applications` every application fact whose `callee` is the subject;
+  `declarations` the declaration records of the local package, its modules
+  included, at every subject (with `--include index`, the whole index). An
+  application of a subject has a declaration as its callee, so a record
+  projection and a collection lookup are in no `applications` list. The
+  records are the index's, in their JSON form, so an expansion and the
+  index never disagree.
 - **Depends.** Steps 29, 33. Rows `V2-TOOL-query-expand-*`.
 
 ### Q35. The effects value at a position

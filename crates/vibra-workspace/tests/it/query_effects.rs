@@ -396,6 +396,7 @@ fn no_field_of_the_effects_schemas_is_a_reserved_word() {
     for schema in [
         include_str!("../../../vibra-schema/schemas/v2/query/effects.json"),
         include_str!("../../../vibra-schema/schemas/v2/query/effect-witnesses.json"),
+        include_str!("../../../vibra-schema/schemas/v2/query/expansions.json"),
     ] {
         let names = property_names(schema);
         assert!(names.iter().any(|name| name == "kind"), "{names:?}");

@@ -122,7 +122,7 @@ enum Step<'a> {
 /// `@`, a non-negative integer a number, `void` `null`. The walk keeps its
 /// own stack. `None` for a text that does not decode or holds a value with
 /// no JSON form here (a negative or fractional number, a character).
-fn vibon_json(text: &str) -> Option<Json> {
+pub(super) fn vibon_json(text: &str) -> Option<Json> {
     let document = parse_data(None, text.as_bytes());
     let root = document.value()?;
     let mut steps = vec![Step::Visit(root)];
@@ -208,7 +208,7 @@ fn key_text(key: &DataNode) -> Option<String> {
 /// encoding, whose binder references index the binders of the enclosing
 /// declaration's signature record. A declared type is its path and seed,
 /// never its body.
-fn type_json(ty: &Type) -> Option<Json> {
+pub(super) fn type_json(ty: &Type) -> Option<Json> {
     vibon_json(&encode_open_type(ty).ok()?)
 }
 
@@ -963,7 +963,7 @@ pub fn entity_metadata(
 }
 
 /// The field `name` of the VIBON record `document`, as JSON.
-fn record_field(document: &str, name: &str) -> Option<Json> {
+pub(super) fn record_field(document: &str, name: &str) -> Option<Json> {
     let parsed = parse_data(None, document.as_bytes());
     let DataValue::Record(fields) = parsed.value()?.value() else {
         return None;

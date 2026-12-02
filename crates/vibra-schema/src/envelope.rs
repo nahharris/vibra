@@ -342,7 +342,7 @@ impl Payload {
                 },
                 trap: None,
             })),
-            Self::Query(_) => Self::Query(Box::default()),
+            Self::Query(query) => Self::Query(Box::new(query.exhausted())),
             Self::Eval(_) => Self::Eval(Box::default()),
             Self::Edit(edit) => Self::Edit(Box::new(edit.exhausted())),
             Self::Approve(approve) => Self::Approve(Box::new(approve.exhausted())),

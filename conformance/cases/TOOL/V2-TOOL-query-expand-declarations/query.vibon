@@ -1,0 +1,12 @@
+{
+  subject: "@workspace"
+  resolvedKind: "workspace"
+  identity: @null
+  metadata: {identity: @null nodeId: @null resolvedKind: "workspace"}
+  expansions: {declarations: [
+    {id: "sha256:48a8919a5f81fc79a8576de45ca0acc8d171be19e34445a5ca0fc654c969d169" kind: "@type" module: "@app.math" owner: @null access: "@private" source: {sourceId: "src/app/math.vib" start: 0u64 end: 123u64} text: "type Pair of {left: I32} fn first takes {pair: Self} returns r: I32 do return I32.add(pair.left 1i32) endfn endtype" binding: @null facts: @null}
+    {id: "sha256:51771f1035e166c86776a7b2d2a1fa6eebb8e2755808f8f0ebbe0054b0ec3870" kind: "@fn" module: "@app.math" owner: @null access: "@private" source: {sourceId: "src/app/math.vib" start: 125u64 end: 168u64} text: "fn bad returns r: I32 do return \"x\" endfn" binding: @null facts: @null}
+    {id: "sha256:c3f4604fe0a4643731694c621a888271b14786f1f8491b756017bc21c83855ec" kind: "@module" module: "@app.math" owner: @null access: @null source: {sourceId: "src/app/math.vib" start: 0u64 end: 169u64} text: "type Pair of {left: I32} fn first takes {pair: Self} returns r: I32 do return I32.add(pair.left 1i32) endfn endtype fn bad returns r: I32 do return \"x\" endfn" binding: @null facts: @null}
+    {id: "sha256:ea4da332eebcf8430441c92ff31d18b86d7ce7791b0e3712d7849e14f2827ae5" kind: "@fn" module: "@app.math" owner: "sha256:48a8919a5f81fc79a8576de45ca0acc8d171be19e34445a5ca0fc654c969d169" access: "@private" source: {sourceId: "src/app/math.vib" start: 27u64 end: 115u64} text: "fn first takes {pair: Self} returns r: I32 do return I32.add(pair.left 1i32) endfn" binding: @null facts: @null}
+  ]}
+}

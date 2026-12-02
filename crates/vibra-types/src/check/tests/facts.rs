@@ -309,6 +309,31 @@ fn a_lookup_and_a_projection_have_their_kinds() -> Result<(), String> {
     Ok(())
 }
 
+/// Step 29 report, R5: the callee type is the type of the value applied: a
+/// projection's record and a lookup's collection, each the type its operand
+/// node observed; every application of a checked body has its result type.
+#[test]
+fn a_projection_and_a_lookup_apply_their_operand() -> Result<(), String> {
+    let source = "type User of {name: Str} endtype\n\
+                  fn main takes {xs: List(I32) user: User} returns r: Str do \
+                  let first be xs(0u64) endlet return user.name endfn\n";
+    let result = clean(source)?;
+    for (application, operand) in [("user.name", "user"), ("xs(0u64)", "xs")] {
+        let fact = node(&result, source, application, 0)?;
+        let applied = fact
+            .application
+            .value
+            .as_ref()
+            .ok_or(format!("no application for `{application}`"))?;
+        // The operand's binder, the parameter of that name, has its type.
+        let observed = node(&result, source, operand, 0)?.observed.value.clone();
+        assert!(observed.is_some(), "`{operand}` has its type");
+        assert_eq!(applied.callee_type, observed, "{application}");
+        assert_eq!(applied.result_type, fact.observed.value, "{application}");
+    }
+    Ok(())
+}
+
 /// 07 Recovery: "A valid node beside a recovery stays exact": the sound
 /// declaration's facts are exact and accepted; the broken body is rejected,
 /// its faulty node recovered, and its sound nodes stay exact.

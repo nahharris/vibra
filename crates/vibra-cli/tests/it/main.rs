@@ -36,6 +36,7 @@ mod limits;
 mod nesting;
 mod output_bound;
 mod query_effects;
+mod query_expansions;
 mod query_semantic;
 mod query_structural;
 mod query_subject;

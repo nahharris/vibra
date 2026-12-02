@@ -2164,6 +2164,11 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                         _ => None,
                     };
                     if let Some(value) = value {
+                        if self.recording
+                            && let Some(ty) = value.ty.as_ref()
+                        {
+                            facts::record_applied(&self.source_id, callee_span, ty);
+                        }
                         let out =
                             self.field_read(value, name.text(), name.span(), whole);
                         state.head = Head::Value(Box::new(out));
@@ -2183,7 +2188,14 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                             Some(Callee::Contract(interface, member))
                         }
                         Head::Type(index) => self.constructor(index, callee_span),
-                        Head::Value(out) => self.applied_value(*out, callee_span),
+                        Head::Value(out) => {
+                            if self.recording
+                                && let Some(ty) = out.ty.as_ref()
+                            {
+                                facts::record_applied(&self.source_id, callee_span, ty);
+                            }
+                            self.applied_value(*out, callee_span)
+                        }
                         Head::Static(_) => {
                             self.report(
                                 DiagnosticCode::TypeNotApplicable,

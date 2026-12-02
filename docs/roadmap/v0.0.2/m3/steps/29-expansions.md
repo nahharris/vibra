@@ -58,7 +58,6 @@ Cases are `query` under `toolingV2`.
 | Case id | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
 | `V2-TOOL-query-expand-references` | positive | `@app.math.double --expand references` with three uses in two modules | three reference records sorted by source, start, end, each `from` the enclosing declaration's identity | 05 Index records: `references` |
-| `V2-TOOL-query-expand-references-unresolved` | positive | a use inside a body with an error | its record has no `to` | 05: "`to` (optional `Str`, absent when it depends on failed checking)" |
 | `V2-TOOL-query-expand-members` | positive | `@app.model.User --expand members` | the records of its fields' owner's members: the `fn` and `proc` members | 05: `members` |
 | `V2-TOOL-query-expand-calls` | positive | a `fn` called twice and passed once as a value | two application facts of kind `@function` | 05: "`calls` holds the edges that execute a function" |
 | `V2-TOOL-query-expand-applications` | positive | a constructor applied, a plan built, a field read | `applications` holds `@constructor`, `@procPlan`, `@recordProjection` facts | 05: "`applications` also holds constructions, projections, collection lookups, and the building of plans" |

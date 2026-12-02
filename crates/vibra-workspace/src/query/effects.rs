@@ -117,7 +117,7 @@ fn entity_json(entity: &EntityRef) -> Json {
 }
 
 /// The row record `{roots}` of `row`, its roots sorted by path.
-fn row_json(row: &Row) -> Json {
+pub(super) fn row_json(row: &Row) -> Json {
     object(vec![(
         "roots",
         Json::Array(row.roots().iter().map(entity_json).collect()),
@@ -125,7 +125,7 @@ fn row_json(row: &Row) -> Json {
 }
 
 /// The span record `{sourceId, start, end}` of `span` in `source_id`.
-fn span_record(source_id: &str, span: ByteSpan) -> Json {
+pub(super) fn span_record(source_id: &str, span: ByteSpan) -> Json {
     object(vec![
         ("sourceId", Json::string(source_id)),
         ("start", Json::count(span.start())),

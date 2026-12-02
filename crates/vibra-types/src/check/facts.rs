@@ -334,7 +334,10 @@ pub struct ApplicationFact {
     pub kind: ApplicationKind,
     /// The identity of the one declaration applied, when there is one.
     pub callee: Option<String>,
-    /// The type of what is applied, at the application's instantiation.
+    /// The type of the value applied, at the application's instantiation:
+    /// a function's, a record projection's record, a collection lookup's
+    /// collection; None where what is applied is not a value, a
+    /// constructor or a contract.
     pub callee_type: Option<Type>,
     /// The types of the positional operands, in written order.
     pub positional: Vec<Type>,
@@ -755,6 +758,11 @@ struct Recorder {
     /// The headers read before the tables exist.
     headers: Vec<(usize, FnType)>,
     members: BTreeMap<NodeKey, MemberChoice>,
+    /// The type of the value a postfix suffix applies, by the span of that
+    /// value: the head a field is read from, a collection is looked up in, or
+    /// a function value is called through, which is no expression of its
+    /// own ([`record_applied`]).
+    applied: BTreeMap<NodeKey, Type>,
     /// The program index of each function and module value by its layout
     /// index, built once per layout.
     inverse: Option<Inverse>,
@@ -2155,6 +2163,21 @@ fn reference(
     }
 }
 
+/// Records `ty`, the type of the value a postfix suffix applies at `span` of
+/// `source_id`: the head a field is read from, a collection is looked up in,
+/// or a function value is called through. The checker typed it, and it is no
+/// expression of its own, so the application fact of the suffix reads its
+/// type here.
+pub(crate) fn record_applied(source_id: &Arc<str>, span: ByteSpan, ty: &Type) {
+    with_recorder(|recorder| {
+        if recorder.local(source_id) {
+            recorder
+                .applied
+                .insert(NodeKey::new(source_id, span), ty.clone());
+        }
+    });
+}
+
 /// The application fact of the expression at `key`.
 fn application(
     recorder: &mut Recorder,
@@ -2168,11 +2191,13 @@ fn application(
     };
     let result_type = inputs.observed.cloned();
     let operand = |recorder: &Recorder, node: &Node| {
+        let at = NodeKey::new(&key.source_id, node.origin.span());
         recorder
             .facts
             .nodes
-            .get(&NodeKey::new(&key.source_id, node.origin.span()))
+            .get(&at)
             .and_then(|fact| fact.observed.value.clone())
+            .or_else(|| recorder.applied.get(&at).cloned())
     };
     let exact_none = || Fact::exact(None);
     let fact = match &checked.expr {
@@ -2329,7 +2354,9 @@ fn application(
         IrExpr::Field { record, .. } => ApplicationFact {
             kind: ApplicationKind::RecordProjection,
             callee: None,
-            callee_type: None,
+            // The value applied is the record, as a lookup's is its
+            // collection.
+            callee_type: operand(recorder, record),
             positional: operand(recorder, record).into_iter().collect(),
             labels: Vec::new(),
             result_type,

@@ -1,0 +1,5 @@
+use @app.math enduse
+
+fn twice takes {x: I32} returns r: I32 do
+  return math.double(x)
+endfn

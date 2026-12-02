@@ -300,7 +300,10 @@ fn block_identity(
 
 /// The identity of the module whose source is `source_id`: the anchor of its
 /// package, its path, and its last word, of kind `@module`.
-fn module_identity(snapshot: &SourceSnapshot, source_id: &str) -> Option<Identity> {
+pub(super) fn module_identity(
+    snapshot: &SourceSnapshot,
+    source_id: &str,
+) -> Option<Identity> {
     let (unit, module) = snapshot.units().iter().find_map(|unit| {
         unit.modules()
             .iter()

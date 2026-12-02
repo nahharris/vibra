@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-expand-unknown"
+rule = "V2-TOOL-query-expand-unknown"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: an expansion outside the option table is invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.double'
+expand = ["bodies"]
+
+[expect]
+verdict = "refuted"

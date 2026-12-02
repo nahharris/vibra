@@ -391,6 +391,10 @@ V2-TOOL-query-effects-witness-indirect	active	05-tooling.md#effect-and-authority
 V2-TOOL-query-effects-await-report	active	05-tooling.md#effect-and-authority-projections
 V2-TOOL-query-effects-await-unbound	active	05-tooling.md#effect-and-authority-projections
 V2-TOOL-query-effects-await-plan	active	05-tooling.md#effect-and-authority-projections
+V2-TOOL-query-expand-references	active	05-tooling.md#workspace-queries
+V2-TOOL-query-expand-calls	active	05-tooling.md#workspace-queries
+V2-TOOL-query-expand-unknown	active	05-tooling.md#workspace-queries
+V2-TOOL-query-expand-declarations	active	05-tooling.md#index-records
 V2-TOOL-query-rejected-body-no-rows	active	05-tooling.md#structural-position-and-semantic-envelope
 V2-TOOL-query-context-requires	active	05-tooling.md#structural-position-and-semantic-envelope
 V2-TOOL-query-context-ensures	active	05-tooling.md#structural-position-and-semantic-envelope

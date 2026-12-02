@@ -55,6 +55,23 @@ pub struct QueryPayload {
     pub expansions: Map<String, Value>,
 }
 
+impl QueryPayload {
+    /// The exhausted form (Q28): the payload that names nothing, with each
+    /// expansion asked for kept as the empty list. At most one name per
+    /// expansion, so nothing in it grows with the input.
+    #[must_use]
+    pub fn exhausted(&self) -> Self {
+        Self {
+            expansions: self
+                .expansions
+                .keys()
+                .map(|name| (name.clone(), Value::Array(Vec::new())))
+                .collect(),
+            ..Self::default()
+        }
+    }
+}
+
 impl Default for QueryPayload {
     /// The payload that names nothing: the exhausted form, whose compact
     /// metadata is all `null`.
