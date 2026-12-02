@@ -122,3 +122,7 @@ pub use vibra_syntax::{
     FieldSchema, RESERVED_WORDS, RecordSchema, Schema, Slot, TypedDocument,
     canonical_string, decode, parse_data,
 };
+// The node of a decoded document, the prelude names, and the embedded
+// standard library, from which the `reference` card renders its lists.
+pub use vibra_syntax::TypedNode;
+pub use vibra_types::{PRELUDE, load_stdlib};

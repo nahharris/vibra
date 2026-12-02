@@ -1,11 +1,12 @@
 //! `vibra reference KIND` (`docs/spec/05-tooling.md`, "Command surface" and
 //! "Command payloads"; Q38, Q55): the four data kinds read from the
 //! toolchain's tables at the call, no snapshot, and the one committed README.
+//! The card and the examples are tested in `reference_card.rs`.
 
 use std::path::Path;
 
 use serde_json::{Value, json};
-use vibra_cli::reference::{Kind, data};
+use vibra_cli::reference::{Kind, data, examples};
 use vibra_diagnostics::DiagnosticCode;
 use vibra_schema::{
     COMMAND_RESULT_SCHEMA, COMMAND_RESULT_SCHEMA_ID, REFERENCED_SCHEMAS,
@@ -212,10 +213,11 @@ fn nested_fields(slot: &Slot) -> Option<Vec<&'static str>> {
 #[test]
 fn the_chapter_states_each_document() {
     let tooling = include_str!("../../../../docs/spec/05-tooling.md");
-    let schemas: [(&str, Schema); 3] = [
+    let schemas: [(&str, Schema); 4] = [
         ("grammar", data::grammar_schema()),
         ("diagnostics", data::diagnostics_schema()),
         ("commands", data::commands_schema()),
+        ("examples", examples::examples_schema()),
     ];
     for (kind, schema) in schemas {
         let heading = format!("`{}`, the `{kind}` document:", schema.format());
@@ -259,7 +261,7 @@ fn the_chapter_states_each_document() {
 /// with an extra field, or without `format`, is refused.
 #[test]
 fn each_vibon_document_decodes_under_its_schema() {
-    let schemas: [(&str, Schema, &str); 3] = [
+    let schemas: [(&str, Schema, &str); 4] = [
         ("grammar", data::grammar_schema(), data::GRAMMAR_FORMAT),
         (
             "diagnostics",
@@ -267,6 +269,11 @@ fn each_vibon_document_decodes_under_its_schema() {
             data::DIAGNOSTICS_FORMAT,
         ),
         ("commands", data::commands_schema(), data::COMMANDS_FORMAT),
+        (
+            "examples",
+            examples::examples_schema(),
+            examples::EXAMPLES_FORMAT,
+        ),
     ];
     for (kind, schema, format) in schemas {
         assert_eq!(schema.format(), format);
@@ -434,7 +441,7 @@ fn the_reference_reads_no_workspace() {
 /// file (Q38); every answered kind's text is printed as is.
 #[test]
 fn the_human_format_prints_the_text_alone() {
-    for kind in ["grammar", "diagnostics", "commands", "schemas"] {
+    for kind in Kind::ALL.map(Kind::as_str) {
         let (_, document) = envelope(&["--format", "json", "reference", kind]);
         let outcome = run(&["reference", kind]);
         assert_eq!(outcome.code, 0, "{kind}");
@@ -470,26 +477,6 @@ fn an_unknown_kind_is_invalid_input() {
         let (code, document) = envelope(line);
         assert_eq!(code, 2, "{line:?}");
         assert_eq!(document["result"], "@command.invalidInput");
-    }
-}
-
-/// Card pending (05 "Command surface": a form not yet supported): `card` and
-/// `examples` are unavailable until step 36, with one `@tool.unavailable`
-/// and the empty payload.
-#[test]
-fn the_card_and_the_examples_are_unavailable() {
-    for kind in ["card", "examples"] {
-        let (code, document) = envelope(&["--format", "json", "reference", kind]);
-        assert_eq!(code, 4, "{kind}: {document}");
-        assert_eq!(document["result"], "@command.unavailable");
-        assert_eq!(document["status"], "unsupported");
-        assert_eq!(document["workspaceRevision"], Value::Null);
-        assert_eq!(document["diagnostics"][0]["code"], "@tool.unavailable");
-        assert_eq!(document["diagnostics"].as_array().map(Vec::len), Some(1));
-        assert_eq!(document["payload"], json!({}));
-        let outcome = run(&["reference", kind]);
-        assert_eq!(outcome.code, 4);
-        assert!(outcome.stdout.is_empty());
     }
 }
 

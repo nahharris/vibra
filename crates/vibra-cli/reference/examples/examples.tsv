@@ -1,0 +1,9 @@
+path	verdict	codes
+inventory.vib	accepted
+bindings.vib	accepted
+branches.vib	accepted
+patterns.vib	accepted
+imports.vib	accepted
+recordAsTuple.vib	refuted	@type.mismatch
+importMissing.vib	refuted	@name.unknownSymbol
+moduleLine.vib	refuted	@syntax.invalidForm

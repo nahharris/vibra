@@ -564,9 +564,10 @@ passed, failed, and selected counts. Its exact wording is not a contract.
 **Reference documents.** The `text` of a `reference` payload is one document
 of its kind, computed from the toolchain's tables at the call. `schemas` is
 one JSON object from each published schema identifier to that schema, as
-the toolchain embeds it. `card` is Markdown. `grammar`, `diagnostics`, and
-`commands` are canonical VIBON laid out by the formatter's rules and ended
-with one LF, each a record with these fields, in this order.
+the toolchain embeds it. `card` is Markdown. `grammar`, `diagnostics`,
+`commands`, and `examples` are canonical VIBON laid out by the formatter's
+rules and ended with one LF, each a record with these fields, in this
+order.
 
 `@referenceGrammar.v2`, the `grammar` document:
 
@@ -594,6 +595,12 @@ with one LF, each a record with these fields, in this order.
 | --- | --- | --- |
 | `format` | `@referenceCommands.v2` | required |
 | `commands` | list of `{command: Str operations: list of Str profiles: list of Str supported: Bool schemaIds: list of Str}` | one `CommandCapability` per line of the command surface, in its order, as `help` answers it |
+`@referenceExamples.v2`, the `examples` document:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `format` | `@referenceExamples.v2` | required |
+| `examples` | list of `{path: Str verdict: atom codes: list of atoms source: Str}` | one record per checked example, in the order of the toolchain's table: its path among the examples, its registered verdict `@accepted`, `@refuted`, `@unknown`, or `@unsupported`, the codes of every diagnostic its check reports, in order, and its source, checked as the one module of a one-module library workspace |
 
 ### Snapshot, claim and witness identity
 

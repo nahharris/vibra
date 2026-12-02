@@ -8,17 +8,18 @@
 //! snapshot and reads no file of the workspace, so its `workspaceRevision` is
 //! `null` whatever the directory holds. Nothing it prints is committed.
 //!
-//! A kind outside [`Kind::ALL`] is invalid input. `card` and `examples` are
-//! known kinds this release does not answer: each is `@command.unavailable`.
+//! A kind outside [`Kind::ALL`] is invalid input. `card` renders the syntax
+//! card from its template and the grammar data ([`card`]); `examples` gives
+//! the checked examples with their registered verdicts ([`examples`]).
 
+pub mod card;
 pub mod data;
+pub mod examples;
 
 use std::fmt;
 
-use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 use vibra_schema::{CommandOutcome, Payload, ReferenceFormat, ReferencePayload};
 
-use crate::OutputFormat;
 use crate::args::Invocation;
 use crate::refusal;
 use crate::render::Response;
@@ -92,35 +93,29 @@ impl fmt::Display for Kind {
     }
 }
 
-/// What the command answers for one kind.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Reference {
-    /// The document.
-    Answered(ReferencePayload),
-    /// A kind this release does not answer.
-    Unavailable,
-}
-
-/// The reference document of `kind`, computed from the toolchain's tables at
-/// the call; no file is read.
+/// The reference document of `kind`, computed from the toolchain's tables,
+/// its card template, and its embedded examples at the call; no file is
+/// read.
 ///
 /// # Errors
 ///
 /// A defect of the toolchain: a document its own reader or formatter does not
-/// accept back, or an embedded schema that is not JSON.
-pub fn reference(kind: Kind) -> Result<Reference, data::Defect> {
+/// accept back, an embedded schema that is not JSON, or a card template or
+/// examples table the toolchain cannot render.
+pub fn reference(kind: Kind) -> Result<ReferencePayload, data::Defect> {
     let text = match kind {
         Kind::Grammar => data::grammar()?,
         Kind::Diagnostics => data::diagnostics()?,
         Kind::Commands => data::commands()?,
         Kind::Schemas => data::schemas()?,
-        Kind::Card | Kind::Examples => return Ok(Reference::Unavailable),
+        Kind::Card => card::card()?,
+        Kind::Examples => examples::examples()?,
     };
-    Ok(Reference::Answered(ReferencePayload {
+    Ok(ReferencePayload {
         kind: kind.as_str().to_owned(),
         format: kind.format(),
         text,
-    }))
+    })
 }
 
 /// The response to a well-formed `reference` line.
@@ -137,13 +132,12 @@ pub fn run(invocation: &Invocation) -> Response {
         return refusal(format, name, &KindExpected);
     };
     match reference(kind) {
-        Ok(Reference::Answered(payload)) => Response::new(
+        Ok(payload) => Response::new(
             format,
             name,
             CommandOutcome::Ok,
             Payload::Reference(Box::new(payload)),
         ),
-        Ok(Reference::Unavailable) => unavailable(format, name, kind),
         Err(defect) => {
             let mut response =
                 Response::new(format, name, CommandOutcome::Trap, Payload::Empty {});
@@ -165,19 +159,4 @@ impl fmt::Display for KindExpected {
         }
         Ok(())
     }
-}
-
-/// The response to a kind this release does not answer: one
-/// `@tool.unavailable` with no location.
-fn unavailable(format: OutputFormat, name: String, kind: Kind) -> Response {
-    let diagnostic = Diagnostic::new(
-        DiagnosticCode::ToolUnavailable,
-        ByteSpan::empty_at(0),
-        format!("`{name} {kind}` is not available in this release"),
-    )
-    .with_note(format!("the kind `{kind}` is known but not supported"));
-    let mut response =
-        Response::new(format, name, CommandOutcome::Unavailable, Payload::Empty {});
-    response.diagnostics.push(diagnostic);
-    response
 }

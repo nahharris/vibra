@@ -72,14 +72,12 @@ fn every_parsed_command_has_an_inventory_row() {
 /// `docs/spec/05-tooling.md`, "Command surface": a known command the tool does
 /// not yet support is unavailable whatever its operands hold. The lines the
 /// specification batch of M3 adds are such commands until their steps land.
-/// `reference` is supported, and its `card` kind stays unavailable until
-/// step 36; `approve` is supported, and its `--write` is tested in
-/// `approve.rs`.
+/// `reference` is supported, every kind of it; `approve` is supported, and
+/// its `--write` is tested in `approve.rs`.
 #[test]
 fn the_lines_of_the_m3_surface_are_unavailable_whatever_their_operands() {
-    let lines: [&[&str]; 6] = [
+    let lines: [&[&str]; 5] = [
         &["edit", "replace", "@a.b", "\"x\""],
-        &["reference", "card"],
         &["edit", "insert", "@a", "not VIBON", "--write"],
         &["edit", "remove", "@a.b", "--write"],
         &["edit", "plan", "[]", "--write"],

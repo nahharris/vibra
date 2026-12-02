@@ -3,7 +3,8 @@
 The toolchain prints its reference documents itself, with
 `vibra reference KIND`. Each document is computed at the call from the
 implementation's own tables: the reader's grammar tables, the diagnostic
-registry, the support inventory, and the published schemas. The command
+registry, the support inventory, the published schemas, and the card
+template and checked examples the toolchain embeds. The command
 takes no snapshot and reads no file of the workspace, so it prints the same
 document in any directory, and its JSON envelope has a `null`
 `workspaceRevision`. Nothing generated is committed: this file is the one
@@ -57,10 +58,27 @@ embeds it and validates its own output against it.
 
 ### `card`
 
-`vibra reference card` is not available in this release: the command
-answers `@command.unavailable`.
+`vibra reference card` prints the syntax card, in Markdown: the shape of a
+module, its values and types, declarations, statements, patterns, guards,
+procedures, plans, and grants, and an example. The card is rendered from a
+template embedded in the toolchain, and every list it gives (the
+constructs with their closers, the section keywords, the sections each
+declaration kind admits, the tag sets, the reserved words, the type heads,
+the expression words, the prelude names, and the modules of the standard
+library) comes from the `grammar` document and the standard library's
+manifest, never from the template. Every code block of the card is a
+checked example the toolchain accepts.
 
 ### `examples`
 
-`vibra reference examples` is not available in this release: the command
-answers `@command.unavailable`.
+`vibra reference examples` prints the checked examples as one
+`@referenceExamples.v2` record whose `examples` list holds one record per
+example, in the order of the toolchain's table: `path`, `verdict`, `codes`,
+and `source`. Each example is a module embedded in the toolchain, checked
+as the one module of a one-module library workspace; `verdict` is its
+registered verdict, `@accepted` or `@refuted` among them, and `codes` the
+codes of every diagnostic its check reports, in order. The negative
+examples are the shapes models write wrongly: a record bound with a tuple
+pattern, a name used without its import, and a module header. A host test
+of the toolchain checks every example and fails when its verdict or codes
+differ from the registered ones.

@@ -50,6 +50,13 @@ pub const COMMANDS_FORMAT: &str = "@referenceCommands.v2";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Defect(String);
 
+impl Defect {
+    /// The defect `message` describes.
+    pub(super) fn new(message: impl Into<String>) -> Self {
+        Self(message.into())
+    }
+}
+
 impl fmt::Display for Defect {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.0)
@@ -266,7 +273,7 @@ fn capability(capability: &CommandCapability) -> String {
 }
 
 /// A VIBON list of the texts `items`.
-fn list(items: impl IntoIterator<Item = String>) -> String {
+pub(super) fn list(items: impl IntoIterator<Item = String>) -> String {
     let mut out = String::from("[");
     for (index, item) in items.into_iter().enumerate() {
         if index > 0 {
@@ -285,7 +292,7 @@ fn strings<S: AsRef<str>>(items: &[S]) -> String {
 
 /// The document `text` decoded under `schema`, written as its canonical
 /// bytes, and laid out by the formatter's rules.
-fn written(schema: &Schema, text: &str) -> Result<String, Defect> {
+pub(super) fn written(schema: &Schema, text: &str) -> Result<String, Defect> {
     let (document, faults) = decode(schema, None, text.as_bytes()).into_parts();
     let Some(document) = document else {
         let fault = faults.first().map_or_else(String::new, |fault| {

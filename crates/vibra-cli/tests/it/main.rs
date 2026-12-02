@@ -41,6 +41,7 @@ mod query_semantic;
 mod query_structural;
 mod query_subject;
 mod reference;
+mod reference_card;
 mod run_command;
 mod test_command;
 mod unavailable;

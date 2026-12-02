@@ -1,0 +1,11 @@
+// `RelativePath` is not a prelude name: it needs its `use`.
+fn root
+  returns path: Bool
+  do
+    return match RelativePath([])
+      case Result.ok(value: _)
+        true
+      case Result.err(error: _)
+        false
+    endmatch
+endfn
