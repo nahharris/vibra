@@ -961,8 +961,11 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   ([Q48](#q48-the-slot-subject-grammar)). The same refusal serves `query`,
   whose subject is the same atom resolved by the same resolver. Two inserts
   into one container are applied in the order of the list, which is the
-  order of the items afterwards. "Ill-typed" and "mismatched" leave the
-  sentence ([Q45](#q45-writing-a-plan-the-checker-rejects)): the result of
+  order of the items afterwards. Two different sections of one declaration,
+  present or absent, are two slots and never overlap, and absent sections
+  written at one place are composed in canonical order whatever the order
+  of the list; two operations on one absent section overlap. "Ill-typed"
+  and "mismatched" leave the sentence ([Q45](#q45-writing-a-plan-the-checker-rejects)): the result of
   an ill-typed plan is reported, not refused, and no operation's type
   promises less than the plan's report states. Over MCP, later, a supplied
   plan that overlaps is invalid input.
@@ -2773,22 +2776,47 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   ([Q56](#q56-the-coordination-file)), which must be a package of the
   command's set: a file beneath a nested project the set does not hold
   belongs to that project and is no destination of this command (invalid
-  input, as a file under `dep/` is). Whether a formatted file can void an
-  approval is decided by the
-  pinned set alone, as for every other write: a syntax-only file is in no
-  pinned set, so formatting it voids nothing, while `project.vibon` is a
-  pinned record, so `fmt --write` that changes its bytes voids every
-  approval that pins it and is refused under a pin of one. Pre-state
+  input, as a file under the workspace's `dep/` is). Whether a formatted
+  file can void an approval is decided by the pinned set alone, as for
+  every other write: a syntax-only file is in no pinned set, so formatting
+  it voids nothing, while `project.vibon` is a pinned record, so
+  `fmt --write` that changes its bytes voids every approval that pins it
+  and is refused under a pin of one. Pre-state
   admission of a pin ([Q40](#q40-the-approval-pin-and---expect-approval))
   applies to every command given a pin, the formatting of a standalone file
   included: a stale or missing `D` refuses it before anything else. A file
-  under `dep/` and a file under `approvals/` stay closed. The alternative is
-  to refuse `fmt --write` outside modules and project files, which leaves a
-  documented `fmt` mode with no way to write.
+  under the workspace's own `dep/` or `approvals/` stays closed; a
+  directory of either name anywhere else is an ordinary directory. The
+  alternative is to refuse `fmt --write` outside modules and project files,
+  which leaves a documented `fmt` mode with no way to write.
 - **Depends.** Step 19. Rows `ATK-fmt-write-standalone-vibon`,
   `ATK-fmt-write-standalone-stale-pin-refused`,
   `ATK-fmt-write-project-file-voids`.
 
+### Q64. A `@path` dependency under `dep/`
+
+- **Anchor.** [Q17](#q17-what-edit-may-write-and-what-confines-it)
+  (destinations are "decided from the unit list of the snapshot captured
+  under the hold, never from the plan's path"; "A subject in `@std` or
+  under `dep/` is invalid input"),
+  [Q63](#q63-syntax-only-formatting-of-a-confined-file) ("A file under the
+  workspace's own `dep/` or `approvals/` stays closed").
+- **Question.** A project may declare a `@path` dependency whose directory
+  lies under the workspace's `dep/`. Its library target is then a local
+  unit of the snapshot whose modules lie under `dep/`. What does `dep/`
+  mean for a package the project declares local: is a module of that unit
+  a destination of an edit, or is everything under `dep/` closed? The tool
+  as it stands lets the unit list decide: such a module is a destination,
+  and a subject under it is resolved as any local unit's is.
+- **Open; recommended answer.** The unit list decides: a module of a
+  `@path` dependency's unit is a destination wherever its directory lies,
+  since its project file declares it local and a vendored tree is one the
+  lock names, and "under `dep/`" in Q17 names a vendored tree. The
+  alternative is that the workspace's `dep/` is closed whatever the project
+  file declares, so a `@path` dependency there is read and checked but
+  never edited.
+- **Depends.** No row yet: the review of step 25 records the case
+  (RE-14), and the ruling adds its rows.
 ## Where the tree contradicts the M3 chapters
 
 These are not open questions. Each is a place where the code as it stands
