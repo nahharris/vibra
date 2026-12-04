@@ -26,6 +26,15 @@ use vibra_workspace::{Discovery, Expectations, WorkspaceCapture};
 
 use crate::support::TempDir;
 
+/// Writes a `NOT RUN` line to the process's standard error, past the test
+/// harness's capture, so that the line is in the log of a passing run too.
+macro_rules! not_run {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
+
 /// The cases of the edit commands.
 fn cases() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/cases/TOOL")
@@ -542,7 +551,7 @@ fn killed_at(seam: &str, tree: &Path) -> Option<Vec<String>> {
     let program = match std::env::current_exe() {
         Ok(program) => program,
         Err(error) => {
-            println!(
+            not_run!(
                 "NOT RUN: the test binary cannot be named to start a child: {error}"
             );
             return None;
@@ -564,7 +573,7 @@ fn killed_at(seam: &str, tree: &Path) -> Option<Vec<String>> {
     let mut child = match crate::coordination::start_child(&mut command, None) {
         Ok(child) => child,
         Err(error) => {
-            println!("NOT RUN: this platform starts no child process here: {error}");
+            not_run!("NOT RUN: this platform starts no child process here: {error}");
             return None;
         }
     };
@@ -1205,13 +1214,13 @@ fn atk_edit_apply_alias_refused() {
         aliases.push(("SRC/app/math.vib".to_owned(), Destinations::Source));
         aliases.push(("SRC/app/math.vib".to_owned(), Destinations::SyntaxOnly));
     } else {
-        println!("NOT RUN: the volume has no case alias");
+        not_run!("NOT RUN: the volume has no case alias");
     }
     match short_name(&tree.join("notes-directory")) {
         Some(short) => {
             aliases.push((format!("{short}/notes.vibon"), Destinations::SyntaxOnly))
         }
-        None => println!("NOT RUN: the volume keeps no short name"),
+        None => not_run!("NOT RUN: the volume keeps no short name"),
     }
     for (alias, destinations) in aliases {
         let label = format!("{alias} {destinations:?}");
@@ -1399,7 +1408,7 @@ fn atk_publish_preflight_refused() {
             assert_eq!(code_of(&outcome), Some(DiagnosticCode::ModuleIoError));
             assert!(reserved(tree.path()).is_empty());
         }
-        Err(reason) => println!("NOT RUN: {reason}"),
+        Err(reason) => not_run!("NOT RUN: {reason}"),
     }
 }
 
@@ -1452,7 +1461,7 @@ fn atk_edit_apply_symlink_refused() {
         tree.join("src/app/math.vib"),
     );
     if let Err(error) = linked {
-        println!("NOT RUN: no file symbolic link on this host: {error}");
+        not_run!("NOT RUN: no file symbolic link on this host: {error}");
         return;
     }
     let original = outside.read("math.vib");
@@ -1639,7 +1648,7 @@ fn atk_edit_apply_installed_object_checked() {
         .take()
         .expect("the identity check's seam was reached");
     if let Err(error) = exchange {
-        println!(
+        not_run!(
             "NOT RUN: the destination cannot be exchanged while the staged file is open: {error}"
         );
         return;

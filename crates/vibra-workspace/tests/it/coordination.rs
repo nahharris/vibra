@@ -23,6 +23,15 @@ use vibra_workspace::{Discovery, WorkspaceCapture};
 
 use crate::edit_apply::{P, case_operations, case_tree, revision_now, write};
 
+/// Writes a `NOT RUN` line to the process's standard error, past the test
+/// harness's capture, so that the line is in the log of a passing run too.
+macro_rules! not_run {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
+
 /// The canonical path of `path`, as a command names its packages.
 fn canonical(path: &Path) -> std::path::PathBuf {
     std::fs::canonicalize(path).expect("canonical")
@@ -401,7 +410,7 @@ fn lock_identity() {
                 Some(false),
                 "{at}: the writer holds the file under the name"
             ),
-            Some(false) => println!(
+            Some(false) => not_run!(
                 "NOT RUN: {at}: an open handle keeps its name here, so the coordination file cannot be replaced under it"
             ),
             None => panic!("{at}: the hook was not reached"),
