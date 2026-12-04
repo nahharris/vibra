@@ -487,7 +487,7 @@ pub enum Change { Changed, Created, Removed }
 /// the unlink). `durable` is the separate durability statement: true once the
 /// document's directory was flushed after its move. `fmt` and `approve` carry
 /// both for their one document beside `path`; an edit's `applied` is true
-/// exactly when every document is written.
+/// exactly when every document is written and the command was not refused.
 pub struct PlanDocument { pub path: String, pub change: Change, pub revision: Option<String>, pub written: bool, pub durable: bool }
 pub struct Edit { pub path: String, pub span: ByteSpan, pub replacement: String,
                   pub syntax_identity: SyntaxIdentity, pub fingerprint: String }
@@ -1213,7 +1213,7 @@ every mutating command: `written` per document, false in a preview, true
 after the document's move; `durable` per document, true after its
 directory's flush; `fmt` and `approve` carry both beside `path` for their
 one document, and an edit's `applied` is true exactly when every document
-is written
+is written and the command was not refused
 ([Q47](spec-questions.md#q47-the-result-of-a-write-that-fails-between-two-moves)).
 
 **Durability.** Before a result says a document is `durable`, the document's

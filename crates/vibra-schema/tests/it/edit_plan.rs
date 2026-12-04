@@ -561,7 +561,8 @@ fn every_document_states_what_was_committed() {
         "applied with no revision"
     );
     // A plan with no document has every document written: it is applied
-    // and states its revision, in a preview as after a write.
+    // and states its revision, in a preview as after a write, unless the
+    // command was refused, which writes nothing (RE-04).
     let mut empty = s();
     empty.documents.clear();
     let nothing = payload_of(empty);
@@ -570,10 +571,7 @@ fn every_document_states_what_was_committed() {
     validate_against(EDIT_SCHEMA_ID, &unchanged).expect("applied with no document");
     unchanged["applied"] = json!(false);
     unchanged["resultingRevision"] = Value::Null;
-    assert!(
-        refused(EDIT_SCHEMA_ID, &unchanged),
-        "not applied with no document"
-    );
+    validate_against(EDIT_SCHEMA_ID, &unchanged).expect("refused with no document");
     unchanged["applied"] = json!(true);
     assert!(
         refused(EDIT_SCHEMA_ID, &unchanged),

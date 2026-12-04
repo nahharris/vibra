@@ -458,7 +458,7 @@ A mutating command's outcome is one of these; `written`, per document,
 states the commit and the result states the verdict. `fmt` and `approve`
 write one document and carry `written` beside `path`; an edit plan carries
 `written` in each entry of `documents`, and its `applied` is `true` exactly
-when every document is written:
+when every document is written and the command was not refused:
 
 | Outcome | Result | Exit | Status | Documents `written` |
 | --- | --- | --- | --- | --- |
@@ -510,7 +510,7 @@ in the
 | `approve` | `target`: atom string; `entry`: `Identity`; `claim`: digest; `bindings`: `PresentedBinding[]`; `designLimits`: `{atom, sentence}[]`; `codeUnderRepair`: atom string list, the units whose modules an approval does not pin; `previous`: `{state, identity}` or null, the approval the snapshot holds for the target, `state` one of `@current`, `@stale`; `approval`: `{state, identity}`, the document the command computes, `state` `@current` when that document is the one installed and `@none` otherwise; `written`: boolean; `durable`: boolean; `path`: confined path or null |
 | `test` | `selected`, `passed`, `failed`: non-negative integers; `tests`: `TestItem[]`; `approvals`: `{target, identity, state, selection}[]`, `selection` one of `@equal`, `@covers`, `@part`, `@other` |
 | `build` | `target`: atom string; `triple`: string; `executable`: confined path or null; `manifest`: canonical build VIBON text or null; `semanticIdentity`: digest or null; `artifactIdentity`: digest or null |
-| `project add`, `project remove`, every `edit` | `plan`: `EditPlan` or null; `applied`: boolean, true exactly when every document of the plan is `written`, so a plan with no document is applied, in a preview as with `--write`; `resultingRevision`: digest or null, the revision of the tree a write produced, and for a plan with no document the snapshot's |
+| `project add`, `project remove`, every `edit` | `plan`: `EditPlan` or null; `applied`: boolean, true exactly when every document of the plan is `written` and the command was not refused, so a plan with no document that was not refused is applied, in a preview as with `--write`; `resultingRevision`: digest or null, the revision of the tree a write produced, and for a plan with no document that was not refused the snapshot's |
 | `project sync` | `dependencies`: `DependencySummary[]`; `lock`: confined path or null; `written`: boolean |
 
 | Record | Fields |

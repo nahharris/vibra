@@ -149,8 +149,9 @@ fn respond(
     }
 }
 
-/// A write refused before its first move: the plan as planned, nothing
-/// written, and `diagnostic`, the refusal.
+/// A command refused before its first move: the plan as planned, nothing
+/// written, `applied: false` whatever the plan holds, and `diagnostic`, the
+/// refusal.
 fn refused(
     response: &mut Response,
     proposal: &Proposal,
@@ -158,6 +159,11 @@ fn refused(
     diagnostic: Option<Diagnostic>,
 ) -> Result<(), String> {
     attach_written(response, proposal, None)?;
+    if let Payload::Edit(payload) = &mut response.payload {
+        // A plan with no document has every document written; the command
+        // that was refused still wrote nothing.
+        payload.applied = false;
+    }
     response.result = result;
     response.status = status_for(result);
     response.diagnostics = diagnostic.into_iter().collect();

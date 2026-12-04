@@ -1009,3 +1009,129 @@ fn atk_fix_edit_pin_before_the_plan() {
     }
     assert_eq!(tree.read("src/app/math.vib"), original);
 }
+
+/// The `edit` payload of a refusal before the first move: no document
+/// written, `applied: false`, and `resultingRevision: null`.
+fn assert_refused(line: &Line, code: &str) {
+    assert_eq!(line.code, 1, "{}", line.document);
+    assert_eq!(line.document["result"], "@command.diagnostics");
+    assert_eq!(codes(&line.document), [code], "{}", line.document);
+    let payload = &line.document["payload"];
+    assert_eq!(payload["applied"], false, "{}", line.document);
+    assert_eq!(payload["resultingRevision"], Value::Null);
+    for document in payload["plan"]["documents"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        assert_eq!(document["written"], false);
+    }
+}
+
+/// `ATK-fix-edit-refused-with-no-document` (RE-04): a write whose plan has
+/// no document, refused under a wrong expected revision or a pin no
+/// approval has, answers its refusal, `applied: false`, tree equal; and so
+/// does a write and a preview of such a plan refused at the replay.
+#[test]
+fn atk_fix_edit_refused_with_no_document() {
+    let tree = case_tree(P);
+    let before = contents(tree.path(), true);
+    let same = "\"return I32.add(n n)\"";
+    let unchanged = json(
+        tree.path(),
+        &["edit", "replace", "@app.math.double.do", same],
+    );
+    assert_eq!(unchanged.code, 0, "{}", unchanged.document);
+    assert_eq!(
+        unchanged.document["payload"]["plan"]["documents"],
+        serde_json::json!([])
+    );
+    let refused = json(
+        tree.path(),
+        &[
+            "edit",
+            "replace",
+            "@app.math.double.do",
+            same,
+            "--write",
+            "--expect-revision",
+            &zero(),
+        ],
+    );
+    assert_refused(&refused, "@tool.stalePlan");
+    assert_eq!(contents(tree.path(), true), before);
+
+    let tree = case_tree(GATE);
+    let before = contents(tree.path(), true);
+    let refused = json(
+        tree.path(),
+        &[
+            "edit",
+            "replace",
+            "@tests.helpers.label.do",
+            "\"return \\\"notes\\\"\"",
+            "--write",
+            "--expect-approval",
+            &zero(),
+        ],
+    );
+    assert_refused(&refused, "@project.staleApproval");
+    assert_eq!(contents(tree.path(), true), before);
+
+    // Refused at the replay, after the plan: another program changes a
+    // module the capture read once the result was rendered.
+    let tree = case_tree(P);
+    let model = tree.join("src/app/model.vib");
+    let changed = model.clone();
+    let _hook = hook::install(tree.path(), move |point| {
+        if matches!(point, Point::Rendered) {
+            let mut bytes = std::fs::read(&changed)?;
+            bytes.extend_from_slice(b"\n");
+            std::fs::write(&changed, bytes)?;
+        }
+        Ok(())
+    });
+    let math = tree.read("src/app/math.vib");
+    for write in [false, true] {
+        let mut arguments = vec!["edit", "replace", "@app.math.double.do", same];
+        if write {
+            arguments.push("--write");
+        }
+        let refused = json(tree.path(), &arguments);
+        assert_refused(&refused, "@tool.stalePlan");
+    }
+    assert_eq!(tree.read("src/app/math.vib"), math);
+    assert!(model.is_file());
+}
+
+/// `ATK-fix-edit-fmt-refused-canonical` (RE-04): `fmt` of a file already in
+/// canonical form, previewed and written under a wrong expected revision
+/// and under a pin no approval has, answers the refusal with nothing
+/// written, tree equal.
+#[test]
+fn atk_fix_edit_fmt_refused_canonical() {
+    for (case, path) in [(P, "src/app/math.vib"), (GATE, "src/gate/main.vib")] {
+        let tree = case_tree(case);
+        let canonical = json(tree.path(), &["fmt", path]);
+        assert_eq!(canonical.code, 0, "{}", canonical.document);
+        assert_eq!(canonical.document["payload"]["changed"], false);
+        let before = contents(tree.path(), true);
+        for (option, code) in [
+            ("--expect-revision", "@tool.stalePlan"),
+            ("--expect-approval", "@project.staleApproval"),
+        ] {
+            for write in [false, true] {
+                let zero = zero();
+                let mut arguments = vec!["fmt", path, option, &zero];
+                if write {
+                    arguments.push("--write");
+                }
+                let refused = json(tree.path(), &arguments);
+                assert_eq!(refused.code, 1, "{arguments:?}: {}", refused.document);
+                assert_eq!(codes(&refused.document), [code], "{arguments:?}");
+                assert_eq!(refused.document["payload"]["written"], false);
+            }
+        }
+        assert_eq!(contents(tree.path(), true), before);
+    }
+}

@@ -18,6 +18,27 @@ stops before staging.
 The host tests named below are in `crates/vibra-cli/tests/it/edit_apply.rs`
 unless the row says otherwise.
 
+### RE-04
+
+**Ruling.** A command refused before its first move answers its refusal,
+`applied: false`, `resultingRevision: null`, no document written, whatever
+the number of documents of its plan: `applied` is `true` exactly when the
+command was not refused and every document is written.
+
+**Fix.** The refusal of an edit sets `applied: false` after the plan is
+attached (`vibra-cli`, `edit::write::refused`), so a plan with no document
+refused at the replay is answered and not trapped; a refusal by the
+expected revision or the pin comes before the plan since RE-10, with
+`plan: null`. The `else` branch of `payloads/edit.json` admits a plan that
+is not applied and has no document: that is the least change the ruling
+needs, since the branch required a document not written.
+
+| Row | Holds | Seen failing |
+| --- | --- | --- |
+| `atk_fix_edit_refused_with_no_document` | tree P, the body `double` already has, `--write --expect-revision ZERO`: exit 1, `@tool.stalePlan`, `applied: false`, `resultingRevision: null`; tree G, `--write --expect-approval ZERO` on the unchanged body of `label`: `@project.staleApproval`, the same payload; tree P, the same plan refused at the replay after a hook changed `src/app/model.vib`, previewed and written: `@tool.stalePlan`, the same payload; each tree equal | start head: the first line answered exit 5, `@command.trap`, `payload: {}`; the commit of RE-06 and RE-10: the refusal at the replay answered the same trap |
+| `atk_fix_edit_fmt_refused_canonical` | `fmt` of a file already in canonical form on tree P and tree G, previewed and written, under `--expect-revision ZERO` and `--expect-approval ZERO`: exit 1 with the refusal, `written: false`, tree equal | start head: the preview under the wrong revision answered exit 0 |
+| `every_document_states_what_was_committed` (vibra-schema) | `{applied: false, resultingRevision: null}` beside a plan with no document validates | the row stated the old rule: it asserted that this payload is refused |
+
 ### RE-06
 
 **Ruling.** A mutating command without `--write` decides everything its
