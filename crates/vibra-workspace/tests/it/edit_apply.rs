@@ -984,6 +984,17 @@ fn atk_edit_apply_destinations_refused() {
     ];
     for (path, alter) in alterations {
         let tree = case_tree(P);
+        // The destination exists, so the rule alone refuses it; an approval
+        // or a lock the capture cannot read is left absent.
+        if [
+            "dep/x/src/x.vib",
+            "src/app/notes.txt",
+            "src/app/.x.vib.vibra-publish",
+        ]
+        .contains(&path)
+        {
+            tree.write(path, "{}\n");
+        }
         let before = listing(tree.path());
         let steps = Steps::default();
         let recorded = steps.clone();
