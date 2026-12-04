@@ -442,37 +442,47 @@ fn atk_approve_write_refused_on_error() {
 /// nothing is written.
 #[test]
 fn atk_approve_write_refused_on_test_error() {
-    refused_on_error_in("test-error", "tests/main.vib");
+    refused_on_error_in(&gate("test-error"), "tests/main.vib");
 }
 
 /// The dependency half of [`atk_approve_write_refused_on_test_error`].
 #[test]
 fn atk_approve_write_refused_on_dependency_error() {
-    refused_on_error_in("dependency-error", "gate-pure/src/gatePure/errors.vib");
+    refused_on_error_in(
+        &gate("dependency-error"),
+        "gate-pure/src/gatePure/errors.vib",
+    );
 }
 
-/// A type error added to the module `path` of a copy refuses the write.
-fn refused_on_error_in(label: &str, path: &str) {
-    {
-        let tree = gate(label);
-        let text = tree.read(path);
-        tree.write(
-            path,
-            &format!("{text}\nfn wrong returns r: I32 do return \"text\" endfn\n"),
-        );
-        let outcome = write(tree.path(), "@gate");
-        let Some(Checked::Refused { diagnostics, .. }) = &outcome.checked else {
-            panic!("{path}: {:?}", outcome.checked);
-        };
-        assert!(
-            diagnostics.iter().any(|diagnostic| diagnostic.is_error()
-                && diagnostic.code() == DiagnosticCode::TypeMismatch
-                && diagnostic.source_id() == Some(path)),
-            "{path}: {diagnostics:?}"
-        );
-        assert!(matches!(outcome.applied, Applied::Unplanned(_)));
-        assert!(!tree.join("approvals").exists(), "{path}");
-    }
+/// `ATK-approve-write-refused-on-other-target-error`: the check is the one
+/// `check` runs, so a type error in the own module of a second binary
+/// target, `@other`, refuses the write of `@gate` too (Q8); nothing is
+/// written.
+#[test]
+fn atk_approve_write_refused_on_other_target_error() {
+    refused_on_error_in(&two_targets("other-target-error"), "src/other/main.vib");
+}
+
+/// A type error added to the module `path` of `tree` refuses the write of
+/// `@gate`.
+fn refused_on_error_in(tree: &TempDir, path: &str) {
+    let text = tree.read(path);
+    tree.write(
+        path,
+        &format!("{text}\nfn wrong returns r: I32 do return \"text\" endfn\n"),
+    );
+    let outcome = write(tree.path(), "@gate");
+    let Some(Checked::Refused { diagnostics, .. }) = &outcome.checked else {
+        panic!("{path}: {:?}", outcome.checked);
+    };
+    assert!(
+        diagnostics.iter().any(|diagnostic| diagnostic.is_error()
+            && diagnostic.code() == DiagnosticCode::TypeMismatch
+            && diagnostic.source_id() == Some(path)),
+        "{path}: {diagnostics:?}"
+    );
+    assert!(matches!(outcome.applied, Applied::Unplanned(_)));
+    assert!(!tree.join("approvals").exists(), "{path}");
 }
 
 /// `ATK-approve-write-renewal`: a changed policy makes the approval `@stale`

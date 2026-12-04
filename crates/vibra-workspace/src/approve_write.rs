@@ -14,8 +14,9 @@
 //! takes before its first read and releases after its last move:
 //!
 //! 1. the capture under the hold, and on it the check of the whole
-//!    workspace, every local target and `@tests` ([`check_snapshot`] with no
-//!    target): every error refuses, as `@command.diagnostics`;
+//!    workspace, every local target and `@tests` ([`approval_check`], the
+//!    check the preview runs too): every error refuses, as
+//!    `@command.diagnostics`;
 //!    a stale approval is a fact and no error (Q61), so nothing is set aside;
 //! 2. the presentation and the candidate document of step 18
 //!    ([`present`], [`approval_document`]) computed from the checked
@@ -48,7 +49,7 @@ use crate::edit::{Planned, Proposal};
 use crate::format_plan::WorkspaceCapture;
 use crate::present::{Presentation, approval_document, present};
 use crate::project::TargetKind;
-use crate::semantic::check_snapshot;
+use crate::semantic::{WorkspaceCheck, check_snapshot};
 use crate::snapshot::SourceSnapshot;
 use crate::tree::{FileTree, RealTree};
 
@@ -199,6 +200,19 @@ pub fn write_approval(request: &ApprovalRequest<'_>) -> ApprovalOutcome {
     }
 }
 
+/// The one check of `approve`, shared by the preview and the write: the
+/// check of the whole workspace, every local target and `@tests`, that
+/// `check` runs, with the pin `expectations` names (Q8). Every error of it
+/// refuses, an error in another target's own module included, so the
+/// preview states exactly the diagnostics the write would refuse with.
+#[must_use]
+pub fn approval_check(
+    snapshot: &SourceSnapshot,
+    expectations: &Expectations,
+) -> WorkspaceCheck {
+    check_snapshot(snapshot, None, expectations)
+}
+
 /// The check of `target` on `capture` and, when it passes, the plan of its
 /// one document; anything else answers no plan, and the decision says why.
 fn renewal(capture: &WorkspaceCapture, target: &str) -> (Checked, Planned) {
@@ -228,11 +242,9 @@ fn renewal(capture: &WorkspaceCapture, target: &str) -> (Checked, Planned) {
         let planned = no_plan(&why);
         return (Checked::NotATarget(why), planned);
     }
-    // The check of the whole workspace, every local target and `@tests`, as
-    // `check` runs it: the approval pins the modules of `@tests`, so an
-    // error there refuses as one in the target does (Q8). The pin is the
-    // gate's to decide, once, on the states of the whole workspace (Q40).
-    let check = check_snapshot(snapshot, None, &Expectations::default());
+    // The pin is the gate's to decide, once, on the states of the whole
+    // workspace (Q40).
+    let check = approval_check(snapshot, &Expectations::default());
     if check.has_errors() {
         return (
             Checked::Refused {

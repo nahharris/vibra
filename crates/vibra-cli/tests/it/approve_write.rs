@@ -243,44 +243,80 @@ fn atk_approve_write_refused_on_error() {
 /// presentation; nothing is written.
 #[test]
 fn atk_approve_write_refused_on_test_error() {
-    refused_on_error_in("write-test-error", "tests/main.vib");
+    refused_on_error_in(&gate_copy("write-test-error"), "tests/main.vib");
 }
 
 /// The dependency half of [`atk_approve_write_refused_on_test_error`].
 #[test]
 fn atk_approve_write_refused_on_dependency_error() {
     refused_on_error_in(
-        "write-dependency-error",
+        &gate_copy("write-dependency-error"),
         "gate-pure/src/gatePure/errors.vib",
     );
 }
 
-/// A type error added to the module `path` of a copy refuses the write.
-fn refused_on_error_in(label: &str, path: &str) {
-    {
-        let tree = gate_copy(label);
-        let text = tree.read(path);
-        tree.write(
-            path,
-            &format!("{text}\nfn wrong returns r: I32 do return \"text\" endfn\n"),
-        );
-        let before = contents(tree.path());
-        let (code, document) = write(tree.path(), "@gate", &[]);
-        assert_eq!(code, 1, "{path}: {document}");
-        assert_eq!(document["result"], "@command.diagnostics");
-        assert!(
-            document["diagnostics"]
-                .as_array()
-                .expect("diagnostics")
-                .iter()
-                .any(|diagnostic| diagnostic["code"] == "@type.mismatch"
-                    && diagnostic["primarySpan"]["sourceId"] == path),
-            "{path}: {document}"
-        );
-        assert_eq!(document["payload"], json!({}));
-        assert_eq!(contents(tree.path()), before);
-        assert!(!tree.join("approvals").exists(), "{path}");
-    }
+/// `ATK-approve-write-refused-on-other-target-error`: the check is the one
+/// `check` runs, so a type error in the own module of a second binary
+/// target, `@other`, refuses `approve @gate --write` too (Q8); nothing is
+/// written.
+#[test]
+fn atk_approve_write_refused_on_other_target_error() {
+    refused_on_error_in(
+        &two_targets("write-other-target-error"),
+        "src/other/main.vib",
+    );
+}
+
+/// `ATK-approve-write-preview-agrees`: on a tree with a type error in
+/// `tests/main.vib`, `approve @gate` and `approve @gate --write` run the one
+/// check and state the same result, the same diagnostics and the same
+/// approvals; neither presents, and nothing is written.
+#[test]
+fn atk_approve_write_preview_agrees() {
+    let tree = gate_copy("write-preview-agrees");
+    let path = "tests/main.vib";
+    let text = tree.read(path);
+    tree.write(
+        path,
+        &format!("{text}\nfn wrong returns r: I32 do return \"text\" endfn\n"),
+    );
+    let before = contents(tree.path());
+    let (preview_code, preview) = approve_in(tree.path(), &["@gate"]);
+    let (write_code, written) = write(tree.path(), "@gate", &[]);
+    assert_eq!(preview_code, write_code, "{preview}\n{written}");
+    assert_eq!(preview["result"], "@command.diagnostics", "{preview}");
+    assert_eq!(preview["result"], written["result"]);
+    assert_eq!(preview["diagnostics"], written["diagnostics"]);
+    assert_eq!(preview["approvals"], written["approvals"]);
+    assert_eq!(preview["payload"], json!({}));
+    assert_eq!(written["payload"], json!({}));
+    assert_eq!(contents(tree.path()), before);
+}
+
+/// A type error added to the module `path` of `tree` refuses the write of
+/// `@gate`.
+fn refused_on_error_in(tree: &TempDir, path: &str) {
+    let text = tree.read(path);
+    tree.write(
+        path,
+        &format!("{text}\nfn wrong returns r: I32 do return \"text\" endfn\n"),
+    );
+    let before = contents(tree.path());
+    let (code, document) = write(tree.path(), "@gate", &[]);
+    assert_eq!(code, 1, "{path}: {document}");
+    assert_eq!(document["result"], "@command.diagnostics");
+    assert!(
+        document["diagnostics"]
+            .as_array()
+            .expect("diagnostics")
+            .iter()
+            .any(|diagnostic| diagnostic["code"] == "@type.mismatch"
+                && diagnostic["primarySpan"]["sourceId"] == path),
+        "{path}: {document}"
+    );
+    assert_eq!(document["payload"], json!({}));
+    assert_eq!(contents(tree.path()), before);
+    assert!(!tree.join("approvals").exists(), "{path}");
 }
 
 /// `ATK-approve-write-renewal`: a changed policy makes the approval stale

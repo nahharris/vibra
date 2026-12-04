@@ -8,8 +8,11 @@
 //! 1. `TARGET` is an atom naming a binary target of the project; anything
 //!    else, a library included, is invalid input with no snapshot and no
 //!    diagnostics, as for `run`.
-//! 2. The target is checked alone. A check with an error, a refused pin
-//!    among them, answers its diagnostics with no presentation.
+//! 2. The whole workspace is checked, every local target and `@tests`, by
+//!    [`approval_check`], the one check the write runs too. A check with an
+//!    error, in any module and a refused pin among them, answers its
+//!    diagnostics with no presentation: the diagnostics the write would
+//!    refuse with.
 //! 3. Otherwise the payload presents the target's authority from the project
 //!    file alone, in startup order, with the two limits of the design and the
 //!    units an approval does not pin; `approval` states the target's
@@ -29,11 +32,12 @@ use vibra_schema::{
     DesignLimitDocument, EntityReference, Payload, PresentedBindingDocument,
     PreviousApproval, PreviousState, QueryIdentity, RecipeLimits,
 };
+use vibra_workspace::TargetKind;
 use vibra_workspace::approval::{Approval, ApprovalStatus};
+use vibra_workspace::approve_write::approval_check;
 use vibra_workspace::present::{
     Presentation, PresentedBinding, approval_document, plain_terms, present,
 };
-use vibra_workspace::{TargetKind, check_snapshot};
 
 use crate::args::Invocation;
 use crate::check::{captured_target, outcome as check_outcome};
@@ -88,7 +92,8 @@ pub fn run(invocation: &Invocation) -> Response {
             ),
         );
     }
-    let check = check_snapshot(snapshot, Some(&target), &invocation.expectations());
+    // The one check the write runs too, so both state the same diagnostics.
+    let check = approval_check(snapshot, &invocation.expectations());
     response.approvals = approval_records(check.approvals());
     response.diagnostics = check.diagnostics().to_vec();
     let (result, status) =
