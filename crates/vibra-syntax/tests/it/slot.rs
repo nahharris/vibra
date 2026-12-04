@@ -855,3 +855,76 @@ fn a_representation_switch_composes_as_one_change() {
         );
     }
 }
+
+/// The operand each section takes in the rows of step 26 (RE-07): a section
+/// a declaration admits that this table lacks fails the row, so a section
+/// added to the grammar later is covered.
+const OPERANDS: &[(&str, &str)] = &[
+    ("of", "{v: I32}"),
+    ("takes", "{n: I32}"),
+    ("labelled", "{n: I32 be 1i32}"),
+    ("returns", "r: I32"),
+    ("given", "{T: Ordered}"),
+    ("where", "valid else zero"),
+    ("requires", "Ordered.greater(n 0i32)"),
+    ("ensures", "Ordered.greater(n 0i32)"),
+    ("performs", "{TestWorld}"),
+    ("visibility", "@public"),
+    ("representation", "@private"),
+    ("doc", "\"\"\"Doc.\"\"\""),
+    ("be", "3u8"),
+    ("do", "return 1i32"),
+];
+
+/// What a text may carry after a section's operand in the rows of RE-07:
+/// a member `fn`, a member `proc`, an `impl` block, and a `case`.
+const AFTER_OPERAND: &[&str] = &[
+    "fn evil returns n: I32 do return 2i32 endfn",
+    "proc evil returns n: I32 do return 2i32 endproc",
+    "impl Printable fn render takes {value: Self} returns text: Str do return \"\" endfn endimpl",
+    "case evil {n: I32}",
+];
+
+/// `V2-TOOL-fix-edit-section-then-member-syntax` (RE-07): the text of a
+/// section is its operand and nothing after it. For every declaration of
+/// [`CONSTRUCTS`] that has sections and every section it admits (its row of
+/// [`ADMISSIBLE_SECTIONS`], its signature, and its structure), the operand
+/// alone is one node of the slot, and the operand followed by a member, an
+/// `impl`, or a `case` is a syntax rejection.
+#[test]
+fn fix_edit_nothing_follows_the_operand_of_a_section() {
+    let mut rows = 0;
+    for (construct, _) in CONSTRUCTS {
+        if vibra_syntax::source::keyword::admissible_sections(construct).is_none() {
+            continue;
+        }
+        for keyword in admitted_sections(construct, Owner::Module) {
+            if keyword == "case" {
+                // The `case` list is the items of a type, no section.
+                continue;
+            }
+            let operand = OPERANDS
+                .iter()
+                .find(|(section, _)| *section == keyword)
+                .map(|(_, operand)| *operand)
+                .unwrap_or_else(|| panic!("no operand for `{construct}.{keyword}`"));
+            let kind = SlotKind::Section { construct, keyword };
+            assert!(
+                parse(kind, operand).is_ok(),
+                "{construct}.{keyword}: {operand:?} is one operand: {:?}",
+                parse(kind, operand).err()
+            );
+            for after in AFTER_OPERAND {
+                let text = format!("{operand} {after}");
+                let answer = parse(kind, &text);
+                assert!(
+                    answer.is_err(),
+                    "{construct}.{keyword}: {text:?} parsed as {:?}",
+                    answer.map(|fragment| fragment.nodes().len())
+                );
+                rows += 1;
+            }
+        }
+    }
+    assert!(rows > 0, "the tables name sections");
+}

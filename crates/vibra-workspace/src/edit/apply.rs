@@ -525,8 +525,9 @@ fn stale(message: impl Into<String>) -> Diagnostic {
     )
 }
 
-/// The reason of a scope error, for a person.
-fn reason(error: &ScopeError) -> String {
+/// The reason of a scope error, for a person: the one wording of a refused
+/// destination, which `fmt` gives its refused path too.
+pub(crate) fn reason(error: &ScopeError) -> String {
     match error {
         ScopeError::Io(error) => error.to_string(),
         ScopeError::DeniedReparse => {
@@ -918,8 +919,9 @@ impl Commit<'_> {
 
     /// The syntax-only destination of `fmt --write` (Q63): a confined `.vib`
     /// or `.vibon` file that is no module, no project file, no approval, no
-    /// lock, and no reserved name, whose package, the nearest `project.vibon`
-    /// above it, is held.
+    /// lock, no reserved name, and not under the workspace's `dep/` or
+    /// `approvals/`, whose package, the nearest `project.vibon` above it, is
+    /// held.
     fn syntax_only(
         &self,
         packages: &[PathBuf],
@@ -936,9 +938,12 @@ impl Commit<'_> {
         if leaf == LOCK {
             return Err(invalid("it is the lock"));
         }
+        // The closed directories are the workspace's own (Q63): `dep/` and
+        // `approvals/` at the root; a directory of either name elsewhere is
+        // an ordinary directory.
         if names
-            .iter()
-            .any(|name| *name == "dep" || *name == APPROVALS)
+            .first()
+            .is_some_and(|name| *name == "dep" || *name == APPROVALS)
         {
             return Err(invalid(
                 "a vendored tree and the approvals are never written by `fmt`",

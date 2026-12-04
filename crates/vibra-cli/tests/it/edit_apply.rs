@@ -721,3 +721,365 @@ fn fmt_syntax_only_holds(coordinated: bool) {
         }
     }
 }
+
+/// Every file of `directory` with its bytes, the coordination files a
+/// writer creates left out: the tree comparison of the review of step 25.
+fn state(directory: &Path) -> Vec<(String, Vec<u8>)> {
+    crate::support::files(directory)
+        .into_iter()
+        .filter(|path| !path.ends_with(COORDINATION))
+        .map(|path| {
+            let bytes = std::fs::read(directory.join(&path)).expect("a readable file");
+            (path, bytes)
+        })
+        .collect()
+}
+
+/// The line `arguments` run without and with `--write`: each answers
+/// `code`, `result`, and the diagnostic code `diagnostic`, and the tree is
+/// equal after both.
+fn refused_both_ways(
+    tree: &TempDir,
+    arguments: &[&str],
+    code: i32,
+    result: &str,
+    diagnostic: Option<&str>,
+) {
+    let before = state(tree.path());
+    let mut written = arguments.to_vec();
+    written.push("--write");
+    for line in [arguments.to_vec(), written] {
+        let answer = json(tree.path(), &line);
+        assert_eq!(answer.code, code, "{line:?}: {}", answer.document);
+        assert_eq!(answer.document["result"], result, "{line:?}");
+        if let Some(diagnostic) = diagnostic {
+            assert!(
+                codes(&answer.document)
+                    .iter()
+                    .any(|found| found == diagnostic),
+                "{line:?}: {}",
+                answer.document
+            );
+        }
+        assert!(
+            state(tree.path()) == before,
+            "{line:?}: the tree is equal after it"
+        );
+    }
+}
+
+/// `ATK-fix-edit-fmt-follows-no-link` (RE-02): the path of `fmt` is decided
+/// as a destination of an edit is (Q17), reached from the root one real
+/// name at a time: a file link (to a standalone file, to a module, to the
+/// project file, to a test module), a directory link (a junction on
+/// Windows), a component whose real name differs, and a `..` are refused
+/// before anything is read through them, the preview as the write, with the
+/// tree equal. An ordinary path is written and its payload names it.
+#[test]
+fn atk_fix_edit_fmt_follows_no_link() {
+    let tree = case_tree(P);
+    tree.write("notes/target.vibon", "{a:   1  b: [1   2]}\n");
+    tree.write("notes/other.vibon", "{a:   1}\n");
+    tree.write("real/j.vibon", "{a:   1}\n");
+    let math = tree.read("src/app/math.vib");
+    tree.write("src/app/math.vib", &math.replace("fn double", "fn  double"));
+    let tests = tree.read("tests/math.vib");
+    tree.write(
+        "tests/math.vib",
+        &tests.replace("test \"doubles\"", "test  \"doubles\""),
+    );
+    let links = [
+        ("notes/link.vibon", "notes/target.vibon"),
+        ("notes/m.vib", "src/app/math.vib"),
+        ("notes/p.vibon", "project.vibon"),
+        ("notes/h.vib", "tests/math.vib"),
+    ];
+    for (link, target) in links {
+        crate::workspace_support::link_file(&tree.join(target), &tree.join(link));
+    }
+    crate::workspace_support::link_directory(&tree.join("real"), &tree.join("jreal"));
+    for (path, _) in links {
+        refused_both_ways(
+            &tree,
+            &["fmt", path],
+            3,
+            "@command.operationalFailure",
+            Some("@module.ioError"),
+        );
+    }
+    refused_both_ways(
+        &tree,
+        &["fmt", "jreal/j.vibon"],
+        3,
+        "@command.operationalFailure",
+        Some("@module.ioError"),
+    );
+    refused_both_ways(
+        &tree,
+        &["fmt", "notes/../notes/other.vibon"],
+        1,
+        "@command.diagnostics",
+        Some("@module.pathEscape"),
+    );
+    if tree.join("NOTES/other.vibon").is_file() {
+        // A volume that folds case: the alias is no real name.
+        refused_both_ways(
+            &tree,
+            &["fmt", "NOTES/other.vibon"],
+            3,
+            "@command.operationalFailure",
+            Some("@module.ioError"),
+        );
+    }
+    let written = json(tree.path(), &["fmt", "notes/other.vibon", "--write"]);
+    assert_eq!(written.code, 0, "{}", written.document);
+    assert_eq!(written.document["payload"]["path"], "notes/other.vibon");
+    assert_eq!(written.document["payload"]["written"], true);
+    assert_eq!(tree.read("notes/other.vibon"), "{a: 1}\n");
+}
+
+/// `ATK-fix-edit-fmt-closed-directories` (RE-13): the directories closed to
+/// a syntax-only `fmt` are the workspace's own `dep/` and `approvals/` (Q63);
+/// a directory of either name anywhere else is an ordinary directory.
+#[test]
+fn atk_fix_edit_fmt_closed_directories_are_the_roots() {
+    let tree = case_tree(P);
+    for path in [
+        "notes/dep/x.vibon",
+        "notes/approvals/x.vibon",
+        "notes/other/x.vibon",
+    ] {
+        tree.write(path, "{a:   1}\n");
+        let written = json(tree.path(), &["fmt", path, "--write"]);
+        assert_eq!(written.code, 0, "{path}: {}", written.document);
+        assert_eq!(written.document["payload"]["written"], true, "{path}");
+        assert_eq!(tree.read(path), "{a: 1}\n", "{path}");
+    }
+    let gate = case_tree(GATE);
+    for path in ["dep/loose.vibon", "approvals/x.vibon"] {
+        gate.write(path, "{a:   1}\n");
+        let before = state(gate.path());
+        let refused = json(gate.path(), &["fmt", path, "--write"]);
+        assert_eq!(refused.code, 2, "{path}: {}", refused.document);
+        assert_eq!(refused.document["result"], "@command.invalidInput");
+        assert!(state(gate.path()) == before, "{path}: the tree is equal");
+    }
+}
+
+/// `ATK-fix-edit-section-then-member-refused` (RE-07): the review's line, a
+/// section of a `type` whose text carries a member after its operand, is a
+/// syntax rejection with `plan: null`, the tree equal.
+#[test]
+fn atk_fix_edit_section_text_carries_no_member() {
+    let tree = case_tree(P);
+    tree.write(
+        "src/app/all.vib",
+        "type Box of {v: I32}\n  visibility @public\n  fn get takes {b: Self} returns r: I32 do\n    return 1i32\n  endfn\nendtype\n",
+    );
+    refused_both_ways(
+        &tree,
+        &[
+            "edit",
+            "replace",
+            "@app.all.Box.visibility",
+            "\"@public fn evil returns n: I32 do return 2i32 endfn\"",
+        ],
+        1,
+        "@command.diagnostics",
+        Some("@syntax.invalidForm"),
+    );
+    let answer = json(
+        tree.path(),
+        &[
+            "edit",
+            "replace",
+            "@app.all.Box.visibility",
+            "\"@public fn evil returns n: I32 do return 2i32 endfn\"",
+        ],
+    );
+    assert_eq!(answer.document["payload"]["plan"], Value::Null);
+}
+
+/// The review's plan of RE-08: two absent sections of `half`.
+const TWO_SECTIONS: [&str; 2] = [
+    "{kind: @replace subject: @app.math.half.visibility text: \"@public\"}",
+    "{kind: @replace subject: @app.math.half.ensures text: \"Ordered.greater(h 0i32)\"}",
+];
+
+/// `ATK-fix-edit-two-absent-sections` (RE-08): the review's plan is written
+/// in both orders and gives the one result, its sections in canonical
+/// order; the same section twice is `@tool.invalidPlan`, the tree equal.
+#[test]
+fn atk_fix_edit_two_absent_sections_one_plan() {
+    let mut results = Vec::new();
+    for [first, second] in [
+        [TWO_SECTIONS[0], TWO_SECTIONS[1]],
+        [TWO_SECTIONS[1], TWO_SECTIONS[0]],
+    ] {
+        let tree = case_tree(P);
+        let operations = format!("[{first} {second}]");
+        let written = json(tree.path(), &["edit", "plan", &operations, "--write"]);
+        assert_eq!(written.code, 0, "{}", written.document);
+        assert_eq!(written.document["payload"]["applied"], true);
+        let math = tree.read("src/app/math.vib");
+        let half = math.split("fn half").nth(1).expect("half");
+        let at =
+            |word: &str| half.find(word).unwrap_or_else(|| panic!("{word}: {half}"));
+        assert!(at("requires") < at("ensures"), "{half}");
+        assert!(at("ensures") < at("visibility"), "{half}");
+        assert!(at("visibility") < at("\n  do"), "{half}");
+        results.push(math);
+    }
+    assert_eq!(results[0], results[1], "one result in either order");
+    let tree = case_tree(P);
+    let twice = format!("[{} {}]", TWO_SECTIONS[0], TWO_SECTIONS[0]);
+    refused_both_ways(
+        &tree,
+        &["edit", "plan", &twice],
+        1,
+        "@command.diagnostics",
+        Some("@tool.invalidPlan"),
+    );
+}
+
+/// `ATK-fix-edit-rejected-module-name` (RE-09): an insert whose module name
+/// the layout rejects, a reserved word or a name that differs only by case
+/// from a module of the unit (`@module.caseCollision` on every host), is
+/// invalid input, exit 2, the tree equal, never an I/O failure.
+#[test]
+fn atk_fix_edit_rejected_module_name_is_invalid_input() {
+    let tree = case_tree(P);
+    for subject in ["@app.do", "@app.MATH"] {
+        refused_both_ways(
+            &tree,
+            &[
+                "edit",
+                "insert",
+                subject,
+                "\"fn helper returns r: I32 do return 1i32 endfn\"",
+            ],
+            2,
+            "@command.invalidInput",
+            None,
+        );
+    }
+}
+
+/// `ATK-fix-edit-empty-dependency-unit` (RE-11): the review's line creates
+/// the first module of a `@path` dependency's unit; an insert into `@std`
+/// stays invalid input.
+#[test]
+fn atk_fix_edit_insert_into_an_empty_dependency_unit() {
+    let tree = case_tree(P);
+    std::fs::remove_file(tree.join("money/src/money/cents.vib")).expect("removed");
+    let math = tree.read("src/app/math.vib");
+    let kept = math
+        .lines()
+        .filter(|line| !line.contains("@money.cents"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    tree.write("src/app/math.vib", &format!("{kept}\n"));
+    let check = json(tree.path(), &["check"]);
+    assert_eq!(
+        check.document["result"], "@command.ok",
+        "{}",
+        check.document
+    );
+    let written = json(
+        tree.path(),
+        &[
+            "edit",
+            "insert",
+            "@money.cents",
+            "\"fn cents returns r: I32 do return 100i32 endfn\"",
+            "--write",
+        ],
+    );
+    assert_eq!(written.code, 0, "{}", written.document);
+    assert_eq!(
+        written.document["payload"]["plan"]["documents"][0]["path"],
+        "money/src/money/cents.vib"
+    );
+    assert!(tree.read("money/src/money/cents.vib").contains("fn cents"));
+    refused_both_ways(
+        &tree,
+        &[
+            "edit",
+            "insert",
+            "@std.fresh",
+            "\"fn f returns r: I32 do return 1i32 endfn\"",
+        ],
+        2,
+        "@command.invalidInput",
+        None,
+    );
+}
+
+/// `ATK-fix-edit-replace-absent-module` (RE-12): `replace` at a module that
+/// does not exist is invalid input, as `remove` of one is, the tree equal.
+#[test]
+fn atk_fix_edit_replace_creates_nothing() {
+    let tree = case_tree(P);
+    refused_both_ways(
+        &tree,
+        &[
+            "edit",
+            "replace",
+            "@app.newmod",
+            "\"fn helper returns r: I32 do return 1i32 endfn\"",
+        ],
+        2,
+        "@command.invalidInput",
+        None,
+    );
+    refused_both_ways(
+        &tree,
+        &["edit", "remove", "@app.other"],
+        2,
+        "@command.invalidInput",
+        None,
+    );
+}
+
+/// `ATK-fix-edit-fmt-link-refused-as-an-edit` (RE-02): on one tree whose
+/// module `src/app/math.vib` is a link to `src/app/mathReal.vib`, inside
+/// the source root so the capture admits it, `edit replace … --write` at
+/// that module (`ATK-edit-apply-symlink-refused`) and `fmt` of its path,
+/// without and with `--write`, are one refusal: exit 3,
+/// `@command.operationalFailure`, `@module.ioError`, the tree equal.
+#[test]
+fn atk_fix_edit_fmt_link_refused_as_an_edit_is() {
+    let tree = case_tree(P);
+    let math = tree.read("src/app/math.vib");
+    std::fs::remove_file(tree.join("src/app/math.vib")).expect("removed");
+    tree.write(
+        "src/app/mathReal.vib",
+        &math.replace("fn double", "fn  double"),
+    );
+    crate::workspace_support::link_file(
+        &tree.join("src/app/mathReal.vib"),
+        &tree.join("src/app/math.vib"),
+    );
+    let before = state(tree.path());
+    let lines: [&[&str]; 3] = [
+        &[
+            "edit",
+            "replace",
+            "@app.math.quad.do",
+            "\"return n\"",
+            "--write",
+        ],
+        &["fmt", "src/app/math.vib"],
+        &["fmt", "src/app/math.vib", "--write"],
+    ];
+    for line in lines {
+        let answer = json(tree.path(), line);
+        assert_eq!(answer.code, 3, "{line:?}: {}", answer.document);
+        assert_eq!(
+            answer.document["result"], "@command.operationalFailure",
+            "{line:?}"
+        );
+        assert_eq!(codes(&answer.document), ["@module.ioError"], "{line:?}");
+        assert!(state(tree.path()) == before, "{line:?}: the tree is equal");
+    }
+}

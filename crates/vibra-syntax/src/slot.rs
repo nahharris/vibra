@@ -407,6 +407,26 @@ const fn is_nested_declaration(kind: SyntaxKind) -> bool {
     is_construct(kind) || matches!(kind, SyntaxKind::Case)
 }
 
+/// Whether `kind` is an item of a declaration's list: a declaration a
+/// `type`, an `interface`, or an `impl` holds, an `impl` block, or a `case`.
+/// A statement of a body (a `let`, an `if`, a `match`, a `do`) is none.
+const fn is_item(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::Use
+            | SyntaxKind::TypeDecl
+            | SyntaxKind::InterfaceDecl
+            | SyntaxKind::FnDecl
+            | SyntaxKind::ProcDecl
+            | SyntaxKind::ModuleLet
+            | SyntaxKind::Test
+            | SyntaxKind::Impl
+            | SyntaxKind::AssocType
+            | SyntaxKind::AssocChoice
+            | SyntaxKind::Case
+    )
+}
+
 /// The section word a child of a construct opens: a section keyword or
 /// `do` written as a leaf, or the keyword that begins a typed section node.
 fn opens_section(node: &CstNode, text: &str) -> Option<&'static str> {
@@ -732,8 +752,10 @@ fn yielded<'a>(
                 .ok_or_else(|| {
                     fault(region, "the text is no operand of the section")
                 })?;
-            // Up to the next section, the closer, or the end of the text;
-            // the trivia after the text is the host's.
+            // Up to the next section, the closer, an item of the owner's
+            // list (a member, an `impl`, or a `case`), or the end of the
+            // text; the trivia after the text is the host's. Nothing follows
+            // the operand: an item after it is the token after the node.
             let mut run = vec![children.get(start).ok_or_else(|| {
                 fault(region, "the text is no operand of the section")
             })?];
@@ -742,6 +764,7 @@ fn yielded<'a>(
                     && opener_of(child.text(text)).is_some();
                 if child.span().start() >= region.end()
                     || closes
+                    || is_item(child.kind())
                     || opens_section(child, text).is_some()
                 {
                     break;
@@ -1223,6 +1246,13 @@ fn insert_index(
         .map_or(1, |last| after_line(children, last, text).min(closer))
 }
 
+/// The place of an absent section: the path of its declaration's node from
+/// the root, and the index among that node's children it is written at.
+type Place = (Vec<usize>, usize);
+
+/// The items of one absent section with its rank in the canonical order.
+type RankedRun<'a> = (usize, Vec<Item<'a>>);
+
 /// Composes `changes` into the tree of `document`, each in its own place,
 /// and returns the composed document: a new tree whose text is the texts of
 /// its leaves in order.
@@ -1239,6 +1269,9 @@ pub fn compose(
         return Err(ComposeError("the document has no tree".to_owned()));
     };
     let mut plans: BTreeMap<Vec<usize>, Plan<'_>> = BTreeMap::new();
+    // The absent sections written at one place, each with its rank: placed
+    // in canonical order whatever the order of the changes.
+    let mut absent: BTreeMap<Place, Vec<RankedRun<'_>>> = BTreeMap::new();
     for (index, change) in changes.iter().enumerate() {
         match *change {
             Change::Replace { span, fragment } if span == root.span() => {
@@ -1269,13 +1302,10 @@ pub fn compose(
                             span.start()
                         ))
                     })?;
-                plans
-                    .entry(path)
+                absent
+                    .entry((path, at))
                     .or_default()
-                    .inserted
-                    .entry(at)
-                    .or_default()
-                    .extend(fragment_items(fragment, index));
+                    .push((rank(keyword), fragment_items(fragment, index)));
             }
             Change::Replace { span, fragment } => {
                 let (path, first, end) = run_at(root, span).ok_or_else(|| {
@@ -1387,6 +1417,29 @@ pub fn compose(
                 }
             }
         }
+    }
+    for ((path, at), mut runs) in absent {
+        // A stable sort: one rank is one section, which the caller's slots
+        // never name twice.
+        runs.sort_by_key(|(rank, _)| *rank);
+        let slot = plans
+            .entry(path)
+            .or_default()
+            .inserted
+            .entry(at)
+            .or_default();
+        let mut items = Vec::new();
+        for (position, (_, run)) in runs.into_iter().enumerate() {
+            if position > 0 {
+                items.push(Item::Separator("\n"));
+            }
+            items.extend(run);
+        }
+        if !slot.is_empty() {
+            items.push(Item::Separator("\n"));
+        }
+        items.append(slot);
+        *slot = items;
     }
     build(
         document.mode(),

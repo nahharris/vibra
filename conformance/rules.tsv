@@ -1608,3 +1608,7 @@ V2-TOOL-edit-fix-missing-import	active	05-tooling.md#command-surface
 V2-TOOL-edit-fix-none-applicable	active	05-tooling.md#command-surface
 V2-TOOL-edit-fix-not-safe	active	05-tooling.md#command-surface
 V2-TOOL-edit-fix-two-applicable	active	05-tooling.md#command-surface
+V2-TOOL-fix-edit-replace-absent-module	active	05-tooling.md#transactional-edit-plans
+V2-TOOL-fix-edit-plan-two-absent-sections	active	05-tooling.md#transactional-edit-plans
+V2-TOOL-fix-edit-plan-two-absent-sections-reversed	active	05-tooling.md#transactional-edit-plans
+V2-TOOL-fix-edit-section-then-member-syntax	active	05-tooling.md#transactional-edit-plans

@@ -1,0 +1,13 @@
+id = "V2-TOOL-fix-edit-plan-two-absent-sections-reversed"
+rule = "V2-TOOL-fix-edit-plan-two-absent-sections-reversed"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: two absent sections of one declaration listed against canonical order are composed in canonical order"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

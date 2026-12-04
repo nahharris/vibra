@@ -557,6 +557,14 @@ fn prepare_operation(
             atom.as_str()
         )));
     }
+    // A module that does not exist is a place for `insert` alone: `replace`
+    // of one selects nothing, as `remove` of one does.
+    if act == Act::Replace && slot.kind == SlotKind::Module && !slot.exists {
+        return Err(invalid(format!(
+            "the module {} selects nothing to replace: `insert` creates a module",
+            atom.as_str()
+        )));
+    }
     let document = if slot.exists {
         Some(base_document(capture, &slot.path).map_err(invalid)?)
     } else {
@@ -654,9 +662,13 @@ fn prepare_derived(
 }
 
 /// The `@tool.invalidPlan` of the first two operations whose slots nest or
-/// overlap (Q18): two changes of one run, a change inside a node another
+/// overlap (Q18): one slot named twice, a change inside a node another
 /// replaces or removes, or an insert into a container another replaces or
-/// removes. Two inserts into one container are composed in list order.
+/// removes. Overlap is a relation between slots: an absent section is a
+/// slot of its own at the empty place where it would be written, so two
+/// different sections of one declaration never overlap, present or absent,
+/// and are composed in canonical order. Two inserts into one container are
+/// composed in list order.
 fn nesting(resolved: &[Resolved]) -> Option<Diagnostic> {
     for (at, first) in resolved.iter().enumerate() {
         for second in resolved.iter().skip(at + 1) {
@@ -672,7 +684,7 @@ fn nesting(resolved: &[Resolved]) -> Option<Diagnostic> {
                     first.span.contains_span(second.span) && !first.span.is_empty()
                 }
                 _ => {
-                    first.span == second.span
+                    (first.slot.kind == second.slot.kind && first.span == second.span)
                         || first.span.start() < second.span.end()
                             && second.span.start() < first.span.end()
                 }
