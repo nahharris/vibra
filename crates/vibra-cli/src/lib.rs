@@ -106,7 +106,7 @@ fn on_command_stack(invocation: &Invocation) -> Response {
             .map(|handle| handle.join())
     });
     match ended {
-        Ok(Ok(response)) => response,
+        Ok(Ok(response)) => unheld(response),
         Ok(Err(_)) => {
             let mut response =
                 Response::new(format, name, CommandOutcome::Trap, Payload::Empty {});
@@ -125,6 +125,23 @@ fn on_command_stack(invocation: &Invocation) -> Response {
             response
         }
     }
+}
+
+/// `response`, with the result of a command that could not take its hold:
+/// one that read nothing and met a held package is `@project.busy`,
+/// `@command.operationalFailure` (`docs/spec/05-tooling.md`,
+/// "Coordination").
+fn unheld(mut response: Response) -> Response {
+    let busy = response.workspace_revision.is_none()
+        && response
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code() == DiagnosticCode::ProjectBusy);
+    if busy {
+        response.result = CommandOutcome::OperationalFailure;
+        response.status = render::status_for(CommandOutcome::OperationalFailure);
+    }
+    response
 }
 
 /// The response to a well-formed command line.

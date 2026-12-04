@@ -419,11 +419,15 @@
       }
     },
     {
-      "description": "query that answered its subject carries the query payload. An ambiguous subject, a capture fault, and a reached snapshot limit keep the empty payload; an answer past the output bound carries the exhausted query payload.",
+      "description": "query that answered its subject carries the query payload. An ambiguous subject, a capture fault, a refused hold, and a reached snapshot limit keep the empty payload; an answer past the output bound carries the exhausted query payload.",
       "if": { "$ref": "#/$defs/queryResponse" },
       "then": {
         "if": {
-          "properties": { "result": { "const": "@command.diagnostics" } },
+          "properties": {
+            "result": {
+              "enum": ["@command.diagnostics", "@command.operationalFailure"]
+            }
+          },
           "required": ["result"]
         },
         "then": {
@@ -450,7 +454,7 @@
       }
     },
     {
-      "description": "approve that presented its target carries the approve payload, the preview of a write the tool does not support included; a target that does not check, a refused pin, an unavailable input, and a capture fault keep the empty payload; an answer past the output bound carries the exhausted approve payload.",
+      "description": "approve that presented its target carries the approve payload, the preview of a write the tool does not support included; a target that does not check, a refused pin, an unavailable input, a capture fault, and a refused hold keep the empty payload; an answer past the output bound carries the exhausted approve payload.",
       "if": { "$ref": "#/$defs/approveResponse" },
       "then": {
         "if": {
@@ -562,7 +566,12 @@
       "properties": {
         "command": { "const": "check" },
         "result": {
-          "enum": ["@command.ok", "@command.diagnostics", "@command.unavailable"]
+          "enum": [
+            "@command.ok",
+            "@command.diagnostics",
+            "@command.operationalFailure",
+            "@command.unavailable"
+          ]
         }
       },
       "required": ["command", "result"]
@@ -602,7 +611,13 @@
     "queryResponse": {
       "properties": {
         "command": { "const": "query" },
-        "result": { "enum": ["@command.ok", "@command.diagnostics"] }
+        "result": {
+          "enum": [
+            "@command.ok",
+            "@command.diagnostics",
+            "@command.operationalFailure"
+          ]
+        }
       },
       "required": ["command", "result"]
     },
@@ -635,7 +650,12 @@
       "properties": {
         "command": { "const": "approve" },
         "result": {
-          "enum": ["@command.ok", "@command.diagnostics", "@command.unavailable"]
+          "enum": [
+            "@command.ok",
+            "@command.diagnostics",
+            "@command.operationalFailure",
+            "@command.unavailable"
+          ]
         }
       },
       "required": ["command", "result"]

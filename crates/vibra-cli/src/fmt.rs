@@ -222,26 +222,39 @@ fn write(invocation: &Invocation, path: &str) -> Response {
         (_, Some(Ok(plan))) => plan,
         (_, None) => return refusal(format, name, &"the workspace has no project"),
     };
-    match outcome.applied {
-        Applied::Unplanned(_) => unwritten(invocation, &format_plan, None),
+    let mut response = written_or_refused(invocation, &format_plan, outcome.applied);
+    // A span of another document indexes the bytes the capture read.
+    for (source, text) in Response::captured(format, name, &outcome.capture).sources {
+        response.sources.entry(source).or_insert(text);
+    }
+    response
+}
+
+/// The response of the outcome `applied` of the write of `format_plan`.
+fn written_or_refused(
+    invocation: &Invocation,
+    format_plan: &FormatPlan,
+    applied: Applied,
+) -> Response {
+    let refused = |result: CommandOutcome, diagnostic: Diagnostic| {
+        unwritten(invocation, format_plan, Some((result, diagnostic)))
+    };
+    match applied {
+        Applied::Unplanned(_) => unwritten(invocation, format_plan, None),
         Applied::Exhausted(_) => {
-            let mut response = unwritten(invocation, &format_plan, None);
+            let mut response = unwritten(invocation, format_plan, None);
             response.exhausted = true;
             response
         }
-        Applied::Stale(_, diagnostic) | Applied::Denied(_, diagnostic) => unwritten(
-            invocation,
-            &format_plan,
-            Some((CommandOutcome::Diagnostics, diagnostic)),
-        ),
-        Applied::Failed(_, diagnostic) => unwritten(
-            invocation,
-            &format_plan,
-            Some((CommandOutcome::OperationalFailure, diagnostic)),
-        ),
+        Applied::Stale(_, diagnostic) | Applied::Denied(_, diagnostic) => {
+            refused(CommandOutcome::Diagnostics, diagnostic)
+        }
+        Applied::Failed(_, diagnostic) => {
+            refused(CommandOutcome::OperationalFailure, diagnostic)
+        }
         Applied::Interrupted(written, diagnostic) => {
             let mut response =
-                written_response(invocation, &format_plan, &written.proposal);
+                written_response(invocation, format_plan, &written.proposal);
             response.result = CommandOutcome::OperationalFailure;
             response.status = status_for(CommandOutcome::OperationalFailure);
             response.diagnostics.push(diagnostic);
@@ -254,13 +267,13 @@ fn write(invocation: &Invocation, path: &str) -> Response {
         }
         Applied::Applied(written) => {
             let mut response =
-                written_response(invocation, &format_plan, &written.proposal);
+                written_response(invocation, format_plan, &written.proposal);
             response.approvals = approval_records(&written.approvals);
             response.notice = Some(format!("formatted {}", format_plan.path()));
             response
         }
         Applied::Blocked(_) | Applied::Invalid(_) | Applied::Killed => {
-            unwritten(invocation, &format_plan, None)
+            unwritten(invocation, format_plan, None)
         }
     }
 }
