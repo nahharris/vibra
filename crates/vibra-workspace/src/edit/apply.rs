@@ -1022,7 +1022,7 @@ impl Commit<'_> {
             let mut installed = false;
             if let Some(file) = &file {
                 hook::reach(packages, &Point::Identity(path));
-                installed = !matches!(file.is_still(parent, leaf), Ok(true));
+                installed = file.is_still(parent, leaf).is_err();
             }
             drop(file);
             let flushed = match at(&Point::Flush(path)) {
