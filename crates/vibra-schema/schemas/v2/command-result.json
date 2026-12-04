@@ -107,7 +107,7 @@
       }
     },
     {
-      "description": "fmt that admitted its path carries the fmt payload. Diagnostics prevent writing, and the planned text is null only when the file was never read or is not UTF-8; a preview always carries its text.",
+      "description": "fmt that admitted its path carries the fmt payload. Diagnostics prevent writing, and the planned text is null only when the file was never read or is not UTF-8; a preview always carries its text. An operational failure is a package another command holds, a failure before the move, or a flush that failed after it, which written and durable state.",
       "if": { "$ref": "#/$defs/fmtResponse" },
       "then": {
         "properties": { "payload": { "$ref": "urn:vibra:schema:v2:fmt" } },
@@ -121,10 +121,16 @@
           }
         },
         "else": {
-          "properties": {
-            "payload": {
-              "if": { "properties": { "written": { "const": false } } },
-              "then": { "properties": { "text": { "type": "string" } } }
+          "if": {
+            "properties": { "result": { "const": "@command.ok" } },
+            "required": ["result"]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "if": { "properties": { "written": { "const": false } } },
+                "then": { "properties": { "text": { "type": "string" } } }
+              }
             }
           }
         }
@@ -542,7 +548,13 @@
     "fmtResponse": {
       "properties": {
         "command": { "const": "fmt" },
-        "result": { "enum": ["@command.ok", "@command.diagnostics"] }
+        "result": {
+          "enum": [
+            "@command.ok",
+            "@command.diagnostics",
+            "@command.operationalFailure"
+          ]
+        }
       },
       "required": ["command", "result"]
     },

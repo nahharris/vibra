@@ -29,7 +29,7 @@ fn fmt_preview_leaves_file() {
     assert_eq!(
         document["payload"],
         json!({"path": "src/app/main.vib", "changed": true, "written": false,
-            "text": CANONICAL})
+            "durable": false, "text": CANONICAL, "voids": []})
     );
     assert_eq!(
         root.read("src/app/main.vib"),
@@ -58,7 +58,7 @@ fn fmt_write() {
     assert_eq!(
         document["payload"],
         json!({"path": "src/app/main.vib", "changed": true, "written": true,
-            "text": null})
+            "durable": true, "text": null, "voids": []})
     );
     assert_eq!(root.read("src/app/main.vib"), CANONICAL);
     let (code, again) = envelope_in(
@@ -88,7 +88,7 @@ fn fmt_write_is_refused_by_a_semantic_error() {
     assert_eq!(
         document["payload"],
         json!({"path": "src/app/main.vib", "changed": true, "written": false,
-            "text": planned})
+            "durable": false, "text": planned, "voids": []})
     );
     let diagnostic = &document["diagnostics"][0];
     assert_eq!(diagnostic["code"], "@type.mismatch");
@@ -117,7 +117,7 @@ fn fmt_of_a_file_that_is_not_utf8_plans_no_edit() {
     assert_eq!(
         document["payload"],
         json!({"path": "src/app/main.vib", "changed": false, "written": false,
-            "text": null})
+            "durable": false, "text": null, "voids": []})
     );
     let diagnostics = document["diagnostics"].as_array().expect("diagnostics");
     assert_eq!(diagnostics.len(), 1, "{document}");

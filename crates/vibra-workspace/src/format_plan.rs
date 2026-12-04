@@ -18,13 +18,11 @@
 //!    document that is not UTF-8 plans no edit and has no text: it is never
 //!    decoded lossily.
 //!
-//! The plan is a preview. [`FormatPlan::write`] replaces the file atomically
-//! when the text changed and no error diagnostic is present.
+//! The plan is a preview. `fmt --write` publishes it through the commit of
+//! an edit plan when the text changed and no error diagnostic is present.
 
-use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode, Level};
 use vibra_fmt::format_document;
@@ -36,11 +34,8 @@ use crate::edit::coordination::{Hold, Mode};
 use crate::nesting::SOURCE_NESTING;
 use crate::revision::workspace_revision;
 use crate::semantic::check_snapshot;
-use crate::snapshot::{Captured, SourceSnapshot};
+use crate::snapshot::{Captured, Holding, SourceSnapshot};
 use crate::tree::{FileTree, RealTree};
-
-/// A counter, not the clock, makes a temporary name unique in the process.
-static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
 
 /// The project found for a workspace, captured once.
 #[derive(Clone, Debug)]
@@ -52,6 +47,7 @@ pub struct WorkspaceCapture {
     diagnostics: Vec<Diagnostic>,
     documents: Vec<(String, Vec<u8>)>,
     revision: Option<String>,
+    packages: Vec<PathBuf>,
 }
 
 impl WorkspaceCapture {
@@ -79,31 +75,48 @@ impl WorkspaceCapture {
         discovery: Discovery,
         mode: Mode,
     ) -> (Self, Option<Hold>) {
-        Self::capture_through(&RealTree::new(), workspace, discovery, mode)
+        Self::capture_holding_also(workspace, discovery, mode, &[])
     }
 
-    /// Discovers the project of `workspace` and captures its snapshot as
-    /// [`Self::capture`] does, through `tree`: the staged tree of an edit
-    /// plan, whose capture is that of the written tree (Q45).
+    /// [`Self::capture_holding`], with `also` in the set from the start: the
+    /// packages a staged capture read, which a command holds when it begins
+    /// again with the larger set (Q56).
+    pub fn capture_holding_also(
+        workspace: &Path,
+        discovery: Discovery,
+        mode: Mode,
+        also: &[PathBuf],
+    ) -> (Self, Option<Hold>) {
+        Self::capture_through(
+            &RealTree::new(),
+            workspace,
+            discovery,
+            &Holding::Acquire {
+                mode,
+                also: also.to_vec(),
+            },
+        )
+    }
+
+    /// Discovers the project of `workspace` and captures its snapshot
+    /// through `tree`, inside the hold of the command that captured before
+    /// it, taking no lock: the staged tree of an edit plan, whose capture is
+    /// that of the written tree (Q45), and the tree as it is after a write
+    /// stopped.
     #[must_use]
     pub fn capture_in(
         tree: &dyn FileTree,
         workspace: &Path,
         discovery: Discovery,
     ) -> Self {
-        let (capture, hold) =
-            Self::capture_through(tree, workspace, discovery, Mode::Shared);
-        if let Some(hold) = hold {
-            hold.release();
-        }
-        capture
+        Self::capture_through(tree, workspace, discovery, &Holding::Inside).0
     }
 
     fn capture_through(
         tree: &dyn FileTree,
         workspace: &Path,
         discovery: Discovery,
-        mode: Mode,
+        holding: &Holding,
     ) -> (Self, Option<Hold>) {
         let Captured {
             project,
@@ -111,7 +124,8 @@ impl WorkspaceCapture {
             snapshot,
             documents,
             hold,
-        } = SourceSnapshot::capture(tree, workspace, discovery, mode);
+            packages,
+        } = SourceSnapshot::capture_with(tree, workspace, discovery, holding);
         let observations = tree.observations();
         let Some(project) = project else {
             let capture = Self {
@@ -122,6 +136,7 @@ impl WorkspaceCapture {
                 diagnostics: snapshot.err().unwrap_or_default(),
                 documents,
                 revision: None,
+                packages,
             };
             return (capture, hold);
         };
@@ -136,6 +151,7 @@ impl WorkspaceCapture {
                     diagnostics: Vec::new(),
                     documents,
                     revision,
+                    packages,
                 }
             }
             Err(diagnostics) => {
@@ -153,12 +169,19 @@ impl WorkspaceCapture {
                     snapshot: None,
                     diagnostics,
                     documents,
+                    packages,
                 }
             }
         };
         (capture, hold)
     }
 
+    /// The local packages the capture read, the root's first: the set its
+    /// command holds (Q56).
+    #[must_use]
+    pub fn packages(&self) -> &[PathBuf] {
+        &self.packages
+    }
     /// The discovered project, when discovery succeeded.
     #[must_use]
     pub const fn project(&self) -> Option<&DiscoveredProject> {
@@ -253,6 +276,7 @@ impl std::error::Error for InvalidPath {}
 pub struct FormatPlan {
     path: String,
     file: Option<PathBuf>,
+    bytes: Vec<u8>,
     changed: bool,
     text: Option<String>,
     diagnostics: Vec<Diagnostic>,
@@ -268,6 +292,19 @@ impl FormatPlan {
     #[must_use]
     pub fn approvals(&self) -> &[ApprovalState] {
         &self.approvals
+    }
+
+    /// The canonical file the path leads to, when it was confined.
+    #[must_use]
+    pub fn file(&self) -> Option<&Path> {
+        self.file.as_deref()
+    }
+
+    /// The bytes the plan formatted: the captured module's, or the file's as
+    /// read; empty when the file was never read.
+    #[must_use]
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
     }
 
     /// The workspace-relative path, written with `/`.
@@ -310,54 +347,6 @@ impl FormatPlan {
     #[must_use]
     pub fn revision(&self) -> Option<&str> {
         self.revision.as_deref()
-    }
-
-    /// Replaces the file with the formatted text, atomically, and returns
-    /// whether it wrote: only a changed text with no error diagnostic is
-    /// written.
-    ///
-    /// # Errors
-    ///
-    /// `@project.ioError` at offset 0 of the path when the file cannot be
-    /// replaced; the file is then left as it was.
-    pub fn write(&self) -> Result<bool, Box<Diagnostic>> {
-        let (Some(file), Some(text)) = (&self.file, &self.text) else {
-            return Ok(false);
-        };
-        if !self.changed || self.has_errors() {
-            return Ok(false);
-        }
-        let fault = |message: String| {
-            Box::new(
-                Diagnostic::new(
-                    DiagnosticCode::ProjectIoError,
-                    ByteSpan::empty_at(0),
-                    message,
-                )
-                .with_source_id(&self.path),
-            )
-        };
-        let parent = file
-            .parent()
-            .ok_or_else(|| fault("the file has no directory".to_owned()))?;
-        let name = file
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let temporary = parent.join(format!(
-            ".{name}.{}-{}.vibra-fmt",
-            std::process::id(),
-            NEXT_TEMPORARY.fetch_add(1, Ordering::Relaxed)
-        ));
-        if let Err(error) = fs::write(&temporary, text.as_bytes()) {
-            let _ = fs::remove_file(&temporary);
-            return Err(fault(format!("cannot write the formatted text: {error}")));
-        }
-        if let Err(error) = fs::rename(&temporary, file) {
-            let _ = fs::remove_file(&temporary);
-            return Err(fault(format!("cannot replace the file: {error}")));
-        }
-        Ok(true)
     }
 }
 
@@ -500,6 +489,7 @@ pub fn plan_format(
     let refused = |relative: &str, diagnostic: Box<Diagnostic>| FormatPlan {
         path: relative.to_owned(),
         file: None,
+        bytes: Vec::new(),
         changed: false,
         text: None,
         diagnostics: vec![*diagnostic],
@@ -577,6 +567,7 @@ pub fn plan_format(
         changed: text.as_ref().is_some_and(|text| bytes != text.as_bytes()),
         path: relative,
         file: Some(file),
+        bytes,
         text,
         diagnostics,
         revision,

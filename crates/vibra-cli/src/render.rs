@@ -79,14 +79,22 @@ pub fn fits(envelope: &Envelope) -> bool {
     serde_json::to_writer(&mut sink, envelope).is_ok()
 }
 
-/// `envelope` when it fits under the bound, else its exhausted envelope.
+/// Whether the envelope of `response` renders and fits under the bound: what
+/// a writer asks of the largest result its write can end with (Q58).
+#[must_use]
+pub(crate) fn response_fits(response: &Response) -> bool {
+    envelope(response).is_ok_and(|envelope| fits(&envelope))
+}
+
+/// `envelope` when it fits under the bound and is not `exhausted`, else its
+/// exhausted envelope.
 ///
 /// # Errors
 ///
 /// A defect of the toolchain: the diagnostic cannot be rendered, or the
 /// exhausted envelope does not fit either.
-fn bounded(envelope: Envelope) -> Result<Envelope, String> {
-    if fits(&envelope) {
+fn bounded(envelope: Envelope, exhausted: bool) -> Result<Envelope, String> {
+    if !exhausted && fits(&envelope) {
         return Ok(envelope);
     }
     let diagnostic = Diagnostic::new(
@@ -138,6 +146,10 @@ pub struct Response {
     /// The state of every approval document of the snapshot the command took;
     /// empty when it took none (05 "Versioned envelope and results"; Q61).
     pub approvals: Vec<ApprovalRecord>,
+    /// Whether the response is answered by its exhausted envelope whatever
+    /// its size: a write whose largest result did not fit wrote nothing and
+    /// says so (Q58).
+    pub exhausted: bool,
 }
 
 impl Response {
@@ -163,6 +175,7 @@ impl Response {
             log: Vec::new(),
             limits: limits(),
             approvals: Vec::new(),
+            exhausted: false,
         }
     }
 
@@ -479,11 +492,13 @@ pub fn emit<W: Write, E: Write>(
     }
     match response.format {
         OutputFormat::Json => {
-            let built = envelope(response).and_then(bounded).and_then(|built| {
-                serialize(&built)
-                    .map(|json| (json, built.result))
-                    .map_err(|violation| violation.to_string())
-            });
+            let built = envelope(response)
+                .and_then(|envelope| bounded(envelope, response.exhausted))
+                .and_then(|built| {
+                    serialize(&built)
+                        .map(|json| (json, built.result))
+                        .map_err(|violation| violation.to_string())
+                });
             match built {
                 Ok((json, result)) => {
                     let _ = writeln!(stdout, "{json}");

@@ -45,7 +45,9 @@ fn fmt(changed: bool, written: bool, text: Option<&str>) -> Payload {
         path: "src/app/main.vib".to_owned(),
         changed,
         written,
+        durable: written,
         text: text.map(str::to_owned),
+        voids: Vec::new(),
     })
 }
 

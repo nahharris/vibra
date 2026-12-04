@@ -1,15 +1,20 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:vibra:schema:v2:fmt",
-  "description": "The fmt payload: a preview carries the formatted text, a written file carries null text, and only a changed file is written.",
+  "description": "The fmt payload: a preview carries the formatted text, a written file carries null text and the approvals the write voids, and only a changed file is written. written is true once the document's move returned and durable once its directory's flush after the move returned.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["path", "changed", "written", "text"],
+  "required": ["path", "changed", "written", "durable", "text", "voids"],
   "properties": {
     "path": { "type": "string", "minLength": 1 },
     "changed": { "type": "boolean" },
     "written": { "type": "boolean" },
-    "text": { "type": ["string", "null"] }
+    "durable": { "type": "boolean" },
+    "text": { "type": ["string", "null"] },
+    "voids": {
+      "type": "array",
+      "items": { "$ref": "urn:vibra:schema:v2:commandResult#/$defs/voided" }
+    }
   },
   "oneOf": [
     {
@@ -20,7 +25,11 @@
       }
     },
     {
-      "properties": { "written": { "const": false } }
+      "properties": {
+        "written": { "const": false },
+        "durable": { "const": false },
+        "voids": { "maxItems": 0 }
+      }
     }
   ]
 }

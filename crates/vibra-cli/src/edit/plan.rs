@@ -15,7 +15,8 @@
 //! `@tool.invalidPlan`, is `@command.diagnostics` with the plan; a syntax
 //! rejection of a text and an ambiguous subject are `@command.diagnostics`
 //! with `plan: null`; an ill-formed operand or subject is invalid input.
-//! `--write` is not available in this release.
+//! With `--write` the line is planned under the writer's hold and committed
+//! by [`super::write`], whose result shares this preview's rendering.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -36,8 +37,10 @@ use vibra_workspace::edit::plan::{
 };
 use vibra_workspace::edit::{Planned, Proposal};
 
+use vibra_workspace::edit::coordination::{Mode, ROUNDS, Released};
+use vibra_workspace::{Discovery, WorkspaceCapture};
+
 use crate::args::Invocation;
-use crate::check::capture;
 use crate::refusal;
 use crate::render::{Response, status_for};
 
@@ -53,11 +56,11 @@ pub const TEXT_SOURCE: &str = "<text>";
 pub fn run(invocation: &Invocation) -> Response {
     let format = invocation.globals.format;
     let name = invocation.line.name();
-    if super::write::requested(invocation) {
-        return crate::unavailable(format, name);
-    }
     let operations = operand(invocation, 0).and_then(decode_operations_operand);
     match operations {
+        Ok(operations) if super::write::requested(invocation) => {
+            super::write::run(invocation, &operations, false)
+        }
         Ok(operations) => preview(invocation, &operations, false),
         Err(reason) => refusal(format, name, &reason),
     }
@@ -109,16 +112,18 @@ pub(crate) fn single(
 ) -> Response {
     let format = invocation.globals.format;
     let name = invocation.line.name();
-    if super::write::requested(invocation) {
-        return crate::unavailable(format, name);
-    }
     match operation {
+        Ok(operation) if super::write::requested(invocation) => {
+            super::write::run(invocation, &[operation], true)
+        }
         Ok(operation) => preview(invocation, &[operation], true),
         Err(reason) => refusal(format, name, &reason),
     }
 }
 
-/// The preview of `operations` against the line's capture.
+/// The preview of `operations` against the line's capture, planned under the
+/// shared hold of its packages, which the staged capture reads inside; a
+/// writer that started in the interval makes it begin again (Q56).
 fn preview(
     invocation: &Invocation,
     operations: &[Operation],
@@ -126,11 +131,38 @@ fn preview(
 ) -> Response {
     let format = invocation.globals.format;
     let name = invocation.line.name();
-    let capture = capture(invocation);
-    let Some(answer) = vibra_workspace::edit::plan(&capture, operations) else {
+    let mut tries = 0;
+    let (capture, answer) = loop {
+        let (capture, hold) = WorkspaceCapture::capture_holding(
+            &invocation.globals.workspace,
+            Discovery::Search,
+            Mode::Shared,
+        );
+        let answer = vibra_workspace::edit::plan(&capture, operations);
+        let retry = hold.is_some_and(|hold| hold.finish() == Released::Retry);
+        if retry && tries < ROUNDS {
+            tries += 1;
+            continue;
+        }
+        break (capture, answer);
+    };
+    let Some(answer) = answer else {
         return refusal(format, name, &"the operation list is empty");
     };
-    let mut response = Response::captured(format, name.clone(), &capture);
+    answered(invocation, &capture, answer, single)
+}
+
+/// The response of a plan's answer that wrote nothing: a preview, or a
+/// write whose planner answered no writable plan.
+pub(crate) fn answered(
+    invocation: &Invocation,
+    capture: &WorkspaceCapture,
+    answer: Planned,
+    single: bool,
+) -> Response {
+    let format = invocation.globals.format;
+    let name = invocation.line.name();
+    let mut response = Response::captured(format, name.clone(), capture);
     response.approvals = crate::render::approval_records(
         &capture
             .snapshot()
@@ -231,10 +263,52 @@ fn renamed(diagnostic: &Diagnostic, rename: &dyn Fn(String) -> String) -> Diagno
 /// A resulting diagnostic that cannot be rendered, a defect of the
 /// toolchain.
 fn attach(response: &mut Response, proposal: &Proposal) -> Result<(), String> {
+    // A preview writes none, so only a plan with no document is applied, and
+    // the workspace is then in the state it describes, the snapshot's.
+    let resulting = if proposal.plan.applied() {
+        proposal.plan.workspace_revision.clone()
+    } else {
+        None
+    };
+    attach_written(response, proposal, resulting)
+}
+
+/// Puts the plan of `proposal` in the payload of `response`, its `written`
+/// and `durable` bits as the write left them, `applied` derived from them,
+/// and `resulting` the revision of the tree the write produced.
+///
+/// # Errors
+///
+/// A resulting diagnostic that cannot be rendered, a defect of the
+/// toolchain.
+pub(crate) fn attach_written(
+    response: &mut Response,
+    proposal: &Proposal,
+    resulting: Option<String>,
+) -> Result<(), String> {
     response
         .workspace_revision
         .clone_from(&proposal.plan.workspace_revision);
-    let mut after = response.sources.clone();
+    // A document only the staged capture holds, such as a module of a root
+    // the plan adds, is rendered from the text that capture read.
+    let after = after_texts(&response.sources, proposal);
+    let plan = document(&proposal.plan, &response.sources, &after)?;
+    // `applied` is true exactly when every document of the plan is written.
+    response.payload = Payload::Edit(Box::new(EditPayload {
+        plan: Some(plan),
+        applied: proposal.plan.applied(),
+        resulting_revision: resulting,
+    }));
+    Ok(())
+}
+
+/// The texts of the documents `proposal` names after it, over `before`: what
+/// the resulting diagnostics' spans index.
+pub(crate) fn after_texts(
+    before: &BTreeMap<String, String>,
+    proposal: &Proposal,
+) -> BTreeMap<String, String> {
+    let mut after = before.clone();
     for (path, bytes) in &proposal.overlay {
         match bytes {
             Some(bytes) => {
@@ -245,30 +319,14 @@ fn attach(response: &mut Response, proposal: &Proposal) -> Result<(), String> {
             }
         }
     }
-    // A document only the staged capture holds, such as a module of a root
-    // the plan adds, is rendered from the text that capture read.
     for (path, text) in &proposal.texts {
         after.insert(path.clone(), text.clone());
     }
-    let plan = document(&proposal.plan, &response.sources, &after)?;
-    // `applied` is true exactly when every document of the plan is written:
-    // a preview writes none, so only a plan with no document is applied, and
-    // the workspace is then in the state it describes, the snapshot's.
-    let applied = proposal.plan.applied();
-    response.payload = Payload::Edit(Box::new(EditPayload {
-        plan: Some(plan),
-        applied,
-        resulting_revision: if applied {
-            proposal.plan.workspace_revision.clone()
-        } else {
-            None
-        },
-    }));
-    Ok(())
+    after
 }
 
 /// The trap of a plan that does not render.
-fn trapped(response: &Response, error: &str) -> Response {
+pub(crate) fn trapped(response: &Response, error: &str) -> Response {
     let mut trapped = Response::new(
         response.format,
         response.command.clone(),
@@ -532,6 +590,26 @@ pub(crate) fn write_human<W: Write>(
         return;
     };
     for document in &plan.documents {
+        if document.written {
+            // The tree holds the document now: its change is the plan's, not
+            // a diff against what the tree holds.
+            let _ = writeln!(
+                stdout,
+                "written {} {}{}",
+                match document.change {
+                    ChangeDocument::Changed => "@changed",
+                    ChangeDocument::Created => "@created",
+                    ChangeDocument::Removed => "@removed",
+                },
+                document.path,
+                if document.durable {
+                    ""
+                } else {
+                    ", its durability not established"
+                }
+            );
+            continue;
+        }
         let before = match document.change {
             ChangeDocument::Created => "",
             _ => crate::render::source_text(response, &document.path),
@@ -575,9 +653,33 @@ pub(crate) fn write_human<W: Write>(
     for voided in &plan.voids {
         let _ = writeln!(stdout, "voids: {} {}", voided.target, voided.identity);
     }
+    let written = plan
+        .documents
+        .iter()
+        .filter(|document| document.written)
+        .count();
+    let state = if written == 0 {
+        "not written".to_owned()
+    } else if payload.applied {
+        "written".to_owned()
+    } else {
+        format!(
+            "{written} of {} documents written; this report describes the plan, not the tree",
+            plan.documents.len()
+        )
+    };
+    let durability = if plan
+        .documents
+        .iter()
+        .any(|document| document.written && !document.durable)
+    {
+        "; the durability of a written entry is not established"
+    } else {
+        ""
+    };
     let _ = writeln!(
         stdout,
-        "{} operations, {} documents, {} edits{}; not written",
+        "{} operations, {} documents, {} edits{}; {state}{durability}",
         plan.operations.len(),
         plan.documents.len(),
         plan.edits.len(),
