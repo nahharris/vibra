@@ -961,19 +961,24 @@ holds `declaration`, `application`, `pattern`, and `obligations`.
 the declaration the payload's `identity` names: the entity itself, or the
 declaration a position or a slot lies in; it is `exact` with `null` where
 there is no such declaration or it has no signature record, and
-`unavailable` when the checker's types are not known. At a position,
-`application` and `pattern` are the node's facts and `obligations` those
-whose span holds the node; at an entity or a slot, `application` and
-`pattern` are `unavailable`, as at a node that is neither, and
-`obligations` are those whose span lies in the subject's. `effects` holds
-`effects`. A member has one shape for every kind of subject.
+`unavailable` when the checker's types of that declaration are not known.
+At a position, `application` and `pattern` are the node's facts and
+`obligations` those whose span holds the node; at an entity or a slot,
+`application` and `pattern` are `unavailable`, as at a node that is
+neither, and `obligations` are those whose span lies in the subject's.
+`effects` holds `effects`. A member has one shape for every kind of
+subject.
 
 - `nodeId` is `<sourceId>#<start>-<end>`. A consumer joins facts by
   `(workspaceRevision, sourceId, nodeId)`, never by spelling.
 - Each semantic field is `{status, value}`. The status is `exact`,
   `recovered`, or `unavailable` (with a `null` value). A complete fact stays
   `exact` beside an unrelated broken module. An incomplete fact is
-  `recovered`; it is not an exact lower bound.
+  `recovered`; it is not an exact lower bound. Statuses are ordered
+  `exact < recovered < unavailable`, and a fact's status is the least upper
+  bound of its own and of every fact it was computed from. The unit of
+  dependence is the declaration: its own subtree and the signatures, never
+  the bodies, of what it refers to.
 - **Roles:** `@atomValue`, `@entityReference`, `@codeReference`,
   `@literal`, `@localBinding`, `@discard`, `@declaration`, `@application`,
   `@unknown`. A role comes from the grammar or schema slot, not from how the

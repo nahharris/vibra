@@ -1,0 +1,15 @@
+id = "V2-TOOL-fix-query-after-broken-declaration"
+rule = "V2-TOOL-fix-query-after-broken-declaration"
+profile = "toolingV2"
+operation = "query"
+description = "07-diagnostics-and-conformance.md#recovery: a valid node beside a recovery stays exact; a sound declaration after a broken one in one module keeps every member exact"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/sound.vib:122'
+include = ["context", "type", "signature", "effects"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

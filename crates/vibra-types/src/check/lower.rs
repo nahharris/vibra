@@ -16,8 +16,8 @@ use vibra_ir::{
     CheckedGlobal, CheckedModuleSet, Constant, ExitGuard, Expr, FnType, FunctionBody,
     Guard, Implementation, ImplementationRecord, InterfaceDefinition, InterfaceKey,
     InterfaceMember, Invariant, Library, LibraryTypes, ModuleSetParts, NamedTypes,
-    Node, Row, SignatureRecord, SourceOrigin, Type, TypeBody, TypeDefinition, Value,
-    Visibility, encode_open_type, encode_type,
+    Node, ProcType, Row, SignatureRecord, SourceOrigin, Type, TypeBody, TypeDefinition,
+    Value, Visibility, encode_binders, encode_open_type, encode_type,
 };
 use vibra_syntax::Document;
 use vibra_syntax::source::CallableKind;
@@ -1061,9 +1061,11 @@ pub(crate) fn check_program(
     };
     if result.types_known() {
         result.types = types_document(&program, &obligations);
-        result.obligations = obligations;
         result.interface_binders = interface_binders(&program);
     }
+    // Every obligation is kept: the check withholds them from its
+    // `obligations` when not every type is known, and its facts keep them.
+    result.obligations = obligations;
     if result.has_errors() {
         if result.only_unavailable() {
             let (set, tests) = runnable_tests(
@@ -1293,28 +1295,8 @@ fn assemble(
             continue;
         }
         let Some(id) = data.id.clone() else { continue };
-        let body = match &data.kind {
-            TypeKind::Variant(cases) => TypeBody::Variant(
-                cases
-                    .iter()
-                    .map(|case| {
-                        Case::new(
-                            case.name.clone(),
-                            case.fields.clone().unwrap_or_default(),
-                        )
-                    })
-                    .collect(),
-            ),
-            TypeKind::Wrapper(representation) => {
-                TypeBody::Wrapper(representation.clone())
-            }
-            TypeKind::Tuple(components) => TypeBody::Tuple(components.clone()),
-            TypeKind::Record(fields) => TypeBody::Record(fields.clone()),
-            TypeKind::Scalar(_)
-            | TypeKind::List
-            | TypeKind::Pending
-            | TypeKind::Faulty
-            | TypeKind::Unsupported => continue,
+        let Some(body) = type_body(&data.kind) else {
+            continue;
         };
         let visibility = if data.representation_public {
             Visibility::Public
@@ -1832,7 +1814,7 @@ fn member_record(
 
 /// The signature record of the function `data`: the member's record for a
 /// default body, an ordinary one otherwise.
-fn function_record(
+pub(super) fn function_record(
     program: &Program<'_>,
     data: &FnData<'_>,
     signature: FnType,
@@ -1864,6 +1846,229 @@ fn function_record(
         effects::procs::callable_type(program, data, signature),
         &associated,
     )
+}
+
+/// The body of a declared type of the kind `kind`, as its definition holds
+/// it; `None` for a kind that has no definition of its own.
+fn type_body(kind: &TypeKind) -> Option<TypeBody> {
+    Some(match kind {
+        TypeKind::Variant(cases) => TypeBody::Variant(
+            cases
+                .iter()
+                .map(|case| {
+                    Case::new(
+                        case.name.clone(),
+                        case.fields.clone().unwrap_or_default(),
+                    )
+                })
+                .collect(),
+        ),
+        TypeKind::Wrapper(representation) => TypeBody::Wrapper(representation.clone()),
+        TypeKind::Tuple(components) => TypeBody::Tuple(components.clone()),
+        TypeKind::Record(fields) => TypeBody::Record(fields.clone()),
+        TypeKind::Scalar(_)
+        | TypeKind::List
+        | TypeKind::Pending
+        | TypeKind::Faulty
+        | TypeKind::Unsupported => return None,
+    })
+}
+
+/// The canonical signature record of every local declaration in scope of
+/// `program` that has one, by identity, as the claim states it
+/// (`docs/spec/06-runtime.md`, "Open signatures"): a function, a member of
+/// an interface, and a module value with the record `@types.v2` writes; a
+/// type with its binders and the representation type of an `of` body; a
+/// case with its owner's binders and the record of its fields, the empty
+/// tuple when it has none; an interface with its binders; a test as the
+/// procedure the runner calls. An associated type has no record. A
+/// declaration whose record the check could not build has none here.
+pub(super) fn signature_records(program: &Program<'_>) -> BTreeMap<String, String> {
+    let local = |module: usize| {
+        program
+            .modules
+            .get(module)
+            .is_some_and(|data| data.in_scope && !data.embedded)
+    };
+    let encode = |record: Result<SignatureRecord, String>| {
+        record.and_then(|record| record.encode().map_err(|error| error.to_string()))
+    };
+    let binders_only = |binders: &[Binder]| {
+        encode_binders(binders)
+            .ok()
+            .map(|binders| format!("{{binders: {binders}}}"))
+    };
+    let mut records = BTreeMap::new();
+    for (index, data) in program.functions.iter().enumerate() {
+        if !local(data.module) || !program.supported_fn(index) {
+            continue;
+        }
+        let Some(signature) = data.signature.clone() else {
+            continue;
+        };
+        if let Ok(text) = encode(function_record(program, data, signature)) {
+            records.insert(data.identity.clone(), text);
+        }
+    }
+    for (index, data) in program.values.iter().enumerate() {
+        if !local(data.module) || !program.supported_value(index) {
+            continue;
+        }
+        if let Some(Ok(info)) = data.ty.as_ref().map(encode_type) {
+            records.insert(
+                data.identity.clone(),
+                format!("{{binders: [] typeInfo: {info}}}"),
+            );
+        }
+    }
+    for data in &program.types {
+        let Some(module) = program.modules.get(data.module) else {
+            continue;
+        };
+        if !local(data.module) {
+            continue;
+        }
+        let (Some(id), Some(body)) = (data.id.clone(), type_body(&data.kind)) else {
+            continue;
+        };
+        let Ok(binders) = binders_of(program, &data.params, &data.bounds) else {
+            continue;
+        };
+        let Ok(definition) =
+            TypeDefinition::new(id, binders, body, None, Visibility::Private)
+        else {
+            continue;
+        };
+        let record = match definition.representation_type() {
+            Some(representation) => encode(
+                SignatureRecord::new(definition.parameters().to_vec(), representation)
+                    .map_err(|error| error.to_string()),
+            )
+            .ok(),
+            None => binders_only(definition.parameters()),
+        };
+        if let Some(record) = record {
+            records.insert(data.identity.clone(), record);
+        }
+        if let TypeKind::Variant(cases) = &data.kind {
+            for case in cases {
+                let fields = case.fields.clone().unwrap_or_default();
+                let info = if fields.is_empty() {
+                    Ok(Type::Tuple(Vec::new()))
+                } else {
+                    NamedTypes::new(fields)
+                        .map(Type::Record)
+                        .map_err(|error| error.to_string())
+                };
+                let record = info.and_then(|info| {
+                    SignatureRecord::new(definition.parameters().to_vec(), info)
+                        .map_err(|error| error.to_string())
+                });
+                if let Ok(text) = encode(record) {
+                    records.insert(
+                        program.identity_of(
+                            &module.path,
+                            module.embedded,
+                            &data.name,
+                            "@case",
+                            &case.name,
+                        ),
+                        text,
+                    );
+                }
+            }
+        }
+    }
+    for data in &program.interfaces {
+        let Some(module) = program.modules.get(data.module) else {
+            continue;
+        };
+        if !local(data.module) {
+            continue;
+        }
+        let Some(id) = data.id.as_ref() else {
+            continue;
+        };
+        if let Some(record) = binders_of(program, &data.params, &data.bounds)
+            .ok()
+            .and_then(|binders| binders_only(&binders))
+        {
+            records.insert(id.seed().to_owned(), record);
+        }
+        let associated = data
+            .associated
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect::<Vec<_>>();
+        for member in data
+            .members
+            .iter()
+            .filter(|member| member.default.is_none())
+        {
+            let record = member_record(
+                program,
+                &member.binders,
+                &member.bounds,
+                member.receiver,
+                effects::members::member_type(member),
+                &associated,
+            );
+            if let Ok(text) = encode(record) {
+                records.insert(
+                    program.identity_of(
+                        &module.path,
+                        module.embedded,
+                        &data.name,
+                        effects::members::identity_kind(member),
+                        &member.name,
+                    ),
+                    text,
+                );
+            }
+        }
+    }
+    for test in &program.tests {
+        let Some(module) = program.modules.get(test.module) else {
+            continue;
+        };
+        if !module.in_scope || module.embedded {
+            continue;
+        }
+        let procedure = NamedTypes::new(Vec::new()).map(|labels| {
+            Type::Proc(Box::new(ProcType {
+                parameters: effects::procs::test_world(program, test)
+                    .map(|(_, world)| world)
+                    .into_iter()
+                    .collect(),
+                labels,
+                result: Type::Void,
+                effects: match effects::procs::test_context(program, test) {
+                    BodyContext::Procedure(row) => row,
+                    BodyContext::Pure => Row::empty(),
+                },
+            }))
+        });
+        let record =
+            procedure
+                .map_err(|error| error.to_string())
+                .and_then(|procedure| {
+                    SignatureRecord::new(Vec::new(), procedure)
+                        .map_err(|error| error.to_string())
+                });
+        if let Ok(text) = encode(record) {
+            records.insert(
+                program.identity_of(
+                    &module.path,
+                    module.embedded,
+                    "",
+                    "@test",
+                    &test.name,
+                ),
+                text,
+            );
+        }
+    }
+    records
 }
 
 /// The implementation record of `data`, when its interface is supported.

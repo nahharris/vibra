@@ -455,22 +455,31 @@ fn every_subject_kind_has_the_five_fields() {
     }
 }
 
-/// When a module fails to resolve the checker records no fact, so every
-/// field of the member is unavailable.
+/// RQ-01: an import that does not resolve lies in no declaration, so the
+/// effects of a sound body beside it are exact; inside a declaration a
+/// resolution error lies in, every field of the member is unavailable.
 #[test]
-fn a_snapshot_that_does_not_resolve_has_no_effects() {
+fn an_unresolved_import_leaves_the_effects_of_a_sound_body() {
     let text = "use @app.missing enduse\n\n\
                 proc main returns r: I32 do\n  return await log(2i32)\nendproc\n\n\
-                proc log takes {n: I32} returns r: I32 do return n endproc\n";
+                proc log takes {n: I32} returns r: I32 do return n endproc\n\n\
+                proc bad returns r: I32 do\n  return await log(nope)\nendproc\n";
     let (_directory, capture) = captured("effects-unresolved", LIBRARY, text);
-    let (subject, _) = at(text, "log(2i32)", 3);
-    let result = answer(&capture, &subject, false);
-    let [(Include::Effects, effects)] = result.metadata.as_slice() else {
-        panic!("{:?}", result.metadata);
+    let effects_at = |needle: &str| {
+        let (subject, _) = at(text, needle, 3);
+        let result = answer(&capture, &subject, false);
+        let [(Include::Effects, effects)] = result.metadata.as_slice() else {
+            panic!("{:?}", result.metadata);
+        };
+        value(effects).clone()
     };
-    let effects = value(effects);
+    let sound = effects_at("log(2i32)");
     for name in FIELDS {
-        assert!(has_status(field(effects, name), "unavailable"), "{name}");
+        assert!(has_status(field(&sound, name), "exact"), "{name}");
+    }
+    let broken = effects_at("log(nope)");
+    for name in FIELDS {
+        assert!(has_status(field(&broken, name), "unavailable"), "{name}");
     }
 }
 

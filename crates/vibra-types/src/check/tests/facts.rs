@@ -377,7 +377,8 @@ fn a_rejected_body_is_final_after_its_end() -> Result<(), String> {
     assert_eq!(node(&result, source, "1i32", 0)?.observed, exact(Type::I32));
     let recording = super::super::facts::begin();
     assert_eq!(super::super::facts::Facts::default().verdict(&main), None);
-    let facts = recording.finish(result.diagnostics());
+    let resolution = vibra_resolve::resolve(&super::input(&[])?);
+    let facts = recording.finish(result.diagnostics(), &resolution);
     assert_eq!(facts.verdict(&main), None);
     Ok(())
 }
@@ -1185,5 +1186,342 @@ fn an_awaited_plan_holds_its_row() -> Result<(), String> {
         vibra_ir::encode_open_type(plan).map_err(|error| format!("{error:?}"))?;
     let log = declared(&result, &source, "Log")?;
     assert!(encoded.contains(&log), "{encoded} names no {log}");
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Step 28 (RQ-01): the facts of what resolved survive an error elsewhere.
+
+/// The sound module of RQ-01: one function whose facts are all exact.
+const SOUND: &str =
+    "fn main returns r: I32 do\n  let a be 1i32 endlet\n  return a\nendfn\n";
+
+/// The source identity of the sound module of a [`super::workspace`].
+const SOUND_ID: &str = "src/app/sound.vib";
+
+/// The facts of the `nth` occurrence of `needle` in the module `source_id`
+/// of text `text`.
+fn fact_in<'r>(
+    result: &'r CheckResult,
+    source_id: &str,
+    text: &str,
+    needle: &str,
+    nth: usize,
+) -> Result<&'r NodeFact, String> {
+    let key = NodeKey::new(&Arc::from(source_id), at(text, needle, nth));
+    result
+        .facts()
+        .node(&key)
+        .ok_or_else(|| format!("no fact for `{needle}` in {source_id}"))
+}
+
+/// The facts of the `a` that `return a` returns in the sound module of
+/// text `text`.
+fn returned<'r>(result: &'r CheckResult, text: &str) -> Result<&'r NodeFact, String> {
+    let start = at(text, "return a", 0).start() + "return ".len();
+    let key = NodeKey::new(
+        &Arc::from(SOUND_ID),
+        vibra_diagnostics::ByteSpan::new(start, start + 1),
+    );
+    result
+        .facts()
+        .node(&key)
+        .ok_or_else(|| "no fact for the returned `a`".to_owned())
+}
+
+/// The check, recording its facts, of the sound module beside `broken`,
+/// which MUST fail to resolve; the check without facts reports the same
+/// diagnostics, so `vibra check` is unchanged.
+fn beside(broken: &str) -> Result<CheckResult, String> {
+    let modules = [("@app.sound", SOUND), ("@app.broken", broken)];
+    let result = super::workspace(&modules, &[], &["@app"])?;
+    let bare = crate::without_facts(|| super::workspace(&modules, &[], &["@app"]))?;
+    if !result.has_errors() {
+        return Err(format!("{broken} resolves"));
+    }
+    assert_eq!(result.diagnostics(), bare.diagnostics(), "{broken}");
+    assert!(result.module_set().is_none() && result.types_document().is_none());
+    assert!(result.checked_edges().is_empty(), "{broken}");
+    Ok(result)
+}
+
+/// The five kinds of broken module of RQ-01, each beside the sound one.
+const BROKEN: [(&str, &str); 5] = [
+    (
+        "an unknown name",
+        "fn bad returns r: I32 do\n  return nope\nendfn\n",
+    ),
+    ("a missing import", "use @app.missing.Thing enduse\n"),
+    (
+        "a redeclaration",
+        "fn bad returns r: I32 do return 1i32 endfn\n\nfn bad returns r: I32 do return 2i32 endfn\n",
+    ),
+    (
+        "a syntax error",
+        "fn bad returns r: I32 do\n  return (1i32\nendfn\n",
+    ),
+    (
+        "an unknown type",
+        "fn bad returns r: Nope do\n  return 1i32\nendfn\n",
+    ),
+];
+
+/// RQ-01, 05: "A complete fact stays `exact` beside an unrelated broken
+/// module"; 07: "Later phases use the valid subtrees". Beside a module that
+/// does not resolve, the sound module's facts, its body's rows, and its
+/// signature record are exact.
+#[test]
+fn a_sound_module_keeps_its_facts_beside_one_that_does_not_resolve()
+-> Result<(), String> {
+    for (kind, broken) in BROKEN {
+        let result = beside(broken)?;
+        let used = returned(&result, SOUND)?;
+        assert_eq!(used.role, exact(NodeRole::LocalBinding), "{kind}");
+        assert_eq!(used.context, exact(NodeContext::ReturnOperand), "{kind}");
+        assert_eq!(used.observed, exact(Type::I32), "{kind}");
+        assert_eq!(used.expected, exact((Type::I32, true)), "{kind}");
+        let main = declared(&result, SOUND, "main").or_else(|_| {
+            let fact = fact_in(&result, SOUND_ID, SOUND, "main", 0)?;
+            match &fact.identity.value {
+                Some(Identity::Declaration(identity)) => Ok(identity.clone()),
+                other => Err(format!("{kind}: `main` is {other:?}")),
+            }
+        })?;
+        let body = result
+            .facts()
+            .effects()
+            .iter()
+            .find(|body| body.identity.as_deref() == Some(main.as_str()))
+            .ok_or_else(|| format!("{kind}: no body of main"))?;
+        assert_eq!(body.performed.status, FactStatus::Exact, "{kind}");
+        assert_eq!(body.ceiling.status, FactStatus::Exact, "{kind}");
+        assert_eq!(result.facts().verdict(&main), Some(BodyVerdict::Accepted));
+        assert!(result.facts().signature(&main).is_some(), "{kind}");
+        let span = at(SOUND, SOUND.trim_end(), 0);
+        assert!(result.facts().known(SOUND_ID, span), "{kind}");
+        assert!(result.facts().sound(SOUND_ID, span), "{kind}");
+    }
+    Ok(())
+}
+
+/// RQ-01, 07: "A valid node beside a recovery stays exact". In one module,
+/// a procedure after one whose body has a syntax error keeps its facts; the
+/// broken one has none, since the checker cannot tell which rest on the
+/// error.
+#[test]
+fn a_sound_declaration_keeps_its_facts_beside_a_broken_one() -> Result<(), String> {
+    let text = format!(
+        "fn bad returns r: I32 do\n  let x be endlet\n  return 2i32\nendfn\n\n{SOUND}"
+    );
+    let modules = [("@app.sound", text.as_str())];
+    let result = super::workspace(&modules, &[], &["@app"])?;
+    assert!(result.has_errors());
+    let used = returned(&result, &text)?;
+    assert_eq!(used.observed, exact(Type::I32));
+    assert_eq!(used.role, exact(NodeRole::LocalBinding));
+    let literal = fact_in(&result, SOUND_ID, &text, "1i32", 0)?;
+    assert_eq!(literal.observed, exact(Type::I32));
+    let inside = fact_in(&result, SOUND_ID, &text, "2i32", 0)?;
+    assert_eq!(
+        *inside,
+        NodeFact {
+            enclosing: inside.enclosing.clone(),
+            ..NodeFact::default()
+        }
+    );
+    let bad = at(&text, "fn bad", 0);
+    assert!(!result.facts().known(SOUND_ID, bad));
+    Ok(())
+}
+
+/// RQ-01: a declaration that reads the signature of a broken one has no
+/// `exact` fact that rests on it: a caller of a function whose result type
+/// is unknown has no fact at all, while a function that does not read it
+/// keeps its own.
+#[test]
+fn a_caller_of_a_broken_signature_has_no_exact_fact() -> Result<(), String> {
+    let text = "fn bad returns r: Nope do\n  return 1i32\nendfn\n\n\
+                fn caller returns r: I32 do\n  let k be bad() endlet\n  return 2i32\nendfn\n\n\
+                fn other returns r: I32 do\n  return 3i32\nendfn\n";
+    let modules = [("@app.sound", text)];
+    let result = super::workspace(&modules, &[], &["@app"])?;
+    assert!(result.has_errors());
+    for needle in ["bad()", "2i32", "k be"] {
+        let span = at(text, needle, 0);
+        assert!(!result.facts().known(SOUND_ID, span), "{needle}");
+        let exact_fact = result.facts().nodes().any(|(key, fact)| {
+            key.source_id.as_ref() == SOUND_ID
+                && at(text, "fn caller", 0).start() <= key.span.start()
+                && key.span.end() <= at(text, "fn other", 0).start()
+                && [
+                    fact.role.status,
+                    fact.context.status,
+                    fact.observed.status,
+                    fact.identity.status,
+                ]
+                .contains(&FactStatus::Exact)
+        });
+        assert!(!exact_fact, "{needle}");
+    }
+    let three = fact_in(&result, SOUND_ID, text, "3i32", 0)?;
+    assert_eq!(three.observed, exact(Type::I32));
+    Ok(())
+}
+
+/// RQ-01 and probe P09: a body fault breaks no signature, so the caller of
+/// a function whose body does not resolve keeps its facts.
+#[test]
+fn a_caller_of_a_broken_body_keeps_its_facts() -> Result<(), String> {
+    let text = "fn bad returns r: I32 do\n  return nope\nendfn\n\n\
+                fn caller returns r: I32 do\n  return bad()\nendfn\n";
+    let modules = [("@app.sound", text)];
+    let result = super::workspace(&modules, &[], &["@app"])?;
+    assert!(result.has_errors());
+    let call = fact_in(&result, SOUND_ID, text, "bad()", 0)?;
+    assert_eq!(call.observed, exact(Type::I32));
+    assert_eq!(call.application.status, FactStatus::Exact);
+    assert!(!result.facts().known(SOUND_ID, at(text, "nope", 0)));
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Step 28 (RQ-02): a fact computed from a recovered fact is at most
+// recovered.
+
+/// The probe of RQ-02: two calls whose `T` the checker cannot decide, the
+/// binders they initialize, and what is computed from them.
+const UNDECIDED: &str = "fn pick(T) takes {a: T b: T} returns r: T do\n  return a\nendfn\n\n\
+                         fn main takes {p: I32} returns r: I32 do\n  \
+                         let y be pick(1i32 \"x\") endlet\n  \
+                         let w be pick(\"x\" 1i32) endlet\n  \
+                         let z be I32.add(y p) endlet\n  \
+                         return z\nendfn\n";
+
+/// The fact of the one-letter name at `offset` letters past the `nth`
+/// occurrence of `needle` in `source`.
+fn letter<'r>(
+    result: &'r CheckResult,
+    source: &str,
+    needle: &str,
+    offset: usize,
+) -> Result<&'r NodeFact, String> {
+    let start = at(source, needle, 0).start() + offset;
+    let key = NodeKey::new(
+        &Arc::from(SOURCE),
+        vibra_diagnostics::ByteSpan::new(start, start + 1),
+    );
+    result
+        .facts()
+        .node(&key)
+        .ok_or_else(|| format!("no fact at `{needle}` + {offset}"))
+}
+
+/// Whether `fact` is `recovered` with a value.
+fn recovered<T>(fact: &Fact<T>) -> bool {
+    fact.status == FactStatus::Recovered && fact.value.is_some()
+}
+
+/// RQ-02, 05: "An incomplete fact is `recovered`; it is not an exact lower
+/// bound." The five positions of the finding: the undecided call, the two
+/// binders the undecided calls initialize, the use of `y`, the application
+/// that reads it, and the binder `z` it initializes are each `recovered`;
+/// what does not rest on them stays exact.
+#[test]
+fn a_fact_computed_from_a_recovered_fact_is_recovered() -> Result<(), String> {
+    let result = check_source(SOURCE, UNDECIDED);
+    assert!(result.has_errors());
+    let call = node(&result, UNDECIDED, "pick(1i32 \"x\")", 0)?;
+    assert!(recovered(&call.observed), "{call:#?}");
+    for (needle, offset) in [("let y", 4), ("let w", 4), ("add(y", 4), ("let z", 4)] {
+        let fact = letter(&result, UNDECIDED, needle, offset)?;
+        assert!(recovered(&fact.observed), "{needle}: {fact:#?}");
+        assert_eq!(fact.role, exact(NodeRole::LocalBinding), "{needle}");
+        assert_eq!(fact.identity.status, FactStatus::Exact, "{needle}");
+    }
+    let add = node(&result, UNDECIDED, "I32.add(y p)", 0)?;
+    assert!(recovered(&add.observed), "{add:#?}");
+    assert!(recovered(&add.application), "{add:#?}");
+    let used = letter(&result, UNDECIDED, "return z", 7)?;
+    assert!(recovered(&used.observed), "{used:#?}");
+    let p = letter(&result, UNDECIDED, "y p)", 2)?;
+    assert_eq!(p.observed, exact(Type::I32));
+    Ok(())
+}
+
+/// RQ-02: a chain of three `let`s from an undecided call: each binder, and
+/// the use that ends the chain, is `recovered`. A `let` with a written type
+/// binds the written type, which rests on nothing.
+#[test]
+fn a_chain_of_lets_keeps_the_recovered_status() -> Result<(), String> {
+    let source = "fn pick(T) takes {a: T b: T} returns r: T do\n  return a\nendfn\n\n\
+                  fn main returns r: I32 do\n  \
+                  let a be pick(1i32 \"x\") endlet\n  \
+                  let b be a endlet\n  \
+                  let c be b endlet\n  \
+                  let d: I32 be c endlet\n  \
+                  return c\nendfn\n";
+    let result = check_source(SOURCE, source);
+    assert!(result.has_errors());
+    for needle in ["let a", "let b", "let c"] {
+        let fact = letter(&result, source, needle, 4)?;
+        assert!(recovered(&fact.observed), "{needle}: {fact:#?}");
+    }
+    for (needle, offset) in [("be a", 3), ("be b", 3), ("return c", 7)] {
+        let fact = letter(&result, source, needle, offset)?;
+        assert!(recovered(&fact.observed), "{needle}: {fact:#?}");
+    }
+    let written = letter(&result, source, "let d", 4)?;
+    assert_eq!(written.observed, exact(Type::I32));
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Step 28 (RQ-12): a choice in a test body is an edge from the test.
+
+/// RQ-12, Q5: "every checked edge: a choice the checker makes that the
+/// source does not spell". The static dispatch of `Shown.render` in a test
+/// is an edge from the test, as the same call in a function is from the
+/// function: the two have the same kinds and targets.
+#[test]
+fn a_choice_in_a_test_is_an_edge_from_the_test() -> Result<(), String> {
+    let app = "interface Shown\n  visibility @public\n  \
+               fn render takes {value: Self} returns text: Str endfn\nendinterface\n\n\
+               type User of {name: Str}\n  visibility @public\n  impl Shown\n    \
+               fn render takes {value: Self} returns text: Str do\n      \
+               return value.name\n    endfn\n  endimpl\nendtype\n\n\
+               fn viaStatic takes {u: User} returns text: Str do\n  \
+               return Shown.render(u)\nendfn\n";
+    let tests = "use @std.assert enduse\n\nuse @app.main.Shown enduse\n\n\
+                 use @app.main.User enduse\n\n\
+                 test \"renders\" do\n  \
+                 assert.true(Equatable.equal(Shown.render(User(name: \"a\")) \"a\"))\nendtest\n";
+    let result = super::workspace(
+        &[("@app.main", app)],
+        &[("@tests.main", tests)],
+        &["@app", "@tests"],
+    )?;
+    assert!(!result.has_errors(), "{:#?}", result.diagnostics());
+    let identity = |module: &str, kind: &str, name: &str| {
+        vibra_resolve::declaration_identity("hello", "0.1.0", module, "", kind, name)
+    };
+    let function = identity("@app.main", "@fn", "viaStatic");
+    let test = identity("@tests.main", "@test", "renders");
+    let edges = |from: &str, text: &str| {
+        let call = at(text, "Shown.render(", 0);
+        result
+            .checked_edges()
+            .iter()
+            .filter(|edge| edge.from == from && edge.site.span.start() == call.start())
+            .map(|edge| (edge.kind, edge.to.clone()))
+            .collect::<Vec<_>>()
+    };
+    let from_function = edges(&function, app);
+    assert_eq!(from_function.len(), 2, "{:#?}", result.checked_edges());
+    assert_eq!(
+        edges(&test, tests),
+        from_function,
+        "{:#?}",
+        result.checked_edges()
+    );
     Ok(())
 }

@@ -7,7 +7,8 @@
 //! for every diagnostic and for the `@types.v2` document.
 //!
 //! The checker resolves the graph first; a graph with resolution errors is
-//! reported as resolution reports it and is not type-checked. It then reads
+//! reported as resolution reports it, and is type-checked only by a check
+//! that records its facts, for the facts of what resolved. It then reads
 //! every declaration's header ([`declare`]), checks and lowers the bodies of
 //! the modules in scope ([`expr`]), deciding the coverage of their patterns
 //! ([`pattern`]), runs the initializer-cycle analysis ([`cycle`]), reviews
@@ -162,6 +163,18 @@ impl CheckedTest {
     }
 }
 
+/// Whether `diagnostic` is an error the checker recovered from, so that a
+/// type may rest on it: every error but a contract diagnostic,
+/// `@tool.unavailable`, and `@tool.limitExceeded`, which leave every type
+/// known.
+pub(crate) fn recovers(diagnostic: &Diagnostic) -> bool {
+    diagnostic.level() == Level::Error
+        && !diagnostic.code().as_atom().starts_with("@contract.")
+        && !matches!(
+            diagnostic.code(),
+            DiagnosticCode::ToolUnavailable | DiagnosticCode::ToolLimitExceeded
+        )
+}
 impl CheckResult {
     fn rejected(diagnostics: Vec<Diagnostic>) -> Self {
         Self {
@@ -258,17 +271,7 @@ impl CheckResult {
     /// `@tool.unavailable`, and `@tool.limitExceeded`.
     #[must_use]
     pub fn types_known(&self) -> bool {
-        self.diagnostics
-            .iter()
-            .filter(|diagnostic| diagnostic.level() == Level::Error)
-            .all(|diagnostic| {
-                diagnostic.code().as_atom().starts_with("@contract.")
-                    || matches!(
-                        diagnostic.code(),
-                        DiagnosticCode::ToolUnavailable
-                            | DiagnosticCode::ToolLimitExceeded
-                    )
-            })
+        !self.diagnostics.iter().any(recovers)
     }
 
     /// The obligation of every bare-guard site of the local declarations,
@@ -363,7 +366,11 @@ fn check_with(
 ) -> CheckResult {
     let resolution = resolve(input);
     let mut diagnostics = resolution.diagnostics().to_vec();
-    if resolution.has_errors() {
+    // A workspace that does not resolve is reported as resolution reports
+    // it. Only a check that records its facts goes on past it, for the facts
+    // of what resolved; its own findings are not reported.
+    let unresolved = resolution.has_errors();
+    if unresolved && !facts::records_facts() {
         return CheckResult::rejected(diagnostics);
     }
     let mut sources = Vec::new();
@@ -401,8 +408,16 @@ fn check_with(
     let mut result = lower::check_program(program, &documents);
     result.targets = targets;
     diagnostics.append(&mut result.diagnostics);
+    let mut facts = recording.finish(&diagnostics, &resolution);
+    facts.keep_obligations(result.obligations.clone());
+    if unresolved {
+        facts.drop_edges();
+        let mut rejected = CheckResult::rejected(resolution.diagnostics().to_vec());
+        rejected.facts = Arc::new(facts);
+        return rejected;
+    }
     result.diagnostics = diagnostics;
-    result.facts = Arc::new(recording.finish(&result.diagnostics));
+    result.facts = Arc::new(facts);
     if result.has_errors() {
         result.module_set = None;
         if !result.types_known() {

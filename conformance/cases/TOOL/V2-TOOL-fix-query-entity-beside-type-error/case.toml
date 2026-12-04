@@ -1,0 +1,15 @@
+id = "V2-TOOL-fix-query-entity-beside-type-error"
+rule = "V2-TOOL-fix-query-entity-beside-type-error"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: the signature record and the obligations of a sound entity are exact beside an unrelated type error; they are unavailable only when the checker's types of that declaration are not known"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.sound.main'
+include = ["signature", "type"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

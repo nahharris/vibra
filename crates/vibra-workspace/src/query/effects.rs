@@ -93,16 +93,21 @@ fn locate(capture: &WorkspaceCapture, resolved: &Resolved) -> Option<Located> {
     })
 }
 
-/// The facts of the query's check, when the check recorded them: the
-/// snapshot resolved and the standard library loaded. When a module fails
-/// to resolve the checker records no fact, so every field is unavailable.
-fn facts(inputs: &CheckedInputs) -> Option<(&Facts, &Resolution)> {
-    let resolution = inputs
-        .resolution
-        .as_ref()
-        .filter(|resolution| !resolution.has_errors())?;
+/// The facts of the query's check at `located`, when the check recorded
+/// them and the standard library loaded. Where a module fails to resolve,
+/// the facts of what resolved are kept; at a subject in a declaration none
+/// of whose facts is known ([`Facts::known`]) there are none, so every field
+/// is unavailable.
+fn facts<'i>(
+    inputs: &'i CheckedInputs,
+    located: &Located,
+) -> Option<(&'i Facts, &'i Resolution)> {
+    let resolution = inputs.resolution.as_ref()?;
     let check = inputs.check.check()?;
-    Some((check.facts(), resolution))
+    let facts = check.facts();
+    facts
+        .known(&located.source_id, located.span)
+        .then_some((facts, resolution))
 }
 
 // ---------------------------------------------------------------------------
@@ -740,8 +745,8 @@ pub fn effects(
     let Some(located) = locate(capture, resolved) else {
         return Member::unavailable();
     };
-    let found =
-        facts(inputs).filter(|_| !super::semantic::holds_no_fact(capture, resolved));
+    let found = facts(inputs, &located)
+        .filter(|_| !super::semantic::holds_no_fact(capture, resolved));
     let Some((facts, resolution)) = found else {
         return member(object(vec![
             ("enclosing", unavailable()),
@@ -780,8 +785,10 @@ pub fn witnesses(
     let Some(inputs) = resolved.checked.as_ref().map(super::Checked::inputs) else {
         return Member::unavailable();
     };
-    let (Some(located), Some((facts, _))) = (locate(capture, resolved), facts(inputs))
-    else {
+    let Some(located) = locate(capture, resolved) else {
+        return Member::unavailable();
+    };
+    let Some((facts, _)) = facts(inputs, &located) else {
         return Member::unavailable();
     };
     let body = match enclosing(capture, facts, &located) {
