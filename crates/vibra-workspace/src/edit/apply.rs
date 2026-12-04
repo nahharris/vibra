@@ -1154,14 +1154,10 @@ fn names_of(names: &[String]) -> Vec<&str> {
     names.iter().map(String::as_str).collect()
 }
 
-/// Whether two paths name one directory, compared as written and then as
-/// canonical paths.
+/// Whether two paths name one directory: both are spelled from the root the
+/// capture located, so they compare component by component.
 fn same_path(left: &Path, right: &Path) -> bool {
     left == right
-        || matches!(
-            (left.canonicalize(), right.canonicalize()),
-            (Ok(left), Ok(right)) if left == right
-        )
 }
 
 /// The preflight of one destination: every directory that exists reached by

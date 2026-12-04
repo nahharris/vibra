@@ -507,14 +507,13 @@ pub mod hook {
     }
 
     /// Registers `function` for every command over a package at or beneath
-    /// `directory`, until the answer is dropped.
+    /// `directory`, until the answer is dropped. `directory` is spelled as
+    /// a command names its packages: the canonical path of the directory.
     pub fn install(
         directory: &Path,
         function: impl Fn(&Point<'_>) -> io::Result<()> + Send + Sync + 'static,
     ) -> Installed {
-        let directory = directory
-            .canonicalize()
-            .unwrap_or_else(|_| directory.to_path_buf());
+        let directory = directory.to_path_buf();
         let mut hooks = HOOKS.lock().unwrap_or_else(PoisonError::into_inner);
         hooks.push((directory.clone(), Arc::new(function)));
         Installed { directory }
