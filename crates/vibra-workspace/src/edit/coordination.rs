@@ -342,6 +342,7 @@ fn lock_package(root: &Path, package: &Path, mode: Mode) -> Result<Lock, Blocked
                     });
                 }
                 ScopeError::NotFound => {
+                    hook::reach(at, &hook::Point::Creating);
                     create(root, package, &directory)?;
                     continue;
                 }
@@ -455,6 +456,9 @@ pub mod hook {
     /// A step of a command, as a hook sees it.
     #[derive(Debug)]
     pub enum Point<'a> {
+        /// A writer found no coordination file of a package and creates it
+        /// next.
+        Creating,
         /// The coordination file of a package was opened, not yet locked.
         Opened,
         /// Its lock was granted, not yet checked against the name.

@@ -426,6 +426,27 @@ fn atk_coordination_concurrent_first_creation() {
 }
 
 fn concurrent_first_creation() {
+    // Another writer creates the file between this writer's open, which
+    // found none, and its creation: the creation meets the file, and the
+    // writer locks it and applies.
+    let tree = case_tree(P);
+    let file = tree.join(COORDINATION);
+    let once = AtomicBool::new(false);
+    {
+        let _hook = hook::install(tree.path(), move |point| {
+            if matches!(point, Point::Creating) && !once.swap(true, Ordering::SeqCst) {
+                std::fs::write(&file, "")?;
+            }
+            Ok(())
+        });
+        let outcome = write(tree.path(), &case_operations(P));
+        assert!(
+            matches!(outcome.applied, Applied::Applied(_)),
+            "{:?}",
+            outcome.applied
+        );
+    }
+
     let tree = case_tree(P);
     let path = tree.path().to_path_buf();
     let (answer, answered) = std::sync::mpsc::channel();
@@ -450,13 +471,17 @@ fn concurrent_first_creation() {
         "{outcomes:?}"
     );
     for outcome in &outcomes {
-        assert!(
-            matches!(
-                outcome,
-                Applied::Applied(_) | Applied::Blocked(_) | Applied::Unplanned(_)
+        match outcome {
+            Applied::Applied(_) | Applied::Unplanned(_) => {}
+            Applied::Blocked(diagnostics) => assert_eq!(
+                diagnostics
+                    .iter()
+                    .map(vibra_diagnostics::Diagnostic::code)
+                    .collect::<Vec<_>>(),
+                [DiagnosticCode::ProjectBusy]
             ),
-            "{outcome:?}"
-        );
+            other => panic!("{other:?}"),
+        }
     }
     let locks = std::fs::read_dir(tree.path())
         .expect("listing")
