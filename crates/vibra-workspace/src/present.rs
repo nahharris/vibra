@@ -128,7 +128,8 @@ pub struct Presentation {
 pub enum Refusal {
     /// The name is no binary target of the project.
     NotABinaryTarget,
-    /// The check reported an error, or holds no entry facts of the target.
+    /// The check holds no entry facts of the target, or reported an error and
+    /// left the entry's claim or binding plan undecided.
     NotChecked,
     /// The check passed but did not decide the entry's claim, or a leaf of
     /// the plan is no leaf of the entry: a defect of the toolchain.
@@ -186,9 +187,11 @@ impl std::error::Error for CandidateError {}
 /// # Errors
 ///
 /// [`Refusal::NotABinaryTarget`] for a name that is no binary target of the
-/// project; [`Refusal::NotChecked`] when the check reported an error or
-/// holds no entry facts of the target; [`Refusal::Undecided`] when it
-/// decided no claim of the entry.
+/// project; [`Refusal::NotChecked`] when the check holds no entry facts of
+/// the target, or reported an error and left the entry's claim or binding
+/// plan undecided; [`Refusal::Undecided`] when it reported no error and
+/// decided no claim of the entry. An error that leaves both decided does not
+/// refuse: the presentation is computed beside it.
 pub fn present(
     snapshot: &SourceSnapshot,
     check: &WorkspaceCheck,
@@ -202,9 +205,16 @@ pub fn present(
     {
         return Err(Refusal::NotABinaryTarget);
     }
-    if check.has_errors() {
-        return Err(Refusal::NotChecked);
-    }
+    // An error elsewhere does not stop the presentation: it is refused only
+    // where its inputs, the entry's claim and the binding plan, are not
+    // decided. Undecided inputs beside no error are a defect.
+    let undecided = || {
+        if check.has_errors() {
+            Refusal::NotChecked
+        } else {
+            Refusal::Undecided
+        }
+    };
     let facts = check
         .entries()
         .iter()
@@ -216,7 +226,7 @@ pub fn present(
         ClaimInputs::new(snapshot, &resolution, check.check(), check.entries());
     let (declaration, claim) =
         entry_claim(&resolution, &inputs, check.diagnostics(), facts)
-            .ok_or(Refusal::Undecided)?;
+            .ok_or_else(undecided)?;
     let interfaces = facts
         .leaves()
         .into_iter()
@@ -228,7 +238,7 @@ pub fn present(
         .into_iter()
         .map(|leaf| presented(leaf, &interfaces))
         .collect::<Option<Vec<_>>>()
-        .ok_or(Refusal::Undecided)?;
+        .ok_or_else(undecided)?;
     let approval = match check
         .approvals()
         .iter()
@@ -236,7 +246,7 @@ pub fn present(
     {
         None => None,
         Some(state) if state.state == ApprovalStatus::Unchecked => {
-            return Err(Refusal::Undecided);
+            return Err(undecided());
         }
         Some(state) => Some(state.clone()),
     };

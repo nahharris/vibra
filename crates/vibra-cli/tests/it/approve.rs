@@ -33,7 +33,7 @@ fn copy_tree(from: &Path, to: &Path) {
 }
 
 /// A fresh copy of the gate program.
-fn gate_copy(label: &str) -> TempDir {
+pub(crate) fn gate_copy(label: &str) -> TempDir {
     let directory = TempDir::new(label);
     copy_tree(&gate(), directory.path());
     directory
@@ -41,7 +41,7 @@ fn gate_copy(label: &str) -> TempDir {
 
 /// The envelope of `approve` with `arguments` in `directory`, which must
 /// validate, whatever approvals it states.
-fn approve_in(directory: &Path, arguments: &[&str]) -> (i32, Value) {
+pub(crate) fn approve_in(directory: &Path, arguments: &[&str]) -> (i32, Value) {
     let mut line = vec!["--format", "json", "approve"];
     line.extend_from_slice(arguments);
     let outcome = run_in(directory, &line);
@@ -185,30 +185,6 @@ fn atk_approve_from_project_alone() {
         !set.contains(&metrics.display().to_string().replace('\\', "\\\\")),
         "the variable's value is never read"
     );
-}
-
-/// 05 "Command surface": a known command the tool does not yet support is
-/// unavailable; the write is, and the preview is returned with nothing
-/// written.
-#[test]
-fn atk_approve_write_unavailable_yet() {
-    let tree = gate_copy("approve-write");
-    let before = files(tree.path());
-    let (_, preview) =
-        envelope_in(tree.path(), &["--format", "json", "approve", "@gate"]);
-    let (code, document) = envelope_in(
-        tree.path(),
-        &["--format", "json", "approve", "@gate", "--write"],
-    );
-    assert_eq!(code, 4, "{document}");
-    assert_eq!(document["result"], "@command.unavailable");
-    assert_eq!(document["status"], "unsupported");
-    assert_eq!(codes(&document), ["@tool.unavailable"]);
-    assert_eq!(document["payload"], preview["payload"]);
-    assert_eq!(document["payload"]["written"], false);
-    assert_eq!(document["payload"]["path"], Value::Null);
-    assert_eq!(files(tree.path()), before, "nothing is written");
-    assert!(!tree.join("approvals").exists());
 }
 
 /// 05, `run`'s shape: a target that does not check answers its diagnostics

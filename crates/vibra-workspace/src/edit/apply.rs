@@ -719,6 +719,31 @@ impl Commit<'_> {
             return Ok(());
         };
         let plan = &self.proposal.plan;
+        // A write never replaces the approval it is pinned to: a renewal is
+        // done without the pin, by whoever then moves it (Q40).
+        let replaced = approval_path(pinned.target());
+        if plan
+            .documents
+            .iter()
+            .any(|document| document.path == replaced)
+        {
+            return Err(Stop::denied(
+                Diagnostic::new(
+                    DiagnosticCode::ToolActionDenied,
+                    ByteSpan::empty_at(0),
+                    format!(
+                        "the write would replace the pinned approval `{}` of `{}`",
+                        pinned.identity(),
+                        pinned.target()
+                    ),
+                )
+                .with_related_source(
+                    replaced,
+                    ByteSpan::empty_at(0),
+                    "the pinned approval this write would replace".to_owned(),
+                ),
+            ));
+        }
         let staged = self.staged.snapshot();
         match staged {
             Some(staged) if plan.complete => {

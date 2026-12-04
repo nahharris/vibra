@@ -8,14 +8,18 @@
 //! 1. `TARGET` is an atom naming a binary target of the project; anything
 //!    else, a library included, is invalid input with no snapshot and no
 //!    diagnostics, as for `run`.
-//! 2. The target is checked alone. A check with an error, a refused pin
-//!    among them, answers its diagnostics with no presentation.
+//! 2. The whole workspace is checked, every local target and `@tests`, by
+//!    [`approval_check`], the one check the write runs too, and its
+//!    diagnostics and result are stated: those the write would refuse with.
+//!    The presentation is asked for beside them and is empty only where its
+//!    inputs, the entry's claim and the binding plan, are not decided.
 //! 3. Otherwise the payload presents the target's authority from the project
 //!    file alone, in startup order, with the two limits of the design and the
 //!    units an approval does not pin; `approval` states the target's
 //!    approval with the identity of the candidate document. A preview writes
 //!    nothing: `written` is `false` and `path` is `null`.
-//! 4. `--write` hands the preview to [`mod@write`].
+//! 4. `--write` is [`mod@write`]: it reads nothing outside the writer's
+//!    exclusive hold, so it takes no preview capture.
 //! 5. The human format prints the same facts as text, the policies as rules
 //!    in plain terms; its wording is not a contract.
 
@@ -28,11 +32,12 @@ use vibra_schema::{
     DesignLimitDocument, EntityReference, Payload, PresentedBindingDocument,
     PreviousApproval, PreviousState, QueryIdentity, RecipeLimits,
 };
+use vibra_workspace::TargetKind;
 use vibra_workspace::approval::{Approval, ApprovalStatus};
+use vibra_workspace::approve_write::approval_check;
 use vibra_workspace::present::{
     Presentation, PresentedBinding, approval_document, plain_terms, present,
 };
-use vibra_workspace::{TargetKind, check_snapshot};
 
 use crate::args::Invocation;
 use crate::check::{captured_target, outcome as check_outcome};
@@ -45,6 +50,10 @@ pub const SUPPORTED: bool = true;
 /// The response to a well-formed `approve` line.
 #[must_use]
 pub fn run(invocation: &Invocation) -> Response {
+    if write::requested(invocation) {
+        // The writer reads nothing before its exclusive hold (Q56).
+        return write::run(invocation);
+    }
     let format = invocation.globals.format;
     let name = invocation.line.name();
     let (target, capture) = match captured_target(invocation) {
@@ -83,7 +92,8 @@ pub fn run(invocation: &Invocation) -> Response {
             ),
         );
     }
-    let check = check_snapshot(snapshot, Some(&target), &invocation.expectations());
+    // The one check the write runs too, so both state the same diagnostics.
+    let check = approval_check(snapshot, &invocation.expectations());
     response.approvals = approval_records(check.approvals());
     response.diagnostics = check.diagnostics().to_vec();
     let (result, status) =
@@ -91,10 +101,14 @@ pub fn run(invocation: &Invocation) -> Response {
     response.result = result;
     response.status = status;
     reach(&mut response, check.limits_reached().to_vec());
-    if result != CommandOutcome::Ok {
-        return response;
-    }
-    let presented = present(snapshot, &check, &target)
+    // The presentation is asked for beside any error: it is empty only where
+    // its inputs, the entry's claim and the binding plan, are not decided.
+    let presentation = match present(snapshot, &check, &target) {
+        // Beside a refusing check, a refused presentation is no defect.
+        Err(_) if result != CommandOutcome::Ok => return response,
+        presentation => presentation,
+    };
+    let presented = presentation
         .map_err(|refusal| refusal.to_string())
         .and_then(|presentation| {
             let candidate = approval_document(&presentation, snapshot)
@@ -107,15 +121,7 @@ pub fn run(invocation: &Invocation) -> Response {
             response.result = CommandOutcome::Trap;
             response.status = status_for(CommandOutcome::Trap);
             response.notice = Some(format!("internal error: {defect}"));
-            return response;
         }
-    }
-    let writes = invocation
-        .options
-        .iter()
-        .any(|(option, _)| *option == "--write");
-    if writes {
-        return write::run(response);
     }
     response
 }
@@ -130,7 +136,7 @@ pub fn run(invocation: &Invocation) -> Response {
 /// A defect of the toolchain: an approval whose state is `@unchecked`
 /// after the check decided its claim, or a stale approval that is the
 /// candidate computed from the same snapshot.
-fn payload(
+pub(crate) fn payload(
     presentation: &Presentation,
     candidate: &Approval,
 ) -> Result<ApprovePayload, String> {
@@ -228,6 +234,10 @@ pub(crate) fn write_human<W: Write>(
     approve: &ApprovePayload,
     stdout: &mut W,
 ) {
+    if approve.written {
+        write::write_human(approve, stdout);
+        return;
+    }
     let _ = writeln!(
         stdout,
         "approve {}: entry {} {}, claim {}",
