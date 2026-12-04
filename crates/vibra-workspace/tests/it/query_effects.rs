@@ -349,7 +349,7 @@ fn the_report_of_an_await_is_one_value() {
 /// schema `text` declares. A scan of its tokens with its own stack: each
 /// open object or array records whether it is the value of `properties`,
 /// and a string followed by `:` directly inside such an object is a name.
-fn property_names(text: &str) -> Vec<String> {
+pub(crate) fn property_names(text: &str) -> Vec<String> {
     let mut names = Vec::new();
     let mut open = Vec::new();
     let mut key: Option<String> = None;

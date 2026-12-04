@@ -215,6 +215,7 @@ pub static LINES: [Line; 24] = [
         }],
         supported: crate::eval::SUPPORTED,
         operations: &["eval"],
+        schema_ids: &[COMMAND_RESULT_SCHEMA_ID, DIAGNOSTIC_SCHEMA_ID],
         ..UNSUPPORTED
     },
     Line {

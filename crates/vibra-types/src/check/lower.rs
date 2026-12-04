@@ -1049,6 +1049,7 @@ pub(crate) fn check_program(
         entry: None,
         types: None,
         functions: Vec::new(),
+        bare_requires: BTreeMap::new(),
         tests: Vec::new(),
         test_set: None,
         obligations: Vec::new(),
@@ -1083,6 +1084,7 @@ pub(crate) fn check_program(
         Ok(assembled) => {
             result.entry = entry(&program, &layout);
             result.functions = assembled.functions;
+            result.bare_requires = assembled.bare_requires;
             result.tests = checked_tests(&program, &assembled.tests, &BTreeMap::new());
             result.test_set = Some(Arc::clone(&assembled.set));
             result.module_set = Some(assembled.set);
@@ -1255,6 +1257,8 @@ struct Assembled {
     set: Arc<CheckedModuleSet>,
     /// The qualified name and index of every function of a declaration.
     functions: Vec<(String, usize)>,
+    /// The predicate of each bare `requires`, by function index.
+    bare_requires: BTreeMap<usize, Node>,
     /// The function index of each lowered test, by test index.
     tests: BTreeMap<usize, usize>,
 }
@@ -1421,6 +1425,7 @@ fn assemble(
     }
     let mut functions = Vec::new();
     let mut names = Vec::new();
+    let mut bare_requires = BTreeMap::new();
     for (index, data) in program.functions.iter().enumerate() {
         let Some(at) = layout.functions.get(index).copied().flatten() else {
             continue;
@@ -1457,6 +1462,11 @@ fn assemble(
             {
                 Some(checked) => {
                     let fold = folds.get(&index).copied().unwrap_or_default();
+                    if let Some(guard) = &checked.guards.entry
+                        && guard.consequence.is_none()
+                    {
+                        bare_requires.insert(at, guard.predicate.clone());
+                    }
                     let entry_guard = match &checked.guards.entry {
                         Some(guard) => lower_guard(program, guard, fold.entry)?,
                         None => None,
@@ -1630,6 +1640,7 @@ fn assemble(
     Ok(Assembled {
         set,
         functions: names,
+        bare_requires,
         tests: lowered_tests,
     })
 }

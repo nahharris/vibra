@@ -260,8 +260,8 @@ pub struct ApprovalRecord {
 
 /// The payload, keyed by the command, each published by its own schema
 /// under `schemas/v2/payloads/`. The `help`, `fmt`, `check`, `test`, `run`,
-/// `query`, `edit`, and `reference` payloads carry their fields; the others
-/// are the empty object until their commands are supported.
+/// `query`, `eval`, `edit`, and `reference` payloads carry their fields; the
+/// others are the empty object until their commands are supported.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum Payload {
@@ -343,7 +343,7 @@ impl Payload {
                 trap: None,
             })),
             Self::Query(query) => Self::Query(Box::new(query.exhausted())),
-            Self::Eval(_) => Self::Eval(Box::default()),
+            Self::Eval(eval) => Self::Eval(Box::new(eval.exhausted())),
             Self::Edit(edit) => Self::Edit(Box::new(edit.exhausted())),
             Self::Approve(approve) => Self::Approve(Box::new(approve.exhausted())),
             Self::Lint(_) => Self::Lint(Box::default()),

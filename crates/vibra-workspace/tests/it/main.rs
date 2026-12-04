@@ -16,6 +16,7 @@ mod discovery;
 mod edit_operations;
 mod edit_plan;
 mod edit_staged;
+mod eval;
 mod format;
 mod graph;
 mod limits;

@@ -506,6 +506,54 @@ pub fn evaluate_reading(
     (evaluation, machine.reads)
 }
 
+/// [`evaluate`], observed: the value of `expr` at its static type, with its
+/// canonical `@value.v2` text, as a run observes its entry's result. The
+/// evaluation has no host context, so it can make no grant and await no plan.
+///
+/// # Errors
+///
+/// [`RuntimeError::ReductionsExhausted`] when the reduction limit stops it,
+/// [`RuntimeError::MemoryExhausted`] when the memory budget does,
+/// [`RuntimeError::UnsupportedValue`] for a value that holds a function, a
+/// plan, or a grant, and a trap otherwise.
+pub fn evaluate_observed(
+    set: &CheckedModuleSet,
+    expr: &Expr,
+    inputs: &[Value],
+    limits: Limits,
+) -> Result<Execution, RuntimeError> {
+    let defect = |message: &str| RuntimeError::Trap {
+        trap: Trap::InvalidCheckedProgram,
+        origin: None,
+        message: message.to_owned(),
+    };
+    let origin = SourceOrigin::new("", ByteSpan::empty_at(0));
+    if expr.check_type_depth().is_err() {
+        return Err(defect("an expression past the type depth"));
+    }
+    let Ok(value_type) = type_of_expr(set, expr) else {
+        return Err(defect("an expression with no type"));
+    };
+    let mut machine =
+        Machine::new(set, Mode::Evaluate, limits.memory.bytes, limits.reductions);
+    let env = Rc::clone(&machine.empty_env);
+    let outcome = machine
+        .new_frame(inputs.len(), env, &[])
+        .and_then(|mut frame| {
+            frame.inputs = inputs;
+            machine.enter_root(frame)
+        })
+        .and_then(|()| machine.prelude(crate::machine::Step::Root(expr, &origin)))
+        .and_then(|step| machine.execute(step));
+    match outcome {
+        Ok(value) => finish(machine, value, value_type, limits.memory),
+        Err(Halt::Reductions) => Err(RuntimeError::ReductionsExhausted {
+            reductions: limits.reductions,
+        }),
+        Err(halt) => Err(runtime_error(halt, machine.origin(), limits.memory)),
+    }
+}
+
 /// The amounts the limit profile charges an operation of the test world:
 /// 1,024 reductions for the call and one per byte of the data it moves
 /// (`docs/spec/05-tooling.md`, "Limits"). Each expectation is written from

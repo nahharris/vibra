@@ -88,6 +88,9 @@ pub struct CheckResult {
     entry: Option<usize>,
     types: Option<String>,
     functions: Vec<(String, usize)>,
+    /// The predicate of each lowered function's bare `requires`, by
+    /// module-set index.
+    bare_requires: std::collections::BTreeMap<usize, vibra_ir::Node>,
     tests: Vec<CheckedTest>,
     test_set: Option<Arc<CheckedModuleSet>>,
     obligations: Vec<Obligation>,
@@ -168,6 +171,7 @@ impl CheckResult {
             entry: None,
             types: None,
             functions: Vec::new(),
+            bare_requires: std::collections::BTreeMap::new(),
             tests: Vec::new(),
             test_set: None,
             obligations: Vec::new(),
@@ -293,6 +297,16 @@ impl CheckResult {
         &self.functions
     }
 
+    /// The predicate of the bare `requires` of the function at module-set
+    /// index `function`, over its parameter slots, when it has one: the
+    /// guard the module set holds no code for, which a call boundary outside
+    /// any checked caller discharges (`docs/spec/02-type-system.md`, "Bare
+    /// guards"). `None` when no module set was built.
+    #[must_use]
+    pub fn bare_requires(&self, function: usize) -> Option<&vibra_ir::Node> {
+        self.bare_requires.get(&function)
+    }
+
     /// The module-set index of the first function with no parameter that
     /// the first local module declares.
     #[must_use]
@@ -401,6 +415,7 @@ fn check_with(
         }
         result.entry = None;
         result.functions.clear();
+        result.bare_requires.clear();
     }
     result
 }

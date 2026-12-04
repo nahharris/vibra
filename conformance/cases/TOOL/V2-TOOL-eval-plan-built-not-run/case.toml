@@ -1,0 +1,14 @@
+id = "V2-TOOL-eval-plan-built-not-run"
+rule = "V2-TOOL-eval-plan-built-not-run"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a plan built from a procedure is never run and is an observation error"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.planned'
+
+[expect]
+verdict = "accepted"
+observationError = "observation-error.vibon"

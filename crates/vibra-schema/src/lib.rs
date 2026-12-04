@@ -99,6 +99,9 @@ pub const EDIT_PLAN_SCHEMA_ID: &str = "urn:vibra:schema:v2:editPlan";
 /// The identifier of the `approve` payload schema.
 pub const APPROVE_SCHEMA_ID: &str = "urn:vibra:schema:v2:approve";
 
+/// The identifier of the `eval` payload schema.
+pub const EVAL_SCHEMA_ID: &str = "urn:vibra:schema:v2:eval";
+
 /// The identifier of the `query` payload schema.
 pub const QUERY_SCHEMA_ID: &str = "urn:vibra:schema:v2:query";
 
@@ -129,7 +132,7 @@ pub const REFERENCED_SCHEMAS: &[(&str, &str)] = &[
         include_str!("../schemas/v2/payloads/run.json"),
     ),
     (
-        "urn:vibra:schema:v2:eval",
+        EVAL_SCHEMA_ID,
         include_str!("../schemas/v2/payloads/eval.json"),
     ),
     (

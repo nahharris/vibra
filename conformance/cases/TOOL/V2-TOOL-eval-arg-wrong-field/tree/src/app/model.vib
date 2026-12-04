@@ -1,0 +1,16 @@
+type Positive of I32 where fn takes {raw: I32} returns ok: Bool do return Ordered.greater(raw 0i32) endfn endtype
+type UserId of U64 endtype
+type User of {name: Str id: UserId}
+  fn nameLength takes {user: Self} returns n: U64 do return Str.length(user.name) endfn
+endtype
+type Shape
+  case circle {radius: F64}
+  case square {side: F64}
+endtype
+fn idOf takes {user: User} returns r: U64 do let UserId(raw) be user.id endlet return raw endfn
+fn rawId takes {id: UserId} returns r: U64 do let UserId(raw) be id endlet return raw endfn
+fn echo takes {text: Str} returns r: Str do return text endfn
+fn positive takes {p: Positive} returns r: Positive do return p endfn
+fn radius takes {s: Shape} returns r: F64 do match s case Shape.circle(radius: r) return r case Shape.square(side: x) return x endmatch endfn
+fn count takes {xs: List(I32)} returns r: U64 do return List.length(xs) endfn
+fn table takes {d: Dict(Str I32)} returns r: Dict(Str I32) do return d endfn

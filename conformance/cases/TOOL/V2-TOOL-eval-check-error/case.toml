@@ -1,0 +1,20 @@
+id = "V2-TOOL-eval-check-error"
+rule = "V2-TOOL-eval-check-error"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a workspace whose check has an error is not evaluated"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.double'
+arguments = ["arguments/0.vibon"]
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@type.mismatch"
+level = "@error"
+source = "src/app/broken.vib"
+span = { start = 32, end = 36 }

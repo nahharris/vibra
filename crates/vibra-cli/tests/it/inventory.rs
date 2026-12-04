@@ -225,6 +225,7 @@ fn the_new_rows_name_their_operations_and_help_is_unchanged() {
         "test",
         "run",
         "approve",
+        "eval",
         "query",
         "reference",
         "edit replace",

@@ -35,6 +35,7 @@ fn help_json() {
             "test",
             "run",
             "approve",
+            "eval",
             "query",
             "reference",
             "edit replace",
@@ -92,6 +93,14 @@ fn help_names_what_it_supports_and_nothing_else() {
                 ),
                 Some("run") => (
                     json!(["workspaceRun"]),
+                    json!(["interpreterV2"]),
+                    json!([
+                        "urn:vibra:schema:v2:commandResult",
+                        "urn:vibra:schema:v2:diagnostic"
+                    ]),
+                ),
+                Some("eval") => (
+                    json!(["eval"]),
                     json!(["interpreterV2"]),
                     json!([
                         "urn:vibra:schema:v2:commandResult",
@@ -195,6 +204,7 @@ fn help_marks_unavailable() {
             "test [TEST]",
             "run [TARGET] [-- ARG...]",
             "approve TARGET [--write]",
+            "eval SUBJECT [--arg VIBON]...",
             "query SUBJECT [--include METADATA] [--expand RELATIONS]",
             "reference KIND",
             "edit replace SUBJECT TEXT [--write]",
@@ -214,9 +224,9 @@ fn help_marks_unavailable() {
             .iter()
             .filter(|line| !line.contains("unavailable"))
             .count(),
-        12,
-        "exactly help, fmt, check, test, run, approve, query, reference, and the \
-         written edits are shown as working"
+        13,
+        "exactly help, fmt, check, test, run, approve, eval, query, reference, \
+         and the written edits are shown as working"
     );
     assert!(outcome.stderr.is_empty());
 }

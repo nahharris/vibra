@@ -437,6 +437,39 @@
       }
     },
     {
+      "description": "eval that evaluated its subject carries the eval payload, with the subject and exactly one of value and observationError. A refusal, a check error, an undischarged bare requires, and a reached work limit keep the empty payload; an answer past the output bound carries the exhausted eval payload.",
+      "if": { "$ref": "#/$defs/evalResponse" },
+      "then": {
+        "if": {
+          "properties": { "result": { "const": "@command.ok" } },
+          "required": ["result"]
+        },
+        "then": {
+          "properties": {
+            "payload": {
+              "$ref": "urn:vibra:schema:v2:eval",
+              "properties": { "subject": { "type": "object" } },
+              "oneOf": [
+                { "properties": { "value": { "type": "string" } } },
+                { "properties": { "observationError": { "type": "object" } } }
+              ]
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "diagnostics": { "minItems": 1 },
+            "payload": {
+              "anyOf": [
+                { "$ref": "urn:vibra:schema:v2:eval" },
+                { "$ref": "#/$defs/emptyPayload" }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
       "description": "project add, project remove, and every edit command that planned, refused, or wrote carry the edit payload, its plan null when none was staged or the output bound was reached.",
       "if": { "$ref": "#/$defs/editResponse" },
       "then": {
@@ -488,6 +521,7 @@
             { "$ref": "#/$defs/testResponse" },
             { "$ref": "#/$defs/runResponse" },
             { "$ref": "#/$defs/queryResponse" },
+            { "$ref": "#/$defs/evalResponse" },
             { "$ref": "#/$defs/editResponse" },
             { "$ref": "#/$defs/approveResponse" },
             { "$ref": "#/$defs/referenceResponse" }
@@ -590,6 +624,13 @@
     "queryResponse": {
       "properties": {
         "command": { "const": "query" },
+        "result": { "enum": ["@command.ok", "@command.diagnostics"] }
+      },
+      "required": ["command", "result"]
+    },
+    "evalResponse": {
+      "properties": {
+        "command": { "const": "eval" },
         "result": { "enum": ["@command.ok", "@command.diagnostics"] }
       },
       "required": ["command", "result"]

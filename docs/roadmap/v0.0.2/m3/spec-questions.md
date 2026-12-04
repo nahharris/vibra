@@ -1117,23 +1117,25 @@ Chapters: [01 source](../../../spec/01-source-language.md),
 - **Question.** A call of a function with a bare `requires` is a site
   where the obligation is discharged. `eval` is such a call with constant
   operands. Is the predicate evaluated on the arguments, and what is the
-  result when it is false, when it is not established, and when its
-  discharge reaches a limit?
+  result when it is false and when its discharge reaches a limit?
 - **Command.** `eval @app.math.half --arg …` where `half` requires
   `Ordered.greater(n 0i32)` and the argument is `0i32`.
 - **Ruling (integrator).** The call is the checked call boundary,
   discharged as GUARD-1 discharges a call with constant operands: a true
   predicate admits the evaluation; a false one is `@contract.refuted` at
-  the predicate, related to the argument, result `@command.diagnostics`,
-  and nothing runs; a predicate the rules do not establish is
-  `@contract.unproved` and nothing runs; a discharge the derivation limit
-  stops is `@tool.limitExceeded` at the predicate, status `unknown`, and
-  nothing runs. The `ensures` of the subject are the checker's business
-  before any eval, as for `check`. A workspace whose check has an error is
-  `@command.diagnostics` with no evaluation, as `test` already does.
+  the predicate, result `@command.diagnostics`, and nothing runs; a
+  discharge the compile-time reduction limit stops is
+  `@tool.limitExceeded` at the predicate, status `unknown`,
+  `limits.reached: ["compileTimeReductions"]`, and nothing runs. A bare
+  predicate of an accepted declaration is certified, and GUARD-1 evaluates
+  a certified predicate on the call's constant operands, so the discharge
+  has these three outcomes and never `@contract.unproved`. The `ensures`
+  of the subject are the checker's business before any eval, as for
+  `check`. A workspace whose check has an error is `@command.diagnostics`
+  with no evaluation, as `test` already does.
 - **Depends.** Step 15. Rows `V2-TOOL-eval-requires-refuted`,
-  `V2-TOOL-eval-requires-passed`, `V2-TOOL-eval-requires-unproved`,
-  `V2-TOOL-eval-requires-exhausted`, `V2-TOOL-eval-check-error`.
+  `V2-TOOL-eval-requires-passed`, `V2-TOOL-eval-requires-exhausted`,
+  `V2-TOOL-eval-check-error`.
 
 ### Q25. The result of an evaluation that cannot be shown
 
