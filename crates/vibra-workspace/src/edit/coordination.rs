@@ -492,6 +492,8 @@ pub mod hook {
         Identity(&'a str),
         /// The flush of a document's directory after its move.
         Flush(&'a str),
+        /// A test item, named by its selector, is about to run.
+        Item(&'a str),
     }
 
     type Function = Arc<dyn Fn(&Point<'_>) -> io::Result<()> + Send + Sync>;

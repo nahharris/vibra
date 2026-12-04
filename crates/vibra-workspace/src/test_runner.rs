@@ -43,6 +43,7 @@ use vibra_syntax::{canonical_string, parse_source, span_record};
 use vibra_types::{CheckResult, check_workspace, load_stdlib};
 
 use crate::approval::{ApprovalState, Expectations, TestApproval, admit_test_run};
+use crate::edit::coordination::hook::{self, Point};
 use crate::resolve::resolve_input_of;
 use crate::revision::workspace_revision;
 use crate::semantic::check_snapshot;
@@ -497,6 +498,7 @@ pub fn run_tests_in(
     );
     let check = check.filter(|check| !check.has_errors() || check.only_unavailable());
     let invalid = check.is_none();
+    let root = [snapshot.project().root().to_path_buf()];
     let items = discovered
         .into_iter()
         .enumerate()
@@ -509,6 +511,7 @@ pub fn run_tests_in(
                     trace: world_trace(&header),
                 };
             };
+            hook::reach(&root, &Point::Item(&test.selector.to_string()));
             let (outcome, instrumentation, trace) = run_one(
                 check,
                 &test.selector,
