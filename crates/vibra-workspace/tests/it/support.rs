@@ -135,3 +135,113 @@ pub(crate) fn failure<T: std::fmt::Debug>(
 ) -> Vec<Diagnostic> {
     result.expect_err("the step fails")
 }
+
+/// The environment variables that make a test's `kill_child` the body of a
+/// child process: the seam it is ended at, and the tree it writes.
+pub(crate) const KILL_SEAM: &str = "VIBRA_WORKSPACE_KILL_SEAM";
+pub(crate) const KILL_TREE: &str = "VIBRA_WORKSPACE_KILL_TREE";
+
+/// The line a child prints once it holds its locks at the seam. The test
+/// harness may print the child test's name on the same line before it.
+pub(crate) const AT_SEAM: &str = "AT SEAM";
+
+/// The start of the line a child prints for each directory it creates, and
+/// the line it would print had its write returned.
+pub(crate) const CREATED: &str = "CREATED ";
+pub(crate) const RETURNED: &str = "RETURNED";
+
+/// Runs the test `child` of this binary on `tree` at `seam` in a child
+/// process started by `start`, waits at most `deadline` until it holds its
+/// locks there, shows that it does (a capture of `tree` is
+/// `@project.busy`), and has the operating system end it: the lines the
+/// child printed. `None`, with the `NOT RUN` line written to standard
+/// error, when the child cannot be started.
+pub(crate) fn killed_at(
+    child: &str,
+    seam: &str,
+    tree: &Path,
+    deadline: std::time::Duration,
+    start: impl FnOnce(&mut std::process::Command) -> std::io::Result<std::process::Child>,
+) -> Option<Vec<String>> {
+    use std::io::{BufRead, Write as _};
+    let program = match std::env::current_exe() {
+        Ok(program) => program,
+        Err(error) => {
+            let _ = writeln!(
+                std::io::stderr(),
+                "NOT RUN: the test binary cannot be named to start a child: {error}"
+            );
+            return None;
+        }
+    };
+    let mut command = std::process::Command::new(program);
+    command
+        .args([child, "--exact", "--nocapture", "--test-threads=1"])
+        .env(KILL_SEAM, seam)
+        .env(KILL_TREE, tree)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
+    let mut process = match start(&mut command) {
+        Ok(process) => process,
+        Err(error) => {
+            let _ = writeln!(
+                std::io::stderr(),
+                "NOT RUN: this platform starts no child process here: {error}"
+            );
+            return None;
+        }
+    };
+    let stdout = process.stdout.take().expect("the child's output");
+    let (line, lines) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for read in std::io::BufReader::new(stdout).lines() {
+            let Ok(read) = read else { break };
+            if line.send(read).is_err() {
+                break;
+            }
+        }
+    });
+    let started = std::time::Instant::now();
+    let mut seen: Vec<String> = Vec::new();
+    while !seen.iter().any(|read| read.ends_with(AT_SEAM)) {
+        let left = deadline.saturating_sub(started.elapsed());
+        match lines.recv_timeout(left) {
+            Ok(read) => seen.push(read),
+            Err(_) => {
+                let _ = process.kill();
+                let _ = process.wait();
+                panic!(
+                    "waited {deadline:?} for the child at {seam}; it printed {seen:?}"
+                );
+            }
+        }
+    }
+    let held = vibra_workspace::WorkspaceCapture::capture(tree, Discovery::Exact);
+    let codes = held
+        .diagnostics()
+        .iter()
+        .map(Diagnostic::code)
+        .collect::<Vec<_>>();
+    process.kill().expect("the operating system ends the child");
+    let status = loop {
+        if let Some(status) = process.try_wait().expect("the child's status") {
+            break status;
+        }
+        assert!(
+            started.elapsed() < deadline * 2,
+            "the child at {seam} did not end"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    seen.extend(lines.recv_timeout(deadline));
+    seen.extend(lines.try_iter());
+    assert_eq!(
+        codes,
+        [DiagnosticCode::ProjectBusy],
+        "the child held its locks"
+    );
+    assert!(!status.success(), "{status:?}");
+    assert!(!seen.iter().any(|read| read.contains(RETURNED)), "{seen:?}");
+    Some(seen)
+}

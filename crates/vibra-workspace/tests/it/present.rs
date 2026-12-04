@@ -200,7 +200,7 @@ fn atk_approve_startup_read_shown() {
 }
 
 /// What reaches a host: a context, a driver, startup, or a world.
-const HOST_REACH: [&str; 7] = [
+pub(crate) const HOST_REACH: [&str; 7] = [
     "vibra_host::broker",
     "vibra_host::driver",
     "vibra_host::startup",
@@ -212,7 +212,7 @@ const HOST_REACH: [&str; 7] = [
 
 /// The code of the engine module `name`: `src/<name>.rs` and every file
 /// below `src/<name>/`, with comment lines left out.
-fn module_code(name: &str) -> String {
+pub(crate) fn module_code(name: &str) -> String {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = Vec::new();
     let file = source.join(format!("{name}.rs"));
@@ -248,7 +248,7 @@ fn module_code(name: &str) -> String {
 }
 
 /// The engine modules `code` names, as `crate::<name>`.
-fn named_modules(code: &str) -> Vec<String> {
+pub(crate) fn named_modules(code: &str) -> Vec<String> {
     code.match_indices("crate::")
         .filter_map(|(at, prefix)| {
             let rest = code.get(at + prefix.len()..)?;
