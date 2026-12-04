@@ -407,6 +407,26 @@ const fn is_nested_declaration(kind: SyntaxKind) -> bool {
     is_construct(kind) || matches!(kind, SyntaxKind::Case)
 }
 
+/// Whether `kind` is an item of a declaration's list: a declaration a
+/// `type`, an `interface`, or an `impl` holds, an `impl` block, or a `case`.
+/// A statement of a body (a `let`, an `if`, a `match`, a `do`) is none.
+const fn is_item(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::Use
+            | SyntaxKind::TypeDecl
+            | SyntaxKind::InterfaceDecl
+            | SyntaxKind::FnDecl
+            | SyntaxKind::ProcDecl
+            | SyntaxKind::ModuleLet
+            | SyntaxKind::Test
+            | SyntaxKind::Impl
+            | SyntaxKind::AssocType
+            | SyntaxKind::AssocChoice
+            | SyntaxKind::Case
+    )
+}
+
 /// The section word a child of a construct opens: a section keyword or
 /// `do` written as a leaf, or the keyword that begins a typed section node.
 fn opens_section(node: &CstNode, text: &str) -> Option<&'static str> {
@@ -732,8 +752,10 @@ fn yielded<'a>(
                 .ok_or_else(|| {
                     fault(region, "the text is no operand of the section")
                 })?;
-            // Up to the next section, the closer, or the end of the text;
-            // the trivia after the text is the host's.
+            // Up to the next section, the closer, an item of the owner's
+            // list (a member, an `impl`, or a `case`), or the end of the
+            // text; the trivia after the text is the host's. Nothing follows
+            // the operand: an item after it is the token after the node.
             let mut run = vec![children.get(start).ok_or_else(|| {
                 fault(region, "the text is no operand of the section")
             })?];
@@ -742,6 +764,7 @@ fn yielded<'a>(
                     && opener_of(child.text(text)).is_some();
                 if child.span().start() >= region.end()
                     || closes
+                    || is_item(child.kind())
                     || opens_section(child, text).is_some()
                 {
                     break;
