@@ -1201,3 +1201,211 @@ fn atk_edit_apply_installed_object_checked() {
     assert_eq!(written.resulting_revision, revision_now(tree.path()));
     assert!(tree.read("src/app/math.vib").contains("exchanged"));
 }
+
+/// The gate tree with its approval of `@gate`.
+const VOIDS: &str = "V2-TOOL-edit-replace-test-voids-approval";
+
+/// The identity of the one approval of `tree`.
+fn approval_identity(tree: &Path) -> String {
+    let capture = WorkspaceCapture::capture(tree, Discovery::Exact);
+    let states =
+        vibra_workspace::approval::state(capture.snapshot().expect("snapshot"), None);
+    states.first().expect("an approval").identity.clone()
+}
+
+/// The state of the approval of `tree` a check decides.
+fn approval_after(tree: &Path) -> vibra_workspace::ApprovalState {
+    let capture = WorkspaceCapture::capture(tree, Discovery::Exact);
+    let check = vibra_workspace::check_snapshot(
+        capture.snapshot().expect("snapshot"),
+        None,
+        &Expectations::default(),
+    );
+    check.approvals().first().expect("an approval").clone()
+}
+
+fn pinned(identity: &str) -> Expectations {
+    Expectations {
+        revision: None,
+        approval: Some(identity.to_owned()),
+    }
+}
+
+/// `ATK-edit-apply-pinned-approval-denied` and
+/// `ATK-edit-apply-unpinned-approval-voided`: an edit that voids the pinned
+/// approval is refused with nothing written; unpinned it applies, its voids
+/// name the approval with the `@file` cause, and a check states the approval
+/// `@stale` with that cause.
+#[test]
+fn atk_edit_apply_pinned_approval() {
+    let tree = case_tree(VOIDS);
+    let before = listing(tree.path());
+    let identity = approval_identity(tree.path());
+    let outcome = write_with(tree.path(), &case_operations(VOIDS), &pinned(&identity));
+    let Applied::Denied(_, diagnostic) = &outcome.applied else {
+        panic!("{:?}", outcome.applied);
+    };
+    assert_eq!(diagnostic.code(), DiagnosticCode::ToolActionDenied);
+    assert!(
+        diagnostic
+            .related()
+            .iter()
+            .any(
+                |related| related.source_id.as_deref() == Some("tests/helpers.vib")
+                    && related.span.start() == 0
+            ),
+        "{diagnostic:?}"
+    );
+    let after = listing(tree.path())
+        .into_iter()
+        .filter(|(path, _)| !path.ends_with(".vibra-lock"))
+        .collect::<Vec<_>>();
+    assert!(after == before, "nothing written");
+
+    let outcome = write(tree.path(), &case_operations(VOIDS));
+    let written = applied(&outcome);
+    let voids = &written.proposal.plan.voids;
+    assert_eq!(voids.len(), 1, "{voids:?}");
+    assert_eq!(voids[0].identity, identity);
+    assert_eq!(
+        voids[0]
+            .causes
+            .iter()
+            .map(|cause| (cause.kind, cause.subject.as_str()))
+            .collect::<Vec<_>>(),
+        [(
+            vibra_workspace::approval::CauseKind::File,
+            "tests/helpers.vib"
+        )]
+    );
+    let state = approval_after(tree.path());
+    assert_eq!(
+        state.state,
+        vibra_workspace::approval::ApprovalStatus::Stale
+    );
+    assert_eq!(state.causes, voids[0].causes);
+}
+
+/// `ATK-edit-apply-pin-missing-refused`, `ATK-edit-apply-pin-stale-refused`,
+/// `ATK-edit-apply-pin-changed-after-preview`, and
+/// `ATK-edit-apply-stale-approval-stated`: a pin no approval has, a pin stale
+/// in the pre-state, and a pin whose file changed after the preview are each
+/// `@project.staleApproval` with nothing written; with no pin, a stale
+/// approval is stated and raises nothing.
+#[test]
+fn atk_edit_apply_pin_refusals() {
+    let tree = case_tree(VOIDS);
+    let missing = pinned(&format!("sha256:{}", "0".repeat(64)));
+    let outcome = write_with(tree.path(), &case_operations(VOIDS), &missing);
+    let Applied::Denied(_, diagnostic) = &outcome.applied else {
+        panic!("{:?}", outcome.applied);
+    };
+    assert_eq!(diagnostic.code(), DiagnosticCode::ProjectStaleApproval);
+
+    let identity = approval_identity(tree.path());
+    let main = tree.read("tests/main.vib");
+    let changed = format!("{main}\n// changed by hand\n");
+    let target = tree.join("tests/main.vib");
+    {
+        let target = target.clone();
+        let changed = changed.clone();
+        let _hook = hook::install(tree.path(), move |point| {
+            if matches!(point, Point::Acquired { .. }) {
+                std::fs::write(&target, &changed)?;
+            }
+            Ok(())
+        });
+        let outcome =
+            write_with(tree.path(), &case_operations(VOIDS), &pinned(&identity));
+        assert_eq!(
+            code_of(&outcome),
+            Some(DiagnosticCode::ProjectStaleApproval),
+            "{:?}",
+            outcome.applied
+        );
+    }
+    assert_eq!(tree.read("tests/main.vib"), changed);
+    let outcome = write_with(tree.path(), &case_operations(VOIDS), &pinned(&identity));
+    assert_eq!(
+        code_of(&outcome),
+        Some(DiagnosticCode::ProjectStaleApproval)
+    );
+    assert!(tree.read("tests/helpers.vib").contains("\"notes\""));
+
+    let outcome = write(tree.path(), &case_operations(VOIDS));
+    let written = applied(&outcome);
+    let state = written.approvals.first().expect("the approval is stated");
+    assert_eq!(
+        state.state,
+        vibra_workspace::approval::ApprovalStatus::Stale
+    );
+    assert!(
+        written
+            .proposal
+            .plan
+            .resulting_diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.code() != DiagnosticCode::ProjectStaleApproval)
+    );
+}
+
+/// `ATK-edit-apply-incomplete-capture-pinned-refused` and
+/// `ATK-edit-apply-project-record-restored`: a plan whose staged capture
+/// fails is refused under a pin, related to the capture fault; without the
+/// pin it applies with its facts unavailable and voids the approval with
+/// the `@file project.vibon` cause; the record restored from the
+/// marker-only capture applies again.
+#[test]
+fn atk_edit_apply_incomplete_capture() {
+    let tree = case_tree(VOIDS);
+    let original = tree.read("project.vibon");
+    let identity = approval_identity(tree.path());
+    let broken = decode_operations_operand(
+        "[{kind: @replace subject: @\"project.vibon\".package.name text: \"1u8\"}]",
+    )
+    .expect("operations");
+    let outcome = write_with(tree.path(), &broken, &pinned(&identity));
+    let Applied::Denied(_, diagnostic) = &outcome.applied else {
+        panic!("{:?}", outcome.applied);
+    };
+    assert_eq!(diagnostic.code(), DiagnosticCode::ToolActionDenied);
+    assert!(!diagnostic.related().is_empty(), "{diagnostic:?}");
+    assert_eq!(tree.read("project.vibon"), original);
+
+    let outcome = write(tree.path(), &broken);
+    let written = applied(&outcome);
+    assert!(!written.proposal.plan.complete);
+    assert!(written.proposal.plan.postconditions.is_empty());
+    assert_eq!(
+        written
+            .proposal
+            .plan
+            .voids
+            .iter()
+            .flat_map(|voided| voided.causes.iter().map(|cause| cause.subject.as_str()))
+            .collect::<Vec<_>>(),
+        ["project.vibon"]
+    );
+    let capture = WorkspaceCapture::capture(tree.path(), Discovery::Exact);
+    assert!(capture.snapshot().is_none());
+    assert!(!capture.diagnostics().is_empty());
+
+    let restore = decode_operations_operand(&format!(
+        "[{{kind: @replace subject: @\"project.vibon\" text: {}}}]",
+        vibon_string(&original)
+    ))
+    .expect("operations");
+    let outcome = write(tree.path(), &restore);
+    let written = applied(&outcome);
+    assert!(written.proposal.plan.applied());
+    assert_eq!(written.resulting_revision, revision_now(tree.path()));
+    assert_eq!(tree.read("project.vibon"), original);
+}
+/// `text` as one canonical VIBON string.
+fn vibon_string(text: &str) -> String {
+    let escaped = text
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n");
+    format!("\"{escaped}\"")
+}
