@@ -1313,6 +1313,15 @@ fn atk_edit_apply_destinations_refused() {
                 outcome.applied
             );
         }
+        if path.starts_with("../") {
+            // The rule refuses a path that leaves the root before any later
+            // step can meet it.
+            assert_eq!(
+                code_of(&outcome),
+                Some(DiagnosticCode::ModulePathEscape),
+                "{path}"
+            );
+        }
         assert!(
             !steps.all().iter().any(|step| step.starts_with("Stage")),
             "{path}"
