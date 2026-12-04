@@ -1652,3 +1652,91 @@ fn atk_fix_edit_fmt_link_refused_as_an_edit_is() {
         assert!(state(tree.path()) == before, "{line:?}: the tree is equal");
     }
 }
+
+/// `ATK-fix-edit-cross-fmt-link-stale-pin` (cross row of 26a and 26b): on
+/// tree G with a stale approval, `fmt` of a file link under the stale pin
+/// answers `@project.staleApproval`, the pin first, previewed as written,
+/// tree equal; without the pin the link is refused as an edit's
+/// destination is.
+#[test]
+fn atk_fix_edit_cross_fmt_link_stale_pin() {
+    let (tree, pin) = stale_gate();
+    tree.write("notes/target.vibon", "{a:   1}\n");
+    crate::workspace_support::link_file(
+        &tree.join("notes/target.vibon"),
+        &tree.join("notes/link.vibon"),
+    );
+    let answered = twins(
+        tree.path(),
+        &["fmt", "notes/link.vibon", "--expect-approval", &pin],
+    );
+    assert_eq!(answered["code"], 1, "{answered}");
+    assert_eq!(answered["diagnostics"][0]["code"], "@project.staleApproval");
+    let unpinned = twins(tree.path(), &["fmt", "notes/link.vibon"]);
+    assert_eq!(unpinned["code"], 3, "{unpinned}");
+    assert_eq!(unpinned["diagnostics"][0]["code"], "@module.ioError");
+    assert_eq!(tree.read("notes/target.vibon"), "{a:   1}\n");
+}
+
+/// `ATK-fix-edit-cross-two-sections-stale-revision` (cross row): the plan of
+/// two absent sections of RE-08 under a wrong expected revision answers
+/// `@tool.stalePlan`, previewed as written, tree equal.
+#[test]
+fn atk_fix_edit_cross_two_sections_stale_revision() {
+    let tree = case_tree(P);
+    let operations = format!("[{} {}]", TWO_SECTIONS[0], TWO_SECTIONS[1]);
+    let answered = twins(
+        tree.path(),
+        &["edit", "plan", &operations, "--expect-revision", &zero()],
+    );
+    assert_eq!(answered["code"], 1, "{answered}");
+    assert_eq!(answered["diagnostics"][0]["code"], "@tool.stalePlan");
+    assert_eq!(answered["payload"]["plan"], Value::Null);
+}
+
+/// `ATK-fix-edit-cross-absent-module-stale-pin` (cross row): `replace` at a
+/// module that does not exist, with `--write`, under a stale pin answers
+/// `@project.staleApproval`, the pin first, where without the pin it is
+/// invalid input; tree equal.
+#[test]
+fn atk_fix_edit_cross_absent_module_stale_pin() {
+    let (tree, pin) = stale_gate();
+    let text = "\"fn helper returns r: I32 do return 1i32 endfn\"";
+    let before = contents(tree.path(), true);
+    let pinned = json(
+        tree.path(),
+        &[
+            "edit",
+            "replace",
+            "@gate.newmod",
+            text,
+            "--write",
+            "--expect-approval",
+            &pin,
+        ],
+    );
+    assert_eq!(pinned.code, 1, "{}", pinned.document);
+    assert_eq!(codes(&pinned.document), ["@project.staleApproval"]);
+    let unpinned = json(
+        tree.path(),
+        &["edit", "replace", "@gate.newmod", text, "--write"],
+    );
+    assert_eq!(unpinned.code, 2, "{}", unpinned.document);
+    assert_eq!(contents(tree.path(), true), before);
+    assert!(!tree.join("src/gate/newmod.vib").exists());
+}
+
+/// `ATK-fix-edit-fmt-closed-directories-preview` (RE-06 over RE-13): a
+/// `fmt` preview of a file under the workspace's `dep/` or `approvals/`
+/// answers what its write answers, invalid input, tree equal.
+#[test]
+fn atk_fix_edit_fmt_closed_directories_preview() {
+    let tree = case_tree(GATE);
+    for path in ["dep/loose.vibon", "approvals/x.vibon"] {
+        tree.write(path, "{a:   1}\n");
+        let answered = twins(tree.path(), &["fmt", path]);
+        assert_eq!(answered["code"], 2, "{path}: {answered}");
+        assert_eq!(answered["result"], "@command.invalidInput");
+        assert_eq!(tree.read(path), "{a:   1}\n");
+    }
+}

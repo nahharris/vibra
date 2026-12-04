@@ -329,3 +329,17 @@ formatted, and a file under the workspace's `dep/` that is no module is
 refused. The question is
 [Q64](../spec-questions.md#q64-a-path-dependency-under-dep), open, with
 that behaviour as its recommended answer.
+
+### Cross rows
+
+The rows where a fix of 26a meets a fix of 26b. Each was seen failing on
+`6b7d88d4`, the head that holds 26b and the identity repair, with the
+sources of `crates/vibra-cli/src`, `crates/vibra-workspace/src`, and
+`crates/vibra-schema` of that commit.
+
+| Row | Holds | Seen failing |
+| --- | --- | --- |
+| `atk_fix_edit_cross_fmt_link_stale_pin` | RE-02 and RE-06: on tree G with a stale approval, `fmt` of a file link under the stale pin answers `@project.staleApproval`, the pin first, previewed as written; without the pin the link is `@module.ioError`, exit 3, in both arms; tree equal | `6b7d88d4`: the preview answered exit 5, `@command.trap` |
+| `atk_fix_edit_cross_two_sections_stale_revision` | RE-08 and RE-10: the plan of two absent sections under a wrong expected revision answers `@tool.stalePlan` with `plan: null`, previewed as written, tree equal | `6b7d88d4`: the preview answered exit 0 |
+| `atk_fix_edit_cross_absent_module_stale_pin` | RE-12 and RE-10: `replace` at a module that does not exist, with `--write`, under a stale pin answers `@project.staleApproval`, the pin first; without the pin it is invalid input; tree equal, no module created | `6b7d88d4`: the pinned write answered exit 2, invalid input |
+| `atk_fix_edit_fmt_closed_directories_preview` | RE-13 and RE-06, the case 26b left to 26a: a `fmt` preview of a file under the workspace's `dep/` or `approvals/` answers invalid input as its write does, tree equal | `6b7d88d4`: the preview of `dep/loose.vibon` answered exit 0 |
