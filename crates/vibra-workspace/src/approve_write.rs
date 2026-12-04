@@ -13,8 +13,9 @@
 //! destination. Everything happens inside the one exclusive hold `apply`
 //! takes before its first read and releases after its last move:
 //!
-//! 1. the capture under the hold, and on it the check of the target
-//!    ([`check_snapshot`]): every error refuses, as `@command.diagnostics`;
+//! 1. the capture under the hold, and on it the check of the whole
+//!    workspace, every local target and `@tests` ([`check_snapshot`] with no
+//!    target): every error refuses, as `@command.diagnostics`;
 //!    a stale approval is a fact and no error (Q61), so nothing is set aside;
 //! 2. the presentation and the candidate document of step 18
 //!    ([`present`], [`approval_document`]) computed from the checked
@@ -227,9 +228,11 @@ fn renewal(capture: &WorkspaceCapture, target: &str) -> (Checked, Planned) {
         let planned = no_plan(&why);
         return (Checked::NotATarget(why), planned);
     }
-    // The pin is the gate's to decide, once, on the states of the whole
-    // workspace (Q40); the check here decides what refuses the renewal.
-    let check = check_snapshot(snapshot, Some(target), &Expectations::default());
+    // The check of the whole workspace, every local target and `@tests`, as
+    // `check` runs it: the approval pins the modules of `@tests`, so an
+    // error there refuses as one in the target does (Q8). The pin is the
+    // gate's to decide, once, on the states of the whole workspace (Q40).
+    let check = check_snapshot(snapshot, None, &Expectations::default());
     if check.has_errors() {
         return (
             Checked::Refused {

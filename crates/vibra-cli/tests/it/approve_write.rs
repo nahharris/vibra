@@ -236,6 +236,53 @@ fn atk_approve_write_refused_on_error() {
     assert!(!tree.join("approvals").exists());
 }
 
+/// `ATK-approve-write-refused-on-test-error` and
+/// `ATK-approve-write-refused-on-dependency-error`: a type error in a module
+/// under `tests/`, or in a module of the `@path` dependency, both pinned by
+/// the approval, answers `@command.diagnostics` with that diagnostic and no
+/// presentation; nothing is written.
+#[test]
+fn atk_approve_write_refused_on_test_error() {
+    refused_on_error_in("write-test-error", "tests/main.vib");
+}
+
+/// The dependency half of [`atk_approve_write_refused_on_test_error`].
+#[test]
+fn atk_approve_write_refused_on_dependency_error() {
+    refused_on_error_in(
+        "write-dependency-error",
+        "gate-pure/src/gatePure/errors.vib",
+    );
+}
+
+/// A type error added to the module `path` of a copy refuses the write.
+fn refused_on_error_in(label: &str, path: &str) {
+    {
+        let tree = gate_copy(label);
+        let text = tree.read(path);
+        tree.write(
+            path,
+            &format!("{text}\nfn wrong returns r: I32 do return \"text\" endfn\n"),
+        );
+        let before = contents(tree.path());
+        let (code, document) = write(tree.path(), "@gate", &[]);
+        assert_eq!(code, 1, "{path}: {document}");
+        assert_eq!(document["result"], "@command.diagnostics");
+        assert!(
+            document["diagnostics"]
+                .as_array()
+                .expect("diagnostics")
+                .iter()
+                .any(|diagnostic| diagnostic["code"] == "@type.mismatch"
+                    && diagnostic["primarySpan"]["sourceId"] == path),
+            "{path}: {document}"
+        );
+        assert_eq!(document["payload"], json!({}));
+        assert_eq!(contents(tree.path()), before);
+        assert!(!tree.join("approvals").exists(), "{path}");
+    }
+}
+
 /// `ATK-approve-write-renewal`: a changed policy makes the approval stale
 /// with the cause `@binding`; the write proceeds, `previous` is the stale
 /// approval and `approval` the new one, `@current`, as two fields (Q61); a

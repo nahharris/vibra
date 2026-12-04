@@ -435,6 +435,46 @@ fn atk_approve_write_refused_on_error() {
     coordination::release(hold);
 }
 
+/// `ATK-approve-write-refused-on-test-error` and
+/// `ATK-approve-write-refused-on-dependency-error`: the check covers every
+/// module the approval pins, so a type error in a module under `tests/`, or
+/// in a module of the `@path` dependency, refuses with that diagnostic;
+/// nothing is written.
+#[test]
+fn atk_approve_write_refused_on_test_error() {
+    refused_on_error_in("test-error", "tests/main.vib");
+}
+
+/// The dependency half of [`atk_approve_write_refused_on_test_error`].
+#[test]
+fn atk_approve_write_refused_on_dependency_error() {
+    refused_on_error_in("dependency-error", "gate-pure/src/gatePure/errors.vib");
+}
+
+/// A type error added to the module `path` of a copy refuses the write.
+fn refused_on_error_in(label: &str, path: &str) {
+    {
+        let tree = gate(label);
+        let text = tree.read(path);
+        tree.write(
+            path,
+            &format!("{text}\nfn wrong returns r: I32 do return \"text\" endfn\n"),
+        );
+        let outcome = write(tree.path(), "@gate");
+        let Some(Checked::Refused { diagnostics, .. }) = &outcome.checked else {
+            panic!("{path}: {:?}", outcome.checked);
+        };
+        assert!(
+            diagnostics.iter().any(|diagnostic| diagnostic.is_error()
+                && diagnostic.code() == DiagnosticCode::TypeMismatch
+                && diagnostic.source_id() == Some(path)),
+            "{path}: {diagnostics:?}"
+        );
+        assert!(matches!(outcome.applied, Applied::Unplanned(_)));
+        assert!(!tree.join("approvals").exists(), "{path}");
+    }
+}
+
 /// `ATK-approve-write-renewal`: a changed policy makes the approval `@stale`
 /// with the cause `@binding`; the write proceeds, its `previous` is the
 /// stale approval and its document a new one, and a following check states
