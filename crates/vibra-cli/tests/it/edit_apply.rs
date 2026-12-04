@@ -1,0 +1,723 @@
+//! `--write` through the command line (M3 step 19): the result matrix of a
+//! write (`docs/spec/05-tooling.md`, "Versioned envelope and results";
+//! `docs/roadmap/v0.0.2/m3/spec-questions.md`, Q28, Q47, Q50, Q58, Q63), and
+//! `fmt --write` through the commit of a plan.
+//!
+//! Each line runs in this process through [`vibra_cli::run`], so a test hook
+//! of the engine ([`hook::install`]) reaches the command's thread; every
+//! envelope is validated against the command-result schema.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+use vibra_workspace::edit::coordination::{
+    self, COORDINATION, Mode, hook, hook::Point,
+};
+
+use vibra_workspace::edit::plan::digest;
+
+use crate::support::{TempDir, codes};
+
+/// The cases of the edit commands.
+fn cases() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/cases/TOOL")
+}
+
+fn copy_directory(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("directory");
+    for entry in std::fs::read_dir(from).expect("listing") {
+        let entry = entry.expect("entry");
+        let target = to.join(entry.file_name());
+        if entry.file_type().expect("kind").is_dir() {
+            copy_directory(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).expect("copy");
+        }
+    }
+}
+
+/// A temporary copy of the tree of `case`.
+fn case_tree(case: &str) -> TempDir {
+    let directory = TempDir::new(&format!("cli-apply-{case}"));
+    copy_directory(&cases().join(case).join("tree"), directory.path());
+    directory
+}
+
+/// The tree of `P`.
+const P: &str = "V2-TOOL-edit-replace-body";
+
+/// The gate tree with its approval of `@gate`.
+const GATE: &str = "V2-TOOL-edit-replace-test-voids-approval";
+
+/// The outcome of one line run in this process.
+struct Line {
+    code: i32,
+    document: Value,
+    stdout: String,
+    stderr: String,
+}
+
+/// Runs `arguments` in `directory` in this process; a JSON envelope is
+/// validated.
+fn line(directory: &Path, arguments: &[&str]) -> Line {
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let code = vibra_cli::run(
+        arguments.iter().map(std::ffi::OsString::from),
+        directory,
+        &mut stdout,
+        &mut stderr,
+    );
+    let stdout = String::from_utf8(stdout).expect("UTF-8");
+    let document = if arguments.first() == Some(&"--format") {
+        let value: Value =
+            serde_json::from_str(stdout.trim_end()).expect("one envelope");
+        vibra_schema::validate_command_result(&value)
+            .unwrap_or_else(|violation| panic!("{violation}: {value}"));
+        value
+    } else {
+        Value::Null
+    };
+    Line {
+        code,
+        document,
+        stdout,
+        stderr: String::from_utf8(stderr).expect("UTF-8"),
+    }
+}
+
+/// A JSON line in `directory`.
+fn json(directory: &Path, arguments: &[&str]) -> Line {
+    let mut all = vec!["--format", "json"];
+    all.extend_from_slice(arguments);
+    line(directory, &all)
+}
+
+const P_LINE: [&str; 5] = [
+    "edit",
+    "replace",
+    "@app.math.double.do",
+    "\"return I32.mul(n 2i32)\"",
+    "--write",
+];
+
+/// The `edit plan` line of two documents in two directories.
+const TWO: &str = "[{kind: @replace subject: @app.math.double.do text: \"return I32.mul(n 2i32)\"} {kind: @replace subject: @money.cents.cents.do text: \"return 200i32\"}]";
+
+/// The revision a following `check` names.
+fn checked_revision(directory: &Path) -> Value {
+    json(directory, &["check"]).document["workspaceRevision"].clone()
+}
+
+fn failure() -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::PermissionDenied, "injected by the test")
+}
+
+/// The documents' `[written, durable]` of an edit envelope.
+fn bits(document: &Value) -> Vec<(bool, bool)> {
+    document["payload"]["plan"]["documents"]
+        .as_array()
+        .expect("documents")
+        .iter()
+        .map(|entry| {
+            (
+                entry["written"].as_bool().expect("written"),
+                entry["durable"].as_bool().expect("durable"),
+            )
+        })
+        .collect()
+}
+
+/// Q50, written with a warning: `@command.ok`, exit 0, `applied: true`, the
+/// resulting revision the one a following `check` names, and the warning in
+/// `diagnostics`.
+#[test]
+fn a_written_plan_is_ok_with_its_revision() {
+    let tree = case_tree(P);
+    let written = json(tree.path(), &P_LINE);
+    assert_eq!(written.code, 0, "{}", written.document);
+    assert_eq!(written.document["result"], "@command.ok");
+    assert_eq!(written.document["status"], "passed");
+    assert_eq!(written.document["payload"]["applied"], true);
+    assert_eq!(bits(&written.document), [(true, true)]);
+    assert_eq!(
+        written.document["payload"]["resultingRevision"],
+        checked_revision(tree.path())
+    );
+    assert!(tree.read("src/app/math.vib").contains("I32.mul"));
+    let human = line(
+        tree.path(),
+        &[
+            "edit",
+            "replace",
+            "@app.math.double.do",
+            "\"return n\"",
+            "--write",
+        ],
+    );
+    assert_eq!(human.code, 0, "{}", human.stderr);
+    assert!(
+        human.stdout.contains("written @changed src/app/math.vib"),
+        "{}",
+        human.stdout
+    );
+    assert!(human.stdout.contains("; written"), "{}", human.stdout);
+}
+
+/// `ATK-edit-apply-with-resulting-error` and `ATK-edit-apply-with-warning`:
+/// a written plan with a resulting error is `@command.diagnostics`, exit 1,
+/// `applied: true`, with the error in `diagnostics`; with a warning alone it
+/// is `@command.ok`.
+#[test]
+fn atk_edit_apply_with_resulting_diagnostics() {
+    let tree = case_tree("V2-TOOL-edit-replace-resulting-error");
+    let written = json(
+        tree.path(),
+        &[
+            "edit",
+            "replace",
+            "@app.math.double.do",
+            "\"return true\"",
+            "--write",
+        ],
+    );
+    assert_eq!(written.code, 1, "{}", written.document);
+    assert_eq!(written.document["result"], "@command.diagnostics");
+    assert_eq!(written.document["status"], "refuted");
+    assert_eq!(written.document["payload"]["applied"], true);
+    assert!(written.document["payload"]["resultingRevision"].is_string());
+    assert!(codes(&written.document).contains(&"@type.mismatch".to_owned()));
+    let check = json(tree.path(), &["check"]);
+    assert!(codes(&check.document).contains(&"@type.mismatch".to_owned()));
+
+    let tree = case_tree("V2-TOOL-edit-replace-resulting-warning");
+    let written = json(
+        tree.path(),
+        &[
+            "edit",
+            "replace",
+            "@app.io.copy.do",
+            "\"return 1i32\"",
+            "--write",
+        ],
+    );
+    assert_eq!(written.code, 0, "{}", written.document);
+    assert_eq!(written.document["result"], "@command.ok");
+    assert!(
+        written.document["diagnostics"]
+            .as_array()
+            .expect("diagnostics")
+            .iter()
+            .any(|diagnostic| diagnostic["level"] == "@warning"),
+        "{}",
+        written.document
+    );
+}
+
+/// `ATK-edit-apply-move-failed-after-another`: `@command.operationalFailure`,
+/// exit 3, status `unknown`, `@module.ioError` at the second path, the first
+/// document written and durable, `applied: false`, the revision a following
+/// `check` names; the human format says the report describes the plan.
+#[test]
+fn atk_edit_apply_move_failed_after_another() {
+    let tree = case_tree(P);
+    let _hook = hook::install(tree.path(), |point| match point {
+        Point::Move("src/app/math.vib") => Err(failure()),
+        _ => Ok(()),
+    });
+    let written = json(tree.path(), &["edit", "plan", TWO, "--write"]);
+    assert_eq!(written.code, 3, "{}", written.document);
+    assert_eq!(written.document["result"], "@command.operationalFailure");
+    assert_eq!(written.document["status"], "unknown");
+    assert_eq!(codes(&written.document), ["@module.ioError"]);
+    assert_eq!(
+        written.document["diagnostics"][0]["primarySpan"]["sourceId"],
+        "src/app/math.vib"
+    );
+    assert_eq!(bits(&written.document), [(true, true), (false, false)]);
+    assert_eq!(written.document["payload"]["applied"], false);
+    assert_eq!(
+        written.document["payload"]["resultingRevision"],
+        checked_revision(tree.path())
+    );
+    let tree = case_tree(P);
+    let _second = hook::install(tree.path(), |point| match point {
+        Point::Move("src/app/math.vib") => Err(failure()),
+        _ => Ok(()),
+    });
+    let human = line(tree.path(), &["edit", "plan", TWO, "--write"]);
+    assert_eq!(human.code, 3);
+    assert!(
+        human
+            .stdout
+            .contains("this report describes the plan, not the tree"),
+        "{}",
+        human.stdout
+    );
+}
+
+/// `ATK-edit-apply-directory-flush-failed`: `P`, `fmt`, each with the flush
+/// after its one move failing: exit 3, the document written and not
+/// durable, `applied: true`, and the human format says the durability is
+/// not established.
+#[test]
+fn atk_edit_apply_directory_flush_failed() {
+    let tree = case_tree(P);
+    let _hook = hook::install(tree.path(), |point| match point {
+        Point::Flush(_) => Err(failure()),
+        _ => Ok(()),
+    });
+    let written = json(tree.path(), &P_LINE);
+    assert_eq!(written.code, 3, "{}", written.document);
+    assert_eq!(codes(&written.document), ["@module.ioError"]);
+    assert_eq!(bits(&written.document), [(true, false)]);
+    assert_eq!(written.document["payload"]["applied"], true);
+    assert_eq!(
+        written.document["payload"]["resultingRevision"],
+        checked_revision(tree.path())
+    );
+    let human = line(
+        tree.path(),
+        &[
+            "edit",
+            "replace",
+            "@app.math.double.do",
+            "\"return n\"",
+            "--write",
+        ],
+    );
+    assert_eq!(human.code, 3);
+    assert!(
+        human
+            .stdout
+            .contains("durability of a written entry is not established"),
+        "{}",
+        human.stdout
+    );
+
+    let tree = case_tree(P);
+    tree.write(
+        "src/app/math.vib",
+        "fn  one returns r:I32 do return 1i32 endfn",
+    );
+    let _hook = hook::install(tree.path(), |point| match point {
+        Point::Flush(_) => Err(failure()),
+        _ => Ok(()),
+    });
+    let written = json(tree.path(), &["fmt", "src/app/math.vib", "--write"]);
+    assert_eq!(written.code, 3, "{}", written.document);
+    assert_eq!(written.document["payload"]["written"], true);
+    assert_eq!(written.document["payload"]["durable"], false);
+}
+
+/// Q50, refused before the first move: `--expect-revision` of another
+/// revision is `@tool.stalePlan`, exit 1, nothing written.
+#[test]
+fn atk_edit_apply_expect_revision() {
+    let tree = case_tree(P);
+    let original = tree.read("src/app/math.vib");
+    let mut arguments = P_LINE.to_vec();
+    let other = format!("sha256:{}", "0".repeat(64));
+    arguments.extend(["--expect-revision", other.as_str()]);
+    let written = json(tree.path(), &arguments);
+    assert_eq!(written.code, 1, "{}", written.document);
+    assert_eq!(written.document["result"], "@command.diagnostics");
+    assert_eq!(codes(&written.document), ["@tool.stalePlan"]);
+    assert_eq!(written.document["payload"]["applied"], false);
+    assert_eq!(tree.read("src/app/math.vib"), original);
+}
+
+/// `ATK-coordination-writer-blocked-by-reader` and
+/// `ATK-coordination-reader-blocked-by-writer-busy` through the command line:
+/// a writer and a reader each meet a held package, `@project.busy`,
+/// `@command.operationalFailure`, exit 3, no revision.
+#[test]
+fn atk_coordination_busy_lines() {
+    let tree = case_tree(P);
+    tree.write(COORDINATION, "");
+    let root = std::fs::canonicalize(tree.path()).expect("root");
+    let held =
+        coordination::acquire(&root, std::slice::from_ref(&root), Mode::Exclusive)
+            .expect("held");
+    for arguments in [
+        P_LINE.to_vec(),
+        vec!["check"],
+        vec!["query", "@app.math.double"],
+        vec!["fmt", "src/app/math.vib"],
+    ] {
+        let answer = json(tree.path(), &arguments);
+        assert_eq!(
+            answer.code, 3,
+            "{arguments:?}: {} {}",
+            answer.document, answer.stderr
+        );
+        assert_eq!(codes(&answer.document), ["@project.busy"], "{arguments:?}");
+        assert_eq!(
+            answer.document["workspaceRevision"],
+            Value::Null,
+            "{arguments:?}"
+        );
+    }
+    held.release();
+}
+
+/// `ATK-output-bound-applied-edit`: a result past the bound is the exhausted
+/// envelope with `applied: false`, nothing written, and no reserved file.
+#[test]
+fn atk_output_bound_applied_edit() {
+    let tree = case_tree(P);
+    let original = tree.read("src/app/math.vib");
+    let large = format!("\"return \\\"{}\\\"\"", "a".repeat(17 * 1024 * 1024));
+    let written = json(
+        tree.path(),
+        &["edit", "replace", "@app.math.double.do", &large, "--write"],
+    );
+    assert_eq!(written.code, 1);
+    assert_eq!(written.document["status"], "unknown");
+    assert_eq!(written.document["limits"]["reached"][0], "outputBytes");
+    assert_eq!(written.document["payload"]["applied"], false);
+    assert_eq!(tree.read("src/app/math.vib"), original);
+    assert!(!tree.join("src/app/.math.vib.vibra-publish").exists());
+}
+
+/// The identity of the approval of the gate tree.
+fn approval_of(tree: &Path) -> String {
+    let check = json(tree, &["check"]);
+    check.document["approvals"][0]["identity"]
+        .as_str()
+        .expect("an approval")
+        .to_owned()
+}
+
+/// Replaces `from` with `to` in the pinned file `path` of the gate tree and
+/// records its new digest in the approval, so the approval is current over
+/// the unformatted file; the approval's identity.
+fn unformat(tree: &TempDir, path: &str, from: &str, to: &str) -> String {
+    let original = tree.read(path);
+    assert!(original.contains(from), "{path} holds `{from}`");
+    let changed = original.replacen(from, to, 1);
+    tree.write(path, &changed);
+    let approval = tree.read("approvals/gate.vibon");
+    let old = digest(original.as_bytes());
+    assert!(approval.contains(&old), "the approval pins {path}");
+    tree.write(
+        "approvals/gate.vibon",
+        &approval.replace(&old, &digest(changed.as_bytes())),
+    );
+    let check = json(tree.path(), &["check"]);
+    assert_eq!(
+        check.document["approvals"][0]["state"], "@current",
+        "{}",
+        check.document
+    );
+    approval_of(tree.path())
+}
+
+/// `ATK-fmt-write-pinned-denied` and `ATK-fmt-write-unpinned-voids`: an
+/// unformatted pinned module under a current approval is refused under the
+/// pin, and written without it, its `voids` naming the approval with
+/// `@file`.
+#[test]
+fn atk_fmt_write_pinned_module() {
+    let tree = case_tree(GATE);
+    let identity = unformat(&tree, "tests/helpers.vib", "fn label", "fn  label");
+    let unformatted = tree.read("tests/helpers.vib");
+    let denied = json(
+        tree.path(),
+        &[
+            "fmt",
+            "tests/helpers.vib",
+            "--write",
+            "--expect-approval",
+            &identity,
+        ],
+    );
+    assert_eq!(denied.code, 1, "{} {}", denied.document, denied.stderr);
+    assert_eq!(codes(&denied.document), ["@tool.actionDenied"]);
+    assert_eq!(denied.document["payload"]["written"], false);
+    assert_eq!(tree.read("tests/helpers.vib"), unformatted);
+
+    let written = json(tree.path(), &["fmt", "tests/helpers.vib", "--write"]);
+    assert_eq!(written.code, 0, "{}", written.document);
+    assert_eq!(written.document["payload"]["written"], true);
+    assert_eq!(written.document["payload"]["durable"], true);
+    let voids = written.document["payload"]["voids"]
+        .as_array()
+        .expect("voids");
+    assert_eq!(voids.len(), 1, "{}", written.document);
+    assert_eq!(voids[0]["causes"][0]["kind"], "@file");
+    assert_eq!(voids[0]["causes"][0]["subject"], "tests/helpers.vib");
+    let check = json(tree.path(), &["check"]);
+    assert_eq!(check.document["approvals"][0]["state"], "@stale");
+}
+
+/// `ATK-fmt-write-project-file-voids`: `project.vibon` is pinned, so its
+/// write is refused under the pin and voids the approval without it.
+#[test]
+fn atk_fmt_write_project_file_voids() {
+    let tree = case_tree(GATE);
+    let identity = unformat(
+        &tree,
+        "project.vibon",
+        "  format: @project.v2",
+        "  format:    @project.v2",
+    );
+    let unformatted = tree.read("project.vibon");
+    let preview = json(tree.path(), &["fmt", "project.vibon"]);
+    assert_eq!(
+        preview.document["payload"]["changed"], true,
+        "{}",
+        preview.document
+    );
+    let denied = json(
+        tree.path(),
+        &[
+            "fmt",
+            "project.vibon",
+            "--write",
+            "--expect-approval",
+            &identity,
+        ],
+    );
+    assert_eq!(denied.code, 1, "{} {}", denied.document, denied.stderr);
+    assert_eq!(codes(&denied.document), ["@tool.actionDenied"]);
+    assert!(
+        denied.document["diagnostics"][0]["related"]
+            .as_array()
+            .expect("related")
+            .iter()
+            .any(|related| related["span"]["sourceId"] == "project.vibon"),
+        "{}",
+        denied.document
+    );
+    assert_eq!(tree.read("project.vibon"), unformatted);
+    let written = json(tree.path(), &["fmt", "project.vibon", "--write"]);
+    assert_eq!(written.code, 0, "{}", written.document);
+    let cause = &written.document["payload"]["voids"][0]["causes"][0];
+    assert_eq!(cause["kind"], "@file", "{}", written.document);
+    assert_eq!(cause["subject"], "project.vibon", "{}", written.document);
+    let check = json(tree.path(), &["check"]);
+    assert_eq!(check.document["approvals"][0]["state"], "@stale");
+}
+
+/// `ATK-fmt-write-standalone-vibon`, `ATK-fmt-write-standalone-stale-pin-refused`,
+/// and the third line of `ATK-coordination-fmt-syntax-only-holds`: a
+/// syntax-only file is written under the pin with no void and no revision
+/// change; a stale pin refuses it first; a vendored file, an approval, and a
+/// file of a package the command does not hold are invalid input.
+#[test]
+fn atk_fmt_write_syntax_only() {
+    let tree = case_tree(GATE);
+    let identity = approval_of(tree.path());
+    tree.write("notes.vibon", "{a:   1}\n");
+    let before = checked_revision(tree.path());
+    let written = json(
+        tree.path(),
+        &[
+            "fmt",
+            "notes.vibon",
+            "--write",
+            "--expect-approval",
+            &identity,
+        ],
+    );
+    assert_eq!(written.code, 0, "{}", written.document);
+    assert_eq!(written.document["payload"]["written"], true);
+    assert_eq!(
+        written.document["payload"]["voids"],
+        Value::Array(Vec::new())
+    );
+    assert_eq!(tree.read("notes.vibon"), "{a: 1}\n");
+    assert_eq!(checked_revision(tree.path()), before);
+    let check = json(tree.path(), &["check"]);
+    assert_eq!(check.document["approvals"][0]["state"], "@current");
+
+    for path in [
+        "dep/x/notes.vibon",
+        "approvals/app.vibon",
+        "nested/notes.vibon",
+    ] {
+        tree.write(path, "{a:   1}\n");
+    }
+    tree.write("nested/project.vibon", "{format:   @project.v2}\n");
+    for path in [
+        "dep/x/notes.vibon",
+        "approvals/app.vibon",
+        "nested/notes.vibon",
+    ] {
+        let refused = json(tree.path(), &["fmt", path, "--write"]);
+        assert_eq!(refused.code, 2, "{path}: {}", refused.document);
+        assert_eq!(
+            refused.document["result"], "@command.invalidInput",
+            "{path}"
+        );
+        assert_eq!(tree.read(path), "{a:   1}\n", "{path}");
+    }
+
+    tree.write("notes.vibon", "{a:   2}\n");
+    let main = tree.read("tests/main.vib");
+    tree.write("tests/main.vib", &format!("{main}// changed by hand\n"));
+    let refused = json(
+        tree.path(),
+        &[
+            "fmt",
+            "notes.vibon",
+            "--write",
+            "--expect-approval",
+            &identity,
+        ],
+    );
+    assert_eq!(refused.code, 1, "{}", refused.document);
+    assert_eq!(codes(&refused.document), ["@project.staleApproval"]);
+    assert_eq!(tree.read("notes.vibon"), "{a:   2}\n");
+    let written = json(tree.path(), &["fmt", "notes.vibon", "--write"]);
+    assert_eq!(written.code, 0, "{}", written.document);
+}
+
+/// `ATK-fmt-write-through-apply`: `fmt --write` publishes through the commit
+/// of a plan: the commit's one move is the file's, the file holds the
+/// formatted text, and no reserved file remains; `format_plan` keeps no
+/// writer of its own (`engine_writes.rs` finds no rename outside the write
+/// path).
+#[test]
+fn atk_fmt_write_through_apply() {
+    let tree = case_tree(P);
+    let module = tree.read("src/app/math.vib");
+    tree.write(
+        "src/app/math.vib",
+        &module.replace("fn double", "fn  double"),
+    );
+    let moves = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recorded = std::sync::Arc::clone(&moves);
+    let _hook = hook::install(tree.path(), move |point| {
+        if let Point::Move(path) = point {
+            recorded.lock().expect("moves").push((*path).to_owned());
+        }
+        Ok(())
+    });
+    let written = json(tree.path(), &["fmt", "src/app/math.vib", "--write"]);
+    assert_eq!(written.code, 0, "{}", written.document);
+    assert_eq!(written.document["payload"]["written"], true);
+    assert_eq!(*moves.lock().expect("moves"), ["src/app/math.vib"]);
+    assert_eq!(tree.read("src/app/math.vib"), module);
+    assert!(!tree.join("src/app/.math.vib.vibra-publish").exists());
+    let source = include_str!("../../../vibra-workspace/src/format_plan.rs");
+    assert!(!source.contains("fn write("), "format_plan writes nothing");
+}
+
+/// `ATK-coordination-fmt-syntax-only-holds`, its first two lines: `fmt` of a
+/// syntax-only file of the root and of one of the dependency takes its
+/// shared hold on the file's own package, the nearest `project.vibon` above
+/// it, before it reads the file and releases it after. The hook is installed
+/// on the file's own package alone, so it is reached only when that package
+/// is held: the result holds the bytes the file had once the hold was taken,
+/// not those it has once the hold is released. A writer of that package
+/// alone starts while the hold is held: with the coordination files present
+/// it is busy, so the result reads before the write, and applies after;
+/// with none, the reader held nothing and begins again, so the result reads
+/// after the write and names its revision (Q56).
+#[test]
+fn atk_coordination_fmt_syntax_only_holds() {
+    for coordinated in [true, false] {
+        fmt_syntax_only_holds(coordinated);
+    }
+}
+
+fn fmt_syntax_only_holds(coordinated: bool) {
+    let lines: [(&str, &str, [&str; 5]); 2] = [
+        (
+            "notes.vibon",
+            ".",
+            [
+                "edit",
+                "replace",
+                "@tests.helpers.label.do",
+                "\"return \\\"labels\\\"\"",
+                "--write",
+            ],
+        ),
+        (
+            "gate-pure/notes.vibon",
+            "gate-pure",
+            [
+                "edit",
+                "replace",
+                "@gatePure.paths.logName.do",
+                "\"return Str.concat(name \\\".text\\\")\"",
+                "--write",
+            ],
+        ),
+    ];
+    for (path, package, writer) in lines {
+        // A tree of its own: a writer creates the coordination files.
+        let tree = case_tree(GATE);
+        if coordinated {
+            tree.write(COORDINATION, "");
+            tree.write(&format!("gate-pure/{COORDINATION}"), "");
+        }
+        tree.write(path, "{a:   1}\n");
+        let own = std::fs::canonicalize(tree.join(package)).expect("canonical");
+        let written = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let record = std::sync::Arc::clone(&written);
+        let (file, writer_root) = (tree.join(path), own.clone());
+        let rounds = std::sync::atomic::AtomicUsize::new(0);
+        let hook = hook::install(&own, move |point| {
+            let ordering = std::sync::atomic::Ordering::SeqCst;
+            match point {
+                // Each hold of the package gives the file new bytes; the
+                // first starts the writer.
+                Point::Acquired { mode: Mode::Shared } => {
+                    let round = rounds.fetch_add(1, ordering) + 1;
+                    std::fs::write(&file, format!("{{a:   {round}}}\n"))?;
+                    if round > 1 {
+                        return Ok(());
+                    }
+                    let (answer, answered) = std::sync::mpsc::channel();
+                    let root = writer_root.clone();
+                    std::thread::spawn(move || {
+                        let _ = answer.send(json(&root, &writer).code);
+                    });
+                    let code = answered
+                        .recv_timeout(std::time::Duration::from_secs(30))
+                        .expect("the writer answers within 30 s");
+                    *record.lock().expect("written") = Some(code);
+                }
+                // Each release does too, once the writer answered.
+                Point::Released if record.lock().expect("written").is_some() => {
+                    let round = rounds.load(ordering);
+                    std::fs::write(&file, format!("{{b:   {round}}}\n"))?;
+                }
+                _ => {}
+            }
+            Ok(())
+        });
+        let previewed = json(tree.path(), &["fmt", path]);
+        drop(hook);
+        assert_eq!(previewed.code, 0, "{path}: {}", previewed.document);
+        let after = tree.read(path);
+        let round = after
+            .strip_prefix("{b:   ")
+            .and_then(|rest| rest.strip_suffix("}\n"))
+            .unwrap_or_else(|| panic!("{path}: released after the read: {after}"));
+        assert_eq!(
+            previewed.document["payload"]["text"],
+            format!("{{a: {round}}}\n"),
+            "{path}: read under the last hold of its own package"
+        );
+        if coordinated {
+            assert_eq!(*written.lock().expect("written"), Some(3), "{path}: busy");
+            assert_eq!(json(&own, &writer).code, 0, "{path}: applies after");
+        } else {
+            assert_eq!(
+                *written.lock().expect("written"),
+                Some(0),
+                "{path}: applied"
+            );
+            assert_eq!(
+                previewed.document["workspaceRevision"],
+                checked_revision(tree.path()),
+                "{path}: read after the write"
+            );
+        }
+    }
+}

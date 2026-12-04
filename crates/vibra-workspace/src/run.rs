@@ -292,6 +292,26 @@ pub fn run_target(
     }
 }
 
+/// [`run_target`] on a driver the caller gives: the program's standard
+/// output and standard error are what `output` reads of the driver once
+/// every grant is released. A test that observes or paces the program's
+/// host calls runs it through this.
+#[must_use]
+pub fn run_target_on<D: Driver>(
+    snapshot: &SourceSnapshot,
+    target: Option<&str>,
+    driver: &mut D,
+    budget: MemoryBudget,
+    expectations: &Expectations,
+    output: impl FnOnce(&D) -> (Vec<u8>, Vec<u8>),
+) -> RunOutcome {
+    let revision = workspace_revision(&snapshot.revision_records()).unwrap_or_default();
+    match prepare(snapshot, target, &revision, expectations) {
+        Err(ended) => *ended,
+        Ok(prepared) => prepared.run(driver, budget, output),
+    }
+}
+
 /// The trace of a run that recorded nothing.
 fn empty_trace(revision: &str, target: Option<&str>) -> AuditTrace {
     AuditTrace {

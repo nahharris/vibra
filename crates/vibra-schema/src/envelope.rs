@@ -140,11 +140,18 @@ pub struct FmtPayload {
     pub path: String,
     /// Whether the input bytes differ from the formatted bytes.
     pub changed: bool,
-    /// Whether the file was replaced.
+    /// Whether the file was replaced: true once its move returned, the one
+    /// commit indicator of the write.
     pub written: bool,
+    /// Whether the replacement is durable: true once the flush of its
+    /// directory after the move returned.
+    pub durable: bool,
     /// The formatted or planned text; `null` after a write, or when the file
     /// was never read or is not UTF-8.
     pub text: Option<String>,
+    /// The approvals the write voids, as a plan's `voids`; empty unless
+    /// written.
+    pub voids: Vec<crate::VoidedRecord>,
 }
 
 /// The kind of a bare guard obligation.
@@ -311,7 +318,9 @@ impl Payload {
                 path: fmt.path.clone(),
                 changed: fmt.changed,
                 written: fmt.written,
+                durable: fmt.durable,
                 text: None,
+                voids: Vec::new(),
             }),
             Self::Check(_) => Self::Check(CheckPayload {
                 accepted: false,

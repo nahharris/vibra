@@ -93,7 +93,9 @@ fn fmt_payload(text: String) -> Payload {
         path: "src/app/main.vib".to_owned(),
         changed: true,
         written: false,
+        durable: false,
         text: Some(text),
+        voids: Vec::new(),
     })
 }
 

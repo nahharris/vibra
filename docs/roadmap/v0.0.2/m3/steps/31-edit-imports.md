@@ -24,7 +24,7 @@ Crates: `vibra-workspace`, `vibra-cli`, `conformance/cases`.
 | `crates/vibra-syntax/src/source/mod.rs:31` | `pub use declaration::{Atom, AtomPart, Declaration, Ident, Use}` | the typed view of a `use` |
 | `crates/vibra-resolve/src/snapshot.rs:108` | `pub struct ResolvedImport` | the resolution the plan must keep |
 | `crates/vibra-resolve/src/snapshot.rs:151` | `pub struct ResolvedReference` | which imports a reference resolves through |
-| `crates/vibra-workspace/src/format_plan.rs:369` | `pub fn format_mode` | the path check of a module |
+| `crates/vibra-workspace/src/format_plan.rs:358` | `pub fn format_mode` | the path check of a module |
 
 Proposed: `edit::imports::plan_imports`, filled into the operation table of
 step 02; `vibra-cli::edit::imports::run`.

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use vibra_cli::args::parse;
 use vibra_cli::inventory::{LINES, OPERATION_PROFILES, capabilities, profile_of};
 
-use crate::support::envelope;
+use crate::support::{TempDir, envelope, envelope_in};
 
 /// The specification chapter the command surface is written in.
 const TOOLING: &str = include_str!("../../../../docs/spec/05-tooling.md");
@@ -73,35 +73,28 @@ fn every_parsed_command_has_an_inventory_row() {
 /// not yet support is unavailable whatever its operands hold. The lines the
 /// specification batch of M3 adds are such commands until their steps land.
 /// `reference` is supported, every kind of it; `approve` is supported, and
-/// its `--write` is tested in `approve.rs`; the written edits are supported,
-/// and their `--write` stays unavailable until step 19.
+/// its `--write` is tested in `approve.rs`; the written edits are supported
+/// with their `--write` (step 19), so a line with `--write` is answered as
+/// its preview is when it writes nothing, and never as unavailable.
 #[test]
-fn the_lines_of_the_m3_surface_are_unavailable_whatever_their_operands() {
+fn the_written_edit_lines_are_answered_as_their_previews() {
     let lines: [&[&str]; 4] = [
-        &["edit", "insert", "@a", "not VIBON", "--write"],
-        &["edit", "remove", "@a.b", "--write"],
-        &["edit", "plan", "[]", "--write"],
-        &["edit", "replace", "src/a.vib:4", "x", "--write"],
+        &["edit", "insert", "@a", "not VIBON"],
+        &["edit", "remove", "@a.b"],
+        &["edit", "plan", "[]"],
+        &["edit", "replace", "src/a.vib:4", "x"],
     ];
+    let outside = TempDir::new("inventory-written-edits");
     for line in lines {
-        let mut arguments = vec!["--format", "json"];
-        arguments.extend_from_slice(line);
-        let (code, document) = envelope(&arguments);
-        assert_eq!(code, 4, "{arguments:?}: {document}");
-        assert_eq!(document["result"], "@command.unavailable", "{arguments:?}");
-        assert_eq!(document["status"], "unsupported", "{arguments:?}");
-        assert_eq!(document["workspaceRevision"], json!(null), "{arguments:?}");
-        assert_eq!(
-            document["diagnostics"]
-                .as_array()
-                .expect("diagnostics")
-                .iter()
-                .map(|diagnostic| diagnostic["code"].as_str().expect("a code"))
-                .collect::<Vec<_>>(),
-            ["@tool.unavailable"],
-            "{arguments:?}: the command-line context's one diagnostic"
-        );
-        assert_eq!(document["payload"], json!({}), "{arguments:?}");
+        let mut preview = vec!["--format", "json"];
+        preview.extend_from_slice(line);
+        let mut written = preview.clone();
+        written.push("--write");
+        let (code, document) = envelope_in(outside.path(), &written);
+        let (preview_code, preview_document) = envelope_in(outside.path(), &preview);
+        assert_ne!(document["result"], "@command.unavailable", "{written:?}");
+        assert_eq!(code, preview_code, "{written:?}: {document}");
+        assert_eq!(document, preview_document, "{written:?}");
     }
 }
 

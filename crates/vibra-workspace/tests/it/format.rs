@@ -1,8 +1,10 @@
 //! The format plan: path admission, the captured-module rule, syntax-only
-//! formatting, recovery, and the atomic write.
+//! formatting, recovery, and the write through the commit of a plan.
 
 use vibra_diagnostics::DiagnosticCode;
-use vibra_workspace::{Discovery, WorkspaceCapture, plan_format};
+use vibra_workspace::edit::Planned;
+use vibra_workspace::edit::apply::{self, Applied, Destinations, Request};
+use vibra_workspace::{Discovery, Expectations, WorkspaceCapture, plan_format};
 
 use crate::support::{LIBRARY, TempDir, link_directory};
 
@@ -21,6 +23,29 @@ fn plan(root: &TempDir, path: &str) -> vibra_workspace::FormatPlan {
     .expect("an admitted extension")
 }
 
+/// `fmt --write path`: the format plan computed under the writer's hold and
+/// published as a syntax-only destination or a source document.
+fn write(root: &TempDir, path: &str) -> Applied {
+    let expectations = Expectations::default();
+    let plan = |capture: &WorkspaceCapture| match plan_format(
+        root.path(),
+        capture,
+        path,
+        &expectations,
+    ) {
+        Ok(format) => apply::format_proposal(capture, &format),
+        Err(invalid) => Planned::InvalidInput(invalid.reason().to_owned()),
+    };
+    apply::publish_source(&Request {
+        workspace: root.path(),
+        discovery: Discovery::Exact,
+        expectations: &expectations,
+        destinations: Destinations::SyntaxOnly,
+        fits: &|_| true,
+        plan: &plan,
+    })
+    .applied
+}
 fn codes(plan: &vibra_workspace::FormatPlan) -> Vec<DiagnosticCode> {
     plan.diagnostics()
         .iter()
@@ -48,7 +73,10 @@ fn a_file_that_is_not_utf8_plans_no_edit() {
         );
         assert_eq!(plan.text(), None, "{path}: no lossy decoding");
         assert!(!plan.changed(), "{path}");
-        assert_eq!(plan.write(), Ok(false), "{path}");
+        assert!(
+            matches!(write(&root, path), Applied::Unplanned(_)),
+            "{path}: nothing written"
+        );
         assert_eq!(
             std::fs::read(root.join(path)).expect("file"),
             bytes,
@@ -61,7 +89,11 @@ fn a_file_that_is_not_utf8_plans_no_edit() {
 fn write_replaces_a_changed_file_and_a_second_plan_is_unchanged() {
     let root = TempDir::project("fmt-write", LIBRARY, &[("src/app/main.vib", MESSY)]);
     let first = plan(&root, "src/app/main.vib");
-    assert_eq!(first.write(), Ok(true));
+    assert!(first.changed());
+    assert!(matches!(
+        write(&root, "src/app/main.vib"),
+        Applied::Applied(_)
+    ));
     assert_eq!(root.read("src/app/main.vib"), CANONICAL);
     let leftovers = std::fs::read_dir(root.join("src/app"))
         .expect("directory")
@@ -69,7 +101,10 @@ fn write_replaces_a_changed_file_and_a_second_plan_is_unchanged() {
     assert_eq!(leftovers, 1, "no temporary file is left");
     let second = plan(&root, "src/app/main.vib");
     assert!(!second.changed());
-    assert_eq!(second.write(), Ok(false));
+    assert!(matches!(
+        write(&root, "src/app/main.vib"),
+        Applied::Unplanned(_)
+    ));
     assert_ne!(first.revision(), second.revision());
 }
 

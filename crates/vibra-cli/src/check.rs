@@ -20,7 +20,7 @@ use vibra_schema::{
     SpanDocument, Status,
 };
 use vibra_workspace::{
-    Discovery, Mode, Obligation, WorkspaceCapture, check_snapshot, is_target_atom,
+    Discovery, Obligation, WorkspaceCapture, check_snapshot, is_target_atom,
 };
 
 use crate::args::Invocation;
@@ -126,15 +126,7 @@ fn records(
 /// is complete, and released then, before anything is checked or run
 /// (`docs/roadmap/v0.0.2/m3/spec-questions.md`, Q56).
 pub(crate) fn capture(invocation: &Invocation) -> WorkspaceCapture {
-    let (capture, hold) = WorkspaceCapture::capture_holding(
-        &invocation.globals.workspace,
-        Discovery::Search,
-        Mode::Shared,
-    );
-    if let Some(hold) = hold {
-        hold.release();
-    }
-    capture
+    WorkspaceCapture::capture(&invocation.globals.workspace, Discovery::Search)
 }
 
 /// The target the first operand of `invocation` names, if it has one, and

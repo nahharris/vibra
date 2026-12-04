@@ -197,6 +197,25 @@ pub struct Captured {
     /// The locks the capture took, which the caller releases; `None` when
     /// it took none.
     pub hold: Option<Hold>,
+    /// The local packages the capture read, the root's first: the set a
+    /// command must hold for what it read.
+    pub packages: Vec<PathBuf>,
+}
+
+/// How a capture holds the packages it reads (Q56).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Holding {
+    /// It acquires its set in `mode`, starting from the invoked root and
+    /// `also`, and returns the hold to the caller.
+    Acquire {
+        /// How the packages are held.
+        mode: Mode,
+        /// Packages known to be in the set before discovery.
+        also: Vec<PathBuf>,
+    },
+    /// It reads inside a hold its caller already owns, such as the staged
+    /// capture of a plan, and takes no lock.
+    Inside,
 }
 
 /// What stopped a walk: every fault, and the bytes of each input document
@@ -221,8 +240,8 @@ impl From<Vec<Diagnostic>> for CaptureFault {
 
 /// One round of the acquisition loop.
 enum Round {
-    /// The capture is complete under the hold.
-    Done(Box<Result<SourceSnapshot, CaptureFault>>),
+    /// The capture is complete under the hold, with the packages read.
+    Done(Box<Result<SourceSnapshot, CaptureFault>>, Vec<PathBuf>),
     /// The dependency graph names packages the hold does not cover.
     Grow(Vec<PathBuf>),
 }
@@ -254,6 +273,27 @@ impl SourceSnapshot {
         discovery: Discovery,
         mode: Mode,
     ) -> Captured {
+        Self::capture_with(
+            tree,
+            start,
+            discovery,
+            &Holding::Acquire {
+                mode,
+                also: Vec::new(),
+            },
+        )
+    }
+
+    /// [`Self::capture`], holding the packages as `holding` says. A reader
+    /// that found a package with no coordination file looks again after its
+    /// last read, and begins again when the file has appeared, at most
+    /// [`coordination::ROUNDS`] times (Q56).
+    pub fn capture_with(
+        tree: &dyn FileTree,
+        start: &Path,
+        discovery: Discovery,
+        holding: &Holding,
+    ) -> Captured {
         let root = match locate(tree, start, discovery) {
             Ok(root) => root,
             Err(diagnostics) => {
@@ -263,21 +303,32 @@ impl SourceSnapshot {
                     snapshot: Err(diagnostics),
                     documents: Vec::new(),
                     hold: None,
+                    packages: Vec::new(),
                 };
             }
         };
         let mut known = vec![root.clone()];
-        for _ in 0..coordination::ROUNDS {
-            let hold = match coordination::acquire(&root, &known, mode) {
-                Ok(hold) => hold,
-                Err(held) => {
-                    return Captured {
-                        project: None,
-                        root: None,
-                        snapshot: Err(busy(held.package())),
-                        documents: Vec::new(),
-                        hold: None,
-                    };
+        if let Holding::Acquire { also, .. } = holding {
+            known.extend(also.iter().cloned());
+        }
+        let (mut grown, mut retried) = (0, 0);
+        while grown < coordination::ROUNDS && retried <= coordination::ROUNDS {
+            let hold = match holding {
+                Holding::Inside => None,
+                Holding::Acquire { mode, .. } => {
+                    match coordination::acquire(&root, &known, *mode) {
+                        Ok(hold) => Some(hold),
+                        Err(blocked) => {
+                            return Captured {
+                                project: None,
+                                root: None,
+                                snapshot: Err(blocked.diagnostics()),
+                                documents: Vec::new(),
+                                hold: None,
+                                packages: Vec::new(),
+                            };
+                        }
+                    }
                 }
             };
             let found = match load(tree, &root) {
@@ -291,17 +342,51 @@ impl SourceSnapshot {
                             vec![(crate::project::PROJECT_FILE_NAME.to_owned(), bytes)]
                         })
                         .unwrap_or_default();
+                    if let Some(held) = &hold
+                        && held.mode() == Mode::Shared
+                        && retried < coordination::ROUNDS
+                        && held.recheck() == coordination::Released::Retry
+                    {
+                        retried += 1;
+                        if let Some(hold) = hold {
+                            coordination::release(hold);
+                        }
+                        continue;
+                    }
                     return Captured {
                         project: None,
-                        root: Some(root),
+                        root: Some(root.clone()),
                         snapshot: Err(diagnostics),
                         documents,
-                        hold: Some(hold),
+                        hold,
+                        packages: known,
                     };
                 }
             };
-            match Self::round(tree, &found, &known) {
-                Round::Done(snapshot) => {
+            let held = match holding {
+                Holding::Inside => None,
+                Holding::Acquire { .. } => Some(known.as_slice()),
+            };
+            match Self::round(tree, &found, held) {
+                Round::Done(snapshot, packages) => {
+                    coordination::hook::reach(
+                        &known,
+                        &coordination::hook::Point::Captured,
+                    );
+                    // A reader looks once more at every package it found
+                    // with no coordination file: one that appeared means a
+                    // writer started, and the capture begins again (Q56).
+                    if let Some(held) = &hold
+                        && held.mode() == Mode::Shared
+                        && retried < coordination::ROUNDS
+                        && held.recheck() == coordination::Released::Retry
+                    {
+                        retried += 1;
+                        if let Some(hold) = hold {
+                            coordination::release(hold);
+                        }
+                        continue;
+                    }
                     let (snapshot, documents) = match *snapshot {
                         Ok(snapshot) => (Ok(snapshot), Vec::new()),
                         Err(fault) => (Err(fault.diagnostics), fault.documents),
@@ -311,12 +396,16 @@ impl SourceSnapshot {
                         root: Some(root),
                         snapshot,
                         documents,
-                        hold: Some(hold),
+                        hold,
+                        packages,
                     };
                 }
                 Round::Grow(packages) => {
-                    coordination::release(hold);
+                    if let Some(hold) = hold {
+                        coordination::release(hold);
+                    }
                     known.extend(packages);
+                    grown += 1;
                 }
             }
         }
@@ -328,46 +417,52 @@ impl SourceSnapshot {
             snapshot: Err(busy(&root)),
             documents: Vec::new(),
             hold: None,
+            packages: Vec::new(),
         }
     }
-
     /// One round of [`Self::capture`] over the discovered `project`,
-    /// whose packages `held` are held.
+    /// whose packages `held` are held; `None` inside a caller's hold, where
+    /// the set never grows.
     fn round(
         tree: &dyn FileTree,
         project: &DiscoveredProject,
-        held: &[PathBuf],
+        held: Option<&[PathBuf]>,
     ) -> Round {
+        let root = vec![project.root().to_path_buf()];
         let mut roots = match validate_roots(tree, project) {
             Ok(roots) => roots,
-            Err(diagnostics) => return Round::Done(Box::new(Err(diagnostics.into()))),
+            Err(diagnostics) => {
+                return Round::Done(Box::new(Err(diagnostics.into())), root);
+            }
         };
         let loaded = crate::dependencies::load(tree, project);
         let outside = loaded
             .packages
             .iter()
-            .filter(|package| !held.contains(package))
+            .filter(|package| held.is_some_and(|held| !held.contains(package)))
             .cloned()
             .collect::<Vec<_>>();
         if !outside.is_empty() {
             return Round::Grow(outside);
         }
+        let packages = loaded.packages;
         let dependencies = match loaded.dependencies {
             Ok(dependencies) => dependencies,
             Err(diagnostics) => {
-                return Round::Done(Box::new(Err(CaptureFault {
-                    diagnostics,
-                    documents: loaded.documents,
-                })));
+                return Round::Done(
+                    Box::new(Err(CaptureFault {
+                        diagnostics,
+                        documents: loaded.documents,
+                    })),
+                    packages,
+                );
             }
         };
         add_dependency_roots(&mut roots, &dependencies);
-        Round::Done(Box::new(Self::read(
-            tree,
-            project.clone(),
-            &roots,
-            &dependencies,
-        )))
+        Round::Done(
+            Box::new(Self::read(tree, project.clone(), &roots, &dependencies)),
+            packages,
+        )
     }
 
     /// Walks every root and copies the modules' bytes.

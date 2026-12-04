@@ -295,17 +295,39 @@ fn ill_formed_operands_are_invalid_input() {
     }
 }
 
-/// `--write` stays unavailable until step 19, whatever the operands hold.
+/// `--write` writes the plan its preview shows (step 19): the file holds the
+/// edit's bytes and the written plan is the preview's but for its bits.
 #[test]
-fn write_is_unavailable() {
+fn write_applies_the_plan_the_preview_shows() {
     let directory = tree("edit-cli-write");
+    let line = ["replace", "@app.math.double.do", "\"return n\""];
+    let (_, preview) = edit(&directory, &line);
     let (code, document) = edit(
         &directory,
         &["replace", "@app.math.double.do", "\"return n\"", "--write"],
     );
-    assert_eq!(code, 4, "{document}");
-    assert_eq!(codes(&document), ["@tool.unavailable"]);
-    assert_eq!(directory.read("src/app/math.vib"), MATH);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(codes(&document), Vec::<String>::new());
+    assert_eq!(document["payload"]["applied"], true);
+    let edits = preview["payload"]["plan"]["edits"]
+        .as_array()
+        .expect("edits");
+    assert_eq!(edits.len(), 1, "{preview}");
+    let start = usize::try_from(edits[0]["span"]["start"].as_u64().expect("start"))
+        .expect("an offset");
+    let end = usize::try_from(edits[0]["span"]["end"].as_u64().expect("end"))
+        .expect("an offset");
+    let replacement = edits[0]["replacement"].as_str().expect("replacement");
+    let expected = format!("{}{replacement}{}", &MATH[..start], &MATH[end..]);
+    assert_eq!(directory.read("src/app/math.vib"), expected);
+    let mut written = document["payload"]["plan"].clone();
+    for entry in written["documents"].as_array_mut().expect("documents") {
+        assert_eq!(entry["written"], true);
+        assert_eq!(entry["durable"], true);
+        entry["written"] = json!(false);
+        entry["durable"] = json!(false);
+    }
+    assert_eq!(written, preview["payload"]["plan"]);
 }
 
 /// A plan holding an operation whose planner is outside this release is
