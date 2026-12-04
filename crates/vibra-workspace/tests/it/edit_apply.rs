@@ -1142,6 +1142,36 @@ fn atk_edit_apply_symlink_refused() {
         outcome.applied
     );
     assert_eq!(outside.read("math.vib"), original);
+
+    // The link replaces the module after the plan, before the first move:
+    // the commit itself refuses it.
+    let tree = case_tree(P);
+    let module = tree.join("src/app/math.vib");
+    let target = outside.join("math.vib");
+    let _hook = hook::install(tree.path(), move |point| {
+        if matches!(point, Point::Planned) {
+            std::fs::remove_file(&module)?;
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(&target, &module)?;
+            #[cfg(windows)]
+            std::os::windows::fs::symlink_file(&target, &module)?;
+        }
+        Ok(())
+    });
+    let outcome = write(tree.path(), &case_operations(P));
+    assert!(
+        matches!(outcome.applied, Applied::Stale(..) | Applied::Failed(..)),
+        "{:?}",
+        outcome.applied
+    );
+    assert_eq!(outside.read("math.vib"), original);
+    assert!(
+        std::fs::symlink_metadata(tree.join("src/app/math.vib"))
+            .expect("the link")
+            .file_type()
+            .is_symlink(),
+        "the link is not replaced"
+    );
 }
 
 /// `ATK-output-bound-applied-edit`: a result whose largest form does not fit
