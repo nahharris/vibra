@@ -42,6 +42,7 @@ mod query_expansions;
 mod query_semantic;
 mod query_structural;
 mod query_subject;
+mod read_only;
 mod reference;
 mod reference_card;
 mod run_command;
