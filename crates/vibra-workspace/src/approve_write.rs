@@ -20,7 +20,7 @@
 //!    ([`present`], [`approval_document`]) computed from the checked
 //!    snapshot, and the plan of one document: `@created`, or `@changed` with
 //!    the revision of the approval found;
-//! 3. then the one commit gate of [`apply`](crate::edit::apply), item for
+//! 3. then the one commit gate of [`apply`], item for
 //!    item: the largest result rendered into the caller's bound; the
 //!    expected revision; the pin on the pre-state and on the result, a pin
 //!    on the approval the write replaces refused; the destination rule; the
