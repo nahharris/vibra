@@ -466,6 +466,9 @@ pub mod hook {
         },
         /// Every lock of the set was released.
         Released,
+        /// A capture read its last input, before a reader looks again at
+        /// the coordination files it found absent.
+        Captured,
         /// A writer's capture and plan are complete.
         Planned,
         /// A writer rendered the largest result its write can end with.
@@ -562,7 +565,7 @@ pub mod hook {
     }
 
     /// Reaches the hooks with `point` at a step that cannot fail.
-    pub(crate) fn reach(packages: &[PathBuf], point: &Point<'_>) {
+    pub fn reach(packages: &[PathBuf], point: &Point<'_>) {
         let _ = at(packages, point);
     }
 }

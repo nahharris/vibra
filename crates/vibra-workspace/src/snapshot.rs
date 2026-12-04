@@ -369,6 +369,10 @@ impl SourceSnapshot {
             };
             match Self::round(tree, &found, held) {
                 Round::Done(snapshot, packages) => {
+                    coordination::hook::reach(
+                        &known,
+                        &coordination::hook::Point::Captured,
+                    );
                     // A reader looks once more at every package it found
                     // with no coordination file: one that appeared means a
                     // writer started, and the capture begins again (Q56).
