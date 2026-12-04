@@ -170,6 +170,28 @@ pub struct ApprovalOutcome {
 /// [`apply::publish_approval`].
 #[must_use]
 pub fn write_approval(request: &ApprovalRequest<'_>) -> ApprovalOutcome {
+    renew(request, |request, target| {
+        apply::publish_approval(request, target)
+    })
+}
+
+/// The preview of [`write_approval`]: the same check, plan, and gate,
+/// under a shared hold, stopping before the move with
+/// [`Applied::Previewed`] or with the refusal the write gives
+/// ([`apply::preview_approval`]).
+#[must_use]
+pub fn preview_approval(request: &ApprovalRequest<'_>) -> ApprovalOutcome {
+    renew(request, |request, target| {
+        apply::preview_approval(request, target)
+    })
+}
+
+/// The renewal of `request.target` through `commit`, the write or the
+/// preview of [`apply`].
+fn renew(
+    request: &ApprovalRequest<'_>,
+    commit: fn(&Request<'_>, &str) -> apply::Outcome,
+) -> ApprovalOutcome {
     let checked: RefCell<Option<Checked>> = RefCell::new(None);
     let plan = |capture: &WorkspaceCapture| {
         let (decided, planned) = renewal(capture, request.target);
@@ -182,7 +204,7 @@ pub fn write_approval(request: &ApprovalRequest<'_>) -> ApprovalOutcome {
         }
         _ => false,
     };
-    let outcome = apply::publish_approval(
+    let outcome = commit(
         &Request {
             workspace: request.workspace,
             discovery: request.discovery,

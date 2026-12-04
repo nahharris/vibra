@@ -130,6 +130,9 @@ short, preferably one word: `edit imports` organizes imports.
   own, else `@project.staleApproval`; a mutating command whose result would
   void it is refused as `@tool.actionDenied` with nothing written;
   `approve --write` is refused under the pin of the target it would renew.
+  A mutating command without `--write` decides everything its write decides
+  before the first move, in the same order, the expected revision and the
+  pin before its plan, and answers what the write would answer there.
 - `edit fix` needs exactly one applicable safe fix. `edit rename` needs one
   resolved renameable identity. A subject that selects nothing is invalid
   input; one whose part selects several candidates with no ordinal part

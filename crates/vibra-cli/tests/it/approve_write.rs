@@ -471,7 +471,8 @@ fn atk_approve_write_expect_revision() {
     let (code, stale) = write(tree.path(), "@gate", &["--expect-revision", &planned]);
     assert_eq!(code, 1, "{stale}");
     assert_eq!(codes(&stale), ["@tool.stalePlan"]);
-    assert_eq!(stale["payload"]["written"], false);
+    // Decided before the check and the plan: nothing presented.
+    assert_eq!(stale["payload"], json!({}));
     assert!(!tree.join("approvals").exists());
     let (code, written) =
         write(tree.path(), "@gate", &["--expect-revision", &advanced]);

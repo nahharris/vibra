@@ -721,3 +721,291 @@ fn fmt_syntax_only_holds(coordinated: bool) {
         }
     }
 }
+
+// Step 26 (a): the fixes of the review of the edit lane, RE-01, RE-03 to
+// RE-06, RE-10, and RE-15 (`docs/roadmap/v0.0.2/m3/evidence/fix-edits.md`).
+
+/// `sha256:` and 64 zeros: a digest no approval and no revision has.
+fn zero() -> String {
+    format!("sha256:{}", "0".repeat(64))
+}
+
+/// Every entry beneath `directory` by its `/` path, a directory as `None`
+/// and a file as its bytes, the coordination files left out when
+/// `without_locks`.
+fn contents(
+    directory: &Path,
+    without_locks: bool,
+) -> std::collections::BTreeMap<String, Option<Vec<u8>>> {
+    let mut found = std::collections::BTreeMap::new();
+    let mut pending = vec![directory.to_path_buf()];
+    while let Some(next) = pending.pop() {
+        for entry in std::fs::read_dir(&next).expect("listing") {
+            let path = entry.expect("entry").path();
+            let relative = path
+                .strip_prefix(directory)
+                .expect("beneath")
+                .to_string_lossy()
+                .replace('\\', "/");
+            if without_locks && relative.ends_with(COORDINATION) {
+                continue;
+            }
+            if path.is_dir() {
+                found.insert(relative, None);
+                pending.push(path);
+            } else {
+                found.insert(relative, Some(std::fs::read(&path).expect("bytes")));
+            }
+        }
+    }
+    found
+}
+
+/// The gate tree with its approval made stale by an unpinned write, and the
+/// identity of that approval: the stale pin of the review's probes.
+fn stale_gate() -> (TempDir, String) {
+    let tree = case_tree(GATE);
+    let pin = approval_of(tree.path());
+    let voided = json(
+        tree.path(),
+        &[
+            "edit",
+            "replace",
+            "@tests.helpers.label.do",
+            "\"return \\\"labels\\\"\"",
+            "--write",
+        ],
+    );
+    assert_eq!(voided.code, 0, "{}", voided.document);
+    let check = json(tree.path(), &["check"]);
+    assert_eq!(check.document["approvals"][0]["state"], "@stale");
+    (tree, pin)
+}
+
+/// The members of an envelope a preview and its `--write` twin share when
+/// both are refused before the first move.
+fn answer(line: &Line) -> Value {
+    serde_json::json!({
+        "code": line.code,
+        "workspaceRevision": line.document["workspaceRevision"],
+        "status": line.document["status"],
+        "result": line.document["result"],
+        "diagnostics": line.document["diagnostics"],
+        "approvals": line.document["approvals"],
+        "payload": line.document["payload"],
+    })
+}
+
+/// Runs `arguments` as a preview and then with `--write` in `tree`: the
+/// preview leaves the tree equal with nothing left out, the write leaves it
+/// equal but for the coordination files, and both answer the same; that
+/// answer.
+fn twins(tree: &Path, arguments: &[&str]) -> Value {
+    let before = contents(tree, false);
+    let preview = json(tree, arguments);
+    assert_eq!(contents(tree, false), before, "{arguments:?}: the preview");
+    let mut written = arguments.to_vec();
+    written.push("--write");
+    let write = json(tree, &written);
+    let without = before
+        .into_iter()
+        .filter(|(path, _)| !path.ends_with(COORDINATION))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    assert_eq!(contents(tree, true), without, "{arguments:?}: the write");
+    assert_eq!(
+        answer(&preview),
+        answer(&write),
+        "{arguments:?}: the preview and its write"
+    );
+    answer(&write)
+}
+
+/// `ATK-fix-edit-preview-decides-the-pin` (RE-06): under a stale pin and
+/// under a pin no approval has, an edit preview answers
+/// `@project.staleApproval` as its write does; on a fresh tree, the preview of
+/// an edit that voids the pinned approval answers `@tool.actionDenied` as its
+/// write does; each tree equal.
+#[test]
+fn atk_fix_edit_preview_decides_the_pin() {
+    let (tree, pin) = stale_gate();
+    for pinned in [pin.as_str(), zero().as_str()] {
+        let answered = twins(
+            tree.path(),
+            &[
+                "edit",
+                "replace",
+                "@gate.main.meanText.do",
+                "\"return \\\"none\\n\\\"\"",
+                "--expect-approval",
+                pinned,
+            ],
+        );
+        assert_eq!(answered["code"], 1, "{answered}");
+        assert_eq!(answered["result"], "@command.diagnostics");
+        assert_eq!(answered["diagnostics"][0]["code"], "@project.staleApproval");
+        assert_eq!(answered["payload"]["applied"], false);
+    }
+
+    let tree = case_tree(GATE);
+    let pin = approval_of(tree.path());
+    let answered = twins(
+        tree.path(),
+        &[
+            "edit",
+            "replace",
+            "@tests.helpers.label.do",
+            "\"return \\\"labels\\\"\"",
+            "--expect-approval",
+            &pin,
+        ],
+    );
+    assert_eq!(answered["code"], 1, "{answered}");
+    assert_eq!(answered["diagnostics"][0]["code"], "@tool.actionDenied");
+    assert_eq!(answered["payload"]["applied"], false);
+}
+
+/// `ATK-fix-edit-preview-decides-the-revision` (RE-06): under a wrong
+/// expected revision an edit preview and a `fmt` preview answer
+/// `@tool.stalePlan` as their writes do, each tree equal.
+#[test]
+fn atk_fix_edit_preview_decides_the_revision() {
+    let tree = case_tree(P);
+    let answered = twins(
+        tree.path(),
+        &[
+            "edit",
+            "replace",
+            "@app.math.double.do",
+            "\"return n\"",
+            "--expect-revision",
+            &zero(),
+        ],
+    );
+    assert_eq!(answered["code"], 1, "{answered}");
+    assert_eq!(answered["diagnostics"][0]["code"], "@tool.stalePlan");
+    assert_eq!(answered["payload"]["applied"], false);
+    assert_eq!(answered["payload"]["resultingRevision"], Value::Null);
+
+    tree.write("loose.vibon", "{a:   1}\n");
+    let answered = twins(
+        tree.path(),
+        &["fmt", "loose.vibon", "--expect-revision", &zero()],
+    );
+    assert_eq!(answered["code"], 1, "{answered}");
+    assert_eq!(answered["diagnostics"][0]["code"], "@tool.stalePlan");
+    assert_eq!(answered["payload"]["written"], false);
+    assert_eq!(tree.read("loose.vibon"), "{a:   1}\n");
+}
+
+/// `ATK-fix-edit-approve-preview-decides` (RE-06): `approve` previews under
+/// a wrong expected revision, a pin no approval has, a stale pin, and the
+/// pin of the approval it would renew as its write answers, each tree equal.
+#[test]
+fn atk_fix_edit_approve_preview_decides() {
+    let tree = case_tree(GATE);
+    let pin = approval_of(tree.path());
+    for (option, value, code) in [
+        ("--expect-revision", zero(), "@tool.stalePlan"),
+        ("--expect-approval", zero(), "@project.staleApproval"),
+        ("--expect-approval", pin.clone(), "@tool.actionDenied"),
+    ] {
+        let answered = twins(tree.path(), &["approve", "@gate", option, &value]);
+        assert_eq!(answered["code"], 1, "{option} {value}: {answered}");
+        assert_eq!(answered["diagnostics"][0]["code"], code, "{answered}");
+    }
+    let (tree, pin) = stale_gate();
+    let answered = twins(
+        tree.path(),
+        &["approve", "@gate", "--expect-approval", &pin],
+    );
+    assert_eq!(answered["code"], 1, "{answered}");
+    assert_eq!(answered["diagnostics"][0]["code"], "@project.staleApproval");
+}
+
+/// `ATK-fix-edit-preview-creates-nothing` (RE-06, I6): a preview given
+/// both expectations, on a tree with no coordination file, runs the whole
+/// gate as a reader: the listing is unchanged and no coordination file
+/// appears.
+#[test]
+fn atk_fix_edit_preview_creates_nothing() {
+    let tree = case_tree(P);
+    let revision = checked_revision(tree.path());
+    let revision = revision.as_str().expect("a revision");
+    let before = contents(tree.path(), false);
+    let preview = json(
+        tree.path(),
+        &[
+            "edit",
+            "replace",
+            "@app.math.double.do",
+            "\"return n\"",
+            "--expect-revision",
+            revision,
+        ],
+    );
+    assert_eq!(preview.code, 0, "{}", preview.document);
+    let formatted = json(
+        tree.path(),
+        &["fmt", "src/app/math.vib", "--expect-revision", revision],
+    );
+    assert_eq!(formatted.code, 0, "{}", formatted.document);
+    assert_eq!(contents(tree.path(), false), before);
+    assert!(!tree.join(COORDINATION).exists());
+}
+
+/// `ATK-fix-edit-pin-before-the-plan` (RE-10): under a stale pin, a write
+/// whose text is a syntax rejection and a plan whose slots nest each answer
+/// `@project.staleApproval`, tree equal; and a write whose text is a syntax
+/// rejection under a wrong expected revision answers `@tool.stalePlan`.
+#[test]
+fn atk_fix_edit_pin_before_the_plan() {
+    let (tree, pin) = stale_gate();
+    let nested = "[{kind: @replace subject: @tests.helpers.label text: \"fn label returns text: Str do return \\\"a\\\" endfn\"} {kind: @replace subject: @tests.helpers.label.do text: \"return \\\"b\\\"\"}]";
+    for arguments in [
+        vec![
+            "edit",
+            "replace",
+            "@gate.main.meanText.do",
+            "\"return (\"",
+            "--write",
+            "--expect-approval",
+            &pin,
+        ],
+        vec!["edit", "plan", nested, "--write", "--expect-approval", &pin],
+    ] {
+        let before = contents(tree.path(), true);
+        let refused = json(tree.path(), &arguments);
+        assert_eq!(refused.code, 1, "{arguments:?}: {}", refused.document);
+        assert_eq!(
+            codes(&refused.document),
+            ["@project.staleApproval"],
+            "{arguments:?}"
+        );
+        assert_eq!(contents(tree.path(), true), before);
+    }
+
+    let tree = case_tree(P);
+    let original = tree.read("src/app/math.vib");
+    for write in [false, true] {
+        let mut arguments = vec![
+            "edit",
+            "replace",
+            "@app.math.double.do",
+            "\"return (\"",
+            "--expect-revision",
+        ];
+        let zero = zero();
+        arguments.push(&zero);
+        if write {
+            arguments.push("--write");
+        }
+        let refused = json(tree.path(), &arguments);
+        assert_eq!(refused.code, 1, "{arguments:?}: {}", refused.document);
+        assert_eq!(
+            codes(&refused.document),
+            ["@tool.stalePlan"],
+            "{arguments:?}"
+        );
+    }
+    assert_eq!(tree.read("src/app/math.vib"), original);
+}

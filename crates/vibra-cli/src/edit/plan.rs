@@ -15,8 +15,10 @@
 //! `@tool.invalidPlan`, is `@command.diagnostics` with the plan; a syntax
 //! rejection of a text and an ambiguous subject are `@command.diagnostics`
 //! with `plan: null`; an ill-formed operand or subject is invalid input.
-//! With `--write` the line is planned under the writer's hold and committed
-//! by [`super::write`], whose result shares this preview's rendering.
+//! Every line, with and without `--write`, is planned under the command's
+//! hold and decided by the one gate of [`super::write`]: a preview answers
+//! what its write answers before the first move, the expected revision and
+//! the pin first, and shares this module's rendering.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -28,6 +30,7 @@ use vibra_schema::{
     Payload, PlanDocumentRecord, PostconditionDocument, PostconditionKindDocument,
     SpanDocument, SyntaxIdentityDocument, UseDocument, VoidedRecord,
 };
+use vibra_workspace::WorkspaceCapture;
 use vibra_workspace::approval::CauseKind;
 use vibra_workspace::edit::operations::{
     decode_operations_operand, decode_text, text_source,
@@ -36,9 +39,6 @@ use vibra_workspace::edit::plan::{
     AtomText, Change, EditPlan, Operation, PostconditionKind,
 };
 use vibra_workspace::edit::{Planned, Proposal};
-
-use vibra_workspace::edit::coordination::{Mode, ROUNDS, Released};
-use vibra_workspace::{Discovery, WorkspaceCapture};
 
 use crate::args::Invocation;
 use crate::refusal;
@@ -58,10 +58,7 @@ pub fn run(invocation: &Invocation) -> Response {
     let name = invocation.line.name();
     let operations = operand(invocation, 0).and_then(decode_operations_operand);
     match operations {
-        Ok(operations) if super::write::requested(invocation) => {
-            super::write::run(invocation, &operations, false)
-        }
-        Ok(operations) => preview(invocation, &operations, false),
+        Ok(operations) => super::write::run(invocation, &operations, false),
         Err(reason) => refusal(format, name, &reason),
     }
 }
@@ -113,43 +110,9 @@ pub(crate) fn single(
     let format = invocation.globals.format;
     let name = invocation.line.name();
     match operation {
-        Ok(operation) if super::write::requested(invocation) => {
-            super::write::run(invocation, &[operation], true)
-        }
-        Ok(operation) => preview(invocation, &[operation], true),
+        Ok(operation) => super::write::run(invocation, &[operation], true),
         Err(reason) => refusal(format, name, &reason),
     }
-}
-
-/// The preview of `operations` against the line's capture, planned under the
-/// shared hold of its packages, which the staged capture reads inside; a
-/// writer that started in the interval makes it begin again (Q56).
-fn preview(
-    invocation: &Invocation,
-    operations: &[Operation],
-    single: bool,
-) -> Response {
-    let format = invocation.globals.format;
-    let name = invocation.line.name();
-    let mut tries = 0;
-    let (capture, answer) = loop {
-        let (capture, hold) = WorkspaceCapture::capture_holding(
-            &invocation.globals.workspace,
-            Discovery::Search,
-            Mode::Shared,
-        );
-        let answer = vibra_workspace::edit::plan(&capture, operations);
-        let retry = hold.is_some_and(|hold| hold.finish() == Released::Retry);
-        if retry && tries < ROUNDS {
-            tries += 1;
-            continue;
-        }
-        break (capture, answer);
-    };
-    let Some(answer) = answer else {
-        return refusal(format, name, &"the operation list is empty");
-    };
-    answered(invocation, &capture, answer, single)
 }
 
 /// The response of a plan's answer that wrote nothing: a preview, or a

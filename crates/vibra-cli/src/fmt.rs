@@ -3,31 +3,30 @@
 //! `docs/spec/05-tooling.md`, "Formatting": the extension selects the
 //! grammar, the path is confined beneath the workspace root, and a preview
 //! is the default. The work is the workspace engine's [`plan_format`]; this
-//! module maps the plan to the envelope. A preview holds the packages of the
-//! capture and the file's own package, the nearest `project.vibon` above it,
-//! shared, while it reads (Q56). `--write` computes the plan inside the
-//! writer's hold and commits it through `vibra_workspace::edit::apply` as a
-//! one-document plan whose destination is a module, a project file, or a
-//! syntax-only file of a held package (Q63), only when the text changed and
-//! no error diagnostic is present; its outcome follows the result matrix of
-//! a write (Q50), `written` and `durable` the commit indicator and the
-//! durability statement of its one document (Q47).
+//! module maps the plan to the envelope. Both arms compute the plan inside
+//! the command's hold and decide it by the one gate of
+//! `vibra_workspace::edit::apply` as a one-document plan whose destination
+//! is a module, a project file, or a syntax-only file of a held package
+//! (Q63): the expected revision and the pin first, then the plan. A preview
+//! holds shared and stops before the move (Q56); `--write` holds exclusive
+//! and commits, only when the text changed and no error diagnostic is
+//! present; its outcome follows the result matrix of a write (Q50),
+//! `written` and `durable` the commit indicator and the durability statement
+//! of its one document (Q47). Every answer indexes the sources the capture
+//! read, so a related span of another document renders.
 
 use std::cell::RefCell;
-use std::path::{Path, PathBuf};
 
-use vibra_diagnostics::{Diagnostic, DiagnosticCode};
+use vibra_diagnostics::Diagnostic;
 use vibra_schema::{
     ApprovalCause, ApprovalCauseKind, CommandOutcome, FmtPayload, Payload, VoidedRecord,
 };
 use vibra_workspace::approval::CauseKind;
 use vibra_workspace::edit::apply::{self, Applied, Destinations, Request, Worst};
-use vibra_workspace::edit::coordination::{ROUNDS, Released};
 use vibra_workspace::edit::plan::Voided;
 use vibra_workspace::edit::{Planned, Proposal};
 use vibra_workspace::{
-    Discovery, FormatPlan, InvalidPath, Mode, WorkspaceCapture, format_mode,
-    plan_format,
+    Discovery, FormatPlan, InvalidPath, WorkspaceCapture, format_mode, plan_format,
 };
 
 use crate::args::Invocation;
@@ -48,67 +47,7 @@ pub fn run(invocation: &Invocation) -> Response {
     if let Err(invalid) = format_mode(path) {
         return refusal(format, name, &invalid);
     }
-    if crate::edit::write::requested(invocation) {
-        write(invocation, path)
-    } else {
-        preview(invocation, path)
-    }
-}
-
-/// The package of `path` beneath `workspace`: the directory of the nearest
-/// `project.vibon` above the file, when there is one.
-fn own_package(workspace: &Path, path: &str) -> Option<PathBuf> {
-    let file = workspace.join(path);
-    file.ancestors()
-        .skip(1)
-        .find(|directory| directory.join("project.vibon").is_file())
-        .and_then(|directory| std::fs::canonicalize(directory).ok())
-}
-
-/// The preview: the plan computed under a shared hold of the capture's
-/// packages and the file's own package, released once the file was read,
-/// begun again when a writer started in the interval.
-fn preview(invocation: &Invocation, path: &str) -> Response {
-    let format = invocation.globals.format;
-    let name = invocation.line.name();
-    let workspace = &invocation.globals.workspace;
-    let also = own_package(workspace, path).into_iter().collect::<Vec<_>>();
-    let mut tries = 0;
-    let planned = loop {
-        let (capture, hold) = WorkspaceCapture::capture_holding_also(
-            workspace,
-            Discovery::Search,
-            Mode::Shared,
-            &also,
-        );
-        if hold.is_none() && is_busy(&capture) {
-            return busy(invocation, path, capture.diagnostics().to_vec());
-        }
-        let planned =
-            plan_format(workspace, &capture, path, &invocation.expectations());
-        let retry = hold.is_some_and(|hold| hold.finish() == Released::Retry);
-        if retry && tries < ROUNDS {
-            tries += 1;
-            continue;
-        }
-        break planned;
-    };
-    match planned {
-        Ok(plan) => unwritten(invocation, &plan, None),
-        Err(invalid) => refusal(format, name, &invalid),
-    }
-}
-
-/// Whether the capture was refused its hold.
-fn is_busy(capture: &WorkspaceCapture) -> bool {
-    capture.diagnostics().iter().any(|diagnostic| {
-        matches!(
-            diagnostic.code(),
-            DiagnosticCode::ProjectBusy | DiagnosticCode::ProjectIoError
-        ) && diagnostic.source_id().is_none_or(|source| {
-            source.ends_with(vibra_workspace::edit::coordination::COORDINATION)
-        })
-    })
+    commit(invocation, path)
 }
 
 /// A command refused its hold: nothing was read, no revision.
@@ -132,7 +71,7 @@ fn busy(invocation: &Invocation, path: &str, diagnostics: Vec<Diagnostic>) -> Re
 
 /// The response of a plan nothing was written for: a preview, or a write
 /// whose plan has nothing to write or an error that prevents writing;
-/// `refusal`, when given, is the write's refusal before its move.
+/// `refusal`, when given, is the refusal before the move.
 fn unwritten(
     invocation: &Invocation,
     plan: &FormatPlan,
@@ -174,9 +113,11 @@ fn unwritten(
     response
 }
 
-/// `fmt --write`: the plan computed inside the writer's hold and committed
-/// as a one-document plan.
-fn write(invocation: &Invocation, path: &str) -> Response {
+/// `fmt`: the plan computed inside the command's hold and decided by the
+/// one gate of `apply` as a one-document plan, committed with `--write`; a
+/// preview makes the same decisions under a shared hold and stops before
+/// the move.
+fn commit(invocation: &Invocation, path: &str) -> Response {
     let format = invocation.globals.format;
     let name = invocation.line.name();
     let workspace = &invocation.globals.workspace;
@@ -198,29 +139,68 @@ fn write(invocation: &Invocation, path: &str) -> Response {
             .and_then(|planned| planned.as_ref().ok())
             .is_some_and(|format| worst_fits(invocation, format, worst))
     };
-    let outcome = apply::publish_source(&Request {
+    let request = Request {
         workspace,
         discovery: Discovery::Search,
         expectations: &expectations,
         destinations: Destinations::SyntaxOnly,
         fits: &fits,
         plan: &plan,
-    });
+    };
+    let outcome = if crate::edit::write::requested(invocation) {
+        apply::publish_source(&request)
+    } else {
+        apply::preview(&request)
+    };
     let planned = computed.into_inner();
-    let format_plan = match (&outcome.applied, planned) {
+    let mut response = match (&outcome.applied, planned) {
         (Applied::Blocked(diagnostics), _) => {
             return busy(invocation, path, diagnostics.clone());
         }
         (Applied::Invalid(reason), _) => return refusal(format, name, reason),
+        (Applied::Stale(None, diagnostic) | Applied::Denied(None, diagnostic), _) => {
+            refused_before_plan(invocation, path, &outcome.capture, diagnostic.clone())
+        }
         (_, Some(Err(invalid))) => return refusal(format, name, &invalid),
-        (_, Some(Ok(plan))) => plan,
+        (_, Some(Ok(plan))) => written_or_refused(invocation, &plan, outcome.applied),
         (_, None) => return refusal(format, name, &"the workspace has no project"),
     };
-    let mut response = written_or_refused(invocation, &format_plan, outcome.applied);
     // A span of another document indexes the bytes the capture read.
     for (source, text) in Response::captured(format, name, &outcome.capture).sources {
         response.sources.entry(source).or_insert(text);
     }
+    response
+}
+
+/// A command refused before its plan, by the expected revision or by the
+/// pin on the pre-state: nothing formatted, nothing written.
+fn refused_before_plan(
+    invocation: &Invocation,
+    path: &str,
+    capture: &WorkspaceCapture,
+    diagnostic: Diagnostic,
+) -> Response {
+    let mut response = Response::new(
+        invocation.globals.format,
+        invocation.line.name(),
+        CommandOutcome::Diagnostics,
+        Payload::Fmt(FmtPayload {
+            path: path.replace('\\', "/"),
+            changed: false,
+            written: false,
+            durable: false,
+            text: None,
+            voids: Vec::new(),
+        }),
+    );
+    response.workspace_revision = capture.revision().map(str::to_owned);
+    response.approvals = approval_records(
+        &capture
+            .snapshot()
+            .map(|snapshot| vibra_workspace::approval::state(snapshot, None))
+            .unwrap_or_default(),
+    );
+    response.diagnostics = vec![diagnostic];
     response
 }
 
@@ -234,7 +214,9 @@ fn written_or_refused(
         unwritten(invocation, format_plan, Some((result, diagnostic)))
     };
     match applied {
-        Applied::Unplanned(_) => unwritten(invocation, format_plan, None),
+        Applied::Unplanned(_) | Applied::Previewed(_) => {
+            unwritten(invocation, format_plan, None)
+        }
         Applied::Exhausted(_) => {
             let mut response = unwritten(invocation, format_plan, None);
             response.exhausted = true;

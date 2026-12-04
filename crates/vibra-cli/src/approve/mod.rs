@@ -18,8 +18,11 @@
 //!    units an approval does not pin; `approval` states the target's
 //!    approval with the identity of the candidate document. A preview writes
 //!    nothing: `written` is `false` and `path` is `null`.
-//! 4. `--write` is [`mod@write`]: it reads nothing outside the writer's
-//!    exclusive hold, so it takes no preview capture.
+//! 4. Both arms are [`mod@write`]: the write reads nothing outside its
+//!    exclusive hold, and the preview runs the same gate under a shared
+//!    hold, the expected revision and the pin first, and answers each
+//!    refusal before the move as the write does; it presents over the
+//!    capture the gate read.
 //! 5. The human format prints the same facts as text, the policies as rules
 //!    in plain terms; its wording is not a contract.
 
@@ -32,38 +35,38 @@ use vibra_schema::{
     DesignLimitDocument, EntityReference, Payload, PresentedBindingDocument,
     PreviousApproval, PreviousState, QueryIdentity, RecipeLimits,
 };
-use vibra_workspace::TargetKind;
 use vibra_workspace::approval::{Approval, ApprovalStatus};
 use vibra_workspace::approve_write::approval_check;
 use vibra_workspace::present::{
     Presentation, PresentedBinding, approval_document, plain_terms, present,
 };
+use vibra_workspace::{TargetKind, WorkspaceCapture};
 
 use crate::args::Invocation;
-use crate::check::{captured_target, outcome as check_outcome};
+use crate::check::outcome as check_outcome;
 use crate::refusal;
 use crate::render::{Response, approval_records, reach, status_for};
 
 /// Whether this tool supports the command: the inventory reads it.
 pub const SUPPORTED: bool = true;
 
-/// The response to a well-formed `approve` line.
+/// The response to a well-formed `approve` line: both arms run the one
+/// check, plan, and gate of [`mod@write`].
 #[must_use]
 pub fn run(invocation: &Invocation) -> Response {
-    if write::requested(invocation) {
-        // The writer reads nothing before its exclusive hold (Q56).
-        return write::run(invocation);
-    }
+    write::run(invocation)
+}
+
+/// The preview's presentation of `target` over `capture`, the capture the
+/// gate passed or the one on which the target did not check.
+fn presented(
+    invocation: &Invocation,
+    target: &str,
+    capture: &WorkspaceCapture,
+) -> Response {
     let format = invocation.globals.format;
     let name = invocation.line.name();
-    let (target, capture) = match captured_target(invocation) {
-        Ok(captured) => captured,
-        Err(refused) => return *refused,
-    };
-    let Some(target) = target else {
-        return refusal(format, name, &"name the binary target to approve");
-    };
-    let mut response = Response::captured(format, name.clone(), &capture);
+    let mut response = Response::captured(format, name.clone(), capture);
     let Some(snapshot) = capture.snapshot() else {
         // No project was captured: its diagnostics, and no presentation.
         let diagnostics = capture.diagnostics().to_vec();
@@ -103,7 +106,7 @@ pub fn run(invocation: &Invocation) -> Response {
     reach(&mut response, check.limits_reached().to_vec());
     // The presentation is asked for beside any error: it is empty only where
     // its inputs, the entry's claim and the binding plan, are not decided.
-    let presentation = match present(snapshot, &check, &target) {
+    let presentation = match present(snapshot, &check, target) {
         // Beside a refusing check, a refused presentation is no defect.
         Err(_) if result != CommandOutcome::Ok => return response,
         presentation => presentation,

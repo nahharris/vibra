@@ -1,8 +1,9 @@
-//! The `--write` path every edit subcommand shares: the plan is computed
-//! inside the writer's hold and committed by
-//! [`vibra_workspace::edit::apply`], and its outcome is answered as the
-//! result matrix of `docs/spec/05-tooling.md`, "Versioned envelope and
-//! results", states it (Q50):
+//! The path every edit subcommand shares, with and without `--write`: the
+//! plan is computed inside the command's hold and decided by the one gate of
+//! [`vibra_workspace::edit::apply`], committed with `--write`, and a preview
+//! answers what the write answers before its first move. The outcome is
+//! answered as the result matrix of `docs/spec/05-tooling.md`, "Versioned
+//! envelope and results", states it (Q50):
 //!
 //! - written, with warnings only or none: `@command.ok`, `applied: true`;
 //! - written, with resulting errors: `@command.diagnostics`, `applied: true`;
@@ -41,9 +42,11 @@ pub fn requested(invocation: &Invocation) -> bool {
         .any(|(option, _)| *option == "--write")
 }
 
-/// The response of `operations` written as one plan: planned against the
-/// capture taken under the writer's exclusive hold, rendered at its largest
-/// before the first move, and committed.
+/// The response of `operations` as one plan: planned against the capture
+/// taken under the command's hold, rendered at its largest, decided by the
+/// one gate of [`apply`], and committed with `--write`; without it, the same
+/// decisions under a shared hold, stopping before the first move
+/// ([`apply::preview`]).
 #[must_use]
 pub(crate) fn run(
     invocation: &Invocation,
@@ -57,14 +60,19 @@ pub(crate) fn run(
             Planned::InvalidInput("the operation list is empty".to_owned())
         })
     };
-    let outcome = apply::publish_source(&Request {
+    let request = Request {
         workspace: &invocation.globals.workspace,
         discovery: Discovery::Search,
         expectations: &expectations,
         destinations: Destinations::Source,
         fits: &fits,
         plan: &plan,
-    });
+    };
+    let outcome = if requested(invocation) {
+        apply::publish_source(&request)
+    } else {
+        apply::preview(&request)
+    };
     respond(invocation, &outcome.capture, outcome.applied, single)
 }
 
@@ -99,6 +107,9 @@ fn respond(
         Applied::Unplanned(answer) => {
             return answered(invocation, capture, answer, single);
         }
+        Applied::Previewed(proposal) => {
+            return answered(invocation, capture, Planned::Plan(proposal), single);
+        }
         Applied::Invalid(reason) => return crate::refusal(format, name, &reason),
         Applied::Exhausted(proposal) => {
             let answer =
@@ -106,8 +117,16 @@ fn respond(
             response.exhausted = true;
             answer
         }
-        Applied::Stale(proposal, diagnostic)
-        | Applied::Denied(proposal, diagnostic) => refused(
+        Applied::Stale(None, diagnostic) | Applied::Denied(None, diagnostic) => {
+            // Refused before the plan: no plan, nothing written.
+            response.payload = Payload::Edit(Box::default());
+            response.result = CommandOutcome::Diagnostics;
+            response.status = status_for(CommandOutcome::Diagnostics);
+            response.diagnostics = vec![diagnostic];
+            Ok(())
+        }
+        Applied::Stale(Some(proposal), diagnostic)
+        | Applied::Denied(Some(proposal), diagnostic) => refused(
             &mut response,
             &proposal,
             CommandOutcome::Diagnostics,

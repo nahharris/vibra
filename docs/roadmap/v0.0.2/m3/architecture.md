@@ -1102,10 +1102,17 @@ exclusive hold over its package set, in this order, stopping at the first
 refusal with nothing written:
 
 1. The exclusive locks, with the discovery rounds above; `@project.busy`
-   when one is not granted within the bound.
-2. The capture, and the plan computed on it exactly as a preview computes
-   it (**The preview**): the staged tree, the whole check, the report.
-3. The largest result the write can end with rendered into the bounded
+   when one is not granted within the bound; and the capture.
+2. `--expect-revision`, when given, against the capture's revision, else
+   `@tool.stalePlan`.
+3. The pin admitted on the pre-state (`approval::pin::admit`), refusing as
+   `@project.staleApproval` or `@grant.invalidBinding`. The expected
+   revision and the pin need the capture alone, so they are decided before
+   anything else the command does.
+4. The plan computed on the capture (**The preview**): the staged tree, the
+   whole check, the report; a syntax rejection, an invalid plan, or an
+   invalid subject is answered here.
+5. The largest result the write can end with rendered into the bounded
    sink of [Q28](spec-questions.md#q28-the-output-limit-of-every-command):
    the interrupted envelope, the full report with every document's
    `written` and `durable` bits, the revision, and one failure record of
@@ -1116,19 +1123,16 @@ refusal with nothing written:
    ([Q58](spec-questions.md#q58-no-write-without-its-report)). After a
    move the exhausted envelope is never emitted: the fallback that strips
    a plan is a refusal before the first move and nothing else.
-4. `--expect-revision`, when given, against the capture's revision, else
-   `@tool.stalePlan`.
-5. The pin admitted on the pre-state (`approval::pin::admit`) and on the
-   staged result (`admit_result`), refusing as `@project.staleApproval` or
+6. The pin admitted on the staged result (`admit_result`), refusing as
    `@tool.actionDenied`; a plan with `complete: false` under a pin is
    refused related to the capture fault.
-6. Every destination decided by the destination rule (**Confinement**) and
+7. Every destination decided by the destination rule (**Confinement**) and
    reached from the root one real name at a time, then preflighted
    (`ScopedParent::preflight`: a directory or a link in its place, a
    second hard link, another device or mount, the read-only attribute on
    Windows), a refusal being `@module.ioError` at offset 0 of the module or
    `@project.ioError` for a project file, with the cause.
-7. Every recorded observation of the pre-state capture and of the staged
+8. Every recorded observation of the pre-state capture and of the staged
    capture replayed against the live tree
    ([Q51](spec-questions.md#q51-the-observations-a-capture-records-and-the-commit-replays)):
    the digest of every file read, the approval documents included, every
@@ -1138,7 +1142,7 @@ refusal with nothing written:
    observation the overlay answered whole needs none. Each destination's
    bytes, read through its handle, must equal the plan's document revision
    and each edit's fingerprint, else `@tool.stalePlan`.
-8. Staging: every directory a created module or a created `approvals/`
+9. Staging: every directory a created module or a created `approvals/`
    needs is created, exclusively, outermost first, and its parent flushed;
    a directory that already exists under the exact confined name is reused
    (opened through the held root, its real name checked) and only the
@@ -1151,16 +1155,16 @@ refusal with nothing written:
    removes it through the held directory and creates it once more. A
    failure here removes the reserved files and is `@module.ioError` or
    `@project.ioError`, nothing written.
-9. The moves, in path order: the reserved file is renamed over the
-   destination (a `@changed` document) or into a name that must not exist
-   (a `@created` document, a no-replace rename, so an arrival after the
-   preflight is never overwritten), or the destination is removed (a
-   `@removed` document, one unlink). A document is `written` once its move
-   returned. After a rename the writer, which kept its handle on the staged
-   file, checks that the destination names the object it staged
-   (`is_still`). Then the directory is flushed, before the next move, and
-   the document is `durable` once that flush returned.
-10. The result. Every document written and durable: `applied: true` and
+10. The moves, in path order: the reserved file is renamed over the
+    destination (a `@changed` document) or into a name that must not exist
+    (a `@created` document, a no-replace rename, so an arrival after the
+    preflight is never overwritten), or the destination is removed (a
+    `@removed` document, one unlink). A document is `written` once its move
+    returned. After a rename the writer, which kept its handle on the
+    staged file, checks that the destination names the object it staged
+    (`is_still`). Then the directory is flushed, before the next move, and
+    the document is `durable` once that flush returned.
+11. The result. Every document written and durable: `applied: true` and
     `resultingRevision` the staged snapshot's revision, which is the
     revision of the tree the moves produced. A move that fails (a cause the
     preflight could not see: a volume gone read-only, a process holding the
@@ -1189,7 +1193,12 @@ refusal with nothing written:
     `complete` is `false`, since the facts described a result that was not
     installed
     ([Q47](spec-questions.md#q47-the-result-of-a-write-that-fails-between-two-moves)).
-11. The locks released.
+12. The locks released.
+
+A mutating command without `--write` is the same command without its
+moves: items 1 to 8 under a shared hold, as a reader, so it creates
+nothing (I6), and it answers what the write answers before its first move,
+a refusal with the same code, result, and exit.
 
 The same path serves every vibra writer: `fmt --write` and `lint --write`
 through a one-document or several-document plan, every `edit … --write`,

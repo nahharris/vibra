@@ -8,23 +8,33 @@
 //!
 //! 1. the holds of every package of the set ([`coordination::acquire`]),
 //!    the set grown and acquired again when the staged capture read a
-//!    package the hold does not cover;
-//! 2. the capture, and the plan computed on it by the caller's planner;
-//! 3. the largest result the write can end with, rendered by the caller's
+//!    package the hold does not cover, and the capture;
+//! 2. the expected revision against the capture's, else `@tool.stalePlan`;
+//! 3. the pin admitted on the pre-state, else `@project.staleApproval` or
+//!    `@grant.invalidBinding`: the expected revision and the pin need the
+//!    capture alone, so they are decided before anything else;
+//! 4. the plan computed on the capture by the caller's planner: a syntax
+//!    rejection, an invalid plan, or an invalid subject answers here;
+//! 5. the largest result the write can end with, rendered by the caller's
 //!    bound ([`Worst`]): an oversized one is [`Applied::Exhausted`];
-//! 4. the expected revision against the capture's, else `@tool.stalePlan`;
-//! 5. the pin admitted on the pre-state and on the staged result;
-//! 6. every destination decided by the destination rule, reached from the
+//! 6. the pin admitted on the staged result, else `@tool.actionDenied`;
+//! 7. every destination decided by the destination rule, reached from the
 //!    root one real name at a time, and preflighted;
-//! 7. every observation of both captures replayed against the live tree,
+//! 8. every observation of both captures replayed against the live tree,
 //!    then each destination's bytes against the plan's revision and each
 //!    edit's fingerprint;
-//! 8. the directories a created document needs, then every reserved file
+//! 9. the directories a created document needs, then every reserved file
 //!    `.<leaf>.vibra-publish` created, written, and flushed;
-//! 9. the moves in path order, each followed by the identity check of its
-//!    destination and by its directory's flush, `written` and `durable` set
-//!    once each returned;
-//! 10. the holds released.
+//! 10. the moves in path order, each followed by the identity check of its
+//!     destination and by its directory's flush, `written` and `durable`
+//!     set once each returned;
+//! 11. the tree read again under the hold, the revision of the result;
+//! 12. the holds released.
+//!
+//! [`preview`] is the same command without its moves: items 1 to 8 under a
+//! shared hold, as a reader, so it creates nothing, and its answer is the
+//! one the write gives before its first move (`docs/spec/05-tooling.md`,
+//! "Command surface"). No decision exists in one arm only.
 //!
 //! Nothing is created but the directories a plan needs, the reserved files,
 //! and a coordination file; nothing removed but a reserved file and a
@@ -39,7 +49,7 @@ use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode, Level};
 use vibra_fs_scope::{RenameMode, ScopeError, ScopedDir, ScopedFile, ScopedParent};
 use vibra_syntax::DocumentMode;
 
-use super::coordination::{self, Hold, Mode, hook, hook::Point};
+use super::coordination::{self, Mode, hook, hook::Point};
 use super::plan::{
     Change, Edit, EditPlan, PlanBuilder, PlanDocument, Planned as Built, Voided, digest,
 };
@@ -138,11 +148,17 @@ pub enum Applied {
     /// envelope with `applied: false`. Nothing written.
     Exhausted(Box<Proposal>),
     /// The expected revision, an observation, or a destination's bytes
-    /// differ: `@tool.stalePlan`. Nothing written.
-    Stale(Box<Proposal>, Diagnostic),
+    /// differ: `@tool.stalePlan`. Nothing written. No plan when the expected
+    /// revision refused the command, which is decided before the plan.
+    Stale(Option<Box<Proposal>>, Diagnostic),
     /// The pin refuses the pre-state or the result: `@project.staleApproval`,
-    /// `@grant.invalidBinding`, or `@tool.actionDenied`. Nothing written.
-    Denied(Box<Proposal>, Diagnostic),
+    /// `@grant.invalidBinding`, or `@tool.actionDenied`. Nothing written. No
+    /// plan when the pin refused the pre-state, which is decided before the
+    /// plan.
+    Denied(Option<Box<Proposal>>, Diagnostic),
+    /// A preview that passed every decision of its write: the plan, nothing
+    /// staged and nothing written ([`preview`]).
+    Previewed(Box<Proposal>),
     /// A destination the rule or the preflight refuses, or a staging that
     /// failed, or a first move that failed: `@module.ioError` or
     /// `@project.ioError`. Nothing written.
@@ -194,13 +210,50 @@ impl std::fmt::Debug for Request<'_> {
 /// refusal.
 #[must_use]
 pub fn apply(request: &Request<'_>) -> Outcome {
+    run(request, Arm::Write)
+}
+
+/// The preview of the plan `request` computes: every decision [`apply`]
+/// makes before its first move, in the same order, under a shared hold of
+/// the command's package set, as a reader. It creates nothing (I6), and it
+/// answers [`Applied::Previewed`] where the write would stage, or the
+/// refusal the write would give.
+#[must_use]
+pub fn preview(request: &Request<'_>) -> Outcome {
+    run(request, Arm::Preview)
+}
+
+/// Whether a command writes or previews.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Arm {
+    /// `--write`: an exclusive hold, and the moves after the gate.
+    Write,
+    /// A preview: a shared hold, and nothing after the gate.
+    Preview,
+}
+
+/// What one round of a command decided under its hold.
+enum Round {
+    /// The staged capture read packages the hold does not cover.
+    Grow(Vec<PathBuf>),
+    /// The command's answer.
+    Answer(Applied),
+}
+
+/// The command of `request` in `arm`: the holds, grown and acquired again
+/// a bounded number of times, and the decisions under them.
+fn run(request: &Request<'_>, arm: Arm) -> Outcome {
+    let mode = match arm {
+        Arm::Write => Mode::Exclusive,
+        Arm::Preview => Mode::Shared,
+    };
     let mut also: Vec<PathBuf> = Vec::new();
     let mut last = None;
     for _ in 0..coordination::ROUNDS {
         let (capture, hold) = WorkspaceCapture::capture_holding_also(
             request.workspace,
             request.discovery,
-            Mode::Exclusive,
+            mode,
             &also,
         );
         let Some(hold) = hold else {
@@ -217,40 +270,31 @@ pub fn apply(request: &Request<'_>) -> Outcome {
             };
             return Outcome { capture, applied };
         };
-        let answer = (request.plan)(&capture);
-        let proposal = match answer {
-            Planned::Plan(proposal) => proposal,
-            other => {
+        match decide(request, arm, &capture, hold.packages()) {
+            Round::Grow(missing) => {
+                // The staged project reads a package the hold does not
+                // cover: everything is released and acquired again with it
+                // (Q56).
                 hold.release();
-                return Outcome {
-                    capture,
-                    applied: Applied::Unplanned(other),
-                };
+                also.extend(missing);
+                last = Some(capture);
             }
-        };
-        let staged = staged_capture(&capture, &proposal);
-        let missing = staged
-            .packages()
-            .iter()
-            .filter(|package| !hold.packages().contains(package))
-            .cloned()
-            .collect::<Vec<_>>();
-        if !missing.is_empty() {
-            // The staged project reads a package the hold does not cover:
-            // everything is released and acquired again with it (Q56).
-            hold.release();
-            also.extend(missing);
-            last = Some(capture);
-            continue;
+            Round::Answer(applied) => match arm {
+                Arm::Write => {
+                    hold.release();
+                    return Outcome { capture, applied };
+                }
+                Arm::Preview => {
+                    // A writer that started while the reader held nothing
+                    // makes it begin again (Q56).
+                    if hold.finish() == coordination::Released::Retry {
+                        last = Some(capture);
+                        continue;
+                    }
+                    return Outcome { capture, applied };
+                }
+            },
         }
-        let applied = Commit {
-            request,
-            capture: &capture,
-            staged: &staged,
-            proposal: *proposal,
-        }
-        .run(hold);
-        return Outcome { capture, applied };
     }
     let capture = last.unwrap_or_else(|| {
         WorkspaceCapture::capture_in(&NoTree, request.workspace, request.discovery)
@@ -260,6 +304,73 @@ pub fn apply(request: &Request<'_>) -> Outcome {
         capture,
         applied: Applied::Blocked(vec![busy]),
     }
+}
+
+/// Items 2 to 11 of the command, on `capture`, under the hold of
+/// `packages`: the expected revision and the pin on the pre-state, which
+/// need the capture alone; then the plan; then the commit's gate and, for a
+/// write, its moves.
+fn decide(
+    request: &Request<'_>,
+    arm: Arm,
+    capture: &WorkspaceCapture,
+    packages: &[PathBuf],
+) -> Round {
+    let expectations = request.expectations;
+    if let Some(expected) = &expectations.revision
+        && capture.revision() != Some(expected.as_str())
+    {
+        return Round::Answer(Applied::Stale(
+            None,
+            stale(format!(
+                "the workspace is at revision `{}`, not the expected `{expected}`",
+                capture.revision().unwrap_or("none")
+            )),
+        ));
+    }
+    // The pin is decided on a check of the pre-state, so a current approval
+    // reads `@current` (Q40).
+    let checked = pin::requested(expectations).then(|| {
+        capture
+            .snapshot()
+            .map(|snapshot| {
+                check_snapshot(snapshot, None, &Expectations::default())
+                    .approvals()
+                    .to_vec()
+            })
+            .unwrap_or_default()
+    });
+    let pinned = match pin::admit(
+        expectations,
+        capture.snapshot(),
+        checked.as_deref().unwrap_or_default(),
+        None,
+    ) {
+        Ok(pinned) => pinned,
+        Err(refusal) => return Round::Answer(Applied::Denied(None, *refusal)),
+    };
+    let proposal = match (request.plan)(capture) {
+        Planned::Plan(proposal) => proposal,
+        other => return Round::Answer(Applied::Unplanned(other)),
+    };
+    let staged = staged_capture(capture, &proposal);
+    let missing = staged
+        .packages()
+        .iter()
+        .filter(|package| !packages.contains(package))
+        .cloned()
+        .collect::<Vec<_>>();
+    if !missing.is_empty() {
+        return Round::Grow(missing);
+    }
+    let commit = Commit {
+        request,
+        capture,
+        staged: &staged,
+        proposal: *proposal,
+    };
+    let before = checked.unwrap_or_else(|| commit.before_states());
+    Round::Answer(commit.run(arm, packages, &before, pinned.as_ref()))
 }
 
 /// A tree with nothing in it: the capture of a command whose set never
@@ -296,15 +407,26 @@ pub fn publish_source(request: &Request<'_>) -> Outcome {
 /// the arm step 20's `write_approval` calls.
 #[must_use]
 pub fn publish_approval(request: &Request<'_>, target: &str) -> Outcome {
-    let request = Request {
+    run(&approval_request(request, target), Arm::Write)
+}
+
+/// The preview of [`publish_approval`]: every decision of its write before
+/// the move, under a shared hold ([`preview`]).
+#[must_use]
+pub fn preview_approval(request: &Request<'_>, target: &str) -> Outcome {
+    run(&approval_request(request, target), Arm::Preview)
+}
+
+/// `request` with the one destination of the approval of `target`.
+fn approval_request<'a>(request: &Request<'a>, target: &str) -> Request<'a> {
+    Request {
         workspace: request.workspace,
         discovery: request.discovery,
         expectations: request.expectations,
         destinations: Destinations::Approval(approval_path(target)),
         fits: request.fits,
         plan: request.plan,
-    };
-    apply(&request)
+    }
 }
 
 /// The path of the approval document of `target`, an atom: `@gate` is
@@ -553,36 +675,42 @@ struct Commit<'r> {
 }
 
 impl Commit<'_> {
-    /// Runs the commit and releases `hold`.
-    fn run(self, hold: Hold) -> Applied {
-        let packages = hold.packages().to_vec();
+    /// Runs the gate of the commit and, for a write, its moves, under the
+    /// caller's hold of `packages`, which the caller releases: the tree is
+    /// read again before it is.
+    fn run(
+        self,
+        arm: Arm,
+        packages: &[PathBuf],
+        before: &[ApprovalState],
+        pinned: Option<&pin::Pinned>,
+    ) -> Applied {
         let Some(root) = self.capture.root().map(Path::to_path_buf) else {
-            hold.release();
             return Applied::Unplanned(Planned::InvalidInput(
                 "the workspace has no project".to_owned(),
             ));
         };
-        hook::reach(&packages, &Point::Planned);
-        let before = self.before_states();
+        hook::reach(packages, &Point::Planned);
         let mut proposal = self.proposal.clone();
-        let refused = match self.gate(&packages, &root, &before) {
+        let refused = match self.gate(packages, &root, before, pinned) {
             Ok(gated) => gated,
-            Err(stop) => {
-                hold.release();
-                return stopped(stop, proposal);
-            }
+            Err(stop) => return stopped(stop, proposal),
         };
         let Gated {
             directory,
             mut destinations,
         } = refused;
+        if arm == Arm::Preview {
+            drop(destinations);
+            let _ = directory.close();
+            return Applied::Previewed(Box::new(proposal));
+        }
         let answer =
-            self.publish(&packages, &directory, &mut destinations, &mut proposal);
+            self.publish(packages, &directory, &mut destinations, &mut proposal);
         drop(destinations);
         let _ = directory.close();
         match answer {
             Ok(()) => {
-                hold.release();
                 let approvals = self
                     .staged
                     .snapshot()
@@ -594,17 +722,13 @@ impl Commit<'_> {
                     approvals,
                 }))
             }
-            Err(Moved::Before(stop)) => {
-                hold.release();
-                stopped(stop, proposal)
-            }
+            Err(Moved::Before(stop)) => stopped(stop, proposal),
             Err(Moved::After(diagnostic, installed)) => {
                 let tree = WorkspaceCapture::capture_in(
                     &RealTree::new(),
                     &root,
                     Discovery::Exact,
                 );
-                hold.release();
                 let every = proposal.plan.applied();
                 let resulting_revision = if every && !installed {
                     self.staged.revision().map(str::to_owned)
@@ -648,14 +772,15 @@ impl Commit<'_> {
         }
     }
 
-    /// Items 3 to 7 of the write path: the render of the worst result, the
-    /// expected revision, the pin before and after, the destination rule and
-    /// the preflight, and the replay of every observation.
+    /// Items 5 to 8 of the command: the render of the worst result, the pin
+    /// on the staged result, the destination rule and the preflight, and the
+    /// replay of every observation.
     fn gate(
         &self,
         packages: &[PathBuf],
         root: &Path,
         before: &[ApprovalState],
+        pinned: Option<&pin::Pinned>,
     ) -> Result<Gated, Stop> {
         let plan = &self.proposal.plan;
         let after = self
@@ -673,15 +798,9 @@ impl Commit<'_> {
             return Err(Stop::Exhausted);
         }
         hook::reach(packages, &Point::Rendered);
-        if let Some(expected) = &self.request.expectations.revision
-            && self.capture.revision() != Some(expected.as_str())
-        {
-            return Err(Stop::stale(stale(format!(
-                "the workspace is at revision `{}`, not the expected `{expected}`",
-                self.capture.revision().unwrap_or("none")
-            ))));
+        if let Some(pinned) = pinned {
+            self.admit_result(pinned)?;
         }
-        self.admit(before)?;
         let directory = ScopedDir::open_root(root).map_err(|error| {
             Stop::failed(io_fault(
                 true,
@@ -705,18 +824,9 @@ impl Commit<'_> {
         Ok(gated)
     }
 
-    /// The pin admitted on the pre-state and on the staged result (Q40).
-    fn admit(&self, before: &[ApprovalState]) -> Result<(), Stop> {
-        let pinned = pin::admit(
-            self.request.expectations,
-            self.capture.snapshot(),
-            before,
-            None,
-        )
-        .map_err(|refusal| Stop::denied(*refusal))?;
-        let Some(pinned) = pinned else {
-            return Ok(());
-        };
+    /// The pin, admitted on the pre-state before the plan, admitted on the
+    /// staged result (Q40).
+    fn admit_result(&self, pinned: &pin::Pinned) -> Result<(), Stop> {
         let plan = &self.proposal.plan;
         // A write never replaces the approval it is pinned to: a renewal is
         // done without the pin, by whoever then moves it (Q40).
@@ -747,7 +857,7 @@ impl Commit<'_> {
         match staged {
             Some(staged) if plan.complete => {
                 let after = check_snapshot(staged, None, &Expectations::default());
-                pin::admit_result(&pinned, staged, after.approvals())
+                pin::admit_result(pinned, staged, after.approvals())
                     .map_err(|refusal| Stop::denied(*refusal))
             }
             _ => {
@@ -1466,8 +1576,8 @@ fn stopped(stop: Stop, proposal: Proposal) -> Applied {
     let proposal = Box::new(proposal);
     match stop {
         Stop::Exhausted => Applied::Exhausted(proposal),
-        Stop::Stale(diagnostic) => Applied::Stale(proposal, *diagnostic),
-        Stop::Denied(diagnostic) => Applied::Denied(proposal, *diagnostic),
+        Stop::Stale(diagnostic) => Applied::Stale(Some(proposal), *diagnostic),
+        Stop::Denied(diagnostic) => Applied::Denied(Some(proposal), *diagnostic),
         Stop::Failed(diagnostic) => Applied::Failed(proposal, *diagnostic),
         Stop::Invalid(reason) => Applied::Invalid(reason),
     }
