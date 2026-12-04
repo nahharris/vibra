@@ -1369,10 +1369,10 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   category `trivia`, and every semantic field other than `context` is
   `unavailable`, and `context` is `trivia`. In a module
   with errors the structural record is exact and each semantic field is
-  `exact`, `recovered`, or `unavailable` by its own fact. A path subject
-  must name a module of a local unit or the project file of a local
-  package; a module of a `@path` dependency is a module of a local unit, so
-  it is admitted for a query and for an edit
+  `exact`, `recovered`, or `unavailable` by its own fact and every fact it
+  was computed from. A path subject must name a module of a local unit or
+  the project file of a local package; a module of a `@path` dependency is
+  a module of a local unit, so it is admitted for a query and for an edit
   ([Q17](#q17-what-edit-may-write-and-what-confines-it)); `@std` has no
   path, so only its entity atoms are subjects. An offset past the end or
   inside a scalar is invalid input.

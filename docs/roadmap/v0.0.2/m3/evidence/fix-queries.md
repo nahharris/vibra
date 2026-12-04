@@ -2,10 +2,87 @@
 
 This document is the evidence of [step 28](../steps/28-fix-queries.md). It
 maps each finding of the [review of the queries](review-queries.md) to the
-integrator's ruling, the rows that show the fix, and the commit that
-carries it. Each row was seen failing on `0d58aed7`, the head step 28
-starts from, which holds the code `f9e85b3b` reviewed, before its fix was
-made.
+integrator's ruling, the rows that show the fix, and how each row was seen
+failing. Step 28 starts from `0d58aed7`, which holds the code `f9e85b3b`
+reviewed; "the start head" below is that commit. A row seen failing on the
+start head was run with the sources of `crates/vibra-types/src` and
+`crates/vibra-workspace/src` of the start head and the cases and tests of
+the step. The rows that need the fixes of RQ-01 and of RQ-07 and RQ-09
+together are under "The facts beside an error, at one node".
+
+The status rule the fixes follow is written once in chapter 05,
+"Structural position and semantic envelope": statuses are ordered
+`exact < recovered < unavailable`; a fact's status is the least upper bound
+of its own and of every fact it was computed from; the unit of dependence
+is the declaration, its own subtree and the signatures, never the bodies,
+of what it refers to. Two rows of the [specification batch](../spec-batch.md)
+cite "step 27 review" for it.
+### RQ-01
+
+**Ruling.** A declaration with no recovery in its own subtree, whose references
+all resolve to sound signatures, has `exact` facts, beside a module that
+does not resolve, redeclares a name, does not parse, or names an unknown
+type, and beside a broken declaration of its own module. `check`'s verdict,
+diagnostics, and their order do not change.
+
+**Fix.** When the check records facts (a query), the checker runs past a
+resolution failure, reports the resolution's diagnostics alone, and drops
+its checked edges, so claims, witnesses, the index, and approvals behave as
+before on a workspace with an error. `vibra check` records no facts and
+returns before the checker, as it did: the 825 `staticV2` cases pass
+unchanged. Each kind of error is handled thus:
+
+| Error | Approach |
+| --- | --- |
+| a name, a module, or a type that does not resolve; a redeclaration; a syntax error | every fact of the innermost declaration the resolution diagnostic lies in is `unavailable`, since the checker cannot tell which rest on it |
+| a fault in a declaration's header | the header is broken: every fact of the declaration and of each declaration that reads its signature, through resolution's references, to a fixed point, is `unavailable` |
+| a fault in a body | the body's declaration only; no signature is broken, so a caller keeps its facts (probe P09) |
+| a type error | the checker's own statuses, `recovered` or `unavailable` where it recovered |
+| a contract diagnostic, `@tool.unavailable`, `@tool.limitExceeded` | no fault: every type stays known (`check::recovers`, the predicate `types_known` reads) |
+
+The query reads resolution and the effects member where the facts are
+known (`Facts::known`).
+
+| Row | Holds | Seen failing |
+| --- | --- | --- |
+| `V2-TOOL-fix-query-beside-unknown-name` | a sound module beside an unknown name: context, type, signature, effects exact | start head |
+| `V2-TOOL-fix-query-beside-missing-import` | the same beside an import that does not resolve | start head |
+| `V2-TOOL-fix-query-beside-redeclaration` | the same beside a redeclaration | start head |
+| `V2-TOOL-fix-query-beside-syntax-error` | the same beside a syntax error | start head |
+| `V2-TOOL-fix-query-beside-unknown-type` | the same beside an unknown type | start head |
+| `V2-TOOL-fix-query-after-broken-declaration` | a sound procedure after a broken one in one module | start head |
+| `V2-TOOL-fix-query-caller-of-broken-signature` | a caller of a function whose result type is unknown has no exact fact | passes on the start head, which blanks every fact; fails with the fixed point over references disabled |
+| `a_sound_module_keeps_its_facts_beside_one_that_does_not_resolve` (vibra-types) | the five kinds, and `check`'s diagnostics with and without facts equal | uses this step's API; the cases above hold the same rows |
+| `a_sound_declaration_keeps_its_facts_beside_a_broken_one`, `a_caller_of_a_broken_signature_has_no_exact_fact`, `a_caller_of_a_broken_body_keeps_its_facts` (vibra-types) | the in-module row, the caller, probe P09 | as above |
+| `a_module_that_fails_to_resolve_leaves_a_sound_one_exact` (vibra-workspace) | every semantic field of a sound module exact | start head |
+| `an_unresolved_import_leaves_the_effects_of_a_sound_body` (vibra-workspace) | the effects member beside an import that does not resolve | start head |
+| `a_declaration_that_fails_to_resolve_has_no_fact` (vibra-workspace) | inside the broken declaration every field is unavailable | a guard; passes on the start head |
+
+Two tests stated the behaviour the ruling removes and are rewritten to the
+chapter's: `a_module_that_fails_to_resolve_leaves_every_field_unavailable`
+became `a_module_that_fails_to_resolve_leaves_a_sound_one_exact`, and
+`a_snapshot_that_does_not_resolve_has_no_effects` became
+`an_unresolved_import_leaves_the_effects_of_a_sound_body`.
+
+### RQ-02
+
+**Ruling.** The binder a recovered expression initializes, each use of it, an
+application with a recovered operand, and what those in turn initialize are
+at most `recovered`.
+
+**Fix.** `record_pattern` joins each binder's type and each level's pattern
+fact with the status of the pattern's source: an untyped `let`'s
+initializer or a `match` subject; a written type decides the bound type, so
+a typed `let` stays exact. `record_expr` joins a local use with its
+binder's status, and an application's observed type and application fact
+with its operands' (arguments, callee value, fields, record, collection and
+key, elements). Role, identity, and the expected type do not change.
+
+| Row | Holds | Seen failing |
+| --- | --- | --- |
+| `a_fact_computed_from_a_recovered_fact_is_recovered` (vibra-types) | the five positions of the finding, and `p` exact | with the join disabled |
+| `a_chain_of_lets_keeps_the_recovered_status` (vibra-types) | a chain of three `let`s, and a typed `let` exact | with the join disabled |
+| `V2-TOOL-fix-query-recovered-operand` | the use of `y` in `I32.add(y p)`: observed `recovered`, expected exact | start head |
 
 ### RQ-03
 
@@ -64,6 +141,49 @@ as its documentation comment said.
 | The entry `@app.main.main` of the tree of `V2-TOOL-query-effects-target`: `authority` unavailable, `target` still lists the bindings | the same test | |
 | A body with no local in scope: `visibleLocals` and `authority` exact empty lists | the same test | |
 | A position in a `performs` row and an entity, corrected by hand to `authority` unavailable | `V2-TOOL-query-effects-enclosing-operation`, `V2-TOOL-query-effects-enclosing-test`, `V2-TOOL-query-effects-target-null` | |
+
+### RQ-05
+
+**Ruling.** `obligations_in` answers by the declaration's own status, not by
+`types_known`.
+
+**Fix.** Where not every type of the check is known, the obligations of a
+sound declaration (`Facts::sound`) are those the check kept; the check
+keeps its obligations whether or not every type is known, and
+`CheckResult::obligations`, which `vibra check` prints, is unchanged.
+
+| Row | Holds | Seen failing |
+| --- | --- | --- |
+| `V2-TOOL-fix-query-obligations-beside-type-error` | the obligation record of `V2-TOOL-query-obligations` beside a type error | start head |
+| `V2-TOOL-fix-query-entity-beside-type-error` | the obligations of the entity of the probe, `[]`, exact | start head |
+
+### RQ-06
+
+**Ruling.** `declaration_signature` answers by the declaration's own status.
+Chapter 05's sentence reads "`unavailable` when the checker's types of that
+declaration are not known", with one batch row.
+
+The rule has no exception by kind: beside an unrelated error the signature
+record of a sound declaration of every kind that has one is `exact`.
+
+**Fix.** Where not every type of the check is known, the signature record of
+a sound declaration is the one the check keeps (`Facts::signature`), built
+as its claim states it: a function, an interface member, an `impl` member,
+and a module value with the record their `@types.v2` entries hold; a type
+with its binders and the representation type of an `of` body; a case with
+its owner's binders and the record of its fields; an interface with its
+binders; a test as the procedure the runner calls. Three kinds have no
+signature record
+([06, "Open signatures"](../../../../spec/06-runtime.md#open-signatures))
+and answer exact `null`: an associated type, an `impl` block, which has an
+implementation record instead, and a module.
+
+| Row | Holds | Seen failing |
+| --- | --- | --- |
+| `every_kind_keeps_its_signature_record_beside_an_error` (vibra-workspace) | each kind's record beside a type error and beside an import that does not resolve equals its record in the tree without the broken module; the three kinds with none are exact `null` | on `ff29fbe1`: an `of` type, a variant type, two cases, an interface, an interface member, and a test were `unavailable` in both trees |
+| `V2-TOOL-fix-query-entity-beside-type-error` | the signature record of the entity of the probe, exact | start head |
+| the five `beside-*` cases of RQ-01 | the signature record at a position, exact | start head |
+
 ### RQ-07
 
 **Commit.** `6e3a98a4`
@@ -92,6 +212,34 @@ module that does not parse leaves the check with no fact at all. The guard
 now covers recovery as it covers trivia, so the rule rests on the reader's
 category and not on the absence of facts, which RQ-01 removes beside a
 broken declaration.
+
+### RQ-08
+
+**Ruling.** An interface member, an `impl` member, and a variant case where
+declared are `@declaration` with identity. A literal pattern is `@literal`
+with the context of its sibling patterns. The head of a projection gets its
+observed type. A project file's target entry and its driver references are
+`@entityReference` with the identity the typed data slot resolves.
+
+**Fix.** The names are kept while the slots are walked and take the identity
+of the innermost declaration of resolution that holds them, of that name,
+when the facts settle. The head of a projection, a lookup, or a call
+through a value has the type the checker applied the suffix to, no more
+certain than the local it reads. In `project.vibon` a target's `entry` and
+each entry of its `effects` are entity references with the identity of the
+declaration whose path the atom is, `unavailable` when none has it; a
+grant's `provider` is an entity reference to a driver, which has no
+declaration identity, so its identity is `unavailable`. A project file
+holds its policies inline, so no slot of it refers to a policy and chapter
+05's "policy reference" has nothing to answer in this release.
+
+| Row | Holds | Seen failing |
+| --- | --- | --- |
+| `a_member_or_case_name_where_declared_is_a_declaration` (vibra-workspace) | the interface member, the `impl` member, two cases, identities by chapter 02's formula | start head |
+| `a_literal_pattern_is_a_literal_in_its_branch` (vibra-workspace) | `0i32` is `@literal`, context `branch` | start head |
+| `the_head_of_a_projection_has_its_type` (vibra-workspace) | `u` of `u.name` observes `User` | start head |
+| `a_project_reference_has_its_typed_slots_role` (vibra-workspace) | entry, effects entry, missing entry, provider | start head |
+
 ### RQ-09
 
 **Commit.** `8d9322a4`
@@ -135,6 +283,7 @@ amended.
 | An entity, a slot, and a position each answer one node; the entity's is its declaration, with role `@declaration` | `crates/vibra-workspace/tests/it/query_subject.rs`, `the_payload_and_context_name_one_node` | the entity's `context.nodeId` the name, `#321-324` |
 
 No case of the corpus shows an entity's or a slot's `context`.
+
 ### RQ-10
 
 **Commit.** `8a51108c`
@@ -161,6 +310,7 @@ place of an absent section.
 | An absent section: `nodeId` `null`, `source` the place with empty text | `V2-TOOL-query-slot-absent-section`, corrected by hand and given `source` | |
 | `do` names its statements | `V2-TOOL-query-slot-section`, `V2-TOOL-query-signature-slot`, `V2-TOOL-query-slot-source`, corrected by hand | |
 | `ATK-slot-one-resolver` still holds | `crates/vibra-workspace/tests/it/slot.rs`, `every_subject_goes_through_the_one_resolver` (unchanged, passing) | |
+
 ### RQ-11
 
 **Commit.** `d8919d47`
@@ -203,6 +353,20 @@ unavailable field. The schemas of `syntax`, `context`, `source`,
 The syntax record keeps its `schemaVersion`, 2, where it does not apply:
 the version names the record's format, not a fact of the subject, so it is
 not one of the fields the ruling makes `null`.
+
+### RQ-12
+
+**Ruling.** `tables` lists tests among the bodies; a choice in a test body is
+an edge from the test and appears in the test's witness.
+
+**Fix.** Each test is a body, identified by its declaration identity (kind
+`@test`, its decoded name). No case of the corpus changes its expected
+identity: the corpus runs with no failure after the change.
+
+| Row | Holds | Seen failing |
+| --- | --- | --- |
+| `a_choice_in_a_test_is_an_edge_from_the_test` (vibra-types) | the static dispatch of `Shown.render` in a test has the edges the same call has in a function | with tests left out of the bodies |
+| `a_choice_in_a_test_body_is_in_the_tests_witness` (vibra-workspace) | the test's witness lists those choices | start head, and with tests left out of the bodies |
 
 ### P43
 
@@ -252,3 +416,45 @@ runs on a tree that checks and states the empty list. No code changed.
 | --- | --- |
 | The options on a tree that checks: `references` of an unreferenced function is an exact empty list | `crates/vibra-cli/tests/it/query_subject.rs`, `the_options_come_from_the_closed_table` |
 | A position, a section, and the source of a section on the rewritten fixture | `crates/vibra-workspace/tests/it/slot.rs`, `query_structural.rs`, `query_subject.rs`, `query_semantic.rs` (offsets recomputed) |
+
+### The facts beside an error, at one node
+
+**Ruling.** The fixes of RQ-01 and of RQ-07 and RQ-09 hold together: in a
+sound module beside a module that does not resolve, a position on a
+parenthesis of an application answers the application's `nodeId` with
+exact facts, and a comment there has the context `trivia`; inside a broken
+declaration the payload's `nodeId` is the selected node and every semantic
+field is `unavailable`, `authority` included. At an entity and a slot the
+payload's `nodeId` and `context`'s are one.
+
+**Fix.** `fact_node` (`crates/vibra-workspace/src/query/semantic.rs`)
+takes a node as a fact node only where the facts are known
+(`Facts::known`). The check still records the nodes of a broken
+declaration, each field `unavailable`, so without this the `(` inside one
+named its application, a node that carries no fact.
+
+**Rows.**
+
+| Row | Test or case | Seen failing |
+| --- | --- | --- |
+| The `(` of an application in a sound module beside a module that does not resolve: the application's node, role `@application`, context `letValue`, observed type, signature, application, obligations, and authority exact | `crates/vibra-workspace/tests/it/query_semantic.rs`, `the_facts_beside_an_error_are_at_one_node` | |
+| A comment in that module: `trivia`, the sixteen other fields unavailable | the same test | |
+| The `(` inside a declaration that names what does not resolve: the selected node, the seventeen semantic fields unavailable, `authority` included | the same test | on the merged tree before the fix of `fact_node`: `nodeId` the application, `#49-64` |
+| An entity and a slot, in the sound module and in the broken one: `context`'s node is the payload's | the same test | |
+| The `(` of a call in a sound module of a tree with a module that does not parse and an import that does not resolve names the call, corrected by hand to `#122-131`; it held the `(` only because no fact was known beside the error | `V2-TOOL-query-position-boundary` | |
+| The `(` of the call of RQ-05's case names the call, corrected by hand to `#131-135` | `V2-TOOL-fix-query-obligations-beside-type-error` | |
+## Validation
+
+On the merged tree of the step, each command was run one at a time with
+`--locked --offline`, `RUSTFLAGS=-D warnings`, and four build jobs, and each
+exits 0:
+
+- `cargo fmt --all --check`;
+- `cargo clippy --workspace --all-targets`;
+- `cargo test --all-features` of vibra-types, vibra-workspace,
+  vibra-schema, vibra-cli, and vibra-conformance, one crate at a time;
+- the corpus runner: 1620 passed, 0 failed, 0 unknown, 0 unavailable, of
+  which `staticV2` 825;
+- `conformance/tools/revisions.ps1 -Root conformance/cases -Check`;
+- `cargo doc --workspace --no-deps` with `RUSTDOCFLAGS=-D warnings`;
+- the fuzz profile `ci-smoke`: 6500 iterations, 0 findings.

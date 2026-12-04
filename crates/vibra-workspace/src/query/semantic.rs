@@ -36,7 +36,9 @@ use vibra_ir::{Type, encode_open_type};
 use vibra_resolve::{Access, Resolution, ResolvedDeclaration};
 use vibra_syntax::position::{Category, Status, at};
 use vibra_syntax::source::{Declaration, Module};
-use vibra_syntax::{DataNode, DataValue, SyntaxKind, parse_data, parse_source};
+use vibra_syntax::{
+    DataField, DataNode, DataValue, SyntaxKind, parse_data, parse_source,
+};
 use vibra_types::{
     ApplicationFact, CheckResult, Fact, FactStatus, Facts, Identity as FactIdentity,
     NodeFact, NodeKey, Obligation, PatternFact,
@@ -415,7 +417,10 @@ fn obligation_json(capture: &WorkspaceCapture, obligation: &Obligation) -> Json 
 // The facts of a node.
 
 /// The innermost node of `source_id` the check recorded facts for whose span
-/// holds `span`: the node itself when it has facts.
+/// holds `span`: the node itself when it has facts. A node whose facts are
+/// not known ([`Facts::known`]), in a declaration a resolution error lies in
+/// or that reads a broken signature, carries no fact, so there the selected
+/// node is its own fact node.
 pub(super) fn fact_node<'f>(
     facts: &'f Facts,
     source_id: &str,
@@ -424,7 +429,9 @@ pub(super) fn fact_node<'f>(
     facts
         .nodes()
         .filter(|(key, _)| {
-            key.source_id.as_ref() == source_id && key.span.contains_span(span)
+            key.source_id.as_ref() == source_id
+                && key.span.contains_span(span)
+                && facts.known(source_id, key.span)
         })
         .min_by_key(|(key, _)| key.span.len())
 }
@@ -634,23 +641,30 @@ fn envelope_at(
         }
         _ => {}
     }
-    let resolution = inputs
-        .resolution
-        .as_ref()
-        .filter(|resolution| !resolution.has_errors());
-    let kinds = kinds(resolution);
     let check = inputs.check.check();
+    // What resolution found is read where the check's facts are known: in
+    // a workspace that resolves, and beside what does not.
+    let resolution = inputs.resolution.as_ref().filter(|resolution| {
+        !resolution.has_errors()
+            || check.is_some_and(|check| check.facts().known(source_id, span))
+    });
+    let kinds = kinds(resolution);
     let found = check.and_then(|check| fact_node(check.facts(), source_id, span));
     let Some((key, fact)) = found else {
         let mut envelope = Envelope::syntactic(own_id, None);
+        if let Some(identity) = data_reference(capture, resolution, source_id, span) {
+            envelope.role = exact(Json::string("@entityReference"));
+            envelope.identity = identity;
+        }
         envelope.visible_locals = visible_locals(resolution, source_id, span);
         envelope.visible_imports = visible_imports(resolution, source_id, &kinds);
         envelope.declaration_candidates = candidates(resolution, source_id);
         return envelope;
     };
     let node = key.span;
-    let obligations =
-        obligations_in(capture, check, source_id, |span| span.contains_span(node));
+    let obligations = obligations_in(capture, check, source_id, node, |span| {
+        span.contains_span(node)
+    });
     Envelope {
         node_id: format!("{source_id}#{}-{}", node.start(), node.end()),
         role: fact_field(&fact.role, |role| Some(Json::string(role.as_atom()))),
@@ -673,45 +687,162 @@ fn envelope_at(
     }
 }
 
-/// The `obligations` field: the obligations of `source_id` whose span
-/// `keeps` keeps. The check's obligations are complete when every type is
-/// known ([`vibra_types::CheckResult::types_known`]), the condition of its
-/// `@types.v2` observation, which lists them; unavailable otherwise.
+/// The identity field of the node at `span` of the project file `source_id`
+/// when its typed data slot is an entity reference (04, "Targets"): a
+/// target's `entry`, each entry of its `effects`, and a grant's `provider`,
+/// which names a driver. The identity is the declaration whose path the
+/// atom is, and `unavailable` where no declaration has it, as for a driver.
+/// `None` for a node no such slot holds, or a source that is no project
+/// file.
+fn data_reference(
+    capture: &WorkspaceCapture,
+    resolution: Option<&Resolution>,
+    source_id: &str,
+    span: ByteSpan,
+) -> Option<Json> {
+    let document = position_document(capture, source_id).ok()?;
+    let DataValue::Record(fields) = document.value()?.value() else {
+        return None;
+    };
+    let mut references: Vec<&DataNode> = Vec::new();
+    if let Some(DataValue::List(targets)) =
+        data_field(fields, "targets").map(DataNode::value)
+    {
+        for target in targets {
+            let DataValue::Record(target) = target.value() else {
+                continue;
+            };
+            references.extend(data_field(target, "entry"));
+            if let Some(DataValue::List(effects)) =
+                data_field(target, "effects").map(DataNode::value)
+            {
+                references.extend(effects);
+            }
+            if let Some(DataValue::Dict(grants)) =
+                data_field(target, "grants").map(DataNode::value)
+            {
+                for grant in grants {
+                    if let DataValue::Record(binding) = grant.value().value() {
+                        references.extend(data_field(binding, "provider"));
+                    }
+                }
+            }
+        }
+    }
+    let DataValue::Atom(path) = references
+        .into_iter()
+        .find(|reference| reference.span() == span)?
+        .value()
+    else {
+        return None;
+    };
+    let declaration = path.rsplit_once('.').and_then(|(module, name)| {
+        resolution?
+            .declarations()
+            .iter()
+            .chain(resolution?.library_declarations())
+            .find(|declaration| {
+                let anchor = declaration.anchor();
+                anchor.module() == module
+                    && anchor.owner().is_empty()
+                    && anchor.name() == name
+            })
+    });
+    Some(declaration.map_or_else(unavailable, |declaration| {
+        exact(object(vec![
+            ("kind", Json::string(declaration.anchor().kind().as_atom())),
+            ("canonical", Json::string(declaration.identity().as_str())),
+        ]))
+    }))
+}
+
+/// The value of the field `name` of the record of `fields`.
+fn data_field<'d>(fields: &'d [DataField], name: &str) -> Option<&'d DataNode> {
+    fields
+        .iter()
+        .find(|field| field.name() == name)
+        .map(DataField::value)
+}
+
+/// The `obligations` field of the subject at `subject` of `source_id`: the
+/// obligations of `source_id` whose span `keeps` keeps. They are complete
+/// when every type of the check is known
+/// ([`vibra_types::CheckResult::types_known`]), and otherwise when the
+/// declaration that holds the subject is sound
+/// ([`vibra_types::Facts::sound`]): its own status decides, not the check's.
+/// Unavailable otherwise.
 fn obligations_in(
     capture: &WorkspaceCapture,
     check: Option<&CheckResult>,
     source_id: &str,
+    subject: ByteSpan,
     keeps: impl Fn(ByteSpan) -> bool,
 ) -> Json {
-    check
-        .filter(|check| check.types_known())
-        .map_or_else(unavailable, |check| {
-            exact(Json::Array(
-                check
-                    .obligations()
-                    .iter()
-                    .filter(|obligation| {
-                        obligation.source_id() == source_id && keeps(obligation.span())
-                    })
-                    .map(|obligation| obligation_json(capture, obligation))
-                    .collect(),
-            ))
-        })
+    let Some(check) = check else {
+        return unavailable();
+    };
+    let obligations = if check.types_known() {
+        check.obligations()
+    } else if check.facts().sound(source_id, subject) {
+        check.facts().obligations()
+    } else {
+        return unavailable();
+    };
+    exact(Json::Array(
+        obligations
+            .iter()
+            .filter(|obligation| {
+                obligation.source_id() == source_id && keeps(obligation.span())
+            })
+            .map(|obligation| obligation_json(capture, obligation))
+            .collect(),
+    ))
 }
 
 /// The `declaration` field of `signature`: the signature record of the
 /// declaration the payload's `identity` names, the one its `@claim.v2`
 /// record holds ([`claim_of`]; `docs/spec/06-runtime.md`, "Open
 /// signatures"), `null` when it names none or one with no signature record;
-/// unavailable when the checker's types are not known. A subject names a
-/// declaration of the snapshot only, so the claim's inputs hold it.
+/// unavailable when the checker's types of that declaration are not known.
+/// A subject names a declaration of the snapshot only, so the claim's
+/// inputs hold it. Where not every type of the check is known, the record
+/// of a sound declaration ([`vibra_types::Facts::sound`]) of any kind is the
+/// one the check's facts keep ([`vibra_types::Facts::signature`]).
 fn declaration_signature(
     capture: &WorkspaceCapture,
     inputs: &CheckedInputs,
     resolved: &Resolved,
 ) -> Json {
-    if !inputs.check.check().is_some_and(CheckResult::types_known) {
+    let Some(check) = inputs.check.check() else {
         return unavailable();
+    };
+    if !check.types_known() {
+        let Some(identity) = resolved.identity() else {
+            return exact(Json::Null);
+        };
+        let Some(declaration) = inputs.resolution.as_ref().and_then(|resolution| {
+            resolution.declarations().iter().find(|declaration| {
+                declaration.identity().as_str() == identity.canonical
+            })
+        }) else {
+            return exact(Json::Null);
+        };
+        if !check
+            .facts()
+            .sound(declaration.source_id(), declaration.span())
+        {
+            return unavailable();
+        }
+        // 06, "Open signatures": an associated type has no signature record.
+        if declaration.anchor().kind() == vibra_resolve::DeclarationKind::AssociatedType
+        {
+            return exact(Json::Null);
+        }
+        return check
+            .facts()
+            .signature(&identity.canonical)
+            .and_then(vibon_json)
+            .map_or_else(unavailable, exact);
     }
     let record = resolved.identity().and_then(|identity| {
         let resolution = inputs.resolution.as_ref()?;
@@ -1166,9 +1297,10 @@ pub fn signature(
             slot.exists
                 && !matches!(slot.kind, SlotKind::Position | SlotKind::ModuleDirectory)
         }) {
-            let obligations = obligations_in(capture, check, &slot.path, |span| {
-                slot.span.contains_span(span)
-            });
+            let obligations =
+                obligations_in(capture, check, &slot.path, slot.span, |span| {
+                    slot.span.contains_span(span)
+                });
             (unavailable(), unavailable(), obligations)
         } else {
             return Member::unavailable();

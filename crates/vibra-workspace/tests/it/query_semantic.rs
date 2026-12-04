@@ -195,11 +195,12 @@ fn trivia_and_recovery_hold_no_semantic_fact() {
     }
 }
 
-/// When a module fails to resolve, the check returns before it records, so
-/// every semantic field of a sound module is unavailable: the facts, the
-/// visible names, and the candidates.
+/// RQ-01, 05: "A complete fact stays `exact` beside an unrelated broken
+/// module". Beside a module that fails to resolve, every semantic field of
+/// a sound module is exact: the facts, the visible names, the candidates,
+/// the signature record, and the obligations.
 #[test]
-fn a_module_that_fails_to_resolve_leaves_every_field_unavailable() {
+fn a_module_that_fails_to_resolve_leaves_a_sound_one_exact() {
     let sound = "fn main returns r: I32 do\n  return 1i32\nendfn\n";
     let (_directory, capture) = library(
         "semantic-unresolved",
@@ -211,18 +212,56 @@ fn a_module_that_fails_to_resolve_leaves_every_field_unavailable() {
     let payload = rendered(
         &capture,
         &at("main.vib", sound, "1i32", 0, 0),
-        &[Include::Context, Include::Type],
+        &[Include::Context, Include::Type, Include::Signature],
     );
-    let unavailable = "{\"status\":\"unavailable\",\"value\":null}";
     for field in [
         "role",
         "context",
-        "identity",
         "visibleLocals",
         "visibleImports",
         "declarationCandidates",
         "expectedType",
         "observedType",
+        "declaration",
+        "obligations",
+    ] {
+        assert!(
+            payload.contains(&format!("\"{field}\":{{\"status\":\"exact\"")),
+            "{field}: {payload}"
+        );
+    }
+}
+
+/// RQ-01: inside the declaration a resolution error lies in, no fact is
+/// known, the names resolution found there included.
+#[test]
+fn a_declaration_that_fails_to_resolve_has_no_fact() {
+    let text =
+        "fn bad returns r: I32 do\n  let a be 1i32 endlet\n  return nope\nendfn\n";
+    let (_directory, capture) =
+        library("semantic-unresolved-inside", &[("src/app/main.vib", text)]);
+    let payload = rendered(
+        &capture,
+        &at("main.vib", text, "1i32", 0, 0),
+        &[
+            Include::Context,
+            Include::Type,
+            Include::Signature,
+            Include::Effects,
+        ],
+    );
+    let unavailable = "{\"status\":\"unavailable\",\"value\":null}";
+    for field in [
+        "role",
+        "context",
+        "visibleLocals",
+        "visibleImports",
+        "declarationCandidates",
+        "observedType",
+        "declaration",
+        "obligations",
+        "enclosing",
+        "authority",
     ] {
         assert!(
             payload.contains(&format!("\"{field}\":{unavailable}")),
@@ -317,6 +356,294 @@ fn each_slot_reads_its_own_source() {
         &[Include::Source],
     );
     assert!(data.contains("\"source\":{\"span\":"), "{data}");
+}
+
+// ---------------------------------------------------------------------------
+// Step 28 (RQ-08): a role the grammar or schema slot decides.
+
+/// The model of RQ-08: an interface member and an `impl` member.
+const MODEL: &str = "interface Printable\n  fn render takes {value: Self} returns text: Str endfn\n\
+                     endinterface\n\n\
+                     type User of {name: Str}\n  visibility @public\n  impl Printable\n    \
+                     fn render takes {value: Self} returns text: Str do\n      \
+                     return value.name\n    endfn\n  endimpl\nendtype\n";
+
+/// The second tree of RQ-08: cases, a literal pattern, and a projection.
+const SHAPES: &str = "type User of {name: Str age: I32} endtype\n\n\
+                      type Shape\n  case dot\n  case box {width: I32 height: I32}\nendtype\n\n\
+                      let limit: I32 be 7i32 endlet\n\n\
+                      fn pick takes {u: User s: Shape n: I32} returns r: I32 do\n  \
+                      let who be u.name endlet\n  \
+                      let k be match n\n    case 0i32 limit\n    case limit 1i32\n    \
+                      case _ I32.add(u.age n)\n  endmatch endlet\n  \
+                      return match s\n    case Shape.dot() k\n    \
+                      case Shape.box(width: w height: _) I32.mul(w k)\n  endmatch\nendfn\n";
+
+/// The identity of the declaration of `hello` 0.1.0 by the formula of
+/// chapter 02, "Declared types".
+fn identity(module: &str, owner: &str, kind: &str, name: &str) -> String {
+    vibra_resolve::declaration_identity("hello", "0.1.0", module, owner, kind, name)
+}
+
+/// `"identity":{"status":"exact","value":{"kind":kind,"canonical":canonical}}`.
+fn exact_identity(kind: &str, canonical: &str) -> String {
+    format!(
+        "\"identity\":{{\"status\":\"exact\",\"value\":{{\"kind\":\"{kind}\",\"canonical\":\"{canonical}\"}}}}"
+    )
+}
+
+/// RQ-08, 05 Roles: "a declaration's own name where it is declared is
+/// `@declaration`", for an interface member, an `impl` member, and a case,
+/// with the identity of each.
+#[test]
+fn a_member_or_case_name_where_declared_is_a_declaration() {
+    let (_directory, capture) = library(
+        "semantic-member-names",
+        &[("src/app/model.vib", MODEL), ("src/app/main.vib", SHAPES)],
+    );
+    let block = vibra_resolve::implementation_identity(
+        "hello",
+        "0.1.0",
+        "@app.model",
+        "User",
+        "Printable",
+    );
+    let rows = [
+        (
+            at("model.vib", MODEL, "fn render", 0, 3),
+            "@fn",
+            identity("@app.model", "Printable", "@fn", "render"),
+        ),
+        (
+            at("model.vib", MODEL, "fn render", 1, 3),
+            "@fn",
+            format!("{}.render", block.as_str()),
+        ),
+        (
+            at("main.vib", SHAPES, "case dot", 0, 5),
+            "@case",
+            identity("@app.main", "Shape", "@case", "dot"),
+        ),
+        (
+            at("main.vib", SHAPES, "case box", 0, 5),
+            "@case",
+            identity("@app.main", "Shape", "@case", "box"),
+        ),
+    ];
+    for (subject, kind, canonical) in rows {
+        let payload = rendered(&capture, &subject, &[Include::Context]);
+        assert!(
+            payload
+                .contains("\"role\":{\"status\":\"exact\",\"value\":\"@declaration\"}"),
+            "{subject}: {payload}"
+        );
+        assert!(
+            payload.contains(&exact_identity(kind, &canonical)),
+            "{subject}: {payload}"
+        );
+    }
+}
+
+/// RQ-08: a literal pattern is `@literal`, with the context of its sibling
+/// patterns, `branch`.
+#[test]
+fn a_literal_pattern_is_a_literal_in_its_branch() {
+    let (_directory, capture) =
+        library("semantic-literal-pattern", &[("src/app/main.vib", SHAPES)]);
+    let subject = at("main.vib", SHAPES, "case 0i32", 0, 5);
+    let payload = rendered(&capture, &subject, &[Include::Context]);
+    assert!(
+        payload.contains("\"role\":{\"status\":\"exact\",\"value\":\"@literal\"}"),
+        "{payload}"
+    );
+    assert!(
+        payload.contains("\"context\":{\"status\":\"exact\",\"value\":\"branch\"}"),
+        "{payload}"
+    );
+}
+
+/// RQ-08: the head of a projection, `u` in `u.name`, has its observed type.
+#[test]
+fn the_head_of_a_projection_has_its_type() {
+    let (_directory, capture) =
+        library("semantic-projection-head", &[("src/app/main.vib", SHAPES)]);
+    let subject = at("main.vib", SHAPES, "u.name", 0, 0);
+    let payload = rendered(&capture, &subject, &[Include::Context, Include::Type]);
+    let user = identity("@app.main", "", "@type", "User");
+    assert!(
+        payload.contains(&format!(
+            "\"observedType\":{{\"status\":\"exact\",\"value\":{{\"kind\":\"@declared\",\
+             \"path\":\"@app.main.User\",\"seed\":\"{user}\",\"arguments\":[]}}}}"
+        )),
+        "{payload}"
+    );
+    assert!(
+        payload.contains("\"role\":{\"status\":\"exact\",\"value\":\"@localBinding\"}"),
+        "{payload}"
+    );
+}
+
+/// RQ-08, 05 Roles: "A project entry, driver, or policy reference resolves
+/// only because its typed data slot says so." A target's `entry` and an
+/// entry of its `effects` are entity references with the identity of the
+/// declaration they name, unavailable when none has that path; a grant's
+/// `provider` names a driver, which is no declaration.
+#[test]
+fn a_project_reference_has_its_typed_slots_role() {
+    let project = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} \
+                   targets: [{name: @app kind: @bin root: \"src/app\" entry: @app.main.main \
+                   effects: [@std.io.StdoutText @app.main.Missing] grants: [@out: {provider: \
+                   @host.io.stdout resource: {kind: @processStream} after: []}]}] \
+                   dependencies: [:]}";
+    let main = "proc main returns r: Void do\n  return void\nendproc\n";
+    let directory = TempDir::project(
+        "semantic-project-reference",
+        project,
+        &[("src/app/main.vib", main)],
+    );
+    let capture = WorkspaceCapture::capture(directory.path(), Discovery::Exact);
+    assert!(capture.snapshot().is_some(), "{:?}", capture.diagnostics());
+    let position = |needle: &str| {
+        let offset = project
+            .find(needle)
+            .unwrap_or_else(|| panic!("no {needle}"));
+        format!("project.vibon:{offset}")
+    };
+    let role = "\"role\":{\"status\":\"exact\",\"value\":\"@entityReference\"}";
+    let unavailable = "\"identity\":{\"status\":\"unavailable\",\"value\":null}";
+    let entry = rendered(&capture, &position("@app.main.main"), &[Include::Context]);
+    assert!(entry.contains(role), "{entry}");
+    assert!(
+        entry.contains(&exact_identity(
+            "@proc",
+            &identity("@app.main", "", "@proc", "main")
+        )),
+        "{entry}"
+    );
+    let effect = rendered(
+        &capture,
+        &position("@std.io.StdoutText"),
+        &[Include::Context],
+    );
+    assert!(effect.contains(role), "{effect}");
+    assert!(
+        effect.contains(
+            "\"identity\":{\"status\":\"exact\",\"value\":{\"kind\":\"@interface\""
+        ),
+        "{effect}"
+    );
+    for needle in ["@app.main.Missing", "@host.io.stdout"] {
+        let payload = rendered(&capture, &position(needle), &[Include::Context]);
+        assert!(payload.contains(role), "{needle}: {payload}");
+        assert!(payload.contains(unavailable), "{needle}: {payload}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Step 28 follow-up: every kind keeps its signature record.
+
+/// One declaration of each kind, and a test.
+const KINDS: &str = "interface Sized\n  type Unit endtype\n  \
+                     fn size takes {value: Self} returns r: I32 endfn\nendinterface\n\n\
+                     type Box(T) of {item: T} endtype\n\n\
+                     interface Named\n  fn label takes {value: Self} returns r: Str endfn\nendinterface\n\n\
+                     type Count of {n: I32}\n  impl Named\n    \
+                     fn label takes {value: Self} returns r: Str do return \"c\" endfn\n  \
+                     endimpl\nendtype\n\n\
+                     type Shape\n  case dot\n  case box {width: I32}\nendtype\n\n\
+                     let limit: I32 be 7i32 endlet\n\n\
+                     fn twice takes {n: I32} returns r: I32 do return I32.add(n n) endfn\n";
+
+/// The test beside [`KINDS`].
+const KIND_TEST: &str =
+    "use @std.assert enduse\n\ntest \"renders\" do\n  assert.true(true)\nendtest\n";
+
+/// The `declaration` field of the `signature` member of `subject`.
+fn declaration_field(capture: &WorkspaceCapture, subject: &str) -> String {
+    let payload = rendered(capture, subject, &[Include::Signature]);
+    let start = payload
+        .find("\"declaration\":")
+        .unwrap_or_else(|| panic!("{subject}: {payload}"));
+    let end = payload[start..]
+        .find(",\"application\":")
+        .unwrap_or_else(|| panic!("{subject}: {payload}"));
+    payload[start..start + end].to_owned()
+}
+
+/// 05, "Structural position and semantic envelope": "A complete fact stays
+/// `exact` beside an unrelated broken module." The signature record of a
+/// sound declaration of every kind that has one (a type with an `of` body,
+/// a variant type, a case, an interface, an interface member, an `impl`
+/// member, a module value, a function, a test) is the one of the same tree
+/// without the broken module, beside a type error and beside a module that
+/// does not resolve; an associated type, an `impl` block, and a module have
+/// none (06, "Open signatures"), so theirs is an exact `null`.
+#[test]
+fn every_kind_keeps_its_signature_record_beside_an_error() {
+    let (_clean, clean) = library(
+        "signature-kinds-clean",
+        &[("src/app/model.vib", KINDS), ("tests/main.vib", KIND_TEST)],
+    );
+    let snapshot = clean.snapshot().expect("a snapshot");
+    let check = check_snapshot(snapshot, None, &Expectations::default());
+    assert!(!check.has_errors(), "{:?}", check.diagnostics());
+    let recorded = [
+        "@app.model.Box",
+        "@app.model.Count.impl.\"Named\".label",
+        "@app.model.Shape",
+        "@app.model.Shape.box",
+        "@app.model.Shape.dot",
+        "@app.model.Sized",
+        "@app.model.Sized.size",
+        "@app.model.limit",
+        "@app.model.twice",
+        "@tests.main.\"renders\"",
+    ];
+    let none = [
+        "@app.model.Sized.Unit",
+        "@app.model.Count.impl.\"Named\"",
+        "@app.model",
+    ];
+    let expected = recorded
+        .iter()
+        .map(|subject| {
+            let field = declaration_field(&clean, subject);
+            assert!(
+                field.starts_with("\"declaration\":{\"status\":\"exact\",\"value\":{"),
+                "{subject}: {field}"
+            );
+            field
+        })
+        .collect::<Vec<_>>();
+    let null = "\"declaration\":{\"status\":\"exact\",\"value\":null}";
+    let mut differences = Vec::new();
+    for (label, broken) in [
+        (
+            "type-error",
+            "fn bad returns r: I32 do\n  return \"x\"\nendfn\n",
+        ),
+        ("unresolved", "use @app.missing.Thing enduse\n"),
+    ] {
+        let (_directory, capture) = library(
+            &format!("signature-kinds-{label}"),
+            &[
+                ("src/app/model.vib", KINDS),
+                ("src/app/broken.vib", broken),
+                ("tests/main.vib", KIND_TEST),
+            ],
+        );
+        let wanted = recorded
+            .iter()
+            .zip(expected.iter().map(String::as_str))
+            .chain(none.iter().map(|subject| (subject, null)));
+        for (subject, field) in wanted {
+            let found = declaration_field(&capture, subject);
+            if found != field {
+                differences.push(format!("{label} {subject}: {found}"));
+            }
+        }
+    }
+    assert!(differences.is_empty(), "{differences:#?}");
 }
 
 /// The tree of the step 27 review's probe RQ-09.
@@ -574,6 +901,111 @@ fn a_position_inside_recovery_holds_no_semantic_fact() {
         assert_eq!(
             answer.matches(unavailable).count(),
             16,
+            "{subject}: {answer}"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Step 28: the facts beside an error, at one node (RQ-01 with RQ-07, RQ-09).
+
+/// A sound module with a comment in its body.
+const SOUND: &str = "fn main takes {p: I32} returns r: I32 do\n  // a note\n  \
+                     let ok be I32.add(p 1i32) endlet\n  return ok\nendfn\n";
+
+/// A declaration whose body names what does not resolve.
+const UNRESOLVED: &str =
+    "fn bad takes {p: I32} returns r: I32 do\n  return I32.add(p nope)\nendfn\n";
+
+/// The value of the first `"<key>":{"nodeId":` in `answer`.
+fn node_after(answer: &str, key: &str) -> String {
+    let needle = format!("\"{key}\":{{\"nodeId\":");
+    let start = answer
+        .find(&needle)
+        .unwrap_or_else(|| panic!("{key}: {answer}"))
+        + needle.len();
+    let end = answer[start..]
+        .find([',', '}'])
+        .unwrap_or_else(|| panic!("{key}: {answer}"));
+    answer[start..start + end].to_owned()
+}
+
+/// RQ-01 with RQ-07 and RQ-09: beside a module that does not resolve and a
+/// declaration that names what does not resolve, a position on the `(` of
+/// an application of a sound module answers the application's node with
+/// exact facts; a comment there has the context `trivia` and no other fact;
+/// inside the broken declaration the payload's node is the selected node,
+/// the `(` itself, and every semantic field is unavailable, `authority`
+/// included. At an entity and a slot, in the sound module and in the broken
+/// one, `context`'s node is the payload's.
+#[test]
+fn the_facts_beside_an_error_are_at_one_node() {
+    let (_directory, capture) = library(
+        "semantic-one-node-beside-error",
+        &[
+            ("src/app/main.vib", SOUND),
+            ("src/app/other.vib", "use @app.nothing enduse\n"),
+            ("src/app/bad.vib", UNRESOLVED),
+        ],
+    );
+    let every = [
+        Include::Context,
+        Include::Type,
+        Include::Signature,
+        Include::Effects,
+    ];
+    let unavailable = "{\"status\":\"unavailable\",\"value\":null}";
+
+    let paren = at("main.vib", SOUND, "I32.add(p 1i32)", 0, 7);
+    let application = format!(
+        "\"{}\"",
+        span_of("src/app/main.vib", SOUND, "I32.add(p 1i32)", 0, ")")
+    );
+    let answer = rendered(&capture, &paren, &every);
+    assert_eq!(node_after(&answer, "metadata"), application, "{answer}");
+    assert_eq!(node_after(&answer, "context"), application, "{answer}");
+    for expected in [
+        "\"role\":{\"status\":\"exact\",\"value\":\"@application\"}",
+        "\"context\":{\"status\":\"exact\",\"value\":\"letValue\"}",
+        "\"application\":{\"status\":\"exact\",\"value\":{\"kind\":\"@function\"",
+        "\"observedType\":{\"status\":\"exact\",\"value\":\"@i32\"}",
+        "\"declaration\":{\"status\":\"exact\",\"value\":{",
+        "\"obligations\":{\"status\":\"exact\",\"value\":[]}",
+        "\"visibleLocals\":{\"status\":\"exact\",",
+        "\"authority\":{\"status\":\"exact\",\"value\":[]}",
+    ] {
+        assert!(answer.contains(expected), "{expected}: {answer}");
+    }
+
+    let comment = at("main.vib", SOUND, "// a note", 0, 3);
+    let answer = rendered(&capture, &comment, &every);
+    assert!(
+        answer.contains("\"context\":{\"status\":\"exact\",\"value\":\"trivia\"}"),
+        "{answer}"
+    );
+    assert_eq!(answer.matches(unavailable).count(), 16, "{answer}");
+
+    let inside = UNRESOLVED.find("I32.add(p nope)").expect("the application") + 7;
+    let answer = rendered(&capture, &format!("src/app/bad.vib:{inside}"), &every);
+    let selected = format!("\"src/app/bad.vib#{inside}-{}\"", inside + 1);
+    assert_eq!(node_after(&answer, "metadata"), selected, "{answer}");
+    assert_eq!(node_after(&answer, "context"), selected, "{answer}");
+    assert_eq!(answer.matches(unavailable).count(), 17, "{answer}");
+    assert!(
+        answer.contains(&format!("\"authority\":{unavailable}")),
+        "{answer}"
+    );
+
+    for subject in [
+        "@app.main.main",
+        "@app.main.main.do",
+        "@app.bad.bad",
+        "@app.bad.bad.do",
+    ] {
+        let answer = rendered(&capture, subject, &[Include::Context]);
+        assert_eq!(
+            node_after(&answer, "context"),
+            node_after(&answer, "metadata"),
             "{subject}: {answer}"
         );
     }

@@ -1,0 +1,15 @@
+id = "V2-TOOL-fix-query-recovered-operand"
+rule = "V2-TOOL-fix-query-recovered-operand"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: an incomplete fact is recovered; the use of a binder an undecided call initializes has a recovered observed type, its expected type exact"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:189'
+include = ["type"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

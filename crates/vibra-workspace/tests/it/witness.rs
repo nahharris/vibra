@@ -1051,3 +1051,38 @@ fn unchanged_bindings_and_layout_keep_the_witness() {
     assert_eq!(written, reordered);
     assert_eq!(written, one_line);
 }
+
+/// RQ-12, Q5: a choice made in a test body is a checked edge from the test,
+/// so the test's witness lists it, as a function's lists the same choice.
+#[test]
+fn a_choice_in_a_test_body_is_in_the_tests_witness() {
+    let app = "interface Shown\n  visibility @public\n  \
+               fn render takes {value: Self} returns text: Str endfn\nendinterface\n\n\
+               type User of {name: Str}\n  visibility @public\n  impl Shown\n    \
+               fn render takes {value: Self} returns text: Str do\n      \
+               return value.name\n    endfn\n  endimpl\nendtype\n\n\
+               fn viaStatic takes {u: User} returns text: Str do\n  \
+               return Shown.render(u)\nendfn\n";
+    let tests = "use @std.assert enduse\n\nuse @app.main.Shown enduse\n\n\
+                 use @app.main.User enduse\n\n\
+                 test \"renders\" do\n  \
+                 assert.true(Equatable.equal(Shown.render(User(name: \"a\")) \"a\"))\nendtest\n";
+    let directory = project(
+        "witness-test-choice",
+        &[("src/app/main.vib", app), ("tests/main.vib", tests)],
+    );
+    let witnesses = witnesses_at(directory.path());
+    let chosen = |path: &str| {
+        member(&witnesses, path)
+            .choices
+            .iter()
+            .map(|choice| (choice.kind, choice.declaration.clone()))
+            .collect::<Vec<_>>()
+    };
+    let function = chosen("@app.main.viaStatic");
+    assert_eq!(function.len(), 2, "{function:?}");
+    let test = chosen("@tests.main.\"renders\"");
+    for choice in &function {
+        assert!(test.contains(choice), "{choice:?} not in {test:?}");
+    }
+}

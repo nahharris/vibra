@@ -27,6 +27,7 @@ use vibra_ir::{
     CallTarget, Construction, EntityRef, Expr as IrExpr, FnType, NamedTypes, Node,
     Type, TypeId, encode_open_type,
 };
+use vibra_resolve::Resolution;
 use vibra_syntax::SyntaxKind;
 use vibra_syntax::source::{
     Body as Statements, Callable, CallableKind, Declaration, Expr, ExprForm, Given,
@@ -641,9 +642,124 @@ pub struct Facts {
     edges: Vec<CheckedEdge>,
     verdicts: BTreeMap<String, BodyVerdict>,
     effects: Vec<BodyEffects>,
+    /// Each local declaration none of whose facts is known: one a
+    /// resolution error lies in, or one that reads the signature of a
+    /// declaration a fault lies in the header of ([`broken`]).
+    broken: Vec<NodeKey>,
+    /// Where each error of the check in a local source that the checker
+    /// recovered from lies ([`super::recovers`]): a contract diagnostic
+    /// leaves every type known, so it is no fault.
+    faults: Vec<NodeKey>,
+    /// The node of every local declaration resolution knows, members,
+    /// cases, and tests included.
+    declarations: Vec<NodeKey>,
+    /// The obligation of every bare-guard site of the local declarations,
+    /// whether or not every type of the check is known.
+    obligations: Vec<super::Obligation>,
+    /// The canonical signature record of each local declaration that has
+    /// one, by identity, as its claim states it
+    /// ([`super::lower::signature_records`]).
+    signatures: BTreeMap<String, String>,
+}
+
+/// The status of a fact computed from facts of `inputs` statuses and
+/// decided as `own` by its layer: the least upper bound of all of them in
+/// the order `exact < recovered < unavailable` (`docs/spec/05-tooling.md`,
+/// "Structural position and semantic envelope").
+fn join(own: FactStatus, inputs: impl IntoIterator<Item = FactStatus>) -> FactStatus {
+    let rank = |status: FactStatus| match status {
+        FactStatus::Exact => 0,
+        FactStatus::Recovered => 1,
+        FactStatus::Unavailable => 2,
+    };
+    inputs.into_iter().fold(own, |joined, input| {
+        if rank(input) > rank(joined) {
+            input
+        } else {
+            joined
+        }
+    })
+}
+
+/// `fact` made no more certain than `inputs`: [`join`] of its status and
+/// theirs, its value dropped when the join is `unavailable`.
+fn joined<T>(fact: Fact<T>, inputs: impl IntoIterator<Item = FactStatus>) -> Fact<T> {
+    match join(fact.status, inputs) {
+        FactStatus::Unavailable => Fact::unavailable(),
+        status => Fact {
+            status,
+            value: fact.value,
+        },
+    }
 }
 
 impl Facts {
+    /// Whether the facts at `span` of `source_id` are known: `false` when it
+    /// lies in a declaration that a resolution error lies in or that reads
+    /// the signature of a broken declaration, whose every fact is
+    /// unavailable.
+    #[must_use]
+    pub fn known(&self, source_id: &str, span: ByteSpan) -> bool {
+        !self.broken.iter().any(|broken| {
+            broken.source_id.as_ref() == source_id && broken.span.contains_span(span)
+        })
+    }
+
+    /// Whether the declaration that holds `span` of `source_id` is sound:
+    /// no error of the check lies in the innermost declaration that holds
+    /// it, nor in `span` itself, and no declaration in it or around it is
+    /// one whose facts are not [`known`](Self::known).
+    #[must_use]
+    pub fn sound(&self, source_id: &str, span: ByteSpan) -> bool {
+        let region = self
+            .declarations
+            .iter()
+            .filter(|declaration| {
+                declaration.source_id.as_ref() == source_id
+                    && declaration.span.contains_span(span)
+            })
+            .min_by_key(|declaration| declaration.span.len())
+            .map_or(span, |declaration| declaration.span);
+        let inside = |key: &NodeKey| {
+            key.source_id.as_ref() == source_id && region.contains_span(key.span)
+        };
+        !self.faults.iter().any(inside)
+            && !self.broken.iter().any(|broken| {
+                broken.source_id.as_ref() == source_id
+                    && (broken.span.contains_span(span)
+                        || span.contains_span(broken.span))
+            })
+    }
+
+    /// The obligation of every bare-guard site of the local declarations,
+    /// sorted by declaration and then span, whether or not every type is
+    /// known; an obligation of a declaration that is not
+    /// [`sound`](Self::sound) is not complete.
+    #[must_use]
+    pub fn obligations(&self) -> &[super::Obligation] {
+        &self.obligations
+    }
+
+    /// The canonical signature record of the local declaration `identity`:
+    /// a function, a member, a module value, a type, a case, an interface,
+    /// or a test, when the check could build it (`docs/spec/06-runtime.md`,
+    /// "Open signatures"). An associated type has none.
+    #[must_use]
+    pub fn signature(&self, identity: &str) -> Option<&str> {
+        self.signatures.get(identity).map(String::as_str)
+    }
+
+    /// Keeps `obligations`, every obligation the check found.
+    pub(crate) fn keep_obligations(&mut self, obligations: Vec<super::Obligation>) {
+        self.obligations = obligations;
+    }
+
+    /// Drops the checked edges: the check of a workspace that does not
+    /// resolve exports none.
+    pub(crate) fn drop_edges(&mut self) {
+        self.edges.clear();
+    }
+
     /// The facts of the node `key`, when it was checked.
     #[must_use]
     pub fn node(&self, key: &NodeKey) -> Option<&NodeFact> {
@@ -735,6 +851,9 @@ struct Tables {
     /// The source identities whose nodes are recorded: the modules that are
     /// not the embedded library's.
     local: Vec<Arc<str>>,
+    /// The body after `do` of each local function and test: a fault in it
+    /// is no fault of the declaration's header.
+    statements: Vec<NodeKey>,
 }
 
 /// The member choice made at one site, which the site's dispatch reads.
@@ -766,6 +885,10 @@ struct Recorder {
     /// The program index of each function and module value by its layout
     /// index, built once per layout.
     inverse: Option<Inverse>,
+    /// The name of each member of an interface, a type, or an `impl` block,
+    /// and of each case, where it is declared, with its text: resolution
+    /// gives its identity when the facts settle.
+    names: Vec<(NodeKey, String)>,
     /// Whether this recording records its checked edges alone
     /// ([`without_facts`]).
     off: bool,
@@ -810,6 +933,12 @@ pub fn without_facts<R>(body: impl FnOnce() -> R) -> R {
     value
 }
 
+/// Whether a check started on this thread now records its facts: outside
+/// [`without_facts`].
+pub(crate) fn records_facts() -> bool {
+    !OFF.with(std::cell::Cell::get)
+}
+
 /// Opens the recording of one check.
 pub(crate) fn begin() -> Recording {
     RECORDERS.with(|recorders| {
@@ -843,6 +972,7 @@ impl Recording {
                 for (function, signature) in headers {
                     recorder.header(program, function, &signature);
                 }
+                recorder.facts.signatures = super::lower::signature_records(program);
                 recorder.declarations(program);
                 recorder.slots(program);
             }
@@ -850,9 +980,14 @@ impl Recording {
     }
 
     /// Closes the recording once `diagnostics`, every diagnostic of the
-    /// check, are known: every body ends ([`finish_body`]) and the facts
-    /// are final.
-    pub(crate) fn finish(self, diagnostics: &[Diagnostic]) -> Facts {
+    /// check, are known: every body ends ([`finish_body`]), each declaration
+    /// [`broken`] finds loses every fact, and the facts are final.
+    /// `resolution` is the resolution the check started from.
+    pub(crate) fn finish(
+        self,
+        diagnostics: &[Diagnostic],
+        resolution: &Resolution,
+    ) -> Facts {
         let identities = RECORDERS.with(|recorders| {
             recorders
                 .borrow()
@@ -875,12 +1010,157 @@ impl Recording {
             let mut recorders = recorders.borrow_mut();
             let facts = recorders
                 .get_mut(self.depth - 1)
-                .map(|recorder| std::mem::take(&mut recorder.facts))
+                .map(|recorder| {
+                    if recorder.recording() {
+                        recorder.settle(diagnostics, resolution);
+                    }
+                    std::mem::take(&mut recorder.facts)
+                })
                 .unwrap_or_default();
             recorders.truncate(self.depth - 1);
             facts
         })
     }
+}
+
+/// The local declarations of `resolution` that no fact of may be known, by
+/// the rule of `docs/spec/05-tooling.md`, "Structural position and semantic
+/// envelope": the status of a fact is the join of its own and of the facts
+/// it is computed from, and the facts of a declaration are computed from its
+/// own subtree and from the signatures of the declarations it refers to.
+///
+/// A declaration is broken when a resolution error (one of `resolution`'s
+/// own diagnostics) lies in its own subtree, the innermost declaration that
+/// holds the error: the checker cannot tell which of its facts rest on it.
+/// A declaration's header is broken when any error of `diagnostics` lies in
+/// it outside the body after `do` of `statements`, or in the header of a
+/// declaration nested in it, or when it refers in its header to a
+/// declaration whose header is broken. A declaration that refers anywhere
+/// to one whose header is broken is broken as well: it reads that
+/// signature. A body fault alone breaks no header, so the caller of a
+/// rejected body keeps its facts.
+fn broken(
+    resolution: &Resolution,
+    diagnostics: &[Diagnostic],
+    statements: &[NodeKey],
+) -> Vec<NodeKey> {
+    let declarations = resolution
+        .declarations()
+        .iter()
+        .map(|declaration| {
+            (
+                declaration.source_id(),
+                declaration.span(),
+                declaration.identity().as_str(),
+            )
+        })
+        .collect::<Vec<_>>();
+    let innermost = |source_id: &str, span: ByteSpan, except: Option<usize>| {
+        declarations
+            .iter()
+            .enumerate()
+            .filter(|(at, (source, declared, _))| {
+                Some(*at) != except
+                    && *source == source_id
+                    && declared.contains_span(span)
+                    && except
+                        .and_then(|except| declarations.get(except))
+                        .is_none_or(|(_, inner, _)| declared.len() > inner.len())
+            })
+            .min_by_key(|(_, (_, declared, _))| declared.len())
+            .map(|(at, _)| at)
+    };
+    let in_body = |at: usize, span: ByteSpan| {
+        declarations
+            .get(at)
+            .is_some_and(|(source_id, declared, _)| {
+                statements.iter().any(|body| {
+                    body.source_id.as_ref() == *source_id
+                        && declared.contains_span(body.span)
+                        && body.span.contains_span(span)
+                })
+            })
+    };
+    let mut whole = vec![false; declarations.len()];
+    let mut header = vec![false; declarations.len()];
+    // A broken header breaks the header of each declaration it is nested in.
+    let break_header = |mut at: usize, header: &mut Vec<bool>| loop {
+        match header.get_mut(at) {
+            Some(slot) if !*slot => *slot = true,
+            _ => return,
+        }
+        let Some((source_id, span, _)) = declarations.get(at) else {
+            return;
+        };
+        match innermost(source_id, *span, Some(at)) {
+            Some(owner) => at = owner,
+            None => return,
+        }
+    };
+    let resolving = resolution.diagnostics();
+    for error in diagnostics
+        .iter()
+        .filter(|diagnostic| super::recovers(diagnostic))
+    {
+        let Some(source_id) = error.source_id() else {
+            continue;
+        };
+        let span = error.primary_span();
+        let Some(at) = innermost(source_id, span, None) else {
+            continue;
+        };
+        if resolving.contains(error)
+            && let Some(slot) = whole.get_mut(at)
+        {
+            *slot = true;
+        }
+        if !in_body(at, span) {
+            break_header(at, &mut header);
+        }
+    }
+    let references = resolution
+        .references()
+        .iter()
+        .filter_map(|reference| {
+            let holder = innermost(reference.source_id(), reference.span(), None)?;
+            let targets = declarations
+                .iter()
+                .enumerate()
+                .filter(|(_, (_, _, identity))| *identity == reference.to().as_str())
+                .map(|(at, _)| at)
+                .collect::<Vec<_>>();
+            Some((holder, reference.span(), targets))
+        })
+        .collect::<Vec<_>>();
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for (holder, span, targets) in &references {
+            if !targets
+                .iter()
+                .any(|target| header.get(*target).copied().unwrap_or(false))
+            {
+                continue;
+            }
+            if let Some(slot) = whole.get_mut(*holder)
+                && !*slot
+            {
+                *slot = true;
+                changed = true;
+            }
+            if !in_body(*holder, *span) && !header.get(*holder).copied().unwrap_or(true)
+            {
+                break_header(*holder, &mut header);
+                changed = true;
+            }
+        }
+    }
+    declarations
+        .iter()
+        .zip(whole)
+        .filter(|(_, broken)| *broken)
+        .map(|((source_id, span, _), _)| NodeKey::new(&Arc::from(*source_id), *span))
+        .collect()
 }
 
 impl Drop for Recording {
@@ -977,11 +1257,46 @@ fn tables(program: &Program<'_>) -> Tables {
             });
         }
     }
+    // A test is a body too: a choice made in it is an edge from the test.
+    for data in &program.tests {
+        if let (Some(source_id), Some(module)) =
+            (source(data.module), program.modules.get(data.module))
+        {
+            bodies.push(Body {
+                source_id,
+                span: data.view.node().span(),
+                identity: Arc::from(
+                    program
+                        .identity_of(
+                            &module.path,
+                            module.embedded,
+                            "",
+                            "@test",
+                            &data.name,
+                        )
+                        .as_str(),
+                ),
+            });
+        }
+    }
     let local = program
         .modules
         .iter()
         .filter(|data| !data.embedded)
         .map(|data| Arc::clone(&data.source_id))
+        .collect();
+    let own = |module: usize| source(module).filter(|_| local_module(program, module));
+    let statements = program
+        .functions
+        .iter()
+        .filter_map(|data| Some((own(data.module)?, data.view.body()?)))
+        .chain(
+            program
+                .tests
+                .iter()
+                .filter_map(|data| Some((own(data.module)?, data.view.body()?))),
+        )
+        .map(|(source_id, body)| NodeKey::new(&source_id, body.node().span()))
         .collect();
     let mut by_source: BTreeMap<Arc<str>, Vec<usize>> = BTreeMap::new();
     for (at, body) in bodies.iter().enumerate() {
@@ -999,6 +1314,7 @@ fn tables(program: &Program<'_>) -> Tables {
         bodies,
         by_source,
         local,
+        statements,
     }
 }
 
@@ -1058,6 +1374,85 @@ impl Recorder {
     /// Whether this recording records.
     const fn recording(&self) -> bool {
         !self.off
+    }
+
+    /// Settles the facts once `diagnostics`, every diagnostic of the check,
+    /// are known: keeps where each local error lies and the node of every
+    /// local declaration of `resolution`, gives each member and case name
+    /// where it is declared its role and the identity of the innermost
+    /// declaration of `resolution` it names, and empties every fact of each
+    /// declaration [`broken`] finds, its body's rows and verdict included.
+    fn settle(&mut self, diagnostics: &[Diagnostic], resolution: &Resolution) {
+        for (key, name) in std::mem::take(&mut self.names) {
+            let identity = resolution
+                .declarations()
+                .iter()
+                .filter(|declaration| {
+                    declaration.source_id() == key.source_id.as_ref()
+                        && declaration.span().contains_span(key.span)
+                        && declaration.anchor().name() == name
+                })
+                .min_by_key(|declaration| {
+                    declaration
+                        .span()
+                        .end()
+                        .saturating_sub(declaration.span().start())
+                })
+                .map(|declaration| declaration.identity().as_str().to_owned());
+            let fact = self.node(key);
+            fact.role = Fact::exact(NodeRole::Declaration);
+            fact.context = Fact::exact(NodeContext::Module);
+            fact.identity = identity.map_or_else(Fact::unavailable, |identity| {
+                Fact::exact(Identity::Declaration(identity))
+            });
+        }
+        let broken = broken(resolution, diagnostics, &self.tables.statements);
+        self.facts.faults = diagnostics
+            .iter()
+            .filter(|diagnostic| super::recovers(diagnostic))
+            .filter_map(|diagnostic| {
+                let source_id = diagnostic.source_id()?;
+                self.local(source_id).then(|| {
+                    NodeKey::new(&Arc::from(source_id), diagnostic.primary_span())
+                })
+            })
+            .collect();
+        self.facts.declarations = resolution
+            .declarations()
+            .iter()
+            .map(|declaration| {
+                NodeKey::new(&Arc::from(declaration.source_id()), declaration.span())
+            })
+            .collect();
+        let within = |key: &NodeKey| {
+            broken.iter().any(|broken| {
+                broken.source_id == key.source_id && broken.span.contains_span(key.span)
+            })
+        };
+        for (key, fact) in &mut self.facts.nodes {
+            if within(key) {
+                *fact = NodeFact {
+                    enclosing: fact.enclosing.take(),
+                    ..NodeFact::default()
+                };
+            }
+        }
+        for body in &mut self.facts.effects {
+            if within(&NodeKey::new(&body.source_id, body.span)) {
+                body.ceiling = Fact::unavailable();
+                body.performed = Fact::unavailable();
+                body.witnesses = Fact::unavailable();
+                body.awaits = Fact::unavailable();
+            }
+        }
+        for body in &self.tables.bodies {
+            if within(&NodeKey::new(&body.source_id, body.span)) {
+                self.facts
+                    .verdicts
+                    .insert(body.identity.to_string(), BodyVerdict::Rejected);
+            }
+        }
+        self.facts.broken = broken;
     }
 
     /// Whether the nodes of `source_id` are recorded.
@@ -1404,7 +1799,12 @@ impl Recorder {
                                 Fact::exact(context);
                         }
                     }
-                    PatternForm::Literal(_) => {}
+                    PatternForm::Literal(_) => {
+                        let key = NodeKey::new(source_id, pattern.node().span());
+                        let fact = self.node(key);
+                        fact.role = Fact::exact(NodeRole::Literal);
+                        fact.context = Fact::exact(context);
+                    }
                 },
             }
         }
@@ -1448,6 +1848,9 @@ impl Recorder {
                         Some(TypeBody::Of(of)) => written.push(of),
                         Some(TypeBody::Cases(cases)) => {
                             for case in cases {
+                                if let Some(name) = case.name() {
+                                    self.declared_name(source_id, &name);
+                                }
                                 written.extend(
                                     case.fields()
                                         .unwrap_or_default()
@@ -1479,6 +1882,9 @@ impl Recorder {
                         }));
                     }
                     for member in decl.members() {
+                        if let Some(name) = member.name() {
+                            self.declared_name(source_id, &name);
+                        }
                         self.callable_root(source_id, member, &scope, roots);
                     }
                     for block in decl.impls() {
@@ -1519,6 +1925,9 @@ impl Recorder {
                     }
                     self.given_roots(source_id, decl.given(), &scope, roots);
                     for member in decl.members() {
+                        if let Some(name) = member.name() {
+                            self.declared_name(source_id, &name);
+                        }
                         self.callable_root(source_id, member, &scope, roots);
                     }
                     for block in decl.impls() {
@@ -1590,8 +1999,18 @@ impl Recorder {
             roots.push((Slot::Type(target, NodeContext::Module), host.clone()));
         }
         for member in block.members() {
+            if let Some(name) = member.name() {
+                self.declared_name(source_id, &name);
+            }
             self.callable_root(source_id, member, &scope, roots);
         }
+    }
+
+    /// Keeps `name`, the name of a member or a case where it is declared,
+    /// for [`Self::settle`] to give it its role and identity.
+    fn declared_name(&mut self, source_id: &Arc<str>, name: &Ident<'_>) {
+        self.names
+            .push((NodeKey::new(source_id, name.span()), name.text().to_owned()));
     }
 
     /// The slots of the `given` section `given` of a declaration whose scope
@@ -2086,7 +2505,11 @@ pub(crate) fn record_expr(node: NodeKey, inputs: &ExprInputs<'_, '_>) {
                 Fact::recovered(ty.clone())
             }
         };
-        let observed = inputs.observed.map_or_else(Fact::unavailable, status);
+        let rests = rests_on(recorder, inputs, &node);
+        let observed = joined(
+            inputs.observed.map_or_else(Fact::unavailable, status),
+            rests.iter().copied(),
+        );
         let expected = inputs.expected.map_or_else(Fact::unavailable, |ty| {
             Fact::exact((ty.clone(), inputs.written))
         });
@@ -2094,7 +2517,7 @@ pub(crate) fn record_expr(node: NodeKey, inputs: &ExprInputs<'_, '_>) {
             .node
             .and_then(|checked| reference(recorder, inputs, checked))
             .map_or_else(Fact::unavailable, Fact::exact);
-        let application = application(recorder, inputs, &node);
+        let application = joined(application(recorder, inputs, &node), rests);
         let awaited = match inputs.node.map(|checked| &checked.expr) {
             Some(IrExpr::Await { plan }) => recorder
                 .facts
@@ -2106,6 +2529,30 @@ pub(crate) fn record_expr(node: NodeKey, inputs: &ExprInputs<'_, '_>) {
         let path = inputs.path.map(|(span, bound)| {
             (*span, bound_fact(inputs.program, &node.source_id, bound))
         });
+        // The value at the head of a projection, a lookup, or a call through
+        // a value: the type the checker applied the suffix to, no more
+        // certain than the local the head reads.
+        let head_observed = inputs
+            .path
+            .filter(|(span, _)| *span != node.span)
+            .and_then(|(span, bound)| {
+                let ty = recorder
+                    .applied
+                    .get(&NodeKey::new(&node.source_id, *span))?
+                    .clone();
+                let binder = match bound {
+                    Bound::Local(Some(binder)) => recorder
+                        .facts
+                        .nodes
+                        .get(&NodeKey::new(&node.source_id, *binder))
+                        .map(|fact| fact.observed.status),
+                    _ => None,
+                };
+                Some(joined(
+                    Fact::exact(ty),
+                    binder.filter(|status| *status == FactStatus::Recovered),
+                ))
+            });
         let source_id = Arc::clone(&node.source_id);
         let whole = node.span;
         let fact = recorder.node(node);
@@ -2130,10 +2577,75 @@ pub(crate) fn record_expr(node: NodeKey, inputs: &ExprInputs<'_, '_>) {
                 named.role = Fact::exact(role);
                 named.identity = identity;
                 named.context = context;
+                if let Some(observed) = head_observed {
+                    named.observed = observed;
+                }
             }
             None => {}
         }
     });
+}
+
+/// The statuses of the facts the type of the expression at `key` is
+/// computed from: the type of the local its head reads, and the types of
+/// the operands of an application (a call's arguments and callee value, a
+/// construction's fields, a projection's record, a lookup's collection and
+/// key, a list's elements, a dict's entries). An input counts when its type
+/// is `recovered`: where the checker read a local or checked an application
+/// it knew the type of each input, even where no fact of the input's own
+/// records it, as for the head of a projection.
+fn rests_on(
+    recorder: &Recorder,
+    inputs: &ExprInputs<'_, '_>,
+    key: &NodeKey,
+) -> Vec<FactStatus> {
+    let status = |span: ByteSpan| {
+        recorder
+            .facts
+            .nodes
+            .get(&NodeKey::new(&key.source_id, span))
+            .map(|fact| fact.observed.status)
+    };
+    let mut statuses = Vec::new();
+    if let Some((_, Bound::Local(Some(binder)))) = inputs.path {
+        statuses
+            .extend(status(*binder).filter(|status| *status == FactStatus::Recovered));
+    }
+    let Some(checked) = inputs.node else {
+        return statuses;
+    };
+    let operands: Vec<&Node> = match &checked.expr {
+        IrExpr::Call { target, arguments } | IrExpr::TailCall { target, arguments } => {
+            let mut operands: Vec<&Node> = arguments.positional.iter().collect();
+            operands.extend(arguments.labelled.iter().map(|(_, node)| node));
+            if let CallTarget::Value(callee) = target {
+                operands.push(callee);
+            }
+            operands
+        }
+        IrExpr::Construct { construction, .. } => match construction {
+            Construction::Wrapper(node) => vec![node],
+            Construction::Tuple(nodes) => nodes.iter().collect(),
+            Construction::Record(fields) | Construction::Case { fields, .. } => {
+                fields.iter().map(|(_, node)| node).collect()
+            }
+            Construction::List(nodes) => nodes.iter().collect(),
+            Construction::Dict(entries) => entries
+                .iter()
+                .flat_map(|(key, value)| [key, value])
+                .collect(),
+        },
+        IrExpr::Field { record, .. } => vec![record],
+        IrExpr::Lookup { collection, key } => vec![collection, key],
+        _ => Vec::new(),
+    };
+    statuses.extend(
+        operands
+            .into_iter()
+            .filter_map(|operand| status(operand.origin.span()))
+            .filter(|status| *status == FactStatus::Recovered),
+    );
+    statuses
 }
 
 /// The declaration a checked node refers to: a module function or value.
@@ -2438,23 +2950,38 @@ pub(crate) struct PatternInputs<'i, 'a> {
     /// Each name it binds, in the checker's order: the span of the name and
     /// the type bound.
     pub(crate) bindings: &'i [(ByteSpan, Option<&'i Type>)],
+    /// The span of the expression whose type the bound types are computed
+    /// from: an untyped `let`'s initializer or a `match`'s subject. `None`
+    /// where a written type decides them, as for a parameter.
+    pub(crate) source: Option<ByteSpan>,
 }
 
 /// Records the facts of one place that binds names: each binder is a local
 /// binding whose identity is its own span, and each level of a pattern, at
 /// any depth, has its own pattern fact and the constructor or constant its
-/// path names.
+/// path names. A binder's type and a level's pattern fact are computed from
+/// the type of the pattern's source, so neither is more certain than it
+/// ([`join`]).
 pub(crate) fn record_pattern(inputs: &PatternInputs<'_, '_>) {
     with_recorder(|recorder| {
         let source_id = inputs.source_id;
         if !recorder.local(source_id) {
             return;
         }
+        let from = inputs.source.and_then(|span| {
+            recorder
+                .facts
+                .nodes
+                .get(&NodeKey::new(source_id, span))
+                .map(|fact| fact.observed.status)
+        });
         let binder_fact = |fact: &mut NodeFact, binder: ByteSpan, ty: Option<&Type>| {
             fact.role = Fact::exact(NodeRole::LocalBinding);
             fact.identity = Fact::exact(Identity::binder(source_id, binder));
-            fact.observed =
-                ty.map_or_else(Fact::unavailable, |ty| Fact::exact(ty.clone()));
+            fact.observed = joined(
+                ty.map_or_else(Fact::unavailable, |ty| Fact::exact(ty.clone())),
+                from,
+            );
         };
         if inputs.levels.is_empty() {
             for (binder, ty) in inputs.bindings {
@@ -2485,7 +3012,7 @@ pub(crate) fn record_pattern(inputs: &PatternInputs<'_, '_>) {
                 };
                 let fact = recorder.node(NodeKey::new(source_id, *binder));
                 binder_fact(fact, *binder, *ty);
-                fact.pattern = match (scrutinee, ty) {
+                let pattern = match (scrutinee, ty) {
                     (Some(scrutinee), Some(ty)) => {
                         let identity = fact.identity.value.clone();
                         identity.map_or_else(Fact::unavailable, |identity| {
@@ -2499,6 +3026,7 @@ pub(crate) fn record_pattern(inputs: &PatternInputs<'_, '_>) {
                     }
                     _ => Fact::unavailable(),
                 };
+                fact.pattern = joined(pattern, from);
                 continue;
             }
             let (kind, constructor, at) = {
@@ -2538,11 +3066,12 @@ pub(crate) fn record_pattern(inputs: &PatternInputs<'_, '_>) {
                 bindings,
                 constructor,
             });
-            fact.pattern = if complete {
+            let pattern = if complete {
                 Fact::exact(value)
             } else {
                 Fact::recovered(value)
             };
+            fact.pattern = joined(pattern, from);
         }
     });
 }

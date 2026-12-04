@@ -367,6 +367,16 @@ V2-TOOL-query-entity-signature	active	05-tooling.md#command-payloads
 V2-TOOL-query-entity-type-record	active	02-type-system.md#representation-visibility
 V2-TOOL-query-semantic-beside-broken-module	active	05-tooling.md#structural-position-and-semantic-envelope
 V2-TOOL-query-recovered-fact	active	05-tooling.md#structural-position-and-semantic-envelope
+V2-TOOL-fix-query-beside-unknown-name	active	05-tooling.md#structural-position-and-semantic-envelope
+V2-TOOL-fix-query-beside-missing-import	active	05-tooling.md#structural-position-and-semantic-envelope
+V2-TOOL-fix-query-beside-redeclaration	active	05-tooling.md#structural-position-and-semantic-envelope
+V2-TOOL-fix-query-beside-syntax-error	active	05-tooling.md#structural-position-and-semantic-envelope
+V2-TOOL-fix-query-beside-unknown-type	active	05-tooling.md#structural-position-and-semantic-envelope
+V2-TOOL-fix-query-caller-of-broken-signature	active	05-tooling.md#structural-position-and-semantic-envelope
+V2-TOOL-fix-query-recovered-operand	active	05-tooling.md#structural-position-and-semantic-envelope
+V2-TOOL-fix-query-obligations-beside-type-error	active	05-tooling.md#structural-position-and-semantic-envelope
+V2-TOOL-fix-query-entity-beside-type-error	active	05-tooling.md#structural-position-and-semantic-envelope
+V2-TOOL-fix-query-after-broken-declaration	active	07-diagnostics-and-conformance.md#recovery
 V2-TOOL-query-unfixed-type	active	05-tooling.md#structural-position-and-semantic-envelope
 V2-TOOL-query-mixed-status-node	active	07-diagnostics-and-conformance.md#recovery
 V2-TOOL-query-unavailable-in-trivia	active	05-tooling.md#structural-position-and-semantic-envelope

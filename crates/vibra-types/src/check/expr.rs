@@ -1045,7 +1045,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         {
             let span = pattern_span(*pattern, self.text);
             let typed = self.type_pattern(*pattern, span, Some(ty));
-            let binders = self.pattern_binders(&typed);
+            let binders = self.pattern_binders(&typed, None);
             match typed.lowered {
                 Some(IrPattern::Bind(fresh)) if fresh + 1 == self.slots.len() => {
                     self.slots.pop();
@@ -1108,7 +1108,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             let slot = base + index;
             let span = pattern_span(*pattern, self.text);
             let typed = self.type_pattern(*pattern, span, Some(ty));
-            let binders = self.pattern_binders(&typed);
+            let binders = self.pattern_binders(&typed, None);
             if typed.lowered.is_some()
                 && self.irrefutable(&typed.cover, ty, span) == Some(false)
             {
@@ -1489,9 +1489,14 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
 
     /// The span of the name that binds each binder of the typed pattern
     /// `typed`, in the order of its bindings; when facts are recorded, its
-    /// levels, its binders, and their types are handed to
+    /// levels, its binders, their types, and the span of the expression
+    /// `source` they are computed from are handed to
     /// [`facts::record_pattern`].
-    fn pattern_binders(&self, typed: &patterns::Typed<'a>) -> Vec<Option<ByteSpan>> {
+    fn pattern_binders(
+        &self,
+        typed: &patterns::Typed<'a>,
+        source: Option<ByteSpan>,
+    ) -> Vec<Option<ByteSpan>> {
         if self.recording {
             let bindings = typed
                 .binders
@@ -1505,6 +1510,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 source_id: &self.source_id,
                 levels: &typed.levels,
                 bindings: &bindings,
+                source,
             });
         }
         typed.binders.iter().copied().map(Some).collect()
@@ -1521,6 +1527,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 source_id: &self.source_id,
                 levels: &[],
                 bindings: &[(binder, local.ty.as_ref())],
+                source: None,
             });
         }
         self.locals.bind(local, Some(binder));
@@ -4580,7 +4587,9 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                         pattern_span,
                         state.subject.as_ref(),
                     );
-                    let binders = self.pattern_binders(&typed);
+                    let subject =
+                        state.view.subject().map(|subject| expr_span(&subject));
+                    let binders = self.pattern_binders(&typed, subject);
                     self.locals.extend_bound(typed.bindings, binders);
                     state.covers.push((typed.cover, pattern_span));
                     typed.lowered
@@ -4928,6 +4937,9 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 written,
                 value_span,
             } => {
+                // A written type decides the bound types; else the
+                // initializer's type does.
+                let source = written.is_none().then_some(value_span);
                 let (ty, node) = match out.ty {
                     Some(Type::Never) => {
                         self.report(
@@ -4959,7 +4971,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     return None;
                 };
                 let typed = self.type_pattern(pattern, pattern_span, ty.as_ref());
-                let binders = self.pattern_binders(&typed);
+                let binders = self.pattern_binders(&typed, source);
                 let irrefutable = match (&ty, &typed.lowered) {
                     (Some(ty), Some(_)) => {
                         self.irrefutable(&typed.cover, ty, pattern_span)
