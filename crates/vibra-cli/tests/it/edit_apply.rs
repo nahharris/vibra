@@ -1225,3 +1225,68 @@ fn atk_fix_edit_stale_pin_renders_everywhere() {
         }
     }
 }
+
+/// `ATK-fix-edit-written-without-snapshot` (RE-01): each of the review's
+/// four writes of tree P's project file leaves a tree with no snapshot; it
+/// is written and answered: exit 1, `@command.diagnostics`, `applied:
+/// true`, the document `written: true`, the resulting diagnostics, and
+/// `resultingRevision: null`; a `check` after it answers no revision and
+/// the same diagnostics. The way back, the whole record written again,
+/// applies with a revision, and `check` answers as on the first tree (P65).
+#[test]
+fn atk_fix_edit_written_without_snapshot() {
+    let lines: [&[&str]; 4] = [
+        &["edit", "remove", "@\"project.vibon\".package"],
+        &["edit", "remove", "@\"project.vibon\".targets.(@app)"],
+        &[
+            "edit",
+            "replace",
+            "@\"project.vibon\".package.name",
+            "\"1u8\"",
+        ],
+        &[
+            "edit",
+            "replace",
+            "@\"project.vibon\"",
+            "\"{format: @project.v2}\"",
+        ],
+    ];
+    for line in lines {
+        let tree = case_tree(P);
+        let original = tree.read("project.vibon");
+        let first = codes(&json(tree.path(), &["check"]).document);
+        let mut arguments = line.to_vec();
+        arguments.push("--write");
+        let written = json(tree.path(), &arguments);
+        let document = &written.document;
+        assert_eq!(written.code, 1, "{arguments:?}: {document}");
+        assert_eq!(document["result"], "@command.diagnostics");
+        let payload = &document["payload"];
+        assert_eq!(payload["applied"], true, "{arguments:?}: {document}");
+        assert_eq!(payload["resultingRevision"], Value::Null);
+        assert_eq!(payload["plan"]["documents"][0]["path"], "project.vibon");
+        assert_eq!(payload["plan"]["documents"][0]["written"], true);
+        assert_ne!(tree.read("project.vibon"), original, "{arguments:?}");
+        let resulting = codes(&serde_json::json!({
+            "diagnostics": payload["plan"]["resultingDiagnostics"]
+        }));
+        assert!(!resulting.is_empty(), "{arguments:?}");
+        assert_eq!(codes(document), resulting, "{arguments:?}");
+        let check = json(tree.path(), &["check"]);
+        assert_eq!(check.document["workspaceRevision"], Value::Null);
+        assert_eq!(codes(&check.document), resulting, "{arguments:?}");
+
+        let operand = format!("{original:?}");
+        let back = json(
+            tree.path(),
+            &["edit", "replace", "@\"project.vibon\"", &operand, "--write"],
+        );
+        assert_eq!(back.code, 0, "{arguments:?}: {}", back.document);
+        assert_eq!(back.document["payload"]["applied"], true);
+        let revision = &back.document["payload"]["resultingRevision"];
+        assert!(revision.is_string(), "{}", back.document);
+        let check = json(tree.path(), &["check"]);
+        assert_eq!(&check.document["workspaceRevision"], revision);
+        assert_eq!(codes(&check.document), first, "{arguments:?}");
+    }
+}

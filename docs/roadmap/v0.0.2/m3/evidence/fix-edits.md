@@ -18,6 +18,26 @@ stops before staging.
 The host tests named below are in `crates/vibra-cli/tests/it/edit_apply.rs`
 unless the row says otherwise.
 
+### RE-01
+
+**Ruling.** A plan whose result the checker rejects is written and its
+result returned, and `resultingRevision` is `null` exactly when the tree the
+write produced has no snapshot: the `edit` payload admits `applied: true`
+with a `null` revision.
+
+**Fix.** The one schema change of the package: the `then` branch of
+`payloads/edit.json` no longer requires a string revision beside
+`applied: true`, and the doc comments of `EditPayload` in
+`vibra-schema/src/edit_plan.rs` state the rule. The write path already
+attached the staged snapshot's revision, `None` for a tree with no
+snapshot; the schema refused the tool's own document after the move.
+
+| Row | Holds | Seen failing |
+| --- | --- | --- |
+| `atk_fix_edit_written_without_snapshot` | the review's four writes of tree P's `project.vibon`: exit 1, `@command.diagnostics`, `applied: true`, the document `written: true`, the resulting diagnostics stated, `resultingRevision: null`; `check` after it answers `workspaceRevision: null` and the same diagnostics; the whole record written again applies with a revision, and `check` answers as on the first tree (P65) | start head: the first line answered exit 5, `@command.trap`, `payload: {}`, the project file rewritten |
+| `an_applied_payload_states_a_revision_or_none` (vibra-schema) | an applied payload validates with a revision and with `null`; with a document not written it is refused in both forms | the `null` form is the one the start head's `every_document_states_what_was_committed` asserted refused, and it was |
+| `every_document_states_what_was_committed` (vibra-schema) | its assertions that `applied: true` beside a `null` revision is refused are removed; the form is the one the row above validates | the row stated the old rule |
+
 ### RE-04
 
 **Ruling.** A command refused before its first move answers its refusal,
