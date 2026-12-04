@@ -270,7 +270,7 @@ fn atk_approve_write_refused_on_other_target_error() {
 /// `ATK-approve-write-preview-agrees`: on a tree with a type error in
 /// `tests/main.vib`, `approve @gate` and `approve @gate --write` run the one
 /// check and state the same result, the same diagnostics and the same
-/// approvals; neither presents, and nothing is written.
+/// approvals; the write presents nothing, and nothing is written.
 #[test]
 fn atk_approve_write_preview_agrees() {
     let tree = gate_copy("write-preview-agrees");
@@ -288,7 +288,8 @@ fn atk_approve_write_preview_agrees() {
     assert_eq!(preview["result"], written["result"]);
     assert_eq!(preview["diagnostics"], written["diagnostics"]);
     assert_eq!(preview["approvals"], written["approvals"]);
-    assert_eq!(preview["payload"], json!({}));
+    // The preview's payload is whatever it can present beside the error;
+    // the write presents nothing.
     assert_eq!(written["payload"], json!({}));
     assert_eq!(contents(tree.path()), before);
 }

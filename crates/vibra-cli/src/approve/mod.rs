@@ -9,10 +9,10 @@
 //!    else, a library included, is invalid input with no snapshot and no
 //!    diagnostics, as for `run`.
 //! 2. The whole workspace is checked, every local target and `@tests`, by
-//!    [`approval_check`], the one check the write runs too. A check with an
-//!    error, in any module and a refused pin among them, answers its
-//!    diagnostics with no presentation: the diagnostics the write would
-//!    refuse with.
+//!    [`approval_check`], the one check the write runs too, and its
+//!    diagnostics and result are stated: those the write would refuse with.
+//!    The presentation is asked for beside them and is empty only where its
+//!    inputs, the entry's claim and the binding plan, are not decided.
 //! 3. Otherwise the payload presents the target's authority from the project
 //!    file alone, in startup order, with the two limits of the design and the
 //!    units an approval does not pin; `approval` states the target's
@@ -101,10 +101,14 @@ pub fn run(invocation: &Invocation) -> Response {
     response.result = result;
     response.status = status;
     reach(&mut response, check.limits_reached().to_vec());
-    if result != CommandOutcome::Ok {
-        return response;
-    }
-    let presented = present(snapshot, &check, &target)
+    // The presentation is asked for beside any error: it is empty only where
+    // its inputs, the entry's claim and the binding plan, are not decided.
+    let presentation = match present(snapshot, &check, &target) {
+        // Beside a refusing check, a refused presentation is no defect.
+        Err(_) if result != CommandOutcome::Ok => return response,
+        presentation => presentation,
+    };
+    let presented = presentation
         .map_err(|refusal| refusal.to_string())
         .and_then(|presentation| {
             let candidate = approval_document(&presentation, snapshot)
