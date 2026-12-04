@@ -5,9 +5,14 @@
 //!
 //! 1. The extension selects the grammar: `.vib` is source, `.vibon` is
 //!    VIBON, and any other path is invalid input before anything is read.
-//! 2. `PATH` is workspace-relative and confined beneath the workspace root
-//!    after links are resolved; an escape is `@module.pathEscape` and an
-//!    unreadable file `@module.ioError`, each at offset 0 of the path.
+//! 2. `PATH` is workspace-relative and decided as a destination of an edit
+//!    is (Q17): the file is reached from the workspace root one real name at
+//!    a time through the scoped adapter and read through that handle, so
+//!    nothing is read through a link. A `..` is `@module.pathEscape`; a
+//!    symbolic link, a junction, another volume, a component whose real name
+//!    differs, and an absent or unreadable file are `@module.ioError`; each
+//!    at offset 0 of the path, in a preview as with `--write`. The path a
+//!    plan names is then the file's real path.
 //! 3. A VIBON document gets the source-preserving formatter. A source
 //!    document that is not a captured module is formatted by syntax alone.
 //!    A captured module is formatted, and the candidate text is checked in
@@ -26,6 +31,7 @@ use std::path::{Component, Path, PathBuf};
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode, Level};
 use vibra_fmt::format_document;
+use vibra_fs_scope::{ScopeError, ScopedDir};
 use vibra_syntax::{DocumentMode, parse};
 
 use crate::approval::{self, ApprovalState, Expectations, pin};
@@ -294,7 +300,8 @@ impl FormatPlan {
         &self.approvals
     }
 
-    /// The canonical file the path leads to, when it was confined.
+    /// The file the path names, beneath the canonical workspace root, when
+    /// it was reached by its real names.
     #[must_use]
     pub fn file(&self) -> Option<&Path> {
         self.file.as_deref()
@@ -361,8 +368,8 @@ pub fn format_mode(path: &str) -> Result<DocumentMode, InvalidPath> {
     })
 }
 
-/// The path with `\` written as `/`, `.` parts removed, and `..` parts
-/// applied, or `None` when it is absolute or leaves the workspace.
+/// The path with `\` written as `/` and `.` parts removed, or `None` when it
+/// is absolute or holds a `..`, which no real name is (Q17).
 fn normalize(path: &str) -> Option<String> {
     let written = path.replace('\\', "/");
     if written.starts_with('/') || Path::new(path).is_absolute() {
@@ -378,9 +385,7 @@ fn normalize(path: &str) -> Option<String> {
     for part in written.split('/') {
         match part {
             "" | "." => {}
-            ".." => {
-                parts.pop()?;
-            }
+            ".." => return None,
             part => parts.push(part),
         }
     }
@@ -399,48 +404,42 @@ fn canonical(tree: &RealTree, path: &Path) -> io::Result<PathBuf> {
         .ok_or_else(|| io::Error::from(ErrorKind::NotFound))
 }
 
-/// Where a confined path leads: its canonical file, or the fault.
-fn confine(
-    tree: &RealTree,
-    root: &Path,
-    relative: &str,
-) -> Result<PathBuf, Box<Diagnostic>> {
-    let escape = || {
-        path_fault(
-            DiagnosticCode::ModulePathEscape,
-            relative,
-            "the path leaves the workspace root".to_owned(),
-        )
-    };
-    let lexical = root.join(relative);
-    match canonical(tree, &lexical) {
-        Ok(canonical) if canonical.starts_with(root) => Ok(canonical),
-        Ok(_) => Err(escape()),
-        Err(error) if error.kind() == ErrorKind::NotFound => {
-            // The file is missing: its nearest existing ancestor must still
-            // be inside the root, so a link cannot hide an escape.
-            let mut ancestor = lexical.parent();
-            while let Some(directory) = ancestor {
-                if let Ok(canonical) = canonical(tree, directory) {
-                    if !canonical.starts_with(root) {
-                        return Err(escape());
-                    }
-                    break;
-                }
-                ancestor = directory.parent();
-            }
-            Err(path_fault(
-                DiagnosticCode::ModuleIoError,
-                relative,
-                "the file does not exist".to_owned(),
-            ))
-        }
-        Err(error) => Err(path_fault(
-            DiagnosticCode::ModuleIoError,
-            relative,
-            format!("cannot resolve the path: {error}"),
+/// The file at `relative` beneath the canonical `root` and its bytes: the
+/// root held once, the file opened from it one real name at a time through
+/// the scoped adapter, which follows no link and crosses no volume, its real
+/// names compared with the path's, and its bytes read through that handle
+/// (Q17). Any refusal is the fault, before anything is read through it.
+fn reach(root: &Path, relative: &str) -> Result<(PathBuf, Vec<u8>), Box<Diagnostic>> {
+    let fault =
+        |message: String| path_fault(DiagnosticCode::ModuleIoError, relative, message);
+    let refused = |error: &ScopeError| match error {
+        ScopeError::NotFound => fault("the file does not exist".to_owned()),
+        other => fault(format!(
+            "the path is refused: {}",
+            crate::edit::apply::reason(other)
         )),
-    }
+    };
+    let names = relative.split('/').collect::<Vec<_>>();
+    let directory = ScopedDir::open_root(root).map_err(|error| {
+        fault(format!(
+            "cannot hold the workspace root: {}",
+            crate::edit::apply::reason(&error)
+        ))
+    })?;
+    let opened = directory.open_read(&names).map_err(|walk| walk.error);
+    let read = opened.and_then(|mut file| {
+        if file.real_names() != names.as_slice() {
+            return Err(ScopeError::DeniedName);
+        }
+        let size = file.size();
+        file.read_at_most(size.saturating_add(1))
+    });
+    let _ = directory.close();
+    let bytes = read.map_err(|error| refused(&error))?;
+    let file = names
+        .iter()
+        .fold(root.to_path_buf(), |at, name| at.join(name));
+    Ok((file, bytes))
 }
 
 /// The project-relative source identity of the canonical `file`.
@@ -510,7 +509,8 @@ pub fn plan_format(
             ),
         ));
     };
-    // The document is read through the one view of the filesystem.
+    // The root is the directory the command was invoked in; the document
+    // is reached from it through the scoped adapter.
     let tree = RealTree::new();
     let root = match canonical(&tree, workspace) {
         Ok(root) => root,
@@ -525,8 +525,8 @@ pub fn plan_format(
             ));
         }
     };
-    let file = match confine(&tree, &root, &relative) {
-        Ok(file) => file,
+    let (file, read) = match reach(&root, &relative) {
+        Ok(reached) => reached,
         Err(diagnostic) => return Ok(refused(&relative, diagnostic)),
     };
     let module = capture.snapshot().and_then(|snapshot| {
@@ -538,19 +538,7 @@ pub fn plan_format(
     });
     let bytes = match &module {
         Some((_, _, bytes)) if mode == DocumentMode::Source => bytes.clone(),
-        _ => match tree.read(&file) {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                return Ok(refused(
-                    &relative,
-                    path_fault(
-                        DiagnosticCode::ModuleIoError,
-                        &relative,
-                        format!("cannot read the file: {error}"),
-                    ),
-                ));
-            }
-        },
+        _ => read,
     };
     let document = parse(mode, Some(&relative), &bytes);
     let mut diagnostics = document.diagnostics().to_vec();
@@ -631,9 +619,12 @@ mod tests {
             Some("src/app/main.vib")
         );
         assert_eq!(
-            normalize("src\\..\\src/./app/main.vib").as_deref(),
+            normalize("src\\app/./main.vib").as_deref(),
             Some("src/app/main.vib")
         );
+        // No real name is `..`, inside the root or not (Q17).
+        assert_eq!(normalize("src\\..\\src/app/main.vib"), None);
+        assert_eq!(normalize("src/app/../app/main.vib"), None);
         assert_eq!(normalize("../other/a.vib"), None);
         assert_eq!(normalize("src/../../a.vib"), None);
         assert_eq!(normalize("/a.vib"), None);
