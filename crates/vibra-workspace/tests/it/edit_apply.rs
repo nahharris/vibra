@@ -462,6 +462,9 @@ const KILL_TREE: &str = "VIBRA_WORKSPACE_KILL_TREE";
 /// it would print had its write returned. The test harness may print the
 /// child test's name on the same line before either.
 const AT_SEAM: &str = "AT SEAM";
+
+/// The start of the line a child prints for each directory it creates.
+const CREATED: &str = "CREATED ";
 const RETURNED: &str = "RETURNED";
 
 /// The plan a kill between two moves ends: a pinned file of the dependency,
@@ -512,6 +515,9 @@ fn kill_child() {
         other => panic!("no seam {other}"),
     };
     let _hook = hook::install(&tree, move |point| {
+        if let Point::CreateDirectory(path) = point {
+            println!("{CREATED}{path}");
+        }
         if at(point) {
             println!("{AT_SEAM}");
             std::thread::sleep(crate::coordination::DEADLINE);
@@ -526,9 +532,10 @@ fn kill_child() {
 
 /// Runs [`kill_child`] on `tree` at `seam` in a child process, waits until
 /// it holds its locks there, shows that it does (a capture of `tree` is
-/// `@project.busy`), and has the operating system end it. `None`, with the
-/// `NOT RUN` line printed, when the child cannot be started.
-fn killed_at(seam: &str, tree: &Path) -> Option<()> {
+/// `@project.busy`), and has the operating system end it: the lines the
+/// child printed. `None`, with the `NOT RUN` line printed, when the child
+/// cannot be started.
+fn killed_at(seam: &str, tree: &Path) -> Option<Vec<String>> {
     use std::io::BufRead;
     let deadline = crate::coordination::DEADLINE;
     let program = match std::env::current_exe() {
@@ -611,7 +618,7 @@ fn killed_at(seam: &str, tree: &Path) -> Option<()> {
     );
     assert!(!status.success(), "{status:?}");
     assert!(!seen.iter().any(|read| read.contains(RETURNED)), "{seen:?}");
-    Some(())
+    Some(seen)
 }
 
 /// How long `run` waits before its command holds the packages of `tree`,
@@ -759,13 +766,18 @@ fn atk_edit_apply_created_module() {
 
 /// The created-module tree after a write of [`NESTED`] the operating system
 /// ended once it had created `src/app/deep/` and before the reserved file:
-/// the directory is there and empty, and the check that follows holds the
+/// the child created the one directory, it is there and empty, and the check that follows holds the
 /// tree at once and names the old revision with no diagnostic. `None` when
 /// the row cannot run here.
 fn killed_after_the_directory() -> Option<TempDir> {
     let tree = case_tree(NESTED);
     let before = revision_now(tree.path());
-    killed_at("before-the-reserved-file", tree.path())?;
+    let printed = killed_at("before-the-reserved-file", tree.path())?;
+    let created = printed
+        .iter()
+        .filter_map(|read| read.split_once(CREATED).map(|(_, path)| path))
+        .collect::<Vec<_>>();
+    assert_eq!(created, ["src/app/deep"], "one creation: {printed:?}");
     let deep = tree.join("src/app/deep");
     assert!(deep.is_dir());
     assert_eq!(std::fs::read_dir(&deep).expect("listing").count(), 0);

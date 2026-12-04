@@ -441,9 +441,8 @@ pub mod hook {
     //! A test registers a function for a directory with [`install`]; every
     //! step of a command over a package at or beneath it reaches the
     //! function, in order, before the step runs. A step that can fail (a
-    //! write, a flush, a move) fails with the error the function returns; a
-    //! function that returns [`kill`]'s error ends the command there as the
-    //! death of its process would, with nothing cleaned up and no result. A
+    //! write, a flush, a move) fails with the error the function returns;
+    //! at any other step the function observes, or changes the tree. A
     //! command reaches no function unless a test registered one.
 
     use std::io;
