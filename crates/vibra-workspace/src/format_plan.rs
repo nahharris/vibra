@@ -288,9 +288,21 @@ pub struct FormatPlan {
     diagnostics: Vec<Diagnostic>,
     revision: Option<String>,
     approvals: Vec<ApprovalState>,
+    path_refused: bool,
 }
 
 impl FormatPlan {
+    /// Whether the path was refused as the destination of an edit is (Q17):
+    /// a symbolic link, a junction, another volume, or a component whose
+    /// real name differs on it, or a root that cannot be held. Nothing was
+    /// read through it, and the command answers it as an edit answers a
+    /// refused destination, `@command.operationalFailure`, in a preview as
+    /// with `--write`.
+    #[must_use]
+    pub const fn refuses_its_path(&self) -> bool {
+        self.path_refused
+    }
+
     /// The state of every approval document of the captured snapshot: from
     /// the bytes alone ([crate::approval::state] with no check), @stale
     /// with the causes the bytes decide or @unchecked, unless a pin was
@@ -404,27 +416,40 @@ fn canonical(tree: &RealTree, path: &Path) -> io::Result<PathBuf> {
         .ok_or_else(|| io::Error::from(ErrorKind::NotFound))
 }
 
+/// Why a file was not reached: its diagnostic, and whether the path itself
+/// was refused (a link, a junction, another volume, a component whose real
+/// name differs, a root that cannot be held) rather than naming no file.
+struct Unreached {
+    diagnostic: Box<Diagnostic>,
+    refused: bool,
+}
+
 /// The file at `relative` beneath the canonical `root` and its bytes: the
 /// root held once, the file opened from it one real name at a time through
 /// the scoped adapter, which follows no link and crosses no volume, its real
 /// names compared with the path's, and its bytes read through that handle
 /// (Q17). Any refusal is the fault, before anything is read through it.
-fn reach(root: &Path, relative: &str) -> Result<(PathBuf, Vec<u8>), Box<Diagnostic>> {
-    let fault =
-        |message: String| path_fault(DiagnosticCode::ModuleIoError, relative, message);
+fn reach(root: &Path, relative: &str) -> Result<(PathBuf, Vec<u8>), Unreached> {
+    let fault = |message: String, refused: bool| Unreached {
+        diagnostic: path_fault(DiagnosticCode::ModuleIoError, relative, message),
+        refused,
+    };
     let refused = |error: &ScopeError| match error {
-        ScopeError::NotFound => fault("the file does not exist".to_owned()),
-        other => fault(format!(
-            "the path is refused: {}",
-            crate::edit::apply::reason(other)
-        )),
+        ScopeError::NotFound => fault("the file does not exist".to_owned(), false),
+        other => fault(
+            format!("the path is refused: {}", crate::edit::apply::reason(other)),
+            true,
+        ),
     };
     let names = relative.split('/').collect::<Vec<_>>();
     let directory = ScopedDir::open_root(root).map_err(|error| {
-        fault(format!(
-            "cannot hold the workspace root: {}",
-            crate::edit::apply::reason(&error)
-        ))
+        fault(
+            format!(
+                "cannot hold the workspace root: {}",
+                crate::edit::apply::reason(&error)
+            ),
+            true,
+        )
     })?;
     let opened = directory.open_read(&names).map_err(|walk| walk.error);
     let read = opened.and_then(|mut file| {
@@ -494,6 +519,7 @@ pub fn plan_format(
         diagnostics: vec![*diagnostic],
         revision: revision.clone(),
         approvals: approvals.clone(),
+        path_refused: false,
     };
     let written = path.replace('\\', "/");
     if let Some(refusal) = refusal {
@@ -527,7 +553,12 @@ pub fn plan_format(
     };
     let (file, read) = match reach(&root, &relative) {
         Ok(reached) => reached,
-        Err(diagnostic) => return Ok(refused(&relative, diagnostic)),
+        Err(unreached) => {
+            return Ok(FormatPlan {
+                path_refused: unreached.refused,
+                ..refused(&relative, unreached.diagnostic)
+            });
+        }
     };
     let module = capture.snapshot().and_then(|snapshot| {
         let source_id = source_id_in(capture.project()?, &file)?;
@@ -560,6 +591,7 @@ pub fn plan_format(
         diagnostics,
         revision,
         approvals,
+        path_refused: false,
     })
 }
 

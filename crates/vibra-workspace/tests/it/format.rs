@@ -129,6 +129,11 @@ fn paths_are_confined_and_files_must_exist() {
     let linked = plan(&root, "linked/a.vib");
     assert_eq!(codes(&linked), [DiagnosticCode::ModuleIoError]);
     assert_eq!(linked.text(), None);
+    assert!(linked.refuses_its_path(), "a link is a refused path");
+    assert!(
+        !missing.refuses_its_path(),
+        "an absent file is no refused path"
+    );
     let linked_missing = plan(&root, "linked/none.vib");
     assert_eq!(codes(&linked_missing), [DiagnosticCode::ModuleIoError]);
 }

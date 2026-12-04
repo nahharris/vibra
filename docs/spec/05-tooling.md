@@ -282,8 +282,10 @@ applies. `PATH` is decided as the destination of an edit is: the file is
 reached from the workspace root one real name at a time, and a symbolic
 link, a junction, or a component whose real name differs on it is
 `@module.ioError` and a `..` on it `@module.pathEscape`, before anything is
-read through it, in a preview as with `--write`. The payload's `path` is
-then the file's real path, which is the path given.
+read through it, in a preview as with `--write`. A link, a junction, or a
+differing real name is the refusal an edit whose destination has one on
+its path gets: `@command.operationalFailure`, exit 3. The payload's `path`
+is then the file's real path, which is the path given.
 `fmt` has no mode for the files of the embedded standard library: the
 extension alone selects the grammar, so a section only the library admits is
 reported as in any other file. The toolchain's own tests keep those files

@@ -23,16 +23,21 @@ is the file's real path, the path given.
 **Fix.** `plan_format` holds the root through the scoped adapter, opens the
 file by its names, compares the real names the adapter read back with the
 names given, and reads the bytes through that handle. A link, a junction,
-another volume, or a differing real name is `@module.ioError`; a `..` is
-`@module.pathEscape`, as for an edit's destination. The adapter follows no
-link on Windows (reparse points) or on Linux and macOS (`O_NOFOLLOW` on
-every component, `ELOOP` or `ENOTDIR` read as a link), so the row below
-covers both arms when it runs in the checks.
+another volume, or a differing real name is `@module.ioError`, and the plan
+says its path was refused, which `fmt` answers as an edit answers a
+destination with a link on its path: `@command.operationalFailure`, exit 3,
+in a preview as with `--write`. A `..`, inside the root or not, is
+`@module.pathEscape`, the code an edit's destination with a `..` gets;
+`fmt` answers it `@command.diagnostics`, exit 1, as it answers an absent
+file. The adapter follows no link on Windows (reparse points) or on Linux
+and macOS (`O_NOFOLLOW` on every component, `ELOOP` or `ENOTDIR` read as a
+link), so the rows below cover both arms when they run in the checks.
 
 | Row | Holds | Seen failing |
 | --- | --- | --- |
-| `atk_fix_edit_fmt_follows_no_link` (vibra-cli) | `fmt` of a link to a standalone file, to a module, to `project.vibon`, to a test module, and of a file beneath a junction (a symbolic link to a directory on Linux and macOS) is `@module.ioError` in a preview and with `--write`, the tree equal; a `..` inside the root is `@module.pathEscape`; a case alias, where the volume folds case, is refused; `fmt --write` of an ordinary file writes it and names it | start head: `fmt notes/link.vibon` answered `@command.ok` with `"path":"notes/link.vibon"` and the target's formatted text |
-| `paths_are_confined_and_files_must_exist` (vibra-workspace) | a file beneath a link to a directory outside the root is `@module.ioError` with no text | the expectation changed, see below |
+| `atk_fix_edit_fmt_follows_no_link` (vibra-cli) | `fmt` of a link to a standalone file, to a module, to `project.vibon`, to a test module, and of a file beneath a junction (a symbolic link to a directory on Linux and macOS) is exit 3, `@command.operationalFailure`, `@module.ioError` in a preview and with `--write`, the tree equal; a `..` inside the root is `@module.pathEscape`; a case alias, where the volume folds case, is refused as a link is; `fmt --write` of an ordinary file writes it and names it | start head: `fmt notes/link.vibon` answered `@command.ok` with `"path":"notes/link.vibon"` and the target's formatted text; on `1ce9c38a` the links were refused with exit 1, `@command.diagnostics`, not the edit's answer |
+| `atk_fix_edit_fmt_link_refused_as_an_edit_is` (vibra-cli) | on one tree whose module is a link inside the source root, `edit replace … --write` at it (`ATK-edit-apply-symlink-refused`), `fmt` of it, and `fmt --write` of it answer alike: exit 3, `@command.operationalFailure`, `@module.ioError`, the tree equal | the edit's line passes; `fmt src/app/math.vib` answered exit 1, `@command.diagnostics`, on `1ce9c38a` |
+| `paths_are_confined_and_files_must_exist` (vibra-workspace) | a file beneath a link to a directory outside the root is `@module.ioError` with no text, a refused path; an absent file is no refused path | the expectation changed, see below |
 | `a_path_is_normalized_or_refused` (vibra-workspace, unit) | a path holding `..` is refused, inside the root or not | the expectation changed, see below |
 
 Two expectations changed. `paths_are_confined_and_files_must_exist`
@@ -43,7 +48,8 @@ The ruling decides both: a link on the path gets "the code an edit's
 destination gets", `@module.ioError`, and a `..` is refused before anything
 is read through it.
 
-Commit `26f999ba`.
+Commit `26f999ba`; the answer of a refused path is in the step's last
+commit.
 
 ### RE-07
 

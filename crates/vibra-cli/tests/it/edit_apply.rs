@@ -802,16 +802,16 @@ fn atk_fix_edit_fmt_follows_no_link() {
         refused_both_ways(
             &tree,
             &["fmt", path],
-            1,
-            "@command.diagnostics",
+            3,
+            "@command.operationalFailure",
             Some("@module.ioError"),
         );
     }
     refused_both_ways(
         &tree,
         &["fmt", "jreal/j.vibon"],
-        1,
-        "@command.diagnostics",
+        3,
+        "@command.operationalFailure",
         Some("@module.ioError"),
     );
     refused_both_ways(
@@ -826,8 +826,8 @@ fn atk_fix_edit_fmt_follows_no_link() {
         refused_both_ways(
             &tree,
             &["fmt", "NOTES/other.vibon"],
-            1,
-            "@command.diagnostics",
+            3,
+            "@command.operationalFailure",
             Some("@module.ioError"),
         );
     }
@@ -1039,4 +1039,47 @@ fn atk_fix_edit_replace_creates_nothing() {
         "@command.invalidInput",
         None,
     );
+}
+
+/// `ATK-fix-edit-fmt-link-refused-as-an-edit` (RE-02): on one tree whose
+/// module `src/app/math.vib` is a link to `src/app/mathReal.vib`, inside
+/// the source root so the capture admits it, `edit replace … --write` at
+/// that module (`ATK-edit-apply-symlink-refused`) and `fmt` of its path,
+/// without and with `--write`, are one refusal: exit 3,
+/// `@command.operationalFailure`, `@module.ioError`, the tree equal.
+#[test]
+fn atk_fix_edit_fmt_link_refused_as_an_edit_is() {
+    let tree = case_tree(P);
+    let math = tree.read("src/app/math.vib");
+    std::fs::remove_file(tree.join("src/app/math.vib")).expect("removed");
+    tree.write(
+        "src/app/mathReal.vib",
+        &math.replace("fn double", "fn  double"),
+    );
+    crate::workspace_support::link_file(
+        &tree.join("src/app/mathReal.vib"),
+        &tree.join("src/app/math.vib"),
+    );
+    let before = state(tree.path());
+    let lines: [&[&str]; 3] = [
+        &[
+            "edit",
+            "replace",
+            "@app.math.quad.do",
+            "\"return n\"",
+            "--write",
+        ],
+        &["fmt", "src/app/math.vib"],
+        &["fmt", "src/app/math.vib", "--write"],
+    ];
+    for line in lines {
+        let answer = json(tree.path(), line);
+        assert_eq!(answer.code, 3, "{line:?}: {}", answer.document);
+        assert_eq!(
+            answer.document["result"], "@command.operationalFailure",
+            "{line:?}"
+        );
+        assert_eq!(codes(&answer.document), ["@module.ioError"], "{line:?}");
+        assert!(state(tree.path()) == before, "{line:?}: the tree is equal");
+    }
 }
