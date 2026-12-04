@@ -12,8 +12,9 @@
 //! A kill row shows the order of the operations, not durability across a
 //! power loss.
 
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use vibra_diagnostics::{DiagnosticCode, Level};
 use vibra_workspace::edit::apply::{self, Applied, Destinations, Outcome, Request};
@@ -1608,31 +1609,41 @@ fn atk_edit_apply_with_resulting_diagnostics() {
     }
 }
 
-/// `ATK-edit-apply-installed-object-checked`: on Linux and macOS the reserved
-/// name's entry exchanged for another regular file before the rename is
-/// installed; the identity check finds it is not the staged object, the
-/// write stops, and the plan's facts are emptied. On Windows the rename is
-/// by handle and the row does not run.
+/// `ATK-edit-apply-installed-object-checked`: the destination's entry
+/// exchanged for another regular file at the seam between the move and the
+/// identity check; the check finds it is not the staged object, the write
+/// stops, and the plan's facts are emptied. A platform that refuses the
+/// exchange while the staged file is open prints `NOT RUN` with its reason.
 #[test]
 fn atk_edit_apply_installed_object_checked() {
-    if let Err(reason) = reserved_name_exchangeable() {
-        println!("NOT RUN: {reason}");
-        return;
-    }
     let tree = case_tree(P);
-    let reserved_path = tree.join("src/app/.math.vib.vibra-publish");
+    let destination = tree.join("src/app/math.vib");
     let other = tree.join("src/app/other.tmp");
+    let exchanged: Arc<Mutex<Option<io::Result<()>>>> = Arc::new(Mutex::new(None));
+    let seen = Arc::clone(&exchanged);
     let _hook = hook::install(tree.path(), move |point| {
-        if matches!(point, Point::Move(_)) {
-            std::fs::write(
+        if matches!(point, Point::Identity(_)) {
+            let result = std::fs::write(
                 &other,
                 "fn exchanged returns r: I32 do return 3i32 endfn\n",
-            )?;
-            std::fs::rename(&other, &reserved_path)?;
+            )
+            .and_then(|()| std::fs::rename(&other, &destination));
+            *seen.lock().unwrap_or_else(PoisonError::into_inner) = Some(result);
         }
         Ok(())
     });
     let outcome = write(tree.path(), &case_operations(P));
+    let exchange = exchanged
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take()
+        .expect("the identity check's seam was reached");
+    if let Err(error) = exchange {
+        println!(
+            "NOT RUN: the destination cannot be exchanged while the staged file is open: {error}"
+        );
+        return;
+    }
     let Applied::Interrupted(written, diagnostic) = &outcome.applied else {
         panic!("{:?}", outcome.applied);
     };
@@ -1859,21 +1870,4 @@ fn vibon_string(text: &str) -> String {
         .replace('"', "\\\"")
         .replace('\n', "\\n");
     format!("\"{escaped}\"")
-}
-
-/// Whether the entry under a reserved name can be exchanged before the
-/// rename that installs it, or why not here.
-#[cfg(windows)]
-fn reserved_name_exchangeable() -> Result<(), String> {
-    Err(
-        "on Windows the rename is by handle, so the reserved name cannot be exchanged"
-            .to_owned(),
-    )
-}
-
-/// Whether the entry under a reserved name can be exchanged before the
-/// rename that installs it: on Linux and macOS the rename is by name.
-#[cfg(not(windows))]
-fn reserved_name_exchangeable() -> Result<(), String> {
-    Ok(())
 }
