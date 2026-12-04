@@ -747,19 +747,29 @@ pub(crate) fn declared_tests(snapshot: &SourceSnapshot) -> BTreeSet<String> {
 
 /// The entry's declaration identity and claim identity of each binary
 /// target a check covered and whose claim it decided: what [`state`]
-/// compares an approval's `entry` and `claim` with. A target that is absent
-/// has an undecided claim.
+/// compares an approval's `entry` and `claim` with; and each other target
+/// it covered, whose entry it found to have no claim. A target that is in
+/// neither was not checked, so nothing about its claim is known.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EntryClaims {
     claims: BTreeMap<String, (String, String)>,
+    undecided: BTreeSet<String>,
 }
 
 impl EntryClaims {
     /// Records the entry identity `entry` and the claim identity `claim` of
     /// the target `target`.
     pub fn insert(&mut self, target: &str, entry: &str, claim: &str) {
+        self.undecided.remove(target);
         self.claims
             .insert(target.to_owned(), (entry.to_owned(), claim.to_owned()));
+    }
+
+    /// Records that a check covered the target `target` and found its entry
+    /// to have no claim: a field of it is not decided.
+    pub fn undecided(&mut self, target: &str) {
+        self.claims.remove(target);
+        self.undecided.insert(target.to_owned());
     }
 
     /// The entry and claim identities of `target`, when its claim was
@@ -769,6 +779,13 @@ impl EntryClaims {
         self.claims
             .get(target)
             .map(|(entry, claim)| (entry.as_str(), claim.as_str()))
+    }
+
+    /// Whether a check covered `target` and found its entry to have no
+    /// claim.
+    #[must_use]
+    pub fn has_no_claim(&self, target: &str) -> bool {
+        self.undecided.contains(target)
     }
 }
 /// What the state of every approval of one snapshot is compared against.
@@ -856,9 +873,10 @@ impl Facts {
             }
         }
         let claim = self.claims.get(approval.target());
-        if let Some((entry, identity)) = claim
-            && (entry != approval.entry() || identity != approval.claim())
-        {
+        let differs = claim.is_some_and(|(entry, identity)| {
+            entry != approval.entry() || identity != approval.claim()
+        });
+        if differs || self.claims.has_no_claim(approval.target()) {
             causes.push(Cause::new(CauseKind::Claim, approval.entry()));
         }
         for selector in approval.selection() {
@@ -895,13 +913,15 @@ impl Facts {
 /// from the project file alone, differs or is in only one of the approval
 /// and the target's recipes; `@claim`, with the approved entry, when
 /// `claims` decided the target's claim and its entry or claim identity
-/// differs;
-/// `@selection` for each selector that names no test the modules of
-/// `@tests` declare; `@toolchain` when the embedded record's digest
-/// differs. The approval is `@stale` when any cause is known, `@current`
-/// when the claim was decided and no cause is, and `@unchecked` otherwise:
-/// no cause is known and the one undecided cause, the claim, needs a check
-/// that was not run. It raises no diagnostic.
+/// differs, or when the check that ran on the target found its entry to
+/// have no claim ([`EntryClaims::has_no_claim`]); `@selection` for each
+/// selector that names no test the modules of `@tests` declare;
+/// `@toolchain` when the embedded record's digest differs. An error
+/// elsewhere in the workspace changes none of these. The approval is
+/// `@stale` when any cause is known, `@current` when the claim was decided
+/// and no cause is, and `@unchecked` otherwise: no cause is known and the
+/// one undecided cause, the claim, needs a check that was not run. It
+/// raises no diagnostic.
 #[must_use]
 pub fn state(
     snapshot: &SourceSnapshot,

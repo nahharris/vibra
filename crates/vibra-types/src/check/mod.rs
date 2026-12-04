@@ -95,8 +95,6 @@ pub struct CheckResult {
     tests: Vec<CheckedTest>,
     test_set: Option<Arc<CheckedModuleSet>>,
     obligations: Vec<Obligation>,
-    /// The binders of each interface of the local units, by identity.
-    interface_binders: std::collections::BTreeMap<String, Vec<vibra_ir::Binder>>,
     /// The faults the contract review found in the embedded library's own
     /// declarations, which [library_faults] hands the loader.
     library_faults: Vec<Diagnostic>,
@@ -107,6 +105,14 @@ pub struct CheckResult {
     limits_reached: Vec<&'static str>,
     /// The facts the check recorded ([`facts`]).
     facts: Arc<Facts>,
+    /// The errors among `diagnostics` that leave the fact they describe
+    /// exact ([`recovers`]).
+    decided: Vec<Diagnostic>,
+    /// The records of the local declarations the check could build, which
+    /// its facts keep ([`Facts::signature`]).
+    declared: facts::Declared,
+    /// Whether resolution found no error.
+    resolved: bool,
 }
 
 /// One test of a covered module of `@tests`: the function its body was
@@ -165,15 +171,18 @@ impl CheckedTest {
 
 /// Whether `diagnostic` is an error the checker recovered from, so that a
 /// type may rest on it: every error but a contract diagnostic,
-/// `@tool.unavailable`, and `@tool.limitExceeded`, which leave every type
-/// known.
-pub(crate) fn recovers(diagnostic: &Diagnostic) -> bool {
+/// `@tool.unavailable`, `@tool.limitExceeded`, and one of `decided`, which
+/// leave every type known. A decided diagnostic is one the checker reports
+/// without assuming anything about what it reports: the fact it describes
+/// is exact as written ([`CheckResult::decided`]).
+pub(crate) fn recovers(diagnostic: &Diagnostic, decided: &[Diagnostic]) -> bool {
     diagnostic.level() == Level::Error
         && !diagnostic.code().as_atom().starts_with("@contract.")
         && !matches!(
             diagnostic.code(),
             DiagnosticCode::ToolUnavailable | DiagnosticCode::ToolLimitExceeded
         )
+        && !decided.contains(diagnostic)
 }
 impl CheckResult {
     fn rejected(diagnostics: Vec<Diagnostic>) -> Self {
@@ -188,12 +197,34 @@ impl CheckResult {
             tests: Vec::new(),
             test_set: None,
             obligations: Vec::new(),
-            interface_binders: std::collections::BTreeMap::new(),
             library_faults: Vec::new(),
             targets: Vec::new(),
             limits_reached: Vec::new(),
             facts: Arc::default(),
+            decided: Vec::new(),
+            declared: facts::Declared::default(),
+            resolved: false,
         }
+    }
+
+    /// The errors among the [`diagnostics`](Self::diagnostics) the checker
+    /// reported without assuming anything about what they report, so that
+    /// no fact rests on them: the first repeat of a row whose entries
+    /// otherwise resolve, since a row is a set. Every other error the checker
+    /// recovered from leaves undecided what rests on it.
+    #[must_use]
+    pub fn decided(&self) -> &[Diagnostic] {
+        &self.decided
+    }
+
+    /// Whether resolution found no error. A workspace that does not resolve
+    /// is reported as resolution reports it: its diagnostics are
+    /// resolution's, and what the check found past it is kept only as its
+    /// facts and its [`targets`](Self::targets), whose faults are not
+    /// reported.
+    #[must_use]
+    pub const fn resolved(&self) -> bool {
+        self.resolved
     }
 
     /// The limits the check of a local declaration reached, by the name
@@ -206,19 +237,11 @@ impl CheckResult {
     }
 
     /// What [`check_targets`] found of each binary target it was given, in
-    /// order; empty when resolution failed or no target was given.
+    /// order; empty when no target was given. When resolution failed
+    /// ([`resolved`](Self::resolved)), their faults are not reported.
     #[must_use]
     pub fn targets(&self) -> &[TargetCheck] {
         &self.targets
-    }
-
-    /// The binders of the interface of the local units whose identity is
-    /// `interface`: its header parameters in written order, each with the
-    /// bound the check resolved, absent for `Any`. `None` when the types
-    /// are not known or the interface is not one of the local units.
-    #[must_use]
-    pub fn interface_binders(&self, interface: &str) -> Option<&[vibra_ir::Binder]> {
-        self.interface_binders.get(interface).map(Vec::as_slice)
     }
 
     /// The tests of the covered modules of `@tests`, in the order of their
@@ -268,10 +291,14 @@ impl CheckResult {
     }
 
     /// Whether every type is known: no error, or only contract diagnostics,
-    /// `@tool.unavailable`, and `@tool.limitExceeded`.
+    /// `@tool.unavailable`, `@tool.limitExceeded`, and
+    /// [`decided`](Self::decided) errors.
     #[must_use]
     pub fn types_known(&self) -> bool {
-        !self.diagnostics.iter().any(recovers)
+        !self
+            .diagnostics
+            .iter()
+            .any(|diagnostic| recovers(diagnostic, &self.decided))
     }
 
     /// The obligation of every bare-guard site of the local declarations,
@@ -367,12 +394,9 @@ fn check_with(
     let resolution = resolve(input);
     let mut diagnostics = resolution.diagnostics().to_vec();
     // A workspace that does not resolve is reported as resolution reports
-    // it. Only a check that records its facts goes on past it, for the facts
-    // of what resolved; its own findings are not reported.
+    // it. The check goes on past it for the facts of what resolved, and of
+    // each declaration they decide; its own findings are not reported.
     let unresolved = resolution.has_errors();
-    if unresolved && !facts::records_facts() {
-        return CheckResult::rejected(diagnostics);
-    }
     let mut sources = Vec::new();
     for unit in input.units() {
         for module in unit.modules() {
@@ -408,14 +432,16 @@ fn check_with(
     let mut result = lower::check_program(program, &documents);
     result.targets = targets;
     diagnostics.append(&mut result.diagnostics);
-    let mut facts = recording.finish(&diagnostics, &resolution);
+    let mut facts = recording.finish(&diagnostics, &result.decided, &resolution);
     facts.keep_obligations(result.obligations.clone());
+    facts.keep_declared(std::mem::take(&mut result.declared));
     if unresolved {
-        facts.drop_edges();
         let mut rejected = CheckResult::rejected(resolution.diagnostics().to_vec());
         rejected.facts = Arc::new(facts);
+        rejected.targets = result.targets;
         return rejected;
     }
+    result.resolved = true;
     result.diagnostics = diagnostics;
     result.facts = Arc::new(facts);
     if result.has_errors() {

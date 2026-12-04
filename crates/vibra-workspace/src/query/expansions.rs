@@ -90,7 +90,7 @@ pub struct Records<'a> {
     resolution: &'a Resolution,
     check: &'a CheckResult,
     entries: &'a [EntryFacts],
-    diagnostics: &'a [vibra_diagnostics::Diagnostic],
+    covered: &'a [String],
     /// The source identity of every module of the local package.
     local: Vec<&'a str>,
     claims: OnceCell<ClaimInputs<'a>>,
@@ -100,8 +100,8 @@ pub struct Records<'a> {
 
 impl<'a> Records<'a> {
     /// The records of `snapshot` as `resolution` resolved it and `check`
-    /// checked it, with the entry facts and every diagnostic of that check
-    /// ([`crate::WorkspaceCheck`]). The resolution must hold no error: a
+    /// checked it, with the entry facts and the covered binary targets of
+    /// that check ([`crate::WorkspaceCheck`]). The resolution must hold no error: a
     /// record of a snapshot that does not resolve would state a partial
     /// list as a whole one.
     #[must_use]
@@ -110,7 +110,7 @@ impl<'a> Records<'a> {
         resolution: &'a Resolution,
         check: &'a CheckResult,
         entries: &'a [EntryFacts],
-        diagnostics: &'a [vibra_diagnostics::Diagnostic],
+        covered: &'a [String],
     ) -> Self {
         let local = snapshot
             .units()
@@ -123,7 +123,7 @@ impl<'a> Records<'a> {
             resolution,
             check,
             entries,
-            diagnostics,
+            covered,
             local,
             claims: OnceCell::new(),
             identities: OnceCell::new(),
@@ -261,6 +261,7 @@ impl<'a> Records<'a> {
                 Some(self.check),
                 self.entries,
             )
+            .covering(self.covered)
         })
     }
 
@@ -274,7 +275,7 @@ impl<'a> Records<'a> {
                     self.resolution,
                     Some(self.check),
                     self.entries,
-                    self.diagnostics,
+                    self.covered,
                 )
                 .ok()
             })
@@ -358,12 +359,15 @@ impl<'a> Records<'a> {
     /// `ceiling` and `effects` of a `proc` or a test ([`Self::rows`]; `null`
     /// otherwise), `errors`, `applications`,
     /// `contracts`, `claimIdentity`, and `witnessIdentity`. Established when
-    /// the declaration has a claim and a witness (steps 08 and 13), which it
-    /// has not when the check reported an error in it; `None` otherwise, or
-    /// when a part of it cannot be stated.
+    /// the declaration has a claim and a witness (steps 08 and 13), each
+    /// decided for the declaration itself beside any error elsewhere
+    /// ([`identities`]); `None` otherwise, or when a part of it cannot be
+    /// stated.
     fn facts(&self, declaration: &ResolvedDeclaration) -> Option<Json> {
         let identity = declaration.identity().as_str();
         let identities = self.identities()?.declarations.get(identity)?;
+        let (claim_identity, witness_identity) =
+            (identities.claim()?, identities.witness()?);
         let claim = claim_of(declaration, self.claims()).ok()?.canonical_bytes();
         let kind = declaration.anchor().kind();
         let signature = match kind {
@@ -410,8 +414,8 @@ impl<'a> Records<'a> {
             ("errors", Json::Array(errors)),
             ("applications", Json::Array(applications)),
             ("contracts", Json::Array(contracts)),
-            ("claimIdentity", Json::string(&identities.claim)),
-            ("witnessIdentity", Json::string(&identities.witness)),
+            ("claimIdentity", Json::string(claim_identity)),
+            ("witnessIdentity", Json::string(witness_identity)),
         ]))
     }
 
@@ -599,7 +603,7 @@ fn package<'a>(
         resolution,
         check,
         inputs.check.entries(),
-        inputs.check.diagnostics(),
+        inputs.check.covered(),
     );
     Some(records)
 }

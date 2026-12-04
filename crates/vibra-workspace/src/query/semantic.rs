@@ -854,7 +854,8 @@ fn declaration_signature(
             resolution,
             inputs.check.check(),
             inputs.check.entries(),
-        );
+        )
+        .covering(inputs.check.covered());
         let claim = claim_of(declaration, &claims).ok()?;
         record_field(&claim.canonical_bytes(), "signature")
     });

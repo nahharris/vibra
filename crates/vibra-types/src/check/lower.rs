@@ -984,7 +984,11 @@ pub(crate) fn check_program(
             .map(|assembled| assembled.set)
     });
     let test_faults = testing::declaration_faults(&program);
-    let reported = std::mem::take(&mut program.diagnostics);
+    let mut reported = std::mem::take(&mut program.diagnostics);
+    // A repeat in a row is reported where the row's other faults are, and
+    // leaves the row exact.
+    let decided = effects::rows::repeats(&program);
+    reported.extend(decided.iter().cloned());
     let mut diagnostics = reported.clone();
     diagnostics.extend(test_faults.diagnostics.iter().cloned());
     for (target, faults) in &pass.faults {
@@ -1053,15 +1057,20 @@ pub(crate) fn check_program(
         tests: Vec::new(),
         test_set: None,
         obligations: Vec::new(),
-        interface_binders: BTreeMap::new(),
         library_faults: reviewed.library,
         targets: Vec::new(),
         limits_reached: reviewed.limits,
         facts: std::sync::Arc::default(),
+        decided,
+        declared: super::facts::Declared {
+            signatures: signature_records(&program),
+            definitions: type_definitions(&program),
+            implementations: implementation_records(&program),
+        },
+        resolved: false,
     };
     if result.types_known() {
         result.types = types_document(&program, &obligations);
-        result.interface_binders = interface_binders(&program);
     }
     // Every obligation is kept: the check withholds them from its
     // `obligations` when not every type is known, and its facts keep them.
@@ -1759,26 +1768,6 @@ fn binders_of(
         .collect()
 }
 
-/// The binders of every interface of the local units, by identity: its
-/// header parameters with the bounds the check resolved.
-fn interface_binders(program: &Program<'_>) -> BTreeMap<String, Vec<Binder>> {
-    program
-        .interfaces
-        .iter()
-        .filter(|data| {
-            program
-                .modules
-                .get(data.module)
-                .is_some_and(|module| module.in_scope && !module.embedded)
-        })
-        .filter_map(|data| {
-            let id = data.id.as_ref()?;
-            let binders = binders_of(program, &data.params, &data.bounds).ok()?;
-            Some((id.seed().to_owned(), binders))
-        })
-        .collect()
-}
-
 /// The signature record of a function with the type parameters `binders`
 /// and their bounds.
 fn signature_record(
@@ -1928,15 +1917,7 @@ pub(super) fn signature_records(program: &Program<'_>) -> BTreeMap<String, Strin
         if !local(data.module) {
             continue;
         }
-        let (Some(id), Some(body)) = (data.id.clone(), type_body(&data.kind)) else {
-            continue;
-        };
-        let Ok(binders) = binders_of(program, &data.params, &data.bounds) else {
-            continue;
-        };
-        let Ok(definition) =
-            TypeDefinition::new(id, binders, body, None, Visibility::Private)
-        else {
+        let Some(definition) = type_definition(program, data) else {
             continue;
         };
         let record = match definition.representation_type() {
@@ -2069,6 +2050,62 @@ pub(super) fn signature_records(program: &Program<'_>) -> BTreeMap<String, Strin
         }
     }
     records
+}
+
+/// The definition of the declared type `data` as its header gives it: its
+/// binders with their bounds, its body, and the visibility of its
+/// representation; `None` for a kind with no definition of its own, or one
+/// the check could not build. The invariant is a body's, so it is absent.
+fn type_definition(
+    program: &Program<'_>,
+    data: &super::declare::TypeData<'_>,
+) -> Option<TypeDefinition> {
+    let (Some(id), Some(body)) = (data.id.clone(), type_body(&data.kind)) else {
+        return None;
+    };
+    let binders = binders_of(program, &data.params, &data.bounds).ok()?;
+    let visibility = if data.representation_public {
+        Visibility::Public
+    } else {
+        Visibility::Private
+    };
+    TypeDefinition::new(id, binders, body, None, visibility).ok()
+}
+
+/// The definition of every local declared type in scope of `program` that
+/// has one, by identity ([`type_definition`]).
+fn type_definitions(program: &Program<'_>) -> BTreeMap<String, TypeDefinition> {
+    program
+        .types
+        .iter()
+        .filter(|data| {
+            program
+                .modules
+                .get(data.module)
+                .is_some_and(|module| module.in_scope && !module.embedded)
+        })
+        .filter_map(|data| {
+            Some((data.identity.clone(), type_definition(program, data)?))
+        })
+        .collect()
+}
+
+/// The encoded implementation record of every usable `impl` block of the
+/// local modules in scope of `program` whose record the check could build,
+/// as the `@types.v2` document lists them.
+fn implementation_records(program: &Program<'_>) -> Vec<String> {
+    program
+        .impls
+        .iter()
+        .filter(|data| {
+            data.usable
+                && program
+                    .modules
+                    .get(data.module)
+                    .is_some_and(|module| module.in_scope && !module.embedded)
+        })
+        .filter_map(|data| implementation_record(program, data).ok()??.encode().ok())
+        .collect()
 }
 
 /// The implementation record of `data`, when its interface is supported.

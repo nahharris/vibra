@@ -12,7 +12,7 @@ use vibra_schema::{
     COMMAND_RESULT_SCHEMA_ID, DIAGNOSTIC_SCHEMA_ID, EDIT_PLAN_SCHEMA_ID,
 };
 
-use crate::support::{TempDir, codes, envelope, envelope_in};
+use crate::support::{TempDir, codes, envelope, run_in, single_document};
 
 const DUPLICATE: &str = "V2-TOOL-edit-fix-duplicate-root";
 const ALIAS: &str = "V2-TOOL-edit-fix-duplicate-root-alias";
@@ -20,6 +20,7 @@ const EFFECTS: &str = "V2-TOOL-edit-fix-effects-list";
 const IMPORT: &str = "V2-TOOL-edit-fix-missing-import";
 const NONE: &str = "V2-TOOL-edit-fix-none-applicable";
 const NOT_SAFE: &str = "V2-TOOL-edit-fix-not-safe";
+const PINNED: &str = "V2-TOOL-edit-fix-pinned-voids";
 const TWO: &str = "V2-TOOL-edit-fix-two-applicable";
 
 /// The cases of the edit commands.
@@ -59,10 +60,17 @@ fn subject(case: &str) -> String {
         .to_owned()
 }
 
+/// The one envelope of rguments in directory, which must validate,
+/// whatever approvals it states: the trees of PINNED and EFFECTS hold an
+/// approval in force.
 fn json_line(directory: &TempDir, arguments: &[&str]) -> (i32, Value) {
     let mut line = vec!["--format", "json"];
     line.extend_from_slice(arguments);
-    envelope_in(directory.path(), &line)
+    let outcome = run_in(directory.path(), &line);
+    let document = single_document(&outcome.stdout);
+    vibra_schema::validate_command_result(&document)
+        .unwrap_or_else(|violation| panic!("{line:?}: {violation}"));
+    (outcome.code, document)
 }
 
 /// `help` lists `edit fix` as supported, offering `edit`.
@@ -184,8 +192,45 @@ fn atk_edit_fix_apply() {
     }
 }
 
-/// 05: a plan's order decides nothing: `edit plan` with a body replaced and
-/// the fix of the same declaration's row, in either order, previews the
+/// `ATK-edit-fix-pinned-denied`: under a pin on the approval in force, the
+/// fix in a pinned test module and the fix of the project file's `effects`
+/// list each void it, so each is `@tool.actionDenied` with nothing written.
+#[test]
+fn atk_edit_fix_pinned_denied() {
+    for (case, path) in [(PINNED, "tests/helpers.vib"), (EFFECTS, "project.vibon")] {
+        let directory = case_tree(case);
+        let (_, check) = json_line(&directory, &["check"]);
+        let approval = &check["approvals"][0];
+        assert_eq!(approval["state"], "@current", "{case}: {check}");
+        let pin = approval["identity"]
+            .as_str()
+            .expect("an identity")
+            .to_owned();
+        let before = directory.read(path);
+        let (_, preview) = json_line(&directory, &["edit", "fix", &subject(case)]);
+        assert_eq!(
+            preview["payload"]["plan"]["voids"][0]["identity"], pin,
+            "{case}: {preview}"
+        );
+        let (code, document) = json_line(
+            &directory,
+            &[
+                "edit",
+                "fix",
+                &subject(case),
+                "--write",
+                "--expect-approval",
+                &pin,
+            ],
+        );
+        assert_eq!(code, 1, "{case}: {document}");
+        assert_eq!(codes(&document), ["@tool.actionDenied"], "{case}");
+        assert_eq!(document["payload"]["applied"], false, "{case}");
+        assert_eq!(directory.read(path), before, "{case}: nothing written");
+    }
+}
+
+/// 05: a plan's order decides nothing: `edit plan` with a body replaced and/// the fix of the same declaration's row, in either order, previews the
 /// same documents, edits, postconditions, and resulting diagnostics.
 #[test]
 fn a_plan_with_a_fix_is_the_same_in_either_order() {

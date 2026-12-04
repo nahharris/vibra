@@ -83,6 +83,9 @@ fn unwritten(
             diagnostics.push(diagnostic);
             result
         }
+        // A path refused as an edit's destination is refused (Q17): the
+        // answer an edit gives a destination with a link on its path.
+        None if plan.refuses_its_path() => CommandOutcome::OperationalFailure,
         None if diagnostics.iter().any(Diagnostic::is_error) => {
             CommandOutcome::Diagnostics
         }

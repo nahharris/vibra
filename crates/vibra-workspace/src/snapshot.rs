@@ -125,6 +125,7 @@ impl SourceFile {
 pub struct SourceUnit {
     name: String,
     kind: UnitKind,
+    root: String,
     modules: Vec<SourceFile>,
     package: Option<Package>,
     dependencies: Vec<String>,
@@ -141,6 +142,16 @@ impl SourceUnit {
     #[must_use]
     pub const fn kind(&self) -> UnitKind {
         self.kind
+    }
+
+    /// The directory of the unit's modules as a path from the workspace
+    /// root with `/` separators: the `root` of its target, as the project
+    /// file that declares the target writes it (a dependency's from the
+    /// dependency's directory), or `tests`. It is known whether or not the
+    /// unit holds a module.
+    #[must_use]
+    pub fn root(&self) -> &str {
+        &self.root
     }
 
     /// The modules, sorted by project-relative path.
@@ -508,6 +519,7 @@ impl SourceSnapshot {
             units.push(SourceUnit {
                 name: root.name.clone(),
                 kind: root.kind,
+                root: root.relative.trim_end_matches('/').to_owned(),
                 modules,
                 package: root.package.clone(),
                 dependencies: root.dependencies.clone(),
@@ -520,6 +532,7 @@ impl SourceSnapshot {
             units.push(SourceUnit {
                 name: "@tests".to_owned(),
                 kind: UnitKind::Tests,
+                root: TESTS_ROOT.to_owned(),
                 modules: Vec::new(),
                 package: None,
                 dependencies: dependencies.root().to_vec(),
@@ -1008,7 +1021,9 @@ fn validate_roots(
     Ok(roots)
 }
 
-fn is_segment(name: &str) -> bool {
+/// Whether `name` is a name the layout admits on a module's path: an
+/// identifier of the source grammar that is not a reserved word.
+pub(crate) fn is_segment(name: &str) -> bool {
     let mut characters = name.chars();
     characters
         .next()

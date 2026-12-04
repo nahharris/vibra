@@ -317,7 +317,14 @@ pub struct Identities {
     /// declaration identity.
     pub declarations: BTreeMap<String, DeclarationIdentities>,
 }
-pub struct DeclarationIdentities { pub claim: String, pub witness: String, pub group: usize }
+/// Each identity, or why it is undecided: an identity exists exactly when
+/// every field of its record is decided, so a sound declaration keeps both
+/// beside an error elsewhere (05, "Claim and witness").
+pub struct DeclarationIdentities {
+    pub claim: Result<String, String>,
+    pub witness: Result<String, String>,
+    pub group: Option<usize>,
+}
 pub fn identities(snapshot: &SourceSnapshot, resolution: &Resolution,
                   check: &WorkspaceCheck) -> Result<Identities, IdentityError>;
 

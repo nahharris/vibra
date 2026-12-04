@@ -75,10 +75,22 @@ fn corpus(id: &str, tree: &str) -> Witnesses {
 fn corpus_unresolved(id: &str, tree: &str) -> Witnesses {
     let found = inputs(&case(id).join(tree));
     assert!(found.errors, "{id}/{tree} does not resolve");
-    assert!(
-        found.edges.is_empty(),
-        "a check that does not resolve records no edge"
-    );
+    // The check goes on past the resolution failure: every edge it records
+    // in a module of the tree is made by a declaration the resolution holds.
+    for edge in found
+        .edges
+        .iter()
+        .filter(|edge| !edge.site.source_id.starts_with('@'))
+    {
+        assert!(
+            found
+                .resolution
+                .declarations()
+                .iter()
+                .any(|declaration| declaration.identity().as_str() == edge.from),
+            "{edge:?}"
+        );
+    }
     witnesses(&found.input, &found.resolution, &found.edges)
         .expect("the tree has witnesses")
 }

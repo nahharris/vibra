@@ -8,6 +8,7 @@
 //! The trees are those of the conformance cases `V2-TOOL-edit-fix-*`.
 
 use vibra_diagnostics::{Diagnostic, DiagnosticCode};
+use vibra_workspace::approval::CauseKind;
 use vibra_workspace::edit::apply::{self, Applied, Destinations, Request};
 use vibra_workspace::edit::fix::{applicable_fixes, plan_fix};
 use vibra_workspace::edit::operations::plan_derived;
@@ -223,7 +224,23 @@ fn a_repeat_in_a_target_effects_list_is_removed_from_the_project_file() {
         "{:?}",
         plan.postconditions
     );
-    assert!(plan.voids.is_empty());
+    // The tree holds the approval of `@app` over the repeated list, in force
+    // beside the repeat: the project file is pinned, so the fix voids it.
+    let voids = plan
+        .voids
+        .iter()
+        .map(|voided| {
+            (
+                voided.target.as_str(),
+                voided
+                    .causes
+                    .iter()
+                    .map(|cause| (cause.kind, cause.subject.as_str()))
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(voids, [("@app", vec![(CauseKind::File, "project.vibon")])]);
 }
 
 /// `V2-TOOL-edit-fix-missing-import`: `use @std.assert enduse` inserted into

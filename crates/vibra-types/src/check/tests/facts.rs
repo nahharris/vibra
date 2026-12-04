@@ -378,7 +378,7 @@ fn a_rejected_body_is_final_after_its_end() -> Result<(), String> {
     let recording = super::super::facts::begin();
     assert_eq!(super::super::facts::Facts::default().verdict(&main), None);
     let resolution = vibra_resolve::resolve(&super::input(&[])?);
-    let facts = recording.finish(result.diagnostics(), &resolution);
+    let facts = recording.finish(result.diagnostics(), result.decided(), &resolution);
     assert_eq!(facts.verdict(&main), None);
     Ok(())
 }
@@ -1231,7 +1231,9 @@ fn returned<'r>(result: &'r CheckResult, text: &str) -> Result<&'r NodeFact, Str
 
 /// The check, recording its facts, of the sound module beside `broken`,
 /// which MUST fail to resolve; the check without facts reports the same
-/// diagnostics, so `vibra check` is unchanged.
+/// diagnostics, so `vibra check` is unchanged. The checked edges of the
+/// sound module are those it has alone: an error that no choice of it is
+/// computed from removes none.
 fn beside(broken: &str) -> Result<CheckResult, String> {
     let modules = [("@app.sound", SOUND), ("@app.broken", broken)];
     let result = super::workspace(&modules, &[], &["@app"])?;
@@ -1241,7 +1243,19 @@ fn beside(broken: &str) -> Result<CheckResult, String> {
     }
     assert_eq!(result.diagnostics(), bare.diagnostics(), "{broken}");
     assert!(result.module_set().is_none() && result.types_document().is_none());
-    assert!(result.checked_edges().is_empty(), "{broken}");
+    let alone = super::workspace(&[("@app.sound", SOUND)], &[], &["@app"])?;
+    let sound = |edges: &[crate::CheckedEdge]| {
+        edges
+            .iter()
+            .filter(|edge| edge.site.source_id.as_ref() == SOUND_ID)
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        sound(result.checked_edges()),
+        sound(alone.checked_edges()),
+        "{broken}"
+    );
     Ok(result)
 }
 

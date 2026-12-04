@@ -118,8 +118,8 @@ pub enum WitnessError {
         /// The declaration's span.
         span: ByteSpan,
     },
-    /// Two declarations have one identity, which only a rejected program
-    /// holds.
+    /// An implementation block has the identity of another node. Two
+    /// declarations of one identity are no nodes instead.
     DuplicateIdentity {
         /// The identity.
         declaration: String,
@@ -466,9 +466,42 @@ pub struct Witnesses {
     records: Vec<WitnessRecord>,
     identities: Vec<String>,
     group_of: BTreeMap<String, usize>,
+    /// Why each group has no witness, by position: `None` for a group that
+    /// has one ([`Witnesses::settle`]).
+    undecided: Vec<Option<String>>,
 }
 
 impl Witnesses {
+    /// Decides which groups have a witness, along the dependency graph in
+    /// reverse topological order: a group has one exactly when `unsound`
+    /// finds no reason against any of its members and every group it
+    /// depends on has one. A group that depends on one with no witness has
+    /// none, and the reason names the first member of that group.
+    pub(crate) fn settle(&mut self, unsound: impl Fn(&str) -> Option<String>) {
+        let mut undecided: Vec<Option<String>> = Vec::with_capacity(self.groups.len());
+        for group in &self.groups {
+            let reason = group
+                .members
+                .iter()
+                .find_map(|member| unsound(member))
+                .or_else(|| {
+                    group.dependencies.iter().find_map(|dependency| {
+                        undecided.get(*dependency)?.as_ref()?;
+                        let named = self.groups.get(*dependency)?.members.first()?;
+                        Some(format!("its dependency `{named}` has no witness"))
+                    })
+                });
+            undecided.push(reason);
+        }
+        self.undecided = undecided;
+    }
+
+    /// Why the group of `declaration` has no witness, when it has none.
+    #[must_use]
+    pub fn undecided(&self, declaration: &str) -> Option<&str> {
+        self.undecided.get(self.group(declaration)?)?.as_deref()
+    }
+
     /// The groups, in reverse topological order: every group a group
     /// depends on comes before it.
     #[must_use]
@@ -488,25 +521,36 @@ impl Witnesses {
         self.group_of.get(declaration).copied()
     }
 
-    /// The record of the group of `declaration`.
+    /// The record of the group of `declaration`: its members' text and the
+    /// names they bind, written whether or not the group has a witness
+    /// ([`witness`](Self::witness)).
     #[must_use]
     pub fn record(&self, declaration: &str) -> Option<&WitnessRecord> {
         self.records.get(self.group(declaration)?)
     }
 
-    /// The witness identity of `declaration`: its group's.
+    /// The witness identity of `declaration`: its group's, when it has one
+    /// ([`undecided`](Self::undecided)).
     #[must_use]
     pub fn witness(&self, declaration: &str) -> Option<&str> {
-        self.identities
-            .get(self.group(declaration)?)
-            .map(String::as_str)
+        let group = self.group(declaration)?;
+        self.decided(group)
+            .then(|| self.identities.get(group).map(String::as_str))?
     }
 
-    /// Every declaration and its witness identity, by declaration.
+    /// Every declaration that has a witness and its witness identity, by
+    /// declaration.
     pub fn declarations(&self) -> impl Iterator<Item = (&str, &str)> {
         self.group_of.iter().filter_map(|(declaration, group)| {
-            Some((declaration.as_str(), self.identities.get(*group)?.as_str()))
+            self.decided(*group).then(|| {
+                Some((declaration.as_str(), self.identities.get(*group)?.as_str()))
+            })?
         })
+    }
+
+    /// Whether the group at `group` has a witness.
+    fn decided(&self, group: usize) -> bool {
+        self.undecided.get(group).is_none_or(Option::is_none)
     }
 }
 
@@ -685,6 +729,19 @@ impl<'a> Graph<'a> {
                 Some((*source_of.get(declaration.source_id())?, declaration))
             })
             .collect();
+        // Two declarations of one identity, which only a rejected program
+        // holds, are no node: neither is in a group, so neither has a
+        // witness, and every other declaration keeps its own.
+        let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
+        for (_, declaration) in &declarations {
+            *seen.entry(declaration.identity().as_str()).or_default() += 1;
+        }
+        let declarations = declarations
+            .into_iter()
+            .filter(|(_, declaration)| {
+                seen.get(declaration.identity().as_str()).copied() == Some(1)
+            })
+            .collect::<Vec<_>>();
         let owners: BTreeMap<(usize, usize, usize), &ResolvedDeclaration> =
             declarations
                 .iter()
@@ -861,8 +918,8 @@ fn lower(low: &mut [usize], at: usize, value: usize) {
 ///
 /// # Errors
 ///
-/// [`WitnessError::DuplicateIdentity`] for a program with two declarations
-/// of one identity; [`WitnessError::Cyclic`] if the components were not
+/// [`WitnessError::DuplicateIdentity`] for an implementation block with the
+/// identity of another node; [`WitnessError::Cyclic`] if the components were not
 /// found in reverse topological order.
 pub fn groups(
     input: &ResolveInput,
@@ -911,8 +968,9 @@ fn grouped(graph: &Graph<'_>) -> Result<(Vec<Group>, Vec<usize>), WitnessError> 
 /// with the checked `edges` of its check: the groups in reverse topological
 /// order, each hashed once its dependencies' witnesses are known.
 ///
-/// A workspace that does not resolve has no checked edges, so its witnesses
-/// rest on its references alone.
+/// The edges of a workspace that does not resolve are those of what
+/// resolved; a group whose members are not all sound has no witness once
+/// the identities settle it, whatever its record holds.
 ///
 /// # Errors
 ///
@@ -991,6 +1049,7 @@ pub fn witnesses(
         records,
         identities,
         group_of,
+        undecided: Vec::new(),
     })
 }
 

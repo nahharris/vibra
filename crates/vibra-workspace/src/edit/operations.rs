@@ -557,6 +557,14 @@ fn prepare_operation(
             atom.as_str()
         )));
     }
+    // A module that does not exist is a place for `insert` alone: `replace`
+    // of one selects nothing, as `remove` of one does.
+    if act == Act::Replace && slot.kind == SlotKind::Module && !slot.exists {
+        return Err(invalid(format!(
+            "the module {} selects nothing to replace: `insert` creates a module",
+            atom.as_str()
+        )));
+    }
     let document = if slot.exists {
         Some(base_document(capture, &slot.path).map_err(invalid)?)
     } else {
@@ -654,9 +662,13 @@ fn prepare_derived(
 }
 
 /// The `@tool.invalidPlan` of the first two operations whose slots nest or
-/// overlap (Q18): two changes of one run, a change inside a node another
+/// overlap (Q18): one slot named twice, a change inside a node another
 /// replaces or removes, or an insert into a container another replaces or
-/// removes. Two inserts into one container are composed in list order.
+/// removes. Overlap is a relation between slots: an absent section is a
+/// slot of its own at the empty place where it would be written, so two
+/// different sections of one declaration never overlap, present or absent,
+/// and are composed in canonical order. Two inserts into one container are
+/// composed in list order.
 fn nesting(resolved: &[Resolved]) -> Option<Diagnostic> {
     for (at, first) in resolved.iter().enumerate() {
         for second in resolved.iter().skip(at + 1) {
@@ -672,7 +684,7 @@ fn nesting(resolved: &[Resolved]) -> Option<Diagnostic> {
                     first.span.contains_span(second.span) && !first.span.is_empty()
                 }
                 _ => {
-                    first.span == second.span
+                    (first.slot.kind == second.slot.kind && first.span == second.span)
                         || first.span.start() < second.span.end()
                             && second.span.start() < first.span.end()
                 }
@@ -1027,7 +1039,7 @@ impl Facts {
                 resolution,
                 check.check(),
                 check.entries(),
-                check.diagnostics(),
+                check.covered(),
             )
             .ok()
         });
@@ -1091,28 +1103,27 @@ impl Facts {
         facts
     }
 
-    /// Every declaration of the local units, with its claim and witness, or
-    /// none when it has no claim.
-    fn declarations(&self) -> BTreeMap<String, Option<(String, String)>> {
-        let mut all = BTreeMap::new();
+    /// Every declaration of the local units, with its claim and its
+    /// witness, each `None` when it is not decided
+    /// ([`identity::identities`]).
+    fn declarations(&self) -> BTreeMap<String, (Option<String>, Option<String>)> {
         let Some(identities) = &self.identities else {
-            return all;
+            return BTreeMap::new();
         };
-        let local = &self.local_identities;
-        for (identity, found) in &identities.declarations {
-            if local.contains(identity) {
-                all.insert(
+        identities
+            .declarations
+            .iter()
+            .filter(|(identity, _)| self.local_identities.contains(*identity))
+            .map(|(identity, found)| {
+                (
                     identity.clone(),
-                    Some((found.claim.clone(), found.witness.clone())),
-                );
-            }
-        }
-        for identity in identities.omitted.keys() {
-            if local.contains(identity) {
-                all.insert(identity.clone(), None);
-            }
-        }
-        all
+                    (
+                        found.claim().map(str::to_owned),
+                        found.witness().map(str::to_owned),
+                    ),
+                )
+            })
+            .collect()
     }
 
     /// The uses and checker choices of `declaration`'s body: each site,
@@ -1244,13 +1255,11 @@ fn postconditions(before: &Facts, after: &Facts) -> Vec<Postcondition> {
                 Some(identity.clone()),
             )),
             (Some(was), Some(now)) => {
-                let claim = |side: &Option<(String, String)>| {
-                    side.as_ref()
-                        .map_or_else(unavailable, |(claim, _)| claim.clone())
+                let claim = |side: &(Option<String>, Option<String>)| {
+                    side.0.clone().unwrap_or_else(unavailable)
                 };
-                let witness = |side: &Option<(String, String)>| {
-                    side.as_ref()
-                        .map_or_else(unavailable, |(_, witness)| witness.clone())
+                let witness = |side: &(Option<String>, Option<String>)| {
+                    side.1.clone().unwrap_or_else(unavailable)
                 };
                 if claim(was) != claim(now) {
                     found.push(Postcondition::fact(

@@ -23,6 +23,7 @@ mod edit_staged;
 mod eval;
 mod format;
 mod graph;
+mod identities;
 mod limits;
 mod present;
 mod probes;

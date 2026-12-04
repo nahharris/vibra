@@ -281,7 +281,14 @@ cycle is an error whatever the revisions.
 is the source-preserving formatter: it keeps comments, spellings, and the
 written order of entries; inside an atom's parenthesised part it removes
 layout, since an atom has one spelling. It previews by default; `--write`
-applies.
+applies. `PATH` is decided as the destination of an edit is: the file is
+reached from the workspace root one real name at a time, and a symbolic
+link, a junction, or a component whose real name differs on it is
+`@module.ioError` and a `..` on it `@module.pathEscape`, before anything is
+read through it, in a preview as with `--write`. A link, a junction, or a
+differing real name is the refusal an edit whose destination has one on
+its path gets: `@command.operationalFailure`, exit 3. The payload's `path`
+is then the file's real path, which is the path given.
 `fmt` has no mode for the files of the embedded standard library: the
 extension alone selects the grammar, so a section only the library admits is
 reported as in any other file. The toolchain's own tests keep those files
@@ -421,10 +428,12 @@ Every structured response is a closed object with these fields:
   it makes the approval `@stale` under a partial check and under a
   syntax-only `fmt` alike; `@unchecked` is stated only when no cause is
   known and the one undecided cause, the entry's claim, needs a check that
-  was not run. The list is a statement of fact and raises no diagnostic; it
-  is empty when no approval exists or no snapshot was taken. For `run`, it
-  describes the snapshot the run started from; what the program then wrote
-  under its grants is the program's authority.
+  was not run. A check that ran and left the entry with no claim makes the
+  approval `@stale` with a `@claim` cause. The list is a statement of fact
+  and raises no diagnostic; it is empty when no approval exists or no
+  snapshot was taken. For `run`, it describes the snapshot the run started
+  from; what the program then wrote under its grants is the program's
+  authority.
 - When output would exceed its limit, `outputBytes`, the tool emits the
   exhausted envelope instead: the envelope with status `unknown`,
   `complete: false`, and the command's exhausted payload, in which every
@@ -690,6 +699,13 @@ text, one zero byte, and the canonical bytes of a record.
 | --- | --- | --- | --- |
 | claim | `vibraClaimIdentityV2` | `@claim.v2` | public signatures with their binders and bounds, labelled defaults, nominal anchors, representations and their visibility, guard predicates and consequences, implementations with their choices, and the approved bindings and policies of every target the declaration is the entry of |
 | witness | `vibraWitnessIdentityV2` | `@witness.v2` | the checked bodies of one recursive group and the witnesses of everything they resolve to |
+
+An identity exists exactly when every field of its record is decided: a
+claim has none when the check reports an error in the declaration's header,
+in a member's header, or in a declaration its signature needs, and a witness
+has none when an error lies in a member's body or a dependency has no
+witness. An error that no field is computed from removes no identity, so a
+sound declaration keeps both beside an error elsewhere.
 
 A `@claim.v2` record has these fields, in this order:
 
@@ -1200,12 +1216,18 @@ most once. A slot is named by an atom, as
 [Workspace queries](#workspace-queries) reads it. The written operations are
 `replace` (the node at the slot is replaced), `insert` (one or more items
 are appended to a container: a module, created with its directories when
-its file does not exist; a `type`, an `interface`, an `impl`; a project list
-or dict), and `remove` (the node at the slot is removed: a declaration, an
-import, a test, an `impl`, a member, a case, an optional section, a module
-and its file, a project entry). The derived operations are canonical
+its file does not exist, beneath the root its unit's target declares in its
+project file, whether or not the unit holds a module yet; a `type`, an
+`interface`, an `impl`; a project list or dict), and `remove` (the node at
+the slot is removed: a declaration, an import, a test, an `impl`, a member,
+a case, an optional section, a module and its file, a project entry). Only
+`insert` creates a module. The derived operations are canonical
 format, safe diagnostic fix, rename, and organize imports; the tool computes
-their edits. `edit plan` applies several operations as one unit. Each
+their edits. `edit plan` applies several operations as one unit. Two of its
+operations overlap when one names the slot the other names or a slot
+inside it; two different sections of one declaration, present or absent,
+are two slots and never overlap, and absent sections written at one place
+are composed in canonical order whatever the order of the list. Each
 operation names a slot and, for `replace`, the source text of exactly one
 node of the kind the slot holds, or, for `insert`, the source text of one or
 more items of the container's kind. The tool parses the text as that kind,
@@ -1217,13 +1239,21 @@ composition did not touch, equal by canonical text, with comments by
 attachment. No text is spliced into text, and no edit produces a document
 the reader rejects. A text whose parse
 fails or that is not consumed whole (an unterminated string or doc string, a
-closer, a section keyword, a second declaration or operand, a trailing
-token), and a composed document the reader rejects, is a syntax rejection
+closer, a section keyword, a second declaration or operand, a member, an
+`impl`, or a `case` after a section's operand, a trailing token), and a
+composed document the reader rejects, is a syntax rejection
 of the operation: `@command.diagnostics` with the syntax diagnostics located
 in the text and `plan: null`, distinct from a checker rejection of the
-result. A slot that selects nothing, a required section removed, an insert
-into something that is not a container, a subject in `@std` or under a
-vendored tree, or an operand that is not a VIBON string is invalid input. A
+result. A slot that selects nothing (a `replace` or `remove` of a module
+that does not exist included), a module to create whose name the
+[layout rule](04-programs-and-packages.md#discovery-and-the-source-snapshot)
+rejects (a segment that is a reserved word or no identifier, or a file or
+directory on its path whose name differs only by case from one its unit
+holds, which the layout makes `@module.caseCollision` on every host, so
+`@app.MATH` beside `math.vib` names no place), a required section removed, an
+insert into something that is not a container, a subject in `@std` or under
+a vendored tree, or an operand that is not a VIBON string is invalid input,
+decided when the subject is resolved. A
 subject that names the root's project file as a whole (`@"project.vibon"`)
 resolves from the document's bytes, so a project record that does not
 decode can be replaced; the staged result is then captured, validated, and
@@ -1268,7 +1298,8 @@ A row is a set of operation interfaces, so its canonical text is its
 resolved roots, each the atom of the interface it binds, sorted, in braces
 (`{@std.fs.DirReadText}`), whatever import a module spelled it through: a
 respelling that binds the same interfaces changes no row, and one name
-bound to another interface does.
+bound to another interface does. A `before` or `after` is `@unavailable`
+exactly when that side's identity is undecided.
 `voids` lists, as `{target, identity, causes}`, every approval current for
 the snapshot before that the result would void, `causes` every
 independently known cause as `{kind, subject}`, the one list of causes an
