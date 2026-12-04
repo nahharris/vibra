@@ -1019,7 +1019,12 @@ impl Commit<'_> {
                 },
             };
             if let Err(error) = result {
-                drop(file);
+                // The failed document's reserved file is disposable: removed,
+                // its handle closed first, with every later one.
+                if file.take().is_some() {
+                    let reserved = reserved_name(leaf);
+                    let _ = parent.remove_file(&reserved);
+                }
                 unstage_from(&parents, destinations, &mut files, index + 1);
                 let diagnostic = destination
                     .fault(format!("the move of `{path}` failed: {}", reason(&error)));

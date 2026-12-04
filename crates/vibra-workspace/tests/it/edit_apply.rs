@@ -1,0 +1,1203 @@
+//! The commit of a plan (M3 step 19): `docs/spec/05-tooling.md`,
+//! "Transactional edit plans", and `docs/roadmap/v0.0.2/m3/spec-questions.md`,
+//! Q13, Q15, Q17, Q40, Q45, Q47, Q51, Q52, Q54, Q58.
+//!
+//! Each test copies the tree of a conformance case into a temporary
+//! directory and writes its plan through [`apply::publish_source`]. A hook
+//! ([`hook::install`]) is the test seam the step names: it observes each step
+//! of the write path, fails one, changes the tree between two steps, or ends
+//! the command as the death of its process would ([`hook::kill`]), which
+//! leaves every handle closed and nothing cleaned up. A kill row shows the
+//! order of the operations, not durability across a power loss.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use vibra_diagnostics::{DiagnosticCode, Level};
+use vibra_workspace::edit::apply::{self, Applied, Destinations, Outcome, Request};
+use vibra_workspace::edit::coordination::hook::{self, Point};
+use vibra_workspace::edit::operations::decode_operations_operand;
+use vibra_workspace::edit::plan::{Change, Operation};
+use vibra_workspace::edit::{Planned, Proposal};
+use vibra_workspace::{Discovery, Expectations, WorkspaceCapture};
+
+use crate::support::TempDir;
+
+/// The cases of the edit commands.
+fn cases() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/cases/TOOL")
+}
+
+fn copy_directory(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("directory");
+    for entry in std::fs::read_dir(from).expect("listing") {
+        let entry = entry.expect("entry");
+        let target = to.join(entry.file_name());
+        if entry.file_type().expect("kind").is_dir() {
+            copy_directory(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).expect("copy");
+        }
+    }
+}
+
+/// A temporary copy of the tree of `case`.
+pub(crate) fn case_tree(case: &str) -> TempDir {
+    let directory = TempDir::new(&format!("apply-{case}"));
+    copy_directory(&cases().join(case).join("tree"), directory.path());
+    directory
+}
+
+/// The operations of `case`.
+pub(crate) fn case_operations(case: &str) -> Vec<Operation> {
+    let text = std::fs::read_to_string(cases().join(case).join("operations.vibon"))
+        .expect("operations");
+    decode_operations_operand(text.trim()).expect("well-formed operations")
+}
+
+/// `P`: the plan of `V2-TOOL-edit-replace-body`.
+pub(crate) const P: &str = "V2-TOOL-edit-replace-body";
+
+/// The two-directory plan: `P`'s body and the body of the dependency's
+/// `cents`, in `money/src/money/` and `src/app/`.
+fn two_directories() -> Vec<Operation> {
+    decode_operations_operand(
+        "[{kind: @replace subject: @app.math.double.do text: \"return I32.mul(n 2i32)\"} \
+         {kind: @replace subject: @money.cents.cents.do text: \"return 200i32\"}]",
+    )
+    .expect("operations")
+}
+
+/// The one-directory plan: two documents of `src/app/`.
+fn one_directory() -> Vec<Operation> {
+    decode_operations_operand(
+        "[{kind: @replace subject: @app.math.double.do text: \"return I32.mul(n 2i32)\"} \
+         {kind: @replace subject: @app.io.copy.do text: \"return 1i32\"}]",
+    )
+    .expect("operations")
+}
+
+/// Writes `operations` in `tree` under `expectations`, every result fitting.
+pub(crate) fn write_with(
+    tree: &Path,
+    operations: &[Operation],
+    expectations: &Expectations,
+) -> Outcome {
+    let plan = |capture: &WorkspaceCapture| {
+        vibra_workspace::edit::plan(capture, operations).expect("operations")
+    };
+    apply::publish_source(&Request {
+        workspace: tree,
+        discovery: Discovery::Exact,
+        expectations,
+        destinations: Destinations::Source,
+        fits: &|_| true,
+        plan: &plan,
+    })
+}
+
+/// Writes `operations` in `tree`.
+pub(crate) fn write(tree: &Path, operations: &[Operation]) -> Outcome {
+    write_with(tree, operations, &Expectations::default())
+}
+
+/// The preview of `operations` in `tree`: the proposal, nothing written.
+fn preview(tree: &Path, operations: &[Operation]) -> Proposal {
+    let capture = WorkspaceCapture::capture(tree, Discovery::Exact);
+    match vibra_workspace::edit::plan(&capture, operations).expect("operations") {
+        Planned::Plan(proposal) => *proposal,
+        other => panic!("no plan: {other:?}"),
+    }
+}
+
+/// The revision a following `check` names for the tree as it is.
+pub(crate) fn revision_now(tree: &Path) -> Option<String> {
+    WorkspaceCapture::capture(tree, Discovery::Exact)
+        .revision()
+        .map(str::to_owned)
+}
+
+/// Every file below `tree` and its bytes, by `/`-separated path, sorted.
+pub(crate) fn listing(tree: &Path) -> Vec<(String, Vec<u8>)> {
+    fn walk(root: &Path, at: &Path, out: &mut Vec<(String, Vec<u8>)>) {
+        let mut entries = std::fs::read_dir(at)
+            .expect("listing")
+            .map(|entry| entry.expect("entry").path())
+            .collect::<Vec<_>>();
+        entries.sort();
+        for path in entries {
+            let name = path
+                .strip_prefix(root)
+                .expect("below the root")
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/");
+            if path.is_dir() {
+                out.push((format!("{name}/"), Vec::new()));
+                walk(root, &path, out);
+            } else {
+                out.push((name, std::fs::read(&path).expect("bytes")));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(tree, tree, &mut out);
+    out
+}
+
+/// The reserved files below `tree`.
+fn reserved(tree: &Path) -> Vec<String> {
+    listing(tree)
+        .into_iter()
+        .map(|(path, _)| path)
+        .filter(|path| path.ends_with(apply::RESERVED_SUFFIX))
+        .collect()
+}
+
+/// The written result of an outcome, or a panic naming it.
+fn applied(outcome: &Outcome) -> &apply::Written {
+    match &outcome.applied {
+        Applied::Applied(written) => written,
+        other => panic!("not applied: {other:?}"),
+    }
+}
+
+/// The plan's documents' `(path, written, durable)`.
+fn bits(proposal: &Proposal) -> Vec<(String, bool, bool)> {
+    proposal
+        .plan
+        .documents
+        .iter()
+        .map(|document| (document.path.clone(), document.written, document.durable))
+        .collect()
+}
+
+/// The steps of a write the hook recorded, each as text.
+#[derive(Clone, Default)]
+pub(crate) struct Steps(Arc<Mutex<Vec<String>>>);
+
+impl Steps {
+    pub(crate) fn push(&self, step: String) {
+        self.0.lock().expect("steps").push(step);
+    }
+
+    pub(crate) fn all(&self) -> Vec<String> {
+        self.0.lock().expect("steps").clone()
+    }
+}
+
+/// The text of a step.
+pub(crate) fn step(point: &Point<'_>) -> String {
+    match point {
+        Point::Replay(observation) => format!("Replay {observation:?}"),
+        other => format!("{other:?}"),
+    }
+}
+
+/// An injected failure.
+fn failure() -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::PermissionDenied, "injected by the test")
+}
+
+/// The diagnostic of a refusal or a stop, and its code.
+fn code_of(outcome: &Outcome) -> Option<DiagnosticCode> {
+    match &outcome.applied {
+        Applied::Stale(_, diagnostic)
+        | Applied::Denied(_, diagnostic)
+        | Applied::Failed(_, diagnostic)
+        | Applied::Interrupted(_, diagnostic) => Some(diagnostic.code()),
+        _ => None,
+    }
+}
+
+/// Apply one document: the file holds the plan's bytes, the document is
+/// written and durable, the resulting revision is the new tree's, and the
+/// listing is as before but for the coordination file.
+#[test]
+fn apply_one_document() {
+    let tree = case_tree(P);
+    let before = listing(tree.path());
+    let operations = case_operations(P);
+    let proposal = preview(tree.path(), &operations);
+    let outcome = write(tree.path(), &operations);
+    let written = applied(&outcome);
+    assert_eq!(
+        bits(&written.proposal),
+        [("src/app/math.vib".to_owned(), true, true)]
+    );
+    let expected = proposal
+        .overlay
+        .get("src/app/math.vib")
+        .cloned()
+        .flatten()
+        .expect("new bytes");
+    assert_eq!(
+        std::fs::read(tree.join("src/app/math.vib")).expect("bytes"),
+        expected
+    );
+    assert_eq!(written.resulting_revision, revision_now(tree.path()));
+    assert!(reserved(tree.path()).is_empty());
+    let after = listing(tree.path())
+        .into_iter()
+        .map(|(path, _)| path)
+        .filter(|path| !path.ends_with(".vibra-lock"))
+        .collect::<Vec<_>>();
+    let before = before.into_iter().map(|(path, _)| path).collect::<Vec<_>>();
+    assert_eq!(after, before);
+}
+
+/// `ATK-edit-apply-direct-write-carries-report`: the written plan is the
+/// preview's, field for field but `written` and `durable`.
+#[test]
+fn atk_edit_apply_direct_write_carries_report() {
+    let tree = case_tree(P);
+    let operations = case_operations(P);
+    let mut previewed = preview(tree.path(), &operations).plan;
+    let outcome = write(tree.path(), &operations);
+    let mut written = applied(&outcome).proposal.plan.clone();
+    for document in written.documents.iter_mut().chain(&mut previewed.documents) {
+        document.written = false;
+        document.durable = false;
+    }
+    assert_eq!(written, previewed);
+}
+
+/// `ATK-edit-apply-several-documents` and `ATK-edit-apply-order-of-operations`:
+/// two documents in two directories, of two packages, are moved in path
+/// order; the holds precede the replay, the render precedes the staging,
+/// every reserved file is created, written, and flushed before the first
+/// move, each move is followed by its identity check and its flush, and the
+/// holds are released after the last flush.
+#[test]
+fn atk_edit_apply_several_documents_in_order() {
+    let tree = case_tree(P);
+    let steps = Steps::default();
+    let recorded = steps.clone();
+    let _hook = hook::install(tree.path(), move |point| {
+        recorded.push(step(point));
+        Ok(())
+    });
+    let outcome = write(tree.path(), &two_directories());
+    let steps = steps.all();
+    let written = applied(&outcome);
+    assert_eq!(
+        bits(&written.proposal),
+        [
+            ("money/src/money/cents.vib".to_owned(), true, true),
+            ("src/app/math.vib".to_owned(), true, true),
+        ]
+    );
+    assert!(tree.read("money/src/money/cents.vib").contains("200i32"));
+    assert!(tree.read("src/app/math.vib").contains("I32.mul"));
+    assert_eq!(written.resulting_revision, revision_now(tree.path()));
+    let position = |text: &str| {
+        steps
+            .iter()
+            .position(|step| step.starts_with(text))
+            .unwrap_or_else(|| panic!("no step {text}: {steps:#?}"))
+    };
+    let last = |text: &str| {
+        steps
+            .iter()
+            .rposition(|step| step.starts_with(text))
+            .unwrap_or_else(|| panic!("no step {text}"))
+    };
+    assert!(position("Acquired { mode: Exclusive }") < position("Planned"));
+    assert!(position("Planned") < position("Rendered"));
+    assert!(position("Rendered") < position("Replay"));
+    assert!(last("Replay") < position("Stage("));
+    assert!(last("StageFlush") < position("Move"));
+    let tail = steps
+        .iter()
+        .skip(position("Move"))
+        .map(String::as_str)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        tail,
+        [
+            "Move(\"money/src/money/cents.vib\")",
+            "Identity(\"money/src/money/cents.vib\")",
+            "Flush(\"money/src/money/cents.vib\")",
+            "Move(\"src/app/math.vib\")",
+            "Identity(\"src/app/math.vib\")",
+            "Flush(\"src/app/math.vib\")",
+            "Released",
+        ]
+    );
+}
+
+/// `ATK-edit-apply-written-per-document` and
+/// `ATK-edit-apply-move-failed-after-another`: a preview writes nothing; the
+/// write writes both; a second move that fails after the first leaves the
+/// first written and durable, the second not, the result interrupted with
+/// `@module.ioError`, and the revision of the tree as it is.
+#[test]
+fn atk_edit_apply_move_failed_after_another() {
+    let operations = two_directories();
+    let tree = case_tree(P);
+    let proposal = preview(tree.path(), &operations);
+    assert!(
+        bits(&proposal)
+            .iter()
+            .all(|(_, written, durable)| !written && !durable)
+    );
+    let staged = applied(&write(case_tree(P).path(), &operations))
+        .resulting_revision
+        .clone();
+    let _hook = hook::install(tree.path(), |point| match point {
+        Point::Move("src/app/math.vib") => Err(failure()),
+        _ => Ok(()),
+    });
+    let outcome = write(tree.path(), &operations);
+    let Applied::Interrupted(written, diagnostic) = &outcome.applied else {
+        panic!("{:?}", outcome.applied);
+    };
+    assert_eq!(diagnostic.code(), DiagnosticCode::ModuleIoError);
+    assert_eq!(diagnostic.source_id(), Some("src/app/math.vib"));
+    assert!(diagnostic.message().contains("injected by the test"));
+    assert_eq!(
+        bits(&written.proposal),
+        [
+            ("money/src/money/cents.vib".to_owned(), true, true),
+            ("src/app/math.vib".to_owned(), false, false),
+        ]
+    );
+    assert!(!written.proposal.plan.applied());
+    assert_eq!(written.resulting_revision, revision_now(tree.path()));
+    assert_ne!(written.resulting_revision, staged);
+    assert!(tree.read("money/src/money/cents.vib").contains("200i32"));
+    assert!(!tree.read("src/app/math.vib").contains("I32.mul"));
+    assert!(
+        reserved(tree.path()).is_empty(),
+        "{:?}",
+        reserved(tree.path())
+    );
+}
+
+/// `ATK-edit-apply-second-move-same-directory-failed`: the first document of
+/// one directory is durable before the second move, which fails.
+#[test]
+fn atk_edit_apply_second_move_same_directory_failed() {
+    let tree = case_tree(P);
+    let original = tree.read("src/app/math.vib");
+    let _hook = hook::install(tree.path(), |point| match point {
+        Point::Move("src/app/math.vib") => Err(failure()),
+        _ => Ok(()),
+    });
+    let outcome = write(tree.path(), &one_directory());
+    let Applied::Interrupted(written, _) = &outcome.applied else {
+        panic!("{:?}", outcome.applied);
+    };
+    assert_eq!(
+        bits(&written.proposal),
+        [
+            ("src/app/io.vib".to_owned(), true, true),
+            ("src/app/math.vib".to_owned(), false, false),
+        ]
+    );
+    assert!(tree.read("src/app/io.vib").contains("return 1i32"));
+    assert_eq!(tree.read("src/app/math.vib"), original);
+    assert!(reserved(tree.path()).is_empty());
+}
+
+/// `ATK-edit-apply-directory-flush-failed`: a flush that fails after the one
+/// move leaves the document written, not durable, every document written,
+/// and the staged revision; after the first of two moves, the second is not
+/// written and the revision is the tree's.
+#[test]
+fn atk_edit_apply_directory_flush_failed() {
+    let tree = case_tree(P);
+    let _hook = hook::install(tree.path(), |point| match point {
+        Point::Flush(_) => Err(failure()),
+        _ => Ok(()),
+    });
+    let outcome = write(tree.path(), &case_operations(P));
+    let Applied::Interrupted(written, diagnostic) = &outcome.applied else {
+        panic!("{:?}", outcome.applied);
+    };
+    assert_eq!(diagnostic.code(), DiagnosticCode::ModuleIoError);
+    assert_eq!(diagnostic.source_id(), Some("src/app"));
+    assert!(
+        diagnostic
+            .message()
+            .contains("durability is not established")
+    );
+    assert_eq!(
+        bits(&written.proposal),
+        [("src/app/math.vib".to_owned(), true, false)]
+    );
+    assert!(written.proposal.plan.applied());
+    assert_eq!(written.resulting_revision, revision_now(tree.path()));
+
+    let tree = case_tree(P);
+    let _hook = hook::install(tree.path(), |point| match point {
+        Point::Flush("money/src/money/cents.vib") => Err(failure()),
+        _ => Ok(()),
+    });
+    let outcome = write(tree.path(), &two_directories());
+    let Applied::Interrupted(written, _) = &outcome.applied else {
+        panic!("{:?}", outcome.applied);
+    };
+    assert_eq!(
+        bits(&written.proposal),
+        [
+            ("money/src/money/cents.vib".to_owned(), true, false),
+            ("src/app/math.vib".to_owned(), false, false),
+        ]
+    );
+    assert!(!written.proposal.plan.applied());
+    assert_eq!(written.resulting_revision, revision_now(tree.path()));
+    assert!(reserved(tree.path()).is_empty());
+}
+
+/// `ATK-edit-apply-killed-between-moves` and `ATK-coordination-dies-with-process`:
+/// a command ended after its first move issues nothing; the next capture
+/// reads the tree as it is at once, `--expect-revision` of the plan's
+/// revision is stale, and the next writer removes the leftover reserved
+/// file and applies.
+#[test]
+fn atk_edit_apply_killed_between_moves() {
+    let tree = case_tree(P);
+    let operations = two_directories();
+    let planned = revision_now(tree.path());
+    {
+        let _hook = hook::install(tree.path(), |point| match point {
+            Point::Move("src/app/math.vib") => Err(hook::kill()),
+            _ => Ok(()),
+        });
+        assert!(matches!(
+            write(tree.path(), &operations).applied,
+            Applied::Killed
+        ));
+    }
+    assert!(tree.read("money/src/money/cents.vib").contains("200i32"));
+    assert_eq!(reserved(tree.path()), ["src/app/.math.vib.vibra-publish"]);
+    let started = std::time::Instant::now();
+    let now = revision_now(tree.path());
+    assert!(started.elapsed() < std::time::Duration::from_secs(1));
+    assert!(now.is_some());
+    assert_ne!(now, planned);
+    let stale = write_with(
+        tree.path(),
+        &case_operations(P),
+        &Expectations {
+            revision: planned,
+            approval: None,
+        },
+    );
+    assert_eq!(code_of(&stale), Some(DiagnosticCode::ToolStalePlan));
+    let outcome = write(tree.path(), &case_operations(P));
+    applied(&outcome);
+    assert!(reserved(tree.path()).is_empty());
+}
+
+/// `ATK-edit-apply-created-module`: a module two levels down is created with
+/// its directory, by a no-replace rename.
+#[test]
+fn atk_edit_apply_created_module() {
+    let case = "V2-TOOL-edit-insert-module-nested-directory";
+    let tree = case_tree(case);
+    assert!(!tree.join("src/app/deep").exists());
+    let steps = Steps::default();
+    let recorded = steps.clone();
+    let _hook = hook::install(tree.path(), move |point| {
+        recorded.push(step(point));
+        Ok(())
+    });
+    let outcome = write(tree.path(), &case_operations(case));
+    let written = applied(&outcome);
+    assert_eq!(written.proposal.plan.documents[0].change, Change::Created);
+    assert!(tree.read("src/app/deep/util.vib").contains("fn helper"));
+    assert_eq!(
+        steps
+            .all()
+            .iter()
+            .filter(|step| step.starts_with("CreateDirectory"))
+            .collect::<Vec<_>>(),
+        ["CreateDirectory(\"src/app/deep\")"]
+    );
+    let capture = WorkspaceCapture::capture(tree.path(), Discovery::Exact);
+    assert!(
+        capture
+            .snapshot()
+            .expect("a snapshot")
+            .modules()
+            .any(|module| module.source_id() == "src/app/deep/util.vib")
+    );
+}
+
+/// `ATK-edit-apply-created-module-directory-exists` and
+/// `ATK-edit-apply-empty-directory-no-collision`: a write killed after it
+/// created the directory leaves an empty directory that changes no verdict;
+/// the same write again reuses it.
+#[test]
+fn atk_edit_apply_created_module_directory_exists() {
+    let case = "V2-TOOL-edit-insert-module-nested-directory";
+    let tree = case_tree(case);
+    let before = revision_now(tree.path());
+    {
+        let _hook = hook::install(tree.path(), |point| match point {
+            Point::Stage(_) => Err(hook::kill()),
+            _ => Ok(()),
+        });
+        assert!(matches!(
+            write(tree.path(), &case_operations(case)).applied,
+            Applied::Killed
+        ));
+    }
+    assert!(tree.join("src/app/deep").is_dir());
+    let capture = WorkspaceCapture::capture(tree.path(), Discovery::Exact);
+    assert_eq!(capture.revision().map(str::to_owned), before);
+    assert!(
+        capture.diagnostics().is_empty(),
+        "{:?}",
+        capture.diagnostics()
+    );
+    let steps = Steps::default();
+    let recorded = steps.clone();
+    let _hook = hook::install(tree.path(), move |point| {
+        recorded.push(step(point));
+        Ok(())
+    });
+    applied(&write(tree.path(), &case_operations(case)));
+    assert!(
+        !steps
+            .all()
+            .iter()
+            .any(|step| step.starts_with("CreateDirectory"))
+    );
+    assert!(tree.join("src/app/deep/util.vib").is_file());
+}
+
+/// `ATK-edit-apply-new-sibling-in-merged-listing`: a file created in the
+/// directory the plan adds to, between the capture and the first move, is
+/// seen by the replay of the merged listing.
+#[test]
+fn atk_edit_apply_new_sibling_in_merged_listing() {
+    let case = "V2-TOOL-edit-insert-module-document-created";
+    let tree = case_tree(case);
+    let sibling = tree.join("src/app/other.vib");
+    let _hook = hook::install(tree.path(), move |point| {
+        if matches!(point, Point::Rendered) {
+            std::fs::write(&sibling, "fn other returns r: I32 do return 1i32 endfn\n")?;
+        }
+        Ok(())
+    });
+    let outcome = write(tree.path(), &case_operations(case));
+    assert_eq!(code_of(&outcome), Some(DiagnosticCode::ToolStalePlan));
+    assert!(!tree.join("src/app/util.vib").exists());
+}
+
+/// `ATK-edit-apply-create-no-replace`: a name that appears after the
+/// preflight is never overwritten.
+#[test]
+fn atk_edit_apply_create_no_replace() {
+    let case = "V2-TOOL-edit-insert-module-document-created";
+    let tree = case_tree(case);
+    let arrival = tree.join("src/app/util.vib");
+    let _hook = hook::install(tree.path(), move |point| {
+        if matches!(point, Point::Move(_)) {
+            std::fs::write(&arrival, "arrived")?;
+        }
+        Ok(())
+    });
+    let outcome = write(tree.path(), &case_operations(case));
+    let Applied::Failed(proposal, diagnostic) = &outcome.applied else {
+        panic!("{:?}", outcome.applied);
+    };
+    assert_eq!(diagnostic.code(), DiagnosticCode::ModuleIoError);
+    assert!(bits(proposal).iter().all(|(_, written, _)| !written));
+    assert_eq!(tree.read("src/app/util.vib"), "arrived");
+    assert!(reserved(tree.path()).is_empty());
+}
+
+/// `ATK-edit-apply-removed-module`: the file is unlinked, its directory
+/// stays.
+#[test]
+fn atk_edit_apply_removed_module() {
+    let case = "V2-TOOL-edit-remove-module-document-removed";
+    let tree = case_tree(case);
+    let outcome = write(tree.path(), &case_operations(case));
+    let written = applied(&outcome);
+    let removed = written
+        .proposal
+        .plan
+        .documents
+        .iter()
+        .find(|document| document.change == Change::Removed)
+        .expect("a removed document");
+    assert!(removed.written);
+    assert!(!tree.join(&removed.path).exists());
+    assert!(tree.join("src/app").is_dir());
+}
+
+/// `ATK-edit-apply-project-file`: the project file holds the new entry, laid
+/// out by the source-preserving formatter.
+#[test]
+fn atk_edit_apply_project_file() {
+    let case = "V2-TOOL-edit-project-effects-insert";
+    let tree = case_tree(case);
+    let outcome = write(tree.path(), &case_operations(case));
+    let written = applied(&outcome);
+    assert_eq!(written.proposal.plan.documents[0].path, "project.vibon");
+    assert!(tree.read("project.vibon").contains("@std.io.StdoutBytes"));
+}
+
+/// `ATK-edit-apply-expect-revision` and
+/// `ATK-edit-apply-same-revision-different-operations`: the expected revision
+/// identifies the input, not the operations.
+#[test]
+fn atk_edit_apply_expect_revision() {
+    let tree = case_tree(P);
+    let original = tree.read("src/app/math.vib");
+    let outcome = write_with(
+        tree.path(),
+        &case_operations(P),
+        &Expectations {
+            revision: Some(format!("sha256:{}", "0".repeat(64))),
+            approval: None,
+        },
+    );
+    assert_eq!(code_of(&outcome), Some(DiagnosticCode::ToolStalePlan));
+    assert_eq!(tree.read("src/app/math.vib"), original);
+    let revision = revision_now(tree.path());
+    let _ = preview(tree.path(), &case_operations(P));
+    let outcome = write_with(
+        tree.path(),
+        &one_directory(),
+        &Expectations {
+            revision,
+            approval: None,
+        },
+    );
+    applied(&outcome);
+}
+
+/// `ATK-edit-apply-stale-document`, `ATK-edit-apply-unedited-input-changed`,
+/// and `ATK-edit-apply-absent-input-appeared`: a byte change in the edited
+/// module, in a module the plan does not touch, and a file the captures
+/// found absent, each between the capture and the first move, is
+/// `@tool.stalePlan` with nothing written. The tree's dependencies are all
+/// `@path`, so its captures never read `project-lock.vibon`
+/// (`docs/spec/04-programs-and-packages.md`, `project add`): its arrival is no
+/// observation, and the row's lock example does not apply to this tree.
+#[test]
+fn atk_edit_apply_replayed_changes_are_stale() {
+    for (path, contents) in [
+        ("src/app/math.vib", Some("// changed\n")),
+        ("src/app/model.vib", Some("// changed\n")),
+        ("src/app/util.vib", None),
+    ] {
+        let tree = case_tree(P);
+        let original = tree.read("src/app/math.vib");
+        let target = tree.join(path);
+        let _hook = hook::install(tree.path(), move |point| {
+            if matches!(point, Point::Rendered) {
+                match contents {
+                    Some(text) => {
+                        let mut bytes = std::fs::read(&target)?;
+                        bytes.extend_from_slice(text.as_bytes());
+                        std::fs::write(&target, bytes)?;
+                    }
+                    None => std::fs::write(&target, "{}\n")?,
+                }
+            }
+            Ok(())
+        });
+        let outcome = write(tree.path(), &case_operations(P));
+        assert_eq!(
+            code_of(&outcome),
+            Some(DiagnosticCode::ToolStalePlan),
+            "{path}"
+        );
+        if path != "src/app/math.vib" {
+            assert_eq!(tree.read("src/app/math.vib"), original, "{path}");
+        }
+        assert!(reserved(tree.path()).is_empty());
+    }
+}
+
+/// `ATK-edit-apply-observations-replayed`: every observation of both
+/// captures is replayed once.
+#[test]
+fn atk_edit_apply_observations_replayed() {
+    let tree = case_tree(P);
+    let operations = two_directories();
+    let proposal = preview(tree.path(), &operations);
+    let steps = Steps::default();
+    let recorded = steps.clone();
+    let _hook = hook::install(tree.path(), move |point| {
+        if matches!(point, Point::Replay(_)) {
+            recorded.push(step(point));
+        }
+        Ok(())
+    });
+    applied(&write(tree.path(), &operations));
+    let replayed = steps.all();
+    let mut expected = proposal
+        .observations
+        .iter()
+        .map(|observation| format!("Replay {observation:?}"))
+        .collect::<Vec<_>>();
+    expected.dedup();
+    let mut unique = Vec::new();
+    for entry in expected {
+        if !unique.contains(&entry) {
+            unique.push(entry);
+        }
+    }
+    let lock = |entry: &String| entry.contains(".vibra-lock");
+    assert_eq!(
+        replayed
+            .iter()
+            .filter(|entry| !lock(entry))
+            .collect::<Vec<_>>(),
+        unique
+            .iter()
+            .filter(|entry| !lock(entry))
+            .collect::<Vec<_>>()
+    );
+}
+
+/// `ATK-edit-apply-dependency-added-applies` and
+/// `ATK-edit-apply-overlay-input-changed`: a plan that adds a dependency on an
+/// unchanged tree applies; a change in a file only the staged capture read
+/// is stale.
+#[test]
+fn atk_edit_apply_dependency_added() {
+    let undeclared = |tree: &TempDir| {
+        let project = tree.read("project.vibon").replace(
+            "dependencies: [\"money\": {kind: @path path: \"money\"}]",
+            "dependencies: [:]",
+        );
+        tree.write("project.vibon", &project);
+        tree.write(
+            "src/app/math.vib",
+            "fn one returns r: I32 do return 1i32 endfn\n",
+        );
+    };
+    let operations = decode_operations_operand(
+        "[{kind: @insert subject: @\"project.vibon\".dependencies text: \"\\\"money\\\": {kind: @path path: \\\"money\\\"}\"}]",
+    )
+    .expect("operations");
+    let tree = case_tree(P);
+    undeclared(&tree);
+    let outcome = write(tree.path(), &operations);
+    applied(&outcome);
+    assert!(tree.read("project.vibon").contains("money"));
+
+    let tree = case_tree(P);
+    undeclared(&tree);
+    let cents = tree.join("money/src/money/cents.vib");
+    let _hook = hook::install(tree.path(), move |point| {
+        if matches!(point, Point::Rendered) {
+            std::fs::write(&cents, "fn cents returns r: I32 do return 1i32 endfn\n")?;
+        }
+        Ok(())
+    });
+    let outcome = write(tree.path(), &operations);
+    assert_eq!(code_of(&outcome), Some(DiagnosticCode::ToolStalePlan));
+    assert!(!tree.read("project.vibon").contains("money"));
+}
+
+/// `ATK-edit-apply-two-writers-one-revision`: of two writers planned from one
+/// revision exactly one applies.
+#[test]
+fn atk_edit_apply_two_writers_one_revision() {
+    let tree = case_tree(P);
+    let expectations = Expectations {
+        revision: revision_now(tree.path()),
+        approval: None,
+    };
+    applied(&write_with(tree.path(), &case_operations(P), &expectations));
+    let first = tree.read("src/app/math.vib");
+    let second = write_with(tree.path(), &one_directory(), &expectations);
+    assert_eq!(code_of(&second), Some(DiagnosticCode::ToolStalePlan));
+    assert_eq!(tree.read("src/app/math.vib"), first);
+}
+
+/// A planner whose plan `alter` changes before the commit.
+fn write_altered(
+    tree: &Path,
+    operations: &[Operation],
+    alter: fn(&mut Proposal),
+) -> Outcome {
+    let plan = |capture: &WorkspaceCapture| match vibra_workspace::edit::plan(
+        capture, operations,
+    )
+    .expect("operations")
+    {
+        Planned::Plan(mut proposal) => {
+            alter(&mut proposal);
+            Planned::Plan(proposal)
+        }
+        other => other,
+    };
+    apply::publish_source(&Request {
+        workspace: tree,
+        discovery: Discovery::Exact,
+        expectations: &Expectations::default(),
+        destinations: Destinations::Source,
+        fits: &|_| true,
+        plan: &plan,
+    })
+}
+
+/// `ATK-edit-apply-fingerprint-mismatch`: an altered fingerprint is refused
+/// before any write.
+#[test]
+fn atk_edit_apply_fingerprint_mismatch() {
+    let tree = case_tree(P);
+    let original = tree.read("src/app/math.vib");
+    let outcome = write_altered(tree.path(), &case_operations(P), |proposal| {
+        proposal.plan.edits[0].fingerprint = format!("sha256:{}", "1".repeat(64));
+    });
+    assert_eq!(code_of(&outcome), Some(DiagnosticCode::ToolStalePlan));
+    assert_eq!(tree.read("src/app/math.vib"), original);
+}
+
+/// `ATK-edit-apply-dotdot-refused`, `ATK-edit-apply-vendored-refused`, and
+/// `ATK-edit-apply-destination-not-a-module`: a document the destination rule
+/// refuses is refused before the first move, nothing written.
+#[test]
+fn atk_edit_apply_destinations_refused() {
+    fn retarget(proposal: &mut Proposal, path: &str) {
+        let bytes = proposal.overlay.values().next().cloned().flatten();
+        proposal.overlay.clear();
+        proposal.overlay.insert(path.to_owned(), bytes);
+        proposal.plan.documents[0].path = path.to_owned();
+        proposal.plan.edits[0].path = path.to_owned();
+    }
+    let alterations: [(&str, fn(&mut Proposal)); 7] = [
+        ("../x.vib", |proposal| retarget(proposal, "../x.vib")),
+        ("dep/x/src/x.vib", |proposal| {
+            retarget(proposal, "dep/x/src/x.vib")
+        }),
+        ("approvals/app.vibon", |proposal| {
+            retarget(proposal, "approvals/app.vibon");
+        }),
+        ("project-lock.vibon", |proposal| {
+            retarget(proposal, "project-lock.vibon")
+        }),
+        ("src/app/notes.txt", |proposal| {
+            retarget(proposal, "src/app/notes.txt")
+        }),
+        ("src/app/.x.vib.vibra-publish", |proposal| {
+            retarget(proposal, "src/app/.x.vib.vibra-publish");
+        }),
+        ("money/project.vibon", |proposal| {
+            retarget(proposal, "money/project.vibon");
+        }),
+    ];
+    for (path, alter) in alterations {
+        let tree = case_tree(P);
+        let before = listing(tree.path());
+        let steps = Steps::default();
+        let recorded = steps.clone();
+        let _hook = hook::install(tree.path(), move |point| {
+            recorded.push(step(point));
+            Ok(())
+        });
+        let outcome = write_altered(tree.path(), &case_operations(P), alter);
+        let refused =
+            matches!(outcome.applied, Applied::Failed(..) | Applied::Stale(..));
+        if path == "money/project.vibon" {
+            // A project file of a held package is a destination: its bytes
+            // then differ from the plan's revision, which is stale.
+            assert!(refused, "{path}: {:?}", outcome.applied);
+        } else {
+            assert!(
+                matches!(outcome.applied, Applied::Failed(..)),
+                "{path}: {:?}",
+                outcome.applied
+            );
+        }
+        assert!(
+            !steps.all().iter().any(|step| step.starts_with("Stage")),
+            "{path}"
+        );
+        let after = listing(tree.path())
+            .into_iter()
+            .filter(|(path, _)| !path.ends_with(".vibra-lock"))
+            .collect::<Vec<_>>();
+        assert!(after == before, "{path}: the tree changed");
+    }
+}
+
+/// `ATK-publish-failure-injected`: a failed write or flush of a reserved
+/// file leaves every destination as it was and no reserved file.
+#[test]
+fn atk_publish_failure_injected() {
+    for at in ["StageWrite", "StageFlush"] {
+        let tree = case_tree(P);
+        let before = listing(tree.path());
+        let _hook = hook::install(tree.path(), move |point| {
+            if step(point).starts_with(at) {
+                return Err(failure());
+            }
+            Ok(())
+        });
+        let outcome = write(tree.path(), &two_directories());
+        let Applied::Failed(proposal, diagnostic) = &outcome.applied else {
+            panic!("{at}: {:?}", outcome.applied);
+        };
+        assert_eq!(diagnostic.code(), DiagnosticCode::ModuleIoError, "{at}");
+        assert!(bits(proposal).iter().all(|(_, written, _)| !written));
+        let after = listing(tree.path())
+            .into_iter()
+            .filter(|(path, _)| !path.ends_with(".vibra-lock"))
+            .collect::<Vec<_>>();
+        assert!(after == before, "{at}: the tree changed");
+    }
+}
+
+/// `ATK-publish-preflight-refused` and `ATK-edit-apply-hard-link-refused`: a
+/// destination with a second hard link, or read-only, is refused before any
+/// reserved file is created.
+#[test]
+fn atk_publish_preflight_refused() {
+    let tree = case_tree(P);
+    std::fs::hard_link(tree.join("src/app/math.vib"), tree.join("second.vib"))
+        .expect("a hard link");
+    let steps = Steps::default();
+    let recorded = steps.clone();
+    let _hook = hook::install(tree.path(), move |point| {
+        recorded.push(step(point));
+        Ok(())
+    });
+    let outcome = write(tree.path(), &case_operations(P));
+    assert_eq!(code_of(&outcome), Some(DiagnosticCode::ModuleIoError));
+    assert!(matches!(outcome.applied, Applied::Failed(..)));
+    assert!(!steps.all().iter().any(|step| step.starts_with("Stage")));
+    assert_eq!(
+        tree.read("second.vib"),
+        tree.read("src/app/math.vib"),
+        "both names unchanged"
+    );
+
+    let tree = case_tree(P);
+    let path = tree.join("src/app/math.vib");
+    let mut permissions = std::fs::metadata(&path).expect("metadata").permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(&path, permissions.clone()).expect("read-only");
+    let outcome = write(tree.path(), &case_operations(P));
+    permissions.set_readonly(false);
+    std::fs::set_permissions(&path, permissions).expect("writable");
+    if cfg!(windows) {
+        assert_eq!(code_of(&outcome), Some(DiagnosticCode::ModuleIoError));
+        assert!(reserved(tree.path()).is_empty());
+    } else {
+        // A read-only mode bit does not refuse a rename over the entry on
+        // Linux or macOS: the directory's permission decides.
+        println!("NOT RUN: the read-only attribute is a Windows destination refusal");
+    }
+}
+
+/// `ATK-edit-apply-leftover-reserved-file`: a leftover reserved file with
+/// partial bytes is removed and the write completes; a capture reads
+/// nothing from it.
+#[test]
+fn atk_edit_apply_leftover_reserved_file() {
+    let tree = case_tree(P);
+    let before = revision_now(tree.path());
+    tree.write("src/app/.math.vib.vibra-publish", "fn half");
+    assert_eq!(revision_now(tree.path()), before);
+    let outcome = write(tree.path(), &case_operations(P));
+    applied(&outcome);
+    assert!(tree.read("src/app/math.vib").contains("I32.mul"));
+    assert!(reserved(tree.path()).is_empty());
+}
+
+/// `ATK-edit-apply-symlink-refused`: a module that is a link to a file
+/// outside the root is refused, and the outside file is unchanged.
+#[test]
+fn atk_edit_apply_symlink_refused() {
+    let tree = case_tree(P);
+    let outside = TempDir::new("apply-outside");
+    outside.write("math.vib", &tree.read("src/app/math.vib"));
+    std::fs::remove_file(tree.join("src/app/math.vib")).expect("removed");
+    #[cfg(unix)]
+    let linked = std::os::unix::fs::symlink(
+        outside.join("math.vib"),
+        tree.join("src/app/math.vib"),
+    );
+    #[cfg(windows)]
+    let linked = std::os::windows::fs::symlink_file(
+        outside.join("math.vib"),
+        tree.join("src/app/math.vib"),
+    );
+    if let Err(error) = linked {
+        println!("NOT RUN: no file symbolic link on this host: {error}");
+        return;
+    }
+    let original = outside.read("math.vib");
+    let outcome = write(tree.path(), &case_operations(P));
+    assert!(
+        !matches!(outcome.applied, Applied::Applied(_)),
+        "{:?}",
+        outcome.applied
+    );
+    assert_eq!(outside.read("math.vib"), original);
+}
+
+/// `ATK-output-bound-applied-edit`: a result whose largest form does not fit
+/// writes nothing and creates no reserved file.
+#[test]
+fn atk_output_bound_applied_edit() {
+    let tree = case_tree(P);
+    let original = tree.read("src/app/math.vib");
+    let steps = Steps::default();
+    let recorded = steps.clone();
+    let _hook = hook::install(tree.path(), move |point| {
+        recorded.push(step(point));
+        Ok(())
+    });
+    let operations = case_operations(P);
+    let plan = |capture: &WorkspaceCapture| {
+        vibra_workspace::edit::plan(capture, &operations).expect("operations")
+    };
+    let outcome = apply::publish_source(&Request {
+        workspace: tree.path(),
+        discovery: Discovery::Exact,
+        expectations: &Expectations::default(),
+        destinations: Destinations::Source,
+        fits: &|_| false,
+        plan: &plan,
+    });
+    assert!(matches!(outcome.applied, Applied::Exhausted(_)));
+    assert_eq!(tree.read("src/app/math.vib"), original);
+    assert!(!steps.all().iter().any(|step| step.starts_with("Stage")));
+}
+
+/// `ATK-output-bound-interrupted-at-boundary`: the worst result the bound is
+/// asked about carries every document unwritten and a failure record whose
+/// reason is [`apply::REASON_LIMIT`] characters at the plan's longest path;
+/// a longer reason is cut to the limit.
+#[test]
+fn atk_output_bound_worst_result() {
+    let tree = case_tree(P);
+    let operations = two_directories();
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&asked);
+    let fits = move |worst: &apply::Worst<'_>| {
+        seen.lock().expect("seen").push((
+            worst.failure.source_id().map(str::to_owned),
+            worst.failure.message().chars().count(),
+            bits(worst.proposal),
+        ));
+        true
+    };
+    let plan = |capture: &WorkspaceCapture| {
+        vibra_workspace::edit::plan(capture, &operations).expect("operations")
+    };
+    let _hook = hook::install(tree.path(), |point| match point {
+        Point::Move("src/app/math.vib") => Err(failure()),
+        _ => Ok(()),
+    });
+    let outcome = apply::publish_source(&Request {
+        workspace: tree.path(),
+        discovery: Discovery::Exact,
+        expectations: &Expectations::default(),
+        destinations: Destinations::Source,
+        fits: &fits,
+        plan: &plan,
+    });
+    assert!(matches!(outcome.applied, Applied::Interrupted(..)));
+    let asked = asked.lock().expect("asked").clone();
+    assert_eq!(asked.len(), 1);
+    let (path, length, documents) = &asked[0];
+    assert_eq!(path.as_deref(), Some("money/src/money/cents.vib"));
+    assert_eq!(*length, apply::REASON_LIMIT);
+    assert!(
+        documents
+            .iter()
+            .all(|(_, written, durable)| !written && !durable)
+    );
+    let long = "é".repeat(apply::REASON_LIMIT);
+    let cut = apply::cut(long);
+    assert!(cut.len() <= apply::REASON_LIMIT);
+    assert!(cut.len() > apply::REASON_LIMIT - 2);
+}
+
+/// `ATK-edit-apply-with-resulting-error` and `ATK-edit-apply-with-warning`:
+/// a plan with a resulting error or warning is written, and a following
+/// capture reports the same diagnostics.
+#[test]
+fn atk_edit_apply_with_resulting_diagnostics() {
+    for (case, level) in [
+        ("V2-TOOL-edit-replace-resulting-error", Level::Error),
+        ("V2-TOOL-edit-replace-resulting-warning", Level::Warning),
+    ] {
+        let tree = case_tree(case);
+        let outcome = write(tree.path(), &case_operations(case));
+        let written = applied(&outcome);
+        let diagnostics = &written.proposal.plan.resulting_diagnostics;
+        let has = |wanted: Level| {
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.level() == wanted)
+        };
+        assert!(has(level), "{case}: {diagnostics:?}");
+        if level == Level::Warning {
+            assert!(!has(Level::Error), "{case}: {diagnostics:?}");
+        }
+        if level == Level::Error {
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.code() == DiagnosticCode::TypeMismatch),
+                "{case}: {diagnostics:?}"
+            );
+        }
+        assert!(written.proposal.plan.applied());
+        assert_eq!(written.resulting_revision, revision_now(tree.path()));
+    }
+}
+
+/// `ATK-edit-apply-installed-object-checked`: on Linux and macOS the reserved
+/// name's entry exchanged for another regular file before the rename is
+/// installed; the identity check finds it is not the staged object, the
+/// write stops, and the plan's facts are emptied. On Windows the rename is
+/// by handle and the row does not run.
+#[test]
+fn atk_edit_apply_installed_object_checked() {
+    if cfg!(windows) {
+        println!(
+            "NOT RUN: on Windows the rename is by handle, so the reserved name cannot be exchanged"
+        );
+        return;
+    }
+    let tree = case_tree(P);
+    let reserved_path = tree.join("src/app/.math.vib.vibra-publish");
+    let other = tree.join("src/app/other.tmp");
+    let _hook = hook::install(tree.path(), move |point| {
+        if matches!(point, Point::Move(_)) {
+            std::fs::write(
+                &other,
+                "fn exchanged returns r: I32 do return 3i32 endfn\n",
+            )?;
+            std::fs::rename(&other, &reserved_path)?;
+        }
+        Ok(())
+    });
+    let outcome = write(tree.path(), &case_operations(P));
+    let Applied::Interrupted(written, diagnostic) = &outcome.applied else {
+        panic!("{:?}", outcome.applied);
+    };
+    assert_eq!(diagnostic.code(), DiagnosticCode::ModuleIoError);
+    assert!(
+        diagnostic
+            .message()
+            .contains("does not hold the staged document")
+    );
+    assert_eq!(
+        bits(&written.proposal),
+        [("src/app/math.vib".to_owned(), true, true)]
+    );
+    assert!(written.proposal.plan.postconditions.is_empty());
+    assert!(written.proposal.plan.voids.is_empty());
+    assert!(!written.proposal.plan.complete);
+    assert_eq!(written.resulting_revision, revision_now(tree.path()));
+    assert!(tree.read("src/app/math.vib").contains("exchanged"));
+}
