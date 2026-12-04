@@ -39,6 +39,38 @@ needs, since the branch required a document not written.
 | `atk_fix_edit_fmt_refused_canonical` | `fmt` of a file already in canonical form on tree P and tree G, previewed and written, under `--expect-revision ZERO` and `--expect-approval ZERO`: exit 1 with the refusal, `written: false`, tree equal | start head: the preview under the wrong revision answered exit 0 |
 | `every_document_states_what_was_committed` (vibra-schema) | `{applied: false, resultingRevision: null}` beside a plan with no document validates | the row stated the old rule: it asserted that this payload is refused |
 
+### RE-05
+
+**Ruling.** The trap is a defect of rendering, a diagnostic relating a
+second document whose line index was not gathered; it is fixed where the
+index is gathered, and the other answers that render a refusal without a
+plan are audited.
+
+**Fix.** A `fmt` answer gathered the index of its own file alone
+(`unwritten` built its sources from the plan's text), so the related span
+of the stale pin, in `tests/helpers.vib`, had no index and the envelope
+failed to render. Every `fmt` answer that read a capture, the preview and
+the write, refused or not, now gathers the sources of that capture
+(`fmt::commit`), as `Response::captured` does for every other command.
+
+**Audit.** Every answer of `vibra-cli` that carries a diagnostic of the
+capture is built over `Response::captured`, except the answers of `fmt`,
+fixed above. The other answers built with `Response::new` carry no
+diagnostic that relates a document: invalid input, `@tool.unavailable`, a
+refused hold (the coordination diagnostics, whose spans name no document),
+a thread that panicked or did not start, and the trap of a plan that does
+not render. `envelope` in `render.rs` renders a primary span that names no
+gathered source at offset 0 of the empty document, and refuses a related
+span that names none; with every capture's sources gathered, no related
+span names one. The row below runs every supported command that takes
+`--expect-approval` under the stale pin, so a new answer that omits the
+index fails it.
+
+| Row | Holds | Seen failing |
+| --- | --- | --- |
+| `atk_fix_edit_fmt_preview_stale_pin` | the review's line, `fmt loose.vibon --expect-approval PIN` on tree G with a stale approval: exit 1, `@project.staleApproval` related to `tests/helpers.vib`, as its `--write` twin, tree equal | start head: exit 5, `@command.trap`, `payload: {}` |
+| `atk_fix_edit_stale_pin_renders_everywhere` | `check`, `test`, `run`, and `fmt`, `edit replace`, `edit insert`, `edit remove`, `edit fix`, `edit plan`, `approve`, each previewed and written, under the stale pin: exit 1 and `@project.staleApproval` related to `tests/helpers.vib`, tree equal | start head: the first `fmt` line answered exit 5 |
+
 ### RE-06
 
 **Ruling.** A mutating command without `--write` decides everything its

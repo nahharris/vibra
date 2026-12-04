@@ -1135,3 +1135,93 @@ fn atk_fix_edit_fmt_refused_canonical() {
         assert_eq!(contents(tree.path(), true), before);
     }
 }
+
+/// `ATK-fix-edit-fmt-preview-stale-pin` (RE-05): on tree G with a stale
+/// approval, `fmt loose.vibon --expect-approval PIN` answers
+/// `@project.staleApproval` with its cause related to `tests/helpers.vib`,
+/// as its `--write` twin does, tree equal.
+#[test]
+fn atk_fix_edit_fmt_preview_stale_pin() {
+    let (tree, pin) = stale_gate();
+    tree.write("loose.vibon", "{a:   1}\n");
+    let answered = twins(
+        tree.path(),
+        &["fmt", "loose.vibon", "--expect-approval", &pin],
+    );
+    assert_eq!(answered["code"], 1, "{answered}");
+    assert_eq!(answered["diagnostics"][0]["code"], "@project.staleApproval");
+    assert_eq!(
+        answered["diagnostics"][0]["related"][0]["span"]["sourceId"],
+        "tests/helpers.vib",
+        "{answered}"
+    );
+    assert_eq!(tree.read("loose.vibon"), "{a:   1}\n");
+}
+
+/// `ATK-fix-edit-stale-pin-renders-everywhere` (RE-05, the audit): every
+/// command that takes `--expect-approval`, previewed and written where it
+/// writes and is supported, answers the stale pin of tree G with `@project.staleApproval`
+/// and its cause related to `tests/helpers.vib`: no answer traps for a line
+/// index it did not gather. The tree is equal after each line.
+#[test]
+fn atk_fix_edit_stale_pin_renders_everywhere() {
+    let (tree, pin) = stale_gate();
+    tree.write("loose.vibon", "{a:   1}\n");
+    let plan = "[{kind: @replace subject: @gate.main.meanText.do text: \"return \\\"none\\n\\\"\"}]";
+    let lines: [(&[&str], bool); 11] = [
+        (&["check"], false),
+        (&["test"], false),
+        (&["run"], false),
+        (&["fmt", "loose.vibon"], true),
+        (&["fmt", "src/gate/main.vib"], true),
+        (
+            &[
+                "edit",
+                "replace",
+                "@gate.main.meanText.do",
+                "\"return \\\"none\\n\\\"\"",
+            ],
+            true,
+        ),
+        (
+            &[
+                "edit",
+                "insert",
+                "@gate.tally",
+                "\"fn extra returns r: I32 do return 1i32 endfn\"",
+            ],
+            true,
+        ),
+        (&["edit", "remove", "@gate.main.meanText"], true),
+        (&["edit", "fix", "@gate.main.meanText"], true),
+        (&["edit", "plan", plan], true),
+        (&["approve", "@gate"], true),
+    ];
+    for (line, writes) in lines {
+        for write in [false, true] {
+            if write && !writes {
+                continue;
+            }
+            let mut arguments = line.to_vec();
+            if write {
+                arguments.push("--write");
+            }
+            arguments.push("--expect-approval");
+            arguments.push(&pin);
+            let before = contents(tree.path(), true);
+            let answered = json(tree.path(), &arguments);
+            assert_eq!(answered.code, 1, "{arguments:?}: {}", answered.document);
+            let stale = answered.document["diagnostics"]
+                .as_array()
+                .expect("diagnostics")
+                .iter()
+                .find(|diagnostic| diagnostic["code"] == "@project.staleApproval")
+                .unwrap_or_else(|| panic!("{arguments:?}: {}", answered.document));
+            assert_eq!(
+                stale["related"][0]["span"]["sourceId"], "tests/helpers.vib",
+                "{arguments:?}"
+            );
+            assert_eq!(contents(tree.path(), true), before, "{arguments:?}");
+        }
+    }
+}
