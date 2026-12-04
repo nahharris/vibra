@@ -24,7 +24,7 @@ use vibra_workspace::edit::plan::{Change, Operation};
 use vibra_workspace::edit::{Planned, Proposal};
 use vibra_workspace::{Discovery, Expectations, WorkspaceCapture};
 
-use crate::support::TempDir;
+use crate::support::{AT_SEAM, CREATED, KILL_SEAM, KILL_TREE, RETURNED, TempDir};
 
 /// Writes a `NOT RUN` line to the process's standard error, past the test
 /// harness's capture, so that the line is in the log of a passing run too.
@@ -464,20 +464,6 @@ fn atk_edit_apply_directory_flush_failed() {
     assert!(reserved(tree.path()).is_empty());
 }
 
-/// The environment variables that make [`kill_child`] the body of a child
-/// process: the seam it is ended at, and the tree it writes.
-const KILL_SEAM: &str = "VIBRA_WORKSPACE_KILL_SEAM";
-const KILL_TREE: &str = "VIBRA_WORKSPACE_KILL_TREE";
-
-/// The line a child prints once it holds its locks at the seam, and the one
-/// it would print had its write returned. The test harness may print the
-/// child test's name on the same line before either.
-const AT_SEAM: &str = "AT SEAM";
-
-/// The start of the line a child prints for each directory it creates.
-const CREATED: &str = "CREATED ";
-const RETURNED: &str = "RETURNED";
-
 /// The plan a kill between two moves ends: a pinned file of the dependency,
 /// moved first, and a pinned test helper of the root.
 fn between_moves() -> Vec<Operation> {
@@ -541,97 +527,17 @@ fn kill_child() {
     println!("{RETURNED}");
 }
 
-/// Runs [`kill_child`] on `tree` at `seam` in a child process, waits until
-/// it holds its locks there, shows that it does (a capture of `tree` is
-/// `@project.busy`), and has the operating system end it: the lines the
-/// child printed. `None`, with the `NOT RUN` line printed, when the child
-/// cannot be started.
+/// Runs [`kill_child`] on `tree` at `seam` in a child process and has the
+/// operating system end it there ([`crate::support::killed_at`]).
 fn killed_at(seam: &str, tree: &Path) -> Option<Vec<String>> {
-    use std::io::BufRead;
-    let deadline = crate::coordination::DEADLINE;
-    let program = match std::env::current_exe() {
-        Ok(program) => program,
-        Err(error) => {
-            not_run!(
-                "NOT RUN: the test binary cannot be named to start a child: {error}"
-            );
-            return None;
-        }
-    };
-    let mut command = std::process::Command::new(program);
-    command
-        .args([
-            "edit_apply::kill_child",
-            "--exact",
-            "--nocapture",
-            "--test-threads=1",
-        ])
-        .env(KILL_SEAM, seam)
-        .env(KILL_TREE, tree)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null());
-    let mut child = match crate::coordination::start_child(&mut command, None) {
-        Ok(child) => child,
-        Err(error) => {
-            not_run!("NOT RUN: this platform starts no child process here: {error}");
-            return None;
-        }
-    };
-    let stdout = child.stdout.take().expect("the child's output");
-    let (line, lines) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        for read in std::io::BufReader::new(stdout).lines() {
-            let Ok(read) = read else { break };
-            if line.send(read).is_err() {
-                break;
-            }
-        }
-    });
-    let started = std::time::Instant::now();
-    let mut seen: Vec<String> = Vec::new();
-    while !seen.iter().any(|read| read.ends_with(AT_SEAM)) {
-        let left = deadline.saturating_sub(started.elapsed());
-        match lines.recv_timeout(left) {
-            Ok(read) => seen.push(read),
-            Err(_) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                panic!(
-                    "waited {deadline:?} for the child at {seam}; it printed {seen:?}"
-                );
-            }
-        }
-    }
-    let held = WorkspaceCapture::capture(tree, Discovery::Exact);
-    let codes = held
-        .diagnostics()
-        .iter()
-        .map(vibra_diagnostics::Diagnostic::code)
-        .collect::<Vec<_>>();
-    child.kill().expect("the operating system ends the child");
-    let status = loop {
-        if let Some(status) = child.try_wait().expect("the child's status") {
-            break status;
-        }
-        assert!(
-            started.elapsed() < deadline * 2,
-            "the child at {seam} did not end"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    };
-    seen.extend(lines.recv_timeout(deadline));
-    seen.extend(lines.try_iter());
-    assert_eq!(
-        codes,
-        [DiagnosticCode::ProjectBusy],
-        "the child held its locks"
-    );
-    assert!(!status.success(), "{status:?}");
-    assert!(!seen.iter().any(|read| read.contains(RETURNED)), "{seen:?}");
-    Some(seen)
+    crate::support::killed_at(
+        "edit_apply::kill_child",
+        seam,
+        tree,
+        crate::coordination::DEADLINE,
+        |command| crate::coordination::start_child(command, None),
+    )
 }
-
 /// How long `run` waits before its command holds the packages of `tree`,
 /// with how `run` ended.
 fn until_held<T>(tree: &Path, run: impl FnOnce() -> T) -> (std::time::Duration, T) {
