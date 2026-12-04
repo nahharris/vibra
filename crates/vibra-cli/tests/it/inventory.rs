@@ -73,7 +73,7 @@ fn every_parsed_command_has_an_inventory_row() {
 /// not yet support is unavailable whatever its operands hold. The lines the
 /// specification batch of M3 adds are such commands until their steps land.
 /// `reference` is supported, every kind of it; `approve` is supported, and
-/// its `--write` is tested in `approve.rs`; the written edits are supported
+/// its `--write` is tested in `approve_write.rs`; the written edits are supported
 /// with their `--write` (step 19), so a line with `--write` is answered as
 /// its preview is when it writes nothing, and never as unavailable.
 #[test]

@@ -24,6 +24,7 @@ mod workspace_support;
 
 mod approval;
 mod approve;
+mod approve_write;
 mod check;
 mod edit_apply;
 mod edit_operations;
