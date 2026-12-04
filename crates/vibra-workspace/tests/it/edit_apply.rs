@@ -1052,9 +1052,22 @@ fn atk_edit_apply_dependency_added() {
     .expect("operations");
     let tree = case_tree(P);
     undeclared(&tree);
-    let outcome = write(tree.path(), &operations);
+    let (outcome, events) =
+        vibra_workspace::edit::coordination::record(|| write(tree.path(), &operations));
     applied(&outcome);
     assert!(tree.read("project.vibon").contains("money"));
+    // The staged project reads `money`: the writer holds it with the root.
+    let money = std::fs::canonicalize(tree.join("money")).expect("canonical");
+    assert!(
+        events.iter().any(|event| matches!(
+            event,
+            vibra_workspace::edit::coordination::Event::Acquire(
+                packages,
+                vibra_workspace::edit::coordination::Mode::Exclusive
+            ) if packages.contains(&money)
+        )),
+        "{events:?}"
+    );
 
     let tree = case_tree(P);
     undeclared(&tree);
