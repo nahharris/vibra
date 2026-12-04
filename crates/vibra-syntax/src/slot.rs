@@ -1246,6 +1246,13 @@ fn insert_index(
         .map_or(1, |last| after_line(children, last, text).min(closer))
 }
 
+/// The place of an absent section: the path of its declaration's node from
+/// the root, and the index among that node's children it is written at.
+type Place = (Vec<usize>, usize);
+
+/// The items of one absent section with its rank in the canonical order.
+type RankedRun<'a> = (usize, Vec<Item<'a>>);
+
 /// Composes `changes` into the tree of `document`, each in its own place,
 /// and returns the composed document: a new tree whose text is the texts of
 /// its leaves in order.
@@ -1264,8 +1271,7 @@ pub fn compose(
     let mut plans: BTreeMap<Vec<usize>, Plan<'_>> = BTreeMap::new();
     // The absent sections written at one place, each with its rank: placed
     // in canonical order whatever the order of the changes.
-    let mut absent: BTreeMap<(Vec<usize>, usize), Vec<(usize, Vec<Item<'_>>)>> =
-        BTreeMap::new();
+    let mut absent: BTreeMap<Place, Vec<RankedRun<'_>>> = BTreeMap::new();
     for (index, change) in changes.iter().enumerate() {
         match *change {
             Change::Replace { span, fragment } if span == root.span() => {
