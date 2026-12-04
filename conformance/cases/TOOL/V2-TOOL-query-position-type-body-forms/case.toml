@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-position-type-body-forms"
+rule = "V2-TOOL-query-position-type-body-forms"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a type with cases admits of beside them, since a representation switch is one plan"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/draft.vib:39'
+include = ["syntax"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

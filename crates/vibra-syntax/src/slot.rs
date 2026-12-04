@@ -34,10 +34,11 @@ use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 
 use crate::cst::{CstNode, SyntaxKind};
 use crate::document::{Document, DocumentMode, parse_data, parse_source};
-use crate::position::Owner;
+use crate::position::{Owner, rank};
 use crate::source::keyword::{
-    CONSTRUCTS, closer_of, is_section, opener_keyword, opener_of,
+    CONSTRUCTS, SECTIONS, closer_of, is_section, opener_keyword, opener_of,
 };
+use crate::source::{Construct, is_construct};
 
 /// The kind of node a slot holds, with what the grammar needs to read it:
 /// the construct a section belongs to, and the owner of a member.
@@ -399,14 +400,19 @@ fn touches(span: ByteSpan, region: ByteSpan) -> bool {
             && span.start() <= region.end()
 }
 
+/// Whether `kind` is a declaration nested in a construct: a nested construct
+/// or a `case`, an item of its owner's list and never part of a section or of
+/// the head.
+const fn is_nested_declaration(kind: SyntaxKind) -> bool {
+    is_construct(kind) || matches!(kind, SyntaxKind::Case)
+}
+
 /// The section word a child of a construct opens: a section keyword or
 /// `do` written as a leaf, or the keyword that begins a typed section node.
 fn opens_section(node: &CstNode, text: &str) -> Option<&'static str> {
     let first = if node.kind().is_leaf() {
         node
-    } else if crate::source::is_construct(node.kind())
-        || node.kind() == SyntaxKind::Case
-    {
+    } else if is_nested_declaration(node.kind()) {
         return None;
     } else {
         node.children().iter().find(|child| !is_trivia(child))?
@@ -422,6 +428,150 @@ fn opens_section(node: &CstNode, text: &str) -> Option<&'static str> {
         .iter()
         .copied()
         .find(|section| *section == word && is_section(section))
+}
+
+// ---------------------------------------------------------------------------
+// The place of a section.
+
+/// Whether the place `place` lies in a node whose span is `span`. A written
+/// node or section lies in every node whose span holds it. An empty place,
+/// where an absent section is written, lies only in a node that holds it
+/// strictly inside: a place at the boundary between two children lies in
+/// their parent and in neither child, so the place after a `case` or a
+/// member is its owner's, never that neighbour's.
+#[must_use]
+pub fn holds_place(span: ByteSpan, place: ByteSpan) -> bool {
+    if place.is_empty() {
+        span.start() < place.start() && place.start() < span.end()
+    } else {
+        span.contains_span(place)
+    }
+}
+
+/// The sections written among `children`, the contents of a construct, in
+/// written order, each with its word and span: a section node is its own
+/// span; a keyword leaf spans to the end of its operand, the last
+/// significant node before the next section or nested declaration, so `do`
+/// spans its body; the parts of a signature (`takes`, `labelled`,
+/// `returns`) are sections of their own.
+fn written_sections(children: &[CstNode], text: &str) -> Vec<(&'static str, ByteSpan)> {
+    let mut written = Vec::new();
+    let mut open: Option<(&'static str, ByteSpan)> = None;
+    // A signature holds sections and nests no signature, so the stack is at
+    // most two deep.
+    let mut stack = vec![children.iter()];
+    while let Some(level) = stack.last_mut() {
+        let Some(child) = level.next() else {
+            stack.pop();
+            continue;
+        };
+        if is_trivia(child) {
+            continue;
+        }
+        if child.kind() == SyntaxKind::Signature {
+            written.extend(open.take());
+            stack.push(child.children().iter());
+            continue;
+        }
+        if let Some(word) = opens_section(child, text) {
+            written.extend(open.take());
+            if child.kind().is_leaf() {
+                open = Some((word, child.span()));
+            } else {
+                written.push((word, child.span()));
+            }
+            continue;
+        }
+        if is_nested_declaration(child.kind()) {
+            written.extend(open.take());
+            continue;
+        }
+        if let Some((_, span)) = &mut open {
+            *span = span.join(child.span());
+        }
+    }
+    written.extend(open);
+    written
+}
+
+/// The canonical rank of a nested declaration among the parts of its
+/// construct (01 Canonical format): a `case` stands where `of` stands, since
+/// a type's body is `of` or its `case` list; an associated type, a choice, a
+/// member, and an `impl` block after every section but `do`.
+fn declaration_rank(kind: SyntaxKind) -> usize {
+    if kind == SyntaxKind::Case {
+        rank("case")
+    } else {
+        SECTIONS.len()
+    }
+}
+
+/// The place where the absent section `keyword` of `construct` is written,
+/// whose `written` sections are given: after the last written part of the
+/// construct (a section or a nested declaration) that precedes the section
+/// in canonical order, else after the head (the significant nodes before
+/// the first section, signature, or nested declaration), else after the
+/// opener. Every such end is the boundary between two children of the
+/// construct, so the place is the construct's and no child's
+/// ([`holds_place`]).
+fn absent_place(
+    construct: Construct<'_>,
+    keyword: &str,
+    text: &str,
+    written: &[(&'static str, ByteSpan)],
+) -> usize {
+    let contents = construct.contents();
+    let wanted = rank(keyword);
+    let declarations = contents
+        .iter()
+        .filter(|child| is_nested_declaration(child.kind()))
+        .map(|child| (declaration_rank(child.kind()), child.span()));
+    let preceding = written
+        .iter()
+        .map(|(word, span)| (rank(word), *span))
+        .chain(declarations)
+        .filter(|(part, _)| *part < wanted)
+        .map(|(_, span)| span.end())
+        .max();
+    let head = contents
+        .iter()
+        .filter(|child| !is_trivia(child))
+        .take_while(|child| {
+            child.kind() != SyntaxKind::Signature
+                && opens_section(child, text).is_none()
+                && !is_nested_declaration(child.kind())
+        })
+        .last()
+        .map(|node| node.span().end());
+    preceding
+        .or(head)
+        .unwrap_or_else(|| construct.keyword_span().end())
+}
+
+/// The spans the section `keyword` selects in `construct` of the document
+/// `text`: each written one, in written order, or else the one empty place
+/// where the absent section is written. The one function of a section's
+/// place: the slot resolver reads a section slot through it, and
+/// [`compose`] writes an absent section into the construct whose place it
+/// is.
+#[must_use]
+pub fn section_spans(
+    construct: Construct<'_>,
+    keyword: &str,
+    text: &str,
+) -> Vec<ByteSpan> {
+    let written = written_sections(construct.contents(), text);
+    let selected = written
+        .iter()
+        .filter(|(word, _)| *word == keyword)
+        .map(|(_, span)| *span)
+        .collect::<Vec<_>>();
+    if !selected.is_empty() {
+        return selected;
+    }
+    vec![ByteSpan::empty_at(absent_place(
+        construct, keyword, text, &written,
+    ))]
 }
 
 /// Parses `text` as exactly one node of `kind`, or as the items of a
@@ -872,46 +1022,58 @@ fn node_path(root: &CstNode, span: ByteSpan) -> Option<Vec<usize>> {
     }
 }
 
-/// Where an absent section is written: the deepest node of kind `kind` (the
-/// kind of the node that holds the section's run in the fragment) whose span
-/// holds the offset `at`, else the nearest one that starts after it, and the
-/// index of the child it goes before.
+/// Where the absent section `keyword` is written at the offset `at` of the
+/// tree `root` of `text`: in the innermost construct that holds the place
+/// ([`holds_place`]) and whose place of that section it is
+/// ([`section_spans`]), in that construct's own children, or in its
+/// signature's when `kind` (the kind of the node that holds the section's
+/// run in the fragment) is the signature; with the index of the child it
+/// goes before.
 fn section_place(
     root: &CstNode,
+    text: &str,
     at: usize,
     kind: SyntaxKind,
+    keyword: &str,
 ) -> Option<(Vec<usize>, usize)> {
-    let mut found: Vec<(Vec<usize>, &CstNode)> = Vec::new();
-    let mut work = vec![(Vec::new(), root)];
-    while let Some((path, node)) = work.pop() {
-        if node.kind() == kind {
-            found.push((path.clone(), node));
+    let place = ByteSpan::empty_at(at);
+    let mut found = None;
+    let mut path = Vec::new();
+    let mut node = root;
+    loop {
+        if let Some(construct) = Construct::new(node, text)
+            && section_spans(construct, keyword, text) == [place]
+        {
+            found = Some((path.clone(), node));
         }
-        for (index, child) in node.children().iter().enumerate() {
-            if !child.kind().is_leaf() {
-                let mut child_path = path.clone();
-                child_path.push(index);
-                work.push((child_path, child));
-            }
-        }
+        let Some((index, child)) =
+            node.children().iter().enumerate().find(|(_, child)| {
+                !child.kind().is_leaf() && holds_place(child.span(), place)
+            })
+        else {
+            break;
+        };
+        path.push(index);
+        node = child;
     }
-    let holding = found
-        .iter()
-        .filter(|(_, node)| node.span().start() <= at && at <= node.span().end())
-        .max_by_key(|(path, _)| path.len());
-    let (path, node) = match holding {
-        Some(place) => place,
-        None => found
+    let (mut path, construct) = found?;
+    let node = if construct.kind() == kind {
+        construct
+    } else {
+        let (index, child) = construct
+            .children()
             .iter()
-            .filter(|(_, node)| node.span().start() >= at)
-            .min_by_key(|(_, node)| node.span().start())?,
+            .enumerate()
+            .find(|(_, child)| child.kind() == kind)?;
+        path.push(index);
+        child
     };
     let index = node
         .children()
         .iter()
         .position(|child| child.span().start() >= at)
         .unwrap_or(node.children().len());
-    Some((path.clone(), index))
+    Some((path, index))
 }
 
 /// The kind of the node whose children the fragment's nodes are: the
@@ -1092,10 +1254,18 @@ pub fn compose(
                 let kind = fragment_parent(fragment).ok_or_else(|| {
                     ComposeError("the fragment's nodes have no parent".to_owned())
                 })?;
-                let (path, at) =
-                    section_place(root, span.start(), kind).ok_or_else(|| {
+                let keyword = fragment
+                    .nodes
+                    .iter()
+                    .find(|node| !is_trivia(node))
+                    .and_then(|node| opens_section(node, fragment.text()))
+                    .ok_or_else(|| {
+                        ComposeError("the fragment opens no section".to_owned())
+                    })?;
+                let (path, at) = section_place(root, text, span.start(), kind, keyword)
+                    .ok_or_else(|| {
                         ComposeError(format!(
-                            "no {kind:?} holds offset {}",
+                            "offset {} is the place of no absent `{keyword}`",
                             span.start()
                         ))
                     })?;
@@ -1743,6 +1913,9 @@ pub struct Enclosing {
 
 /// The innermost declaration of `document` that holds `span` and is not
 /// the node at it, with that declaration's owner; `None` at the top level.
+/// An empty span, the place of an absent section, is held as
+/// [`holds_place`] says: by the construct whose place it is, never by a
+/// neighbour that ends or starts there.
 #[must_use]
 pub fn enclosing(document: &Document, span: ByteSpan) -> Option<Enclosing> {
     let text = document.text()?;
@@ -1752,9 +1925,7 @@ pub fn enclosing(document: &Document, span: ByteSpan) -> Option<Enclosing> {
         let next = node.children().iter().find(|child| {
             !child.kind().is_leaf()
                 && child.span() != span
-                && (child.span().contains_span(span) && !span.is_empty()
-                    || child.span().start() < span.start()
-                        && span.start() <= child.span().end())
+                && holds_place(child.span(), span)
         });
         match next {
             Some(child) => {

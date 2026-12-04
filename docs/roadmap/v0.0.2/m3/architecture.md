@@ -946,7 +946,12 @@ subject is resolved to a slot by the one resolver of
 [Q48](spec-questions.md#q48-the-slot-subject-grammar): the document, the
 span the node occupies (empty for an absent optional section, for the end
 of a container, or for a module whose file does not exist), and the kind
-of node the slot holds. Every text is parsed as that kind by
+of node the slot holds. The place of an absent section is computed by one
+function, `vibra_syntax::slot::section_spans`, which the resolver and
+`slot::compose` share: after the last written part of its construct that
+precedes it in canonical order (a `case` where `of` stands), else after the
+head; an empty place lies only in a node that holds it strictly inside, so
+it is its construct's and never a neighbour's. Every text is parsed as that kind by
 `vibra_syntax::slot::parse`, consuming the whole text; a parse fault, an
 unterminated string or doc string, or a token after the node is a syntax
 rejection of the operation, `@command.diagnostics` with the syntax

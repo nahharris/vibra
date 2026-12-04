@@ -282,6 +282,36 @@ fn a_declaration_lists_the_sections_it_still_admits_in_order() {
     assert_eq!(record(&document, n).permitted_forms(), None);
 }
 
+/// `V2-TOOL-query-position-type-body-forms`: a type admits both
+/// alternatives of its body whichever it writes, since the switch from one
+/// to the other is one plan (Q1): beside its cases `of` and more cases,
+/// beside its `of` the `case` list, each where 01's canonical order puts it.
+#[test]
+fn a_type_admits_both_alternatives_of_its_body() {
+    let text = "type Shape\n  case circle {radius: I32}\nendtype\n\ntype Reading of I32\n  visibility @public\nendtype\n";
+    let document = source(text);
+    let shape = offset_of(text, "endtype", 0, 0);
+    assert_eq!(
+        record(&document, shape).permitted_forms(),
+        Some(
+            &[
+                "of",
+                "case",
+                "given",
+                "where",
+                "visibility",
+                "representation",
+                "doc"
+            ][..]
+        )
+    );
+    let reading = offset_of(text, "endtype", 1, 0);
+    assert_eq!(
+        record(&document, reading).permitted_forms(),
+        Some(&["case", "given", "where", "representation", "doc"][..])
+    );
+}
+
 #[test]
 fn past_the_body_and_in_members_the_forms_follow_the_owner() {
     let text = "interface Show\n  fn show takes {v: Self} returns t: Str endfn\nendinterface\n\nfn f returns r: I32 do return 1i32 endfn\n";

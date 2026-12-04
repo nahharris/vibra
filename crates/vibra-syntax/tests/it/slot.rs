@@ -3,12 +3,16 @@
 //! into a document's tree (`docs/roadmap/v0.0.2/m3/spec-questions.md`, Q1).
 
 use vibra_diagnostics::{ByteSpan, DiagnosticCode};
-use vibra_syntax::position::Owner;
+use vibra_syntax::position::{Owner, admitted_sections, rank};
 use vibra_syntax::slot::{
-    Canonical, Change, DataTokens, SlotKind, compose, enclosing, parse, same_shape,
+    Canonical, Change, DataTokens, SlotKind, compose, enclosing, holds_place, parse,
+    same_shape, section_spans,
 };
-use vibra_syntax::source::keyword::{ADMISSIBLE_SECTIONS, CONSTRUCTS};
-use vibra_syntax::{Document, parse_source};
+use vibra_syntax::source::Construct;
+use vibra_syntax::source::keyword::{
+    ADMISSIBLE_SECTIONS, CONSTRUCTS, SECTIONS, is_section,
+};
+use vibra_syntax::{CstNode, Document, SyntaxKind, parse_source};
 
 const MATH: &str = "use @std.str enduse\n\nfn double takes {n: I32} returns twice: I32 do\n  return I32.add(n n)\nendfn\n";
 
@@ -499,4 +503,355 @@ fn the_shape_is_the_slots_and_the_comments() {
         &DataTokens(&reread),
     );
     assert!(wrong.is_err());
+}
+
+// ---------------------------------------------------------------------------
+// The place of an absent section.
+
+/// A canonical tree with one declaration of every kind a slot subject
+/// reaches: a type with a `case` list and one with `of`, members, an `impl`
+/// block with a choice and a member, an interface with an associated type,
+/// a `fn` with some sections written, a `proc`, a module value, and a test.
+const EVERY: &str = "use @std.str as text enduse\n\nuse @std.fs enduse\n\n\
+type Shape\n  case circle {radius: I32}\n  case square {side: I32}\n  visibility @public\nendtype\n\n\
+type Reading of I32\n  visibility @public\nendtype\n\n\
+type User of {name: Str}\n  fn nameLength takes {user: Self} returns n: I32 do\n    return 0i32\n  endfn\n  \
+impl Printable\n    type Item of U16 endtype\n    fn render takes {value: Self} returns text: Str do\n      return value.name\n    endfn\n  endimpl\nendtype\n\n\
+interface Printable\n  type Item endtype\n  fn render takes {value: Self} returns text: Str endfn\nendinterface\n\n\
+fn half\n  takes {n: I32}\n  returns h: I32\n  requires Ordered.greater(n 0i32)\n  do\n    return n\nendfn\n\n\
+proc copy returns r: I32 performs {DirReadText} do\n  return 0i32\nendproc\n\n\
+let limit: I32 be 10i32 endlet\n\n\
+test \"counts\" do endtest\n";
+
+/// The same `Shape` written with its `visibility` before its cases, a
+/// layout the reader reads and the formatter reorders.
+const VISIBILITY_FIRST: &str = "type Shape\n  visibility @public\n  case circle {radius: I32}\n  case square {side: I32}\nendtype\n";
+
+/// The row name of a declaration a slot subject reaches; an anonymous
+/// callable has no subject (Q48), and a case, an associated type, and a
+/// choice admit no section.
+const fn row(kind: SyntaxKind) -> Option<&'static str> {
+    Some(match kind {
+        SyntaxKind::Use => "use",
+        SyntaxKind::TypeDecl => "type",
+        SyntaxKind::InterfaceDecl => "interface",
+        SyntaxKind::Impl => "impl",
+        SyntaxKind::FnDecl => "fn",
+        SyntaxKind::ProcDecl => "proc",
+        SyntaxKind::ModuleLet => "let",
+        SyntaxKind::Test => "test",
+        _ => return None,
+    })
+}
+
+/// Every declaration of `document` with a row, with its owner, in source
+/// order.
+fn declarations(document: &Document) -> Vec<(&CstNode, Owner)> {
+    let mut found = Vec::new();
+    let mut stack = vec![(document.root().unwrap(), Owner::Module)];
+    while let Some((node, owner)) = stack.pop() {
+        if row(node.kind()).is_some() {
+            found.push((node, owner));
+        }
+        let inner = match node.kind() {
+            SyntaxKind::TypeDecl => Owner::Type,
+            SyntaxKind::InterfaceDecl => Owner::Interface,
+            SyntaxKind::Impl => Owner::Impl,
+            kind if row(kind).is_some() => Owner::Module,
+            _ => owner,
+        };
+        stack.extend(node.children().iter().rev().map(|child| (child, inner)));
+    }
+    found.sort_by_key(|(node, _)| node.span().start());
+    found
+}
+
+/// The written parts of the construct `node`, each with its rank in 01's
+/// canonical order and its span: a section by its word (a signature's parts
+/// each), a `case` where `of` stands, any other nested declaration after
+/// every section but `do`.
+fn parts(node: &CstNode, text: &str) -> Vec<(usize, ByteSpan)> {
+    let children = node.children();
+    let mut found = Vec::new();
+    let mut stack = vec![children[1..children.len() - 1].iter()];
+    while let Some(level) = stack.last_mut() {
+        let Some(child) = level.next() else {
+            stack.pop();
+            continue;
+        };
+        match child.kind() {
+            SyntaxKind::Signature => stack.push(child.children().iter()),
+            SyntaxKind::Case => found.push((rank("case"), child.span())),
+            _ if Construct::new(child, text).is_some() => {
+                found.push((SECTIONS.len(), child.span()));
+            }
+            _ => {
+                let first = if child.kind().is_leaf() {
+                    Some(child)
+                } else {
+                    child
+                        .children()
+                        .iter()
+                        .find(|part| part.kind() != SyntaxKind::Whitespace)
+                };
+                if let Some(first) = first
+                    && first.kind() == SyntaxKind::ReservedWord
+                    && (first.text(text) == "do" || is_section(first.text(text)))
+                {
+                    found.push((rank(first.text(text)), child.span()));
+                }
+            }
+        }
+    }
+    found
+}
+
+/// The faults of the absent places of every section every declaration of
+/// `text` admits, as `place` gives them: each place must lie strictly
+/// inside its declaration and inside none of its children (the parts of a
+/// signature counted as its children), be the
+/// declaration's for `enclosing`, and stand after every written part of a
+/// lower rank and before every part of its own rank or a higher one.
+fn place_faults(
+    text: &str,
+    place: impl Fn(Construct<'_>, &str, &str) -> Vec<ByteSpan>,
+) -> Vec<String> {
+    let document = parse_source(None, text.as_bytes());
+    assert!(
+        document.diagnostics().is_empty(),
+        "{:?}",
+        document.diagnostics()
+    );
+    let mut faults = Vec::new();
+    let mut checked = 0;
+    for (node, owner) in declarations(&document) {
+        let kind = row(node.kind()).unwrap();
+        let construct = Construct::new(node, text).unwrap();
+        let name = format!("{kind} at {}", node.span().start());
+        let parts = parts(node, text);
+        for keyword in admitted_sections(kind, owner) {
+            if keyword != "do" && !is_section(keyword) {
+                continue;
+            }
+            let spans = place(construct, keyword, text);
+            let [span] = spans.as_slice() else {
+                continue;
+            };
+            if !span.is_empty() {
+                continue;
+            }
+            checked += 1;
+            let at = span.start();
+            let fault =
+                |what: &str| format!("{name}: the place {at} of `{keyword}` {what}");
+            let span = node.span();
+            if !(span.start() < at && at < span.end()) {
+                faults.push(fault("is not inside the declaration"));
+            }
+            // A signature groups sections of the declaration's own: its parts
+            // are the declaration's children.
+            if let Some(child) = node
+                .children()
+                .iter()
+                .flat_map(|child| {
+                    if child.kind() == SyntaxKind::Signature {
+                        child.children().iter().collect::<Vec<_>>()
+                    } else {
+                        vec![child]
+                    }
+                })
+                .find(|child| child.span().start() < at && at < child.span().end())
+            {
+                faults.push(fault(&format!("is inside the child {:?}", child.kind())));
+            }
+            let opener = construct.keyword();
+            match enclosing(&document, ByteSpan::empty_at(at)) {
+                Some(found) if found.opener == opener && found.owner == owner => {}
+                other => faults.push(fault(&format!("is enclosed by {other:?}"))),
+            }
+            for (part, part_span) in &parts {
+                let before = *part < rank(keyword);
+                if before && part_span.start() >= at
+                    || !before && part_span.start() < at
+                {
+                    faults.push(fault(&format!(
+                        "is on the wrong side of the part at {}",
+                        part_span.start()
+                    )));
+                }
+            }
+        }
+    }
+    assert!(checked >= 40, "only {checked} absent places checked");
+    faults
+}
+
+/// `V2-TOOL-edit-plan-representation-switch`, as a property of the table:
+/// for each declaration of a canonical tree and each section it admits and
+/// does not write, the absent place lies inside the declaration and inside
+/// no child, `enclosing` names the declaration, and the place stands where
+/// 01's canonical order puts the section among the written parts, the
+/// absent `of` of a type before its `case` list and an absent section of a
+/// higher rank after it.
+#[test]
+fn atk_every_absent_section_is_a_place_of_its_declaration() {
+    let faults = place_faults(EVERY, section_spans);
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The property fails for a placement that reads a neighbour as the head:
+/// a place taken after the last `case`, as when the head ran through the
+/// cases, is on the wrong side of the case list for `of`.
+#[test]
+fn a_place_after_the_cases_breaks_the_property() {
+    let after_cases = |construct: Construct<'_>, keyword: &str, text: &str| {
+        let spans = section_spans(construct, keyword, text);
+        let last_case = construct
+            .contents()
+            .iter()
+            .filter(|child| child.kind() == SyntaxKind::Case)
+            .map(|case| case.span().end())
+            .max();
+        match (keyword, last_case, spans.as_slice()) {
+            ("of", Some(end), [span]) if span.is_empty() => {
+                vec![ByteSpan::empty_at(end)]
+            }
+            _ => spans,
+        }
+    };
+    let faults = place_faults(EVERY, after_cases);
+    assert!(
+        faults
+            .iter()
+            .any(|fault| fault.contains("`of` is on the wrong side")),
+        "{faults:?}"
+    );
+}
+
+/// An empty place at the boundary of a child lies in its parent and in no
+/// child; a written span lies in every node that holds it.
+#[test]
+fn an_empty_place_at_a_boundary_is_the_parent_s() {
+    let node = ByteSpan::new(10, 20);
+    assert!(holds_place(node, ByteSpan::empty_at(15)));
+    assert!(!holds_place(node, ByteSpan::empty_at(10)));
+    assert!(!holds_place(node, ByteSpan::empty_at(20)));
+    assert!(holds_place(node, ByteSpan::new(10, 20)));
+    assert!(holds_place(node, ByteSpan::new(12, 14)));
+    assert!(!holds_place(node, ByteSpan::new(18, 22)));
+}
+
+/// The absent `of` of a type with cases stands after the head, before the
+/// first case, whether `visibility` is written after the cases or before
+/// them, and `enclosing` names the type; an absent section of a higher rank
+/// stands after the last case and is the type's, not the case's.
+#[test]
+fn the_absent_of_of_a_type_with_cases_is_before_the_cases() {
+    for text in [EVERY, VISIBILITY_FIRST] {
+        let document = parse_source(None, text.as_bytes());
+        let node = document
+            .root()
+            .unwrap()
+            .children()
+            .iter()
+            .find(|child| child.kind() == SyntaxKind::TypeDecl)
+            .unwrap();
+        let construct = Construct::new(node, text).unwrap();
+        let name = text.find("type Shape").unwrap() + "type Shape".len();
+        assert_eq!(
+            section_spans(construct, "of", text),
+            [ByteSpan::empty_at(name)],
+            "{text}"
+        );
+        let found = enclosing(&document, ByteSpan::empty_at(name)).unwrap();
+        assert_eq!((found.opener, found.owner), ("type", Owner::Module));
+        let last_case = text.find("{side: I32}").unwrap() + "{side: I32}".len();
+        assert_eq!(
+            section_spans(construct, "doc", text),
+            [ByteSpan::empty_at(if text == EVERY {
+                text.find("@public").unwrap() + "@public".len()
+            } else {
+                last_case
+            })],
+            "{text}"
+        );
+        assert_eq!(
+            section_spans(construct, "given", text),
+            [ByteSpan::empty_at(last_case)],
+            "{text}"
+        );
+        let found = enclosing(&document, ByteSpan::empty_at(last_case)).unwrap();
+        assert_eq!((found.opener, found.owner), ("type", Owner::Module));
+    }
+}
+
+/// The composition of a representation switch: removing every case and
+/// writing `.of` at its place composes a type the reader reads, in either
+/// layout; writing `.of` beside the cases, or removing the cases alone,
+/// composes one the reader rejects. The opposite switch (removing `.of`,
+/// inserting cases) composes too.
+#[test]
+fn a_representation_switch_composes_as_one_change() {
+    let of = parse(
+        SlotKind::Section {
+            construct: "type",
+            keyword: "of",
+        },
+        "F64",
+    )
+    .unwrap();
+    for text in [EVERY, VISIBILITY_FIRST] {
+        let document = parse_source(None, text.as_bytes());
+        let at = text.find("type Shape").unwrap() + "type Shape".len();
+        let write = Change::Replace {
+            span: ByteSpan::empty_at(at),
+            fragment: &of,
+        };
+        let circle = Change::Remove {
+            span: span_of(text, "case circle {radius: I32}"),
+        };
+        let square = Change::Remove {
+            span: span_of(text, "case square {side: I32}"),
+        };
+        let switched = composed_text(&document, &[circle, square, write]);
+        let reread = parse_source(None, switched.as_bytes());
+        assert!(reread.diagnostics().is_empty(), "{switched:?}");
+        assert!(switched.contains("type Shape of F64"), "{switched:?}");
+        for alone in [&[write][..], &[circle, square][..]] {
+            let composed = composed_text(&document, alone);
+            assert!(
+                !parse_source(None, composed.as_bytes())
+                    .diagnostics()
+                    .is_empty(),
+                "{composed:?}"
+            );
+        }
+    }
+    let document = parse_source(None, EVERY.as_bytes());
+    let reading = span_of(EVERY, "type Reading of I32\n  visibility @public\nendtype");
+    let cases = parse(
+        SlotKind::Items { container: "type" },
+        "case celsius {value: I32}\ncase kelvin {value: I32}",
+    )
+    .unwrap();
+    let insert = Change::Insert {
+        container: reading,
+        fragment: &cases,
+    };
+    let remove = Change::Remove {
+        span: span_of(EVERY, "of I32"),
+    };
+    let switched = composed_text(&document, &[remove, insert]);
+    let reread = parse_source(None, switched.as_bytes());
+    assert!(reread.diagnostics().is_empty(), "{switched:?}");
+    assert!(!switched.contains("of I32"), "{switched:?}");
+    for alone in [&[remove][..], &[insert][..]] {
+        let composed = composed_text(&document, alone);
+        assert!(
+            !parse_source(None, composed.as_bytes())
+                .diagnostics()
+                .is_empty(),
+            "{composed:?}"
+        );
+    }
 }
