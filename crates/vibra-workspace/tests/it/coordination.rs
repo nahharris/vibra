@@ -336,7 +336,10 @@ fn lock_not_regular_refused() {
 
 /// `ATK-coordination-lock-identity`: a coordination file replaced between
 /// the open and the lock, or between the lock and the identity check, is
-/// tried again on the new file; with the file removed, a writer creates it.
+/// tried again on the new file, so once the writer holds the package a
+/// second writer's lock on the file under the name is busy; with the file
+/// removed, a writer creates it. Where an open handle keeps its name, as on
+/// Windows, the replacement is refused and the position prints `NOT RUN`.
 #[test]
 fn atk_coordination_lock_identity() {
     bounded("a replaced coordination file", lock_identity);
@@ -347,26 +350,62 @@ fn lock_identity() {
         let tree = case_tree(P);
         tree.write(COORDINATION, "");
         let file = tree.join(COORDINATION);
-        let replaced = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let once = std::sync::Arc::clone(&replaced);
+        let root = canonical(tree.path());
+        let replaced = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let probed = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let (replacement, probe) = (
+            std::sync::Arc::clone(&replaced),
+            std::sync::Arc::clone(&probed),
+        );
+        let (once, probe_once) = (AtomicBool::new(false), AtomicBool::new(false));
         let _hook = hook::install(tree.path(), move |point| {
-            if format!("{point:?}") == at
-                && !once.swap(true, std::sync::atomic::Ordering::SeqCst)
-            {
+            if format!("{point:?}") == at && !once.swap(true, Ordering::SeqCst) {
                 let staged = file.with_extension("new");
                 std::fs::write(&staged, "")?;
-                std::fs::rename(&staged, &file)?;
+                let renamed = std::fs::rename(&staged, &file);
+                *replacement.lock().expect("replaced") = Some(renamed.is_ok());
+                if renamed.is_err() {
+                    std::fs::remove_file(&staged)?;
+                }
+            }
+            if matches!(
+                point,
+                Point::Acquired {
+                    mode: Mode::Exclusive
+                }
+            ) && !probe_once.swap(true, Ordering::SeqCst)
+            {
+                let root = root.clone();
+                let second = bounded("a second writer's lock", move || {
+                    coordination::acquire(
+                        &root,
+                        std::slice::from_ref(&root),
+                        Mode::Exclusive,
+                    )
+                    .map(coordination::Hold::release)
+                    .is_ok()
+                });
+                *probe.lock().expect("probed") = Some(second);
             }
             Ok(())
         });
         let outcome = write(tree.path(), &case_operations(P));
-        // On Windows an open handle keeps the name: the rename over it at
-        // `Opened` is refused, and the write goes on with the file it opened.
         assert!(
             matches!(outcome.applied, Applied::Applied(_)),
             "{at}: {:?}",
             outcome.applied
         );
+        match *replaced.lock().expect("replaced") {
+            Some(true) => assert_eq!(
+                *probed.lock().expect("probed"),
+                Some(false),
+                "{at}: the writer holds the file under the name"
+            ),
+            Some(false) => println!(
+                "NOT RUN: {at}: an open handle keeps its name here, so the coordination file cannot be replaced under it"
+            ),
+            None => panic!("{at}: the hook was not reached"),
+        }
     }
     let tree = case_tree(P);
     assert!(matches!(
