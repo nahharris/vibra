@@ -823,6 +823,17 @@ fn write_altered(
     operations: &[Operation],
     alter: fn(&mut Proposal),
 ) -> Outcome {
+    write_altered_into(tree, operations, &alter, Destinations::Source)
+}
+
+/// A planner whose plan `alter` changes before its commit to
+/// `destinations`.
+fn write_altered_into(
+    tree: &Path,
+    operations: &[Operation],
+    alter: &dyn Fn(&mut Proposal),
+    destinations: Destinations,
+) -> Outcome {
     let plan = |capture: &WorkspaceCapture| match vibra_workspace::edit::plan(
         capture, operations,
     )
@@ -838,10 +849,98 @@ fn write_altered(
         workspace: tree,
         discovery: Discovery::Exact,
         expectations: &Expectations::default(),
-        destinations: Destinations::Source,
+        destinations,
         fits: &|_| true,
         plan: &plan,
     })
+}
+
+/// `proposal` with its one document and its one edit moved to `path`.
+fn retarget(proposal: &mut Proposal, path: &str) {
+    let bytes = proposal.overlay.values().next().cloned().flatten();
+    proposal.overlay.clear();
+    proposal.overlay.insert(path.to_owned(), bytes);
+    proposal.plan.documents[0].path = path.to_owned();
+    proposal.plan.edits[0].path = path.to_owned();
+}
+
+/// The short name of the last component of `path`, when the volume keeps
+/// one that differs from it.
+#[cfg(windows)]
+fn short_name(path: &Path) -> Option<String> {
+    use std::os::windows::process::CommandExt;
+    let output = std::process::Command::new("cmd")
+        .raw_arg(format!(
+            "/c for %I in (\"{}\") do @echo %~snxI",
+            path.display().to_string().trim_start_matches(r"\\?\")
+        ))
+        .output()
+        .ok()?;
+    let short = String::from_utf8(output.stdout).ok()?.trim().to_owned();
+    let long = path.file_name()?.to_str()?;
+    (!short.is_empty() && short != long).then_some(short)
+}
+
+/// Short names are a Windows volume's.
+#[cfg(not(windows))]
+fn short_name(_path: &Path) -> Option<String> {
+    None
+}
+
+/// `ATK-edit-apply-alias-refused` (03 rule 2): a plan whose path reaches a
+/// module through another case of a directory, or a syntax-only file through
+/// the short name of its directory, is refused before any reserved file is
+/// created, nothing changed. The module rule refuses the case alias of a
+/// source write; under the syntax-only destinations of `fmt`, which admit
+/// the spelling, the real names refuse both. A volume without such an alias
+/// prints `NOT RUN` for it.
+#[test]
+fn atk_edit_apply_alias_refused() {
+    let tree = case_tree(P);
+    tree.write("notes-directory/notes.vibon", "{a:   1}\n");
+    let before = listing(tree.path());
+    let steps = Steps::default();
+    let recorded = steps.clone();
+    let _hook = hook::install(tree.path(), move |point| {
+        recorded.push(step(point));
+        Ok(())
+    });
+    let mut aliases = Vec::new();
+    if tree.join("SRC/app/math.vib").is_file() {
+        aliases.push(("SRC/app/math.vib".to_owned(), Destinations::Source));
+        aliases.push(("SRC/app/math.vib".to_owned(), Destinations::SyntaxOnly));
+    } else {
+        println!("NOT RUN: the volume has no case alias");
+    }
+    match short_name(&tree.join("notes-directory")) {
+        Some(short) => {
+            aliases.push((format!("{short}/notes.vibon"), Destinations::SyntaxOnly))
+        }
+        None => println!("NOT RUN: the volume keeps no short name"),
+    }
+    for (alias, destinations) in aliases {
+        let label = format!("{alias} {destinations:?}");
+        let outcome = write_altered_into(
+            tree.path(),
+            &case_operations(P),
+            &|proposal| retarget(proposal, &alias),
+            destinations,
+        );
+        assert!(
+            matches!(outcome.applied, Applied::Failed(..)),
+            "{label}: {:?}",
+            outcome.applied
+        );
+        assert!(
+            !steps.all().iter().any(|step| step.starts_with("Stage")),
+            "{label}"
+        );
+        let after = listing(tree.path())
+            .into_iter()
+            .filter(|(path, _)| !path.ends_with(".vibra-lock"))
+            .collect::<Vec<_>>();
+        assert!(after == before, "{label}: the tree changed");
+    }
 }
 
 /// `ATK-edit-apply-fingerprint-mismatch`: an altered fingerprint is refused
@@ -862,13 +961,6 @@ fn atk_edit_apply_fingerprint_mismatch() {
 /// refuses is refused before the first move, nothing written.
 #[test]
 fn atk_edit_apply_destinations_refused() {
-    fn retarget(proposal: &mut Proposal, path: &str) {
-        let bytes = proposal.overlay.values().next().cloned().flatten();
-        proposal.overlay.clear();
-        proposal.overlay.insert(path.to_owned(), bytes);
-        proposal.plan.documents[0].path = path.to_owned();
-        proposal.plan.edits[0].path = path.to_owned();
-    }
     let alterations: [(&str, fn(&mut Proposal)); 7] = [
         ("../x.vib", |proposal| retarget(proposal, "../x.vib")),
         ("dep/x/src/x.vib", |proposal| {

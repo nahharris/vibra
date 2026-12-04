@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use vibra_diagnostics::DiagnosticCode;
 use vibra_workspace::edit::apply::Applied;
 use vibra_workspace::edit::coordination::{
-    self, COORDINATION, Mode, hook, hook::Point,
+    self, COORDINATION, Event, Mode, hook, hook::Point,
 };
 use vibra_workspace::{Discovery, WorkspaceCapture};
 
@@ -378,4 +378,170 @@ fn atk_coordination_first_write_race() {
     assert_eq!(*applied.lock().expect("applied"), Some(true));
     assert!(tree.read("src/app/math.vib").contains("I32.mul"));
     assert_eq!(named, revision_now(tree.path()));
+}
+
+/// `packages` in the order the coordination acquires them: the byte order
+/// of their real root paths.
+fn in_byte_order(mut packages: Vec<std::path::PathBuf>) -> Vec<std::path::PathBuf> {
+    packages.sort_by(|left, right| {
+        left.as_os_str()
+            .as_encoded_bytes()
+            .cmp(right.as_os_str().as_encoded_bytes())
+    });
+    packages
+}
+
+/// `ATK-coordination-discovery-grows-set`: a check locks the root first,
+/// discovery names the dependency, the root is released and both are
+/// acquired in the byte order of their real root paths, and both are
+/// released once the capture is complete; a discovery that names a new
+/// package on every round is `@project.busy` after the bounded rounds.
+#[test]
+fn atk_coordination_discovery_grows_set() {
+    let tree = case_tree(P);
+    tree.write(COORDINATION, "");
+    tree.write("money/.vibra-lock", "");
+    let root = canonical(tree.path());
+    let both = in_byte_order(vec![root.clone(), canonical(&tree.join("money"))]);
+    let (capture, events) = coordination::record(|| {
+        WorkspaceCapture::capture(tree.path(), Discovery::Search)
+    });
+    assert!(capture.revision().is_some(), "{:?}", capture.diagnostics());
+    assert_eq!(
+        events,
+        [
+            Event::Acquire(vec![root.clone()], Mode::Shared),
+            Event::Release(vec![root]),
+            Event::Acquire(both.clone(), Mode::Shared),
+            Event::Release(both),
+        ]
+    );
+
+    let tree = case_tree(P);
+    tree.write(COORDINATION, "");
+    let directory = tree.path().to_path_buf();
+    let rounds = std::sync::Arc::new(std::sync::Mutex::new(0_usize));
+    let counted = std::sync::Arc::clone(&rounds);
+    let _hook = hook::install(tree.path(), move |point| {
+        if matches!(point, Point::Acquired { mode: Mode::Shared }) {
+            let mut count = counted.lock().expect("rounds");
+            *count += 1;
+            let name = format!("extra{count}");
+            let package = directory.join(&name);
+            std::fs::create_dir_all(package.join("src").join(&name)).expect("package");
+            std::fs::write(
+                package.join("project.vibon"),
+                format!(
+                    "{{format: @project.v2 package: {{name: \"{name}\" version: \"0.1.0\"}} targets: [{{name: @{name} kind: @lib root: \"src/{name}\"}}] dependencies: [:]}}"
+                ),
+            )
+            .expect("project");
+            let project = directory.join("project.vibon");
+            let text = std::fs::read_to_string(&project).expect("project");
+            std::fs::write(
+                &project,
+                text.replacen(
+                    "dependencies: [",
+                    &format!(
+                        "dependencies: [\"{name}\": {{kind: @path path: \"{name}\"}} "
+                    ),
+                    1,
+                ),
+            )
+            .expect("project");
+        }
+        Ok(())
+    });
+    let capture = WorkspaceCapture::capture(tree.path(), Discovery::Search);
+    assert_eq!(codes(&capture), [DiagnosticCode::ProjectBusy]);
+    assert_eq!(capture.revision(), None);
+    assert_eq!(*rounds.lock().expect("rounds"), coordination::ROUNDS);
+}
+
+/// `ATK-coordination-one-order`: a writer on the root and a writer on the
+/// dependency, each paused in turn with its first lock taken while the other
+/// runs, acquire in the one byte order; the one that runs never waits on a
+/// lock it holds against the other: paused on the root, the dependency's
+/// writer applies and then the root's; paused on the dependency, the root's
+/// writer is busy and the dependency's then applies.
+#[test]
+fn atk_coordination_one_order() {
+    for paused_on_root in [true, false] {
+        let tree = case_tree(P);
+        tree.write(COORDINATION, "");
+        tree.write("money/.vibra-lock", "");
+        let root = tree.path().to_path_buf();
+        let money = tree.join("money");
+        let money_operations =
+            vibra_workspace::edit::operations::decode_operations_operand(
+                "[{kind: @replace subject: @money.cents.cents.do text: \"return 300i32\"}]",
+            )
+            .expect("operations");
+        let (paused, other) = if paused_on_root {
+            (
+                (root.clone(), case_operations(P)),
+                (money.clone(), money_operations),
+            )
+        } else {
+            (
+                (money.clone(), money_operations),
+                (root.clone(), case_operations(P)),
+            )
+        };
+        let ran = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let found = std::sync::Arc::clone(&ran);
+        let _hook = hook::install(tree.path(), move |point| {
+            let on_paused = std::thread::current().name() == Some("paused");
+            if on_paused
+                && matches!(point, Point::Locked)
+                && found.lock().expect("ran").is_none()
+            {
+                let (directory, operations) = other.clone();
+                let answer = std::thread::spawn(move || {
+                    let (outcome, events) =
+                        coordination::record(|| write(&directory, &operations));
+                    (matches!(outcome.applied, Applied::Applied(_)), events)
+                })
+                .join()
+                .expect("the other writer");
+                *found.lock().expect("ran") = Some(answer);
+            }
+            Ok(())
+        });
+        let (applied, events) = std::thread::Builder::new()
+            .name("paused".to_owned())
+            .spawn(move || {
+                let (outcome, events) =
+                    coordination::record(|| write(&paused.0, &paused.1));
+                (matches!(outcome.applied, Applied::Applied(_)), events)
+            })
+            .expect("the paused writer")
+            .join()
+            .expect("the paused writer");
+        let (other_applied, other_events) = ran
+            .lock()
+            .expect("ran")
+            .clone()
+            .expect("the other writer ran");
+        assert!(applied, "paused on the root: {paused_on_root}");
+        assert_eq!(other_applied, paused_on_root);
+        for event in events.iter().chain(&other_events) {
+            if let Event::Acquire(packages, _) = event {
+                assert_eq!(*packages, in_byte_order(packages.clone()));
+            }
+        }
+        let held_both = |events: &[Event]| {
+            events.iter().any(|event| {
+                matches!(event, Event::Acquire(packages, Mode::Exclusive) if packages.len() == 2)
+            })
+        };
+        assert!(
+            held_both(if paused_on_root {
+                &events
+            } else {
+                &other_events
+            }),
+            "the root's writer acquires both packages"
+        );
+    }
 }

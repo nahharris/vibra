@@ -572,3 +572,34 @@ fn atk_fmt_write_syntax_only() {
     let written = json(tree.path(), &["fmt", "notes.vibon", "--write"]);
     assert_eq!(written.code, 0, "{}", written.document);
 }
+
+/// `ATK-fmt-write-through-apply`: `fmt --write` publishes through the commit
+/// of a plan: the commit's one move is the file's, the file holds the
+/// formatted text, and no reserved file remains; `format_plan` keeps no
+/// writer of its own (`engine_writes.rs` finds no rename outside the write
+/// path).
+#[test]
+fn atk_fmt_write_through_apply() {
+    let tree = case_tree(P);
+    let module = tree.read("src/app/math.vib");
+    tree.write(
+        "src/app/math.vib",
+        &module.replace("fn double", "fn  double"),
+    );
+    let moves = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recorded = std::sync::Arc::clone(&moves);
+    let _hook = hook::install(tree.path(), move |point| {
+        if let Point::Move(path) = point {
+            recorded.lock().expect("moves").push((*path).to_owned());
+        }
+        Ok(())
+    });
+    let written = json(tree.path(), &["fmt", "src/app/math.vib", "--write"]);
+    assert_eq!(written.code, 0, "{}", written.document);
+    assert_eq!(written.document["payload"]["written"], true);
+    assert_eq!(*moves.lock().expect("moves"), ["src/app/math.vib"]);
+    assert_eq!(tree.read("src/app/math.vib"), module);
+    assert!(!tree.join("src/app/.math.vib.vibra-publish").exists());
+    let source = include_str!("../../../vibra-workspace/src/format_plan.rs");
+    assert!(!source.contains("fn write("), "format_plan writes nothing");
+}
