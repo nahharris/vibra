@@ -102,21 +102,29 @@ pub struct Renewal {
     pub diagnostics: Vec<Diagnostic>,
     /// The approvals the check stated for the captured snapshot.
     pub approvals: Vec<ApprovalState>,
-    /// The entry claims the check decided; the written document changes no
-    /// source, so they are the claims of the written tree too.
+    /// The entry claims the check decided, for the targets an approval of
+    /// the captured tree names; the written document changes no source, so
+    /// they hold for the written tree too.
     pub claims: EntryClaims,
     /// The snapshot the write produces: the captured one with the document.
     pub staged: Option<SourceSnapshot>,
 }
 
 impl Renewal {
-    /// The state of every approval of the tree the write produces, the
-    /// claims of the check decided: the written approval is `@current`.
+    /// The state of every approval of the tree the write produces, under the
+    /// claims the check decided and the target's own, which the written
+    /// document records: the written approval is `@current`.
     #[must_use]
     pub fn approvals_after(&self) -> Vec<ApprovalState> {
+        let mut claims = self.claims.clone();
+        claims.insert(
+            self.candidate.target(),
+            self.candidate.entry(),
+            self.candidate.claim(),
+        );
         self.staged
             .as_ref()
-            .map(|staged| approval::state(staged, Some(&self.claims)))
+            .map(|staged| approval::state(staged, Some(&claims)))
             .unwrap_or_default()
     }
 }
