@@ -1372,14 +1372,28 @@ fn atk_publish_preflight_refused() {
     std::fs::set_permissions(&path, permissions).expect("read-only");
     let outcome = write(tree.path(), &case_operations(P));
     std::fs::set_permissions(&path, original).expect("writable");
-    if cfg!(windows) {
-        assert_eq!(code_of(&outcome), Some(DiagnosticCode::ModuleIoError));
-        assert!(reserved(tree.path()).is_empty());
-    } else {
-        // A read-only mode bit does not refuse a rename over the entry on
-        // Linux or macOS: the directory's permission decides.
-        println!("NOT RUN: the read-only attribute is a Windows destination refusal");
+    match read_only_refuses_a_rename() {
+        Ok(()) => {
+            assert_eq!(code_of(&outcome), Some(DiagnosticCode::ModuleIoError));
+            assert!(reserved(tree.path()).is_empty());
+        }
+        Err(reason) => println!("NOT RUN: {reason}"),
     }
+}
+
+/// Whether a read-only destination refuses a rename over it, as the
+/// read-only attribute does on Windows, or why it does not here.
+#[cfg(windows)]
+fn read_only_refuses_a_rename() -> Result<(), String> {
+    Ok(())
+}
+
+/// Whether a read-only destination refuses a rename over it, or why it does
+/// not here: on Linux and macOS the directory's permission decides, not the
+/// file's mode bits.
+#[cfg(not(windows))]
+fn read_only_refuses_a_rename() -> Result<(), String> {
+    Err("the read-only attribute is a Windows destination refusal".to_owned())
 }
 
 /// `ATK-edit-apply-leftover-reserved-file`: a leftover reserved file with
@@ -1580,10 +1594,8 @@ fn atk_edit_apply_with_resulting_diagnostics() {
 /// by handle and the row does not run.
 #[test]
 fn atk_edit_apply_installed_object_checked() {
-    if cfg!(windows) {
-        println!(
-            "NOT RUN: on Windows the rename is by handle, so the reserved name cannot be exchanged"
-        );
+    if let Err(reason) = reserved_name_exchangeable() {
+        println!("NOT RUN: {reason}");
         return;
     }
     let tree = case_tree(P);
@@ -1826,4 +1838,21 @@ fn vibon_string(text: &str) -> String {
         .replace('"', "\\\"")
         .replace('\n', "\\n");
     format!("\"{escaped}\"")
+}
+
+/// Whether the entry under a reserved name can be exchanged before the
+/// rename that installs it, or why not here.
+#[cfg(windows)]
+fn reserved_name_exchangeable() -> Result<(), String> {
+    Err(
+        "on Windows the rename is by handle, so the reserved name cannot be exchanged"
+            .to_owned(),
+    )
+}
+
+/// Whether the entry under a reserved name can be exchanged before the
+/// rename that installs it: on Linux and macOS the rename is by name.
+#[cfg(not(windows))]
+fn reserved_name_exchangeable() -> Result<(), String> {
+    Ok(())
 }

@@ -508,15 +508,7 @@ fn lock_not_inherited() {
     let hold =
         coordination::acquire(&root, std::slice::from_ref(&root), Mode::Exclusive)
             .expect("held");
-    let mut command = if cfg!(windows) {
-        let mut command = std::process::Command::new("ping");
-        command.args(["-n", "4", "127.0.0.1"]);
-        command
-    } else {
-        let mut command = std::process::Command::new("sleep");
-        command.arg("3");
-        command
-    };
+    let mut command = waiting_child();
     command
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null());
@@ -739,4 +731,20 @@ fn one_order() {
             "the root's writer acquires both packages"
         );
     }
+}
+
+/// A child that waits a few seconds: how the host makes one.
+#[cfg(windows)]
+fn waiting_child() -> std::process::Command {
+    let mut command = std::process::Command::new("ping");
+    command.args(["-n", "4", "127.0.0.1"]);
+    command
+}
+
+/// A child that waits a few seconds: how the host makes one.
+#[cfg(not(windows))]
+fn waiting_child() -> std::process::Command {
+    let mut command = std::process::Command::new("sleep");
+    command.arg("3");
+    command
 }
