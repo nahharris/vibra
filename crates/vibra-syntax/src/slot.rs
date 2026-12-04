@@ -1239,6 +1239,10 @@ pub fn compose(
         return Err(ComposeError("the document has no tree".to_owned()));
     };
     let mut plans: BTreeMap<Vec<usize>, Plan<'_>> = BTreeMap::new();
+    // The absent sections written at one place, each with its rank: placed
+    // in canonical order whatever the order of the changes.
+    let mut absent: BTreeMap<(Vec<usize>, usize), Vec<(usize, Vec<Item<'_>>)>> =
+        BTreeMap::new();
     for (index, change) in changes.iter().enumerate() {
         match *change {
             Change::Replace { span, fragment } if span == root.span() => {
@@ -1269,13 +1273,10 @@ pub fn compose(
                             span.start()
                         ))
                     })?;
-                plans
-                    .entry(path)
+                absent
+                    .entry((path, at))
                     .or_default()
-                    .inserted
-                    .entry(at)
-                    .or_default()
-                    .extend(fragment_items(fragment, index));
+                    .push((rank(keyword), fragment_items(fragment, index)));
             }
             Change::Replace { span, fragment } => {
                 let (path, first, end) = run_at(root, span).ok_or_else(|| {
@@ -1387,6 +1388,29 @@ pub fn compose(
                 }
             }
         }
+    }
+    for ((path, at), mut runs) in absent {
+        // A stable sort: one rank is one section, which the caller's slots
+        // never name twice.
+        runs.sort_by_key(|(rank, _)| *rank);
+        let slot = plans
+            .entry(path)
+            .or_default()
+            .inserted
+            .entry(at)
+            .or_default();
+        let mut items = Vec::new();
+        for (position, (_, run)) in runs.into_iter().enumerate() {
+            if position > 0 {
+                items.push(Item::Separator("\n"));
+            }
+            items.extend(run);
+        }
+        if !slot.is_empty() {
+            items.push(Item::Separator("\n"));
+        }
+        items.append(slot);
+        *slot = items;
     }
     build(
         document.mode(),

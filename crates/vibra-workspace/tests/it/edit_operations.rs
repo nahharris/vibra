@@ -1086,3 +1086,240 @@ fn each_half_of_a_switch_alone_is_a_syntax_rejection() {
         }
     }
 }
+
+/// The operand each section of a `fn` takes in the rows of step 26 (RE-08):
+/// a section the row of `fn` admits and this table lacks fails the row, so a
+/// section added to the grammar later is covered.
+const FN_OPERANDS: &[(&str, &str)] = &[
+    ("given", "{T: Ordered}"),
+    ("requires", "Ordered.greater(n 0i32)"),
+    ("ensures", "Ordered.greater(twice 0i32)"),
+    ("visibility", "@public"),
+    ("external", "@host"),
+    ("symbol", "\"math.double\""),
+    ("native", "\"math.double\""),
+    ("doc", "\"\"\"Doubles.\"\"\""),
+];
+
+/// The absent sections of `double`, from the row of `fn` of
+/// [`ADMISSIBLE_SECTIONS`], each with its operand.
+fn absent_sections_of_double() -> Vec<(&'static str, &'static str)> {
+    let row = vibra_syntax::source::keyword::ADMISSIBLE_SECTIONS
+        .iter()
+        .find(|(kind, _)| *kind == "fn")
+        .map(|(_, sections)| *sections)
+        .expect("the row of `fn`");
+    row.iter()
+        .map(|section| {
+            let operand = FN_OPERANDS
+                .iter()
+                .find(|(name, _)| name == section)
+                .map(|(_, operand)| *operand)
+                .unwrap_or_else(|| panic!("no operand for the section `{section}`"));
+            (*section, operand)
+        })
+        .collect()
+}
+
+/// `V2-TOOL-fix-edit-absent-sections` (RE-08): two different sections of one
+/// declaration are two slots, so a plan of two absent sections of `double`
+/// is planned whichever pair and whichever order: never `@tool.invalidPlan`,
+/// the same answer in both orders, and, when it is a plan, the one composed
+/// text, its sections in canonical order.
+#[test]
+fn fix_edit_every_pair_of_absent_sections_is_one_plan() {
+    let directory = tree("fix-edit-absent-pairs");
+    let sections = absent_sections_of_double();
+    let order = vibra_syntax::source::keyword::SECTIONS;
+    let rank = |section: &str| {
+        order
+            .iter()
+            .position(|known| *known == section)
+            .expect("a section keyword")
+    };
+    for (at, (first, first_text)) in sections.iter().enumerate() {
+        for (second, second_text) in sections.iter().skip(at + 1) {
+            let one = replace(&format!("@app.math.double.{first}"), first_text);
+            let two = replace(&format!("@app.math.double.{second}"), second_text);
+            let forward = planned(&directory, &[one.clone(), two.clone()]);
+            let backward = planned(&directory, &[two, one]);
+            for answer in [&forward, &backward] {
+                assert!(
+                    !matches!(answer, Planned::Invalid(..)),
+                    "{first} and {second}: {answer:?}"
+                );
+            }
+            match (forward, backward) {
+                (Planned::Plan(forward), Planned::Plan(backward)) => {
+                    let text = after(&directory, &forward.plan, "src/app/math.vib");
+                    assert_eq!(
+                        text,
+                        after(&directory, &backward.plan, "src/app/math.vib"),
+                        "{first} and {second}: one result in either order"
+                    );
+                    let double = text.split("endfn").next().unwrap_or_default();
+                    let at_line = |section: &str| {
+                        double
+                            .find(&format!("\n  {section} "))
+                            .unwrap_or_else(|| panic!("{section} is written: {double}"))
+                    };
+                    let (early, late) = if rank(first) < rank(second) {
+                        (first, second)
+                    } else {
+                        (second, first)
+                    };
+                    assert!(
+                        at_line(early) < at_line(late),
+                        "{early} before {late}: {double}"
+                    );
+                }
+                (forward, backward) => {
+                    // An `external`, a `symbol`, or a `native` beside a body
+                    // is the reader's to reject; every other pair composes.
+                    let foreign = ["external", "symbol", "native"];
+                    assert!(
+                        foreign.contains(first) || foreign.contains(second),
+                        "{first} and {second} compose: {forward:?}"
+                    );
+                    assert_eq!(
+                        std::mem::discriminant(&forward),
+                        std::mem::discriminant(&backward),
+                        "{first} and {second}: {forward:?} {backward:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// `V2-TOOL-fix-edit-same-absent-section-twice` (RE-08): two operations on
+/// one absent section are one slot written twice: `@tool.invalidPlan`.
+#[test]
+fn fix_edit_one_absent_section_twice_is_an_invalid_plan() {
+    let directory = tree("fix-edit-absent-twice");
+    let answer = planned(
+        &directory,
+        &[
+            replace("@app.math.double.visibility", "@public"),
+            replace("@app.math.double.visibility", "@private"),
+        ],
+    );
+    let Planned::Invalid(_, diagnostic) = answer else {
+        panic!("not an invalid plan: {answer:?}");
+    };
+    assert_eq!(diagnostic.code(), DiagnosticCode::ToolInvalidPlan);
+}
+
+/// `V2-TOOL-fix-edit-replace-module-absent-invalid` (RE-12): `replace` at a
+/// module that does not exist selects nothing, as `remove` of one does;
+/// creation is `insert`'s alone.
+#[test]
+fn fix_edit_replace_of_an_absent_module_is_invalid_input() {
+    let directory = tree("fix-edit-replace-absent");
+    for operation in [
+        replace(
+            "@app.newmod",
+            "fn helper returns r: I32 do return 1i32 endfn",
+        ),
+        remove("@app.newmod"),
+    ] {
+        let answer = planned(&directory, std::slice::from_ref(&operation));
+        assert!(
+            matches!(answer, Planned::InvalidInput(_)),
+            "{operation:?}: {answer:?}"
+        );
+    }
+}
+
+/// `V2-TOOL-fix-edit-insert-rejected-module-name-invalid` (RE-09): a module
+/// name the layout of chapter 04 rejects names no place for a module: a
+/// reserved word, and a name that differs only by case from a module of the
+/// unit or from a directory of its modules (`@module.caseCollision` "on
+/// every host"). Each is invalid input at resolution, before any plan.
+#[test]
+fn fix_edit_a_name_the_layout_rejects_selects_nothing() {
+    let directory = tree("fix-edit-rejected-name");
+    directory.write(
+        "src/app/deep/util.vib",
+        "fn util returns r: I32 do\n  return 1i32\nendfn\n",
+    );
+    for subject in ["@app.do", "@app.MATH", "@app.Deep.other", "@app.deep.Util"] {
+        let answer = planned(
+            &directory,
+            &[insert(
+                subject,
+                "fn helper returns r: I32 do return 1i32 endfn",
+            )],
+        );
+        assert!(
+            matches!(answer, Planned::InvalidInput(_)),
+            "{subject}: {answer:?}"
+        );
+    }
+    let created = the_plan(
+        &directory,
+        &[insert(
+            "@app.deep.other",
+            "fn helper returns r: I32 do return 1i32 endfn",
+        )],
+    );
+    assert_eq!(created.documents[0].path, "src/app/deep/other.vib");
+}
+
+/// The root project of [`dependency_tree`]: `@app` with the `@path`
+/// dependency `money` at `lib/money`.
+const WITH_MONEY: &str = "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [\"money\": {kind: @path path: \"lib/money\"}]}";
+
+/// The dependency's project: its library `@money` at `src/money`.
+const MONEY: &str = "{format: @project.v2 package: {name: \"money\" version: \"0.1.0\"} targets: [{name: @money kind: @lib root: \"src/money\"}] dependencies: [:]}";
+
+/// A root with a `@path` dependency whose unit's root exists and holds no
+/// module.
+fn dependency_tree(label: &str) -> TempDir {
+    let directory = TempDir::project(
+        label,
+        WITH_MONEY,
+        &[
+            ("src/app/math.vib", &canonical(MATH)),
+            ("lib/money/project.vibon", MONEY),
+        ],
+    );
+    std::fs::create_dir_all(directory.join("lib/money/src/money")).expect("root");
+    directory
+}
+
+/// `V2-TOOL-fix-edit-insert-dependency-unit-empty` (RE-11): the root of a
+/// unit of a local package comes from the project file that declares it, so
+/// an insert into a dependency's unit that holds no module creates the
+/// module under the target's `root`.
+#[test]
+fn fix_edit_an_empty_dependency_unit_is_a_place() {
+    let directory = dependency_tree("fix-edit-empty-unit");
+    let plan = the_plan(
+        &directory,
+        &[insert(
+            "@money.cents",
+            "fn cents returns r: I32 do return 100i32 endfn",
+        )],
+    );
+    assert_eq!(plan.documents.len(), 1, "{plan:?}");
+    assert_eq!(plan.documents[0].path, "lib/money/src/money/cents.vib");
+    assert_eq!(plan.documents[0].change, Change::Created);
+}
+
+/// RE-11: a unit of `@std` stays invalid input, as a unit of no local
+/// package does.
+#[test]
+fn fix_edit_a_unit_of_std_stays_invalid_input() {
+    let directory = dependency_tree("fix-edit-std-unit");
+    for subject in ["@std.fresh", "@std.assert", "@nope.fresh"] {
+        let answer = planned(
+            &directory,
+            &[insert(subject, "fn f returns r: I32 do return 1i32 endfn")],
+        );
+        assert!(
+            matches!(answer, Planned::InvalidInput(_)),
+            "{subject}: {answer:?}"
+        );
+    }
+}

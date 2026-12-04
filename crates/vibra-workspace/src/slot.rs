@@ -37,7 +37,7 @@ use vibra_syntax::{
 
 use crate::format_plan::WorkspaceCapture;
 use crate::project::project_schema;
-use crate::snapshot::{SourceFile, SourceUnit, TESTS_ROOT, UnitKind};
+use crate::snapshot::{SourceFile, SourceUnit, UnitKind, is_segment};
 
 /// The atom of the workspace subject.
 pub const WORKSPACE: &str = "@workspace";
@@ -341,41 +341,57 @@ fn module_path(unit: &str, words: &[&str]) -> String {
     path
 }
 
-/// The directory of the unit's modules, from a captured module, the
-/// project's target, or the test root.
-fn unit_root(capture: &WorkspaceCapture, unit: &SourceUnit) -> Option<String> {
-    if let Some(module) = unit.modules().first() {
-        let words = module
+/// Why the module to create at `words` beneath `unit` names no place for a
+/// module, by the layout rule of chapter 04: a name that is no identifier
+/// or is a reserved word (`@module.invalidSegment`), or a file or directory
+/// of its path that differs only by case from one of the unit's modules
+/// (`@module.caseCollision`, on every host).
+fn rejected_by_layout(unit: &SourceUnit, words: &[&str]) -> Option<String> {
+    if let Some(word) = words.iter().find(|word| !is_segment(word)) {
+        return Some(format!(
+            "`{word}` is no name of a module's path: every name on it is an identifier that is not a reserved word"
+        ));
+    }
+    let existing = unit.modules().iter().filter_map(|module| {
+        module
             .path()
             .strip_prefix(unit.name())
-            .and_then(|rest| rest.strip_prefix('.'))?;
-        let relative = format!("{}.vib", words.replace('.', "/"));
-        return module
-            .source_id()
-            .strip_suffix(&relative)
-            .and_then(|root| root.strip_suffix('/'))
-            .map(str::to_owned);
+            .and_then(|rest| rest.strip_prefix('.'))
+            .map(|rest| rest.split('.').collect::<Vec<_>>())
+    });
+    for segments in existing {
+        for depth in 1..=words.len().min(segments.len()) {
+            let (Some(new), Some(old)) = (words.get(..depth), segments.get(..depth))
+            else {
+                continue;
+            };
+            let folded = |names: &[&str]| {
+                names
+                    .iter()
+                    .map(|name| name.to_ascii_lowercase())
+                    .collect::<Vec<_>>()
+            };
+            if new != old && folded(new) == folded(old) {
+                return Some(format!(
+                    "`{}` differs only by case from `{}` of `{}`",
+                    new.join("/"),
+                    old.join("/"),
+                    unit.name()
+                ));
+            }
+        }
     }
-    match unit.kind() {
-        UnitKind::Tests => Some(TESTS_ROOT.to_owned()),
-        UnitKind::Bin | UnitKind::Lib => capture.project().and_then(|project| {
-            project
-                .project()
-                .targets()
-                .iter()
-                .find(|target| target.name() == unit.name())
-                .map(|target| target.root().trim_end_matches('/').to_owned())
-        }),
-        UnitKind::Dependency => None,
-    }
+    None
 }
 
 /// The node kinds unit and directory of modules: a word selects the
 /// directory of modules of that name when a captured module lies beneath
 /// it, else the module file of that name; a word naming neither, followed
 /// by another part, is a virtual directory; the last word under a virtual
-/// directory, or naming nothing, is the module to create. A part after a
-/// module file is a lookup in it.
+/// directory, or naming nothing, is the module to create, beneath the root
+/// the unit's project file declares; one whose path the layout rejects
+/// ([`rejected_by_layout`]) names no place and is invalid input. A part
+/// after a module file is a lookup in it.
 fn layout(
     capture: &WorkspaceCapture,
     unit_word: &str,
@@ -421,15 +437,20 @@ fn layout(
             virtual_directory = true;
         }
     }
-    let root = unit_root(capture, unit).ok_or_else(|| {
-        SlotRefusal::InvalidInput(format!("the root of `{}` is not known", unit.name()))
-    })?;
-    let mut path = root;
+    // The root of a unit is the one its project file declares, whether or
+    // not the unit holds a module.
+    let mut path = unit.root().to_owned();
     for word in &words {
         path.push('/');
         path.push_str(word);
     }
     if virtual_directory {
+        if let Some(reason) = rejected_by_layout(unit, &words) {
+            return Err(SlotRefusal::InvalidInput(format!(
+                "{} names no place for a module: {reason}",
+                module_path(unit.name(), &words)
+            )));
+        }
         path.push_str(".vib");
         return Ok(Slot {
             path,
