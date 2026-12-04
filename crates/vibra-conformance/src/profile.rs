@@ -310,6 +310,9 @@ pub struct CaseObservation {
     pub index: Option<String>,
     /// The `@value.v2` observation of an `eval`.
     pub eval: Option<String>,
+    /// The observation error record of an `eval` whose result cannot be
+    /// shown, the record a test record holds.
+    pub observation_error: Option<String>,
     /// The VIBON projection of an `edit` payload.
     pub edit: Option<String>,
     /// The host event the execution ended with.
@@ -334,6 +337,7 @@ impl CaseObservation {
             query: None,
             index: None,
             eval: None,
+            observation_error: None,
             edit: None,
             host_event: None,
         }

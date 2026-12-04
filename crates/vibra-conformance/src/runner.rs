@@ -393,6 +393,7 @@ fn matches(
         ("query", observation.query.as_deref()),
         ("index", observation.index.as_deref()),
         ("eval", observation.eval.as_deref()),
+        ("observationError", observation.observation_error.as_deref()),
         ("edit", observation.edit.as_deref()),
     ];
     for (key, path) in expected.snapshots() {

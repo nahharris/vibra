@@ -423,12 +423,18 @@ Every structured response is a closed object with these fields:
   describes the snapshot the run started from; what the program then wrote
   under its grants is the program's authority.
 - When output would exceed its limit, `outputBytes`, the tool emits the
-  exhausted envelope instead: the envelope with status `unknown`, result
-  `@command.diagnostics`, one `@tool.limitExceeded`, `complete: false`, and
-  the command's exhausted payload, in which every list is empty, every
-  string from the program or the source is empty or `null`, and the fields
-  that state what was committed (`applied`, `resultingRevision`, `written`,
-  `durable`, `path`) are kept. A mutating command renders the largest result
+  exhausted envelope instead: the envelope with status `unknown`,
+  `complete: false`, and the command's exhausted payload, in which every
+  list is empty, every string from the program or the source is empty or
+  `null`, and the fields that state what was committed (`applied`,
+  `resultingRevision`, `written`, `durable`, `path`) are kept. It loses no
+  limit and no result: `limits.reached` lists every limit the command
+  reached, in its order, then `outputBytes`, each with its diagnostic (a
+  `@tool.limitExceeded`, or the `@runtime.memoryExhausted` of the memory
+  limit), and the result is the greater, in the order of the result table,
+  of the command's own result and `@command.diagnostics`, so a command
+  that would have been `@command.ok` is `@command.diagnostics`, and the
+  exit code follows the result. A mutating command renders the largest result
   its write can end with before its first move, so an exhausted envelope
   never states a write whose report it could not return and is never
   emitted after a move: its `applied` and `written` are `false` and nothing
@@ -890,8 +896,12 @@ a list entry by position, a record of a list keyed by `name` or a dict entry
 by its key, or, after a part that selected several candidates, the candidate
 at that position in source order. A part that selects nothing is invalid
 input; one that selects several candidates with no ordinal after it is
-`@tool.invalidPlan` with each candidate related. It returns compact metadata
-by default.
+`@tool.invalidPlan` with each candidate related. A present section's node is
+its operand, the node `edit replace` takes: the payload's `nodeId` and the
+span of its `source` are one span. An absent section has a place and no
+node: its `nodeId` is `null`, and its `source` is the empty span of the
+place where the section is written, with empty text. It returns compact
+metadata by default.
 
 | Option | Values, comma-separated |
 | --- | --- |
@@ -913,7 +923,16 @@ known exactly; which resource it holds may be unknown. Unknown never means
 ### Structural position and semantic envelope
 
 A position query selects the smallest non-empty syntax node that contains
-the offset. The offset MUST be on a character boundary and may be the end of
+the offset. Its semantic fields are the facts of one node, the fact node:
+the selected node when it carries a fact, else the innermost node of which
+the selected node is a part of the syntax (the application for its
+parentheses, the `match` for its `case` word); trivia is a part of no node.
+The payload's `nodeId` names the fact node; the structural record describes
+the selected node and states its span. At every subject that names a node,
+the payload's `nodeId` and `context`'s `nodeId` are one: a position's fact
+node, an entity's declaration, whose role and identity `context` holds, and
+a slot's node.
+The offset MUST be on a character boundary and may be the end of
 the file. A zero-width recovery node at the offset wins; ties go to the
 deepest node, then source order. An offset outside the source or inside a
 character is rejected.

@@ -531,7 +531,9 @@ this specification. They are never regenerated from an engine's output.
   and `index` an `@index.v2` document. An `edit` case names `operations`;
   its expectation `edit` is the projection of the `edit` payload. An `eval`
   case names `subject` and `arguments`; its expectation `eval` is a
-  `@value.v2` document. The VIBON projection of a JSON document is a
+  `@value.v2` document, or, for a result that cannot be shown, its
+  expectation `observationError` is the observation error record of a test
+  record. The VIBON projection of a JSON document is a
   function of the JSON text alone, on the lexical domain the tool's
   documents use: an object with at least one member whose every key is a
   non-empty identifier that is not a reserved word is a record, any other

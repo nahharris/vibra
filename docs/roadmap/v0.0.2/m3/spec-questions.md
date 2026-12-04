@@ -1117,23 +1117,25 @@ Chapters: [01 source](../../../spec/01-source-language.md),
 - **Question.** A call of a function with a bare `requires` is a site
   where the obligation is discharged. `eval` is such a call with constant
   operands. Is the predicate evaluated on the arguments, and what is the
-  result when it is false, when it is not established, and when its
-  discharge reaches a limit?
+  result when it is false and when its discharge reaches a limit?
 - **Command.** `eval @app.math.half --arg …` where `half` requires
   `Ordered.greater(n 0i32)` and the argument is `0i32`.
 - **Ruling (integrator).** The call is the checked call boundary,
   discharged as GUARD-1 discharges a call with constant operands: a true
   predicate admits the evaluation; a false one is `@contract.refuted` at
-  the predicate, related to the argument, result `@command.diagnostics`,
-  and nothing runs; a predicate the rules do not establish is
-  `@contract.unproved` and nothing runs; a discharge the derivation limit
-  stops is `@tool.limitExceeded` at the predicate, status `unknown`, and
-  nothing runs. The `ensures` of the subject are the checker's business
-  before any eval, as for `check`. A workspace whose check has an error is
-  `@command.diagnostics` with no evaluation, as `test` already does.
+  the predicate, result `@command.diagnostics`, and nothing runs; a
+  discharge the compile-time reduction limit stops is
+  `@tool.limitExceeded` at the predicate, status `unknown`,
+  `limits.reached: ["compileTimeReductions"]`, and nothing runs. A bare
+  predicate of an accepted declaration is certified, and GUARD-1 evaluates
+  a certified predicate on the call's constant operands, so the discharge
+  has these three outcomes and never `@contract.unproved`. The `ensures`
+  of the subject are the checker's business before any eval, as for
+  `check`. A workspace whose check has an error is `@command.diagnostics`
+  with no evaluation, as `test` already does.
 - **Depends.** Step 15. Rows `V2-TOOL-eval-requires-refuted`,
-  `V2-TOOL-eval-requires-passed`, `V2-TOOL-eval-requires-unproved`,
-  `V2-TOOL-eval-requires-exhausted`, `V2-TOOL-eval-check-error`.
+  `V2-TOOL-eval-requires-passed`, `V2-TOOL-eval-requires-exhausted`,
+  `V2-TOOL-eval-check-error`.
 
 ### Q25. The result of an evaluation that cannot be shown
 
@@ -1251,7 +1253,14 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   published limit by construction, since nothing in it grows with the
   input. No list is truncated: an incomplete list would be a fact silently
   shortened, while `complete: false` with no list is an outcome the caller
-  can act on by narrowing the query. A writer renders its applied result
+  can act on by narrowing the query. That is the envelope of a command that
+  reached no other limit and would have been `@command.ok`; in general the
+  exhausted envelope loses no limit and no result: `limits.reached` lists
+  every limit the command reached, in its order, then `outputBytes`, each
+  with its diagnostic, and the result is the greater, in the order of the
+  result table, of the command's own and `@command.diagnostics`, so a suite
+  that is `@command.operationalFailure` stays so, and the exit code follows
+  the result. A writer renders its applied result
   into the counting sink before its first move: when the report does not
   fit, nothing is written and the exhausted envelope carries `applied:
   false`, so the commit fields of an exhausted envelope only ever state a
@@ -1357,7 +1366,8 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   node at the offset wins over it, as the chapter says. At the end of the
   file the smallest node whose `end` equals the offset wins, the deepest
   first, then the document node. In a comment the node is the comment leaf,
-  category `trivia`, and every semantic field is `unavailable`. In a module
+  category `trivia`, and every semantic field other than `context` is
+  `unavailable`, and `context` is `trivia`. In a module
   with errors the structural record is exact and each semantic field is
   `exact`, `recovered`, or `unavailable` by its own fact. A path subject
   must name a module of a local unit or the project file of a local
@@ -1439,7 +1449,12 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   for a parameter of a target's entry, `leaf`, `policy` (the hash of the
   normalized policy, `""` for none), and `limits` come from the recipe with
   `status: exact`; for every other binding they are `null` with
-  `status: unavailable`, which is the explicit unknown. `target` is filled
+  `status: unavailable`, which is the explicit unknown. `authority` is
+  computed from the visible locals, so it is never more certain than
+  `visibleLocals`: where they are `unavailable` (at an entity, a slot, a
+  parameter, a keyword of the header, a comment, or a data slot) it is
+  `unavailable`, and it is an exact empty list only where they are one.
+  `target` is filled
   only when the enclosing declaration is a target's entry, and its
   `policies` holds the document of each hash a binding names. The effects of a body are
   finalized after the body's verdict, so a rejected body's `performed` is

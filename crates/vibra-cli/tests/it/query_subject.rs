@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::support::{LIBRARY, TempDir, codes, envelope, envelope_in, run_in};
 
 const MATH: &str = "use @std.text as str enduse\n\n\
-fn double takes {x: I32} returns r: I32 do\n  return x + x\nendfn\n";
+fn double takes {x: I32} returns r: I32 do\n  return I32.add(x x)\nendfn\n";
 
 const TWO: &str =
     "use @std.text as str enduse\n\nfn str returns r: I32 do\n  return 1i32\nendfn\n";
@@ -27,6 +27,58 @@ fn query(directory: &TempDir, arguments: &[&str]) -> (i32, Value) {
     let mut line = vec!["--format", "json", "query"];
     line.extend_from_slice(arguments);
     envelope_in(directory.path(), &line)
+}
+
+/// RQ-11 (step 27 review), 05: "A member has one shape for every kind of
+/// subject." Each include at a position, an entity, a slot, and
+/// `@workspace` validates against its schema and has the same fields at
+/// each, whether or not it applies there.
+#[test]
+fn a_member_has_one_shape_at_every_kind_of_subject() {
+    let module = "fn double takes {x: I32} returns r: I32 do\n  return x\nendfn\n";
+    let directory = TempDir::project(
+        "cli-query-one-shape",
+        LIBRARY,
+        &[("src/app/math.vib", module)],
+    );
+    let offset = module.find("return x").expect("the operand") + 7;
+    let position = format!("src/app/math.vib:{offset}");
+    let subjects = [
+        position.as_str(),
+        "@app.math.double",
+        "@app.math.double.do",
+        "@workspace",
+    ];
+    let includes = [
+        "syntax",
+        "context",
+        "source",
+        "signature",
+        "type",
+        "effects",
+        "visibility",
+        "diagnostics",
+    ];
+    let joined = includes.join(",");
+    let shapes = subjects.map(|subject| {
+        let (code, document) = query(&directory, &[subject, "--include", &joined]);
+        assert_eq!(code, 0, "{subject}: {document}");
+        includes.map(|include| {
+            let member = &document["payload"]["metadata"][include];
+            let mut fields = member
+                .as_object()
+                .map(|fields| fields.keys().cloned().collect::<Vec<_>>())
+                .unwrap_or_default();
+            fields.sort();
+            assert!(!fields.is_empty(), "{subject} {include}: {member}");
+            fields
+        })
+    });
+    for (subject, shape) in subjects.iter().zip(&shapes).skip(1) {
+        for ((include, first), this) in includes.iter().zip(&shapes[0]).zip(shape) {
+            assert_eq!(first, this, "{include} at {subject}");
+        }
+    }
 }
 
 /// `help` lists `query` as supported, offering the operation `query`.
@@ -67,7 +119,7 @@ fn an_answer_validates_and_names_its_revision() {
             "expansions": {}
         })
     );
-    let offset = MATH.find("x + x").expect("the body").to_string();
+    let offset = MATH.find("x x)").expect("the argument").to_string();
     let position = format!("src/app/math.vib:{offset}");
     for subject in [
         "@app.math.double",
@@ -110,10 +162,18 @@ fn an_answer_validates_and_names_its_revision() {
 }
 
 /// The options: each value is a comma-separated list of the table's
-/// names; a name outside it or given twice is invalid input.
+/// names; a name outside it or given twice is invalid input. The tree
+/// resolves and checks, so an expansion that applies answers its list: no
+/// module refers to `double`, so its `references` are an empty list.
 #[test]
 fn the_options_come_from_the_closed_table() {
-    let directory = library("cli-query-options");
+    let module =
+        "fn double takes {x: I32} returns r: I32 do\n  return I32.add(x x)\nendfn\n";
+    let directory = TempDir::project(
+        "cli-query-options",
+        LIBRARY,
+        &[("src/app/math.vib", module)],
+    );
     let (code, document) = query(
         &directory,
         &[
@@ -127,8 +187,15 @@ fn the_options_come_from_the_closed_table() {
     assert_eq!(code, 0, "{document}");
     let unavailable = json!({"status": "unavailable", "value": null});
     assert_eq!(document["payload"]["metadata"]["index"], unavailable);
-    assert_eq!(document["payload"]["metadata"]["syntax"], unavailable);
-    assert_eq!(document["payload"]["expansions"]["references"], unavailable);
+    assert_eq!(
+        document["payload"]["metadata"]["syntax"],
+        json!({
+            "schemaVersion": 2, "offset": null, "sourceId": null, "span": null,
+            "mode": null, "syntaxKind": null, "category": null,
+            "status": "unavailable", "permittedForms": null, "permittedLabels": null
+        })
+    );
+    assert_eq!(document["payload"]["expansions"]["references"], json!([]));
     for options in [
         &["--include", "types"][..],
         &["--include", "type,type"][..],

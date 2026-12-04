@@ -23,16 +23,16 @@ use std::str::FromStr;
 use vibra_diagnostics::{ByteSpan, DiagnosticCode};
 use vibra_resolve::implementation_name;
 use vibra_syntax::canonical::type_expr_nodes;
-use vibra_syntax::position::{Owner, admitted_sections, rank};
+use vibra_syntax::position::{Owner, admitted_sections};
+use vibra_syntax::slot::section_spans;
 use vibra_syntax::source::keyword::is_section;
 use vibra_syntax::source::{
     AssocChoice, AssocType, Atom, AtomPart, Callable, CallableKind, Case, Construct,
     Declaration, Impl, InterfaceDecl, Module, ModuleLet, Test, TypeDecl, Use,
-    is_construct,
 };
 use vibra_syntax::{
     CstNode, DataValue, Document, IntegerLiteral, RecordSchema, Slot as DataSlot,
-    SyntaxKind, TypedNode, TypedValue, decode, parse_data, parse_source,
+    TypedNode, TypedValue, decode, parse_data, parse_source,
 };
 
 use crate::format_plan::WorkspaceCapture;
@@ -539,7 +539,9 @@ impl<'a> Item<'a> {
 
 /// The section words `item` admits, in canonical order: the one table of
 /// the reader ([`admitted_sections`]), which the structural record of a
-/// position reads too.
+/// position reads too. A section slot is a section keyword or `do`: the
+/// `case` list of a type is no one slot, since each case is a slot by its
+/// name and the type the container a case is inserted into.
 fn admitted(item: Item<'_>) -> Vec<&'static str> {
     let (kind, owner) = match item {
         Item::Use(_) => ("use", Owner::Module),
@@ -557,115 +559,10 @@ fn admitted(item: Item<'_>) -> Vec<&'static str> {
         Item::Test(_) => ("test", Owner::Module),
         _ => return Vec::new(),
     };
-    let variant = matches!(item, Item::Type(view) if !view.cases().is_empty());
-    admitted_sections(kind, owner, variant)
-}
-
-fn is_trivia(node: &CstNode) -> bool {
-    matches!(node.kind(), SyntaxKind::Whitespace | SyntaxKind::Comment)
-}
-
-/// The section word `node` opens: a section keyword or `do` written as a
-/// leaf, or the keyword that begins a section node, generic or typed.
-fn opens_section<'t>(node: &CstNode, text: &'t str) -> Option<&'t str> {
-    let first = if node.children().is_empty() {
-        node
-    } else if is_construct(node.kind()) {
-        return None;
-    } else {
-        node.children().iter().find(|child| !is_trivia(child))?
-    };
-    let word = first.text(text);
-    (first.kind() == SyntaxKind::ReservedWord && (word == "do" || is_section(word)))
-        .then_some(word)
-}
-
-/// The sections written among `children`, in written order, each with its
-/// keyword and span: a section node is its own span; a keyword leaf spans
-/// to the end of its operand, the last significant node before the next
-/// section or nested construct, so `do` spans its body; the parts of a
-/// signature (`takes`, `labelled`, `returns`) are sections of their own.
-fn written_sections<'t>(
-    children: &[CstNode],
-    text: &'t str,
-) -> Vec<(&'t str, ByteSpan)> {
-    let mut written = Vec::new();
-    let mut open: Option<(&'t str, ByteSpan)> = None;
-    // A signature holds sections and nests no signature, so the stack is at
-    // most two deep.
-    let mut stack = vec![children.iter()];
-    while let Some(level) = stack.last_mut() {
-        let Some(child) = level.next() else {
-            stack.pop();
-            continue;
-        };
-        if is_trivia(child) {
-            continue;
-        }
-        if child.kind() == SyntaxKind::Signature {
-            written.extend(open.take());
-            stack.push(child.children().iter());
-            continue;
-        }
-        if let Some(word) = opens_section(child, text) {
-            written.extend(open.take());
-            if child.children().is_empty() {
-                open = Some((word, child.span()));
-            } else {
-                written.push((word, child.span()));
-            }
-            continue;
-        }
-        if is_construct(child.kind()) {
-            written.extend(open.take());
-            continue;
-        }
-        if let Some((_, span)) = &mut open {
-            *span = span.join(child.span());
-        }
-    }
-    written.extend(open);
-    written
-}
-
-/// The sections `keyword` selects in `construct` of the document `text`:
-/// each written one, or the empty span at its canonical position, after
-/// the last written section that precedes it in canonical order, else after
-/// the head (the significant nodes before the first section or nested
-/// construct), else after the opener.
-fn sections_named(
-    construct: Construct<'_>,
-    keyword: &'static str,
-    text: &str,
-) -> Vec<ByteSpan> {
-    let contents = construct.contents();
-    let sections = written_sections(contents, text);
-    let selected = sections
-        .iter()
-        .filter(|(word, _)| *word == keyword)
-        .map(|(_, span)| *span)
-        .collect::<Vec<_>>();
-    if !selected.is_empty() {
-        return selected;
-    }
-    let head = contents
-        .iter()
-        .filter(|child| !is_trivia(child))
-        .take_while(|child| {
-            child.kind() != SyntaxKind::Signature
-                && opens_section(child, text).is_none()
-                && !is_construct(child.kind())
-        })
-        .last()
-        .map(|node| node.span().end());
-    let at = sections
-        .iter()
-        .filter(|(word, _)| rank(word) < rank(keyword))
-        .map(|(_, span)| span.end())
-        .max()
-        .or(head)
-        .unwrap_or_else(|| construct.keyword_span().end());
-    vec![ByteSpan::empty_at(at)]
+    admitted_sections(kind, owner)
+        .into_iter()
+        .filter(|word| *word == "do" || is_section(word))
+        .collect()
 }
 
 /// The members, cases, associated types, and choices of `item` named
@@ -821,7 +718,7 @@ fn select<'a>(
                 item.construct(),
             ) {
                 candidates.extend(
-                    sections_named(construct, keyword, text)
+                    section_spans(construct, keyword, text)
                         .into_iter()
                         .map(|span| Item::Section(keyword, span)),
                 );

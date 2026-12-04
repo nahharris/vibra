@@ -3,12 +3,7 @@
   "$id": "urn:vibra:schema:v2:query:type",
   "description": "The type member: the type the context expected, whether it was written, and the type observed, at a position or at the name an entity's declaration introduces. Each field is {status, value} with the status of its own fact; unavailable carries null. The type document is the JSON projection of the open type encoding.",
   "$defs": {
-    "type": {
-      "oneOf": [
-        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
-        { "$ref": "#/$defs/types" }
-      ]
-    },
+    "type": { "$ref": "#/$defs/types" },
     "types": {
       "type": "object",
       "additionalProperties": false,

@@ -349,7 +349,7 @@ fn the_report_of_an_await_is_one_value() {
 /// schema `text` declares. A scan of its tokens with its own stack: each
 /// open object or array records whether it is the value of `properties`,
 /// and a string followed by `:` directly inside such an object is a name.
-fn property_names(text: &str) -> Vec<String> {
+pub(crate) fn property_names(text: &str) -> Vec<String> {
     let mut names = Vec::new();
     let mut open = Vec::new();
     let mut key: Option<String> = None;
@@ -525,4 +525,75 @@ fn field_json(status: &str, value: Json) -> Json {
         ("status".to_owned(), Json::string(status)),
         ("value".to_owned(), value),
     ])
+}
+
+/// The probe of RQ-04 (step 27 review): a procedure that takes one grant.
+const EMIT: &str = "use @std.io.StdoutText enduse\n\nuse @std.io.IoError enduse\n\n\
+proc emit\n  takes {out: StdoutText}\n  returns outcome: Result(Void IoError)\n  \
+performs {StdoutText}\n  do\n    return await StdoutText.write(out \"x\")\nendproc\n";
+
+/// The rendered payload of `subject` with `context` and `effects`.
+fn context_and_effects(capture: &WorkspaceCapture, subject: &str) -> String {
+    let options = QueryOptions {
+        include: vec![Include::Context, Include::Effects],
+        expand: Vec::new(),
+    };
+    query(capture, subject, &options)
+        .unwrap_or_else(|refusal| panic!("{subject}: {refusal:?}"))
+        .payload()
+        .to_string()
+}
+
+/// RQ-04 (step 27 review): `authority` is computed from the bindings visible
+/// at the subject, so it is never more certain than `visibleLocals`. At an
+/// entity, a slot, a parameter, and a keyword of the header the visible
+/// locals are unavailable, and so is `authority`; in the body it lists the
+/// grant `out`; where the locals are an exact empty list it is an exact
+/// empty list. At the entry of a target, `target` still lists the bindings.
+#[test]
+fn authority_is_never_more_certain_than_the_visible_locals() {
+    let unavailable = "{\"status\":\"unavailable\",\"value\":null}";
+    let (_emit, capture) = captured("effects-authority-join", LIBRARY, EMIT);
+    let parameter = at(EMIT, "out: StdoutText", 0).0;
+    let end = at(EMIT, "endproc", 0).0;
+    for subject in ["@app.main.emit", "@app.main.emit.takes", &parameter, &end] {
+        let answer = context_and_effects(&capture, subject);
+        assert!(
+            answer.contains(&format!("\"authority\":{unavailable}")),
+            "{subject}: {answer}"
+        );
+    }
+    for subject in [&parameter, &end] {
+        let answer = context_and_effects(&capture, subject);
+        assert!(
+            answer.contains(&format!("\"visibleLocals\":{unavailable}")),
+            "{subject}: {answer}"
+        );
+    }
+    let body = at(EMIT, "out \"x\"", 0).0;
+    let answer = context_and_effects(&capture, &body);
+    assert!(
+        answer.contains("\"authority\":{\"status\":\"exact\",\"value\":[{")
+            && answer.contains("\"name\":\"out\""),
+        "{answer}"
+    );
+    let (_entry, capture) = captured("effects-authority-entry", BIN, ENTRY);
+    let answer = context_and_effects(&capture, "@app.main.main");
+    assert!(
+        answer.contains(&format!("\"authority\":{unavailable}")),
+        "{answer}"
+    );
+    assert!(answer.contains("\"bindings\":[{"), "{answer}");
+    let none = "fn one returns r: I32 do return 1i32 endfn\n";
+    let (_none, capture) = captured("effects-authority-none", LIBRARY, none);
+    let answer = context_and_effects(&capture, &at(none, "1i32", 0).0);
+    let empty = "{\"status\":\"exact\",\"value\":[]}";
+    assert!(
+        answer.contains(&format!("\"visibleLocals\":{empty}")),
+        "{answer}"
+    );
+    assert!(
+        answer.contains(&format!("\"authority\":{empty}")),
+        "{answer}"
+    );
 }

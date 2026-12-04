@@ -22,14 +22,13 @@
 //! [`ProjectDecodeHandler`], [`SourceGraphHandler`], [`ResolveHandler`], and
 //! [`WorkspaceCheckHandler`] run `projectDecode`, `sourceGraph`, `resolve`,
 //! and `workspaceCheck` under `staticV2`; [`InterpretHandler`],
-//! [`WorkspaceRunHandler`], and [`WorkspaceTestHandler`] run `interpret`,
-//! `workspaceRun`, and `workspaceTest` under `interpreterV2`;
-//! [`FormatHandler`] runs `format` under `toolingV2`. [`QueryHandler`] and
-//! [`EditHandler`], under `toolingV2`, and [`EvalHandler`], under
-//! `interpreterV2`, answer every case unavailable until their operations are
-//! supported; [`projection`] is the VIBON projection their expectations are
-//! compared through. Every other case is unavailable until the step that
-//! makes its observations exist registers a handler.
+//! [`WorkspaceRunHandler`], [`WorkspaceTestHandler`], and [`EvalHandler`]
+//! run `interpret`, `workspaceRun`, `workspaceTest`, and `eval` under
+//! `interpreterV2`; [`FormatHandler`], [`QueryHandler`], and
+//! [`EditHandler`] run `format`, `query`, and `edit` under `toolingV2`, and
+//! [`projection`] is the VIBON projection the `query` and `edit`
+//! expectations are compared through. Every other case is unavailable until
+//! the step that makes its observations exist registers a handler.
 
 mod corpus;
 pub mod edit;

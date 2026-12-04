@@ -1,0 +1,1 @@
+[{kind: @remove subject: @app.model.Reading.of} {kind: @insert subject: @app.model.Reading text: "case celsius {value: I32} case kelvin {value: I32}"}]

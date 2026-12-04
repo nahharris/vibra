@@ -3,12 +3,7 @@
   "$id": "urn:vibra:schema:v2:query:effects",
   "description": "The effects member: the effects value {enclosing, application, target, authority, awaited} at a position, an entity, or a slot. Each field is {status, value} with the status of its own fact; unavailable carries null. A row is a row record {roots}, its roots entity reference records sorted by path. It grants nothing: every field is data.",
   "$defs": {
-    "effects": {
-      "oneOf": [
-        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
-        { "$ref": "#/$defs/value" }
-      ]
-    },
+    "effects": { "$ref": "#/$defs/value" },
     "value": {
       "type": "object",
       "additionalProperties": false,

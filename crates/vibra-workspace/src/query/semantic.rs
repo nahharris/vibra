@@ -876,6 +876,26 @@ fn candidates(resolution: Option<&Resolution>, source_id: &str) -> Json {
     ))
 }
 
+/// Whether `resolved` is a position in trivia (a comment or whitespace) or
+/// inside recovery, a part of no node of the checked tree (RQ-07 of the step
+/// 27 review; Q32): there `context` is the reader's category and every other
+/// semantic field of every member is unavailable, whatever the check
+/// recorded elsewhere.
+pub(super) fn holds_no_fact(capture: &WorkspaceCapture, resolved: &Resolved) -> bool {
+    position(resolved).is_some_and(|(path, offset)| {
+        position_document(capture, path)
+            .ok()
+            .is_some_and(|document| {
+                at(&document, offset).is_ok_and(|structural| {
+                    matches!(
+                        structural.category(),
+                        Category::Trivia | Category::Recovery
+                    )
+                })
+            })
+    })
+}
+
 /// The envelope of a position subject: the facts of the innermost checked
 /// node that holds the node the reader selects at the offset. `None` for a
 /// subject that is no position, or when no check was made.
@@ -939,7 +959,12 @@ pub fn entity_metadata(
                 .min_by_key(|span| span.start())
         })
         .unwrap_or(slot.span);
-    let envelope = envelope_at(capture, inputs, &slot.path, name, None);
+    // An answer has one node: at an entity the declaration, whose facts are
+    // those of the name it introduces.
+    let mut envelope = envelope_at(capture, inputs, &slot.path, name, None);
+    if let Some(node_id) = resolved.node_id() {
+        node_id.clone_into(&mut envelope.node_id);
+    }
     let declaration = inputs.resolution.as_ref().and_then(|resolution| {
         resolution
             .declarations()
@@ -1000,7 +1025,10 @@ fn representation(capture: &WorkspaceCapture, slot: &Slot) -> Option<&'static st
 
 /// The span and text a slot's `source` reads: a section's operand after its
 /// keyword, every other node whole.
-fn slot_source(capture: &WorkspaceCapture, slot: &Slot) -> Option<(ByteSpan, String)> {
+pub(super) fn slot_source(
+    capture: &WorkspaceCapture,
+    slot: &Slot,
+) -> Option<(ByteSpan, String)> {
     let text = source_text(capture, &slot.path)?;
     let span = match slot.kind {
         SlotKind::Section(_) if !slot.span.is_empty() => {
@@ -1062,7 +1090,9 @@ fn diagnostics_in(
 // The members.
 
 /// The `context` member: the node, its role, context, and identity, and what
-/// is visible there.
+/// is visible there. Its `nodeId` is the payload's at every subject that
+/// names a node: a position's fact node, an entity's declaration, and a
+/// slot's node, whose other fields hold no fact.
 #[must_use]
 pub fn context(
     capture: &WorkspaceCapture,
@@ -1072,6 +1102,14 @@ pub fn context(
     let _ = options;
     envelope(capture, resolved)
         .or_else(|| entity_metadata(capture, resolved).map(|entity| entity.envelope))
+        .or_else(|| {
+            let checked = resolved.checked.is_some();
+            let slot = resolved.kind() == super::ResolvedKind::Slot;
+            resolved
+                .node_id()
+                .filter(|_| checked && slot)
+                .map(|node_id| Envelope::syntactic(node_id.to_owned(), None))
+        })
         .map_or_else(Member::unavailable, |envelope| {
             member(envelope.context_json())
         })
@@ -1135,11 +1173,13 @@ pub fn signature(
         } else {
             return Member::unavailable();
         };
+    let declaration = if holds_no_fact(capture, resolved) {
+        unavailable()
+    } else {
+        declaration_signature(capture, inputs, resolved)
+    };
     member(object(vec![
-        (
-            "declaration",
-            declaration_signature(capture, inputs, resolved),
-        ),
+        ("declaration", declaration),
         ("application", application),
         ("pattern", pattern),
         ("obligations", obligations),
@@ -1176,6 +1216,8 @@ pub fn visibility(
 
 /// The `diagnostics` member: at a position, those whose primary span holds
 /// it; for an entity or a slot, those whose primary span lies in its node.
+/// It is `{status, value}` like every other field, so it has one shape where
+/// it applies and where it does not.
 #[must_use]
 pub fn diagnostics(
     capture: &WorkspaceCapture,
@@ -1187,9 +1229,9 @@ pub fn diagnostics(
         return Member::unavailable();
     };
     if let Some((path, offset)) = position(resolved) {
-        return member(diagnostics_in(capture, inputs, path, |span| {
+        return member(exact(diagnostics_in(capture, inputs, path, |span| {
             span.contains(offset) || (span.is_empty() && span.start() == offset)
-        }));
+        })));
     }
     let Some(slot) = resolved.slot().filter(|slot| {
         slot.exists
@@ -1200,7 +1242,10 @@ pub fn diagnostics(
     let Some((span, _)) = slot_source(capture, slot) else {
         return Member::unavailable();
     };
-    member(diagnostics_in(capture, inputs, &slot.path, |primary| {
-        span.contains_span(primary)
-    }))
+    member(exact(diagnostics_in(
+        capture,
+        inputs,
+        &slot.path,
+        |primary| span.contains_span(primary),
+    )))
 }

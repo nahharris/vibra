@@ -206,6 +206,9 @@ pub struct CaseExpectations {
     pub index: Option<String>,
     /// For `eval`, the expected `@value.v2` document.
     pub eval: Option<String>,
+    /// For `eval` of a result that cannot be shown, the expected observation
+    /// error record of a test record.
+    pub observation_error: Option<String>,
     /// For `edit`, the VIBON projection of the expected `edit` payload.
     pub edit: Option<String>,
     /// The atom of the host event the execution ends with, such as
@@ -229,6 +232,7 @@ impl CaseExpectations {
             ("query", self.query.as_deref()),
             ("index", self.index.as_deref()),
             ("eval", self.eval.as_deref()),
+            ("observationError", self.observation_error.as_deref()),
             ("edit", self.edit.as_deref()),
         ]
         .into_iter()
@@ -569,8 +573,10 @@ fn check_operation_keys(
     Ok(())
 }
 
-/// `query` and `index` are expectations of a `query` case, `eval` of an
-/// `eval` case, and `edit` of an `edit` case.
+/// `query` and `index` are expectations of a `query` case, `eval` and
+/// `observationError` of an `eval` case, and `edit` of an `edit` case. An
+/// `eval` case states at most one of `eval` and `observationError`: its
+/// result is shown or it is not.
 fn check_expectation_keys(
     operation: ConformanceOperation,
     expectations: &CaseExpectations,
@@ -580,6 +586,11 @@ fn check_expectation_keys(
         ("query", expectations.query.is_some(), operation == Query),
         ("index", expectations.index.is_some(), operation == Query),
         ("eval", expectations.eval.is_some(), operation == Eval),
+        (
+            "observationError",
+            expectations.observation_error.is_some(),
+            operation == Eval,
+        ),
         ("edit", expectations.edit.is_some(), operation == Edit),
     ] {
         if declared && !belongs {
@@ -587,6 +598,12 @@ fn check_expectation_keys(
                 "{operation} cases have no `{key}` expectation"
             )));
         }
+    }
+    if expectations.eval.is_some() && expectations.observation_error.is_some() {
+        return Err(ManifestError::Invalid(
+            "an `eval` case states at most one of `eval` and `observationError`"
+                .to_owned(),
+        ));
     }
     Ok(())
 }
@@ -713,6 +730,7 @@ fn decode_expectations(
         query: raw.query,
         index: raw.index,
         eval: raw.eval,
+        observation_error: raw.observation_error,
         edit: raw.edit,
         host_event,
     })
@@ -860,6 +878,8 @@ struct RawExpectations {
     index: Option<String>,
     #[serde(default)]
     eval: Option<String>,
+    #[serde(default)]
+    observation_error: Option<String>,
     #[serde(default)]
     edit: Option<String>,
     #[serde(default)]

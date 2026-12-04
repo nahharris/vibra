@@ -52,9 +52,10 @@ From step 09: the `query` command and its handler. Proposed:
    `dataField`, `trivia`, `recovery`; `status` `exact` or `recovered`
    (inside an `@error` node or a node with a `@missing` child);
    `permittedForms` from the construct tables (the sections a declaration
-   still admits in order, the statement forms of a body, the data forms of
-   a VIBON slot); `permittedLabels` from the tag sets, `null` where the
-   grammar gives none, `[]` where known empty.
+   still admits in order, a type's `case` list where `of` stands, since a
+   type admits both alternatives of its body; the statement forms of a
+   body, the data forms of a VIBON slot); `permittedLabels` from the tag
+   sets, `null` where the grammar gives none, `[]` where known empty.
 3. `record`: `{schemaVersion: 2, offset, sourceId, span, mode, syntaxKind,
    category, status, permittedForms, permittedLabels}`, the
    `--include syntax` member and its schema file; `mode` `source` or
@@ -81,6 +82,7 @@ Cases are `query` with `--include syntax`.
 | `V2-TOOL-query-position-inside-scalar` | negative | the second byte of `é` | `@command.invalidInput` | 05: "An offset outside the source or inside a character is rejected" |
 | `V2-TOOL-query-position-past-end` | negative | the file's length plus one | `@command.invalidInput` | the same |
 | `V2-TOOL-query-position-declaration-forms` | positive | the offset after `takes {…}` of a `fn` | `category: "declaration"`, `permittedForms` lists the sections still admissible in order (`labelled`, `returns`, …) | 05: `permittedForms` |
+| `V2-TOOL-query-position-type-body-forms` | positive | the closer of a `type` with a `case` list | `permittedForms` lists `of` and `case` first, then the unwritten sections in order: a type admits both alternatives of its body whichever it writes | Q1: "a representation switch is the plan that removes every case and replaces `.of`"; 01 Canonical format: "`of` or the `case` list" |
 | `V2-TOOL-query-position-tag-labels` | positive | inside `visibility @public` | `permittedLabels: ["@public", "@private"]` | 05: `permittedLabels` |
 | `V2-TOOL-query-position-data` | positive | an offset in a `project.vibon` field name, subject the project file | `mode: "data"`, `category: "dataField"`; the position subject admits the project document | 05: "`mode` (`source` or `data`)" |
 | `V2-TOOL-query-position-row` | positive | inside `performs {DirReadText}` | `category: "effectRow"` | 05 |

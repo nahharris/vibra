@@ -129,7 +129,7 @@ fn diagnostics_are_those_inside_the_subject() {
     for subject in ["@app.main.Log", "@app.main.idle.do"] {
         let payload = rendered(&capture, subject, &[Include::Diagnostics]);
         assert!(
-            payload.contains("\"diagnostics\":[]"),
+            payload.contains("\"diagnostics\":{\"status\":\"exact\",\"value\":[]}"),
             "{subject}: {payload}"
         );
     }
@@ -306,7 +306,7 @@ fn each_slot_reads_its_own_source() {
             "\"text\":\"test \\\"doubles\\\" do",
         ),
         ("@app.math.double.takes", "\"text\":\"{x: I32}\""),
-        ("@app.math.double.do", "\"text\":\"return x + x\""),
+        ("@app.math.double.do", "\"text\":\"return I32.add(x x)\""),
     ] {
         let payload = rendered(&capture, subject, &[Include::Source]);
         assert!(payload.contains(text), "{subject}: {payload}");
@@ -317,4 +317,264 @@ fn each_slot_reads_its_own_source() {
         &[Include::Source],
     );
     assert!(data.contains("\"source\":{\"span\":"), "{data}");
+}
+
+/// The tree of the step 27 review's probe RQ-09.
+const APPLIED: &str = "fn double takes {n: I32} returns r: I32 do\n  return I32.add(n n)\nendfn\n\n\
+fn main takes {p: I32} returns r: I32 do\n  let y be double(\"x\") endlet\n  \
+let z be I32.add(y p) endlet\n  let ok be I32.add(p 1i32) endlet\n  \
+let q be double(p p) endlet\n  return I32.add(z ok)\nendfn\n";
+
+/// A `match` whose `case` words are parts of it.
+const MATCHED: &str = "type Pick\n  case pick {value: I32}\n  case empty\nendtype\n\
+fn run takes {x: Pick} returns r: I32\n  do\n    match x\n      \
+case Pick.pick(value: v) return v\n      case Pick.empty() return 0i32\n    \
+endmatch\nendfn\n";
+
+/// The span `<sourceId>#<start>-<end>` of `needle`'s `nth` occurrence in
+/// `text`, through the end of `through` after it.
+fn span_of(path: &str, text: &str, needle: &str, nth: usize, through: &str) -> String {
+    let start = text
+        .match_indices(needle)
+        .nth(nth)
+        .map(|(offset, _)| offset)
+        .expect("the needle");
+    let end = text[start..].find(through).expect("the end") + start + through.len();
+    format!("{path}#{start}-{end}")
+}
+
+/// RQ-09 (step 27 review): one node per answer. The payload's `nodeId`
+/// names the fact node, the node whose facts the semantic fields are, and
+/// `context.nodeId` is the same; `syntax` describes the selected node and
+/// states its span. The `(` of an application is a part of the
+/// application, the `case` word of a `match` a part of the `match`, and an
+/// identifier carries its own facts.
+#[test]
+fn an_answer_names_the_node_whose_facts_it_holds() {
+    let (_directory, capture) = library(
+        "semantic-fact-node",
+        &[("src/app/main.vib", APPLIED), ("src/app/pick.vib", MATCHED)],
+    );
+    let paren = at("main.vib", APPLIED, "I32.add(p 1i32)", 0, 7);
+    let application = span_of("src/app/main.vib", APPLIED, "I32.add(p 1i32)", 0, ")");
+    let token = APPLIED.find("I32.add(p 1i32)").expect("the application") + 7;
+    for include in [&[Include::Syntax, Include::Type][..], &[]] {
+        let answer = rendered(&capture, &paren, include);
+        assert!(
+            answer.contains(&format!("\"metadata\":{{\"nodeId\":\"{application}\"")),
+            "{include:?}: {answer}"
+        );
+    }
+    let answer = rendered(&capture, &paren, &[Include::Syntax]);
+    assert!(
+        answer.contains(&format!(
+            "\"span\":{{\"sourceId\":\"src/app/main.vib\",\"start\":{token},\"end\":{},",
+            token + 1
+        )),
+        "{answer}"
+    );
+    let answer = rendered(&capture, &paren, &[Include::Context, Include::Signature]);
+    assert!(
+        answer.contains(&format!("\"context\":{{\"nodeId\":\"{application}\"")),
+        "{answer}"
+    );
+    let case = at("pick.vib", MATCHED, "case Pick.pick", 0, 0);
+    let matched = span_of("src/app/pick.vib", MATCHED, "match x", 0, "endmatch");
+    let answer = rendered(&capture, &case, &[Include::Context]);
+    assert!(
+        answer.contains(&format!("\"metadata\":{{\"nodeId\":\"{matched}\"")),
+        "{answer}"
+    );
+    assert!(
+        answer.contains(&format!("\"context\":{{\"nodeId\":\"{matched}\"")),
+        "{answer}"
+    );
+    let name = at("main.vib", APPLIED, "I32.add(p 1i32)", 0, 8);
+    let identifier = span_of("src/app/main.vib", APPLIED, "p 1i32", 0, "p");
+    for include in [&[Include::Context][..], &[]] {
+        let answer = rendered(&capture, &name, include);
+        assert!(
+            answer.contains(&format!("\"metadata\":{{\"nodeId\":\"{identifier}\"")),
+            "{include:?}: {answer}"
+        );
+    }
+    let answer = rendered(&capture, &name, &[Include::Context]);
+    assert!(
+        answer.contains(&format!("\"context\":{{\"nodeId\":\"{identifier}\"")),
+        "{answer}"
+    );
+}
+
+/// RQ-07 (step 27 review): a comment is a part of no node of the checked
+/// tree. At a position in one, `context.context` is the exact `trivia` and
+/// every other semantic field of every member is unavailable: the five other
+/// fields of `context`, the two of `type`, the four of `signature`, and the
+/// five of `effects`. Rows: a comment in a body, one between the
+/// declarations of a module, and one at its top.
+#[test]
+fn a_comment_holds_no_semantic_fact() {
+    let top =
+        "// the top of the module\nfn first returns r: I32 do return 1i32 endfn\n";
+    let (_directory, capture) = library(
+        "semantic-comment",
+        &[
+            ("src/app/model.vib", crate::query_subject::PROBE),
+            ("src/app/top.vib", top),
+        ],
+    );
+    let probe = crate::query_subject::PROBE;
+    let unavailable = "{\"status\":\"unavailable\",\"value\":null}";
+    for subject in [
+        at("model.vib", probe, "// only a comment", 0, 3),
+        at("model.vib", probe, "// leading comment of one", 0, 3),
+        at("top.vib", top, "// the top", 0, 0),
+    ] {
+        let answer = rendered(
+            &capture,
+            &subject,
+            &[
+                Include::Context,
+                Include::Type,
+                Include::Signature,
+                Include::Effects,
+            ],
+        );
+        assert!(
+            answer.contains("\"context\":{\"status\":\"exact\",\"value\":\"trivia\"}"),
+            "{subject}: {answer}"
+        );
+        assert_eq!(
+            answer.matches(unavailable).count(),
+            16,
+            "{subject}: {answer}"
+        );
+    }
+}
+
+/// Probe P43 (step 27 review): a position in a module of a `@path`
+/// dependency is a position of the snapshot like any other. The use of the
+/// parameter `n` in `@money.cents.cents` answers every member from the one
+/// check: its node, the declaration it lies in, its role, context, and
+/// identity, its exact types, the signature of its declaration, and the
+/// effects of its body.
+#[test]
+fn a_position_in_a_dependency_answers_every_member() {
+    let project = "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} \
+targets: [{name: @app kind: @lib root: \"src/app\"}] \
+dependencies: [\"money\": {kind: @path path: \"money\"}]}";
+    let money = "{format: @project.v2 package: {name: \"money\" version: \"0.1.0\"} \
+targets: [{name: @money kind: @lib root: \"src/money\"}] dependencies: [:]}";
+    let cents = "fn cents takes {n: I32} returns r: I32\n  visibility @public\n  do\n  \
+return I32.add(n 100i32)\nendfn\n";
+    let main = "use @money.cents enduse\n\nfn total returns r: I32 do\n  \
+return cents.cents(1i32)\nendfn\n";
+    let directory = TempDir::project(
+        "semantic-dependency",
+        project,
+        &[
+            ("src/app/main.vib", main),
+            ("money/project.vibon", money),
+            ("money/src/money/cents.vib", cents),
+        ],
+    );
+    let capture = WorkspaceCapture::capture(directory.path(), Discovery::Exact);
+    assert!(capture.snapshot().is_some(), "{:?}", capture.diagnostics());
+    let path = "money/src/money/cents.vib";
+    let offset = cents.find("n 100i32").expect("the use of n");
+    let subject = format!("{path}:{offset}");
+    let result = query(
+        &capture,
+        &subject,
+        &including(&[
+            Include::Syntax,
+            Include::Context,
+            Include::Signature,
+            Include::Type,
+            Include::Effects,
+            Include::Diagnostics,
+        ]),
+    )
+    .unwrap_or_else(|refusal| panic!("{subject}: {refusal:?}"));
+    let identity = result.identity.clone().expect("the declaration of cents");
+    assert_eq!(identity.kind, "@fn");
+    let answer = result.payload().to_string();
+    let node = format!("\"{path}#{offset}-{}\"", offset + 1);
+    for expected in [
+        format!("\"metadata\":{{\"nodeId\":{node}"),
+        format!("\"context\":{{\"nodeId\":{node}"),
+        "\"syntaxKind\":\"@identifier\"".to_owned(),
+        "\"role\":{\"status\":\"exact\",\"value\":\"@localBinding\"}".to_owned(),
+        "\"context\":{\"status\":\"exact\",\"value\":\"argument\"}".to_owned(),
+        format!(
+            "\"identity\":{{\"status\":\"exact\",\"value\":{{\"kind\":\"@localBinding\",\
+             \"canonical\":\"binder:{path}:16-17\"}}}}"
+        ),
+        "\"observedType\":{\"status\":\"exact\",\"value\":\"@i32\"}".to_owned(),
+        "\"declaration\":{\"status\":\"exact\",\"value\":{\"binders\":[]".to_owned(),
+        "\"kind\":{\"status\":\"exact\",\"value\":\"function\"}".to_owned(),
+        "\"diagnostics\":{\"status\":\"exact\",\"value\":[]}".to_owned(),
+    ] {
+        assert!(answer.contains(&expected), "{expected}: {answer}");
+    }
+    assert_eq!(cents.find("n: I32"), Some(16));
+}
+
+/// Follow-up of the step 27 review, Q32: inside recovery `context` is the
+/// recovered `recovery` and every other semantic field of every member is
+/// unavailable, the four of `signature` and the five of `effects` too.
+/// Rows: a zero-width recovery node (the missing `endfn`) and a recovered
+/// token inside a body (a stray `)`), beside a module that checks.
+#[test]
+fn a_position_inside_recovery_holds_no_semantic_fact() {
+    let missing = "fn f returns r: I32 do\n  return 1i32\n";
+    let stray = "fn g returns r: I32 do\n  return ) 1i32\nendfn\n";
+    let sound = "fn h returns r: I32 do\n  return 1i32\nendfn\n";
+    let (_directory, capture) = library(
+        "semantic-recovery",
+        &[
+            ("src/app/missing.vib", missing),
+            ("src/app/stray.vib", stray),
+            ("src/app/sound.vib", sound),
+        ],
+    );
+    let unavailable = "{\"status\":\"unavailable\",\"value\":null}";
+    let closer = stray.find(") 1i32").expect("the stray closer");
+    for (subject, span) in [
+        (
+            format!("src/app/missing.vib:{}", missing.len() - 1),
+            (missing.len() - 1, missing.len() - 1),
+        ),
+        (format!("src/app/stray.vib:{closer}"), (closer, closer + 1)),
+    ] {
+        let answer = rendered(
+            &capture,
+            &subject,
+            &[
+                Include::Syntax,
+                Include::Context,
+                Include::Type,
+                Include::Signature,
+                Include::Effects,
+            ],
+        );
+        assert!(
+            answer.contains("\"category\":\"recovery\""),
+            "{subject}: {answer}"
+        );
+        assert!(
+            answer.contains(&format!("\"start\":{},\"end\":{},", span.0, span.1)),
+            "{subject}: {answer}"
+        );
+        assert!(
+            answer.contains(
+                "\"context\":{\"status\":\"recovered\",\"value\":\"recovery\"}"
+            ),
+            "{subject}: {answer}"
+        );
+        assert_eq!(
+            answer.matches(unavailable).count(),
+            16,
+            "{subject}: {answer}"
+        );
+    }
 }

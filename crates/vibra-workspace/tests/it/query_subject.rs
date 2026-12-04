@@ -48,7 +48,8 @@ fn the_workspace_subject_names_the_captured_revision() {
 }
 
 /// The kind, identity, and node of each subject form: an entity is a
-/// declaration named by words; a section, an import, a test, a block, a
+/// declaration named by words; a section (whose node is its operand, and an
+/// absent one's none), an import, a test, a block, a
 /// module, and a data value are slots, each with the identity of the
 /// declaration it lies in, or none; a position names the smallest node.
 #[test]
@@ -69,16 +70,12 @@ fn each_subject_has_its_kind_identity_and_node() {
     assert_eq!(body.identity.as_ref(), Some(&identity));
     assert_eq!(
         body.node_id.as_deref(),
-        Some(node("src/app/math.vib", MATH, "do\n", "x + x").as_str())
+        Some(node("src/app/math.vib", MATH, "return I32", "(x x)").as_str())
     );
     let absent = answer(&capture, "@app.math.double.requires");
-    let at = MATH.find("returns r: I32").expect("returns") + "returns r: I32".len();
     assert_eq!(absent.resolved_kind, ResolvedKind::Slot);
-    assert_eq!(
-        absent.node_id.as_deref(),
-        Some(format!("src/app/math.vib#{at}-{at}").as_str())
-    );
-    let offset = MATH.find("x + x").expect("the body");
+    assert_eq!(absent.node_id, None);
+    let offset = MATH.find("x x)").expect("the argument");
     let position = answer(&capture, &format!("src/app/math.vib:{offset}"));
     assert_eq!(position.resolved_kind, ResolvedKind::Position);
     assert_eq!(position.identity.as_ref(), Some(&identity));
@@ -344,4 +341,128 @@ fn a_snapshot_past_the_nesting_limit_answers_the_limit_alone() {
         .map(vibra_diagnostics::Diagnostic::code)
         .collect::<Vec<_>>();
     assert_eq!(codes, [DiagnosticCode::ToolLimitExceeded]);
+}
+
+/// The tree of the step 27 review's probes RQ-07, RQ-08, RQ-10, and RQ-11.
+pub(crate) const PROBE: &str = "use @std.io.StdoutText enduse\n\n\
+interface Printable\n  fn render takes {value: Self} returns text: Str endfn\nendinterface\n\n\
+type User of {name: Str}\n  visibility @public\n  impl Printable\n    \
+fn render takes {value: Self} returns text: Str do\n      return value.name\n    endfn\n  \
+endimpl\nendtype\n\n\
+// leading comment of one\n\
+fn one returns r: I32 do return 1i32 endfn // trailing\n\n\
+proc quiet returns r: Void performs {} do return void endproc\n\n\
+fn bare returns r: Void do\n  // only a comment\n  return void\nendfn\n";
+
+/// The rendered payload of `subject` over `capture` with `include`.
+fn payload(capture: &WorkspaceCapture, subject: &str, include: &[Include]) -> String {
+    let options = QueryOptions {
+        include: include.to_vec(),
+        ..QueryOptions::default()
+    };
+    query(capture, subject, &options)
+        .unwrap_or_else(|refusal| panic!("{subject}: {refusal:?}"))
+        .payload()
+        .to_string()
+}
+
+/// RQ-10 (step 27 review): a present section's node is its operand, the
+/// node `edit replace` takes, so the payload's `nodeId` and the span of
+/// `source` are one span; an absent section has a place and no node, so its
+/// `nodeId` is `null` and `source` holds the empty place with empty text.
+/// The three absent sections of `one` share the place after its `returns`.
+#[test]
+fn a_section_names_its_operand_and_an_absent_one_no_node() {
+    let directory =
+        TempDir::project("query-sections", LIBRARY, &[("src/app/model.vib", PROBE)]);
+    let capture = captured(&directory);
+    let one = PROBE.find("fn one").expect("one");
+    let bare = PROBE.find("fn bare").expect("bare");
+    let place = one + "fn one returns r: I32".len();
+    let operand = |from: usize, text: &'static str| {
+        let start = PROBE[from..].find(text).expect("the operand") + from;
+        (start, start + text.len(), text)
+    };
+    for section in ["requires", "ensures", "visibility"] {
+        let subject = format!("@app.model.one.{section}");
+        let answer = payload(&capture, &subject, &[Include::Source]);
+        assert!(answer.contains("\"nodeId\":null"), "{subject}: {answer}");
+        assert!(
+            answer.contains(&format!(
+                "\"source\":{{\"span\":{{\"sourceId\":\"src/app/model.vib\",\"start\":{place},\"end\":{place},"
+            )),
+            "{subject}: {answer}"
+        );
+        assert!(answer.contains("\"text\":\"\"}"), "{subject}: {answer}");
+    }
+    for (subject, (start, end, text)) in [
+        ("@app.model.one.do", operand(one, "return 1i32")),
+        ("@app.model.bare.do", operand(bare, "return void")),
+    ] {
+        let answer = payload(&capture, subject, &[Include::Source]);
+        assert!(
+            answer.contains(&format!("\"nodeId\":\"src/app/model.vib#{start}-{end}\"")),
+            "{subject}: {answer}"
+        );
+        assert!(
+            answer.contains(&format!(
+                "\"source\":{{\"span\":{{\"sourceId\":\"src/app/model.vib\",\"start\":{start},\"end\":{end},"
+            )),
+            "{subject}: {answer}"
+        );
+        assert!(
+            answer.contains(&format!("\"text\":\"{text}\"}}")),
+            "{subject}: {answer}"
+        );
+    }
+}
+
+/// The JSON value after the first `"key":` that follows `after` in
+/// `payload`, up to its comma: a `nodeId`, a string or `null`.
+fn node_after(payload: &str, after: &str) -> String {
+    let start = payload.find(after).expect("the member") + after.len();
+    let rest = &payload[start..];
+    let value =
+        &rest[rest.find("\"nodeId\":").expect("a nodeId") + "\"nodeId\":".len()..];
+    value[..value.find(',').expect("the end")].to_owned()
+}
+
+/// Follow-up of the step 27 review: an answer has one node at every kind of
+/// subject that names one. The payload's `nodeId` and `context`'s are one:
+/// at an entity the declaration, whose role and identity `context` holds;
+/// at a slot its node; at a position its fact node.
+#[test]
+fn the_payload_and_context_name_one_node() {
+    let directory =
+        TempDir::project("query-one-node", LIBRARY, &[("src/app/model.vib", PROBE)]);
+    let capture = captured(&directory);
+    let one = PROBE.find("fn one").expect("one");
+    let declaration = format!(
+        "\"src/app/model.vib#{one}-{}\"",
+        PROBE[one..].find("endfn").expect("endfn") + one + "endfn".len()
+    );
+    let literal = PROBE.find("1i32").expect("the literal");
+    for (subject, node) in [
+        ("@app.model.one".to_owned(), Some(declaration)),
+        ("@app.model.one.do".to_owned(), None),
+        (format!("src/app/model.vib:{literal}"), None),
+    ] {
+        let answer = payload(&capture, &subject, &[Include::Context]);
+        let metadata = node_after(&answer, "\"metadata\":");
+        assert_ne!(metadata, "null", "{subject}: {answer}");
+        assert_eq!(
+            metadata,
+            node_after(&answer, "\"context\":"),
+            "{subject}: {answer}"
+        );
+        if let Some(node) = node {
+            assert_eq!(metadata, node, "{subject}: {answer}");
+            assert!(
+                answer.contains(
+                    "\"role\":{\"status\":\"exact\",\"value\":\"@declaration\"}"
+                ),
+                "{subject}: {answer}"
+            );
+        }
+    }
 }

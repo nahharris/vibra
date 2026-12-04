@@ -11,7 +11,7 @@
       awaited: {status: "exact" value: {operation: "fs.writeText" delivery: "@once" binding: {status: "unavailable" value: @null}}}
     }
     identity: {canonical: "sha256:63db04aa219f67a8c2a7a71b81c6c5282c808bea87b8e912ba3a4e3068b55461" kind: "@proc"}
-    nodeId: "src/app/main.vib#391-392"
+    nodeId: "src/app/main.vib#373-409"
     resolvedKind: "position"
   }
   expansions: [:]

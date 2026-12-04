@@ -79,7 +79,11 @@ fn every_record_validates() {
     assert_eq!(code, 0, "{document}");
     assert_eq!(
         document["payload"]["metadata"]["syntax"],
-        json!({"status": "unavailable", "value": null})
+        json!({
+            "schemaVersion": 2, "offset": null, "sourceId": null, "span": null,
+            "mode": null, "syntaxKind": null, "category": null,
+            "status": "unavailable", "permittedForms": null, "permittedLabels": null
+        })
     );
 }
 

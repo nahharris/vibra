@@ -9,9 +9,9 @@ use vibra_cli::render::{OUTPUT_LIMIT, Response, emit, fits};
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 use vibra_schema::{
     ApprovePayload, CandidateApproval, CandidateState, CheckPayload, CommandOutcome,
-    Envelope, EvalPayload, FmtPayload, HelpPayload, Limits, LintPayload, Payload,
-    QueryIdentity, ReferenceFormat, ReferencePayload, RunPayload,
-    StartupRecordDocument, StartupStatus, Status, TestPayload, validate_command_result,
+    Envelope, FmtPayload, HelpPayload, Limits, LintPayload, Payload, QueryIdentity,
+    ReferenceFormat, ReferencePayload, RunPayload, StartupRecordDocument,
+    StartupStatus, Status, TestPayload, validate_command_result,
 };
 
 /// 17 MiB: more than the bound.
@@ -203,7 +203,7 @@ fn every_exhausted_form_fits_and_validates() {
         ),
         ("run", Payload::Run(Box::new(run))),
         ("query", Payload::Query(Box::default())),
-        ("eval", Payload::Eval(Box::new(EvalPayload {}))),
+        ("eval", Payload::Eval(Box::default())),
         ("edit imports", Payload::Edit(Box::default())),
         ("approve", Payload::Approve(Box::new(approve_payload()))),
         ("lint", Payload::Lint(Box::new(LintPayload {}))),

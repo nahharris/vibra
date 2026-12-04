@@ -1,21 +1,21 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:vibra:schema:v2:query:source",
-  "description": "The source member: the span and the text of an entity or a slot; a section's is its operand after its keyword, so a body's is its statements alone.",
+  "description": "The source member: the span and the text of an entity or a slot; a section's is its operand after its keyword, so a body's is its statements alone. Where the member does not apply, span and text are null.",
   "$defs": {
     "source": {
-      "oneOf": [
-        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["span", "text"],
-          "properties": {
-            "span": { "$ref": "urn:vibra:schema:v2:diagnostic#/$defs/span" },
-            "text": { "type": "string" }
-          }
-        }
-      ]
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["span", "text"],
+      "properties": {
+        "span": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "urn:vibra:schema:v2:diagnostic#/$defs/span" }
+          ]
+        },
+        "text": { "type": ["string", "null"] }
+      }
     }
   }
 }

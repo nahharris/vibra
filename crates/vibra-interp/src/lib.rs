@@ -31,7 +31,8 @@ mod types;
 mod value;
 
 pub use evaluate::{
-    evaluate, evaluate_reading, run, run_entry, run_test, run_test_probing,
+    evaluate, evaluate_observed, evaluate_reading, run, run_entry, run_test,
+    run_test_probing,
 };
 pub use host::EntryArgument;
 pub use plan::Invocation;

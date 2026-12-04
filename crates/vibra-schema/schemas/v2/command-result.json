@@ -158,30 +158,190 @@
       }
     },
     {
-      "description": "test that admitted its selector carries the test payload. The suite result follows from the items by the precedence trap, operational exhaustion, unavailable, test failed, ok, an item invalid by its fixture counting as failed; static errors make every item invalid. A trap the tool itself raises because its own document failed validation keeps the empty payload.",
+      "description": "test that admitted its selector carries the test payload. The suite result follows from the items by the precedence trap, operational exhaustion, unavailable, test failed, ok, an item invalid by its fixture counting as failed; static errors make every item invalid. A trap the tool itself raises because its own document failed validation keeps the empty payload. The exhausted envelope carries the exhausted test payload, with no item, under the suite's result.",
       "if": { "$ref": "#/$defs/testResponse" },
       "then": {
-        "if": {
-          "properties": { "result": { "const": "@command.trap" } },
-          "required": ["result"]
-        },
+        "if": { "$ref": "#/$defs/exhausted" },
         "then": {
           "properties": {
             "payload": {
-              "anyOf": [
-                {
-                  "allOf": [
-                    { "$ref": "urn:vibra:schema:v2:test" },
-                    { "$ref": "urn:vibra:schema:v2:test#/$defs/someTrapped" }
-                  ]
-                },
-                { "$ref": "#/$defs/emptyPayload" }
-              ]
+              "$ref": "urn:vibra:schema:v2:test",
+              "properties": { "tests": { "maxItems": 0 } }
             }
           }
         },
         "else": {
-          "properties": { "payload": { "$ref": "urn:vibra:schema:v2:test" } },
+          "if": {
+            "properties": { "result": { "const": "@command.trap" } },
+            "required": ["result"]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "anyOf": [
+                  {
+                    "allOf": [
+                      { "$ref": "urn:vibra:schema:v2:test" },
+                      { "$ref": "urn:vibra:schema:v2:test#/$defs/someTrapped" }
+                    ]
+                  },
+                  { "$ref": "#/$defs/emptyPayload" }
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": { "payload": { "$ref": "urn:vibra:schema:v2:test" } },
+            "allOf": [
+              {
+                "if": {
+                  "properties": { "result": { "const": "@command.ok" } },
+                  "required": ["result"]
+                },
+                "then": {
+                  "properties": {
+                    "payload": {
+                      "properties": {
+                        "tests": { "items": { "$ref": "urn:vibra:schema:v2:test#/$defs/itemPassed" } }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": { "result": { "const": "@command.diagnostics" } },
+                  "required": ["result"]
+                },
+                "then": {
+                  "properties": {
+                    "diagnostics": { "minItems": 1 },
+                    "payload": {
+                      "properties": {
+                        "tests": { "items": { "$ref": "urn:vibra:schema:v2:test#/$defs/itemInvalid" } }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": { "result": { "const": "@command.testFailed" } },
+                  "required": ["result"]
+                },
+                "then": {
+                  "properties": {
+                    "payload": {
+                      "properties": {
+                        "tests": {
+                          "contains": {
+                            "anyOf": [
+                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemFailed" },
+                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemFixtureInvalid" }
+                            ]
+                          },
+                          "items": {
+                            "not": {
+                              "anyOf": [
+                                { "$ref": "urn:vibra:schema:v2:test#/$defs/itemTrapped" },
+                                { "$ref": "urn:vibra:schema:v2:test#/$defs/itemExhausted" },
+                                { "$ref": "urn:vibra:schema:v2:test#/$defs/itemUnavailable" },
+                                { "$ref": "urn:vibra:schema:v2:test#/$defs/itemSelectionInvalid" }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "result": { "const": "@command.operationalFailure" }
+                  },
+                  "required": ["result"]
+                },
+                "then": {
+                  "properties": {
+                    "payload": {
+                      "properties": {
+                        "tests": {
+                          "contains": { "$ref": "urn:vibra:schema:v2:test#/$defs/itemExhausted" },
+                          "items": {
+                            "not": {
+                              "anyOf": [
+                                { "$ref": "urn:vibra:schema:v2:test#/$defs/itemTrapped" },
+                                { "$ref": "urn:vibra:schema:v2:test#/$defs/itemSelectionInvalid" }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": { "result": { "const": "@command.unavailable" } },
+                  "required": ["result"]
+                },
+                "then": {
+                  "properties": {
+                    "payload": {
+                      "properties": {
+                        "tests": {
+                          "contains": { "$ref": "urn:vibra:schema:v2:test#/$defs/itemUnavailable" },
+                          "items": {
+                            "not": {
+                              "anyOf": [
+                                { "$ref": "urn:vibra:schema:v2:test#/$defs/itemTrapped" },
+                                { "$ref": "urn:vibra:schema:v2:test#/$defs/itemExhausted" },
+                                { "$ref": "urn:vibra:schema:v2:test#/$defs/itemSelectionInvalid" }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "description": "run that selected its target carries the run payload. A trap the tool itself raises because its own document failed validation, and a run whose project could not be captured, keep the empty payload. The result relates to the payload: ok is the code 0, programFailed a non-zero code, trap a trap record, diagnostics no startup, and every other ending no code and no trap. The exhausted envelope carries the exhausted run payload under the run's result.",
+      "if": { "$ref": "#/$defs/runResponse" },
+      "then": {
+        "if": { "$ref": "#/$defs/exhausted" },
+        "then": {
+          "properties": { "payload": { "$ref": "urn:vibra:schema:v2:run" } }
+        },
+        "else": {
+          "if": {
+            "properties": {
+              "result": { "enum": ["@command.trap", "@command.diagnostics"] }
+            },
+            "required": ["result"]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "anyOf": [
+                  { "$ref": "urn:vibra:schema:v2:run" },
+                  { "$ref": "#/$defs/emptyPayload" }
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": { "payload": { "$ref": "urn:vibra:schema:v2:run" } }
+          },
           "allOf": [
             {
               "if": {
@@ -192,7 +352,41 @@
                 "properties": {
                   "payload": {
                     "properties": {
-                      "tests": { "items": { "$ref": "urn:vibra:schema:v2:test#/$defs/itemPassed" } }
+                      "applicationCode": { "const": 0 },
+                      "trap": { "type": "null" },
+                      "startup": { "properties": { "status": { "const": "acquired" } } }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": { "result": { "const": "@command.programFailed" } },
+                "required": ["result"]
+              },
+              "then": {
+                "properties": {
+                  "payload": {
+                    "properties": {
+                      "applicationCode": { "type": "integer", "minimum": 1 },
+                      "trap": { "type": "null" }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": { "result": { "const": "@command.trap" } },
+                "required": ["result"]
+              },
+              "then": {
+                "properties": {
+                  "payload": {
+                    "properties": {
+                      "applicationCode": { "type": "null" },
+                      "trap": { "type": "object" }
                     }
                   }
                 }
@@ -208,39 +402,10 @@
                   "diagnostics": { "minItems": 1 },
                   "payload": {
                     "properties": {
-                      "tests": { "items": { "$ref": "urn:vibra:schema:v2:test#/$defs/itemInvalid" } }
-                    }
-                  }
-                }
-              }
-            },
-            {
-              "if": {
-                "properties": { "result": { "const": "@command.testFailed" } },
-                "required": ["result"]
-              },
-              "then": {
-                "properties": {
-                  "payload": {
-                    "properties": {
-                      "tests": {
-                        "contains": {
-                          "anyOf": [
-                            { "$ref": "urn:vibra:schema:v2:test#/$defs/itemFailed" },
-                            { "$ref": "urn:vibra:schema:v2:test#/$defs/itemFixtureInvalid" }
-                          ]
-                        },
-                        "items": {
-                          "not": {
-                            "anyOf": [
-                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemTrapped" },
-                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemExhausted" },
-                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemUnavailable" },
-                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemSelectionInvalid" }
-                            ]
-                          }
-                        }
-                      }
+                      "applicationCode": { "type": "null" },
+                      "trap": { "type": "null" },
+                      "auditTrace": { "maxItems": 0 },
+                      "startup": { "properties": { "status": { "const": "notStarted" } } }
                     }
                   }
                 }
@@ -249,7 +414,9 @@
             {
               "if": {
                 "properties": {
-                  "result": { "const": "@command.operationalFailure" }
+                  "result": {
+                    "enum": ["@command.operationalFailure", "@command.unavailable"]
+                  }
                 },
                 "required": ["result"]
               },
@@ -257,43 +424,8 @@
                 "properties": {
                   "payload": {
                     "properties": {
-                      "tests": {
-                        "contains": { "$ref": "urn:vibra:schema:v2:test#/$defs/itemExhausted" },
-                        "items": {
-                          "not": {
-                            "anyOf": [
-                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemTrapped" },
-                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemSelectionInvalid" }
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            {
-              "if": {
-                "properties": { "result": { "const": "@command.unavailable" } },
-                "required": ["result"]
-              },
-              "then": {
-                "properties": {
-                  "payload": {
-                    "properties": {
-                      "tests": {
-                        "contains": { "$ref": "urn:vibra:schema:v2:test#/$defs/itemUnavailable" },
-                        "items": {
-                          "not": {
-                            "anyOf": [
-                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemTrapped" },
-                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemExhausted" },
-                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemSelectionInvalid" }
-                            ]
-                          }
-                        }
-                      }
+                      "applicationCode": { "type": "null" },
+                      "trap": { "type": "null" }
                     }
                   }
                 }
@@ -301,121 +433,6 @@
             }
           ]
         }
-      }
-    },
-    {
-      "description": "run that selected its target carries the run payload. A trap the tool itself raises because its own document failed validation, and a run whose project could not be captured, keep the empty payload. The result relates to the payload: ok is the code 0, programFailed a non-zero code, trap a trap record, diagnostics no startup, and every other ending no code and no trap.",
-      "if": { "$ref": "#/$defs/runResponse" },
-      "then": {
-        "if": {
-          "properties": {
-            "result": { "enum": ["@command.trap", "@command.diagnostics"] }
-          },
-          "required": ["result"]
-        },
-        "then": {
-          "properties": {
-            "payload": {
-              "anyOf": [
-                { "$ref": "urn:vibra:schema:v2:run" },
-                { "$ref": "#/$defs/emptyPayload" }
-              ]
-            }
-          }
-        },
-        "else": {
-          "properties": { "payload": { "$ref": "urn:vibra:schema:v2:run" } }
-        },
-        "allOf": [
-          {
-            "if": {
-              "properties": { "result": { "const": "@command.ok" } },
-              "required": ["result"]
-            },
-            "then": {
-              "properties": {
-                "payload": {
-                  "properties": {
-                    "applicationCode": { "const": 0 },
-                    "trap": { "type": "null" },
-                    "startup": { "properties": { "status": { "const": "acquired" } } }
-                  }
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": { "result": { "const": "@command.programFailed" } },
-              "required": ["result"]
-            },
-            "then": {
-              "properties": {
-                "payload": {
-                  "properties": {
-                    "applicationCode": { "type": "integer", "minimum": 1 },
-                    "trap": { "type": "null" }
-                  }
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": { "result": { "const": "@command.trap" } },
-              "required": ["result"]
-            },
-            "then": {
-              "properties": {
-                "payload": {
-                  "properties": {
-                    "applicationCode": { "type": "null" },
-                    "trap": { "type": "object" }
-                  }
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": { "result": { "const": "@command.diagnostics" } },
-              "required": ["result"]
-            },
-            "then": {
-              "properties": {
-                "diagnostics": { "minItems": 1 },
-                "payload": {
-                  "properties": {
-                    "applicationCode": { "type": "null" },
-                    "trap": { "type": "null" },
-                    "auditTrace": { "maxItems": 0 },
-                    "startup": { "properties": { "status": { "const": "notStarted" } } }
-                  }
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "result": {
-                  "enum": ["@command.operationalFailure", "@command.unavailable"]
-                }
-              },
-              "required": ["result"]
-            },
-            "then": {
-              "properties": {
-                "payload": {
-                  "properties": {
-                    "applicationCode": { "type": "null" },
-                    "trap": { "type": "null" }
-                  }
-                }
-              }
-            }
-          }
-        ]
       }
     },
     {
@@ -443,6 +460,39 @@
         },
         "else": {
           "properties": { "payload": { "$ref": "urn:vibra:schema:v2:query" } }
+        }
+      }
+    },
+    {
+      "description": "eval that evaluated its subject carries the eval payload, with the subject and exactly one of value and observationError. A refusal, a check error, an undischarged bare requires, and a reached work limit keep the empty payload; an answer past the output bound carries the exhausted eval payload.",
+      "if": { "$ref": "#/$defs/evalResponse" },
+      "then": {
+        "if": {
+          "properties": { "result": { "const": "@command.ok" } },
+          "required": ["result"]
+        },
+        "then": {
+          "properties": {
+            "payload": {
+              "$ref": "urn:vibra:schema:v2:eval",
+              "properties": { "subject": { "type": "object" } },
+              "oneOf": [
+                { "properties": { "value": { "type": "string" } } },
+                { "properties": { "observationError": { "type": "object" } } }
+              ]
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "diagnostics": { "minItems": 1 },
+            "payload": {
+              "anyOf": [
+                { "$ref": "urn:vibra:schema:v2:eval" },
+                { "$ref": "#/$defs/emptyPayload" }
+              ]
+            }
+          }
         }
       }
     },
@@ -498,6 +548,7 @@
             { "$ref": "#/$defs/testResponse" },
             { "$ref": "#/$defs/runResponse" },
             { "$ref": "#/$defs/queryResponse" },
+            { "$ref": "#/$defs/evalResponse" },
             { "$ref": "#/$defs/editResponse" },
             { "$ref": "#/$defs/approveResponse" },
             { "$ref": "#/$defs/referenceResponse" }
@@ -618,6 +669,13 @@
             "@command.operationalFailure"
           ]
         }
+      },
+      "required": ["command", "result"]
+    },
+    "evalResponse": {
+      "properties": {
+        "command": { "const": "eval" },
+        "result": { "enum": ["@command.ok", "@command.diagnostics"] }
       },
       "required": ["command", "result"]
     },
@@ -860,6 +918,15 @@
     "emptyPayload": {
       "type": "object",
       "maxProperties": 0
+    },
+    "exhausted": {
+      "description": "The exhausted envelope: one past the output bound, which names outputBytes among the limits reached and carries the command's exhausted payload, with every list empty, under the result the command reached.",
+      "properties": {
+        "limits": {
+          "properties": { "reached": { "contains": { "const": "outputBytes" } } }
+        }
+      },
+      "required": ["limits"]
     }
   }
 }

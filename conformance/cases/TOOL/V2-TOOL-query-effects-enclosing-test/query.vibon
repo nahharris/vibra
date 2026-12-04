@@ -7,7 +7,7 @@
       enclosing: {status: "exact" value: {identity: {status: "exact" value: {canonical: "sha256:ea3796b7cbd726ef1b01bc7d1bf56b86b51749d57d4ca2c4640513426f95b77f" kind: "@test"}} kind: {status: "exact" value: "test"} ceiling: {status: "exact" value: {roots: [{path: "@std.fs.DirReadText" seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"} {path: "@std.test.TestWorld" seed: "sha256:d2de49a2212008403e8731bb6f4a897bd6349c0c4019c7e817fecbff0a4b1f4c"}]}} performed: {status: "exact" value: {roots: [{path: "@std.fs.DirReadText" seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"} {path: "@std.test.TestWorld" seed: "sha256:d2de49a2212008403e8731bb6f4a897bd6349c0c4019c7e817fecbff0a4b1f4c"}]}}}}
       application: {status: "exact" value: @null}
       target: {status: "exact" value: @null}
-      authority: {status: "exact" value: []}
+      authority: {status: "unavailable" value: @null}
       awaited: {status: "exact" value: @null}
     }
     identity: {canonical: "sha256:ea3796b7cbd726ef1b01bc7d1bf56b86b51749d57d4ca2c4640513426f95b77f" kind: "@test"}

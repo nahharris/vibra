@@ -2,7 +2,7 @@ id = "V2-TOOL-query-slot-section"
 rule = "V2-TOOL-query-slot-section"
 profile = "toolingV2"
 operation = "query"
-description = "05-tooling.md#workspace-queries: a reserved word at a declaration selects the section it introduces: do spans its body"
+description = "05-tooling.md#workspace-queries: a reserved word at a declaration selects the section it introduces, whose node is its operand: the node of do is its statements"
 
 [inputs]
 tree = "tree"

@@ -154,17 +154,14 @@ fn every_command_answers_a_module_past_the_limit_with_its_document() {
         (&["check"][..], "@command.diagnostics"),
         (&["test"][..], "@command.diagnostics"),
         (&["run"][..], "@command.diagnostics"),
+        (&["eval", "@app.main.x"][..], "@command.diagnostics"),
     ] {
         let (code, value) = json(directory.path(), line);
         assert_eq!(value["result"], result, "{line:?}: {value}");
         assert_eq!(code, 1, "{line:?}");
         assert_limit_alone(&value, "src/app/main.vib", start);
     }
-    for line in [
-        &["build"][..],
-        &["eval", "@app.main.x"][..],
-        &["project", "inspect"][..],
-    ] {
+    for line in [&["build"][..], &["project", "inspect"][..]] {
         let (code, value) = json(directory.path(), line);
         assert_eq!(value["result"], "@command.unavailable", "{line:?}: {value}");
         assert_eq!(code, 4, "{line:?}");

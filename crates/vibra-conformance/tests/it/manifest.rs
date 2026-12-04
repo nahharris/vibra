@@ -716,7 +716,8 @@ fn keyed(operation: &str, inputs: &str, expect: &str) -> String {
 
 /// Q30, Q31: a `query` case names `subject`, `include`, and `expand`, and
 /// expects `query` and `index`; an `eval` case names `subject` and
-/// `arguments` under `interpreterV2` and expects `eval`; an `edit` case
+/// `arguments` under `interpreterV2` and expects `eval` or, for a result
+/// that cannot be shown, `observationError`; an `edit` case
 /// names `operations` under `toolingV2` and expects `edit`.
 #[test]
 fn manifest_keys_of_query_eval_and_edit_decode() {
@@ -758,6 +759,18 @@ fn manifest_keys_of_query_eval_and_edit_decode() {
     assert_eq!(
         eval.expectations.eval.as_deref(),
         Some("expected/value.vibon")
+    );
+
+    let unobservable = CaseManifest::from_str(&keyed(
+        "eval",
+        "subject = \"@app.math.hidden\"",
+        "observationError = \"expected/error.vibon\"",
+    ))
+    .expect("an eval case of a result that cannot be shown decodes");
+    assert_eq!(unobservable.expectations.eval, None);
+    assert_eq!(
+        unobservable.expectations.snapshots(),
+        [("observationError", "expected/error.vibon")]
     );
 
     let edit = CaseManifest::from_str(&keyed(
@@ -854,6 +867,24 @@ fn manifest_keys_belong_to_their_operations() {
             "index = \"i.vibon\"",
             "`index` expectation",
         ),
+        (
+            "query",
+            "subject = \"@a\"",
+            "observationError = \"o.vibon\"",
+            "`observationError` expectation",
+        ),
+        (
+            "workspaceCheck",
+            "",
+            "observationError = \"o.vibon\"",
+            "`observationError` expectation",
+        ),
+        (
+            "eval",
+            "subject = \"@a\"",
+            "eval = \"v.vibon\"\nobservationError = \"o.vibon\"",
+            "at most one of `eval` and `observationError`",
+        ),
     ] {
         let error = error_of(&keyed(operation, inputs, expect));
         assert!(
@@ -864,9 +895,11 @@ fn manifest_keys_belong_to_their_operations() {
 }
 
 /// 07 "Case operations and inputs": "A handler that does not exist is
-/// unavailable". The `eval` and `edit` handlers are registered and answer
-/// every case unavailable, so a case is reported unavailable and never
-/// passed, whatever verdict it expects; the `query` handler runs its case.
+/// unavailable". The `edit` handler plans its case, and an operation kind
+/// this tool does not support, here `@format`, answers unavailable, so the
+/// case is reported unavailable and never passed, whatever verdict it
+/// expects; the `query` and `eval` handlers run their cases, and a subject
+/// that names no function is invalid input to `eval`.
 #[test]
 fn the_new_handlers_run_or_answer_unavailable() {
     let project = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} \
@@ -884,7 +917,7 @@ fn the_new_handlers_run_or_answer_unavailable() {
             "operations = \"ops.vibon\"",
             "unsupported",
         ),
-        ("V2-TOOL-eval-x", "eval", "subject = \"@app.f\"", "accepted"),
+        ("V2-TOOL-eval-x", "eval", "subject = \"@app.f\"", "refuted"),
     ];
     let rows = cases.map(|(id, ..)| (id, "active"));
     let manifests = cases.map(|(id, operation, inputs, verdict)| {
@@ -924,7 +957,7 @@ fn the_new_handlers_run_or_answer_unavailable() {
     let runner = ConformanceRunner::new(standard_dispatcher());
     for case in &corpus {
         let report = runner.run_case(case);
-        if report.case_id == "V2-TOOL-query-x" {
+        if report.case_id != "V2-TOOL-edit-x" {
             assert_eq!(report.status, CaseStatus::Passed, "{}", report.case_id);
         } else {
             assert!(

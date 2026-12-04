@@ -1,0 +1,20 @@
+id = "V2-TOOL-eval-memory-exhausted"
+rule = "V2-TOOL-eval-memory-exhausted"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a list built without bound in non-tail recursion exhausts memory"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.grow'
+arguments = ["arguments/0.vibon"]
+
+[expect]
+verdict = "unknown"
+hostEvent = "@runtime.memoryExhausted"
+
+[[expect.diagnostics]]
+code = "@runtime.memoryExhausted"
+level = "@error"
+span = { start = 0, end = 0 }

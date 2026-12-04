@@ -3,12 +3,7 @@
   "$id": "urn:vibra:schema:v2:query:signature",
   "description": "The signature member, one shape for every kind of subject: {declaration, application, pattern, obligations}, each {status, value} with the status of its own fact; unavailable carries null. declaration is the signature record of the declaration the payload's identity names, null for none or one with no signature record. At a position, application and pattern are the node's facts and obligations those whose span holds the node; at an entity or a slot, application and pattern are unavailable and obligations are those whose span lies in the subject's.",
   "$defs": {
-    "signature": {
-      "oneOf": [
-        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
-        { "$ref": "#/$defs/fields" }
-      ]
-    },
+    "signature": { "$ref": "#/$defs/fields" },
     "signatureRecord": {
       "description": "The JSON projection of a signature record: its binders with their bounds, its receiver slot when it has one, and its type when it has one: a callable's type with its row, the representation type of a type declared with of, or a module value's type.",
       "type": "object",

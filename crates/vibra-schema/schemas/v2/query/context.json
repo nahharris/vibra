@@ -1,14 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:vibra:schema:v2:query:context",
-  "description": "The context member: the node whose facts are projected, its role, context, and identity, and the locals, imports, and declaration candidates visible there. Each field but nodeId is {status, value} with the status of its own fact; unavailable carries null. In trivia or inside recovery the context is the reader's category and every other field is unavailable.",
+  "description": "The context member: the node whose facts are projected, its role, context, and identity, and the locals, imports, and declaration candidates visible there. Each field but nodeId is {status, value} with the status of its own fact; unavailable carries null. In trivia or inside recovery the context is the reader's category and every other field is unavailable. Where the member does not apply, nodeId is null and every other field is unavailable.",
   "$defs": {
-    "context": {
-      "oneOf": [
-        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
-        { "$ref": "#/$defs/node" }
-      ]
-    },
+    "context": { "$ref": "#/$defs/node" },
     "node": {
       "type": "object",
       "additionalProperties": false,
@@ -22,7 +17,13 @@
         "declarationCandidates"
       ],
       "properties": {
-        "nodeId": { "type": "string", "pattern": "^.+#[0-9]+-[0-9]+$" },
+        "nodeId": {
+          "description": "The node of the answer, the payload's nodeId: a position's fact node, an entity's declaration, a slot's node; null where the subject names no node.",
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "pattern": "^.+#[0-9]+-[0-9]+$" }
+          ]
+        },
         "role": {
           "oneOf": [
             { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },

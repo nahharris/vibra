@@ -27,7 +27,7 @@ Crates: `vibra-workspace`, `vibra-cli`, `vibra-schema`, `vibra-conformance`,
 | `crates/vibra-interp/src/lib.rs:47` | `pub struct MemoryBudget` | the default budget |
 | `crates/vibra-types/src/check/mod.rs:292` | `pub fn functions` | the function index of a named declaration |
 | `crates/vibra-types/src/check/mod.rs:273` | `pub fn obligations` | the obligations of the check |
-| `crates/vibra-ir/src/encode.rs:852` | `pub fn value_document` | the `@value.v2` text of the result; its decoder reads an argument |
+| `crates/vibra-ir/src/encode.rs:852` | `pub fn value_document` | the `@value.v2` text of the result; no reader exists, so the argument decoder is `eval::decode_argument` |
 | `crates/vibra-cli/src/test.rs:65` | `pub fn run` | the model of a command that executes under a budget |
 | `crates/vibra-conformance/src/interpret.rs:53` | `pub struct InterpretHandler` | the model of an `interpreterV2` handler |
 
@@ -64,11 +64,15 @@ Proposed: `eval::{eval, EvalRequest, EvalOutcome, decode_argument}`;
    exchange of Q23 needs nothing new here.
 3. A bare `requires` of the subject is discharged at the checked call
    boundary as GUARD-1 discharges a call with constant operands (Q24):
-   refuted is `@contract.refuted` at the predicate, related to the
-   argument; not established is `@contract.unproved`; a discharge the
-   derivation limit stops is `@tool.limitExceeded` at the predicate with
-   status `unknown`; in each case nothing runs.
-4. Evaluation through `vibra_interp::evaluate` with no `HostContext`,
+   refuted is `@contract.refuted` at the predicate; a discharge the
+   compile-time reduction limit stops is `@tool.limitExceeded` at the
+   predicate with status `unknown` and
+   `limits.reached: ["compileTimeReductions"]`; in each case nothing runs.
+   The predicate is certified, so the discharge is an evaluation and is
+   never `@contract.unproved`.
+4. Evaluation through `vibra_interp::evaluate_observed`, the evaluator of
+   `vibra_interp::evaluate` with no `HostContext` that also gives the
+   canonical result text and the observation error,
    under 10,000,000 reductions and the default memory budget, against a
    snapshot taken for this command alone. A reached reduction limit is
    `@tool.limitExceeded` with no location, status `unknown`,
@@ -81,14 +85,16 @@ Proposed: `eval::{eval, EvalRequest, EvalOutcome, decode_argument}`;
 6. `EvalPayload {subject, value, observationError}`, its schema, its
    exhausted form (`value: null`, `observationError: null`); the command;
    `EvalHandler` reading each `arguments` file as a `@value.v2` document
-   and comparing `expect.eval` as a decoded `@value.v2` document (Q31).
+   and comparing `expect.eval` as a decoded `@value.v2` document (Q31), or
+   `expect.observationError` as the observation error record of a test
+   record.
 
 ## Positions
 
 | Rule | Positions, each with a positive and a negative row |
 | --- | --- |
 | an argument decodes against its parameter type | a scalar; a string; a record; a wrapper with `where`; a variant with payload; a list; a dict; against: a wrong width, a refuted `where`, a wrong variant, a wrong field, a missing argument, a `typeInfo` that is not the parameter's |
-| the call boundary discharges a bare guard | a true predicate; against: refuted; not established; the derivation limit reached |
+| the call boundary discharges a bare guard | a true predicate; against: refuted; the compile-time reduction limit reached |
 
 ## Test matrix
 
@@ -111,8 +117,7 @@ Cases are `eval` under `interpreterV2`; `D(T, v)` abbreviates the document
 | `V2-TOOL-eval-member-subject-invalid` | negative | `@app.model.User.nameLength` | `@command.invalidInput` | 05: "one checked pure module function" |
 | `V2-TOOL-eval-requires-passed` | positive | `half --arg D(@i32, 2i32)` with a bare `requires Ordered.greater(n 0i32)` | the value | Q24 |
 | `V2-TOOL-eval-requires-refuted` | negative | `half --arg D(@i32, 0i32)` | `@contract.refuted` at the predicate, `@command.diagnostics` | Q24; 02 GUARD-1 |
-| `V2-TOOL-eval-requires-unproved` | negative | a `fn` whose bare `requires` names a user `Ordered` the rules do not read, with any argument | `@contract.unproved` at the predicate, `@command.diagnostics`, nothing evaluated | 07: "a bare guard is not established by the rules" |
-| `V2-TOOL-eval-requires-exhausted` | negative | a `fn` whose bare `requires` needs more than 100,000 derivations | `@tool.limitExceeded` at the predicate, status `unknown`, nothing evaluated | 07: "the predicate when the limit stopped an obligation, whose status is then `unknown`" |
+| `V2-TOOL-eval-requires-exhausted` | negative | a `fn` whose bare `requires` is a predicate whose evaluation needs more than 10,000,000 reductions | `@tool.limitExceeded` at the predicate, status `unknown`, `limits.reached: ["compileTimeReductions"]`, nothing evaluated | 07: "the predicate when the limit stopped an obligation, whose status is then `unknown`"; 05 Limits: "the reduction limit of a compile-time evaluation is `compileTimeReductions`" |
 | `V2-TOOL-eval-check-error` | negative | a workspace with a type error elsewhere | `@command.diagnostics` with that error, no value | 05: "An unproved static obligation is an error for eval as for check" |
 | `V2-TOOL-eval-std-subject` | positive | a parameterless top-level `fn` of the embedded library | its value | 05: "one checked pure module function" |
 | `V2-TOOL-eval-unencodable-type-invalid` | negative | a `fn` returning a `Fn` | `@command.invalidInput` | Q25; 06: "A function, a procedure, a plan, and a sealed authority have no value encoding" |
@@ -133,10 +138,13 @@ first step whose dependencies own both commands.
 
 ## Diagnostics and schema changes
 
-Codes: `@contract.refuted`, `@contract.unproved`, `@tool.limitExceeded`,
-`@tool.unsupportedValue`, `@runtime.memoryExhausted`. Schema: the `eval`
-payload. The limit name `evalReductions` is the `limits.reached` value
-step 01 wrote into 05 (Q26).
+Codes: `@contract.refuted`, `@tool.limitExceeded`,
+`@tool.unsupportedValue`, `@runtime.memoryExhausted`; a subject whose bare
+`requires` is outside the fragment answers the checker's
+`@contract.unsupportedPredicate`. Schema: the `eval` payload. The limit
+name `evalReductions` is the `limits.reached` value step 01 wrote into 05
+(Q26); the discharge of a bare `requires` reaches
+`compileTimeReductions`.
 
 ## Validation
 

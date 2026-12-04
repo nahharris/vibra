@@ -1,0 +1,14 @@
+id = "V2-TOOL-eval-arg-where-refuted"
+rule = "V2-TOOL-eval-arg-where-refuted"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a wrapper argument whose where is refuted is invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.model.positive'
+arguments = ["arguments/0.vibon"]
+
+[expect]
+verdict = "refuted"

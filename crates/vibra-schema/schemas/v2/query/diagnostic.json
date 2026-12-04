@@ -1,24 +1,33 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:vibra:schema:v2:query:diagnostic",
-  "description": "The diagnostic member: the registry entry of a code subject, present whether or not it was included; unavailable for every other subject.",
+  "description": "The diagnostic member: the registry entry of a code subject, present whether or not it was included; for every other subject the entry with every field null.",
   "$defs": {
-    "diagnostic": {
-      "oneOf": [
-        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
-        { "$ref": "#/$defs/entry" }
-      ]
-    },
+    "diagnostic": { "$ref": "#/$defs/entry" },
     "entry": {
       "type": "object",
       "additionalProperties": false,
       "required": ["code", "level", "domain", "summary", "fixCapability"],
       "properties": {
-        "code": { "$ref": "urn:vibra:schema:v2:diagnostic#/$defs/diagnosticCode" },
-        "level": { "enum": ["@error", "@warning"] },
-        "domain": { "type": "string", "minLength": 1 },
-        "summary": { "type": "string", "minLength": 1 },
-        "fixCapability": { "type": "string", "pattern": "^@[a-zA-Z][a-zA-Z0-9]*$" }
+        "code": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "urn:vibra:schema:v2:diagnostic#/$defs/diagnosticCode" }
+          ]
+        },
+        "level": { "enum": ["@error", "@warning", null] },
+        "domain": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1 }]
+        },
+        "summary": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1 }]
+        },
+        "fixCapability": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "pattern": "^@[a-zA-Z][a-zA-Z0-9]*$" }
+          ]
+        }
       }
     }
   }

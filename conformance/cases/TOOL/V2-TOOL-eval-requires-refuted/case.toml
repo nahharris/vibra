@@ -1,0 +1,20 @@
+id = "V2-TOOL-eval-requires-refuted"
+rule = "V2-TOOL-eval-requires-refuted"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a bare requires refuted at the call boundary is contract.refuted at the predicate and nothing runs"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.half'
+arguments = ["arguments/0.vibon"]
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@contract.refuted"
+level = "@error"
+source = "src/app/math.vib"
+span = { start = 116, end = 139 }

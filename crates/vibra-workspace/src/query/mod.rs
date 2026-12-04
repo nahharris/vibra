@@ -377,10 +377,11 @@ impl Eq for Checked {}
 
 /// The check and the resolution the members of `options` read, for a
 /// subject that names a node; `None` when no member reads them. The check
-/// records the semantic facts only when `context`, `signature`, `type`, or
-/// `effects` is asked for, or the `effectWitnesses` expansion, or an
-/// expansion of [`expansions`] that reads them: every other command and
-/// member checks without them.
+/// records the semantic facts for a position, whose `nodeId` names the node
+/// whose facts its answer holds (RQ-09 of the step 27 review), or when
+/// `context`, `signature`, `type`, or `effects` is asked for, or the
+/// `effectWitnesses` expansion, or an expansion of [`expansions`] that reads
+/// them: every other command and member checks without them.
 fn checked(
     capture: &WorkspaceCapture,
     resolved: &Resolved,
@@ -392,12 +393,14 @@ fn checked(
             .iter()
             .any(|include| includes.contains(include))
     };
-    let facts = reads(&[
-        Include::Context,
-        Include::Signature,
-        Include::Type,
-        Include::Effects,
-    ]) || options.expand.contains(&Expand::EffectWitnesses)
+    let facts = resolved.kind() == ResolvedKind::Position
+        || reads(&[
+            Include::Context,
+            Include::Signature,
+            Include::Type,
+            Include::Effects,
+        ])
+        || options.expand.contains(&Expand::EffectWitnesses)
         || expansions::reads_facts(&options.expand);
     let resolves = options.expand.contains(&Expand::References);
     if !(facts || resolves || reads(&[Include::Visibility, Include::Diagnostics]))
@@ -449,7 +452,9 @@ pub fn query(
         subject: resolved.subject().to_owned(),
         resolved_kind: resolved.kind(),
         identity: resolved.identity().cloned(),
-        node_id: resolved.node_id().map(str::to_owned),
+        node_id: semantic::envelope(capture, &resolved)
+            .map(|envelope| envelope.node_id)
+            .or_else(|| resolved.node_id().map(str::to_owned)),
         workspace_revision: resolved.revision.clone(),
         metadata,
         expansions,

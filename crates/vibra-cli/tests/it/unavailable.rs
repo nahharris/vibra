@@ -70,15 +70,15 @@ fn unavailable_each() {
         checked += 1;
     }
     assert_eq!(
-        checked, 12,
-        "every line of the inventory but `help`, `fmt`, `check`, `test`, `run`, `approve`, `query`, \
-         `reference`, and the written edits"
+        checked, 11,
+        "every line of the inventory but `help`, `fmt`, `check`, `test`, `run`, `approve`, `eval`, \
+         `query`, `reference`, and the written edits"
     );
 }
 
 #[test]
 fn well_formed_lines_with_operands_and_options_are_unavailable() {
-    let lines: [&[&str]; 16] = [
+    let lines: [&[&str]; 15] = [
         &["project", "init"],
         &["project", "init", "dest"],
         &["project", "inspect"],
@@ -87,7 +87,6 @@ fn well_formed_lines_with_operands_and_options_are_unavailable() {
         &["project", "sync"],
         &["lint", "@app", "--write"],
         &["build"],
-        &["eval", "@app.main.f", "--arg", "1", "--arg", "2"],
         &["build", "@app", "--target", "x86_64-pc-windows-msvc"],
         &["edit", "fix", "@app.main.f", "--write"],
         &["edit", "rename", "@app.main.f", "g", "--write"],
@@ -96,7 +95,7 @@ fn well_formed_lines_with_operands_and_options_are_unavailable() {
         &["mcp", "--read-only", "x"],
         &["check", "--write-nothing"],
     ];
-    for line in &lines[..15] {
+    for line in &lines[..14] {
         let mut arguments = vec!["--format", "json"];
         arguments.extend_from_slice(line);
         let (code, document) = envelope(&arguments);
@@ -105,7 +104,7 @@ fn well_formed_lines_with_operands_and_options_are_unavailable() {
     }
     // The last row is not well formed: it names an option no line has.
     let mut arguments = vec!["--format", "json"];
-    arguments.extend_from_slice(lines[15]);
+    arguments.extend_from_slice(lines[14]);
     assert_eq!(run(&arguments).code, 2);
 }
 
@@ -143,8 +142,7 @@ fn the_program_arguments_of_run_are_every_token_after_the_separator() {
 /// not take, is invalid input.
 #[test]
 fn the_expectations_are_grammar_and_unavailable_lines_stay_unavailable() {
-    let unavailable: [&[&str]; 3] = [
-        &["eval", "nonsense", "--arg", "bogus"],
+    let unavailable: [&[&str]; 2] = [
         &[
             "edit",
             "imports",

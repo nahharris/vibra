@@ -106,8 +106,10 @@ the schema `urn:vibra:schema:v2:query`;
    declaration named `do` is `@app.math.do`; a string selects the test of
    that name; at a declaration, a test, or an `impl` block a reserved word
    selects the section it introduces (an absent optional section resolves
-   to an empty span at its canonical position; a section the construct does
-   not admit selects nothing), and when the reader also recovered a member
+   to an empty span at its canonical position in its construct, after the
+   last written part of a lower rank, a `case` standing where `of` stands,
+   else after the head, so the absent `of` of a type stands before its
+   cases; a section the construct does not admit selects nothing), and when the reader also recovered a member
    of that name under the node the part is `Ambiguous` with the section and
    the member as candidates, each with its span; at a type or an interface
    a word selects the member, case, or associated type of that name (a

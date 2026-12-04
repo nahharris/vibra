@@ -4,7 +4,7 @@
   identity: {canonical: "sha256:02018c63f288fbd9c9b157fe12b15180d4c076fc74189476c17306fa976a03d8" kind: "@fn"}
   metadata: [
     "identity": {canonical: "sha256:02018c63f288fbd9c9b157fe12b15180d4c076fc74189476c17306fa976a03d8" kind: "@fn"}
-    "nodeId": "src/app/main.vib#37-38"
+    "nodeId": "src/app/main.vib#37-39"
     "resolvedKind": "position"
     "type": {
       expectedType: {status: "unavailable" value: @null}

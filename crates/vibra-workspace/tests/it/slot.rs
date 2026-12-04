@@ -24,7 +24,7 @@ dependencies: [\"money\": {kind: @path path: \"money\"}]}";
 pub(crate) const MAIN: &str = "fn main returns r: I32 do\n  return 0i32\nendfn\n";
 
 pub(crate) const MATH: &str = "use @money.cents as str enduse\n\n\
-fn double takes {x: I32} returns r: I32 do\n  return x + x\nendfn\n";
+fn double takes {x: I32} returns r: I32 do\n  return I32.add(x x)\nendfn\n";
 
 pub(crate) const MODEL: &str = "interface Printable\n  fn render takes {value: Self} returns text: Str endfn\n\
 endinterface\n\ntype User of {name: Str}\n  impl Printable\n    \
@@ -156,7 +156,7 @@ fn the_subject_grammar_has_four_forms() {
 fn a_position_is_the_smallest_node_of_a_captured_document() {
     let directory = tree("slot-position", &[("notes.txt", "x")]);
     let capture = captured(&directory);
-    let offset = MATH.find("x + x").expect("the body");
+    let offset = MATH.find("x x)").expect("the argument");
     expect(
         &capture,
         &format!("src/app/math.vib:{offset}"),
@@ -224,7 +224,7 @@ fn each_part_is_a_key_at_its_node() {
         &capture,
         "@app.math.double.do",
         math,
-        span_of(MATH, "do\n  return x + x", None),
+        span_of(MATH, "do\n  return I32.add(x x)", None),
         SlotKind::Section("do"),
     );
     // An absent section: the empty span after the last written section

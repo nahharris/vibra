@@ -3,9 +3,9 @@
   resolvedKind: "slot"
   identity: {canonical: "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5" kind: "@fn"}
   metadata: {
-    diagnostics: []
+    diagnostics: {status: "exact" value: []}
     identity: {canonical: "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5" kind: "@fn"}
-    nodeId: "src/app/math.vib#40-64"
+    nodeId: "src/app/math.vib#45-64"
     resolvedKind: "slot"
     source: {
       span: {

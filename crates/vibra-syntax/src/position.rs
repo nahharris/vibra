@@ -134,12 +134,13 @@ pub enum Owner {
 
 /// The sections that are a declaration's structure rather than a row of
 /// [`crate::source::keyword::ADMISSIBLE_SECTIONS`], by declaration kind (the
-/// source chapter's grammar): the body of a `type`, the body of a callable,
-/// the `takes` and body of a `test`, the value of a module `let`, and the
-/// alias of a `use`. The signature of a callable is
-/// [`SIGNATURE_SECTIONS`].
+/// source chapter's grammar): the body of a `type`, both of its alternatives
+/// (`of` and the `case` list, whichever is written, since the switch from
+/// one to the other is one plan), the body of a callable, the `takes` and
+/// body of a `test`, the value of a module `let`, and the alias of a `use`.
+/// The signature of a callable is [`SIGNATURE_SECTIONS`].
 pub const STRUCTURE: &[(&str, &[&str])] = &[
-    ("type", &["of"]),
+    ("type", &["of", "case"]),
     ("fn", &["do"]),
     ("proc", &["do"]),
     ("anonFn", &["do"]),
@@ -154,11 +155,12 @@ pub const STRUCTURE: &[(&str, &[&str])] = &[
 /// canonical order with `do` last: its row, its signature when it is a
 /// callable, and its [`STRUCTURE`], without the sections only the standard
 /// library writes (no position or slot subject reaches its modules) and
-/// those its `owner` excludes. A variant type's body is its case list, so it
-/// admits no `of`. The one table the slot resolver and the structural record
-/// read.
+/// those its `owner` excludes. A kind admits the same words whatever a
+/// declaration of it writes: a `type` admits `of` beside its cases and the
+/// `case` list beside its `of`. The one table the slot resolver and the
+/// structural record read.
 #[must_use]
-pub fn admitted_sections(kind: &str, owner: Owner, variant: bool) -> Vec<&'static str> {
+pub fn admitted_sections(kind: &str, owner: Owner) -> Vec<&'static str> {
     let signature: &[&'static str] =
         if matches!(kind, "fn" | "proc" | "anonFn" | "anonProc") {
             SIGNATURE_SECTIONS
@@ -182,16 +184,17 @@ pub fn admitted_sections(kind: &str, owner: Owner, variant: bool) -> Vec<&'stati
         .copied()
         .filter(|section| !STANDARD_LIBRARY_SECTIONS.contains(section))
         .filter(|section| !excluded.contains(section))
-        .filter(|section| !(variant && *section == "of"))
         .collect::<Vec<_>>();
     sections.sort_by_key(|section| rank(section));
     sections
 }
 
-/// The canonical rank of a section word; `do`, which closes every body,
-/// last.
+/// The canonical rank of a section word (01 Canonical format); the `case`
+/// list, the other alternative of a type's body, at the rank of `of`; `do`,
+/// which closes every body, last.
 #[must_use]
 pub fn rank(word: &str) -> usize {
+    let word = if word == "case" { "of" } else { word };
     section_rank(word).unwrap_or(usize::MAX)
 }
 
@@ -247,7 +250,9 @@ impl<'a> Structural<'a> {
     }
 
     /// The section words the enclosing declaration still admits at the
-    /// offset, in canonical order, when the node is one of the
+    /// offset ([`admitted_sections`] less the written ones; a `case` list,
+    /// never written whole, stays admitted), in canonical order, when the
+    /// node is one of the
     /// declaration's own tokens or the trivia between them; none on its head,
     /// where no section stands. `None` where the record computes no forms:
     /// past the declaration's `do`, which is its body, and below its own
@@ -728,10 +733,6 @@ fn forms(path: &[&CstNode], text: &str, offset: usize) -> Option<Vec<&'static st
             _ => Owner::Module,
         });
     let children = declaration.children();
-    let variant = declaration.kind() == SyntaxKind::TypeDecl
-        && children
-            .iter()
-            .any(|child| child.kind() == SyntaxKind::Case);
     let mut written = Vec::new();
     let mut head_end = None;
     let mut in_head = true;
@@ -782,7 +783,7 @@ fn forms(path: &[&CstNode], text: &str, offset: usize) -> Option<Vec<&'static st
         return Some(Vec::new());
     }
     Some(
-        admitted_sections(kind, owner, variant)
+        admitted_sections(kind, owner)
             .into_iter()
             .filter(|section| !written.contains(section))
             .collect(),

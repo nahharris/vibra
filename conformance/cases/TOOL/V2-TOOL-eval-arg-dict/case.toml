@@ -1,0 +1,15 @@
+id = "V2-TOOL-eval-arg-dict"
+rule = "V2-TOOL-eval-arg-dict"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a dict argument in key order decodes against a Dict parameter"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.model.table'
+arguments = ["arguments/0.vibon"]
+
+[expect]
+verdict = "accepted"
+eval = "eval.vibon"

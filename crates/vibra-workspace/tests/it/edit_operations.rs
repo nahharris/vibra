@@ -931,3 +931,158 @@ fn a_splice_is_reported() {
     assert!(found[1].contains("splice.rs:3 writes text"));
     assert!(found[2].contains("splice.rs:4 appends text outside `parse`"));
 }
+
+/// A model module whose `Shape` writes its cases, then `visibility`, as the
+/// formatter orders them, and whose `Reading` writes `of`.
+const SWITCH: &str = "type Shape\n  case circle {radius: I32}\n  case square {side: I32}\n  visibility @public\nendtype\n\ntype Reading of I32\n  visibility @public\nendtype\n";
+
+/// The same `Shape` with its `visibility` written before its cases.
+const SWITCH_VISIBILITY_FIRST: &str = "type Shape\n  visibility @public\n  case circle {radius: I32}\n  case square {side: I32}\nendtype\n\ntype Reading of I32\n  visibility @public\nendtype\n";
+
+fn switch_tree(label: &str, model: &str) -> TempDir {
+    TempDir::project(label, PROJECT, &[("src/app/model.vib", model)])
+}
+
+/// The `@nominal` postconditions of `plan`, each `(before, after)` present.
+fn nominal(plan: &EditPlan) -> Vec<(bool, bool)> {
+    plan.postconditions
+        .iter()
+        .filter(|postcondition| postcondition.kind == PostconditionKind::Nominal)
+        .map(|postcondition| {
+            (
+                postcondition.before.is_some(),
+                postcondition.after.is_some(),
+            )
+        })
+        .collect()
+}
+
+/// Whether `plan` holds one `@claim`, the switched type's: no other
+/// declaration of the tree changes its claim, and no case added or removed
+/// holds it.
+fn claims_once(plan: &EditPlan) -> bool {
+    let of_kind = |kind: PostconditionKind| {
+        plan.postconditions
+            .iter()
+            .filter(move |postcondition| postcondition.kind == kind)
+            .map(|postcondition| postcondition.declaration.as_str())
+    };
+    let claimed = of_kind(PostconditionKind::Claim).collect::<Vec<_>>();
+    claimed.len() == 1
+        && of_kind(PostconditionKind::Nominal)
+            .all(|declaration| !claimed.contains(&declaration))
+}
+
+/// `V2-TOOL-edit-plan-representation-switch` (Q1: "a representation switch
+/// is the plan that removes every case and replaces `.of`, valid as a
+/// unit"), on a canonical tree and on one that writes `visibility` first:
+/// one plan, `@claim` for `Shape`, `@nominal` for each case removed.
+#[test]
+fn a_representation_switch_is_one_plan() {
+    let canonical_model = canonical(SWITCH);
+    assert_eq!(canonical_model, SWITCH, "the canonical layout");
+    for (label, model) in [
+        ("ops-switch", SWITCH),
+        ("ops-switch-first", SWITCH_VISIBILITY_FIRST),
+    ] {
+        let directory = switch_tree(label, model);
+        let plan = the_plan(
+            &directory,
+            &[
+                remove("@app.model.Shape.circle"),
+                remove("@app.model.Shape.square"),
+                replace("@app.model.Shape.of", "F64"),
+            ],
+        );
+        let text = after(&directory, &plan, "src/app/model.vib");
+        assert!(text.contains("type Shape of F64\n"), "{label}: {text}");
+        assert!(!text.contains("case "), "{label}: {text}");
+        assert!(
+            plan.resulting_diagnostics.is_empty(),
+            "{label}: {:?}",
+            plan.resulting_diagnostics
+        );
+        assert!(claims_once(&plan), "{label}: {:?}", plan.postconditions);
+        assert_eq!(
+            nominal(&plan),
+            [(true, false), (true, false)],
+            "{label}: {:?}",
+            plan.postconditions
+        );
+    }
+}
+
+/// `V2-TOOL-edit-plan-representation-switch-to-cases`: the opposite switch,
+/// `.of` removed and cases inserted, is one plan too, with `@claim` for
+/// `Reading` and `@nominal` for each case it adds.
+#[test]
+fn the_opposite_switch_is_one_plan() {
+    let directory = switch_tree("ops-switch-cases", SWITCH);
+    let plan = the_plan(
+        &directory,
+        &[
+            remove("@app.model.Reading.of"),
+            insert(
+                "@app.model.Reading",
+                "case celsius {value: I32}\ncase kelvin {value: I32}",
+            ),
+        ],
+    );
+    let text = after(&directory, &plan, "src/app/model.vib");
+    assert!(!text.contains("of I32"), "{text}");
+    assert!(text.contains("case celsius {value: I32}"), "{text}");
+    assert!(
+        plan.resulting_diagnostics.is_empty(),
+        "{:?}",
+        plan.resulting_diagnostics
+    );
+    assert!(claims_once(&plan), "{:?}", plan.postconditions);
+    assert_eq!(
+        nominal(&plan),
+        [(false, true), (false, true)],
+        "{:?}",
+        plan.postconditions
+    );
+}
+
+/// `V2-TOOL-edit-replace-of-beside-cases-syntax` and
+/// `V2-TOOL-edit-plan-remove-every-case-syntax`: each half of a switch
+/// alone composes a `type` with neither or both alternatives of the
+/// grammar, a syntax rejection of the plan over the composed document, in
+/// either direction.
+#[test]
+fn each_half_of_a_switch_alone_is_a_syntax_rejection() {
+    let halves: [(&str, &[Operation]); 4] = [
+        ("of", &[replace("@app.model.Shape.of", "F64")]),
+        (
+            "cases",
+            &[
+                remove("@app.model.Shape.circle"),
+                remove("@app.model.Shape.square"),
+            ],
+        ),
+        ("remove-of", &[remove("@app.model.Reading.of")]),
+        (
+            "insert-case",
+            &[insert("@app.model.Reading", "case celsius {value: I32}")],
+        ),
+    ];
+    for (label, operations) in halves {
+        for (layout, model) in
+            [("canonical", SWITCH), ("first", SWITCH_VISIBILITY_FIRST)]
+        {
+            let directory = switch_tree(&format!("ops-half-{label}-{layout}"), model);
+            let answer = planned(&directory, operations);
+            let Planned::Syntax(diagnostics, texts) = answer else {
+                panic!("{label} {layout}: {answer:?}");
+            };
+            assert!(
+                diagnostics.iter().any(|diagnostic| diagnostic.code()
+                    == DiagnosticCode::SyntaxInvalidForm
+                    && diagnostic.source_id() == Some("src/app/model.vib")),
+                "{label} {layout}: {diagnostics:?}"
+            );
+            assert!(texts.contains_key("src/app/model.vib"), "{label} {layout}");
+        }
+    }
+}

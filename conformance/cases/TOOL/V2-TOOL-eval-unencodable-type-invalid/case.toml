@@ -1,0 +1,13 @@
+id = "V2-TOOL-eval-unencodable-type-invalid"
+rule = "V2-TOOL-eval-unencodable-type-invalid"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a function whose result type has no value encoding is invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.adder'
+
+[expect]
+verdict = "refuted"
