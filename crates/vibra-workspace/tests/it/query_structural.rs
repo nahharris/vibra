@@ -33,14 +33,14 @@ fn member(result: &QueryResult) -> &Member {
 fn a_position_answers_its_structural_record() {
     let directory = tree("structural-record", &[]);
     let capture = captured(&directory);
-    let offset = MATH.find("x + x").expect("the body");
+    let offset = MATH.find("x x)").expect("the argument");
     let result = answer(&capture, &format!("src/app/math.vib:{offset}"));
     assert_eq!(member(&result).status, MemberStatus::Exact);
     let rendered = result.payload().to_string();
     let expected = format!(
         "\"syntax\":{{\"schemaVersion\":2,\"offset\":{offset},\"sourceId\":\"src/app/math.vib\",\
          \"span\":{{\"sourceId\":\"src/app/math.vib\",\"start\":{offset},\"end\":{},\
-         \"startPosition\":{{\"line\":4,\"column\":10}},\"endPosition\":{{\"line\":4,\"column\":11}}}},\
+         \"startPosition\":{{\"line\":4,\"column\":18}},\"endPosition\":{{\"line\":4,\"column\":19}}}},\
          \"mode\":\"source\",\"syntaxKind\":\"@identifier\",\"category\":\"expression\",\
          \"status\":\"exact\",\"permittedForms\":null,\"permittedLabels\":null}}",
         offset + 1

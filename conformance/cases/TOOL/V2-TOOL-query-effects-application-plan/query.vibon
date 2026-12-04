@@ -11,7 +11,7 @@
       awaited: {status: "exact" value: @null}
     }
     identity: {canonical: "sha256:c48f574e587f0cbef15e74fa0038b9093539505bde8bb6cb391614ef4d393d06" kind: "@fn"}
-    nodeId: "src/app/main.vib#266-267"
+    nodeId: "src/app/main.vib#248-286"
     resolvedKind: "position"
   }
   expansions: [:]

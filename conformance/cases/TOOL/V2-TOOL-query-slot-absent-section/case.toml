@@ -2,12 +2,13 @@ id = "V2-TOOL-query-slot-absent-section"
 rule = "V2-TOOL-query-slot-absent-section"
 profile = "toolingV2"
 operation = "query"
-description = "05-tooling.md#workspace-queries: a section the declaration admits and does not write is the empty span at its canonical position, after the returns section"
+description = "05-tooling.md#workspace-queries: a section the declaration admits and does not write has a place and no node: its nodeId is null, and its source is the empty span at its canonical position, after the returns section, with empty text"
 
 [inputs]
 tree = "tree"
 project = "tree/project.vibon"
 subject = '@app.math.double.requires'
+include = ["source"]
 
 [expect]
 verdict = "accepted"

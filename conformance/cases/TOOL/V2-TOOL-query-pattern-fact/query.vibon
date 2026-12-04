@@ -4,7 +4,7 @@
   identity: {canonical: "sha256:6d43c69698e6eb07448b50162980c04e790e46ec639760434438b65451e5f357" kind: "@fn"}
   metadata: {
     identity: {canonical: "sha256:6d43c69698e6eb07448b50162980c04e790e46ec639760434438b65451e5f357" kind: "@fn"}
-    nodeId: "src/app/main.vib#144-145"
+    nodeId: "src/app/main.vib#132-155"
     resolvedKind: "position"
     signature: {
       declaration: {status: "exact" value: {

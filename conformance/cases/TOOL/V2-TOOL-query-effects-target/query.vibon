@@ -29,7 +29,7 @@
       awaited: {status: "exact" value: {operation: "io.stdoutText" delivery: "@once" binding: {status: "exact" value: {leaf: "@out" operationInterface: {path: "@std.io.StdoutText" seed: "sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11"} provider: "@host.io.stdout" policy: "" limits: @null}}}}
     }
     identity: {canonical: "sha256:fee86afdde2750786f850a2f3b3da704ff413e29a5b6753e40cc06f42d0d555e" kind: "@proc"}
-    nodeId: "src/app/main.vib#543-544"
+    nodeId: "src/app/main.vib#527-553"
     resolvedKind: "position"
   }
   expansions: [:]

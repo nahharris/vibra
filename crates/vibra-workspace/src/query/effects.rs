@@ -531,8 +531,11 @@ fn grant_leaves(
 
 /// The `authority` field at a position: one entry per grant leaf of each
 /// grant-typed local name binding scopes there, in the order of their
-/// binders; unavailable at an entity or a slot, outside every statement,
-/// or when a local's type is not known.
+/// binders. It is computed from the visible locals, so it is never more
+/// certain than they are (RQ-04 of the step 27 review): unavailable at an
+/// entity or a slot and outside every statement, where the visible locals
+/// are, or when a local's type is not known; an exact empty list only where
+/// the visible locals are one.
 fn authority_json(
     inputs: &CheckedInputs,
     facts: &Facts,
@@ -540,8 +543,8 @@ fn authority_json(
     located: &Located,
     enclosing: &Enclosing<'_>,
 ) -> Json {
-    // Outside every statement and guard no local is in scope, so no grant
-    // is known there.
+    // Outside every statement and guard the visible locals are unknown, and
+    // so is every grant they would bind.
     let Some(visible) = resolution
         .visible_locals()
         .into_iter()
@@ -551,7 +554,7 @@ fn authority_json(
         })
         .min_by_key(|visible| visible.span().len())
     else {
-        return exact(Json::Array(Vec::new()));
+        return unavailable();
     };
     let (entry, receiver) = match enclosing {
         Enclosing::Body(body) => (entry_of(inputs, body), body.receiver.as_ref()),
@@ -737,7 +740,9 @@ pub fn effects(
     let Some(located) = locate(capture, resolved) else {
         return Member::unavailable();
     };
-    let Some((facts, resolution)) = facts(inputs) else {
+    let found =
+        facts(inputs).filter(|_| !super::semantic::holds_no_fact(capture, resolved));
+    let Some((facts, resolution)) = found else {
         return member(object(vec![
             ("enclosing", unavailable()),
             ("application", unavailable()),

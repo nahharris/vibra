@@ -19,7 +19,7 @@ use vibra_syntax::source::{AtomPart, Declaration};
 use vibra_syntax::{is_reserved_word, parse_source};
 
 use super::{
-    Identity, Member, MemberStatus, MemberValue, QueryOptions, QueryRefusal,
+    Identity, Include, Member, MemberStatus, MemberValue, QueryOptions, QueryRefusal,
     QueryResult, Resolved, ResolvedKind,
 };
 use crate::format_plan::WorkspaceCapture;
@@ -145,8 +145,8 @@ pub fn resolve_subject(
         }
         _ => ResolvedKind::Slot,
     };
-    let node_id = (slot.exists && slot.kind != SlotKind::ModuleDirectory)
-        .then(|| format!("{}#{}-{}", slot.path, slot.span.start(), slot.span.end()));
+    let node_id = node_of(capture, &slot)
+        .map(|span| format!("{}#{}-{}", slot.path, span.start(), span.end()));
     Ok(Resolved {
         subject: text.to_owned(),
         kind,
@@ -157,6 +157,23 @@ pub fn resolve_subject(
         revision,
         checked: None,
     })
+}
+
+/// The span of the node a slot names (RQ-10 of the step 27 review): a
+/// section's operand, the node `edit replace` takes and `source` reads, and
+/// every other slot's own span. An absent section has a place and no node,
+/// and so has a module to create and a directory of modules.
+fn node_of(capture: &WorkspaceCapture, slot: &Slot) -> Option<ByteSpan> {
+    if !slot.exists || slot.kind == SlotKind::ModuleDirectory {
+        return None;
+    }
+    match slot.kind {
+        SlotKind::Section(_) if slot.span.is_empty() => None,
+        SlotKind::Section(_) => {
+            super::semantic::slot_source(capture, slot).map(|(span, _)| span)
+        }
+        _ => Some(slot.span),
+    }
 }
 
 /// The `@tool.invalidPlan` of an ambiguous subject: no primary location,
@@ -436,9 +453,80 @@ fn identity_json(identity: Option<&Identity>) -> Json {
     })
 }
 
+/// The shape of the include `include` where it holds no fact: the member's
+/// own fields, each `{status: "unavailable", value: null}`, and each of its
+/// fields that carries no status `null` (RQ-11 of the step 27 review). The
+/// structural record states its version and the status `unavailable`.
+/// `index`, whose shape its own step defines, is the unavailable field.
+fn unavailable_include(include: Include) -> Json {
+    let fields = |names: &[&str], value: fn() -> Json| {
+        Json::Object(
+            names
+                .iter()
+                .map(|name| ((*name).to_owned(), value()))
+                .collect(),
+        )
+    };
+    match include {
+        Include::Syntax => Json::Object(
+            [
+                ("schemaVersion", Json::Integer(2)),
+                ("offset", Json::Null),
+                ("sourceId", Json::Null),
+                ("span", Json::Null),
+                ("mode", Json::Null),
+                ("syntaxKind", Json::Null),
+                ("category", Json::Null),
+                ("status", Json::string("unavailable")),
+                ("permittedForms", Json::Null),
+                ("permittedLabels", Json::Null),
+            ]
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), value))
+            .collect(),
+        ),
+        Include::Context => {
+            let mut context = vec![("nodeId".to_owned(), Json::Null)];
+            if let Json::Object(rest) = fields(
+                &[
+                    "role",
+                    "context",
+                    "identity",
+                    "visibleLocals",
+                    "visibleImports",
+                    "declarationCandidates",
+                ],
+                super::semantic::unavailable,
+            ) {
+                context.extend(rest);
+            }
+            Json::Object(context)
+        }
+        Include::Source => fields(&["span", "text"], || Json::Null),
+        Include::Signature => fields(
+            &["declaration", "application", "pattern", "obligations"],
+            super::semantic::unavailable,
+        ),
+        Include::Type => fields(
+            &["expectedType", "observedType"],
+            super::semantic::unavailable,
+        ),
+        Include::Effects => fields(
+            &["enclosing", "application", "target", "authority", "awaited"],
+            super::semantic::unavailable,
+        ),
+        Include::Visibility => fields(&["access", "representation"], || Json::Null),
+        Include::Diagnostic => fields(
+            &["code", "level", "domain", "summary", "fixCapability"],
+            || Json::Null,
+        ),
+        Include::Diagnostics | Include::Index => super::semantic::unavailable(),
+    }
+}
+
 /// The JSON form of a member: the value of one that was produced, and
-/// `{status: "unavailable", value: null}` for one that holds no fact.
-fn member_json(member: &Member) -> Json {
+/// `unavailable` for one that holds no fact.
+fn member_json(member: &Member, unavailable: impl FnOnce() -> Json) -> Json {
     match &member.value {
         Some(MemberValue::Diagnostic(entry)) => Json::Object(vec![
             ("code".to_owned(), Json::string(entry.code)),
@@ -452,10 +540,7 @@ fn member_json(member: &Member) -> Json {
         ]),
         Some(MemberValue::Syntax(record)) => record.json(),
         Some(MemberValue::Semantic(value)) => value.clone(),
-        None => Json::Object(vec![
-            ("status".to_owned(), Json::string(member.status.as_str())),
-            ("value".to_owned(), Json::Null),
-        ]),
+        None => unavailable(),
     }
 }
 
@@ -475,12 +560,20 @@ impl QueryResult {
             ("resolvedKind".to_owned(), kind.clone()),
         ];
         metadata.extend(self.metadata.iter().map(|(include, member)| {
-            (include.as_str().to_owned(), member_json(member))
+            (
+                include.as_str().to_owned(),
+                member_json(member, || unavailable_include(*include)),
+            )
         }));
         let expansions = self
             .expansions
             .iter()
-            .map(|(expand, member)| (expand.as_str().to_owned(), member_json(member)))
+            .map(|(expand, member)| {
+                (
+                    expand.as_str().to_owned(),
+                    member_json(member, super::semantic::unavailable),
+                )
+            })
             .collect();
         Json::Object(vec![
             ("subject".to_owned(), Json::string(&self.subject)),

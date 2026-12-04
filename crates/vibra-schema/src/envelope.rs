@@ -405,25 +405,56 @@ impl Envelope {
         }
     }
 
-    /// The exhausted envelope of this one: status `unknown`, result
-    /// `@command.diagnostics`, `diagnostic` (one `@tool.limitExceeded` with
-    /// no location) as its only diagnostic, `limit` the only limit reached,
-    /// an incomplete observation, no approval listed, and the payload's
-    /// exhausted form. Its command, tool version, revision, and limit
-    /// profile are this envelope's.
+    /// The exhausted envelope of this one, which loses no limit and no
+    /// result: status `unknown`; every limit this envelope reached, in its
+    /// order, then `limit`; the diagnostics of the limits it reached (each
+    /// `@tool.limitExceeded`, or `@runtime.memoryExhausted` for the memory
+    /// limit), then `diagnostic` (one `@tool.limitExceeded` with no
+    /// location); the greater, in the order of the result table, of this
+    /// envelope's result and `@command.diagnostics`, so `@command.ok` becomes
+    /// `@command.diagnostics` and a greater result stays; an incomplete
+    /// observation, no approval listed, and the payload's exhausted form. Its
+    /// command, tool version, revision, and limit profile are this
+    /// envelope's.
     #[must_use]
     pub fn exhausted(&self, limit: &str, diagnostic: DiagnosticDocument) -> Self {
+        let rank = |result: CommandOutcome| {
+            CommandOutcome::ALL
+                .iter()
+                .position(|known| *known == result)
+        };
+        let result = if rank(self.result) > rank(CommandOutcome::Diagnostics) {
+            self.result
+        } else {
+            CommandOutcome::Diagnostics
+        };
+        let mut reached = self.limits.reached.clone();
+        if !reached.iter().any(|known| known == limit) {
+            reached.push(limit.to_owned());
+        }
+        let mut diagnostics = self
+            .diagnostics
+            .iter()
+            .filter(|kept| {
+                matches!(
+                    kept.code.as_str(),
+                    "@tool.limitExceeded" | "@runtime.memoryExhausted"
+                )
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        diagnostics.push(diagnostic);
         Self {
             schema_version: self.schema_version,
             tool_version: self.tool_version.clone(),
             command: self.command.clone(),
             workspace_revision: self.workspace_revision.clone(),
             status: Status::Unknown,
-            result: CommandOutcome::Diagnostics,
-            diagnostics: vec![diagnostic],
+            result,
+            diagnostics,
             limits: Limits {
                 profile: self.limits.profile.clone(),
-                reached: vec![limit.to_owned()],
+                reached,
                 complete: false,
             },
             approvals: Vec::new(),

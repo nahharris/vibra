@@ -29,7 +29,7 @@
       awaited: {status: "exact" value: {operation: "fs.readText" delivery: "@once" binding: {status: "exact" value: {leaf: "@notes.reader" operationInterface: {path: "@std.fs.DirReadText" seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"} provider: "@host.fs.directory" policy: "sha256:5deae5223f065bd0470333f79d8dbada1c3f8ab74407fe0879f0392ba52b162b" limits: @null}}}}
     }
     identity: {canonical: "sha256:fee86afdde2750786f850a2f3b3da704ff413e29a5b6753e40cc06f42d0d555e" kind: "@proc"}
-    nodeId: "src/app/main.vib#445-446"
+    nodeId: "src/app/main.vib#429-464"
     resolvedKind: "position"
   }
   expansions: [:]

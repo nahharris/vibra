@@ -420,7 +420,12 @@ fn a_query_payload_with_every_member_validates_through_the_references() {
             })
             .collect::<serde_json::Map<_, _>>()
     };
-    let mut metadata = members(&includes);
+    let mut metadata = members(&["index"]);
+    metadata.extend(
+        crate::query_payload::unavailable_members()
+            .into_iter()
+            .map(|(name, shape)| (name.to_owned(), shape)),
+    );
     metadata.insert("nodeId".to_owned(), json!("src/app/main.vib#0-4"));
     metadata.insert("identity".to_owned(), json!(null));
     metadata.insert("resolvedKind".to_owned(), json!("slot"));

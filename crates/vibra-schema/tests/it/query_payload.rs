@@ -28,7 +28,10 @@ fn entity() -> Value {
             "nodeId": "src/app/math.vib#32-95",
             "identity": {"kind": "@fn", "canonical": CANONICAL},
             "resolvedKind": "entity",
-            "type": {"status": "unavailable", "value": null}
+            "type": {
+                "expectedType": {"status": "unavailable", "value": null},
+                "observedType": {"status": "unavailable", "value": null}
+            }
         },
         "expansions": {}
     })
@@ -175,14 +178,16 @@ fn the_compact_metadata_is_closed() {
     validate_against(QUERY_SCHEMA_ID, &module).expect("a module directory has no node");
 }
 
-/// Q37: `diagnostic` is the registry entry of a code subject, or the
-/// unavailable form; the entry is closed and its level is an error or a
-/// warning.
+/// Q37: `diagnostic` is the registry entry of a code subject, or the entry
+/// with every field `null`; the entry is closed and its level is an error or
+/// a warning.
 #[test]
 fn the_diagnostic_member_is_an_entry_or_unavailable() {
     let mut unavailable = code();
-    unavailable["metadata"]["diagnostic"] =
-        json!({"status": "unavailable", "value": null});
+    unavailable["metadata"]["diagnostic"] = json!({
+        "code": null, "level": null, "domain": null, "summary": null,
+        "fixCapability": null
+    });
     validate_against(QUERY_SCHEMA_ID, &unavailable).expect("unavailable");
     let mutations: [Mutation; 5] = [
         ("a note level", |value| {
@@ -207,6 +212,95 @@ fn the_diagnostic_member_is_an_entry_or_unavailable() {
         mutate(&mut value);
         assert!(validate_against(QUERY_SCHEMA_ID, &value).is_err(), "{name}");
     }
+}
+
+/// `{status: "unavailable", value: null}`: one field that holds no fact.
+fn field() -> Value {
+    json!({"status": "unavailable", "value": null})
+}
+
+/// RQ-11 (step 27 review): each member where it does not apply, in its own
+/// shape, every field unavailable and every field with no status `null`.
+pub(crate) fn unavailable_members() -> [(&'static str, Value); 9] {
+    [
+        (
+            "syntax",
+            json!({
+                "schemaVersion": 2, "offset": null, "sourceId": null,
+                "span": null, "mode": null, "syntaxKind": null,
+                "category": null, "status": "unavailable",
+                "permittedForms": null, "permittedLabels": null
+            }),
+        ),
+        (
+            "context",
+            json!({
+                "nodeId": null, "role": field(), "context": field(),
+                "identity": field(), "visibleLocals": field(),
+                "visibleImports": field(), "declarationCandidates": field()
+            }),
+        ),
+        ("source", json!({"span": null, "text": null})),
+        (
+            "signature",
+            json!({
+                "declaration": field(), "application": field(),
+                "pattern": field(), "obligations": field()
+            }),
+        ),
+        (
+            "type",
+            json!({"expectedType": field(), "observedType": field()}),
+        ),
+        (
+            "effects",
+            json!({
+                "enclosing": field(), "application": field(),
+                "target": field(), "authority": field(), "awaited": field()
+            }),
+        ),
+        (
+            "visibility",
+            json!({"access": null, "representation": null}),
+        ),
+        ("diagnostics", field()),
+        (
+            "diagnostic",
+            json!({
+                "code": null, "level": null, "domain": null, "summary": null,
+                "fixCapability": null
+            }),
+        ),
+    ]
+}
+
+/// RQ-11 (step 27 review), 05: "A member has one shape for every kind of
+/// subject." Each member validates in its unavailable shape, and the one
+/// collapsed `{status, value}` is refused for every member but
+/// `diagnostics`, whose shape it is.
+#[test]
+fn a_member_has_one_shape() {
+    for (name, shape) in unavailable_members() {
+        let mut value = entity();
+        value["metadata"][name] = shape;
+        validate_against(QUERY_SCHEMA_ID, &value).expect(name);
+        let mut collapsed = entity();
+        collapsed["metadata"][name] = field();
+        assert_eq!(
+            validate_against(QUERY_SCHEMA_ID, &collapsed).is_err(),
+            name != "diagnostics",
+            "{name}"
+        );
+    }
+    let mut listed = entity();
+    listed["metadata"]["diagnostics"] = json!([]);
+    assert!(
+        validate_against(QUERY_SCHEMA_ID, &listed).is_err(),
+        "a bare list"
+    );
+    let mut exact = entity();
+    exact["metadata"]["diagnostics"] = json!({"status": "exact", "value": []});
+    validate_against(QUERY_SCHEMA_ID, &exact).expect("an exact empty list");
 }
 
 /// The envelope: an answer carries the query payload; an ambiguous subject,

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:vibra:schema:v2:query:compact",
-  "description": "The metadata of a query with no include: nodeId, identity, and resolvedKind, beside the members of the includes; the identity record; and the form of a member that holds no fact.",
+  "description": "The metadata of a query with no include: nodeId, identity, and resolvedKind, beside the members of the includes; the identity record; and the form of a field that holds no fact.",
   "$defs": {
     "compact": {
       "type": "object",
@@ -35,7 +35,7 @@
       }
     },
     "unavailable": {
-      "description": "A member that holds no fact.",
+      "description": "A field that holds no fact.",
       "type": "object",
       "additionalProperties": false,
       "required": ["status", "value"],
