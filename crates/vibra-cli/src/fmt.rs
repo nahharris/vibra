@@ -211,12 +211,6 @@ fn write(invocation: &Invocation, path: &str) -> Response {
         (Applied::Blocked(diagnostics), _) => {
             return busy(invocation, path, diagnostics.clone());
         }
-        (Applied::Killed, _) => {
-            let mut killed =
-                Response::new(format, name, CommandOutcome::Trap, Payload::Empty {});
-            killed.notice = Some("the write was ended by a test hook".to_owned());
-            return killed;
-        }
         (Applied::Invalid(reason), _) => return refusal(format, name, reason),
         (_, Some(Err(invalid))) => return refusal(format, name, &invalid),
         (_, Some(Ok(plan))) => plan,
@@ -272,7 +266,7 @@ fn written_or_refused(
             response.notice = Some(format!("formatted {}", format_plan.path()));
             response
         }
-        Applied::Blocked(_) | Applied::Invalid(_) | Applied::Killed => {
+        Applied::Blocked(_) | Applied::Invalid(_) => {
             unwritten(invocation, format_plan, None)
         }
     }

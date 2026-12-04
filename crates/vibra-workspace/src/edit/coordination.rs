@@ -522,20 +522,6 @@ pub mod hook {
         Installed { directory }
     }
 
-    /// The error a hook returns to end a command as a kill would.
-    #[must_use]
-    pub fn kill() -> io::Error {
-        io::Error::new(io::ErrorKind::Interrupted, KILL)
-    }
-
-    const KILL: &str = "the test hook ended the command";
-
-    /// Whether `error` is the error of [`kill`].
-    #[must_use]
-    pub fn is_kill(error: &io::Error) -> bool {
-        error.kind() == io::ErrorKind::Interrupted && error.to_string() == KILL
-    }
-
     /// Reaches the hooks of every package of `packages` with `point`; the
     /// first error answers.
     ///

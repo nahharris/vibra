@@ -337,7 +337,8 @@ fn atk_coordination_busy_lines() {
     tree.write(COORDINATION, "");
     let root = std::fs::canonicalize(tree.path()).expect("root");
     let held =
-        coordination::acquire(&root, &[root.clone()], Mode::Exclusive).expect("held");
+        coordination::acquire(&root, std::slice::from_ref(&root), Mode::Exclusive)
+            .expect("held");
     for arguments in [
         P_LINE.to_vec(),
         vec!["check"],

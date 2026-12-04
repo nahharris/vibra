@@ -5,8 +5,13 @@
 //! through one handle conflicts with a lock asked through another on every
 //! platform, so a test holds a package with [`coordination::acquire`] or
 //! pauses a command in a hook and runs a second one meanwhile.
+//!
+//! No test waits without a bound: each runs on its own thread and fails
+//! after [`DEADLINE`] naming what it waited for, each command started from a
+//! hook does the same, and each hook starts its command once.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use vibra_diagnostics::DiagnosticCode;
@@ -31,17 +36,96 @@ fn codes(capture: &WorkspaceCapture) -> Vec<DiagnosticCode> {
         .collect()
 }
 
+/// The longest a test, or a command a test started on another thread, may
+/// take. A command that meets a held lock gives up after two seconds and a
+/// little, so a run past this bound waits on something that never comes.
+pub(crate) const DEADLINE: Duration = Duration::from_secs(30);
+
+/// Runs `work` on its own thread and returns its answer, or fails the test
+/// naming `what` once [`DEADLINE`] passes without one, or when `work` failed.
+pub(crate) fn bounded<T: Send + 'static>(
+    what: &str,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> T {
+    bounded_as(what, what, work)
+}
+
+/// [`bounded`], with the thread that runs `work` named `name`.
+fn bounded_as<T: Send + 'static>(
+    name: &str,
+    what: &str,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> T {
+    let (answer, answered) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name(name.to_owned())
+        .spawn(move || {
+            let _ = answer.send(work());
+        })
+        .expect("a thread");
+    match answered.recv_timeout(DEADLINE) {
+        Ok(found) => found,
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+            panic!("waited {DEADLINE:?} for {what}, which did not finish")
+        }
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            panic!("{what} failed")
+        }
+    }
+}
+
+/// The guard of the child starts of these tests: [`start_child`] holds it
+/// while it starts a child, and a test that asserts a lock it released is
+/// free holds it for as long as the assertion depends on it.
+static STARTING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// [`STARTING`], held: no child process of these tests is being started
+/// while it lives. On Linux and macOS a child holds a copy of every
+/// descriptor of its parent from its creation until it executes its
+/// program, `O_CLOEXEC` or not, and with that copy the `flock(2)` lock of
+/// the descriptor's open file description.
+pub(crate) struct NoChildStarting {
+    _held: std::sync::MutexGuard<'static, ()>,
+}
+
+impl NoChildStarting {
+    /// Waits until no child is being started, then holds the guard.
+    pub(crate) fn hold() -> Self {
+        Self {
+            _held: STARTING
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        }
+    }
+}
+
+/// Starts `command`, holding [`NoChildStarting`] until `spawn` returns, which
+/// on Linux and macOS is once the child has executed its program or failed
+/// to; a caller that holds the guard passes it as `held`.
+pub(crate) fn start_child(
+    command: &mut std::process::Command,
+    held: Option<&NoChildStarting>,
+) -> std::io::Result<std::process::Child> {
+    let _starting = held.is_none().then(NoChildStarting::hold);
+    command.spawn()
+}
+
 /// `ATK-coordination-writer-blocked-by-reader`: a writer meets a package
 /// held shared, waits at most two seconds and a little, is `@project.busy`
 /// with nothing written, and applies once the reader released.
 #[test]
 fn atk_coordination_writer_blocked_by_reader() {
+    bounded("a writer blocked by a reader", writer_blocked_by_reader);
+}
+
+fn writer_blocked_by_reader() {
     let tree = case_tree(P);
     tree.write(COORDINATION, "");
     let original = tree.read("src/app/math.vib");
     let root = canonical(tree.path());
     let reader =
-        coordination::acquire(&root, &[root.clone()], Mode::Shared).expect("held");
+        coordination::acquire(&root, std::slice::from_ref(&root), Mode::Shared)
+            .expect("held");
     let started = Instant::now();
     let outcome = write(tree.path(), &case_operations(P));
     let waited = started.elapsed();
@@ -63,10 +147,15 @@ fn atk_coordination_writer_blocked_by_reader() {
 /// writer, it reads the tree.
 #[test]
 fn atk_coordination_reader_blocked_by_writer() {
+    bounded("a reader blocked by a writer", reader_blocked_by_writer);
+}
+
+fn reader_blocked_by_writer() {
     let tree = case_tree(P);
     let root = canonical(tree.path());
     let writer =
-        coordination::acquire(&root, &[root.clone()], Mode::Exclusive).expect("held");
+        coordination::acquire(&root, std::slice::from_ref(&root), Mode::Exclusive)
+            .expect("held");
     let capture = WorkspaceCapture::capture(tree.path(), Discovery::Exact);
     assert_eq!(codes(&capture), [DiagnosticCode::ProjectBusy]);
     assert_eq!(capture.revision(), None);
@@ -82,6 +171,10 @@ fn atk_coordination_reader_blocked_by_writer() {
 /// the dependency's own root is busy.
 #[test]
 fn atk_coordination_no_read_between_moves() {
+    bounded("a reader and a writer paused inside", no_read_between_moves);
+}
+
+fn no_read_between_moves() {
     let tree = case_tree(P);
     tree.write(COORDINATION, "");
     let original = tree.read("src/app/math.vib");
@@ -89,16 +182,16 @@ fn atk_coordination_no_read_between_moves() {
     let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
     let record = std::sync::Arc::clone(&seen);
     {
+        let once = AtomicBool::new(false);
         let _hook = hook::install(tree.path(), move |point| {
             if matches!(point, Point::Acquired { mode: Mode::Shared })
-                && record.lock().expect("seen").is_none()
+                && !once.swap(true, Ordering::SeqCst)
             {
                 let path = path.clone();
-                let outcome = std::thread::spawn(move || {
-                    write(&path, &case_operations(P)).applied
-                })
-                .join()
-                .expect("the writer");
+                let outcome =
+                    bounded("the writer beside the paused reader", move || {
+                        write(&path, &case_operations(P)).applied
+                    });
                 *record.lock().expect("seen") =
                     Some(matches!(outcome, Applied::Blocked(_)));
             }
@@ -116,11 +209,9 @@ fn atk_coordination_no_read_between_moves() {
     let _hook = hook::install(tree.path(), move |point| {
         if matches!(point, Point::Move(_)) {
             let money = money.clone();
-            let codes = std::thread::spawn(move || {
+            let codes = bounded("the reader beside the paused writer", move || {
                 codes(&WorkspaceCapture::capture(&money, Discovery::Exact))
-            })
-            .join()
-            .expect("the reader");
+            });
             found.lock().expect("busy").push(codes);
         }
         Ok(())
@@ -139,6 +230,13 @@ fn atk_coordination_no_read_between_moves() {
 /// applies.
 #[test]
 fn atk_coordination_dependency_writer_after_validation() {
+    bounded(
+        "a dependency's writer beside the parent's",
+        dependency_writer_after_validation,
+    );
+}
+
+fn dependency_writer_after_validation() {
     let tree = case_tree(P);
     let money = tree.join("money");
     let operations = vibra_workspace::edit::operations::decode_operations_operand(
@@ -150,15 +248,14 @@ fn atk_coordination_dependency_writer_after_validation() {
     {
         let money = money.clone();
         let operations = operations.clone();
+        let once = AtomicBool::new(false);
         let _hook = hook::install(tree.path(), move |point| {
-            if matches!(point, Point::Planned) && found.lock().expect("busy").is_none()
-            {
+            if matches!(point, Point::Planned) && !once.swap(true, Ordering::SeqCst) {
                 let money = money.clone();
                 let operations = operations.clone();
-                let outcome =
-                    std::thread::spawn(move || write(&money, &operations).applied)
-                        .join()
-                        .expect("the second writer");
+                let outcome = bounded("the dependency's writer", move || {
+                    write(&money, &operations).applied
+                });
                 *found.lock().expect("busy") =
                     Some(matches!(outcome, Applied::Blocked(_)));
             }
@@ -183,6 +280,10 @@ fn atk_coordination_dependency_writer_after_validation() {
 /// and no later command removes it.
 #[test]
 fn atk_coordination_file_permanent() {
+    bounded("the permanent coordination file", file_permanent);
+}
+
+fn file_permanent() {
     let tree = case_tree(P);
     let _ = revision_now(tree.path());
     assert!(
@@ -208,6 +309,13 @@ fn atk_coordination_file_permanent() {
 /// read, and nothing is locked.
 #[test]
 fn atk_coordination_lock_not_regular_refused() {
+    bounded(
+        "a coordination file that is not regular",
+        lock_not_regular_refused,
+    );
+}
+
+fn lock_not_regular_refused() {
     let tree = case_tree(P);
     std::fs::create_dir(tree.join(COORDINATION)).expect("a directory");
     let capture = WorkspaceCapture::capture(tree.path(), Discovery::Exact);
@@ -231,6 +339,10 @@ fn atk_coordination_lock_not_regular_refused() {
 /// tried again on the new file; with the file removed, a writer creates it.
 #[test]
 fn atk_coordination_lock_identity() {
+    bounded("a replaced coordination file", lock_identity);
+}
+
+fn lock_identity() {
     for at in ["Opened", "Locked"] {
         let tree = case_tree(P);
         tree.write(COORDINATION, "");
@@ -248,17 +360,13 @@ fn atk_coordination_lock_identity() {
             Ok(())
         });
         let outcome = write(tree.path(), &case_operations(P));
-        if cfg!(windows) && at == "Opened" {
-            // An open handle keeps the name: the rename over it is refused,
-            // and the write goes on with the file it opened.
-            assert!(!matches!(outcome.applied, Applied::Killed), "{at}");
-        } else {
-            assert!(
-                matches!(outcome.applied, Applied::Applied(_)),
-                "{at}: {:?}",
-                outcome.applied
-            );
-        }
+        // On Windows an open handle keeps the name: the rename over it at
+        // `Opened` is refused, and the write goes on with the file it opened.
+        assert!(
+            matches!(outcome.applied, Applied::Applied(_)),
+            "{at}: {:?}",
+            outcome.applied
+        );
     }
     let tree = case_tree(P);
     assert!(matches!(
@@ -275,17 +383,26 @@ fn atk_coordination_lock_identity() {
 /// applies or is busy.
 #[test]
 fn atk_coordination_concurrent_first_creation() {
+    bounded("two first writers", concurrent_first_creation);
+}
+
+fn concurrent_first_creation() {
     let tree = case_tree(P);
     let path = tree.path().to_path_buf();
-    let writers = (0..2)
+    let (answer, answered) = std::sync::mpsc::channel();
+    for _ in 0..2 {
+        let path = path.clone();
+        let answer = answer.clone();
+        std::thread::spawn(move || {
+            let _ = answer.send(write(&path, &case_operations(P)).applied);
+        });
+    }
+    let outcomes = (0..2)
         .map(|_| {
-            let path = path.clone();
-            std::thread::spawn(move || write(&path, &case_operations(P)).applied)
+            answered
+                .recv_timeout(DEADLINE)
+                .expect("each first writer answers before the deadline")
         })
-        .collect::<Vec<_>>();
-    let outcomes = writers
-        .into_iter()
-        .map(|writer| writer.join().expect("a writer"))
         .collect::<Vec<_>>();
     assert!(
         outcomes
@@ -318,30 +435,42 @@ fn atk_coordination_concurrent_first_creation() {
 /// a writer that follows the holder's release acquires at once.
 #[test]
 fn atk_coordination_lock_not_inherited() {
+    bounded("a writer after a child's start", lock_not_inherited);
+}
+
+fn lock_not_inherited() {
     let tree = case_tree(P);
     let root = canonical(tree.path());
     let hold =
-        coordination::acquire(&root, &[root.clone()], Mode::Exclusive).expect("held");
-    let mut child = if cfg!(windows) {
-        std::process::Command::new("ping")
-            .args(["-n", "4", "127.0.0.1"])
-            .stdout(std::process::Stdio::null())
-            .spawn()
+        coordination::acquire(&root, std::slice::from_ref(&root), Mode::Exclusive)
+            .expect("held");
+    let mut command = if cfg!(windows) {
+        let mut command = std::process::Command::new("ping");
+        command.args(["-n", "4", "127.0.0.1"]);
+        command
     } else {
-        std::process::Command::new("sleep").arg("3").spawn()
-    }
-    .expect("a child");
-    // The child has executed once it is listed as running; give it the
-    // moment its start takes on Linux and macOS.
-    std::thread::sleep(Duration::from_millis(300));
+        let mut command = std::process::Command::new("sleep");
+        command.arg("3");
+        command
+    };
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null());
+    // The start returns once the child executed its program; no other child
+    // starts from here to the second acquisition, so no copy of the released
+    // handle can be the one that holds the lock.
+    let mut child = start_child(&mut command, None).expect("a child");
+    let quiet = NoChildStarting::hold();
     hold.release();
     let started = Instant::now();
-    let again = coordination::acquire(&root, &[root.clone()], Mode::Exclusive);
+    let again =
+        coordination::acquire(&root, std::slice::from_ref(&root), Mode::Exclusive);
     assert!(again.is_ok(), "the child holds no handle");
     assert!(started.elapsed() < Duration::from_secs(1));
     if let Ok(again) = again {
         again.release();
     }
+    drop(quiet);
     let _ = child.kill();
     let _ = child.wait();
 }
@@ -353,21 +482,22 @@ fn atk_coordination_lock_not_inherited() {
 /// revision, never a mix.
 #[test]
 fn atk_coordination_first_write_race() {
+    bounded("a reader raced by the first writer", first_write_race);
+}
+
+fn first_write_race() {
     let tree = case_tree(P);
     let path = tree.path().to_path_buf();
     let applied = std::sync::Arc::new(std::sync::Mutex::new(None));
     let record = std::sync::Arc::clone(&applied);
     let named = {
+        let once = AtomicBool::new(false);
         let _hook = hook::install(tree.path(), move |point| {
-            if matches!(point, Point::Captured)
-                && record.lock().expect("applied").is_none()
-            {
+            if matches!(point, Point::Captured) && !once.swap(true, Ordering::SeqCst) {
                 let path = path.clone();
-                let outcome = std::thread::spawn(move || {
+                let outcome = bounded("the first writer", move || {
                     write(&path, &case_operations(P)).applied
-                })
-                .join()
-                .expect("the writer");
+                });
                 *record.lock().expect("applied") =
                     Some(matches!(outcome, Applied::Applied(_)));
             }
@@ -398,6 +528,10 @@ fn in_byte_order(mut packages: Vec<std::path::PathBuf>) -> Vec<std::path::PathBu
 /// package on every round is `@project.busy` after the bounded rounds.
 #[test]
 fn atk_coordination_discovery_grows_set() {
+    bounded("a discovery that grows the set", discovery_grows_set);
+}
+
+fn discovery_grows_set() {
     let tree = case_tree(P);
     tree.write(COORDINATION, "");
     tree.write("money/.vibra-lock", "");
@@ -466,6 +600,10 @@ fn atk_coordination_discovery_grows_set() {
 /// writer is busy and the dependency's then applies.
 #[test]
 fn atk_coordination_one_order() {
+    bounded("two writers in one order", one_order);
+}
+
+fn one_order() {
     for paused_on_root in [true, false] {
         let tree = case_tree(P);
         tree.write(COORDINATION, "");
@@ -497,27 +635,20 @@ fn atk_coordination_one_order() {
                 && found.lock().expect("ran").is_none()
             {
                 let (directory, operations) = other.clone();
-                let answer = std::thread::spawn(move || {
+                let answer = bounded("the writer beside the paused one", move || {
                     let (outcome, events) =
                         coordination::record(|| write(&directory, &operations));
                     (matches!(outcome.applied, Applied::Applied(_)), events)
-                })
-                .join()
-                .expect("the other writer");
+                });
                 *found.lock().expect("ran") = Some(answer);
             }
             Ok(())
         });
-        let (applied, events) = std::thread::Builder::new()
-            .name("paused".to_owned())
-            .spawn(move || {
-                let (outcome, events) =
-                    coordination::record(|| write(&paused.0, &paused.1));
-                (matches!(outcome.applied, Applied::Applied(_)), events)
-            })
-            .expect("the paused writer")
-            .join()
-            .expect("the paused writer");
+        let (applied, events) = bounded_as("paused", "the paused writer", move || {
+            let (outcome, events) =
+                coordination::record(|| write(&paused.0, &paused.1));
+            (matches!(outcome.applied, Applied::Applied(_)), events)
+        });
         let (other_applied, other_events) = ran
             .lock()
             .expect("ran")

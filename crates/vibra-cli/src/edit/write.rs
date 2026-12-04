@@ -100,12 +100,6 @@ fn respond(
             return answered(invocation, capture, answer, single);
         }
         Applied::Invalid(reason) => return crate::refusal(format, name, &reason),
-        Applied::Killed => {
-            let mut killed =
-                Response::new(format, name, CommandOutcome::Trap, Payload::Empty {});
-            killed.notice = Some("the write was ended by a test hook".to_owned());
-            return killed;
-        }
         Applied::Exhausted(proposal) => {
             let answer =
                 refused(&mut response, &proposal, CommandOutcome::Diagnostics, None);

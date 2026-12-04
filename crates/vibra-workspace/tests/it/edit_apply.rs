@@ -5,10 +5,12 @@
 //! Each test copies the tree of a conformance case into a temporary
 //! directory and writes its plan through [`apply::publish_source`]. A hook
 //! ([`hook::install`]) is the test seam the step names: it observes each step
-//! of the write path, fails one, changes the tree between two steps, or ends
-//! the command as the death of its process would ([`hook::kill`]), which
-//! leaves every handle closed and nothing cleaned up. A kill row shows the
-//! order of the operations, not durability across a power loss.
+//! of the write path, fails one, or changes the tree between two steps. A
+//! kill row runs the write in a child process of this test binary
+//! ([`kill_child`]) that holds its real locks at the named point, where the
+//! operating system ends it; the test then observes the tree and the locks.
+//! A kill row shows the order of the operations, not durability across a
+//! power loss.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -451,44 +453,272 @@ fn atk_edit_apply_directory_flush_failed() {
     assert!(reserved(tree.path()).is_empty());
 }
 
+/// The environment variables that make [`kill_child`] the body of a child
+/// process: the seam it is ended at, and the tree it writes.
+const KILL_SEAM: &str = "VIBRA_WORKSPACE_KILL_SEAM";
+const KILL_TREE: &str = "VIBRA_WORKSPACE_KILL_TREE";
+
+/// The line a child prints once it holds its locks at the seam, and the one
+/// it would print had its write returned. The test harness may print the
+/// child test's name on the same line before either.
+const AT_SEAM: &str = "AT SEAM";
+const RETURNED: &str = "RETURNED";
+
+/// The plan a kill between two moves ends: a pinned file of the dependency,
+/// moved first, and a pinned test helper of the root.
+fn between_moves() -> Vec<Operation> {
+    decode_operations_operand(
+        "[{kind: @replace subject: @gatePure.paths.logName.do \
+         text: \"return Str.concat(name \\\".text\\\")\"} \
+         {kind: @replace subject: @tests.helpers.label.do text: \"return \\\"labels\\\"\"}]",
+    )
+    .expect("operations")
+}
+
+/// The first document of [`between_moves`] alone.
+fn first_move_only() -> Vec<Operation> {
+    decode_operations_operand(
+        "[{kind: @replace subject: @gatePure.paths.logName.do \
+         text: \"return Str.concat(name \\\".text\\\")\"}]",
+    )
+    .expect("operations")
+}
+
+/// The created-module case, whose write creates `src/app/deep/`.
+const NESTED: &str = "V2-TOOL-edit-insert-module-nested-directory";
+
+/// Not a row: the body of the child processes the kill rows start. With
+/// [`KILL_SEAM`] and [`KILL_TREE`] it writes a plan in the tree, prints
+/// [`AT_SEAM`] at the named point while it holds the real locks of the
+/// write, and waits there to be ended; without them it does nothing.
+#[test]
+fn kill_child() {
+    let (Ok(seam), Some(tree)) =
+        (std::env::var(KILL_SEAM), std::env::var_os(KILL_TREE))
+    else {
+        return;
+    };
+    fn second_move(point: &Point<'_>) -> bool {
+        matches!(point, Point::Move("tests/helpers.vib"))
+    }
+    fn first_stage(point: &Point<'_>) -> bool {
+        matches!(point, Point::Stage(_))
+    }
+    let tree = PathBuf::from(tree);
+    let (operations, at): (Vec<Operation>, fn(&Point<'_>) -> bool) = match seam.as_str()
+    {
+        "between-moves" => (between_moves(), second_move),
+        "before-the-reserved-file" => (case_operations(NESTED), first_stage),
+        other => panic!("no seam {other}"),
+    };
+    let _hook = hook::install(&tree, move |point| {
+        if at(point) {
+            println!("{AT_SEAM}");
+            std::thread::sleep(crate::coordination::DEADLINE);
+            // Never ended by the test: end as a kill would, not as a return.
+            std::process::abort();
+        }
+        Ok(())
+    });
+    let _ = write(&tree, &operations);
+    println!("{RETURNED}");
+}
+
+/// Runs [`kill_child`] on `tree` at `seam` in a child process, waits until
+/// it holds its locks there, shows that it does (a capture of `tree` is
+/// `@project.busy`), and has the operating system end it. `None`, with the
+/// `NOT RUN` line printed, when the child cannot be started.
+fn killed_at(seam: &str, tree: &Path) -> Option<()> {
+    use std::io::BufRead;
+    let deadline = crate::coordination::DEADLINE;
+    let program = match std::env::current_exe() {
+        Ok(program) => program,
+        Err(error) => {
+            println!(
+                "NOT RUN: the test binary cannot be named to start a child: {error}"
+            );
+            return None;
+        }
+    };
+    let mut command = std::process::Command::new(program);
+    command
+        .args([
+            "edit_apply::kill_child",
+            "--exact",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(KILL_SEAM, seam)
+        .env(KILL_TREE, tree)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
+    let mut child = match crate::coordination::start_child(&mut command, None) {
+        Ok(child) => child,
+        Err(error) => {
+            println!("NOT RUN: this platform starts no child process here: {error}");
+            return None;
+        }
+    };
+    let stdout = child.stdout.take().expect("the child's output");
+    let (line, lines) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for read in std::io::BufReader::new(stdout).lines() {
+            let Ok(read) = read else { break };
+            if line.send(read).is_err() {
+                break;
+            }
+        }
+    });
+    let started = std::time::Instant::now();
+    let mut seen: Vec<String> = Vec::new();
+    while !seen.iter().any(|read| read.ends_with(AT_SEAM)) {
+        let left = deadline.saturating_sub(started.elapsed());
+        match lines.recv_timeout(left) {
+            Ok(read) => seen.push(read),
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!(
+                    "waited {deadline:?} for the child at {seam}; it printed {seen:?}"
+                );
+            }
+        }
+    }
+    let held = WorkspaceCapture::capture(tree, Discovery::Exact);
+    let codes = held
+        .diagnostics()
+        .iter()
+        .map(vibra_diagnostics::Diagnostic::code)
+        .collect::<Vec<_>>();
+    child.kill().expect("the operating system ends the child");
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("the child's status") {
+            break status;
+        }
+        assert!(
+            started.elapsed() < deadline * 2,
+            "the child at {seam} did not end"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    seen.extend(lines.recv_timeout(deadline));
+    seen.extend(lines.try_iter());
+    assert_eq!(
+        codes,
+        [DiagnosticCode::ProjectBusy],
+        "the child held its locks"
+    );
+    assert!(!status.success(), "{status:?}");
+    assert!(!seen.iter().any(|read| read.contains(RETURNED)), "{seen:?}");
+    Some(())
+}
+
+/// How long `run` waits before its command holds the packages of `tree`,
+/// with how `run` ended.
+fn until_held<T>(tree: &Path, run: impl FnOnce() -> T) -> (std::time::Duration, T) {
+    let held = Arc::new(Mutex::new(None));
+    let record = Arc::clone(&held);
+    let started = std::time::Instant::now();
+    let answer = {
+        let _hook = hook::install(tree, move |point| {
+            if matches!(point, Point::Acquired { .. }) {
+                record
+                    .lock()
+                    .expect("held")
+                    .get_or_insert_with(|| started.elapsed());
+            }
+            Ok(())
+        });
+        run()
+    };
+    let waited = held
+        .lock()
+        .expect("held")
+        .expect("the command held the tree");
+    (waited, answer)
+}
+
 /// `ATK-edit-apply-killed-between-moves` and `ATK-coordination-dies-with-process`:
-/// a command ended after its first move issues nothing; the next capture
-/// reads the tree as it is at once, `--expect-revision` of the plan's
-/// revision is stale, and the next writer removes the leftover reserved
-/// file and applies.
+/// a write ended by the operating system after the first of its two moves,
+/// while it holds both packages, issued nothing. No lock survives it: the
+/// next check holds the tree at once, reads it as it is, and names the
+/// revision and the diagnostics of that mixed tree; the plan's revision
+/// expected is `@tool.stalePlan`; under the approval that pinned the moved
+/// document a pinned write is `@project.staleApproval` and an unpinned check
+/// states the approval `@stale`; the next writer holds the tree at once,
+/// removes the leftover reserved file, and applies. No file is removed by
+/// hand.
 #[test]
 fn atk_edit_apply_killed_between_moves() {
-    let tree = case_tree(P);
-    let operations = two_directories();
+    let tree = case_tree(VOIDS);
+    let identity = approval_identity(tree.path());
     let planned = revision_now(tree.path());
-    {
-        let _hook = hook::install(tree.path(), |point| match point {
-            Point::Move("src/app/math.vib") => Err(hook::kill()),
-            _ => Ok(()),
-        });
-        assert!(matches!(
-            write(tree.path(), &operations).applied,
-            Applied::Killed
-        ));
+    if killed_at("between-moves", tree.path()).is_none() {
+        return;
     }
-    assert!(tree.read("money/src/money/cents.vib").contains("200i32"));
-    assert_eq!(reserved(tree.path()), ["src/app/.math.vib.vibra-publish"]);
-    let started = std::time::Instant::now();
-    let now = revision_now(tree.path());
-    assert!(started.elapsed() < std::time::Duration::from_secs(1));
-    assert!(now.is_some());
-    assert_ne!(now, planned);
+    assert!(
+        tree.read("gate-pure/src/gatePure/paths.vib")
+            .contains("\".text\"")
+    );
+    assert!(tree.read("tests/helpers.vib").contains("\"notes\""));
+    assert_eq!(reserved(tree.path()), ["tests/.helpers.vib.vibra-publish"]);
+
+    let mixed = case_tree(VOIDS);
+    applied(&write(mixed.path(), &first_move_only()));
+    let expected = WorkspaceCapture::capture(mixed.path(), Discovery::Exact);
+    let (waited, capture) = until_held(tree.path(), || {
+        WorkspaceCapture::capture(tree.path(), Discovery::Exact)
+    });
+    assert!(waited < std::time::Duration::from_secs(1), "{waited:?}");
+    assert!(capture.revision().is_some());
+    assert_eq!(capture.revision(), expected.revision());
+    assert_ne!(capture.revision().map(str::to_owned), planned);
+    let codes = |capture: &WorkspaceCapture| {
+        capture
+            .diagnostics()
+            .iter()
+            .map(vibra_diagnostics::Diagnostic::code)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(codes(&capture), codes(&expected));
+
     let stale = write_with(
         tree.path(),
-        &case_operations(P),
+        &case_operations(VOIDS),
         &Expectations {
             revision: planned,
             approval: None,
         },
     );
     assert_eq!(code_of(&stale), Some(DiagnosticCode::ToolStalePlan));
-    let outcome = write(tree.path(), &case_operations(P));
+    let refused = write_with(tree.path(), &case_operations(VOIDS), &pinned(&identity));
+    assert_eq!(
+        code_of(&refused),
+        Some(DiagnosticCode::ProjectStaleApproval),
+        "{:?}",
+        refused.applied
+    );
+    let state = approval_after(tree.path());
+    assert_eq!(
+        state.state,
+        vibra_workspace::approval::ApprovalStatus::Stale
+    );
+    assert!(
+        state
+            .causes
+            .iter()
+            .any(|cause| cause.subject == "gate-pure/src/gatePure/paths.vib"),
+        "{:?}",
+        state.causes
+    );
+    assert_eq!(reserved(tree.path()), ["tests/.helpers.vib.vibra-publish"]);
+
+    let (waited, outcome) =
+        until_held(tree.path(), || write(tree.path(), &case_operations(VOIDS)));
+    assert!(waited < std::time::Duration::from_secs(1), "{waited:?}");
     applied(&outcome);
+    assert!(tree.read("tests/helpers.vib").contains("\"labels\""));
     assert!(reserved(tree.path()).is_empty());
 }
 
@@ -527,40 +757,46 @@ fn atk_edit_apply_created_module() {
     );
 }
 
-/// `ATK-edit-apply-created-module-directory-exists` and
-/// `ATK-edit-apply-empty-directory-no-collision`: a write killed after it
-/// created the directory leaves an empty directory that changes no verdict;
-/// the same write again reuses it.
-#[test]
-fn atk_edit_apply_created_module_directory_exists() {
-    let case = "V2-TOOL-edit-insert-module-nested-directory";
-    let tree = case_tree(case);
+/// The created-module tree after a write of [`NESTED`] the operating system
+/// ended once it had created `src/app/deep/` and before the reserved file:
+/// the directory is there and empty, and the check that follows holds the
+/// tree at once and names the old revision with no diagnostic. `None` when
+/// the row cannot run here.
+fn killed_after_the_directory() -> Option<TempDir> {
+    let tree = case_tree(NESTED);
     let before = revision_now(tree.path());
-    {
-        let _hook = hook::install(tree.path(), |point| match point {
-            Point::Stage(_) => Err(hook::kill()),
-            _ => Ok(()),
-        });
-        assert!(matches!(
-            write(tree.path(), &case_operations(case)).applied,
-            Applied::Killed
-        ));
-    }
-    assert!(tree.join("src/app/deep").is_dir());
-    let capture = WorkspaceCapture::capture(tree.path(), Discovery::Exact);
+    killed_at("before-the-reserved-file", tree.path())?;
+    let deep = tree.join("src/app/deep");
+    assert!(deep.is_dir());
+    assert_eq!(std::fs::read_dir(&deep).expect("listing").count(), 0);
+    assert!(reserved(tree.path()).is_empty());
+    let (waited, capture) = until_held(tree.path(), || {
+        WorkspaceCapture::capture(tree.path(), Discovery::Exact)
+    });
+    assert!(waited < std::time::Duration::from_secs(1), "{waited:?}");
     assert_eq!(capture.revision().map(str::to_owned), before);
     assert!(
         capture.diagnostics().is_empty(),
         "{:?}",
         capture.diagnostics()
     );
+    Some(tree)
+}
+
+/// `ATK-edit-apply-created-module-directory-exists`: the write ended after it
+/// created the directory leaves it empty; the same write again reuses it.
+#[test]
+fn atk_edit_apply_created_module_directory_exists() {
+    let Some(tree) = killed_after_the_directory() else {
+        return;
+    };
     let steps = Steps::default();
     let recorded = steps.clone();
     let _hook = hook::install(tree.path(), move |point| {
         recorded.push(step(point));
         Ok(())
     });
-    applied(&write(tree.path(), &case_operations(case)));
+    applied(&write(tree.path(), &case_operations(NESTED)));
     assert!(
         !steps
             .all()
@@ -568,6 +804,39 @@ fn atk_edit_apply_created_module_directory_exists() {
             .any(|step| step.starts_with("CreateDirectory"))
     );
     assert!(tree.join("src/app/deep/util.vib").is_file());
+}
+
+/// `ATK-edit-apply-empty-directory-no-collision`: beside the empty directory
+/// the ended write left, a plan creates the module file `deep.vib` and
+/// applies, with no `@module.fileDirectoryCollision`.
+#[test]
+fn atk_edit_apply_empty_directory_no_collision() {
+    let Some(tree) = killed_after_the_directory() else {
+        return;
+    };
+    let beside = decode_operations_operand(
+        "[{kind: @insert subject: @app.deep text: \"fn other returns r: I32 do return 2i32 endfn\"}]",
+    )
+    .expect("operations");
+    let outcome = write(tree.path(), &beside);
+    let written = applied(&outcome);
+    assert_eq!(
+        bits(&written.proposal),
+        [("src/app/deep.vib".to_owned(), true, true)]
+    );
+    assert!(
+        written
+            .proposal
+            .plan
+            .resulting_diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.code()
+                != DiagnosticCode::ModuleFileDirectoryCollision),
+        "{:?}",
+        written.proposal.plan.resulting_diagnostics
+    );
+    assert!(tree.join("src/app/deep").is_dir());
+    assert!(tree.read("src/app/deep.vib").contains("fn other"));
 }
 
 /// `ATK-edit-apply-new-sibling-in-merged-listing`: a file created in the
@@ -956,12 +1225,15 @@ fn atk_edit_apply_fingerprint_mismatch() {
     assert_eq!(tree.read("src/app/math.vib"), original);
 }
 
+/// A named change of a proposal.
+type Alteration = (&'static str, fn(&mut Proposal));
+
 /// `ATK-edit-apply-dotdot-refused`, `ATK-edit-apply-vendored-refused`, and
 /// `ATK-edit-apply-destination-not-a-module`: a document the destination rule
 /// refuses is refused before the first move, nothing written.
 #[test]
 fn atk_edit_apply_destinations_refused() {
-    let alterations: [(&str, fn(&mut Proposal)); 7] = [
+    let alterations: [Alteration; 7] = [
         ("../x.vib", |proposal| retarget(proposal, "../x.vib")),
         ("dep/x/src/x.vib", |proposal| {
             retarget(proposal, "dep/x/src/x.vib")
@@ -1081,12 +1353,12 @@ fn atk_publish_preflight_refused() {
 
     let tree = case_tree(P);
     let path = tree.join("src/app/math.vib");
-    let mut permissions = std::fs::metadata(&path).expect("metadata").permissions();
+    let original = std::fs::metadata(&path).expect("metadata").permissions();
+    let mut permissions = original.clone();
     permissions.set_readonly(true);
-    std::fs::set_permissions(&path, permissions.clone()).expect("read-only");
+    std::fs::set_permissions(&path, permissions).expect("read-only");
     let outcome = write(tree.path(), &case_operations(P));
-    permissions.set_readonly(false);
-    std::fs::set_permissions(&path, permissions).expect("writable");
+    std::fs::set_permissions(&path, original).expect("writable");
     if cfg!(windows) {
         assert_eq!(code_of(&outcome), Some(DiagnosticCode::ModuleIoError));
         assert!(reserved(tree.path()).is_empty());

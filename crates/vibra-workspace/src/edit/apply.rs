@@ -152,9 +152,6 @@ pub enum Applied {
     Interrupted(Box<Written>, Diagnostic),
     /// Every document written and durable.
     Applied(Box<Written>),
-    /// A test hook ended the command as the death of its process would:
-    /// nothing cleaned up and no result.
-    Killed,
 }
 
 /// A write's outcome with the capture it was planned against.
@@ -453,7 +450,6 @@ enum Stop {
     Denied(Box<Diagnostic>),
     Failed(Box<Diagnostic>),
     Invalid(String),
-    Killed,
 }
 
 impl Stop {
@@ -548,11 +544,6 @@ fn reason(error: &ScopeError) -> String {
     }
 }
 
-/// Whether a hook asked the command to end as a kill would.
-fn killed(result: &io::Result<()>) -> bool {
-    result.as_ref().err().is_some_and(hook::is_kill)
-}
-
 /// The commit of one plan under the writer's hold.
 struct Commit<'r> {
     request: &'r Request<'r>,
@@ -571,10 +562,7 @@ impl Commit<'_> {
                 "the workspace has no project".to_owned(),
             ));
         };
-        let at = |point: &Point<'_>| hook::at(&packages, point);
-        if killed(&at(&Point::Planned)) {
-            return Applied::Killed;
-        }
+        hook::reach(&packages, &Point::Planned);
         let before = self.before_states();
         let mut proposal = self.proposal.clone();
         let refused = match self.gate(&packages, &root, &before) {
@@ -610,7 +598,6 @@ impl Commit<'_> {
                 hold.release();
                 stopped(stop, proposal)
             }
-            Err(Moved::Killed) => Applied::Killed,
             Err(Moved::After(diagnostic, installed)) => {
                 let tree = WorkspaceCapture::capture_in(
                     &RealTree::new(),
@@ -685,9 +672,7 @@ impl Commit<'_> {
         if !(self.request.fits)(&worst) {
             return Err(Stop::Exhausted);
         }
-        if killed(&hook::at(packages, &Point::Rendered)) {
-            return Err(Stop::Killed);
-        }
+        hook::reach(packages, &Point::Rendered);
         if let Some(expected) = &self.request.expectations.revision
             && self.capture.revision() != Some(expected.as_str())
         {
@@ -1005,7 +990,6 @@ impl Commit<'_> {
             let file = files.get_mut(index).and_then(Option::take).flatten();
             let mut file = file;
             let result = match at(&Point::Move(path)) {
-                Err(error) if hook::is_kill(&error) => return Err(Moved::Killed),
                 Err(error) => Err(ScopeError::Io(error)),
                 Ok(()) => match (&mut file, destination.document.change) {
                     (Some(file), Change::Changed) => {
@@ -1037,14 +1021,11 @@ impl Commit<'_> {
             proposal.plan.record_move(path);
             let mut installed = false;
             if let Some(file) = &file {
-                if killed(&at(&Point::Identity(path))) {
-                    return Err(Moved::Killed);
-                }
+                hook::reach(packages, &Point::Identity(path));
                 installed = !matches!(file.is_still(parent, leaf), Ok(true));
             }
             drop(file);
             let flushed = match at(&Point::Flush(path)) {
-                Err(error) if hook::is_kill(&error) => return Err(Moved::Killed),
                 Err(error) => Err(ScopeError::Io(error)),
                 Ok(()) => parent.flush(),
             };
@@ -1089,8 +1070,6 @@ enum Moved {
     /// After a move: the diagnostic, and whether the stop is an installed
     /// object that is not the staged one.
     After(Box<Diagnostic>, bool),
-    /// A hook ended the command.
-    Killed,
 }
 
 impl Moved {
@@ -1277,7 +1256,6 @@ fn make_directories(
         let outer = names_of(directories.get(..depth).unwrap_or_default());
         let path = directories.get(..=depth).unwrap_or_default().join("/");
         let created = match at(&Point::CreateDirectory(&path)) {
-            Err(error) if hook::is_kill(&error) => return Err(Moved::Killed),
             Err(error) => Err(ScopeError::Io(error)),
             Ok(()) => directory
                 .open_parent(&outer)
@@ -1316,12 +1294,8 @@ fn stage(
             reason(error)
         ))))
     };
-    let hooked = |point: &Point<'_>| match at(point) {
-        Err(error) if hook::is_kill(&error) => Err(Moved::Killed),
-        Err(error) => Ok(Err(ScopeError::Io(error))),
-        Ok(()) => Ok(Ok(())),
-    };
-    if let Err(error) = hooked(&Point::Stage(path))? {
+    let hooked = |point: &Point<'_>| at(point).map_err(ScopeError::Io);
+    if let Err(error) = hooked(&Point::Stage(path)) {
         return Err(fail("created", &error));
     }
     let mut file = match parent.create_for_publish(&reserved) {
@@ -1335,14 +1309,13 @@ fn stage(
         }
         Err(error) => return Err(fail("created", &error)),
     };
-    let written =
-        hooked(&Point::StageWrite(path))?.and_then(|()| file.write_all(bytes));
+    let written = hooked(&Point::StageWrite(path)).and_then(|()| file.write_all(bytes));
     if let Err(error) = written {
         drop(file);
         let _ = parent.remove_file(&reserved);
         return Err(fail("written", &error));
     }
-    let flushed = hooked(&Point::StageFlush(path))?.and_then(|()| file.flush());
+    let flushed = hooked(&Point::StageFlush(path)).and_then(|()| file.flush());
     if let Err(error) = flushed {
         drop(file);
         let _ = parent.remove_file(&reserved);
@@ -1390,9 +1363,7 @@ fn replay(packages: &[PathBuf], observations: &[Observation]) -> Result<(), Stop
         if seen.insert(key, ()).is_some() {
             continue;
         }
-        if killed(&hook::at(packages, &Point::Replay(observation))) {
-            return Err(Stop::Killed);
-        }
+        hook::reach(packages, &Point::Replay(observation));
         let differs = match observation {
             Observation::Read { path, digest: read } => {
                 (live.read(path).ok().map(|bytes| digest(&bytes)).as_ref()
@@ -1474,6 +1445,5 @@ fn stopped(stop: Stop, proposal: Proposal) -> Applied {
         Stop::Denied(diagnostic) => Applied::Denied(proposal, *diagnostic),
         Stop::Failed(diagnostic) => Applied::Failed(proposal, *diagnostic),
         Stop::Invalid(reason) => Applied::Invalid(reason),
-        Stop::Killed => Applied::Killed,
     }
 }
