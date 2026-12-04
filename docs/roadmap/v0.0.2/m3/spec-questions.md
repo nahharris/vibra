@@ -2002,9 +2002,8 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `durable: true`, the documents after it are not written, `applied` is
   derived from `written` as always (so the last flush failing after the
   last move leaves `applied: true`), the result is
-  `@command.operationalFailure`, `resultingRevision` is the staged
-  snapshot's when every document is written and the captured tree's
-  otherwise, and the human format says that the entry's durability is not
+  `@command.operationalFailure`, `resultingRevision` is the captured
+  tree's, and the human format says that the entry's durability is not
   established. **The installed object.** The writer keeps its handle on the
   staged file across the rename and then checks that the destination names
   the object it staged (the same file identity as its handle); when it does

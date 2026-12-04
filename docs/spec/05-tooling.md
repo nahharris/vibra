@@ -478,6 +478,7 @@ when every document is written and the command was not refused:
 | a package another vibra command holds; a failure before the first move | `@command.operationalFailure` | 3 | `unknown` | none |
 | a move that failed after another succeeded | `@command.operationalFailure` | 3 | `unknown` | those before the failure, as `documents[].written` says; `applied: false`; the report describes the plan and not the tree |
 | a directory flush that failed after a move, or a destination that does not name the staged object after its rename | `@command.operationalFailure` | 3 | `unknown` | every document moved so far; the one whose flush failed `durable: false`; `applied` as `written` derives it |
+| every document moved and flushed, and the tree read again after the last move not the plan's result: changed behind the tool after the replay | `@command.operationalFailure` | 3 | `unknown` | every one, as the moves and flushes left them; `applied` as `written` derives it; `complete: false`; `resultingRevision` the tree's; `@tool.stalePlan` naming both revisions |
 | an ill-formed operand or subject | `@command.invalidInput` | 2 | `unknown` | none |
 
 - A bare guard that is disproved has status `refuted`; one that is not

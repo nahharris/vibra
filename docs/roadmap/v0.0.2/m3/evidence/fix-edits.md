@@ -85,6 +85,58 @@ is read through it.
 Commit `26f999ba`; the answer of a refused path is in the step's last
 commit.
 
+### RE-03
+
+**Ruling.** After the last move and its flush, still under the hold, the
+command reads the tree again and `resultingRevision` is that revision;
+where it differs from the staged revision the tree is not the plan's
+result, and the write answers `@command.operationalFailure`, exit 3,
+`@tool.stalePlan` naming both revisions, every document with its bits,
+`applied` as `written` derives it, `complete: false`, and the tree's
+revision.
+
+**Fix.** `Commit::run` captures the tree after the last flush (item 11 of
+the write path). The revision equal to the staged one is answered as
+before, now read and not predicted; another revision is
+`Applied::Interrupted` with `@tool.stalePlan`, the plan's facts emptied
+and `complete: false` by `as_installed`, as for an installed object that is
+not the staged one. A write stopped after a move answers the tree's
+revision too, the last flush failing after the last move included: one
+rule for every written result.
+
+**The third change.** Another program that rewrites a destination between
+its byte check and its move loses its bytes to the move, and the tree read
+again is the plan's result, so the write answers as applied. Closing that
+interval needs a compare-and-exchange of a name's content, which neither
+Windows nor POSIX gives. It is the limit the architecture states for a
+program that is not a vibra command:
+
+> A program that removes or replaces `.vibra-lock` is outside the
+> guarantee, as any write behind the tool is
+
+The architecture's bullet now names this interval: "That includes a
+program that rewrites a destination between its byte check and its move".
+The row `atk_fix_edit_destination_rewritten_is_the_limit` holds it.
+
+**Cost.** One capture more per write. The median of 31 captures of each
+example tree, in the test profile (unoptimized) on the Windows machine of
+this package: `examples/gate` 19.3 ms, `examples/gate/gate-pure` 6.6 ms,
+`examples/pilot-pure` 11.0 ms, `examples/hello` 2.4 ms,
+`examples/pilot/robustness/authority` 4.1 ms, and each other package of
+`examples/pilot` 0.9 to 1.5 ms. A write already captures the pre-state and
+the staged tree and checks both.
+
+| Row | Holds | Seen failing |
+| --- | --- | --- |
+| `atk_fix_edit_junction_after_the_replay` (vibra-workspace) | the review's first change, the source root renamed and a directory link to a copy outside the tree put in its place, at `Stage` and at `Move` of `src/app/math.vib`: `@tool.stalePlan` naming the revision a capture then names, the document written and durable, `complete: false`, no postcondition, and the outside directory unchanged; where the system refuses the rename of the directory the writer holds (Windows, at `Move`), a `NOT RUN` line with the system's reason, and the write is applied with the tree's revision | the commit of the cross rows: at `Stage`, `Applied` with the staged revision |
+| `atk_fix_edit_unedited_module_after_the_replay` (vibra-workspace) | the review's second change, `src/app/model.vib` rewritten at `Stage` and at `Move`: the same answer | the commit of the cross rows: at `Stage`, `Applied` with the staged revision |
+| `atk_fix_edit_destination_rewritten_is_the_limit` (vibra-workspace) | the third change: applied, with the revision a capture then names | a guard of the limit; passes before and after |
+| `atk_fix_edit_not_the_result` | the envelope of the second change: exit 3, `@command.operationalFailure`, status `unknown`, `@tool.stalePlan`, `written: true`, `applied: true`, `complete: false`, and `resultingRevision` the revision `check` names | the commit of the cross rows: exit 0 |
+
+`atk_edit_apply_several_documents_in_order` (vibra-workspace) lists the
+steps after the first move; it now has `Captured` between the last flush
+and `Released`, the read the ruling adds.
+
 ### RE-04
 
 **Ruling.** A command refused before its first move answers its refusal,

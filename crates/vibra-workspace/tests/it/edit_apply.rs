@@ -335,6 +335,8 @@ fn atk_edit_apply_several_documents_in_order() {
             "Move(\"src/app/math.vib\")",
             "Identity(\"src/app/math.vib\")",
             "Flush(\"src/app/math.vib\")",
+            // The tree read again under the hold after the last move (RE-03).
+            "Captured",
             "Released",
         ]
     );
@@ -1786,4 +1788,161 @@ fn vibon_string(text: &str) -> String {
         .replace('"', "\\\"")
         .replace('\n', "\\n");
     format!("\"{escaped}\"")
+}
+
+// Step 26 (a), RE-03: the tree read again after the last move
+// (`docs/roadmap/v0.0.2/m3/evidence/fix-edits.md`).
+
+/// The hook points of the one document of tree P's plan at which another
+/// program changes the tree after the replay: before the reserved file is
+/// created, and before the move.
+const AFTER_THE_REPLAY: [&str; 2] =
+    ["Stage(\"src/app/math.vib\")", "Move(\"src/app/math.vib\")"];
+
+/// Writes tree P's plan while `change` runs once at the hook point `at`.
+fn write_changed_at(
+    tree: &TempDir,
+    at: &'static str,
+    change: impl Fn() -> io::Result<()> + Send + Sync + 'static,
+) -> Outcome {
+    let once = std::sync::atomic::AtomicBool::new(false);
+    let _hook = hook::install(tree.path(), move |point| {
+        if step(point) == at && !once.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            change()?;
+        }
+        Ok(())
+    });
+    write(tree.path(), &case_operations(P))
+}
+
+/// The answer of a write whose tree, read again after its last move, is not
+/// the plan's result: `@tool.stalePlan` naming the revision `check` names,
+/// every document written and durable as the moves left it, the plan marked
+/// as describing the plan (`complete: false`), and the tree's revision.
+fn assert_not_the_result(outcome: &Outcome, tree: &Path, at: &str) {
+    let Applied::Interrupted(written, diagnostic) = &outcome.applied else {
+        panic!("{at}: {:?}", outcome.applied);
+    };
+    assert_eq!(diagnostic.code(), DiagnosticCode::ToolStalePlan, "{at}");
+    let plan = &written.proposal.plan;
+    assert!(
+        plan.documents
+            .iter()
+            .all(|document| document.written && document.durable),
+        "{at}"
+    );
+    assert!(plan.applied(), "{at}");
+    assert!(!plan.complete, "{at}");
+    assert!(plan.postconditions.is_empty(), "{at}");
+    let named = revision_now(tree);
+    assert_eq!(written.resulting_revision, named, "{at}");
+    let named = named.expect("the tree has a revision");
+    assert!(
+        diagnostic.message().contains(&named),
+        "{at}: {diagnostic:?}"
+    );
+    assert_eq!(
+        diagnostic.message().matches("sha256:").count(),
+        2,
+        "{at}: both revisions are named: {diagnostic:?}"
+    );
+}
+
+/// `ATK-fix-edit-junction-after-the-replay` (RE-03, the review's first
+/// change): the source root is moved and a directory link to a copy
+/// outside the tree takes its name after the replay, before the reserved
+/// file is created and before the move; the write answers that the tree is
+/// not its result.
+#[test]
+fn atk_fix_edit_junction_after_the_replay() {
+    for at in AFTER_THE_REPLAY {
+        let tree = case_tree(P);
+        let outside = TempDir::new("fix-edit-outside");
+        copy_directory(&tree.join("src/app"), outside.path());
+        let before = listing(outside.path());
+        let (app, moved, target) = (
+            tree.join("src/app"),
+            tree.join("src/app-real"),
+            outside.path().to_path_buf(),
+        );
+        // Another program's exchange; the system may refuse to rename a
+        // directory the writer holds open (Windows at the move).
+        let exchanged = Arc::new(Mutex::new(None::<io::Result<()>>));
+        let record = Arc::clone(&exchanged);
+        let outcome = write_changed_at(&tree, at, move || {
+            let result = std::fs::rename(&app, &moved);
+            if result.is_ok() {
+                crate::support::link_directory(&target, &app);
+            }
+            *record.lock().unwrap_or_else(PoisonError::into_inner) = Some(result);
+            Ok(())
+        });
+        let exchanged = exchanged
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+            .expect("the hook ran");
+        match exchanged {
+            Ok(()) => assert_not_the_result(&outcome, tree.path(), at),
+            Err(error) => {
+                not_run!(
+                    "NOT RUN atk_fix_edit_junction_after_the_replay at {at}: the system \
+                     refused the rename of the directory the writer holds: {error}"
+                );
+                let Applied::Applied(written) = &outcome.applied else {
+                    panic!("{at}: {:?}", outcome.applied);
+                };
+                assert_eq!(written.resulting_revision, revision_now(tree.path()));
+            }
+        }
+        assert_eq!(
+            listing(outside.path()),
+            before,
+            "{at}: nothing lands outside"
+        );
+    }
+}
+
+/// `ATK-fix-edit-unedited-module-after-the-replay` (RE-03, the review's
+/// second change): another program rewrites the unedited module
+/// `src/app/model.vib` after the replay; the write answers that the tree is
+/// not its result.
+#[test]
+fn atk_fix_edit_unedited_module_after_the_replay() {
+    for at in AFTER_THE_REPLAY {
+        let tree = case_tree(P);
+        let model = tree.join("src/app/model.vib");
+        let outcome = write_changed_at(&tree, at, move || {
+            let mut bytes = std::fs::read(&model)?;
+            bytes.extend_from_slice(b"// changed by another program\n");
+            std::fs::write(&model, bytes)
+        });
+        assert_not_the_result(&outcome, tree.path(), at);
+    }
+}
+
+/// `ATK-fix-edit-destination-rewritten-is-the-limit` (RE-03, the review's
+/// third change): another program rewrites the destination itself after
+/// the replay; the move replaces its bytes and the tree read again is the
+/// plan's result, so the write is applied with the revision `check` names.
+/// Closing this interval needs a compare-and-exchange the platforms do not
+/// give: it is the limit the architecture states for a write behind the
+/// tool.
+#[test]
+fn atk_fix_edit_destination_rewritten_is_the_limit() {
+    for at in AFTER_THE_REPLAY {
+        let tree = case_tree(P);
+        let math = tree.join("src/app/math.vib");
+        let outcome = write_changed_at(&tree, at, move || {
+            std::fs::write(&math, "fn other returns r: I32 do return 7i32 endfn\n")
+        });
+        let Applied::Applied(written) = &outcome.applied else {
+            panic!("{at}: {:?}", outcome.applied);
+        };
+        assert_eq!(
+            written.resulting_revision,
+            revision_now(tree.path()),
+            "{at}"
+        );
+    }
 }

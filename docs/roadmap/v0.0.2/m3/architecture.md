@@ -942,7 +942,13 @@ named in the row; the sections after the table give the argument.
 - **The coordination file's object.** The lock holds among vibra commands
   that lock the same object. A program that removes or replaces
   `.vibra-lock` is outside the guarantee, as any write behind the tool is
-  ([Q56](spec-questions.md#q56-the-coordination-file)).
+  ([Q56](spec-questions.md#q56-the-coordination-file)). That includes a
+  program that rewrites a destination between its byte check and its
+  move: the move replaces those bytes, and the tree read again after the
+  last move is the plan's result, so the write answers as applied.
+  Closing that interval needs a compare-and-exchange of a name's content,
+  which no platform gives; any other change after the replay leaves a tree
+  that is not the plan's result, and the write says so.
 - **Wall-clock time.** No service has a time limit
   ([Q29](spec-questions.md#q29-a-time-limit)).
 
@@ -1171,9 +1177,17 @@ refusal with nothing written:
     staged file, checks that the destination names the object it staged
     (`is_still`). Then the directory is flushed, before the next move, and
     the document is `durable` once that flush returned.
-11. The result. Every document written and durable: `applied: true` and
-    `resultingRevision` the staged snapshot's revision, which is the
-    revision of the tree the moves produced. A move that fails (a cause the
+11. The result. After the last move and its flush, still under the hold,
+    the tree is captured again and `resultingRevision` is its revision,
+    the one rule of every written result. Every document written and
+    durable and that revision the staged snapshot's: `applied: true`.
+    Every document written and durable and another revision: the tree was
+    changed behind the tool after the replay and is not the plan's result;
+    the result is `@command.operationalFailure` with `@tool.stalePlan`
+    naming both revisions, every document with the bits its move and flush
+    gave it, `applied` as `written` derives it, and the plan's facts
+    emptied and `complete: false` as for an installed object that is not
+    the staged one. A move that fails (a cause the
     preflight could not see: a volume gone read-only, a process holding the
     destination with sharing denied, a name that appeared where a document
     is created): the write stops; `documents[].written` says exactly which
@@ -1189,7 +1203,7 @@ refusal with nothing written:
     `written: true` and carries `durable: false`, the documents before it
     are durable, those after it are not written, `applied` follows
     `written` (so the last flush failing after the last move leaves
-    `applied: true` with `resultingRevision` the staged snapshot's), and
+    `applied: true` with `resultingRevision` the tree's), and
     the human format says the entry's durability is not established. A
     destination that does not name the staged object after its rename:
     the document is `written: true`, since a move happened; the directory

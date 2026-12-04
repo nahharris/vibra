@@ -123,10 +123,11 @@ pub struct Written {
     /// The plan, its `written` and `durable` bits set by the moves and the
     /// flushes; after an installed object that is not the staged one, its
     /// facts emptied and its resulting diagnostics those of the tree as it
-    /// is.
+    /// is, and so after a tree read again that is not the plan's result.
     pub proposal: Proposal,
-    /// The revision of the tree the write left: the staged snapshot's when
-    /// every document is written, the tree's as it is otherwise.
+    /// The revision of the tree the write left, read again under the hold
+    /// after the last move or the stop: `None` when that tree has no
+    /// snapshot.
     pub resulting_revision: Option<String>,
     /// The state of every approval of the tree the write left.
     pub approvals: Vec<ApprovalState>,
@@ -163,8 +164,10 @@ pub enum Applied {
     /// failed, or a first move that failed: `@module.ioError` or
     /// `@project.ioError`. Nothing written.
     Failed(Box<Proposal>, Diagnostic),
-    /// A move, a flush, or an identity check failed after a move: the
-    /// documents' bits say what was written and durable.
+    /// A move, a flush, or an identity check failed after a move, or the
+    /// tree read again after the last move is not the plan's result, changed
+    /// behind the tool after the replay (`@tool.stalePlan`): the documents'
+    /// bits say what was written and durable.
     Interrupted(Box<Written>, Diagnostic),
     /// Every document written and durable.
     Applied(Box<Written>),
@@ -712,16 +715,42 @@ impl Commit<'_> {
         let _ = directory.close();
         match answer {
             Ok(()) => {
-                let approvals = self
-                    .staged
+                // Item 11: the tree read again under the hold. A result is
+                // read, never predicted: the revision is the tree's, and a
+                // tree that is not the plan's result, changed behind the
+                // tool after the replay, is answered as one.
+                let tree = WorkspaceCapture::capture_in(
+                    &RealTree::new(),
+                    &root,
+                    Discovery::Exact,
+                );
+                let resulting_revision = tree.revision().map(str::to_owned);
+                let approvals = tree
                     .snapshot()
                     .map(|snapshot| approval::state(snapshot, None))
                     .unwrap_or_default();
-                Applied::Applied(Box::new(Written {
-                    proposal,
-                    resulting_revision: self.staged.revision().map(str::to_owned),
-                    approvals,
-                }))
+                if resulting_revision.as_deref() == self.staged.revision() {
+                    return Applied::Applied(Box::new(Written {
+                        proposal,
+                        resulting_revision,
+                        approvals,
+                    }));
+                }
+                let diagnostic = stale(format!(
+                    "the tree after the write is at revision `{}`, not at the revision \
+                     `{}` of the plan's result: it changed behind the tool after the replay",
+                    resulting_revision.as_deref().unwrap_or("none"),
+                    self.staged.revision().unwrap_or("none"),
+                ));
+                as_installed(&mut proposal, &tree);
+                Applied::Interrupted(
+                    Box::new(Written {
+                        proposal,
+                        resulting_revision,
+                        approvals,
+                    }),
+                    diagnostic,
+                )
             }
             Err(Moved::Before(stop)) => stopped(stop, proposal),
             Err(Moved::After(diagnostic, installed)) => {
@@ -730,12 +759,9 @@ impl Commit<'_> {
                     &root,
                     Discovery::Exact,
                 );
-                let every = proposal.plan.applied();
-                let resulting_revision = if every && !installed {
-                    self.staged.revision().map(str::to_owned)
-                } else {
-                    tree.revision().map(str::to_owned)
-                };
+                // One rule for every written result: the revision of the
+                // tree as it is.
+                let resulting_revision = tree.revision().map(str::to_owned);
                 if installed {
                     as_installed(&mut proposal, &tree);
                 }

@@ -1740,3 +1740,52 @@ fn atk_fix_edit_fmt_closed_directories_preview() {
         assert_eq!(tree.read(path), "{a:   1}\n");
     }
 }
+
+/// `ATK-fix-edit-not-the-result` (RE-03): another program rewrites the
+/// unedited module `src/app/model.vib` after the replay of tree P's write;
+/// the tree read again is not the plan's result, and the envelope says so:
+/// exit 3, `@command.operationalFailure`, status `unknown`,
+/// `@tool.stalePlan`, the document `written: true`, `applied: true`,
+/// `complete: false`, and `resultingRevision` the revision `check` then
+/// names.
+#[test]
+fn atk_fix_edit_not_the_result() {
+    let tree = case_tree(P);
+    let model = tree.join("src/app/model.vib");
+    let once = std::sync::atomic::AtomicBool::new(false);
+    let _hook = hook::install(tree.path(), move |point| {
+        if matches!(point, Point::Stage(_))
+            && !once.swap(true, std::sync::atomic::Ordering::SeqCst)
+        {
+            let mut bytes = std::fs::read(&model)?;
+            bytes.extend_from_slice(b"// changed by another program\n");
+            std::fs::write(&model, bytes)?;
+        }
+        Ok(())
+    });
+    let written = json(
+        tree.path(),
+        &[
+            "edit",
+            "replace",
+            "@app.math.double.do",
+            "\"return n\"",
+            "--write",
+        ],
+    );
+    let document = &written.document;
+    assert_eq!(written.code, 3, "{document}");
+    assert_eq!(document["result"], "@command.operationalFailure");
+    assert_eq!(document["status"], "unknown");
+    assert_eq!(codes(document), ["@tool.stalePlan"]);
+    let payload = &document["payload"];
+    assert_eq!(payload["applied"], true);
+    assert_eq!(payload["plan"]["complete"], false);
+    assert_eq!(payload["plan"]["documents"][0]["written"], true);
+    let check = json(tree.path(), &["check"]);
+    assert_eq!(
+        payload["resultingRevision"],
+        check.document["workspaceRevision"]
+    );
+    assert!(payload["resultingRevision"].is_string());
+}
