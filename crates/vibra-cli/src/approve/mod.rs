@@ -15,7 +15,8 @@
 //!    units an approval does not pin; `approval` states the target's
 //!    approval with the identity of the candidate document. A preview writes
 //!    nothing: `written` is `false` and `path` is `null`.
-//! 4. `--write` hands the preview to [`mod@write`].
+//! 4. `--write` is [`mod@write`]: it reads nothing outside the writer's
+//!    exclusive hold, so it takes no preview capture.
 //! 5. The human format prints the same facts as text, the policies as rules
 //!    in plain terms; its wording is not a contract.
 
@@ -45,6 +46,10 @@ pub const SUPPORTED: bool = true;
 /// The response to a well-formed `approve` line.
 #[must_use]
 pub fn run(invocation: &Invocation) -> Response {
+    if write::requested(invocation) {
+        // The writer reads nothing before its exclusive hold (Q56).
+        return write::run(invocation);
+    }
     let format = invocation.globals.format;
     let name = invocation.line.name();
     let (target, capture) = match captured_target(invocation) {
@@ -107,15 +112,7 @@ pub fn run(invocation: &Invocation) -> Response {
             response.result = CommandOutcome::Trap;
             response.status = status_for(CommandOutcome::Trap);
             response.notice = Some(format!("internal error: {defect}"));
-            return response;
         }
-    }
-    let writes = invocation
-        .options
-        .iter()
-        .any(|(option, _)| *option == "--write");
-    if writes {
-        return write::run(response);
     }
     response
 }
@@ -130,7 +127,7 @@ pub fn run(invocation: &Invocation) -> Response {
 /// A defect of the toolchain: an approval whose state is `@unchecked`
 /// after the check decided its claim, or a stale approval that is the
 /// candidate computed from the same snapshot.
-fn payload(
+pub(crate) fn payload(
     presentation: &Presentation,
     candidate: &Approval,
 ) -> Result<ApprovePayload, String> {
@@ -228,6 +225,10 @@ pub(crate) fn write_human<W: Write>(
     approve: &ApprovePayload,
     stdout: &mut W,
 ) {
+    if approve.written {
+        write::write_human(approve, stdout);
+        return;
+    }
     let _ = writeln!(
         stdout,
         "approve {}: entry {} {}, claim {}",
