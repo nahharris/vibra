@@ -304,7 +304,11 @@ pub(crate) fn check_bodies(program: &Program<'_>, pass: &mut Pass) -> Vec<Diagno
                 .any(|diagnostic| diagnostic.level() == Level::Error)
         }) || faults
             .iter()
-            .any(|(target, from, _)| *target == body.target && *from != at);
+            .any(|(target, from, _)| *target == body.target && *from != at)
+            || body
+                .written
+                .iter()
+                .any(|(span, _, _)| program.repeats.holds(body.module, *span));
         if module.embedded || faulty {
             continue;
         }

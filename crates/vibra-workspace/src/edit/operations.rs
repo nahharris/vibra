@@ -1039,7 +1039,7 @@ impl Facts {
                 resolution,
                 check.check(),
                 check.entries(),
-                check.diagnostics(),
+                check.covered(),
             )
             .ok()
         });
@@ -1103,28 +1103,27 @@ impl Facts {
         facts
     }
 
-    /// Every declaration of the local units, with its claim and witness, or
-    /// none when it has no claim.
-    fn declarations(&self) -> BTreeMap<String, Option<(String, String)>> {
-        let mut all = BTreeMap::new();
+    /// Every declaration of the local units, with its claim and its
+    /// witness, each `None` when it is not decided
+    /// ([`identity::identities`]).
+    fn declarations(&self) -> BTreeMap<String, (Option<String>, Option<String>)> {
         let Some(identities) = &self.identities else {
-            return all;
+            return BTreeMap::new();
         };
-        let local = &self.local_identities;
-        for (identity, found) in &identities.declarations {
-            if local.contains(identity) {
-                all.insert(
+        identities
+            .declarations
+            .iter()
+            .filter(|(identity, _)| self.local_identities.contains(*identity))
+            .map(|(identity, found)| {
+                (
                     identity.clone(),
-                    Some((found.claim.clone(), found.witness.clone())),
-                );
-            }
-        }
-        for identity in identities.omitted.keys() {
-            if local.contains(identity) {
-                all.insert(identity.clone(), None);
-            }
-        }
-        all
+                    (
+                        found.claim().map(str::to_owned),
+                        found.witness().map(str::to_owned),
+                    ),
+                )
+            })
+            .collect()
     }
 
     /// The uses and checker choices of `declaration`'s body: each site,
@@ -1256,13 +1255,11 @@ fn postconditions(before: &Facts, after: &Facts) -> Vec<Postcondition> {
                 Some(identity.clone()),
             )),
             (Some(was), Some(now)) => {
-                let claim = |side: &Option<(String, String)>| {
-                    side.as_ref()
-                        .map_or_else(unavailable, |(claim, _)| claim.clone())
+                let claim = |side: &(Option<String>, Option<String>)| {
+                    side.0.clone().unwrap_or_else(unavailable)
                 };
-                let witness = |side: &Option<(String, String)>| {
-                    side.as_ref()
-                        .map_or_else(unavailable, |(_, witness)| witness.clone())
+                let witness = |side: &(Option<String>, Option<String>)| {
+                    side.1.clone().unwrap_or_else(unavailable)
                 };
                 if claim(was) != claim(now) {
                     found.push(Postcondition::fact(

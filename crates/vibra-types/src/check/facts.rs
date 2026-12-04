@@ -656,10 +656,29 @@ pub struct Facts {
     /// The obligation of every bare-guard site of the local declarations,
     /// whether or not every type of the check is known.
     obligations: Vec<super::Obligation>,
-    /// The canonical signature record of each local declaration that has
-    /// one, by identity, as its claim states it
-    /// ([`super::lower::signature_records`]).
-    signatures: BTreeMap<String, String>,
+    /// Each local declaration whose header is not decided: an error the
+    /// checker recovered from lies in it outside its body, or in the header
+    /// of a declaration nested in it, or its header refers to a declaration
+    /// whose header is not decided ([`broken`]).
+    headers: Vec<NodeKey>,
+    /// The records of the local declarations the check could build.
+    declared: Declared,
+}
+
+/// The records of the local declarations in scope that a check could build
+/// from their headers, whatever else it found: what a claim of each is
+/// computed from (`docs/spec/05-tooling.md`, "Snapshot, claim and witness
+/// identity"). Each is decided exactly when its declaration's header is
+/// ([`Facts::decided`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Declared {
+    /// The canonical signature record of each declaration that has one, by
+    /// identity, as its claim states it ([`super::lower::signature_records`]).
+    pub(crate) signatures: BTreeMap<String, String>,
+    /// The definition of each declared type, by identity.
+    pub(crate) definitions: BTreeMap<String, vibra_ir::TypeDefinition>,
+    /// The encoded implementation record of each usable `impl` block.
+    pub(crate) implementations: Vec<String>,
 }
 
 /// The status of a fact computed from facts of `inputs` statuses and
@@ -740,13 +759,48 @@ impl Facts {
         &self.obligations
     }
 
+    /// Whether the header of the local declaration written at `span` of
+    /// `source_id` is decided, so that every record computed from it is:
+    /// no error the checker recovered from lies in it outside its body, nor
+    /// in the header of a declaration nested in it, and its header refers to
+    /// no declaration whose header is not decided. An error in its body, or
+    /// anywhere else, leaves it decided. A span that is no declaration's is
+    /// decided.
+    #[must_use]
+    pub fn decided(&self, source_id: &str, span: ByteSpan) -> bool {
+        !self
+            .headers
+            .iter()
+            .any(|header| header.source_id.as_ref() == source_id && header.span == span)
+    }
+
     /// The canonical signature record of the local declaration `identity`:
     /// a function, a member, a module value, a type, a case, an interface,
     /// or a test, when the check could build it (`docs/spec/06-runtime.md`,
-    /// "Open signatures"). An associated type has none.
+    /// "Open signatures"). An associated type has none. Kept by every check,
+    /// whatever it found; it is decided when the declaration's header is
+    /// ([`decided`](Self::decided)).
     #[must_use]
     pub fn signature(&self, identity: &str) -> Option<&str> {
-        self.signatures.get(identity).map(String::as_str)
+        self.declared.signatures.get(identity).map(String::as_str)
+    }
+
+    /// The definition of the local declared type `identity`, as its header
+    /// gives it, when the check could build it: its binders, its body, and
+    /// the visibility of its representation. Kept by every check; decided
+    /// when the type's header is.
+    #[must_use]
+    pub fn definition(&self, identity: &str) -> Option<&vibra_ir::TypeDefinition> {
+        self.declared.definitions.get(identity)
+    }
+
+    /// The encoded implementation record of every usable `impl` block of the
+    /// local modules the check could build, as the `@types.v2` document
+    /// lists them. Kept by every check; a record is decided when the header
+    /// of the declaration it is written in is.
+    #[must_use]
+    pub fn implementations(&self) -> &[String] {
+        &self.declared.implementations
     }
 
     /// Keeps `obligations`, every obligation the check found.
@@ -754,10 +808,9 @@ impl Facts {
         self.obligations = obligations;
     }
 
-    /// Drops the checked edges: the check of a workspace that does not
-    /// resolve exports none.
-    pub(crate) fn drop_edges(&mut self) {
-        self.edges.clear();
+    /// Keeps `declared`, the records of the local declarations.
+    pub(crate) fn keep_declared(&mut self, declared: Declared) {
+        self.declared = declared;
     }
 
     /// The facts of the node `key`, when it was checked.
@@ -923,20 +976,16 @@ thread_local! {
 }
 
 /// Runs `body` with no check it starts on this thread recording a node
-/// fact, a verdict, or a dispatch: the facts of a check run here hold its
-/// checked edges ([`CheckResult::checked_edges`]) alone, an output of every
-/// check, and [`Facts::nodes`] is empty.
+/// fact, a verdict, or a dispatch: the facts of a check run here hold what
+/// every check outputs, its checked edges ([`CheckResult::checked_edges`]),
+/// the records of its declarations ([`Facts::signature`]), and which of them
+/// an error leaves undecided ([`Facts::decided`], [`Facts::sound`]), and
+/// [`Facts::nodes`] is empty.
 pub fn without_facts<R>(body: impl FnOnce() -> R) -> R {
     let outer = OFF.with(|off| off.replace(true));
     let value = body();
     OFF.with(|off| off.set(outer));
     value
-}
-
-/// Whether a check started on this thread now records its facts: outside
-/// [`without_facts`].
-pub(crate) fn records_facts() -> bool {
-    !OFF.with(std::cell::Cell::get)
 }
 
 /// Opens the recording of one check.
@@ -972,7 +1021,6 @@ impl Recording {
                 for (function, signature) in headers {
                     recorder.header(program, function, &signature);
                 }
-                recorder.facts.signatures = super::lower::signature_records(program);
                 recorder.declarations(program);
                 recorder.slots(program);
             }
@@ -980,12 +1028,16 @@ impl Recording {
     }
 
     /// Closes the recording once `diagnostics`, every diagnostic of the
-    /// check, are known: every body ends ([`finish_body`]), each declaration
-    /// [`broken`] finds loses every fact, and the facts are final.
-    /// `resolution` is the resolution the check started from.
+    /// check, are known, `decided` those of them no fact rests on
+    /// ([`super::recovers`]): every body ends ([`finish_body`]), each
+    /// declaration [`broken`] finds loses every fact, and the facts are
+    /// final. `resolution` is the resolution the check started from. Where
+    /// each error lies and which declarations it leaves undecided are kept
+    /// by every check, recording or not.
     pub(crate) fn finish(
         self,
         diagnostics: &[Diagnostic],
+        decided: &[Diagnostic],
         resolution: &Resolution,
     ) -> Facts {
         let identities = RECORDERS.with(|recorders| {
@@ -1005,15 +1057,13 @@ impl Recording {
         for identity in identities {
             finish_body(&identity, diagnostics);
         }
-        finish_effects(diagnostics);
+        finish_effects(diagnostics, decided);
         RECORDERS.with(|recorders| {
             let mut recorders = recorders.borrow_mut();
             let facts = recorders
                 .get_mut(self.depth - 1)
                 .map(|recorder| {
-                    if recorder.recording() {
-                        recorder.settle(diagnostics, resolution);
-                    }
+                    recorder.settle(diagnostics, decided, resolution);
                     std::mem::take(&mut recorder.facts)
                 })
                 .unwrap_or_default();
@@ -1038,12 +1088,22 @@ impl Recording {
 /// declaration whose header is broken. A declaration that refers anywhere
 /// to one whose header is broken is broken as well: it reads that
 /// signature. A body fault alone breaks no header, so the caller of a
-/// rejected body keeps its facts.
+/// rejected body keeps its facts. An error of `decided` breaks nothing.
+///
+/// The second list is every declaration whose header is broken.
 fn broken(
     resolution: &Resolution,
     diagnostics: &[Diagnostic],
+    decided: &[Diagnostic],
     statements: &[NodeKey],
-) -> Vec<NodeKey> {
+) -> (Vec<NodeKey>, Vec<NodeKey>) {
+    let errors = diagnostics
+        .iter()
+        .filter(|diagnostic| super::recovers(diagnostic, decided))
+        .collect::<Vec<_>>();
+    if errors.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
     let declarations = resolution
         .declarations()
         .iter()
@@ -1098,10 +1158,7 @@ fn broken(
         }
     };
     let resolving = resolution.diagnostics();
-    for error in diagnostics
-        .iter()
-        .filter(|diagnostic| super::recovers(diagnostic))
-    {
+    for error in errors {
         let Some(source_id) = error.source_id() else {
             continue;
         };
@@ -1155,12 +1212,17 @@ fn broken(
             }
         }
     }
-    declarations
-        .iter()
-        .zip(whole)
-        .filter(|(_, broken)| *broken)
-        .map(|((source_id, span, _), _)| NodeKey::new(&Arc::from(*source_id), *span))
-        .collect()
+    let keys = |marks: Vec<bool>| {
+        declarations
+            .iter()
+            .zip(marks)
+            .filter(|(_, marked)| *marked)
+            .map(|((source_id, span, _), _)| {
+                NodeKey::new(&Arc::from(*source_id), *span)
+            })
+            .collect()
+    };
+    (keys(whole), keys(header))
 }
 
 impl Drop for Recording {
@@ -1382,7 +1444,12 @@ impl Recorder {
     /// where it is declared its role and the identity of the innermost
     /// declaration of `resolution` it names, and empties every fact of each
     /// declaration [`broken`] finds, its body's rows and verdict included.
-    fn settle(&mut self, diagnostics: &[Diagnostic], resolution: &Resolution) {
+    fn settle(
+        &mut self,
+        diagnostics: &[Diagnostic],
+        decided: &[Diagnostic],
+        resolution: &Resolution,
+    ) {
         for (key, name) in std::mem::take(&mut self.names) {
             let identity = resolution
                 .declarations()
@@ -1406,10 +1473,12 @@ impl Recorder {
                 Fact::exact(Identity::Declaration(identity))
             });
         }
-        let broken = broken(resolution, diagnostics, &self.tables.statements);
+        let (broken, headers) =
+            broken(resolution, diagnostics, decided, &self.tables.statements);
+        self.facts.headers = headers;
         self.facts.faults = diagnostics
             .iter()
-            .filter(|diagnostic| super::recovers(diagnostic))
+            .filter(|diagnostic| super::recovers(diagnostic, decided))
             .filter_map(|diagnostic| {
                 let source_id = diagnostic.source_id()?;
                 self.local(source_id).then(|| {
@@ -3182,12 +3251,14 @@ pub(crate) fn finish_body(declaration: &str, diagnostics: &[Diagnostic]) {
 /// Finalizes the effects of every body once `diagnostics`, every diagnostic
 /// of the check, are known: a body with an error within the declaration
 /// that decides its verdict is rejected, and its performed row, witnesses,
-/// and `await` rows become unavailable.
-fn finish_effects(diagnostics: &[Diagnostic]) {
+/// and `await` rows become unavailable. An error of `decided` leaves what
+/// it describes exact, so it rejects nothing ([`super::recovers`]).
+fn finish_effects(diagnostics: &[Diagnostic], decided: &[Diagnostic]) {
     with_recorder(|recorder| {
         for body in &mut recorder.facts.effects {
             let rejected = diagnostics.iter().any(|diagnostic| {
                 diagnostic.level() == Level::Error
+                    && !decided.contains(diagnostic)
                     && diagnostic.source_id() == Some(body.source_id.as_ref())
                     && body.verdict.contains_span(diagnostic.primary_span())
             });

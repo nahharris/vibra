@@ -33,6 +33,7 @@ pub struct WorkspaceCheck {
     diagnostics: Vec<Diagnostic>,
     check: Option<CheckResult>,
     entries: Vec<EntryFacts>,
+    covered: Vec<String>,
     limits: Vec<String>,
     claims: EntryClaims,
     approvals: Vec<ApprovalState>,
@@ -45,10 +46,19 @@ impl WorkspaceCheck {
             diagnostics,
             check: None,
             entries: Vec::new(),
+            covered: Vec::new(),
             limits,
             claims: EntryClaims::default(),
             approvals: Vec::new(),
         }
+    }
+
+    /// The names of the binary targets the check covered, in project order:
+    /// the [`entries`](Self::entries) hold the facts of those of them whose
+    /// entry and `effects` list check. Empty when nothing was checked.
+    #[must_use]
+    pub fn covered(&self) -> &[String] {
+        &self.covered
     }
 
     /// The entry and claim identities of each approved binary target whose
@@ -256,10 +266,21 @@ fn check_covered(snapshot: &SourceSnapshot, target: Option<&str>) -> WorkspaceCh
     let check = check_targets(&input, &units, &requests);
     let mut entries = Vec::new();
     for (index, binary) in binaries.iter().enumerate() {
-        let (found, facts) = check_target(project, binary, check.targets().get(index));
-        diagnostics.extend(found);
+        let found = check.targets().get(index);
+        let (reported, facts) = check_target(project, binary, found);
+        // A workspace that does not resolve is reported as resolution
+        // reports it: what the check found of a target is a fact only.
+        if check.resolved() {
+            diagnostics.extend(reported);
+        } else {
+            diagnostics.extend(check_target(project, binary, None).0);
+        }
         entries.extend(facts);
     }
+    let covered = binaries
+        .iter()
+        .map(|binary| binary.name().to_owned())
+        .collect();
     diagnostics.sort_by_key(|diagnostic| {
         (
             diagnostic.primary_span().start(),
@@ -278,6 +299,7 @@ fn check_covered(snapshot: &SourceSnapshot, target: Option<&str>) -> WorkspaceCh
         diagnostics,
         check: Some(check),
         entries,
+        covered,
         limits,
         claims: EntryClaims::default(),
         approvals: Vec::new(),
@@ -285,20 +307,20 @@ fn check_covered(snapshot: &SourceSnapshot, target: Option<&str>) -> WorkspaceCh
 }
 
 /// The entry's declaration identity and claim identity of each binary
-/// target an approval of `snapshot` names that `check` covered and whose
-/// entry facts it holds. A target the check did not cover, or whose entry
-/// declaration has an error, is absent: its claim is undecided. With no
-/// approval nothing is resolved.
+/// target an approval of `snapshot` names that `check` covered, when the
+/// check decided that claim ([`claim_of`]); each other covered target is
+/// known to have no claim ([`EntryClaims::undecided`]). A target the check
+/// did not cover is absent from both: nothing about its claim is known.
+/// With no approval nothing is resolved.
 fn entry_claims(snapshot: &SourceSnapshot, check: &WorkspaceCheck) -> EntryClaims {
     let mut claims = EntryClaims::default();
     let found = approval::approvals(snapshot);
-    let targets = found.iter().map(Approval::target).collect::<BTreeSet<_>>();
-    let wanted = check
-        .entries()
+    let wanted = found
         .iter()
-        .filter(|facts| targets.contains(facts.target()))
-        .collect::<Vec<_>>();
-    if wanted.is_empty() {
+        .map(Approval::target)
+        .filter(|target| check.covered().iter().any(|covered| covered == target))
+        .collect::<BTreeSet<_>>();
+    if wanted.is_empty() || check.check().is_none() {
         return claims;
     }
     let Ok(input) = resolve_input(snapshot) else {
@@ -306,12 +328,19 @@ fn entry_claims(snapshot: &SourceSnapshot, check: &WorkspaceCheck) -> EntryClaim
     };
     let resolution = vibra_resolve::resolve(&input);
     let inputs =
-        ClaimInputs::new(snapshot, &resolution, check.check(), check.entries());
-    for facts in wanted {
-        if let Some((declaration, claim)) =
-            entry_claim(&resolution, &inputs, check.diagnostics(), facts)
-        {
-            claims.insert(facts.target(), declaration.identity().as_str(), &claim);
+        ClaimInputs::new(snapshot, &resolution, check.check(), check.entries())
+            .covering(check.covered());
+    for target in wanted {
+        let claim = check
+            .entries()
+            .iter()
+            .find(|facts| facts.target() == target)
+            .and_then(|facts| entry_claim(&resolution, &inputs, facts));
+        match claim {
+            Some((declaration, claim)) => {
+                claims.insert(target, declaration.identity().as_str(), &claim);
+            }
+            None => claims.undecided(target),
         }
     }
     claims
@@ -319,12 +348,10 @@ fn entry_claims(snapshot: &SourceSnapshot, check: &WorkspaceCheck) -> EntryClaim
 
 /// The entry declaration of `facts` in `resolution`, the innermost top-level
 /// declaration around the entry's name, and its claim identity under
-/// `inputs`. An entry `diagnostics` report an error in, or whose claim
-/// cannot be written, has none.
+/// `inputs`, when it has a claim ([`claim_of`]).
 pub(crate) fn entry_claim<'r>(
     resolution: &'r Resolution,
     inputs: &ClaimInputs<'_>,
-    diagnostics: &[Diagnostic],
     facts: &EntryFacts,
 ) -> Option<(&'r ResolvedDeclaration, String)> {
     let name = facts.signature().declaration();
@@ -338,16 +365,6 @@ pub(crate) fn entry_claim<'r>(
                 && name.end() <= declaration.span().end()
         })
         .min_by_key(|declaration| declaration.span().len())?;
-    let span = declaration.span();
-    let faulty = diagnostics.iter().any(|diagnostic| {
-        diagnostic.is_error()
-            && diagnostic.source_id() == Some(declaration.source_id())
-            && span.start() <= diagnostic.primary_span().start()
-            && diagnostic.primary_span().end() <= span.end()
-    });
-    if faulty {
-        return None;
-    }
     let record = claim_of(declaration, inputs).ok()?;
     Some((declaration, record.identity()))
 }

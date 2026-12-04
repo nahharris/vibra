@@ -11,3 +11,4 @@ operations = "operations.vibon"
 
 [expect]
 verdict = "accepted"
+edit = "edit.vibon"

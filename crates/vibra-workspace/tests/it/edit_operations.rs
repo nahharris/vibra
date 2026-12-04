@@ -596,13 +596,15 @@ fn identities_of(
         &resolution,
         check.check(),
         check.entries(),
-        check.diagnostics(),
+        check.covered(),
     )
     .expect("identities");
     identities
         .declarations
         .into_iter()
-        .map(|(identity, found)| (identity, (found.claim, found.witness)))
+        .filter_map(|(identity, found)| {
+            Some((identity, (found.claim.ok()?, found.witness.ok()?)))
+        })
         .collect()
 }
 

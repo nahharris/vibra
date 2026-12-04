@@ -23,8 +23,8 @@ use sha2::{Digest, Sha256};
 use vibra_diagnostics::{ByteSpan, Diagnostic};
 use vibra_fmt::fragment::CanonicalDocument;
 use vibra_ir::{
-    Binder, CheckedModuleSet, IrError, NamedTypes, ProcType, SignatureRecord, Type,
-    TypeDefinition, Visibility, encode_binders,
+    Binder, IrError, NamedTypes, SignatureRecord, Type, TypeDefinition, Visibility,
+    encode_binders,
 };
 use vibra_resolve::{Resolution, ResolvedDeclaration};
 use vibra_syntax::source::{Callable, Expr, Impl, InterfaceDecl};
@@ -33,9 +33,10 @@ use vibra_syntax::{
     Slot, TypeDecl, TypedDocument, TypedNode, VariantSchema, canonical_string, decode,
     module, parse_source,
 };
-use vibra_types::CheckResult;
+use vibra_types::{CheckResult, Facts};
 
 use crate::entry::EntryFacts;
+use crate::project::TargetKind;
 use crate::snapshot::SourceSnapshot;
 
 /// The format atom of a claim record.
@@ -636,24 +637,24 @@ struct ImplementationEntry {
     receiver_type: Option<String>,
 }
 
-/// The records of the checker's `@types.v2` document, each as its canonical
-/// bytes.
+/// The implementation records the check could build, each as its canonical
+/// bytes, read as the `@types.v2` document lists them.
 #[derive(Clone, Debug, Default)]
 struct TypesIndex {
-    /// The `typeInfo` of every module value, by declaration identity.
-    values: BTreeMap<String, String>,
-    /// The signature record of every callable, by declaration identity.
-    callables: BTreeMap<String, String>,
-    /// The implementation records, in the document's order: by the
-    /// canonical bytes of `contract`, then of `receiver`.
+    /// The implementation records, by the canonical bytes of `contract`,
+    /// then of `receiver`.
     implementations: Vec<ImplementationEntry>,
 }
 
 impl TypesIndex {
-    /// The index of `document`, read under [`types_schema`]; `None` when the
-    /// document is not one.
-    fn read(document: &str) -> Option<Self> {
+    /// The index of the encoded implementation `records`, read under
+    /// [`types_schema`]; `None` when one is no implementation record.
+    fn read(records: &[String]) -> Option<Self> {
         let schema = types_schema();
+        let document = format!(
+            "{{format: @types.v2 moduleValues: [] callables: [] implementations: [{}] obligations: []}}",
+            records.join(" ")
+        );
         // The slices below are taken from the canonical bytes, so that each
         // is the canonical bytes of its record.
         let first = decode(&schema, None, document.as_bytes()).into_parts().0?;
@@ -666,18 +667,6 @@ impl TypesIndex {
         };
         let root = decoded.root();
         let mut index = Self::default();
-        for entry in root.get("moduleValues")?.as_list()? {
-            index.values.insert(
-                entry.get("declaration")?.as_str()?.to_owned(),
-                slice(entry.get("typeInfo")?)?,
-            );
-        }
-        for entry in root.get("callables")?.as_list()? {
-            index.callables.insert(
-                entry.get("declaration")?.as_str()?.to_owned(),
-                slice(entry.get("signature")?)?,
-            );
-        }
         for entry in root.get("implementations")?.as_list()? {
             let contract = entry.get("contract")?;
             let receiver = entry.get("receiver")?;
@@ -716,9 +705,11 @@ impl Omission {
     }
 }
 
-/// What the claims of one checked snapshot read: the resolution, the
-/// checker's `@types.v2` records and checked module set, the parsed modules
-/// with their canonical forms, and the entry facts of every binary target.
+/// What the claims of one checked snapshot read: the resolution, the records
+/// the checker kept of each declaration ([`Facts::signature`]) and which of
+/// them it decided ([`Facts::decided`]), the parsed modules with their
+/// canonical forms, the entry facts of every binary target the check
+/// covered, and the entry each binary target names.
 #[derive(Debug)]
 pub struct ClaimInputs<'a> {
     resolution: &'a Resolution,
@@ -726,6 +717,10 @@ pub struct ClaimInputs<'a> {
     entries: &'a [EntryFacts],
     types: Option<TypesIndex>,
     modules: BTreeMap<String, ParsedModule>,
+    /// Each binary target of the project and the entry atom it names.
+    targets: Vec<(String, String)>,
+    /// The binary targets the check covered ([`ClaimInputs::covering`]).
+    covered: Vec<String>,
 }
 
 impl<'a> ClaimInputs<'a> {
@@ -755,15 +750,37 @@ impl<'a> ClaimInputs<'a> {
                 )
             })
             .collect();
+        let targets = snapshot
+            .project()
+            .project()
+            .targets()
+            .iter()
+            .filter(|target| target.kind() == TargetKind::Bin)
+            .filter_map(|target| {
+                let (entry, _) = target.entry()?;
+                Some((target.name().to_owned(), entry.to_owned()))
+            })
+            .collect();
         Self {
             resolution,
             check,
             entries,
             types: check
-                .and_then(CheckResult::types_document)
+                .map(|check| check.facts().implementations())
                 .and_then(TypesIndex::read),
             modules,
+            targets,
+            covered: Vec::new(),
         }
+    }
+
+    /// These inputs, knowing that the check covered the binary targets named
+    /// `covered`: the `targets` field of the entry of one of them whose entry
+    /// facts the check did not decide is not decided either.
+    #[must_use]
+    pub fn covering(mut self, covered: &[String]) -> Self {
+        self.covered = covered.to_vec();
+        self
     }
 
     /// Whether `declaration` is declared in a module of the snapshot: a
@@ -773,32 +790,72 @@ impl<'a> ClaimInputs<'a> {
         self.modules.contains_key(declaration.source_id())
     }
 
-    fn module_set(&self) -> Option<&CheckedModuleSet> {
+    /// The facts of the check.
+    fn facts(&self) -> Result<&Facts, Omission> {
         self.check
-            .and_then(CheckResult::module_set)
-            .map(AsRef::as_ref)
+            .map(CheckResult::facts)
+            .ok_or_else(|| Omission::new("the snapshot was not checked"))
     }
 
     fn types(&self) -> Result<&TypesIndex, Omission> {
         self.types.as_ref().ok_or_else(|| {
             Omission::new(
-                "the check wrote no `@types.v2` document: not every type is known",
+                "the `implementations` field is not decided: an implementation record is no open encoding",
             )
         })
     }
 
-    /// The checked definition of the type `identity`.
-    fn definition(&self, identity: &str) -> Result<&TypeDefinition, Omission> {
-        let set = self.module_set().ok_or_else(|| {
-            Omission::new("the check has an error, so it built no checked module set")
-        })?;
-        set.types()
-            .types()
-            .values()
-            .find(|definition| definition.id().seed() == identity)
-            .ok_or_else(|| {
-                Omission::new("the checked module set does not define the type")
+    /// Whether every field of `declaration`'s claim computed from a header
+    /// is decided ([`Facts::decided`]); the omission names the first field
+    /// that is not: `members` when the header of a member is not decided,
+    /// `implementations` when that of a member of one of its `impl` blocks
+    /// is not, `signature` otherwise. An error in a body, or in another
+    /// declaration, leaves every field decided.
+    fn decided(&self, declaration: &ResolvedDeclaration) -> Result<(), Omission> {
+        let facts = self.facts()?;
+        if facts.decided(declaration.source_id(), declaration.span()) {
+            return Ok(());
+        }
+        let undecided = |implemented: bool| {
+            self.resolution.declarations().iter().any(|inner| {
+                inner.identity() != declaration.identity()
+                    && inner.source_id() == declaration.source_id()
+                    && declaration.span().contains_span(inner.span())
+                    && inner.implementation().is_some() == implemented
+                    && !facts.decided(inner.source_id(), inner.span())
             })
+        };
+        let field = if undecided(false) {
+            "members"
+        } else if undecided(true) {
+            "implementations"
+        } else {
+            "signature"
+        };
+        Err(Omission::new(format!(
+            "the `{field}` field is not decided: the check found an error it is computed from"
+        )))
+    }
+
+    /// The signature record the check kept of the declaration `identity`.
+    fn signature(&self, identity: &str) -> Result<String, Omission> {
+        self.facts()?
+            .signature(identity)
+            .map(str::to_owned)
+            .ok_or_else(|| {
+                Omission::new(
+                    "the `signature` field is not decided: the check built no signature record of it",
+                )
+            })
+    }
+
+    /// The definition the check kept of the type `identity`.
+    fn definition(&self, identity: &str) -> Result<&TypeDefinition, Omission> {
+        self.facts()?.definition(identity).ok_or_else(|| {
+            Omission::new(
+                "the `signature` field is not decided: the check built no definition of the type",
+            )
+        })
     }
 
     /// The parsed module and canonical form `declaration` is written in.
@@ -926,21 +983,6 @@ fn callable_parts(
     Ok(())
 }
 
-/// The signature record of a callable, as the `@types.v2` document holds it.
-fn callable_signature(
-    inputs: &ClaimInputs<'_>,
-    identity: &str,
-) -> Result<String, Omission> {
-    inputs
-        .types()?
-        .callables
-        .get(identity)
-        .cloned()
-        .ok_or_else(|| {
-            Omission::new("the `@types.v2` document holds no signature of it")
-        })
-}
-
 /// The canonical bytes of the signature record of `definition`'s case
 /// `name`: its owner's binders (06, "those of each enclosing declaration")
 /// and, as `typeInfo`, the record of its fields, or the empty tuple for a
@@ -1058,9 +1100,7 @@ fn member_entries(
             ("@case", Some(definition)) => {
                 Some(case_signature(definition, member.anchor().name())?)
             }
-            ("@fn" | "@proc", _) => {
-                Some(callable_signature(inputs, member.identity().as_str())?)
-            }
+            ("@fn" | "@proc", _) => Some(inputs.signature(member.identity().as_str())?),
             ("@associatedType", _) => None,
             _ => continue,
         };
@@ -1091,13 +1131,7 @@ fn interface_parts(
     parts: &mut ClaimParts,
 ) -> Result<(), Omission> {
     let identity = declaration.identity().as_str();
-    let binders = inputs
-        .check
-        .and_then(|check| check.interface_binders(identity))
-        .ok_or_else(|| {
-            Omission::new("the check resolved no binders of the interface")
-        })?;
-    parts.signature = Some(binders_signature(binders)?);
+    parts.signature = Some(inputs.signature(identity)?);
     let (module, canonical) = inputs.source(declaration)?;
     let Some(Written::Interface(written)) = written_at(&module, declaration.span())
     else {
@@ -1197,46 +1231,38 @@ fn target_facts(
         .collect()
 }
 
-/// The canonical bytes of the signature record of the test `declaration`:
-/// a test performs its row and the runner calls it, so it is described as
-/// the procedure `{binders: [] typeInfo: {kind: @proc parameters: P labels:
-/// [:] result: @void effects: R}}`, where `P` is the resolved `TestWorld`
-/// when `takes` is written and `R` the resolved row.
-fn test_signature(
-    inputs: &ClaimInputs<'_>,
-    declaration: &ResolvedDeclaration,
-) -> Result<String, Omission> {
-    let test = inputs
-        .check
-        .map(CheckResult::tests)
-        .unwrap_or_default()
-        .iter()
-        .find(|test| {
-            test.module() == declaration.anchor().module()
-                && test.name() == declaration.anchor().name()
-        })
-        .ok_or_else(|| Omission::new("the check holds no such test"))?;
-    let procedure = ProcType {
-        parameters: test.world().cloned().into_iter().collect(),
-        labels: NamedTypes::new(Vec::new())
-            .map_err(|error| Omission::new(error.to_string()))?,
-        result: Type::Void,
-        effects: test.row().clone(),
-    };
-    SignatureRecord::new(Vec::new(), Type::Proc(Box::new(procedure)))
-        .map_err(|error| Omission::new(error.to_string()))?
-        .encode()
-        .map_err(|error| Omission::new(error.to_string()))
+/// Whether the binary target whose entry atom is `atom` names
+/// `declaration`: a top-level declaration of the module and name the atom
+/// spells.
+fn names_entry(atom: &str, declaration: &ResolvedDeclaration) -> bool {
+    let path = atom.strip_prefix('@').unwrap_or(atom);
+    path.rsplit_once('.').is_some_and(|(module, name)| {
+        let anchor = declaration.anchor();
+        anchor.owner().is_empty()
+            && anchor.module().strip_prefix('@') == Some(module)
+            && anchor.name() == name
+    })
 }
+
 /// The claim of `declaration`, filled by its kind as
 /// `docs/roadmap/v0.0.2/m3/spec-questions.md` Q3 and Q41 rule; every
-/// omitted documented default is written as its value.
+/// omitted documented default is written as its value. A test's signature
+/// record describes it as the procedure the runner calls: `{binders: []
+/// typeInfo: {kind: @proc parameters: P labels: [:] result: @void effects:
+/// R}}`, where `P` is the resolved `TestWorld` when `takes` is written and
+/// `R` the resolved row.
+///
+/// A claim exists exactly when every field of its record is decided: each
+/// is computed from the declaration's header, its members' headers, the
+/// headers of the declarations those refer to, its canonical source text,
+/// and the entry facts of each target it is the entry of. An error in a
+/// body, or in another declaration, decides no field.
 ///
 /// # Errors
 ///
-/// The declaration has no claim, and the [`Omission`] says why: a fact the
-/// claim needs was not established by the check, or the chapters do not
-/// fix the claim of its kind.
+/// The declaration has no claim, and the [`Omission`] says why, naming the
+/// field that is not decided, or saying that the chapters do not fix the
+/// claim of its kind.
 pub fn claim_of(
     declaration: &ResolvedDeclaration,
     inputs: &ClaimInputs<'_>,
@@ -1249,9 +1275,10 @@ pub fn claim_of(
         access: declaration.access().as_atom().to_owned(),
         ..ClaimParts::default()
     };
+    inputs.decided(declaration)?;
     match kind {
         "@fn" | "@proc" => {
-            parts.signature = Some(callable_signature(inputs, identity)?);
+            parts.signature = Some(inputs.signature(identity)?);
             let (module, canonical) = inputs.source(declaration)?;
             let Some(Written::Callable(written)) =
                 written_at(&module, declaration.span())
@@ -1260,12 +1287,7 @@ pub fn claim_of(
             };
             callable_parts(canonical, &written, &mut parts)?;
         }
-        "@value" => {
-            let type_info = inputs.types()?.values.get(identity).ok_or_else(|| {
-                Omission::new("the `@types.v2` document holds no type of it")
-            })?;
-            parts.signature = Some(format!("{{binders: [] typeInfo: {type_info}}}"));
-        }
+        "@value" | "@test" => parts.signature = Some(inputs.signature(identity)?),
         "@type" => type_parts(inputs, declaration, &mut parts)?,
         "@case" => {
             let owner = inputs
@@ -1287,7 +1309,6 @@ pub fn claim_of(
         }
         "@associatedType" => {}
         "@interface" => interface_parts(inputs, declaration, &mut parts)?,
-        "@test" => parts.signature = Some(test_signature(inputs, declaration)?),
         _ => {
             return Err(Omission::new(format!(
                 "the chapters fix no claim of a declaration of kind `{kind}`"
@@ -1295,5 +1316,14 @@ pub fn claim_of(
         }
     }
     parts.targets = target_facts(inputs, declaration);
+    if let Some((target, _)) = inputs.targets.iter().find(|(target, entry)| {
+        inputs.covered.contains(target)
+            && names_entry(entry, declaration)
+            && parts.targets.iter().all(|fact| fact.target != *target)
+    }) {
+        return Err(Omission::new(format!(
+            "the `targets` field is not decided: the check decided no entry facts of the target `{target}`"
+        )));
+    }
     ClaimRecord::new(&parts).map_err(|error| Omission::new(error.to_string()))
 }

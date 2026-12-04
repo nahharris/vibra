@@ -1605,8 +1605,10 @@ V2-TOOL-edit-fix-duplicate-root	active	05-tooling.md#command-surface
 V2-TOOL-edit-fix-duplicate-root-alias	active	05-tooling.md#command-surface
 V2-TOOL-edit-fix-effects-list	active	05-tooling.md#command-surface
 V2-TOOL-edit-fix-missing-import	active	05-tooling.md#command-surface
+V2-TOOL-edit-fix-no-claim-change	active	05-tooling.md#command-surface
 V2-TOOL-edit-fix-none-applicable	active	05-tooling.md#command-surface
 V2-TOOL-edit-fix-not-safe	active	05-tooling.md#command-surface
+V2-TOOL-edit-fix-pinned-voids	active	05-tooling.md#command-surface
 V2-TOOL-edit-fix-two-applicable	active	05-tooling.md#command-surface
 V2-TOOL-fix-edit-replace-absent-module	active	05-tooling.md#transactional-edit-plans
 V2-TOOL-fix-edit-plan-two-absent-sections	active	05-tooling.md#transactional-edit-plans

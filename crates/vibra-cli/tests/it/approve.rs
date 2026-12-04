@@ -187,28 +187,54 @@ fn atk_approve_from_project_alone() {
     );
 }
 
-/// 05, `run`'s shape: a target that does not check answers its diagnostics
+/// 05, `run`'s shape: a target whose entry has no claim, here because its
+/// own signature names a type that does not exist, answers its diagnostics
 /// and no presentation.
 #[test]
 fn atk_approve_refused_on_error() {
     let tree = gate_copy("approve-error");
     let main = tree.read("src/gate/main.vib");
-    tree.write(
-        "src/gate/main.vib",
-        &format!("{main}\nfn wrong returns r: I32 do return \"text\" endfn\n"),
-    );
+    let broken = main.replacen("    out: StdoutText\n", "    out: Missing\n", 1);
+    assert_ne!(broken, main, "the entry's parameter is written so");
+    tree.write("src/gate/main.vib", &broken);
     let (code, document) =
         envelope_in(tree.path(), &["--format", "json", "approve", "@gate"]);
     assert_eq!(code, 1, "{document}");
     assert_eq!(document["result"], "@command.diagnostics");
-    assert!(
-        codes(&document).contains(&"@type.mismatch".to_owned()),
-        "{document}"
-    );
+    assert!(!codes(&document).is_empty(), "{document}");
     assert_eq!(document["payload"], json!({}));
     let human = run_in(tree.path(), &["approve", "@gate"]);
     assert_eq!(human.code, 1);
     assert!(human.stdout.is_empty(), "{}", human.stdout);
+}
+
+/// 05 "Claim and witness": an error that no field of the entry's claim is
+/// computed from leaves the claim and the binding plan decided, so the
+/// preview answers the error and presents the target beside it, as it
+/// presents the tree without the error.
+#[test]
+fn approve_presents_beside_an_error_in_tests() {
+    let clean = gate_copy("approve-beside-clean");
+    let (code, expected) = approve_in(clean.path(), &["@gate"]);
+    assert_eq!(code, 0, "{expected}");
+    let tree = gate_copy("approve-beside");
+    let tests = tree.read("tests/main.vib");
+    tree.write(
+        "tests/main.vib",
+        &format!("{tests}\nfn wrong returns r: I32 do return \"text\" endfn\n"),
+    );
+    let (code, document) = approve_in(tree.path(), &["@gate"]);
+    assert_eq!(code, 1, "{document}");
+    assert_eq!(document["result"], "@command.diagnostics");
+    let diagnostics = document["diagnostics"].as_array().expect("diagnostics");
+    assert_eq!(diagnostics.len(), 1, "{document}");
+    assert_eq!(diagnostics[0]["code"], "@type.mismatch");
+    assert_eq!(diagnostics[0]["primarySpan"]["sourceId"], "tests/main.vib");
+    let payload = &document["payload"];
+    for field in ["target", "entry", "claim", "bindings"] {
+        assert_ne!(payload[field], Value::Null, "{field}: {document}");
+        assert_eq!(payload[field], expected["payload"][field], "{field}");
+    }
 }
 
 /// Q8: each record describes one document. `previous` is the approval the

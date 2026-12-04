@@ -57,10 +57,10 @@ operation table of step 02; `vibra-cli::edit::fix::run`.
    list (and the separating whitespace), the set unchanged; insert `use
    @std.assert enduse` into the test module's import block in sorted
    position. A fix of the `effects` list of a target edits `project.vibon`
-   (Q44): its plan has the document with `change: @changed`, an
-   `@admission` postcondition for the target whose ceiling the list is,
-   with the ceiling before and after, and `voids` for every approval the
-   staged snapshot voids, since the project file is pinned.
+   (Q44): its plan has the document with `change: @changed`, no
+   `@admission` postcondition, since a repeat is a decided spelling and the
+   ceiling is the list's set before and after, and `voids` for every
+   approval the staged snapshot voids, since the project file is pinned.
 4. `voids` for a fix in a pinned module; `--write` through `apply`; under
    `--expect-approval` a plan with a `voids` entry is `@tool.actionDenied`.
 
@@ -76,13 +76,13 @@ stated.
 | `V2-TOOL-fix-capability-none` | positive, `workspaceCheck` | a `@type.mismatch` | `fixes: []` | 07: "empty when the code's fix capability is `@none`" |
 | `V2-TOOL-edit-fix-duplicate-root` | positive | the position of the second `DirReadText` | one edit removing it and its separator; `resultingDiagnostics: []`; `postconditions` has `@witness` for the declaration only | 03: "A row that names one interface twice, under any spelling, is `@effect.duplicateRoot`" |
 | `V2-TOOL-edit-fix-duplicate-root-alias` | positive | the repeat under another spelling (an `as` import) | the later entry removed | the same, "under any spelling" |
-| `V2-TOOL-edit-fix-effects-list` | positive | a repeat in a target's `effects` list; subject `'@"project.vibon".targets.(@app).effects'` | the plan over `project.vibon`, `@changed`; `postconditions` has `@admission` for `@app` with the ceiling before and after; `voids` names the approval when one is current | 07: "a row, or a target's `effects` list"; Q44, Q49 |
+| `V2-TOOL-edit-fix-effects-list` | positive | a repeat in a target's `effects` list; subject `'@"project.vibon".targets.(@app).effects'` | the plan over `project.vibon`, `@changed`; `postconditions: []`, the ceiling unchanged; `voids` names the approval in force, `@file` | 07: "a row, or a target's `effects` list"; Q44, Q49 |
 | `V2-TOOL-edit-fix-missing-import` | positive | the test module's first test name | one edit inserting `use @std.assert enduse` in sorted position; `resultingDiagnostics: []` | 04 Tests: "MUST contain an import that resolves to the module `@std.assert`" |
 | `V2-TOOL-edit-fix-none-applicable` | negative | a position with no diagnostic | `@command.invalidInput` | 05: "`edit fix` needs exactly one applicable safe fix" |
 | `V2-TOOL-edit-fix-not-safe` | negative | a position with a `@type.mismatch` only | `@command.invalidInput` | the same |
 | `V2-TOOL-edit-fix-two-applicable` | negative | an entity with two duplicate roots | `@command.invalidInput` | the same, "exactly one" |
-| `V2-TOOL-edit-fix-pinned-voids` | positive | the missing import in `tests/` under an approval in force | the plan with the approval under `voids`, `kind: @file`; `@command.ok` | Q10, Q49 |
-| `V2-TOOL-edit-fix-no-claim-change` | positive | the duplicate-root fix in a row | no `@claim` postcondition: the row's set is unchanged | Q21 |
+| `V2-TOOL-edit-fix-pinned-voids` | positive | the missing import in `tests/` under an approval in force, which an error in `tests/` leaves `@current` | the plan with the approval under `voids`, `kind: @file`; `@command.ok` | Q10, Q49 |
+| `V2-TOOL-edit-fix-no-claim-change` | positive | the duplicate-root fix in a row of a declaration another calls | no `@claim` postcondition: the row's set is unchanged; `@witness` for both | Q21 |
 | `ATK-edit-fix-apply` | positive | `--write` of each fix, the project file's included | written through `apply`; a following `check` has no diagnostic of the code | 07: "fixes respect revisions"; Q44 |
 | `ATK-edit-fix-pinned-denied` | negative | `--write --expect-approval <pin>` of the fix in `tests/` and of the fix in `project.vibon` | `@tool.actionDenied` each; nothing written | Q10, Q40 |
 | `ATK-edit-fix-stale-fix-revision` | negative | a fix whose `expectedRevision` differs from the document | `@tool.stalePlan`; nothing written | 07: "A diagnostic describes a fix and never applies it" |

@@ -425,10 +425,12 @@ Every structured response is a closed object with these fields:
   it makes the approval `@stale` under a partial check and under a
   syntax-only `fmt` alike; `@unchecked` is stated only when no cause is
   known and the one undecided cause, the entry's claim, needs a check that
-  was not run. The list is a statement of fact and raises no diagnostic; it
-  is empty when no approval exists or no snapshot was taken. For `run`, it
-  describes the snapshot the run started from; what the program then wrote
-  under its grants is the program's authority.
+  was not run. A check that ran and left the entry with no claim makes the
+  approval `@stale` with a `@claim` cause. The list is a statement of fact
+  and raises no diagnostic; it is empty when no approval exists or no
+  snapshot was taken. For `run`, it describes the snapshot the run started
+  from; what the program then wrote under its grants is the program's
+  authority.
 - When output would exceed its limit, `outputBytes`, the tool emits the
   exhausted envelope instead: the envelope with status `unknown`,
   `complete: false`, and the command's exhausted payload, in which every
@@ -694,6 +696,13 @@ text, one zero byte, and the canonical bytes of a record.
 | --- | --- | --- | --- |
 | claim | `vibraClaimIdentityV2` | `@claim.v2` | public signatures with their binders and bounds, labelled defaults, nominal anchors, representations and their visibility, guard predicates and consequences, implementations with their choices, and the approved bindings and policies of every target the declaration is the entry of |
 | witness | `vibraWitnessIdentityV2` | `@witness.v2` | the checked bodies of one recursive group and the witnesses of everything they resolve to |
+
+An identity exists exactly when every field of its record is decided: a
+claim has none when the check reports an error in the declaration's header,
+in a member's header, or in a declaration its signature needs, and a witness
+has none when an error lies in a member's body or a dependency has no
+witness. An error that no field is computed from removes no identity, so a
+sound declaration keeps both beside an error elsewhere.
 
 A `@claim.v2` record has these fields, in this order:
 
@@ -1286,7 +1295,8 @@ A row is a set of operation interfaces, so its canonical text is its
 resolved roots, each the atom of the interface it binds, sorted, in braces
 (`{@std.fs.DirReadText}`), whatever import a module spelled it through: a
 respelling that binds the same interfaces changes no row, and one name
-bound to another interface does.
+bound to another interface does. A `before` or `after` is `@unavailable`
+exactly when that side's identity is undecided.
 `voids` lists, as `{target, identity, causes}`, every approval current for
 the snapshot before that the result would void, `causes` every
 independently known cause as `{kind, subject}`, the one list of causes an

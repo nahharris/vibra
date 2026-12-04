@@ -427,13 +427,20 @@ fn atk_approve_state_and_identity() {
     assert_eq!(causes, [(CauseKind::File, "tests/main.vib")]);
 }
 
-/// 05: a target that does not check has no presentation; a library has
-/// none either.
+/// 05 "Claim and witness": an error in another declaration of the entry's
+/// module removes no field of the entry's claim, so the target presents as
+/// it does without the error; an error in the entry's own signature leaves
+/// no claim and no presentation. A library has none either.
 #[test]
 fn atk_approve_refused_on_error() {
     let tree = gate_copy("present-error");
     let main = tree.read("src/gate/main.vib");
-    let broken = format!("{main}\nfn wrong returns r: I32 do return \"text\" endfn\n");
+    let beside = format!("{main}\nfn wrong returns r: I32 do return \"text\" endfn\n");
+    tree.write("src/gate/main.vib", &beside);
+    assert_eq!(presented(tree.path()), presented(&gate()));
+    assert!(presented(tree.path()).is_ok());
+    let broken = main.replacen("    out: StdoutText\n", "    out: Missing\n", 1);
+    assert_ne!(broken, main);
     tree.write("src/gate/main.vib", &broken);
     assert_eq!(presented(tree.path()), Err(Refusal::NotChecked));
     let snapshot = snapshot(&gate());

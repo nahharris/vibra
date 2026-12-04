@@ -97,7 +97,7 @@ fn identities_of(capture: &WorkspaceCapture) -> Identities {
         &resolution,
         check.check(),
         check.entries(),
-        check.diagnostics(),
+        check.covered(),
     )
     .expect("the identities")
 }
@@ -216,8 +216,14 @@ fn members_are_the_declaration_records_of_the_members() {
         assert_eq!(field(record, "binding"), &Json::Null);
         let known = identities.declarations.get(&id).expect("a claim");
         let facts = field(record, "facts");
-        assert_eq!(field(facts, "claimIdentity"), &string(&known.claim));
-        assert_eq!(field(facts, "witnessIdentity"), &string(&known.witness));
+        assert_eq!(
+            field(facts, "claimIdentity"),
+            &string(known.claim().expect("a claim"))
+        );
+        assert_eq!(
+            field(facts, "witnessIdentity"),
+            &string(known.witness().expect("a witness"))
+        );
     }
 }
 
@@ -299,8 +305,14 @@ fn the_facts_of_a_declaration_hold_every_field() {
         ])])
     );
     let known = identities.declarations.get(&clamp_id).expect("a claim");
-    assert_eq!(field(facts, "claimIdentity"), &string(&known.claim));
-    assert_eq!(field(facts, "witnessIdentity"), &string(&known.witness));
+    assert_eq!(
+        field(facts, "claimIdentity"),
+        &string(known.claim().expect("a claim"))
+    );
+    assert_eq!(
+        field(facts, "witnessIdentity"),
+        &string(known.witness().expect("a witness"))
+    );
 
     let greet = record(&anchor("@app.model", "User", "@proc", "greet"));
     let facts = field(&greet, "facts");
@@ -382,17 +394,20 @@ fn the_facts_of_a_declaration_hold_every_field() {
 }
 
 /// `V2-TOOL-query-expand-declaration-no-facts`: a member whose body has an
-/// error has no claim (step 08 omits it: the check reported an error in
-/// it), so its record is listed with no `facts`. No declaration of a
-/// snapshot the check rejected has a claim, so the member that checks has
-/// none either.
+/// error keeps its claim, since no field of a claim is computed from a body,
+/// and has no witness, since its body is not checked to the end; a `facts`
+/// record states both, so its record is listed with no `facts`. The member
+/// beside it that checks keeps both identities, so its record has `facts`.
 #[test]
 fn a_declaration_with_an_error_has_no_facts() {
     let (_directory, capture) = captured("expand-no-facts", BOX);
     let identities = identities_of(&capture);
     let bad = anchor("@app.model", "Box", "@fn", "bad");
-    assert!(identities.omitted.contains_key(&bad), "{identities:?}");
-    assert!(identities.declarations.is_empty(), "{identities:?}");
+    let good = anchor("@app.model", "Box", "@fn", "good");
+    assert!(identities.claim(&bad).is_some(), "{identities:?}");
+    assert!(identities.witness(&bad).is_none(), "{identities:?}");
+    assert!(identities.claim(&good).is_some(), "{identities:?}");
+    assert!(identities.witness(&good).is_some(), "{identities:?}");
     let members = list(&capture, "@app.model.Box", Expand::Members);
     let facts_of = |name: &str| {
         let id = anchor("@app.model", "Box", "@fn", name);
@@ -403,7 +418,15 @@ fn a_declaration_with_an_error_has_no_facts() {
             .unwrap_or_else(|| panic!("no record {name}: {members:?}"))
     };
     assert_eq!(facts_of("bad"), Json::Null);
-    assert_eq!(facts_of("good"), Json::Null);
+    let facts = facts_of("good");
+    assert_eq!(
+        field(&facts, "claimIdentity"),
+        &string(identities.claim(&good).unwrap_or_default())
+    );
+    assert_eq!(
+        field(&facts, "witnessIdentity"),
+        &string(identities.witness(&good).unwrap_or_default())
+    );
 }
 
 /// `V2-TOOL-query-expand-applications`: the applications of a type are its
@@ -526,8 +549,14 @@ fn declarations_are_the_records_of_the_package() {
             assert_eq!(field(record, "access"), &string("@private"), "{id}");
             let known = identities.declarations.get(id).expect("a claim");
             let facts = field(record, "facts");
-            assert_eq!(field(facts, "claimIdentity"), &string(&known.claim));
-            assert_eq!(field(facts, "witnessIdentity"), &string(&known.witness));
+            assert_eq!(
+                field(facts, "claimIdentity"),
+                &string(known.claim().expect("a claim"))
+            );
+            assert_eq!(
+                field(facts, "witnessIdentity"),
+                &string(known.witness().expect("a witness"))
+            );
         }
     }
     let expected = [

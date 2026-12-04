@@ -1,0 +1,22 @@
+interface Log
+  proc append
+    takes {log: Self entry: Str}
+    returns done: Void
+  endproc
+endinterface
+
+proc twice
+  takes {log: Log}
+  returns done: Void
+  performs {Log Log}
+  do
+    return await Log.append(log "twice")
+endproc
+
+proc once
+  takes {log: Log}
+  returns done: Void
+  performs {Log}
+  do
+    return await twice(log)
+endproc

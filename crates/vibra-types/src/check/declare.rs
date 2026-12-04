@@ -463,6 +463,9 @@ pub(crate) struct Program<'a> {
     pub(crate) goals: RefCell<Vec<BoundGoal>>,
     /// The `@type.suspiciousRow` warnings of the written callable types.
     pub(crate) callable_warnings: super::effects::values::Warnings,
+    /// The first repeat of each row that resolves despite it
+    /// ([`super::effects::rows::resolve`]).
+    pub(crate) repeats: super::effects::rows::Repeats,
     local_package: PackageName,
     embedded_package: PackageName,
 }
@@ -519,6 +522,7 @@ impl<'a> Program<'a> {
             ordered: Vec::new(),
             goals: RefCell::new(Vec::new()),
             callable_warnings: super::effects::values::Warnings::default(),
+            repeats: super::effects::rows::Repeats::default(),
             local_package: inputs.local.clone(),
             embedded_package: inputs.embedded.clone(),
         };

@@ -223,10 +223,10 @@ pub fn present(
     let input = resolve_input(snapshot).map_err(|_| Refusal::NotChecked)?;
     let resolution = vibra_resolve::resolve(&input);
     let inputs =
-        ClaimInputs::new(snapshot, &resolution, check.check(), check.entries());
+        ClaimInputs::new(snapshot, &resolution, check.check(), check.entries())
+            .covering(check.covered());
     let (declaration, claim) =
-        entry_claim(&resolution, &inputs, check.diagnostics(), facts)
-            .ok_or_else(undecided)?;
+        entry_claim(&resolution, &inputs, facts).ok_or_else(undecided)?;
     let interfaces = facts
         .leaves()
         .into_iter()

@@ -136,7 +136,7 @@ mod corpus_claims {
                 &self.resolution,
                 self.check.check(),
                 self.check.entries(),
-                self.check.diagnostics(),
+                self.check.covered(),
             )
             .expect("the tree is checked")
         }
@@ -178,17 +178,14 @@ mod corpus_claims {
         pub(super) fn claim(&self, owner: &str, name: &str) -> String {
             let identity = self.anchor(owner, name);
             let identities = self.identities();
-            identities
+            match identities
                 .declarations
                 .get(&identity)
-                .unwrap_or_else(|| {
-                    panic!(
-                        "{owner}.{name} has no claim: {:?}",
-                        identities.omitted.get(&identity)
-                    )
-                })
-                .claim
-                .clone()
+                .map(|found| &found.claim)
+            {
+                Some(Ok(claim)) => claim.clone(),
+                found => panic!("{owner}.{name} has no claim: {found:?}"),
+            }
         }
 
         /// The claim record of `name` in `module`.
@@ -203,7 +200,8 @@ mod corpus_claims {
                 &self.resolution,
                 self.check.check(),
                 self.check.entries(),
-            );
+            )
+            .covering(self.check.covered());
             claim_of(self.declaration(module, owner, name), &inputs).expect("a claim")
         }
     }
@@ -275,12 +273,12 @@ mod corpus_claims {
         assert_eq!(before.claim, after.claim);
         assert_ne!(before.witness, after.witness);
         for (identities, held) in [(&first, before), (&second, after)] {
-            assert_eq!(
-                identities.witnesses.witness(&main),
-                Some(held.witness.as_str())
+            assert_eq!(identities.witnesses.witness(&main), held.witness());
+            assert_eq!(identities.witnesses.group(&main), held.group);
+            assert!(
+                held.witness()
+                    .is_some_and(|witness| witness.starts_with("sha256:"))
             );
-            assert_eq!(identities.witnesses.group(&main), Some(held.group));
-            assert!(held.witness.starts_with("sha256:"));
         }
     }
 
@@ -769,7 +767,7 @@ mod corpus_claims {
             .declaration("@tests.main", "", "t")
             .identity()
             .as_str();
-        assert!(identities.declarations.contains_key(test), "{identities:?}");
+        assert!(identities.claim(test).is_some(), "{identities:?}");
     }
     /// `V2-TOOL-revision-crlf-differs` and `ATK-identity-crlf-same-claim`:
     /// the revisions differ and every declaration's claim is equal.
@@ -782,9 +780,9 @@ mod corpus_claims {
         assert_eq!(first, second);
     }
 
-    /// No declaration of any claim tree is omitted: none has a checker
-    /// error, and every module has a canonical form, so every declaration
-    /// of every kind has a claim.
+    /// No declaration of any claim tree lacks an identity: none has a
+    /// checker error, and every module has a canonical form, so every
+    /// declaration of every kind has a claim and a witness.
     #[test]
     fn every_declaration_of_the_claim_trees_has_a_claim() {
         let root =
@@ -802,11 +800,12 @@ mod corpus_claims {
         assert_eq!(trees.len(), 57);
         for name in trees {
             let identities = Checked::of(&tree(&name)).identities();
-            assert!(
-                identities.omitted.is_empty(),
-                "{name}: {:?}",
-                identities.omitted
-            );
+            let lacking = identities
+                .declarations
+                .iter()
+                .filter(|(_, found)| found.claim.is_err() || found.witness.is_err())
+                .collect::<Vec<_>>();
+            assert!(lacking.is_empty(), "{name}: {lacking:?}");
             assert!(!identities.declarations.is_empty(), "{name}");
         }
     }
