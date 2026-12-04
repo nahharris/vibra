@@ -604,3 +604,120 @@ fn atk_fmt_write_through_apply() {
     let source = include_str!("../../../vibra-workspace/src/format_plan.rs");
     assert!(!source.contains("fn write("), "format_plan writes nothing");
 }
+
+/// `ATK-coordination-fmt-syntax-only-holds`, its first two lines: `fmt` of a
+/// syntax-only file of the root and of one of the dependency takes its
+/// shared hold on the file's own package, the nearest `project.vibon` above
+/// it, before it reads the file and releases it after. The hook is installed
+/// on the file's own package alone, so it is reached only when that package
+/// is held: the result holds the bytes the file had once the hold was taken,
+/// not those it has once the hold is released. A writer of that package
+/// alone starts while the hold is held: with the coordination files present
+/// it is busy, so the result reads before the write, and applies after;
+/// with none, the reader held nothing and begins again, so the result reads
+/// after the write and names its revision (Q56).
+#[test]
+fn atk_coordination_fmt_syntax_only_holds() {
+    for coordinated in [true, false] {
+        fmt_syntax_only_holds(coordinated);
+    }
+}
+
+fn fmt_syntax_only_holds(coordinated: bool) {
+    let lines: [(&str, &str, [&str; 5]); 2] = [
+        (
+            "notes.vibon",
+            ".",
+            [
+                "edit",
+                "replace",
+                "@tests.helpers.label.do",
+                "\"return \\\"labels\\\"\"",
+                "--write",
+            ],
+        ),
+        (
+            "gate-pure/notes.vibon",
+            "gate-pure",
+            [
+                "edit",
+                "replace",
+                "@gatePure.paths.logName.do",
+                "\"return Str.concat(name \\\".text\\\")\"",
+                "--write",
+            ],
+        ),
+    ];
+    for (path, package, writer) in lines {
+        // A tree of its own: a writer creates the coordination files.
+        let tree = case_tree(GATE);
+        if coordinated {
+            tree.write(COORDINATION, "");
+            tree.write(&format!("gate-pure/{COORDINATION}"), "");
+        }
+        tree.write(path, "{a:   1}\n");
+        let own = std::fs::canonicalize(tree.join(package)).expect("canonical");
+        let written = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let record = std::sync::Arc::clone(&written);
+        let (file, writer_root) = (tree.join(path), own.clone());
+        let rounds = std::sync::atomic::AtomicUsize::new(0);
+        let hook = hook::install(&own, move |point| {
+            let ordering = std::sync::atomic::Ordering::SeqCst;
+            match point {
+                // Each hold of the package gives the file new bytes; the
+                // first starts the writer.
+                Point::Acquired { mode: Mode::Shared } => {
+                    let round = rounds.fetch_add(1, ordering) + 1;
+                    std::fs::write(&file, format!("{{a:   {round}}}\n"))?;
+                    if round > 1 {
+                        return Ok(());
+                    }
+                    let (answer, answered) = std::sync::mpsc::channel();
+                    let root = writer_root.clone();
+                    std::thread::spawn(move || {
+                        let _ = answer.send(json(&root, &writer).code);
+                    });
+                    let code = answered
+                        .recv_timeout(std::time::Duration::from_secs(30))
+                        .expect("the writer answers within 30 s");
+                    *record.lock().expect("written") = Some(code);
+                }
+                // Each release does too, once the writer answered.
+                Point::Released if record.lock().expect("written").is_some() => {
+                    let round = rounds.load(ordering);
+                    std::fs::write(&file, format!("{{b:   {round}}}\n"))?;
+                }
+                _ => {}
+            }
+            Ok(())
+        });
+        let previewed = json(tree.path(), &["fmt", path]);
+        drop(hook);
+        assert_eq!(previewed.code, 0, "{path}: {}", previewed.document);
+        let after = tree.read(path);
+        let round = after
+            .strip_prefix("{b:   ")
+            .and_then(|rest| rest.strip_suffix("}\n"))
+            .unwrap_or_else(|| panic!("{path}: released after the read: {after}"));
+        assert_eq!(
+            previewed.document["payload"]["text"],
+            format!("{{a: {round}}}\n"),
+            "{path}: read under the last hold of its own package"
+        );
+        if coordinated {
+            assert_eq!(*written.lock().expect("written"), Some(3), "{path}: busy");
+            assert_eq!(json(&own, &writer).code, 0, "{path}: applies after");
+        } else {
+            assert_eq!(
+                *written.lock().expect("written"),
+                Some(0),
+                "{path}: applied"
+            );
+            assert_eq!(
+                previewed.document["workspaceRevision"],
+                checked_revision(tree.path()),
+                "{path}: read after the write"
+            );
+        }
+    }
+}
