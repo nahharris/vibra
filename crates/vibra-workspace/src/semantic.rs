@@ -16,7 +16,7 @@
 
 use std::collections::BTreeSet;
 
-use vibra_diagnostics::{Diagnostic, Level};
+use vibra_diagnostics::{Diagnostic, DocumentRevision, Level};
 use vibra_resolve::{Resolution, ResolvedDeclaration};
 use vibra_types::{CheckResult, check_targets};
 
@@ -150,6 +150,7 @@ pub(crate) fn check_snapshot_with_facts(
     expectations: &Expectations,
 ) -> WorkspaceCheck {
     let mut checked = check_covered(snapshot, target);
+    checked.diagnostics = with_fixes(snapshot, checked.diagnostics);
     checked.claims = entry_claims(snapshot, &checked);
     checked.approvals = approval::state(snapshot, Some(&checked.claims));
     if let Err(refusal) =
@@ -160,6 +161,49 @@ pub(crate) fn check_snapshot_with_facts(
         return refused;
     }
     checked
+}
+
+/// `diagnostics` with the fix each one's code registers attached
+/// ([`Diagnostic::with_registered_fix`]), computed against its document as
+/// `snapshot` captured it: the revision a fix names is the digest of the
+/// document's exact bytes (`docs/spec/07-diagnostics-and-conformance.md`,
+/// "Diagnostic documents and spans"). The fix is attached by code and span
+/// alone, so no diagnostic appears, disappears, or moves; one whose
+/// document the snapshot does not hold offers none.
+fn with_fixes(
+    snapshot: &SourceSnapshot,
+    diagnostics: Vec<Diagnostic>,
+) -> Vec<Diagnostic> {
+    if diagnostics
+        .iter()
+        .all(|diagnostic| diagnostic.code().fix_description().is_none())
+    {
+        return diagnostics;
+    }
+    let records = snapshot.revision_records();
+    diagnostics
+        .into_iter()
+        .map(|diagnostic| {
+            let bytes = diagnostic.source_id().and_then(|source_id| {
+                snapshot
+                    .modules()
+                    .find(|module| module.source_id() == source_id)
+                    .map(|module| module.bytes())
+                    .or_else(|| {
+                        records
+                            .iter()
+                            .find(|record| record.source_id() == source_id)
+                            .map(crate::revision::RevisionRecord::bytes)
+                    })
+            });
+            match bytes {
+                Some(bytes) => diagnostic.with_registered_fix(DocumentRevision::new(
+                    approval::digest(bytes),
+                )),
+                None => diagnostic,
+            }
+        })
+        .collect()
 }
 
 /// The check of the targets `target` selects, with no approval stated.

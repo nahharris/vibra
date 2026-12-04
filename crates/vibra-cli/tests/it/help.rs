@@ -42,6 +42,7 @@ fn help_json() {
             "edit insert",
             "edit remove",
             "edit plan",
+            "edit fix",
             "help"
         ]
     );
@@ -128,7 +129,10 @@ fn help_names_what_it_supports_and_nothing_else() {
                     json!(["toolingV2"]),
                     json!(["urn:vibra:schema:v2:commandResult"]),
                 ),
-                Some("edit replace" | "edit insert" | "edit remove" | "edit plan") => (
+                Some(
+                    "edit replace" | "edit insert" | "edit remove" | "edit plan"
+                    | "edit fix",
+                ) => (
                     json!(["edit"]),
                     json!(["toolingV2"]),
                     json!([
@@ -211,6 +215,7 @@ fn help_marks_unavailable() {
             "edit insert SUBJECT TEXT [--write]",
             "edit remove SUBJECT [--write]",
             "edit plan OPERATIONS [--write]",
+            "edit fix SUBJECT [--write]",
         ]
         .contains(line)
         {
@@ -224,9 +229,9 @@ fn help_marks_unavailable() {
             .iter()
             .filter(|line| !line.contains("unavailable"))
             .count(),
-        13,
+        14,
         "exactly help, fmt, check, test, run, approve, eval, query, reference, \
-         and the written edits are shown as working"
+         the written edits, and `edit fix` are shown as working"
     );
     assert!(outcome.stderr.is_empty());
 }

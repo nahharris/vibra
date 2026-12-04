@@ -1,10 +1,19 @@
-//! The planner of `imports`. Step 31 fills it; until then it answers
+//! The deriver of `imports`. Step 31 fills it; until then it answers
 //! unavailable.
 
-use super::{OperationKind, Planned, Request};
+use super::operations::Derived;
+use super::{OperationKind, Planned};
+use crate::edit::plan::Operation;
+use crate::format_plan::WorkspaceCapture;
 
-/// The planner of `imports`.
-#[must_use]
-pub fn plan(request: &Request<'_>) -> Planned {
-    Planned::unavailable(request, OperationKind::Imports)
+/// The changes of the tree one `imports` operation makes.
+///
+/// # Errors
+///
+/// `@tool.unavailable`: the kind is outside this release.
+pub fn derive(
+    _: &WorkspaceCapture,
+    _: &Operation,
+) -> Result<Vec<Derived>, Box<Planned>> {
+    Err(Box::new(Planned::unavailable(OperationKind::Imports)))
 }

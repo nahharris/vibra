@@ -26,6 +26,7 @@ mod approval;
 mod approve;
 mod check;
 mod edit_apply;
+mod edit_fix;
 mod edit_operations;
 mod eval;
 mod examples;

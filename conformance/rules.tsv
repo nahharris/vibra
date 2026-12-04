@@ -1598,3 +1598,13 @@ V2-TOOL-edit-subject-local-invalid	active	05-tooling.md#transactional-edit-plans
 V2-TOOL-edit-project-value-wrong-form	active	05-tooling.md#transactional-edit-plans
 V2-TOOL-edit-subject-test	active	05-tooling.md#transactional-edit-plans
 V2-TOOL-edit-replace-performs-respelled-no-ceiling	active	05-tooling.md#transactional-edit-plans
+V2-TOOL-fix-capability-duplicate-root	active	07-diagnostics-and-conformance.md#diagnostics-are-a-language-surface
+V2-TOOL-fix-capability-missing-import	active	07-diagnostics-and-conformance.md#diagnostics-are-a-language-surface
+V2-TOOL-fix-capability-none	active	07-diagnostics-and-conformance.md#diagnostics-are-a-language-surface
+V2-TOOL-edit-fix-duplicate-root	active	05-tooling.md#command-surface
+V2-TOOL-edit-fix-duplicate-root-alias	active	05-tooling.md#command-surface
+V2-TOOL-edit-fix-effects-list	active	05-tooling.md#command-surface
+V2-TOOL-edit-fix-missing-import	active	05-tooling.md#command-surface
+V2-TOOL-edit-fix-none-applicable	active	05-tooling.md#command-surface
+V2-TOOL-edit-fix-not-safe	active	05-tooling.md#command-surface
+V2-TOOL-edit-fix-two-applicable	active	05-tooling.md#command-surface

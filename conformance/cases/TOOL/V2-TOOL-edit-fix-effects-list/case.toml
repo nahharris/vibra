@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-fix-effects-list"
+rule = "V2-TOOL-edit-fix-effects-list"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#command-surface: a repeat in a target effects list removed from the project file: the plan has no resulting error"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

@@ -294,7 +294,7 @@ diagnostic_registry! {
         "an assertion operation is used outside the tests unit";
     ModuleUnknownPath => "@module.unknownPath", Module, Error, None,
         "a path reaches no module visible to the importing module";
-    ModuleMissingRequiredImport => "@module.missingRequiredImport", Module, Error, None,
+    ModuleMissingRequiredImport => "@module.missingRequiredImport", Module, Error, Safe,
         "a test module has no import that resolves to `@std.assert`";
     ModuleImportCycle => "@module.importCycle", Module, Error, None,
         "module imports form a cycle";
@@ -380,7 +380,7 @@ diagnostic_registry! {
         "a body performs an interface outside its ceiling";
     EffectInvalidReference => "@effect.invalidReference", Effect, Error, None,
         "a row entry is not an operation interface";
-    EffectDuplicateRoot => "@effect.duplicateRoot", Effect, Error, None,
+    EffectDuplicateRoot => "@effect.duplicateRoot", Effect, Error, Safe,
         "a row names one interface twice";
     EffectInvalidAwait => "@effect.invalidAwait", Effect, Error, None,
         "`await` is outside a `proc` or test, or of a value that is not a plan";
@@ -480,6 +480,30 @@ diagnostic_registry! {
         "the runtime cannot admit an artifact's ABI, registry, or identities";
     TestConflictingFixture => "@test.conflictingFixture", Test, Error, None,
         "a `TestWorld.directory` fixture names a path as a file and a directory";
+}
+
+impl DiagnosticCode {
+    /// What the one fix of a [`FixCapability::Safe`] code does, for a
+    /// person; `None` for every code of capability [`FixCapability::None`].
+    ///
+    /// The wording is compiler data, not fixed text, as a summary's is.
+    #[must_use]
+    pub const fn fix_description(self) -> Option<&'static str> {
+        match self.fix_capability() {
+            FixCapability::None => None,
+            FixCapability::Safe => Some(match self {
+                Self::EffectDuplicateRoot => {
+                    "remove the repeated entry: the row names the same interfaces"
+                }
+                Self::ModuleMissingRequiredImport => {
+                    "insert `use @std.assert enduse` into the module's imports"
+                }
+                // A `@safe` code with no fix written here is a defect the
+                // registry's test reports.
+                _ => return None,
+            }),
+        }
+    }
 }
 
 impl fmt::Display for DiagnosticCode {
@@ -590,9 +614,27 @@ mod tests {
     }
 
     #[test]
-    fn every_code_has_fix_capability_none() {
+    fn exactly_two_codes_have_fix_capability_safe() {
+        // `docs/roadmap/v0.0.2/m3/spec-questions.md`, Q21: a repeated row
+        // entry and a missing `@std.assert` import, each with one fix.
+        let safe = DiagnosticCode::ALL
+            .iter()
+            .copied()
+            .filter(|code| code.fix_capability() == FixCapability::Safe)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            safe,
+            [
+                DiagnosticCode::ModuleMissingRequiredImport,
+                DiagnosticCode::EffectDuplicateRoot,
+            ]
+        );
         for code in DiagnosticCode::ALL {
-            assert_eq!(code.fix_capability(), FixCapability::None, "for {code}");
+            assert_eq!(
+                code.fix_description().is_some(),
+                code.fix_capability() == FixCapability::Safe,
+                "for {code}"
+            );
         }
     }
 

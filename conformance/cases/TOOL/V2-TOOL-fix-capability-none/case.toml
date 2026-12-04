@@ -1,0 +1,19 @@
+id = "V2-TOOL-fix-capability-none"
+rule = "V2-TOOL-fix-capability-none"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "07-diagnostics-and-conformance.md#diagnostics-are-a-language-surface: a code of fix capability @none offers no fix"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@type.mismatch"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 42, end = 48 }
+fixes = []

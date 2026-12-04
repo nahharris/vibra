@@ -165,10 +165,17 @@ fn every_domain_is_the_first_component_of_its_code_with_the_specified_counts() {
     assert_eq!(counts, BTreeMap::from(expected));
 }
 
+/// `docs/roadmap/v0.0.2/m3/spec-questions.md`, Q21: two codes have fix
+/// capability `@safe`, every other code `@none`.
 #[test]
-fn every_code_has_fix_capability_none() {
+fn two_codes_have_fix_capability_safe_and_every_other_none() {
     for code in DiagnosticCode::ALL {
-        assert_eq!(code.fix_capability(), FixCapability::None, "for {code}");
+        let expected = match code {
+            DiagnosticCode::EffectDuplicateRoot
+            | DiagnosticCode::ModuleMissingRequiredImport => FixCapability::Safe,
+            _ => FixCapability::None,
+        };
+        assert_eq!(code.fix_capability(), expected, "for {code}");
     }
 }
 

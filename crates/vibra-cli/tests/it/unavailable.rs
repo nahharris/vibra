@@ -70,9 +70,9 @@ fn unavailable_each() {
         checked += 1;
     }
     assert_eq!(
-        checked, 11,
+        checked, 10,
         "every line of the inventory but `help`, `fmt`, `check`, `test`, `run`, `approve`, `eval`, \
-         `query`, `reference`, and the written edits"
+         `query`, `reference`, the written edits, and `edit fix`"
     );
 }
 
@@ -88,7 +88,7 @@ fn well_formed_lines_with_operands_and_options_are_unavailable() {
         &["lint", "@app", "--write"],
         &["build"],
         &["build", "@app", "--target", "x86_64-pc-windows-msvc"],
-        &["edit", "fix", "@app.main.f", "--write"],
+        &["lint"],
         &["edit", "rename", "@app.main.f", "g", "--write"],
         &["edit", "imports", "src/a.vib", "--write"],
         &["mcp"],

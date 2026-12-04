@@ -311,7 +311,7 @@ fn each_vibon_document_decodes_under_its_schema() {
 
 /// Registry complete (07: "Every code ... has exactly one entry"): one record
 /// per code of the registry, in registry order, each with the level, domain,
-/// summary, and fix capability the registry holds.
+/// and summary the registry holds, and the fix capability Q21 rules.
 #[test]
 fn the_diagnostics_are_the_registry_in_order() {
     let canonical = canonical(&vibon("diagnostics"));
@@ -324,7 +324,12 @@ fn the_diagnostics_are_the_registry_in_order() {
                 code.level().as_atom(),
                 canonical_string(code.domain().as_str()),
                 canonical_string(code.summary()),
-                code.fix_capability().as_atom()
+                // Q21: two codes have a safe fix, every other none.
+                match code {
+                    DiagnosticCode::EffectDuplicateRoot
+                    | DiagnosticCode::ModuleMissingRequiredImport => "@safe",
+                    _ => "@none",
+                }
             )
         })
         .collect::<Vec<_>>();

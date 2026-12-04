@@ -1,10 +1,19 @@
-//! The planner of `rename`. Step 30 fills it; until then it answers
+//! The deriver of `rename`. Step 30 fills it; until then it answers
 //! unavailable.
 
-use super::{OperationKind, Planned, Request};
+use super::operations::Derived;
+use super::{OperationKind, Planned};
+use crate::edit::plan::Operation;
+use crate::format_plan::WorkspaceCapture;
 
-/// The planner of `rename`.
-#[must_use]
-pub fn plan(request: &Request<'_>) -> Planned {
-    Planned::unavailable(request, OperationKind::Rename)
+/// The changes of the tree one `rename` operation makes.
+///
+/// # Errors
+///
+/// `@tool.unavailable`: the kind is outside this release.
+pub fn derive(
+    _: &WorkspaceCapture,
+    _: &Operation,
+) -> Result<Vec<Derived>, Box<Planned>> {
+    Err(Box::new(Planned::unavailable(OperationKind::Rename)))
 }

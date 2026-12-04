@@ -83,7 +83,7 @@ pub fn answer(
         Some(Planned::Unavailable(diagnostic)) => {
             Err(HandlerError::unavailable(diagnostic.message().to_owned()))
         }
-        Some(Planned::Ambiguous(diagnostic)) => {
+        Some(Planned::Ambiguous(diagnostic) | Planned::Stale(diagnostic)) => {
             refuted(vec![diagnostic], Some(payload(None)))
         }
         Some(Planned::Syntax(diagnostics, _)) => {

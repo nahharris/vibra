@@ -1,11 +1,16 @@
 //! Edits: the operation table, the plan, the staged tree, and the commit.
 //!
-//! `docs/spec/05-tooling.md`, "Transactional edit plans". One entry of
-//! [`OPERATIONS`] per operation kind leads to the planner in the kind's own
-//! module, so a step fills its planner and no other file; [`plan()`] walks the
-//! table for every operation of a plan, and the conformance handler and the
-//! command line reach the planners through it. Every planner answers
-//! unavailable until its step.
+//! `docs/spec/05-tooling.md`, "Transactional edit plans": a plan is a list of
+//! operations applied as one unit, whatever their order. One entry of
+//! [`OPERATIONS`] per operation kind says how its operations are planned: a
+//! written kind (`replace`, `insert`, `remove`) is resolved against its slot
+//! as written, and a derived kind names the deriver in the kind's own module,
+//! which computes the changes of the tree one operation makes. [`plan()`]
+//! asks each operation's deriver for its changes and then plans the whole
+//! list through [`operations::plan_derived`], so a step fills its deriver and
+//! one table entry, and writes no dispatch. The conformance handler and the
+//! command line reach the planners through [`plan()`]. A derived kind
+//! answers unavailable until its step.
 
 pub mod apply;
 pub mod coordination;
@@ -17,9 +22,12 @@ pub mod plan;
 pub mod rename;
 pub mod staged;
 
+use std::collections::BTreeMap;
+
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 
 use crate::format_plan::WorkspaceCapture;
+use operations::Derived;
 
 /// The kind of one operation of an edit plan.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -70,18 +78,6 @@ impl OperationKind {
 /// One operation of a plan: the operation record as the caller wrote it.
 pub use plan::Operation;
 
-/// What a planner is given: the capture the plan is made against, the
-/// operation, and every operation of the plan, which are one unit.
-#[derive(Clone, Copy, Debug)]
-pub struct Request<'a> {
-    /// The capture of the workspace.
-    pub capture: &'a WorkspaceCapture,
-    /// The operation to plan: the plan's first.
-    pub operation: &'a Operation,
-    /// Every operation of the plan, in order, `operation` first.
-    pub operations: &'a [Operation],
-}
-
 /// A plan computed against a capture, with what the commit of step 19
 /// replays and writes: the observations of the capture before and of the
 /// staged capture, and the overlay of the staged tree, each workspace path
@@ -114,6 +110,10 @@ pub enum Planned {
     /// A subject that selects several candidates: `@tool.invalidPlan` with
     /// each candidate related, and no plan (Q1).
     Ambiguous(Diagnostic),
+    /// A derived change computed against a document that changed since, as
+    /// a fix whose `expectedRevision` the document no longer has:
+    /// `@tool.stalePlan`, and no plan (07).
+    Stale(Diagnostic),
     /// An operation that is ill-formed: invalid input, and why (Q1).
     InvalidInput(String),
     /// A text that is not one node of its slot's kind, or a composed
@@ -124,10 +124,9 @@ pub enum Planned {
 }
 
 impl Planned {
-    /// The unavailable answer of the planner of `kind`.
+    /// The unavailable answer of an operation of `kind`.
     #[must_use]
-    pub fn unavailable(request: &Request<'_>, kind: OperationKind) -> Self {
-        let _ = request;
+    pub fn unavailable(kind: OperationKind) -> Self {
         Self::Unavailable(Diagnostic::new(
             DiagnosticCode::ToolUnavailable,
             ByteSpan::empty_at(0),
@@ -139,19 +138,41 @@ impl Planned {
     }
 }
 
-/// A planner of one operation kind.
-pub type Planner = fn(&Request<'_>) -> Planned;
+/// The deriver of one kind: the changes of the captured tree that one
+/// operation of the kind makes, computed against the capture, or the answer
+/// that refuses it. It is given one operation, never the list.
+pub type Deriver =
+    fn(&WorkspaceCapture, &Operation) -> Result<Vec<Derived>, Box<Planned>>;
 
-/// The operation table: the planner of every kind, in [`OperationKind::ALL`]
+/// How the operations of one kind are planned.
+#[derive(Clone, Copy)]
+pub enum Planner {
+    /// Resolved against its slot and composed as written: `replace`,
+    /// `insert`, and `remove`.
+    Written,
+    /// Derived by the kind's own module into changes of the tree.
+    Derived(Deriver),
+}
+
+impl std::fmt::Debug for Planner {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Written => "Written",
+            Self::Derived(_) => "Derived",
+        })
+    }
+}
+
+/// The operation table: how every kind is planned, in [`OperationKind::ALL`]
 /// order.
 pub static OPERATIONS: [(OperationKind, Planner); 7] = [
-    (OperationKind::Replace, operations::replace),
-    (OperationKind::Insert, operations::insert),
-    (OperationKind::Remove, operations::remove),
-    (OperationKind::Rename, rename::plan),
-    (OperationKind::Imports, imports::plan),
-    (OperationKind::Fix, fix::plan),
-    (OperationKind::Format, lint::plan),
+    (OperationKind::Replace, Planner::Written),
+    (OperationKind::Insert, Planner::Written),
+    (OperationKind::Remove, Planner::Written),
+    (OperationKind::Rename, Planner::Derived(rename::derive)),
+    (OperationKind::Imports, Planner::Derived(imports::derive)),
+    (OperationKind::Fix, Planner::Derived(fix::derive)),
+    (OperationKind::Format, Planner::Derived(lint::derive)),
 ];
 
 /// The planner of `kind`, from [`OPERATIONS`].
@@ -163,31 +184,49 @@ pub fn planner(kind: OperationKind) -> Option<Planner> {
         .map(|(_, planner)| *planner)
 }
 
-/// Plans `operations` against `capture` as one unit, through the table: the
-/// planner of the first operation's kind is given every operation, and
-/// answers `@tool.unavailable` for a kind it does not plan. `None` for no
-/// operation.
+/// Plans `operations` against `capture` as one unit, through the table:
+/// each operation of a derived kind is derived by its kind's deriver, every
+/// change against the capture, and the whole list is then planned through
+/// [`operations::plan_derived`], so the order of the operations decides
+/// nothing. An unavailable operation answers before any other refusal,
+/// wherever it stands; then the first refusal of a derivation, in list
+/// order. `None` for no operation.
 #[must_use]
 pub fn plan(capture: &WorkspaceCapture, operations: &[Operation]) -> Option<Planned> {
-    let operation = operations.first()?;
-    let request = Request {
-        capture,
-        operation,
-        operations,
-    };
-    Some(match planner(operation.kind()) {
-        Some(planner) => planner(&request),
-        None => Planned::Unavailable(Diagnostic::new(
-            DiagnosticCode::ToolUnavailable,
-            ByteSpan::empty_at(0),
-            format!(
-                "no planner for the edit operation `{}`",
-                operation.kind().as_str()
-            ),
-        )),
-    })
+    if operations.is_empty() {
+        return None;
+    }
+    let mut derived = BTreeMap::new();
+    let mut refused: Option<Planned> = None;
+    for (index, operation) in operations.iter().enumerate() {
+        let answer = match planner(operation.kind()) {
+            Some(Planner::Written) => continue,
+            Some(Planner::Derived(derive)) => match derive(capture, operation) {
+                Ok(changes) => {
+                    derived.insert(index, changes);
+                    continue;
+                }
+                Err(answer) => *answer,
+            },
+            None => Planned::Unavailable(Diagnostic::new(
+                DiagnosticCode::ToolUnavailable,
+                ByteSpan::empty_at(0),
+                format!(
+                    "no planner for the edit operation `{}`",
+                    operation.kind().as_str()
+                ),
+            )),
+        };
+        if matches!(answer, Planned::Unavailable(_)) {
+            return Some(answer);
+        }
+        refused.get_or_insert(answer);
+    }
+    Some(
+        refused
+            .unwrap_or_else(|| operations::plan_derived(capture, operations, &derived)),
+    )
 }
-
 #[cfg(test)]
 mod tests {
     use super::plan::AtomText;
@@ -224,7 +263,7 @@ mod tests {
     }
 
     /// The seams of step 02: every kind reaches its own planner through the
-    /// table. The written operations of step 17 are planned; each other kind
+    /// table. The written operations of step 17 and `fix` are planned; each other kind
     /// answers unavailable naming its kind.
     #[test]
     fn every_kind_is_planned_through_the_table() -> Result<(), String> {
@@ -242,7 +281,7 @@ mod tests {
             let written = matches!(
                 kind,
                 OperationKind::Replace | OperationKind::Insert | OperationKind::Remove
-            );
+            ) || kind == OperationKind::Fix;
             match answer {
                 Some(Planned::InvalidInput(_)) if written => {}
                 Some(Planned::Unavailable(diagnostic)) if !written => assert_eq!(

@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-fix-two-applicable"
+rule = "V2-TOOL-edit-fix-two-applicable"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#command-surface: two safe fixes apply at the subject: invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

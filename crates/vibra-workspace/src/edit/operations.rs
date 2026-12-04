@@ -38,7 +38,7 @@ use super::plan::{
     PostconditionKind, UNAVAILABLE, UseChange, Voided,
 };
 use super::staged::StagedTree;
-use super::{Planned, Proposal, Request};
+use super::{Planned, Proposal};
 use crate::approval::{self, ApprovalStatus, Cause, CauseKind, Expectations};
 use crate::discovery::Discovery;
 use crate::format_plan::WorkspaceCapture;
@@ -49,24 +49,6 @@ use crate::semantic::{WorkspaceCheck, check_snapshot, check_snapshot_with_facts}
 use crate::slot::{self, Slot, SlotKind, SlotRefusal, Subject, parse_subject};
 use crate::snapshot::{SourceSnapshot, UnitKind};
 use crate::tree::{FileTree, RealTree};
-
-/// The planner of `replace`: the plan of every operation of the request.
-#[must_use]
-pub fn replace(request: &Request<'_>) -> Planned {
-    plan(request.capture, request.operations)
-}
-
-/// The planner of `insert`: the plan of every operation of the request.
-#[must_use]
-pub fn insert(request: &Request<'_>) -> Planned {
-    plan(request.capture, request.operations)
-}
-
-/// The planner of `remove`: the plan of every operation of the request.
-#[must_use]
-pub fn remove(request: &Request<'_>) -> Planned {
-    plan(request.capture, request.operations)
-}
 
 /// The source identity of the text of the operation at `index` of a plan,
 /// which a syntax rejection's diagnostics carry (Q1). The command line
@@ -239,10 +221,56 @@ struct Resolved {
 /// Plans `operations` against `capture` as one unit (Q1, Q18, Q45, Q49).
 #[must_use]
 pub fn plan(capture: &WorkspaceCapture, operations: &[Operation]) -> Planned {
+    plan_derived(capture, operations, &BTreeMap::new())
+}
+
+/// A change of a captured document's tree that a derived operation computes
+/// from the tree (a safe fix, Q21), planned in the place of the operation it
+/// derives from by [`plan_derived`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Derived {
+    /// The run of nodes at `span` of the captured document `path` removed;
+    /// the print drops the whitespace that separated it.
+    Remove {
+        /// The workspace path of the document.
+        path: String,
+        /// The run removed.
+        span: ByteSpan,
+    },
+    /// `text`, one or more items of a module, inserted into the captured
+    /// module `path`: a `use` in sorted position in its import block.
+    Insert {
+        /// The workspace path of the module.
+        path: String,
+        /// The items' source text.
+        text: String,
+    },
+}
+
+/// Plans `operations` against `capture` as one unit, as [`plan`] does, the
+/// operation at each index of `derived` planned as the changes given there,
+/// each computed against the capture: composed into the tree, staged,
+/// checked, and reported by the same path as a written operation, the
+/// report stating every operation as written. A derived change and a
+/// written one whose spans nest or overlap make the unit invalid, as two
+/// written ones do (Q18).
+#[must_use]
+pub fn plan_derived(
+    capture: &WorkspaceCapture,
+    operations: &[Operation],
+    derived: &BTreeMap<usize, Vec<Derived>>,
+) -> Planned {
     let mut resolved = Vec::new();
     for (index, operation) in operations.iter().enumerate() {
-        match prepare_operation(capture, index, operation) {
-            Ok(one) => resolved.push(one),
+        let prepared = match derived.get(&index) {
+            Some(changes) => changes
+                .iter()
+                .map(|change| prepare_derived(capture, index, change))
+                .collect::<Result<Vec<_>, _>>(),
+            None => prepare_operation(capture, index, operation).map(|one| vec![one]),
+        };
+        match prepared {
+            Ok(prepared) => resolved.extend(prepared),
             Err(answer) => return *answer,
         }
     }
@@ -312,7 +340,7 @@ fn base_document(capture: &WorkspaceCapture, path: &str) -> Result<Document, Str
 
 /// The `@tool.invalidPlan` of a subject that selects several candidates,
 /// each related.
-fn ambiguous(subject: &str, candidates: &[slot::Candidate]) -> Diagnostic {
+pub(crate) fn ambiguous(subject: &str, candidates: &[slot::Candidate]) -> Diagnostic {
     candidates.iter().fold(
         Diagnostic::new(
             DiagnosticCode::ToolInvalidPlan,
@@ -499,14 +527,7 @@ fn prepare_operation(
         Operation::Insert { text, .. } => (Act::Insert, Some(text.as_str())),
         Operation::Remove { .. } => (Act::Remove, None),
         other => {
-            return Err(Box::new(Planned::unavailable(
-                &Request {
-                    capture,
-                    operation: other,
-                    operations: std::slice::from_ref(other),
-                },
-                other.kind(),
-            )));
+            return Err(Box::new(Planned::unavailable(other.kind())));
         }
     };
     let Some(atom) = operation.subject() else {
@@ -569,6 +590,67 @@ fn prepare_operation(
         slot,
         fragment: Some(fragment),
     })
+}
+
+/// Prepares the derived change at `index`: the node it removes, or the
+/// module it inserts into with the parse of its items.
+fn prepare_derived(
+    capture: &WorkspaceCapture,
+    index: usize,
+    change: &Derived,
+) -> Result<Resolved, Box<Planned>> {
+    let invalid = |reason: String| Box::new(Planned::InvalidInput(reason));
+    match change {
+        Derived::Remove { path, span } => {
+            base_document(capture, path).map_err(invalid)?;
+            Ok(Resolved {
+                index,
+                act: Act::Remove,
+                slot: Slot {
+                    path: path.clone(),
+                    span: *span,
+                    kind: SlotKind::Position,
+                    exists: true,
+                },
+                span: *span,
+                fragment: None,
+            })
+        }
+        Derived::Insert { path, text } => {
+            let document = base_document(capture, path).map_err(invalid)?;
+            let span = document
+                .root()
+                .map(CstNode::span)
+                .ok_or_else(|| invalid(format!("`{path}` has no tree")))?;
+            let fragment = parse(
+                NodeKind::Items {
+                    container: "module",
+                },
+                text,
+            )
+            .map_err(|diagnostics| {
+                Box::new(Planned::Syntax(
+                    diagnostics
+                        .into_iter()
+                        .map(|diagnostic| diagnostic.with_source_id(text_source(index)))
+                        .collect(),
+                    BTreeMap::from([(text_source(index), text.clone())]),
+                ))
+            })?;
+            Ok(Resolved {
+                index,
+                act: Act::Insert,
+                slot: Slot {
+                    path: path.clone(),
+                    span,
+                    kind: SlotKind::Module,
+                    exists: true,
+                },
+                span,
+                fragment: Some(fragment),
+            })
+        }
+    }
 }
 
 /// The `@tool.invalidPlan` of the first two operations whose slots nest or

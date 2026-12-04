@@ -182,7 +182,9 @@ pub(crate) fn answered(
             return unavailable;
         }
         Planned::InvalidInput(reason) => return refusal(format, name, &reason),
-        Planned::Ambiguous(diagnostic) => refuse(&mut response, vec![diagnostic]),
+        Planned::Ambiguous(diagnostic) | Planned::Stale(diagnostic) => {
+            refuse(&mut response, vec![diagnostic])
+        }
         Planned::Syntax(diagnostics, texts) => {
             // A single-operation line names its text `<text>`.
             let rename = |source_id: String| {

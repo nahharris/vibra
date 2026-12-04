@@ -1000,11 +1000,15 @@ fn every_edit_kind_answers_unavailable_through_the_table() {
         Operation::Imports {
             path: "src/app/main.vib".to_owned(),
         },
-        Operation::Fix { subject },
         Operation::Format {
             path: "src/app/main.vib".to_owned(),
         },
     ];
+    // `fix` is planned (step 32): no safe fix applies in an empty module.
+    let fixed =
+        vibra_conformance::edit::answer(&capture, &[Operation::Fix { subject }])
+            .expect("an observation");
+    assert_eq!(fixed.verdict, Verdict::Refuted);
     for operation in unplanned {
         let kind = operation.kind();
         let error = vibra_conformance::edit::answer(&capture, &[operation])
