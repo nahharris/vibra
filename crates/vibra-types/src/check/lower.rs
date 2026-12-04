@@ -985,12 +985,18 @@ pub(crate) fn check_program(
     });
     let test_faults = testing::declaration_faults(&program);
     let mut reported = std::mem::take(&mut program.diagnostics);
-    // A repeat in a row is reported where the row's other faults are, and
-    // leaves the row exact.
-    let decided = effects::rows::repeats(&program);
-    reported.extend(decided.iter().cloned());
+    // The decided diagnostics (`CheckResult::decided`): a repeat in a row,
+    // reported where the row's other faults are, and a missing required
+    // import, reported where the tests' faults are. Each leaves the checked
+    // program the program as written.
+    let repeats = effects::rows::repeats(&program);
+    reported.extend(repeats.iter().cloned());
+    let missing = testing::missing_imports(&program);
     let mut diagnostics = reported.clone();
+    diagnostics.extend(missing.iter().cloned());
     diagnostics.extend(test_faults.diagnostics.iter().cloned());
+    let mut decided = repeats;
+    decided.extend(missing);
     for (target, faults) in &pass.faults {
         if !embedded(&program, *target) {
             diagnostics.extend(faults.iter().cloned());

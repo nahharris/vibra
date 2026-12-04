@@ -64,9 +64,9 @@ pub(crate) fn declaration_faults(program: &Program<'_>) -> TestFaults {
             .enumerate()
             .filter(|(_, test)| test.module == module_index)
             .collect::<Vec<_>>();
-        let Some((_, first)) = tests.first() else {
+        if tests.is_empty() {
             continue;
-        };
+        }
         if !module.tests {
             for (_, test) in &tests {
                 faults.diagnostics.push(
@@ -79,25 +79,6 @@ pub(crate) fn declaration_faults(program: &Program<'_>) -> TestFaults {
                 );
             }
             continue;
-        }
-        let imports_assert = module.scope.values().any(|entity| {
-            matches!(entity, Entity::Module(target)
-                if program
-                    .modules
-                    .get(*target)
-                    .is_some_and(|imported| imported.path == ASSERT_MODULE))
-        });
-        if !imports_assert {
-            faults.diagnostics.push(
-                Diagnostic::new(
-                    DiagnosticCode::ModuleMissingRequiredImport,
-                    first.name_span,
-                    format!(
-                        "a module that declares a test imports `{ASSERT_MODULE}`, under any name"
-                    ),
-                )
-                .with_source_id(source),
-            );
         }
         for (index, test) in tests {
             let Some(diagnostic) = effects::procs::test_header(program, test) else {
@@ -113,6 +94,47 @@ pub(crate) fn declaration_faults(program: &Program<'_>) -> TestFaults {
     faults
 }
 
+/// The `@module.missingRequiredImport` of each module of `@tests` in scope
+/// that declares a test and imports no module that resolves to
+/// `@std.assert`, at its first test's name. Each is a decided diagnostic
+/// ([`super::CheckResult::decided`]): it is found on the checked program,
+/// whose every name resolved without the import, and the checker drops,
+/// replaces, and retypes nothing for it.
+pub(crate) fn missing_imports(program: &Program<'_>) -> Vec<Diagnostic> {
+    let mut found = Vec::new();
+    for (module_index, module) in program.modules.iter().enumerate() {
+        if !module.in_scope || module.embedded || !module.tests {
+            continue;
+        }
+        let Some(first) = program
+            .tests
+            .iter()
+            .find(|test| test.module == module_index)
+        else {
+            continue;
+        };
+        let imports_assert = module.scope.values().any(|entity| {
+            matches!(entity, Entity::Module(target)
+                if program
+                    .modules
+                    .get(*target)
+                    .is_some_and(|imported| imported.path == ASSERT_MODULE))
+        });
+        if !imports_assert {
+            found.push(
+                Diagnostic::new(
+                    DiagnosticCode::ModuleMissingRequiredImport,
+                    first.name_span,
+                    format!(
+                        "a module that declares a test imports `{ASSERT_MODULE}`, under any name"
+                    ),
+                )
+                .with_source_id(module.source_id.as_ref()),
+            );
+        }
+    }
+    found
+}
 /// Why each declaration of a program whose every error is
 /// `@tool.unavailable` cannot be lowered: its own first fault, or the fault
 /// of a declaration it refers to, transitively. `reported` holds the
