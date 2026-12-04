@@ -21,6 +21,19 @@ use vibra_workspace::edit::coordination::{
 };
 use vibra_workspace::{Discovery, WorkspaceCapture};
 
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use vibra_host::driver::{
+    Acquire, Action, Completion, Driver, DriverIdentity, Gate, Resolved, ResourceId,
+};
+use vibra_host::recipe::Provider;
+use vibra_host::world::{HostWorld, WorldDriver, decode_world};
+use vibra_workspace::edit::operations::decode_operations_operand;
+use vibra_workspace::edit::plan::Operation;
+use vibra_workspace::run::{Launch, RunOutcome, run_target, run_target_on};
+use vibra_workspace::{Expectations, MemoryBudget, run_tests};
+
 use crate::edit_apply::{P, case_operations, case_tree, revision_now, write};
 
 /// Writes a `NOT RUN` line to the process's standard error, past the test
@@ -756,4 +769,325 @@ fn waiting_child() -> std::process::Command {
     let mut command = std::process::Command::new("sleep");
     command.arg("3");
     command
+}
+
+/// The case of `run @gate` on `D`: the release program, its `@path`
+/// dependency `gate-pure`, its tests, and the world it runs in.
+fn run_case() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../conformance/cases/RUNTIME/V2-RUNTIME-run-stale-approval-reported")
+}
+
+/// A temporary copy of the tree of [`run_case`], whose two packages have
+/// their coordination files, as after their first write: a reader then
+/// holds a real shared lock on each.
+fn run_tree() -> crate::support::TempDir {
+    let directory = crate::support::TempDir::new("run-releases");
+    crate::edit_apply::copy_directory(&run_case().join("tree"), directory.path());
+    for package in [
+        directory.path().to_path_buf(),
+        directory.path().join("gate-pure"),
+    ] {
+        std::fs::write(package.join(COORDINATION), "").expect("a coordination file");
+    }
+    directory
+}
+
+/// The world of [`run_case`].
+fn run_world() -> HostWorld {
+    let bytes = std::fs::read(run_case().join("world.vibon")).expect("the world");
+    decode_world(Some("world.vibon"), &bytes).expect("a valid world")
+}
+
+/// The writer of the row: a body of the root package's test helpers.
+fn helper_writer() -> Vec<Operation> {
+    decode_operations_operand(
+        "[{kind: @replace subject: @tests.helpers.label.do text: \"return \\\"labels\\\"\"}]",
+    )
+    .expect("operations")
+}
+
+/// A command paused at its first effect, once: the test learns that it is
+/// there, and lets it go.
+struct Pause {
+    reached: Mutex<Option<Sender<()>>>,
+    go: Mutex<Receiver<()>>,
+}
+
+impl Pause {
+    /// The pause, what tells the test it is reached, and what lets it go.
+    fn new() -> (Arc<Self>, Receiver<()>, Sender<()>) {
+        let (reached, is_reached) = channel();
+        let (go, gone) = channel();
+        let pause = Self {
+            reached: Mutex::new(Some(reached)),
+            go: Mutex::new(gone),
+        };
+        (Arc::new(pause), is_reached, go)
+    }
+
+    /// The first time only: marks `label` in the command's log, tells the
+    /// test, and waits until the test lets it go, at most [`DEADLINE`].
+    fn at(&self, label: &str) {
+        let reached = self
+            .reached
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let Some(reached) = reached else {
+            return;
+        };
+        coordination::mark(label);
+        let _ = reached.send(());
+        let _ = self
+            .go
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .recv_timeout(DEADLINE);
+    }
+}
+
+/// The world driver, paused at its first host call: the program's first
+/// effect.
+struct Paused {
+    inner: WorldDriver,
+    pause: Arc<Pause>,
+}
+
+impl Driver for Paused {
+    fn identity(&self, provider: Provider) -> Option<DriverIdentity> {
+        self.inner.identity(provider)
+    }
+
+    fn acquire(&mut self, provider: Provider, resource: &Resolved) -> Acquire {
+        self.inner.acquire(provider, resource)
+    }
+
+    fn release(&mut self, resource: ResourceId) -> Result<(), String> {
+        self.inner.release(resource)
+    }
+
+    fn call(
+        &mut self,
+        resource: ResourceId,
+        action: &Action<'_>,
+        gate: &mut dyn Gate,
+    ) -> Completion {
+        self.pause.at("first call");
+        self.inner.call(resource, action, gate)
+    }
+}
+
+/// Runs `command` on its own thread under [`coordination::record`]; once it
+/// is paused at its first effect, the root's writer writes on another
+/// thread, and the command is let go. The command's answer, its log, and
+/// what the write ended as: `Ok` when it applied.
+fn while_paused<T: Send + 'static>(
+    tree: &Path,
+    (reached, go): (Receiver<()>, Sender<()>),
+    command: impl FnOnce() -> T + Send + 'static,
+) -> (T, Vec<Event>, Result<(), String>) {
+    let (answer, answered) = channel();
+    std::thread::spawn(move || {
+        let _ = answer.send(coordination::record(command));
+    });
+    let written = match reached.recv_timeout(DEADLINE) {
+        Ok(()) => {
+            let root = tree.to_path_buf();
+            bounded("a writer while the command is paused", move || match write(
+                &root,
+                &helper_writer(),
+            )
+            .applied
+            {
+                Applied::Applied(_) => Ok(()),
+                Applied::Blocked(diagnostics) => Err(format!(
+                    "refused {:?}",
+                    diagnostics
+                        .iter()
+                        .map(vibra_diagnostics::Diagnostic::code)
+                        .collect::<Vec<_>>()
+                )),
+                other => Err(format!("{other:?}")),
+            })
+        }
+        Err(_) => Err(format!(
+            "the command did not reach its first effect within {DEADLINE:?}"
+        )),
+    };
+    let _ = go.send(());
+    match answered.recv_timeout(DEADLINE) {
+        Ok((value, events)) => (value, events, written),
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+            panic!("waited {DEADLINE:?} for the command to end once let go")
+        }
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            panic!("the command failed")
+        }
+    }
+}
+
+/// In `events`, the shared hold over `packages` was taken, the capture
+/// marked `captured`, and the hold released, all before `marker`.
+fn released_before(events: &[Event], marker: &str, packages: &[std::path::PathBuf]) {
+    let Some(at) = events
+        .iter()
+        .position(|event| matches!(event, Event::Mark(label) if label == marker))
+    else {
+        panic!("no `{marker}` in {events:?}");
+    };
+    let before = events.get(..at).unwrap_or_default();
+    let Some(acquired) = before
+        .iter()
+        .rposition(|event| matches!(event, Event::Acquire(..)))
+    else {
+        panic!("nothing acquired before `{marker}`: {events:?}");
+    };
+    let Some(Event::Acquire(held, Mode::Shared)) = before.get(acquired) else {
+        panic!("the last hold before `{marker}` is not shared: {events:?}");
+    };
+    let mut held_sorted = held.clone();
+    held_sorted.sort();
+    let mut expected = packages.to_vec();
+    expected.sort();
+    assert_eq!(held_sorted, expected, "the hold covers both packages");
+    let after = before.get(acquired..).unwrap_or_default();
+    let captured = after
+        .iter()
+        .position(|event| matches!(event, Event::Mark(label) if label == "captured"));
+    let released = after.iter().position(
+        |event| matches!(event, Event::Release(released) if released == held),
+    );
+    assert!(
+        matches!((captured, released), (Some(captured), Some(released)) if captured < released),
+        "captured, then released, before `{marker}`: {events:?}"
+    );
+}
+
+/// The canonical root and dependency of a copy of [`run_case`].
+fn run_packages(tree: &Path) -> Vec<std::path::PathBuf> {
+    vec![canonical(tree), canonical(&tree.join("gate-pure"))]
+}
+
+/// `ATK-coordination-run-releases-before-program`, `run`: `run @gate` on `D`
+/// holds both packages shared until its capture is complete and releases
+/// them before the program's first effect; a writer of the root applies
+/// while the program is paused there, and the program ends as it does
+/// alone.
+#[test]
+fn atk_coordination_run_releases_before_program() {
+    bounded(
+        "a run paused at its first effect",
+        run_releases_before_program,
+    );
+}
+
+fn run_releases_before_program() {
+    let summary = |outcome: RunOutcome| {
+        (outcome.result, outcome.application_code, outcome.stdout)
+    };
+    let alone = {
+        let tree = run_tree();
+        let capture = WorkspaceCapture::capture(tree.path(), Discovery::Exact);
+        summary(run_target(
+            capture.snapshot().expect("the tree captures"),
+            None,
+            Launch::World(&run_world()),
+            MemoryBudget::DEFAULT,
+            &Expectations::default(),
+        ))
+    };
+    let tree = run_tree();
+    let packages = run_packages(tree.path());
+    let _hook = hook::install(&canonical(tree.path()), |point| {
+        if matches!(point, Point::Captured) {
+            coordination::mark("captured");
+        }
+        Ok(())
+    });
+    let (pause, reached, go) = Pause::new();
+    let path = tree.path().to_path_buf();
+    let (outcome, events, written) =
+        while_paused(tree.path(), (reached, go), move || {
+            let capture = WorkspaceCapture::capture(&path, Discovery::Exact);
+            let world = run_world();
+            let mut driver = Paused {
+                inner: WorldDriver::new(&world),
+                pause,
+            };
+            summary(run_target_on(
+                capture.snapshot().expect("the tree captures"),
+                None,
+                &mut driver,
+                MemoryBudget::DEFAULT,
+                &Expectations::default(),
+                |driver| {
+                    let output = driver.inner.output();
+                    (output.stdout.to_vec(), output.stderr.to_vec())
+                },
+            ))
+        });
+    assert_eq!(
+        written,
+        Ok(()),
+        "the root's writer while the program is paused at its first effect"
+    );
+    released_before(&events, "first call", &packages);
+    assert_eq!(outcome, alone, "the program ends as it does alone");
+    assert!(tree.read("tests/helpers.vib").contains("labels"));
+}
+
+/// `ATK-coordination-run-releases-before-program`, `test`: `test` of the
+/// whole suite on `D` releases both packages before its first item; a writer
+/// of the root applies while that item is paused, and the suite ends as it
+/// does alone.
+#[test]
+fn atk_coordination_test_releases_before_first_item() {
+    bounded(
+        "a suite paused at its first item",
+        test_releases_before_first_item,
+    );
+}
+
+fn test_releases_before_first_item() {
+    let summary = |path: &Path| {
+        let capture = WorkspaceCapture::capture(path, Discovery::Exact);
+        let run = run_tests(
+            capture.snapshot().expect("the tree captures"),
+            None,
+            MemoryBudget::DEFAULT,
+            &Expectations::default(),
+        )
+        .expect("the whole suite");
+        let items = run
+            .items()
+            .iter()
+            .map(|item| (item.selector().to_string(), format!("{:?}", item.outcome())))
+            .collect::<Vec<_>>();
+        (format!("{:?}", run.result()), items)
+    };
+    let alone = summary(run_tree().path());
+    let tree = run_tree();
+    let packages = run_packages(tree.path());
+    let (pause, reached, go) = Pause::new();
+    let _hook = hook::install(&canonical(tree.path()), move |point| {
+        match point {
+            Point::Captured => coordination::mark("captured"),
+            Point::Item(_) => pause.at("first item"),
+            _ => {}
+        }
+        Ok(())
+    });
+    let path = tree.path().to_path_buf();
+    let (suite, events, written) =
+        while_paused(tree.path(), (reached, go), move || summary(&path));
+    assert_eq!(
+        written,
+        Ok(()),
+        "the root's writer while the suite is paused at its first item"
+    );
+    released_before(&events, "first item", &packages);
+    assert!(!suite.1.is_empty(), "the suite has items");
+    assert_eq!(suite, alone, "the suite ends as it does alone");
+    assert!(tree.read("tests/helpers.vib").contains("labels"));
 }

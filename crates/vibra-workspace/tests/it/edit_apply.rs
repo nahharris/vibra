@@ -40,7 +40,8 @@ fn cases() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/cases/TOOL")
 }
 
-fn copy_directory(from: &Path, to: &Path) {
+/// Copies the directory `from` and everything below it to `to`.
+pub(crate) fn copy_directory(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).expect("directory");
     for entry in std::fs::read_dir(from).expect("listing") {
         let entry = entry.expect("entry");
