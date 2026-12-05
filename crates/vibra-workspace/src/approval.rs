@@ -437,9 +437,9 @@ impl Approval {
         &self.source_id
     }
 
-    /// The document's identity: `sha256:` and the SHA-256 of its canonical
-    /// bytes, which are the file's bytes (05; Q7, Q40), so it is the digest
-    /// of the bytes as captured.
+    /// The document's identity: `sha256:` and the SHA-256 of the file's
+    /// bytes as captured (05; Q7, Q40), canonical or not; a document the
+    /// tool wrote holds the canonical bytes of its record.
     #[must_use]
     pub fn identity(&self) -> &str {
         &self.identity

@@ -596,7 +596,7 @@ pub enum Applied {
 ```rust
 // vibra-workspace/src/approval.rs
 pub struct Approval { /* the fields of @approval.v2 (Q7) */ }
-impl Approval { pub fn identity(&self) -> String; }   // sha256 of the canonical bytes
+impl Approval { pub fn identity(&self) -> String; }   // sha256 of the file's bytes
 /// The pinned set, by source kind (Q7): the `project` record, every
 /// `dependency` record, the `lock` record when the snapshot read one, and
 /// the `source` records of `@tests` and of every dependency unit; never a

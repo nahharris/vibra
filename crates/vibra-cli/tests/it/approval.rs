@@ -1746,3 +1746,35 @@ fn atk_fix_identity_refusal_one_position() {
         assert_eq!(positions[0], positions[1], "{code}: fmt and check");
     }
 }
+
+/// `V2-TOOL-fix-identity-approval-file-hash` (RI-09): an approval's
+/// identity is `sha256:` and the SHA-256 of its file's bytes, as built (Q7:
+/// "a person computes it with any hashing tool"), and a document whose
+/// bytes are not canonical is an approval under its file's hash, no fault.
+/// The review's probe, one LF appended to the approval of the base tree:
+/// `check` states it `@current` under the file's hash, and the pin by that
+/// hash is admitted; the identity of the canonical bytes names no approval
+/// found.
+#[test]
+fn atk_fix_identity_approval_file_hash() {
+    let tree = tree_a("ri09");
+    let canonical = identity(&tree, APPROVAL);
+    let mut bytes = fs::read(tree.join(APPROVAL)).expect("the approval");
+    bytes.push(b'\n');
+    fs::write(tree.join(APPROVAL), &bytes).expect("written");
+    let hashed = vibra_workspace::edit::plan::digest(&bytes);
+    assert_ne!(hashed, canonical);
+    let (code, document) = cli(tree.path(), &["check"]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(codes(&document), Vec::<String>::new());
+    assert_eq!(
+        document["approvals"],
+        json!([{"target": "@gate", "identity": hashed, "state": "@current", "causes": []}])
+    );
+    let (code, document) = cli(tree.path(), &["check", "--expect-approval", &hashed]);
+    assert_eq!(code, 0, "{document}");
+    let (code, document) =
+        cli(tree.path(), &["check", "--expect-approval", &canonical]);
+    assert_eq!(code, 1, "{document}");
+    assert_eq!(codes(&document), ["@project.staleApproval"]);
+}

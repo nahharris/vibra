@@ -153,6 +153,7 @@ Markdown link.
 | Formatting, the outcome table | "| Outcome | `changed` | `written` | `text` | `voids` |" | "| Outcome | `changed` | `written` | `text` | `voids` | `complete` |", each outcome's `complete` "as a plan's `complete`" | step 23 review, RI-05 |
 | Formatting, the bullet on the pinned set | none | "`complete` is `false` exactly when the plan of the write is: where the state before had no snapshot no approval is read, `voids` is empty, and `complete` says that it could not be decided." | step 23 review, RI-05 |
 | Command payloads, the `fmt` row | "`voids`: `Voided[]`" | "`voids`: `Voided[]`; `complete`: boolean, `false` exactly when the plan of the write is" | step 23 review, RI-05 |
+| Snapshot, claim and witness identity, the sentence after the `@approval.v2` table | "The document's identity is `sha256:` and the SHA-256 of its canonical bytes, which are the file's bytes." | "The document's identity is `sha256:` and the SHA-256 of the file's bytes, so a person computes it with any hashing tool. `approve --write` writes the canonical bytes of the record, so for a document the tool wrote the two agree; a document whose bytes are not canonical is an approval under its file's hash, and no fault." | step 23 review, RI-09 |
 
 ### Command surface, the block
 

@@ -895,8 +895,11 @@ which approvals its result voids and why, against which approved identity.
 | `selection` | list of `Atom` sorted by canonical text | the acceptance selection, as test selectors |
 | `toolchain` | `Str` | `sha256:` and the SHA-256 of the canonical bytes of the `@toolchain.v2` record |
 
-The document's identity is `sha256:` and the SHA-256 of its canonical bytes,
-which are the file's bytes. The example is shape only; its identities and
+The document's identity is `sha256:` and the SHA-256 of the file's bytes,
+so a person computes it with any hashing tool. `approve --write` writes the
+canonical bytes of the record, so for a document the tool wrote the two
+agree; a document whose bytes are not canonical is an approval under its
+file's hash, and no fault. The example is shape only; its identities and
 digests are placeholders:
 
 ```vibon
