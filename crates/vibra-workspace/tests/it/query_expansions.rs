@@ -393,13 +393,13 @@ fn the_facts_of_a_declaration_hold_every_field() {
     assert_ne!(field(guard, "resultType"), &Json::Null);
 }
 
-/// `V2-TOOL-query-expand-declaration-no-facts`: a member whose body has an
-/// error keeps its claim, since no field of a claim is computed from a body,
-/// and has no witness, since its body is not checked to the end; a `facts`
-/// record states both, so its record is listed with no `facts`. The member
-/// beside it that checks keeps both identities, so its record has `facts`.
+/// `V2-TOOL-query-expand-declaration-body-error`: a member whose body has
+/// an error keeps its claim, since no field of a claim is computed from a
+/// body, and has no witness, since its body is not checked to the end; its
+/// `facts` state the claim and a `null` witness. The member beside it that
+/// checks keeps both identities, and its `facts` state both.
 #[test]
-fn a_declaration_with_an_error_has_no_facts() {
+fn a_declaration_with_a_body_error_states_its_claim_alone() {
     let (_directory, capture) = captured("expand-no-facts", BOX);
     let identities = identities_of(&capture);
     let bad = anchor("@app.model", "Box", "@fn", "bad");
@@ -417,7 +417,12 @@ fn a_declaration_with_an_error_has_no_facts() {
             .map(|record| field(record, "facts").clone())
             .unwrap_or_else(|| panic!("no record {name}: {members:?}"))
     };
-    assert_eq!(facts_of("bad"), Json::Null);
+    let facts = facts_of("bad");
+    assert_eq!(
+        field(&facts, "claimIdentity"),
+        &string(identities.claim(&bad).unwrap_or_default())
+    );
+    assert_eq!(field(&facts, "witnessIdentity"), &Json::Null);
     let facts = facts_of("good");
     assert_eq!(
         field(&facts, "claimIdentity"),
@@ -477,8 +482,8 @@ fn applications_are_every_application_of_the_subject() {
 
 /// An expansion is unavailable where it has no subject declaration or no
 /// resolution to read: at `@workspace`, at a slot of `project.vibon`, and
-/// in a snapshot that does not resolve, where `declarations` is unavailable
-/// too.
+/// in a snapshot that does not resolve. `declarations` is decided per
+/// declaration, so beside the name error it lists `f` and its module.
 #[test]
 fn an_expansion_without_its_inputs_is_unavailable() {
     let (_directory, capture) = captured("expand-unavailable", MODEL);
@@ -494,15 +499,17 @@ fn an_expansion_without_its_inputs_is_unavailable() {
         "expand-unresolved",
         "fn f returns r: I32 do return g() endfn\n",
     );
-    for expand in [
-        Expand::References,
-        Expand::Calls,
-        Expand::Members,
-        Expand::Declarations,
-    ] {
+    for expand in [Expand::References, Expand::Calls, Expand::Members] {
         let member = expansion(&unresolved, "@app.model.f", expand);
         assert!(member.value.is_none(), "{expand:?}: {member:?}");
     }
+    let records = list(&unresolved, "@app.model.f", Expand::Declarations);
+    let mut kinds = records
+        .iter()
+        .map(|record| field(record, "kind").clone())
+        .collect::<Vec<_>>();
+    kinds.sort_by_key(|kind| format!("{kind:?}"));
+    assert_eq!(kinds, [string("@fn"), string("@module")], "{records:?}");
 }
 
 /// `declarations` is the same list at every subject: the records of the
@@ -657,4 +664,127 @@ fn the_ceiling_is_the_projection_s_and_needs_no_body() {
         field(&twice, "effects")
     );
     assert_eq!(field(&twice, "effects"), &row(vec![interface_root("Log")]));
+}
+
+/// The module of RI-13 (`evidence/fix-identity.md`): a sound function, one
+/// whose body has a type error, and a caller of that one.
+const RI13: &str = "fn ok returns n: I32 visibility @public do return 1i32 endfn\n\n\
+fn broken returns n: I32 visibility @public do return \"x\" endfn\n\n\
+fn caller returns n: I32 visibility @public do return broken() endfn\n";
+
+/// The tree of [`LIBRARY`] with each of `files` under `src/app`, captured.
+fn captured_modules(
+    label: &str,
+    files: &[(&str, &str)],
+) -> (TempDir, WorkspaceCapture) {
+    let files = files
+        .iter()
+        .map(|(path, text)| (format!("src/app/{path}"), *text))
+        .collect::<Vec<_>>();
+    let files = files
+        .iter()
+        .map(|(path, text)| (path.as_str(), *text))
+        .collect::<Vec<_>>();
+    let directory = TempDir::project(label, LIBRARY, &files);
+    let capture = WorkspaceCapture::capture(directory.path(), Discovery::Exact);
+    assert!(capture.snapshot().is_some(), "{:?}", capture.diagnostics());
+    (directory, capture)
+}
+
+/// The `facts` of the record of `id` in the `declarations` expansion of
+/// `capture`.
+fn declared_facts(capture: &WorkspaceCapture, id: &str) -> Json {
+    let records = list(capture, "@workspace", Expand::Declarations);
+    records
+        .iter()
+        .find(|record| field(record, "id") == &string(id))
+        .map(|record| field(record, "facts").clone())
+        .unwrap_or_else(|| panic!("no record {id}: {records:?}"))
+}
+
+/// The identity `found`, or `null`.
+fn stated(found: Option<&str>) -> Json {
+    found.map_or(Json::Null, string)
+}
+
+/// RI-13, `V2-TOOL-fix-identity-query-each-identity`: a query states each
+/// identity that exists and `null` for the other. `ok` states both;
+/// `broken`, whose body has a type error, states its claim and a `null`
+/// witness; `caller` states its claim and a `null` witness, its dependency
+/// having none. Each stated identity is the one of steps 08 and 13.
+#[test]
+fn ri13_a_query_states_each_identity_that_exists() {
+    let (_directory, capture) = captured("ri13-each", RI13);
+    let identities = identities_of(&capture);
+    for (name, witnessed) in [("ok", true), ("broken", false), ("caller", false)] {
+        let id = anchor("@app.model", "", "@fn", name);
+        let claim = identities.claim(&id);
+        let witness = identities.witness(&id);
+        assert!(claim.is_some(), "{name}: {identities:?}");
+        assert_eq!(witness.is_some(), witnessed, "{name}: {identities:?}");
+        let facts = declared_facts(&capture, &id);
+        assert_eq!(names(&facts), FACTS, "{name}");
+        assert_eq!(field(&facts, "claimIdentity"), &stated(claim), "{name}");
+        assert_eq!(field(&facts, "witnessIdentity"), &stated(witness), "{name}");
+    }
+}
+
+/// RI-13, `V2-TOOL-fix-identity-query-header-error`: a labelled default of
+/// the wrong type is an error in the header, so the declaration has neither
+/// identity and its record has no `facts`; `ok` beside it states both.
+#[test]
+fn ri13_a_header_error_leaves_no_facts() {
+    let module = "fn ok returns n: I32 do return 1i32 endfn\n\n\
+                  fn wrong labelled {by: I32 be \"x\"} returns n: I32 do return by endfn\n";
+    let (_directory, capture) = captured("ri13-header", module);
+    let identities = identities_of(&capture);
+    let wrong = anchor("@app.model", "", "@fn", "wrong");
+    assert!(identities.claim(&wrong).is_none(), "{identities:?}");
+    assert!(identities.witness(&wrong).is_none(), "{identities:?}");
+    assert_eq!(declared_facts(&capture, &wrong), Json::Null);
+    let ok = anchor("@app.model", "", "@fn", "ok");
+    let facts = declared_facts(&capture, &ok);
+    assert_eq!(
+        field(&facts, "claimIdentity"),
+        &stated(identities.claim(&ok))
+    );
+    assert_eq!(
+        field(&facts, "witnessIdentity"),
+        &stated(identities.witness(&ok))
+    );
+    assert_ne!(field(&facts, "witnessIdentity"), &Json::Null);
+}
+
+/// RI-13, `V2-TOOL-fix-identity-query-name-error`: a name error in another
+/// module leaves the `declarations` expansion stated, decided per
+/// declaration: the sound declarations of [`RI13`] state the identities of
+/// the tree without that module, and the declaration that holds the name
+/// error states its claim and a `null` witness.
+#[test]
+fn ri13_a_name_error_elsewhere_leaves_the_records_stated() {
+    let unresolved = "fn lost returns n: I32 do return missing() endfn\n";
+    let (_broken, capture) = captured_modules(
+        "ri13-name",
+        &[("model.vib", RI13), ("other.vib", unresolved)],
+    );
+    let (_repaired, repaired) = captured("ri13-name-repaired", RI13);
+    let expected = identities_of(&repaired);
+    for name in ["ok", "broken", "caller"] {
+        let id = anchor("@app.model", "", "@fn", name);
+        let facts = declared_facts(&capture, &id);
+        assert_eq!(
+            field(&facts, "claimIdentity"),
+            &stated(expected.claim(&id)),
+            "{name}"
+        );
+        assert_eq!(
+            field(&facts, "witnessIdentity"),
+            &stated(expected.witness(&id)),
+            "{name}"
+        );
+    }
+    let lost = anchor("@app.other", "", "@fn", "lost");
+    let facts = declared_facts(&capture, &lost);
+    assert_ne!(field(&facts, "claimIdentity"), &Json::Null);
+    assert_eq!(field(&facts, "witnessIdentity"), &Json::Null);
 }

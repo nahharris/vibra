@@ -59,7 +59,7 @@
       }
     },
     "declaration": {
-      "description": "A declaration record: access is null for a module and required for every other declaration; facts is null for a module and when not established.",
+      "description": "A declaration record: access is null for a module and required for every other declaration; facts is null for a module and when the declaration has neither a claim nor a witness.",
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "kind", "module", "owner", "access", "source", "text", "binding", "facts"],
@@ -103,7 +103,7 @@
       }
     },
     "facts": {
-      "description": "The facts of a declaration: every open type encoding in it refers to the binders of its signature.",
+      "description": "The facts of a declaration: every open type encoding in it refers to the binders of its signature; each identity is null when the declaration has none, and at least one is stated.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -146,8 +146,14 @@
             }
           }
         },
-        "claimIdentity": { "$ref": "#/$defs/identity" },
-        "witnessIdentity": { "$ref": "#/$defs/identity" }
+        "claimIdentity": { "$ref": "#/$defs/nullableIdentity" },
+        "witnessIdentity": { "$ref": "#/$defs/nullableIdentity" }
+      },
+      "not": {
+        "properties": {
+          "claimIdentity": { "type": "null" },
+          "witnessIdentity": { "type": "null" }
+        }
       }
     },
     "application": {

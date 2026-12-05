@@ -23,10 +23,11 @@
 //! ([`super::Checked`]), the identities of steps 08 and 13
 //! ([`crate::identity::identities`]), and the claim records they hash
 //! ([`claim_of`]); nothing here checks, resolves, or decides a fact. An
-//! expansion is unavailable when the snapshot does not resolve, the check
-//! did not run, or the subject of an expansion that reads one names no
-//! declaration; a record that cannot
-//! be stated whole makes its expansion unavailable, so no list is ever
+//! expansion is unavailable when the check did not run, when the snapshot
+//! does not resolve (but for `declarations`, which is decided per
+//! declaration beside a resolution error), or when the subject of an
+//! expansion that reads one names no declaration; a record that cannot be
+//! stated whole makes its expansion unavailable, so no list is ever
 //! silently shorter. The output bound of Q28 is the renderer's: an envelope
 //! that would pass it is the exhausted envelope, whose expansions are empty
 //! lists, never a truncated one.
@@ -289,10 +290,10 @@ impl<'a> Records<'a> {
     /// external declaration is accepted only in the embedded standard
     /// library (`docs/spec/01-source-language.md`, "External definitions"),
     /// whose declarations are no records of the local package. `facts` is
-    /// `null` when it is not established: the declaration has no claim and
-    /// witness (steps 08 and 13), which it has not when the check rejected
-    /// the snapshot. `None` when the declaration's owner or formatted text
-    /// cannot be stated.
+    /// `null` when it is not established: the declaration has neither a
+    /// claim nor a witness (steps 08 and 13). `None` when the declaration's
+    /// owner, its formatted text, or its established `facts` cannot be
+    /// stated.
     #[must_use]
     pub fn declaration_record(
         &self,
@@ -322,7 +323,7 @@ impl<'a> Records<'a> {
                 if module {
                     Json::Null
                 } else {
-                    self.facts(declaration).unwrap_or(Json::Null)
+                    self.facts(declaration).ok()?.unwrap_or(Json::Null)
                 },
             ),
         ]))
@@ -357,18 +358,62 @@ impl<'a> Records<'a> {
     /// The `facts` record of `declaration`, not a module, in the chapter's
     /// order: `signature` (`null` for an interface and an associated type),
     /// `ceiling` and `effects` of a `proc` or a test ([`Self::rows`]; `null`
-    /// otherwise), `errors`, `applications`,
-    /// `contracts`, `claimIdentity`, and `witnessIdentity`. Established when
-    /// the declaration has a claim and a witness (steps 08 and 13), each
-    /// decided for the declaration itself beside any error elsewhere
-    /// ([`identities`]); `None` otherwise, or when a part of it cannot be
-    /// stated.
-    fn facts(&self, declaration: &ResolvedDeclaration) -> Option<Json> {
+    /// otherwise), `errors`, `applications`, `contracts`, `claimIdentity`,
+    /// and `witnessIdentity`. Each identity is stated exactly when it exists
+    /// (steps 08 and 13), decided for the declaration itself beside any
+    /// error elsewhere ([`identities`]), and is `null` otherwise; the record
+    /// is established when either exists: `Ok(None)` when neither does.
+    ///
+    /// `signature` and `contracts` are fields of the claim record. With no
+    /// claim but a witness, the header is decided (a sound body lies in a
+    /// declaration whose header holds no error) and only the `targets` field
+    /// is not, so they are read from the record computed without it. With no
+    /// witness the body is not checked to the end: `applications` lists the
+    /// applications whose facts the check established. `Err(())` when a part
+    /// of an established record cannot be stated.
+    fn facts(&self, declaration: &ResolvedDeclaration) -> Result<Option<Json>, ()> {
         let identity = declaration.identity().as_str();
-        let identities = self.identities()?.declarations.get(identity)?;
+        let Some(identities) = self
+            .identities()
+            .and_then(|identities| identities.declarations.get(identity))
+        else {
+            return Ok(None);
+        };
         let (claim_identity, witness_identity) =
-            (identities.claim()?, identities.witness()?);
-        let claim = claim_of(declaration, self.claims()).ok()?.canonical_bytes();
+            (identities.claim(), identities.witness());
+        if claim_identity.is_none() && witness_identity.is_none() {
+            return Ok(None);
+        }
+        self.established(declaration, claim_identity, witness_identity)
+            .map(Some)
+            .ok_or(())
+    }
+
+    /// The `facts` record of `declaration`, whose claim identity is
+    /// `claim_identity` and whose witness identity is `witness_identity`, at
+    /// least one of them stated ([`Self::facts`]).
+    fn established(
+        &self,
+        declaration: &ResolvedDeclaration,
+        claim_identity: Option<&str>,
+        witness_identity: Option<&str>,
+    ) -> Option<Json> {
+        let identity = declaration.identity().as_str();
+        let claim = match claim_of(declaration, self.claims()) {
+            Ok(record) => record,
+            Err(_) if claim_identity.is_none() => claim_of(
+                declaration,
+                &ClaimInputs::new(
+                    self.snapshot,
+                    self.resolution,
+                    Some(self.check),
+                    self.entries,
+                ),
+            )
+            .ok()?,
+            Err(_) => return None,
+        }
+        .canonical_bytes();
         let kind = declaration.anchor().kind();
         let signature = match kind {
             DeclarationKind::Interface | DeclarationKind::AssociatedType => Json::Null,
@@ -392,8 +437,10 @@ impl<'a> Records<'a> {
             })
             .collect::<Vec<_>>();
         applications.sort_by(|(left, ..), (right, ..)| source_order(left, right));
+        let checked = witness_identity.is_some();
         let applications = applications
             .into_iter()
+            .filter(|(_, status, _)| checked || *status != FactStatus::Unavailable)
             .map(|(key, status, application)| {
                 (status != FactStatus::Unavailable)
                     .then(|| application_record(key, application))
@@ -414,8 +461,8 @@ impl<'a> Records<'a> {
             ("errors", Json::Array(errors)),
             ("applications", Json::Array(applications)),
             ("contracts", Json::Array(contracts)),
-            ("claimIdentity", Json::string(claim_identity)),
-            ("witnessIdentity", Json::string(witness_identity)),
+            ("claimIdentity", Json::optional(claim_identity)),
+            ("witnessIdentity", Json::optional(witness_identity)),
         ]))
     }
 
@@ -592,11 +639,21 @@ fn package<'a>(
     capture: &'a WorkspaceCapture,
     resolved: &'a Resolved,
 ) -> Option<Records<'a>> {
+    resolved_package(capture, resolved)
+        .filter(|records| !records.resolution.has_errors())
+}
+
+/// The records of the query's check, whatever errors its resolution holds;
+/// `None` when nothing was resolved or the check did not run. A resolution
+/// error removes no declaration from the resolution's list, and a module
+/// that does not parse has no canonical text, so no record of it can be
+/// stated: a list read from these records is never silently shorter.
+fn resolved_package<'a>(
+    capture: &'a WorkspaceCapture,
+    resolved: &'a Resolved,
+) -> Option<Records<'a>> {
     let inputs = resolved.checked.as_ref()?.inputs();
-    let resolution = inputs
-        .resolution
-        .as_ref()
-        .filter(|resolution| !resolution.has_errors())?;
+    let resolution = inputs.resolution.as_ref()?;
     let check = inputs.check.check()?;
     let records = Records::new(
         capture.snapshot()?,
@@ -759,7 +816,9 @@ pub fn applications(
 
 /// The `declarations` expansion: the declaration records of every
 /// declaration of the local package, its modules included, sorted by the
-/// UTF-8 bytes of `id`, whatever the subject.
+/// UTF-8 bytes of `id`, whatever the subject. It is decided per
+/// declaration: an error elsewhere, a name error included, leaves the
+/// records of the sound declarations stated.
 #[must_use]
 pub fn declarations(
     capture: &WorkspaceCapture,
@@ -767,7 +826,7 @@ pub fn declarations(
     options: &QueryOptions,
 ) -> Member {
     let _ = options;
-    let Some(records) = package(capture, resolved) else {
+    let Some(records) = resolved_package(capture, resolved) else {
         return Member::unavailable();
     };
     let modules = records

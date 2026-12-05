@@ -38,8 +38,9 @@ the index: `declaration_record`, `reference_record`, `application_record`.
 
 1. The record builders, in the index's field order and sort order, from
    the resolution and the facts; `facts` of a declaration record absent
-   when its check failed; `references[].to` absent when it depends on
-   failed checking.
+   when it has neither a claim nor a witness, and each identity in it
+   absent when the declaration has none; `references[].to` absent when it
+   depends on failed checking.
 2. `references`: the reference records whose `to` is the subject;
    `members`: the subject's members' declaration records; `calls`: the
    application facts whose callee is the subject with kind `@function` or
@@ -63,7 +64,7 @@ Cases are `query` under `toolingV2`.
 | `V2-TOOL-query-expand-applications` | positive | a constructor applied, a plan built, a field read | `applications` holds `@constructor`, `@procPlan`, `@recordProjection` facts | 05: "`applications` also holds constructions, projections, collection lookups, and the building of plans" |
 | `V2-TOOL-query-expand-declarations` | positive | `@workspace --expand declarations` | every declaration record of the local package sorted by `id`; none of `@std` | 05: "The index covers the local package" |
 | `V2-TOOL-query-expand-declaration-facts` | positive | a declaration that checks | `facts` with `signature`, `errors: []`, `applications`, `contracts: []`, `claimIdentity`, `witnessIdentity` | 05: the `facts` record |
-| `V2-TOOL-query-expand-declaration-no-facts` | positive | a declaration whose body has an error | no `facts` field | 05: "`facts` (optional, absent when not established)" |
+| `V2-TOOL-query-expand-declaration-body-error` | positive | a declaration whose body has an error | `facts` with its `claimIdentity` and no `witnessIdentity` | 05: "`facts` (optional, absent when the declaration has neither a claim nor a witness)" |
 | `V2-TOOL-query-expand-bounded` | positive | a generated tree with 20,000 references to one declaration | the exhausted envelope: `expansions.references: []`, `complete: false`, status `unknown`, `limits.reached: ["outputBytes"]`, the envelope within 16 MiB and valid | 05: "the tool emits a bounded, valid document with status `unknown`"; Q28 |
 | `V2-TOOL-query-expand-unknown` | negative | `--expand bodies` | `@command.invalidInput` | 05: the option table |
 | JSON validates | positive | every envelope | validates | 05 |
