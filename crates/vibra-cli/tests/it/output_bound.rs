@@ -207,7 +207,13 @@ fn every_exhausted_form_fits_and_validates() {
         ("eval", Payload::Eval(Box::default())),
         ("edit imports", Payload::Edit(Box::default())),
         ("approve", Payload::Approve(Box::new(approve_payload()))),
-        ("lint", Payload::Lint(Box::new(LintPayload {}))),
+        (
+            "lint",
+            Payload::Lint(Box::new(LintPayload {
+                accepted: true,
+                ..LintPayload::default()
+            })),
+        ),
         (
             "reference",
             Payload::Reference(Box::new(ReferencePayload {

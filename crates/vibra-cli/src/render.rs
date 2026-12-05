@@ -529,6 +529,7 @@ pub fn emit<W: Write, E: Write>(
                 Payload::Approve(approve) => {
                     crate::approve::write_human(response, approve, stdout);
                 }
+                Payload::Lint(lint) => crate::lint::write_human(lint, stdout),
                 Payload::Reference(reference) => {
                     let _ = write!(stdout, "{}", reference.text);
                 }

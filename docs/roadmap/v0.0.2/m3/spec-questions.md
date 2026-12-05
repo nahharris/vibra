@@ -1104,8 +1104,14 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   every safe fix of the check's diagnostics, over the modules `check`
   covers, or `null` when there is none; `--write` applies the plan, over
   one document or several ([Q15](#q15-an-edit-over-several-documents)).
-  `accepted` is the check's verdict. A target with no safe fix and no error
-  is `@command.ok` with `plan: null`.
+  `accepted` is the verdict of the result the command wrote or previewed:
+  the check of the staged snapshot over the same coverage
+  ([Q50](#q50-the-result-of-a-written-plan-with-errors)), so a safe fix
+  that clears the only error gives `accepted: true`; with no safe fix it is
+  the check's verdict. `lint TARGET` covers exactly what `check TARGET`
+  covers, for the fixes it gathers, for `accepted`, and for the plan's
+  `resultingDiagnostics`. A target with no safe fix and no error is
+  `@command.ok` with `plan: null`.
 - **Depends.** Step 34. Rows `V2-TOOL-lint-*`.
 
 ## Bounded evaluation
@@ -2898,7 +2904,7 @@ differs from the specification, with the step that replaces it.
 
 | Where | The tree | The specification | Step |
 | --- | --- | --- | --- |
-| `crates/vibra-cli/src/inventory.rs` | `query`, `eval`, `edit fix`, `edit imports`, `lint` are `supported: false` | available in M3 | 09, 15, 32, 31, 34 |
+| `crates/vibra-cli/src/inventory.rs` | `query`, `eval`, `edit fix`, `edit imports` are `supported: false` | available in M3 | 09, 15, 32, 31 |
 | `crates/vibra-diagnostics/src/registry.rs` | every code's fix capability is `@none` | `edit fix` needs a `@safe` code (Q21) | 32 |
 | `crates/vibra-conformance/src/standard.rs` | no handler for `query`; `eval` and `edit` are no operations | `query` observes "the versioned query result" (Q30, Q31) | 02, 09, 15, 17 |
 | `crates/vibra-workspace/src/snapshot.rs` | no `approval` record is captured | the revision has `approval` records (Q7) | 02, 14 |

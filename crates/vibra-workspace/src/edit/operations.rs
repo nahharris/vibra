@@ -204,6 +204,8 @@ enum Act {
     Replace,
     Insert,
     Remove,
+    /// The document printed, its tree unchanged: no slot.
+    Print,
 }
 
 /// One operation resolved: its slot, and the parse of its text.
@@ -268,6 +270,14 @@ pub enum Derived {
         /// The token that takes its place.
         text: String,
     },
+    /// The captured module `path` brought into the plan with no change of its
+    /// tree. A plan prints every document it touches with the formatter, so
+    /// the module is printed canonically; the change has no slot and overlaps
+    /// nothing.
+    Format {
+        /// The workspace path of the module.
+        path: String,
+    },
 }
 
 /// Plans `operations` against `capture` as one unit, as [`plan`] does, the
@@ -297,8 +307,44 @@ pub fn plan_derived(
             Err(answer) => return *answer,
         }
     }
-    if let Some(refusal) = nesting(&resolved) {
-        let plan = written_plan(capture, operations, &resolved);
+    planned_unit(capture, operations, &resolved, None)
+}
+
+/// Plans `changes`, each derived by the tool against `capture` with no
+/// operation written for it (the safe fixes `lint` collects), as one unit
+/// through the path of [`plan_derived`]: composed into the tree, staged,
+/// checked, and reported alike, the report's `operations` empty since the
+/// caller wrote none. The change at index `i` is named `i` where a refusal
+/// names operations. The resulting diagnostics are those of the check over
+/// the coverage `target` selects, as `check` covers it; every other field
+/// of the report is the whole tree's, as for any plan.
+#[must_use]
+pub fn plan_changes(
+    capture: &WorkspaceCapture,
+    changes: &[Derived],
+    target: Option<&str>,
+) -> Planned {
+    let mut resolved = Vec::new();
+    for (index, change) in changes.iter().enumerate() {
+        match prepare_derived(capture, index, change) {
+            Ok(one) => resolved.push(one),
+            Err(answer) => return *answer,
+        }
+    }
+    planned_unit(capture, &[], &resolved, target)
+}
+
+/// The unit of `resolved`, the changes of `operations`: refused when two of
+/// them nest or overlap, else staged and reported, its resulting
+/// diagnostics over the coverage `target` selects.
+fn planned_unit(
+    capture: &WorkspaceCapture,
+    operations: &[Operation],
+    resolved: &[Resolved],
+    target: Option<&str>,
+) -> Planned {
+    if let Some(refusal) = nesting(resolved) {
+        let plan = written_plan(capture, operations, resolved);
         return Planned::Invalid(
             Box::new(Proposal {
                 plan,
@@ -310,11 +356,11 @@ pub fn plan_derived(
             refusal,
         );
     }
-    let staged = match stage(capture, &resolved) {
+    let staged = match stage(capture, resolved) {
         Ok(staged) => staged,
         Err(answer) => return *answer,
     };
-    report(capture, operations, staged)
+    report(capture, operations, staged, target)
 }
 
 // ---------------------------------------------------------------------------
@@ -495,6 +541,7 @@ fn node_kind(
         }
         (Act::Insert, _) => Err("the subject is no container of items".to_owned()),
         (Act::Remove, _) => Err("a removal parses no text".to_owned()),
+        (Act::Print, _) => Err("a print parses no text".to_owned()),
     }
 }
 
@@ -551,7 +598,10 @@ fn prepare_operation(
         Operation::Insert { text, .. } => (Act::Insert, Some(text.as_str())),
         Operation::Remove { .. } => (Act::Remove, None),
         other => {
-            return Err(Box::new(Planned::unavailable(other.kind())));
+            return Err(invalid(format!(
+                "`{}` is a derived operation: it is planned through its deriver",
+                other.kind_atom()
+            )));
         }
     };
     let Some(atom) = operation.subject() else {
@@ -727,6 +777,21 @@ fn prepare_derived(
                 fragment: Some(fragment),
             })
         }
+        Derived::Format { path } => {
+            base_document(capture, path).map_err(invalid)?;
+            Ok(Resolved {
+                index,
+                act: Act::Print,
+                slot: Slot {
+                    path: path.clone(),
+                    span: ByteSpan::empty_at(0),
+                    kind: SlotKind::Position,
+                    exists: true,
+                },
+                span: ByteSpan::empty_at(0),
+                fragment: None,
+            })
+        }
     }
 }
 
@@ -766,7 +831,8 @@ fn nesting(resolved: &[Resolved]) -> Option<Diagnostic> {
                 continue;
             }
             let clash = match (first.act, second.act) {
-                (Act::Insert, Act::Insert) => false,
+                // A print changes no slot.
+                (Act::Print, _) | (_, Act::Print) | (Act::Insert, Act::Insert) => false,
                 // A module's slot replaced or removed, the whole module or its
                 // import block, is where an insert into it would go.
                 (Act::Insert, _) | (_, Act::Insert)
@@ -828,7 +894,7 @@ fn written_plan(
     for operation in operations {
         builder = builder.operation(operation.clone());
     }
-    for one in resolved {
+    for one in resolved.iter().filter(|one| one.act != Act::Print) {
         let bytes = base_document(capture, &one.slot.path)
             .ok()
             .and_then(|document| document.text().map(|text| text.as_bytes().to_vec()))
@@ -968,6 +1034,8 @@ fn stage(
         let mut changes = Vec::new();
         for one in &operations {
             let change = match (one.act, &one.fragment) {
+                // The document is printed, as every document a plan touches.
+                (Act::Print, _) => continue,
                 (Act::Replace, Some(fragment)) => TreeChange::Replace {
                     span: one.span,
                     fragment,
@@ -1533,11 +1601,14 @@ fn byte_voids(
 
 /// Lays the staged documents over the base tree, captures and checks the
 /// staged tree, and derives every field of the report from the two
-/// captures.
+/// captures: the resulting diagnostics over the coverage `target` selects
+/// (`None`, every local target and `@tests`), every other field over the
+/// whole tree.
 fn report(
     capture: &WorkspaceCapture,
     operations: &[Operation],
     staged: Staged,
+    target: Option<&str>,
 ) -> Planned {
     let Some(root) = capture.root() else {
         return Planned::InvalidInput("the workspace has no project".to_owned());
@@ -1620,7 +1691,13 @@ fn report(
         (Some(base), Some(after)) => {
             let before = Facts::of(base);
             let now = Facts::of(after);
-            let mut builder = builder.diagnostics(now.check.diagnostics().to_vec());
+            let resulting = match target {
+                None => now.check.diagnostics().to_vec(),
+                Some(_) => check_snapshot(after, target, &Expectations::default())
+                    .diagnostics()
+                    .to_vec(),
+            };
+            let mut builder = builder.diagnostics(resulting);
             for postcondition in postconditions(&before, &now) {
                 builder = builder.postcondition(postcondition);
             }

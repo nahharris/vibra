@@ -439,24 +439,6 @@ fn a_fix_and_a_replace_plan_alike_in_either_order() {
     assert_eq!(first.operations.len(), 2);
 }
 
-/// A kind outside this release is unavailable wherever it stands in the
-/// list, with the same diagnostic.
-#[test]
-fn a_format_is_unavailable_in_either_order() {
-    let format = Operation::Format {
-        path: "src/app/main.vib".to_owned(),
-    };
-    let answers = [
-        planned_list(DUPLICATE, &[replace_body(), format.clone()]),
-        planned_list(DUPLICATE, &[format, replace_body()]),
-    ];
-    let [Planned::Unavailable(first), Planned::Unavailable(second)] = &answers else {
-        panic!("not unavailable twice: {answers:?}");
-    };
-    assert_eq!(first, second);
-    assert_eq!(first.code(), DiagnosticCode::ToolUnavailable);
-}
-
 /// Every change of a plan is computed against the capture, a derived one
 /// as a written one: a fix whose change overlaps a written operation's slot
 /// makes the unit invalid (`@tool.invalidPlan`, Q18), as two written

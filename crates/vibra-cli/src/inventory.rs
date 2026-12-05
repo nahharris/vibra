@@ -172,6 +172,8 @@ pub static LINES: [Line; 24] = [
         optional: 1,
         options: MUTATING,
         supported: crate::lint::SUPPORTED,
+        operations: &["workspaceCheck", "edit"],
+        schema_ids: EDIT_SCHEMA_IDS,
         ..UNSUPPORTED
     },
     Line {

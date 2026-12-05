@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:vibra:schema:v2:commandResult",
   "title": "Vibra command result",
-  "description": "The versioned envelope of every structured command response. The payload is keyed by the command, each payload its own schema under payloads/; this version publishes the help, fmt, check, test, run, query, edit, approve, and reference payloads and the empty payload.",
+  "description": "The versioned envelope of every structured command response. The payload is keyed by the command, each payload its own schema under payloads/; this version publishes the help, fmt, check, test, run, query, edit, lint, approve, and reference payloads and the empty payload.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -504,6 +504,27 @@
       }
     },
     {
+      "description": "lint that captured the workspace carries the lint payload, its plan null when the check offers no safe fix, the command was refused before its plan, or the output bound was reached; it is accepted exactly when the result is ok.",
+      "if": { "$ref": "#/$defs/lintResponse" },
+      "then": {
+        "properties": { "payload": { "$ref": "urn:vibra:schema:v2:lint" } },
+        "if": {
+          "properties": { "result": { "const": "@command.ok" } },
+          "required": ["result"]
+        },
+        "then": {
+          "properties": {
+            "payload": { "properties": { "accepted": { "const": true } } }
+          }
+        },
+        "else": {
+          "properties": {
+            "payload": { "properties": { "accepted": { "const": false } } }
+          }
+        }
+      }
+    },
+    {
       "description": "approve that presented its target carries the approve payload, the preview of a write the tool does not support included; a target that does not check, a refused pin, an unavailable input, a capture fault, and a refused hold keep the empty payload; an answer past the output bound carries the exhausted approve payload.",
       "if": { "$ref": "#/$defs/approveResponse" },
       "then": {
@@ -550,6 +571,7 @@
             { "$ref": "#/$defs/queryResponse" },
             { "$ref": "#/$defs/evalResponse" },
             { "$ref": "#/$defs/editResponse" },
+            { "$ref": "#/$defs/lintResponse" },
             { "$ref": "#/$defs/approveResponse" },
             { "$ref": "#/$defs/referenceResponse" }
           ]
@@ -699,6 +721,20 @@
             "@command.ok",
             "@command.diagnostics",
             "@command.operationalFailure"
+          ]
+        }
+      },
+      "required": ["command", "result"]
+    },
+    "lintResponse": {
+      "properties": {
+        "command": { "const": "lint" },
+        "result": {
+          "enum": [
+            "@command.ok",
+            "@command.diagnostics",
+            "@command.operationalFailure",
+            "@command.unavailable"
           ]
         }
       },

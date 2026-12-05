@@ -595,7 +595,10 @@ fn is_coordination_fault(diagnostic: &Diagnostic) -> bool {
 
 /// The capture of the plan's result: the staged tree over the live tree,
 /// captured inside the writer's hold.
-fn staged_capture(capture: &WorkspaceCapture, proposal: &Proposal) -> WorkspaceCapture {
+pub(crate) fn staged_capture(
+    capture: &WorkspaceCapture,
+    proposal: &Proposal,
+) -> WorkspaceCapture {
     let Some(root) = capture.root() else {
         return capture.clone();
     };

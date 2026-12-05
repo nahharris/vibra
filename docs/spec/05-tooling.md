@@ -1310,7 +1310,10 @@ the same discovery, layout rules, and checks as a workspace: a project edit
 that adds a root or a dependency, a new module, a file beside a directory
 of its name, and a removal are seen as a capture would see them, and the
 whole staged workspace is checked, so a diagnostic the change causes in an
-untouched module is in the result.
+untouched module is in the result. A command with a `TARGET`, as
+`lint @app`, reports as `resultingDiagnostics` the check of the staged
+workspace over that target's coverage, as `check @app` reports it; every
+other field of the report is the whole workspace's.
 
 **`EditPlan`, version 2:** `{schemaVersion, toolVersion, workspaceRevision,
 operations, documents, edits, resultingDiagnostics, postconditions, voids,

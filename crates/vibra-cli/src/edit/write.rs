@@ -79,7 +79,11 @@ pub(crate) fn run(
 /// The response of a write's outcome over the capture it was planned on:
 /// the envelope names that capture's revision and states its approvals as
 /// the command decided them, whatever the write did.
-fn respond(invocation: &Invocation, outcome: apply::Outcome, single: bool) -> Response {
+pub(crate) fn respond(
+    invocation: &Invocation,
+    outcome: apply::Outcome,
+    single: bool,
+) -> Response {
     let format = invocation.globals.format;
     let name = invocation.line.name();
     let apply::Outcome {
@@ -225,25 +229,34 @@ fn applied_response(response: &mut Response, written: &Written) -> Result<(), St
     Ok(())
 }
 
-/// Whether the largest result the write can end with fits the output bound:
-/// the plan with every document's bits `false`, a revision, the resulting
-/// diagnostics and the failure record together, and the approval states the
-/// envelope states (Q58).
-fn worst_fits(invocation: &Invocation, worst: &Worst<'_>) -> bool {
+/// Whether the largest result the write can end with fits the output bound
+/// (Q58): [`worst_response`], rendered as the command's envelope.
+pub(crate) fn worst_fits(invocation: &Invocation, worst: &Worst<'_>) -> bool {
+    worst_response(invocation, worst).is_some_and(|response| response_fits(&response))
+}
+
+/// The largest result the write can end with, as the common path answers
+/// it: the plan with every document's bits `false`, a revision, the
+/// resulting diagnostics and the failure record together, and the approval
+/// states the envelope states. A command that shapes the common answer
+/// further shapes this one the same way before it is sized. `None` when the
+/// plan cannot be attached.
+pub(crate) fn worst_response(
+    invocation: &Invocation,
+    worst: &Worst<'_>,
+) -> Option<Response> {
     let mut response = Response::captured(
         invocation.globals.format,
         invocation.line.name(),
         worst.capture,
     );
     let revision = digest(b"");
-    if attach_written(&mut response, worst.proposal, Some(revision)).is_err() {
-        return false;
-    }
+    attach_written(&mut response, worst.proposal, Some(revision)).ok()?;
     response.sources = after_texts(&response.sources, worst.proposal);
     response.diagnostics = worst.proposal.plan.resulting_diagnostics.clone();
     response.diagnostics.push(worst.failure.clone());
     response.result = CommandOutcome::OperationalFailure;
     response.status = status_for(CommandOutcome::OperationalFailure);
     response.approvals = approval_records(worst.approvals);
-    response_fits(&response)
+    Some(response)
 }
