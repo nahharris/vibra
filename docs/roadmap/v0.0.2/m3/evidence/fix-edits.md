@@ -442,6 +442,8 @@ answer `@current` where `check` does":
   from the written result; it now reads it from the outcome, the tree the
   write read, and a check of the tree after states it stale too.
 
+Commit `adcdba7c`.
+
 ### Cross rows
 
 The rows where a fix of 26a meets a fix of 26b. Each was seen failing on
