@@ -708,11 +708,14 @@ text, one zero byte, and the canonical bytes of a record.
 | witness | `vibraWitnessIdentityV2` | `@witness.v2` | the checked bodies of one recursive group and the witnesses of everything they resolve to |
 
 An identity exists exactly when every field of its record is decided: a
-claim has none when the check reports an error in the declaration's header,
-in a member's header, or in a declaration its signature needs, and a witness
-has none when an error lies in a member's body or a dependency has no
-witness. An error that no field is computed from removes no identity, so a
-sound declaration keeps both beside an error elsewhere.
+claim has none when the checker recovered from an error in the
+declaration's header, in a member's header, or in a declaration its
+signature needs, and a witness has none when it recovered from an error in
+a member's body or a dependency has no witness. An error reported while the
+text is checked as written, nothing dropped, replaced, or retyped, as a
+repeated root or a missing required import is, removes no identity, nor does
+an error that no field is computed from, so a sound declaration keeps both
+beside an error elsewhere.
 
 A `@claim.v2` record has these fields, in this order:
 

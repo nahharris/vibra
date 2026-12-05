@@ -441,3 +441,33 @@ fn repairing_a_body_states_the_witnesses_that_reach_it() {
     stated.sort();
     assert_eq!(stated, expected, "{:?}", plan.postconditions);
 }
+
+/// The test module of the missing-import row, after its imports.
+const STARTS: &str = "use @std.test.TestWorld enduse\n\n\
+                      test \"starts\" takes {w: TestWorld} performs {TestWorld} do endtest\n";
+
+/// Row 5, the missing required import: `@module.missingRequiredImport` is a
+/// decided diagnostic, as the repeat is. The test keeps the claim and the
+/// witness it has with the import: its claim is computed from its header
+/// alone, and its witness record holds the test's own text, the uses of
+/// that text, the choices made in it, and its dependencies, none of which
+/// the module's import list is part of.
+#[test]
+fn a_missing_required_import_leaves_the_tests_identities() {
+    let tree = |label: &str, tests: &str| {
+        Tree::at(TempDir::project(
+            label,
+            LIBRARY,
+            &[("src/app/keep.vib", KEEP), ("tests/smoke.vib", tests)],
+        ))
+    };
+    let broken = tree("missing-import", STARTS);
+    let repaired = tree(
+        "missing-import-repaired",
+        &format!("use @std.assert enduse\n\n{STARTS}"),
+    );
+    let expected = repaired.both("@tests.smoke", "", "starts");
+    assert!(expected.0.is_ok() && expected.1.is_ok(), "{expected:?}");
+    assert_eq!(broken.both("@tests.smoke", "", "starts"), expected);
+    keeps_both(&broken, &repaired);
+}

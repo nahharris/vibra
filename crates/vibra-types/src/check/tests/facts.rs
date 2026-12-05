@@ -1259,6 +1259,124 @@ fn beside(broken: &str) -> Result<CheckResult, String> {
     Ok(result)
 }
 
+/// What one check says of each body, by its declaration's identity: its
+/// verdict, its signature record, whether the declaration is sound and its
+/// header decided, and its ceiling and performed rows.
+type BodyStanding = (
+    Option<BodyVerdict>,
+    Option<String>,
+    bool,
+    bool,
+    Fact<vibra_ir::Row>,
+    Fact<vibra_ir::Row>,
+);
+
+/// [`BodyStanding`] of every body of `result` that has an identity.
+fn standings(result: &CheckResult) -> std::collections::BTreeMap<String, BodyStanding> {
+    let facts = result.facts();
+    facts
+        .effects()
+        .iter()
+        .filter_map(|body| {
+            let identity = body.identity.clone()?;
+            Some((
+                identity.clone(),
+                (
+                    facts.verdict(&identity),
+                    facts.signature(&identity).map(str::to_owned),
+                    facts.sound(&body.source_id, body.span),
+                    facts.decided(&body.source_id, body.span),
+                    body.ceiling.clone(),
+                    body.performed.clone(),
+                ),
+            ))
+        })
+        .collect()
+}
+
+/// `CheckResult::decided`, the general test: an error is decided when the
+/// checker, reporting it, checks the text as written, dropping, replacing,
+/// and retyping nothing, so every body stands as it does in the text
+/// repaired. The repeated root and the missing required import pass it;
+/// `@type.redundantImplementation` on `impl Any` does not, since the
+/// checker drops the block it reports.
+#[test]
+fn a_decided_error_leaves_every_body_as_the_repaired_text() -> Result<(), String> {
+    const LOG: &str = "interface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\nendinterface\n\n";
+    let row = |row: &str| {
+        format!(
+            "{LOG}proc p takes {{log: Log}} returns d: Void performs {row} do\n  return await Log.append(log \"x\")\nendproc\n"
+        )
+    };
+    const TEST: &str = "test \"starts\"\n  do\nendtest\n";
+    let imported = format!("use @std.assert enduse\n\n{TEST}");
+    let (repeated, single) = (row("{Log Log}"), row("{Log}"));
+    let cases = [
+        (
+            "a repeated root",
+            vibra_diagnostics::DiagnosticCode::EffectDuplicateRoot,
+            [("@app.keep", repeated.as_str())],
+            [("@tests.smoke", imported.as_str())],
+            [("@app.keep", single.as_str())],
+            [("@tests.smoke", imported.as_str())],
+        ),
+        (
+            "a missing required import",
+            vibra_diagnostics::DiagnosticCode::ModuleMissingRequiredImport,
+            [("@app.keep", single.as_str())],
+            [("@tests.smoke", TEST)],
+            [("@app.keep", single.as_str())],
+            [("@tests.smoke", imported.as_str())],
+        ),
+    ];
+    for (kind, code, app, tests, repaired_app, repaired_tests) in cases {
+        let written = super::workspace(&app, &tests, &["@app", "@tests"])?;
+        let repaired =
+            super::workspace(&repaired_app, &repaired_tests, &["@app", "@tests"])?;
+        assert!(
+            !repaired.has_errors(),
+            "{kind}: {:?}",
+            repaired.diagnostics()
+        );
+        let errors = written
+            .diagnostics()
+            .iter()
+            .filter(|diagnostic| diagnostic.is_error())
+            .collect::<Vec<_>>();
+        assert!(
+            !errors.is_empty() && errors.iter().all(|error| error.code() == code),
+            "{kind}: {errors:?}"
+        );
+        assert!(
+            errors.iter().all(|error| written.decided().contains(error)),
+            "{kind}: {:?}",
+            written.decided()
+        );
+        let found = standings(&written);
+        assert!(!found.is_empty(), "{kind}");
+        assert_eq!(found, standings(&repaired), "{kind}");
+        for (identity, (verdict, signature, sound, decided, _, _)) in &found {
+            assert_eq!(*verdict, Some(BodyVerdict::Accepted), "{kind}: {identity}");
+            assert!(
+                signature.is_some() && *sound && *decided,
+                "{kind}: {identity}"
+            );
+        }
+    }
+    let redundant = "type Box of {a: I32}\n  impl Any\n  endimpl\nendtype\n";
+    let written = super::workspace(&[("@app.keep", redundant)], &[], &["@app"])?;
+    let reported = written
+        .diagnostics()
+        .iter()
+        .filter(|diagnostic| {
+            diagnostic.code()
+                == vibra_diagnostics::DiagnosticCode::TypeRedundantImplementation
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(reported.len(), 1, "{:?}", written.diagnostics());
+    assert!(written.decided().is_empty(), "{:?}", written.decided());
+    Ok(())
+}
 /// The five kinds of broken module of RQ-01, each beside the sound one.
 const BROKEN: [(&str, &str); 5] = [
     (

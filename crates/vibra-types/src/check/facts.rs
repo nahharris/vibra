@@ -1055,7 +1055,7 @@ impl Recording {
                 .unwrap_or_default()
         });
         for identity in identities {
-            finish_body(&identity, diagnostics);
+            finish_body(&identity, diagnostics, decided);
         }
         finish_effects(diagnostics, decided);
         RECORDERS.with(|recorders| {
@@ -3220,9 +3220,14 @@ pub(crate) fn record_header(function: usize, signature: &FnType) {
 
 /// Ends the body of `declaration`, by its identity: its verdict follows from
 /// `diagnostics`, every diagnostic of the check. The body is rejected when
-/// an error lies within it. After its end the body's verdict is readable;
-/// the other facts of its nodes keep the status each has.
-pub(crate) fn finish_body(declaration: &str, diagnostics: &[Diagnostic]) {
+/// an error lies within it, other than one of `decided`, which breaks
+/// nothing ([`super::recovers`]). After its end the body's verdict is
+/// readable; the other facts of its nodes keep the status each has.
+pub(crate) fn finish_body(
+    declaration: &str,
+    diagnostics: &[Diagnostic],
+    decided: &[Diagnostic],
+) {
     with_recorder(|recorder| {
         let rejected = recorder
             .tables
@@ -3232,6 +3237,7 @@ pub(crate) fn finish_body(declaration: &str, diagnostics: &[Diagnostic]) {
             .any(|body| {
                 diagnostics.iter().any(|diagnostic| {
                     diagnostic.level() == Level::Error
+                        && !decided.contains(diagnostic)
                         && diagnostic.source_id() == Some(body.source_id.as_ref())
                         && body.span.start() <= diagnostic.primary_span().start()
                         && diagnostic.primary_span().end() <= body.span.end()

@@ -209,9 +209,13 @@ impl CheckResult {
 
     /// The errors among the [`diagnostics`](Self::diagnostics) the checker
     /// reported without assuming anything about what they report, so that
-    /// no fact rests on them: the first repeat of a row whose entries
-    /// otherwise resolve, since a row is a set. Every other error the checker
-    /// recovered from leaves undecided what rests on it.
+    /// no fact rests on them. An error is decided when the checker, reporting
+    /// it, checks the text as written, dropping, replacing, and retyping
+    /// nothing and marking nothing faulty: the first repeat of a row whose
+    /// entries otherwise resolve, since a row is a set, and the missing
+    /// import of `@std.assert` in a test module whose every name resolves.
+    /// Every other error the checker recovered from leaves undecided what
+    /// rests on it.
     #[must_use]
     pub fn decided(&self) -> &[Diagnostic] {
         &self.decided
