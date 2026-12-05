@@ -248,6 +248,20 @@ impl WorkspaceCapture {
     pub fn revision(&self) -> Option<&str> {
         self.revision.as_deref()
     }
+
+    /// What a command that reports the capture's faults answers beside the
+    /// preconditions `unmet` of its line that do not hold on the capture: the
+    /// capture's faults ([`Self::diagnostics`], none when a snapshot was
+    /// taken) and `unmet`, in the envelope's order.
+    #[must_use]
+    pub fn faults_with(&self, unmet: Vec<Diagnostic>) -> Vec<Diagnostic> {
+        let mut faults = self.diagnostics.clone();
+        if unmet.is_empty() {
+            return faults;
+        }
+        faults.extend(unmet);
+        crate::snapshot::sorted(faults)
+    }
 }
 
 /// Why a path is not a document `fmt` formats: invalid input.

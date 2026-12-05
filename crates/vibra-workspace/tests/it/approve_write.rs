@@ -132,6 +132,10 @@ fn stopped(outcome: &ApprovalOutcome) -> &Diagnostic {
         | Applied::Denied(_, diagnostic)
         | Applied::Failed(_, diagnostic)
         | Applied::Interrupted(_, diagnostic) => diagnostic,
+        Applied::Unmet(unmet) => match unmet.as_slice() {
+            [diagnostic] => diagnostic,
+            more => panic!("more than one unmet precondition: {more:?}"),
+        },
         other => panic!("not stopped: {other:?}"),
     }
 }
@@ -139,8 +143,8 @@ fn stopped(outcome: &ApprovalOutcome) -> &Diagnostic {
 /// The documents' `(path, change, written, durable)` of a stopped write.
 fn bits(outcome: &ApprovalOutcome) -> Vec<(String, Change, bool, bool)> {
     let proposal = match &outcome.applied {
-        Applied::Stale(Some(proposal), _)
-        | Applied::Denied(Some(proposal), _)
+        Applied::Stale(proposal, _)
+        | Applied::Denied(proposal, _)
         | Applied::Failed(proposal, _)
         | Applied::Exhausted(proposal) => proposal,
         Applied::Interrupted(written, _) | Applied::Applied(written) => {
@@ -637,7 +641,7 @@ fn atk_approve_write_expect_revision() {
     assert_eq!(stopped(&stale).code(), DiagnosticCode::ToolStalePlan);
     // The expected revision is decided before the check and the plan.
     assert!(
-        matches!(stale.applied, Applied::Stale(None, _)) && stale.checked.is_none(),
+        matches!(stale.applied, Applied::Unmet(_)) && stale.checked.is_none(),
         "{:?}",
         stale.applied
     );

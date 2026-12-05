@@ -161,8 +161,8 @@ fn commit(invocation: &Invocation, path: &str) -> Response {
             return busy(invocation, path, diagnostics.clone());
         }
         (Applied::Invalid(reason), _) => return refusal(format, name, reason),
-        (Applied::Stale(None, diagnostic) | Applied::Denied(None, diagnostic), _) => {
-            refused_before_plan(invocation, path, &outcome, diagnostic.clone())
+        (Applied::Unmet(unmet), _) => {
+            refused_before_plan(invocation, path, &outcome, unmet.clone())
         }
         (_, Some(Err(invalid))) => return refusal(format, name, &invalid),
         (_, Some(Ok(plan))) => written_or_refused(invocation, &plan, outcome.applied),
@@ -175,13 +175,15 @@ fn commit(invocation: &Invocation, path: &str) -> Response {
     response
 }
 
-/// A command refused before its plan, by the expected revision or by the
-/// pin on the pre-state: nothing formatted, nothing written.
+/// A command refused before its plan by its preconditions, `unmet`, each
+/// that does not hold of the expected revision and the pin on the
+/// pre-state: nothing formatted, nothing written. A syntax-only `fmt`
+/// reports no fault of the capture of its own.
 fn refused_before_plan(
     invocation: &Invocation,
     path: &str,
     outcome: &apply::Outcome,
-    diagnostic: Diagnostic,
+    unmet: Vec<Diagnostic>,
 ) -> Response {
     let mut response = Response::new(
         invocation.globals.format,
@@ -198,7 +200,7 @@ fn refused_before_plan(
     );
     response.workspace_revision = outcome.capture.revision().map(str::to_owned);
     response.approvals = approval_records(&outcome.approvals);
-    response.diagnostics = vec![diagnostic];
+    response.diagnostics = unmet;
     response
 }
 
@@ -244,7 +246,8 @@ fn written_or_refused(
             response.notice = Some(format!("formatted {}", format_plan.path()));
             response
         }
-        Applied::Blocked(_) | Applied::Invalid(_) => {
+        // Answered before the plan, by `commit`.
+        Applied::Blocked(_) | Applied::Invalid(_) | Applied::Unmet(_) => {
             unwritten(invocation, format_plan, None)
         }
     }

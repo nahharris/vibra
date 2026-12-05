@@ -121,16 +121,17 @@ fn respond(invocation: &Invocation, outcome: apply::Outcome, single: bool) -> Re
             response.exhausted = true;
             answer
         }
-        Applied::Stale(None, diagnostic) | Applied::Denied(None, diagnostic) => {
-            // Refused before the plan: no plan, nothing written.
+        Applied::Unmet(unmet) => {
+            // Refused before the plan by every precondition that does not
+            // hold: no plan, nothing written.
             response.payload = Payload::Edit(Box::default());
             response.result = CommandOutcome::Diagnostics;
             response.status = status_for(CommandOutcome::Diagnostics);
-            response.diagnostics = vec![diagnostic];
+            response.diagnostics = unmet;
             Ok(())
         }
-        Applied::Stale(Some(proposal), diagnostic)
-        | Applied::Denied(Some(proposal), diagnostic) => refused(
+        Applied::Stale(proposal, diagnostic)
+        | Applied::Denied(proposal, diagnostic) => refused(
             &mut response,
             &proposal,
             CommandOutcome::Diagnostics,

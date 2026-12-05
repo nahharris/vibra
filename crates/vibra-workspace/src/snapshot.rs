@@ -695,7 +695,9 @@ fn module_path(unit: &str, segments: &[String]) -> String {
     path
 }
 
-fn sorted(mut diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
+/// `diagnostics` in the envelope's order: by source, primary start and end,
+/// then registry order.
+pub(crate) fn sorted(mut diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
     diagnostics.sort_by(|left, right| {
         (
             left.source_id(),

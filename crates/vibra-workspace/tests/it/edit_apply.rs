@@ -220,6 +220,10 @@ fn code_of(outcome: &Outcome) -> Option<DiagnosticCode> {
         | Applied::Denied(_, diagnostic)
         | Applied::Failed(_, diagnostic)
         | Applied::Interrupted(_, diagnostic) => Some(diagnostic.code()),
+        Applied::Unmet(unmet) => match unmet.as_slice() {
+            [diagnostic] => Some(diagnostic.code()),
+            more => panic!("more than one unmet precondition: {more:?}"),
+        },
         _ => None,
     }
 }
@@ -1677,10 +1681,14 @@ fn atk_edit_apply_pin_refusals() {
     let tree = case_tree(VOIDS);
     let missing = pinned(&format!("sha256:{}", "0".repeat(64)));
     let outcome = write_with(tree.path(), &case_operations(VOIDS), &missing);
-    let Applied::Denied(_, diagnostic) = &outcome.applied else {
+    // Refused before the plan, the one unmet precondition (RI-08).
+    let Applied::Unmet(unmet) = &outcome.applied else {
         panic!("{:?}", outcome.applied);
     };
-    assert_eq!(diagnostic.code(), DiagnosticCode::ProjectStaleApproval);
+    assert_eq!(
+        unmet.iter().map(|unmet| unmet.code()).collect::<Vec<_>>(),
+        [DiagnosticCode::ProjectStaleApproval]
+    );
 
     let identity = approval_identity(tree.path());
     let main = tree.read("tests/main.vib");
@@ -1842,15 +1850,22 @@ fn assert_not_the_result(outcome: &Outcome, tree: &Path, at: &str) {
     assert!(plan.postconditions.is_empty(), "{at}");
     let named = revision_now(tree);
     assert_eq!(written.resulting_revision, named, "{at}");
-    let named = named.expect("the tree has a revision");
-    assert!(
-        diagnostic.message().contains(&named),
-        "{at}: {diagnostic:?}"
-    );
+    // A tree whose capture fails (a directory link in a source root) has no
+    // revision, and none is named (RI-02): the plan's result's alone.
+    let stated = match &named {
+        Some(named) => {
+            assert!(
+                diagnostic.message().contains(named.as_str()),
+                "{at}: {diagnostic:?}"
+            );
+            2
+        }
+        None => 1,
+    };
     assert_eq!(
         diagnostic.message().matches("sha256:").count(),
-        2,
-        "{at}: both revisions are named: {diagnostic:?}"
+        stated,
+        "{at}: every revision that exists is named: {diagnostic:?}"
     );
 }
 

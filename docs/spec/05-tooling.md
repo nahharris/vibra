@@ -121,15 +121,22 @@ short, preferably one word: `edit imports` organizes imports.
   answered with no diagnostic whatever the sources hold.
 - Every mutating command takes `--expect-revision DIGEST` at most once, the
   workspace revision the caller planned against; with it a different
-  revision is `@tool.stalePlan` with nothing written. `check`, `test`, `run`,
-  and every mutating command take `--expect-approval DIGEST` at most once;
-  with it one decision is made before the command does anything, a
+  revision, or none where the capture failed, is `@tool.stalePlan` with
+  nothing written. `check`, `test`, `run`, and every mutating command take
+  `--expect-approval DIGEST` at most once; with it one decision is made on
+  the snapshot the command read first, before it plans, runs, or writes, a
   syntax-only `fmt` included, and, for a mutating command, again on its
   result before its first move: the approval must exist, be current for the
   snapshot, and be the approval of the command's target or in force for its
-  own, else `@project.staleApproval`; a mutating command whose result would
-  void it is refused as `@tool.actionDenied` with nothing written;
-  `approve --write` is refused under the pin of the target it would renew.
+  own, else `@project.staleApproval`, and where the capture failed no
+  approval is current; a mutating command whose result would void it is
+  refused as `@tool.actionDenied` with nothing written; `approve --write` is
+  refused under the pin of the target it would renew. The expected revision
+  and the pin are preconditions on that snapshot and are decided together:
+  every one that does not hold is stated in the one refusal, beside the
+  capture's faults where the command reports them (`check`, `test`, `run`,
+  `approve`; a syntax-only `fmt` reports none of its own), in the envelope's
+  order.
   A mutating command without `--write` decides everything its write decides
   before the first move, in the same order, the expected revision and the
   pin before its plan, and answers what the write would answer there.
@@ -867,9 +874,10 @@ as a fact in its `approvals` list with every cause that is independently
 known (a changed binding as cause `@binding`); a stale approval refuses
 nothing by itself. The pin a caller gives with `--expect-approval` is the
 boundary: it refuses as `@project.staleApproval` (a changed binding as
-`@grant.invalidBinding`, one diagnostic whatever the causes) before
-anything else, and a mutating command whose result would void it as
-`@tool.actionDenied`. Changing a guard, a consequence, a test, or an
+`@grant.invalidBinding`, one diagnostic whatever the causes), decided on
+the snapshot the command read first, before the plan, with every other
+precondition that does not hold, and a mutating command whose result
+would void it as `@tool.actionDenied`. Changing a guard, a consequence, a test, or an
 implementation's choice is never a witness-only change. An edit's plan says
 which approvals its result voids and why, against which approved identity.
 
@@ -1348,11 +1356,12 @@ hold over its package set:
 
 1. hold every local package of the set, exclusively, through its
    coordination file, before the first read;
-2. capture, compute the plan, and render the largest result the write can
-   end with (the report with every document's bits, the revision, and one
-   bounded failure record), refusing when it exceeds the output bound;
-3. verify the expected revision and admit the pin on the pre-state and on
-   the result;
+2. capture, and decide the expected revision and the pin on that
+   snapshot, before the plan, stating every one that does not hold;
+3. compute the plan, render the largest result the write can end with (the
+   report with every document's bits, the revision, and one bounded
+   failure record), refusing when it exceeds the output bound, and admit
+   the pin on the result;
 4. preflight every destination and replay every observation the captures
    recorded (the digest of every file read, the approval documents
    included, every directory listing as the base tree answered it, every

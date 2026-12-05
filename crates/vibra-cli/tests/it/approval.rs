@@ -1358,8 +1358,173 @@ fn atk_fix_identity_failed_capture_expected_revision() {
         assert_eq!(written["payload"]["written"], true, "{fault}: {written}");
         assert_eq!(written["workspaceRevision"], Value::Null, "{fault}");
         assert!(
-            tree.read("tests/main.vib").contains("assert.equal(2u8 code)"),
+            tree.read("tests/main.vib")
+                .contains("assert.equal(2u8 code)"),
             "{fault}"
         );
+    }
+}
+/// Every entry beneath `directory` but the coordination files, by its `/`
+/// path, with its bytes: the tree a refused command must leave equal.
+fn tree_bytes(directory: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut found = Vec::new();
+    for relative in crate::support::files(directory) {
+        if relative.ends_with(".vibra-lock") {
+            continue;
+        }
+        let bytes = fs::read(directory.join(&relative)).expect("the bytes");
+        found.push((relative, bytes));
+    }
+    found
+}
+
+/// Runs `line` as a preview and with `--write` on `tree`: both leave the
+/// tree equal and answer the same exit, result, diagnostics, revision, and
+/// approvals; that answer's exit and codes.
+fn preview_and_write(tree: &TempDir, line: &[&str]) -> (i32, Vec<String>) {
+    let before = tree_bytes(tree.path());
+    let (preview_code, preview) = cli(tree.path(), line);
+    let mut written = line.to_vec();
+    written.push("--write");
+    let (write_code, write) = cli(tree.path(), &written);
+    assert_eq!(tree_bytes(tree.path()), before, "{line:?}: the tree");
+    assert_eq!(preview_code, write_code, "{line:?}: {preview} {write}");
+    for member in ["result", "diagnostics", "workspaceRevision", "approvals"] {
+        assert_eq!(preview[member], write[member], "{line:?}: {member}");
+    }
+    (write_code, codes(&write))
+}
+
+/// `V2-TOOL-fix-identity-preconditions-together` (RI-08): the pin and the
+/// expected revision are preconditions on the snapshot the command read
+/// first, decided together before the plan; each that does not hold is
+/// stated in the one refusal, in the envelope's order (by source, so the
+/// `@tool.stalePlan`, which has no location, before the
+/// `@project.staleApproval` at the `format` field of the approval found in
+/// the pin's place). The review's three lines, each as a preview and as a
+/// write, tree equal: both wrong states both codes; a syntax rejection of
+/// the text is the plan's and is not reached; the pin alone wrong states
+/// it alone.
+#[test]
+fn atk_fix_identity_preconditions_together() {
+    let tree = tree_a("ri08");
+    let wrong = nobody("0");
+    let text = "\"return \\\"none\\n\\\"\"";
+    let open = "\"return (\"";
+    let (code, both) = preview_and_write(
+        &tree,
+        &[
+            "edit",
+            "replace",
+            "@gate.main.meanText.do",
+            text,
+            "--expect-approval",
+            &wrong,
+            "--expect-revision",
+            &wrong,
+        ],
+    );
+    assert_eq!(code, 1);
+    assert_eq!(both, ["@tool.stalePlan", "@project.staleApproval"]);
+    let (code, syntax) = preview_and_write(
+        &tree,
+        &[
+            "edit",
+            "replace",
+            "@gate.main.meanText.do",
+            open,
+            "--expect-approval",
+            &wrong,
+        ],
+    );
+    assert_eq!(code, 1);
+    assert_eq!(syntax, ["@project.staleApproval"]);
+    let (code, pin) = preview_and_write(
+        &tree,
+        &[
+            "edit",
+            "replace",
+            "@gate.main.meanText.do",
+            text,
+            "--expect-approval",
+            &wrong,
+        ],
+    );
+    assert_eq!(code, 1);
+    assert_eq!(pin, ["@project.staleApproval"]);
+    // The same two preconditions on `fmt` and on `approve`.
+    for line in [vec!["fmt", "src/gate/main.vib"], vec!["approve", "@gate"]] {
+        let mut both = line.clone();
+        both.extend(["--expect-approval", &wrong, "--expect-revision", &wrong]);
+        let (code, codes) = preview_and_write(&tree, &both);
+        assert_eq!(code, 1, "{both:?}");
+        assert_eq!(
+            codes,
+            ["@tool.stalePlan", "@project.staleApproval"],
+            "{both:?}"
+        );
+    }
+}
+
+/// `V2-TOOL-fix-identity-pin-beside-capture-fault` (RI-06): a capture that
+/// failed has no snapshot, so a pin does not hold on it ("be current for the
+/// snapshot") and an expected revision matches nothing. `check`, `test`,
+/// `run`, and `approve`, which report the capture's faults, state the fault
+/// and the stale approval in the one refusal, in the envelope's order (the
+/// stale approval, which has no location since no approval was read,
+/// first); the syntax-only `fmt` reports no fault of its own and states the
+/// stale approval alone. Each mutating line answers as a preview what its
+/// write answers, tree equal. Under a pin that names the approval in the
+/// tree, the same.
+#[test]
+fn atk_fix_identity_pin_beside_capture_fault() {
+    for (fault, tree) in capture_faults("ri06") {
+        let pin = match fault {
+            "renamed" => identity(&tree, "approvals/Gate.vibon"),
+            _ => identity(&tree, APPROVAL),
+        };
+        let expected_fault = match fault {
+            "collision" | "noted" => "@module.fileDirectoryCollision",
+            _ => "@data.invalidValue",
+        };
+        for pinned in [nobody("0"), pin] {
+            for line in [&["check"][..], &["test"], &["run"]] {
+                let mut arguments = line.to_vec();
+                arguments.extend(["--expect-approval", pinned.as_str()]);
+                let (code, document) = cli(tree.path(), &arguments);
+                assert_eq!(code, 1, "{fault} {arguments:?}: {document}");
+                let found = codes(&document);
+                assert_eq!(
+                    found.first().map(String::as_str),
+                    Some("@project.staleApproval"),
+                    "{fault} {arguments:?}: {document}"
+                );
+                assert!(
+                    found[1..].iter().all(|code| code == expected_fault)
+                        && found.len() > 1,
+                    "{fault} {arguments:?}: {document}"
+                );
+            }
+            let (code, approved) = preview_and_write(
+                &tree,
+                &["approve", "@gate", "--expect-approval", &pinned],
+            );
+            assert_eq!(code, 1, "{fault}");
+            assert_eq!(
+                approved.first().map(String::as_str),
+                Some("@project.staleApproval")
+            );
+            assert!(
+                approved[1..].iter().all(|code| code == expected_fault)
+                    && approved.len() > 1,
+                "{fault}: {approved:?}"
+            );
+            let (code, formatted) = preview_and_write(
+                &tree,
+                &["fmt", "src/gate/main.vib", "--expect-approval", &pinned],
+            );
+            assert_eq!(code, 1, "{fault}");
+            assert_eq!(formatted, ["@project.staleApproval"], "{fault}");
+        }
     }
 }
