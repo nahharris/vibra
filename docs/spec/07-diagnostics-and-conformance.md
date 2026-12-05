@@ -812,9 +812,12 @@ callable is no declaration: for its guards, `declaration` and `predicate`
 are both the declaration it is written in. A module value is
 never generic, so its `typeInfo` is a closed type encoding.
 
-The document is produced whenever every type is known: when the check has
-no error, or when every error is a contract diagnostic (`@contract.*`),
-`@tool.unavailable`, or `@tool.limitExceeded`.
+The document is produced whenever the workspace resolves. It holds the
+records of the local declarations whose header is decided and of the
+implementations written in them, and the obligations of the sound
+declarations ([identity](05-tooling.md#snapshot-claim-and-witness-identity)):
+what rests on an error the checker recovered from is left out with it, and
+nothing else is.
 
 The example is shape only; the identity of `ExitCode` is a placeholder:
 

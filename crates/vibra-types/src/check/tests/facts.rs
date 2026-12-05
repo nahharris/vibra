@@ -378,7 +378,12 @@ fn a_rejected_body_is_final_after_its_end() -> Result<(), String> {
     let recording = super::super::facts::begin();
     assert_eq!(super::super::facts::Facts::default().verdict(&main), None);
     let resolution = vibra_resolve::resolve(&super::input(&[])?);
-    let facts = recording.finish(result.diagnostics(), result.decided(), &resolution);
+    let facts = recording.finish(
+        result.diagnostics(),
+        result.decided(),
+        result.decided(),
+        &resolution,
+    );
     assert_eq!(facts.verdict(&main), None);
     Ok(())
 }
@@ -1655,5 +1660,57 @@ fn a_choice_in_a_test_is_an_edge_from_the_test() -> Result<(), String> {
         "{:#?}",
         result.checked_edges()
     );
+    Ok(())
+}
+
+/// 05 "Claim and witness": what decides is what the checker did at an
+/// error's site, never its code. A `@tool.unavailable` at a header the
+/// checker did not record as written is a recovery like any other: the
+/// header is not decided. The same error, listed as one at whose site every
+/// fact is as written, leaves it decided. No
+/// text the reader and the resolver accept reaches such a site except as
+/// the cascade of another error, so its diagnostic is handed to the
+/// recording.
+#[test]
+fn an_unavailable_header_is_undecided_unless_recorded_as_written() -> Result<(), String>
+{
+    use vibra_diagnostics::{Diagnostic, DiagnosticCode};
+    use vibra_resolve::{PackageId, ResolveInput, SourceModule, SourceUnit, UnitKind};
+    let source = "fn bad takes {n: I32} returns r: I32 do\n  return n\nendfn\n";
+    clean(source)?;
+    let stdlib = crate::stdlib::load_stdlib().map_err(|error| error.to_string())?;
+    let resolution = vibra_resolve::resolve(&ResolveInput::new(
+        PackageId::new(super::super::SOURCE_PACKAGE, super::super::SOURCE_VERSION),
+        vec![SourceUnit::new(
+            super::super::SOURCE_UNIT,
+            UnitKind::Lib,
+            vec![SourceModule::new(
+                super::super::SOURCE_MODULE,
+                SOURCE,
+                source.as_bytes().to_vec(),
+            )],
+        )],
+        stdlib.overlay().embedded_unit(),
+    ));
+    let span = resolution
+        .declarations()
+        .iter()
+        .find(|declaration| declaration.anchor().name() == "bad")
+        .map(vibra_resolve::ResolvedDeclaration::span)
+        .ok_or("no declaration `bad`")?;
+    let unavailable = Diagnostic::new(
+        DiagnosticCode::ToolUnavailable,
+        span,
+        "this header is not supported by this checker yet",
+    )
+    .with_source_id(SOURCE);
+    let diagnostics = [unavailable];
+    let standing = |exact: &[Diagnostic]| {
+        let facts =
+            super::super::facts::begin().finish(&diagnostics, &[], exact, &resolution);
+        facts.decided(SOURCE, span)
+    };
+    assert!(!standing(&[]));
+    assert!(standing(&diagnostics));
     Ok(())
 }

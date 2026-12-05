@@ -471,3 +471,143 @@ fn a_missing_required_import_leaves_the_tests_identities() {
     assert_eq!(broken.both("@tests.smoke", "", "starts"), expected);
     keeps_both(&broken, &repaired);
 }
+
+/// The module of the body row: `pick`'s contract call on `T`, whose bound
+/// leaves `Item` open, is a form this checker does not support, after the
+/// corpus case `V2-PROJECT-test-unavailable-closure`.
+pub(crate) const HOLDER: &str = "interface Holder(T)\n  given {T: Iter}\n  \
+fn pick\n    takes {holder: Self source: T}\n    returns found: I32\n    do\n      \
+BODY\n      return 1i32\n  endfn\nendinterface\n\n\
+type Box of I32\n  visibility @public\n  impl Holder(List(I32))\n  endimpl\nendtype\n\n\
+fn viaHolder\n  takes {}\n  returns found: I32\n  visibility @public\n  do\n    \
+return Holder.pick(Box(1i32) [1i32])\nendfn\n";
+
+/// Row 8, a body the checker does not record as written: the choice of
+/// `Item` is a placeholder, not the type the text gives. `pick` keeps the
+/// claim it has without the call and has no witness; its caller keeps its
+/// claim and loses only its witness.
+#[test]
+fn an_unsupported_form_in_a_body_keeps_the_claim_and_removes_the_witness() {
+    let broken = Tree::of(
+        "unsupported-body",
+        &[
+            ("keep.vib", KEEP),
+            (
+                "holder.vib",
+                &HOLDER.replace("BODY", "let _ be Iter.next(source) endlet"),
+            ),
+        ],
+    );
+    let repaired = Tree::of(
+        "unsupported-body-repaired",
+        &[
+            ("keep.vib", KEEP),
+            (
+                "holder.vib",
+                &HOLDER.replace("BODY", "let _ be 1i32 endlet"),
+            ),
+        ],
+    );
+    for name in [("Holder", "pick"), ("", "viaHolder")] {
+        let (claim, witness) = broken.both("@app.holder", name.0, name.1);
+        let (expected, _) = repaired.both("@app.holder", name.0, name.1);
+        assert!(expected.is_ok(), "{name:?}: {expected:?}");
+        assert_eq!(claim, expected, "{name:?}");
+        assert!(witness.is_err(), "{name:?}: {witness:?}");
+    }
+    keeps_both(&broken, &repaired);
+}
+
+/// Row 8, a site the checker records as written: the fold of a guard with
+/// `else` reaches the reduction limit, after the corpus case
+/// `V2-CONTRACT-guard-else-limit`. The guard is checked as written and only
+/// its fold is not decided, so `@tool.limitExceeded` removes nothing:
+/// `guarded` and its caller keep both identities.
+#[test]
+fn a_limit_reached_on_a_guard_checked_as_written_keeps_both() {
+    let mut chain = String::from(
+        "fn guarded takes {x: I32} returns r: I32 requires f30(1i32) else 0i32 do return x endfn\n\
+         fn f0 takes {x: I32} returns r: Bool do return Ordered.greater(x 0i32) endfn\n",
+    );
+    for at in 1..=30 {
+        let below = at - 1;
+        chain.push_str(&format!(
+            "fn f{at} takes {{x: I32}} returns r: Bool do return Bool.and(f{below}(x) f{below}(x)) endfn\n"
+        ));
+    }
+    chain.push_str("fn main returns r: I32 do return guarded(1i32) endfn\n");
+    let tree = Tree::of("limit-reached", &[("main.vib", &chain)]);
+    for name in ["guarded", "main"] {
+        let (claim, witness) = tree.both("@app.main", "", name);
+        assert!(
+            claim.is_ok() && witness.is_ok(),
+            "{name}: {claim:?} {witness:?}"
+        );
+    }
+}
+
+/// A module beside the body row's with an obligation: the bare `requires`
+/// of `positive` at its call in `usePositive`.
+const GUARD: &str = "fn positive takes {n: I32} returns r: I32 requires Ordered.greater(n 0i32) do\n  \
+return n\nendfn\n\nfn usePositive returns r: I32 do\n  return positive(1i32)\nendfn\n";
+
+/// Row 8, what `check` states beside an unsupported form: the one
+/// `@tool.unavailable`, the obligation of `usePositive` at the site and with
+/// the status it has with the form repaired, and the `@types.v2` records of
+/// the repaired tree. Only what rests on the form is lost: the facts of
+/// `pick`'s body, which state no obligation and no record. The proof's
+/// rules differ: with the form repaired the program assembles and the guard
+/// is decided by evaluation, beside it by the integer facts.
+#[test]
+fn check_beside_an_unsupported_form_states_what_does_not_rest_on_it() {
+    let tree = |label: &str, body: &str| {
+        let directory = TempDir::project(
+            label,
+            LIBRARY,
+            &[
+                ("src/app/guard.vib", GUARD),
+                ("src/app/holder.vib", &HOLDER.replace("BODY", body)),
+            ],
+        );
+        let capture = WorkspaceCapture::capture(directory.path(), Discovery::Exact);
+        let snapshot = capture.snapshot().expect("a snapshot");
+        let check = check_snapshot(snapshot, None, &Expectations::default());
+        let result = check.check().expect("a check");
+        let codes = check
+            .diagnostics()
+            .iter()
+            .map(|diagnostic| diagnostic.code().as_atom().to_owned())
+            .collect::<Vec<_>>();
+        let obligations = result
+            .obligations()
+            .iter()
+            .map(|obligation| {
+                (
+                    obligation.declaration().to_owned(),
+                    obligation.source_id().to_owned(),
+                    obligation.span(),
+                    obligation.status(),
+                )
+            })
+            .collect::<Vec<_>>();
+        // The records, without the obligations, which the line above reads.
+        let records = result.types_document().map(|document| {
+            document
+                .split(" obligations: [")
+                .next()
+                .unwrap_or_default()
+                .to_owned()
+        });
+        (codes, obligations, records)
+    };
+    let (codes, obligations, types) =
+        tree("check-unsupported", "let _ be Iter.next(source) endlet");
+    let (clean, expected, document) =
+        tree("check-unsupported-repaired", "let _ be 1i32 endlet");
+    assert_eq!(codes, ["@tool.unavailable"]);
+    assert!(clean.is_empty(), "{clean:?}");
+    assert_eq!(expected.len(), 1, "{expected:?}");
+    assert_eq!(obligations, expected);
+    assert!(document.is_some());
+    assert_eq!(types, document);
+}

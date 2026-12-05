@@ -766,7 +766,7 @@ fn data_field<'d>(fields: &'d [DataField], name: &str) -> Option<&'d DataNode> {
 
 /// The `obligations` field of the subject at `subject` of `source_id`: the
 /// obligations of `source_id` whose span `keeps` keeps. They are complete
-/// when every type of the check is known
+/// when the check recovered from no error
 /// ([`vibra_types::CheckResult::types_known`]), and otherwise when the
 /// declaration that holds the subject is sound
 /// ([`vibra_types::Facts::sound`]): its own status decides, not the check's.

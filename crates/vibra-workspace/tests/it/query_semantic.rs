@@ -1010,3 +1010,45 @@ fn the_facts_beside_an_error_are_at_one_node() {
         );
     }
 }
+
+/// RQ-01 beside an unsupported form: a body the checker does not record as
+/// written (`pick`'s contract call on `T`, whose bound leaves `Item` open)
+/// leaves the application of an unrelated sound module with exact facts,
+/// its declaration and obligations included, as it has without that body.
+#[test]
+fn an_unsupported_form_in_another_body_leaves_a_sound_one_exact() {
+    let (_directory, capture) = library(
+        "semantic-beside-unsupported",
+        &[
+            ("src/app/main.vib", SOUND),
+            (
+                "src/app/holder.vib",
+                &crate::identities::HOLDER
+                    .replace("BODY", "let _ be Iter.next(source) endlet"),
+            ),
+        ],
+    );
+    let (_alone, without) = library(
+        "semantic-beside-unsupported-alone",
+        &[("src/app/main.vib", SOUND)],
+    );
+    let every = [
+        Include::Context,
+        Include::Type,
+        Include::Signature,
+        Include::Effects,
+    ];
+    let paren = at("main.vib", SOUND, "I32.add(p 1i32)", 0, 7);
+    let answer = rendered(&capture, &paren, &every);
+    for expected in [
+        "\"role\":{\"status\":\"exact\",\"value\":\"@application\"}",
+        "\"application\":{\"status\":\"exact\",\"value\":{\"kind\":\"@function\"",
+        "\"observedType\":{\"status\":\"exact\",\"value\":\"@i32\"}",
+        "\"declaration\":{\"status\":\"exact\",\"value\":{",
+        "\"obligations\":{\"status\":\"exact\",\"value\":[]}",
+        "\"authority\":{\"status\":\"exact\",\"value\":[]}",
+    ] {
+        assert!(answer.contains(expected), "{expected}: {answer}");
+    }
+    assert_eq!(answer, rendered(&without, &paren, &every));
+}

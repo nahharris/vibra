@@ -647,8 +647,8 @@ pub struct Facts {
     /// declaration a fault lies in the header of ([`broken`]).
     broken: Vec<NodeKey>,
     /// Where each error of the check in a local source that the checker
-    /// recovered from lies ([`super::recovers`]): a contract diagnostic
-    /// leaves every type known, so it is no fault.
+    /// recovered from lies ([`super::recovers`]): an error at whose site it
+    /// recorded every fact as written is no fault.
     faults: Vec<NodeKey>,
     /// The node of every local declaration resolution knows, members,
     /// cases, and tests included.
@@ -772,6 +772,20 @@ impl Facts {
             .headers
             .iter()
             .any(|header| header.source_id.as_ref() == source_id && header.span == span)
+    }
+
+    /// Whether the header of the innermost local declaration that holds
+    /// `span` of `source_id` is [`decided`](Self::decided); a span no
+    /// declaration holds is decided.
+    pub(crate) fn decided_at(&self, source_id: &str, span: ByteSpan) -> bool {
+        self.declarations
+            .iter()
+            .filter(|declaration| {
+                declaration.source_id.as_ref() == source_id
+                    && declaration.span.contains_span(span)
+            })
+            .min_by_key(|declaration| declaration.span.len())
+            .is_none_or(|declaration| self.decided(source_id, declaration.span))
     }
 
     /// The canonical signature record of the local declaration `identity`:
@@ -1028,16 +1042,18 @@ impl Recording {
     }
 
     /// Closes the recording once `diagnostics`, every diagnostic of the
-    /// check, are known, `decided` those of them no fact rests on
-    /// ([`super::recovers`]): every body ends ([`finish_body`]), each
-    /// declaration [`broken`] finds loses every fact, and the facts are
-    /// final. `resolution` is the resolution the check started from. Where
-    /// each error lies and which declarations it leaves undecided are kept
-    /// by every check, recording or not.
+    /// check, are known, `decided` those of them that reject nothing
+    /// ([`super::CheckResult::decided`]), and `exact` those at whose site
+    /// every fact is as written ([`super::recovers`]): every body ends
+    /// ([`finish_body`]), each declaration [`broken`] finds loses every
+    /// fact, and the facts are final. `resolution` is the resolution the
+    /// check started from. Where each error lies and which declarations it
+    /// leaves undecided are kept by every check, recording or not.
     pub(crate) fn finish(
         self,
         diagnostics: &[Diagnostic],
         decided: &[Diagnostic],
+        exact: &[Diagnostic],
         resolution: &Resolution,
     ) -> Facts {
         let identities = RECORDERS.with(|recorders| {
@@ -1063,7 +1079,7 @@ impl Recording {
             let facts = recorders
                 .get_mut(self.depth - 1)
                 .map(|recorder| {
-                    recorder.settle(diagnostics, decided, resolution);
+                    recorder.settle(diagnostics, exact, resolution);
                     std::mem::take(&mut recorder.facts)
                 })
                 .unwrap_or_default();
@@ -1088,18 +1104,20 @@ impl Recording {
 /// declaration whose header is broken. A declaration that refers anywhere
 /// to one whose header is broken is broken as well: it reads that
 /// signature. A body fault alone breaks no header, so the caller of a
-/// rejected body keeps its facts. An error of `decided` breaks nothing.
+/// rejected body keeps its facts. An error of `exact`, at whose site the
+/// checker recorded every fact as written, breaks nothing
+/// ([`super::recovers`]).
 ///
 /// The second list is every declaration whose header is broken.
 fn broken(
     resolution: &Resolution,
     diagnostics: &[Diagnostic],
-    decided: &[Diagnostic],
+    exact: &[Diagnostic],
     statements: &[NodeKey],
 ) -> (Vec<NodeKey>, Vec<NodeKey>) {
     let errors = diagnostics
         .iter()
-        .filter(|diagnostic| super::recovers(diagnostic, decided))
+        .filter(|diagnostic| super::recovers(diagnostic, exact))
         .collect::<Vec<_>>();
     if errors.is_empty() {
         return (Vec::new(), Vec::new());
@@ -1447,7 +1465,7 @@ impl Recorder {
     fn settle(
         &mut self,
         diagnostics: &[Diagnostic],
-        decided: &[Diagnostic],
+        exact: &[Diagnostic],
         resolution: &Resolution,
     ) {
         for (key, name) in std::mem::take(&mut self.names) {
@@ -1474,11 +1492,11 @@ impl Recorder {
             });
         }
         let (broken, headers) =
-            broken(resolution, diagnostics, decided, &self.tables.statements);
+            broken(resolution, diagnostics, exact, &self.tables.statements);
         self.facts.headers = headers;
         self.facts.faults = diagnostics
             .iter()
-            .filter(|diagnostic| super::recovers(diagnostic, decided))
+            .filter(|diagnostic| super::recovers(diagnostic, exact))
             .filter_map(|diagnostic| {
                 let source_id = diagnostic.source_id()?;
                 self.local(source_id).then(|| {

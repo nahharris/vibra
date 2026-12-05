@@ -701,11 +701,16 @@ An identity exists exactly when every field of its record is decided: a
 claim has none when the checker recovered from an error in the
 declaration's header, in a member's header, or in a declaration its
 signature needs, and a witness has none when it recovered from an error in
-a member's body or a dependency has no witness. An error reported while the
-text is checked as written, nothing dropped, replaced, or retyped, as a
-repeated root or a missing required import is, removes no identity, nor does
-an error that no field is computed from, so a sound declaration keeps both
-beside an error elsewhere.
+a member's body or a dependency has no witness. The checker recovers from an
+error when, reporting it, it drops, replaces, or retypes something written,
+or leaves it uncomputed, whatever the error's code: `@tool.unavailable` at a
+form this checker does not support is such an error. An error reported while
+every fact at its site is recorded as written removes no identity: a repeated
+root, a missing required import, and what the review of checked guards and
+constant constructions finds, a proof that fails or reaches a limit, a guard
+outside the certified fragment, a pattern a construction may not match, or a
+lost obligation. Nor does an error that no field is computed from, so a sound
+declaration keeps both beside an error elsewhere.
 
 A `@claim.v2` record has these fields, in this order:
 

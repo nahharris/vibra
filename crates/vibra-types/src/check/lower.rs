@@ -1004,6 +1004,13 @@ pub(crate) fn check_program(
     }
     diagnostics.extend(warnings);
     diagnostics.extend(pass.contract.iter().cloned());
+    // The exact diagnostics (`recovers`): the decided ones, and every
+    // finding of the review, which reads the checked guards, invariants,
+    // and constant constructions and changes none of their facts: a proof
+    // that fails or reaches a limit, a node outside the certified
+    // fragment, a pattern a construction may not match, a lost obligation.
+    let mut exact = decided.clone();
+    exact.extend(reviewed.diagnostics.iter().cloned());
     diagnostics.extend(reviewed.diagnostics);
     for (diagnostic, module, contract) in &pass.unchecked {
         let source = program
@@ -1058,6 +1065,7 @@ pub(crate) fn check_program(
         module_set: None,
         entry: None,
         types: None,
+        types_entries: None,
         functions: Vec::new(),
         bare_requires: BTreeMap::new(),
         tests: Vec::new(),
@@ -1068,6 +1076,7 @@ pub(crate) fn check_program(
         limits_reached: reviewed.limits,
         facts: std::sync::Arc::default(),
         decided,
+        exact,
         declared: super::facts::Declared {
             signatures: signature_records(&program),
             definitions: type_definitions(&program),
@@ -1075,11 +1084,10 @@ pub(crate) fn check_program(
         },
         resolved: false,
     };
-    if result.types_known() {
-        result.types = types_document(&program, &obligations);
-    }
-    // Every obligation is kept: the check withholds them from its
-    // `obligations` when not every type is known, and its facts keep them.
+    // The document and the obligations wait for the facts: the check keeps
+    // what rests on a decided header or a sound declaration, and its facts
+    // keep every obligation.
+    result.types_entries = types_entries(&program);
     result.obligations = obligations;
     if result.has_errors() {
         if result.only_unavailable() {
@@ -2156,8 +2164,66 @@ fn entry(program: &Program<'_>, layout: &Layout) -> Option<usize> {
         .and_then(|(index, _)| layout.functions.get(index).copied().flatten())
 }
 
-/// The `@types.v2` document of the local declarations in scope.
-fn types_document(program: &Program<'_>, obligations: &[Obligation]) -> Option<String> {
+/// One record of the `@types.v2` document: its sort key, the source and
+/// span it is written at, and its text.
+#[derive(Clone, Debug)]
+struct TypesEntry {
+    key: String,
+    source_id: Arc<str>,
+    span: ByteSpan,
+    text: String,
+}
+
+/// The records of the `@types.v2` document of the local declarations in
+/// scope, kept until the facts are final: the document holds those of the
+/// declarations whose header is decided and the obligations of the sound
+/// ones ([`TypesEntries::document`]).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct TypesEntries {
+    values: Vec<TypesEntry>,
+    callables: Vec<TypesEntry>,
+    implementations: Vec<TypesEntry>,
+}
+
+impl TypesEntries {
+    /// The document of the records at which `keeps` holds, by source and
+    /// span, with `obligations`.
+    pub(crate) fn document(
+        &self,
+        obligations: &[Obligation],
+        keeps: impl Fn(&str, ByteSpan) -> bool,
+    ) -> String {
+        let join = |entries: &[TypesEntry]| {
+            entries
+                .iter()
+                .filter(|entry| keeps(&entry.source_id, entry.span))
+                .map(|entry| entry.text.as_str())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        format!(
+            "{{format: @types.v2 moduleValues: [{}] callables: [{}] implementations: [{}] obligations: [{}]}}\n",
+            join(&self.values),
+            join(&self.callables),
+            join(&self.implementations),
+            obligations
+                .iter()
+                .map(Obligation::record)
+                .collect::<Vec<_>>()
+                .join(" ")
+        )
+    }
+}
+
+/// The records of the `@types.v2` document of the local declarations in
+/// scope; `None` when one does not encode.
+fn types_entries(program: &Program<'_>) -> Option<TypesEntries> {
+    let at = |module: usize, span: ByteSpan| {
+        program
+            .modules
+            .get(module)
+            .map(|data| (Arc::clone(&data.source_id), span))
+    };
     let local = |module: usize| {
         program
             .modules
@@ -2170,14 +2236,17 @@ fn types_document(program: &Program<'_>, obligations: &[Obligation]) -> Option<S
             continue;
         }
         let ty = data.ty.as_ref()?;
-        values.push((
-            data.identity.clone(),
-            format!(
+        let (source_id, span) = at(data.module, data.view.construct().span())?;
+        values.push(TypesEntry {
+            key: data.identity.clone(),
+            source_id,
+            span,
+            text: format!(
                 "{{declaration: \"{}\" typeInfo: {}}}",
                 data.identity,
                 encode_type(ty).ok()?
             ),
-        ));
+        });
     }
     let mut callables = Vec::new();
     for (index, data) in program.functions.iter().enumerate() {
@@ -2186,14 +2255,17 @@ fn types_document(program: &Program<'_>, obligations: &[Obligation]) -> Option<S
         }
         let signature = data.signature.clone()?;
         let record = function_record(program, data, signature).ok()?;
-        callables.push((
-            data.identity.clone(),
-            format!(
+        let (source_id, span) = at(data.module, data.view.construct().span())?;
+        callables.push(TypesEntry {
+            key: data.identity.clone(),
+            source_id,
+            span,
+            text: format!(
                 "{{declaration: \"{}\" signature: {}}}",
                 data.identity,
                 record.encode().ok()?
             ),
-        ));
+        });
     }
     // An abstract member has no function; a default member is one above.
     for data in &program.interfaces {
@@ -2229,13 +2301,16 @@ fn types_document(program: &Program<'_>, obligations: &[Obligation]) -> Option<S
                 &associated,
             )
             .ok()?;
-            callables.push((
-                identity.clone(),
-                format!(
+            let (source_id, span) = at(data.module, member.span)?;
+            callables.push(TypesEntry {
+                text: format!(
                     "{{declaration: \"{identity}\" signature: {}}}",
                     record.encode().ok()?
                 ),
-            ));
+                key: identity,
+                source_id,
+                span,
+            });
         }
     }
     let mut implementations = Vec::new();
@@ -2246,31 +2321,20 @@ fn types_document(program: &Program<'_>, obligations: &[Obligation]) -> Option<S
         let record = implementation_record(program, data).ok()??;
         let contract = record.contract().encode().ok()?;
         let receiver = encode_open_type(record.receiver()).ok()?;
-        implementations.push(((contract, receiver), record.encode().ok()?));
+        let (source_id, span) = at(data.module, data.head)?;
+        implementations.push(TypesEntry {
+            key: format!("{contract}\u{0}{receiver}"),
+            source_id,
+            span,
+            text: record.encode().ok()?,
+        });
     }
-    implementations.sort();
-    values.sort();
-    callables.sort();
-    let join = |entries: Vec<(String, String)>| {
-        entries
-            .into_iter()
-            .map(|(_, text)| text)
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    Some(format!(
-        "{{format: @types.v2 moduleValues: [{}] callables: [{}] implementations: [{}] obligations: [{}]}}\n",
-        join(values),
-        join(callables),
-        implementations
-            .into_iter()
-            .map(|(_, text)| text)
-            .collect::<Vec<_>>()
-            .join(" "),
-        obligations
-            .iter()
-            .map(Obligation::record)
-            .collect::<Vec<_>>()
-            .join(" ")
-    ))
+    for entries in [&mut values, &mut callables, &mut implementations] {
+        entries.sort_by(|left, right| left.key.cmp(&right.key));
+    }
+    Some(TypesEntries {
+        values,
+        callables,
+        implementations,
+    })
 }
