@@ -885,9 +885,10 @@ boundary: it refuses as `@project.staleApproval` (a changed binding as
 `@grant.invalidBinding`, one diagnostic whatever the causes), decided on
 the snapshot the command read first, before the plan, with every other
 precondition that does not hold, and a mutating command whose result
-would void it as `@tool.actionDenied`. Changing a guard, a consequence, a test, or an
-implementation's choice is never a witness-only change. An edit's plan says
-which approvals its result voids and why, against which approved identity.
+would void it as `@tool.actionDenied`. Changing a guard, a consequence, a
+test, or an implementation's choice is never a witness-only change. An
+edit's plan says which approvals its result voids and why, against which
+approved identity.
 
 | Field | Type | Meaning |
 | --- | --- | --- |

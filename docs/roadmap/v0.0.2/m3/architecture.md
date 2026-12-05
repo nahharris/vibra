@@ -616,7 +616,8 @@ pub fn state(snapshot: &SourceSnapshot, check: Option<&WorkspaceCheck>, identiti
 
 // vibra-workspace/src/approval/pin.rs (step 14): the one decision (Q40)
 /// On the snapshot a command read first, before it plans, runs, or writes,
-/// and together with the expected revision: with `expectations.approval` set, the
+/// and together with the expected revision: with `expectations.approval`
+/// set, the
 /// approval `D` must be found, be current for the pre-state, and be the
 /// approval of the command's target (`run TARGET`) or in force for its own
 /// target (a command over the workspace); else @project.staleApproval (a
