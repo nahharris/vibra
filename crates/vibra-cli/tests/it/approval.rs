@@ -1224,3 +1224,142 @@ fn run_stale_approval_refused() {
         reported.diagnostics
     );
 }
+
+// Step 24 (b): the fixes of the review of identity, RI-02 to RI-09 and
+// RI-14 (`docs/roadmap/v0.0.2/m3/evidence/fix-identity.md`). Every
+// expectation is written from `docs/spec/05-tooling.md` and the rulings of
+// step 24; none is a saved output.
+
+/// The four trees of RI-02, each tree `A` with one fault of the capture:
+/// a module beside a directory of its name, the approval renamed to a name
+/// that differs only by case, a second approval document of no target, and
+/// the first with a comment added to a source, a test, and a dependency's
+/// module.
+fn capture_faults(label: &str) -> Vec<(&'static str, TempDir)> {
+    let collision = |label: &str| {
+        let tree = tree_a(label);
+        tree.write(
+            "tests/main/extra.vib",
+            "fn unused returns n: I32 do return 1i32 endfn\n",
+        );
+        tree
+    };
+    let renamed = tree_a(&format!("{label}-renamed"));
+    fs::rename(
+        renamed.join(APPROVAL),
+        renamed.join("approvals/Gate.vibon.moved"),
+    )
+    .expect("a rename");
+    fs::rename(
+        renamed.join("approvals/Gate.vibon.moved"),
+        renamed.join("approvals/Gate.vibon"),
+    )
+    .expect("a rename");
+    let nothing = tree_a(&format!("{label}-nothing"));
+    nothing.write("approvals/nothing.vibon", &nothing.read(APPROVAL));
+    let noted = collision(&format!("{label}-noted"));
+    for relative in [
+        "src/gate/tally.vib",
+        "tests/main.vib",
+        "gate-pure/src/gatePure/lines.vib",
+    ] {
+        let text = noted.read(relative);
+        noted.write(relative, &format!("{text}// note\n"));
+    }
+    vec![
+        ("collision", collision(&format!("{label}-collision"))),
+        ("renamed", renamed),
+        ("nothing", nothing),
+        ("noted", noted),
+    ]
+}
+
+/// The value the envelope stated beside a capture fault before RI-02: the
+/// revision of the project record and the toolchain record alone.
+fn project_and_toolchain_only(tree: &TempDir) -> String {
+    let project = fs::read(tree.join("project.vibon")).expect("the project file");
+    let records = [
+        vibra_workspace::RevisionRecord::new(
+            vibra_workspace::RevisionKind::Project,
+            "project.vibon",
+            project,
+        ),
+        vibra_workspace::embedded_toolchain_record().expect("the toolchain record"),
+    ];
+    workspace_revision(&records).expect("a revision")
+}
+
+/// `V2-TOOL-fix-identity-failed-capture-no-revision` (RI-02): Q61, "a
+/// command whose capture failed asserts nothing and carries `approvals: []`
+/// with `workspaceRevision: null`". On each of the four trees, `check`,
+/// `test`, `run`, `approve`, `fmt`, and `query` answer a `null` revision and
+/// no approval, and each answers a capture diagnostic or, for the
+/// syntax-only `fmt`, none.
+#[test]
+fn atk_fix_identity_failed_capture_no_revision() {
+    let lines: [&[&str]; 6] = [
+        &["check"],
+        &["test"],
+        &["run"],
+        &["approve", "@gate"],
+        &["fmt", "src/gate/main.vib"],
+        &["query", "@gate.main.main"],
+    ];
+    for (fault, tree) in capture_faults("ri02") {
+        for line in lines {
+            let (_, document) = cli(tree.path(), line);
+            assert_eq!(
+                document["workspaceRevision"],
+                Value::Null,
+                "{fault} {line:?}: {document}"
+            );
+            assert_eq!(
+                document["approvals"],
+                json!([]),
+                "{fault} {line:?}: {document}"
+            );
+        }
+    }
+}
+
+/// `V2-TOOL-fix-identity-failed-capture-expected-revision` (RI-02): on a
+/// tree whose capture failed an expected revision matches nothing, the
+/// project-and-toolchain value included, and `fmt --write` given it is
+/// `@tool.stalePlan` with nothing written; the same write with no
+/// expectation is how such a tree is repaired, and writes.
+#[test]
+fn atk_fix_identity_failed_capture_expected_revision() {
+    for (fault, tree) in capture_faults("ri02-expect") {
+        edit(
+            &tree,
+            "tests/main.vib",
+            "assert.equal(2u8 code)",
+            "assert.equal(2u8    code)",
+        );
+        let before = tree.read("tests/main.vib");
+        let partial = project_and_toolchain_only(&tree);
+        let (code, refused) = cli(
+            tree.path(),
+            &[
+                "fmt",
+                "tests/main.vib",
+                "--write",
+                "--expect-revision",
+                &partial,
+            ],
+        );
+        assert_eq!(code, 1, "{fault}: {refused}");
+        assert_eq!(codes(&refused), ["@tool.stalePlan"], "{fault}: {refused}");
+        assert_eq!(refused["payload"]["written"], false, "{fault}");
+        assert_eq!(tree.read("tests/main.vib"), before, "{fault}");
+
+        let (code, written) = cli(tree.path(), &["fmt", "tests/main.vib", "--write"]);
+        assert_eq!(code, 0, "{fault}: {written}");
+        assert_eq!(written["payload"]["written"], true, "{fault}: {written}");
+        assert_eq!(written["workspaceRevision"], Value::Null, "{fault}");
+        assert!(
+            tree.read("tests/main.vib").contains("assert.equal(2u8 code)"),
+            "{fault}"
+        );
+    }
+}

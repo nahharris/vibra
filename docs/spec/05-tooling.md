@@ -405,8 +405,11 @@ Every structured response is a closed object with these fields:
 ```
 
 - `workspaceRevision` is `null` only when no snapshot was taken (help,
-  `reference`, a command-line error, failed discovery, or a package another
-  vibra command holds) and for invalid input. It is never invented.
+  `reference`, a command-line error, failed discovery, a capture that
+  failed, or a package another vibra command holds) and for invalid input.
+  It is never invented: a revision of the inputs a failed capture did read
+  would name less than the tree, so none is stated, and an expected
+  revision given against such a tree matches nothing.
 - `status` is `passed`, `refuted`, `unknown`, or `unsupported`. It describes
   the observation requested. Passing sampled tests is `passed` for that run,
   not a universal claim about the program. The result fixes it, as the table

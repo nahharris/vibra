@@ -73,9 +73,8 @@ impl WorkspaceCapture {
     /// holding its packages in `mode`, and returns the hold, which the caller
     /// releases.
     ///
-    /// The revision is that of the snapshot. When the walk fails, it covers
-    /// the project record, the only input admitted, and the toolchain record;
-    /// when discovery fails there is none.
+    /// The revision is that of the snapshot; when discovery or the walk
+    /// fails there is none (Q61).
     pub fn capture_holding(
         workspace: &Path,
         discovery: Discovery,
@@ -160,24 +159,19 @@ impl WorkspaceCapture {
                     packages,
                 }
             }
-            Err(diagnostics) => {
-                let mut records = vec![crate::revision::RevisionRecord::new(
-                    crate::revision::RevisionKind::Project,
-                    crate::project::PROJECT_FILE_NAME,
-                    project.bytes(),
-                )];
-                records.extend(crate::revision::embedded_toolchain_record());
-                Self {
-                    revision: workspace_revision(&records).ok(),
-                    project: Some(project),
-                    root,
-                    observations,
-                    snapshot: None,
-                    diagnostics,
-                    documents,
-                    packages,
-                }
-            }
+            // A revision names a captured input set: a capture that failed
+            // has none, and a revision of the records it did read would name
+            // something smaller than the tree (Q61).
+            Err(diagnostics) => Self {
+                revision: None,
+                project: Some(project),
+                root,
+                observations,
+                snapshot: None,
+                diagnostics,
+                documents,
+                packages,
+            },
         };
         (capture, hold)
     }
@@ -248,7 +242,8 @@ impl WorkspaceCapture {
         }
     }
 
-    /// The workspace revision, `None` only when discovery failed.
+    /// The workspace revision of the snapshot, `None` when no snapshot was
+    /// taken: discovery or the walk failed.
     #[must_use]
     pub fn revision(&self) -> Option<&str> {
         self.revision.as_deref()
@@ -362,7 +357,7 @@ impl FormatPlan {
     }
 
     /// The workspace revision of the captured snapshot, `None` when no
-    /// project was found.
+    /// snapshot was taken.
     #[must_use]
     pub fn revision(&self) -> Option<&str> {
         self.revision.as_deref()
