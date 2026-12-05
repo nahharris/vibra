@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-imports-dependency"
+rule = "V2-TOOL-edit-imports-dependency"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a file under a vendored tree is invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

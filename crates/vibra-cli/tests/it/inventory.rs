@@ -226,6 +226,7 @@ fn the_new_rows_name_their_operations_and_help_is_unchanged() {
         "edit remove",
         "edit plan",
         "edit rename",
+        "edit imports",
         "edit fix",
         "help",
     ];

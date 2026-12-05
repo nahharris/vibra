@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-imports-resolution-unchanged"
+rule = "V2-TOOL-edit-imports-resolution-unchanged"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: organizing imports changes the resolution of no remaining reference"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

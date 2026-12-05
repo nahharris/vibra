@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-imports-not-a-module"
+rule = "V2-TOOL-edit-imports-not-a-module"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#command-surface: a path that names the project file is invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

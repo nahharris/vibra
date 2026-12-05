@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-imports-keeps-row-use"
+rule = "V2-TOOL-edit-imports-keeps-row-use"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: imports used only in a row, a pattern, an impl target, and a type are kept"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"
