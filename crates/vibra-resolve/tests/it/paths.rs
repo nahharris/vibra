@@ -174,19 +174,26 @@ fn an_associated_type_is_named_bare_inside_its_interface_and_impl() {
     let text = "interface Source\n  type Item endtype\n  fn next takes {s: Self} returns r: Item\n  endfn\nendinterface\ntype Once of U8\n  impl Source\n    type Item of U8 endtype\n    fn next takes {s: Self} returns r: Item do return 1u8 endfn\n  endimpl\nendtype\n";
     let resolution = resolve_main(text);
     assert_clean(&resolution);
-    let item = resolution
-        .declarations()
-        .iter()
-        .find(|declaration| declaration.anchor().name() == "Item")
-        .unwrap()
-        .identity()
-        .clone();
+    let named = |in_impl: bool| {
+        resolution
+            .declarations()
+            .iter()
+            .find(|declaration| {
+                declaration.anchor().name() == "Item"
+                    && declaration.implementation().is_some() == in_impl
+            })
+            .unwrap()
+            .identity()
+            .clone()
+    };
+    let (item, choice) = (named(false), named(true));
     let to_item = resolution
         .references()
         .iter()
         .filter(|reference| reference.to() == &item)
         .count();
     assert_eq!(to_item, 2, "the interface's and the impl's bare `Item`");
+    assert_eq!(resolution.chooses(choice.as_str()), Some(&item));
 }
 
 #[test]
