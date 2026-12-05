@@ -19,6 +19,7 @@ use vibra_schema::{
     CheckPayload, CommandOutcome, ObligationKind, ObligationRecord, Payload,
     SpanDocument, Status,
 };
+use vibra_workspace::approval::pin;
 use vibra_workspace::{
     Discovery, Obligation, WorkspaceCapture, check_snapshot, is_target_atom,
 };
@@ -151,6 +152,26 @@ pub(crate) fn captured_target(
     Ok((target, capture))
 }
 
+/// What `check`, `test`, and `run` report on `capture` when it took no
+/// snapshot: its faults and every precondition of the line that cannot hold
+/// there, since a pin is never current where no snapshot was taken
+/// ([`pin::preconditions`]), in the envelope's order.
+pub(crate) fn capture_faults(
+    invocation: &Invocation,
+    capture: &WorkspaceCapture,
+) -> Vec<Diagnostic> {
+    let unmet = pin::preconditions(
+        &invocation.expectations(),
+        capture.revision(),
+        capture.snapshot(),
+        &[],
+        None,
+    )
+    .err()
+    .unwrap_or_default();
+    capture.faults_with(unmet)
+}
+
 /// The target the first operand of `invocation` names, if it has one,
 /// decided before anything is read.
 ///
@@ -205,7 +226,11 @@ pub fn run(invocation: &Invocation) -> Response {
     let mut response =
         Response::captured(invocation.globals.format, invocation.line.name(), &capture);
     let Some(snapshot) = capture.snapshot() else {
-        checked(&mut response, capture.diagnostics().to_vec(), Vec::new());
+        checked(
+            &mut response,
+            capture_faults(invocation, &capture),
+            Vec::new(),
+        );
         reach(&mut response, capture.limits_reached());
         return response;
     };

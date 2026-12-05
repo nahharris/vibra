@@ -9,10 +9,13 @@
 //! 1. the holds of every package of the set ([`coordination::acquire`]),
 //!    the set grown and acquired again when the staged capture read a
 //!    package the hold does not cover, and the capture;
-//! 2. the expected revision against the capture's, else `@tool.stalePlan`;
+//! 2. the expected revision against the capture's (none when the capture
+//!    failed, which no expected revision equals), else `@tool.stalePlan`;
 //! 3. the pin admitted on the pre-state, else `@project.staleApproval` or
-//!    `@grant.invalidBinding`: the expected revision and the pin need the
-//!    capture alone, so they are decided before anything else;
+//!    `@grant.invalidBinding`: the expected revision and the pin are
+//!    preconditions on the capture alone, decided together before anything
+//!    else, and every one that does not hold is stated in the one refusal
+//!    ([`Applied::Unmet`]);
 //! 4. the plan computed on the capture by the caller's planner: a syntax
 //!    rejection, an invalid plan, or an invalid subject answers here;
 //! 5. the largest result the write can end with, rendered by the caller's
@@ -146,15 +149,18 @@ pub enum Applied {
     /// The largest result does not fit the output bound: the exhausted
     /// envelope with `applied: false`. Nothing written.
     Exhausted(Box<Proposal>),
-    /// The expected revision, an observation, or a destination's bytes
-    /// differ: `@tool.stalePlan`. Nothing written. No plan when the expected
-    /// revision refused the command, which is decided before the plan.
-    Stale(Option<Box<Proposal>>, Diagnostic),
-    /// The pin refuses the pre-state or the result: `@project.staleApproval`,
-    /// `@grant.invalidBinding`, or `@tool.actionDenied`. Nothing written. No
-    /// plan when the pin refused the pre-state, which is decided before the
-    /// plan.
-    Denied(Option<Box<Proposal>>, Diagnostic),
+    /// The preconditions on the snapshot read first, decided together before
+    /// the plan ([`pin::preconditions`]): every one that does not hold, the
+    /// expected revision (`@tool.stalePlan`) and the pin
+    /// (`@project.staleApproval` or `@grant.invalidBinding`), in the
+    /// envelope's order. No plan, nothing written.
+    Unmet(Vec<Diagnostic>),
+    /// An observation or a destination's bytes differ: `@tool.stalePlan`.
+    /// Nothing written.
+    Stale(Box<Proposal>, Diagnostic),
+    /// The pin refuses the staged result: `@tool.actionDenied`. Nothing
+    /// written.
+    Denied(Box<Proposal>, Diagnostic),
     /// A preview that passed every decision of its write: the plan, nothing
     /// staged and nothing written ([`preview`]).
     Previewed(Box<Proposal>),
@@ -365,18 +371,6 @@ fn decide(
     packages: &[PathBuf],
 ) -> Round {
     let expectations = request.expectations;
-    if let Some(expected) = &expectations.revision
-        && capture.revision() != Some(expected.as_str())
-    {
-        let refusal = Applied::Stale(
-            None,
-            stale(format!(
-                "the workspace is at revision `{}`, not the expected `{expected}`",
-                capture.revision().unwrap_or("none")
-            )),
-        );
-        return Round::Answer(refusal, ran(capture, None, None));
-    }
     // The pin is decided on a check of the pre-state, so a current approval
     // reads `@current` (Q40).
     let checked = pin::requested(expectations).then(|| {
@@ -389,18 +383,19 @@ fn decide(
             })
             .unwrap_or_default()
     });
-    let pinned = match pin::admit(
+    // The expected revision and the pin, together: each that does not hold
+    // is stated.
+    let pinned = match pin::preconditions(
         expectations,
+        capture.revision(),
         capture.snapshot(),
         checked.as_deref().unwrap_or_default(),
         None,
     ) {
         Ok(pinned) => pinned,
-        Err(refusal) => {
-            return Round::Answer(
-                Applied::Denied(None, *refusal),
-                checked.unwrap_or_default(),
-            );
+        Err(unmet) => {
+            let approvals = ran(capture, checked, None);
+            return Round::Answer(Applied::Unmet(unmet), approvals);
         }
     };
     let planned = (request.plan)(capture);
@@ -788,11 +783,21 @@ impl Commit<'_> {
                         resulting_revision,
                     }));
                 }
+                // A revision is named only where one exists (Q61): a tree
+                // whose capture failed has none.
+                let after = resulting_revision.as_deref().map_or_else(
+                    || "has no revision, since its capture failed".to_owned(),
+                    |revision| format!("is at revision `{revision}`"),
+                );
+                let result = self.staged.revision().map_or_else(
+                    || "the plan's result".to_owned(),
+                    |revision| {
+                        format!("the revision `{revision}` of the plan's result")
+                    },
+                );
                 let diagnostic = stale(format!(
-                    "the tree after the write is at revision `{}`, not at the revision \
-                     `{}` of the plan's result: it changed behind the tool after the replay",
-                    resulting_revision.as_deref().unwrap_or("none"),
-                    self.staged.revision().unwrap_or("none"),
+                    "the tree after the write {after}, not {result}: it changed behind the \
+                     tool after the replay"
                 ));
                 as_installed(&mut proposal, &tree);
                 Applied::Interrupted(
@@ -1630,8 +1635,8 @@ fn stopped(stop: Stop, proposal: Proposal) -> Applied {
     let proposal = Box::new(proposal);
     match stop {
         Stop::Exhausted => Applied::Exhausted(proposal),
-        Stop::Stale(diagnostic) => Applied::Stale(Some(proposal), *diagnostic),
-        Stop::Denied(diagnostic) => Applied::Denied(Some(proposal), *diagnostic),
+        Stop::Stale(diagnostic) => Applied::Stale(proposal, *diagnostic),
+        Stop::Denied(diagnostic) => Applied::Denied(proposal, *diagnostic),
         Stop::Failed(diagnostic) => Applied::Failed(proposal, *diagnostic),
         Stop::Invalid(reason) => Applied::Invalid(reason),
     }

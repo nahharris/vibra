@@ -50,7 +50,28 @@ pub fn run(invocation: &Invocation) -> Response {
     commit(invocation, path)
 }
 
-/// A command refused its hold: nothing was read, no revision.
+/// Whether the plan of `outcome` is complete, the payload's `complete`: the
+/// mark the plan carries where one was made, else whether a plan made on
+/// the capture would carry it, which it does not where no snapshot was
+/// taken.
+fn complete(outcome: &apply::Outcome) -> bool {
+    match &outcome.applied {
+        Applied::Previewed(proposal)
+        | Applied::Exhausted(proposal)
+        | Applied::Stale(proposal, _)
+        | Applied::Denied(proposal, _)
+        | Applied::Failed(proposal, _) => proposal.plan.complete,
+        Applied::Interrupted(written, _) | Applied::Applied(written) => {
+            written.proposal.plan.complete
+        }
+        Applied::Blocked(_)
+        | Applied::Unplanned(_)
+        | Applied::Invalid(_)
+        | Applied::Unmet(_) => outcome.capture.snapshot().is_some(),
+    }
+}
+
+/// A command refused its hold: nothing was read, no revision, no snapshot.
 fn busy(invocation: &Invocation, path: &str, diagnostics: Vec<Diagnostic>) -> Response {
     let mut response = Response::new(
         invocation.globals.format,
@@ -63,6 +84,7 @@ fn busy(invocation: &Invocation, path: &str, diagnostics: Vec<Diagnostic>) -> Re
             durable: false,
             text: None,
             voids: Vec::new(),
+            complete: false,
         }),
     );
     response.diagnostics = diagnostics;
@@ -71,11 +93,13 @@ fn busy(invocation: &Invocation, path: &str, diagnostics: Vec<Diagnostic>) -> Re
 
 /// The response of a plan nothing was written for: a preview, or a write
 /// whose plan has nothing to write or an error that prevents writing;
-/// `refusal`, when given, is the refusal before the move.
+/// `refusal`, when given, is the refusal before the move; `complete`, the
+/// plan's mark.
 fn unwritten(
     invocation: &Invocation,
     plan: &FormatPlan,
     refusal: Option<(CommandOutcome, Diagnostic)>,
+    complete: bool,
 ) -> Response {
     let mut diagnostics = plan.diagnostics().to_vec();
     let result = match refusal {
@@ -102,6 +126,7 @@ fn unwritten(
             durable: false,
             text: plan.text().map(str::to_owned),
             voids: Vec::new(),
+            complete,
         }),
     );
     response.status = status_for(result);
@@ -156,16 +181,19 @@ fn commit(invocation: &Invocation, path: &str) -> Response {
         apply::preview(&request)
     };
     let planned = computed.into_inner();
+    let complete = complete(&outcome);
     let mut response = match (&outcome.applied, planned) {
         (Applied::Blocked(diagnostics), _) => {
             return busy(invocation, path, diagnostics.clone());
         }
         (Applied::Invalid(reason), _) => return refusal(format, name, reason),
-        (Applied::Stale(None, diagnostic) | Applied::Denied(None, diagnostic), _) => {
-            refused_before_plan(invocation, path, &outcome, diagnostic.clone())
+        (Applied::Unmet(unmet), _) => {
+            refused_before_plan(invocation, path, &outcome, unmet.clone(), complete)
         }
         (_, Some(Err(invalid))) => return refusal(format, name, &invalid),
-        (_, Some(Ok(plan))) => written_or_refused(invocation, &plan, outcome.applied),
+        (_, Some(Ok(plan))) => {
+            written_or_refused(invocation, &plan, outcome.applied, complete)
+        }
         (_, None) => return refusal(format, name, &"the workspace has no project"),
     };
     // A span of another document indexes the bytes the capture read.
@@ -175,13 +203,16 @@ fn commit(invocation: &Invocation, path: &str) -> Response {
     response
 }
 
-/// A command refused before its plan, by the expected revision or by the
-/// pin on the pre-state: nothing formatted, nothing written.
+/// A command refused before its plan by its preconditions, `unmet`, each
+/// that does not hold of the expected revision and the pin on the
+/// pre-state: nothing formatted, nothing written. A syntax-only `fmt`
+/// reports no fault of the capture of its own.
 fn refused_before_plan(
     invocation: &Invocation,
     path: &str,
     outcome: &apply::Outcome,
-    diagnostic: Diagnostic,
+    unmet: Vec<Diagnostic>,
+    complete: bool,
 ) -> Response {
     let mut response = Response::new(
         invocation.globals.format,
@@ -194,29 +225,37 @@ fn refused_before_plan(
             durable: false,
             text: None,
             voids: Vec::new(),
+            complete,
         }),
     );
     response.workspace_revision = outcome.capture.revision().map(str::to_owned);
     response.approvals = approval_records(&outcome.approvals);
-    response.diagnostics = vec![diagnostic];
+    response.diagnostics = unmet;
     response
 }
 
-/// The response of the outcome `applied` of the write of `format_plan`.
+/// The response of the outcome `applied` of the write of `format_plan`,
+/// whose plan's mark is `complete`.
 fn written_or_refused(
     invocation: &Invocation,
     format_plan: &FormatPlan,
     applied: Applied,
+    complete: bool,
 ) -> Response {
     let refused = |result: CommandOutcome, diagnostic: Diagnostic| {
-        unwritten(invocation, format_plan, Some((result, diagnostic)))
+        unwritten(
+            invocation,
+            format_plan,
+            Some((result, diagnostic)),
+            complete,
+        )
     };
     match applied {
         Applied::Unplanned(_) | Applied::Previewed(_) => {
-            unwritten(invocation, format_plan, None)
+            unwritten(invocation, format_plan, None, complete)
         }
         Applied::Exhausted(_) => {
-            let mut response = unwritten(invocation, format_plan, None);
+            let mut response = unwritten(invocation, format_plan, None, complete);
             response.exhausted = true;
             response
         }
@@ -244,8 +283,9 @@ fn written_or_refused(
             response.notice = Some(format!("formatted {}", format_plan.path()));
             response
         }
-        Applied::Blocked(_) | Applied::Invalid(_) => {
-            unwritten(invocation, format_plan, None)
+        // Answered before the plan, by `commit`.
+        Applied::Blocked(_) | Applied::Invalid(_) | Applied::Unmet(_) => {
+            unwritten(invocation, format_plan, None, complete)
         }
     }
 }
@@ -270,6 +310,7 @@ fn written_response(
             durable: document.is_some_and(|document| document.durable),
             text: None,
             voids: voided_records(&proposal.plan.voids),
+            complete: proposal.plan.complete,
         }),
     );
     response.workspace_revision = plan.revision().map(str::to_owned);
@@ -291,6 +332,7 @@ fn worst_fits(invocation: &Invocation, plan: &FormatPlan, worst: &Worst<'_>) -> 
         invocation,
         plan,
         Some((CommandOutcome::OperationalFailure, worst.failure.clone())),
+        worst.proposal.plan.complete,
     );
     response.payload = Payload::Fmt(FmtPayload {
         path: plan.path().to_owned(),
@@ -299,6 +341,7 @@ fn worst_fits(invocation: &Invocation, plan: &FormatPlan, worst: &Worst<'_>) -> 
         durable: false,
         text: plan.text().map(str::to_owned),
         voids: voided_records(&worst.proposal.plan.voids),
+        complete: worst.proposal.plan.complete,
     });
     response.approvals = approval_records(worst.approvals);
     response_fits(&response)

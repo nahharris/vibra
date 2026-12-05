@@ -152,6 +152,10 @@ pub struct FmtPayload {
     /// The approvals the write voids, as a plan's `voids`; empty unless
     /// written.
     pub voids: Vec<crate::VoidedRecord>,
+    /// Whether the plan's semantic facts are available, as a plan's
+    /// `complete`: `false` exactly when the plan of the write is, as where
+    /// the state before had no snapshot and `voids` could not be decided.
+    pub complete: bool,
 }
 
 /// The kind of a bare guard obligation.
@@ -322,6 +326,7 @@ impl Payload {
                 durable: fmt.durable,
                 text: None,
                 voids: Vec::new(),
+                complete: fmt.complete,
             }),
             Self::Check(_) => Self::Check(CheckPayload {
                 accepted: false,

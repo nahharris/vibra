@@ -261,6 +261,7 @@ fn the_expectations_belong_to_their_lines() {
         }
     }
     let digest = format!("sha256:{}", "ab".repeat(32));
+    let pin = format!("sha256:{}", "cd".repeat(32));
     let invocation = parse(
         &[
             "edit".into(),
@@ -269,14 +270,14 @@ fn the_expectations_belong_to_their_lines() {
             "--expect-revision".into(),
             digest.clone().into(),
             "--expect-approval".into(),
-            "sha256:00".into(),
+            pin.clone().into(),
         ],
         Path::new("."),
     )
     .expect("a well-formed line");
     let expectations = invocation.expectations();
     assert_eq!(expectations.revision.as_deref(), Some(digest.as_str()));
-    assert_eq!(expectations.approval.as_deref(), Some("sha256:00"));
+    assert_eq!(expectations.approval.as_deref(), Some(pin.as_str()));
     let plain = parse(&["check".into()], Path::new(".")).expect("a well-formed line");
     assert_eq!(
         plain.expectations(),

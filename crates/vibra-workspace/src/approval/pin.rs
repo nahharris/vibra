@@ -2,15 +2,21 @@
 //!
 //! `docs/spec/05-tooling.md`, "Command surface" and "Snapshot, claim and
 //! witness identity", and `docs/roadmap/v0.0.2/m3/spec-questions.md`, Q9,
-//! Q10, and Q40. One decision is made before a command does anything after
-//! its capture, [`admit`]: the pinned approval must be among those found, be
-//! `@current`, and be the approval of the command's target, or, for a
-//! command over the whole workspace, be in force for its own target. A
-//! writer repeats it on its staged result, [`admit_result`]. These two
-//! functions, and [`requested`], are the only readers of
-//! [`Expectations::approval`]. One fault gives one diagnostic, and an empty
-//! list of voided approvals is never read as admission: the decision reads
-//! the states alone.
+//! Q10, and Q40. One decision is made on the snapshot a command read first,
+//! before it plans, runs, or writes, [`admit`]: the pinned approval must be
+//! among those found, be `@current`, and be the approval of the command's
+//! target, or, for a command over the whole workspace, be in force for its
+//! own target. Where no snapshot was taken no approval is current for it, so
+//! a pin never holds there. A writer repeats it on its staged result,
+//! [`admit_result`]. These two functions, and [`requested`], are the only
+//! readers of [`Expectations::approval`]. One fault gives one diagnostic,
+//! and an empty list of voided approvals is never read as admission: the
+//! decision reads the states alone.
+//!
+//! The pin and the expected revision are both preconditions on that
+//! snapshot, and preconditions commute: [`preconditions`] decides them
+//! together, and every one that does not hold is stated in the one refusal,
+//! in the envelope's order, with no code first by a rule of its own.
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 
@@ -266,6 +272,58 @@ pub fn admit(
         target: pinned.target.clone(),
         identity: pinned.identity.clone(),
     }))
+}
+
+/// The preconditions `expectations` names, decided together on the snapshot
+/// a command read first, before it plans, runs, or writes: the expected
+/// revision against `revision`, the snapshot's (`None` where no snapshot
+/// was taken, which no expected revision equals), and the pin, by
+/// [`admit`] over the approvals `found` in `snapshot` for `target`. With
+/// neither, `Ok(None)`.
+///
+/// # Errors
+///
+/// Every precondition that does not hold, in the envelope's order: a
+/// `@tool.stalePlan` for the expected revision, with no location, and the
+/// one diagnostic of the pin.
+pub fn preconditions(
+    expectations: &Expectations,
+    revision: Option<&str>,
+    snapshot: Option<&SourceSnapshot>,
+    found: &[ApprovalState],
+    target: Option<&str>,
+) -> Result<Option<Pinned>, Vec<Diagnostic>> {
+    let mut unmet = Vec::new();
+    if let Some(expected) = &expectations.revision
+        && revision != Some(expected.as_str())
+    {
+        let message = match revision {
+            Some(revision) => format!(
+                "the workspace is at revision `{revision}`, not the expected `{expected}`"
+            ),
+            None => format!(
+                "the workspace has no revision, since no snapshot was taken: the expected \
+                 `{expected}` matches nothing"
+            ),
+        };
+        unmet.push(Diagnostic::new(
+            DiagnosticCode::ToolStalePlan,
+            ByteSpan::empty_at(0),
+            message,
+        ));
+    }
+    let pinned = match admit(expectations, snapshot, found, target) {
+        Ok(pinned) => pinned,
+        Err(refusal) => {
+            unmet.push(*refusal);
+            None
+        }
+    };
+    if unmet.is_empty() {
+        Ok(pinned)
+    } else {
+        Err(crate::snapshot::sorted(unmet))
+    }
 }
 
 /// The writer's second decision, on the states `after` of its staged

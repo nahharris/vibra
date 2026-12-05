@@ -96,6 +96,7 @@ fn fmt_payload(text: String) -> Payload {
         durable: false,
         text: Some(text),
         voids: Vec::new(),
+        complete: true,
     })
 }
 

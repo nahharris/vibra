@@ -119,17 +119,29 @@ short, preferably one word: `edit imports` organizes imports.
   no diagnostic. `run` selects its target before it checks anything and
   then checks that target, so a selector that names no binary target is
   answered with no diagnostic whatever the sources hold.
+- An operand of `--expect-approval` or `--expect-revision` that is not a
+  `DIGEST` can equal no identity: on every supported command that takes the
+  option it is `@command.invalidInput`, exit 2, with no diagnostic,
+  decided from the argument alone before anything is read, as a `TARGET`
+  that is not an atom is.
 - Every mutating command takes `--expect-revision DIGEST` at most once, the
   workspace revision the caller planned against; with it a different
-  revision is `@tool.stalePlan` with nothing written. `check`, `test`, `run`,
-  and every mutating command take `--expect-approval DIGEST` at most once;
-  with it one decision is made before the command does anything, a
+  revision, or none where the capture failed, is `@tool.stalePlan` with
+  nothing written. `check`, `test`, `run`, and every mutating command take
+  `--expect-approval DIGEST` at most once; with it one decision is made on
+  the snapshot the command read first, before it plans, runs, or writes, a
   syntax-only `fmt` included, and, for a mutating command, again on its
   result before its first move: the approval must exist, be current for the
   snapshot, and be the approval of the command's target or in force for its
-  own, else `@project.staleApproval`; a mutating command whose result would
-  void it is refused as `@tool.actionDenied` with nothing written;
-  `approve --write` is refused under the pin of the target it would renew.
+  own, else `@project.staleApproval`, and where the capture failed no
+  approval is current; a mutating command whose result would void it is
+  refused as `@tool.actionDenied` with nothing written; `approve --write` is
+  refused under the pin of the target it would renew. The expected revision
+  and the pin are preconditions on that snapshot and are decided together:
+  every one that does not hold is stated in the one refusal, beside the
+  capture's faults where the command reports them (`check`, `test`, `run`,
+  `approve`, `lint`; a syntax-only `fmt` reports none of its own), in the
+  envelope's order.
   A mutating command without `--write` decides everything its write decides
   before the first move, in the same order, the expected revision and the
   pin before its plan, and answers what the write would answer there.
@@ -298,11 +310,11 @@ extension alone selects the grammar, so a section only the library admits is
 reported as in any other file. The toolchain's own tests keep those files
 canonical.
 
-| Outcome | `changed` | `written` | `text` | `voids` |
-| --- | --- | --- | --- | --- |
-| preview | input bytes differ from the formatted bytes | `false` | the formatted text | `[]` |
-| written | `true` | `true` | `null` | the approvals the write voids, as a plan's `voids` |
-| diagnostics prevent writing | as computed | `false` | the planned text | `[]` |
+| Outcome | `changed` | `written` | `text` | `voids` | `complete` |
+| --- | --- | --- | --- | --- | --- |
+| preview | input bytes differ from the formatted bytes | `false` | the formatted text | `[]` | as a plan's `complete` |
+| written | `true` | `true` | `null` | the approvals the write voids, as a plan's `voids` | as a plan's `complete` |
+| diagnostics prevent writing | as computed | `false` | the planned text | `[]` | as a plan's `complete` |
 
 - The formatter MUST NOT rename an identifier, drop or add an `as`, or
   reorder operands, labelled arguments, field initializers, or dict pairs. A
@@ -321,7 +333,10 @@ canonical.
   pinned set and voids nothing, while a project file or a module an approval
   pins is, so `fmt --write` that changes its bytes carries the approvals it
   voids and why in `voids`, as a plan does, and is refused under a pin of
-  one. When checking is unavailable, or a module of the snapshot
+  one. `complete` is `false` exactly when the plan of the write is: where
+  the state before had no snapshot no approval is read, `voids` is empty,
+  and `complete` says that it could not be decided. When checking is
+  unavailable, or a module of the snapshot
   is over the source nesting limit, formatting proceeds from exact syntax
   facts; no incomplete fact authorizes a semantic edit.
 
@@ -405,8 +420,11 @@ Every structured response is a closed object with these fields:
 ```
 
 - `workspaceRevision` is `null` only when no snapshot was taken (help,
-  `reference`, a command-line error, failed discovery, or a package another
-  vibra command holds) and for invalid input. It is never invented.
+  `reference`, a command-line error, failed discovery, a capture that
+  failed, or a package another vibra command holds) and for invalid input.
+  It is never invented: a revision of the inputs a failed capture did read
+  would name less than the tree, so none is stated, and an expected
+  revision given against such a tree matches nothing.
 - `status` is `passed`, `refuted`, `unknown`, or `unsupported`. It describes
   the observation requested. Passing sampled tests is `passed` for that run,
   not a universal claim about the program. The result fixes it, as the table
@@ -521,7 +539,7 @@ in the
 | `help` | `usage`: string; `capabilities`: `CommandCapability[]` |
 | `project init` | `workspace`: string; `created`: string[] |
 | `project inspect` | `project`: VIBON text or null; `targets`: `TargetSummary[]`; `dependencies`: `DependencySummary[]` |
-| `fmt` | `path`: string; `changed`: boolean; `written`: boolean, the one commit indicator of every mutating command, per document: true once the document's move returned; `durable` is true once its directory's flush after the move returned; `durable`: boolean; `text`: string or null; `voids`: `Voided[]` |
+| `fmt` | `path`: string; `changed`: boolean; `written`: boolean, the one commit indicator of every mutating command, per document: true once the document's move returned; `durable` is true once its directory's flush after the move returned; `durable`: boolean; `text`: string or null; `voids`: `Voided[]`; `complete`: boolean, `false` exactly when the plan of the write is |
 | `check` | `accepted`: boolean; `obligations`: `ObligationRecord[]` |
 | `lint` | `accepted`: boolean, the verdict of the result the command wrote or previewed; `plan`: `EditPlan` or null; `applied`: boolean, as for `edit`; `resultingRevision`: digest or null |
 | `query` | `subject`: string; `resolvedKind`: one of `position`, `entity`, `slot`, `diagnosticCode`, `workspace`, or null; `identity`: `Identity` or null; `metadata`: object; `expansions`: object |
@@ -864,11 +882,13 @@ as a fact in its `approvals` list with every cause that is independently
 known (a changed binding as cause `@binding`); a stale approval refuses
 nothing by itself. The pin a caller gives with `--expect-approval` is the
 boundary: it refuses as `@project.staleApproval` (a changed binding as
-`@grant.invalidBinding`, one diagnostic whatever the causes) before
-anything else, and a mutating command whose result would void it as
-`@tool.actionDenied`. Changing a guard, a consequence, a test, or an
-implementation's choice is never a witness-only change. An edit's plan says
-which approvals its result voids and why, against which approved identity.
+`@grant.invalidBinding`, one diagnostic whatever the causes), decided on
+the snapshot the command read first, before the plan, with every other
+precondition that does not hold, and a mutating command whose result
+would void it as `@tool.actionDenied`. Changing a guard, a consequence, a
+test, or an implementation's choice is never a witness-only change. An
+edit's plan says which approvals its result voids and why, against which
+approved identity.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -881,8 +901,11 @@ which approvals its result voids and why, against which approved identity.
 | `selection` | list of `Atom` sorted by canonical text | the acceptance selection, as test selectors |
 | `toolchain` | `Str` | `sha256:` and the SHA-256 of the canonical bytes of the `@toolchain.v2` record |
 
-The document's identity is `sha256:` and the SHA-256 of its canonical bytes,
-which are the file's bytes. The example is shape only; its identities and
+The document's identity is `sha256:` and the SHA-256 of the file's bytes,
+so a person computes it with any hashing tool. `approve --write` writes the
+canonical bytes of the record, so for a document the tool wrote the two
+agree; a document whose bytes are not canonical is an approval under its
+file's hash, and no fault. The example is shape only; its identities and
 digests are placeholders:
 
 ```vibon
@@ -1348,11 +1371,12 @@ hold over its package set:
 
 1. hold every local package of the set, exclusively, through its
    coordination file, before the first read;
-2. capture, compute the plan, and render the largest result the write can
-   end with (the report with every document's bits, the revision, and one
-   bounded failure record), refusing when it exceeds the output bound;
-3. verify the expected revision and admit the pin on the pre-state and on
-   the result;
+2. capture, and decide the expected revision and the pin on that
+   snapshot, before the plan, stating every one that does not hold;
+3. compute the plan, render the largest result the write can end with (the
+   report with every document's bits, the revision, and one bounded
+   failure record), refusing when it exceeds the output bound, and admit
+   the pin on the result;
 4. preflight every destination and replay every observation the captures
    recorded (the digest of every file read, the approval documents
    included, every directory listing as the base tree answered it, every

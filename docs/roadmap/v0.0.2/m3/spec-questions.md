@@ -494,9 +494,12 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   presentation lists the units whose modules are not pinned as
   `codeUnderRepair`, and the exit record repeats the limit.
 
-  The document's identity is `sha256:` and the SHA-256 of its canonical
-  bytes, which are the file's bytes, so a person computes it with any
-  hashing tool ([Q40](#q40-the-approval-pin-and---expect-approval)). The
+  The document's identity is `sha256:` and the SHA-256 of the file's
+  bytes, so a person computes it with any hashing tool
+  ([Q40](#q40-the-approval-pin-and---expect-approval)). The writer writes
+  the canonical bytes of the record, so the two agree for a document it
+  wrote; a document whose bytes are not canonical is an approval under its
+  file's hash, and no fault. The
   writer is the command of [Q8](#q8-the-command-that-presents-authority);
   the reader is every command that takes a snapshot, which captures the
   entries of `approvals/` whose name ends `.vibon` and does not begin with
@@ -1695,25 +1698,33 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   --expect-approval sha256:…`.
 - **Ruling (Hannah; the admission refined by the review ruling F5).** The
   approval document stays in the tree as canonical data, which version
-  control reviews; its identity is `sha256:` and the SHA-256 of its
-  canonical bytes ([Q7](#q7-the-approval-document-and-who-writes-it)). The
+  control reviews; its identity is `sha256:` and the SHA-256 of the file's
+  bytes ([Q7](#q7-the-approval-document-and-who-writes-it)). The
   envelope gains one field after `limits`: `approvals`, which states every
   approval the snapshot holds with its state
   ([Q61](#q61-the-approvals-an-envelope-states)), so every result names the
   approvals it saw or says none exists. `check`, `test`, `run`, and every
   mutating command take `--expect-approval DIGEST`, at most once.
-  **Admission is one function**, `approval::pin::admit`, called before a
-  command does anything, every command given the pin included (a
-  syntax-only `fmt` of a standalone file too), and, for a writer, again on
-  its staged result before its first move: the approval `D` must exist
-  among the approvals found, be current for the pre-state, and be the
-  approval of the command's target (`run TARGET --expect-approval D`
-  requires `D` to be that target's approval) or, for a command over the
-  whole workspace, be in force for its own target; else
-  `@project.staleApproval` ([Q9](#q9-the-code-of-a-void-approval)) before
-  anything else. An empty list of voided approvals is never read as
-  admission. A writer's result must keep `D` current: the staged result is
-  admitted too, and a result that would void `D` is `@tool.actionDenied`
+  **Admission is one function**, `approval::pin::admit`, called on the
+  snapshot the command read first, before it plans, runs, or writes, every
+  command given the pin included (a syntax-only `fmt` of a standalone file
+  too), and, for a writer, again on its staged result before its first
+  move: the approval `D` must exist among the approvals found, be current
+  for the pre-state, and be the approval of the command's target
+  (`run TARGET --expect-approval D` requires `D` to be that target's
+  approval) or, for a command over the whole workspace, be in force for its
+  own target; else `@project.staleApproval`
+  ([Q9](#q9-the-code-of-a-void-approval)). Where the capture failed no
+  snapshot exists, so no approval is current and the pin does not hold. The
+  pin and the expected revision are preconditions on that snapshot, and
+  preconditions commute: both are decided before the plan
+  (`approval::pin::preconditions`), and every one that does not hold is
+  stated in the one refusal, beside the capture's faults where the command
+  reports them (`check`, `test`, `run`, `approve`, `lint`), in the
+  envelope's order, no code first by a rule of its own. An empty list of
+  voided approvals is never read as admission. A writer's result must keep
+  `D` current: the staged result is admitted too, and a result that would void
+  `D` is `@tool.actionDenied`
   with nothing written ([Q10](#q10-what-an-approval-refuses)); whether a
   formatted file can void an approval is decided by the pinned set alone
   ([Q63](#q63-syntax-only-formatting-of-a-confined-file)). `approve --write --expect-approval
@@ -1927,8 +1938,8 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   has no identities to compare with; `voids` is empty, since no approval is
   current for a snapshot that does not exist, and the next `check` states
   every approval from the restored bytes; under a pin the write is refused
-  before anything else as `@project.staleApproval`, since the failed
-  capture found no approval to admit.
+  before its plan as `@project.staleApproval`, since the failed capture
+  found no approval to admit.
 - **Depends.** Steps 09, 17, 19. Rows `V2-TOOL-edit-replace-resulting-error`,
   `V2-TOOL-edit-project-dependency-insert-captured`,
   `V2-TOOL-edit-project-root-added-captured`,
@@ -2816,7 +2827,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   and is refused under a pin of one. Pre-state
   admission of a pin ([Q40](#q40-the-approval-pin-and---expect-approval))
   applies to every command given a pin, the formatting of a standalone file
-  included: a stale or missing `D` refuses it before anything else. A file
+  included: a stale or missing `D` refuses it before its plan. A file
   under the workspace's own `dep/` or `approvals/` stays closed; a
   directory of either name anywhere else is an ordinary directory. The
   alternative is to refuse `fmt --write` outside modules and project files,

@@ -210,7 +210,7 @@ fn round_trip() {
             .expect("its canonical bytes decode");
     assert_eq!(laid_out.canonical_bytes(), one_line.canonical_bytes());
     assert_eq!(one_line.canonical_bytes(), EXAMPLE_CANONICAL);
-    // The identity is of the file's bytes, which are the canonical bytes.
+    // The identity is of the file's bytes, here the canonical bytes.
     assert_eq!(one_line.identity(), sha(EXAMPLE_CANONICAL.as_bytes()));
 }
 

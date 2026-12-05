@@ -4,8 +4,10 @@
 //! The preview runs the same check, plan, and gate under a shared hold
 //! (`preview_approval`), and answers each refusal as the write does.
 //!
-//! The expected revision and the pin are decided first, on the capture
-//! alone: a refusal there answers the empty payload, nothing checked.
+//! The expected revision and the pin are decided first, together, on the
+//! capture alone: a refusal there answers every one that does not hold,
+//! with the capture's faults when it took no snapshot, and the empty
+//! payload, nothing checked.
 //!
 //! `docs/spec/05-tooling.md`, "Versioned envelope and results" (the result
 //! matrix of a mutating command) and "Command payloads" (`approve`), and
@@ -122,14 +124,16 @@ fn respond(invocation: &Invocation, outcome: ApprovalOutcome) -> Response {
         return refusal(format, name, reason);
     }
     let mut response = Response::captured(format, name.clone(), &capture);
-    if let Applied::Stale(None, diagnostic) | Applied::Denied(None, diagnostic) =
-        applied
-    {
-        // Refused before the check and the plan: no presentation.
+    if let Applied::Unmet(unmet) = applied {
+        // Refused before the check and the plan by every precondition that
+        // does not hold, with the capture's faults: no presentation.
         response.result = CommandOutcome::Diagnostics;
         response.status = status_for(CommandOutcome::Diagnostics);
-        response.diagnostics = vec![diagnostic];
+        response.diagnostics = capture.faults_with(unmet);
         response.approvals = approval_records(&approvals);
+        if capture.snapshot().is_none() {
+            reach(&mut response, capture.limits_reached());
+        }
         return response;
     }
     let renewal = match checked {
@@ -214,7 +218,7 @@ fn respond(invocation: &Invocation, outcome: ApprovalOutcome) -> Response {
         Applied::Unplanned(_) | Applied::Previewed(_) => {
             trapped(response, "the renewal was planned and no plan was answered")
         }
-        Applied::Blocked(_) | Applied::Invalid(_) => trapped(
+        Applied::Blocked(_) | Applied::Invalid(_) | Applied::Unmet(_) => trapped(
             response,
             "the write was refused its hold after it was planned",
         ),
