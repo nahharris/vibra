@@ -434,9 +434,10 @@ Every structured response is a closed object with these fields:
   snapshot was taken. It describes the snapshot `workspaceRevision` names,
   the one the command read first, which for a mutating command is the tree
   before the write, whose effect on the approvals is its plan's `voids` and
-  whose resulting tree is `resultingRevision`; a command that checks that
-  snapshot, `query`, `approve`, and every `edit` with and without `--write`
-  among them, states each claim as the check decided it, as `check` does.
+  whose resulting tree is `resultingRevision`; a command that ran a check
+  of that snapshot for its own answer, every `edit` with and without
+  `--write` that staged its plan among them, states each claim as the check
+  decided it, as `check` does, and none runs a check only to state them.
   For `run`, it describes the snapshot the run started
   from; what the program then wrote under its grants is the program's
   authority.

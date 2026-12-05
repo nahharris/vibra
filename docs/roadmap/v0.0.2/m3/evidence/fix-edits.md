@@ -405,32 +405,43 @@ mutating command, and a command that checks it (`query`, `approve`, and
 `@unchecked` stays for a syntax-only `fmt`.
 
 **Fix.** `apply::Outcome` carries `approvals`, the states of the capture's
-approvals: on a check of it, or from its bytes for a syntax-only `fmt`
-with no pin, which checks nothing. The pin on the pre-state is decided on
-that list, the worst render of the bound renders it, and every answer of
-`edit`, `fmt`, and `approve` states it, so a write no longer states the
-tree it left: `Written` lost its `approvals`, and `Renewal` lost
-`approvals_after` and the two fields only it read. `approve` states the
-check of its renewal, which is a check of the same snapshot; its payload's
-`previous` is the approval found and `approval` the one written, as
-before. `query` states the approvals of a check of its snapshot
-(`vibra-cli/src/query.rs`). An `edit` and an `approve` check the snapshot
-they read once more than before, and a `query` that already checked for
-its facts checks it once more.
+approvals as the check the command ran on it decided: the check of a pin,
+or the planner's check of the snapshot before, which `Proposal` now
+carries. Where the command ran neither, the states come from the bytes,
+and no check runs only to fill the list. The pin on the pre-state is
+decided on that list, the worst render of the bound renders it, and every
+answer of `edit`, `fmt`, and `approve` states it, so a write no longer
+states the tree it left: `Written` lost its `approvals`, and `Renewal`
+lost `approvals_after` and the two fields only it read. `approve` states
+the check of its renewal; its payload's `previous` is the approval found
+and `approval` the one written, as before. `query` states the check it ran
+for its members (`QueryResult::approvals`), and the bytes when it ran
+none.
+
+Whether each command already ran the check for its own answer:
+
+| Command and form | Check of the snapshot read first | `approvals` |
+| --- | --- | --- |
+| `edit replace`, `insert`, `remove`, `fix`, `plan`, previewed or written, whose plan is staged | the planner's, for the plan's postconditions and voids | as that check decided |
+| the same, refused before staging: a syntax rejection, an invalid, ambiguous, or stale subject, slots that nest | none | from the bytes |
+| any mutating command refused by the expected revision | none | from the bytes |
+| any mutating command under `--expect-approval` | the pin's | as that check decided |
+| `approve TARGET`, previewed or written, of a binary target | the renewal's, which also refuses on an error | as that check decided |
+| `approve` of a name that is no binary target | none | from the bytes |
+| `fmt` with no pin | none: a module's candidate is checked, not the snapshot read | from the bytes, `@unchecked` |
+| `query` with a member or expansion that reads the check (`context`, `signature`, `type`, `effects`, `visibility`, `diagnostics`, `references`, `effectWitnesses`, and the expansions that read facts) at a slot, or an expansion that reads the package | the query's | as that check decided |
+| `query` with no such member, the structural query | none | from the bytes, `@unchecked` |
 
 | Row | Holds | Seen failing |
 | --- | --- | --- |
-| `atk_fix_edit_envelope_one_snapshot` | the review's table on tree G: `query @gate.main.meanText`, the edit preview, `fmt src/gate/main.vib`, and the edit write each name the revision `check` names before it; the approvals are those `check` states there, `@current`, but for `fmt`, `@unchecked`; on a fresh tree G the write that voids states `@current` beside its plan's void with `@file tests/helpers.vib`, and `check` on its `resultingRevision` states `@stale` with that cause | `feb69b57`: `query` stated `@unchecked` where `check` states `@current` |
+| `atk_fix_edit_envelope_one_snapshot` | the review's table on tree G, each line naming the revision `check` names before it: `query @gate.main.meanText --include signature`, the edit preview, and the edit write state the approvals `check` states there, `@current`; the structural `query @gate.main.meanText` and `fmt src/gate/main.vib` state `@unchecked`; on a fresh tree G the write that voids states `@current` beside its plan's void with `@file tests/helpers.vib`, and `check` on its `resultingRevision` states `@stale` with that cause | `feb69b57`: `query @gate.main.meanText --include signature` stated `@unchecked` where `check` states `@current` |
+| `atk_fix_edit_envelope_unchecked_before_the_check` | an edit refused by a syntax rejection of its text and one refused by a wrong expected revision, previewed and written, state `@unchecked`, tree equal | `adcdba7c`, which checked for every edit: `@current` |
 | `atk_fix_edit_approve_envelope_one_snapshot` | `approve @gate --write` on tree G with a stale approval: the envelope names the revision it read and states `@stale` with its `@file` cause, as `check` does there; `previous` is `@stale` with the identity found, `approval` is `@current`, and `check` then states the written identity `@current` | `feb69b57`: the envelope stated the written approval `@current` |
 
-Four rows stated the old rule and now state the ruling, which decides each
+Three rows stated the old rule and now state the ruling, which decides each
 by "the envelope's `workspaceRevision` and `approvals` describe the same
-snapshot: the one the command read first", and "`edit` … and `query`
-answer `@current` where `check` does":
+snapshot: the one the command read first":
 
-- `atk_approval_matrix` (vibra-cli) expected `query @workspace` to state
-  both approvals `@unchecked`; it now states them as `check` does, and
-  `fmt` alone keeps `@unchecked`.
 - `atk_approve_write_creates_document` (vibra-cli) expected the envelope to
   state the written approval; the tree it read holds none, so it states
   none, and the following `check` states the written one `@current`.
@@ -442,7 +453,11 @@ answer `@current` where `check` does":
   from the written result; it now reads it from the outcome, the tree the
   write read, and a check of the tree after states it stale too.
 
-Commit `adcdba7c`.
+`atk_approval_matrix` (vibra-cli) keeps its expectation that a structural
+`query @workspace` states both approvals `@unchecked`.
+
+Commits `adcdba7c` and the step's last commit, which takes out the check
+`adcdba7c` added to the commands that ran none.
 
 ### Cross rows
 

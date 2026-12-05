@@ -341,6 +341,7 @@ fn renewal(capture: &WorkspaceCapture, target: &str) -> (Checked, Planned) {
             observations,
             overlay,
             texts: std::collections::BTreeMap::new(),
+            approvals: Some(check.approvals().to_vec()),
         })),
     )
 }

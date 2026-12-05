@@ -98,21 +98,18 @@ pub fn run(invocation: &Invocation) -> Response {
             response
                 .workspace_revision
                 .clone_from(&result.workspace_revision);
-            // An answer from the snapshot states its approvals as `check`
-            // states them on it; a code subject takes no snapshot and states
+            // An answer from the snapshot states its approvals: as the check
+            // the query ran for its members decided them, from the bytes
+            // when it ran none; a code subject takes no snapshot and states
             // none.
             response.approvals = crate::render::approval_records(
                 &capture
                     .snapshot()
                     .filter(|_| result.workspace_revision.is_some())
                     .map(|snapshot| {
-                        vibra_workspace::check_snapshot(
-                            snapshot,
-                            None,
-                            &vibra_workspace::approval::Expectations::default(),
-                        )
-                        .approvals()
-                        .to_vec()
+                        result.approvals.clone().unwrap_or_else(|| {
+                            vibra_workspace::approval::state(snapshot, None)
+                        })
                     })
                     .unwrap_or_default(),
             );

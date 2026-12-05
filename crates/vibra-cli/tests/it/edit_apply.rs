@@ -1798,17 +1798,23 @@ fn atk_fix_edit_not_the_result() {
 const MEAN_TEXT: &str = "\"return \\\"none\\n\\\"\"";
 
 /// `ATK-fix-edit-envelope-one-snapshot` (RE-15): the review's table on tree
-/// G. Each line's envelope names the revision `check` names just before it
-/// and states the approvals `check` states on that revision: `@current` for
-/// `query`, an edit preview, and an edit write; `@unchecked` for a
-/// syntax-only `fmt`, which checks nothing. A write that voids states the
-/// approval of the tree it read, `@current`, beside the void its plan lists,
-/// and `check` on its result states it `@stale` with the same cause.
+/// G. Each line's envelope names the revision `check` names just before it.
+/// A line that ran the check states the approvals `check` states on that
+/// revision, `@current`: a `query` with a member that reads the check
+/// (`--include signature`), an edit preview, and an edit write. A line that
+/// ran none states them from the bytes, `@unchecked`: a structural `query`
+/// and a syntax-only `fmt`. A write that voids states the approval of the
+/// tree it read, `@current`, beside the void its plan lists, and `check` on
+/// its result states it `@stale` with the same cause.
 #[test]
 fn atk_fix_edit_envelope_one_snapshot() {
     let tree = case_tree(GATE);
-    let lines: [(&[&str], bool); 4] = [
-        (&["query", "@gate.main.meanText"], true),
+    let lines: [(&[&str], bool); 5] = [
+        (&["query", "@gate.main.meanText"], false),
+        (
+            &["query", "@gate.main.meanText", "--include", "signature"],
+            true,
+        ),
         (
             &["edit", "replace", "@gate.main.meanText.do", MEAN_TEXT],
             true,
@@ -1917,4 +1923,46 @@ fn atk_fix_edit_approve_envelope_one_snapshot() {
         after.document["approvals"][0]["identity"],
         document["payload"]["approval"]["identity"]
     );
+}
+
+/// `ATK-fix-edit-envelope-unchecked-before-the-check` (RE-15): an edit
+/// refused before any check runs states the approvals from the bytes,
+/// `@unchecked`: a syntax rejection of its text, which the planner refuses
+/// before it stages and checks, and a wrong expected revision, refused
+/// before the plan; each previewed and written, the tree equal.
+#[test]
+fn atk_fix_edit_envelope_unchecked_before_the_check() {
+    let tree = case_tree(GATE);
+    let zero = zero();
+    let lines: [Vec<&str>; 2] = [
+        vec!["edit", "replace", "@gate.main.meanText.do", "\"return (\""],
+        vec![
+            "edit",
+            "replace",
+            "@gate.main.meanText.do",
+            MEAN_TEXT,
+            "--expect-revision",
+            &zero,
+        ],
+    ];
+    for line in lines {
+        for write in [false, true] {
+            let mut arguments = line.clone();
+            if write {
+                arguments.push("--write");
+            }
+            let before = contents(tree.path(), true);
+            let answered = json(tree.path(), &arguments);
+            let document = &answered.document;
+            assert_eq!(answered.code, 1, "{arguments:?}: {document}");
+            assert_eq!(
+                document["approvals"][0]["state"], "@unchecked",
+                "{arguments:?}"
+            );
+            assert_eq!(document["approvals"][0]["causes"], serde_json::json!([]));
+            assert_eq!(contents(tree.path(), true), before, "{arguments:?}");
+        }
+    }
+    let check = json(tree.path(), &["check"]);
+    assert_eq!(check.document["approvals"][0]["state"], "@current");
 }
