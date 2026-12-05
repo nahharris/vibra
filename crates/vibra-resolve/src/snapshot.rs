@@ -174,6 +174,41 @@ impl ResolvedReference {
     }
 }
 
+/// One name of a local module that the module scope bound to an import: the
+/// first name of a path in a body, a signature, a guard, a row, a type, or an
+/// `impl` target, or a bare name in a pattern, looked up and found to be the
+/// import's local name. It is the record of which import a name resolves
+/// through, whether or not the import itself resolved, and it is not part of
+/// the `@resolved.v2` observation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImportUse {
+    pub(crate) source_id: String,
+    pub(crate) import: ByteSpan,
+    pub(crate) span: ByteSpan,
+}
+
+impl ImportUse {
+    /// The source identity of the module, which holds both the import and
+    /// the name.
+    #[must_use]
+    pub fn source_id(&self) -> &str {
+        &self.source_id
+    }
+
+    /// The bytes of the `use` the name is bound through, opener to closer:
+    /// the span of its [`ResolvedImport`].
+    #[must_use]
+    pub const fn import(&self) -> ByteSpan {
+        self.import
+    }
+
+    /// The bytes of the name.
+    #[must_use]
+    pub const fn span(&self) -> ByteSpan {
+        self.span
+    }
+}
+
 /// The local bindings visible at one statement of a body. It is not part of
 /// the `@resolved.v2` observation.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -229,6 +264,9 @@ pub struct Resolution {
     pub(crate) declarations: Vec<ResolvedDeclaration>,
     pub(crate) imports: Vec<ResolvedImport>,
     pub(crate) references: Vec<ResolvedReference>,
+    /// Every name of the local modules bound through an import; not part of
+    /// the observation.
+    pub(crate) import_uses: Vec<ImportUse>,
     /// The declarations of the embedded library's modules, members of its
     /// `impl` blocks included; not part of the observation.
     pub(crate) library_declarations: Vec<ResolvedDeclaration>,
@@ -300,6 +338,14 @@ impl Resolution {
         &self.references
     }
 
+    /// Every name of the local modules that the module scope bound to an
+    /// import, sorted by source and span: which import each name resolves
+    /// through. It is not part of the `@resolved.v2` observation.
+    #[must_use]
+    pub fn import_uses(&self) -> &[ImportUse] {
+        &self.import_uses
+    }
+
     /// The declarations of the embedded standard library's modules, members
     /// of its `impl` blocks included, sorted by identity. They are not part
     /// of the `@resolved.v2` observation, which holds the local package.
@@ -338,6 +384,13 @@ impl Resolution {
         sort_references(&mut self.references);
         sort_references(&mut self.library_references);
         self.imports.sort_by(|left, right| {
+            (&left.source_id, left.span.start(), left.span.end()).cmp(&(
+                &right.source_id,
+                right.span.start(),
+                right.span.end(),
+            ))
+        });
+        self.import_uses.sort_by(|left, right| {
             (&left.source_id, left.span.start(), left.span.end()).cmp(&(
                 &right.source_id,
                 right.span.start(),
