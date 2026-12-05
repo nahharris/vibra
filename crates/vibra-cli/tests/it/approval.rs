@@ -1528,3 +1528,71 @@ fn atk_fix_identity_pin_beside_capture_fault() {
         }
     }
 }
+
+/// `V2-TOOL-fix-identity-fmt-incomplete` (RI-05): a plan made where the
+/// state before had no snapshot is marked `complete: false`, and the `fmt`
+/// payload carries the same mark, `false` exactly when a plan's would be. On
+/// the review's two trees, a capture fault beside `approvals/gate.vibon`,
+/// `fmt tests/main.vib --write` of the pinned module is written with
+/// `voids: []` and `complete: false`; on the same tree with no fault, its
+/// approval renewed over the spaced bytes so that it is current before the
+/// write, the same write names the approval in `voids`, cause `@file`, and
+/// is `complete: true`.
+#[test]
+fn atk_fix_identity_fmt_incomplete() {
+    let spaced = |tree: &TempDir| {
+        edit(
+            tree,
+            "tests/main.vib",
+            "assert.equal(2u8 code)",
+            "assert.equal(2u8    code)",
+        );
+    };
+    let base = tree_a("ri05-base");
+    let faults = capture_faults("ri05");
+    for (fault, tree) in faults
+        .iter()
+        .filter(|(fault, _)| matches!(*fault, "collision" | "nothing"))
+    {
+        spaced(tree);
+        let (code, document) = cli(tree.path(), &["fmt", "tests/main.vib", "--write"]);
+        assert_eq!(code, 0, "{fault}: {document}");
+        assert_eq!(
+            document["payload"],
+            json!({
+                "path": "tests/main.vib",
+                "changed": true,
+                "written": true,
+                "durable": true,
+                "text": null,
+                "voids": [],
+                "complete": false,
+            }),
+            "{fault}"
+        );
+    }
+    // The spaced bytes void the approval by hand; it is renewed over them,
+    // so it is current for the snapshot the write reads.
+    spaced(&base);
+    let (code, renewed) = cli(base.path(), &["approve", "@gate", "--write"]);
+    assert_eq!(code, 0, "{renewed}");
+    let approved = identity(&base, APPROVAL);
+    let (code, document) = cli(base.path(), &["fmt", "tests/main.vib", "--write"]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(
+        document["payload"],
+        json!({
+            "path": "tests/main.vib",
+            "changed": true,
+            "written": true,
+            "durable": true,
+            "text": null,
+            "voids": [{
+                "target": "@gate",
+                "identity": approved,
+                "causes": [{"kind": "@file", "subject": "tests/main.vib"}],
+            }],
+            "complete": true,
+        })
+    );
+}

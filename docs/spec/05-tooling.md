@@ -305,11 +305,11 @@ extension alone selects the grammar, so a section only the library admits is
 reported as in any other file. The toolchain's own tests keep those files
 canonical.
 
-| Outcome | `changed` | `written` | `text` | `voids` |
-| --- | --- | --- | --- | --- |
-| preview | input bytes differ from the formatted bytes | `false` | the formatted text | `[]` |
-| written | `true` | `true` | `null` | the approvals the write voids, as a plan's `voids` |
-| diagnostics prevent writing | as computed | `false` | the planned text | `[]` |
+| Outcome | `changed` | `written` | `text` | `voids` | `complete` |
+| --- | --- | --- | --- | --- | --- |
+| preview | input bytes differ from the formatted bytes | `false` | the formatted text | `[]` | as a plan's `complete` |
+| written | `true` | `true` | `null` | the approvals the write voids, as a plan's `voids` | as a plan's `complete` |
+| diagnostics prevent writing | as computed | `false` | the planned text | `[]` | as a plan's `complete` |
 
 - The formatter MUST NOT rename an identifier, drop or add an `as`, or
   reorder operands, labelled arguments, field initializers, or dict pairs. A
@@ -328,7 +328,10 @@ canonical.
   pinned set and voids nothing, while a project file or a module an approval
   pins is, so `fmt --write` that changes its bytes carries the approvals it
   voids and why in `voids`, as a plan does, and is refused under a pin of
-  one. When checking is unavailable, or a module of the snapshot
+  one. `complete` is `false` exactly when the plan of the write is: where
+  the state before had no snapshot no approval is read, `voids` is empty,
+  and `complete` says that it could not be decided. When checking is
+  unavailable, or a module of the snapshot
   is over the source nesting limit, formatting proceeds from exact syntax
   facts; no incomplete fact authorizes a semantic edit.
 
@@ -531,7 +534,7 @@ in the
 | `help` | `usage`: string; `capabilities`: `CommandCapability[]` |
 | `project init` | `workspace`: string; `created`: string[] |
 | `project inspect` | `project`: VIBON text or null; `targets`: `TargetSummary[]`; `dependencies`: `DependencySummary[]` |
-| `fmt` | `path`: string; `changed`: boolean; `written`: boolean, the one commit indicator of every mutating command, per document: true once the document's move returned; `durable` is true once its directory's flush after the move returned; `durable`: boolean; `text`: string or null; `voids`: `Voided[]` |
+| `fmt` | `path`: string; `changed`: boolean; `written`: boolean, the one commit indicator of every mutating command, per document: true once the document's move returned; `durable` is true once its directory's flush after the move returned; `durable`: boolean; `text`: string or null; `voids`: `Voided[]`; `complete`: boolean, `false` exactly when the plan of the write is |
 | `check` | `accepted`: boolean; `obligations`: `ObligationRecord[]` |
 | `lint` | `accepted`: boolean, the verdict of the result the command wrote or previewed; `plan`: `EditPlan` or null; `applied`: boolean, as for `edit`; `resultingRevision`: digest or null |
 | `query` | `subject`: string; `resolvedKind`: one of `position`, `entity`, `slot`, `diagnosticCode`, `workspace`, or null; `identity`: `Identity` or null; `metadata`: object; `expansions`: object |
