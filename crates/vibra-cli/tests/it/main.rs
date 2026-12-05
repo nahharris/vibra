@@ -29,6 +29,7 @@ mod check;
 mod edit_apply;
 mod edit_fix;
 mod edit_operations;
+mod edit_rename;
 mod eval;
 mod examples;
 mod exit;

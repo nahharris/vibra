@@ -133,9 +133,13 @@ short, preferably one word: `edit imports` organizes imports.
   A mutating command without `--write` decides everything its write decides
   before the first move, in the same order, the expected revision and the
   pin before its plan, and answers what the write would answer there.
-- `edit fix` needs exactly one applicable safe fix. `edit rename` needs one
-  resolved renameable identity. A subject that selects nothing is invalid
-  input; one whose part selects several candidates with no ordinal part
+- `edit fix` needs exactly one applicable safe fix. `edit rename` needs a
+  subject atom that names a declaration with an identity: a top-level
+  declaration of a local unit, a member, a case, or an associated type. A
+  field, a labelled parameter, a type parameter, and a local have no subject
+  and are rewritten with `replace` of the slot that holds them; a subject
+  that names no identity is invalid input. A subject that selects nothing is
+  invalid input; one whose part selects several candidates with no ordinal part
   after it is `@tool.invalidPlan` with each candidate related, and so is a
   plan whose operations name slots that nest or overlap. No tool guesses an
   edit. `reference` takes no snapshot and reads no file of the workspace.
@@ -1426,9 +1430,10 @@ file exclusively, or cannot lock a file MUST refuse before writing.
 
 Rename rejects discards, generated nodes, keywords, and a new name that is
 a reserved word or a prelude name; a collision, a shadowing, or a private
-access the new name causes is a resulting diagnostic. A field is renamed
-only where resolution binds a token to that field; an equal atom or string
-is left alone. Edits reach the modules and project files of the local
+access the new name causes is a resulting diagnostic. A rename edits the
+renamed declaration's name and every token bound to its identity, and no
+other; an equal atom, an equal string, and a name bound to another declaration
+are left alone. Edits reach the modules and project files of the local
 packages, a `@path` dependency beneath the root included, and syntax-only
 formatting reaches a confined `.vib` or `.vibon` file that is no module, no
 project file, no approval, and no lock, which enters no snapshot and voids

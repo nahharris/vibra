@@ -466,6 +466,11 @@ pub(crate) struct Program<'a> {
     /// The first repeat of each row that resolves despite it
     /// ([`super::effects::rows::resolve`]).
     pub(crate) repeats: super::effects::rows::Repeats,
+    /// The interface member each member of an `impl` of a local module
+    /// implements, as `Program::impl_body` pairs them: the member's identity
+    /// and the interface member's, by the member's identity. A member whose
+    /// header is recovered, so that it has no name, has none.
+    pub(crate) implemented: BTreeMap<String, String>,
     local_package: PackageName,
     embedded_package: PackageName,
 }
@@ -523,6 +528,7 @@ impl<'a> Program<'a> {
             goals: RefCell::new(Vec::new()),
             callable_warnings: super::effects::values::Warnings::default(),
             repeats: super::effects::rows::Repeats::default(),
+            implemented: BTreeMap::new(),
             local_package: inputs.local.clone(),
             embedded_package: inputs.embedded.clone(),
         };

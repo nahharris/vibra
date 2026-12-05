@@ -82,6 +82,11 @@ pub enum SlotKind {
     },
     /// A whole data document.
     DataDocument,
+    /// One name of a source document: a single identifier token, the name of
+    /// a declaration or a name of a path that refers to one.
+    Name,
+    /// The locator of a `use`: a single atom token.
+    Locator,
 }
 
 /// The parse of a text as one slot's node or a container's items: the host
@@ -293,6 +298,12 @@ fn host_of(kind: SlotKind) -> Option<Host> {
             mode: DocumentMode::Data,
             path: &[],
         }),
+        SlotKind::Name => Some(Host::source(
+            "let ",
+            ": {} be {} endlet",
+            &[SyntaxKind::ModuleLet],
+        )),
+        SlotKind::Locator => Some(Host::source("use ", " enduse", &[SyntaxKind::Use])),
         SlotKind::DataItems { record } => Some(Host {
             before: if record { "{" } else { "[" }.to_owned(),
             after: if record { "}" } else { "]" },
@@ -882,6 +893,29 @@ fn yielded<'a>(
                 return Err(fault(first_leaf(second), "the text holds a second value"));
             }
         },
+        SlotKind::Name | SlotKind::Locator => {
+            let wanted = if kind == SlotKind::Name {
+                SyntaxKind::Identifier
+            } else {
+                SyntaxKind::Atom
+            };
+            match items.as_slice() {
+                [one] if one.kind() == wanted => {}
+                [] => return Err(fault(region, "the text holds no token")),
+                [one] => {
+                    return Err(fault(
+                        first_leaf(one),
+                        "the text is a token of another kind",
+                    ));
+                }
+                [_, second, ..] => {
+                    return Err(fault(
+                        first_leaf(second),
+                        "the text holds a second token",
+                    ));
+                }
+            }
+        }
         SlotKind::Module
         | SlotKind::Section { .. }
         | SlotKind::DataItems { .. }

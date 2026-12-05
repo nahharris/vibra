@@ -330,10 +330,10 @@ fn write_applies_the_plan_the_preview_shows() {
     assert_eq!(written, preview["payload"]["plan"]);
 }
 
-/// A plan holding an operation whose planner is outside this release is
-/// unavailable with that planner's diagnostic.
+/// A plan holding a rename is planned through the rename's deriver: it is
+/// no longer unavailable.
 #[test]
-fn a_plan_with_a_rename_is_unavailable() {
+fn a_plan_with_a_rename_is_planned() {
     let directory = tree("edit-cli-rename");
     let (code, document) = edit(
         &directory,
@@ -342,6 +342,10 @@ fn a_plan_with_a_rename_is_unavailable() {
             "[{kind: @rename subject: @app.math.quad name: \"four\"}]",
         ],
     );
-    assert_eq!(code, 4, "{document}");
-    assert_eq!(codes(&document), ["@tool.unavailable"]);
+    assert_ne!(code, 4, "{document}");
+    assert!(
+        !codes(&document)
+            .iter()
+            .any(|code| code == "@tool.unavailable")
+    );
 }

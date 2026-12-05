@@ -245,6 +245,17 @@ pub enum Derived {
         /// The items' source text.
         text: String,
     },
+    /// The one token at `span` of the captured module `path` replaced by
+    /// `text`, one token of the same kind: an identifier (a name a rename
+    /// writes), or an atom (the locator of a `use`).
+    Token {
+        /// The workspace path of the module.
+        path: String,
+        /// The token replaced.
+        span: ByteSpan,
+        /// The token that takes its place.
+        text: String,
+    },
 }
 
 /// Plans `operations` against `capture` as one unit, as [`plan`] does, the
@@ -656,6 +667,35 @@ fn prepare_derived(
                     exists: true,
                 },
                 span,
+                fragment: Some(fragment),
+            })
+        }
+        Derived::Token { path, span, text } => {
+            base_document(capture, path).map_err(invalid)?;
+            let kind = if text.starts_with('@') {
+                NodeKind::Locator
+            } else {
+                NodeKind::Name
+            };
+            let fragment = parse(kind, text).map_err(|diagnostics| {
+                Box::new(Planned::Syntax(
+                    diagnostics
+                        .into_iter()
+                        .map(|diagnostic| diagnostic.with_source_id(text_source(index)))
+                        .collect(),
+                    BTreeMap::from([(text_source(index), text.clone())]),
+                ))
+            })?;
+            Ok(Resolved {
+                index,
+                act: Act::Replace,
+                slot: Slot {
+                    path: path.clone(),
+                    span: *span,
+                    kind: SlotKind::Position,
+                    exists: true,
+                },
+                span: *span,
                 fragment: Some(fragment),
             })
         }

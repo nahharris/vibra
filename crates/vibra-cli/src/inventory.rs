@@ -306,6 +306,7 @@ pub static LINES: [Line; 24] = [
         options: MUTATING,
         supported: crate::edit::rename::SUPPORTED,
         operations: &["edit"],
+        schema_ids: EDIT_SCHEMA_IDS,
         ..UNSUPPORTED
     },
     Line {

@@ -442,14 +442,13 @@ fn a_fix_and_a_replace_plan_alike_in_either_order() {
 /// A kind outside this release is unavailable wherever it stands in the
 /// list, with the same diagnostic.
 #[test]
-fn a_rename_is_unavailable_in_either_order() {
-    let rename = Operation::Rename {
-        subject: atom("@app.main.read"),
-        name: "load".to_owned(),
+fn an_imports_is_unavailable_in_either_order() {
+    let imports = Operation::Imports {
+        path: "src/app/main.vib".to_owned(),
     };
     let answers = [
-        planned_list(DUPLICATE, &[replace_body(), rename.clone()]),
-        planned_list(DUPLICATE, &[rename, replace_body()]),
+        planned_list(DUPLICATE, &[replace_body(), imports.clone()]),
+        planned_list(DUPLICATE, &[imports, replace_body()]),
     ];
     let [Planned::Unavailable(first), Planned::Unavailable(second)] = &answers else {
         panic!("not unavailable twice: {answers:?}");

@@ -1056,6 +1056,28 @@ impl<'a> Program<'a> {
                 usable = false;
                 continue;
             };
+            // The pairing is decided here: the member implements `declared`.
+            let interface_member = self.modules.get(interface_module).map(|data| {
+                let kind = if declared.row.is_some() {
+                    "@proc"
+                } else {
+                    "@fn"
+                };
+                self.identity_of(
+                    &data.path,
+                    data.embedded,
+                    &interface_name,
+                    kind,
+                    &declared.name,
+                )
+            });
+            let local = self.modules.get(module).is_some_and(|data| !data.embedded);
+            if let Some(interface_member) = interface_member.filter(|_| local) {
+                self.implemented.insert(
+                    format!("{implementation}.{}", name.text()),
+                    interface_member,
+                );
+            }
             if let Some(default) = declared
                 .default
                 .filter(|_| !effects::members::sealed(self, declared.default))

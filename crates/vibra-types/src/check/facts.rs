@@ -679,6 +679,9 @@ pub(crate) struct Declared {
     pub(crate) definitions: BTreeMap<String, vibra_ir::TypeDefinition>,
     /// The encoded implementation record of each usable `impl` block.
     pub(crate) implementations: Vec<String>,
+    /// The interface member each member of an `impl` of a local module
+    /// implements, by the member's identity, as the checker paired them.
+    pub(crate) implemented: BTreeMap<String, String>,
 }
 
 /// The status of a fact computed from facts of `inputs` statuses and
@@ -815,6 +818,31 @@ impl Facts {
     #[must_use]
     pub fn implementations(&self) -> &[String] {
         &self.declared.implementations
+    }
+
+    /// The identity of the interface member that the member `identity` of
+    /// an `impl` of a local module implements, as the checker paired them
+    /// where it checks the implementation against its interface: `None` for
+    /// a declaration that is no such member, and for a member the checker
+    /// paired with no interface member (one with no name, or a name the
+    /// interface does not declare). Kept by every check; decided when the
+    /// header of the declaration the `impl` is written in is.
+    #[must_use]
+    pub fn implemented(&self, identity: &str) -> Option<&str> {
+        self.declared.implemented.get(identity).map(String::as_str)
+    }
+
+    /// The identity of every member of an `impl` of a local module that
+    /// implements the interface member `identity`, sorted: the converse of
+    /// [`implemented`](Self::implemented).
+    #[must_use]
+    pub fn implementers(&self, identity: &str) -> Vec<&str> {
+        self.declared
+            .implemented
+            .iter()
+            .filter(|(_, implemented)| implemented.as_str() == identity)
+            .map(|(member, _)| member.as_str())
+            .collect()
     }
 
     /// Keeps `obligations`, every obligation the check found.

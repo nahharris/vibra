@@ -42,6 +42,7 @@ fn help_json() {
             "edit insert",
             "edit remove",
             "edit plan",
+            "edit rename",
             "edit fix",
             "help"
         ]
@@ -131,7 +132,7 @@ fn help_names_what_it_supports_and_nothing_else() {
                 ),
                 Some(
                     "edit replace" | "edit insert" | "edit remove" | "edit plan"
-                    | "edit fix",
+                    | "edit rename" | "edit fix",
                 ) => (
                     json!(["edit"]),
                     json!(["toolingV2"]),
@@ -215,6 +216,7 @@ fn help_marks_unavailable() {
             "edit insert SUBJECT TEXT [--write]",
             "edit remove SUBJECT [--write]",
             "edit plan OPERATIONS [--write]",
+            "edit rename SUBJECT NEWNAME [--write]",
             "edit fix SUBJECT [--write]",
         ]
         .contains(line)
@@ -229,9 +231,9 @@ fn help_marks_unavailable() {
             .iter()
             .filter(|line| !line.contains("unavailable"))
             .count(),
-        14,
+        15,
         "exactly help, fmt, check, test, run, approve, eval, query, reference, \
-         the written edits, and `edit fix` are shown as working"
+         the written edits, `edit rename`, and `edit fix` are shown as working"
     );
     assert!(outcome.stderr.is_empty());
 }

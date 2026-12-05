@@ -11,8 +11,7 @@ Crates: `vibra-workspace`, `vibra-cli`, `conformance/cases`.
 ## Prerequisites
 
 - Read: [05 Transactional edit plans](../../../../spec/05-tooling.md#transactional-edit-plans)
-  ("Rename rejects…"; "A field is renamed only where resolution binds a
-  token to that field"); [05 Command surface](../../../../spec/05-tooling.md#command-surface)
+  ("Rename rejects…"); [05 Command surface](../../../../spec/05-tooling.md#command-surface)
   (`edit rename`, `NEWNAME`); [01 Declarations](../../../../spec/01-source-language.md#declarations)
   (shadowing); [02 Declared types](../../../../spec/02-type-system.md#declared-types);
   [architecture](../architecture.md) "The principle";
@@ -41,16 +40,17 @@ filled into the operation table of step 02; `vibra-cli::edit::rename::run`.
 
 ## Ordered tasks
 
-1. Subject: a renameable identity of the root project's units (Q19):
-   top-level declaration, member, case, field, type parameter, labelled
-   parameter, local binder; a module, `_`, a `@std` or dependency entity, a
+1. Subject: an atom that names a declaration with an identity in the root
+   project's units (Q19): a top-level declaration, a member, a case, an
+   associated type. A subject that names no identity (a section slot, a
+   name that is a field), a module, `_`, a `@std` or dependency entity, a
    recovered node: invalid input. `NEWNAME`: one valid identifier that is
    not a reserved word or a prelude name, else invalid input; the casing
    convention is `@style.casing` in `resultingDiagnostics`, never a refusal.
 2. The edits: the declaration's name token and every reference token
    resolution binds to the identity, in every local module (`@tests`
    included), each a one-token edit; an atom or string equal to the name
-   is untouched. A labelled parameter's rename edits every call's label.
+   is untouched.
 3. The staged snapshot is checked and reported as step 17 reports every
    operation: a collision or a shadowing the new name causes appears as
    `@name.redeclaration` (or the applicable name code) in
@@ -74,7 +74,7 @@ filled into the operation table of step 02; `vibra-cli::edit::rename::run`.
 
 | Rule | Positions, each with a positive and a negative row |
 | --- | --- |
-| every bound token is renamed | a use in the same module; in another module; in `@tests`; a member through its type; a field in a pattern and a projection; a label at a call; against: an equal atom, an equal string, a name in a comment, a same-spelled local in another scope |
+| every bound token is renamed | a use in the same module; in another module; in `@tests`; a member through its type; a case in a constructor and a pattern; against: an equal atom, an equal string, a name in a comment, a same-spelled local in another scope |
 | every binding survives | the good rename; against: a rename that would rebind a reference (caught as a collision or by the binding-map comparison) |
 | the report lists every void | a rename into `tests/`; against: a rename whose documents are all under `src/` |
 
@@ -84,17 +84,16 @@ Cases are `edit` under `toolingV2` with an operation of kind `@rename`.
 
 | Case id | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
-| `V2-TOOL-edit-rename-fn` | positive | `@app.math.double twice` with uses in two modules and a test | one edit per token: the declaration and each use; `documents` lists three files, each `@changed` | 05: "`edit rename` needs one resolved renameable identity" |
-| `V2-TOOL-edit-rename-postconditions-nominal` | positive | the same | `postconditions` has `@nominal` for `double` with before and after identities, `@witness` for each caller | 05: "A rename records any change of nominal or claim identity in `postconditions`" |
+| `V2-TOOL-edit-rename-fn` | positive | `@app.math.double twice` with uses in two modules and a test | one edit per token: the declaration and each use; `documents` lists three files, each `@changed` | 05: "`edit rename` needs a subject atom that names a declaration with an identity" |
+| `V2-TOOL-edit-rename-postconditions-nominal` | positive | the same | `postconditions` has two `@nominal` entries for `double`, the old identity ending and the new one beginning, `@witness` for each caller | 05: "A rename records any change of nominal or claim identity in `postconditions`" |
 | `V2-TOOL-edit-rename-type-members` | positive | `@app.model.User Person` with members and an `impl` | `@nominal` entries for the type, each member, and the `impl` block's members | 02: "its anchor has … the type or interface it is nested in as owner path" |
 | `V2-TOOL-edit-rename-claim-of-callers` | positive | the same | `@claim` for every declaration whose signature names `User` | 05: "A rename or move changes it, and the edit preview says so" |
-| `V2-TOOL-edit-rename-field` | positive | a field `name` of `User` to `fullName`, with a pattern, a projection, a constructor label, and an unrelated local `name` | the field's tokens edited; the local and an atom `@name` untouched | 05: "A field is renamed only where resolution binds a token to that field; an equal atom or string is left alone" |
-| `V2-TOOL-edit-rename-labelled` | positive | a labelled parameter `by` to `factor` | the declaration and each call's label edited | Q19 |
-| `V2-TOOL-edit-rename-local` | positive | a local `x` to `y` | the binder and its uses in the sequence | Q19 |
+| `V2-TOOL-edit-rename-interface-member` | positive | `@app.shape.Shape.area size`: two `impl` blocks in two modules, a call through a bound, a call on a concrete type, a default member no `impl` supplies | the interface member, each `impl` member the checker paired with it (`Facts::implementers`), and every token bound to them renamed; the default member untouched; result clean; bindings preserved | Q19 |
+| `V2-TOOL-edit-rename-impl-member` | negative | one `impl` member renamed alone | that member's own tokens only; `@type.missingAbstractMember` and `@name.unknownSymbol` in `resultingDiagnostics` | 02: an implementation MUST supply every abstract member |
 | `V2-TOOL-edit-rename-case` | positive | `Shape.circle` to `round` | the case and every constructor and pattern | Q19 |
-| `V2-TOOL-edit-rename-bindings-preserved` | positive | the tree of `V2-TOOL-edit-rename-fn` | the host test compares the binding map before and after: every reference bound to the same declaration, the renamed anchor substituted | 05: "`edit rename` needs one resolved renameable identity, and checks collisions before planning" |
+| `V2-TOOL-edit-rename-bindings-preserved` | positive | the tree of `V2-TOOL-edit-rename-fn` | the host test compares the binding map before and after: every reference bound to the same declaration, the renamed anchor substituted | 05: "A rename edits the renamed declaration's name and every token bound to its identity, and no other" |
 | `V2-TOOL-edit-rename-collision` | negative | to a name the module declares | `resultingDiagnostics` holds `@name.redeclaration`; `@command.diagnostics`; `applied: false` without `--write` | 05: "collisions" |
-| `V2-TOOL-edit-rename-shadowing` | negative | a local to a visible parameter's name | `@name.redeclaration` in the plan | 05: "shadowing"; 01: "No declaration or binder may shadow a visible name" |
+| `V2-TOOL-edit-rename-shadowing` | negative | a function to the name of a local binder of a body that calls it | `@name.redeclaration` in the plan | 05: "shadowing"; 01: "No declaration or binder may shadow a visible name" |
 | `V2-TOOL-edit-rename-keyword` | negative | `NEWNAME` `endfn` | `@command.invalidInput` | 05: "keywords" |
 | `V2-TOOL-edit-rename-prelude` | negative | `NEWNAME` `Option` | `@command.invalidInput` | 05: `NEWNAME` is "one valid identifier"; 01: a prelude name is `@name.reservedDeclaration` |
 | `V2-TOOL-edit-rename-discard` | negative | subject `_` | `@command.invalidInput` | 05: "Rename rejects discards" |
@@ -104,6 +103,7 @@ Cases are `edit` under `toolingV2` with an operation of kind `@rename`.
 | `V2-TOOL-edit-rename-several-documents` | positive | a public declaration used in two other modules | three documents in the plan, `voids: []` | Q15 |
 | `V2-TOOL-edit-rename-into-tests-voids` | positive | a declaration used in `tests/` under a current approval | the plan lists the test module among `documents` and the approval under `voids` with `kind: @file`; `@command.ok` | Q10: "the tool computes and states what changed"; Q49 |
 | `V2-TOOL-edit-plan-rename-and-replace` | positive | `plan` with `{kind: @rename subject: @app.math.double name: "twice"}` and a `replace` of a caller's body | both composed in one plan; the rename's `@nominal` entries beside the body's `@witness`; the plan's `uses` show the callers' tokens bound to the renamed identity | Q1: the derived operations in a plan; this step owns the first executable rename |
+| `V2-TOOL-edit-rename-no-identity` | negative | a subject that names no identity: the section slot `@app.math.double.do`, and a name that is a field | `@command.invalidInput` | Q19 |
 | `V2-TOOL-edit-rename-std-invalid` | negative | `@std.str.length` | `@command.invalidInput` | 05: "no edit reaches a vendored tree"; Q19 |
 | `V2-TOOL-edit-rename-module-invalid` | negative | `@app.math` | `@command.invalidInput` | Q19 |
 | `ATK-edit-rename-apply-one-module` | positive | `--write` of a rename whose uses are all in the declaring module | the one document replaced through the publisher; `applied: true`, `written: true` | 05: "replaced by one rename of its reserved file" |

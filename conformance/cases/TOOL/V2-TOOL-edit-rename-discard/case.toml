@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-rename-discard"
+rule = "V2-TOOL-edit-rename-discard"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a discard is no subject: invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

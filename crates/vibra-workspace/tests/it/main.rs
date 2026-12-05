@@ -19,6 +19,7 @@ mod edit_apply;
 mod edit_fix;
 mod edit_operations;
 mod edit_plan;
+mod edit_rename;
 mod edit_staged;
 mod eval;
 mod format;

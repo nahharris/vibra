@@ -70,15 +70,15 @@ fn unavailable_each() {
         checked += 1;
     }
     assert_eq!(
-        checked, 10,
+        checked, 9,
         "every line of the inventory but `help`, `fmt`, `check`, `test`, `run`, `approve`, `eval`, \
-         `query`, `reference`, the written edits, and `edit fix`"
+         `query`, `reference`, the written edits, `edit fix`, and `edit rename`"
     );
 }
 
 #[test]
 fn well_formed_lines_with_operands_and_options_are_unavailable() {
-    let lines: [&[&str]; 15] = [
+    let lines: [&[&str]; 14] = [
         &["project", "init"],
         &["project", "init", "dest"],
         &["project", "inspect"],
@@ -89,13 +89,12 @@ fn well_formed_lines_with_operands_and_options_are_unavailable() {
         &["build"],
         &["build", "@app", "--target", "x86_64-pc-windows-msvc"],
         &["lint"],
-        &["edit", "rename", "@app.main.f", "g", "--write"],
         &["edit", "imports", "src/a.vib", "--write"],
         &["mcp"],
         &["mcp", "--read-only", "x"],
         &["check", "--write-nothing"],
     ];
-    for line in &lines[..14] {
+    for line in &lines[..13] {
         let mut arguments = vec!["--format", "json"];
         arguments.extend_from_slice(line);
         let (code, document) = envelope(&arguments);
@@ -104,7 +103,7 @@ fn well_formed_lines_with_operands_and_options_are_unavailable() {
     }
     // The last row is not well formed: it names an option no line has.
     let mut arguments = vec!["--format", "json"];
-    arguments.extend_from_slice(lines[14]);
+    arguments.extend_from_slice(lines[13]);
     assert_eq!(run(&arguments).code, 2);
 }
 

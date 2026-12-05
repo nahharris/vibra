@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-rename-into-tests-voids"
+rule = "V2-TOOL-edit-rename-into-tests-voids"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#command-surface: a rename in a test module an approval in force pins: the plan voids that approval for the file"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

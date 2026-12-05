@@ -1081,6 +1081,7 @@ pub(crate) fn check_program(
             signatures: signature_records(&program),
             definitions: type_definitions(&program),
             implementations: implementation_records(&program),
+            implemented: program.implemented.clone(),
         },
         resolved: false,
     };

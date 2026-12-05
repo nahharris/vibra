@@ -1663,6 +1663,99 @@ fn a_choice_in_a_test_is_an_edge_from_the_test() -> Result<(), String> {
     Ok(())
 }
 
+/// The identity the checker recorded for the name at the `nth` occurrence
+/// of `needle` in `source`.
+fn identity_at(
+    result: &CheckResult,
+    source: &str,
+    needle: &str,
+    nth: usize,
+) -> Result<String, String> {
+    match &node(result, source, needle, nth)?.identity.value {
+        Some(Identity::Declaration(identity)) => Ok(identity.clone()),
+        other => Err(format!("`{needle}` #{nth} has the identity {other:?}")),
+    }
+}
+
+/// An interface with an abstract member and a default one, implemented by
+/// two types.
+const IMPLEMENTED: &str = "interface Shape
+  fn area
+    takes {value: Self}
+    returns n: I32
+  endfn
+  fn twice
+    takes {value: Self}
+    returns n: I32
+    do
+      return I32.add(Shape.area(value) Shape.area(value))
+  endfn
+endinterface
+
+type Square of I32
+  impl Shape
+    fn area
+      takes {value: Self}
+      returns n: I32
+      do
+        return 4i32
+    endfn
+  endimpl
+endtype
+
+type Circle of I32
+  impl Shape
+    fn area
+      takes {value: Self}
+      returns n: I32
+      do
+        return 3i32
+    endfn
+  endimpl
+endtype
+";
+
+/// Step 30, follow-up: the checker records, for each member of an `impl`,
+/// the interface member it pairs it with, reachable from either identity;
+/// a default member no `impl` supplies has no implementer.
+#[test]
+fn each_impl_member_names_the_interface_member_it_implements() -> Result<(), String> {
+    let result = clean(IMPLEMENTED)?;
+    let facts = result.facts();
+    let area = identity_at(&result, IMPLEMENTED, "area", 0)?;
+    let square = identity_at(&result, IMPLEMENTED, "area", 3)?;
+    let circle = identity_at(&result, IMPLEMENTED, "area", 4)?;
+    let twice = identity_at(&result, IMPLEMENTED, "twice", 0)?;
+    assert_ne!(square, circle);
+    assert_eq!(facts.implemented(&square), Some(area.as_str()));
+    assert_eq!(facts.implemented(&circle), Some(area.as_str()));
+    let mut both = vec![square.as_str(), circle.as_str()];
+    both.sort_unstable();
+    assert_eq!(facts.implementers(&area), both);
+    assert_eq!(facts.implemented(&area), None);
+    assert!(facts.implementers(&twice).is_empty());
+    Ok(())
+}
+
+/// Step 30, follow-up: a member with a recovered header, which has no
+/// name, and a member the interface does not declare are paired with
+/// nothing; the record exists only where the pairing is decided.
+#[test]
+fn an_unpaired_impl_member_has_no_record() -> Result<(), String> {
+    let source = IMPLEMENTED
+        .replacen("    fn area\n      takes {value: Self}\n      returns n: I32\n      do\n        return 3i32", "    fn\n      takes {value: Self}\n      returns n: I32\n      do\n        return 3i32", 1)
+        .replacen("  endimpl\nendtype\n\ntype Circle", "    fn perimeter\n      takes {value: Self}\n      returns n: I32\n      do\n        return 8i32\n    endfn\n  endimpl\nendtype\n\ntype Circle", 1);
+    assert_ne!(source, IMPLEMENTED);
+    let result = check_source(SOURCE, &source);
+    let facts = result.facts();
+    let area = identity_at(&result, &source, "area", 0)?;
+    let square = identity_at(&result, &source, "area", 3)?;
+    assert_eq!(facts.implementers(&area), [square.as_str()]);
+    let perimeter = identity_at(&result, &source, "perimeter", 0)?;
+    assert_eq!(facts.implemented(&perimeter), None);
+    Ok(())
+}
+
 /// 05 "Claim and witness": what decides is what the checker did at an
 /// error's site, never its code. A `@tool.unavailable` at a header the
 /// checker did not record as written is a recovery like any other: the

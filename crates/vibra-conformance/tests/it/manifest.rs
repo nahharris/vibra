@@ -993,10 +993,6 @@ fn every_edit_kind_answers_unavailable_through_the_table() {
     let capture = WorkspaceCapture::capture(&root, Discovery::Exact);
     let subject = AtomText::parse("@app.main").expect("an atom");
     let unplanned = [
-        Operation::Rename {
-            subject: subject.clone(),
-            name: "other".to_owned(),
-        },
         Operation::Imports {
             path: "src/app/main.vib".to_owned(),
         },
@@ -1004,6 +1000,16 @@ fn every_edit_kind_answers_unavailable_through_the_table() {
             path: "src/app/main.vib".to_owned(),
         },
     ];
+    // `rename` is planned (step 30): a module is no renameable identity.
+    let renamed = vibra_conformance::edit::answer(
+        &capture,
+        &[Operation::Rename {
+            subject: subject.clone(),
+            name: "other".to_owned(),
+        }],
+    )
+    .expect("an observation");
+    assert_eq!(renamed.verdict, Verdict::Refuted);
     // `fix` is planned (step 32): no safe fix applies in an empty module.
     let fixed =
         vibra_conformance::edit::answer(&capture, &[Operation::Fix { subject }])

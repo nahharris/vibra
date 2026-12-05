@@ -143,6 +143,8 @@ Markdown link.
 | Snapshot, claim and witness identity, after the table of the two identities | none | "An identity exists exactly when every field of its record is decided: a claim has none when the checker recovered from an error in the declaration's header, in a member's header, or in a declaration its signature needs, and a witness has none when it recovered from an error in a member's body or a dependency has no witness. The checker recovers from an error when, reporting it, it drops, replaces, or retypes something written, or leaves it uncomputed, whatever the error's code: `@tool.unavailable` at a form this checker does not support is such an error. An error reported while every fact at its site is recorded as written removes no identity: a repeated root, a missing required import, and what the review of checked guards and constant constructions finds, a proof that fails or reaches a limit, a guard outside the certified fragment, a pattern a construction may not match, or a lost obligation. Nor does an error that no field is computed from, so a sound declaration keeps both beside an error elsewhere." | step 32 report, question 1 |
 | Versioned envelope and results, the `approvals` bullet | "`@unchecked` is stated only when no cause is known and the one undecided cause, the entry's claim, needs a check that was not run." | the same, then "A check that ran and left the entry with no claim makes the approval `@stale` with a `@claim` cause." | step 32 report, question 1 |
 | Transactional edit plans, after the paragraph on the canonical text of a row | none | "A `before` or `after` is `@unavailable` exactly when that side's identity is undecided." | step 32 report, question 1 |
+| Command surface, the bullet on `edit fix` and `edit rename` | "`edit rename` needs one resolved renameable identity." | "`edit rename` needs a subject atom that names a declaration with an identity: a top-level declaration of a local unit, a member, a case, or an associated type. A field, a labelled parameter, a type parameter, and a local have no subject and are rewritten with `replace` of the slot that holds them; a subject that names no identity is invalid input." | Q19 |
+| Transactional edit plans, the paragraph on rename | "A field is renamed only where resolution binds a token to that field; an equal atom or string is left alone." | "A rename edits the renamed declaration's name and every token bound to its identity, and no other; an equal atom, an equal string, and a name bound to another declaration are left alone." | Q19 |
 
 ### Command surface, the block
 
@@ -410,9 +412,10 @@ file exclusively, or cannot lock a file MUST refuse before writing.
 
 Rename rejects discards, generated nodes, keywords, and a new name that is
 a reserved word or a prelude name; a collision, a shadowing, or a private
-access the new name causes is a resulting diagnostic. A field is renamed
-only where resolution binds a token to that field; an equal atom or string
-is left alone. Edits reach the modules and project files of the local
+access the new name causes is a resulting diagnostic. A rename edits the
+renamed declaration's name and every token bound to its identity, and no
+other; an equal atom, an equal string, and a name bound to another declaration
+are left alone. Edits reach the modules and project files of the local
 packages, a `@path` dependency beneath the root included, and syntax-only
 formatting reaches a confined `.vib` or `.vibon` file that is no module, no
 project file, no approval, and no lock, which enters no snapshot and voids

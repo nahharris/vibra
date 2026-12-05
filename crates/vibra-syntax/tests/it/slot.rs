@@ -928,3 +928,63 @@ fn fix_edit_nothing_follows_the_operand_of_a_section() {
     }
     assert!(rows > 0, "the tables name sections");
 }
+
+/// A name and a locator are one token each: a rename composes the token in
+/// the place of the one it replaces, and nothing else of the tree moves.
+#[test]
+fn a_name_and_a_locator_are_one_token_composed_in_place() {
+    let name = parse(SlotKind::Name, "twice").unwrap();
+    let host = name.host().text().unwrap();
+    assert_eq!(
+        name.nodes()
+            .iter()
+            .map(|node| (node.kind(), node.text(host)))
+            .collect::<Vec<_>>(),
+        [(SyntaxKind::Identifier, "twice")]
+    );
+    let locator = parse(SlotKind::Locator, "@app.math.twice").unwrap();
+    let host = locator.host().text().unwrap();
+    assert_eq!(
+        locator
+            .nodes()
+            .iter()
+            .map(|node| (node.kind(), node.text(host)))
+            .collect::<Vec<_>>(),
+        [(SyntaxKind::Atom, "@app.math.twice")]
+    );
+    let document = parse_source(None, MATH.as_bytes());
+    let composed = composed_text(
+        &document,
+        &[
+            Change::Replace {
+                span: span_of(MATH, "double"),
+                fragment: &name,
+            },
+            Change::Replace {
+                span: span_of(MATH, "@std.str"),
+                fragment: &locator,
+            },
+        ],
+    );
+    assert_eq!(
+        composed,
+        MATH.replace("double", "twice")
+            .replace("@std.str", "@app.math.twice")
+    );
+}
+
+/// Anything but one token of the kind is rejected.
+#[test]
+fn a_name_is_one_identifier_and_nothing_more() {
+    for (kind, text) in [
+        (SlotKind::Name, ""),
+        (SlotKind::Name, "endfn"),
+        (SlotKind::Name, "a b"),
+        (SlotKind::Name, "a.b"),
+        (SlotKind::Name, "@a"),
+        (SlotKind::Locator, "a"),
+        (SlotKind::Locator, "@a @b"),
+    ] {
+        assert!(parse(kind, text).is_err(), "{kind:?} {text:?}");
+    }
+}

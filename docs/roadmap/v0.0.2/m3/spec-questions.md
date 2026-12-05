@@ -984,10 +984,15 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   are renameable: a module, a local, a labelled parameter whose label is
   part of the call contract, a case, a field, a type parameter, an entity
   of `@std`? And what does `postconditions` hold?
-- **Ruling (integrator).** Renameable: a top-level declaration of a local
-  unit, a member, a case, a field, a type parameter, a labelled parameter
-  (every call site's label is edited, since resolution binds it), and a
-  local binder (within its sequence). Not renameable, as invalid input: a
+- **Ruling (Hannah).** `edit rename` renames what an atom names: a
+  declaration with an identity, and its subject is that atom. Renameable:
+  a top-level declaration of a local unit, a member, a case, and an
+  associated type. A field, a labelled parameter, a type parameter, and a
+  local have no subject ([Q1](#q1-how-an-agent-changes-code),
+  [Q48](#q48-the-slot-subject-grammar)) and are rewritten with `replace`
+  of the slot that holds them. A subject that names no identity, such as a
+  section slot or a name that is a field, is invalid input.
+- **Ruling (integrator).** Not renameable, as invalid input: a
   module, which is a file (a move is `remove` and `insert`, reported as
   the identity change it is); `_`; a `@std` or vendored entity; a name of a
   recovered node. `NEWNAME` that is a reserved word or a prelude name is
@@ -2817,6 +2822,43 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   never edited.
 - **Depends.** No row yet: the review of step 25 records the case
   (RE-14), and the ruling adds its rows.
+
+### Q65. The rename of an associated type and its choices
+
+- **Anchor.** [Q19](#q19-what-edit-rename-may-rename-and-what-it-reports)
+  names an associated type among what `edit rename` renames, and
+  [05 Transactional edit plans](../../../spec/05-tooling.md#transactional-edit-plans)
+  says a rename edits "every token bound to its identity". A choice in an
+  `impl` (`type Item of I32 endtype`) is to an associated type what a
+  member of an `impl` is to an interface member, but the pairing is made
+  twice and recorded nowhere: resolution pairs a choice with the
+  interface's associated type by name to scope the names inside the block
+  (`vibra-resolve/src/paths.rs`, the `associated` scope of an `impl`
+  block), and the checker pairs it again in `Program::impl_body`
+  (`vibra-types/src/check/interfaces.rs`, the choices checked against the
+  interface's associated types). Resolution's `implementation_members`
+  records an `impl`'s callables only, so a choice has no declaration
+  record and no identity, and `Facts::implemented` and
+  `Facts::implementers` carry no choice.
+- **Question.** Is a choice a declaration with an identity, so that the
+  rename of an associated type reaches the name of every choice paired
+  with it as the rename of an interface member reaches every member that
+  implements it? The tool as it stands renames the interface's
+  declaration and every use inside an `impl` that resolution binds to it;
+  the choice keeps its name, and the plan's `resultingDiagnostics` report
+  `@type.missingAbstractMember` (the implementation no longer chooses the
+  new name) and `@name.unknownSymbol` (the interface has no associated
+  type of the old name).
+- **Open; recommended answer.** A choice is a declaration: resolution
+  records it as it records an `impl`'s members, with the identity of the
+  `impl` and the choice's name; the pairing is decided once, in
+  resolution, and read by the checker; and `Facts::implemented` and
+  `Facts::implementers` carry it, so the rename of an associated type
+  renames every choice paired with it and every token bound to those
+  choices. The alternative is that `edit rename` refuses an associated
+  type as invalid input until a choice has an identity.
+- **Depends.** The associated-type row of step 30, stopped until the
+  ruling; the index of step 33, which reads the same record.
 ## Where the tree contradicts the M3 chapters
 
 These are not open questions. Each is a place where the code as it stands
@@ -2824,7 +2866,7 @@ differs from the specification, with the step that replaces it.
 
 | Where | The tree | The specification | Step |
 | --- | --- | --- | --- |
-| `crates/vibra-cli/src/inventory.rs` | `query`, `eval`, `edit fix`, `edit rename`, `edit imports`, `lint` are `supported: false` | available in M3 | 09, 15, 32, 30, 31, 34 |
+| `crates/vibra-cli/src/inventory.rs` | `query`, `eval`, `edit fix`, `edit imports`, `lint` are `supported: false` | available in M3 | 09, 15, 32, 31, 34 |
 | `crates/vibra-diagnostics/src/registry.rs` | every code's fix capability is `@none` | `edit fix` needs a `@safe` code (Q21) | 32 |
 | `crates/vibra-conformance/src/standard.rs` | no handler for `query`; `eval` and `edit` are no operations | `query` observes "the versioned query result" (Q30, Q31) | 02, 09, 15, 17 |
 | `crates/vibra-workspace/src/snapshot.rs` | no `approval` record is captured | the revision has `approval` records (Q7) | 02, 14 |

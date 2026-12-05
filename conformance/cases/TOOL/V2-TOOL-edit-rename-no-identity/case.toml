@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-rename-no-identity"
+rule = "V2-TOOL-edit-rename-no-identity"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#command-surface: a subject that names no identity, such as a section slot, is invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

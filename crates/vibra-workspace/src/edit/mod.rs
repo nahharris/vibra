@@ -285,7 +285,8 @@ mod tests {
             let written = matches!(
                 kind,
                 OperationKind::Replace | OperationKind::Insert | OperationKind::Remove
-            ) || kind == OperationKind::Fix;
+            ) || kind == OperationKind::Fix
+                || kind == OperationKind::Rename;
             match answer {
                 Some(Planned::InvalidInput(_)) if written => {}
                 Some(Planned::Unavailable(diagnostic)) if !written => assert_eq!(
