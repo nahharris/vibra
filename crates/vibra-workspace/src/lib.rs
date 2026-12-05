@@ -24,18 +24,33 @@
 //! [`AuditTrace`] of each test. [`library_source`] gives the text of an
 //! embedded library module by its source identity, for a span that lies in one.
 //!
+//! Every read of a capture goes through one [`FileTree`] ([`tree`]), which
+//! records what it observed, inside the acquisition loop of
+//! [`edit::coordination`]. The modules [`approval`], [`identity`],
+//! [`query`], [`edit`], [`slot`], [`present`], [`eval`], and
+//! [`approve_write`] are the seams the steps of milestone 3 fill.
+//!
 //! # Position in the architecture
 //!
-//! This crate depends on `vibra-diagnostics`, `vibra-fmt`, `vibra-host`,
-//! `vibra-interp`, `vibra-ir`, `vibra-resolve`, `vibra-syntax`, and
-//! `vibra-types`. It is the tooling crate that reads a project's files, and
-//! the only crate that holds an interpreter and the host broker at once; no
-//! language crate depends on it.
+//! This crate depends on `vibra-diagnostics`, `vibra-fmt`, `vibra-fs-scope`,
+//! `vibra-host`, `vibra-interp`, `vibra-ir`, `vibra-resolve`,
+//! `vibra-syntax`, and `vibra-types`. It is the tooling crate that reads a
+//! project's files, and the only crate that holds an interpreter and the host
+//! broker at once; no language crate depends on it.
 
+pub mod approval;
+pub mod approve_write;
 pub mod binding;
 pub mod dependencies;
+pub mod edit;
 pub mod entry;
+pub mod eval;
+pub mod identity;
+pub mod present;
+pub mod query;
 pub mod run;
+pub mod slot;
+pub mod tree;
 
 mod discovery;
 mod format_plan;
@@ -44,6 +59,7 @@ mod nesting;
 mod project;
 mod resolve;
 mod revision;
+mod selector;
 mod semantic;
 mod snapshot;
 mod source_graph;
@@ -51,9 +67,13 @@ mod test_runner;
 #[cfg(test)]
 mod test_tree;
 
-pub use discovery::{DiscoveredProject, discover_project, discover_project_at};
+pub use approval::{ApprovalState, Expectations, TestApproval};
+pub use discovery::{
+    DiscoveredProject, Discovery, discover_project, discover_project_at, load, locate,
+};
+pub use edit::coordination::{Hold, Mode};
 pub use format_plan::{
-    Discovery, FormatPlan, InvalidPath, WorkspaceCapture, format_mode, plan_format,
+    FormatPlan, InvalidPath, WorkspaceCapture, format_mode, plan_format,
 };
 pub use library::library_source;
 pub use nesting::{COMMAND_STACK, SOURCE_NESTING, nesting_fault, source_nesting_limit};
@@ -69,15 +89,20 @@ pub use revision::{
     workspace_revision,
 };
 pub use semantic::{WorkspaceCheck, check_snapshot};
-pub use snapshot::{SourceFile, SourceSnapshot, SourceUnit, TESTS_ROOT, UnitKind};
+pub use snapshot::{
+    Captured, SourceFile, SourceSnapshot, SourceUnit, TESTS_ROOT, UnitKind,
+};
 pub use source_graph::{GRAPH_FORMAT, GraphDependency, SourceGraph};
 pub use test_runner::{
     InvalidSelection, SuiteResult, TEST_RUN_FORMAT, TestItem, TestOutcome, TestRun,
-    TestSelector, observation_type, run_tests, run_tests_in,
+    TestSelector, WORK_BUDGET, observation_type, run_tests, run_tests_in,
 };
+pub use tree::{FileTree, RealTree};
 // The types the runner's outcomes are made of, so that a consumer of
 // `run_tests` reads them without depending on the interpreter or the IR.
-pub use vibra_interp::{FailureKind, LimitProfile, MemoryBudget, TestAssertionFailure};
+pub use vibra_interp::{
+    FailureKind, Limit, LimitProfile, Limits, MemoryBudget, TestAssertionFailure,
+};
 // The host world a test runs in and the trace it records, so that a
 // consumer of `run_tests_in` builds the one and reads the other without
 // depending on the host.
@@ -87,3 +112,17 @@ pub use vibra_ir::{SourceOrigin, Trap};
 // The obligation records a check found, so that a consumer of a
 // WorkspaceCheck reads them without depending on the checker.
 pub use vibra_types::Obligation;
+// The reader's tables, its data reader and typed decoder, and the formatter's
+// layout, which the `reference` command reads at the call without depending
+// on the reader or the formatter.
+pub use vibra_fmt::format_document;
+pub use vibra_syntax::canonical::canonical_tokens;
+pub use vibra_syntax::source::keyword;
+pub use vibra_syntax::{
+    FieldSchema, RESERVED_WORDS, RecordSchema, Schema, Slot, TypedDocument,
+    canonical_string, decode, parse_data,
+};
+// The node of a decoded document, the prelude names, and the embedded
+// standard library, from which the `reference` card renders its lists.
+pub use vibra_syntax::TypedNode;
+pub use vibra_types::{PRELUDE, load_stdlib};

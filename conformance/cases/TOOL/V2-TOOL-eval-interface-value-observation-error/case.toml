@@ -1,0 +1,14 @@
+id = "V2-TOOL-eval-interface-value-observation-error"
+rule = "V2-TOOL-eval-interface-value-observation-error"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: an interface value that holds a function is an observation error, not a trap"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.hidden'
+
+[expect]
+verdict = "accepted"
+observationError = "observation-error.vibon"

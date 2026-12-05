@@ -1,0 +1,16 @@
+id = "V2-TOOL-atom-brace-part-invalid"
+rule = "V2-TOOL-atom-brace-part-invalid"
+profile = "readerV2"
+operation = "reader"
+description = "01-source-language.md#atoms: a brace after a word opens no part: @this is an atom and the record after it stands alone, @syntax.invalidForm"
+
+[inputs]
+data = ["input.vibon"]
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@syntax.invalidForm"
+level = "@error"
+span = { start = 5, end = 16 }

@@ -1,0 +1,16 @@
+id = "V2-TOOL-atom-string-in-parentheses-invalid"
+rule = "V2-TOOL-atom-string-in-parentheses-invalid"
+profile = "readerV2"
+operation = "reader"
+description = "01-source-language.md#atoms: a string is written as a string literal and never in parentheses: @syntax.invalidName over the atom"
+
+[inputs]
+data = ["input.vibon"]
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@syntax.invalidName"
+level = "@error"
+span = { start = 0, end = 8 }

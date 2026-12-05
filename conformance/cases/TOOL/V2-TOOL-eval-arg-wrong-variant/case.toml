@@ -1,0 +1,14 @@
+id = "V2-TOOL-eval-arg-wrong-variant"
+rule = "V2-TOOL-eval-arg-wrong-variant"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a variant argument naming no case of its type is invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.model.radius'
+arguments = ["arguments/0.vibon"]
+
+[expect]
+verdict = "refuted"

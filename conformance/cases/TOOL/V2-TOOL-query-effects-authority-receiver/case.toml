@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-effects-authority-receiver"
+rule = "V2-TOOL-query-effects-authority-receiver"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#effect-and-authority-projections: the receiver of a default member of an operation interface is a parameter whose type is the interface, listed under its name with the owner as its operation interface, its leaf unknown"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:229'
+include = ["effects"]
+[expect]
+verdict = "accepted"
+query = "query.vibon"

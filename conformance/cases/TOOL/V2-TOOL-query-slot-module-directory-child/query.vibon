@@ -1,0 +1,11 @@
+{
+  subject: "@app.text.child"
+  resolvedKind: "slot"
+  identity: {canonical: "sha256:a706cab21a3e37c228693b6bff5e02d39180f1e227f44169623397c9fe764ed4" kind: "@module"}
+  metadata: {
+    identity: {canonical: "sha256:a706cab21a3e37c228693b6bff5e02d39180f1e227f44169623397c9fe764ed4" kind: "@module"}
+    nodeId: "src/app/text/child.vib#0-46"
+    resolvedKind: "slot"
+  }
+  expansions: [:]
+}

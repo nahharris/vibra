@@ -26,13 +26,16 @@
 //! hand it bytes. Every tree walk here is iterative, so nesting depth is
 //! bounded by memory, not by the stack.
 
+pub mod canonical;
 mod cst;
 mod data;
 mod document;
 mod lexer;
 mod literal;
 mod nesting;
+pub mod position;
 mod schema;
+pub mod slot;
 pub mod source;
 mod tree;
 

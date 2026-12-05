@@ -1,0 +1,19 @@
+id = "V2-TOOL-eval-reductions-limit"
+rule = "V2-TOOL-eval-reductions-limit"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a recursion without end reaches the evalReductions limit, an unknown outcome"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.spin'
+arguments = ["arguments/0.vibon"]
+
+[expect]
+verdict = "unknown"
+
+[[expect.diagnostics]]
+code = "@tool.limitExceeded"
+level = "@error"
+span = { start = 0, end = 0 }

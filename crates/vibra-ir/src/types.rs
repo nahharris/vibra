@@ -26,9 +26,90 @@ pub(crate) fn is_identifier(text: &str) -> bool {
 }
 
 /// Whether `text` is the part of an atom after its `@`: identifiers joined
-/// by single dots.
+/// by single dots, as an entity path is.
 pub(crate) fn is_atom_path(text: &str) -> bool {
     !text.is_empty() && text.split('.').all(is_identifier)
+}
+
+/// Whether `text` is the canonical text of an atom after its `@`: parts
+/// joined by single dots, each a word, a string literal, or a parenthesised
+/// value (`docs/spec/01-source-language.md`, "Atoms"). The reader gives
+/// every atom its canonical text; this checks the parts' shape, the
+/// brackets of a value part balanced and its strings closed, and never
+/// reads a value part's value.
+pub(crate) fn is_atom_text(text: &str) -> bool {
+    let mut characters = text.chars().peekable();
+    loop {
+        // One part.
+        match characters.peek() {
+            Some('"') => {
+                characters.next();
+                if !skip_string(&mut characters, '"') {
+                    return false;
+                }
+            }
+            Some('(') => {
+                characters.next();
+                let mut open = vec![')'];
+                let mut empty = true;
+                while let Some(&closer) = open.last() {
+                    let Some(character) = characters.next() else {
+                        return false;
+                    };
+                    match character {
+                        '"' | '\'' => {
+                            if !skip_string(&mut characters, character) {
+                                return false;
+                            }
+                        }
+                        '(' => open.push(')'),
+                        '[' => open.push(']'),
+                        '{' => open.push('}'),
+                        ')' | ']' | '}' if character == closer => {
+                            open.pop();
+                            if open.is_empty() && empty {
+                                return false;
+                            }
+                        }
+                        ')' | ']' | '}' => return false,
+                        _ => {}
+                    }
+                    empty = false;
+                }
+            }
+            Some(first) if first.is_ascii_alphabetic() => {
+                while characters
+                    .peek()
+                    .is_some_and(|character| character.is_ascii_alphanumeric())
+                {
+                    characters.next();
+                }
+            }
+            _ => return false,
+        }
+        match characters.next() {
+            None => return true,
+            Some('.') => {}
+            Some(_) => return false,
+        }
+    }
+}
+
+/// Skips a string or character literal after its opening `quote`; whether
+/// it closed.
+fn skip_string(characters: &mut impl Iterator<Item = char>, quote: char) -> bool {
+    while let Some(character) = characters.next() {
+        match character {
+            '\\' => {
+                if characters.next().is_none() {
+                    return false;
+                }
+            }
+            character if character == quote => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Whether `text` is a declaration identity: `sha256:` and 64 lower-case
@@ -671,7 +752,7 @@ impl Type {
         let mut pending = vec![self];
         while let Some(ty) = pending.pop() {
             match ty {
-                Self::AtomSingleton(atom) if !is_atom_path(atom) => {
+                Self::AtomSingleton(atom) if !is_atom_text(atom) => {
                     return Err(IrError::InvalidType(format!(
                         "`@{atom}` is not an atom"
                     )));
@@ -919,5 +1000,39 @@ impl fmt::Display for Type {
             Self::SelfType => formatter.write_str("Self"),
             Self::Associated(name) => formatter.write_str(name),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_atom_path, is_atom_text};
+
+    #[test]
+    fn a_singleton_is_validated_by_the_parts_of_its_canonical_text() {
+        for text in [
+            "ok",
+            "tests.main.\"counts\"",
+            "a.\"\"",
+            "k.(1)",
+            "x.({a: \"s\" b: [2 1]}).(@y)",
+            "(@(@a))",
+            "a.(\")\")",
+            "a.(['('])",
+        ] {
+            assert!(is_atom_text(text), "{text}");
+        }
+        for text in [
+            "", "a.", ".a", "1", "a..b", "a.\"b", "a.()", "a.(1", "a.(1))", "a.([1)]",
+            "a b", "a.(1)x",
+        ] {
+            assert!(!is_atom_text(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn an_entity_path_stays_word_only() {
+        assert!(is_atom_path("std.io"));
+        assert!(!is_atom_path("std.\"io\""));
+        assert!(!is_atom_path("k.(1)"));
     }
 }

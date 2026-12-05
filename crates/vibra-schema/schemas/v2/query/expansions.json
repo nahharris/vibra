@@ -1,0 +1,209 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:query:expansions",
+  "description": "The expansions references, members, calls, applications, and declarations, each a list under its name of the index's records in their JSON form (docs/spec/05-tooling.md, Index records): atoms keep their @ and an absent optional field is null. A list is unavailable when the snapshot does not resolve, the check did not run, or the subject names no declaration, and empty in the exhausted envelope.",
+  "$defs": {
+    "references": {
+      "oneOf": [
+        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+        { "type": "array", "items": { "$ref": "#/$defs/reference" } }
+      ]
+    },
+    "members": {
+      "oneOf": [
+        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+        { "type": "array", "items": { "$ref": "#/$defs/declaration" } }
+      ]
+    },
+    "calls": {
+      "oneOf": [
+        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+        { "type": "array", "items": { "$ref": "#/$defs/application" } }
+      ]
+    },
+    "applications": {
+      "oneOf": [
+        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+        { "type": "array", "items": { "$ref": "#/$defs/application" } }
+      ]
+    },
+    "declarations": {
+      "oneOf": [
+        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+        { "type": "array", "items": { "$ref": "#/$defs/declaration" } }
+      ]
+    },
+    "identity": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "nullableIdentity": {
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/identity" }]
+    },
+    "nullableRow": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "urn:vibra:schema:v2:query:effects#/$defs/row" }
+      ]
+    },
+    "reference": {
+      "description": "A reference record: the enclosing declaration, the text as written, the span, and the declaration it resolved to.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "written", "source", "to"],
+      "properties": {
+        "from": { "$ref": "#/$defs/identity" },
+        "written": { "type": "string" },
+        "source": { "$ref": "urn:vibra:schema:v2:query:effects#/$defs/spanRecord" },
+        "to": { "$ref": "#/$defs/nullableIdentity" }
+      }
+    },
+    "declaration": {
+      "description": "A declaration record: access is null for a module and required for every other declaration; facts is null for a module and when not established.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "module", "owner", "access", "source", "text", "binding", "facts"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identity" },
+        "kind": {
+          "enum": [
+            "@module",
+            "@type",
+            "@interface",
+            "@case",
+            "@fn",
+            "@proc",
+            "@value",
+            "@test",
+            "@associatedType"
+          ]
+        },
+        "module": { "type": "string", "pattern": "^@[a-zA-Z][a-zA-Z0-9]*(\\.[a-zA-Z][a-zA-Z0-9]*)*$" },
+        "owner": { "$ref": "#/$defs/nullableIdentity" },
+        "access": { "enum": [null, "@public", "@private"] },
+        "source": { "$ref": "urn:vibra:schema:v2:query:effects#/$defs/spanRecord" },
+        "text": { "type": "string" },
+        "binding": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["provider", "wireSymbol"],
+              "properties": {
+                "provider": { "type": "string", "pattern": "^@" },
+                "wireSymbol": { "type": "string" }
+              }
+            }
+          ]
+        },
+        "facts": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/facts" }]
+        }
+      }
+    },
+    "facts": {
+      "description": "The facts of a declaration: every open type encoding in it refers to the binders of its signature.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "signature",
+        "ceiling",
+        "effects",
+        "errors",
+        "applications",
+        "contracts",
+        "claimIdentity",
+        "witnessIdentity"
+      ],
+      "properties": {
+        "signature": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "urn:vibra:schema:v2:query:signature#/$defs/signatureRecord" }
+          ]
+        },
+        "ceiling": { "$ref": "#/$defs/nullableRow" },
+        "effects": { "$ref": "#/$defs/nullableRow" },
+        "errors": {
+          "type": "array",
+          "items": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/typeDocument" }
+        },
+        "applications": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/application" }
+        },
+        "contracts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "predicate", "consequence"],
+            "properties": {
+              "kind": { "type": "string", "pattern": "^@" },
+              "predicate": { "type": "string" },
+              "consequence": { "oneOf": [{ "type": "null" }, { "type": "string" }] }
+            }
+          }
+        },
+        "claimIdentity": { "$ref": "#/$defs/identity" },
+        "witnessIdentity": { "$ref": "#/$defs/identity" }
+      }
+    },
+    "application": {
+      "description": "An application fact of the index: its span, then the fact; callee is the identity string or null; calleeType is the type of the value applied, null where what is applied is not a value (a constructor, a contract); resultType is required.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "kind",
+        "callee",
+        "calleeType",
+        "positional",
+        "labels",
+        "resultType",
+        "dispatch"
+      ],
+      "properties": {
+        "source": { "$ref": "urn:vibra:schema:v2:query:effects#/$defs/spanRecord" },
+        "kind": {
+          "enum": [
+            "@function",
+            "@procPlan",
+            "@constructor",
+            "@contract",
+            "@recordProjection",
+            "@collectionLookup"
+          ]
+        },
+        "callee": { "$ref": "#/$defs/nullableIdentity" },
+        "calleeType": { "$ref": "urn:vibra:schema:v2:query:signature#/$defs/nullableType" },
+        "positional": {
+          "type": "array",
+          "items": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/typeDocument" }
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/typeDocument" }
+        },
+        "resultType": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/typeDocument" },
+        "dispatch": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/dispatch" }]
+        }
+      }
+    },
+    "dispatch": {
+      "description": "A dispatch fact of the index.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "member", "receiver", "selection", "destination"],
+      "properties": {
+        "contract": { "$ref": "#/$defs/identity" },
+        "member": { "$ref": "#/$defs/identity" },
+        "receiver": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/typeDocument" },
+        "selection": { "enum": ["@static", "@default", "@dynamic", "@closed"] },
+        "destination": { "type": "boolean" }
+      }
+    }
+  }
+}

@@ -7,11 +7,22 @@
 //! that target only. A binary target's entry and admission ceiling are
 //! checked with its unit ([`crate::entry`]), and its recipes against the
 //! entry's leaves ([`crate::binding`]).
+//!
+//! The approvals frame the check: the check decides the claim of each
+//! approved target's entry ([`EntryClaims`]), [`approval::state`] states
+//! every approval document under those claims, and [`approval::pin::admit`]
+//! decides the pin of `--expect-approval` on those states before anything is
+//! reported; a refused pin is the check's only diagnostic.
 
-use vibra_diagnostics::{Diagnostic, Level};
+use std::collections::BTreeSet;
+
+use vibra_diagnostics::{Diagnostic, DocumentRevision, Level};
+use vibra_resolve::{Resolution, ResolvedDeclaration};
 use vibra_types::{CheckResult, check_targets};
 
+use crate::approval::{self, Approval, ApprovalState, EntryClaims, Expectations};
 use crate::entry::{EntryFacts, check_target, target_entry};
+use crate::identity::claim::{ClaimInputs, claim_of};
 use crate::project::{Target, TargetKind};
 use crate::resolve::resolve_input;
 use crate::snapshot::{SourceSnapshot, UnitKind};
@@ -22,10 +33,50 @@ pub struct WorkspaceCheck {
     diagnostics: Vec<Diagnostic>,
     check: Option<CheckResult>,
     entries: Vec<EntryFacts>,
+    covered: Vec<String>,
     limits: Vec<String>,
+    claims: EntryClaims,
+    approvals: Vec<ApprovalState>,
 }
 
 impl WorkspaceCheck {
+    /// A check that stopped with `diagnostics` before anything was checked.
+    fn stopped(diagnostics: Vec<Diagnostic>, limits: Vec<String>) -> Self {
+        Self {
+            diagnostics,
+            check: None,
+            entries: Vec::new(),
+            covered: Vec::new(),
+            limits,
+            claims: EntryClaims::default(),
+            approvals: Vec::new(),
+        }
+    }
+
+    /// The names of the binary targets the check covered, in project order:
+    /// the [`entries`](Self::entries) hold the facts of those of them whose
+    /// entry and `effects` list check. Empty when nothing was checked.
+    #[must_use]
+    pub fn covered(&self) -> &[String] {
+        &self.covered
+    }
+
+    /// The entry and claim identities of each approved binary target whose
+    /// claim the check decided: what [`approval::state`] compares an
+    /// approval with, and what [`approval::voided`] takes for a staged
+    /// snapshot's check.
+    #[must_use]
+    pub const fn claims(&self) -> &EntryClaims {
+        &self.claims
+    }
+
+    /// The state of every approval document the checked snapshot holds
+    /// ([`approval::state`]), stated whether or not a pin was refused.
+    #[must_use]
+    pub fn approvals(&self) -> &[ApprovalState] {
+        &self.approvals
+    }
+
     /// Every diagnostic: those of the project file first, in the order of
     /// their spans, then the check's.
     #[must_use]
@@ -80,19 +131,98 @@ impl WorkspaceCheck {
 /// `target` is `None`, otherwise the target of that unit name only. A name
 /// that is no target selects nothing. A snapshot with a module nested past
 /// the source nesting limit is not checked: its diagnostics are the limit's
-/// alone ([`SourceSnapshot::limit_faults`]).
+/// alone ([`SourceSnapshot::limit_faults`]). Every approval is stated under
+/// the check, and the pin `expectations` names is decided on those states
+/// before anything is reported: a refused pin is the check's only
+/// diagnostic, and nothing it checked is kept.
+///
+/// The check records no node fact ([`vibra_types::without_facts`]), only
+/// its checked edges: a query alone projects the facts, from a check of its
+/// own that records them.
 #[must_use]
 pub fn check_snapshot(
     snapshot: &SourceSnapshot,
     target: Option<&str>,
+    expectations: &Expectations,
 ) -> WorkspaceCheck {
+    vibra_types::without_facts(|| {
+        check_snapshot_with_facts(snapshot, target, expectations)
+    })
+}
+
+/// [`check_snapshot`], recording the checker's semantic facts
+/// ([`CheckResult::facts`]): the check behind a query that projects them.
+/// It states the approvals and decides the pin as [`check_snapshot`] does.
+#[must_use]
+pub(crate) fn check_snapshot_with_facts(
+    snapshot: &SourceSnapshot,
+    target: Option<&str>,
+    expectations: &Expectations,
+) -> WorkspaceCheck {
+    let mut checked = check_covered(snapshot, target);
+    checked.diagnostics = with_fixes(snapshot, checked.diagnostics);
+    checked.claims = entry_claims(snapshot, &checked);
+    checked.approvals = approval::state(snapshot, Some(&checked.claims));
+    if let Err(refusal) =
+        approval::pin::admit(expectations, Some(snapshot), &checked.approvals, target)
+    {
+        let mut refused = WorkspaceCheck::stopped(vec![*refusal], Vec::new());
+        refused.approvals = checked.approvals;
+        return refused;
+    }
+    checked
+}
+
+/// `diagnostics` with the fix each one's code registers attached
+/// ([`Diagnostic::with_registered_fix`]), computed against its document as
+/// `snapshot` captured it: the revision a fix names is the digest of the
+/// document's exact bytes (`docs/spec/07-diagnostics-and-conformance.md`,
+/// "Diagnostic documents and spans"). The fix is attached by code and span
+/// alone, so no diagnostic appears, disappears, or moves; one whose
+/// document the snapshot does not hold offers none.
+fn with_fixes(
+    snapshot: &SourceSnapshot,
+    diagnostics: Vec<Diagnostic>,
+) -> Vec<Diagnostic> {
+    if diagnostics
+        .iter()
+        .all(|diagnostic| diagnostic.code().fix_description().is_none())
+    {
+        return diagnostics;
+    }
+    let records = snapshot.revision_records();
+    diagnostics
+        .into_iter()
+        .map(|diagnostic| {
+            let bytes = diagnostic.source_id().and_then(|source_id| {
+                snapshot
+                    .modules()
+                    .find(|module| module.source_id() == source_id)
+                    .map(|module| module.bytes())
+                    .or_else(|| {
+                        records
+                            .iter()
+                            .find(|record| record.source_id() == source_id)
+                            .map(crate::revision::RevisionRecord::bytes)
+                    })
+            });
+            match bytes {
+                Some(bytes) => diagnostic.with_registered_fix(DocumentRevision::new(
+                    approval::digest(bytes),
+                )),
+                None => diagnostic,
+            }
+        })
+        .collect()
+}
+
+/// The check of the targets `target` selects, with no approval stated.
+fn check_covered(snapshot: &SourceSnapshot, target: Option<&str>) -> WorkspaceCheck {
     if !snapshot.limit_faults().is_empty() {
-        return WorkspaceCheck {
-            diagnostics: snapshot.limit_faults().to_vec(),
-            check: None,
-            entries: Vec::new(),
-            limits: snapshot.limits_reached(),
-        };
+        return WorkspaceCheck::stopped(
+            snapshot.limit_faults().to_vec(),
+            snapshot.limits_reached(),
+        );
     }
     let project = snapshot.project().project();
     let covered = project
@@ -126,12 +256,7 @@ pub fn check_snapshot(
                 diagnostics.extend(check_target(project, binary, None).0);
             }
             diagnostics.push(error.diagnostic().clone());
-            return WorkspaceCheck {
-                diagnostics,
-                check: None,
-                entries: Vec::new(),
-                limits: snapshot.limits_reached(),
-            };
+            return WorkspaceCheck::stopped(diagnostics, snapshot.limits_reached());
         }
     };
     let requests = binaries
@@ -141,10 +266,21 @@ pub fn check_snapshot(
     let check = check_targets(&input, &units, &requests);
     let mut entries = Vec::new();
     for (index, binary) in binaries.iter().enumerate() {
-        let (found, facts) = check_target(project, binary, check.targets().get(index));
-        diagnostics.extend(found);
+        let found = check.targets().get(index);
+        let (reported, facts) = check_target(project, binary, found);
+        // A workspace that does not resolve is reported as resolution
+        // reports it: what the check found of a target is a fact only.
+        if check.resolved() {
+            diagnostics.extend(reported);
+        } else {
+            diagnostics.extend(check_target(project, binary, None).0);
+        }
         entries.extend(facts);
     }
+    let covered = binaries
+        .iter()
+        .map(|binary| binary.name().to_owned())
+        .collect();
     diagnostics.sort_by_key(|diagnostic| {
         (
             diagnostic.primary_span().start(),
@@ -163,6 +299,72 @@ pub fn check_snapshot(
         diagnostics,
         check: Some(check),
         entries,
+        covered,
         limits,
+        claims: EntryClaims::default(),
+        approvals: Vec::new(),
     }
+}
+
+/// The entry's declaration identity and claim identity of each binary
+/// target an approval of `snapshot` names that `check` covered, when the
+/// check decided that claim ([`claim_of`]); each other covered target is
+/// known to have no claim ([`EntryClaims::undecided`]). A target the check
+/// did not cover is absent from both: nothing about its claim is known.
+/// With no approval nothing is resolved.
+fn entry_claims(snapshot: &SourceSnapshot, check: &WorkspaceCheck) -> EntryClaims {
+    let mut claims = EntryClaims::default();
+    let found = approval::approvals(snapshot);
+    let wanted = found
+        .iter()
+        .map(Approval::target)
+        .filter(|target| check.covered().iter().any(|covered| covered == target))
+        .collect::<BTreeSet<_>>();
+    if wanted.is_empty() || check.check().is_none() {
+        return claims;
+    }
+    let Ok(input) = resolve_input(snapshot) else {
+        return claims;
+    };
+    let resolution = vibra_resolve::resolve(&input);
+    let inputs =
+        ClaimInputs::new(snapshot, &resolution, check.check(), check.entries())
+            .covering(check.covered());
+    for target in wanted {
+        let claim = check
+            .entries()
+            .iter()
+            .find(|facts| facts.target() == target)
+            .and_then(|facts| entry_claim(&resolution, &inputs, facts));
+        match claim {
+            Some((declaration, claim)) => {
+                claims.insert(target, declaration.identity().as_str(), &claim);
+            }
+            None => claims.undecided(target),
+        }
+    }
+    claims
+}
+
+/// The entry declaration of `facts` in `resolution`, the innermost top-level
+/// declaration around the entry's name, and its claim identity under
+/// `inputs`, when it has a claim ([`claim_of`]).
+pub(crate) fn entry_claim<'r>(
+    resolution: &'r Resolution,
+    inputs: &ClaimInputs<'_>,
+    facts: &EntryFacts,
+) -> Option<(&'r ResolvedDeclaration, String)> {
+    let name = facts.signature().declaration();
+    let declaration = resolution
+        .declarations()
+        .iter()
+        .filter(|declaration| {
+            declaration.source_id() == facts.signature().source_id()
+                && declaration.anchor().owner().is_empty()
+                && declaration.span().start() <= name.start()
+                && name.end() <= declaration.span().end()
+        })
+        .min_by_key(|declaration| declaration.span().len())?;
+    let record = claim_of(declaration, inputs).ok()?;
+    Some((declaration, record.identity()))
 }

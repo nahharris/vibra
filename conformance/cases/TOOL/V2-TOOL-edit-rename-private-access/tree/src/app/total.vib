@@ -1,0 +1,8 @@
+use @app.secrets enduse
+
+fn total
+  returns r: I32
+  visibility @public
+  do
+    return secrets.shown()
+endfn

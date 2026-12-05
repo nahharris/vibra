@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-replace-returns"
+rule = "V2-TOOL-edit-replace-returns"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a returns section replaced: the caller mismatches, a resulting error"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

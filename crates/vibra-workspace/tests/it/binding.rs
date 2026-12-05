@@ -34,7 +34,7 @@ const MAIN: &str = "use @std.env.EnvReadArgs enduse\n\n\
 fn check(document: &str, main: &str) -> WorkspaceCheck {
     let tree = TempDir::project("binding", document, &[("src/hello/main.vib", main)]);
     let snapshot = capture(tree.path()).expect("the project captures");
-    check_snapshot(&snapshot, None)
+    check_snapshot(&snapshot, None, &vibra_workspace::Expectations::default())
 }
 
 /// The project-file diagnostics: code and span.

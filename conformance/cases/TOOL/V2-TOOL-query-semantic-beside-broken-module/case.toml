@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-semantic-beside-broken-module"
+rule = "V2-TOOL-query-semantic-beside-broken-module"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a complete fact stays exact beside an unrelated broken module"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/sound.vib:58'
+include = ["context", "type"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

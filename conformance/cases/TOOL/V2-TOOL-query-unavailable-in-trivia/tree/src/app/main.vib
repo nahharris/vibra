@@ -1,0 +1,4 @@
+fn main returns r: I32 do
+  // the answer
+  return 1i32
+endfn

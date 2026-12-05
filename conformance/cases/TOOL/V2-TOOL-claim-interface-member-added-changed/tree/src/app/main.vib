@@ -1,0 +1,4 @@
+interface P
+  fn render takes {value: Self} returns t: Str endfn
+  fn name takes {value: Self} returns t: Str endfn
+endinterface

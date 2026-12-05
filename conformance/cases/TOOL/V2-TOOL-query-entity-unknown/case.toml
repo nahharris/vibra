@@ -1,0 +1,13 @@
+id = "V2-TOOL-query-entity-unknown"
+rule = "V2-TOOL-query-entity-unknown"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a part that selects nothing is invalid input, with no diagnostic and no payload"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.nope'
+
+[expect]
+verdict = "refuted"

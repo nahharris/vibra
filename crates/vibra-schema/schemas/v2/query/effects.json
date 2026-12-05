@@ -1,0 +1,340 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:query:effects",
+  "description": "The effects member: the effects value {enclosing, application, target, authority, awaited} at a position, an entity, or a slot. Each field is {status, value} with the status of its own fact; unavailable carries null. A row is a row record {roots}, its roots entity reference records sorted by path. It grants nothing: every field is data.",
+  "$defs": {
+    "effects": { "$ref": "#/$defs/value" },
+    "value": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enclosing", "application", "target", "authority", "awaited"],
+      "properties": {
+        "enclosing": {
+          "oneOf": [
+            { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+            { "$ref": "#/$defs/exactNull" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "value"],
+              "properties": {
+                "status": { "const": "exact" },
+                "value": { "$ref": "#/$defs/enclosing" }
+              }
+            }
+          ]
+        },
+        "application": {
+          "oneOf": [
+            { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+            { "$ref": "#/$defs/exactNull" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "value"],
+              "properties": {
+                "status": { "$ref": "#/$defs/status" },
+                "value": { "$ref": "#/$defs/application" }
+              }
+            }
+          ]
+        },
+        "target": {
+          "oneOf": [
+            { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+            { "$ref": "#/$defs/exactNull" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "value"],
+              "properties": {
+                "status": { "const": "exact" },
+                "value": { "$ref": "#/$defs/target" }
+              }
+            }
+          ]
+        },
+        "authority": {
+          "oneOf": [
+            { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "value"],
+              "properties": {
+                "status": { "const": "exact" },
+                "value": {
+                  "type": "array",
+                  "items": { "$ref": "#/$defs/authorityEntry" }
+                }
+              }
+            }
+          ]
+        },
+        "awaited": {
+          "oneOf": [
+            { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+            { "$ref": "#/$defs/exactNull" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "value"],
+              "properties": {
+                "status": { "const": "exact" },
+                "value": { "$ref": "#/$defs/awaited" }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "awaited": {
+      "description": "The host operation the application an await directly takes applies: its wire symbol and delivery class, from the member's registry row, and the binding of the receiver's leaf, exact in a target's entry for a grant its recipe binds, else unavailable.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["operation", "delivery", "binding"],
+      "properties": {
+        "operation": { "type": "string", "pattern": "^[a-z]+\\.[a-zA-Z]+$" },
+        "delivery": { "enum": ["@once", "@repeatable", "@unknown"] },
+        "binding": {
+          "oneOf": [
+            { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "value"],
+              "properties": {
+                "status": { "const": "exact" },
+                "value": { "$ref": "#/$defs/binding" }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "status": {
+      "description": "The status of a fact that holds a value.",
+      "enum": ["exact", "recovered"]
+    },
+    "exactNull": {
+      "description": "A field known to hold nothing.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "value"],
+      "properties": {
+        "status": { "const": "exact" },
+        "value": { "type": "null" }
+      }
+    },
+    "enclosing": {
+      "description": "The innermost body that holds the subject. A rejected body's performed row is unavailable.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["identity", "kind", "ceiling", "performed"],
+      "properties": {
+        "identity": {
+          "description": "The identity of the declaration; null for an anonymous proc.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "value"],
+          "properties": {
+            "status": { "const": "exact" },
+            "value": {
+              "oneOf": [
+                { "type": "null" },
+                { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/identity" }
+              ]
+            }
+          }
+        },
+        "kind": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "value"],
+          "properties": {
+            "status": { "const": "exact" },
+            "value": {
+              "enum": ["function", "proc", "operation", "anonymousFunction", "test"]
+            }
+          }
+        },
+        "ceiling": { "$ref": "#/$defs/rowField" },
+        "performed": { "$ref": "#/$defs/rowField" }
+      }
+    },
+    "application": {
+      "description": "The row evaluating the operands performs, the complete row of the plan the application builds (empty when it builds none), and the span record of the await whose direct operand it is.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["immediate", "latent", "awaitSite"],
+      "properties": {
+        "immediate": { "$ref": "#/$defs/row" },
+        "latent": { "$ref": "#/$defs/row" },
+        "awaitSite": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/spanRecord" }]
+        }
+      }
+    },
+    "target": {
+      "description": "The target whose entry is the enclosing body: its entry, the projections of its reviewed recipes, the operations they allow, the operations startup performs to choose a resource, and each policy a binding names.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entry", "bindings", "possibleOperations", "startupOperations", "policies"],
+      "properties": {
+        "entry": { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/identity" },
+        "bindings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/binding" }
+        },
+        "possibleOperations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["leaf", "operation", "delivery"],
+            "properties": {
+              "leaf": { "$ref": "#/$defs/leaf" },
+              "operation": { "type": "string", "pattern": "^[a-z]+\\.[a-zA-Z]+$" },
+              "delivery": { "enum": ["@once", "@repeatable", "@unknown"] }
+            }
+          }
+        },
+        "startupOperations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["leaf", "operationInterface"],
+            "properties": {
+              "leaf": { "$ref": "#/$defs/leaf" },
+              "operationInterface": { "$ref": "#/$defs/entityReference" }
+            }
+          }
+        },
+        "policies": {
+          "description": "Each policy hash a binding names, to its normalized @scopePolicy.v1 document in canonical bytes, as the run payload's policies.",
+          "type": "object",
+          "propertyNames": { "pattern": "^sha256:[0-9a-f]{64}$" },
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "binding": {
+      "description": "The projection of one recipe leaf of a target: its leaf, operation interface, provider, policy hash, and limits.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["leaf", "operationInterface", "provider", "policy", "limits"],
+      "properties": {
+        "leaf": { "$ref": "#/$defs/leaf" },
+        "operationInterface": { "$ref": "#/$defs/entityReference" },
+        "provider": { "type": "string", "pattern": "^@host(\\.[a-zA-Z][a-zA-Z0-9]*)+$" },
+        "policy": { "$ref": "#/$defs/policyHash" },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "authorityEntry": {
+      "description": "One grant leaf of a grant-typed local: exact, with its recipe's leaf, policy hash, and limits, for a parameter of a target's entry; otherwise null leaf, policy, and limits with the status unavailable, the explicit unknown.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "operationInterface", "leaf", "policy", "limits", "status"],
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "operationInterface": { "$ref": "#/$defs/entityReference" },
+            "leaf": { "$ref": "#/$defs/leaf" },
+            "policy": { "$ref": "#/$defs/policyHash" },
+            "limits": { "$ref": "#/$defs/limits" },
+            "status": { "const": "exact" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "operationInterface", "leaf", "policy", "limits", "status"],
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "operationInterface": { "$ref": "#/$defs/entityReference" },
+            "leaf": { "type": "null" },
+            "policy": { "type": "null" },
+            "limits": { "type": "null" },
+            "status": { "const": "unavailable" }
+          }
+        }
+      ]
+    },
+    "rowField": {
+      "oneOf": [
+        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "value"],
+          "properties": {
+            "status": { "const": "exact" },
+            "value": { "$ref": "#/$defs/row" }
+          }
+        }
+      ]
+    },
+    "row": {
+      "description": "A row record: its roots, entity reference records sorted by the UTF-8 bytes of their paths.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["roots"],
+      "properties": {
+        "roots": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/entityReference" }
+        }
+      }
+    },
+    "entityReference": {
+      "description": "An entity reference record: the atom path and the declaration identity.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "seed"],
+      "properties": {
+        "path": { "type": "string", "pattern": "^@[a-zA-Z][a-zA-Z0-9]*(\\.[a-zA-Z][a-zA-Z0-9]*)*$" },
+        "seed": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+      }
+    },
+    "spanRecord": {
+      "description": "A span record: the source and the byte offsets.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sourceId", "start", "end"],
+      "properties": {
+        "sourceId": { "type": "string" },
+        "start": { "type": "integer", "minimum": 0 },
+        "end": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "leaf": {
+      "description": "A grant leaf's atom, such as @notes.reader.",
+      "type": "string",
+      "pattern": "^@[a-zA-Z][a-zA-Z0-9]*(\\.[a-zA-Z][a-zA-Z0-9]*)*$"
+    },
+    "policyHash": {
+      "description": "The hash of the recipe's normalized policy, or the empty string for a provider without a policy.",
+      "type": "string",
+      "pattern": "^(sha256:[0-9a-f]{64})?$"
+    },
+    "limits": {
+      "description": "The bounds that are set, or null when none is.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "invocations": { "type": "integer", "minimum": 0 },
+            "inputBytes": { "type": "integer", "minimum": 0 },
+            "outputBytes": { "type": "integer", "minimum": 0 }
+          }
+        }
+      ]
+    }
+  }
+}

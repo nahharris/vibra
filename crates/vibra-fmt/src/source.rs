@@ -35,6 +35,7 @@
 //! body statements one step in from `do`. Comments inside a form go with
 //! their tokens ([`crate::comments`]), so a comment moves with its section.
 
+use vibra_diagnostics::ByteSpan;
 use vibra_syntax::source::Construct;
 use vibra_syntax::source::keyword::{SECTIONS, section_rank};
 use vibra_syntax::{CstNode, SyntaxKind};
@@ -71,8 +72,18 @@ enum Last {
 /// The canonical text of a module with no diagnostic. `None` only when the
 /// tree is not of a shape the reader accepts.
 pub(crate) fn format(root: &CstNode, text: &str) -> Option<String> {
+    format_with_origins(root, text).map(|(formatted, _)| formatted)
+}
+
+/// [`format`], with the span of the source token of each token the text
+/// holds, in the order of the text.
+pub(crate) fn format_with_origins(
+    root: &CstNode,
+    text: &str,
+) -> Option<(String, Vec<ByteSpan>)> {
     let mut comments = Comments::of(root, text);
     let mut items = Vec::new();
+    let mut origins = Vec::new();
     let mut last = Last::Nothing;
     let mut newlines = 0;
     for child in root.children() {
@@ -90,7 +101,13 @@ pub(crate) fn format(root: &CstNode, text: &str) -> Option<String> {
             }
             _ => {
                 separate(&mut items, last, newlines);
-                run(Work::Declaration(child), text, &mut comments, &mut items)?;
+                run(
+                    Work::Declaration(child),
+                    text,
+                    &mut comments,
+                    &mut items,
+                    &mut origins,
+                )?;
                 last = Last::Form;
                 newlines = 0;
             }
@@ -99,7 +116,7 @@ pub(crate) fn format(root: &CstNode, text: &str) -> Option<String> {
     if last != Last::Nothing {
         items.push(Item::Hard);
     }
-    Some(render(&items))
+    Some((render(&items), origins))
 }
 
 /// The line breaks before the next top-level line: one blank line after a

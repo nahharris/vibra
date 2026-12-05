@@ -39,7 +39,8 @@ identifier  = letter, { letter | digit } ;
 letter      = "A"…"Z" | "a"…"z" ;
 digit       = "0"…"9" ;
 atom        = "@", atom-part, { ".", atom-part } ;
-atom-part   = letter, { letter | digit } ;
+word        = letter, { letter | digit } ;
+atom-part   = word | string | "(", data, ")" ;
 discard     = "_" ;
 void        = "void" ;
 integer     = [ "-" ], digits, [ integer-suffix ] ;
@@ -58,6 +59,9 @@ character   = "'", ( char-scalar | escape | "\'" ), "'" ;
 escape      = "\\" | '\"' | "\n" | "\r" | "\t"
             | "\u{", hex, { hex }, "}" ;
 ```
+
+`data` is the value production of
+[chapter 04](04-programs-and-packages.md#decoded-values-and-canonical-bytes).
 
 ### Identifiers
 
@@ -121,19 +125,33 @@ imports are not reserved.
 
 ### Atoms
 
-An atom is `@` followed by one or more dot-separated parts. A part starts with
-an ASCII letter and continues with ASCII letters and digits. Atoms are
-written in camelCase like every other value name, the registered tags of the
-toolchain included: `@runtime.invalidHostValue`, `@auditTrace.v1`. An `@`
-directly followed by a letter, a digit, or `_` starts an atom token; one that
-fails the production, such as `@a.` or `@1`, is `@syntax.invalidName` over
-the whole token. Any other `@` starts no token.
+An atom is `@` followed by one or more dot-separated parts. A part is a
+**word** (an ASCII letter, then ASCII letters and digits; a reserved word is
+a word here), a **string** literal, or one literal **value** of the data
+grammar in parentheses (a number, an atom, a record, a list, a dict; never an
+identifier and never an expression). The three kinds of part are distinct:
+`@a.b` and `@a."b"` are different atoms. Two atoms are equal when their parts
+are equal in order, a word to a word by its text, a string to a string by its
+value, a value to a value by the equality of its canonical form; an atom
+therefore has one canonical text. A part has one spelling, decided by its
+kind: a string is written as a string literal and never in parentheses, so
+`@a.("b")` is `@syntax.invalidName`, as `@a.` and `@1` are; white space inside
+the parentheses is layout the formatter removes; a part's value counts toward
+the source nesting limit, one level for the part. A `(` opens a part only
+directly after `@` or after `.`: `@thing(0)` is the atom `@thing` followed by
+a postfix application, as the grammar reads it. Atoms are written in
+camelCase like every other value name, the registered tags of the toolchain
+included: `@runtime.invalidHostValue`, `@auditTrace.v1`. An `@` directly
+followed by a letter, a digit, `_`, `"`, or `(` starts an atom; one that fails
+the production is `@syntax.invalidName` over the whole atom. Any other `@`
+starts no token.
 
 An atom is an ordinary value. What an atom means depends on the grammar
 position it is written in:
 
 - The locator of an `use` is an entity reference. Its path is matched
-  against actual entity names with exact case.
+  against actual entity names with exact case; a part that is a string or a
+  value names no entity.
 - The operand of a `visibility`, `representation`, `role`, or `external`
   section is a tag. It MUST be a member of that section's closed tag set,
   and it names no declaration.
@@ -871,7 +889,9 @@ spaces and tabs before a comment that ends a line:
 - one blank line between top-level forms, which keep their written order;
   the imports are already first, as the [grammar](#grammar) requires;
 - one space between tokens on a line; none inside `(`, `)`, `{`, `}`, `[`,
-  `]`, before `(`, before `:`, or around `.`; one after `:`;
+  `]`, before `(`, before `:`, or around `.`; one after `:`; an atom is
+  printed as its one canonical text, so no layout and no comment stands
+  inside a parenthesised part;
 - numeric suffixes, string contents, and name spellings exactly as written;
 - a construct on one line when it holds no comment, no nested `let`, and
   fits within the limit; otherwise its opener line, its contents indented one

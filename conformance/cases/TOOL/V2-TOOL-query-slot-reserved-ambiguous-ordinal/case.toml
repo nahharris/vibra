@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-reserved-ambiguous-ordinal"
+rule = "V2-TOOL-query-slot-reserved-ambiguous"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: the ordinal (1) selects the second candidate in source order, the recovered member"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.show.Show.doc.(1)'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

@@ -1,0 +1,4 @@
+proc main returns r: I32 do
+  let twice be fn takes {n: I32} returns m: I32 do return I32.add(n n) endfn endlet
+  return twice(1i32)
+endproc

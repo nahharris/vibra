@@ -1,0 +1,18 @@
+id = "V2-GRANT-approval-decode-bad-format"
+rule = "V2-GRANT-approval-decode-bad-format"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "04-programs-and-packages.md#schemas: an approval of a format the reader does not implement is a value fault at the format"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@data.invalidValue"
+level = "@error"
+source = "approvals/gate.vibon"
+span = { start = 12, end = 24 }

@@ -26,7 +26,7 @@ queries**, **Schemas and errors**, types **Namespaces and resolution** and
 
 ## Frozen machine contract
 
-The semantic envelope is `urn:vibra:schema:v1:workspace-position-query` and
+The semantic envelope is `urn:vibra:schema:v1:workspacePositionQuery` and
 uses one required `{status,value}` wrapper for each semantic field. Status is
 independent for `role`, `context`, `identity`, `expectedType`, `observedType`,
 `visibleLocals`, `visibleImports`, `declarationCandidates`, and `application`.

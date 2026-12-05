@@ -1,0 +1,20 @@
+id = "V2-TOOL-fix-capability-duplicate-root"
+rule = "V2-TOOL-fix-capability-duplicate-root"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "07-diagnostics-and-conformance.md#diagnostics-are-a-language-surface: a duplicate root offers one safe fix computed against its document"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@effect.duplicateRoot"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 193, end = 204 }
+related = [{ source = "src/app/main.vib", span = { start = 181, end = 192 } }]
+fixes = [{ safe = true, expectedRevision = "sha256:b071b1b66393b4933888ff777cda76564c40d640a95973ff8e43a9e6c4d15663" }]

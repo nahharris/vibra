@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-position-comment"
+rule = "V2-TOOL-query-position-comment"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: in a comment the node is the comment leaf, of category trivia (Q32)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/twice.vib:108'
+include = ["syntax"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

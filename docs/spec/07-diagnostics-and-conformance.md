@@ -96,6 +96,8 @@ its level MUST agree with it.
 | `@data.duplicateField` | `@error` |
 | `@data.duplicateKey` | `@error` |
 | `@project.staleLock` | `@error` |
+| `@project.staleApproval` | `@error` |
+| `@project.busy` | `@error` |
 | `@project.dependencyCycle` | `@error` |
 | `@project.entryOutsideTarget` | `@error` |
 | `@project.invalidEntrySignature` | `@error` |
@@ -124,6 +126,7 @@ its level MUST agree with it.
 | `@grant.policyTooComplex` | `@error` |
 | `@tool.unavailable` | `@error` |
 | `@tool.stalePlan` | `@error` |
+| `@tool.invalidPlan` | `@error` |
 | `@tool.actionDenied` | `@error` |
 | `@tool.limitExceeded` | `@error` |
 | `@tool.unsupportedValue` | `@error` |
@@ -209,21 +212,23 @@ command-line context.
 | a file with the wrong extension | `@data.invalidExtension`, at offset 0 of that document |
 | a target or test root that is missing, not a directory, absolute, or escapes | `@project.invalidTargetRoot`, the target's `root` value; for the test root, offset 0 of the source `tests` |
 | target roots that overlap each other or `tests` | `@project.overlappingTargetRoots`, the later target's `root` value, or the `root` value of the target that overlaps `tests`; no related span |
-| a target or dependency named `tests` or `std` | `@project.reservedUnitName`, the target's `name` value or the dependency's key |
+| a target or dependency named `tests`, `std`, or `workspace` | `@project.reservedUnitName`, the target's `name` value or the dependency's key |
 | two different units with one name anywhere in the snapshot, including a transitive dependency named like a root target | `@project.duplicateName`, the later name in discovery order, a target's `name` value or a dependency's key, related to the earlier one |
 | a dependency key that names no target of its package, or a binary target | `@name.unknownSymbol` or `@name.wrongEntityKind`, the key |
 | a path dependency whose directory holds no `project.vibon` | `@project.notFound`, its `path` value |
-| other project input or output failure | `@project.ioError` |
-| module enumeration or read failure, unreadable or dangling entry | `@module.ioError`, at offset 0 of the entry's project-relative path |
+| other project input or output failure; a move of a write that failed after another succeeded, related to the document and the system's reason, the documents before it written; a directory flush that failed after a move, related to the directory, the moved document written and not durable; a destination that does not name the staged object after its rename, related to the document | `@project.ioError` |
+| module enumeration or read failure, unreadable or dangling entry; a move of a write that failed after another succeeded, related to the document and the system's reason, the documents before it written; a directory flush that failed after a move, related to the directory, the moved document written and not durable; a destination that does not name the staged object after its rename, related to the document | `@module.ioError`, at offset 0 of the entry's project-relative path |
 | an invalid source path segment | `@module.invalidSegment`, at offset 0 of that source |
 | two source paths that differ only by case | `@module.caseCollision`, at offset 0 of the later path in source-identity order; no related span |
 | a link that leaves the source root | `@module.pathEscape`, at offset 0 of the entry's project-relative path |
 | one source identity for two modules, including dependency inputs | `@module.sourceIdCollision`, at offset 0 of the project module |
 | an import cycle | `@module.importCycle`: primary span on the later edge, related spans along the cycle |
 | a dependency cycle | `@project.dependencyCycle`, the entry that closes it in discovery order, related along the cycle; an entry that names its own package has no related span |
-| a `.vib` file beside a directory of the same name | `@module.fileDirectoryCollision`, at offset 0 of that source |
+| a `.vib` file beside a directory of the same name that holds a module | `@module.fileDirectoryCollision`, at offset 0 of that source |
 | a path whose unit is not visible to the importing module, or that reaches no module | `@module.unknownPath`, the reference |
 | a lock whose `project` digest or dependency set differs from the project; a missing vendor directory or vendored content whose content hash differs from the lock | `@project.staleLock`, the lock's `format` field or the lock entry |
+| the approval the caller pinned with `--expect-approval` is missing, has another identity, or is stale: its entry claim, pinned files, selection, or toolchain no longer match the snapshot | `@project.staleApproval`, the approval's `format` field when the document exists, else no location; related to each voiding cause and, for a pinned file, offset 0 of that file |
+| a local package whose coordination file another vibra command holds for longer than the bound, or whose coordination file is no regular file with one link | `@project.busy`, no location (`@project.ioError` at the file for the second); nothing was read or changed, and the caller retries |
 | a target `entry` whose first part is not the target's name | `@project.entryOutsideTarget`, the `entry` field |
 | an `entry` that is not a module-level `proc` with an entry signature, or that has a bare `requires` | `@project.invalidEntrySignature`, the `entry` field, related to the declaration |
 | access to a private declaration, a static member reached through its type included | `@name.privateAccess`, the reference, or the member's name in the path, related to the declaration |
@@ -272,6 +277,7 @@ Resolution reads only the captured source graph.
 | Condition | Code and primary span |
 | --- | --- |
 | an argument that does not fit its slot, a wrong arity, an unknown, duplicate, or missing label; a constructor pattern of the wrong shape; an argument for a `Self` parameter outside the receiver slot that does not have the receiver's type, or that is supplied through an interface value | `@type.argumentMismatch`, the argument, the application, or the pattern |
+| a tuple pattern or a record pattern whose shape is not that of the subject's type | `@type.mismatch`, the pattern |
 | a wrong type-argument count, an unknown or repeated label, a label repeated in the inputs of a `Fn` or `Proc` type, a label in an `impl` target, or an interface value type with an open associated type | `@type.typeArgumentMismatch`, the label or the type application |
 | application of a value that is not applicable | `@type.notApplicable`, the callee |
 | a field read of a value without that field | `@type.unknownRecordField`, the field name |
@@ -320,7 +326,7 @@ Every row is an error with no automatic fix.
 | a labelled default that is not constant | `@type.notConstant`, the expression |
 | a `match` that does not cover its type | `@pattern.nonExhaustive`, the `match`, with one uncovered shape |
 | coverage the checker cannot decide for this type | `@pattern.unsupportedCoverage`, the `match`, or the `let` or parameter pattern |
-| a constant pattern whose value is or holds a float, `void`, or a dict | `@pattern.invalidConstant`, the constant pattern |
+| a constant pattern whose value is or holds a float, `void`, a dict, or a function | `@pattern.invalidConstant`, the constant pattern |
 | an arm that is repeated, already covered, or uninhabited | `@pattern.unreachableArm`, the arm's pattern |
 | a type argument the call does not determine, including one still undetermined when no bound is resolvable | `@type.ambiguousInference`, the application |
 | a type argument that does not meet its bound, written, inferred, or an `impl` target's argument; an argument of an interface at a call that does not meet its parameter's bound | `@type.unsatisfiedBound`, the actual type as written, or the operand or expected type that fixes it, related to the bound |
@@ -433,8 +439,9 @@ change to this table, with a positive case and a nearest negative case.
 | a name that departs from the casing convention | `@style.casing` (warning), the name |
 | a valid command or construct outside the tool's profile; a driver the platform does not support, at admission | `@tool.unavailable`, the whole form, the command-line context, or, for a driver, the target's `name` value |
 | a plan whose workspace or document revision no longer matches | `@tool.stalePlan`, no location |
-| an MCP or tool action the server's permissions deny | `@tool.actionDenied`, no location |
-| a tool limit reached, with an unknown, incomplete status | `@tool.limitExceeded`; the predicate when the limit stopped an obligation, whose status is then `unknown` and which gets no `@contract.unproved`; for [source nesting](05-tooling.md#program-arguments-execution-and-evaluation), the first token in source order nested more than the limit, the document's only diagnostic; otherwise no location |
+| a plan that is ambiguous or overlapping: two operations whose slots nest or overlap, or a subject one of whose parts selects several candidates and no ordinal settles which | `@tool.invalidPlan`, no location; for an ambiguous subject, one related span per candidate in source order |
+| an MCP or tool action the server's permissions, or an approval the caller pinned, deny | `@tool.actionDenied`, no location; for a pinned approval, related to every voiding cause in the order of the approval's `causes` list |
+| a tool limit reached, with an unknown, incomplete status | `@tool.limitExceeded`; the predicate when the limit stopped an obligation, whose status is then `unknown` and which gets no `@contract.unproved`; for [source nesting](05-tooling.md#program-arguments-execution-and-evaluation), the first token in source order nested more than the limit, the document's only diagnostic; for a test item that exhausts its work, attributed to the item; otherwise no location |
 | a value that cannot be shown: a function, a plan, or a grant, including one an interface value holds | `@tool.unsupportedValue`, the observed expression when one exists |
 | a build for a platform the toolchain does not emit | `@tool.unsupportedTarget`, no location |
 | a missing platform linker | `@tool.missingLinkTool`, no location |
@@ -508,7 +515,9 @@ this specification. They are never regenerated from an engine's output.
 | `workspaceCheck` | the same; no single-source input | the static result; optionally checked types and obligations |
 | `format` | the same, plus one document | the formatted text and diagnostics |
 | `query` | a captured workspace, a subject, an offset, options | the versioned query result |
+| `edit` | a captured workspace, `operations`: one file holding the VIBON operation list | the edit plan, previewed |
 | `interpret` | one pure module, checked as a one-module workspace; its first function with no parameters is called | the canonical result or an observation failure; no host world |
+| `eval` | one confined tree with its `project.vibon`, a subject, `arguments`: files each holding one `@value.v2` document | the canonical result document, or an observation error, or the diagnostics of a refused or limited evaluation |
 | `workspaceRun` | the same tree, one binary target | one `@targetRun.v2` document: startup, the entry's result, and the ordered audit trace in the supplied world |
 | `workspaceTest` | the same tree | one suite result with each test's trace, each test in a fresh world |
 
@@ -516,8 +525,27 @@ this specification. They are never regenerated from an engine's output.
 - A case names its inputs with the keys `source` (a source document),
   `project` (a project document), `data` (a list of data documents), `tree`
   (a confined tree, whose project document is `<tree>/project.vibon`), and
-  `hostWorld` (a host world document). The keys of a `query` case's subject,
-  offset, and options are not defined.
+  `hostWorld` (a host world document). A `query` case names `subject` (an
+  atom, a position, or `@workspace`), `include`, and `expand` under
+  `inputs`; its expectation `query` is the VIBON projection of the payload,
+  and `index` an `@index.v2` document. An `edit` case names `operations`;
+  its expectation `edit` is the projection of the `edit` payload. An `eval`
+  case names `subject` and `arguments`; its expectation `eval` is a
+  `@value.v2` document, or, for a result that cannot be shown, its
+  expectation `observationError` is the observation error record of a test
+  record. The VIBON projection of a JSON document is a
+  function of the JSON text alone, on the lexical domain the tool's
+  documents use: an object with at least one member whose every key is a
+  non-empty identifier that is not a reserved word is a record, any other
+  object a dict from `Str`, the empty object included, the fields or
+  entries of either sorted by the UTF-8 bytes of their keys; an array a
+  list; a string a string; a number written as an integer with no fraction
+  and no exponent within `-9007199254740991` to `9007199254740991` is mapped
+  by its value to the `u64` literal when non-negative and to the `i64`
+  literal when negative, and any other number is outside the domain and
+  refused, the case reported malformed; `true` and `false` the booleans;
+  `null` the atom `@null`. A projected expectation is compared as decoded
+  values.
 - Paths are relative to the case, confined, and checked by extension. The
   loader captures the tree first; a handler reads only that capture.
 - `interpret`'s entry is a fixture for observing values. It is not an
@@ -784,9 +812,12 @@ callable is no declaration: for its guards, `declaration` and `predicate`
 are both the declaration it is written in. A module value is
 never generic, so its `typeInfo` is a closed type encoding.
 
-The document is produced whenever every type is known: when the check has
-no error, or when every error is a contract diagnostic (`@contract.*`),
-`@tool.unavailable`, or `@tool.limitExceeded`.
+The document is produced whenever the workspace resolves. It holds the
+records of the local declarations whose header is decided and of the
+implementations written in them, and the obligations of the sound
+declarations ([identity](05-tooling.md#snapshot-claim-and-witness-identity)):
+what rests on an error the checker recovered from is left out with it, and
+nothing else is.
 
 The example is shape only; the identity of `ExitCode` is a placeholder:
 
@@ -827,7 +858,7 @@ The example is shape only; the identity of `ExitCode` is a placeholder:
 | `result` | atom | the suite's `@command.*` result |
 | `tests` | list of test records in discovery order | every selected test |
 
-A test record has `name` (`Str`, the selector); `result` (a `@test.*` atom);
+A test record has `name` (`Atom`, the selector); `result` (a `@test.*` atom);
 `failure` (optional record `kind: @assertion` or `@observation`,
 `assertion: Str`, `expected: Str` optional, `actual: Str` optional,
 `primarySpan`: span record, `observationError` optional record
@@ -844,7 +875,7 @@ document).
   result: @command.ok
   tests: [
     {
-      name: "@tests.notes::\"counts the lines of a note\""
+      name: @tests.notes."counts the lines of a note"
       result: @test.passed
       auditTrace: {
         format: @auditTrace.v2
@@ -1053,12 +1084,15 @@ These are minimum obligations. None of these tests exists yet.
 14. **Tooling and approvals.** One engine and one revision across CLI and
     MCP; exact, recovered, and unavailable facts; roles by slot; stable
     implementation identities; bounded output; schema validation; stale and
-    replaced plans, changed policy, and a dirty tree rejected; tampering
-    with a protected test body, helper, fixture, or selection rejected,
-    while the code under repair stays editable; no identity change on a body
-    edit, and a visible one on rename or move; atomic edits across files;
-    interrupted application; vendored and escaping paths denied; MCP
-    permissions make no grant.
+    replaced plans and a dirty tree rejected; a changed policy, test body,
+    helper, fixture, or selection stated as voiding the approval that pinned
+    it, and refused under a pin, while the code under repair stays editable;
+    no identity change on a body edit, and a visible one on rename or move;
+    edits across files written document by document under one exclusive
+    hold, each replacement atomic, every vibra command reading before or
+    after; an interrupted write reported with each document's `written` and
+    `durable`, never as applied when a move failed; vendored and escaping
+    paths denied; MCP permissions make no grant.
 
 ## Conformance profiles
 
@@ -1071,8 +1105,8 @@ smaller profile.
 | --- | --- | --- |
 | `readerV2` | the source and VIBON readers, recovery, canonical format, syntax diagnostics | `reader` |
 | `staticV2` | `readerV2` plus names, types, guards, effect rows, project and binding validation | `projectDecode`, `sourceGraph`, `resolve`, `workspaceCheck` |
-| `interpreterV2` | `staticV2` plus reference execution, the operation registry, fake and system worlds | `interpret`, `workspaceRun`, `workspaceTest` |
-| `toolingV2` | `staticV2` plus the query, edit, schema, CLI, and MCP contracts in the reported inventory | `format`, `query` |
+| `interpreterV2` | `staticV2` plus reference execution, the operation registry, fake and system worlds | `interpret`, `eval`, `workspaceRun`, `workspaceTest` |
+| `toolingV2` | `staticV2` plus the query, edit, schema, CLI, and MCP contracts in the reported inventory | `format`, `query`, `edit` |
 | `nativeV1` | `staticV2` plus verified execution IR, the native runtime, code generation, linking, launch, and native observations | none of its own: it runs the executable cases of `interpreterV2` on native code |
 | `fullV2` | everything a release requires: language, library, projects, tooling, interpreter, and native targets | none of its own: it includes every profile |
 
@@ -1083,8 +1117,8 @@ rejects it. A profile that
 includes another covers that profile's operations as well. The
 [`help` inventory](05-tooling.md#command-payloads) is derived from this
 table: a command's `profiles` are the profiles of the operations it offers.
-`help` offers no case operation; its own operation `help` belongs to
-`toolingV2`, whose CLI contract covers it.
+`help` and `reference` offer no case operation; their own operations `help`
+and `reference` belong to `toolingV2`, whose CLI contract covers them.
 
 `nativeV1` does not include `interpreterV2`; a differential gate needs
 both. The interpreter serves `run`, `test`, `eval`, and compile-time

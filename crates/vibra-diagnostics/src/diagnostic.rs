@@ -244,6 +244,23 @@ impl Diagnostic {
         self
     }
 
+    /// This diagnostic offering the one fix its code registers
+    /// ([`DiagnosticCode::fix_description`]), computed against the document
+    /// at `revision`: a [`Fix::safe`] for a code of capability
+    /// [`FixCapability::Safe`](crate::FixCapability::Safe), and the
+    /// diagnostic unchanged for every other code, so a `fixes` entry appears
+    /// only for a `@safe` code. A diagnostic that already offers a fix is
+    /// unchanged.
+    #[must_use]
+    pub fn with_registered_fix(self, revision: DocumentRevision) -> Self {
+        match self.code.fix_description() {
+            Some(description) if self.fixes.is_empty() => {
+                self.with_fix(Fix::safe(description, revision))
+            }
+            _ => self,
+        }
+    }
+
     /// The diagnostic's code.
     #[must_use]
     pub const fn code(&self) -> DiagnosticCode {
@@ -396,17 +413,49 @@ mod tests {
     }
 
     #[test]
-    fn no_code_is_registered_as_fixable() {
+    fn two_codes_are_registered_as_fixable() {
         // The invariant the emitting code must respect: a diagnostic offers a
         // fix only where the registry says the compiler can produce one, and
-        // today every code has fix capability `@none`.
+        // two codes have fix capability `@safe`
+        // (`docs/roadmap/v0.0.2/m3/spec-questions.md`, Q21).
         let fixable: Vec<DiagnosticCode> = DiagnosticCode::ALL
             .iter()
             .copied()
             .filter(|code| code.fix_capability() == FixCapability::Safe)
             .collect();
 
-        assert!(fixable.is_empty(), "{fixable:?}");
+        assert_eq!(
+            fixable,
+            [
+                DiagnosticCode::ModuleMissingRequiredImport,
+                DiagnosticCode::EffectDuplicateRoot,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_registered_fix_is_offered_for_a_safe_code_alone() {
+        let revision = DocumentRevision::new("sha256:abc");
+        for code in DiagnosticCode::ALL {
+            let diagnostic = Diagnostic::new(*code, ByteSpan::new(1, 2), "a fault")
+                .with_registered_fix(revision.clone());
+            match code.fix_capability() {
+                FixCapability::Safe => {
+                    assert_eq!(diagnostic.fixes().len(), 1, "for {code}");
+                    let fix = &diagnostic.fixes()[0];
+                    assert!(fix.is_safe(), "for {code}");
+                    assert_eq!(fix.expected_revision(), &revision, "for {code}");
+                    assert_eq!(Some(fix.description()), code.fix_description());
+                    // Attaching it again offers no second fix.
+                    let again =
+                        diagnostic.clone().with_registered_fix(revision.clone());
+                    assert_eq!(again.fixes().len(), 1, "for {code}");
+                }
+                FixCapability::None => {
+                    assert!(diagnostic.fixes().is_empty(), "for {code}");
+                }
+            }
+        }
     }
 
     #[test]

@@ -1,0 +1,10 @@
+fn pick(T) takes {a: T b: T} returns r: T do
+  return a
+endfn
+
+fn main takes {p: I32} returns r: I32 do
+  let y be pick(1i32 "x") endlet
+  let w be pick("x" 1i32) endlet
+  let z be I32.add(y p) endlet
+  return z
+endfn

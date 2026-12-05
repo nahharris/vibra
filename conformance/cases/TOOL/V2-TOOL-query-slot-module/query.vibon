@@ -1,0 +1,11 @@
+{
+  subject: "@app.math"
+  resolvedKind: "slot"
+  identity: {canonical: "sha256:c3f4604fe0a4643731694c621a888271b14786f1f8491b756017bc21c83855ec" kind: "@module"}
+  metadata: {
+    identity: {canonical: "sha256:c3f4604fe0a4643731694c621a888271b14786f1f8491b756017bc21c83855ec" kind: "@module"}
+    nodeId: "src/app/math.vib#0-96"
+    resolvedKind: "slot"
+  }
+  expansions: [:]
+}

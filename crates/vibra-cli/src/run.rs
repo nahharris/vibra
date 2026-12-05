@@ -39,11 +39,16 @@ use vibra_workspace::{MemoryBudget, SourceOrigin};
 use crate::args::{Invocation, OutputFormat};
 use crate::check::{captured_target, outcome as check_outcome};
 use crate::refusal;
-use crate::render::{Response, origin_json, reach, span_document, status_for};
+use crate::render::{
+    Response, approval_records, origin_json, reach, span_document, status_for,
+};
 
 /// The memory budget a run's entry and each test run under: the memory limit
 /// of the published limit profile.
 pub const MEMORY_BUDGET: MemoryBudget = MemoryBudget::DEFAULT;
+
+/// Whether this tool supports the command: the inventory reads it.
+pub const SUPPORTED: bool = true;
 
 /// The response to a well-formed `run` line.
 #[must_use]
@@ -57,7 +62,7 @@ pub fn run(invocation: &Invocation) -> Response {
     let Some(snapshot) = capture.snapshot() else {
         // No project was captured, so no target was selected: the
         // diagnostics, and no run payload.
-        let diagnostics = capture.diagnostics().to_vec();
+        let diagnostics = crate::check::capture_faults(invocation, &capture);
         let (result, status) = check_outcome(&diagnostics, &[], false);
         response.result = result;
         response.status = status;
@@ -81,6 +86,7 @@ pub fn run(invocation: &Invocation) -> Response {
             capture: capture_output,
         },
         MEMORY_BUDGET,
+        &invocation.expectations(),
     );
     respond(response, &outcome, &project_source)
 }
@@ -118,6 +124,7 @@ pub(crate) fn respond(
     response.status = status_for(result);
     response.diagnostics.clone_from(&outcome.diagnostics);
     response.log.clone_from(&outcome.log);
+    response.approvals = approval_records(&outcome.approvals);
     if !outcome.limits_reached.is_empty() {
         // A reached limit is an unknown outcome and an incomplete
         // observation.

@@ -1,0 +1,13 @@
+fn double takes {n: I32} returns r: I32 do return I32.add(n n) endfn
+fn half takes {n: I32} returns r: I32 requires Ordered.greater(n 0i32) do return n endfn
+fn sum takes {a: I32 b: I32} returns r: I32 do return I32.add(a b) endfn
+fn scaled takes {n: I32} labelled {by: I32 be 3i32} returns r: I32 do return I32.add(n by) endfn
+fn first(T) takes {x: T} returns r: T do return x endfn
+fn adder returns r: Fn({I32} I32) do return double endfn
+fn hidden returns r: Any do return double endfn
+fn planned returns r: Any do return work() endfn
+proc work returns r: I32 do return 1i32 endproc
+fn spin takes {n: I32} returns r: I32 do return spin(n) endfn
+fn grow takes {n: I32} returns r: List(I32) do return List.append(grow(n) n) endfn
+let limit: I32 be 1i32 endlet
+fn current returns r: I32 do return limit endfn

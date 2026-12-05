@@ -31,7 +31,8 @@ mod types;
 mod value;
 
 pub use evaluate::{
-    evaluate, evaluate_reading, run, run_entry, run_test, run_test_probing,
+    evaluate, evaluate_observed, evaluate_reading, run, run_entry, run_test,
+    run_test_probing,
 };
 pub use host::EntryArgument;
 pub use plan::Invocation;
@@ -66,7 +67,7 @@ impl Default for MemoryBudget {
     }
 }
 
-/// The limits of one [`evaluate`].
+/// The limits of one [`evaluate`] or one test body ([`run_test`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     /// The most reductions the evaluation may perform. A reduction is one
@@ -150,7 +151,8 @@ pub struct Instrumentation {
     pub max_activation_depth: usize,
     /// How many tail calls replaced their caller's activation.
     pub tail_transfer_count: u64,
-    /// How many checked nodes were evaluated.
+    /// How many checked nodes were evaluated, and in a test body the
+    /// reductions charged for the operations of its world.
     pub reduction_count: u64,
     /// How many module-value initializers started: each module value read
     /// at all is initialized once per execution.
@@ -245,6 +247,13 @@ pub enum RuntimeError {
         /// The budget that was exceeded.
         budget: MemoryBudget,
     },
+    /// The test body reached its reduction limit: the tool limit
+    /// `@tool.limitExceeded`, with no source location. It is not a trap and
+    /// not an outcome of the program.
+    ReductionsExhausted {
+        /// The limit that was reached.
+        reductions: u64,
+    },
     /// The result holds a function behind an interface value, or a plan,
     /// which has no observation: the observation error
     /// `@tool.unsupportedValue`.
@@ -282,6 +291,7 @@ impl RuntimeError {
         match self {
             Self::Trap { trap, .. } => trap.code(),
             Self::MemoryExhausted { .. } => DiagnosticCode::RuntimeMemoryExhausted,
+            Self::ReductionsExhausted { .. } => DiagnosticCode::ToolLimitExceeded,
             Self::UnsupportedValue { .. } => DiagnosticCode::ToolUnsupportedValue,
             Self::Unavailable { .. } => DiagnosticCode::ToolUnavailable,
             Self::ConflictingFixture { .. } => DiagnosticCode::TestConflictingFixture,
@@ -298,7 +308,8 @@ impl RuntimeError {
     }
 
     /// The diagnostic a tool reports. A trap keeps its origin when it is
-    /// known; memory exhaustion has the span `0..0` and no source identity.
+    /// known; memory exhaustion and a reached reduction limit have the span
+    /// `0..0` and no source identity.
     #[must_use]
     pub fn diagnostic(&self) -> Diagnostic {
         let at_start = ByteSpan::empty_at(0);
@@ -318,6 +329,11 @@ impl RuntimeError {
                 self.code(),
                 at_start,
                 format!("the memory budget of {} bytes is exhausted", budget.bytes),
+            ),
+            Self::ReductionsExhausted { reductions } => Diagnostic::new(
+                self.code(),
+                at_start,
+                format!("the limit of {reductions} reductions is reached"),
             ),
             Self::UnsupportedValue { value_type } => Diagnostic::new(
                 self.code(),

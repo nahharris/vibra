@@ -1,0 +1,23 @@
+id = "V2-PROJECT-target-name-string-part-invalid"
+rule = "V2-PROJECT-target-name-string-part-invalid"
+profile = "staticV2"
+operation = "projectDecode"
+description = "04-programs-and-packages.md#project-file: a target name is a one-part atom whose part is a word: a string or a value part is @data.invalidValue at the name"
+
+[inputs]
+project = "project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@data.invalidValue"
+level = "@error"
+source = "project.vibon"
+span = { start = 80, end = 86 }
+
+[[expect.diagnostics]]
+code = "@data.invalidValue"
+level = "@error"
+source = "project.vibon"
+span = { start = 122, end = 126 }

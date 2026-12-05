@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-context-let-initializer"
+rule = "V2-TOOL-query-context-let-initializer"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a let own name is not visible in its initializer; the earlier let is"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:68'
+include = ["context"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

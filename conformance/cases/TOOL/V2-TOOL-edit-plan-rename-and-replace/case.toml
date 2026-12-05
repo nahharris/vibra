@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-plan-rename-and-replace"
+rule = "V2-TOOL-edit-plan-rename-and-replace"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a rename and the replacement of a body that holds none of its tokens compose in one plan"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

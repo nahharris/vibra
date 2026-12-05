@@ -1,0 +1,14 @@
+id = "V2-TOOL-edit-fix-no-claim-change"
+rule = "V2-TOOL-edit-fix-no-claim-change"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#command-surface: the later entry of a row removed leaves the row's set, so the plan states no claim change"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"
+edit = "edit.vibon"

@@ -1,0 +1,11 @@
+// `let` binds a pattern; with `else` the pattern may fail to match.
+fn firstSum
+  takes {items: List(I32) pair: {I32 I32}}
+  returns total: I32
+  do
+    let {low high} be pair endlet
+    let width be I32.sub(high low) endlet
+    let Option.some(value: head) be items(0u64) else return width endlet
+    let _ be I32.add(head head) endlet
+    return I32.add(head width)
+endfn

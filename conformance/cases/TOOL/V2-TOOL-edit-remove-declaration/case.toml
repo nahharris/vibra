@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-remove-declaration"
+rule = "V2-TOOL-edit-remove-declaration"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a declaration removed: its caller names nothing"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

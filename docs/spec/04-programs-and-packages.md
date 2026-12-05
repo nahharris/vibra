@@ -31,9 +31,12 @@ entry  = data, ":", data ;
 ```
 
 Every terminal is spelled as in the
-[source language](01-source-language.md#lexical-structure): literals keep
-their numeric suffixes, `true` and `false` are the booleans, and `//` starts
-a comment. `true` and `false` are the `boolean` production, and outside a
+[source language](01-source-language.md#lexical-structure): an atom's parts
+are words, strings, or parenthesised values of this grammar, as the source
+language defines them, and an atom's canonical text is its one spelling;
+literals keep their numeric suffixes, `true` and `false` are the booleans,
+and `//` starts a comment. `true` and `false` are the `boolean` production,
+and outside a
 field name they are the only identifiers the data grammar admits: any other
 identifier, a doc string, and an application such as
 `Option.some(value: 1i32)` are `@syntax.invalidForm` at the token. An
@@ -250,7 +253,7 @@ output.
 | --- | --- | --- |
 | project | `format`, `package`, `targets`, `dependencies` | all required; `targets` a list with at least one target; `dependencies` a dict from `Str` name to dependency, possibly empty |
 | package | `name`, `version` | strings; `name` satisfies the source identifier grammar, is not a reserved word, and is camelCase, which here means that its first letter is lower case; `version` is one semantic version, never a range |
-| target | `name`, `kind`, `root`, `entry`, `effects`, `grants` | `name` is a one-part atom whose part is not a reserved word; `kind` is `@bin` or `@lib`; `root` a `Str`; a binary requires `entry` (an entity reference), `effects` (a list of entity references), and `grants` (a dict from leaf atom to grant binding); a library omits all three |
+| target | `name`, `kind`, `root`, `entry`, `effects`, `grants` | `name` is a one-part atom whose part is a word that is not a reserved word; `kind` is `@bin` or `@lib`; `root` a `Str`; a binary requires `entry` (an entity reference), `effects` (a list of entity references), and `grants` (a dict from leaf atom to grant binding); a library omits all three |
 | grant binding | `provider`, `resource`, `policy`, `limits`, `after` | `provider`, `resource`, `after` required; `policy` and `limits` optional; a present `limits` holds at least one bound; see [Targets](#targets) |
 | resource | `kind`, then the fields the [provider table](#targets) names for that kind, in its order | all required; `kind` is one of the table's resource kinds |
 | limits | `invocations`, `inputBytes`, `outputBytes` | each an optional `U64`; at least one present |
@@ -279,8 +282,14 @@ parts. Its canonical directory MUST exist inside the canonical project root,
 compared by path components; otherwise it is `@project.invalidTargetRoot`.
 Canonical target roots MUST be pairwise disjoint, neither equal nor nested,
 or the later one is `@project.overlappingTargetRoots` at its `root` value,
-with no related span. These checks finish before any source directory is
-listed.
+with no related span. A file belongs to the package of the nearest
+`project.vibon` above it, so a target root MUST NOT lie at or beneath a
+directory inside the project root that holds another `project.vibon`: such
+a root is `@project.invalidTargetRoot` at its `root` value, related to that
+marker at offset 0. These checks finish before any source directory is
+listed. A `project.vibon` found in a directory walked beneath a target root
+is the same fault, decided when that directory is listed and before any
+source byte beneath it is read.
 
 Below a root, a symbolic link or junction MUST resolve inside both the
 project root and its own source root. An escaping link or a directory cycle
@@ -300,8 +309,10 @@ exact case. Two paths under one root that differ only by case are
 source-identity order with no related span, and on a case-insensitive
 filesystem
 a reference whose case differs from the file's actual name is
-`@module.unknownPath`. A file `text.vib` beside a directory `text/` is
-`@module.fileDirectoryCollision`. Entries are sorted by project-relative
+`@module.unknownPath`. A file `text.vib` beside a directory `text/` that
+holds a module is `@module.fileDirectoryCollision`; the layout is a function
+of the module files, so a directory that holds no module is no part of it
+and collides with nothing. Entries are sorted by project-relative
 path. Source identities are project-relative paths with `/` separators, and
 bytes are copied exactly into an immutable snapshot: repeated snapshots of an
 unchanged tree are identical. The source identity of an embedded
@@ -317,7 +328,8 @@ from every target root: a target root that overlaps it is
 `@project.overlappingTargetRoots` at that target's `root` value. A `tests`
 at the project root that is a link or not a directory is
 `@project.invalidTargetRoot` with the source `tests`, at offset 0. A target
-or dependency named `tests` or `std` is `@project.reservedUnitName`.
+or dependency named `tests`, `std`, or `workspace` is
+`@project.reservedUnitName`.
 
 ## Packages, units, and targets
 
@@ -339,11 +351,15 @@ roots are disjoint, every module belongs to exactly one unit and has exactly
 one canonical path.
 
 The units a module can name are closed: its own unit, `@std`, and the
-dependencies its own project file declares; a module of `@tests` can also
-name every local target. A path whose first part is any other unit,
-including `@tests` from a target, a dependency of a dependency, and an
-undeclared unit, is `@module.unknownPath` at the reference. Together with
-the acyclic dependency graph this keeps the unit graph acyclic.
+dependencies its own project file declares; a module of a binary target can
+also name every library target of its own package, and a module of `@tests`
+every local target. A path whose first part is any other unit, including
+`@tests` from a target, a binary target from a library or another binary
+target, another library target of its own package from a library, a
+dependency of a dependency, and an undeclared unit, is `@module.unknownPath`
+at the reference. A library therefore names only libraries, and only
+`@tests` names a binary target. Together with the acyclic dependency graph
+this keeps the unit graph acyclic.
 
 A library target has no entry. Its surface is every public declaration of
 every module under its root.
@@ -554,9 +570,8 @@ the [tooling chapter](05-tooling.md#command-payloads) report each leaf with
 these same three outcomes. A driver the platform does
 not support at all is a different case: it is rejected at admission, as
 `@tool.unavailable` at the target's `name` value, before any leaf is
-processed. In this release `@host.fs.directory` has a driver on Windows
-only, so on every other platform admission refuses a target with a
-directory leaf.
+processed. `@host.fs.directory` has a driver on Windows, Linux, and macOS;
+on a platform with none, admission refuses a target with a directory leaf.
 
 The [runtime chapter](06-runtime.md#entry-outcome) defines the outcomes,
 the release of the acquired grants on every ending of the process, a
@@ -653,7 +668,8 @@ record. Check, test, run, and build work offline from the project tree and
 the lock. A lock is required exactly when a Git dependency is declared:
 while every dependency is `@path`, `project-lock.vibon` is neither read nor
 required. Local dependencies are not copied and are fingerprinted in every
-snapshot.
+snapshot. Their modules and project files are the workspace's own code: the
+tooling chapter's edits reach them as they reach the root project's.
 
 | Field | Type | Meaning |
 | --- | --- | --- |

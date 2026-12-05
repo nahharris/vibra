@@ -1,0 +1,12 @@
+id = "V2-GRANT-approval-body-edit-current"
+rule = "V2-GRANT-approval-body-edit-current"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a body of a module of the code under repair changed: the approval stays current"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

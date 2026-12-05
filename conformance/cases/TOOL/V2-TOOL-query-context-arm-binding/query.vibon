@@ -1,0 +1,25 @@
+{
+  subject: "src/app/main.vib:105"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:5b0c26e932aa66fa1ca69c37c1a8a7b1a7658c88f594d76e8c7e4c658bc76758" kind: "@fn"}
+  metadata: {
+    context: [
+      "nodeId": "src/app/main.vib#105-106"
+      "role": {status: "exact" value: "@localBinding"}
+      "context": {status: "exact" value: "argument"}
+      "identity": {status: "exact" value: {canonical: "binder:src/app/main.vib:94-95" kind: "@localBinding"}}
+      "visibleLocals": {status: "exact" value: [
+        {name: "o" identity: {canonical: "binder:src/app/main.vib:15-16" kind: "@localBinding"}}
+        {name: "n" identity: {canonical: "binder:src/app/main.vib:94-95" kind: "@localBinding"}}
+      ]}
+      "visibleImports": {status: "exact" value: []}
+      "declarationCandidates": {status: "exact" value: [
+        {canonical: "sha256:5b0c26e932aa66fa1ca69c37c1a8a7b1a7658c88f594d76e8c7e4c658bc76758" kind: "@fn"}
+      ]}
+    ]
+    identity: {canonical: "sha256:5b0c26e932aa66fa1ca69c37c1a8a7b1a7658c88f594d76e8c7e4c658bc76758" kind: "@fn"}
+    nodeId: "src/app/main.vib#105-106"
+    resolvedKind: "position"
+  }
+  expansions: [:]
+}

@@ -4,20 +4,28 @@ For every supported form of the specification this table names the step
 that implements it, the conformance cases planned for it, its diagnostics,
 and its schema. A form without all four is not supported. A bare step number
 is a step of the [M1 plan](../m1/README.md); a number after `M2` is a step
-of the [M2 plan](../m2/README.md). A form owned by a later milestone carries
-that milestone's name and no detail.
+of the [M2 plan](../m2/README.md); a number after `M3` is a step of the
+[M3 plan](../m3/README.md). A form owned by a later milestone carries that
+milestone's name and no detail.
 
 ## Findings
 
-Forms that the release names and no M1 or M2 step can own.
+Forms that the release names and no M1, M2, or M3 step can own, and forms
+an M3 step owns under a question of the [M3 question list](../m3/spec-questions.md)
+that is still open.
 
 | Form | Finding |
 | --- | --- |
-| Command `eval` | The M2 scope does not contain it. Its owner is M3, "Bounded evaluation"; it stays `@tool.unavailable` through M2. |
-| Commands `project init`, `inspect`, `add`, `remove`, `sync` | No milestone of the release names them. They stay `@tool.unavailable`; an owner is needed before the release gate is read as complete. |
+| Commands `project init`, `inspect`, `add`, `remove`, `sync` | No milestone of the release names them, and M3's scope does not; they stay `@tool.unavailable`. `inspect` is largely `query @workspace`, and `add` and `remove` are `edit insert` and `edit remove` on the project file's data slots ([Q44](../m3/spec-questions.md#q44-the-project-file-and-path-dependencies-under-the-tool)). An owner is needed before the release gate is read as complete. |
 | `@project.staleLock`, `@git` dependencies, the lock | Not in this release. M2 step 27 reports a `@git` dependency as `@tool.unavailable` (`V2-PROJECT-git-dependency-unavailable`). |
-| The `effectWitnesses` query expansion | The witness of `@effect.outsideCeiling` is carried by the diagnostic from M2 step 09. The expansion belongs to `query`, which is M3. |
 | Reserved HTTP items of required coverage 11 | No network operation exists in this release; no step owns them. |
+| The project file and `@path` dependencies as edit destinations | Ruled, [Q44](../m3/spec-questions.md#q44-the-project-file-and-path-dependencies-under-the-tool): both are editable; M3 steps 17 and 19 own them. |
+| A written plan whose result the checker rejects | Ruled, [Q45](../m3/spec-questions.md#q45-writing-a-plan-the-checker-rejects): it is written with its diagnostics; M3 step 19 owns it. |
+| The anchor of an `impl` block and the subject key | Ruled, [Q46](../m3/spec-questions.md#q46-the-anchor-of-an-impl-block-and-the-subject-key): one derivation over the target's canonical text; M3 steps 07, 09, 13, and 17 own it. |
+| The result of a write that fails between two moves | Ruled, [Q47](../m3/spec-questions.md#q47-the-result-of-a-write-that-fails-between-two-moves): `written` per document, the one commit indicator; M3 steps 11, 19, and 20 own it. |
+| The slot subject grammar | Ruled, [Q48](../m3/spec-questions.md#q48-the-slot-subject-grammar): a subject is an ordinary atom; M3 steps 03, 09, and 17 own it. |
+| The report's `voids` with their causes, `documents[].change` and `written`, and the postcondition kinds `@ceiling`, `@effects`, `@admission`, and `@recipe` | Ruled, [Q49](../m3/spec-questions.md#q49-the-shape-of-the-report); M3 steps 11, 17, and 19 own them. |
+| `vibra mcp` and its permission flags; `build` | Not in this release; v0.0.3 ships `vibra build`. |
 
 How to read a row:
 
@@ -41,6 +49,7 @@ Source chapter, "Lexical structure".
 | `letter` | 03 | `V2-SRC-DECL-type-wrapper`, `V2-SRC-READER-name-invalid` | `@syntax.invalidName` | tree |
 | `digit` | 03 | `V2-SRC-READER-tree-list`, `V2-SRC-READER-numeric-suffix`, `V2-SRC-READER-name-invalid` | `@syntax.invalidNumericLiteral`, `@syntax.invalidName` | tree |
 | `atom` | 03 / 17 | `V2-SRC-DECL-use-plain`, `V2-SRC-READER-vibon-literals`, `V2-TYPE-CONTROL-match-atom-singleton`, `V2-TYPE-CONTROL-match-atom-open`, `V2-TYPE-INTERFACE-widen-atom` | `@syntax.invalidName`, `@pattern.nonExhaustive` | tree, `@value.v2` |
+| `word` | 03 | `V2-SRC-DECL-use-plain`, `V2-SRC-READER-name-invalid` | `@syntax.invalidName` | tree |
 | `atom-part` | 03 | `V2-SRC-DECL-use-plain`, `V2-SRC-READER-name-invalid` | `@syntax.invalidName` | tree |
 | `discard` | 03 / 11 | `V2-SRC-EXPR-patterns`, `V2-TYPE-NAMES-discard-repeats`, `V2-TYPE-CONTROL-discard-fallible`, `V2-TYPE-CONTROL-unhandled-fallible` | `@type.unhandledFallible` | tree, `@resolved.v2` |
 | `void` | 03 / 15 | `V2-SRC-EXPR-literals`, `V2-SRC-READER-vibon-literals`, `V2-SRC-EXPR-pattern-void`, `V2-TYPE-CONTROL-if-statement-void` | `@type.mismatch` | tree, `@value.v2` |
@@ -73,7 +82,7 @@ Source chapter, "Grammar".
 
 | Production | Step | Cases | Diagnostics | Schema |
 | --- | --- | --- | --- | --- |
-| `module` | 04 | `V2-SRC-DECL-type-callable-types`, `V2-SRC-READER-top-literal`, `V2-SRC-READER-recovery-then-valid`; the host test of step 03 for a source document before step 04 | `@syntax.invalidForm`, `@tool.unavailable` | tree |
+| `module` | 04 | `V2-SRC-DECL-type-callable-types`, `V2-SRC-READER-top-literal`, `V2-SRC-READER-recovery-then-valid`; the host test of step 05 for a source document before step 06 | `@syntax.invalidForm`, `@tool.unavailable` | tree |
 | `top` | 04 | `V2-SRC-DECL-use-plain`, `V2-SRC-READER-top-literal`, `V2-SRC-READER-top-paren` | `@syntax.invalidForm` | tree |
 | `use` | 04 / 10 | `V2-SRC-DECL-use-*`, `V2-PROJECT-import-*`, `V2-TYPE-NAMES-import-name-collision` | `@syntax.invalidForm`, `@module.unknownPath`, `@module.importCycle`, `@name.privateAccess`, `@name.redeclaration` | tree, `@resolved.v2` |
 | `type-decl` | 05 / 16 | `V2-SRC-DECL-type-wrapper`, `V2-SRC-DECL-type-record`, `V2-SRC-DECL-type-tuple`, `V2-SRC-DECL-type-variant`, `V2-SRC-DECL-type-missing-body`, `V2-SRC-DECL-type-both-of-and-case`, `V2-TYPE-NOMINAL-*` | `@syntax.invalidForm`, `@syntax.unmatchedDelimiter`, `@name.redeclaration`, `@type.infiniteSize` | tree, `@types.v2` |
@@ -100,10 +109,10 @@ Source chapter, "Grammar".
 | `row` | 07 (syntax) / M2 08, 10 | `V2-SRC-DECL-proc-basic`, `V2-SRC-DECL-type-callable-types`, `V2-EFFECT-row-two-roots`, `V2-EFFECT-row-duplicate`, `V2-EFFECT-row-duplicate-alias`, `V2-EFFECT-proc-type-row-duplicate`, `V2-EFFECT-proc-type-row-invalid` | `@effect.invalidReference`, `@effect.duplicateRoot` | tree, `@types.v2` |
 | `visibility` | 05 / 10 | `V2-SRC-DECL-type-record`, `V2-SRC-DECL-type-bad-tag`, `V2-SRC-DECL-module-let-visibility`, `V2-PROJECT-import-private` | `@syntax.invalidForm`, `@name.privateAccess` | tree, `@resolved.v2` |
 | `representation` | 05 / 16 | `V2-SRC-DECL-type-representation`, `V2-SRC-DECL-type-bad-tag`, `V2-TYPE-NOMINAL-representation-private`, `V2-TYPE-NOMINAL-representation-default`, `V2-TYPE-NOMINAL-representation-public`, `V2-TYPE-INTERFACE-str-representation` | `@name.inaccessibleRepresentation` | tree, `@types.v2` |
-| `role` | 05 / 14 | `V2-SRC-DECL-type-role-outside-stdlib`; host tests of step 14 (each role claimed once) | `@syntax.invalidSection` | tree, `@stdlibManifest.v2` |
-| `external` | 07 / 14 | `V2-SRC-DECL-fn-external-outside-stdlib`, `V2-SRC-DECL-fn-external-with-body`, `V2-SRC-DECL-fn-external-bad-tag`; host tests of step 14 | `@syntax.invalidSection`, `@syntax.invalidForm`, `@external.unknownSymbol`, `@external.signatureMismatch`, `@external.ownerMismatch` | tree, `@stdlibManifest.v2` |
-| `symbol` | 07 / 14 | `V2-SRC-DECL-fn-external-outside-stdlib`; host tests of step 14 | `@external.unknownSymbol` | tree, `@stdlibManifest.v2` |
-| `native` | 07 / 14 | `V2-SRC-DECL-proc-native`; host tests of step 14 (the `native` list is empty in M1) | `@syntax.invalidSection` | tree, `@stdlibManifest.v2` |
+| `role` | 05 / 14 | `V2-SRC-DECL-type-role-outside-stdlib`; host tests of step 16 (each role claimed once) | `@syntax.invalidSection` | tree, `@stdlibManifest.v2` |
+| `external` | 07 / 14 | `V2-SRC-DECL-fn-external-outside-stdlib`, `V2-SRC-DECL-fn-external-with-body`, `V2-SRC-DECL-fn-external-bad-tag`; host tests of step 16 | `@syntax.invalidSection`, `@syntax.invalidForm`, `@external.unknownSymbol`, `@external.signatureMismatch`, `@external.ownerMismatch` | tree, `@stdlibManifest.v2` |
+| `symbol` | 07 / 14 | `V2-SRC-DECL-fn-external-outside-stdlib`; host tests of step 16 | `@external.unknownSymbol` | tree, `@stdlibManifest.v2` |
+| `native` | 07 / 14 | `V2-SRC-DECL-proc-native`; host tests of step 16 (the `native` list is empty in M1) | `@syntax.invalidSection` | tree, `@stdlibManifest.v2` |
 | `doc` | 05 / 06 | `V2-SRC-DECL-type-doc`, `V2-SRC-DECL-type-section-order`, `V2-SRC-READER-doc-string-misplaced` | `@syntax.invalidForm`, `@syntax.duplicateSection` | tree |
 | `body` | 06 / 15 | `V2-SRC-EXPR-do-block`, `V2-TYPE-CONTROL-do-value`, `V2-TYPE-CONTROL-do-ends-in-let` | `@type.mismatch` | tree, `@types.v2` |
 | `statement` | 06 / 15, 17 | `V2-SRC-EXPR-do-block`, `V2-TYPE-CONTROL-if-statement-void`, `V2-TYPE-CONTROL-unhandled-fallible`, `V2-TYPE-CONTROL-unreachable-after-return` | `@type.unhandledFallible`, `@type.unreachableCode` | tree |
@@ -133,7 +142,7 @@ Type chapter, by section.
 
 | Rule family | Step | Cases | Diagnostics | Schema |
 | --- | --- | --- | --- | --- |
-| Language core and standard library; the prelude | 14 / 10 | host tests of step 14 (prelude table, roles); `V2-TYPE-NAMES-reserved-declaration`, `V2-TYPE-NAMES-reserved-value` | `@name.reservedDeclaration`, `@name.reservedValueSpelling` | `@stdlibManifest.v2` |
+| Language core and standard library; the prelude | 14 / 10 | host tests of step 16 (prelude table, roles); `V2-TYPE-NAMES-reserved-declaration`, `V2-TYPE-NAMES-reserved-value` | `@name.reservedDeclaration`, `@name.reservedValueSpelling` | `@stdlibManifest.v2` |
 | Scalars | 15 | `V2-TYPE-INFER-literal-*`, `V2-TYPE-INFER-out-of-range`, `V2-TYPE-INFER-no-promotion`, `V2-TYPE-INFER-float-rounds-to-infinity` | `@type.numericOutOfRange`, `@type.ambiguousInference`, `@type.mismatch` | `@types.v2`, `@value.v2` |
 | Declared types | 16 | `V2-TYPE-NOMINAL-record-*`, `V2-TYPE-NOMINAL-wrapper`, `V2-TYPE-NOMINAL-wrapper-no-delegation`, `V2-TYPE-NOMINAL-declared-tuple`, `V2-TYPE-NOMINAL-variant-*`, `V2-TYPE-NOMINAL-same-shape-different-type` | `@type.argumentMismatch`, `@type.unknownRecordField`, `@type.mismatch`, `@name.memberCollision` | `@types.v2`, `@value.v2` |
 | Representation visibility | 16 | `V2-TYPE-NOMINAL-representation-*` | `@name.inaccessibleRepresentation` | `@types.v2` |
@@ -210,14 +219,14 @@ Programs chapter.
 | VIBON data documents | 03 | `V2-SRC-READER-vibon-*`, `V2-SRC-READER-data-duplicate-field`, `V2-SRC-READER-data-duplicate-key`, `V2-SRC-READER-data-extension` | `@syntax.invalidForm`, `@data.duplicateField`, `@data.duplicateKey`, `@data.invalidExtension` | tree |
 | Project file (`@project.v2`), library targets | 09 | `V2-PROJECT-decode-*` | `@data.invalidShape`, `@data.invalidValue`, `@data.duplicateField`, `@data.duplicateKey`, `@project.reservedUnitName` | `@project.v2` |
 | Binary targets, entry, grant bindings | M2 25, 26 | `V2-PROJECT-decode-binary-shape`, `V2-PROJECT-entry-*`, `V2-EFFECT-entry-*`, `V2-EFFECT-target-effects-*`, `V2-GRANT-binding-*`, `V2-GRANT-policy-*`, `V2-GRANT-limits-*`, `V2-EFFECT-startup-row-outside-ceiling` | `@project.entryOutsideTarget`, `@project.invalidEntrySignature`, `@effect.outsideCeiling`, `@effect.invalidReference`, `@effect.duplicateRoot`, `@contract.unusedEffect`, `@grant.invalidBinding`, `@grant.bindingCycle`, `@grant.invalidPolicy`, `@grant.policyTooComplex` | `@project.v2`, `@types.v2` |
-| Discovery and the source snapshot | 09 | `V1-PROJECT-graph-static-sorted`, `V1-PROJECT-graph-static-dot-root`, `V2-PROJECT-graph-root-missing`, `V2-PROJECT-graph-empty-tests`; host tests of step 09 for what a case cannot hold, since a `sourceGraph` case is a tree with its `project.vibon` and a committed tree holds no failing read or link: `discovery::no_marker_is_not_found_without_a_source`, `discovery::a_linked_marker_is_a_project_io_error`, `snapshot::a_dangling_link_is_a_module_io_error`, `snapshot::a_link_that_leaves_its_root_escapes` | `@project.notFound`, `@project.invalidTargetRoot`, `@project.ioError`, `@module.ioError`, `@module.pathEscape` | `@sourceGraph.v1` |
+| Discovery and the source snapshot | 09 | `V1-PROJECT-graph-static-sorted`, `V1-PROJECT-graph-static-dot-root`, `V2-PROJECT-graph-root-missing`, `V2-PROJECT-graph-empty-tests`; host tests of step 11 for what a case cannot hold, since a `sourceGraph` case is a tree with its `project.vibon` and a committed tree holds no failing read or link: `discovery::no_marker_is_not_found_without_a_source`, `discovery::a_linked_marker_is_a_project_io_error`, `snapshot::a_dangling_link_is_a_module_io_error`, `snapshot::a_link_that_leaves_its_root_escapes` | `@project.notFound`, `@project.invalidTargetRoot`, `@project.ioError`, `@module.ioError`, `@module.pathEscape` | `@sourceGraph.v1` |
 | Units and targets | 09 | `V1-PROJECT-graph-static-overlap`, `V2-PROJECT-graph-reserved-tests`, `V2-PROJECT-graph-reserved-std` | `@project.overlappingTargetRoots`, `@project.reservedUnitName` | `@sourceGraph.v1` |
-| Module paths | 09 | `V1-PROJECT-graph-static-invalid-segment`, `V1-PROJECT-graph-static-collision`; host tests of step 09, since a tree whose paths differ only by case cannot be checked out on Windows and an embedded identity is not a file of a tree: `snapshot::paths_that_differ_only_by_case_collide_on_a_case_sensitive_host`, `snapshot::paths_that_differ_only_by_case_collide_at_the_later_path`, `graph::a_module_with_an_embedded_source_identity_collides` | `@module.invalidSegment`, `@module.fileDirectoryCollision`, `@module.sourceIdCollision`, `@module.caseCollision` | `@sourceGraph.v1` |
+| Module paths | 09 | `V1-PROJECT-graph-static-invalid-segment`, `V1-PROJECT-graph-static-collision`; host tests of step 11, since a tree whose paths differ only by case cannot be checked out on Windows and an embedded identity is not a file of a tree: `snapshot::paths_that_differ_only_by_case_collide_on_a_case_sensitive_host`, `snapshot::paths_that_differ_only_by_case_collide_at_the_later_path`, `graph::a_module_with_an_embedded_source_identity_collides` | `@module.invalidSegment`, `@module.fileDirectoryCollision`, `@module.sourceIdCollision`, `@module.caseCollision` | `@sourceGraph.v1` |
 | Imports | 10 | `V2-PROJECT-import-*` | `@module.unknownPath`, `@module.importCycle`, `@name.privateAccess`, `@name.unknownSymbol` | `@resolved.v2` |
 | Local dependencies | M2 27 | `V2-PROJECT-path-dependency-*`, `V2-PROJECT-dependency-*`, `V2-PROJECT-git-dependency-unavailable` | `@project.dependencyCycle`, `@project.duplicateName`, `@name.unknownSymbol`, `@name.wrongEntityKind`, `@module.pathEscape`, `@name.privateAccess`, `@tool.unavailable` | `@project.v2`, `@sourceGraph.v1` |
 | Git dependencies and the lock | not in this release | | | |
-| The standard library (embedding, manifest, roles) | 14 | host tests of step 14 | `@external.unknownSymbol`, `@external.signatureMismatch`, `@external.ownerMismatch`, `@runtime.invalidCheckedProgram`, `@module.sourceIdCollision` | `@stdlibManifest.v2` |
-| Tests | 23 / 25 | `V2-PROJECT-test-*`; the host test `check_covers_tests` of step 25 | `@module.testOutsideTests`, `@module.missingRequiredImport`, `@name.redeclaration`, `@type.invalidReturn`, `@type.invalidTry` | `@testRun.v2` |
+| The standard library (embedding, manifest, roles) | 14 | host tests of step 16 | `@external.unknownSymbol`, `@external.signatureMismatch`, `@external.ownerMismatch`, `@runtime.invalidCheckedProgram`, `@module.sourceIdCollision` | `@stdlibManifest.v2` |
+| Tests | 23 / 25 | `V2-PROJECT-test-*`; the host test `check_covers_tests` of step 27 | `@module.testOutsideTests`, `@module.missingRequiredImport`, `@name.redeclaration`, `@type.invalidReturn`, `@type.invalidTry` | `@testRun.v2` |
 | Test worlds and grants | M2 21 / M2 22 | `V2-GRANT-test-*`, `V2-EFFECT-test-row-missing-*`, `V2-PROJECT-test-takes-*`, `V2-RUNTIME-trace-*`, `V2-RUNTIME-invocation-gaps`, `V2-RUNTIME-root-ordinals`; the host tests `ATK-test-world-op-on-leaf`, `ATK-test-runner-no-system-driver` | `@effect.outsideCeiling`, `@name.unknownSymbol`, `@type.argumentMismatch` | `@testRun.v2`, `@hostWorld.v2`, `@auditTrace.v2` |
 | Assertions | 23 | `V2-PROJECT-test-fails`, `V2-PROJECT-test-stops-at-failure`, `V2-PROJECT-test-assert-renamed`, `V2-PROJECT-test-equal-typed-from-actual`, `V2-PROJECT-assert-outside-tests`, `V2-PROJECT-assert-value-outside-tests`, `V2-PROJECT-test-assert-equal-function`, `V2-PROJECT-test-unobservable` | `@module.assertionOutsideTests`, `@tool.unsupportedValue` | `@testRun.v2`, `@stdlibManifest.v2` |
 | Build products | not in this release | | | |
@@ -253,29 +262,58 @@ intrinsic registry".
 | Generic instantiation | 13 / 16, 19 | `V2-TYPE-GENERIC-pair`, `V2-TYPE-INTERFACE-generic-twice` | none | `@value.v2` |
 | Tail calls | 13 / 15, 18 | `V2-RUNTIME-tail-loop`, `V2-RUNTIME-tail-through-value`, `V2-RUNTIME-tail-through-closure` | none | `@value.v2` |
 | Activations and memory | 13 / 15 | `V2-RUNTIME-non-tail-depth`, `V2-RUNTIME-memory-exhausted`, `V2-PROJECT-test-exhaustion-isolated` | `@runtime.memoryExhausted` | `@testRun.v2` |
-| Compiler intrinsic registry; integer, float, character, sequence, and dictionary operations | 12, 13 / 20 | `V2-RUNTIME-saturating`, `V2-RUNTIME-checked`, `V2-RUNTIME-float-ops`, `V2-TYPE-INTERFACE-str-members`, `V2-TYPE-INTERFACE-dict-entries`; host tests of step 13 for `@runtime.invalidCheckedProgram`, which no checked program reaches: `evaluation::reading_a_module_value_during_its_evaluation_traps`, `intrinsics::an_assertion_in_a_run_or_an_evaluation_is_an_invalid_checked_program` | `@runtime.invalidCheckedProgram` | `@value.v2` |
+| Compiler intrinsic registry; integer, float, character, sequence, and dictionary operations | 12, 13 / 20 | `V2-RUNTIME-saturating`, `V2-RUNTIME-checked`, `V2-RUNTIME-float-ops`, `V2-TYPE-INTERFACE-str-members`, `V2-TYPE-INTERFACE-dict-entries`; host tests of step 15 for `@runtime.invalidCheckedProgram`, which no checked program reaches: `evaluation::reading_a_module_value_during_its_evaluation_traps`, `intrinsics::an_assertion_in_a_run_or_an_evaluation_is_an_invalid_checked_program` | `@runtime.invalidCheckedProgram` | `@value.v2` |
 | Canonical value encoding | 12 / 13 | every `interpret` case; `V2-PROJECT-test-unobservable` | `@tool.unsupportedValue` | `@value.v2`, `@type.v2` |
 | Diagnostic documents, ordering, and the registry | 02 | host tests of step 02 | every row of the registry | `urn:vibra:schema:v2:diagnostic` |
 | Conformance manifest, rules, and profiles | 02 | host tests of step 02 | none | `case.toml`, `conformance/rules.tsv` |
-| Command line: grammar, envelope, `help` | 24 | host tests of step 24 | `@tool.unavailable` | `urn:vibra:schema:v2:command-result` |
-| Command `fmt` | 25 | `V2-TOOL-format-*` | `@module.pathEscape`, `@module.ioError` | `urn:vibra:schema:v2:command-result` |
-| Command `check` | 25 | `V2-PROJECT-workspace-check-library`, `V2-PROJECT-entry-minimal` (a binary target is checked, M2 step 25); host tests of step 25 | `@project.notFound`, `@tool.unavailable` | `urn:vibra:schema:v2:command-result`, `@types.v2` |
-| Command `test` | 26 | host tests of step 26 over the `V2-PROJECT-test-*` projects | `@tool.unavailable`, `@tool.unsupportedValue`, `@runtime.memoryExhausted` | `urn:vibra:schema:v2:command-result`, `@testRun.v2` |
+| Command line: grammar, envelope, `help` | 24 | host tests of step 26 | `@tool.unavailable` | `urn:vibra:schema:v2:commandResult` |
+| Command `fmt` | 25 | `V2-TOOL-format-*` | `@module.pathEscape`, `@module.ioError` | `urn:vibra:schema:v2:commandResult` |
+| Command `check` | 25 | `V2-PROJECT-workspace-check-library`, `V2-PROJECT-entry-minimal` (a binary target is checked, M2 step 25); host tests of step 27 | `@project.notFound`, `@tool.unavailable` | `urn:vibra:schema:v2:commandResult`, `@types.v2` |
+| Command `test` | 26 | host tests of step 28 over the `V2-PROJECT-test-*` projects | `@tool.unavailable`, `@tool.unsupportedValue`, `@runtime.memoryExhausted` | `urn:vibra:schema:v2:commandResult`, `@testRun.v2` |
 | `proc`, plans, `await`, effect rows, ceilings | M2 03, 06 / M2 05, 07, 08, 09, 10 | `V2-EFFECT-*` of those guides, `V2-RUNTIME-plan-*`, `V2-RUNTIME-return-await-tail`, `V2-RUNTIME-await-unbounded`, `V2-RUNTIME-model-impl-*`; the host tests `ATK-ir-*`, `ATK-interp-await-in-pure-frame` | `@effect.invalidAwait`, `@effect.invalidReference`, `@effect.duplicateRoot`, `@effect.outsideCeiling`, `@contract.unusedEffect`, `@type.suspiciousRow`, `@runtime.invalidCheckedProgram` | `@types.v2`, `@testRun.v2` |
-| Grants, policies, bindings, startup, the entry outcome | M2 14, 15, 20 / M2 22, 26, 28, 29 | `V2-GRANT-*` of those guides, `V2-RUNTIME-run-*`; the host tests `ATK-forged-token`, `ATK-foreign-grant`, `ATK-stale-grant`, `ATK-narrow-*`, `ATK-counter-*`, `ATK-startup-failure-not-none`, `ATK-admit-entry-row-outside-ceiling`, `ATK-admit-startup-read-outside-ceiling`, `ATK-admit-leaf-interface-mismatch`, `ATK-released-grant`, `ATK-released-derived-grant`, `ATK-stale-derived-grant`, `ATK-acquire-then-fail-leaks-nothing`, `ATK-startup-read-malformed-reply`, `ATK-release-on-trap` | `@grant.invalidBinding`, `@grant.bindingCycle`, `@grant.invalidPolicy`, `@grant.policyTooComplex`, `@grant.requiredUnavailable`, `@grant.acquisitionFailed`, `@runtime.memoryExhausted` | `@project.v2`, `@auditTrace.v2`, `urn:vibra:schema:v2:command-result` |
+| Grants, policies, bindings, startup, the entry outcome | M2 14, 15, 20 / M2 22, 26, 28, 29 | `V2-GRANT-*` of those guides, `V2-RUNTIME-run-*`; the host tests `ATK-forged-token`, `ATK-foreign-grant`, `ATK-stale-grant`, `ATK-narrow-*`, `ATK-counter-*`, `ATK-startup-failure-not-none`, `ATK-admit-entry-row-outside-ceiling`, `ATK-admit-startup-read-outside-ceiling`, `ATK-admit-leaf-interface-mismatch`, `ATK-released-grant`, `ATK-released-derived-grant`, `ATK-stale-derived-grant`, `ATK-acquire-then-fail-leaks-nothing`, `ATK-startup-read-malformed-reply`, `ATK-release-on-trap` | `@grant.invalidBinding`, `@grant.bindingCycle`, `@grant.invalidPolicy`, `@grant.policyTooComplex`, `@grant.requiredUnavailable`, `@grant.acquisitionFailed`, `@runtime.memoryExhausted` | `@project.v2`, `@auditTrace.v2`, `urn:vibra:schema:v2:commandResult` |
 | Host registry of major 2 | M2 02 / M2 19, 20 | host tests of M2 step 02; `V2-EFFECT-std-each-interface`; `ATK-stdlib-host-signature`, `ATK-encode-grant` | `@external.unknownSymbol`, `@external.signatureMismatch`, `@external.ownerMismatch`, `@runtime.invalidHostValue` | the registry listing `host-2.0.txt` |
 | Host world | M2 16 / M2 21, 29 | host tests of M2 step 16; `V2-GRANT-test-default-world`, `V2-RUNTIME-run-fresh-world`, `V2-RUNTIME-run-stdin`; `ATK-driver-error-not-fault`, `ATK-no-redispatch-on-error` | `@data.invalidShape`, `@data.invalidValue` | `@hostWorld.v2` |
 | Audit trace | M2 17 / M2 21, 29 | host tests of M2 step 17; `V2-RUNTIME-trace-*`, `V2-RUNTIME-invocation-gaps`, `V2-RUNTIME-root-ordinals`, `V2-RUNTIME-await-twice-two-events`; `ATK-trace-decode-grants-nothing`, `ATK-trace-uncommitted-no-event`, `ATK-trace-commit-once` | none | `@auditTrace.v2` |
 | Real drivers and the file scope on Windows | M2 13, 30, 31 / M2 33 | the host tests `ATK-fs-*`, `ATK-run-*`, `ATK-driver-absent-at-admission`, `ATK-no-process-exit` | `@grant.acquisitionFailed`, `@tool.unavailable` | `@auditTrace.v2` |
-| Command `run` | M2 32 / M2 29 | host tests of M2 step 32 over the `V2-RUNTIME-run-*` projects; `V2-GRANT-release-optional-absent` | `@grant.requiredUnavailable`, `@grant.acquisitionFailed`, `@runtime.memoryExhausted`, `@tool.unavailable` | `urn:vibra:schema:v2:command-result` |
+| Command `run` | M2 32 / M2 29 | host tests of M2 step 32 over the `V2-RUNTIME-run-*` projects; `V2-GRANT-release-optional-absent` | `@grant.requiredUnavailable`, `@grant.acquisitionFailed`, `@runtime.memoryExhausted`, `@tool.unavailable` | `urn:vibra:schema:v2:commandResult` |
 | The run observation of a `workspaceRun` case | M2 29 | the `V2-RUNTIME-run-*` cases of M2 step 29 | none | `@targetRun.v2` |
 | The toolchain record of the workspace revision | M2 21 | the host tests "the toolchain record" and "the revision follows the library" of M2 step 21 | none | `@toolchain.v2` |
 | A case names the profile of its operation | M2 01 | the host tests "manifest: the profile of the operation", "manifest: another profile", and "manifest: a profile with no operation of its own" of M2 step 01 | none | `case.toml` |
-| The JSON spelling of a code | M2 32 | the host test "observation error code in JSON" of M2 step 32 | `@tool.unsupportedValue` | `urn:vibra:schema:v2:command-result` |
-| Case operations of each conformance profile; the `help` inventory derived from them | M2 32 | the host tests "inventory" and "inventory derived from the profiles" of M2 step 32 | none | `urn:vibra:schema:v2:command-result` |
-| Command `eval` | M3 | | | |
+| The JSON spelling of a code | M2 32 | the host test "observation error code in JSON" of M2 step 32 | `@tool.unsupportedValue` | `urn:vibra:schema:v2:commandResult` |
+| Case operations of each conformance profile; the `help` inventory derived from them | M2 32 | the host tests "inventory" and "inventory derived from the profiles" of M2 step 32 | none | `urn:vibra:schema:v2:commandResult` |
+| Command `eval` | M3 15 | `V2-TOOL-eval-*`; the host test `ATK-eval-no-host-context` | `@contract.refuted`, `@contract.unproved`, `@tool.limitExceeded`, `@tool.unsupportedValue`, `@runtime.memoryExhausted` | the `eval` payload of `urn:vibra:schema:v2:commandResult` |
+| The atom's string and parenthesised-value parts, the one canonical value carried through the checker, the word-only validators | M3 03 | `V2-TOOL-atom-*`, `V2-PROJECT-target-name-string-part-invalid` | `@syntax.invalidName`, `@syntax.invalidForm`, `@module.unknownPath`, `@type.notApplicable`, `@data.invalidValue` | the atom of chapters 01 and 04 |
+| The test selector as an atom | M3 04 | `V2-TOOL-selector-atom-*` | none | the `test` payload's `name`; `@testRun.v2` |
 | `project` commands | no owner; see the findings | | | |
-| `query`, `edit`, `lint`, the index, snapshot and claim identity | M3 | | | |
+| The specification batch applied to chapters 01 to 05 and 07, with the three new registry codes, the atom's parts, and the new surface lines | M3 01 | the host tests `diagnostic_registry::*`, `inventory::the_inventory_has_one_row_per_line_of_the_command_surface`, `spec_examples::*` of M3 step 01 | `@project.staleApproval`, `@project.busy`, `@tool.invalidPlan` | the chapters |
+| Command `query`: subjects, the slot subjects, the code subject, the `@workspace` subject | M3 09 | `V2-TOOL-query-revision-named`, `V2-TOOL-query-entity-*`, `V2-TOOL-query-slot-*`, `V2-TOOL-query-code-*`, `V2-TOOL-query-position-compact`, `V2-TOOL-query-position-not-a-module`, `V2-TOOL-query-position-dependency`, `V2-TOOL-query-include-*`, `V2-TOOL-query-nesting-limit`, `V2-TOOL-query-capture-fault`; the host test `ATK-engine-reads-enumerated` | `@tool.limitExceeded` | `urn:vibra:schema:v2:query` |
+| The structural position record | M3 10 | `V2-TOOL-query-position-*` of M3 step 10 | none | `sourcePositionQuery` v2, in `urn:vibra:schema:v2:query` |
+| The semantic envelope and entity metadata, with a status per field | M3 12 / M3 16 | `V2-TOOL-query-type-*`, `V2-TOOL-query-context-*`, `V2-TOOL-query-role-by-slot`, `V2-TOOL-query-discard`, `V2-TOOL-query-local-identity`, `V2-TOOL-query-application-*`, `V2-TOOL-query-pattern-fact`, `V2-TOOL-query-obligations`, `V2-TOOL-query-entity-*`, `V2-TOOL-query-semantic-beside-broken-module`, `V2-TOOL-query-recovered-fact`, `V2-TOOL-query-mixed-status-node`, `V2-TOOL-query-unavailable-in-trivia`, `V2-TOOL-query-open-type`, `V2-TOOL-query-declared-not-expanded`; the host tests of M3 step 12 | none | `workspacePositionQuery` v2, in `urn:vibra:schema:v2:query` |
+| The checked edges of the checker's choices | M3 12 | the host tests "checked edge: selected implementation", "checked edge: default member", "checked edge: conformance", "no edge for a direct call", "no edge after a failed selection" of M3 step 12 | none | none; the edges feed the witness graph |
+| The effects projection and `effectWitnesses` | M3 21 | `V2-TOOL-query-effects-*`, `V2-TOOL-query-rejected-body-no-rows`; the host test `ATK-query-authority-is-data` | none | the `effects` member and `effectWitnesses` expansion of `urn:vibra:schema:v2:query` |
+| The expansions `references`, `members`, `calls`, `applications`, `declarations` | M3 29 | `V2-TOOL-query-expand-*` | `@tool.limitExceeded` | the `expansions` member of `urn:vibra:schema:v2:query` |
+| The index | M3 33 | `V2-TOOL-index-*`, `V2-TOOL-query-index-bounded` | `@tool.limitExceeded` | `@index.v2`, `urn:vibra:schema:v2:index` |
+| Canonical source text, and the one derivation of an `impl` block's anchor | M3 07 | the host tests of M3 step 07, `ATK-impl-anchor-two-singleton-targets`, `ATK-impl-anchor-comment-same`, `ATK-impl-anchor-one-derivation` | none | none; the text is hashed |
+| Claim identity | M3 08 | `V2-TOOL-claim-*`, `V2-TOOL-revision-crlf-differs`; the host tests `ATK-identity-crlf-same-claim`, `ATK-identity-path-independent`, `ATK-claim-record-is-schema-typed` | none | `@claim.v2` |
+| Witness identity | M3 13 | `V2-TOOL-witness-*`; the host tests `ATK-witness-vector-framing`, `ATK-witness-no-self-dependency`, `ATK-witness-deep-chain` | none | `@witness.v2` |
+| Approvals, the pinned set by source kind, the state every envelope carries, the pin, test-run admission, the voiding report | M3 14 | `V2-GRANT-approval-*`, `V2-RUNTIME-run-stale-approval-*`; the host tests `ATK-approval-*`, `ATK-pin-*`, `ATK-run-pin-admits-snapshot`, `ATK-test-selection-*`, `ATK-test-selected-run-admitted`, `ATK-test-whole-suite-admitted` | `@grant.invalidBinding`, `@project.staleApproval`, `@data.invalidShape`, `@data.invalidValue`, `@project.ioError`, `@module.caseCollision` | `@approval.v2`; the `approvals` field of `urn:vibra:schema:v2:commandResult` and of the `test` payload |
+| Command `approve`, the presentation of authority | M3 18 | the host tests `ATK-approve-*` of M3 step 18; `V2-TOOL-approve-not-a-target` | `@tool.unavailable` | the `approve` payload of `urn:vibra:schema:v2:commandResult` |
+| Command `approve --write` | M3 20 | the host tests `ATK-approve-write-*` | `@project.staleApproval`, `@grant.invalidBinding`, `@tool.actionDenied`, `@project.busy`, `@project.ioError`, `@tool.limitExceeded` | `@approval.v2` on disk |
+| The publish primitive of the scoped adapter on Windows | M3 05 | the host tests `ATK-publish-*` of M3 step 05 | none; `ScopeError` | none |
+| The scoped adapter on Linux and macOS | M3 06 | the host tests `ATK-posix-*` of M3 step 06; M2's `ATK-fs-*` and `ATK-run-*` on Linux and macOS | none; `ScopeError` | none |
+| Edit plans | M3 11 | the host tests of M3 step 11 (`V2-TOOL-edit-plan-*`, `ATK-edit-plan-overlap-refused`) | `@tool.invalidPlan` | `urn:vibra:schema:v2:editPlan` |
+| Commands `edit replace`, `edit insert`, `edit remove`, `edit plan`; the slots; the report | M3 17 | `V2-TOOL-edit-*` of M3 step 17; the host tests `ATK-edit-slot-*`, `ATK-edit-report-recomputed` | `@tool.invalidPlan`, `@name.redeclaration`, `@module.unknownPath`, `@syntax.unmatchedDelimiter`, `@type.mismatch`, `@contract.unusedEffect`, `@effect.outsideCeiling`, `@data.invalidValue` | `urn:vibra:schema:v2:editPlan` |
+| Applying a plan: the publisher, `--write`, `--expect-revision`, the pin, the coordination file and its locks over the whole package set, the write path under one hold, the observation replay, the true result, confinement | M3 19 | the host tests `ATK-edit-apply-*`, `ATK-coordination-*`, `ATK-publish-failure-injected`, `ATK-publish-preflight-refused`, `ATK-fmt-write-*`, `ATK-edit-writers-enumerated`, `ATK-read-only-tree-unchanged`, `ATK-output-bound-applied-edit` | `@tool.stalePlan`, `@tool.actionDenied` (Q10), `@project.busy` (Q56), `@project.staleApproval` (under a pin), `@module.ioError`, `@project.ioError` | the `edit` payload with `documents[].written` and the `fmt` payload's `voids` |
+| Command `edit rename` | M3 30 | `V2-TOOL-edit-rename-*`; the host tests `ATK-edit-rename-*` | `@name.redeclaration`, `@name.privateAccess`, `@style.casing`, `@tool.invalidPlan`, `@tool.actionDenied` (under a pin) | `urn:vibra:schema:v2:editPlan` |
+| Command `edit imports` | M3 31 | `V2-TOOL-edit-imports-*`; the host tests `ATK-edit-imports-apply`, `ATK-edit-imports-pinned-denied` | `@tool.actionDenied` (under a pin) | `urn:vibra:schema:v2:editPlan` |
+| Command `edit fix`, fix capabilities and the `fixes` of a diagnostic | M3 32 | `V2-TOOL-fix-capability-*`, `V2-TOOL-edit-fix-*`; the host tests `ATK-edit-fix-apply`, `ATK-edit-fix-pinned-denied`, `ATK-edit-fix-stale-fix-revision` | `@effect.duplicateRoot` and `@module.missingRequiredImport` (fix capability `@safe`), `@tool.actionDenied` (under a pin), `@tool.stalePlan` | `urn:vibra:schema:v2:editPlan`, `urn:vibra:schema:v2:diagnostic` (`fixes`) |
+| Command `lint` | M3 34 | `V2-TOOL-lint-*`; the host tests `ATK-lint-write`, `ATK-lint-write-several`, `ATK-lint-write-pinned-denied` | `@tool.actionDenied` (under a pin) | the `lint` payload of `urn:vibra:schema:v2:commandResult` |
+| The test work limit, the test entry's limit, and the structured test result | M3 22 | `V2-PROJECT-test-reductions-*`, `V2-PROJECT-test-exhausted-after-failed`, `V2-PROJECT-test-world-operations-charged`; the host tests of M3 step 22 | `@tool.limitExceeded`, `@runtime.memoryExhausted` | the `test` payload, `@testRun.v2` |
+| The output bound of every command and the exhausted envelope, the VIBON projection over the tool's JSON domain, the reserved unit name `workspace`, and the layout read from the captured files | M3 02 | the host tests `ATK-output-bound-oversized-scalar`, `ATK-output-bound-oversized-item`, `ATK-projection-reordered-keys`, `ATK-projection-boundary-numbers`, `ATK-projection-empty-object`, `ATK-projection-out-of-domain-refused`; `V2-TOOL-query-expand-bounded`, `V2-TOOL-query-index-bounded`, `V2-PROJECT-reserved-unit-workspace`, `V2-PROJECT-unit-named-workspaces-admitted`, `V2-PROJECT-empty-directory-no-collision` | `@tool.limitExceeded`, `@project.reservedUnitName`, `@module.fileDirectoryCollision` | `urn:vibra:schema:v2:commandResult` |
+| Command `reference`: the grammar, diagnostics, commands, and schemas documents, the card, the checked examples | M3 35 / M3 36 | the host tests `ATK-reference-readme-kinds`, `ATK-reference-example-verdicts`, `ATK-reference-card-lists-from-data` | none | the `reference` payload of `urn:vibra:schema:v2:commandResult` |
+| The `query`, `eval`, and `edit` case operations and their manifest keys | M3 02 / M3 09, 15, 17 | the host tests "manifest keys", "manifest: wrong profile", "handlers unavailable" of M3 step 02 | none | `case.toml` |
+| The repair scenario | M3 39 / M3 40, 41, 42, 43 | the host tests `ATK-repair-wrapper-refuses-other-commands`, `ATK-repair-wrapper-admits-every-operation`, `ATK-repair-control-unrelated-edit`, `ATK-repair-wrapper-pins-approval`, `ATK-repair-wrapper-supplies-revision`, `ATK-repair-seed-sealed` | none | `docs/roadmap/v0.0.2/m3/repair/` |
 | MCP server | not in this release | | | |
 | Native execution slice | M4 | | | |
 
@@ -287,118 +325,121 @@ A code with no step belongs to the milestone named.
 
 | Code | Owner |
 | --- | --- |
-| `@syntax.unmatchedDelimiter` | steps 03, 04, 05, 06, 07, 25, 26 |
-| `@syntax.missingSeparator` | steps 03 |
-| `@syntax.invalidCharacterLiteral` | steps 03 |
-| `@syntax.invalidStringLiteral` | steps 03 |
-| `@syntax.invalidNumericLiteral` | steps 03 |
-| `@syntax.invalidName` | steps 03 |
-| `@syntax.invalidForm` | steps 03, 04, 05, 06, 07, 28 |
-| `@syntax.misplacedBinding` | steps 06 |
-| `@syntax.duplicateSection` | steps 04, 05, 07 |
-| `@syntax.invalidEncoding` | steps 03 |
-| `@syntax.invalidSection` | steps 04, 05, 07 |
-| `@name.unknownSymbol` | steps 10, 11, 18, 19, 25 |
-| `@name.wrongEntityKind` | steps 10, 19 |
-| `@name.privateAccess` | steps 10, 16 |
-| `@name.inaccessibleRepresentation` | steps 16, 20 |
-| `@name.redeclaration` | steps 10, 11, 19, 23 |
-| `@name.memberCollision` | steps 10, 16, 19 |
-| `@name.genericRedeclaration` | steps 10, 19 |
-| `@name.reservedLabel` | steps 04, 05, 06, 07 |
-| `@name.reservedDeclaration` | steps 04, 05, 06, 07, 10, 11 |
-| `@name.reservedValueSpelling` | steps 10 |
-| `@module.fileDirectoryCollision` | steps 09 |
-| `@module.sourceIdCollision` | steps 09 |
-| `@module.caseCollision` | steps 09 |
-| `@module.testOutsideTests` | steps 23 |
-| `@module.assertionOutsideTests` | steps 23 |
-| `@module.unknownPath` | steps 10 |
-| `@module.missingRequiredImport` | steps 23 |
-| `@module.importCycle` | steps 10 |
-| `@module.invalidSegment` | steps 09 |
-| `@module.pathEscape` | steps 09, 25 |
-| `@module.ioError` | steps 09, 25 |
-| `@type.argumentMismatch` | steps 06, 15, 16, 17, 18, 19 |
-| `@type.typeArgumentMismatch` | steps 16, 19 |
-| `@type.redundantImplementation` | steps 19 |
-| `@type.defaultOverride` | steps 19 |
-| `@type.missingAbstractMember` | steps 19 |
-| `@type.notApplicable` | steps 15, 16 |
-| `@type.unknownRecordField` | steps 11, 16 |
-| `@type.numericOutOfRange` | steps 15 |
-| `@type.notConstant` | steps 18 |
-| `@type.initializerCycle` | steps 15 |
-| `@type.undispatchableContractMember` | steps 19 |
-| `@type.unsupportedSelfPosition` | steps 19 |
-| `@type.overlappingImplementation` | steps 19 |
-| `@type.ambiguousImplementation` | steps 19 |
-| `@type.unsatisfiedBound` | steps 16, 19, 20 |
-| `@type.ambiguousDestination` | steps 19 |
-| `@type.redundantConversion` | steps 19 |
-| `@type.mismatch` | steps 15, 16, 17, 18, 19, 21, 25, 26 |
-| `@type.ambiguousInference` | steps 15, 16, 18, 19 |
-| `@type.infiniteSize` | steps 16 |
-| `@type.depthExceeded` | steps 16 |
-| `@type.expandingInstantiation` | steps 16, 19 |
-| `@type.invalidDictKey` | steps 16, 19 |
-| `@type.invalidTry` | steps 17, 23 |
-| `@type.unhandledFallible` | steps 17 |
-| `@type.invalidReturn` | steps 15, 23 |
-| `@type.missingReturn` | steps 07, 15, 17, 19 |
-| `@type.invalidInvariant` | steps 21 |
+| `@syntax.unmatchedDelimiter` | steps 05, 06, 07, 08, 09, 27, 28; M3 step 17 |
+| `@syntax.missingSeparator` | steps 05 |
+| `@syntax.invalidCharacterLiteral` | steps 05 |
+| `@syntax.invalidStringLiteral` | steps 05 |
+| `@syntax.invalidNumericLiteral` | steps 05 |
+| `@syntax.invalidName` | steps 05 |
+| `@syntax.invalidForm` | steps 05, 06, 07, 08, 09, 30 |
+| `@syntax.misplacedBinding` | steps 08 |
+| `@syntax.duplicateSection` | steps 06, 07, 09 |
+| `@syntax.invalidEncoding` | steps 05 |
+| `@syntax.invalidSection` | steps 06, 07, 09 |
+| `@name.unknownSymbol` | steps 12, 13, 20, 21, 27 |
+| `@name.wrongEntityKind` | steps 12, 21 |
+| `@name.privateAccess` | steps 12, 18; M3 step 30 |
+| `@name.inaccessibleRepresentation` | steps 18, 22 |
+| `@name.redeclaration` | steps 12, 13, 21, 25; M3 steps 17, 30 |
+| `@name.memberCollision` | steps 12, 18, 21 |
+| `@name.genericRedeclaration` | steps 12, 21 |
+| `@name.reservedLabel` | steps 06, 07, 08, 09 |
+| `@name.reservedDeclaration` | steps 06, 07, 08, 09, 12, 13 |
+| `@name.reservedValueSpelling` | steps 12 |
+| `@module.fileDirectoryCollision` | steps 11 |
+| `@module.sourceIdCollision` | steps 11 |
+| `@module.caseCollision` | steps 11; M3 step 14 |
+| `@module.testOutsideTests` | steps 25 |
+| `@module.assertionOutsideTests` | steps 25 |
+| `@module.unknownPath` | steps 12; M3 step 17 |
+| `@module.missingRequiredImport` | steps 25; fix capability `@safe` from M3 step 32 |
+| `@module.importCycle` | steps 12 |
+| `@module.invalidSegment` | steps 11 |
+| `@module.pathEscape` | steps 11, 27 |
+| `@module.ioError` | steps 11, 27; M3 step 19 |
+| `@type.argumentMismatch` | steps 08, 17, 18, 19, 20, 21 |
+| `@type.typeArgumentMismatch` | steps 18, 21 |
+| `@type.redundantImplementation` | steps 21 |
+| `@type.defaultOverride` | steps 21 |
+| `@type.missingAbstractMember` | steps 21 |
+| `@type.notApplicable` | steps 17, 18 |
+| `@type.unknownRecordField` | steps 13, 18 |
+| `@type.numericOutOfRange` | steps 17 |
+| `@type.notConstant` | steps 20 |
+| `@type.initializerCycle` | steps 17 |
+| `@type.undispatchableContractMember` | steps 21 |
+| `@type.unsupportedSelfPosition` | steps 21 |
+| `@type.overlappingImplementation` | steps 21 |
+| `@type.ambiguousImplementation` | steps 21 |
+| `@type.unsatisfiedBound` | steps 18, 21, 22 |
+| `@type.ambiguousDestination` | steps 21 |
+| `@type.redundantConversion` | steps 21 |
+| `@type.mismatch` | steps 17, 18, 19, 20, 21, 23, 27, 28 |
+| `@type.ambiguousInference` | steps 17, 18, 20, 21 |
+| `@type.infiniteSize` | steps 18 |
+| `@type.depthExceeded` | steps 18 |
+| `@type.expandingInstantiation` | steps 18, 21 |
+| `@type.invalidDictKey` | steps 18, 21 |
+| `@type.invalidTry` | steps 19, 25 |
+| `@type.unhandledFallible` | steps 19 |
+| `@type.invalidReturn` | steps 17, 25 |
+| `@type.missingReturn` | steps 09, 17, 19, 21 |
+| `@type.invalidInvariant` | steps 23 |
 | `@type.suspiciousRow` | M2 step 10 |
-| `@type.unreachableCode` | steps 15 |
-| `@pattern.refutableBinding` | steps 17, 21 |
-| `@pattern.irrefutableLetElse` | steps 17 |
-| `@pattern.nonExhaustive` | steps 15, 17 |
-| `@pattern.unreachableArm` | steps 15, 17 |
-| `@pattern.unsupportedCoverage` | steps 17 |
-| `@pattern.invalidConstant` | steps 17 |
+| `@type.unreachableCode` | steps 17 |
+| `@pattern.refutableBinding` | steps 19, 23 |
+| `@pattern.irrefutableLetElse` | steps 19 |
+| `@pattern.nonExhaustive` | steps 17, 19 |
+| `@pattern.unreachableArm` | steps 17, 19 |
+| `@pattern.unsupportedCoverage` | steps 19 |
+| `@pattern.invalidConstant` | steps 19 |
 | `@effect.outsideCeiling` | M2 steps 09, 10, 19, 21, 25, 26 |
 | `@effect.invalidReference` | M2 steps 08, 10, 25 |
-| `@effect.duplicateRoot` | M2 steps 08, 10, 25 |
-| `@effect.invalidAwait` | steps 17 |
-| `@external.unknownSymbol` | steps 14 |
-| `@external.ownerMismatch` | steps 14 |
-| `@external.signatureMismatch` | steps 14 |
-| `@data.invalidExtension` | steps 03 |
-| `@data.invalidShape` | steps 09 |
-| `@data.invalidValue` | steps 09, 27 |
-| `@data.duplicateField` | steps 03, 09 |
-| `@data.duplicateKey` | steps 03, 09 |
+| `@effect.duplicateRoot` | M2 steps 08, 10, 25; fix capability `@safe` from M3 step 32 |
+| `@effect.invalidAwait` | steps 19 |
+| `@external.unknownSymbol` | steps 16 |
+| `@external.ownerMismatch` | steps 16 |
+| `@external.signatureMismatch` | steps 16 |
+| `@data.invalidExtension` | steps 05 |
+| `@data.invalidShape` | steps 11; M3 step 14 |
+| `@data.invalidValue` | steps 11, 29; M3 steps 14, 17, 19 |
+| `@data.duplicateField` | steps 05, 11 |
+| `@data.duplicateKey` | steps 05, 11 |
 | `@project.staleLock` | not in this release |
+| `@project.staleApproval` | M3 steps 01, 14, 18, 20 (Q9) |
+| `@project.busy` | M3 steps 01, 19, 20 (Q56) |
 | `@project.dependencyCycle` | M2 step 27 |
 | `@project.entryOutsideTarget` | M2 step 25 |
 | `@project.invalidEntrySignature` | M2 step 25 |
-| `@project.reservedUnitName` | steps 09 |
-| `@project.duplicateName` | steps 08 |
-| `@project.overlappingTargetRoots` | steps 09 |
-| `@project.notFound` | steps 09, 25 |
-| `@project.invalidTargetRoot` | steps 09 |
-| `@project.ioError` | steps 09 |
+| `@project.reservedUnitName` | steps 11 |
+| `@project.duplicateName` | steps 10 |
+| `@project.overlappingTargetRoots` | steps 11 |
+| `@project.notFound` | steps 11, 27 |
+| `@project.invalidTargetRoot` | steps 11 |
+| `@project.ioError` | steps 11; M3 steps 14, 19, 20 |
 | `@runtime.invalidHostValue` | M2 step 20 |
-| `@runtime.invalidCheckedProgram` | steps 12, 13, 14, 27 |
-| `@runtime.memoryExhausted` | steps 13, 15, 26, 29 |
-| `@style.casing` | steps 02, 10 |
+| `@runtime.invalidCheckedProgram` | steps 14, 15, 16, 29 |
+| `@runtime.memoryExhausted` | steps 15, 17, 28, 31; M3 steps 15, 22 |
+| `@style.casing` | steps 02, 12; M3 step 30 |
 | `@contract.unusedEffect` | M2 steps 09, 10, 25, 26 |
-| `@contract.unproved` | steps 21, 22, 29 |
-| `@contract.refuted` | steps 22, 29 |
-| `@contract.unsupportedPredicate` | steps 21, 22 |
-| `@contract.obligationLost` | steps 18, 21, 22 |
-| `@contract.invalidPredicate` | steps 21 |
-| `@contract.invalidConsequence` | steps 21 |
-| `@grant.invalidBinding` | M2 step 26 |
+| `@contract.unproved` | steps 23, 24, 31; M3 step 15 |
+| `@contract.refuted` | steps 24, 31; M3 step 15 |
+| `@contract.unsupportedPredicate` | steps 23, 24 |
+| `@contract.obligationLost` | steps 20, 23, 24 |
+| `@contract.invalidPredicate` | steps 23 |
+| `@contract.invalidConsequence` | steps 23 |
+| `@grant.invalidBinding` | M2 step 26; M3 steps 14, 20 |
 | `@grant.bindingCycle` | M2 step 26 |
 | `@grant.requiredUnavailable` | M2 steps 28, 29, 32 |
 | `@grant.acquisitionFailed` | M2 steps 17, 28 |
 | `@grant.invalidPolicy` | M2 step 26 |
 | `@grant.policyTooComplex` | M2 step 26 |
-| `@tool.unavailable` | steps 03, 04, 05, 06, 07, 15, 23, 24, 25, 26, 27 |
-| `@tool.stalePlan` | M3 |
-| `@tool.actionDenied` | M3 |
-| `@tool.limitExceeded` | steps 21, 22 |
-| `@tool.unsupportedValue` | steps 13, 23, 26 |
+| `@tool.unavailable` | steps 05, 06, 07, 08, 09, 17, 25, 26, 27, 28, 29; M3 step 18 |
+| `@tool.stalePlan` | M3 steps 19, 20 |
+| `@tool.actionDenied` | M3 steps 19, 30, 31, 32, 34 (Q10) |
+| `@tool.invalidPlan` | M3 steps 01, 11, 17, 30 (Q42) |
+| `@tool.limitExceeded` | steps 23, 24; M3 steps 02, 09, 15, 22, 29, 33 |
+| `@tool.unsupportedValue` | steps 15, 25, 28; M3 step 15 |
 | `@tool.unsupportedTarget` | M4 |
 | `@tool.missingLinkTool` | M4 |
 | `@tool.linkFailed` | M4 |

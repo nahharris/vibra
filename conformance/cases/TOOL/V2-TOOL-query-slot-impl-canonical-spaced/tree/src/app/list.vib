@@ -1,0 +1,6 @@
+type Bytes of {xs: List(U8)}
+  impl Iter( // c
+ U8 )
+    type Item of U8 endtype
+  endimpl
+endtype

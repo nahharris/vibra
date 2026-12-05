@@ -1,0 +1,5 @@
+proc p
+  returns n: I32
+  do
+    return 1i32
+endproc

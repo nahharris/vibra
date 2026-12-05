@@ -1,0 +1,7 @@
+proc log takes {n: I32} returns r: I32 do
+  return n
+endproc
+
+proc main returns r: I32 do
+  return await log(2i32)
+endproc

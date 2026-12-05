@@ -18,7 +18,7 @@ use std::process::{Command, Stdio};
 use serde_json::{Value, json};
 use vibra_workspace::run::{CommandResult, Launch, run_target};
 use vibra_workspace::{
-    MemoryBudget, SourceSnapshot, decode_world, discover_project_at,
+    Discovery, MemoryBudget, Mode, RealTree, SourceSnapshot, decode_world,
 };
 
 use crate::support::{TempDir, VIBRA, files, single_document};
@@ -202,12 +202,21 @@ fn notes_argument(scene: &TempDir) -> String {
         .to_owned()
 }
 
-/// Whether the directory driver exists; prints `NOT RUN` for `row` when not.
+/// Writes one line to the process's standard error, past the test harness's
+/// capture, so that the line is in the log of every run, a passing one too.
+macro_rules! say {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
+/// Whether the directory driver exists (`vibra_fs_scope::supported`:
+/// Windows, Linux, and macOS); prints `NOT RUN` for `row` when not.
 fn has_directory_driver(row: &str) -> bool {
-    if cfg!(windows) {
+    if vibra_fs_scope::supported() {
         return true;
     }
-    println!("NOT RUN: {row}: no directory driver");
+    say!("NOT RUN: {row}: no directory driver on this platform");
     false
 }
 
@@ -676,13 +685,22 @@ fn world_text() -> String {
 #[test]
 fn the_same_program_under_a_world() {
     let world = decode_world(None, world_text().as_bytes()).expect("the world decodes");
-    let project = discover_project_at(gate()).expect("the release program");
-    let snapshot = SourceSnapshot::capture(project).expect("its snapshot");
+    let captured = SourceSnapshot::capture(
+        &RealTree::new(),
+        &gate(),
+        Discovery::Exact,
+        Mode::Shared,
+    );
+    if let Some(hold) = captured.hold {
+        hold.release();
+    }
+    let snapshot = captured.snapshot.expect("its snapshot");
     let in_world = run_target(
         &snapshot,
         None,
         Launch::World(&world),
         MemoryBudget::DEFAULT,
+        &vibra_workspace::Expectations::default(),
     );
     assert_eq!(
         in_world.result,

@@ -1,0 +1,11 @@
+{
+  subject: "@app.list.Bytes.impl.\"Iter(U8)\".Item"
+  resolvedKind: "slot"
+  identity: {canonical: "sha256:5b3e607225f184d527d292be2ea5d45d1726f1d94c5981a8422ff99de1755c3b" kind: "@impl"}
+  metadata: {
+    identity: {canonical: "sha256:5b3e607225f184d527d292be2ea5d45d1726f1d94c5981a8422ff99de1755c3b" kind: "@impl"}
+    nodeId: "src/app/list.vib#57-80"
+    resolvedKind: "slot"
+  }
+  expansions: [:]
+}

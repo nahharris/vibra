@@ -1,0 +1,8 @@
+fn double takes {n: I32} returns r: I32 do
+  return n
+endfn
+
+fn twice takes {n: I32} returns r: I32 do
+  // note
+  return double(n)
+endfn

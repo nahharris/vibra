@@ -1,0 +1,11 @@
+{
+  subject: "@workspace"
+  resolvedKind: "workspace"
+  identity: @null
+  metadata: {
+    identity: @null
+    nodeId: @null
+    resolvedKind: "workspace"
+  }
+  expansions: [:]
+}

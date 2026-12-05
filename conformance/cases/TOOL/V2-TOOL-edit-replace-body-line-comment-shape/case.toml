@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-replace-body-line-comment-shape"
+rule = "V2-TOOL-edit-replace-body-line-comment-shape"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a body ending in a line comment does not comment out endfn"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

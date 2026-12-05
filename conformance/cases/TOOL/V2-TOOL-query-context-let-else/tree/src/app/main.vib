@@ -1,0 +1,7 @@
+fn first returns r: I32 do
+  let items be [1i32 2i32] endlet
+  let Option.some(value: head) be items(0u64) else
+    return 0i32
+  endlet
+  return head
+endfn

@@ -35,6 +35,10 @@ use crate::identity::DeclarationKind;
 use crate::namespaces::at;
 use crate::paths::{Entity, Position, Scope, Walker};
 
+/// Every local binding made: its name, its binder's span, and the link of
+/// the binding visible before it.
+pub(crate) type Chain = Vec<(String, ByteSpan, Option<usize>)>;
+
 /// The lexical scopes open at a position, outermost first. Each frame holds
 /// the names it bound, in the order they were bound: a parameter, a labelled
 /// parameter, a result name, or a pattern binder.
@@ -53,8 +57,9 @@ pub(crate) struct Frames {
     opened: Vec<Option<usize>>,
     /// The newest visible binding, a link of `chain`.
     top: Option<usize>,
-    /// Every binding made, with the link of the binding visible before it.
-    chain: Vec<(String, Option<usize>)>,
+    /// Every binding made, its binder's span, and the link of the binding
+    /// visible before it.
+    chain: Chain,
 }
 
 /// The scopes [`Frames::take`] took.
@@ -93,7 +98,7 @@ impl Frames {
         if let Some(frame) = self.frames.last_mut() {
             frame.push(name.to_owned());
             self.named.entry(name.to_owned()).or_default().push(span);
-            self.chain.push((name.to_owned(), self.top));
+            self.chain.push((name.to_owned(), span, self.top));
             self.top = Some(self.chain.len() - 1);
         }
     }
@@ -104,9 +109,9 @@ impl Frames {
         self.top
     }
 
-    /// Every binding made, each with the link of the binding visible before
-    /// it, taken out at the end of the walk.
-    pub(crate) fn take_chain(&mut self) -> Vec<(String, Option<usize>)> {
+    /// Every binding made, each with its binder's span and the link of the
+    /// binding visible before it, taken out at the end of the walk.
+    pub(crate) fn take_chain(&mut self) -> Chain {
         std::mem::take(&mut self.chain)
     }
 
@@ -168,12 +173,16 @@ impl<'a> Walker<'_, 'a, '_> {
         self.frames.pop();
     }
 
-    /// A guard's predicate and its `else` consequence.
+    /// A guard's predicate and its `else` consequence, each of which sees
+    /// the locals in scope as a statement does: the parameters and, in
+    /// `ensures`, the result name.
     fn guard(&mut self, scope: &Scope, guard: Guard<'a>) {
         if let Some(predicate) = guard.predicate() {
+            self.record_visible(predicate.node().span());
             self.expr(scope, predicate);
         }
         if let Some(consequence) = guard.consequence() {
+            self.record_visible(consequence.node().span());
             self.expr(scope, consequence);
         }
     }
@@ -433,7 +442,8 @@ impl<'a> Walker<'_, 'a, '_> {
     }
 
     /// A bare name in a pattern: a constant pattern, a name that is neither
-    /// a binder nor a constant, or a binder.
+    /// a binder nor a constant, or a binder. Only a constant pattern is a
+    /// reference, so only it is a use of the import it names.
     fn pattern_name(
         &mut self,
         scope: &Scope,
@@ -447,7 +457,7 @@ impl<'a> Walker<'_, 'a, '_> {
         let entity = if self.frames.find(name.text()).is_some() {
             None
         } else {
-            self.lookup(scope, name.text())
+            self.find(scope, name.text())
         };
         let decl = match entity {
             Some(Entity::Failed) => return,
@@ -458,6 +468,7 @@ impl<'a> Walker<'_, 'a, '_> {
         };
         match decl {
             Some((index, DeclarationKind::Value)) if self.is_constant(index) => {
+                self.record_use(scope, name);
                 self.reference(name.span(), index);
             }
             Some((

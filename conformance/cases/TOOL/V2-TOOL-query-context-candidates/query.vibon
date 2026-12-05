@@ -1,0 +1,23 @@
+{
+  subject: "src/app/main.vib:59"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:02018c63f288fbd9c9b157fe12b15180d4c076fc74189476c17306fa976a03d8" kind: "@fn"}
+  metadata: {
+    context: [
+      "nodeId": "src/app/main.vib#59-63"
+      "role": {status: "exact" value: "@literal"}
+      "context": {status: "exact" value: "returnOperand"}
+      "identity": {status: "unavailable" value: @null}
+      "visibleLocals": {status: "exact" value: []}
+      "visibleImports": {status: "exact" value: [{name: "helper" identity: {canonical: "sha256:428e0c19fc836426f241319dac03c79a173969452b7442fc027e2cfaa6c40c95" kind: "@module"}}]}
+      "declarationCandidates": {status: "exact" value: [
+        {canonical: "sha256:02018c63f288fbd9c9b157fe12b15180d4c076fc74189476c17306fa976a03d8" kind: "@fn"}
+        {canonical: "sha256:648e4966b06605d0ba986e8c57cf0763b35760a8d1376ffcdbe20c4b86bdbdc0" kind: "@fn"}
+      ]}
+    ]
+    identity: {canonical: "sha256:02018c63f288fbd9c9b157fe12b15180d4c076fc74189476c17306fa976a03d8" kind: "@fn"}
+    nodeId: "src/app/main.vib#59-63"
+    resolvedKind: "position"
+  }
+  expansions: [:]
+}

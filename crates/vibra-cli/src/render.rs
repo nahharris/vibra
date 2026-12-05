@@ -4,22 +4,115 @@
 //! exactly one envelope to standard output and its logs to standard error. In
 //! human format the usage text, a format preview, and the test report go to
 //! standard output, and each diagnostic is one line on standard error.
+//!
+//! "Versioned envelope and results": a JSON envelope is bounded by
+//! [`OUTPUT_LIMIT`], the limit [`OUTPUT_LIMIT_NAME`] of the published limit
+//! profile. The renderer counts the document into a sink that keeps nothing
+//! and stops at the bound ([`fits`]); an envelope that does not fit is
+//! replaced by its exhausted envelope, so no truncated JSON is ever written
+//! (Q28).
 
 use std::collections::BTreeMap;
 use std::io::Write;
 
 use serde_json::Value as Json;
-use vibra_diagnostics::{ByteSpan, Diagnostic, LineIndex};
+use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode, LineIndex};
 use vibra_schema::{
+    ApprovalCause, ApprovalCauseKind, ApprovalRecord, ApprovalState as StateAtom,
     CommandOutcome, DiagnosticDocument, Envelope, Limits, Payload, SchemaViolation,
     SpanDocument, Status, TestPayload, TestResult,
 };
+use vibra_workspace::approval::{ApprovalStatus, CauseKind};
 use vibra_workspace::{
-    LimitProfile, SourceOrigin, SourceSnapshot, WorkspaceCapture, library_source,
+    ApprovalState, LimitProfile, RevisionKind, SourceOrigin, SourceSnapshot,
+    WorkspaceCapture, library_source,
 };
 
 use crate::args::OutputFormat;
 use crate::exit_code;
+
+/// The bound on one JSON envelope, its final newline included: 16 MiB, the
+/// limit `outputBytes` of `m1Default` (Q28).
+pub const OUTPUT_LIMIT: u64 = 16 * 1024 * 1024;
+
+/// The name `limits.reached` gives [`OUTPUT_LIMIT`].
+pub const OUTPUT_LIMIT_NAME: &str = "outputBytes";
+
+/// A sink that counts the bytes written to it, keeps none, and fails the
+/// write that would pass its bound, so a serializer stops there.
+struct Counting {
+    /// The bytes counted so far.
+    count: u64,
+    /// The most it admits.
+    bound: u64,
+}
+
+impl Write for Counting {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let more = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        match self.count.checked_add(more) {
+            Some(count) if count <= self.bound => {
+                self.count = count;
+                Ok(bytes.len())
+            }
+            _ => Err(std::io::Error::other("the output bound is reached")),
+        }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Whether `envelope`, rendered as one line of JSON with its newline, fits
+/// under [`OUTPUT_LIMIT`]. It renders into a sink that keeps nothing and
+/// stops at the bound, so it holds no buffer and writes nothing; a writer
+/// asks it of the largest result its write can end with before its first
+/// move (Q58).
+#[must_use]
+pub fn fits(envelope: &Envelope) -> bool {
+    let mut sink = Counting {
+        count: 0,
+        // The final newline.
+        bound: OUTPUT_LIMIT - 1,
+    };
+    serde_json::to_writer(&mut sink, envelope).is_ok()
+}
+
+/// Whether the envelope of `response` renders and fits under the bound: what
+/// a writer asks of the largest result its write can end with (Q58).
+#[must_use]
+pub(crate) fn response_fits(response: &Response) -> bool {
+    envelope(response).is_ok_and(|envelope| fits(&envelope))
+}
+
+/// `envelope` when it fits under the bound and is not `exhausted`, else its
+/// exhausted envelope.
+///
+/// # Errors
+///
+/// A defect of the toolchain: the diagnostic cannot be rendered, or the
+/// exhausted envelope does not fit either.
+fn bounded(envelope: Envelope, exhausted: bool) -> Result<Envelope, String> {
+    if !exhausted && fits(&envelope) {
+        return Ok(envelope);
+    }
+    let diagnostic = Diagnostic::new(
+        DiagnosticCode::ToolLimitExceeded,
+        ByteSpan::empty_at(0),
+        format!(
+            "the envelope would exceed `{OUTPUT_LIMIT_NAME}`, {OUTPUT_LIMIT} bytes"
+        ),
+    );
+    let document = DiagnosticDocument::render(&diagnostic, &LineIndex::new(""))
+        .map_err(|error| error.to_string())?;
+    let exhausted = envelope.exhausted(OUTPUT_LIMIT_NAME, document);
+    if fits(&exhausted) {
+        Ok(exhausted)
+    } else {
+        Err("the exhausted envelope exceeds the output bound".to_owned())
+    }
+}
 
 /// The result of one command, before it is rendered.
 #[derive(Clone, Debug)]
@@ -50,6 +143,13 @@ pub struct Response {
     /// The limit profile, the limits reached, and whether the observation is
     /// complete.
     pub limits: Limits,
+    /// The state of every approval document of the snapshot the command took;
+    /// empty when it took none (05 "Versioned envelope and results"; Q61).
+    pub approvals: Vec<ApprovalRecord>,
+    /// Whether the response is answered by its exhausted envelope whatever
+    /// its size: a write whose largest result did not fit wrote nothing and
+    /// says so (Q58).
+    pub exhausted: bool,
 }
 
 impl Response {
@@ -74,6 +174,8 @@ impl Response {
             notice: None,
             log: Vec::new(),
             limits: limits(),
+            approvals: Vec::new(),
+            exhausted: false,
         }
     }
 
@@ -103,6 +205,29 @@ impl Response {
                 String::from_utf8_lossy(module.bytes()).into_owned(),
             );
         }
+        // A walk that failed keeps the bytes of each document it decoded, so
+        // a fault's span renders against the text it was computed from.
+        for (source_id, bytes) in capture.documents() {
+            response
+                .sources
+                .entry(source_id.clone())
+                .or_insert_with(|| String::from_utf8_lossy(bytes).into_owned());
+        }
+        // Every other input a span may name: a dependency's project file, a
+        // lock, a policy, an approval. The toolchain record is no document.
+        for record in capture
+            .snapshot()
+            .into_iter()
+            .flat_map(SourceSnapshot::revision_records)
+            .filter(|record| record.kind() != RevisionKind::Toolchain)
+        {
+            response
+                .sources
+                .entry(record.source_id().to_owned())
+                .or_insert_with(|| {
+                    String::from_utf8_lossy(record.bytes()).into_owned()
+                });
+        }
         response
     }
 }
@@ -123,6 +248,37 @@ pub const fn status_for(result: CommandOutcome) -> Status {
         | CommandOutcome::Trap
         | CommandOutcome::ProgramFailed => Status::Unknown,
     }
+}
+
+/// The envelope records of the approval states `states`, in their order.
+#[must_use]
+pub fn approval_records(states: &[ApprovalState]) -> Vec<ApprovalRecord> {
+    states
+        .iter()
+        .map(|approval| ApprovalRecord {
+            target: approval.target.clone(),
+            identity: approval.identity.clone(),
+            state: match approval.state {
+                ApprovalStatus::Current => StateAtom::Current,
+                ApprovalStatus::Stale => StateAtom::Stale,
+                ApprovalStatus::Unchecked => StateAtom::Unchecked,
+            },
+            causes: approval
+                .causes
+                .iter()
+                .map(|cause| ApprovalCause {
+                    kind: match cause.kind {
+                        CauseKind::File => ApprovalCauseKind::File,
+                        CauseKind::Binding => ApprovalCauseKind::Binding,
+                        CauseKind::Claim => ApprovalCauseKind::Claim,
+                        CauseKind::Selection => ApprovalCauseKind::Selection,
+                        CauseKind::Toolchain => ApprovalCauseKind::Toolchain,
+                    },
+                    subject: cause.subject.clone(),
+                })
+                .collect(),
+        })
+        .collect()
 }
 
 /// Records the limits `reached`, by name, in `response`: a reached limit is
@@ -172,7 +328,9 @@ fn envelope(response: &Response) -> Result<Envelope, String> {
         .map(|(source_id, text)| (source_id.clone(), LineIndex::new(text.as_str())))
         .collect::<BTreeMap<_, _>>();
     // A span in an embedded library module is rendered against that module's
-    // text, named by its module atom.
+    // text, named by its module atom; a span in a document the command read
+    // no text of, such as a pinned file that does not exist, against the
+    // empty text, where offset 0 is line 1, column 1: no refusal is a trap.
     for source_id in response.diagnostics.iter().flat_map(|diagnostic| {
         diagnostic.source_id().into_iter().chain(
             diagnostic
@@ -181,9 +339,8 @@ fn envelope(response: &Response) -> Result<Envelope, String> {
                 .filter_map(|related| related.source_id.as_deref()),
         )
     }) {
-        if !indexes.contains_key(source_id)
-            && let Some(text) = library_source(source_id)
-        {
+        if !indexes.contains_key(source_id) {
+            let text = library_source(source_id).unwrap_or("");
             indexes.insert(source_id.to_owned(), LineIndex::new(text));
         }
     }
@@ -201,6 +358,7 @@ fn envelope(response: &Response) -> Result<Envelope, String> {
         );
     }
     envelope.payload = response.payload.clone();
+    envelope.approvals.clone_from(&response.approvals);
     Ok(envelope)
 }
 
@@ -297,6 +455,20 @@ fn write_test_report<W: Write>(test: &TestPayload, stdout: &mut W) {
             let _ = writeln!(stdout, "  trap: {}", trap.trap_code);
         }
     }
+    for approval in &test.approvals {
+        let state = match approval.state {
+            StateAtom::Current => "@current",
+            StateAtom::Stale => "@stale",
+            StateAtom::Unchecked => "@unchecked",
+        };
+        let _ = writeln!(
+            stdout,
+            "approval {} {} {state}, selection {}",
+            approval.target,
+            approval.identity,
+            approval.selection.as_atom()
+        );
+    }
     let _ = writeln!(
         stdout,
         "passed {}, failed {}, selected {}",
@@ -321,13 +493,17 @@ pub fn emit<W: Write, E: Write>(
     }
     match response.format {
         OutputFormat::Json => {
-            let built = envelope(response).and_then(|built| {
-                serialize(&built).map_err(|violation| violation.to_string())
-            });
+            let built = envelope(response)
+                .and_then(|envelope| bounded(envelope, response.exhausted))
+                .and_then(|built| {
+                    serialize(&built)
+                        .map(|json| (json, built.result))
+                        .map_err(|violation| violation.to_string())
+                });
             match built {
-                Ok(json) => {
+                Ok((json, result)) => {
                     let _ = writeln!(stdout, "{json}");
-                    exit_code(response.result)
+                    exit_code(result)
                 }
                 Err(message) => trap(response, &message, stdout, stderr, serialize),
             }
@@ -345,6 +521,18 @@ pub fn emit<W: Write, E: Write>(
                     }
                 }
                 Payload::Test(test) => write_test_report(test, stdout),
+                Payload::Query(query) => crate::query::write_human(query, stdout),
+                Payload::Eval(eval) => crate::eval::write_human(eval, stdout),
+                Payload::Edit(edit) => {
+                    crate::edit::plan::write_human(response, edit, stdout);
+                }
+                Payload::Approve(approve) => {
+                    crate::approve::write_human(response, approve, stdout);
+                }
+                Payload::Lint(lint) => crate::lint::write_human(lint, stdout),
+                Payload::Reference(reference) => {
+                    let _ = write!(stdout, "{}", reference.text);
+                }
                 _ => {}
             }
             write_diagnostics(response, stderr);

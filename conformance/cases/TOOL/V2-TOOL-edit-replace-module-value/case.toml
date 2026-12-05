@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-replace-module-value"
+rule = "V2-TOOL-edit-replace-module-value"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: the expression of a module value replaced"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

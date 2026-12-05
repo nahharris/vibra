@@ -1,0 +1,13 @@
+id = "V2-TOOL-fix-edit-replace-absent-module"
+rule = "V2-TOOL-fix-edit-replace-absent-module"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: replace at a module that does not exist selects nothing; insert creates a module"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

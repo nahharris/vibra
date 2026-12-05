@@ -1,0 +1,27 @@
+id = "V2-TOOL-edit-replace-parse-error"
+rule = "V2-TOOL-edit-replace-parse-error"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a parse error is located in the text: a parenthesis starts no expression, and the opener is unmatched"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"
+edit = "edit.vibon"
+
+[[expect.diagnostics]]
+code = "@syntax.invalidForm"
+level = "@error"
+source = "<operations>[0].text"
+span = { start = 7, end = 12 }
+
+[[expect.diagnostics]]
+code = "@syntax.unmatchedDelimiter"
+level = "@error"
+source = "<operations>[0].text"
+span = { start = 12, end = 12 }
+related = [{ source = "<operations>[0].text", span = { start = 7, end = 8 } }]

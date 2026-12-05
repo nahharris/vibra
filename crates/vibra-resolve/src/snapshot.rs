@@ -174,6 +174,41 @@ impl ResolvedReference {
     }
 }
 
+/// One name of a local module that the module scope bound to an import: the
+/// first name of a path in a body, a signature, a guard, a row, a type, or an
+/// `impl` target, or a bare name in a pattern, looked up and found to be the
+/// import's local name. It is the record of which import a name resolves
+/// through, whether or not the import itself resolved, and it is not part of
+/// the `@resolved.v2` observation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImportUse {
+    pub(crate) source_id: String,
+    pub(crate) import: ByteSpan,
+    pub(crate) span: ByteSpan,
+}
+
+impl ImportUse {
+    /// The source identity of the module, which holds both the import and
+    /// the name.
+    #[must_use]
+    pub fn source_id(&self) -> &str {
+        &self.source_id
+    }
+
+    /// The bytes of the `use` the name is bound through, opener to closer:
+    /// the span of its [`ResolvedImport`].
+    #[must_use]
+    pub const fn import(&self) -> ByteSpan {
+        self.import
+    }
+
+    /// The bytes of the name.
+    #[must_use]
+    pub const fn span(&self) -> ByteSpan {
+        self.span
+    }
+}
+
 /// The local bindings visible at one statement of a body. It is not part of
 /// the `@resolved.v2` observation.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -181,6 +216,7 @@ pub struct VisibleLocals {
     pub(crate) source_id: String,
     pub(crate) span: ByteSpan,
     pub(crate) names: Vec<String>,
+    pub(crate) binders: Vec<ByteSpan>,
 }
 
 impl VisibleLocals {
@@ -202,6 +238,13 @@ impl VisibleLocals {
     pub fn names(&self) -> &[String] {
         &self.names
     }
+
+    /// The span of the binder of each name of [`Self::names`], in the same
+    /// order, in the module [`Self::source_id`].
+    #[must_use]
+    pub fn binders(&self) -> &[ByteSpan] {
+        &self.binders
+    }
 }
 
 /// What is visible at one statement: the statement, and the newest visible
@@ -221,11 +264,20 @@ pub struct Resolution {
     pub(crate) declarations: Vec<ResolvedDeclaration>,
     pub(crate) imports: Vec<ResolvedImport>,
     pub(crate) references: Vec<ResolvedReference>,
+    /// Every name of the local modules bound through an import; not part of
+    /// the observation.
+    pub(crate) import_uses: Vec<ImportUse>,
+    /// The declarations of the embedded library's modules, members of its
+    /// `impl` blocks included; not part of the observation.
+    pub(crate) library_declarations: Vec<ResolvedDeclaration>,
+    /// The resolved references inside the embedded library's modules; not
+    /// part of the observation.
+    pub(crate) library_references: Vec<ResolvedReference>,
     pub(crate) diagnostics: Vec<Diagnostic>,
     pub(crate) visible: Vec<Visibility>,
-    /// Every local binding, each with the link of the binding visible
-    /// before it.
-    pub(crate) chain: Vec<(String, Option<usize>)>,
+    /// Every local binding, each with its binder's span and the link of the
+    /// binding visible before it.
+    pub(crate) chain: crate::scope::Chain,
 }
 
 impl Resolution {
@@ -241,17 +293,22 @@ impl Resolution {
             .iter()
             .map(|visibility| {
                 let mut names = Vec::new();
+                let mut binders = Vec::new();
                 let mut link = visibility.top;
-                while let Some((name, before)) = link.and_then(|at| self.chain.get(at))
+                while let Some((name, binder, before)) =
+                    link.and_then(|at| self.chain.get(at))
                 {
                     names.push(name.clone());
+                    binders.push(*binder);
                     link = *before;
                 }
                 names.reverse();
+                binders.reverse();
                 VisibleLocals {
                     source_id: visibility.source_id.clone(),
                     span: visibility.span,
                     names,
+                    binders,
                 }
             })
             .collect()
@@ -281,6 +338,30 @@ impl Resolution {
         &self.references
     }
 
+    /// Every name of the local modules that the module scope bound to an
+    /// import, sorted by source and span: which import each name resolves
+    /// through. It is not part of the `@resolved.v2` observation.
+    #[must_use]
+    pub fn import_uses(&self) -> &[ImportUse] {
+        &self.import_uses
+    }
+
+    /// The declarations of the embedded standard library's modules, members
+    /// of its `impl` blocks included, sorted by identity. They are not part
+    /// of the `@resolved.v2` observation, which holds the local package.
+    #[must_use]
+    pub fn library_declarations(&self) -> &[ResolvedDeclaration] {
+        &self.library_declarations
+    }
+
+    /// The resolved references inside the embedded standard library's
+    /// modules, sorted by span. They are not part of the `@resolved.v2`
+    /// observation.
+    #[must_use]
+    pub fn library_references(&self) -> &[ResolvedReference] {
+        &self.library_references
+    }
+
     /// The reader's and resolution's diagnostics, sorted by source, start,
     /// end, and registry order.
     #[must_use]
@@ -298,20 +379,10 @@ impl Resolution {
     pub(crate) fn sort(&mut self) {
         self.modules
             .sort_by(|left, right| left.path.as_bytes().cmp(right.path.as_bytes()));
-        self.declarations.sort_by(|left, right| {
-            (
-                &left.identity,
-                &left.source_id,
-                left.span.start(),
-                left.span.end(),
-            )
-                .cmp(&(
-                    &right.identity,
-                    &right.source_id,
-                    right.span.start(),
-                    right.span.end(),
-                ))
-        });
+        sort_declarations(&mut self.declarations);
+        sort_declarations(&mut self.library_declarations);
+        sort_references(&mut self.references);
+        sort_references(&mut self.library_references);
         self.imports.sort_by(|left, right| {
             (&left.source_id, left.span.start(), left.span.end()).cmp(&(
                 &right.source_id,
@@ -319,19 +390,12 @@ impl Resolution {
                 right.span.end(),
             ))
         });
-        self.references.sort_by(|left, right| {
-            (
-                &left.source_id,
-                left.span.start(),
-                left.span.end(),
-                &left.to,
-            )
-                .cmp(&(
-                    &right.source_id,
-                    right.span.start(),
-                    right.span.end(),
-                    &right.to,
-                ))
+        self.import_uses.sort_by(|left, right| {
+            (&left.source_id, left.span.start(), left.span.end()).cmp(&(
+                &right.source_id,
+                right.span.start(),
+                right.span.end(),
+            ))
         });
         self.diagnostics.sort_by(|left, right| {
             (
@@ -435,6 +499,42 @@ impl Resolution {
         out.push_str("]}");
         out
     }
+}
+
+/// Sorts `declarations` by identity, then source and span.
+fn sort_declarations(declarations: &mut [ResolvedDeclaration]) {
+    declarations.sort_by(|left, right| {
+        (
+            &left.identity,
+            &left.source_id,
+            left.span.start(),
+            left.span.end(),
+        )
+            .cmp(&(
+                &right.identity,
+                &right.source_id,
+                right.span.start(),
+                right.span.end(),
+            ))
+    });
+}
+
+/// Sorts `references` by source and span, then target.
+fn sort_references(references: &mut [ResolvedReference]) {
+    references.sort_by(|left, right| {
+        (
+            &left.source_id,
+            left.span.start(),
+            left.span.end(),
+            &left.to,
+        )
+            .cmp(&(
+                &right.source_id,
+                right.span.start(),
+                right.span.end(),
+                &right.to,
+            ))
+    });
 }
 
 fn separate(out: &mut String, index: usize) {

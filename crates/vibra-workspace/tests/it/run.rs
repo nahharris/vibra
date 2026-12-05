@@ -55,7 +55,13 @@ fn run_in(
 ) -> RunOutcome {
     let tree = TempDir::project("run", document, &[("src/app/main.vib", main)]);
     let snapshot = capture(tree.path()).expect("the tree captures");
-    run_target(&snapshot, None, Launch::World(world), budget)
+    run_target(
+        &snapshot,
+        None,
+        Launch::World(world),
+        budget,
+        &vibra_workspace::Expectations::default(),
+    )
 }
 
 #[test]
@@ -145,6 +151,7 @@ fn v2_runtime_run_target_selection() {
             name,
             Launch::World(&world),
             MemoryBudget::DEFAULT,
+            &vibra_workspace::Expectations::default(),
         )
     };
     for name in [None, Some("@c"), Some("@d")] {

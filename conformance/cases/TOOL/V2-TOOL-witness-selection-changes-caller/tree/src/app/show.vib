@@ -1,0 +1,10 @@
+use @app.display.Display enduse
+
+use @app.model.Pair enduse
+
+fn show
+  takes {x: Pair}
+  returns text: Str
+  do
+    return Display.render(x)
+endfn

@@ -93,7 +93,7 @@ print `NOT RUN` elsewhere.
 | --- | --- | --- | --- | --- |
 | hello, human | positive | `vibra run` in `H` | exit 0; standard output is exactly `hello\n` | 05 Streams: "In human format the program's bytes go straight through" |
 | hello, JSON | positive | `vibra run --format json` | exit 0; one envelope; `result: "@command.ok"`, `status: "passed"`, `payload.stdout: "hello\n"`, `applicationCode: 0`, one `@host` event, `startup.status: "acquired"`, the binding `released` | 05 Command payloads, the `run` row |
-| envelope validates | positive | every JSON row of this table | valid against `urn:vibra:schema:v2:command-result` | 05: "A producer MUST validate every document it emits" |
+| envelope validates | positive | every JSON row of this table | valid against `urn:vibra:schema:v2:commandResult` | 05: "A producer MUST validate every document it emits" |
 | non-zero code | positive | an entry returning `ExitCode(3u8)` | exit 6; `@command.programFailed`; `status: "unknown"`; `applicationCode: 3`; `trap: null` | 05: "maps any non-zero code to `@command.programFailed`, exit 6" |
 | static error | negative | a type error | exit 1; `@command.diagnostics`; `startup.status: "notStarted"`; `programResult: null` | 05, the result table |
 | required refused | negative | `M` run as `vibra run -- C:\missing` | exit 3; `@command.operationalFailure`; `failure.code: "@grant.requiredUnavailable"`; `programResult: null` | 05: "tool, host, or startup failure, or memory exhaustion" |
@@ -118,7 +118,7 @@ print `NOT RUN` elsewhere.
 ## Diagnostics and schema changes
 
 Results: every `@command.*` of the table. Schema:
-`urn:vibra:schema:v2:command-result` gains the `run` payload and its
+`urn:vibra:schema:v2:commandResult` gains the `run` payload and its
 records, and `ObservationError.code` becomes `"@tool.unsupportedValue"`;
 `payload.auditTrace` and `startup.auditTrace` as Q18 rules.
 

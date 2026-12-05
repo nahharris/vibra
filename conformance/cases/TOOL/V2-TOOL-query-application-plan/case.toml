@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-application-plan"
+rule = "V2-TOOL-query-application-plan"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: applying a proc is a plan"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:108'
+include = ["signature"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

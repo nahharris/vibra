@@ -1,0 +1,12 @@
+id = "V2-GRANT-approval-helper-in-own-target-not-pinned"
+rule = "V2-GRANT-approval-helper-in-own-target-not-pinned"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a helper in a library target of the package that a test module names changed: code under repair, so the approval stays current"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

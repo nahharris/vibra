@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:query:context",
+  "description": "The context member: the node whose facts are projected, its role, context, and identity, and the locals, imports, and declaration candidates visible there. Each field but nodeId is {status, value} with the status of its own fact; unavailable carries null. In trivia or inside recovery the context is the reader's category and every other field is unavailable. Where the member does not apply, nodeId is null and every other field is unavailable.",
+  "$defs": {
+    "context": { "$ref": "#/$defs/node" },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodeId",
+        "role",
+        "context",
+        "identity",
+        "visibleLocals",
+        "visibleImports",
+        "declarationCandidates"
+      ],
+      "properties": {
+        "nodeId": {
+          "description": "The node of the answer, the payload's nodeId: a position's fact node, an entity's declaration, a slot's node; null where the subject names no node.",
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "pattern": "^.+#[0-9]+-[0-9]+$" }
+          ]
+        },
+        "role": {
+          "oneOf": [
+            { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "value"],
+              "properties": {
+                "status": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/status" },
+                "value": {
+                  "enum": [
+                    "@atomValue",
+                    "@entityReference",
+                    "@codeReference",
+                    "@literal",
+                    "@localBinding",
+                    "@discard",
+                    "@declaration",
+                    "@application",
+                    "@unknown"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "context": {
+          "oneOf": [
+            { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "value"],
+              "properties": {
+                "status": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/status" },
+                "value": {
+                  "enum": [
+                    "module",
+                    "initializer",
+                    "function",
+                    "proc",
+                    "parameter",
+                    "anonymousFunction",
+                    "letValue",
+                    "letElseFallback",
+                    "returnOperand",
+                    "branch",
+                    "argument",
+                    "result",
+                    "contractPredicate",
+                    "contractConsequence",
+                    "trivia",
+                    "recovery"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "identity": {
+          "oneOf": [
+            { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "value"],
+              "properties": {
+                "status": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/status" },
+                "value": { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/identity" }
+              }
+            }
+          ]
+        },
+        "visibleLocals": { "$ref": "#/$defs/bindings" },
+        "visibleImports": { "$ref": "#/$defs/bindings" },
+        "declarationCandidates": {
+          "oneOf": [
+            { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "value"],
+              "properties": {
+                "status": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/status" },
+                "value": {
+                  "type": "array",
+                  "items": { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/identity" }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "bindings": {
+      "description": "What a list of locals or imports binds: each {name, identity}, in lexical or written order. A local's identity is the identity a use of it has; an import's is the module or declaration it names, or null when it names nothing resolution identified.",
+      "oneOf": [
+        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "value"],
+          "properties": {
+            "status": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/status" },
+            "value": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "identity"],
+                "properties": {
+                  "name": { "type": "string", "minLength": 1 },
+                  "identity": {
+                    "oneOf": [
+                      { "type": "null" },
+                      { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/identity" }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,24 @@
+interface Printable
+  fn render takes {value: Self} returns text: Str endfn
+endinterface
+
+interface Labelled
+  fn label takes {value: Self} returns text: Str endfn
+endinterface
+
+type Shape
+  visibility @public
+  case circle {radius: I32}
+  case square {side: I32}
+endtype
+
+type User of {name: Str}
+  fn nameLength takes {user: Self} returns n: I32 do
+    return 0i32
+  endfn
+  impl Printable
+    fn render takes {value: Self} returns text: Str do
+      return value.name
+    endfn
+  endimpl
+endtype

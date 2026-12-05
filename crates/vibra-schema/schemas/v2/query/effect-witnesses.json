@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:query:effectWitnesses",
+  "description": "The effectWitnesses expansion: the enclosing body's witness of each root it performs, {root, hops} in identity order; empty outside every body, unavailable for a rejected body. A witness is the chain, with its tie-breaks, that @effect.outsideCeiling reports.",
+  "$defs": {
+    "effectWitnesses": {
+      "oneOf": [
+        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+        {
+          "type": "array",
+          "items": { "$ref": "#/$defs/witness" }
+        }
+      ]
+    },
+    "witness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["root", "hops"],
+      "properties": {
+        "root": { "$ref": "urn:vibra:schema:v2:query:effects#/$defs/entityReference" },
+        "hops": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/hop" }
+        }
+      }
+    },
+    "hop": {
+      "description": "One call of the chain: the span record of the awaited operand and what it calls.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["span", "callee"],
+      "properties": {
+        "span": { "$ref": "urn:vibra:schema:v2:query:effects#/$defs/spanRecord" },
+        "callee": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "identity"],
+          "properties": {
+            "kind": {
+              "enum": ["function", "proc", "operation", "functionValue", "contractMember"]
+            },
+            "identity": {
+              "description": "The identity of the declaration called, or null when the callee is not statically known.",
+              "oneOf": [
+                { "type": "null" },
+                { "type": "string", "minLength": 1 }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

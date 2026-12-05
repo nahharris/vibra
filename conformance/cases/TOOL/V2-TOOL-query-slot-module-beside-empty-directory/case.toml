@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-module-beside-empty-directory"
+rule = "V2-TOOL-query-slot-module-beside-empty-directory"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: the layout is read from the captured modules: a directory that holds no module beside text.vib is no node, so the word selects the module file"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.text'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

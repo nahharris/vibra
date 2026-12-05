@@ -1,0 +1,13 @@
+id = "V2-TOOL-query-slot-module-nested-to-create-file"
+rule = "V2-TOOL-query-slot-module-nested-to-create"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a part naming an existing module file is that file, never a directory: util is a binding lookup in deep.vib that selects nothing"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.deep.util'
+
+[expect]
+verdict = "refuted"

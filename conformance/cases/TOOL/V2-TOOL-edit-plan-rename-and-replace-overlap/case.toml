@@ -1,0 +1,18 @@
+id = "V2-TOOL-edit-plan-rename-and-replace-overlap"
+rule = "V2-TOOL-edit-plan-rename-and-replace-overlap"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#command-surface: a rename and the replacement of a body that holds one of its tokens name overlapping slots: one invalid plan"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"
+[[expect.diagnostics]]
+code = "@tool.invalidPlan"
+level = "@error"
+span = { start = 0, end = 0 }
+related = [{ source = "src/app/math.vib", span = { start = 180, end = 186 } }, { source = "src/app/math.vib", span = { start = 166, end = 197 } }]

@@ -1,0 +1,7 @@
+use @std.str enduse
+
+use @std.assert enduse
+
+test "runs"
+  do
+endtest

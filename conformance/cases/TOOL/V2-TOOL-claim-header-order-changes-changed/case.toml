@@ -1,0 +1,12 @@
+id = "V2-TOOL-claim-header-order-changes-changed"
+rule = "V2-TOOL-claim-header-order-changes"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "06-runtime.md#open-signatures: binders are in header order and binder references index them, so the order of the header's type parameters is in a claim (the second tree)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

@@ -1,0 +1,5 @@
+use @money.cents as str enduse
+
+fn double takes {x: I32} returns r: I32 do
+  return x + x
+endfn

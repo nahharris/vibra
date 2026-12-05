@@ -45,12 +45,18 @@ vibra [GLOBAL...] check [TARGET]
 vibra [GLOBAL...] lint [TARGET] [--write]
 vibra [GLOBAL...] test [TEST]
 vibra [GLOBAL...] run [TARGET] [-- ARG...]
+vibra [GLOBAL...] approve TARGET [--write]
 vibra [GLOBAL...] eval SUBJECT [--arg VIBON]...
 vibra [GLOBAL...] build [TARGET] [--target TRIPLE]
 vibra [GLOBAL...] query SUBJECT [--include METADATA] [--expand RELATIONS]
-vibra [GLOBAL...] edit fix SUBJECT [--write]
+vibra [GLOBAL...] reference KIND
+vibra [GLOBAL...] edit replace SUBJECT TEXT [--write]
+vibra [GLOBAL...] edit insert SUBJECT TEXT [--write]
+vibra [GLOBAL...] edit remove SUBJECT [--write]
+vibra [GLOBAL...] edit plan OPERATIONS [--write]
 vibra [GLOBAL...] edit rename SUBJECT NEWNAME [--write]
 vibra [GLOBAL...] edit imports PATH [--write]
+vibra [GLOBAL...] edit fix SUBJECT [--write]
 vibra [GLOBAL...] mcp [SERVER-PERMISSION...]
 vibra [GLOBAL...] help
 ```
@@ -70,9 +76,13 @@ short, preferably one word: `edit imports` organizes imports.
 | `TARGET` | the atom naming one validated local target, such as `@app`; never a file path |
 | `DATA` | one canonical VIBON value holding the complete typed target or dependency record |
 | `NAME` | the name of a target, or the key of a dependency, which is the name of the library it binds |
-| `SUBJECT` | a [query subject](#workspace-queries) |
+| `SUBJECT` | a [query subject](#workspace-queries): one atom, a position, or `@workspace` |
 | `NEWNAME` | one valid identifier |
-| `TEST` | a [test selector](#tests-and-selection) |
+| `TEST` | a test selector, the atom of [Tests and selection](#tests-and-selection) |
+| `TEXT` | one canonical VIBON string holding source text: for `replace`, exactly one node of the kind the slot holds; for `insert`, one or more items of the container's kind, as [Transactional edit plans](#transactional-edit-plans) states |
+| `OPERATIONS` | one canonical VIBON list of operation records |
+| `KIND` | one of `grammar`, `diagnostics`, `commands`, `schemas`, `card`, `examples` |
+| `DIGEST` | `sha256:` and 64 lower-case hexadecimal digits |
 
 - An unknown command or option, a repeated single option, and an extra
   positional are invalid input. So are a command line with no command and a
@@ -109,10 +119,42 @@ short, preferably one word: `edit imports` organizes imports.
   no diagnostic. `run` selects its target before it checks anything and
   then checks that target, so a selector that names no binary target is
   answered with no diagnostic whatever the sources hold.
-- `edit fix` needs exactly one applicable safe fix. `edit rename` needs one
-  resolved renameable identity, and checks collisions before planning. A
-  subject that matches nothing, or several things, is invalid input. No tool
-  guesses an edit.
+- An operand of `--expect-approval` or `--expect-revision` that is not a
+  `DIGEST` can equal no identity: on every supported command that takes the
+  option it is `@command.invalidInput`, exit 2, with no diagnostic,
+  decided from the argument alone before anything is read, as a `TARGET`
+  that is not an atom is.
+- Every mutating command takes `--expect-revision DIGEST` at most once, the
+  workspace revision the caller planned against; with it a different
+  revision, or none where the capture failed, is `@tool.stalePlan` with
+  nothing written. `check`, `test`, `run`, and every mutating command take
+  `--expect-approval DIGEST` at most once; with it one decision is made on
+  the snapshot the command read first, before it plans, runs, or writes, a
+  syntax-only `fmt` included, and, for a mutating command, again on its
+  result before its first move: the approval must exist, be current for the
+  snapshot, and be the approval of the command's target or in force for its
+  own, else `@project.staleApproval`, and where the capture failed no
+  approval is current; a mutating command whose result would void it is
+  refused as `@tool.actionDenied` with nothing written; `approve --write` is
+  refused under the pin of the target it would renew. The expected revision
+  and the pin are preconditions on that snapshot and are decided together:
+  every one that does not hold is stated in the one refusal, beside the
+  capture's faults where the command reports them (`check`, `test`, `run`,
+  `approve`, `lint`; a syntax-only `fmt` reports none of its own), in the
+  envelope's order.
+  A mutating command without `--write` decides everything its write decides
+  before the first move, in the same order, the expected revision and the
+  pin before its plan, and answers what the write would answer there.
+- `edit fix` needs exactly one applicable safe fix. `edit rename` needs a
+  subject atom that names a declaration with an identity: a top-level
+  declaration of a local unit, a member, a case, or an associated type. A
+  field, a labelled parameter, a type parameter, and a local have no subject
+  and are rewritten with `replace` of the slot that holds them; a subject
+  that names no identity is invalid input. A subject that selects nothing is
+  invalid input; one whose part selects several candidates with no ordinal part
+  after it is `@tool.invalidPlan` with each candidate related, and so is a
+  plan whose operations name slots that nest or overlap. No tool guesses an
+  edit. `reference` takes no snapshot and reads no file of the workspace.
 
 ### Program arguments, execution and evaluation
 
@@ -133,7 +175,10 @@ are reported separately from the entry's body. A tool permission flag never
 approves a program's resource policy.
 
 **Eval** calls one checked pure module function, named by `SUBJECT`, with
-`--arg` values that are checked against its parameter types.
+one `--arg` per positional parameter, each one `@value.v2` document whose
+`typeInfo` is the parameter's type and whose value the
+[value decoder](06-runtime.md#values) accepts; labelled parameters take their
+defaults.
 
 - It MUST NOT run a procedure or a plan, make a grant, or use ambient
   authority.
@@ -163,8 +208,15 @@ is new. A discharge that this limit stops before the rules reach a verdict
 is reported as [Bare guards](02-type-system.md#bare-guards) states. Each
 limit a command reaches is `@tool.limitExceeded` and is named in
 `limits.reached`: the reduction limit of a compile-time evaluation is
-`compileTimeReductions`, and the derivation limit of the discharge of an
-obligation is `proofDerivations`.
+`compileTimeReductions`, of an `eval` `evalReductions`, and of one test item
+`testReductions`; the derivation limit of the discharge of an obligation is
+`proofDerivations`; the bound on the JSON envelope is `outputBytes`.
+`m1Default` allows an `eval` 10,000,000 reductions, a test item 100,000,000,
+and an envelope 16 MiB, and charges an operation of the test world 1,024
+reductions and one more per byte it moves. The data an operation moves is
+the value it delivers to a resource or returns from one; what names the
+resource, such as a path or a variable's name, is not moved, and an
+operation that returns a typed error is charged the call alone.
 
 `m1Default` also bounds **source nesting** at 1,024 levels. A *form*
 encloses the tokens written inside it:
@@ -243,17 +295,26 @@ cycle is an error whatever the revisions.
 
 `fmt PATH` formats source or VIBON according to the extension. For VIBON it
 is the source-preserving formatter: it keeps comments, spellings, and the
-written order of entries. It previews by default; `--write` applies.
+written order of entries; inside an atom's parenthesised part it removes
+layout, since an atom has one spelling. It previews by default; `--write`
+applies. `PATH` is decided as the destination of an edit is: the file is
+reached from the workspace root one real name at a time, and a symbolic
+link, a junction, or a component whose real name differs on it is
+`@module.ioError` and a `..` on it `@module.pathEscape`, before anything is
+read through it, in a preview as with `--write`. A link, a junction, or a
+differing real name is the refusal an edit whose destination has one on
+its path gets: `@command.operationalFailure`, exit 3. The payload's `path`
+is then the file's real path, which is the path given.
 `fmt` has no mode for the files of the embedded standard library: the
 extension alone selects the grammar, so a section only the library admits is
 reported as in any other file. The toolchain's own tests keep those files
 canonical.
 
-| Outcome | `changed` | `written` | `text` |
-| --- | --- | --- | --- |
-| preview | input bytes differ from the formatted bytes | `false` | the formatted text |
-| written | `true` | `true` | `null` |
-| diagnostics prevent writing | as computed | `false` | the planned text |
+| Outcome | `changed` | `written` | `text` | `voids` | `complete` |
+| --- | --- | --- | --- | --- | --- |
+| preview | input bytes differ from the formatted bytes | `false` | the formatted text | `[]` | as a plan's `complete` |
+| written | `true` | `true` | `null` | the approvals the write voids, as a plan's `voids` | as a plan's `complete` |
+| diagnostics prevent writing | as computed | `false` | the planned text | `[]` | as a plan's `complete` |
 
 - The formatter MUST NOT rename an identifier, drop or add an `as`, or
   reorder operands, labelled arguments, field initializers, or dict pairs. A
@@ -265,16 +326,28 @@ canonical.
   lossily.
 - A captured module is formatted with a semantic check of the candidate text
   in place of the captured bytes. A file that is not a module is formatted
-  by syntax alone. When checking is unavailable, or a module of the snapshot
+  by syntax alone; with `--write` such a file is published as a syntax-only
+  destination of [Transactional edit plans](#transactional-edit-plans): it
+  enters no snapshot and changes no revision. Whether a formatted file voids
+  an approval is decided by the pinned set alone: a syntax-only file is in no
+  pinned set and voids nothing, while a project file or a module an approval
+  pins is, so `fmt --write` that changes its bytes carries the approvals it
+  voids and why in `voids`, as a plan does, and is refused under a pin of
+  one. `complete` is `false` exactly when the plan of the write is: where
+  the state before had no snapshot no approval is read, `voids` is empty,
+  and `complete` says that it could not be decided. When checking is
+  unavailable, or a module of the snapshot
   is over the source nesting limit, formatting proceeds from exact syntax
   facts; no incomplete fact authorizes a semantic edit.
 
 ### Tests and selection
 
-A test selector is the test module's atom, `::`, and the test's name as one
-canonical string literal: `@tests.math::"adds one"`. It contains no other
-whitespace and its module begins `@tests.`. A malformed selector is invalid
-input (exit 2, no diagnostics).
+A test selector is one atom: the test module's atom followed by the test's
+name as a string part, `@tests.math."adds one"`. Its parts before the string
+are words and the first is `tests`. A malformed selector is invalid input
+(exit 2, no diagnostics). The same atom names the test as a
+[query subject](#workspace-queries) and in every document that prints a
+selector.
 
 1. Tests are discovered in canonical module order, then declaration order.
    With no selector, a missing or empty test root is an empty passing suite.
@@ -298,7 +371,7 @@ input (exit 2, no diagnostics).
 | `@test.trap` | a toolchain defect trap |
 | `@test.invalid` | the selection had static errors, or the test's `TestWorld.directory` fixture conflicts, `@test.conflictingFixture` |
 | `@test.unavailable` | the item needs an unsupported construct |
-| `@test.exhausted` | the item exhausted its memory, the host event `@runtime.memoryExhausted` |
+| `@test.exhausted` | the item exhausted its memory, the host event `@runtime.memoryExhausted`, or its work limit, `@tool.limitExceeded` naming `testReductions` |
 
 `selected` counts selected items, `passed` only `@test.passed`, and `failed` is
 their difference. An item that ended unknown or exhausted is never counted as
@@ -316,7 +389,9 @@ keeps the audit events it completed before a later failure.
 ### Versioned envelope and results
 
 The contracts of this chapter use JSON Schema major version 2, with
-identifiers `urn:vibra:schema:v2:<document-kind>`. A producer MUST validate
+identifiers `urn:vibra:schema:v2:<documentKind>`, every part of an
+identifier a camelCase word with no hyphen, such as
+`urn:vibra:schema:v2:commandResult`. A producer MUST validate
 every document it emits against its published schema, including rules that
 relate fields.
 
@@ -339,13 +414,17 @@ Every structured response is a closed object with these fields:
   "result": "@command.ok",
   "diagnostics": [],
   "limits": {"profile": "id", "reached": [], "complete": true},
+  "approvals": [],
   "payload": {}
 }
 ```
 
-- `workspaceRevision` is `null` only when no snapshot was taken (help, a
-  command-line error, or failed discovery) and for invalid input. It is never
-  invented.
+- `workspaceRevision` is `null` only when no snapshot was taken (help,
+  `reference`, a command-line error, failed discovery, a capture that
+  failed, or a package another vibra command holds) and for invalid input.
+  It is never invented: a revision of the inputs a failed capture did read
+  would name less than the tree, so none is stated, and an expected
+  revision given against such a tree matches nothing.
 - `status` is `passed`, `refuted`, `unknown`, or `unsupported`. It describes
   the observation requested. Passing sampled tests is `passed` for that run,
   not a universal claim about the program. The result fixes it, as the table
@@ -357,23 +436,79 @@ Every structured response is a closed object with these fields:
 - `limits.profile` names the published limit profile, with its units, defaults,
   and engine version. `reached` lists the names of the limits reached, in order:
   `"memory"` for the memory limit, and `"sourceNesting"`,
-  `"compileTimeReductions"`, and `"proofDerivations"` for the limits of
+  `"compileTimeReductions"`, `"evalReductions"`, `"testReductions"`,
+  `"proofDerivations"`, and `"outputBytes"` for the limits of
   [Program arguments, execution and evaluation](#program-arguments-execution-and-evaluation).
   `complete` is `false` after truncation or exhaustion.
-- When output would exceed its limit, the tool emits a bounded, valid
-  document with status `unknown`. It never emits truncated JSON and never
-  silently omits facts.
+- `approvals` lists `{target, identity, state, causes}` for every approval
+  document the checked snapshot holds, `state` one of `@current`, `@stale`,
+  `@unchecked`, and `causes` the list of every voiding cause that is
+  independently known, each `{kind, subject}` with `kind` one of `@file`,
+  `@binding`, `@claim`, `@selection`, `@toolchain`, in that order, empty for
+  a current approval. A cause the captured bytes decide (a pinned file, a
+  binding, the selection, the toolchain) is known whatever was checked, so
+  it makes the approval `@stale` under a partial check and under a
+  syntax-only `fmt` alike; `@unchecked` is stated only when no cause is
+  known and the one undecided cause, the entry's claim, needs a check that
+  was not run. A check that ran and left the entry with no claim makes the
+  approval `@stale` with a `@claim` cause. The list is a statement of fact
+  and raises no diagnostic; it is empty when no approval exists or no
+  snapshot was taken. It describes the snapshot `workspaceRevision` names,
+  the one the command read first, which for a mutating command is the tree
+  before the write, whose effect on the approvals is its plan's `voids` and
+  whose resulting tree is `resultingRevision`; a command that ran a check
+  of that snapshot for its own answer, every `edit` with and without
+  `--write` that staged its plan among them, states each claim as the check
+  decided it, as `check` does, and none runs a check only to state them.
+  For `run`, it describes the snapshot the run started
+  from; what the program then wrote under its grants is the program's
+  authority.
+- When output would exceed its limit, `outputBytes`, the tool emits the
+  exhausted envelope instead: the envelope with status `unknown`,
+  `complete: false`, and the command's exhausted payload, in which every
+  list is empty, every string from the program or the source is empty or
+  `null`, and the fields that state what was committed (`applied`,
+  `resultingRevision`, `written`, `durable`, `path`) are kept. It loses no
+  limit and no result: `limits.reached` lists every limit the command
+  reached, in its order, then `outputBytes`, each with its diagnostic (a
+  `@tool.limitExceeded`, or the `@runtime.memoryExhausted` of the memory
+  limit), and the result is the greater, in the order of the result table,
+  of the command's own result and `@command.diagnostics`, so a command
+  that would have been `@command.ok` is `@command.diagnostics`, and the
+  exit code follows the result. A mutating command renders the largest result
+  its write can end with before its first move, so an exhausted envelope
+  never states a write whose report it could not return and is never
+  emitted after a move: its `applied` and `written` are `false` and nothing
+  was written. It never emits truncated JSON and never silently omits facts.
 
 | Result | Exit | Status | Meaning |
 | --- | --- | --- | --- |
 | `@command.ok` | 0 | `passed` | the requested operation completed and succeeded |
-| `@command.diagnostics` | 1 | `refuted` | static diagnostics prevent admission |
+| `@command.diagnostics` | 1 | `refuted`, or `unknown` when a limit or an unproved obligation leaves the verdict open | static diagnostics prevent admission, or a mutating command was refused before its first move, or its written result has errors |
 | `@command.testFailed` | 1 | `refuted` | at least one selected test failed |
 | `@command.invalidInput` | 2 | `unknown` | invalid command, selector, or typed input |
 | `@command.operationalFailure` | 3 | `unknown` | tool, host, or startup failure, or memory exhaustion |
 | `@command.unavailable` | 4 | `unsupported` | a known operation outside the supported profile |
 | `@command.trap` | 5 | `unknown` | a registered toolchain or runtime defect |
 | `@command.programFailed` | 6 | `unknown` | the program returned a non-zero `ExitCode` |
+
+A mutating command's outcome is one of these; `written`, per document,
+states the commit and the result states the verdict. `fmt` and `approve`
+write one document and carry `written` beside `path`; an edit plan carries
+`written` in each entry of `documents`, and its `applied` is `true` exactly
+when every document is written and the command was not refused:
+
+| Outcome | Result | Exit | Status | Documents `written` |
+| --- | --- | --- | --- | --- |
+| written, with warnings only or none | `@command.ok` | 0 | `passed` | every one; `applied: true` |
+| written, with resulting errors | `@command.diagnostics` | 1 | `refuted` | every one; `applied: true` |
+| refused before the first move: `@tool.stalePlan`, `@tool.actionDenied`, `@tool.invalidPlan`, `@project.staleApproval`, a syntax rejection of the text | `@command.diagnostics` | 1 | `refuted` | none |
+| the result would exceed `outputBytes`: nothing written | `@command.diagnostics` | 1 | `unknown` | none |
+| a package another vibra command holds; a failure before the first move | `@command.operationalFailure` | 3 | `unknown` | none |
+| a move that failed after another succeeded | `@command.operationalFailure` | 3 | `unknown` | those before the failure, as `documents[].written` says; `applied: false`; the report describes the plan and not the tree |
+| a directory flush that failed after a move, or a destination that does not name the staged object after its rename | `@command.operationalFailure` | 3 | `unknown` | every document moved so far; the one whose flush failed `durable: false`; `applied` as `written` derives it |
+| every document moved and flushed, and the tree read again after the last move not the plan's result: changed behind the tool after the replay | `@command.operationalFailure` | 3 | `unknown` | every one, as the moves and flushes left them; `applied` as `written` derives it; `complete: false`; `resultingRevision` the tree's; `@tool.stalePlan` naming both revisions |
+| an ill-formed operand or subject | `@command.invalidInput` | 2 | `unknown` | none |
 
 - A bare guard that is disproved has status `refuted`; one that is not
   established has status `unknown`. Both prevent admission.
@@ -404,28 +539,48 @@ in the
 | `help` | `usage`: string; `capabilities`: `CommandCapability[]` |
 | `project init` | `workspace`: string; `created`: string[] |
 | `project inspect` | `project`: VIBON text or null; `targets`: `TargetSummary[]`; `dependencies`: `DependencySummary[]` |
-| `fmt` | `path`: string; `changed`: boolean; `written`: boolean; `text`: string or null |
+| `fmt` | `path`: string; `changed`: boolean; `written`: boolean, the one commit indicator of every mutating command, per document: true once the document's move returned; `durable` is true once its directory's flush after the move returned; `durable`: boolean; `text`: string or null; `voids`: `Voided[]`; `complete`: boolean, `false` exactly when the plan of the write is |
 | `check` | `accepted`: boolean; `obligations`: `ObligationRecord[]` |
-| `lint` | `accepted`: boolean; `plan`: `EditPlan` or null |
-| `query` | `subject`: string; `resolvedKind`: string or null; `identity`: `Identity` or null; `metadata`: object; `expansions`: object |
+| `lint` | `accepted`: boolean, the verdict of the result the command wrote or previewed; `plan`: `EditPlan` or null; `applied`: boolean, as for `edit`; `resultingRevision`: digest or null |
+| `query` | `subject`: string; `resolvedKind`: one of `position`, `entity`, `slot`, `diagnosticCode`, `workspace`, or null; `identity`: `Identity` or null; `metadata`: object; `expansions`: object |
+| `reference` | `kind`: string; `format`: one of `@vibon`, `@json`, `@markdown`; `text`: string |
 | `eval` | `subject`: `Identity` or null; `value`: canonical VIBON text or null; `observationError`: `ObservationError` or null |
 | `run` | `target`: atom string; `programResult`: canonical value text or null; `applicationCode`: integer 0–255 or null; `stdout`: string; `stderr`: string; `auditTrace`: `AuditEvent[]`, the events of phase `@entry`; `drivers`: `{provider, version}[]`; `policies`: object from policy hash to the canonical text of the normalized `@scopePolicy.v1` document; `startup`: `StartupRecord`; `trap`: `TrapRecord` or null |
-| `test` | `selected`, `passed`, `failed`: non-negative integers; `tests`: `TestItem[]` |
+| `approve` | `target`: atom string; `entry`: `Identity`; `claim`: digest; `bindings`: `PresentedBinding[]`; `designLimits`: `{atom, sentence}[]`; `codeUnderRepair`: atom string list, the units whose modules an approval does not pin; `previous`: `{state, identity}` or null, the approval the snapshot holds for the target, `state` one of `@current`, `@stale`; `approval`: `{state, identity}`, the document the command computes, `state` `@current` when that document is the one installed and `@none` otherwise; `written`: boolean; `durable`: boolean; `path`: confined path or null |
+| `test` | `selected`, `passed`, `failed`: non-negative integers; `tests`: `TestItem[]`; `approvals`: `{target, identity, state, selection}[]`, `selection` one of `@equal`, `@covers`, `@part`, `@other` |
 | `build` | `target`: atom string; `triple`: string; `executable`: confined path or null; `manifest`: canonical build VIBON text or null; `semanticIdentity`: digest or null; `artifactIdentity`: digest or null |
-| `project add`, `project remove`, every `edit` | `plan`: `EditPlan` or null; `applied`: boolean; `resultingRevision`: digest or null |
+| `project add`, `project remove`, every `edit` | `plan`: `EditPlan` or null; `applied`: boolean, true exactly when every document of the plan is `written` and the command was not refused, so a plan with no document that was not refused is applied, in a preview as with `--write`; `resultingRevision`: digest or null, the revision of the tree a write produced, `null` when that tree has no snapshot, and for a plan with no document that was not refused the snapshot's |
 | `project sync` | `dependencies`: `DependencySummary[]`; `lock`: confined path or null; `written`: boolean |
 
 | Record | Fields |
 | --- | --- |
-| `CommandCapability` | one per line of the command surface, in its order: `command`, the command name; `operations`: string[], the [case operations](07-diagnostics-and-conformance.md#case-operations-and-inputs) whose observation a supported command produces, and its own name for `help`; `profiles`: string[], the profiles of those operations in the [profile table](07-diagnostics-and-conformance.md#conformance-profiles), and `toolingV2`, whose CLI contract covers it, for `help`; `supported`: boolean; `schemaIds`: exact published identifiers of the documents it emits. The three lists are empty for an unsupported command |
+| `CommandCapability` | one per line of the command surface, in its order: `command`, the command name; `operations`: string[], the [case operations](07-diagnostics-and-conformance.md#case-operations-and-inputs) whose observation a supported command produces, and its own name for `help` and `reference`; `profiles`: string[], the profiles of those operations in the [profile table](07-diagnostics-and-conformance.md#conformance-profiles), and `toolingV2`, whose CLI contract covers them, for `help` and `reference`; `supported`: boolean; `schemaIds`: exact published identifiers of the documents it emits. The three lists are empty for an unsupported command |
+| `Voided` | one approval current for the snapshot before that a write voids, as an edit plan's `voids` lists it: `target`: atom string, the approved target; `identity`: digest, the approval document's identity; `causes`: `{kind, subject}[]`, every independently known voiding cause, the one list of causes an approval's state uses: `kind` one of `@file`, `@binding`, `@claim`, `@selection`, `@toolchain`, in that order, and the file, the leaf, the entry, a selector of the approval that names no declared test, or the toolchain digest as `subject` |
 | `TargetSummary` | `name`; `kind`; `root`; `entry` (nullable); `bindingStatus`: `exact`, `recovered`, or `unavailable` |
 | `DependencySummary` | `name`, the dependency's key, which is the name of the library it binds; `kind`; `source`; `status`: `captured`, `verified`, `unavailable`, or `refuted`; `identity` (nullable) |
-| `TestItem` | `name`, the selector; `result`, the `@test.*` atom; `failure` (nullable); `trap` (nullable); `auditTrace`: `AuditEvent[]`, the test's events in completion order, each a `@host` event of phase `@entry`, since a test completes only host calls under its own world and has no startup; `diagnostics`: string[], the codes of the envelope's diagnostics attributed to the item; `status`, that of the command result the item's result corresponds to: `passed` for `@test.passed`, `refuted` for `@test.assertionFailed` and `@test.invalid`, `unknown` for `@test.trap` and `@test.exhausted`, and `unsupported` for `@test.unavailable` |
+| `TestItem` | `name`, the selector, an atom; `result`, the `@test.*` atom; `failure` (nullable); `trap` (nullable); `auditTrace`: `AuditEvent[]`, the test's events in completion order, each a `@host` event of phase `@entry`, since a test completes only host calls under its own world and has no startup; `diagnostics`: string[], the codes of the envelope's diagnostics attributed to the item; `status`, that of the command result the item's result corresponds to: `passed` for `@test.passed`, `refuted` for `@test.assertionFailed` and `@test.invalid`, `unknown` for `@test.trap` and `@test.exhausted`, and `unsupported` for `@test.unavailable` |
 | `TestItem.failure` | `kind`: `assertion` or `observation`; `assertion`, `expected`, `actual`: canonical text or null; `primarySpan`: `SpanDocument`; `observationError`: null for an assertion |
 | `TrapRecord` | `trapCode`; `origin`: the `SpanDocument` of the trapping operation's [source origin](06-runtime.md#audit-trace), or null |
 | `ObservationError` | `code`: `"@tool.unsupportedValue"`, the observation error; `type`: the canonical `@type.v2` text of the operand's type, or null; `origin`: the `SpanDocument` of the observed expression's source origin, or null |
 | `StartupRecord` | `status`: `notStarted`, `acquired`, or `failed`; `bindings`; `auditTrace`: `AuditEvent[]`, the `@startup` events and the `@host` events of phase `@startup`; `failure`: null or `{binding, code, origin}`, where `origin` is the `SpanDocument` of the leaf's recipe in the project document and `code` is `@grant.requiredUnavailable` for a refused required leaf and `@grant.acquisitionFailed` for a failed acquisition; `null` with the status `failed` when a [fault of the broker](06-runtime.md#entry-outcome), a defect trap or memory exhaustion, ended startup, which no leaf stopped |
 | `StartupRecord.bindings[]` | one per processed leaf, in processing order: `name`; `recipeIdentity`: `sha256:` and the SHA-256 of `vibraRecipeIdentityV2`, a zero byte, and the canonical bytes of the recipe with its policy normalized, in which `after` keeps its written order, so two recipes that differ only in that order have different identities; `providerIdentity`: `{provider, version}`; `status`: `refused` or `failed`, two outcomes of the [startup order](04-programs-and-packages.md#startup-order), or `released` for an acquired leaf, since every acquired binding of a finished command is released; `acquired` is the status inside the `@startup` event, which is appended before release; `grantProjection` (nullable) |
+
+`PresentedBinding`, one leaf of an `approve` payload, which lists them in
+the [startup order](04-programs-and-packages.md#startup-order): data about
+the leaf's recipe, read from the project file alone, as a grant projection
+is data about a grant. Its fields, in this order:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `leaf` | atom string | the leaf |
+| `operationInterface` | `{path, seed}` | the operation interface the leaf's grant permits, as an entity reference record |
+| `provider` | atom string | the recipe's provider |
+| `resource` | string | the canonical VIBON text of the recipe's resource record |
+| `source` | atom string or null | the leaf whose grant performs the startup read that chooses the resource; null for a resource not read from the process |
+| `policy` | string | the hash of the normalized policy, or `""` for none, as a grant projection's `policy` |
+| `terms` | string or null | the policy in plain terms: the canonical text of the normalized `@scopePolicy.v1` document, as `run`'s `policies` holds it; null for none |
+| `limits` | `{invocations, inputBytes, outputBytes}` or null | the recipe's limits, each null when unset, as a grant projection's `limits`; null when none is set |
+| `after` | atom string list | the leaves acquired before this one, as written |
 
 A summary never executes an acquisition. A grant projection is data that
 describes a grant; it cannot be turned back into one, and its schema and
@@ -453,6 +608,47 @@ host interface, or a value returned by the entry that is no `ExitCode`, is
 A human test report keeps selectors and result atoms, prints each item that
 did not pass with its diagnostic, failure, or trap, and ends with the
 passed, failed, and selected counts. Its exact wording is not a contract.
+
+**Reference documents.** The `text` of a `reference` payload is one document
+of its kind, computed from the toolchain's tables at the call. `schemas` is
+one JSON object from each published schema identifier to that schema, as
+the toolchain embeds it. `card` is Markdown. `grammar`, `diagnostics`,
+`commands`, and `examples` are canonical VIBON laid out by the formatter's
+rules and ended with one LF, each a record with these fields, in this
+order.
+
+`@referenceGrammar.v2`, the `grammar` document:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `format` | `@referenceGrammar.v2` | required |
+| `reservedWords` | list of `Str` | every reserved word of the source grammar |
+| `constructs` | list of `{opener: Str closer: Str}` | each opener keyword with its typed closer |
+| `sections` | list of `Str` | the section keywords in canonical order |
+| `admissibleSections` | list of `{kind: Str sections: list of Str}` | each declaration kind with the sections it admits, in canonical order; the anonymous `fn` and `proc` are `anonFn` and `anonProc` |
+| `tagSets` | list of `{section: Str tags: list of atoms}` | each section whose operand is a tag, with its closed tag set |
+| `typeHeads` | list of `Str` | the reserved type heads |
+| `expressionWords` | list of `Str` | the reserved words that are ordinary tokens of an expression |
+
+`@referenceDiagnostics.v2`, the `diagnostics` document:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `format` | `@referenceDiagnostics.v2` | required |
+| `diagnostics` | list of `{code: atom level: atom domain: Str summary: Str fixCapability: atom}` | one record per code of the registry, in registry order: its code, its level `@error` or `@warning`, its domain, its summary, and its fix capability `@safe` or `@none`, the record a query of the code answers |
+
+`@referenceCommands.v2`, the `commands` document:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `format` | `@referenceCommands.v2` | required |
+| `commands` | list of `{command: Str operations: list of Str profiles: list of Str supported: Bool schemaIds: list of Str}` | one `CommandCapability` per line of the command surface, in its order, as `help` answers it |
+`@referenceExamples.v2`, the `examples` document:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `format` | `@referenceExamples.v2` | required |
+| `examples` | list of `{path: Str verdict: atom codes: list of atoms source: Str}` | one record per checked example, in the order of the toolchain's table: its path among the examples, its registered verdict `@accepted`, `@refuted`, `@unknown`, or `@unsupported`, the codes of every diagnostic its check reports, in order, and its source, checked as the one module of a one-module library workspace |
 
 ### Snapshot, claim and witness identity
 
@@ -534,6 +730,21 @@ text, one zero byte, and the canonical bytes of a record.
 | claim | `vibraClaimIdentityV2` | `@claim.v2` | public signatures with their binders and bounds, labelled defaults, nominal anchors, representations and their visibility, guard predicates and consequences, implementations with their choices, and the approved bindings and policies of every target the declaration is the entry of |
 | witness | `vibraWitnessIdentityV2` | `@witness.v2` | the checked bodies of one recursive group and the witnesses of everything they resolve to |
 
+An identity exists exactly when every field of its record is decided: a
+claim has none when the checker recovered from an error in the
+declaration's header, in a member's header, or in a declaration its
+signature needs, and a witness has none when it recovered from an error in
+a member's body or a dependency has no witness. The checker recovers from an
+error when, reporting it, it drops, replaces, or retypes something written,
+or leaves it uncomputed, whatever the error's code: `@tool.unavailable` at a
+form this checker does not support is such an error. An error reported while
+every fact at its site is recorded as written removes no identity: a repeated
+root, a missing required import, and what the review of checked guards and
+constant constructions finds, a proof that fails or reaches a limit, a guard
+outside the certified fragment, a pattern a construction may not match, or a
+lost obligation. Nor does an error that no field is computed from, so a sound
+declaration keeps both beside an error elsewhere.
+
 A `@claim.v2` record has these fields, in this order:
 
 | Field | Type | Meaning |
@@ -542,12 +753,26 @@ A `@claim.v2` record has these fields, in this order:
 | `declaration` | `Str` | the declaration's identity |
 | `kind` | atom | a declaration kind atom of the [type chapter](02-type-system.md#declared-types) |
 | `access` | atom | `@public` or `@private` |
-| `representation` | optional atom | `@public` or `@private`, for a type |
-| `signature` | optional [signature record](06-runtime.md#open-signatures) | for a callable, a type, or a module value: its binders with their bounds, its receiver slot, and its type |
+| `representationAccess` | optional atom | `@public` or `@private`, for a type: the access of its representation |
+| `signature` | optional [signature record](06-runtime.md#open-signatures) | for a callable, a type, an interface, or a module value: its binders with their bounds, its receiver slot, and its type when it has one |
 | `defaults` | dict from `Str` label to `Str` | the canonical source text of the constant default of each labelled parameter; written even when empty |
 | `guards` | list of `{kind: Atom predicate: Str consequence: Str}` in written order | `consequence` optional; `kind` one of `@requires`, `@ensures`, `@where`; each text the canonical source of the expression |
 | `implementations` | list of [implementation records](06-runtime.md#open-signatures) | every implementation written in the declaration, sorted by the canonical bytes of `contract`, then of `receiver` |
+| `members` | optional list of `{name: Str kind: Atom access: Atom signature: G}` sorted by the UTF-8 bytes of `name`, `signature` optional | present for a declaration that has members: for an interface one entry per abstract member, default member, and associated type; for a type one entry per case and per `fn` and `proc` member; `signature` the member's signature record over the owner's binders, absent for an associated type |
 | `targets` | list of target facts sorted by `target` | one per binary target whose `entry` is this declaration; written even when empty |
+
+A bound is written on its binder, so the order of `given` entries is in no
+claim and the order of the header's type parameters is. A result's name is
+in no claim: no caller can name it, so a claim is the same under its
+renaming, as under the renaming of a positional parameter; a guard that
+names it is canonical text in `guards`, so a rename changes a claim exactly
+when a guard says so. A test performs its
+row and the runner calls it, so its claim describes it as a procedure:
+`signature` is `{binders: [] typeInfo: {kind: @proc parameters: P labels:
+[:] result: @void effects: R}}`, where `P` is `[]`, or the type
+`@std.test.TestWorld` when `takes` is written, and `R` is the written row,
+the empty row when `performs` is omitted; `defaults` is `[:]` and `guards`
+is empty.
 
 A **target fact** is `{target: Atom effects: E bindings: B}`: the target's
 name; its admission ceiling `E`, a list of entity reference records sorted
@@ -566,13 +791,23 @@ member has the group's witness identity.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `format` | `@witness.v2` | required |
-| `members` | list of `{path: Atom declaration: Str body: Str}` sorted by the UTF-8 bytes of the spelling of `path` | every member, by name: its canonical path, its identity, and the canonical source text of the whole declaration |
-| `dependencies` | list of `{declaration: Str witness: Str}` sorted by `declaration` | one per declaration outside the group that a member's body resolves to, with the witness identity of that declaration's own group |
+| `members` | list of `{path: Atom declaration: Str body: Str uses: List({token: U64 declaration: Str}) choices: List({site: U64 kind: Atom declaration: Str instantiation: Str})}` sorted by the UTF-8 bytes of the spelling of `path` | every member, by name: its canonical path, its identity, the canonical source text of the whole declaration, one `uses` entry per name token of that text that resolution binds, in token order, with the token's ordinal in the text and the identity it binds to, and one `choices` entry per site where the checker chose what the source does not spell, with the site's ordinal, the edge kind (`@implementationMember`, `@defaultMember`, `@conformance`, `@generatedMember`), the chosen identity, and the canonical text of the receiver and type arguments of the choice |
+| `dependencies` | list of `{declaration: Str witness: Str}` sorted by `declaration` | one per declaration outside the group that a use or a choice of a member names, with the witness identity of that declaration's own group |
+
+An `impl` block is a declaration and has a record of its own, at the path
+of its owner, the word `impl`, and the canonical text of its target as a
+string part: `@app.model.User.impl."Printable"`. A path that resolution
+binds as a whole to one declaration, such as `Str.length`, is one `uses`
+entry, at the path's first token. A workspace with a module that has no
+canonical text has no witness.
 
 A dependency is pinned by its witness, so a change to the body of anything
 a declaration resolves to, however far, changes the declaration's witness.
 The groups form an acyclic graph, because a cycle of references is one
-group.
+group. Equal witness implies an equal resolved program: the record carries
+which token binds to which identity and which choice was made at which site,
+so a change of meaning that leaves the text and the set of dependencies
+unchanged still changes the witness.
 
 Test vectors. Both hash the record's canonical bytes: one line, with no
 trailing newline. The records are shown laid out for reading. The vectors
@@ -611,8 +846,8 @@ record below has 436 canonical bytes and hashes to
 
 Its canonical bytes begin `{format: @claim.v2 declaration: "sha256:213e`
 and end `implementations: [] targets: []}`. The witness record below has
-234 canonical bytes and hashes to
-`sha256:241dbcd0700fd2be1dab30d65e0fc9ed4c1d28eed647399a21969fd70f235e33`:
+255 canonical bytes and hashes to
+`sha256:9076ce3d767feabf024770671dd09ada2af942a348e3deea2e860f9e4728e326`:
 
 ```vibon
 {
@@ -622,19 +857,83 @@ and end `implementations: [] targets: []}`. The witness record below has
       path: @hello.main.main
       declaration: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
       body: "proc main returns code: ExitCode do return ExitCode(0u8) endproc"
+      uses: []
+      choices: []
     }
   ]
   dependencies: []
 }
 ```
 
-An approval separately protects the test bodies it selected, their helper
-code and data, the selection, and the runner, tool, driver, and policy
-versions. A manifest MUST distinguish the code under repair from the
-protected test code: pinning every body would make repair impossible.
-Changing a guard, a consequence, a test, or an implementation's choice is
-never a witness-only change. A report says which category changed and
-against which approved revision.
+An approval is one `@approval.v2` document per target at
+`approvals/<target>.vibon`, written by `approve --write` and read by every
+command that takes a snapshot. It pins the entry's claim and bindings, the
+selection, the toolchain, and the **pinned set**: by source kind, every
+`project`, `dependency`, and `lock` record the snapshot read and every
+`source` record of `@tests` and of a dependency unit; never a `source`
+record of the project's own targets, which are the code under repair
+(pinning every body would make repair impossible; a helper that lives in
+one of those targets is code under repair and is not protected even when a
+test imports it, so evidence belongs in `@tests` or in a dependency); never
+an `approval` record; never the `toolchain` record, which the `toolchain`
+field covers. A lock is pinned exactly when the snapshot reads one. An
+approval is stale when anything it pins changes, which every command states
+as a fact in its `approvals` list with every cause that is independently
+known (a changed binding as cause `@binding`); a stale approval refuses
+nothing by itself. The pin a caller gives with `--expect-approval` is the
+boundary: it refuses as `@project.staleApproval` (a changed binding as
+`@grant.invalidBinding`, one diagnostic whatever the causes), decided on
+the snapshot the command read first, before the plan, with every other
+precondition that does not hold, and a mutating command whose result
+would void it as `@tool.actionDenied`. Changing a guard, a consequence, a
+test, or an implementation's choice is never a witness-only change. An
+edit's plan says which approvals its result voids and why, against which
+approved identity.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `format` | `@approval.v2` | required |
+| `target` | atom | the approved target |
+| `entry` | `Str` | the entry's declaration identity |
+| `claim` | `Str` | the entry's claim identity |
+| `bindings` | list of `{leaf: Atom recipe: Str}` sorted by the UTF-8 bytes of `leaf` | the recipe identity of every leaf |
+| `files` | list of `{sourceId: Str digest: Str}` sorted by `sourceId` | the pinned set: every `project`, `dependency`, and `lock` record the snapshot read, and every `source` record of `@tests` and of a dependency unit; `digest` is `sha256:` and the SHA-256 of the file's exact bytes |
+| `selection` | list of `Atom` sorted by canonical text | the acceptance selection, as test selectors |
+| `toolchain` | `Str` | `sha256:` and the SHA-256 of the canonical bytes of the `@toolchain.v2` record |
+
+The document's identity is `sha256:` and the SHA-256 of the file's bytes,
+so a person computes it with any hashing tool. `approve --write` writes the
+canonical bytes of the record, so for a document the tool wrote the two
+agree; a document whose bytes are not canonical is an approval under its
+file's hash, and no fault. The example is shape only; its identities and
+digests are placeholders:
+
+```vibon
+{
+  format: @approval.v2
+  target: @hello
+  entry: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+  claim: "sha256:ee7305039b18bffa7745b5a96ed3790419bb8d26782a75558a3c5a354004302a"
+  bindings: [
+    {
+      leaf: @out
+      recipe: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+    }
+  ]
+  files: [
+    {
+      sourceId: "project.vibon"
+      digest: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+    }
+    {
+      sourceId: "tests/main.vib"
+      digest: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+    }
+  ]
+  selection: [@tests.main."prints"]
+  toolchain: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+}
+```
 
 A declared type's identity follows the logical anchor of the
 [type chapter](02-type-system.md#declared-types). Editing a body does not
@@ -643,8 +942,28 @@ change it. A rename or move changes it, and the edit preview says so.
 ## Workspace queries
 
 `query SUBJECT` accepts `path:offset` (a UTF-8 byte offset into a confined
-source), a canonical entity atom, a registered diagnostic code, or
-`@workspace`. It returns compact metadata by default.
+source), `@workspace`, a registered diagnostic code, or an **atom that names
+a slot**: each part is a key at the node the parts before it reached. A word
+selects a child module (an existing one, or one to create, the words after
+the last existing container being the path of the module to create and its
+missing directories), a declaration or import of that name, a member, case,
+or associated type, a field of a record value, or a member or choice
+of an `impl` block; a reserved word selects the section it introduces, and
+`impl` the `impl` blocks of an owner; a string selects a test of a module
+(`@tests.main."counts"`), an `impl` block by the canonical text of its
+target (`@app.model.User.impl."Printable"`), or, as the first part, the
+confined data document at that workspace path
+(`@"project.vibon".targets.(@gate).effects`); a value in parentheses selects
+a list entry by position, a record of a list keyed by `name` or a dict entry
+by its key, or, after a part that selected several candidates, the candidate
+at that position in source order. A part that selects nothing is invalid
+input; one that selects several candidates with no ordinal after it is
+`@tool.invalidPlan` with each candidate related. A present section's node is
+its operand, the node `edit replace` takes: the payload's `nodeId` and the
+span of its `source` are one span. An absent section has a place and no
+node: its `nodeId` is `null`, and its `source` is the empty span of the
+place where the section is written, with empty text. It returns compact
+metadata by default.
 
 | Option | Values, comma-separated |
 | --- | --- |
@@ -666,7 +985,16 @@ known exactly; which resource it holds may be unknown. Unknown never means
 ### Structural position and semantic envelope
 
 A position query selects the smallest non-empty syntax node that contains
-the offset. The offset MUST be on a character boundary and may be the end of
+the offset. Its semantic fields are the facts of one node, the fact node:
+the selected node when it carries a fact, else the innermost node of which
+the selected node is a part of the syntax (the application for its
+parentheses, the `match` for its `case` word); trivia is a part of no node.
+The payload's `nodeId` names the fact node; the structural record describes
+the selected node and states its span. At every subject that names a node,
+the payload's `nodeId` and `context`'s `nodeId` are one: a position's fact
+node, an entity's declaration, whose role and identity `context` holds, and
+a slot's node.
+The offset MUST be on a character boundary and may be the end of
 the file. A zero-width recovery node at the offset wins; ties go to the
 deepest node, then source order. An offset outside the source or inside a
 character is rejected.
@@ -685,32 +1013,88 @@ empty. Structural facts do not imply the source checked.
 `observedType`, `visibleLocals`, `visibleImports`, `declarationCandidates`,
 `application`, `pattern`, `effects`, `obligations`.
 
+In a query result the semantic fields are held by the members `--include`
+names. `context` holds `nodeId`, `role`, `context`, `identity`,
+`visibleLocals`, `visibleImports`, and `declarationCandidates`. `type`
+holds `expectedType`, which is `{status, value, written}` with `written`
+whether the expected type was written, and `observedType`. `signature`
+holds `declaration`, `application`, `pattern`, and `obligations`.
+`declaration` is the [signature record](06-runtime.md#open-signatures) of
+the declaration the payload's `identity` names: the entity itself, or the
+declaration a position or a slot lies in; it is `exact` with `null` where
+there is no such declaration or it has no signature record, and
+`unavailable` when the checker's types of that declaration are not known.
+At a position, `application` and `pattern` are the node's facts and
+`obligations` those whose span holds the node; at an entity or a slot,
+`application` and `pattern` are `unavailable`, as at a node that is
+neither, and `obligations` are those whose span lies in the subject's.
+`effects` holds `effects`. A member has one shape for every kind of
+subject.
+
 - `nodeId` is `<sourceId>#<start>-<end>`. A consumer joins facts by
   `(workspaceRevision, sourceId, nodeId)`, never by spelling.
 - Each semantic field is `{status, value}`. The status is `exact`,
   `recovered`, or `unavailable` (with a `null` value). A complete fact stays
   `exact` beside an unrelated broken module. An incomplete fact is
-  `recovered`; it is not an exact lower bound.
+  `recovered`; it is not an exact lower bound. Statuses are ordered
+  `exact < recovered < unavailable`, and a fact's status is the least upper
+  bound of its own and of every fact it was computed from. The unit of
+  dependence is the declaration: its own subtree and the signatures, never
+  the bodies, of what it refers to.
 - **Roles:** `@atomValue`, `@entityReference`, `@codeReference`,
   `@literal`, `@localBinding`, `@discard`, `@declaration`, `@application`,
   `@unknown`. A role comes from the grammar or schema slot, not from how the
   token looks: `@std.io` is an atom value in an expression and an entity
   reference in an import. A `performs` entry resolves a name to an
-  interface. A project entry, driver, or policy reference resolves only
-  because its typed data slot says so.
+  interface. Name binding decides the role of a name, never typing. A
+  binder (a `let` name, a parameter, a name a pattern binds, the name of
+  a `returns` entry, or a type parameter's name in a declaration's
+  parameter list) is `@localBinding`, with the identity
+  `binder:<sourceId>:<start>-<end>` of its own span, and a use that binds
+  to a local or to a type parameter is `@localBinding` with that binder's
+  identity. A use that binds to a declaration (a function, type,
+  interface, constant, member, or variant), a `performs` entry included,
+  is `@codeReference` with the declaration's identity, and a
+  declaration's own name where it is declared is `@declaration`. `Self`
+  in a type position is `@codeReference` to what it names: the interface
+  in a member of the interface, the type in the type and in an `impl` the
+  type holds, and in an `impl` an interface holds the type the block is
+  for, as its target names it; a type with no declaration leaves the
+  identity `unavailable`. In a `given` entry the parameter is a use of the
+  type parameter it names and the bound a use of its interface. An
+  associated type's name where its interface declares it is
+  `@declaration`, and its bare name in a member of the interface or of an
+  `impl` of it is `@codeReference` to that declaration. A name
+  that binds to nothing is `@unknown`: its role is `exact` and its
+  identity `unavailable`. `@entityReference` is an atom or a path in a slot
+  that names an entity and not code, such as a `use` path. A project
+  entry, driver, or policy reference resolves only because its typed data
+  slot says so.
 - **Contexts:** `module`, `initializer`, `function`, `proc`, `parameter`,
   `anonymousFunction`, `letValue`, `letElseFallback`, `returnOperand`,
   `branch`, `argument`, `result`, `contractPredicate`,
-  `contractConsequence`, `trivia`, `recovery`.
+  `contractConsequence`, `trivia`, `recovery`. `result` is the context of a
+  signature's `returns` entry, as `parameter` is of a `takes` entry.
 - **Locals.** A `let` opens no nested scope. The visible locals at a
-  position are the earlier successful `let`s of the same sequence; a `let`'s
-  own names are not visible in its initializer or its `else`. `_` has the
-  discard role and no identity, definition, references, or rename.
+  position are every local binder a name written there may bind to, as
+  name binding scopes it: the parameters of the enclosing callables, the
+  names enclosing patterns bind, and the earlier successful `let`s of the
+  same sequence, in the order of their binders' spans. An entry of
+  `visibleLocals` is `{name, identity}`, the identity a use of that local
+  has. A `let`'s own names are not visible in its initializer or its
+  `else`. `_` has the discard role and no identity, definition,
+  references, or rename.
 - **Identities** are `{kind, canonical}`. A declaration uses its canonical
   logical identity. A local uses `binder:<sourceId>:<start>-<end>`, valid
   within one revision only. Lists of locals are in lexical order, imports in
-  written order, and candidates in identity order. A private entity is not a
-  candidate where it is not visible.
+  written order, and candidates in identity order. An entry of
+  `visibleImports` is `{name, identity}`: the name the import binds and the
+  identity of the module or declaration it names. The candidates are the
+  identities of the declarations a name written at the position may bind
+  to without a new import: the module's own top-level declarations, each
+  declaration an import names, and the public top-level declarations of
+  each module an import names. A private entity is not a candidate where
+  it is not visible.
 
 **Type document:** the JSON projection of the
 [canonical type encoding](06-runtime.md#types). At a position inside an
@@ -733,8 +1117,12 @@ resultType, dispatch}`.
   `Result(T E)` for `where … else`, whatever the checker can fold.
 - `dispatch` is `null` or `{contract, member, receiver, selection,
   destination}`. `selection` is `static`, `default`, `dynamic`, or
-  `closed`. `destination` is `true` for a member with no receiver slot that
-  was chosen by the expected type.
+  `closed`: `static` for an implementation selected for a concrete receiver,
+  structural conformance included; `default` when the interface's default
+  member is taken; `closed` when the receiver is a type parameter in scope
+  and the selection is the activation's evidence; `dynamic` when the
+  receiver is an interface value. `destination` is `true` for a member with
+  no receiver slot that was chosen by the expected type.
 - Applying a `proc` member builds a plan and performs nothing. An `await` is
   reported separately, with the plan's type, its complete row, and its
   witness.
@@ -756,22 +1144,41 @@ having a consequence never makes its predicate `passed`.
 
 ### Effect and authority projections
 
-The `effects` value is `{enclosing, application, target, authority}`, plus
-`witnesses` under `--expand effectWitnesses`.
+The `effects` value is `{enclosing, application, target, authority,
+awaited}`, plus `witnesses` under `--expand effectWitnesses`.
 
 | Field | Content |
 | --- | --- |
-| `enclosing` | `null` or `{identity, kind, ceiling, performed}`; `kind` is `function`, `proc`, `operation`, `anonymousFunction`, or `test`. An operation's ceiling includes its owner. |
+| `enclosing` | `null` or `{identity, kind, ceiling, performed}`; `kind` is `function`, `proc`, `operation`, `anonymousFunction`, or `test`. An operation's ceiling includes its owner. An anonymous `fn` or `proc` is a body of its own, with `identity` `null`; an anonymous `fn` has empty rows. |
 | `application` | `null` or `{immediate, latent, awaitSite}`. Building a plan performs none of its latent row. |
 | `target` | `null` or `{entry, bindings, possibleOperations, startupOperations}`: the reviewed recipes and drivers and the operations they allow, never a blanket permission. |
 | `authority` | the grant projections known at this position and, explicitly, what is unknown. It grants nothing. |
-| `witnesses` | `{root, hops}` per root, in identity order. A hop is `{span, callee}`; `callee` is `{kind, identity}` with kind `function`, `proc`, `operation`, `functionValue`, or `contractMember`. |
+| `awaited` | `null`, or at the application an `await` directly takes that applies a member bound with `external @host`, `{operation, delivery, binding}`: the wire symbol and the delivery class atom of the member's registry row, and `binding`, a fact of its own, the binding of `target` for the receiver's leaf when the enclosing declaration is a target's entry and the receiver is a grant its recipe binds (a parameter, or a leaf of a structural record parameter), otherwise unavailable. |
+| `witnesses` | `{root, hops}` per root, in identity order; `root` is an entity reference record, as every root of a row is. A hop is `{span, callee}`: `span` is a span record, and `callee` is `{kind, identity}` with kind `function`, `proc`, `operation`, `functionValue`, or `contractMember` and `identity` the canonical identity string, `null` for a function value. |
+
+The records of `target` and `authority` are these. No field of a payload
+record is named by a reserved word.
+
+| Record | Fields |
+| --- | --- |
+| `target` | `entry` (identity record), `bindings`, `possibleOperations`, `startupOperations`, `policies` |
+| binding | `leaf`, `operationInterface` (entity reference record), `provider`, `policy` (policy hash, or `""` for none), `limits` |
+| possible operation | `leaf`, `operation` (wire symbol), `delivery` (delivery class atom) |
+| startup operation | `leaf`, `operationInterface` |
+| authority entry | `name`, `operationInterface`, `leaf`, `policy`, `limits`, `status` |
+
+`policies` is a dict from each policy hash a binding names to its
+normalized `@scopePolicy.v1` document, as the `run` payload writes its
+`policies`: the hash is the policy in plain terms.
 
 A witness is the same chain, with the same tie-breaks, that
-`@effect.outsideCeiling` reports. For each `await` a report shows the
-operation, its delivery class, the driver bound for the target, and the
-policy in plain terms. A static summary names operation interfaces; it never
-invents which resource a run will touch.
+`@effect.outsideCeiling` reports. For each `await` the report is `awaited`
+at its operand: the operation, its delivery class, the driver bound for
+the target (`binding.provider`), and the policy in plain terms
+(`binding.policy`, its document under `target.policies`). The witness of an
+`await` is the witness of `effectWitnesses` whose first hop is at the
+`await`. A static summary names operation interfaces; it never invents
+which resource a run will touch.
 
 ### Index records
 
@@ -791,9 +1198,9 @@ and storage are not compiler services.
 
 | Record | Fields |
 | --- | --- |
-| declaration | `id` (`Str`, the identity); `kind` (a declaration kind atom of the [type chapter](02-type-system.md#declared-types)); `module` (atom); `owner` (optional `Str`, the owner's identity; absent at top level); `access` (`@public` or `@private`); `source` (a span record); `text` (`Str`, the formatted source); `binding` (optional record `provider: Atom`, `wireSymbol: Str`, present for an external declaration); `facts` (optional, absent when not established) |
-| `facts` | in this order: `signature` (optional [signature record](06-runtime.md#open-signatures); absent for a module, an interface, and an associated type); `ceiling` (optional row, the written `performs`; present for a `proc` and a test); `effects` (optional row, the performed row; present with `ceiling`); `errors` (list of open type encodings, the ordinary result error types, in written order, written even when empty); `applications` (list of application facts sorted by `source`, written even when empty); `contracts` (list of `{kind: Atom predicate: Str consequence: Str}` in written order, with `consequence` optional, distinguishing bare guards from guards with a consequence; written even when empty); `claimIdentity` (`Str`, required); `witnessIdentity` (`Str`, required) |
-| application fact | in this order: `source` (a span record); `kind` (`@function`, `@procPlan`, `@constructor`, `@contract`, `@recordProjection`, or `@collectionLookup`); `callee` (optional `Str` identity, absent without one resolved declaration); `calleeType` (an open type encoding); `positional` (list of open type encodings, the operand types in written order); `labels` (dict from `Str` label to open type encoding); `resultType` (an open type encoding); `dispatch` (optional dispatch fact) |
+| declaration | `id` (`Str`, the identity); `kind` (a declaration kind atom of the [type chapter](02-type-system.md#declared-types)); `module` (atom); `owner` (optional `Str`, the owner's identity; absent at top level); `access` (optional, `@public` or `@private`; absent for a module, present for every other declaration); `source` (a span record); `text` (`Str`, the formatted source); `binding` (optional record `provider: Atom`, `wireSymbol: Str`, present for an external declaration); `facts` (optional, absent when not established) |
+| `facts` | in this order: `signature` (optional [signature record](06-runtime.md#open-signatures); absent for a module, an interface, and an associated type); `ceiling` (optional row, the declaration's ceiling: its written `performs`, with its owner for an operation; present for a `proc` and a test); `effects` (optional row, the performed row; present for a `proc` or a test with a checked body); `errors` (list of open type encodings, the ordinary result error types, in written order, written even when empty); `applications` (list of application facts sorted by `source`, written even when empty); `contracts` (list of `{kind: Atom predicate: Str consequence: Str}` in written order, with `consequence` optional, distinguishing bare guards from guards with a consequence; written even when empty); `claimIdentity` (`Str`, required); `witnessIdentity` (`Str`, required) |
+| application fact | in this order: `source` (a span record); `kind` (`@function`, `@procPlan`, `@constructor`, `@contract`, `@recordProjection`, or `@collectionLookup`); `callee` (optional `Str` identity, absent without one resolved declaration); `calleeType` (optional open type encoding, the type of the value applied: absent where what is applied is not a value, a constructor or a contract; for a record projection and a collection lookup, the type of the record or collection applied); `positional` (list of open type encodings, the operand types in written order); `labels` (dict from `Str` label to open type encoding); `resultType` (an open type encoding, required for every application of a checked body); `dispatch` (optional dispatch fact) |
 | dispatch fact | in this order: `contract` (`Str`, the interface's identity); `member` (`Str`, the member's identity); `receiver` (an open type encoding); `selection` (`@static`, `@default`, `@dynamic`, or `@closed`); `destination` (`Bool`, `true` for a member with no receiver slot chosen by the expected type) |
 | index implementation | in this order: `implementation` (an [implementation record](06-runtime.md#open-signatures): its binders, its positional interface key `contract`, its `receiver`, and its `choices`); `source` (a span record); `text` (`Str`); `members` (list, in written order, of `{member: Str source: S signature: G text: Str}`, where `member` is the contract member's identity, `S` a span record, and `G` a signature record over the implementation's binders) |
 | reference | `from` (`Str`, the identity of the enclosing declaration); `written` (`Str`); `source` (a span record); `to` (optional `Str`, absent when it depends on failed checking) |
@@ -832,51 +1239,240 @@ and name. The record has no `facts`:
   implementations for different applications of a generic interface never
   collapse into one, and a changed choice changes the implementation's
   observation and the receiver's claim.
-- A module declaration has no `facts.signature` and its whole formatted
-  text. The index covers the local package; a dependency or standard-library
-  entity appears only as a reference target unless expanded.
+- A module declaration has no `access` and no `facts`, and its whole
+  formatted text. The index covers the local package; a dependency or
+  standard-library entity appears only as a reference target unless expanded.
 - A rejected body never shows exact rows or proofs.
 
-A diagnostic code used as a query subject reads the compiler's registry. It
-never loads or runs a declaration.
+A diagnostic code used as a query subject reads the compiler's registry; the
+registered codes and `@workspace` are read before any slot, so a module that
+spells a registered code is reached by a position subject. It never loads or
+runs a declaration.
 
 ## Transactional edit plans
 
-The supported edits are canonical format, safe diagnostic fix, rename, and
-organize imports. Project add and remove and module scaffolding use the same
-plan. An edit names a typed operation, a target identity, and a new name or
-typed record. Arbitrary syntax patterns, free text replacement, and patch
+An edit is one or more **operations** over **slots**. A slot is one child of
+a list the grammar makes variable (a top-level form of a module, an item of
+a `type`, an `interface`, or an `impl`, a case of a variant, an entry of a
+project list or dict) or one named section of a declaration, present at
+most once. A slot is named by an atom, as
+[Workspace queries](#workspace-queries) reads it. The written operations are
+`replace` (the node at the slot is replaced), `insert` (one or more items
+are appended to a container: a module, created with its directories when
+its file does not exist, beneath the root its unit's target declares in its
+project file, whether or not the unit holds a module yet; a `type`, an
+`interface`, an `impl`; a project list or dict), and `remove` (the node at
+the slot is removed: a declaration, an import, a test, an `impl`, a member,
+a case, an optional section, a module and its file, a project entry). Only
+`insert` creates a module. The derived operations are canonical
+format, safe diagnostic fix, rename, and organize imports; the tool computes
+their edits. `edit plan` applies several operations as one unit. Two of its
+operations overlap when one names the slot the other names or a slot
+inside it; two different sections of one declaration, present or absent,
+are two slots and never overlap, and absent sections written at one place
+are composed in canonical order whatever the order of the list. Each
+operation names a slot and, for `replace`, the source text of exactly one
+node of the kind the slot holds, or, for `insert`, the source text of one or
+more items of the container's kind. The tool parses the text as that kind,
+consuming the whole text; places the parsed node in the document's tree
+where the grammar requires it; prints the composed tree with the formatter;
+and parses the printed document again, which MUST equal the composed tree in
+the formatter's canonical form: the node at the slot, and every subtree the
+composition did not touch, equal by canonical text, with comments by
+attachment. No text is spliced into text, and no edit produces a document
+the reader rejects. A text whose parse
+fails or that is not consumed whole (an unterminated string or doc string, a
+closer, a section keyword, a second declaration or operand, a member, an
+`impl`, or a `case` after a section's operand, a trailing token), and a
+composed document the reader rejects, is a syntax rejection
+of the operation: `@command.diagnostics` with the syntax diagnostics located
+in the text and `plan: null`, distinct from a checker rejection of the
+result. A slot that selects nothing (a `replace` or `remove` of a module
+that does not exist included), a module to create whose name the
+[layout rule](04-programs-and-packages.md#discovery-and-the-source-snapshot)
+rejects (a segment that is a reserved word or no identifier, or a file or
+directory on its path whose name differs only by case from one its unit
+holds, which the layout makes `@module.caseCollision` on every host, so
+`@app.MATH` beside `math.vib` names no place), a required section removed, an
+insert into something that is not a container, a subject in `@std` or under
+a vendored tree, or an operand that is not a VIBON string is invalid input,
+decided when the subject is resolved. A
+subject that names the root's project file as a whole (`@"project.vibon"`)
+resolves from the document's bytes, so a project record that does not
+decode can be replaced; the staged result is then captured, validated, and
+reported as any plan is, with `workspaceRevision: null` for the state that
+had no snapshot. Arbitrary syntax patterns, free text replacement, and patch
 languages are not compiler operations.
 
+The result of a plan is captured through a **staged tree**, the captured
+tree with the plan's additions, replacements, and removals laid over it, by
+the same discovery, layout rules, and checks as a workspace: a project edit
+that adds a root or a dependency, a new module, a file beside a directory
+of its name, and a removal are seen as a capture would see them, and the
+whole staged workspace is checked, so a diagnostic the change causes in an
+untouched module is in the result. A command with a `TARGET`, as
+`lint @app`, reports as `resultingDiagnostics` the check of the staged
+workspace over that target's coverage, as `check @app` reports it; every
+other field of the report is the whole workspace's.
+
 **`EditPlan`, version 2:** `{schemaVersion, toolVersion, workspaceRevision,
-operation, target, documents, edits, resultingDiagnostics, postconditions}`.
-`target` is an identity or `null`. `documents` lists each affected input as
-`{path, revision}`. An edit has a confined path, a half-open UTF-8 byte
-span, replacement text, the expected syntax identity, and a source
-fingerprint. Edits are ordered by path and span and do not overlap. A rename
-records any change of nominal or claim identity in `postconditions`.
+operations, documents, edits, resultingDiagnostics, postconditions, voids,
+complete}`. `operations` lists the operation records as the caller wrote
+them, each `subject` an atom. `documents` lists each affected input as
+`{path, change, revision, written, durable}`, with `change` one of
+`@changed`, `@created`, `@removed`, `revision` the `sha256:` digest of the
+document's exact bytes, absent for a created document, `written` the
+commit indicator: `false` in a preview, `true` once the document's move
+returned, and `durable` the durability statement: `true` once the
+document's directory was flushed after its move, `false` otherwise. An
+edit has a confined path, a half-open UTF-8 byte span, replacement text,
+the expected syntax identity (`<sourceId>#<start>-<end>` with the node's
+kind atom), and a source
+fingerprint (the `sha256:` digest of the replaced bytes). Edits are ordered
+by path and span and do not overlap. `postconditions` lists, as
+`{declaration, kind, subject, before, after, uses}` sorted by `declaration`
+then `kind`, every identity of the local units the result changes:
+`@nominal`, `@claim`, `@witness` (with `uses`, each use or checker choice
+of the declaration whose bound identity differs between the two snapshots,
+as `{site, before, after}`, a side absent when the use gains or loses its
+target and `@unavailable` when the fact is unavailable), `@ceiling` (a
+procedure's written `performs` row, with the rows' canonical texts),
+`@effects` (a declaration's checked performed row, with the rows' canonical
+texts), `@admission` (a target's admission ceiling, under its entry's
+identity), and `@recipe` (a binding's recipe identity, `subject` the leaf).
+A row is a set of operation interfaces, so its canonical text is its
+resolved roots, each the atom of the interface it binds, sorted, in braces
+(`{@std.fs.DirReadText}`), whatever import a module spelled it through: a
+respelling that binds the same interfaces changes no row, and one name
+bound to another interface does. A `before` or `after` is `@unavailable`
+exactly when that side's identity is undecided.
+`voids` lists, as `{target, identity, causes}`, every approval current for
+the snapshot before that the result would void, `causes` every
+independently known cause as `{kind, subject}`, the one list of causes an
+approval's state uses: `kind` one of `@file`, `@binding`, `@claim`,
+`@selection`, `@toolchain`, in that order, and the file, the leaf, the
+entry, a selector of the approval that names no declared test, or the
+toolchain digest as `subject`. `complete` is `false` when the plan's
+semantic facts are unavailable: a project edit
+prevented a complete staged capture (the capture's diagnostics are then
+the `resultingDiagnostics`, `postconditions` is empty, and `voids` keeps
+the causes the captured bytes alone decide), the state before had no
+snapshot (`postconditions` and `voids` are empty), or a write installed an
+object that is not the staged one. Every field of the report is
+computed by the engine from the snapshot before and the staged snapshot
+after; the caller's text is never the record.
 
 A mutating command previews unless `--write` is given; over MCP, writing
-needs the write permission and a plan returned earlier. Applying a plan:
+needs the write permission and a plan returned earlier. On the command
+line a preview is not required before a write: the applied result carries
+the whole report, and a write whose report would exceed `outputBytes` is
+not begun. A command given `--write` does everything inside one exclusive
+hold over its package set:
 
-1. verify the workspace revision and every document revision;
-2. stage every edit in memory;
-3. parse and check the affected modules again;
-4. format, without reordering operands;
-5. validate the postconditions;
-6. publish all files, or none.
+1. hold every local package of the set, exclusively, through its
+   coordination file, before the first read;
+2. capture, and decide the expected revision and the pin on that
+   snapshot, before the plan, stating every one that does not hold;
+3. compute the plan, render the largest result the write can end with (the
+   report with every document's bits, the revision, and one bounded
+   failure record), refusing when it exceeds the output bound, and admit
+   the pin on the result;
+4. preflight every destination and replay every observation the captures
+   recorded (the digest of every file read, the approval documents
+   included, every directory listing as the base tree answered it, every
+   kind, every absence) against the live tree, refusing on a difference;
+5. stage every document under its reserved name, flushed, then move the
+   documents into place in path order, each move followed by its
+   directory's flush before the next move, and report `written` and
+   `durable` per document.
 
-A plan that is stale, ambiguous, overlapping, ill-typed, mismatched, or that
-changes a policy without approval fails with nothing written. A backend that
-cannot write several files atomically MUST refuse before writing. An
-interrupted application is never reported as applied.
+A plan that is stale, ambiguous, or overlapping fails with nothing written;
+so does one whose result would void an approval the caller pinned with
+`--expect-approval`. A plan whose result the checker rejects is written when
+`--write` is given, and its result carries `applied: true` and the resulting
+diagnostics; the command result is the check's verdict. A move that fails
+after another succeeded stops the write: `documents[].written` says which
+documents were written and which were not, `resultingRevision` is the
+revision of the tree as it is, the result is `@command.operationalFailure`
+with `@module.ioError` or `@project.ioError` related to the failed document,
+`applied` is `false`, and the report describes the plan and not the tree. A
+directory flush that fails after a move stops the write the same way,
+related to the directory: the moved document is `written` and not
+`durable`, and `applied` follows `written`. A destination that, after its
+rename, does not name the object the writer staged is a moved document
+whose result is not the staged one: `written: true`, the result
+`@command.operationalFailure` related to the document, `resultingRevision`
+the revision of the tree as it is, and `complete: false`.
 
-Rename rejects discards, generated nodes, keywords, private-access
-violations, collisions, and shadowing. A field is renamed only where
-resolution binds a token to that field; an equal atom or string is left
-alone. Edits reach local modules and never vendored dependencies. Organizing
-imports changes neither resolution nor operand order. No fix or format may
-alter a protected claim, test, or policy outside its approval workflow.
+**Coordination.** Every local package has one coordination file,
+`.vibra-lock`, beside its `project.vibon`, created by the first write in it
+and never removed; its presence means nothing and the operating system's
+lock on it means everything. A command's package set is every local package
+its capture reads: the invoked root, every `@path` dependency reached from
+it, and any package a staged project edit adds. A file belongs to the
+package of the nearest `project.vibon` above it, and the layout rule of the
+[packages chapter](04-programs-and-packages.md#discovery-and-the-source-snapshot)
+keeps a target root out of another package's directory, so one lock per
+package is one lock per file; a syntax-only file is held through its own
+package, which MUST be in the set. A command that takes a snapshot holds
+the file of every package of its set shared, from before its first read
+until its capture is complete, and creates nothing; a command
+given `--write` holds the file of every package of its set exclusive, from
+before its first read until its last move, and computes its plan inside
+that hold. Locks are acquired in the byte order of the packages' real root
+paths; a set that discovery finds larger than what is held is released and
+acquired again, a bounded number of times. The lock ends with the handle or
+the process, so no lock is ever stale. A command that cannot take its hold
+within two seconds is `@project.busy` (`@command.operationalFailure`), with
+nothing changed, and is retried by its caller; progress under contention is
+not guaranteed. Every workspace-reading command therefore reads the tree
+before a write or the tree after it, for writes made by vibra, in every
+package of its set; another program MAY observe the tree between two
+moves. The coordination file is opened by its exact confined name, MUST be a
+regular file with one link on a local filesystem, and is checked after the
+lock to be the object the name still refers to.
+
+**Publication.** A plan over several documents is written document by
+document, under the exclusive hold, in path order. Every new content is
+written under a reserved name derived from its destination,
+`.<leaf>.vibra-publish` in the destination's directory, and flushed, before
+the first move; a destination is then replaced by one rename of its
+reserved file, created by one rename into a name that MUST NOT exist, or
+removed by one unlink; after a rename the writer checks, through the handle
+it kept on the staged file, that the destination names the object it
+staged; each move is followed by its directory's flush before the next
+move. A destination's name therefore never refers to a partial document,
+and a result never claims a document the move did not install. What is
+known to make a move fail (a directory or a link in the destination's
+place, a second hard link, another device, a read-only attribute) is
+refused before any file is written; a move that fails after another
+succeeded stops the write and the result says which documents were written.
+A reserved file left by a write that did not finish is disposable: a later
+writer removes it, and no reader reads it. A process that dies between two
+moves leaves some documents new and some old: no result was issued for that
+tree, the next command reads it as it is and names it by its own revision,
+and a pinned command refuses the approval the interrupted write left stale.
+A backend that cannot replace a document by one rename, cannot create a
+file exclusively, or cannot lock a file MUST refuse before writing.
+
+Rename rejects discards, generated nodes, keywords, and a new name that is
+a reserved word or a prelude name; a collision, a shadowing, or a private
+access the new name causes is a resulting diagnostic. A rename edits the
+renamed declaration's name and every token bound to its identity, and no
+other; an equal atom, an equal string, and a name bound to another declaration
+are left alone. Edits reach the modules and project files of the local
+packages, a `@path` dependency beneath the root included, and syntax-only
+formatting reaches a confined `.vib` or `.vibon` file that is no module, no
+project file, no approval, and no lock, which enters no snapshot and voids
+no approval; no edit reaches a vendored tree, the lock, or an approval.
+Organizing imports sorts a module's imports and removes every import no
+reference of the module resolves through, keeping one whose removal the
+check would report; it changes neither resolution nor operand order. An
+edit may change a pinned test, a claim, or a policy: its plan states which
+approvals the result voids, and under `--expect-approval` an edit whose
+result would void the pinned approval fails with nothing written. Creating
+or replacing an approval is `approve --write` and is never implied by a
+plan's `--write`.
 
 ## MCP server
 

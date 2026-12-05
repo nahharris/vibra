@@ -1,0 +1,16 @@
+use @app.model enduse
+
+use @std.str enduse
+
+// Returns `str`, which names nothing here.
+fn label
+  returns text: Str
+  do
+    return "str"
+endfn
+
+fn origin
+  returns cents: model.Cents
+  do
+    return model.Cents(0i32)
+endfn

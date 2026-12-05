@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-fix-missing-import"
+rule = "V2-TOOL-edit-fix-missing-import"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#command-surface: the assert import inserted into a test module: the plan has no resulting error"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

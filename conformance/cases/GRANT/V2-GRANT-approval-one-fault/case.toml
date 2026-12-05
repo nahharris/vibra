@@ -1,0 +1,12 @@
+id = "V2-GRANT-approval-one-fault"
+rule = "V2-GRANT-approval-one-fault"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "07-diagnostics-and-conformance.md#diagnostics-are-a-language-surface: the policy of the log directory changed, which changes the project file, the binding, and the claim: each cause is listed once"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

@@ -28,7 +28,7 @@ mod type_decl;
 mod types;
 
 pub use callable::{Callable, CallableKind, Guard, Signature};
-pub use declaration::{Atom, Declaration, Ident, Use};
+pub use declaration::{Atom, AtomPart, Declaration, Ident, Use};
 pub use expr::{
     Argument, DoBlock, Expr, ExprForm, If, Match, MatchArm, Postfix, Primary, Suffix,
 };

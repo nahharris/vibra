@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-rename-bindings-preserved"
+rule = "V2-TOOL-edit-rename-bindings-preserved"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#command-surface: every reference bound to a declaration before the rename is bound to the same declaration after it"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

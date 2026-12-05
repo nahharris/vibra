@@ -1,0 +1,24 @@
+use @app.model enduse
+
+use @std.process.ExitCode enduse
+
+use @std.str enduse
+
+fn origin
+  returns cents: model.Cents
+  do
+    return model.Cents(0i32)
+endfn
+
+fn success
+  returns code: ExitCode
+  do
+    return ExitCode(0u8)
+endfn
+
+fn same
+  takes {text: str.Str}
+  returns copy: str.Str
+  do
+    return text
+endfn

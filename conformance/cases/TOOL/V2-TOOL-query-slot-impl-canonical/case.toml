@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-impl-canonical"
+rule = "V2-TOOL-query-slot-impl-canonical"
+profile = "toolingV2"
+operation = "query"
+description = "02-type-system.md#declared-types: the key of a block is the canonical text of its target: a block written Iter( // c, U8 ) is Iter(U8)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.list.Bytes.impl."Iter(U8)"'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

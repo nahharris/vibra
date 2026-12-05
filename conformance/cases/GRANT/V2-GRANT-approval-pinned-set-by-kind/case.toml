@@ -1,0 +1,12 @@
+id = "V2-GRANT-approval-pinned-set-by-kind"
+rule = "V2-GRANT-approval-pinned-set-by-kind"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: the pinned set of the release program: the project files and the modules of the test unit and of the path dependency, and no module of its own target, no approval, no toolchain record, and no lock"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

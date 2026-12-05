@@ -1,0 +1,14 @@
+id = "V2-TOOL-edit-replace-atom-respelled-shape"
+rule = "V2-TOOL-edit-replace-atom-respelled-shape"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: an atom part the formatter respells keeps the shape: the print is the text already there"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"
+edit = "edit.vibon"

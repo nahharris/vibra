@@ -11,7 +11,9 @@ use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use crate::inventory::{LINES, Line, help_line};
+use vibra_workspace::Expectations;
+
+use crate::inventory::{EXPECT_APPROVAL, EXPECT_REVISION, LINES, Line, help_line};
 
 /// The global output mode accepted before a command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +48,27 @@ pub struct Invocation {
     pub program_arguments: Vec<OsString>,
 }
 
+impl Invocation {
+    /// The value of the option `name`, when the line gave it.
+    fn value_of(&self, name: &str) -> Option<String> {
+        self.options
+            .iter()
+            .find(|(option, _)| *option == name)
+            .and_then(|(_, value)| value.as_ref())
+            .map(text)
+    }
+
+    /// What the line expects of the workspace: `--expect-revision` and
+    /// `--expect-approval`, each given at most once.
+    #[must_use]
+    pub fn expectations(&self) -> Expectations {
+        Expectations {
+            revision: self.value_of(EXPECT_REVISION.name),
+            approval: self.value_of(EXPECT_APPROVAL.name),
+        }
+    }
+}
+
 /// Why a command line is invalid input.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reason {
@@ -69,6 +92,9 @@ pub enum Reason {
     MissingOperand,
     /// The first operand is not one of the spellings the command allows.
     UnknownKind(String),
+    /// The value of `--expect-approval` or `--expect-revision` is no digest,
+    /// so it can equal no identity.
+    NotADigest(&'static str, String),
 }
 
 impl fmt::Display for Reason {
@@ -96,6 +122,11 @@ impl fmt::Display for Reason {
                 formatter.write_str("a required argument is missing")
             }
             Self::UnknownKind(word) => write!(formatter, "unexpected `{word}`"),
+            Self::NotADigest(name, word) => write!(
+                formatter,
+                "the value of `{name}` is a digest, `sha256:` and 64 lower-case \
+                 hexadecimal digits, not `{word}`"
+            ),
         }
     }
 }
@@ -117,6 +148,20 @@ pub struct Rejection {
 
 fn text(token: &OsString) -> String {
     token.to_string_lossy().into_owned()
+}
+
+/// Whether `token` is a digest: `sha256:` and 64 lower-case hexadecimal
+/// digits.
+fn is_digest(token: &OsString) -> bool {
+    token
+        .to_str()
+        .and_then(|token| token.strip_prefix("sha256:"))
+        .is_some_and(|hex| {
+            hex.len() == 64
+                && hex
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        })
 }
 
 /// Reads a command line.
@@ -262,6 +307,21 @@ pub fn parse(
             } else {
                 None
             };
+            // An expectation that is no digest can equal no identity:
+            // invalid input, decided from the argument alone. An unsupported
+            // line's values are not validated: it is unavailable whatever
+            // they hold, as its operands are.
+            if line.supported
+                && [EXPECT_APPROVAL.name, EXPECT_REVISION.name].contains(&spec.name)
+                && let Some(value) = &value
+                && !is_digest(value)
+            {
+                return Err(reject(
+                    format,
+                    &name,
+                    Reason::NotADigest(spec.name, text(value)),
+                ));
+            }
             options.push((spec.name, value));
         } else {
             operands.push(token.clone());

@@ -39,7 +39,7 @@ fn check(
 ) -> WorkspaceCheck {
     let tree = TempDir::project("entry", document, files);
     let snapshot = capture(tree.path()).expect("the project captures");
-    check_snapshot(&snapshot, target)
+    check_snapshot(&snapshot, target, &vibra_workspace::Expectations::default())
 }
 
 /// The code, source, and span of each diagnostic.

@@ -1,0 +1,11 @@
+fn f
+  returns n: I32
+  do
+    return 1i32
+endfn
+
+fn k
+  returns n: I32
+  do
+    return 3i32
+endfn

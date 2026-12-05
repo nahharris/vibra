@@ -1,0 +1,12 @@
+id = "V2-TOOL-witness-impl-target-comment-same"
+rule = "V2-TOOL-witness-impl-target-comment-same"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a line comment inside the target of the selected implementation changes no identity the caller's choices record, and no witness; tree/ holds the comment and variant/ does not"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

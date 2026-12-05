@@ -1,0 +1,23 @@
+{
+  subject: "src/app/read.vib:39"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:ac1670401375a46d776bc54490514db91a7617d406c9fb6859a4d73ea50331db" kind: "@proc"}
+  metadata: {
+    identity: {canonical: "sha256:ac1670401375a46d776bc54490514db91a7617d406c9fb6859a4d73ea50331db" kind: "@proc"}
+    nodeId: "src/app/read.vib#36-47"
+    resolvedKind: "position"
+    syntax: {
+      category: "effectRow"
+      mode: "source"
+      offset: 39u64
+      permittedForms: @null
+      permittedLabels: @null
+      schemaVersion: 2u64
+      sourceId: "src/app/read.vib"
+      span: {end: 47u64 endPosition: {column: 48u64 line: 1u64} sourceId: "src/app/read.vib" start: 36u64 startPosition: {column: 37u64 line: 1u64}}
+      status: "exact"
+      syntaxKind: "@identifier"
+    }
+  }
+  expansions: [:]
+}

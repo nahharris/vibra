@@ -1,0 +1,12 @@
+id = "V2-GRANT-approval-stale-fixture-constant"
+rule = "V2-GRANT-approval-stale-fixture-constant"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "04-programs-and-packages.md#test-worlds-and-grants: one byte of the fixture data of a test module changed: fixture data is source, so the approval is stale with the file as cause"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

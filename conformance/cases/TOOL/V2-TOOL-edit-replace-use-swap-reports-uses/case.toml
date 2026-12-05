@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-replace-use-swap-reports-uses"
+rule = "V2-TOOL-edit-replace-use-swap-reports-uses"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: the local names of two imports swapped: the caller text is unchanged and its uses change"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

@@ -1,0 +1,6 @@
+fn pick takes {o: Option(I32)} returns r: I32 do
+  return match o
+    case Option.some(value: n) I32.add(n 1i32)
+    case Option.none() 0i32
+  endmatch
+endfn

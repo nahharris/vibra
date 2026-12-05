@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:vibra:schema:v2:command-result",
+  "$id": "urn:vibra:schema:v2:commandResult",
   "title": "Vibra command result",
-  "description": "The versioned envelope of every structured command response. The payload is keyed by the command; this version publishes the help, fmt, check, test, and run payloads and the empty payload.",
+  "description": "The versioned envelope of every structured command response. The payload is keyed by the command, each payload its own schema under payloads/; this version publishes the help, fmt, check, test, run, query, edit, lint, approve, and reference payloads and the empty payload.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -14,6 +14,7 @@
     "result",
     "diagnostics",
     "limits",
+    "approvals",
     "payload"
   ],
   "properties": {
@@ -40,12 +41,18 @@
         "lint",
         "test",
         "run",
+        "approve",
         "eval",
         "build",
         "query",
-        "edit fix",
+        "reference",
+        "edit replace",
+        "edit insert",
+        "edit remove",
+        "edit plan",
         "edit rename",
         "edit imports",
+        "edit fix",
         "mcp",
         "help"
       ]
@@ -79,6 +86,11 @@
       "items": { "$ref": "urn:vibra:schema:v2:diagnostic" }
     },
     "limits": { "$ref": "#/$defs/limits" },
+    "approvals": {
+      "description": "One record for every approval document the checked snapshot holds; empty when none exists or no snapshot was taken.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/approvalRecord" }
+    },
     "payload": { "type": "object" }
   },
   "allOf": [
@@ -90,15 +102,15 @@
           "status": { "const": "passed" },
           "workspaceRevision": { "type": "null" },
           "diagnostics": { "maxItems": 0 },
-          "payload": { "$ref": "#/$defs/helpPayload" }
+          "payload": { "$ref": "urn:vibra:schema:v2:help" }
         }
       }
     },
     {
-      "description": "fmt that admitted its path carries the fmt payload. Diagnostics prevent writing, and the planned text is null only when the file was never read or is not UTF-8; a preview always carries its text.",
+      "description": "fmt that admitted its path carries the fmt payload. Diagnostics prevent writing, and the planned text is null only when the file was never read or is not UTF-8; a preview always carries its text. An operational failure is a package another command holds, a failure before the move, or a flush that failed after it, which written and durable state.",
       "if": { "$ref": "#/$defs/fmtResponse" },
       "then": {
-        "properties": { "payload": { "$ref": "#/$defs/fmtPayload" } },
+        "properties": { "payload": { "$ref": "urn:vibra:schema:v2:fmt" } },
         "if": {
           "properties": { "result": { "const": "@command.diagnostics" } },
           "required": ["result"]
@@ -109,10 +121,16 @@
           }
         },
         "else": {
-          "properties": {
-            "payload": {
-              "if": { "properties": { "written": { "const": false } } },
-              "then": { "properties": { "text": { "type": "string" } } }
+          "if": {
+            "properties": { "result": { "const": "@command.ok" } },
+            "required": ["result"]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "if": { "properties": { "written": { "const": false } } },
+                "then": { "properties": { "text": { "type": "string" } } }
+              }
             }
           }
         }
@@ -122,7 +140,7 @@
       "description": "check that checked the workspace carries the check payload; it is accepted exactly when the result is ok.",
       "if": { "$ref": "#/$defs/checkResponse" },
       "then": {
-        "properties": { "payload": { "$ref": "#/$defs/checkPayload" } },
+        "properties": { "payload": { "$ref": "urn:vibra:schema:v2:check" } },
         "if": {
           "properties": { "result": { "const": "@command.ok" } },
           "required": ["result"]
@@ -140,30 +158,190 @@
       }
     },
     {
-      "description": "test that admitted its selector carries the test payload. The suite result follows from the items by the precedence trap, operational exhaustion, unavailable, test failed, ok, an item invalid by its fixture counting as failed; static errors make every item invalid. A trap the tool itself raises because its own document failed validation keeps the empty payload.",
+      "description": "test that admitted its selector carries the test payload. The suite result follows from the items by the precedence trap, operational exhaustion, unavailable, test failed, ok, an item invalid by its fixture counting as failed; static errors make every item invalid. A trap the tool itself raises because its own document failed validation keeps the empty payload. The exhausted envelope carries the exhausted test payload, with no item, under the suite's result.",
       "if": { "$ref": "#/$defs/testResponse" },
       "then": {
-        "if": {
-          "properties": { "result": { "const": "@command.trap" } },
-          "required": ["result"]
-        },
+        "if": { "$ref": "#/$defs/exhausted" },
         "then": {
           "properties": {
             "payload": {
-              "anyOf": [
-                {
-                  "allOf": [
-                    { "$ref": "#/$defs/testPayload" },
-                    { "$ref": "#/$defs/someTrapped" }
-                  ]
-                },
-                { "$ref": "#/$defs/emptyPayload" }
-              ]
+              "$ref": "urn:vibra:schema:v2:test",
+              "properties": { "tests": { "maxItems": 0 } }
             }
           }
         },
         "else": {
-          "properties": { "payload": { "$ref": "#/$defs/testPayload" } },
+          "if": {
+            "properties": { "result": { "const": "@command.trap" } },
+            "required": ["result"]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "anyOf": [
+                  {
+                    "allOf": [
+                      { "$ref": "urn:vibra:schema:v2:test" },
+                      { "$ref": "urn:vibra:schema:v2:test#/$defs/someTrapped" }
+                    ]
+                  },
+                  { "$ref": "#/$defs/emptyPayload" }
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": { "payload": { "$ref": "urn:vibra:schema:v2:test" } },
+            "allOf": [
+              {
+                "if": {
+                  "properties": { "result": { "const": "@command.ok" } },
+                  "required": ["result"]
+                },
+                "then": {
+                  "properties": {
+                    "payload": {
+                      "properties": {
+                        "tests": { "items": { "$ref": "urn:vibra:schema:v2:test#/$defs/itemPassed" } }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": { "result": { "const": "@command.diagnostics" } },
+                  "required": ["result"]
+                },
+                "then": {
+                  "properties": {
+                    "diagnostics": { "minItems": 1 },
+                    "payload": {
+                      "properties": {
+                        "tests": { "items": { "$ref": "urn:vibra:schema:v2:test#/$defs/itemInvalid" } }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": { "result": { "const": "@command.testFailed" } },
+                  "required": ["result"]
+                },
+                "then": {
+                  "properties": {
+                    "payload": {
+                      "properties": {
+                        "tests": {
+                          "contains": {
+                            "anyOf": [
+                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemFailed" },
+                              { "$ref": "urn:vibra:schema:v2:test#/$defs/itemFixtureInvalid" }
+                            ]
+                          },
+                          "items": {
+                            "not": {
+                              "anyOf": [
+                                { "$ref": "urn:vibra:schema:v2:test#/$defs/itemTrapped" },
+                                { "$ref": "urn:vibra:schema:v2:test#/$defs/itemExhausted" },
+                                { "$ref": "urn:vibra:schema:v2:test#/$defs/itemUnavailable" },
+                                { "$ref": "urn:vibra:schema:v2:test#/$defs/itemSelectionInvalid" }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "result": { "const": "@command.operationalFailure" }
+                  },
+                  "required": ["result"]
+                },
+                "then": {
+                  "properties": {
+                    "payload": {
+                      "properties": {
+                        "tests": {
+                          "contains": { "$ref": "urn:vibra:schema:v2:test#/$defs/itemExhausted" },
+                          "items": {
+                            "not": {
+                              "anyOf": [
+                                { "$ref": "urn:vibra:schema:v2:test#/$defs/itemTrapped" },
+                                { "$ref": "urn:vibra:schema:v2:test#/$defs/itemSelectionInvalid" }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": { "result": { "const": "@command.unavailable" } },
+                  "required": ["result"]
+                },
+                "then": {
+                  "properties": {
+                    "payload": {
+                      "properties": {
+                        "tests": {
+                          "contains": { "$ref": "urn:vibra:schema:v2:test#/$defs/itemUnavailable" },
+                          "items": {
+                            "not": {
+                              "anyOf": [
+                                { "$ref": "urn:vibra:schema:v2:test#/$defs/itemTrapped" },
+                                { "$ref": "urn:vibra:schema:v2:test#/$defs/itemExhausted" },
+                                { "$ref": "urn:vibra:schema:v2:test#/$defs/itemSelectionInvalid" }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "description": "run that selected its target carries the run payload. A trap the tool itself raises because its own document failed validation, and a run whose project could not be captured, keep the empty payload. The result relates to the payload: ok is the code 0, programFailed a non-zero code, trap a trap record, diagnostics no startup, and every other ending no code and no trap. The exhausted envelope carries the exhausted run payload under the run's result.",
+      "if": { "$ref": "#/$defs/runResponse" },
+      "then": {
+        "if": { "$ref": "#/$defs/exhausted" },
+        "then": {
+          "properties": { "payload": { "$ref": "urn:vibra:schema:v2:run" } }
+        },
+        "else": {
+          "if": {
+            "properties": {
+              "result": { "enum": ["@command.trap", "@command.diagnostics"] }
+            },
+            "required": ["result"]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "anyOf": [
+                  { "$ref": "urn:vibra:schema:v2:run" },
+                  { "$ref": "#/$defs/emptyPayload" }
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": { "payload": { "$ref": "urn:vibra:schema:v2:run" } }
+          },
           "allOf": [
             {
               "if": {
@@ -174,7 +352,41 @@
                 "properties": {
                   "payload": {
                     "properties": {
-                      "tests": { "items": { "$ref": "#/$defs/itemPassed" } }
+                      "applicationCode": { "const": 0 },
+                      "trap": { "type": "null" },
+                      "startup": { "properties": { "status": { "const": "acquired" } } }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": { "result": { "const": "@command.programFailed" } },
+                "required": ["result"]
+              },
+              "then": {
+                "properties": {
+                  "payload": {
+                    "properties": {
+                      "applicationCode": { "type": "integer", "minimum": 1 },
+                      "trap": { "type": "null" }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": { "result": { "const": "@command.trap" } },
+                "required": ["result"]
+              },
+              "then": {
+                "properties": {
+                  "payload": {
+                    "properties": {
+                      "applicationCode": { "type": "null" },
+                      "trap": { "type": "object" }
                     }
                   }
                 }
@@ -190,39 +402,10 @@
                   "diagnostics": { "minItems": 1 },
                   "payload": {
                     "properties": {
-                      "tests": { "items": { "$ref": "#/$defs/itemInvalid" } }
-                    }
-                  }
-                }
-              }
-            },
-            {
-              "if": {
-                "properties": { "result": { "const": "@command.testFailed" } },
-                "required": ["result"]
-              },
-              "then": {
-                "properties": {
-                  "payload": {
-                    "properties": {
-                      "tests": {
-                        "contains": {
-                          "anyOf": [
-                            { "$ref": "#/$defs/itemFailed" },
-                            { "$ref": "#/$defs/itemFixtureInvalid" }
-                          ]
-                        },
-                        "items": {
-                          "not": {
-                            "anyOf": [
-                              { "$ref": "#/$defs/itemTrapped" },
-                              { "$ref": "#/$defs/itemExhausted" },
-                              { "$ref": "#/$defs/itemUnavailable" },
-                              { "$ref": "#/$defs/itemSelectionInvalid" }
-                            ]
-                          }
-                        }
-                      }
+                      "applicationCode": { "type": "null" },
+                      "trap": { "type": "null" },
+                      "auditTrace": { "maxItems": 0 },
+                      "startup": { "properties": { "status": { "const": "notStarted" } } }
                     }
                   }
                 }
@@ -231,7 +414,9 @@
             {
               "if": {
                 "properties": {
-                  "result": { "const": "@command.operationalFailure" }
+                  "result": {
+                    "enum": ["@command.operationalFailure", "@command.unavailable"]
+                  }
                 },
                 "required": ["result"]
               },
@@ -239,43 +424,8 @@
                 "properties": {
                   "payload": {
                     "properties": {
-                      "tests": {
-                        "contains": { "$ref": "#/$defs/itemExhausted" },
-                        "items": {
-                          "not": {
-                            "anyOf": [
-                              { "$ref": "#/$defs/itemTrapped" },
-                              { "$ref": "#/$defs/itemSelectionInvalid" }
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            {
-              "if": {
-                "properties": { "result": { "const": "@command.unavailable" } },
-                "required": ["result"]
-              },
-              "then": {
-                "properties": {
-                  "payload": {
-                    "properties": {
-                      "tests": {
-                        "contains": { "$ref": "#/$defs/itemUnavailable" },
-                        "items": {
-                          "not": {
-                            "anyOf": [
-                              { "$ref": "#/$defs/itemTrapped" },
-                              { "$ref": "#/$defs/itemExhausted" },
-                              { "$ref": "#/$defs/itemSelectionInvalid" }
-                            ]
-                          }
-                        }
-                      }
+                      "applicationCode": { "type": "null" },
+                      "trap": { "type": "null" }
                     }
                   }
                 }
@@ -286,118 +436,126 @@
       }
     },
     {
-      "description": "run that selected its target carries the run payload. A trap the tool itself raises because its own document failed validation, and a run whose project could not be captured, keep the empty payload. The result relates to the payload: ok is the code 0, programFailed a non-zero code, trap a trap record, diagnostics no startup, and every other ending no code and no trap.",
-      "if": { "$ref": "#/$defs/runResponse" },
+      "description": "query that answered its subject carries the query payload. An ambiguous subject, a capture fault, a refused hold, and a reached snapshot limit keep the empty payload; an answer past the output bound carries the exhausted query payload.",
+      "if": { "$ref": "#/$defs/queryResponse" },
       "then": {
         "if": {
           "properties": {
-            "result": { "enum": ["@command.trap", "@command.diagnostics"] }
+            "result": {
+              "enum": ["@command.diagnostics", "@command.operationalFailure"]
+            }
           },
           "required": ["result"]
         },
         "then": {
           "properties": {
+            "diagnostics": { "minItems": 1 },
             "payload": {
               "anyOf": [
-                { "$ref": "#/$defs/runPayload" },
+                { "$ref": "urn:vibra:schema:v2:query" },
                 { "$ref": "#/$defs/emptyPayload" }
               ]
             }
           }
         },
         "else": {
-          "properties": { "payload": { "$ref": "#/$defs/runPayload" } }
+          "properties": { "payload": { "$ref": "urn:vibra:schema:v2:query" } }
+        }
+      }
+    },
+    {
+      "description": "eval that evaluated its subject carries the eval payload, with the subject and exactly one of value and observationError. A refusal, a check error, an undischarged bare requires, and a reached work limit keep the empty payload; an answer past the output bound carries the exhausted eval payload.",
+      "if": { "$ref": "#/$defs/evalResponse" },
+      "then": {
+        "if": {
+          "properties": { "result": { "const": "@command.ok" } },
+          "required": ["result"]
         },
-        "allOf": [
-          {
-            "if": {
-              "properties": { "result": { "const": "@command.ok" } },
-              "required": ["result"]
-            },
-            "then": {
-              "properties": {
-                "payload": {
-                  "properties": {
-                    "applicationCode": { "const": 0 },
-                    "trap": { "type": "null" },
-                    "startup": { "properties": { "status": { "const": "acquired" } } }
-                  }
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": { "result": { "const": "@command.programFailed" } },
-              "required": ["result"]
-            },
-            "then": {
-              "properties": {
-                "payload": {
-                  "properties": {
-                    "applicationCode": { "type": "integer", "minimum": 1 },
-                    "trap": { "type": "null" }
-                  }
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": { "result": { "const": "@command.trap" } },
-              "required": ["result"]
-            },
-            "then": {
-              "properties": {
-                "payload": {
-                  "properties": {
-                    "applicationCode": { "type": "null" },
-                    "trap": { "type": "object" }
-                  }
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": { "result": { "const": "@command.diagnostics" } },
-              "required": ["result"]
-            },
-            "then": {
-              "properties": {
-                "diagnostics": { "minItems": 1 },
-                "payload": {
-                  "properties": {
-                    "applicationCode": { "type": "null" },
-                    "trap": { "type": "null" },
-                    "auditTrace": { "maxItems": 0 },
-                    "startup": { "properties": { "status": { "const": "notStarted" } } }
-                  }
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "result": {
-                  "enum": ["@command.operationalFailure", "@command.unavailable"]
-                }
-              },
-              "required": ["result"]
-            },
-            "then": {
-              "properties": {
-                "payload": {
-                  "properties": {
-                    "applicationCode": { "type": "null" },
-                    "trap": { "type": "null" }
-                  }
-                }
-              }
+        "then": {
+          "properties": {
+            "payload": {
+              "$ref": "urn:vibra:schema:v2:eval",
+              "properties": { "subject": { "type": "object" } },
+              "oneOf": [
+                { "properties": { "value": { "type": "string" } } },
+                { "properties": { "observationError": { "type": "object" } } }
+              ]
             }
           }
-        ]
+        },
+        "else": {
+          "properties": {
+            "diagnostics": { "minItems": 1 },
+            "payload": {
+              "anyOf": [
+                { "$ref": "urn:vibra:schema:v2:eval" },
+                { "$ref": "#/$defs/emptyPayload" }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "project add, project remove, and every edit command that planned, refused, or wrote carry the edit payload, its plan null when none was staged or the output bound was reached.",
+      "if": { "$ref": "#/$defs/editResponse" },
+      "then": {
+        "properties": { "payload": { "$ref": "urn:vibra:schema:v2:edit" } }
+      }
+    },
+    {
+      "description": "lint that captured the workspace carries the lint payload, its plan null when the check offers no safe fix, the command was refused before its plan, or the output bound was reached; it is accepted exactly when the result is ok.",
+      "if": { "$ref": "#/$defs/lintResponse" },
+      "then": {
+        "properties": { "payload": { "$ref": "urn:vibra:schema:v2:lint" } },
+        "if": {
+          "properties": { "result": { "const": "@command.ok" } },
+          "required": ["result"]
+        },
+        "then": {
+          "properties": {
+            "payload": { "properties": { "accepted": { "const": true } } }
+          }
+        },
+        "else": {
+          "properties": {
+            "payload": { "properties": { "accepted": { "const": false } } }
+          }
+        }
+      }
+    },
+    {
+      "description": "approve that presented its target carries the approve payload, the preview of a write the tool does not support included; a target that does not check, a refused pin, an unavailable input, a capture fault, and a refused hold keep the empty payload; an answer past the output bound carries the exhausted approve payload.",
+      "if": { "$ref": "#/$defs/approveResponse" },
+      "then": {
+        "if": {
+          "properties": { "result": { "const": "@command.ok" } },
+          "required": ["result"]
+        },
+        "then": {
+          "properties": { "payload": { "$ref": "urn:vibra:schema:v2:approve" } }
+        },
+        "else": {
+          "properties": {
+            "diagnostics": { "minItems": 1 },
+            "payload": {
+              "anyOf": [
+                { "$ref": "urn:vibra:schema:v2:approve" },
+                { "$ref": "#/$defs/emptyPayload" }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "reference that answered its kind carries the reference payload, with no snapshot; an answer past the output bound carries the exhausted reference payload.",
+      "if": { "$ref": "#/$defs/referenceResponse" },
+      "then": {
+        "properties": {
+          "workspaceRevision": { "type": "null" },
+          "payload": { "$ref": "urn:vibra:schema:v2:reference" }
+        }
       }
     },
     {
@@ -409,7 +567,13 @@
             { "$ref": "#/$defs/fmtResponse" },
             { "$ref": "#/$defs/checkResponse" },
             { "$ref": "#/$defs/testResponse" },
-            { "$ref": "#/$defs/runResponse" }
+            { "$ref": "#/$defs/runResponse" },
+            { "$ref": "#/$defs/queryResponse" },
+            { "$ref": "#/$defs/evalResponse" },
+            { "$ref": "#/$defs/editResponse" },
+            { "$ref": "#/$defs/lintResponse" },
+            { "$ref": "#/$defs/approveResponse" },
+            { "$ref": "#/$defs/referenceResponse" }
           ]
         }
       },
@@ -461,7 +625,13 @@
     "fmtResponse": {
       "properties": {
         "command": { "const": "fmt" },
-        "result": { "enum": ["@command.ok", "@command.diagnostics"] }
+        "result": {
+          "enum": [
+            "@command.ok",
+            "@command.diagnostics",
+            "@command.operationalFailure"
+          ]
+        }
       },
       "required": ["command", "result"]
     },
@@ -469,7 +639,12 @@
       "properties": {
         "command": { "const": "check" },
         "result": {
-          "enum": ["@command.ok", "@command.diagnostics", "@command.unavailable"]
+          "enum": [
+            "@command.ok",
+            "@command.diagnostics",
+            "@command.operationalFailure",
+            "@command.unavailable"
+          ]
         }
       },
       "required": ["command", "result"]
@@ -506,64 +681,85 @@
       },
       "required": ["command", "result"]
     },
-    "runPayload": {
-      "description": "The run payload. auditTrace holds the events of phase @entry and startup.auditTrace the startup events and the startup reads, so no event is in both; drivers and policies are those of the run's @auditTrace.v2 document, and every policy hash of a grant projection is a key of policies, which the validator checks. stdout and stderr show bytes that are not UTF-8 as U+FFFD.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "target",
-        "programResult",
-        "applicationCode",
-        "stdout",
-        "stderr",
-        "auditTrace",
-        "drivers",
-        "policies",
-        "startup",
-        "trap"
-      ],
+    "queryResponse": {
       "properties": {
-        "target": { "type": "string", "pattern": "^@[A-Za-z][A-Za-z0-9]*$" },
-        "programResult": { "type": ["string", "null"] },
-        "applicationCode": {
-          "oneOf": [
-            { "type": "null" },
-            { "type": "integer", "minimum": 0, "maximum": 255 }
+        "command": { "const": "query" },
+        "result": {
+          "enum": [
+            "@command.ok",
+            "@command.diagnostics",
+            "@command.operationalFailure"
           ]
-        },
-        "stdout": { "type": "string" },
-        "stderr": { "type": "string" },
-        "auditTrace": { "type": "array", "items": { "$ref": "#/$defs/hostEvent" } },
-        "drivers": { "type": "array", "items": { "$ref": "#/$defs/driverRecord" } },
-        "policies": {
-          "type": "object",
-          "propertyNames": { "pattern": "^sha256:[0-9a-f]{64}$" },
-          "additionalProperties": { "type": "string", "minLength": 1 }
-        },
-        "startup": { "$ref": "#/$defs/startupRecord" },
-        "trap": {
-          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/trapRecord" }]
         }
       },
-      "allOf": [
-        {
-          "description": "The program result and the application code are known together: the entry returned.",
-          "if": { "properties": { "applicationCode": { "type": "null" } } },
-          "then": { "properties": { "programResult": { "type": "null" } } },
-          "else": { "properties": { "programResult": { "type": "string" } } }
+      "required": ["command", "result"]
+    },
+    "evalResponse": {
+      "properties": {
+        "command": { "const": "eval" },
+        "result": { "enum": ["@command.ok", "@command.diagnostics"] }
+      },
+      "required": ["command", "result"]
+    },
+    "editResponse": {
+      "properties": {
+        "command": {
+          "enum": [
+            "project add",
+            "project remove",
+            "edit replace",
+            "edit insert",
+            "edit remove",
+            "edit plan",
+            "edit rename",
+            "edit imports",
+            "edit fix"
+          ]
         },
-        {
-          "description": "With no startup, or after a startup failure, the entry did not run.",
-          "if": {
-            "properties": {
-              "startup": {
-                "properties": { "status": { "enum": ["notStarted", "failed"] } }
-              }
-            }
-          },
-          "then": { "properties": { "applicationCode": { "type": "null" } } }
+        "result": {
+          "enum": [
+            "@command.ok",
+            "@command.diagnostics",
+            "@command.operationalFailure"
+          ]
         }
-      ]
+      },
+      "required": ["command", "result"]
+    },
+    "lintResponse": {
+      "properties": {
+        "command": { "const": "lint" },
+        "result": {
+          "enum": [
+            "@command.ok",
+            "@command.diagnostics",
+            "@command.operationalFailure",
+            "@command.unavailable"
+          ]
+        }
+      },
+      "required": ["command", "result"]
+    },
+    "approveResponse": {
+      "properties": {
+        "command": { "const": "approve" },
+        "result": {
+          "enum": [
+            "@command.ok",
+            "@command.diagnostics",
+            "@command.operationalFailure",
+            "@command.unavailable"
+          ]
+        }
+      },
+      "required": ["command", "result"]
+    },
+    "referenceResponse": {
+      "properties": {
+        "command": { "const": "reference" },
+        "result": { "enum": ["@command.ok", "@command.diagnostics"] }
+      },
+      "required": ["command", "result"]
     },
     "driverRecord": {
       "type": "object",
@@ -574,341 +770,6 @@
         "version": { "type": "string" }
       }
     },
-    "startupRecord": {
-      "description": "StartupRecord: notStarted has no binding, no event, and no failure; acquired processed every leaf, none of which stopped startup; failed is a leaf that stopped it, or a defect trap with a null failure.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["status", "bindings", "auditTrace", "failure"],
-      "properties": {
-        "status": { "enum": ["notStarted", "acquired", "failed"] },
-        "bindings": { "type": "array", "items": { "$ref": "#/$defs/bindingRecord" } },
-        "auditTrace": {
-          "type": "array",
-          "items": {
-            "anyOf": [
-              { "$ref": "#/$defs/startupEvent" },
-              { "$ref": "#/$defs/startupReadEvent" }
-            ]
-          }
-        },
-        "failure": {
-          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/startupFailure" }]
-        }
-      },
-      "allOf": [
-        {
-          "if": { "properties": { "status": { "const": "notStarted" } } },
-          "then": {
-            "properties": {
-              "bindings": { "maxItems": 0 },
-              "auditTrace": { "maxItems": 0 },
-              "failure": { "type": "null" }
-            }
-          }
-        },
-        {
-          "if": { "properties": { "status": { "const": "acquired" } } },
-          "then": {
-            "properties": {
-              "failure": { "type": "null" },
-              "bindings": {
-                "items": {
-                  "properties": { "status": { "enum": ["refused", "released"] } }
-                }
-              }
-            }
-          }
-        }
-      ]
-    },
-    "startupFailure": {
-      "description": "The leaf that stopped startup, and its recipe in the project document.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["binding", "code", "origin"],
-      "properties": {
-        "binding": { "type": "string", "pattern": "^@" },
-        "code": {
-          "enum": ["@grant.requiredUnavailable", "@grant.acquisitionFailed"]
-        },
-        "origin": { "$ref": "urn:vibra:schema:v2:diagnostic#/$defs/span" }
-      }
-    },
-    "bindingRecord": {
-      "description": "One processed leaf: every acquired binding of a finished command is released, and only a released one has a grant projection.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "name",
-        "recipeIdentity",
-        "providerIdentity",
-        "status",
-        "grantProjection"
-      ],
-      "properties": {
-        "name": { "type": "string", "pattern": "^@" },
-        "recipeIdentity": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
-        "providerIdentity": { "$ref": "#/$defs/driverRecord" },
-        "status": { "enum": ["refused", "failed", "released"] },
-        "grantProjection": {
-          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/grantProjection" }]
-        }
-      },
-      "if": { "properties": { "status": { "const": "released" } } },
-      "then": { "properties": { "grantProjection": { "type": "object" } } },
-      "else": { "properties": { "grantProjection": { "type": "null" } } }
-    },
-    "startupEvent": {
-      "description": "A @startup event: a grant exactly when acquired, and a failure always for a failed leaf.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["kind", "binding", "provider", "status", "grant", "failure"],
-      "properties": {
-        "kind": { "const": "@startup" },
-        "binding": { "type": "string", "pattern": "^@" },
-        "provider": { "type": "string", "pattern": "^@" },
-        "status": { "enum": ["@acquired", "@refused", "@failed"] },
-        "grant": {
-          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/grantProjection" }]
-        },
-        "failure": {
-          "oneOf": [
-            { "type": "null" },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["code", "message"],
-              "properties": {
-                "code": {
-                  "enum": ["@grant.requiredUnavailable", "@grant.acquisitionFailed"]
-                },
-                "message": { "type": "string" }
-              }
-            }
-          ]
-        }
-      },
-      "allOf": [
-        {
-          "if": { "properties": { "status": { "const": "@acquired" } } },
-          "then": {
-            "properties": {
-              "grant": { "type": "object" },
-              "failure": { "type": "null" }
-            }
-          },
-          "else": { "properties": { "grant": { "type": "null" } } }
-        },
-        {
-          "if": { "properties": { "status": { "const": "@failed" } } },
-          "then": { "properties": { "failure": { "type": "object" } } }
-        }
-      ]
-    },
-    "testPayload": {
-      "description": "The test payload. selected counts the items, passed only the items whose result is @test.passed, and failed is their difference; the validator checks these counts, which a schema cannot state.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["selected", "passed", "failed", "tests"],
-      "properties": {
-        "selected": { "type": "integer", "minimum": 0 },
-        "passed": { "type": "integer", "minimum": 0 },
-        "failed": { "type": "integer", "minimum": 0 },
-        "tests": {
-          "description": "Every selected test, in discovery order.",
-          "type": "array",
-          "items": { "$ref": "#/$defs/testItem" }
-        }
-      }
-    },
-    "someTrapped": {
-      "properties": {
-        "tests": { "contains": { "$ref": "#/$defs/itemTrapped" } }
-      }
-    },
-    "itemPassed": {
-      "properties": { "result": { "const": "@test.passed" } },
-      "required": ["result"]
-    },
-    "itemFailed": {
-      "properties": { "result": { "const": "@test.assertionFailed" } },
-      "required": ["result"]
-    },
-    "itemTrapped": {
-      "properties": { "result": { "const": "@test.trap" } },
-      "required": ["result"]
-    },
-    "itemInvalid": {
-      "properties": { "result": { "const": "@test.invalid" } },
-      "required": ["result"]
-    },
-    "itemFixtureInvalid": {
-      "description": "An item invalid because its TestWorld.directory fixture conflicts; it counts as failed.",
-      "properties": {
-        "result": { "const": "@test.invalid" },
-        "diagnostics": { "contains": { "const": "@test.conflictingFixture" } }
-      },
-      "required": ["result", "diagnostics"]
-    },
-    "itemSelectionInvalid": {
-      "description": "An item invalid because its selection had static errors.",
-      "allOf": [
-        { "$ref": "#/$defs/itemInvalid" },
-        { "not": { "$ref": "#/$defs/itemFixtureInvalid" } }
-      ]
-    },
-    "itemUnavailable": {
-      "properties": { "result": { "const": "@test.unavailable" } },
-      "required": ["result"]
-    },
-    "itemExhausted": {
-      "properties": { "result": { "const": "@test.exhausted" } },
-      "required": ["result"]
-    },
-    "testItem": {
-      "description": "TestItem: the JSON projection of a test record of @testRun.v2. failure is present exactly for @test.assertionFailed and trap exactly for @test.trap.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "name",
-        "result",
-        "failure",
-        "trap",
-        "auditTrace",
-        "diagnostics",
-        "status"
-      ],
-      "properties": {
-        "name": {
-          "description": "The test's selector: the test module's atom, ::, and the name as one canonical string literal.",
-          "type": "string",
-          "pattern": "^@tests(\\.[A-Za-z][A-Za-z0-9]*)+::\".*\"$"
-        },
-        "result": {
-          "enum": [
-            "@test.passed",
-            "@test.assertionFailed",
-            "@test.trap",
-            "@test.invalid",
-            "@test.unavailable",
-            "@test.exhausted"
-          ]
-        },
-        "failure": {
-          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/testFailure" }]
-        },
-        "trap": {
-          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/trapRecord" }]
-        },
-        "auditTrace": {
-          "description": "The events of the test's @auditTrace.v2 document, in completion order. A test completes only host calls under its own world, so each is a @host event of phase @entry.",
-          "type": "array",
-          "items": { "$ref": "#/$defs/hostEvent" }
-        },
-        "diagnostics": {
-          "description": "The code of every envelope diagnostic attributed to the item.",
-          "type": "array",
-          "items": { "$ref": "urn:vibra:schema:v2:diagnostic#/$defs/diagnosticCode" }
-        },
-        "status": { "enum": ["passed", "refuted", "unknown", "unsupported"] }
-      },
-      "allOf": [
-        {
-          "if": { "$ref": "#/$defs/itemPassed" },
-          "then": {
-            "properties": {
-              "failure": { "type": "null" },
-              "trap": { "type": "null" },
-              "status": { "const": "passed" }
-            }
-          }
-        },
-        {
-          "if": { "$ref": "#/$defs/itemFailed" },
-          "then": {
-            "properties": {
-              "failure": { "type": "object" },
-              "trap": { "type": "null" },
-              "status": { "const": "refuted" }
-            }
-          }
-        },
-        {
-          "if": { "$ref": "#/$defs/itemTrapped" },
-          "then": {
-            "properties": {
-              "failure": { "type": "null" },
-              "trap": { "type": "object" },
-              "status": { "const": "unknown" }
-            }
-          }
-        },
-        {
-          "if": { "$ref": "#/$defs/itemInvalid" },
-          "then": {
-            "properties": {
-              "failure": { "type": "null" },
-              "trap": { "type": "null" },
-              "status": { "const": "refuted" },
-              "diagnostics": { "minItems": 1 }
-            }
-          }
-        },
-        {
-          "if": { "$ref": "#/$defs/itemUnavailable" },
-          "then": {
-            "properties": {
-              "failure": { "type": "null" },
-              "trap": { "type": "null" },
-              "status": { "const": "unsupported" },
-              "diagnostics": {
-                "contains": { "const": "@tool.unavailable" }
-              }
-            }
-          }
-        },
-        {
-          "if": { "$ref": "#/$defs/itemExhausted" },
-          "then": {
-            "properties": {
-              "failure": { "type": "null" },
-              "trap": { "type": "null" },
-              "status": { "const": "unknown" },
-              "diagnostics": { "minItems": 1 }
-            }
-          }
-        }
-      ]
-    },
-    "testFailure": {
-      "description": "TestItem.failure: the assertion that ended the test. observationError is null for an assertion and present for an observation.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "kind",
-        "assertion",
-        "expected",
-        "actual",
-        "primarySpan",
-        "observationError"
-      ],
-      "properties": {
-        "kind": { "enum": ["assertion", "observation"] },
-        "assertion": { "type": ["string", "null"] },
-        "expected": { "type": ["string", "null"] },
-        "actual": { "type": ["string", "null"] },
-        "primarySpan": { "$ref": "urn:vibra:schema:v2:diagnostic#/$defs/span" },
-        "observationError": {
-          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/observationError" }]
-        }
-      },
-      "if": {
-        "properties": { "kind": { "const": "assertion" } },
-        "required": ["kind"]
-      },
-      "then": { "properties": { "observationError": { "type": "null" } } },
-      "else": { "properties": { "observationError": { "type": "object" } } }
-    },
     "hostEvent": {
       "description": "A @host event of phase @entry, which has the invocation whose body performed its await as its parent.",
       "allOf": [
@@ -917,18 +778,6 @@
           "properties": {
             "phase": { "const": "@entry" },
             "parent": { "type": "integer" }
-          }
-        }
-      ]
-    },
-    "startupReadEvent": {
-      "description": "A @host event of phase @startup: a read a recipe performs, which has no parent.",
-      "allOf": [
-        { "$ref": "#/$defs/anyHostEvent" },
-        {
-          "properties": {
-            "phase": { "const": "@startup" },
-            "parent": { "type": "null" }
           }
         }
       ]
@@ -1038,66 +887,6 @@
         }
       }
     },
-    "fmtPayload": {
-      "description": "The fmt payload: a preview carries the formatted text, a written file carries null text, and only a changed file is written.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["path", "changed", "written", "text"],
-      "properties": {
-        "path": { "type": "string", "minLength": 1 },
-        "changed": { "type": "boolean" },
-        "written": { "type": "boolean" },
-        "text": { "type": ["string", "null"] }
-      },
-      "oneOf": [
-        {
-          "properties": {
-            "changed": { "const": true },
-            "written": { "const": true },
-            "text": { "type": "null" }
-          }
-        },
-        {
-          "properties": { "written": { "const": false } }
-        }
-      ]
-    },
-    "checkPayload": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["accepted", "obligations"],
-      "properties": {
-        "accepted": { "type": "boolean" },
-        "obligations": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/obligationRecord" }
-        }
-      }
-    },
-    "obligationRecord": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "kind",
-        "declaration",
-        "predicateIdentity",
-        "source",
-        "status",
-        "ruleIds",
-        "dependencies",
-        "counterexample"
-      ],
-      "properties": {
-        "kind": { "enum": ["requires", "ensures", "where"] },
-        "declaration": { "type": "string", "minLength": 1 },
-        "predicateIdentity": { "type": "string", "minLength": 1 },
-        "source": { "$ref": "urn:vibra:schema:v2:diagnostic#/$defs/span" },
-        "status": { "enum": ["passed", "refuted", "unknown", "unsupported"] },
-        "ruleIds": { "type": "array", "items": { "type": "string", "minLength": 1 } },
-        "dependencies": { "type": "array", "items": { "type": "string", "minLength": 1 } },
-        "counterexample": { "type": ["string", "null"] }
-      }
-    },
     "limits": {
       "type": "object",
       "additionalProperties": false,
@@ -1119,39 +908,61 @@
         }
       }
     },
+    "approvalRecord": {
+      "description": "An approval of the checked snapshot: its target, its identity, its state, and every voiding cause independently known, empty for a current approval and for an unchecked one; a stale approval has at least one.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "identity", "state", "causes"],
+      "properties": {
+        "target": { "type": "string" },
+        "identity": { "type": "string" },
+        "state": { "enum": ["@current", "@stale", "@unchecked"] },
+        "causes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/approvalCause" }
+        }
+      },
+      "if": { "properties": { "state": { "const": "@stale" } } },
+      "then": { "properties": { "causes": { "minItems": 1 } } },
+      "else": { "properties": { "causes": { "maxItems": 0 } } }
+    },
+    "approvalCause": {
+      "description": "One independently known voiding cause, the one list of causes an approval's state and a plan's voids use: the kind, and the file, the leaf, the entry, the selector, or the toolchain digest.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "subject"],
+      "properties": {
+        "kind": { "enum": ["@file", "@binding", "@claim", "@selection", "@toolchain"] },
+        "subject": { "type": "string" }
+      }
+    },
+    "voided": {
+      "description": "Voided: one approval current for the snapshot before that a write voids, with every independently known cause, in the order @file, @binding, @claim, @selection, @toolchain.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "identity", "causes"],
+      "properties": {
+        "target": { "type": "string", "pattern": "^@." },
+        "identity": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "causes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/approvalCause" }
+        }
+      }
+    },
     "emptyPayload": {
       "type": "object",
       "maxProperties": 0
     },
-    "helpPayload": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["usage", "capabilities"],
+    "exhausted": {
+      "description": "The exhausted envelope: one past the output bound, which names outputBytes among the limits reached and carries the command's exhausted payload, with every list empty, under the result the command reached.",
       "properties": {
-        "usage": { "type": "string", "minLength": 1 },
-        "capabilities": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/commandCapability" }
+        "limits": {
+          "properties": { "reached": { "contains": { "const": "outputBytes" } } }
         }
-      }
-    },
-    "commandCapability": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["command", "operations", "profiles", "supported", "schemaIds"],
-      "properties": {
-        "command": { "type": "string", "minLength": 1 },
-        "operations": { "type": "array", "items": { "type": "string", "minLength": 1 } },
-        "profiles": { "type": "array", "items": { "type": "string", "minLength": 1 } },
-        "supported": { "type": "boolean" },
-        "schemaIds": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^urn:vibra:schema:v2:[a-z][a-z0-9-]*$"
-          }
-        }
-      }
+      },
+      "required": ["limits"]
     }
   }
 }

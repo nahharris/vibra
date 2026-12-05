@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-fix-duplicate-root-alias"
+rule = "V2-TOOL-edit-fix-duplicate-root-alias"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#command-surface: one interface under two spellings: the later entry removed"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

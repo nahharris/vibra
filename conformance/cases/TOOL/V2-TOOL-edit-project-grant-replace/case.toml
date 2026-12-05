@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-project-grant-replace"
+rule = "V2-TOOL-edit-project-grant-replace"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a binding replaced: @recipe, and the approval voided with causes file and binding"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

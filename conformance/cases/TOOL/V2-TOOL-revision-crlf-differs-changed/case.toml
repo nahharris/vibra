@@ -1,0 +1,12 @@
+id = "V2-TOOL-revision-crlf-differs-changed"
+rule = "V2-TOOL-revision-crlf-differs"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: line endings are a new revision and the same claims (the CRLF tree)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

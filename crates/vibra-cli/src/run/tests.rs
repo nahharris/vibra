@@ -47,6 +47,7 @@ fn a_failed_release_is_one_line_on_standard_error() {
         None,
         Launch::World(&HostWorld::default()),
         MEMORY_BUDGET,
+        &vibra_workspace::Expectations::default(),
     );
     let _ = fs::remove_dir_all(&root);
     assert_eq!(outcome.result, CommandResult::Ok);
@@ -85,6 +86,7 @@ fn trap_is_exit_5_with_its_trap_record() {
         None,
         Launch::World(&HostWorld::default()),
         MEMORY_BUDGET,
+        &vibra_workspace::Expectations::default(),
     );
     let _ = fs::remove_dir_all(&root);
     assert_eq!(outcome.result, CommandResult::Ok);

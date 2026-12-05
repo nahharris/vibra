@@ -1,0 +1,1 @@
+[{kind: @replace subject: @app.user.a text: "use @app.one.first as b enduse"} {kind: @replace subject: @app.user.b text: "use @app.two.second as a enduse"}]
