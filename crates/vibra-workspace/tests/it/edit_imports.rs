@@ -542,7 +542,16 @@ fn organizing_a_pinned_test_module_voids_its_approval() {
     let (tree, proposal) = proposal(PINNED);
     let staged = staged(&proposal, "tests/main.vib");
     assert!(!staged.contains("@std.env.EnvReadVar"), "{staged}");
-    assert!(staged.contains("use @gate.main enduse\n\n"), "{staged}");
+    // The header, a blank line before the first import, belongs to no
+    // form: it stays first.
+    assert!(
+        staged.starts_with(
+            "// The release program under a test world: every grant the entry takes comes\n\
+             // from the `TestWorld` the test receives.\n\nuse @gate.main enduse\n\n\
+             use @std.assert enduse\n\n"
+        ),
+        "{staged}"
+    );
     let voids = &proposal.plan.voids;
     assert_eq!(voids.len(), 1, "{voids:?}");
     assert_eq!(voids[0].identity, approval_identity(tree.path()));
