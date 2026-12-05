@@ -788,3 +788,105 @@ fn ri13_a_name_error_elsewhere_leaves_the_records_stated() {
     assert_ne!(field(&facts, "claimIdentity"), &Json::Null);
     assert_eq!(field(&facts, "witnessIdentity"), &Json::Null);
 }
+
+/// The module of the body side of `facts` (`evidence/fix-identity.md`,
+/// RI-13): `one`, a sound body that applies nothing; `twice`, two sound
+/// calls and then a type error; `broken`, a type error; `caller`, a sound
+/// body that calls `broken`; and the operation `appendBroken`, which writes
+/// `{Clock}`, awaits `Log.append`, and then returns a value of the wrong
+/// type.
+const BODY_SIDE: &str = "fn one returns n: I32 do return 1i32 endfn\n\n\
+fn twice returns n: I32 do\n  let _ be one() endlet\n  let _ be one() endlet\n  return \"x\"\nendfn\n\n\
+fn broken returns n: I32 do return \"x\" endfn\n\n\
+fn caller returns n: I32 do return broken() endfn\n\n\
+interface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\n  \
+proc appendBroken takes {log: Self entry: Str} returns done: Void performs {Clock} do\n    \
+let _ be await Log.append(log entry) endlet\n    return 1i32\n  \
+endproc\nendinterface\n\n\
+interface Clock\n  proc now takes {clock: Self} returns at: I64 endproc\nendinterface\n";
+
+/// The `facts` of the declaration `name` of `owner` and `kind` in the
+/// `declarations` expansion of [`BODY_SIDE`].
+fn body_side(capture: &WorkspaceCapture, owner: &str, kind: &str, name: &str) -> Json {
+    declared_facts(capture, &anchor("@app.model", owner, kind, name))
+}
+
+/// The `callee` of each application record of `facts`.
+fn callees(facts: &Json) -> Vec<Json> {
+    match field(facts, "applications") {
+        Json::Array(applications) => applications
+            .iter()
+            .map(|application| field(application, "callee").clone())
+            .collect(),
+        other => panic!("no list of applications: {other:?}"),
+    }
+}
+
+/// RI-13, the body side of `facts`: the name-error tree. `lost` states its
+/// claim, a `null` witness, and `applications: null`, since its body is not
+/// checked to its end; never `[]`.
+#[test]
+fn ri13_a_name_error_leaves_the_body_side_null() {
+    let unresolved = "fn lost returns n: I32 do return missing() endfn\n";
+    let (_broken, capture) = captured_modules(
+        "ri13-body-name",
+        &[("model.vib", RI13), ("other.vib", unresolved)],
+    );
+    let facts = declared_facts(&capture, &anchor("@app.other", "", "@fn", "lost"));
+    assert_ne!(field(&facts, "claimIdentity"), &Json::Null);
+    assert_eq!(field(&facts, "witnessIdentity"), &Json::Null);
+    assert_eq!(field(&facts, "applications"), &Json::Null);
+}
+
+/// RI-13, the body side of `facts`: a body with a type error after two
+/// sound calls states `applications: null`, not the two calls.
+#[test]
+fn ri13_a_body_error_after_sound_calls_states_no_applications() {
+    let (_directory, capture) = captured("ri13-body-twice", BODY_SIDE);
+    let facts = body_side(&capture, "", "@fn", "twice");
+    assert_ne!(field(&facts, "claimIdentity"), &Json::Null);
+    assert_eq!(field(&facts, "witnessIdentity"), &Json::Null);
+    assert_eq!(field(&facts, "applications"), &Json::Null);
+}
+
+/// RI-13, the body side of `facts`: a sound body that applies nothing states
+/// `applications: []`, the body checked whole.
+#[test]
+fn ri13_a_sound_body_with_no_call_states_an_empty_list() {
+    let (_directory, capture) = captured("ri13-body-one", BODY_SIDE);
+    let facts = body_side(&capture, "", "@fn", "one");
+    assert_ne!(field(&facts, "witnessIdentity"), &Json::Null);
+    assert_eq!(field(&facts, "applications"), &Json::Array(Vec::new()));
+}
+
+/// RI-13, the body side of `facts`: an operation whose body has an error
+/// states its ceiling, decided by its header, and `null` for each member of
+/// the body side, `effects` and `applications`.
+#[test]
+fn ri13_a_proc_with_a_body_error_states_its_ceiling_alone() {
+    let (_directory, capture) = captured("ri13-body-proc", BODY_SIDE);
+    let facts = body_side(&capture, "Log", "@proc", "appendBroken");
+    assert_ne!(field(&facts, "claimIdentity"), &Json::Null);
+    assert_eq!(field(&facts, "witnessIdentity"), &Json::Null);
+    assert_eq!(
+        field(&facts, "ceiling"),
+        &row(vec![interface_root("Clock"), interface_root("Log")])
+    );
+    assert_eq!(field(&facts, "effects"), &Json::Null);
+    assert_eq!(field(&facts, "applications"), &Json::Null);
+}
+
+/// RI-13, the body side of `facts`: `caller`'s own body is checked to its
+/// end, so it states its applications, the call of `broken`; it has no
+/// witness, since `broken` has none. The witness names a closure and the
+/// applications one body.
+#[test]
+fn ri13_a_sound_body_that_reaches_no_witness_states_its_applications() {
+    let (_directory, capture) = captured("ri13-body-caller", BODY_SIDE);
+    let facts = body_side(&capture, "", "@fn", "caller");
+    assert_eq!(field(&facts, "witnessIdentity"), &Json::Null);
+    assert_eq!(
+        callees(&facts),
+        vec![string(&anchor("@app.model", "", "@fn", "broken"))]
+    );
+}

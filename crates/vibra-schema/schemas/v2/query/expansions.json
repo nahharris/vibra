@@ -104,7 +104,7 @@
       }
     },
     "facts": {
-      "description": "The facts of a declaration: every open type encoding in it refers to the binders of its signature; each identity is null when the declaration has none, and at least one is stated.",
+      "description": "The facts of a declaration: every open type encoding in it refers to the binders of its signature; each identity is null when the declaration has none, and at least one is stated. effects and applications rest on the declaration's own body checked to its end and are null otherwise; an empty applications list is a body checked whole that applies nothing.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -131,8 +131,10 @@
           "items": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/typeDocument" }
         },
         "applications": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/application" }
+          "oneOf": [
+            { "type": "null" },
+            { "type": "array", "items": { "$ref": "#/$defs/application" } }
+          ]
         },
         "contracts": {
           "type": "array",

@@ -1474,8 +1474,14 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   application of a subject has a declaration as its callee, so a record
   projection and a collection lookup are in no `applications` list. The
   records are the index's, in their JSON form, so an expansion and the
-  index never disagree.
-- **Depends.** Steps 29, 33. Rows `V2-TOOL-query-expand-*`.
+  index never disagree. A declaration record's `facts` states its header
+  side, `signature`, `ceiling`, `errors`, and `contracts`, where the claim
+  rests on it, and its body side, `effects` and `applications`, exactly
+  where the declaration's own body was checked to its end, `null` otherwise:
+  an empty `applications` is a body checked whole that applies nothing, and a
+  sound body that reaches a declaration with no witness states its
+  applications beside a `null` witness (step 23 review, RI-13).
+- **Depends.** Steps 24, 29, 33. Rows `V2-TOOL-query-expand-*`.
 
 ### Q35. The effects value at a position
 

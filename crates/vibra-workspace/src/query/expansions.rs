@@ -364,13 +364,19 @@ impl<'a> Records<'a> {
     /// error elsewhere ([`identities`]), and is `null` otherwise; the record
     /// is established when either exists: `Ok(None)` when neither does.
     ///
-    /// `signature` and `contracts` are fields of the claim record. With no
-    /// claim but a witness, the header is decided (a sound body lies in a
-    /// declaration whose header holds no error) and only the `targets` field
-    /// is not, so they are read from the record computed without it. With no
-    /// witness the body is not checked to the end: `applications` lists the
-    /// applications whose facts the check established. `Err(())` when a part
-    /// of an established record cannot be stated.
+    /// Each member is stated exactly where what it names exists. The header
+    /// side, `signature`, `errors`, `contracts`, and the `ceiling`, rests on
+    /// what the claim record rests on: `signature` and `contracts` are fields
+    /// of that record, `errors` is read from the signature, and the ceiling
+    /// is the checker's or the written `performs`. With no claim but a
+    /// witness, the header is decided (a sound body lies in a declaration
+    /// whose header holds no error) and only the `targets` field is not, so
+    /// they are read from the record computed without it. The body side,
+    /// `applications` and `effects`, rests on the body checked to its end
+    /// ([`vibra_types::Facts::sound`], the condition the witness puts on each
+    /// member of its group), and is `null` otherwise: an empty list of
+    /// applications says the body was checked whole and applies nothing.
+    /// `Err(())` when a part of an established record cannot be stated.
     fn facts(&self, declaration: &ResolvedDeclaration) -> Result<Option<Json>, ()> {
         let identity = declaration.identity().as_str();
         let Some(identities) = self
@@ -419,34 +425,43 @@ impl<'a> Records<'a> {
             DeclarationKind::Interface | DeclarationKind::AssociatedType => Json::Null,
             _ => record_field(&claim, "signature").unwrap_or(Json::Null),
         };
+        let checked = self
+            .check
+            .facts()
+            .sound(declaration.source_id(), declaration.span());
         let (ceiling, effects) = match kind {
             DeclarationKind::Proc | DeclarationKind::Test => {
-                self.rows(identity, &signature)
+                let (ceiling, effects) = self.rows(identity, &signature);
+                (ceiling, if checked { effects } else { Json::Null })
             }
             _ => (Json::Null, Json::Null),
         };
         let errors = errors(&signature);
-        let mut applications = self
-            .check
-            .facts()
-            .nodes()
-            .filter(|(_, fact)| fact.enclosing.as_deref() == Some(identity))
-            .filter_map(|(key, fact)| {
-                let application = fact.application.value.as_deref()?;
-                Some((key, fact.application.status, application))
-            })
-            .collect::<Vec<_>>();
-        applications.sort_by(|(left, ..), (right, ..)| source_order(left, right));
-        let checked = witness_identity.is_some();
-        let applications = applications
-            .into_iter()
-            .filter(|(_, status, _)| checked || *status != FactStatus::Unavailable)
-            .map(|(key, status, application)| {
-                (status != FactStatus::Unavailable)
-                    .then(|| application_record(key, application))
-                    .flatten()
-            })
-            .collect::<Option<Vec<_>>>()?;
+        let applications = if checked {
+            let mut applications = self
+                .check
+                .facts()
+                .nodes()
+                .filter(|(_, fact)| fact.enclosing.as_deref() == Some(identity))
+                .filter_map(|(key, fact)| {
+                    let application = fact.application.value.as_deref()?;
+                    Some((key, fact.application.status, application))
+                })
+                .collect::<Vec<_>>();
+            applications.sort_by(|(left, ..), (right, ..)| source_order(left, right));
+            Json::Array(
+                applications
+                    .into_iter()
+                    .map(|(key, status, application)| {
+                        (status != FactStatus::Unavailable)
+                            .then(|| application_record(key, application))
+                            .flatten()
+                    })
+                    .collect::<Option<Vec<_>>>()?,
+            )
+        } else {
+            Json::Null
+        };
         let contracts = match record_field(&claim, "guards")? {
             Json::Array(guards) => guards
                 .into_iter()
@@ -459,7 +474,7 @@ impl<'a> Records<'a> {
             ("ceiling", ceiling),
             ("effects", effects),
             ("errors", Json::Array(errors)),
-            ("applications", Json::Array(applications)),
+            ("applications", applications),
             ("contracts", Json::Array(contracts)),
             ("claimIdentity", Json::optional(claim_identity)),
             ("witnessIdentity", Json::optional(witness_identity)),

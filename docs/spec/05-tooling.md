@@ -1208,23 +1208,26 @@ and storage are not compiler services.
 | Record | Fields |
 | --- | --- |
 | declaration | `id` (`Str`, the identity); `kind` (a declaration kind atom of the [type chapter](02-type-system.md#declared-types)); `module` (atom); `owner` (optional `Str`, the owner's identity; absent at top level); `access` (optional, `@public` or `@private`; absent for a module, present for every other declaration); `source` (a span record); `text` (`Str`, the formatted source); `binding` (optional record `provider: Atom`, `wireSymbol: Str`, present for an external declaration); `facts` (optional, absent when the declaration has neither a claim nor a witness) |
-| `facts` | in this order: `signature` (optional [signature record](06-runtime.md#open-signatures); absent for a module, an interface, and an associated type); `ceiling` (optional row, the declaration's ceiling: its written `performs`, with its owner for an operation; present for a `proc` and a test); `effects` (optional row, the performed row; present for a `proc` or a test with a checked body); `errors` (list of open type encodings, the ordinary result error types, in written order, written even when empty); `applications` (list of application facts sorted by `source`, written even when empty); `contracts` (list of `{kind: Atom predicate: Str consequence: Str}` in written order, with `consequence` optional, distinguishing bare guards from guards with a consequence; written even when empty); `claimIdentity` (optional `Str`, absent when the declaration has no claim); `witnessIdentity` (optional `Str`, absent when the declaration has no witness) |
+| `facts` | in this order: `signature` (optional [signature record](06-runtime.md#open-signatures); absent for a module, an interface, and an associated type); `ceiling` (optional row, the declaration's ceiling: its written `performs`, with its owner for an operation; present for a `proc` and a test); `effects` (optional row, the performed row; present for a `proc` or a test whose own body was checked to its end); `errors` (list of open type encodings, the ordinary result error types, in written order, written even when empty); `applications` (optional list of application facts sorted by `source`, present, even when empty, exactly where the declaration's own body was checked to its end); `contracts` (list of `{kind: Atom predicate: Str consequence: Str}` in written order, with `consequence` optional, distinguishing bare guards from guards with a consequence; written even when empty); `claimIdentity` (optional `Str`, absent when the declaration has no claim); `witnessIdentity` (optional `Str`, absent when the declaration has no witness) |
 | application fact | in this order: `source` (a span record); `kind` (`@function`, `@procPlan`, `@constructor`, `@contract`, `@recordProjection`, or `@collectionLookup`); `callee` (optional `Str` identity, absent without one resolved declaration); `calleeType` (optional open type encoding, the type of the value applied: absent where what is applied is not a value, a constructor or a contract; for a record projection and a collection lookup, the type of the record or collection applied); `positional` (list of open type encodings, the operand types in written order); `labels` (dict from `Str` label to open type encoding); `resultType` (an open type encoding, required for every application of a checked body); `dispatch` (optional dispatch fact) |
 | dispatch fact | in this order: `contract` (`Str`, the interface's identity); `member` (`Str`, the member's identity); `receiver` (an open type encoding); `selection` (`@static`, `@default`, `@dynamic`, or `@closed`); `destination` (`Bool`, `true` for a member with no receiver slot chosen by the expected type) |
 | index implementation | in this order: `implementation` (an [implementation record](06-runtime.md#open-signatures): its binders, its positional interface key `contract`, its `receiver`, and its `choices`); `source` (a span record); `text` (`Str`); `members` (list, in written order, of `{member: Str source: S signature: G text: Str}`, where `member` is the contract member's identity, `S` a span record, and `G` a signature record over the implementation's binders) |
 | reference | `from` (`Str`, the identity of the enclosing declaration); `written` (`Str`); `source` (a span record); `to` (optional `Str`, absent when it depends on failed checking) |
 
-A span record is `{sourceId: Str start: U64 end: U64}`. A row is
-`{roots: R}`, with `R` a list of
-[entity reference records](06-runtime.md#types). Every open type encoding
-inside a `facts` record refers to the binders of that record's `signature`.
-A `facts` record states each of its two identities that exists and at least
-one, so it is never empty. Its `signature` and `contracts` are fields of the
-declaration's claim record. A declaration with no witness has a body that is
-not checked to the end: its `applications` list the applications whose facts
-the check established. The `declarations` expansion is decided per
-declaration, so an error elsewhere, a name error included, leaves the records
-of the sound declarations stated.
+A span record is `{sourceId: Str start: U64 end: U64}`. A row is `{roots: R}`,
+with `R` a list of [entity reference records](06-runtime.md#types). Every open
+type encoding inside a `facts` record refers to the binders of that record's
+`signature`. A `facts` record states each of its two identities that exists and
+at least one, so it is never empty. Its `signature` and `contracts` are fields
+of the declaration's claim record. The header side of the record, `signature`,
+`ceiling`, `errors`, and `contracts`, rests on what the claim rests on; its body
+side, `effects` and `applications`, rests on the declaration's own body checked
+to its end and is absent otherwise, so an empty `applications` is a body checked
+whole that applies nothing. The two conditions differ: a witness names a closure
+and the body side one body, so a sound body that reaches a declaration with no
+witness states its applications and no witness. The `declarations` expansion is
+decided per declaration, so an error elsewhere, a name error included, leaves
+the records of the sound declarations stated.
 
 A name token is a reference exactly when what it names has an identity, and a
 reference is recorded where resolution binds the name, its `to` the

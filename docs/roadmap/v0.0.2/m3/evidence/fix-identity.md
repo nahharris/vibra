@@ -330,27 +330,41 @@ claim nor a witness, and an `impl` block is no declaration but has an
 identity hashed the same way and a witness record of its own.
 
 **Fix.** Chapter 05 only: "Each declaration but a module has two further
-hashes", and "An `impl` block is no declaration …, but it has an identity
-hashed the same way and a witness record of its own". No code and no row:
-the tool already did both, and the rows of steps 08 and 13 hold it.
-Whether a query lists a block's record belongs to the index of step 33 and
-to Q65; nothing of it changed here.
+hashes", and "An `impl` block is no declaration …, but it has an identity hashed
+the same way and a witness record of its own". No code and no row: the tool
+already did both, and the rows of steps 08 and 13 hold it. Whether a query lists
+a block's record belongs to the index of step 33. A choice of an `impl` block is
+a declaration since Q65 (below).
 
 **Commit.** `2d9a67c2`.
 
 ### RI-13
 
-**Ruling.** A query states each identity that exists and `null` for the
-other, `facts` is absent only when neither exists, and the `declarations`
-expansion is decided per declaration.
+**Ruling.** A query states each identity that exists and `null` for the other,
+`facts` is absent only when neither exists, and the `declarations` expansion is
+decided per declaration. A member of `facts` is stated exactly where the thing
+it names exists: the header side (`signature`, `ceiling`, `errors`, `contracts`)
+where the claim rests on it, the body side (`effects`, `applications`) exactly
+where the declaration's own body was checked to its end, `null` otherwise; an
+empty `applications` keeps meaning a body checked whole that applies nothing.
 
 **Fix.** The query's declaration record states `claimIdentity` and
-`witnessIdentity` each as decided, `null` otherwise, and omits `facts` only
-when both are absent; a declaration with no witness lists the applications
-the check established. The `declarations` expansion reads a resolution
-that holds errors, so a name error in one module leaves every other
-record stated. The schema `query/expansions.json` makes both identities
-nullable and refuses a record with both `null`.
+`witnessIdentity` each as decided, `null` otherwise, and omits `facts` only when
+both are absent. Its body side is keyed on `Facts::sound` of the declaration,
+the condition the witness puts on each member of its group, not on the witness:
+`caller`, a sound body that calls `broken`, states its applications beside a
+`null` witness. The members, from where `query/expansions.rs` computes them:
+`signature` and `contracts` are fields of the claim record; `errors` is read
+from the signature's result; `ceiling` is the checker's ceiling, else the
+written `performs` of the signature, never the body; `applications` are the
+check's application facts enclosed by the declaration; `effects` is the exact
+performed row the checker finalizes after the body's verdict. The status filter
+on the applications of a body not checked to its end is gone: such a body states
+`applications: null`. The schema makes `applications` nullable (`effects`
+already was). The `declarations` expansion reads a resolution that holds errors,
+so a name error in one module leaves every other record stated. The schema
+`query/expansions.json` makes both identities nullable and refuses a record with
+both `null`.
 
 | Row | Holds | Seen failing |
 | --- | --- | --- |
@@ -358,7 +372,12 @@ nullable and refuses a record with both `null`.
 | `ri13_a_header_error_leaves_no_facts` | a declaration whose header does not check has neither identity, so no `facts` | holds on the start head; it keeps the rule's other side |
 | `ri13_a_name_error_elsewhere_leaves_the_records_stated` | a name error in one module leaves the records of the other module stated | start head: the expansion was unavailable |
 | `V2-TOOL-fix-identity-query-name-error` | the same as one command: `ok`'s record with both identities, `lost` with its claim and `null` | start head: `declarations: {status: "unavailable"}` |
-| `V2-TOOL-query-expand-declarations` | `bad`, a body error, states its claim `sha256:bd4e9a8d…` (written with the review's script) and a `null` witness | start head: `bad` had `facts: null` |
+| `V2-TOOL-query-expand-declarations` | `bad`, a body error, states its claim `sha256:bd4e9a8d…` (written with the review's script), a `null` witness, and `applications: null` | start head: `bad` had `facts: null` |
+| `ri13_a_name_error_leaves_the_body_side_null` | the name-error tree: `lost` states its claim, a `null` witness, and `applications: null` | `2a89d031`: `applications: []` |
+| `ri13_a_body_error_after_sound_calls_states_no_applications` | `twice`, two sound calls of `one` and then a type error: `applications: null` | `2a89d031`: the two calls listed |
+| `ri13_a_sound_body_with_no_call_states_an_empty_list` | `one`, a sound body that applies nothing: `applications: []` | holds on `2a89d031`; it keeps the rule's other side |
+| `ri13_a_proc_with_a_body_error_states_its_ceiling_alone` | `appendBroken`, an operation whose body has a type error: ceiling `{Clock Log}`, `effects` and `applications` `null` | `2a89d031`: the await of `Log.append` listed |
+| `ri13_a_sound_body_that_reaches_no_witness_states_its_applications` | `caller`: its applications, the call of `broken`, and a `null` witness | holds on `2a89d031`, whose filter kept established facts; it fixes the reading the integrator agreed |
 
 **Commit.** `9666d323`.
 
