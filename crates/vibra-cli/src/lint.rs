@@ -20,6 +20,8 @@
 //! - `accepted` is `true` exactly when the result is `@command.ok`.
 //! - The envelope names the revision of the snapshot read first and states
 //!   its approvals as the lint's check decided them.
+//! - A refusal by the expected revision and the pin states every one that
+//!   does not hold, beside the capture's faults where it took no snapshot.
 //! - No write is begun whose largest result, rendered as `lint`'s own
 //!   envelope, would not fit the output bound.
 
@@ -132,7 +134,16 @@ fn answer(
                 .sources;
         after_texts(&before, proposal)
     });
+    // A refusal by the preconditions states them beside the capture's
+    // faults, which `lint` reports as `check` does (Q40).
+    let unmet = match &outcome.applied {
+        Applied::Unmet(unmet) => Some(outcome.capture.faults_with(unmet.clone())),
+        _ => None,
+    };
     let mut response = respond(invocation, outcome, false);
+    if let Some(unmet) = unmet {
+        response.diagnostics = unmet;
+    }
     if let Some(ran) = &ran {
         if let Some(check) = ran.lint.check()
             && response.workspace_revision.is_some()

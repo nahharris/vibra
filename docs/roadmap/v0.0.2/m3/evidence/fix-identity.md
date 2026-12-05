@@ -125,8 +125,8 @@ the field.
 
 **Ruling.** A capture that failed has no snapshot: a pin does not hold on
 it, and the refusal states the stale approval and the capture's faults
-where the command reports them (`check`, `test`, `run`, `approve`); a
-syntax-only `fmt` states the stale approval alone.
+where the command reports them (`check`, `test`, `run`, `approve`,
+`lint`); a syntax-only `fmt` states the stale approval alone.
 
 **Fix.** With RI-08, below. `check`, `test`, and `run` report the
 preconditions beside the capture's faults through `capture_faults` in
@@ -143,8 +143,15 @@ and `WorkspaceCapture::faults_with`.
   capture's faults, in the envelope's order; `fmt src/gate/main.vib`
   answers `@project.staleApproval` alone. Seen failing on the start head:
   `check` answered `@module.fileDirectoryCollision` alone.
+- `atk_fix_identity_lint_failed_capture`
+  (`V2-TOOL-fix-identity-lint-failed-capture`): `lint`, which reports the
+  capture's faults as `check` does, on the same four trees: no revision and
+  no approval; under a pin the stale approval and then the capture's faults,
+  as a preview and with `--write`, tree equal. Seen failing on the merge of
+  `34be291f`: `lint` stated the stale approval alone.
 
-**Commit.** `79bef250`.
+**Commit.** `79bef250`; `lint` in the last commit of the package, `M3
+step 24: fix-identity (b)`.
 
 ### RI-07
 
@@ -188,6 +195,11 @@ write path say the same.
   Seen failing on the start head: the first line answered
   `@tool.stalePlan` alone.
 - `atk_fix_identity_pin_beside_capture_fault`, above.
+- `atk_fix_identity_lint_preconditions_together`
+  (`V2-TOOL-fix-identity-lint-preconditions-together`): `lint` under a wrong
+  pin and a wrong expected revision states both, as a preview and with
+  `--write`, tree equal. It passes on the merge of `34be291f`: `lint`
+  goes through the gate's refusal.
 
 **Commit.** `79bef250`.
 
@@ -237,5 +249,10 @@ its typed operands.
   --expect-revision` without the prefix: each exit 2, `@command.invalidInput`,
   no diagnostic, no revision, tree equal. Seen failing on the start head:
   the first line answered exit 1.
+- `atk_fix_identity_lint_digest_operand`
+  (`V2-TOOL-fix-identity-lint-digest-operand`): `lint --expect-approval
+  586a4b19` and `lint --write --expect-revision 7a2f`: each exit 2,
+  `@command.invalidInput`, no diagnostic, tree equal. It passes on the merge
+  of `34be291f`: the parser decides it.
 
 **Commit.** `7d30a7d4`.

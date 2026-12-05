@@ -140,8 +140,8 @@ short, preferably one word: `edit imports` organizes imports.
   and the pin are preconditions on that snapshot and are decided together:
   every one that does not hold is stated in the one refusal, beside the
   capture's faults where the command reports them (`check`, `test`, `run`,
-  `approve`; a syntax-only `fmt` reports none of its own), in the envelope's
-  order.
+  `approve`, `lint`; a syntax-only `fmt` reports none of its own), in the
+  envelope's order.
   A mutating command without `--write` decides everything its write decides
   before the first move, in the same order, the expected revision and the
   pin before its plan, and answers what the write would answer there.

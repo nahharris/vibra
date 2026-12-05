@@ -1720,10 +1720,10 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   preconditions commute: both are decided before the plan
   (`approval::pin::preconditions`), and every one that does not hold is
   stated in the one refusal, beside the capture's faults where the command
-  reports them (`check`, `test`, `run`, `approve`), in the envelope's
-  order, no code first by a rule of its own. An empty list of voided
-  approvals is never read as admission. A writer's result must keep `D`
-  current: the staged result is admitted too, and a result that would void
+  reports them (`check`, `test`, `run`, `approve`, `lint`), in the
+  envelope's order, no code first by a rule of its own. An empty list of
+  voided approvals is never read as admission. A writer's result must keep
+  `D` current: the staged result is admitted too, and a result that would void
   `D` is `@tool.actionDenied`
   with nothing written ([Q10](#q10-what-an-approval-refuses)); whether a
   formatted file can void an approval is decided by the pinned set alone

@@ -1814,3 +1814,72 @@ fn atk_fix_identity_digest_operand() {
     }
     assert_eq!(tree_bytes(tree.path()), before);
 }
+
+/// `V2-TOOL-fix-identity-lint-preconditions-together` (RI-08): `lint`, a
+/// mutating command through the one gate, given a wrong pin and a wrong
+/// expected revision states both in the one refusal, in the envelope's
+/// order, as a preview and with `--write`, tree equal.
+#[test]
+fn atk_fix_identity_lint_preconditions_together() {
+    let tree = tree_a("ri08-lint");
+    let wrong = nobody("00");
+    let (code, codes) = preview_and_write(
+        &tree,
+        &[
+            "lint",
+            "--expect-approval",
+            &wrong,
+            "--expect-revision",
+            &wrong,
+        ],
+    );
+    assert_eq!(code, 1);
+    assert_eq!(codes, ["@tool.stalePlan", "@project.staleApproval"]);
+}
+
+/// `V2-TOOL-fix-identity-lint-failed-capture` (RI-02, RI-06): on each of the
+/// four trees whose capture fails, `lint` states no revision and no
+/// approval; under a pin it states the stale approval and then the capture's
+/// faults, which it reports as `check` does, as a preview and with
+/// `--write`, tree equal.
+#[test]
+fn atk_fix_identity_lint_failed_capture() {
+    for (fault, tree) in capture_faults("lint") {
+        let (_, document) = cli(tree.path(), &["lint"]);
+        assert_eq!(
+            document["workspaceRevision"],
+            Value::Null,
+            "{fault}: {document}"
+        );
+        assert_eq!(document["approvals"], json!([]), "{fault}: {document}");
+        let (code, found) =
+            preview_and_write(&tree, &["lint", "--expect-approval", &nobody("00")]);
+        assert_eq!(code, 1, "{fault}");
+        assert_eq!(
+            found.first().map(String::as_str),
+            Some("@project.staleApproval"),
+            "{fault}: {found:?}"
+        );
+        assert!(found.len() > 1, "{fault}: the capture's faults: {found:?}");
+    }
+}
+
+/// `V2-TOOL-fix-identity-lint-digest-operand` (RI-14): an operand of
+/// `lint`'s `--expect-approval` or `--expect-revision` that is no digest is
+/// invalid input, exit 2, no diagnostic, no revision, tree equal.
+#[test]
+fn atk_fix_identity_lint_digest_operand() {
+    let tree = tree_a("ri14-lint");
+    let before = tree_bytes(tree.path());
+    for line in [
+        &["lint", "--expect-approval", "586a4b19"][..],
+        &["lint", "--write", "--expect-revision", "7a2f"],
+    ] {
+        let (code, document) = cli(tree.path(), line);
+        assert_eq!(code, 2, "{line:?}: {document}");
+        assert_eq!(document["result"], "@command.invalidInput", "{line:?}");
+        assert_eq!(document["diagnostics"], json!([]), "{line:?}");
+        assert_eq!(document["workspaceRevision"], Value::Null, "{line:?}");
+    }
+    assert_eq!(tree_bytes(tree.path()), before);
+}
