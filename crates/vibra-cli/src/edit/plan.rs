@@ -116,22 +116,19 @@ pub(crate) fn single(
 }
 
 /// The response of a plan's answer that wrote nothing: a preview, or a
-/// write whose planner answered no writable plan.
+/// write whose planner answered no writable plan; `approvals` are the
+/// states of the capture's approvals the command decided.
 pub(crate) fn answered(
     invocation: &Invocation,
     capture: &WorkspaceCapture,
+    approvals: &[vibra_workspace::approval::ApprovalState],
     answer: Planned,
     single: bool,
 ) -> Response {
     let format = invocation.globals.format;
     let name = invocation.line.name();
     let mut response = Response::captured(format, name.clone(), capture);
-    response.approvals = crate::render::approval_records(
-        &capture
-            .snapshot()
-            .map(|snapshot| vibra_workspace::approval::state(snapshot, None))
-            .unwrap_or_default(),
-    );
+    response.approvals = crate::render::approval_records(approvals);
     let refuse = |response: &mut Response, diagnostics: Vec<Diagnostic>| {
         response.result = CommandOutcome::Diagnostics;
         response.status = status_for(CommandOutcome::Diagnostics);

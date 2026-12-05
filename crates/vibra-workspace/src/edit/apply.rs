@@ -112,9 +112,9 @@ pub struct Worst<'a> {
     /// and a reason of [`REASON_LIMIT`] bytes that each render at their
     /// longest.
     pub failure: Diagnostic,
-    /// The approval states of the pre-state and of the staged result: the
-    /// caller renders the longer list.
-    pub approvals: [&'a [ApprovalState]; 2],
+    /// The approval states the envelope states, those of the capture
+    /// ([`Outcome::approvals`]).
+    pub approvals: &'a [ApprovalState],
 }
 
 /// A write that moved at least one document, or every one.
@@ -129,8 +129,6 @@ pub struct Written {
     /// after the last move or the stop: `None` when that tree has no
     /// snapshot.
     pub resulting_revision: Option<String>,
-    /// The state of every approval of the tree the write left.
-    pub approvals: Vec<ApprovalState>,
 }
 
 /// What a write did.
@@ -178,6 +176,12 @@ pub enum Applied {
 pub struct Outcome {
     /// The capture under the hold.
     pub capture: WorkspaceCapture,
+    /// The state of every approval of the capture, the snapshot the command
+    /// read first, which its envelope states: decided on a check of it, so a
+    /// current approval reads `@current` as `check` states it, except for a
+    /// syntax-only `fmt` with no pin, which checks nothing and states them
+    /// from the bytes. Empty when no snapshot was read.
+    pub approvals: Vec<ApprovalState>,
     /// What the write did.
     pub applied: Applied,
 }
@@ -266,14 +270,22 @@ fn run(request: &Request<'_>, arm: Arm) -> Outcome {
                 .filter(|diagnostic| is_coordination_fault(diagnostic))
                 .cloned()
                 .collect::<Vec<_>>();
-            let applied = if blocked.is_empty() {
-                Applied::Unplanned((request.plan)(&capture))
+            let (approvals, applied) = if blocked.is_empty() {
+                (
+                    first_states(request, &capture),
+                    Applied::Unplanned((request.plan)(&capture)),
+                )
             } else {
-                Applied::Blocked(blocked)
+                (Vec::new(), Applied::Blocked(blocked))
             };
-            return Outcome { capture, applied };
+            return Outcome {
+                capture,
+                approvals,
+                applied,
+            };
         };
-        match decide(request, arm, &capture, hold.packages()) {
+        let approvals = first_states(request, &capture);
+        match decide(request, arm, &capture, &approvals, hold.packages()) {
             Round::Grow(missing) => {
                 // The staged project reads a package the hold does not
                 // cover: everything is released and acquired again with it
@@ -285,7 +297,11 @@ fn run(request: &Request<'_>, arm: Arm) -> Outcome {
             Round::Answer(applied) => match arm {
                 Arm::Write => {
                     hold.release();
-                    return Outcome { capture, applied };
+                    return Outcome {
+                        capture,
+                        approvals,
+                        applied,
+                    };
                 }
                 Arm::Preview => {
                     // A writer that started while the reader held nothing
@@ -294,7 +310,11 @@ fn run(request: &Request<'_>, arm: Arm) -> Outcome {
                         last = Some(capture);
                         continue;
                     }
-                    return Outcome { capture, applied };
+                    return Outcome {
+                        capture,
+                        approvals,
+                        applied,
+                    };
                 }
             },
         }
@@ -305,18 +325,41 @@ fn run(request: &Request<'_>, arm: Arm) -> Outcome {
     let busy = coordination::Busy::new(request.workspace).diagnostic();
     Outcome {
         capture,
+        approvals: Vec::new(),
         applied: Applied::Blocked(vec![busy]),
     }
 }
 
-/// Items 2 to 11 of the command, on `capture`, under the hold of
-/// `packages`: the expected revision and the pin on the pre-state, which
-/// need the capture alone; then the plan; then the commit's gate and, for a
-/// write, its moves.
+/// The approval states of `capture` the command states ([`Outcome::approvals`]):
+/// on a check of the snapshot, or from its bytes for a syntax-only `fmt`
+/// with no pin.
+fn first_states(
+    request: &Request<'_>,
+    capture: &WorkspaceCapture,
+) -> Vec<ApprovalState> {
+    let Some(snapshot) = capture.snapshot() else {
+        return Vec::new();
+    };
+    let checks = !matches!(request.destinations, Destinations::SyntaxOnly)
+        || pin::requested(request.expectations);
+    if checks {
+        check_snapshot(snapshot, None, &Expectations::default())
+            .approvals()
+            .to_vec()
+    } else {
+        approval::state(snapshot, None)
+    }
+}
+
+/// Items 2 to 11 of the command, on `capture`, whose approval states are
+/// `approvals`, under the hold of `packages`: the expected revision and the
+/// pin on the pre-state, which need the capture alone; then the plan; then
+/// the commit's gate and, for a write, its moves.
 fn decide(
     request: &Request<'_>,
     arm: Arm,
     capture: &WorkspaceCapture,
+    approvals: &[ApprovalState],
     packages: &[PathBuf],
 ) -> Round {
     let expectations = request.expectations;
@@ -332,23 +375,8 @@ fn decide(
         ));
     }
     // The pin is decided on a check of the pre-state, so a current approval
-    // reads `@current` (Q40).
-    let checked = pin::requested(expectations).then(|| {
-        capture
-            .snapshot()
-            .map(|snapshot| {
-                check_snapshot(snapshot, None, &Expectations::default())
-                    .approvals()
-                    .to_vec()
-            })
-            .unwrap_or_default()
-    });
-    let pinned = match pin::admit(
-        expectations,
-        capture.snapshot(),
-        checked.as_deref().unwrap_or_default(),
-        None,
-    ) {
+    // reads `@current` (Q40): `approvals` is one whenever a pin is named.
+    let pinned = match pin::admit(expectations, capture.snapshot(), approvals, None) {
         Ok(pinned) => pinned,
         Err(refusal) => return Round::Answer(Applied::Denied(None, *refusal)),
     };
@@ -372,8 +400,7 @@ fn decide(
         staged: &staged,
         proposal: *proposal,
     };
-    let before = checked.unwrap_or_else(|| commit.before_states());
-    Round::Answer(commit.run(arm, packages, &before, pinned.as_ref()))
+    Round::Answer(commit.run(arm, packages, approvals, pinned.as_ref()))
 }
 
 /// A tree with nothing in it: the capture of a command whose set never
@@ -725,15 +752,10 @@ impl Commit<'_> {
                     Discovery::Exact,
                 );
                 let resulting_revision = tree.revision().map(str::to_owned);
-                let approvals = tree
-                    .snapshot()
-                    .map(|snapshot| approval::state(snapshot, None))
-                    .unwrap_or_default();
                 if resulting_revision.as_deref() == self.staged.revision() {
                     return Applied::Applied(Box::new(Written {
                         proposal,
                         resulting_revision,
-                        approvals,
                     }));
                 }
                 let diagnostic = stale(format!(
@@ -747,7 +769,6 @@ impl Commit<'_> {
                     Box::new(Written {
                         proposal,
                         resulting_revision,
-                        approvals,
                     }),
                     diagnostic,
                 )
@@ -765,37 +786,14 @@ impl Commit<'_> {
                 if installed {
                     as_installed(&mut proposal, &tree);
                 }
-                let approvals = tree
-                    .snapshot()
-                    .map(|snapshot| approval::state(snapshot, None))
-                    .unwrap_or_default();
                 Applied::Interrupted(
                     Box::new(Written {
                         proposal,
                         resulting_revision,
-                        approvals,
                     }),
                     *diagnostic,
                 )
             }
-        }
-    }
-
-    /// The approval states of the pre-state: decided on a check when a pin
-    /// is named, so a current approval reads `@current`, and from the bytes
-    /// otherwise.
-    fn before_states(&self) -> Vec<ApprovalState> {
-        match self.capture.snapshot() {
-            Some(snapshot)
-                if pin::requested(self.request.expectations)
-                    || !self.proposal.plan.voids.is_empty() =>
-            {
-                check_snapshot(snapshot, None, &Expectations::default())
-                    .approvals()
-                    .to_vec()
-            }
-            Some(snapshot) => approval::state(snapshot, None),
-            None => Vec::new(),
         }
     }
 
@@ -810,16 +808,11 @@ impl Commit<'_> {
         pinned: Option<&pin::Pinned>,
     ) -> Result<Gated, Stop> {
         let plan = &self.proposal.plan;
-        let after = self
-            .staged
-            .snapshot()
-            .map(|snapshot| approval::state(snapshot, None))
-            .unwrap_or_default();
         let worst = Worst {
             capture: self.capture,
             proposal: &self.proposal,
             failure: worst_failure(plan),
-            approvals: [before, &after],
+            approvals: before,
         };
         if !(self.request.fits)(&worst) {
             return Err(Stop::Exhausted);

@@ -431,7 +431,13 @@ Every structured response is a closed object with these fields:
   was not run. A check that ran and left the entry with no claim makes the
   approval `@stale` with a `@claim` cause. The list is a statement of fact
   and raises no diagnostic; it is empty when no approval exists or no
-  snapshot was taken. For `run`, it describes the snapshot the run started
+  snapshot was taken. It describes the snapshot `workspaceRevision` names,
+  the one the command read first, which for a mutating command is the tree
+  before the write, whose effect on the approvals is its plan's `voids` and
+  whose resulting tree is `resultingRevision`; a command that checks that
+  snapshot, `query`, `approve`, and every `edit` with and without `--write`
+  among them, states each claim as the check decided it, as `check` does.
+  For `run`, it describes the snapshot the run started
   from; what the program then wrote under its grants is the program's
   authority.
 - When output would exceed its limit, `outputBytes`, the tool emits the

@@ -711,18 +711,24 @@ fn atk_approval_matrix() {
 
     let (code, document) = cli(tree.path(), &["test"]);
     assert_eq!(code, 0, "{document}");
+    assert_eq!(
+        stated(&document),
+        [one("@gate", "@current", &[]), claimed.clone()]
+    );
+
+    // `query` checks, and states the approvals as `check` does (RE-15).
+    let (code, document) = cli(tree.path(), &["query", "@workspace"]);
+    assert_eq!(code, 0, "{document}");
     assert_eq!(stated(&document), [one("@gate", "@current", &[]), claimed]);
 
-    // Neither claim is decided without a check.
+    // Neither claim is decided without a check: a syntax-only `fmt`.
     let unchecked = [
         one("@gate", "@unchecked", &[]),
         one("@other", "@unchecked", &[]),
     ];
-    for command in [&["query", "@workspace"][..], &["fmt", "tests/main.vib"][..]] {
-        let (code, document) = cli(tree.path(), command);
-        assert_eq!(code, 0, "{command:?}: {document}");
-        assert_eq!(stated(&document), unchecked, "{command:?}");
-    }
+    let (code, document) = cli(tree.path(), &["fmt", "tests/main.vib"]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(stated(&document), unchecked);
 
     let unparsed = tree_b("matrix-unparsed");
     unparsed.write("tests/broken.vib", UNPARSED_TEST);

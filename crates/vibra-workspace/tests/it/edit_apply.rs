@@ -1714,9 +1714,15 @@ fn atk_edit_apply_pin_refusals() {
 
     let outcome = write(tree.path(), &case_operations(VOIDS));
     let written = applied(&outcome);
-    let state = written.approvals.first().expect("the approval is stated");
+    // The outcome states the tree the write read (RE-15), where the approval
+    // is stale; a check of the tree after states it stale too.
+    let state = outcome.approvals.first().expect("the approval is stated");
     assert_eq!(
         state.state,
+        vibra_workspace::approval::ApprovalStatus::Stale
+    );
+    assert_eq!(
+        approval_after(tree.path()).state,
         vibra_workspace::approval::ApprovalStatus::Stale
     );
     assert!(

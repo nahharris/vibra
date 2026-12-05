@@ -1789,3 +1789,132 @@ fn atk_fix_edit_not_the_result() {
     );
     assert!(payload["resultingRevision"].is_string());
 }
+
+// Step 26 (a), RE-15: an envelope describes one snapshot
+// (`docs/roadmap/v0.0.2/m3/evidence/fix-edits.md`).
+
+/// The body of `@gate.main.meanText` an edit of the review's table writes:
+/// it voids nothing.
+const MEAN_TEXT: &str = "\"return \\\"none\\n\\\"\"";
+
+/// `ATK-fix-edit-envelope-one-snapshot` (RE-15): the review's table on tree
+/// G. Each line's envelope names the revision `check` names just before it
+/// and states the approvals `check` states on that revision: `@current` for
+/// `query`, an edit preview, and an edit write; `@unchecked` for a
+/// syntax-only `fmt`, which checks nothing. A write that voids states the
+/// approval of the tree it read, `@current`, beside the void its plan lists,
+/// and `check` on its result states it `@stale` with the same cause.
+#[test]
+fn atk_fix_edit_envelope_one_snapshot() {
+    let tree = case_tree(GATE);
+    let lines: [(&[&str], bool); 4] = [
+        (&["query", "@gate.main.meanText"], true),
+        (
+            &["edit", "replace", "@gate.main.meanText.do", MEAN_TEXT],
+            true,
+        ),
+        (&["fmt", "src/gate/main.vib"], false),
+        (
+            &[
+                "edit",
+                "replace",
+                "@gate.main.meanText.do",
+                MEAN_TEXT,
+                "--write",
+            ],
+            true,
+        ),
+    ];
+    for (arguments, checks) in lines {
+        let check = json(tree.path(), &["check"]);
+        assert_eq!(check.document["approvals"][0]["state"], "@current");
+        let answered = json(tree.path(), arguments);
+        let document = &answered.document;
+        assert_eq!(
+            document["workspaceRevision"], check.document["workspaceRevision"],
+            "{arguments:?}"
+        );
+        if checks {
+            assert_eq!(
+                document["approvals"], check.document["approvals"],
+                "{arguments:?}: {document}"
+            );
+        } else {
+            assert_eq!(document["approvals"][0]["state"], "@unchecked");
+            assert_eq!(document["approvals"][0]["causes"], serde_json::json!([]));
+        }
+        if arguments[0] == "edit" {
+            assert_eq!(document["payload"]["plan"]["voids"], serde_json::json!([]));
+        }
+    }
+    let after = json(tree.path(), &["check"]);
+    assert_eq!(after.document["approvals"][0]["state"], "@current");
+
+    let tree = case_tree(GATE);
+    let check = json(tree.path(), &["check"]);
+    let voiding = json(
+        tree.path(),
+        &[
+            "edit",
+            "replace",
+            "@tests.helpers.label.do",
+            "\"return \\\"labels\\\"\"",
+            "--write",
+        ],
+    );
+    let document = &voiding.document;
+    assert_eq!(voiding.code, 0, "{document}");
+    assert_eq!(
+        document["workspaceRevision"],
+        check.document["workspaceRevision"]
+    );
+    assert_eq!(
+        document["approvals"], check.document["approvals"],
+        "{document}"
+    );
+    assert_eq!(document["approvals"][0]["state"], "@current");
+    let cause = serde_json::json!([{"kind": "@file", "subject": "tests/helpers.vib"}]);
+    assert_eq!(document["payload"]["plan"]["voids"][0]["causes"], cause);
+    let after = json(tree.path(), &["check"]);
+    assert_eq!(
+        document["payload"]["resultingRevision"],
+        after.document["workspaceRevision"]
+    );
+    assert_eq!(after.document["approvals"][0]["state"], "@stale");
+    assert_eq!(after.document["approvals"][0]["causes"], cause);
+}
+
+/// `ATK-fix-edit-approve-envelope-one-snapshot` (RE-15): `approve @gate
+/// --write` on tree G whose approval an unpinned write made stale: the
+/// envelope names the revision it read and states the approval as `check`
+/// states it there, `@stale` with its `@file` cause; the payload's
+/// `previous` is the approval found, `@stale`, and its `approval` the one
+/// written, `@current`, as `check` then states it.
+#[test]
+fn atk_fix_edit_approve_envelope_one_snapshot() {
+    let (tree, found) = stale_gate();
+    let check = json(tree.path(), &["check"]);
+    let approved = json(tree.path(), &["approve", "@gate", "--write"]);
+    let document = &approved.document;
+    assert_eq!(approved.code, 0, "{document}");
+    assert_eq!(
+        document["workspaceRevision"],
+        check.document["workspaceRevision"]
+    );
+    assert_eq!(
+        document["approvals"], check.document["approvals"],
+        "{document}"
+    );
+    assert_eq!(document["approvals"][0]["state"], "@stale");
+    assert_eq!(
+        document["payload"]["previous"],
+        serde_json::json!({"state": "@stale", "identity": found})
+    );
+    assert_eq!(document["payload"]["approval"]["state"], "@current");
+    let after = json(tree.path(), &["check"]);
+    assert_eq!(after.document["approvals"][0]["state"], "@current");
+    assert_eq!(
+        after.document["approvals"][0]["identity"],
+        document["payload"]["approval"]["identity"]
+    );
+}

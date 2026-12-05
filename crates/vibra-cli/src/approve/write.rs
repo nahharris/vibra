@@ -103,6 +103,7 @@ fn respond(invocation: &Invocation, outcome: ApprovalOutcome) -> Response {
     let name = invocation.line.name();
     let ApprovalOutcome {
         capture,
+        approvals,
         checked,
         applied,
     } = outcome;
@@ -128,12 +129,7 @@ fn respond(invocation: &Invocation, outcome: ApprovalOutcome) -> Response {
         response.result = CommandOutcome::Diagnostics;
         response.status = status_for(CommandOutcome::Diagnostics);
         response.diagnostics = vec![diagnostic];
-        response.approvals = approval_records(
-            &capture
-                .snapshot()
-                .map(|snapshot| vibra_workspace::approval::state(snapshot, None))
-                .unwrap_or_default(),
-        );
+        response.approvals = approval_records(&approvals);
         return response;
     }
     let renewal = match checked {
@@ -199,7 +195,6 @@ fn respond(invocation: &Invocation, outcome: ApprovalOutcome) -> Response {
             response.result = CommandOutcome::OperationalFailure;
             response.status = status_for(CommandOutcome::OperationalFailure);
             response.diagnostics = vec![diagnostic];
-            response.approvals = approval_records(&written.approvals);
             response.notice = Some(if moved && !durable {
                 format!("{path} was written; its durability is not established")
             } else {
@@ -214,7 +209,6 @@ fn respond(invocation: &Invocation, outcome: ApprovalOutcome) -> Response {
                 &preview, &path, true, true, true,
             )));
             response.diagnostics.clone_from(&renewal.diagnostics);
-            response.approvals = approval_records(&renewal.approvals_after());
             response
         }
         Applied::Unplanned(_) | Applied::Previewed(_) => {
@@ -261,7 +255,7 @@ fn trapped(mut response: Response, defect: &str) -> Response {
 /// Whether the largest result the write can end with fits the output bound:
 /// the payload with `written: true` and `durable: false`, the check's
 /// diagnostics with the failure record of bounded size, and the approval
-/// states of both captures (Q58).
+/// states the envelope states (Q58).
 fn worst_fits(invocation: &Invocation, worst: &WorstApproval<'_>) -> bool {
     let renewal: &Renewal = worst.renewal;
     let Ok(preview) = payload(&renewal.presentation, &renewal.candidate) else {
@@ -280,12 +274,7 @@ fn worst_fits(invocation: &Invocation, worst: &WorstApproval<'_>) -> bool {
     response.diagnostics.push(worst.worst.failure.clone());
     response.result = CommandOutcome::OperationalFailure;
     response.status = status_for(CommandOutcome::OperationalFailure);
-    response.approvals = worst
-        .worst
-        .approvals
-        .iter()
-        .flat_map(|states| approval_records(states))
-        .collect();
+    response.approvals = approval_records(worst.worst.approvals);
     response_fits(&response)
 }
 

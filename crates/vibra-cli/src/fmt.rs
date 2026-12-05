@@ -162,7 +162,7 @@ fn commit(invocation: &Invocation, path: &str) -> Response {
         }
         (Applied::Invalid(reason), _) => return refusal(format, name, reason),
         (Applied::Stale(None, diagnostic) | Applied::Denied(None, diagnostic), _) => {
-            refused_before_plan(invocation, path, &outcome.capture, diagnostic.clone())
+            refused_before_plan(invocation, path, &outcome, diagnostic.clone())
         }
         (_, Some(Err(invalid))) => return refusal(format, name, &invalid),
         (_, Some(Ok(plan))) => written_or_refused(invocation, &plan, outcome.applied),
@@ -180,7 +180,7 @@ fn commit(invocation: &Invocation, path: &str) -> Response {
 fn refused_before_plan(
     invocation: &Invocation,
     path: &str,
-    capture: &WorkspaceCapture,
+    outcome: &apply::Outcome,
     diagnostic: Diagnostic,
 ) -> Response {
     let mut response = Response::new(
@@ -196,13 +196,8 @@ fn refused_before_plan(
             voids: Vec::new(),
         }),
     );
-    response.workspace_revision = capture.revision().map(str::to_owned);
-    response.approvals = approval_records(
-        &capture
-            .snapshot()
-            .map(|snapshot| vibra_workspace::approval::state(snapshot, None))
-            .unwrap_or_default(),
-    );
+    response.workspace_revision = outcome.capture.revision().map(str::to_owned);
+    response.approvals = approval_records(&outcome.approvals);
     response.diagnostics = vec![diagnostic];
     response
 }
@@ -237,7 +232,6 @@ fn written_or_refused(
             response.result = CommandOutcome::OperationalFailure;
             response.status = status_for(CommandOutcome::OperationalFailure);
             response.diagnostics.push(diagnostic);
-            response.approvals = approval_records(&written.approvals);
             response.notice = Some(format!(
                 "{} was written; its durability is not established",
                 format_plan.path()
@@ -247,7 +241,6 @@ fn written_or_refused(
         Applied::Applied(written) => {
             let mut response =
                 written_response(invocation, format_plan, &written.proposal);
-            response.approvals = approval_records(&written.approvals);
             response.notice = Some(format!("formatted {}", format_plan.path()));
             response
         }
@@ -258,7 +251,8 @@ fn written_or_refused(
 }
 
 /// The response of a write that moved the document: its bits from the plan,
-/// no text, and the approvals it voids.
+/// no text, the approvals it voids, and the states of the approvals of the
+/// tree it read.
 fn written_response(
     invocation: &Invocation,
     plan: &FormatPlan,
@@ -279,6 +273,7 @@ fn written_response(
         }),
     );
     response.workspace_revision = plan.revision().map(str::to_owned);
+    response.approvals = approval_records(plan.approvals());
     if let Some(text) = plan.text() {
         response
             .sources
@@ -290,7 +285,7 @@ fn written_response(
 
 /// Whether the largest result of the write fits the output bound: the
 /// payload with its text and every void, the plan's diagnostics with the
-/// failure record, and the approval states of both captures (Q58).
+/// failure record, and the approval states the envelope states (Q58).
 fn worst_fits(invocation: &Invocation, plan: &FormatPlan, worst: &Worst<'_>) -> bool {
     let mut response = unwritten(
         invocation,
@@ -305,11 +300,7 @@ fn worst_fits(invocation: &Invocation, plan: &FormatPlan, worst: &Worst<'_>) -> 
         text: plan.text().map(str::to_owned),
         voids: voided_records(&worst.proposal.plan.voids),
     });
-    response.approvals = worst
-        .approvals
-        .iter()
-        .flat_map(|states| approval_records(states))
-        .collect();
+    response.approvals = approval_records(worst.approvals);
     response_fits(&response)
 }
 

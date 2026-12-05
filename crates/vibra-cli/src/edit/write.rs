@@ -73,25 +73,23 @@ pub(crate) fn run(
     } else {
         apply::preview(&request)
     };
-    respond(invocation, &outcome.capture, outcome.applied, single)
+    respond(invocation, outcome, single)
 }
 
-/// The response of a write's outcome over the capture it was planned on.
-fn respond(
-    invocation: &Invocation,
-    capture: &WorkspaceCapture,
-    applied: Applied,
-    single: bool,
-) -> Response {
+/// The response of a write's outcome over the capture it was planned on:
+/// the envelope names that capture's revision and states its approvals as
+/// the command decided them, whatever the write did.
+fn respond(invocation: &Invocation, outcome: apply::Outcome, single: bool) -> Response {
     let format = invocation.globals.format;
     let name = invocation.line.name();
+    let apply::Outcome {
+        capture,
+        approvals,
+        applied,
+    } = outcome;
+    let capture = &capture;
     let mut response = Response::captured(format, name.clone(), capture);
-    response.approvals = approval_records(
-        &capture
-            .snapshot()
-            .map(|snapshot| vibra_workspace::approval::state(snapshot, None))
-            .unwrap_or_default(),
-    );
+    response.approvals = approval_records(&approvals);
     let answer = match applied {
         Applied::Blocked(diagnostics) => {
             // Nothing was read: no revision, and no plan.
@@ -105,10 +103,16 @@ fn respond(
             return busy;
         }
         Applied::Unplanned(answer) => {
-            return answered(invocation, capture, answer, single);
+            return answered(invocation, capture, &approvals, answer, single);
         }
         Applied::Previewed(proposal) => {
-            return answered(invocation, capture, Planned::Plan(proposal), single);
+            return answered(
+                invocation,
+                capture,
+                &approvals,
+                Planned::Plan(proposal),
+                single,
+            );
         }
         Applied::Invalid(reason) => return crate::refusal(format, name, &reason),
         Applied::Exhausted(proposal) => {
@@ -185,7 +189,6 @@ fn interrupted(
     response.result = CommandOutcome::OperationalFailure;
     response.status = status_for(CommandOutcome::OperationalFailure);
     response.diagnostics = vec![diagnostic];
-    response.approvals = approval_records(&written.approvals);
     let durable = written
         .proposal
         .plan
@@ -218,14 +221,13 @@ fn applied_response(response: &mut Response, written: &Written) -> Result<(), St
     };
     response.result = result;
     response.status = status_for(result);
-    response.approvals = approval_records(&written.approvals);
     Ok(())
 }
 
 /// Whether the largest result the write can end with fits the output bound:
 /// the plan with every document's bits `false`, a revision, the resulting
-/// diagnostics and the failure record together, and the approval states of
-/// both captures (Q58).
+/// diagnostics and the failure record together, and the approval states the
+/// envelope states (Q58).
 fn worst_fits(invocation: &Invocation, worst: &Worst<'_>) -> bool {
     let mut response = Response::captured(
         invocation.globals.format,
@@ -241,10 +243,6 @@ fn worst_fits(invocation: &Invocation, worst: &Worst<'_>) -> bool {
     response.diagnostics.push(worst.failure.clone());
     response.result = CommandOutcome::OperationalFailure;
     response.status = status_for(CommandOutcome::OperationalFailure);
-    response.approvals = worst
-        .approvals
-        .iter()
-        .flat_map(|states| approval_records(states))
-        .collect();
+    response.approvals = approval_records(worst.approvals);
     response_fits(&response)
 }

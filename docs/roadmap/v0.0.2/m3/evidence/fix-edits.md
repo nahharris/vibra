@@ -45,6 +45,8 @@ snapshot; the schema refused the tool's own document after the move.
 | `an_applied_payload_states_a_revision_or_none` (vibra-schema) | an applied payload validates with a revision and with `null`; with a document not written it is refused in both forms | the `null` form is the one the start head's `every_document_states_what_was_committed` asserted refused, and it was |
 | `every_document_states_what_was_committed` (vibra-schema) | its assertions that `applied: true` beside a `null` revision is refused are removed; the form is the one the row above validates | the row stated the old rule |
 
+Commit `04bcc1f2`.
+
 ### RE-02
 
 **Ruling.** The path given to `fmt` is decided as the destination of an
@@ -128,14 +130,16 @@ the staged tree and checks both.
 
 | Row | Holds | Seen failing |
 | --- | --- | --- |
-| `atk_fix_edit_junction_after_the_replay` (vibra-workspace) | the review's first change, the source root renamed and a directory link to a copy outside the tree put in its place, at `Stage` and at `Move` of `src/app/math.vib`: `@tool.stalePlan` naming the revision a capture then names, the document written and durable, `complete: false`, no postcondition, and the outside directory unchanged; where the system refuses the rename of the directory the writer holds (Windows, at `Move`), a `NOT RUN` line with the system's reason, and the write is applied with the tree's revision | the commit of the cross rows: at `Stage`, `Applied` with the staged revision |
-| `atk_fix_edit_unedited_module_after_the_replay` (vibra-workspace) | the review's second change, `src/app/model.vib` rewritten at `Stage` and at `Move`: the same answer | the commit of the cross rows: at `Stage`, `Applied` with the staged revision |
+| `atk_fix_edit_junction_after_the_replay` (vibra-workspace) | the review's first change, the source root renamed and a directory link to a copy outside the tree put in its place, at `Stage` and at `Move` of `src/app/math.vib`: `@tool.stalePlan` naming the revision a capture then names, the document written and durable, `complete: false`, no postcondition, and the outside directory unchanged; where the system refuses the rename of the directory the writer holds (Windows, at `Move`), a `NOT RUN` line with the system's reason, and the write is applied with the tree's revision | `4b6f6e93`, the commit of the cross rows: at `Stage`, `Applied` with the staged revision |
+| `atk_fix_edit_unedited_module_after_the_replay` (vibra-workspace) | the review's second change, `src/app/model.vib` rewritten at `Stage` and at `Move`: the same answer | `4b6f6e93`: at `Stage`, `Applied` with the staged revision |
 | `atk_fix_edit_destination_rewritten_is_the_limit` (vibra-workspace) | the third change: applied, with the revision a capture then names | a guard of the limit; passes before and after |
-| `atk_fix_edit_not_the_result` | the envelope of the second change: exit 3, `@command.operationalFailure`, status `unknown`, `@tool.stalePlan`, `written: true`, `applied: true`, `complete: false`, and `resultingRevision` the revision `check` names | the commit of the cross rows: exit 0 |
+| `atk_fix_edit_not_the_result` | the envelope of the second change: exit 3, `@command.operationalFailure`, status `unknown`, `@tool.stalePlan`, `written: true`, `applied: true`, `complete: false`, and `resultingRevision` the revision `check` names | `4b6f6e93`: exit 0 |
 
 `atk_edit_apply_several_documents_in_order` (vibra-workspace) lists the
 steps after the first move; it now has `Captured` between the last flush
 and `Released`, the read the ruling adds.
+
+Commit `feb69b57`.
 
 ### RE-04
 
@@ -157,6 +161,8 @@ needs, since the branch required a document not written.
 | `atk_fix_edit_refused_with_no_document` | tree P, the body `double` already has, `--write --expect-revision ZERO`: exit 1, `@tool.stalePlan`, `applied: false`, `resultingRevision: null`; tree G, `--write --expect-approval ZERO` on the unchanged body of `label`: `@project.staleApproval`, the same payload; tree P, the same plan refused at the replay after a hook changed `src/app/model.vib`, previewed and written: `@tool.stalePlan`, the same payload; each tree equal | start head: the first line answered exit 5, `@command.trap`, `payload: {}`; the commit of RE-06 and RE-10: the refusal at the replay answered the same trap |
 | `atk_fix_edit_fmt_refused_canonical` | `fmt` of a file already in canonical form on tree P and tree G, previewed and written, under `--expect-revision ZERO` and `--expect-approval ZERO`: exit 1 with the refusal, `written: false`, tree equal | start head: the preview under the wrong revision answered exit 0 |
 | `every_document_states_what_was_committed` (vibra-schema) | `{applied: false, resultingRevision: null}` beside a plan with no document validates | the row stated the old rule: it asserted that this payload is refused |
+
+Commit `2d297ffc`.
 
 ### RE-05
 
@@ -190,6 +196,10 @@ index fails it.
 | `atk_fix_edit_fmt_preview_stale_pin` | the review's line, `fmt loose.vibon --expect-approval PIN` on tree G with a stale approval: exit 1, `@project.staleApproval` related to `tests/helpers.vib`, as its `--write` twin, tree equal | start head: exit 5, `@command.trap`, `payload: {}` |
 | `atk_fix_edit_stale_pin_renders_everywhere` | `check`, `test`, `run`, and `fmt`, `edit replace`, `edit insert`, `edit remove`, `edit fix`, `edit plan`, `approve`, each previewed and written, under the stale pin: exit 1 and `@project.staleApproval` related to `tests/helpers.vib`, tree equal | start head: the first `fmt` line answered exit 5 |
 
+The fix of `fmt::commit` is in commit `a792d4ec`, with RE-06, whose one
+path for both arms of `fmt` it is part of; the rows are in commit
+`5eb7277f`.
+
 ### RE-06
 
 **Ruling.** A mutating command without `--write` decides everything its
@@ -213,6 +223,8 @@ as before.
 | `atk_fix_edit_preview_decides_the_revision` | tree P: an edit preview and a `fmt loose.vibon` preview under a wrong `--expect-revision` answer `@tool.stalePlan`, exit 1, as their writes, `resultingRevision: null`, tree equal | start head: the edit preview answered exit 0, `@command.ok`, no diagnostic |
 | `atk_fix_edit_approve_preview_decides` | `approve @gate` previews under a wrong revision, a pin no approval has, the pin of the approval it would renew, and a stale pin answer as the write: `@tool.stalePlan`, `@project.staleApproval`, `@tool.actionDenied`, `@project.staleApproval` | start head: the preview under the wrong revision answered exit 0 with its presentation, and the write exit 1 with `@tool.stalePlan` |
 | `atk_fix_edit_preview_creates_nothing` | on a tree with no coordination file, an edit preview and a `fmt` preview under the tree's revision leave the listing unchanged, and no coordination file appears | a guard of I6: passes on the start head, whose previews held shared too |
+
+Commit `a792d4ec`, with RE-10.
 
 ### RE-07
 
@@ -307,6 +319,8 @@ where it read the plan's bits. The sentence that decides both is the
 ruling's order: the expected revision is decided before the plan, and the
 plan of `approve` holds its check and its presentation.
 
+Commit `a792d4ec`, with RE-06.
+
 ### RE-11
 
 **Ruling.** The root of a unit of a local package comes from the project
@@ -382,6 +396,52 @@ refused. The question is
 [Q64](../spec-questions.md#q64-a-path-dependency-under-dep), open, with
 that behaviour as its recommended answer.
 
+### RE-15
+
+**Ruling.** The envelope's `workspaceRevision` and `approvals` describe one
+snapshot, the one the command read first, the tree before the write for a
+mutating command, and a command that checks it (`query`, `approve`, and
+`edit` with and without `--write`) states `@current` where `check` does;
+`@unchecked` stays for a syntax-only `fmt`.
+
+**Fix.** `apply::Outcome` carries `approvals`, the states of the capture's
+approvals: on a check of it, or from its bytes for a syntax-only `fmt`
+with no pin, which checks nothing. The pin on the pre-state is decided on
+that list, the worst render of the bound renders it, and every answer of
+`edit`, `fmt`, and `approve` states it, so a write no longer states the
+tree it left: `Written` lost its `approvals`, and `Renewal` lost
+`approvals_after` and the two fields only it read. `approve` states the
+check of its renewal, which is a check of the same snapshot; its payload's
+`previous` is the approval found and `approval` the one written, as
+before. `query` states the approvals of a check of its snapshot
+(`vibra-cli/src/query.rs`). An `edit` and an `approve` check the snapshot
+they read once more than before, and a `query` that already checked for
+its facts checks it once more.
+
+| Row | Holds | Seen failing |
+| --- | --- | --- |
+| `atk_fix_edit_envelope_one_snapshot` | the review's table on tree G: `query @gate.main.meanText`, the edit preview, `fmt src/gate/main.vib`, and the edit write each name the revision `check` names before it; the approvals are those `check` states there, `@current`, but for `fmt`, `@unchecked`; on a fresh tree G the write that voids states `@current` beside its plan's void with `@file tests/helpers.vib`, and `check` on its `resultingRevision` states `@stale` with that cause | `feb69b57`: `query` stated `@unchecked` where `check` states `@current` |
+| `atk_fix_edit_approve_envelope_one_snapshot` | `approve @gate --write` on tree G with a stale approval: the envelope names the revision it read and states `@stale` with its `@file` cause, as `check` does there; `previous` is `@stale` with the identity found, `approval` is `@current`, and `check` then states the written identity `@current` | `feb69b57`: the envelope stated the written approval `@current` |
+
+Four rows stated the old rule and now state the ruling, which decides each
+by "the envelope's `workspaceRevision` and `approvals` describe the same
+snapshot: the one the command read first", and "`edit` … and `query`
+answer `@current` where `check` does":
+
+- `atk_approval_matrix` (vibra-cli) expected `query @workspace` to state
+  both approvals `@unchecked`; it now states them as `check` does, and
+  `fmt` alone keeps `@unchecked`.
+- `atk_approve_write_creates_document` (vibra-cli) expected the envelope to
+  state the written approval; the tree it read holds none, so it states
+  none, and the following `check` states the written one `@current`.
+- `atk_approve_write_renewal` (vibra-workspace) read the written approval
+  `@current` from `Renewal::approvals_after`; it now reads the approval
+  found `@stale` from the outcome, and the following check still states
+  the written one `@current`.
+- `atk_edit_apply_pin_refusals` (vibra-workspace) read the stale approval
+  from the written result; it now reads it from the outcome, the tree the
+  write read, and a check of the tree after states it stale too.
+
 ### Cross rows
 
 The rows where a fix of 26a meets a fix of 26b. Each was seen failing on
@@ -395,3 +455,6 @@ sources of `crates/vibra-cli/src`, `crates/vibra-workspace/src`, and
 | `atk_fix_edit_cross_two_sections_stale_revision` | RE-08 and RE-10: the plan of two absent sections under a wrong expected revision answers `@tool.stalePlan` with `plan: null`, previewed as written, tree equal | `6b7d88d4`: the preview answered exit 0 |
 | `atk_fix_edit_cross_absent_module_stale_pin` | RE-12 and RE-10: `replace` at a module that does not exist, with `--write`, under a stale pin answers `@project.staleApproval`, the pin first; without the pin it is invalid input; tree equal, no module created | `6b7d88d4`: the pinned write answered exit 2, invalid input |
 | `atk_fix_edit_fmt_closed_directories_preview` | RE-13 and RE-06, the case 26b left to 26a: a `fmt` preview of a file under the workspace's `dep/` or `approvals/` answers invalid input as its write does, tree equal | `6b7d88d4`: the preview of `dep/loose.vibon` answered exit 0 |
+
+Commit `4b6f6e93`; `v0.0.2/m3-repair` at `6b7d88d4` was merged in
+`66058b33`.
