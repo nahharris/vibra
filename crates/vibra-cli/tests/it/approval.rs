@@ -1596,3 +1596,153 @@ fn atk_fix_identity_fmt_incomplete() {
         })
     );
 }
+
+/// Runs `line` with `--expect-approval pin` on `tree`, a pin that does not
+/// hold because the pinned file `gone` no longer exists: the refusal is the
+/// one `@project.staleApproval`, never a trap, related at offset 0 of
+/// `gone`, line 1, column 1 of an empty text, and the approval is stated
+/// `@stale` with the `@file` cause of `gone`.
+fn stale_pin_renders(tree: &TempDir, pin: &str, gone: &str) {
+    let lines: [&[&str]; 5] = [
+        &["check"],
+        &["test"],
+        &["run"],
+        &["fmt", "src/gate/main.vib"],
+        &["approve", "@gate"],
+    ];
+    for line in lines {
+        let mut arguments = line.to_vec();
+        arguments.extend(["--expect-approval", pin]);
+        let (code, document) = cli(tree.path(), &arguments);
+        assert_eq!(code, 1, "{arguments:?}: {document}");
+        assert_eq!(
+            codes(&document),
+            ["@project.staleApproval"],
+            "{arguments:?}"
+        );
+        let related = document["diagnostics"][0]["related"]
+            .as_array()
+            .expect("the related spans");
+        assert!(
+            related.iter().any(|related| {
+                related["span"]["sourceId"] == gone
+                    && related["span"]["start"] == 0
+                    && related["span"]["startPosition"]
+                        == json!({"line": 1, "column": 1})
+            }),
+            "{arguments:?}: {document}"
+        );
+        let approvals = document["approvals"].as_array().expect("the approvals");
+        assert!(
+            approvals.iter().any(|approval| {
+                approval["identity"] == pin
+                    && approval["state"] == "@stale"
+                    && approval["causes"].as_array().is_some_and(|causes| {
+                        causes.contains(&json!({"kind": "@file", "subject": gone}))
+                    })
+            }),
+            "{arguments:?}: {document}"
+        );
+    }
+}
+
+/// `V2-TOOL-fix-identity-pinned-file-gone` (RI-03): totality, no refusal
+/// answers `@command.trap`. The review's probe A: `tests/helper.vib`
+/// approved and then deleted, and `tests/main.vib` renamed
+/// `tests/Main.vib` under the approval of the base tree; each of `check`,
+/// `test`, `run`, `fmt`, and `approve` under the pin answers the stale
+/// approval, its related location in the file that does not exist at line
+/// 1, column 1.
+#[test]
+fn atk_fix_identity_pinned_file_gone() {
+    let tree = tree_a("ri03-gone");
+    tree.write(
+        "tests/helper.vib",
+        "fn unused returns n: I32 do return 1i32 endfn\n",
+    );
+    let (code, written) = cli(tree.path(), &["approve", "@gate", "--write"]);
+    assert_eq!(code, 0, "{written}");
+    let pin = identity(&tree, APPROVAL);
+    fs::remove_file(tree.join("tests/helper.vib")).expect("a removal");
+    stale_pin_renders(&tree, &pin, "tests/helper.vib");
+
+    let renamed = tree_a("ri03-renamed");
+    let pin = identity(&renamed, APPROVAL);
+    fs::rename(
+        renamed.join("tests/main.vib"),
+        renamed.join("tests/main.vib.moved"),
+    )
+    .expect("a rename");
+    fs::rename(
+        renamed.join("tests/main.vib.moved"),
+        renamed.join("tests/Main.vib"),
+    )
+    .expect("a rename");
+    stale_pin_renders(&renamed, &pin, "tests/main.vib");
+}
+
+/// The `(line, column)` of the human line of `code` at `source`, from
+/// standard error.
+fn human_position(stderr: &str, source: &str, code: &str) -> (u64, u64) {
+    let line = stderr
+        .lines()
+        .find(|line| line.starts_with(&format!("{source}:")) && line.contains(code))
+        .unwrap_or_else(|| panic!("no line of {code} at {source}: {stderr}"));
+    let mut parts = line[source.len() + 1..].splitn(3, ':');
+    let mut number = || {
+        parts
+            .next()
+            .and_then(|part| part.parse().ok())
+            .unwrap_or_else(|| panic!("no position: {line}"))
+    };
+    (number(), number())
+}
+
+/// `V2-TOOL-fix-identity-refusal-one-position` (RI-03): the review's probe
+/// B, the pin of the base tree after a pinned file changed (`// note`
+/// appended to `tests/main.vib`) and after a binding changed. `fmt` without
+/// `--write` and `check` answer the refusal in JSON, never a trap, and its
+/// primary location is the one position of the human line, the same for
+/// both commands.
+#[test]
+fn atk_fix_identity_refusal_one_position() {
+    let noted = tree_a("ri03-noted");
+    let pin = identity(&noted, APPROVAL);
+    let text = noted.read("tests/main.vib");
+    noted.write("tests/main.vib", &format!("{text}// note\n"));
+    let binding = copy_case("V2-GRANT-approval-one-fault", "ri03-binding");
+    let binding_pin = identity(&binding, APPROVAL);
+    for (tree, pin, code, source) in [
+        (&noted, pin, "@project.staleApproval", APPROVAL),
+        (
+            &binding,
+            binding_pin,
+            "@grant.invalidBinding",
+            "project.vibon",
+        ),
+    ] {
+        let mut positions = Vec::new();
+        for line in [&["fmt", "src/gate/main.vib"][..], &["check"]] {
+            let mut arguments = line.to_vec();
+            arguments.extend(["--expect-approval", pin.as_str()]);
+            let (exit, document) = cli(tree.path(), &arguments);
+            assert_eq!(exit, 1, "{arguments:?}: {document}");
+            assert_eq!(codes(&document), [code], "{arguments:?}");
+            let span = &document["diagnostics"][0]["primarySpan"];
+            assert_eq!(span["sourceId"], source, "{arguments:?}");
+            let json_position = (
+                span["startPosition"]["line"].as_u64().expect("a line"),
+                span["startPosition"]["column"].as_u64().expect("a column"),
+            );
+            let human = run_in(tree.path(), &arguments);
+            assert_eq!(human.code, 1, "{arguments:?}: {}", human.stderr);
+            assert_eq!(
+                human_position(&human.stderr, source, code),
+                json_position,
+                "{arguments:?}"
+            );
+            positions.push(json_position);
+        }
+        assert_eq!(positions[0], positions[1], "{code}: fmt and check");
+    }
+}
