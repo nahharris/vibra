@@ -426,6 +426,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   | the indentation of a doc string, with equal processed text | same | same (no claim holds a doc string) | changes | changes |
   | the order of `given` entries | same | same (each bound is on its binder) | changes | changes |
   | the order of a header's type parameters | same | changes | changes | changes |
+  | the order of a declared type's fields or cases, or of a case's fields | same | changes (the type's, and the case's for its fields; `order` holds it) | changes | changes |
   | a member or a case added to a type, or an abstract member or associated type added to an interface | same | changes (the owner's) | changes (the owner's text) | changes |
   | a rename or a move to another module | changes, and every member's | changes, and every claim whose signature names it | changes, and every dependent's | changes |
   | a binding or policy of a target the declaration enters | same | changes (the entry's) | same | changes |
@@ -440,7 +441,8 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `V2-TOOL-witness-empty-section-same`,
   `V2-TOOL-witness-representation-explicit-differs`,
   `V2-TOOL-witness-doc-indentation-differs`,
-  `V2-TOOL-claim-given-order-same`, `V2-TOOL-claim-header-order-changes`.
+  `V2-TOOL-claim-given-order-same`, `V2-TOOL-claim-header-order-changes`,
+  `V2-TOOL-fix-identity-field-order`, `V2-TOOL-fix-identity-case-order`.
 
 ## Approvals and pinned evidence
 
@@ -1739,28 +1741,27 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   then with a second member added.
 - **Ruling (Hannah).** `@claim.v2` gains one optional field after
   `implementations`: `members`, present for every declaration that has
-  members, a list of `{name: Str kind: Atom access: Atom signature: G}`
-  sorted by the UTF-8 bytes of `name`, `signature` optional. For an
-  interface: one entry per abstract member, default member, and associated
-  type, with `kind` the declaration kind atom and `signature` the member's
-  signature record over the interface's binders, absent for an associated
-  type; a default member is listed by name, kind, and signature, and its
-  body is not in the record. For a type: one entry per case (`kind:
-  @case`, `signature` with the owner's binders and, as `typeInfo`, the
-  record of its fields or the empty tuple) and per `fn` and `proc` member
-  (`kind`, `access` its own, `signature` its signature record over the
-  type's binders); a record's fields are in the representation type
-  already. A type's claim therefore changes when a member or a case is
-  added, removed, or renamed, or when a member's signature, access, or
-  default changes; a member's body changes the member's witness and the owner's, and no
+  members, a list of `{name: Str claim: Str}` sorted by the UTF-8 bytes of
+  `name`, `claim` the member's claim identity. For an interface: one entry
+  per abstract member, default member, and associated type; a default
+  member's body is in no claim. For a type: one entry per case and per `fn`
+  and `proc` member. A claim tells apart what a client can tell apart
+  without reading a body, so the owner's claim tells apart every two
+  members whose claims differ: the member's claim determines its kind,
+  access, signature, defaults, and guards, and no member's claim reads its
+  owner's. A member with no claim leaves its owner with none. A type's
+  claim therefore changes when a member or a case is added, removed, or
+  renamed, or when a member's signature, access, default, or guard changes;
+  a member's body changes the member's witness and the owner's, and no
   claim. The chapter's claim table gains the row, and the claim vector,
   whose record has no members, is unchanged.
-- **Depends.** Step 08. Rows `V2-TOOL-claim-interface-member-added`,
+- **Depends.** Steps 08 and 24. Rows `V2-TOOL-claim-interface-member-added`,
   `V2-TOOL-claim-interface-associated-added`,
   `V2-TOOL-claim-interface-default-body-same`,
   `V2-TOOL-claim-type-member-added`, `V2-TOOL-claim-type-case-added`,
   `V2-TOOL-claim-type-member-body-same`,
-  `V2-TOOL-claim-type-member-signature-changes`.
+  `V2-TOOL-claim-type-member-signature-changes`,
+  `V2-TOOL-fix-identity-member-claims`.
 
 ### Q42. A code for an invalid plan
 

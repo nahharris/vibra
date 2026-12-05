@@ -703,13 +703,14 @@ not that of any particular build. A revision written in an expected
 observation, such as the `revision` of an audit trace, is computed with
 this record.
 
-**Claim and witness.** Each declaration has two further hashes, each
-`sha256:` and 64 lower-case hexadecimal digits of the SHA-256 of a framing
-text, one zero byte, and the canonical bytes of a record.
+**Claim and witness.** Each declaration but a module has two further hashes,
+each `sha256:` and 64 lower-case hexadecimal digits of the SHA-256 of a
+framing text, one zero byte, and the canonical bytes of a record. A module is
+a declaration kind and has neither a claim nor a witness.
 
 | Identity | Framing text | Record | Covers |
 | --- | --- | --- | --- |
-| claim | `vibraClaimIdentityV2` | `@claim.v2` | public signatures with their binders and bounds, labelled defaults, nominal anchors, representations and their visibility, guard predicates and consequences, implementations with their choices, and the approved bindings and policies of every target the declaration is the entry of |
+| claim | `vibraClaimIdentityV2` | `@claim.v2` | public signatures with their binders and bounds, labelled defaults, nominal anchors, representations and their visibility, the declaration order of a type's fields and cases, the claims of its members, guard predicates and consequences, implementations with their choices, and the approved bindings and policies of every target the declaration is the entry of |
 | witness | `vibraWitnessIdentityV2` | `@witness.v2` | the checked bodies of one recursive group and the witnesses of everything they resolve to |
 
 An identity exists exactly when every field of its record is decided: a
@@ -737,24 +738,29 @@ A `@claim.v2` record has these fields, in this order:
 | `access` | atom | `@public` or `@private` |
 | `representationAccess` | optional atom | `@public` or `@private`, for a type: the access of its representation |
 | `signature` | optional [signature record](06-runtime.md#open-signatures) | for a callable, a type, an interface, or a module value: its binders with their bounds, its receiver slot, and its type when it has one |
+| `order` | optional list of `Str` | for a type, the names of the fields of the record written after `of`, or of its cases, in declaration order, empty for any other body; for a case, the names of its fields in declaration order, empty for a case without fields; absent for every other declaration |
 | `defaults` | dict from `Str` label to `Str` | the canonical source text of the constant default of each labelled parameter; written even when empty |
 | `guards` | list of `{kind: Atom predicate: Str consequence: Str}` in written order | `consequence` optional; `kind` one of `@requires`, `@ensures`, `@where`; each text the canonical source of the expression |
 | `implementations` | list of [implementation records](06-runtime.md#open-signatures) | every implementation written in the declaration, sorted by the canonical bytes of `contract`, then of `receiver` |
-| `members` | optional list of `{name: Str kind: Atom access: Atom signature: G}` sorted by the UTF-8 bytes of `name`, `signature` optional | present for a declaration that has members: for an interface one entry per abstract member, default member, and associated type; for a type one entry per case and per `fn` and `proc` member; `signature` the member's signature record over the owner's binders, absent for an associated type |
+| `members` | optional list of `{name: Str claim: Str}` sorted by the UTF-8 bytes of `name` | present for a declaration that has members: for an interface one entry per abstract member, default member, and associated type; for a type one entry per case and per `fn` and `proc` member; `claim` the member's claim identity, which determines its kind, access, signature, defaults, and guards; a member with no claim leaves its owner with none |
 | `targets` | list of target facts sorted by `target` | one per binary target whose `entry` is this declaration; written even when empty |
 
-A bound is written on its binder, so the order of `given` entries is in no
-claim and the order of the header's type parameters is. A result's name is
-in no claim: no caller can name it, so a claim is the same under its
-renaming, as under the renaming of a positional parameter; a guard that
-names it is canonical text in `guards`, so a rename changes a claim exactly
-when a guard says so. A test performs its
-row and the runner calls it, so its claim describes it as a procedure:
-`signature` is `{binders: [] typeInfo: {kind: @proc parameters: P labels:
-[:] result: @void effects: R}}`, where `P` is `[]`, or the type
-`@std.test.TestWorld` when `takes` is written, and `R` is the written row,
-the empty row when `performs` is omitted; `defaults` is `[:]` and `guards`
-is empty.
+Two declarations that a client can tell apart without reading a body have
+different claims. A declared type's declaration order fixes its discriminants,
+rendering, and comparison order, so `order` states it while the signature record
+states the fields in canonical name order. An owner's claim holds each member's
+claim identity, so it changes whenever a member's claim does, a member's default
+included; no member's claim reads its owner's. A bound is written on its binder,
+so the order of `given` entries is in no claim and the order of the header's
+type parameters is. A result's name is in no claim: no caller can name it, so a
+claim is the same under its renaming, as under the renaming of a positional
+parameter; a guard that names it is canonical text in `guards`, so a rename
+changes a claim exactly when a guard says so. A test performs its row and the
+runner calls it, so its claim describes it as a procedure: `signature` is
+`{binders: [] typeInfo: {kind: @proc parameters: P labels: [:] result: @void
+effects: R}}`, where `P` is `[]`, or the type `@std.test.TestWorld` when `takes`
+is written, and `R` is the written row, the empty row when `performs` is
+omitted; `defaults` is `[:]` and `guards` is empty.
 
 A **target fact** is `{target: Atom effects: E bindings: B}`: the target's
 name; its admission ceiling `E`, a list of entity reference records sorted
@@ -776,9 +782,11 @@ member has the group's witness identity.
 | `members` | list of `{path: Atom declaration: Str body: Str uses: List({token: U64 declaration: Str}) choices: List({site: U64 kind: Atom declaration: Str instantiation: Str})}` sorted by the UTF-8 bytes of the spelling of `path` | every member, by name: its canonical path, its identity, the canonical source text of the whole declaration, one `uses` entry per name token of that text that resolution binds, in token order, with the token's ordinal in the text and the identity it binds to, and one `choices` entry per site where the checker chose what the source does not spell, with the site's ordinal, the edge kind (`@implementationMember`, `@defaultMember`, `@conformance`, `@generatedMember`), the chosen identity, and the canonical text of the receiver and type arguments of the choice |
 | `dependencies` | list of `{declaration: Str witness: Str}` sorted by `declaration` | one per declaration outside the group that a use or a choice of a member names, with the witness identity of that declaration's own group |
 
-An `impl` block is a declaration and has a record of its own, at the path
-of its owner, the word `impl`, and the canonical text of its target as a
-string part: `@app.model.User.impl."Printable"`. A path that resolution
+An `impl` block is no declaration (the
+[type chapter](02-type-system.md#declared-types)), but it has an identity
+hashed the same way and a witness record of its own, at the path of its
+owner, the word `impl`, and the canonical text of its target as a string
+part: `@app.model.User.impl."Printable"`. A path that resolution
 binds as a whole to one declaration, such as `Str.length`, is one `uses`
 entry, at the path's first token. A workspace with a module that has no
 canonical text has no witness.

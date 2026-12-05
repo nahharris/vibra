@@ -467,7 +467,7 @@ mod corpus_claims {
         );
     }
     /// `V2-TOOL-claim-kind-interface`: the interface's signature is its
-    /// binders alone, `members` holds `render` with its signature, and
+    /// binders alone, `members` holds `render` with its claim, and
     /// `render` has its own claim with `receiver: 0u64`.
     #[test]
     fn kind_interface() {
@@ -502,16 +502,10 @@ mod corpus_claims {
             Some("render")
         );
         assert_eq!(
-            member.get("kind").and_then(|kind| kind.as_atom()),
-            Some("@fn")
+            member.get("claim").and_then(|claim| claim.as_str()),
+            Some(render.identity().as_str())
         );
         let signature = "signature: {binders: [] receiver: 0u64 typeInfo: {kind: @fn parameters: [{kind: @self}] labels: [:] result: {kind: @declared path: @std.str.Str";
-        assert!(
-            bytes.contains(&format!(
-                "{{name: \"render\" kind: @fn access: @private {signature}"
-            )),
-            "{bytes}"
-        );
         let own = render.canonical_bytes();
         assert!(own.contains(signature), "{own}");
     }
@@ -543,14 +537,18 @@ mod corpus_claims {
     }
 
     /// `V2-TOOL-claim-interface-associated-added`: the interface's claim
-    /// differs, and its `members` lists `Item` with no signature.
+    /// differs, and its `members` lists `Item` and `render` with their claims.
     #[test]
     fn interface_associated_added() {
         let (first, second) = pair("V2-TOOL-claim-interface-associated-added");
         assert_ne!(first.claim("", "P"), second.claim("", "P"));
         let bytes = second.record("@app.main", "", "P").canonical_bytes();
         assert!(
-            bytes.contains("members: [{name: \"Item\" kind: @associatedType access: @private} {name: \"render\""),
+            bytes.contains(&format!(
+                "members: [{{name: \"Item\" claim: \"{}\"}} {{name: \"render\" claim: \"{}\"}}]",
+                second.claim("P", "Item"),
+                second.claim("P", "render")
+            )),
             "{bytes}"
         );
         let item = second.record("@app.main", "P", "Item").canonical_bytes();
@@ -592,11 +590,15 @@ mod corpus_claims {
         );
         let bytes = second.record("@app.main", "", "Shape").canonical_bytes();
         assert!(
-            bytes.contains("kind: @type access: @private representationAccess: @private signature: {binders: []} defaults"),
+            bytes.contains("kind: @type access: @private representationAccess: @private signature: {binders: []} order: [\"circle\" \"empty\"] defaults"),
             "{bytes}"
         );
         assert!(
-            bytes.contains("members: [{name: \"circle\" kind: @case access: @private signature: {binders: [] typeInfo: {kind: @record fields: {radius: @f64}}}} {name: \"empty\" kind: @case access: @private signature: {binders: [] typeInfo: {kind: @tuple arguments: []}}}]"),
+            bytes.contains(&format!(
+                "members: [{{name: \"circle\" claim: \"{}\"}} {{name: \"empty\" claim: \"{}\"}}]",
+                second.claim("Shape", "circle"),
+                second.claim("Shape", "empty")
+            )),
             "{bytes}"
         );
     }
@@ -662,15 +664,17 @@ mod corpus_claims {
         );
         let lookup = checked.record("@app.main", "", "Lookup").canonical_bytes();
         assert!(
-            lookup.contains("signature: {binders: [{name: \"T\"}]} defaults"),
+            lookup.contains(
+                "signature: {binders: [{name: \"T\"}]} order: [\"found\" \"missing\"] defaults"
+            ),
             "{lookup}"
         );
         assert!(
-            lookup.contains("{name: \"found\" kind: @case access: @private signature: {binders: [{name: \"T\"}] typeInfo: {kind: @record fields: {value: {kind: @binder index: 0u64}}}}}"),
-            "{lookup}"
-        );
-        assert!(
-            lookup.contains("{name: \"missing\" kind: @case access: @private signature: {binders: [{name: \"T\"}] typeInfo: {kind: @tuple arguments: []}}}"),
+            lookup.contains(&format!(
+                "members: [{{name: \"found\" claim: \"{}\"}} {{name: \"missing\" claim: \"{}\"}}]",
+                checked.claim("Lookup", "found"),
+                checked.claim("Lookup", "missing")
+            )),
             "{lookup}"
         );
         let missing = checked
@@ -983,5 +987,111 @@ mod fix_identity {
         assert_ne!(small.claim("", "Box"), large.claim("", "Box"));
         assert_ne!(plain.claim("", "Box"), small.claim("", "Box"));
         assert_eq!(plain.claim("", "Source"), small.claim("", "Source"));
+    }
+
+    /// RI-10, `V2-TOOL-fix-identity-field-order`: a declared type keeps its
+    /// declaration order for fields, which fixes rendering and comparison,
+    /// so the record's fields reordered give another claim, and the claim
+    /// states them in declaration order.
+    #[test]
+    fn ri10_the_order_of_a_types_fields_is_in_its_claim() {
+        let user = |fields: &str| {
+            format!("type User of {fields} visibility @public endtype\n")
+        };
+        let (_a, first) = tree("ri10-fields-a", &user("{name: Str id: I32}"));
+        let (_b, second) = tree("ri10-fields-b", &user("{id: I32 name: Str}"));
+        assert_ne!(first.claim("", "User"), second.claim("", "User"));
+        let bytes = first.record("@app.main", "", "User").canonical_bytes();
+        assert!(bytes.contains("order: [\"name\" \"id\"]"), "{bytes}");
+        let bytes = second.record("@app.main", "", "User").canonical_bytes();
+        assert!(bytes.contains("order: [\"id\" \"name\"]"), "{bytes}");
+    }
+
+    /// RI-10, `V2-TOOL-fix-identity-case-order`: the order of the cases
+    /// fixes discriminants, rendering, and comparison, so two cases
+    /// exchanged give the type another claim, while each case keeps its
+    /// own; the fields of a case reordered give the case, and so its owner,
+    /// another claim.
+    #[test]
+    fn ri10_the_order_of_cases_and_of_a_cases_fields_is_in_the_claim() {
+        let shape = |cases: &str| format!("type Shape\n{cases}endtype\n");
+        let circle = "  case circle {radius: F64}\n";
+        let square = "  case square {side: F64 tag: I32}\n";
+        let swapped = "  case square {tag: I32 side: F64}\n";
+        let (_a, first) = tree("ri10-cases-a", &shape(&format!("{circle}{square}")));
+        let (_b, second) = tree("ri10-cases-b", &shape(&format!("{square}{circle}")));
+        let (_c, third) = tree("ri10-cases-c", &shape(&format!("{circle}{swapped}")));
+        assert_ne!(first.claim("", "Shape"), second.claim("", "Shape"));
+        assert_eq!(
+            first.claim("Shape", "circle"),
+            second.claim("Shape", "circle")
+        );
+        assert_eq!(
+            first.claim("Shape", "square"),
+            second.claim("Shape", "square")
+        );
+        assert_ne!(
+            first.claim("Shape", "square"),
+            third.claim("Shape", "square")
+        );
+        assert_ne!(first.claim("", "Shape"), third.claim("", "Shape"));
+        let bytes = first.record("@app.main", "", "Shape").canonical_bytes();
+        assert!(bytes.contains("order: [\"circle\" \"square\"]"), "{bytes}");
+        let bytes = first
+            .record("@app.main", "Shape", "square")
+            .canonical_bytes();
+        assert!(bytes.contains("order: [\"side\" \"tag\"]"), "{bytes}");
+    }
+
+    /// The type of RI-11 with the member `scale` written with `default`,
+    /// `guard`, and `body`.
+    fn boxed(default: &str, guard: &str, body: &str) -> String {
+        format!(
+            "type Box of {{n: I32}}\n  visibility @public\n  \
+             fn scale takes {{self: Self}} labelled {{by: I32 be {default}}} returns r: I32 \
+             {guard}visibility @public do return {body} endfn\nendtype\n"
+        )
+    }
+
+    /// The witness of `name` owned by `owner` in `@app.main`.
+    fn witness(checked: &Checked, owner: &str, name: &str) -> Option<String> {
+        checked
+            .identities()
+            .witness(&checked.anchor(owner, name))
+            .map(str::to_owned)
+    }
+
+    /// RI-11, `V2-TOOL-fix-identity-member-claims`: an owner's claim changes
+    /// with every member's claim. A member's default changed (`be 2i32`
+    /// against `be 3i32`) and a member's guard changed each change the
+    /// member's claim and the owner's; a member's body changed leaves both
+    /// claims and changes the owner's witness. The owner's `members` entry
+    /// is the member's name and claim identity.
+    #[test]
+    fn ri11_an_owners_claim_changes_with_every_members_claim() {
+        let guard = "requires Ordered.greater(by 0i32) ";
+        let other = "requires Ordered.greater(by 1i32) ";
+        let (_a, base) = tree("ri11-base", &boxed("2i32", guard, "by"));
+        let (_b, default) = tree("ri11-default", &boxed("3i32", guard, "by"));
+        let (_c, guarded) = tree("ri11-guard", &boxed("2i32", other, "by"));
+        let (_d, body) = tree("ri11-body", &boxed("2i32", guard, "I32.add(by 1i32)"));
+        for (changed, what) in [(&default, "default"), (&guarded, "guard")] {
+            assert_ne!(
+                base.claim("Box", "scale"),
+                changed.claim("Box", "scale"),
+                "{what}"
+            );
+            assert_ne!(base.claim("", "Box"), changed.claim("", "Box"), "{what}");
+        }
+        assert_eq!(base.claim("Box", "scale"), body.claim("Box", "scale"));
+        assert_eq!(base.claim("", "Box"), body.claim("", "Box"));
+        assert!(witness(&base, "", "Box").is_some());
+        assert_ne!(witness(&base, "", "Box"), witness(&body, "", "Box"));
+        let bytes = base.record("@app.main", "", "Box").canonical_bytes();
+        let entry = format!(
+            "members: [{{name: \"scale\" claim: \"{}\"}}]",
+            base.claim("Box", "scale")
+        );
+        assert!(bytes.contains(&entry), "{bytes}");
     }
 }

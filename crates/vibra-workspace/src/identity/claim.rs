@@ -27,7 +27,7 @@ use vibra_ir::{
     encode_binders,
 };
 use vibra_resolve::{Resolution, ResolvedDeclaration};
-use vibra_syntax::source::{Callable, Expr};
+use vibra_syntax::source::{Callable, Expr, Ident, TypeBody, TypeExpr, TypeForm};
 use vibra_syntax::{
     Declaration, Document, FieldSchema, IntegerSuffix, Module, RecordSchema, Schema,
     Slot, TypeDecl, TypedDocument, TypedNode, VariantSchema, canonical_string, decode,
@@ -255,6 +255,7 @@ pub fn claim_schema() -> Schema {
             FieldSchema::required("access", access()),
             FieldSchema::optional("representationAccess", access()),
             FieldSchema::optional("signature", signature_record()),
+            FieldSchema::optional("order", Slot::list(Slot::Str(None))),
             FieldSchema::required(
                 "defaults",
                 Slot::dict(Slot::Str(None), Slot::Str(None)),
@@ -275,9 +276,7 @@ pub fn claim_schema() -> Schema {
                 "members",
                 Slot::list(record(vec![
                     FieldSchema::required("name", Slot::Str(None)),
-                    FieldSchema::required("kind", kind()),
-                    FieldSchema::required("access", access()),
-                    FieldSchema::optional("signature", signature_record()),
+                    FieldSchema::required("claim", Slot::Str(Some(identity_spelling))),
                 ])),
             ),
             FieldSchema::required(
@@ -313,18 +312,16 @@ pub struct ClaimGuard {
     pub consequence: Option<String>,
 }
 
-/// One member of a type or an interface.
+/// One member of a type or an interface: its name and its own claim
+/// identity, which determines its kind, access, signature, defaults, and
+/// guards, so the owner's claim tells apart every two members whose claims
+/// differ.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClaimMember {
     /// The member's name.
     pub name: String,
-    /// The member's declaration kind atom.
-    pub kind: String,
-    /// The member's own access atom.
-    pub access: String,
-    /// The canonical bytes of its signature record, absent for an
-    /// associated type.
-    pub signature: Option<String>,
+    /// The member's claim identity.
+    pub claim: String,
 }
 
 /// One binding of a target fact: a leaf and its recipe identity.
@@ -367,6 +364,10 @@ pub struct ClaimParts {
     pub representation_access: Option<String>,
     /// The canonical bytes of the signature record.
     pub signature: Option<String>,
+    /// For a type, the names of the fields of its record representation or
+    /// of its cases, and for a case the names of its fields, in declaration
+    /// order (`order`); `None` for any other declaration.
+    pub order: Option<Vec<String>>,
     /// Each labelled default: the label and the canonical source text of
     /// its constant.
     pub defaults: Vec<(String, String)>,
@@ -487,6 +488,16 @@ fn written(parts: &ClaimParts) -> String {
     if let Some(signature) = &parts.signature {
         fields.push(format!("signature: {signature}"));
     }
+    if let Some(order) = &parts.order {
+        fields.push(format!(
+            "order: [{}]",
+            order
+                .iter()
+                .map(|name| canonical_string(name))
+                .collect::<Vec<_>>()
+                .join(" ")
+        ));
+    }
     let defaults = parts
         .defaults
         .iter()
@@ -535,17 +546,11 @@ fn written(parts: &ClaimParts) -> String {
         let members = members
             .iter()
             .map(|member| {
-                let mut text = format!(
-                    "{{name: {} kind: {} access: {}",
+                format!(
+                    "{{name: {} claim: {}}}",
                     canonical_string(&member.name),
-                    member.kind,
-                    member.access
-                );
-                if let Some(signature) = &member.signature {
-                    let _ = write!(text, " signature: {signature}");
-                }
-                text.push('}');
-                text
+                    canonical_string(&member.claim)
+                )
             })
             .collect::<Vec<_>>();
         fields.push(format!("members: [{}]", members.join(" ")));
@@ -1050,33 +1055,85 @@ fn implementations(
         .collect())
 }
 
-/// The `members` entry of each member of `owner` its kind admits: a case
-/// with `definition`'s case signature, a callable with its own, an
-/// associated type with none.
+/// The `members` entry of each member of `owner`: a case, a `fn` or `proc`
+/// member, or an associated type, each with its name and its own claim
+/// identity. A member's claim reads its owner's definition and never its
+/// owner's claim, so no claim depends on itself; a member with no claim
+/// leaves the field undecided.
 fn member_entries(
     inputs: &ClaimInputs<'_>,
     owner: &ResolvedDeclaration,
-    definition: Option<&TypeDefinition>,
 ) -> Result<Option<Vec<ClaimMember>>, Omission> {
     let mut members = Vec::new();
     for member in members_of(inputs, owner) {
         let kind = member.anchor().kind().as_atom();
-        let signature = match (kind, definition) {
-            ("@case", Some(definition)) => {
-                Some(case_signature(definition, member.anchor().name())?)
-            }
-            ("@fn" | "@proc", _) => Some(inputs.signature(member.identity().as_str())?),
-            ("@associatedType", _) => None,
-            _ => continue,
-        };
+        if !matches!(kind, "@case" | "@fn" | "@proc" | "@associatedType") {
+            continue;
+        }
+        let name = member.anchor().name();
+        let claim = claim_of(member, inputs).map_err(|omission| {
+            Omission::new(format!(
+                "the `members` field is not decided: the member `{name}` has no claim: {}",
+                omission.0
+            ))
+        })?;
         members.push(ClaimMember {
-            name: member.anchor().name().to_owned(),
-            kind: kind.to_owned(),
-            access: member.access().as_atom().to_owned(),
-            signature,
+            name: name.to_owned(),
+            claim: claim.identity(),
         });
     }
     Ok((!members.is_empty()).then_some(members))
+}
+
+/// The names of `fields`, in written order.
+fn field_names(fields: &[(Ident<'_>, TypeExpr<'_>)]) -> Vec<String> {
+    fields
+        .iter()
+        .map(|(name, _)| name.text().to_owned())
+        .collect()
+}
+
+/// The `order` of the written type `written`: the fields of a record
+/// written after `of`, or the cases, in declaration order; empty for any
+/// other body.
+fn type_order(written: &TypeDecl<'_>) -> Result<Vec<String>, Omission> {
+    match written.body() {
+        Some(TypeBody::Cases(cases)) => cases
+            .iter()
+            .map(|case| {
+                case.name()
+                    .map(|name| name.text().to_owned())
+                    .ok_or_else(|| Omission::new("a case has no name"))
+            })
+            .collect(),
+        Some(TypeBody::Of(of)) => Ok(match of.form() {
+            Some(TypeForm::Record(fields)) => field_names(&fields),
+            _ => Vec::new(),
+        }),
+        _ => Ok(Vec::new()),
+    }
+}
+
+/// The `order` of the case `name` of the type written at `owner`'s span:
+/// its fields in declaration order, empty for a case without fields.
+fn case_order(
+    inputs: &ClaimInputs<'_>,
+    owner: &ResolvedDeclaration,
+    name: &str,
+) -> Result<Vec<String>, Omission> {
+    let (module, _) = inputs.source(owner)?;
+    let Some(Written::Type(written)) = written_at(&module, owner.span()) else {
+        return Err(Omission::new("the case's type is not written at its span"));
+    };
+    let case = written
+        .cases()
+        .into_iter()
+        .find(|case| case.name().is_some_and(|written| written.text() == name))
+        .ok_or_else(|| Omission::new("the case is not written in its type"))?;
+    Ok(case
+        .fields()
+        .map(|fields| field_names(&fields))
+        .unwrap_or_default())
 }
 
 /// The canonical bytes of the signature record `{binders: …}` of a
@@ -1098,7 +1155,7 @@ fn interface_parts(
     let identity = declaration.identity().as_str();
     parts.signature = Some(inputs.signature(identity)?);
     parts.implementations = implementations(inputs, declaration)?;
-    parts.members = member_entries(inputs, declaration, None)?;
+    parts.members = member_entries(inputs, declaration)?;
     Ok(())
 }
 /// The claim parts of the type `declaration`.
@@ -1138,8 +1195,9 @@ fn type_parts(
             invariant.consequence(),
         )?);
     }
+    parts.order = Some(type_order(&written)?);
     parts.implementations = implementations(inputs, declaration)?;
-    parts.members = member_entries(inputs, declaration, Some(definition))?;
+    parts.members = member_entries(inputs, declaration)?;
     Ok(())
 }
 
@@ -1254,6 +1312,7 @@ pub fn claim_of(
             let definition = inputs.definition(owner.identity().as_str())?;
             parts.signature =
                 Some(case_signature(definition, declaration.anchor().name())?);
+            parts.order = Some(case_order(inputs, owner, declaration.anchor().name())?);
         }
         "@associatedType" => {}
         "@interface" => interface_parts(inputs, declaration, &mut parts)?,
