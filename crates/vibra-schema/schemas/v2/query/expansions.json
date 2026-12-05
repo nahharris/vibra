@@ -34,8 +34,9 @@
       ]
     },
     "identity": {
+      "description": "A declaration identity; the identity of a member or a choice of an impl block is its block's identity, '.', and its name.",
       "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$"
+      "pattern": "^sha256:[0-9a-f]{64}(\\.[A-Za-z][A-Za-z0-9]*)?$"
     },
     "nullableIdentity": {
       "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/identity" }]

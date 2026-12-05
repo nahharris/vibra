@@ -135,14 +135,15 @@ short, preferably one word: `edit imports` organizes imports.
   pin before its plan, and answers what the write would answer there.
 - `edit fix` needs exactly one applicable safe fix. `edit rename` needs a
   subject atom that names a declaration with an identity: a top-level
-  declaration of a local unit, a member, a case, or an associated type. A
-  field, a labelled parameter, a type parameter, and a local have no subject
-  and are rewritten with `replace` of the slot that holds them; a subject
-  that names no identity is invalid input. A subject that selects nothing is
-  invalid input; one whose part selects several candidates with no ordinal part
-  after it is `@tool.invalidPlan` with each candidate related, and so is a
-  plan whose operations name slots that nest or overlap. No tool guesses an
-  edit. `reference` takes no snapshot and reads no file of the workspace.
+  declaration of a local unit, a member, a case, an associated type, or a choice
+  of an `impl` block. A field, a labelled parameter, a type parameter, and a
+  local have no subject and are rewritten with `replace` of the slot that holds
+  them; a subject that names no identity is invalid input. A subject that
+  selects nothing is invalid input; one whose part selects several candidates
+  with no ordinal part after it is `@tool.invalidPlan` with each candidate
+  related, and so is a plan whose operations name slots that nest or overlap. No
+  tool guesses an edit. `reference` takes no snapshot and reads no file of the
+  workspace.
 
 ### Program arguments, execution and evaluation
 
@@ -1202,6 +1203,16 @@ the check established. The `declarations` expansion is decided per
 declaration, so an error elsewhere, a name error included, leaves the records
 of the sound declarations stated.
 
+A name token is a reference exactly when what it names has an identity, and a
+reference is recorded where resolution binds the name, its `to` the
+declaration named. A path, the bare name of an associated type, and a label
+that names an associated type of the interface it is applied to, as `Item` in
+`Source(Item: I32)`, are references; a label that names a labelled parameter
+names nothing with an identity and is no reference. A choice of an `impl`
+block is a declaration, a member of its block with the block's identity, `.`,
+and its name; resolution pairs it once with the associated type of its name,
+which it implements as a member of the block implements an interface member.
+
 The example's `id` is the declaration identity test vector of the
 [type chapter](02-type-system.md#declared-types), which matches its module
 and name. The record has no `facts`:
@@ -1442,24 +1453,25 @@ and a pinned command refuses the approval the interrupted write left stale.
 A backend that cannot replace a document by one rename, cannot create a
 file exclusively, or cannot lock a file MUST refuse before writing.
 
-Rename rejects discards, generated nodes, keywords, and a new name that is
-a reserved word or a prelude name; a collision, a shadowing, or a private
-access the new name causes is a resulting diagnostic. A rename edits the
-renamed declaration's name and every token bound to its identity, and no
-other; an equal atom, an equal string, and a name bound to another declaration
-are left alone. Edits reach the modules and project files of the local
-packages, a `@path` dependency beneath the root included, and syntax-only
-formatting reaches a confined `.vib` or `.vibon` file that is no module, no
-project file, no approval, and no lock, which enters no snapshot and voids
-no approval; no edit reaches a vendored tree, the lock, or an approval.
-Organizing imports sorts a module's imports and removes every import no
-reference of the module resolves through, keeping one whose removal the
-check would report; it changes neither resolution nor operand order. An
-edit may change a pinned test, a claim, or a policy: its plan states which
-approvals the result voids, and under `--expect-approval` an edit whose
-result would void the pinned approval fails with nothing written. Creating
-or replacing an approval is `approve --write` and is never implied by a
-plan's `--write`.
+Rename rejects discards, generated nodes, keywords, and a new name that is a
+reserved word or a prelude name; a collision, a shadowing, or a private access
+the new name causes is a resulting diagnostic. A rename edits the renamed
+declaration's name and every token bound to its identity, and no other; the
+rename of an interface member or an associated type also renames each member or
+choice of an `impl` block paired with it, and every token bound to those; an
+equal atom, an equal string, and a name bound to another declaration are left
+alone. Edits reach the modules and project files of the local packages, a
+`@path` dependency beneath the root included, and syntax-only formatting reaches
+a confined `.vib` or `.vibon` file that is no module, no project file, no
+approval, and no lock, which enters no snapshot and voids no approval; no edit
+reaches a vendored tree, the lock, or an approval. Organizing imports sorts a
+module's imports and removes every import no reference of the module resolves
+through, keeping one whose removal the check would report; it changes neither
+resolution nor operand order. An edit may change a pinned test, a claim, or a
+policy: its plan states which approvals the result voids, and under
+`--expect-approval` an edit whose result would void the pinned approval fails
+with nothing written. Creating or replacing an approval is `approve --write` and
+is never implied by a plan's `--write`.
 
 ## MCP server
 

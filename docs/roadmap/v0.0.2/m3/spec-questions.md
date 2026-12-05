@@ -986,14 +986,18 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   are renameable: a module, a local, a labelled parameter whose label is
   part of the call contract, a case, a field, a type parameter, an entity
   of `@std`? And what does `postconditions` hold?
-- **Ruling (Hannah).** `edit rename` renames what an atom names: a
-  declaration with an identity, and its subject is that atom. Renameable:
-  a top-level declaration of a local unit, a member, a case, and an
-  associated type. A field, a labelled parameter, a type parameter, and a
-  local have no subject ([Q1](#q1-how-an-agent-changes-code),
-  [Q48](#q48-the-slot-subject-grammar)) and are rewritten with `replace`
-  of the slot that holds them. A subject that names no identity, such as a
-  section slot or a name that is a field, is invalid input.
+- **Ruling (Hannah).** `edit rename` renames what an atom names: a declaration
+  with an identity, and its subject is that atom. Renameable: a top-level
+  declaration of a local unit, a member, a case, an associated type, and a
+  choice of an `impl` block. The rename of an associated type renames every
+  choice paired with it and every token bound to them, as the rename of an
+  interface member renames every member that implements it
+  ([Q65](#q65-the-rename-of-an-associated-type-and-its-choices)). A field, a
+  labelled parameter, a type parameter, and a local have no subject
+  ([Q1](#q1-how-an-agent-changes-code), [Q48](#q48-the-slot-subject-grammar))
+  and are rewritten with `replace` of the slot that holds them. A subject that
+  names no identity, such as a section slot or a name that is a field, is
+  invalid input.
 - **Ruling (integrator).** Not renameable, as invalid input: a
   module, which is a file (a move is `remove` and `insert`, reported as
   the identity change it is); `_`; a `@std` or vendored entity; a name of a
@@ -2871,16 +2875,34 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `@type.missingAbstractMember` (the implementation no longer chooses the
   new name) and `@name.unknownSymbol` (the interface has no associated
   type of the old name).
-- **Open; recommended answer.** A choice is a declaration: resolution
-  records it as it records an `impl`'s members, with the identity of the
-  `impl` and the choice's name; the pairing is decided once, in
-  resolution, and read by the checker; and `Facts::implemented` and
-  `Facts::implementers` carry it, so the rename of an associated type
-  renames every choice paired with it and every token bound to those
-  choices. The alternative is that `edit rename` refuses an associated
-  type as invalid input until a choice has an identity.
-- **Depends.** The associated-type row of step 30, stopped until the
-  ruling; the index of step 33, which reads the same record.
+- **Ruling (integrator).** A choice is a declaration of kind
+  `@associatedType`: resolution records it as it records an `impl`'s
+  members, a member of its block with the block's identity, `.`, and its
+  name, and the access of the type or interface that holds the block. The
+  pairing is decided once, in resolution, where the names inside the block
+  are scoped (`Resolution::chooses`), and the checker reads it in
+  `Program::impl_body`; `Facts::implemented` and `Facts::implementers` carry
+  it both ways, so the rename of an associated type renames every choice
+  paired with it and every token bound to them, and a choice renamed alone
+  no longer conforms, its resulting diagnostics saying so. A name token is a
+  reference exactly when what it names has an identity: the label in
+  `Source(Item: I32)` names the associated type `Source.Item` and is a
+  reference to it, so a rename reaches it and the witness of every
+  declaration whose closure holds such a label holds that use; a label that
+  names a labelled parameter is no reference. A choice's identities follow
+  from the general rules: its claim states its kind and access, since no
+  client names a choice and what it chooses is in its block's
+  implementation record, which its owner's claim holds
+  ([Q41](#q41-members-in-a-claim)); it is no member of its owner, as no
+  member of an `impl` is; its witness covers its own text and what that
+  text binds. No witness depends on a choice, so no cycle is formed, and no
+  claim changes.
+- **Depends.** Steps 24 and 30; the index of step 33, which reads the same
+  record. Rows `V2-TOOL-edit-rename-associated-type`,
+  `V2-TOOL-edit-rename-associated-choice`,
+  `V2-TOOL-query-expand-references-label`,
+  `V2-TOOL-query-slot-impl-choice`.
+
 ## Where the tree contradicts the M3 chapters
 
 These are not open questions. Each is a place where the code as it stands

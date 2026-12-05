@@ -1132,4 +1132,56 @@ mod fix_identity {
         assert_ne!(first.claim("Box", "scale"), second.claim("Box", "scale"));
         assert_ne!(first.claim("", "Box"), second.claim("", "Box"));
     }
+
+    /// Q65: a choice of an `impl` is a declaration, a member of its block
+    /// with the block's identity, `.`, and its name. Resolution pairs it
+    /// with the interface's associated type once, and the checker's facts
+    /// carry that pairing both ways. Each choice has a claim and a witness;
+    /// it is no member of its owner, whose claim holds it through the
+    /// implementation record.
+    #[test]
+    fn q65_a_choice_is_a_declaration_paired_with_its_associated_type() {
+        let checked = Checked::of(&super::corpus_claims::tree(
+            "V2-TOOL-edit-rename-associated-type",
+        ));
+        let associated = checked.declaration("@app.source", "Source", "Item");
+        let mut choices = checked
+            .resolution
+            .declarations()
+            .iter()
+            .filter(|declaration| {
+                declaration.anchor().kind().as_atom() == "@associatedType"
+                    && declaration.implementation().is_some()
+            })
+            .map(|declaration| declaration.identity().as_str().to_owned())
+            .collect::<Vec<_>>();
+        choices.sort();
+        assert_eq!(choices.len(), 2, "{choices:?}");
+        let facts = checked
+            .check
+            .check()
+            .map(vibra_types::CheckResult::facts)
+            .expect("the facts");
+        for choice in &choices {
+            assert!(choice.ends_with(".Item"), "{choice}");
+            assert_eq!(
+                checked.resolution.chooses(choice),
+                Some(associated.identity())
+            );
+            assert_eq!(
+                facts.implemented(choice),
+                Some(associated.identity().as_str())
+            );
+            let identities = checked.identities();
+            let found = identities.declarations.get(choice).expect("identities");
+            assert!(found.claim.is_ok() && found.witness.is_ok(), "{found:?}");
+        }
+        let mut implementers = facts.implementers(associated.identity().as_str());
+        implementers.sort_unstable();
+        assert_eq!(implementers, choices);
+        let square = checked
+            .record("@app.square", "", "Square")
+            .canonical_bytes();
+        assert!(!square.contains("members:"), "{square}");
+    }
 }

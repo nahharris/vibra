@@ -878,3 +878,125 @@ fn the_binding_guard_reads_a_module_staging_lays_out_anew() {
         other => panic!("{other:?}"),
     }
 }
+
+const ASSOCIATED: &str = "V2-TOOL-edit-rename-associated-type";
+const CHOICE: &str = "V2-TOOL-edit-rename-associated-choice";
+
+/// `V2-TOOL-edit-rename-associated-type` (Q65): the associated type, the
+/// choice of each `impl` resolution paired with it (two, in two modules),
+/// the use inside each `impl`, and the label that names it through a bound
+/// are renamed; the result is clean.
+#[test]
+fn an_associated_type_is_renamed_with_its_choices() {
+    let (tree, proposal) = proposal(ASSOCIATED);
+    assert_eq!(proposal.plan.resulting_diagnostics, []);
+    let paths = proposal
+        .plan
+        .documents
+        .iter()
+        .map(|document| document.path.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        paths,
+        [
+            "src/app/measure.vib",
+            "src/app/source.vib",
+            "src/app/square.vib",
+            "src/app/word.vib"
+        ]
+    );
+    for path in paths {
+        let before = tree.read(path);
+        assert_eq!(
+            staged(&proposal, path),
+            before.replace("Item", "Element"),
+            "{path}"
+        );
+    }
+}
+
+/// `V2-TOOL-edit-rename-associated-type`, written: every reference of every
+/// module is bound to the declaration it was bound to before, the
+/// associated type and the choices paired with it counting as themselves
+/// under the new name.
+#[test]
+fn an_associated_type_rename_keeps_every_binding() {
+    let tree = case_tree(ASSOCIATED);
+    let (before, references_before) = resolved(tree.path());
+    let outcome = write(tree.path(), &case_operations(ASSOCIATED));
+    assert!(
+        matches!(outcome.applied, Applied::Applied(_)),
+        "{:?}",
+        outcome.applied
+    );
+    let (after, references_after) = resolved(tree.path());
+    let place = |declarations: &[Declared], to: &str, renamed: bool| {
+        declarations
+            .iter()
+            .find(|declaration| declaration.identity == to)
+            .map(|declaration| {
+                let name = if renamed && declaration.name == "Item" {
+                    "Element".to_owned()
+                } else {
+                    declaration.name.clone()
+                };
+                (
+                    declaration.source_id.clone(),
+                    declaration.owner.clone(),
+                    name,
+                )
+            })
+    };
+    assert_eq!(
+        references_before.keys().collect::<Vec<_>>(),
+        references_after.keys().collect::<Vec<_>>()
+    );
+    for (module, targets) in &references_before {
+        let expected = targets
+            .iter()
+            .map(|to| place(&before, to, true))
+            .collect::<Vec<_>>();
+        let found = references_after[module]
+            .iter()
+            .map(|to| place(&after, to, false))
+            .collect::<Vec<_>>();
+        assert_eq!(found, expected, "{module}");
+    }
+    let named = |name: &str| {
+        after
+            .iter()
+            .filter(|declaration| declaration.name == name)
+            .count()
+    };
+    assert_eq!((named("Element"), named("Item")), (3, 0));
+}
+
+/// `V2-TOOL-edit-rename-associated-choice` (Q65): a rename whose subject is
+/// one choice of an `impl` renames that choice's own name and nothing else;
+/// its implementation then does not conform, and the resulting diagnostics
+/// say so, as for a member renamed alone.
+#[test]
+fn a_choice_renamed_alone_no_longer_conforms() {
+    let (tree, proposal) = proposal(CHOICE);
+    let paths = proposal
+        .plan
+        .documents
+        .iter()
+        .map(|document| document.path.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(paths, ["src/app/square.vib"]);
+    assert_eq!(
+        staged(&proposal, "src/app/square.vib"),
+        tree.read("src/app/square.vib")
+            .replace("type Item of", "type Element of")
+    );
+    let found = codes(&proposal);
+    assert!(
+        found.contains(&DiagnosticCode::TypeMissingAbstractMember),
+        "{found:?}"
+    );
+    assert!(
+        found.contains(&DiagnosticCode::NameUnknownSymbol),
+        "{found:?}"
+    );
+}

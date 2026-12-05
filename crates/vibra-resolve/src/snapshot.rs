@@ -273,6 +273,10 @@ pub struct Resolution {
     /// The resolved references inside the embedded library's modules; not
     /// part of the observation.
     pub(crate) library_references: Vec<ResolvedReference>,
+    /// Each choice of an `impl` block, local or of the embedded library, by
+    /// identity, with the associated type it chooses; not part of the
+    /// observation.
+    pub(crate) chosen: std::collections::BTreeMap<String, DeclarationId>,
     pub(crate) diagnostics: Vec<Diagnostic>,
     pub(crate) visible: Vec<Visibility>,
     /// Every local binding, each with its binder's span and the link of the
@@ -360,6 +364,23 @@ impl Resolution {
     #[must_use]
     pub fn library_references(&self) -> &[ResolvedReference] {
         &self.library_references
+    }
+
+    /// The associated type the choice `choice` of an `impl` block chooses:
+    /// the one decision of that pairing, which the checker reads. `None` for
+    /// a declaration that is no choice, and for a choice whose interface
+    /// declares no associated type of its name. It is not part of the
+    /// `@resolved.v2` observation.
+    #[must_use]
+    pub fn chooses(&self, choice: &str) -> Option<&DeclarationId> {
+        self.chosen.get(choice)
+    }
+
+    /// Each choice of an `impl` block, by identity, with the associated type
+    /// it chooses ([`Self::chooses`]).
+    #[must_use]
+    pub fn chosen(&self) -> &std::collections::BTreeMap<String, DeclarationId> {
+        &self.chosen
     }
 
     /// The reader's and resolution's diagnostics, sorted by source, start,

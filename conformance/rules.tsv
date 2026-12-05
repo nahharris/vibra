@@ -1655,3 +1655,6 @@ V2-TOOL-fix-identity-impl-in-type	active	05-tooling.md#snapshot-claim-and-witnes
 V2-TOOL-fix-identity-field-order	active	05-tooling.md#snapshot-claim-and-witness-identity
 V2-TOOL-fix-identity-case-order	active	05-tooling.md#snapshot-claim-and-witness-identity
 V2-TOOL-fix-identity-member-claims	active	05-tooling.md#snapshot-claim-and-witness-identity
+V2-TOOL-edit-rename-associated-type	active	05-tooling.md#transactional-edit-plans
+V2-TOOL-edit-rename-associated-choice	active	05-tooling.md#transactional-edit-plans
+V2-TOOL-query-expand-references-label	active	05-tooling.md#workspace-queries

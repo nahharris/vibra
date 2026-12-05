@@ -59,6 +59,7 @@ Cases are `query` under `toolingV2`.
 | Case id | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
 | `V2-TOOL-query-expand-references` | positive | `@app.math.double --expand references` with three uses in two modules | three reference records sorted by source, start, end, each `from` the enclosing declaration's identity | 05 Index records: `references` |
+| `V2-TOOL-query-expand-references-label` | positive | `@app.source.Source.Item --expand references` on the tree of `V2-TOOL-edit-rename-associated-type` | four reference records: the use in the interface member, the use in each `impl` member, `from` the member's identity, the block's and its name, and the label in `Source(Item: I32)` | 05: `A name token is a reference exactly when what it names has an identity`; Q65 |
 | `V2-TOOL-query-expand-members` | positive | `@app.model.User --expand members` | the records of its fields' owner's members: the `fn` and `proc` members | 05: `members` |
 | `V2-TOOL-query-expand-calls` | positive | a `fn` called twice and passed once as a value | two application facts of kind `@function` | 05: "`calls` holds the edges that execute a function" |
 | `V2-TOOL-query-expand-applications` | positive | a constructor applied, a plan built, a field read | `applications` holds `@constructor`, `@procPlan`, `@recordProjection` facts | 05: "`applications` also holds constructions, projections, collection lookups, and the building of plans" |

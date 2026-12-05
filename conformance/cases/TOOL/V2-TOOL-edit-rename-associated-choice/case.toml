@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-rename-associated-choice"
+rule = "V2-TOOL-edit-rename-associated-choice"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: one choice of an impl block renamed alone: its own name only, after which the implementation does not conform"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"
