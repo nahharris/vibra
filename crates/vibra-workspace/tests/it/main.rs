@@ -28,6 +28,7 @@ mod format;
 mod graph;
 mod identities;
 mod limits;
+mod lint;
 mod present;
 mod probes;
 mod project;

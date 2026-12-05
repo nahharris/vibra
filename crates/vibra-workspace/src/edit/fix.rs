@@ -142,13 +142,21 @@ fn applicable_in(
     Ok(diagnostics
         .iter()
         .filter(|diagnostic| {
-            diagnostic.code().fix_capability() == FixCapability::Safe
-                && diagnostic.fixes().iter().any(|fix| fix.is_safe())
+            offers_safe_fix(diagnostic)
                 && diagnostic.source_id() == Some(slot.path.as_str())
                 && slot.span.contains_span(diagnostic.primary_span())
         })
         .cloned()
         .collect())
+}
+
+/// Whether `diagnostic` offers a safe fix: its code's fix capability is
+/// `@safe` and the check attached a safe fix to it. `edit fix` and `lint`
+/// apply exactly these.
+#[must_use]
+pub fn offers_safe_fix(diagnostic: &Diagnostic) -> bool {
+    diagnostic.code().fix_capability() == FixCapability::Safe
+        && diagnostic.fixes().iter().any(|fix| fix.is_safe())
 }
 
 /// The invalid-input answer, and why.

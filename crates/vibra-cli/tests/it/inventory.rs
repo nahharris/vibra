@@ -186,6 +186,7 @@ fn the_new_rows_name_their_operations_and_help_is_unchanged() {
             ["reference"] => &["reference"],
             ["fmt"] => &["format"],
             ["check"] => &["workspaceCheck"],
+            ["lint"] => &["workspaceCheck", "edit"],
             ["test"] => &["workspaceTest"],
             ["run"] => &["workspaceRun"],
             ["query"] => &["query"],
@@ -215,6 +216,7 @@ fn the_new_rows_name_their_operations_and_help_is_unchanged() {
     let supported = [
         "fmt",
         "check",
+        "lint",
         "test",
         "run",
         "approve",

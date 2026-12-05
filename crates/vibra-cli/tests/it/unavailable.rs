@@ -7,9 +7,9 @@ use crate::support::{envelope, run};
 
 #[test]
 fn unavailable_command() {
-    let (code, document) = envelope(&["--format", "json", "lint"]);
+    let (code, document) = envelope(&["--format", "json", "build"]);
     assert_eq!(code, 4);
-    assert_eq!(document["command"], "lint");
+    assert_eq!(document["command"], "build");
     assert_eq!(document["status"], "unsupported");
     assert_eq!(document["result"], "@command.unavailable");
     assert_eq!(document["workspaceRevision"], json!(null));
@@ -34,7 +34,7 @@ fn unavailable_command() {
     assert!(
         notes
             .iter()
-            .any(|note| note.as_str().is_some_and(|text| text.contains("`lint`"))),
+            .any(|note| note.as_str().is_some_and(|text| text.contains("`build`"))),
         "a note names the command: {notes:?}"
     );
 }
@@ -70,9 +70,9 @@ fn unavailable_each() {
         checked += 1;
     }
     assert_eq!(
-        checked, 8,
-        "every line of the inventory but `help`, `fmt`, `check`, `test`, `run`, `approve`, `eval`, \
-         `query`, `reference`, the written edits, `edit rename`, `edit imports`, and `edit fix`"
+        checked, 7,
+        "every line of the inventory but `help`, `fmt`, `check`, `lint`, `test`, `run`, `approve`, \
+         `eval`, `query`, `reference`, the written edits, `edit rename`, `edit imports`, and `edit fix`"
     );
 }
 
@@ -85,10 +85,10 @@ fn well_formed_lines_with_operands_and_options_are_unavailable() {
         &["project", "add", "target", "(record name: @app)", "--write"],
         &["project", "remove", "dependency", "@lib", "--write"],
         &["project", "sync"],
-        &["lint", "@app", "--write"],
+        &["build", "@app"],
         &["build"],
         &["build", "@app", "--target", "x86_64-pc-windows-msvc"],
-        &["lint"],
+        &["project", "remove", "target", "@app"],
         &["mcp"],
         &["mcp", "--read-only", "x"],
         &["check", "--write-nothing"],
@@ -108,12 +108,12 @@ fn well_formed_lines_with_operands_and_options_are_unavailable() {
 
 #[test]
 fn unavailable_in_human_format_is_one_line_on_standard_error() {
-    let outcome = run(&["lint", "@app"]);
+    let outcome = run(&["build", "@app"]);
     assert_eq!(outcome.code, 4);
     assert!(outcome.stdout.is_empty());
     assert_eq!(outcome.stderr.lines().count(), 1, "{:?}", outcome.stderr);
     assert!(outcome.stderr.starts_with("@error @tool.unavailable:"));
-    assert!(outcome.stderr.contains("`lint`"));
+    assert!(outcome.stderr.contains("`build`"));
 }
 
 #[test]
@@ -149,7 +149,15 @@ fn the_expectations_are_grammar_and_unavailable_lines_stay_unavailable() {
             "--expect-revision",
             "sha256:00",
         ],
-        &["lint", "--expect-approval", "sha256:00", "--write"],
+        &[
+            "project",
+            "remove",
+            "target",
+            "@app",
+            "--expect-approval",
+            "sha256:00",
+            "--write",
+        ],
     ];
     for line in unavailable {
         let mut arguments = vec!["--format", "json"];
@@ -214,27 +222,26 @@ fn check_under_a_pin_with_no_approval_is_refused() {
 }
 
 /// The seams of step 02: each `edit` subcommand that plans one operation
-/// names a kind the operation table of `vibra_workspace::edit` holds, so its
-/// planner is reached through the table; removing the kind's entry fails
-/// this test.
+/// names a kind of the operation table of `vibra_workspace::edit`, so its
+/// planner is reached through the table: written for `replace`, `insert`,
+/// and `remove`, derived for the others. The table has an arm for every
+/// kind, so a kind without a planner does not compile.
 #[test]
 fn every_edit_subcommand_plans_through_the_table() {
     use vibra_cli::edit::{fix, imports, insert, remove, rename, replace};
-    use vibra_workspace::edit::{OPERATIONS, OperationKind, planner};
-    let kinds = [
-        replace::KIND,
-        insert::KIND,
-        remove::KIND,
-        rename::KIND,
-        imports::KIND,
-        fix::KIND,
-    ];
-    for kind in kinds.into_iter().chain([OperationKind::Format]) {
-        assert!(planner(kind).is_some(), "{kind:?} has a planner");
-        assert!(
-            OPERATIONS.iter().any(|(entry, _)| *entry == kind),
+    use vibra_workspace::edit::{Planner, planner};
+    for (kind, written) in [
+        (replace::KIND, true),
+        (insert::KIND, true),
+        (remove::KIND, true),
+        (rename::KIND, false),
+        (imports::KIND, false),
+        (fix::KIND, false),
+    ] {
+        assert_eq!(
+            matches!(planner(kind), Planner::Written),
+            written,
             "{kind:?}"
         );
     }
-    assert_eq!(OPERATIONS.len(), OperationKind::ALL.len());
 }

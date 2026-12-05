@@ -5,8 +5,8 @@ use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode, LineIndex};
 use vibra_schema::{
     ApprovalCause, ApprovalCauseKind, ApprovalRecord, ApprovalState,
     COMMAND_RESULT_SCHEMA, CommandCapability, CommandOutcome, DiagnosticDocument,
-    Envelope, HelpPayload, Limits, LintPayload, Payload, QUERY_SCHEMA_ID,
-    REFERENCED_SCHEMAS, Status, validate_against, validate_command_result,
+    Envelope, HelpPayload, Limits, Payload, QUERY_SCHEMA_ID, REFERENCED_SCHEMAS,
+    Status, validate_against, validate_command_result,
 };
 
 fn limits() -> Limits {
@@ -135,11 +135,11 @@ fn help_validates_and_its_payload_is_closed() {
 
 #[test]
 fn the_empty_payload_is_for_every_response_but_a_successful_help() {
-    let mut lint = envelope("lint", Status::Unsupported, CommandOutcome::Unavailable);
-    lint.diagnostics.push(unavailable_diagnostic());
-    validate_command_result(&value(&lint)).expect("unavailable validates");
+    let mut build = envelope("build", Status::Unsupported, CommandOutcome::Unavailable);
+    build.diagnostics.push(unavailable_diagnostic());
+    validate_command_result(&value(&build)).expect("unavailable validates");
 
-    let mut payload = value(&lint);
+    let mut payload = value(&build);
     payload["payload"] = json!({"accepted": true});
     assert!(validate_command_result(&payload).is_err());
 
@@ -149,19 +149,19 @@ fn the_empty_payload_is_for_every_response_but_a_successful_help() {
 
 #[test]
 fn an_unavailable_result_is_unsupported_and_carries_its_diagnostic() {
-    let mut lint = envelope("lint", Status::Unsupported, CommandOutcome::Unavailable);
-    lint.diagnostics.push(unavailable_diagnostic());
-    validate_command_result(&value(&lint)).expect("validates");
+    let mut build = envelope("build", Status::Unsupported, CommandOutcome::Unavailable);
+    build.diagnostics.push(unavailable_diagnostic());
+    validate_command_result(&value(&build)).expect("validates");
 
-    let mut wrong_status = value(&lint);
+    let mut wrong_status = value(&build);
     wrong_status["status"] = json!("passed");
     assert!(validate_command_result(&wrong_status).is_err());
 
-    let mut none = lint.clone();
+    let mut none = build.clone();
     none.diagnostics.clear();
     assert!(validate_command_result(&value(&none)).is_err());
 
-    let mut wrong_code = value(&lint);
+    let mut wrong_code = value(&build);
     wrong_code["diagnostics"][0]["code"] = json!("@tool.stalePlan");
     assert!(validate_command_result(&wrong_code).is_err());
 }
@@ -223,19 +223,20 @@ fn the_envelope_is_closed_and_rejects_unknown_fields_values_and_versions() {
 
 #[test]
 fn a_diagnostic_inside_the_envelope_is_validated_against_the_diagnostic_schema() {
-    let mut lint = envelope("lint", Status::Unsupported, CommandOutcome::Unavailable);
-    lint.diagnostics.push(unavailable_diagnostic());
-    let mut bad = value(&lint);
+    let mut build = envelope("build", Status::Unsupported, CommandOutcome::Unavailable);
+    build.diagnostics.push(unavailable_diagnostic());
+    validate_command_result(&value(&build)).expect("the envelope validates");
+    let mut bad = value(&build);
     bad["diagnostics"][0]["code"] = json!("@tool.unavailable-x");
     assert!(validate_command_result(&bad).is_err());
-    let mut span = value(&lint);
+    let mut span = value(&build);
     span["diagnostics"][0]["primarySpan"]["start"] = json!(5);
     assert!(validate_command_result(&span).is_err(), "start after end");
 }
 
 #[test]
 fn the_validated_value_is_an_error_not_a_panic_for_an_invalid_envelope() {
-    let mut invalid = envelope("lint", Status::Passed, CommandOutcome::Unavailable);
+    let mut invalid = envelope("build", Status::Passed, CommandOutcome::Unavailable);
     invalid.diagnostics.clear();
     let violation = invalid
         .to_validated_json()
@@ -293,23 +294,27 @@ fn the_approvals_are_closed_records_whose_causes_follow_the_state() {
     assert!(validate_command_result(&missing).is_err());
 }
 
-/// The payloads of the M3 commands not yet supported are the empty object,
-/// which the envelope of their unavailable lines carries and validates. The
-/// `edit` payload has its fields, tested in `edit_plan.rs`, and so have the
-/// `reference`, `approve`, and `eval` payloads, tested in
-/// `reference_payload.rs`, `approve_payload.rs`, and `eval_payload.rs`.
+/// Every M3 command has its payload's fields: the `edit` payload, tested in
+/// `edit_plan.rs`, and the `reference`, `approve`, `eval`, and `lint`
+/// payloads, tested in `reference_payload.rs`, `approve_payload.rs`,
+/// `eval_payload.rs`, and `lint_payload.rs`. A `lint` whose check reaches
+/// only unavailable inputs is `@command.unavailable` and carries the lint
+/// payload, not the empty object.
 #[test]
-fn the_new_payloads_are_the_empty_object() {
-    let payloads = [("lint", Payload::Lint(Box::new(LintPayload {})))];
-    for (command, payload) in payloads {
-        let mut unavailable =
-            envelope(command, Status::Unsupported, CommandOutcome::Unavailable);
-        unavailable.diagnostics.push(unavailable_diagnostic());
-        unavailable.payload = payload;
-        let document = value(&unavailable);
-        assert_eq!(document["payload"], json!({}), "{command}");
-        validate_command_result(&document).expect(command);
-    }
+fn an_unavailable_lint_carries_its_payload() {
+    let mut unavailable =
+        envelope("lint", Status::Unsupported, CommandOutcome::Unavailable);
+    unavailable.diagnostics.push(unavailable_diagnostic());
+    unavailable.payload = Payload::Lint(Box::default());
+    let document = value(&unavailable);
+    assert_eq!(
+        document["payload"],
+        json!({"accepted": false, "plan": null, "applied": false, "resultingRevision": null})
+    );
+    validate_command_result(&document).expect("lint");
+    let mut empty = document;
+    empty["payload"] = json!({});
+    assert!(validate_command_result(&empty).is_err());
 }
 
 /// 05 "Versioned envelope and results": every part of a published schema

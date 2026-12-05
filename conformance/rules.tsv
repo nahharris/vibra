@@ -1649,3 +1649,12 @@ V2-TOOL-edit-rename-module-invalid	active	05-tooling.md#transactional-edit-plans
 V2-TOOL-edit-rename-no-identity	active	05-tooling.md#command-surface
 V2-TOOL-edit-rename-interface-member	active	05-tooling.md#transactional-edit-plans
 V2-TOOL-edit-rename-impl-member	active	05-tooling.md#transactional-edit-plans
+V2-TOOL-lint-clean	active	05-tooling.md#command-surface
+V2-TOOL-lint-two-fixes	active	05-tooling.md#command-surface
+V2-TOOL-lint-target	active	05-tooling.md#command-surface
+V2-TOOL-lint-unsafe-left	active	05-tooling.md#command-surface
+V2-TOOL-lint-pinned-voids	active	05-tooling.md#command-surface
+V2-TOOL-edit-format-module	active	05-tooling.md#transactional-edit-plans
+V2-TOOL-edit-format-with-replace	active	05-tooling.md#transactional-edit-plans
+V2-TOOL-edit-format-canonical	active	05-tooling.md#transactional-edit-plans
+V2-TOOL-edit-format-not-a-module	active	05-tooling.md#command-surface
