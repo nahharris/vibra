@@ -40,6 +40,7 @@ mod help;
 mod invalid_input;
 mod inventory;
 mod limits;
+mod lint;
 mod nesting;
 mod output_bound;
 mod query_effects;

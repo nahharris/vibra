@@ -136,11 +136,6 @@ pub(crate) fn answered(
         response.payload = Payload::Edit(Box::default());
     };
     match answer {
-        Planned::Unavailable(diagnostic) => {
-            let mut unavailable = crate::unavailable(format, name);
-            unavailable.diagnostics = vec![diagnostic];
-            return unavailable;
-        }
         Planned::InvalidInput(reason) => return refusal(format, name, &reason),
         Planned::Ambiguous(diagnostic) | Planned::Stale(diagnostic) => {
             refuse(&mut response, vec![diagnostic])

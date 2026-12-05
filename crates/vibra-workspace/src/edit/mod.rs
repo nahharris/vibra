@@ -1,16 +1,16 @@
 //! Edits: the operation table, the plan, the staged tree, and the commit.
 //!
 //! `docs/spec/05-tooling.md`, "Transactional edit plans": a plan is a list of
-//! operations applied as one unit, whatever their order. One entry of
-//! [`OPERATIONS`] per operation kind says how its operations are planned: a
-//! written kind (`replace`, `insert`, `remove`) is resolved against its slot
-//! as written, and a derived kind names the deriver in the kind's own module,
-//! which computes the changes of the tree one operation makes. [`plan()`]
-//! asks each operation's deriver for its changes and then plans the whole
-//! list through [`operations::plan_derived`], so a step fills its deriver and
-//! one table entry, and writes no dispatch. The conformance handler and the
-//! command line reach the planners through [`plan()`]. A derived kind
-//! answers unavailable until its step.
+//! operations applied as one unit, whatever their order. [`planner`] is the
+//! operation table: one arm per operation kind says how its operations are
+//! planned, and the compiler holds it complete. A written kind (`replace`,
+//! `insert`, `remove`) is resolved against its slot as written, and a
+//! derived kind names the deriver in the kind's own module, which computes
+//! the changes of the tree one operation makes. [`plan()`] asks each
+//! operation's deriver for its changes and then plans the whole list through
+//! [`operations::plan_derived`], so a kind is one deriver and one arm, and
+//! writes no dispatch. The conformance handler and the command line reach
+//! the planners through [`plan()`].
 
 pub mod apply;
 pub mod coordination;
@@ -24,7 +24,7 @@ pub mod staged;
 
 use std::collections::BTreeMap;
 
-use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
+use vibra_diagnostics::Diagnostic;
 
 use crate::format_plan::WorkspaceCapture;
 use operations::Derived;
@@ -103,8 +103,6 @@ pub struct Proposal {
 /// What a planner answers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Planned {
-    /// The operation's kind is outside this release: one `@tool.unavailable`.
-    Unavailable(Diagnostic),
     /// The plan: valid as a unit, whatever its resulting diagnostics.
     Plan(Box<Proposal>),
     /// The plan as computed, which two of its operations make invalid (their
@@ -125,21 +123,6 @@ pub enum Planned {
     /// with the text each diagnostic's spans index, by source identity: an
     /// operation's text, or a composed or printed document.
     Syntax(Vec<Diagnostic>, std::collections::BTreeMap<String, String>),
-}
-
-impl Planned {
-    /// The unavailable answer of an operation of `kind`.
-    #[must_use]
-    pub fn unavailable(kind: OperationKind) -> Self {
-        Self::Unavailable(Diagnostic::new(
-            DiagnosticCode::ToolUnavailable,
-            ByteSpan::empty_at(0),
-            format!(
-                "the edit operation `{}` is not available in this release",
-                kind.as_str()
-            ),
-        ))
-    }
 }
 
 /// The deriver of one kind: the changes of the captured tree that one
@@ -167,74 +150,49 @@ impl std::fmt::Debug for Planner {
     }
 }
 
-/// The operation table: how every kind is planned, in [`OperationKind::ALL`]
-/// order.
-pub static OPERATIONS: [(OperationKind, Planner); 7] = [
-    (OperationKind::Replace, Planner::Written),
-    (OperationKind::Insert, Planner::Written),
-    (OperationKind::Remove, Planner::Written),
-    (OperationKind::Rename, Planner::Derived(rename::derive)),
-    (OperationKind::Imports, Planner::Derived(imports::derive)),
-    (OperationKind::Fix, Planner::Derived(fix::derive)),
-    (OperationKind::Format, Planner::Derived(lint::derive)),
-];
-
-/// The planner of `kind`, from [`OPERATIONS`].
+/// The operation table: how the operations of `kind` are planned. Every
+/// kind has its arm, so a kind without a planner does not compile.
 #[must_use]
-pub fn planner(kind: OperationKind) -> Option<Planner> {
-    OPERATIONS
-        .iter()
-        .find(|(entry, _)| *entry == kind)
-        .map(|(_, planner)| *planner)
+pub fn planner(kind: OperationKind) -> Planner {
+    match kind {
+        OperationKind::Replace | OperationKind::Insert | OperationKind::Remove => {
+            Planner::Written
+        }
+        OperationKind::Rename => Planner::Derived(rename::derive),
+        OperationKind::Imports => Planner::Derived(imports::derive),
+        OperationKind::Fix => Planner::Derived(fix::derive),
+        OperationKind::Format => Planner::Derived(lint::derive),
+    }
 }
 
 /// Plans `operations` against `capture` as one unit, through the table:
 /// each operation of a derived kind is derived by its kind's deriver, every
 /// change against the capture, and the whole list is then planned through
 /// [`operations::plan_derived`], so the order of the operations decides
-/// nothing. An unavailable operation answers before any other refusal,
-/// wherever it stands; then the first refusal of a derivation, in list
-/// order. `None` for no operation.
+/// nothing. A derivation that refuses answers, the first in list order.
+/// `None` for no operation.
 #[must_use]
 pub fn plan(capture: &WorkspaceCapture, operations: &[Operation]) -> Option<Planned> {
     if operations.is_empty() {
         return None;
     }
     let mut derived = BTreeMap::new();
-    let mut refused: Option<Planned> = None;
     for (index, operation) in operations.iter().enumerate() {
-        let answer = match planner(operation.kind()) {
-            Some(Planner::Written) => continue,
-            Some(Planner::Derived(derive)) => match derive(capture, operation) {
+        if let Planner::Derived(derive) = planner(operation.kind()) {
+            match derive(capture, operation) {
                 Ok(changes) => {
                     derived.insert(index, changes);
-                    continue;
                 }
-                Err(answer) => *answer,
-            },
-            None => Planned::Unavailable(Diagnostic::new(
-                DiagnosticCode::ToolUnavailable,
-                ByteSpan::empty_at(0),
-                format!(
-                    "no planner for the edit operation `{}`",
-                    operation.kind().as_str()
-                ),
-            )),
-        };
-        if matches!(answer, Planned::Unavailable(_)) {
-            return Some(answer);
+                Err(answer) => return Some(*answer),
+            }
         }
-        refused.get_or_insert(answer);
     }
-    Some(
-        refused
-            .unwrap_or_else(|| operations::plan_derived(capture, operations, &derived)),
-    )
+    Some(operations::plan_derived(capture, operations, &derived))
 }
 #[cfg(test)]
 mod tests {
     use super::plan::AtomText;
-    use super::{OPERATIONS, Operation, OperationKind, Planned, plan};
+    use super::{Operation, OperationKind, Planned, Planner, plan, planner};
     use crate::discovery::Discovery;
     use crate::format_plan::WorkspaceCapture;
     use crate::test_tree::Tree;
@@ -267,9 +225,9 @@ mod tests {
     }
 
     /// The seams of step 02: every kind reaches its own planner through the
-    /// table. The written operations of step 17, `fix`, `rename`, and
-    /// `imports` are planned; each other kind answers unavailable naming its
-    /// kind.
+    /// table, written exactly for `replace`, `insert`, and `remove`. In a
+    /// project with no target, every operation, written or derived, selects
+    /// nothing and is invalid input; no kind answers unavailable.
     #[test]
     fn every_kind_is_planned_through_the_table() -> Result<(), String> {
         let tree = Tree::new(&[(
@@ -277,27 +235,18 @@ mod tests {
             "{format: @project.v2 package: {name: \"a\" version: \"0.1.0\"} targets: [] dependencies: [:]}",
         )])?;
         let capture = WorkspaceCapture::capture(tree.path(), Discovery::Exact);
-        assert_eq!(
-            OPERATIONS.iter().map(|(kind, _)| *kind).collect::<Vec<_>>(),
-            OperationKind::ALL
-        );
         for kind in OperationKind::ALL {
-            let answer = plan(&capture, &[sample(kind)?]);
             let written = matches!(
                 kind,
                 OperationKind::Replace | OperationKind::Insert | OperationKind::Remove
-            ) || kind == OperationKind::Fix
-                || kind == OperationKind::Rename
-                || kind == OperationKind::Imports;
-            match answer {
-                Some(Planned::InvalidInput(_)) if written => {}
-                Some(Planned::Unavailable(diagnostic)) if !written => assert_eq!(
-                    diagnostic.message(),
-                    format!(
-                        "the edit operation `{}` is not available in this release",
-                        kind.as_str()
-                    )
-                ),
+            );
+            assert_eq!(
+                matches!(planner(kind), Planner::Written),
+                written,
+                "{kind:?}"
+            );
+            match plan(&capture, &[sample(kind)?]) {
+                Some(Planned::InvalidInput(_)) => {}
                 other => return Err(format!("{kind:?} planned: {other:?}")),
             }
         }

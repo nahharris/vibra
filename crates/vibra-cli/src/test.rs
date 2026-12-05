@@ -87,7 +87,7 @@ pub fn run(invocation: &Invocation) -> Response {
             SuiteResult::Diagnostics,
             Vec::new(),
             Vec::new(),
-            capture.diagnostics(),
+            &crate::check::capture_faults(invocation, &capture),
             Vec::new(),
         );
         reach(&mut response, capture.limits_reached());

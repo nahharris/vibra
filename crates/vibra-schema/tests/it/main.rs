@@ -13,6 +13,7 @@ mod command_result;
 mod diagnostic;
 mod edit_plan;
 mod eval_payload;
+mod lint_payload;
 mod payloads;
 mod query_payload;
 mod reference_payload;

@@ -1,0 +1,12 @@
+id = "V2-TOOL-lint-clean"
+rule = "V2-TOOL-lint-clean"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#command-surface: a tree whose check reports nothing: lint has no fix to plan and is accepted"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

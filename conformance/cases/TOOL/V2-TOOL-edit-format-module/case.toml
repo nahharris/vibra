@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-format-module"
+rule = "V2-TOOL-edit-format-module"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a module printed canonically by the formatter, the plan's one edit"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

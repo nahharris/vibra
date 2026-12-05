@@ -328,7 +328,9 @@ fn envelope(response: &Response) -> Result<Envelope, String> {
         .map(|(source_id, text)| (source_id.clone(), LineIndex::new(text.as_str())))
         .collect::<BTreeMap<_, _>>();
     // A span in an embedded library module is rendered against that module's
-    // text, named by its module atom.
+    // text, named by its module atom; a span in a document the command read
+    // no text of, such as a pinned file that does not exist, against the
+    // empty text, where offset 0 is line 1, column 1: no refusal is a trap.
     for source_id in response.diagnostics.iter().flat_map(|diagnostic| {
         diagnostic.source_id().into_iter().chain(
             diagnostic
@@ -337,9 +339,8 @@ fn envelope(response: &Response) -> Result<Envelope, String> {
                 .filter_map(|related| related.source_id.as_deref()),
         )
     }) {
-        if !indexes.contains_key(source_id)
-            && let Some(text) = library_source(source_id)
-        {
+        if !indexes.contains_key(source_id) {
+            let text = library_source(source_id).unwrap_or("");
             indexes.insert(source_id.to_owned(), LineIndex::new(text));
         }
     }
@@ -528,6 +529,7 @@ pub fn emit<W: Write, E: Write>(
                 Payload::Approve(approve) => {
                     crate::approve::write_human(response, approve, stdout);
                 }
+                Payload::Lint(lint) => crate::lint::write_human(lint, stdout),
                 Payload::Reference(reference) => {
                     let _ = write!(stdout, "{}", reference.text);
                 }

@@ -105,6 +105,9 @@ pub const EVAL_SCHEMA_ID: &str = "urn:vibra:schema:v2:eval";
 /// The identifier of the `query` payload schema.
 pub const QUERY_SCHEMA_ID: &str = "urn:vibra:schema:v2:query";
 
+/// The identifier of the `lint` payload schema.
+pub const LINT_SCHEMA_ID: &str = "urn:vibra:schema:v2:lint";
+
 /// Every schema the command result schema references, by identifier: one
 /// per payload under `schemas/v2/payloads/`, and one per query member under
 /// `schemas/v2/query/`, so the step that produces a payload or a member edits
@@ -148,7 +151,7 @@ pub const REFERENCED_SCHEMAS: &[(&str, &str)] = &[
         include_str!("../schemas/v2/payloads/approve.json"),
     ),
     (
-        "urn:vibra:schema:v2:lint",
+        LINT_SCHEMA_ID,
         include_str!("../schemas/v2/payloads/lint.json"),
     ),
     (

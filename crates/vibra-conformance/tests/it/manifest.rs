@@ -894,14 +894,11 @@ fn manifest_keys_belong_to_their_operations() {
     }
 }
 
-/// 07 "Case operations and inputs": "A handler that does not exist is
-/// unavailable". The `edit` handler plans its case, and an operation kind
-/// this tool does not support, here `@format`, answers unavailable, so the
-/// case is reported unavailable and never passed, whatever verdict it
-/// expects; the `query` and `eval` handlers run their cases, and a subject
+/// The `edit`, `query`, and `eval` handlers run their cases: the `edit`
+/// handler plans a `format` of an empty module, which plans, and a subject
 /// that names no function is invalid input to `eval`.
 #[test]
-fn the_new_handlers_run_or_answer_unavailable() {
+fn the_new_handlers_run_their_cases() {
     let project = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} \
                    targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}";
     let cases = [
@@ -915,7 +912,7 @@ fn the_new_handlers_run_or_answer_unavailable() {
             "V2-TOOL-edit-x",
             "edit",
             "operations = \"ops.vibon\"",
-            "unsupported",
+            "accepted",
         ),
         ("V2-TOOL-eval-x", "eval", "subject = \"@app.f\"", "refuted"),
     ];
@@ -957,28 +954,18 @@ fn the_new_handlers_run_or_answer_unavailable() {
     let runner = ConformanceRunner::new(standard_dispatcher());
     for case in &corpus {
         let report = runner.run_case(case);
-        if report.case_id != "V2-TOOL-edit-x" {
-            assert_eq!(report.status, CaseStatus::Passed, "{}", report.case_id);
-        } else {
-            assert!(
-                matches!(report.status, CaseStatus::Unavailable { .. }),
-                "{}: {:?}",
-                report.case_id,
-                report.status
-            );
-        }
+        assert_eq!(report.status, CaseStatus::Passed, "{}", report.case_id);
     }
     assert_eq!(corpus.len(), 3);
 }
 
-/// The seams of step 02: every operation kind driven through the `edit`
-/// handler is planned through the operation table of `vibra_workspace::edit`
-/// and answers unavailable with its planner's diagnostic; a kind removed
-/// from the table answers the fallback instead, which fails this test. The
-/// empty plan is no operation of the table: it is refuted as invalid input,
-/// with no payload.
+/// The seams of step 02: every derived operation kind driven through the
+/// `edit` handler is planned through the operation table of
+/// `vibra_workspace::edit`, and none answers unavailable. The empty plan is
+/// no operation of the table: it is refuted as invalid input, with no
+/// payload.
 #[test]
-fn every_edit_kind_answers_unavailable_through_the_table() {
+fn every_edit_kind_is_planned_through_the_table() {
     use vibra_workspace::edit::Operation;
     use vibra_workspace::edit::plan::AtomText;
     use vibra_workspace::{Discovery, WorkspaceCapture};
@@ -992,9 +979,6 @@ fn every_edit_kind_answers_unavailable_through_the_table() {
     write(&root, "src/app/main.vib", "");
     let capture = WorkspaceCapture::capture(&root, Discovery::Exact);
     let subject = AtomText::parse("@app.main").expect("an atom");
-    let unplanned = [Operation::Format {
-        path: "src/app/main.vib".to_owned(),
-    }];
     // `rename` is planned (step 30): a module is no renameable identity.
     let renamed = vibra_conformance::edit::answer(
         &capture,
@@ -1019,19 +1003,15 @@ fn every_edit_kind_answers_unavailable_through_the_table() {
     )
     .expect("an observation");
     assert_eq!(organized.verdict, Verdict::Accepted);
-    for operation in unplanned {
-        let kind = operation.kind();
-        let error = vibra_conformance::edit::answer(&capture, &[operation])
-            .expect_err("unavailable");
-        assert!(error.is_unavailable(), "{kind:?}");
-        assert_eq!(
-            error.message(),
-            format!(
-                "the edit operation `{}` is not available in this release",
-                kind.as_str()
-            )
-        );
-    }
+    // `format` is planned (step 34): an empty module prints as it is.
+    let formatted = vibra_conformance::edit::answer(
+        &capture,
+        &[Operation::Format {
+            path: "src/app/main.vib".to_owned(),
+        }],
+    )
+    .expect("an observation");
+    assert_eq!(formatted.verdict, Verdict::Accepted);
     let empty = vibra_conformance::edit::answer(&capture, &[]).expect("an observation");
     assert_eq!(empty.verdict, Verdict::Refuted);
     assert!(empty.edit.is_none(), "{empty:?}");

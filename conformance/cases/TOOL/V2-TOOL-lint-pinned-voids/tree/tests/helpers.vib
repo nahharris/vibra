@@ -1,0 +1,12 @@
+// A helper no test names directly: the `@tests` unit is pinned whole.
+
+fn label
+  returns text: Str
+  visibility @public
+  do
+    return "notes"
+endfn
+
+test "labels"
+  do
+endtest

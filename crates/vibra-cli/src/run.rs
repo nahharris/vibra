@@ -62,7 +62,7 @@ pub fn run(invocation: &Invocation) -> Response {
     let Some(snapshot) = capture.snapshot() else {
         // No project was captured, so no target was selected: the
         // diagnostics, and no run payload.
-        let diagnostics = capture.diagnostics().to_vec();
+        let diagnostics = crate::check::capture_faults(invocation, &capture);
         let (result, status) = check_outcome(&diagnostics, &[], false);
         response.result = result;
         response.status = status;

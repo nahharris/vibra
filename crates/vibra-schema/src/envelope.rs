@@ -152,6 +152,10 @@ pub struct FmtPayload {
     /// The approvals the write voids, as a plan's `voids`; empty unless
     /// written.
     pub voids: Vec<crate::VoidedRecord>,
+    /// Whether the plan's semantic facts are available, as a plan's
+    /// `complete`: `false` exactly when the plan of the write is, as where
+    /// the state before had no snapshot and `voids` could not be decided.
+    pub complete: bool,
 }
 
 /// The kind of a bare guard obligation.
@@ -267,8 +271,9 @@ pub struct ApprovalRecord {
 
 /// The payload, keyed by the command, each published by its own schema
 /// under `schemas/v2/payloads/`. The `help`, `fmt`, `check`, `test`, `run`,
-/// `query`, `eval`, `edit`, and `reference` payloads carry their fields; the
-/// others are the empty object until their commands are supported.
+/// `query`, `eval`, `edit`, `lint`, and `reference` payloads carry their
+/// fields; the others are the empty object until their commands are
+/// supported.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum Payload {
@@ -321,6 +326,7 @@ impl Payload {
                 durable: fmt.durable,
                 text: None,
                 voids: Vec::new(),
+                complete: fmt.complete,
             }),
             Self::Check(_) => Self::Check(CheckPayload {
                 accepted: false,
@@ -355,7 +361,7 @@ impl Payload {
             Self::Eval(eval) => Self::Eval(Box::new(eval.exhausted())),
             Self::Edit(edit) => Self::Edit(Box::new(edit.exhausted())),
             Self::Approve(approve) => Self::Approve(Box::new(approve.exhausted())),
-            Self::Lint(_) => Self::Lint(Box::default()),
+            Self::Lint(lint) => Self::Lint(Box::new(lint.exhausted())),
             Self::Reference(reference) => {
                 Self::Reference(Box::new(reference.exhausted()))
             }

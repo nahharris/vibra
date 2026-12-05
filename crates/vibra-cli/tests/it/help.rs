@@ -32,6 +32,7 @@ fn help_json() {
         [
             "fmt",
             "check",
+            "lint",
             "test",
             "run",
             "approve",
@@ -84,6 +85,15 @@ fn help_names_what_it_supports_and_nothing_else() {
                     json!([
                         "urn:vibra:schema:v2:commandResult",
                         "urn:vibra:schema:v2:diagnostic"
+                    ]),
+                ),
+                Some("lint") => (
+                    json!(["workspaceCheck", "edit"]),
+                    json!(["staticV2", "toolingV2"]),
+                    json!([
+                        vibra_schema::COMMAND_RESULT_SCHEMA_ID,
+                        vibra_schema::DIAGNOSTIC_SCHEMA_ID,
+                        vibra_schema::EDIT_PLAN_SCHEMA_ID
                     ]),
                 ),
                 Some("test") => (
@@ -207,6 +217,7 @@ fn help_marks_unavailable() {
             "help",
             "fmt PATH [--write]",
             "check [TARGET]",
+            "lint [TARGET] [--write]",
             "test [TEST]",
             "run [TARGET] [-- ARG...]",
             "approve TARGET [--write]",
@@ -233,8 +244,8 @@ fn help_marks_unavailable() {
             .iter()
             .filter(|line| !line.contains("unavailable"))
             .count(),
-        16,
-        "exactly help, fmt, check, test, run, approve, eval, query, reference, \
+        17,
+        "exactly help, fmt, check, lint, test, run, approve, eval, query, reference, \
          the written edits, `edit rename`, `edit imports`, and `edit fix` are shown as working"
     );
     assert!(outcome.stderr.is_empty());

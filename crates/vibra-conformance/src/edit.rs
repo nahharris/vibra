@@ -80,9 +80,6 @@ pub fn answer(
     };
     match plan(capture, operations) {
         None | Some(Planned::InvalidInput(_)) => refuted(Vec::new(), None),
-        Some(Planned::Unavailable(diagnostic)) => {
-            Err(HandlerError::unavailable(diagnostic.message().to_owned()))
-        }
         Some(Planned::Ambiguous(diagnostic) | Planned::Stale(diagnostic)) => {
             refuted(vec![diagnostic], Some(payload(None)))
         }

@@ -48,6 +48,7 @@ fn fmt(changed: bool, written: bool, text: Option<&str>) -> Payload {
         durable: written,
         text: text.map(str::to_owned),
         voids: Vec::new(),
+        complete: true,
     })
 }
 
