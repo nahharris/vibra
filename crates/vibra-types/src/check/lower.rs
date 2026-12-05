@@ -2108,18 +2108,24 @@ fn type_definitions(program: &Program<'_>) -> BTreeMap<String, TypeDefinition> {
 /// The encoded implementation record of every usable `impl` block of the
 /// local modules in scope of `program` whose record the check could build,
 /// as the `@types.v2` document lists them.
-fn implementation_records(program: &Program<'_>) -> Vec<String> {
+fn implementation_records(
+    program: &Program<'_>,
+) -> Vec<super::facts::WrittenImplementation> {
     program
         .impls
         .iter()
-        .filter(|data| {
-            data.usable
-                && program
-                    .modules
-                    .get(data.module)
-                    .is_some_and(|module| module.in_scope && !module.embedded)
+        .filter_map(|data| {
+            let module = program
+                .modules
+                .get(data.module)
+                .filter(|module| data.usable && module.in_scope && !module.embedded)?;
+            let record = implementation_record(program, data).ok()??.encode().ok()?;
+            Some(super::facts::WrittenImplementation {
+                source_id: Arc::clone(&module.source_id),
+                head: data.head,
+                record,
+            })
         })
-        .filter_map(|data| implementation_record(program, data).ok()??.encode().ok())
         .collect()
 }
 

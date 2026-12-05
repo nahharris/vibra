@@ -53,7 +53,7 @@ pub use effects::entry::{
 pub use facts::{
     ApplicationFact, ApplicationKind, BodyVerdict, CheckedEdge, Dispatch, EdgeKind,
     Fact, FactStatus, Facts, Identity, NodeContext, NodeFact, NodeKey, NodeRole,
-    PatternFact, PatternKind, Selection, without_facts,
+    PatternFact, PatternKind, Selection, WrittenImplementation, without_facts,
 };
 pub use facts::{
     AwaitFact, BodyEffects, BodyKind, CalleeKind, EffectWitness, HostOperation,

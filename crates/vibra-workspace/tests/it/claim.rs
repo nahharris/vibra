@@ -845,3 +845,143 @@ mod corpus_claims {
         assert_eq!(first, second);
     }
 }
+
+/// The rows of step 24 (`evidence/fix-identity.md`), each on trees the test
+/// writes: what a claim holds by the first rule of the step's rulings, "a
+/// claim tells apart what a client can tell apart".
+mod fix_identity {
+    use vibra_workspace::edit::plan::{AtomText, Operation, PostconditionKind};
+    use vibra_workspace::edit::{Planned, plan};
+    use vibra_workspace::{Discovery, WorkspaceCapture};
+
+    use super::corpus_claims::Checked;
+    use crate::support::{LIBRARY, TempDir};
+
+    /// The library tree with `module` as `src/app/main.vib`, checked clean.
+    fn tree(label: &str, module: &str) -> (TempDir, Checked) {
+        let directory =
+            TempDir::project(label, LIBRARY, &[("src/app/main.vib", module)]);
+        let checked = Checked::of(directory.path());
+        (directory, checked)
+    }
+
+    /// The interface of RI-01, with `block` written in it.
+    fn source(block: &str) -> String {
+        format!(
+            "interface Source\n  type Item endtype\n  \
+             fn size takes {{value: Self}} returns n: I32 endfn\n{block}endinterface\n"
+        )
+    }
+
+    /// An `impl` of `Source` for `receiver` that chooses `item`.
+    fn block(receiver: &str, item: &str) -> String {
+        format!(
+            "  impl {receiver}\n    type Item of {item} endtype\n    \
+             fn size takes {{value: Self}} returns n: I32 do return 1i32 endfn\n  endimpl\n"
+        )
+    }
+
+    /// The nine receivers of the review's probe 40: builtins with no
+    /// declaration, declared types of the library, and applied types.
+    const RECEIVERS: [&str; 9] = [
+        "I32",
+        "U8",
+        "Char",
+        "F64",
+        "List(I32)",
+        "Bool",
+        "Str",
+        "Bytes",
+        "Option(I32)",
+    ];
+
+    /// RI-01, `V2-TOOL-fix-identity-impl-receivers`: for each receiver, the
+    /// interface's claim with no block, with the block choosing `U8`, and
+    /// with it choosing `U16` are three claims: `implementations` holds
+    /// every implementation written in the declaration, whatever the
+    /// receiver.
+    #[test]
+    fn ri01_every_implementation_written_in_an_interface_is_in_its_claim() {
+        let (_none, none) = tree("ri01-none", &source(""));
+        let without = none.claim("", "Source");
+        for (at, receiver) in RECEIVERS.iter().enumerate() {
+            let (_a, small) =
+                tree(&format!("ri01-{at}-u8"), &source(&block(receiver, "U8")));
+            let (_b, large) =
+                tree(&format!("ri01-{at}-u16"), &source(&block(receiver, "U16")));
+            let (small, large) = (small.claim("", "Source"), large.claim("", "Source"));
+            assert_ne!(small, large, "{receiver}: the choice");
+            assert_ne!(without, small, "{receiver}: the block added");
+            assert_ne!(without, large, "{receiver}: the block added");
+        }
+    }
+
+    /// RI-01, `V2-TOOL-fix-identity-impl-choice-plan`: for each receiver, a
+    /// plan that changes the choice of the block states a `@claim`
+    /// postcondition for the interface, with both sides decided and
+    /// different.
+    #[test]
+    fn ri01_a_plan_that_changes_a_choice_states_the_claim() {
+        for (at, receiver) in RECEIVERS.iter().enumerate() {
+            let directory = TempDir::project(
+                &format!("ri01-plan-{at}"),
+                LIBRARY,
+                &[("src/app/main.vib", &source(&block(receiver, "U8")))],
+            );
+            let capture = WorkspaceCapture::capture(directory.path(), Discovery::Exact);
+            let operation = Operation::Replace {
+                subject: AtomText::parse("@app.main.Source").expect("an atom"),
+                text: source(&block(receiver, "U16")).trim_end().to_owned(),
+            };
+            let proposal = match plan(&capture, &[operation]).expect("an answer") {
+                Planned::Plan(proposal) => proposal,
+                other => panic!("{receiver}: not a plan: {other:?}"),
+            };
+            let interface = Checked::of(directory.path()).anchor("", "Source");
+            let claims = proposal
+                .plan
+                .postconditions
+                .iter()
+                .filter(|postcondition| {
+                    postcondition.kind == PostconditionKind::Claim
+                        && postcondition.declaration == interface
+                })
+                .collect::<Vec<_>>();
+            let [claim] = claims.as_slice() else {
+                panic!("{receiver}: {:?}", proposal.plan.postconditions);
+            };
+            assert!(
+                claim
+                    .before
+                    .as_deref()
+                    .is_some_and(|before| before.starts_with("sha256:"))
+                    && claim
+                        .after
+                        .as_deref()
+                        .is_some_and(|after| after.starts_with("sha256:"))
+                    && claim.before != claim.after,
+                "{receiver}: {claim:?}"
+            );
+        }
+    }
+
+    /// RI-01, the form written in a type, `V2-TOOL-fix-identity-impl-in-type`:
+    /// a type's claim holds the implementation written in it, whose choice
+    /// changes it; the interface's claim does not hold it.
+    #[test]
+    fn ri01_a_types_claim_holds_the_implementations_written_in_it() {
+        let module = |in_type: &str| {
+            format!(
+                "type Box of I32\n  visibility @public\n{in_type}endtype\n\n{}",
+                source("")
+            )
+        };
+        let nested = |item: &str| block("Source", item);
+        let (_a, plain) = tree("ri01-type-plain", &module(""));
+        let (_b, small) = tree("ri01-type-u8", &module(&nested("U8")));
+        let (_c, large) = tree("ri01-type-u16", &module(&nested("U16")));
+        assert_ne!(small.claim("", "Box"), large.claim("", "Box"));
+        assert_ne!(plain.claim("", "Box"), small.claim("", "Box"));
+        assert_eq!(plain.claim("", "Source"), small.claim("", "Source"));
+    }
+}
