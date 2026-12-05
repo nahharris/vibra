@@ -1,6 +1,11 @@
 //! `vibra approve TARGET --write`: the approval document of the target
 //! written through `vibra_workspace::approve_write::write_approval`, which
 //! checks, plans, and commits inside one exclusive hold of the package set.
+//! The preview runs the same check, plan, and gate under a shared hold
+//! (`preview_approval`), and answers each refusal as the write does.
+//!
+//! The expected revision and the pin are decided first, on the capture
+//! alone: a refusal there answers the empty payload, nothing checked.
 //!
 //! `docs/spec/05-tooling.md`, "Versioned envelope and results" (the result
 //! matrix of a mutating command) and "Command payloads" (`approve`), and
@@ -29,7 +34,8 @@ use std::io::Write;
 use vibra_diagnostics::Diagnostic;
 use vibra_schema::{ApprovePayload, CandidateState, CommandOutcome, Payload};
 use vibra_workspace::approve_write::{
-    ApprovalOutcome, ApprovalRequest, Checked, Renewal, WorstApproval, write_approval,
+    ApprovalOutcome, ApprovalRequest, Checked, Renewal, WorstApproval,
+    preview_approval, write_approval,
 };
 use vibra_workspace::edit::apply::{Applied, approval_path};
 use vibra_workspace::{Discovery, is_target_atom};
@@ -49,7 +55,10 @@ pub(crate) fn requested(invocation: &Invocation) -> bool {
         .any(|(option, _)| *option == "--write")
 }
 
-/// The response to `approve TARGET --write`.
+/// The response to `approve TARGET`, with and without `--write`: one check,
+/// plan, and gate. Without `--write` the gate runs under a shared hold and
+/// stops before the move; a refusal answers as the write's, and a renewal
+/// the gate passes, or a target that does not check, is presented.
 #[must_use]
 pub(crate) fn run(invocation: &Invocation) -> Response {
     let format = invocation.globals.format;
@@ -69,14 +78,23 @@ pub(crate) fn run(invocation: &Invocation) -> Response {
     };
     let expectations = invocation.expectations();
     let fits = |worst: &WorstApproval<'_>| worst_fits(invocation, worst);
-    let outcome = write_approval(&ApprovalRequest {
+    let request = ApprovalRequest {
         workspace: &invocation.globals.workspace,
         discovery: Discovery::Search,
         target,
         expectations: &expectations,
         fits: &fits,
-    });
-    respond(invocation, outcome)
+    };
+    if requested(invocation) {
+        return respond(invocation, write_approval(&request));
+    }
+    let outcome = preview_approval(&request);
+    match outcome.applied {
+        Applied::Previewed(_) | Applied::Unplanned(_) => {
+            super::presented(invocation, target, &outcome.capture)
+        }
+        _ => respond(invocation, outcome),
+    }
 }
 
 /// The response of the outcome of a write.
@@ -85,6 +103,7 @@ fn respond(invocation: &Invocation, outcome: ApprovalOutcome) -> Response {
     let name = invocation.line.name();
     let ApprovalOutcome {
         capture,
+        approvals,
         checked,
         applied,
     } = outcome;
@@ -103,6 +122,16 @@ fn respond(invocation: &Invocation, outcome: ApprovalOutcome) -> Response {
         return refusal(format, name, reason);
     }
     let mut response = Response::captured(format, name.clone(), &capture);
+    if let Applied::Stale(None, diagnostic) | Applied::Denied(None, diagnostic) =
+        applied
+    {
+        // Refused before the check and the plan: no presentation.
+        response.result = CommandOutcome::Diagnostics;
+        response.status = status_for(CommandOutcome::Diagnostics);
+        response.diagnostics = vec![diagnostic];
+        response.approvals = approval_records(&approvals);
+        return response;
+    }
     let renewal = match checked {
         None => return refusal(format, name, &"the workspace has no project"),
         Some(Checked::NotATarget(why)) => return refusal(format, name, &why),
@@ -166,7 +195,6 @@ fn respond(invocation: &Invocation, outcome: ApprovalOutcome) -> Response {
             response.result = CommandOutcome::OperationalFailure;
             response.status = status_for(CommandOutcome::OperationalFailure);
             response.diagnostics = vec![diagnostic];
-            response.approvals = approval_records(&written.approvals);
             response.notice = Some(if moved && !durable {
                 format!("{path} was written; its durability is not established")
             } else {
@@ -181,10 +209,9 @@ fn respond(invocation: &Invocation, outcome: ApprovalOutcome) -> Response {
                 &preview, &path, true, true, true,
             )));
             response.diagnostics.clone_from(&renewal.diagnostics);
-            response.approvals = approval_records(&renewal.approvals_after());
             response
         }
-        Applied::Unplanned(_) => {
+        Applied::Unplanned(_) | Applied::Previewed(_) => {
             trapped(response, "the renewal was planned and no plan was answered")
         }
         Applied::Blocked(_) | Applied::Invalid(_) => trapped(
@@ -228,7 +255,7 @@ fn trapped(mut response: Response, defect: &str) -> Response {
 /// Whether the largest result the write can end with fits the output bound:
 /// the payload with `written: true` and `durable: false`, the check's
 /// diagnostics with the failure record of bounded size, and the approval
-/// states of both captures (Q58).
+/// states the envelope states (Q58).
 fn worst_fits(invocation: &Invocation, worst: &WorstApproval<'_>) -> bool {
     let renewal: &Renewal = worst.renewal;
     let Ok(preview) = payload(&renewal.presentation, &renewal.candidate) else {
@@ -247,12 +274,7 @@ fn worst_fits(invocation: &Invocation, worst: &WorstApproval<'_>) -> bool {
     response.diagnostics.push(worst.worst.failure.clone());
     response.result = CommandOutcome::OperationalFailure;
     response.status = status_for(CommandOutcome::OperationalFailure);
-    response.approvals = worst
-        .worst
-        .approvals
-        .iter()
-        .flat_map(|states| approval_records(states))
-        .collect();
+    response.approvals = approval_records(worst.worst.approvals);
     response_fits(&response)
 }
 

@@ -94,6 +94,10 @@ pub struct Proposal {
     /// source identity, as the staged capture read it: the text its spans
     /// index, a document no capture before held included.
     pub texts: std::collections::BTreeMap<String, String>,
+    /// The state of every approval of the capture the plan was computed
+    /// against, as the check the planner ran on it decided; `None` when the
+    /// planner checked nothing.
+    pub approvals: Option<Vec<crate::approval::ApprovalState>>,
 }
 
 /// What a planner answers.

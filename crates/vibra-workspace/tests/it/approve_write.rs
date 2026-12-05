@@ -139,8 +139,8 @@ fn stopped(outcome: &ApprovalOutcome) -> &Diagnostic {
 /// The documents' `(path, change, written, durable)` of a stopped write.
 fn bits(outcome: &ApprovalOutcome) -> Vec<(String, Change, bool, bool)> {
     let proposal = match &outcome.applied {
-        Applied::Stale(proposal, _)
-        | Applied::Denied(proposal, _)
+        Applied::Stale(Some(proposal), _)
+        | Applied::Denied(Some(proposal), _)
         | Applied::Failed(proposal, _)
         | Applied::Exhausted(proposal) => proposal,
         Applied::Interrupted(written, _) | Applied::Applied(written) => {
@@ -513,12 +513,15 @@ fn atk_approve_write_renewal() {
     let new = identity(&tree, GATE);
     assert_ne!(new, old);
     assert_eq!(new, renewal.candidate.identity());
-    let after = renewal
-        .approvals_after()
-        .into_iter()
+    // The outcome states the tree the write read (RE-15): the approval found,
+    // stale; a check of the tree after states the one written, current.
+    let found = outcome
+        .approvals
+        .iter()
         .find(|state| state.target == "@gate")
-        .expect("the approval after");
-    assert_eq!(after.state, ApprovalStatus::Current);
+        .expect("the approval found");
+    assert_eq!(found.state, ApprovalStatus::Stale);
+    assert_eq!(found.identity, old);
     let state = state_of(tree.path(), "@gate");
     assert_eq!(state.state, ApprovalStatus::Current, "{state:?}");
     assert_eq!(state.identity, new);
@@ -632,9 +635,11 @@ fn atk_approve_write_expect_revision() {
         },
     );
     assert_eq!(stopped(&stale).code(), DiagnosticCode::ToolStalePlan);
-    assert_eq!(
-        bits(&stale),
-        [(GATE.to_owned(), Change::Created, false, false)]
+    // The expected revision is decided before the check and the plan.
+    assert!(
+        matches!(stale.applied, Applied::Stale(None, _)) && stale.checked.is_none(),
+        "{:?}",
+        stale.applied
     );
     assert!(!tree.join(GATE).exists());
     written(&write_with(

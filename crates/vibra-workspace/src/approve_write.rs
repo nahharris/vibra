@@ -40,7 +40,7 @@ use std::path::Path;
 
 use vibra_diagnostics::{ByteSpan, Diagnostic};
 
-use crate::approval::{self, Approval, ApprovalState, EntryClaims, Expectations};
+use crate::approval::{Approval, ApprovalState, Expectations};
 use crate::discovery::Discovery;
 use crate::edit::apply::{self, Applied, Destinations, Request, Worst};
 use crate::edit::plan::{Edit, PlanBuilder, Planned as Built};
@@ -102,33 +102,9 @@ pub struct Renewal {
     pub candidate: Approval,
     /// The check's diagnostics: warnings only, since an error refuses.
     pub diagnostics: Vec<Diagnostic>,
-    /// The approvals the check stated for the captured snapshot.
+    /// The approvals the check stated for the captured snapshot, which the
+    /// envelope states.
     pub approvals: Vec<ApprovalState>,
-    /// The entry claims the check decided, for the targets an approval of
-    /// the captured tree names; the written document changes no source, so
-    /// they hold for the written tree too.
-    pub claims: EntryClaims,
-    /// The snapshot the write produces: the captured one with the document.
-    pub staged: Option<SourceSnapshot>,
-}
-
-impl Renewal {
-    /// The state of every approval of the tree the write produces, under the
-    /// claims the check decided and the target's own, which the written
-    /// document records: the written approval is `@current`.
-    #[must_use]
-    pub fn approvals_after(&self) -> Vec<ApprovalState> {
-        let mut claims = self.claims.clone();
-        claims.insert(
-            self.candidate.target(),
-            self.candidate.entry(),
-            self.candidate.claim(),
-        );
-        self.staged
-            .as_ref()
-            .map(|staged| approval::state(staged, Some(&claims)))
-            .unwrap_or_default()
-    }
 }
 
 /// What the check under the hold decided about the target.
@@ -159,6 +135,9 @@ pub enum Checked {
 pub struct ApprovalOutcome {
     /// The capture under the hold.
     pub capture: WorkspaceCapture,
+    /// The state of every approval of the capture, decided on a check of it
+    /// ([`apply::Outcome::approvals`]); empty when nothing was read.
+    pub approvals: Vec<ApprovalState>,
     /// What the check under the hold decided; `None` when no hold was taken.
     pub checked: Option<Checked>,
     /// What the write did.
@@ -170,6 +149,28 @@ pub struct ApprovalOutcome {
 /// [`apply::publish_approval`].
 #[must_use]
 pub fn write_approval(request: &ApprovalRequest<'_>) -> ApprovalOutcome {
+    renew(request, |request, target| {
+        apply::publish_approval(request, target)
+    })
+}
+
+/// The preview of [`write_approval`]: the same check, plan, and gate,
+/// under a shared hold, stopping before the move with
+/// [`Applied::Previewed`] or with the refusal the write gives
+/// ([`apply::preview_approval`]).
+#[must_use]
+pub fn preview_approval(request: &ApprovalRequest<'_>) -> ApprovalOutcome {
+    renew(request, |request, target| {
+        apply::preview_approval(request, target)
+    })
+}
+
+/// The renewal of `request.target` through `commit`, the write or the
+/// preview of [`apply`].
+fn renew(
+    request: &ApprovalRequest<'_>,
+    commit: fn(&Request<'_>, &str) -> apply::Outcome,
+) -> ApprovalOutcome {
     let checked: RefCell<Option<Checked>> = RefCell::new(None);
     let plan = |capture: &WorkspaceCapture| {
         let (decided, planned) = renewal(capture, request.target);
@@ -182,7 +183,7 @@ pub fn write_approval(request: &ApprovalRequest<'_>) -> ApprovalOutcome {
         }
         _ => false,
     };
-    let outcome = apply::publish_approval(
+    let outcome = commit(
         &Request {
             workspace: request.workspace,
             discovery: request.discovery,
@@ -195,6 +196,7 @@ pub fn write_approval(request: &ApprovalRequest<'_>) -> ApprovalOutcome {
     );
     ApprovalOutcome {
         capture: outcome.capture,
+        approvals: outcome.approvals,
         checked: checked.into_inner(),
         applied: outcome.applied,
     }
@@ -331,8 +333,6 @@ fn renewal(capture: &WorkspaceCapture, target: &str) -> (Checked, Planned) {
         candidate,
         diagnostics: check.diagnostics().to_vec(),
         approvals: check.approvals().to_vec(),
-        claims: check.claims().clone(),
-        staged: staged.snapshot().cloned(),
     };
     (
         Checked::Renewal(Box::new(renewal)),
@@ -341,6 +341,7 @@ fn renewal(capture: &WorkspaceCapture, target: &str) -> (Checked, Planned) {
             observations,
             overlay,
             texts: std::collections::BTreeMap::new(),
+            approvals: Some(check.approvals().to_vec()),
         })),
     )
 }

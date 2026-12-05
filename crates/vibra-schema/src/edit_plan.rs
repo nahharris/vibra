@@ -226,9 +226,12 @@ pub struct EditPlanDocument {
 pub struct EditPayload {
     /// The plan, or `null` when none was staged.
     pub plan: Option<EditPlanDocument>,
-    /// Whether every document of the plan is written.
+    /// Whether the command was not refused and every document of the plan
+    /// is written.
     pub applied: bool,
-    /// The revision of the tree a write produced, or `null`.
+    /// The revision of the tree a write produced, `null` when that tree has
+    /// no snapshot or no write produced one; for a plan with no document
+    /// that was not refused, the snapshot's.
     pub resulting_revision: Option<String>,
 }
 

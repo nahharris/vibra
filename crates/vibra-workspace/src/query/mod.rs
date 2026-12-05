@@ -340,6 +340,9 @@ pub struct QueryResult {
     /// Each member of `expansions` asked for, in the order of the option
     /// table.
     pub expansions: Vec<(Expand, Member)>,
+    /// The state of every approval of the snapshot as the check this query
+    /// ran for its members decided; `None` when it ran no check.
+    pub approvals: Option<Vec<crate::approval::ApprovalState>>,
 }
 
 /// What the semantic members read: one check of the snapshot and its
@@ -458,6 +461,10 @@ pub fn query(
         workspace_revision: resolved.revision.clone(),
         metadata,
         expansions,
+        approvals: resolved
+            .checked
+            .as_ref()
+            .map(|checked| checked.inputs().check.approvals().to_vec()),
     })
 }
 

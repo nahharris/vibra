@@ -282,6 +282,7 @@ pub fn plan_derived(
                 observations: capture.observations().to_vec(),
                 overlay: BTreeMap::new(),
                 texts: BTreeMap::new(),
+                approvals: None,
             }),
             refusal,
         );
@@ -1494,7 +1495,9 @@ fn report(
     let proposed = WorkspaceCapture::capture_in(&tree, root, Discovery::Exact);
     let mut observations = capture.observations().to_vec();
     observations.extend(tree.observations());
-    let built = match (capture.snapshot(), proposed.snapshot()) {
+    // The plan, and the approval states of the check of the capture before
+    // when one ran.
+    let (built, checked) = match (capture.snapshot(), proposed.snapshot()) {
         // The route back, or a staged capture that could not finish.
         (None, after) => {
             let diagnostics = after.map_or_else(
@@ -1505,7 +1508,7 @@ fn report(
                         .to_vec()
                 },
             );
-            builder.diagnostics(diagnostics).incomplete().build()
+            (builder.diagnostics(diagnostics).incomplete().build(), None)
         }
         (Some(base), None) => {
             let before = check_snapshot(base, None, &Expectations::default());
@@ -1515,7 +1518,7 @@ fn report(
             for voided in byte_voids(base, &before, &changed) {
                 builder = builder.voided(voided);
             }
-            builder.build()
+            (builder.build(), Some(before.approvals().to_vec()))
         }
         (Some(base), Some(after)) => {
             let before = Facts::of(base);
@@ -1538,7 +1541,7 @@ fn report(
             if before.identities.is_none() || now.identities.is_none() {
                 builder = builder.incomplete();
             }
-            builder.build()
+            (builder.build(), Some(before.check.approvals().to_vec()))
         }
     };
     let proposal = |plan: EditPlan| {
@@ -1548,6 +1551,7 @@ fn report(
             observations,
             overlay,
             texts,
+            approvals: checked,
         })
     };
     match built {

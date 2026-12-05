@@ -157,8 +157,9 @@ fn reserved(tree: &Path) -> Vec<String> {
 /// `ATK-approve-write-creates-document`: on a copy with an empty
 /// `approvals/`, the payload states the document written and durable at its
 /// path, no previous approval, and the written approval `@current` with the
-/// digest of the bytes written; the envelope and a following check state it
-/// `@current`.
+/// digest of the bytes written; the envelope states the tree the write read,
+/// which holds no approval (RE-15), and a following check states the one
+/// written `@current`.
 #[test]
 fn atk_approve_write_creates_document() {
     let tree = gate_copy("write-creates");
@@ -182,10 +183,7 @@ fn atk_approve_write_creates_document() {
         "the document the preview computed"
     );
     assert_eq!(payload["bindings"], preview["payload"]["bindings"]);
-    assert_eq!(
-        states(&document),
-        [("@gate".to_owned(), "@current".to_owned())]
-    );
+    assert_eq!(states(&document), []);
     assert_eq!(
         checked(tree.path(), "@gate"),
         ("@current".to_owned(), written)
@@ -471,7 +469,8 @@ fn atk_approve_write_expect_revision() {
     let (code, stale) = write(tree.path(), "@gate", &["--expect-revision", &planned]);
     assert_eq!(code, 1, "{stale}");
     assert_eq!(codes(&stale), ["@tool.stalePlan"]);
-    assert_eq!(stale["payload"]["written"], false);
+    // Decided before the check and the plan: nothing presented.
+    assert_eq!(stale["payload"], json!({}));
     assert!(!tree.join("approvals").exists());
     let (code, written) =
         write(tree.path(), "@gate", &["--expect-revision", &advanced]);

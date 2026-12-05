@@ -130,6 +130,9 @@ short, preferably one word: `edit imports` organizes imports.
   own, else `@project.staleApproval`; a mutating command whose result would
   void it is refused as `@tool.actionDenied` with nothing written;
   `approve --write` is refused under the pin of the target it would renew.
+  A mutating command without `--write` decides everything its write decides
+  before the first move, in the same order, the expected revision and the
+  pin before its plan, and answers what the write would answer there.
 - `edit fix` needs exactly one applicable safe fix. `edit rename` needs one
   resolved renameable identity. A subject that selects nothing is invalid
   input; one whose part selects several candidates with no ordinal part
@@ -428,7 +431,14 @@ Every structured response is a closed object with these fields:
   was not run. A check that ran and left the entry with no claim makes the
   approval `@stale` with a `@claim` cause. The list is a statement of fact
   and raises no diagnostic; it is empty when no approval exists or no
-  snapshot was taken. For `run`, it describes the snapshot the run started
+  snapshot was taken. It describes the snapshot `workspaceRevision` names,
+  the one the command read first, which for a mutating command is the tree
+  before the write, whose effect on the approvals is its plan's `voids` and
+  whose resulting tree is `resultingRevision`; a command that ran a check
+  of that snapshot for its own answer, every `edit` with and without
+  `--write` that staged its plan among them, states each claim as the check
+  decided it, as `check` does, and none runs a check only to state them.
+  For `run`, it describes the snapshot the run started
   from; what the program then wrote under its grants is the program's
   authority.
 - When output would exceed its limit, `outputBytes`, the tool emits the
@@ -464,7 +474,7 @@ A mutating command's outcome is one of these; `written`, per document,
 states the commit and the result states the verdict. `fmt` and `approve`
 write one document and carry `written` beside `path`; an edit plan carries
 `written` in each entry of `documents`, and its `applied` is `true` exactly
-when every document is written:
+when every document is written and the command was not refused:
 
 | Outcome | Result | Exit | Status | Documents `written` |
 | --- | --- | --- | --- | --- |
@@ -475,6 +485,7 @@ when every document is written:
 | a package another vibra command holds; a failure before the first move | `@command.operationalFailure` | 3 | `unknown` | none |
 | a move that failed after another succeeded | `@command.operationalFailure` | 3 | `unknown` | those before the failure, as `documents[].written` says; `applied: false`; the report describes the plan and not the tree |
 | a directory flush that failed after a move, or a destination that does not name the staged object after its rename | `@command.operationalFailure` | 3 | `unknown` | every document moved so far; the one whose flush failed `durable: false`; `applied` as `written` derives it |
+| every document moved and flushed, and the tree read again after the last move not the plan's result: changed behind the tool after the replay | `@command.operationalFailure` | 3 | `unknown` | every one, as the moves and flushes left them; `applied` as `written` derives it; `complete: false`; `resultingRevision` the tree's; `@tool.stalePlan` naming both revisions |
 | an ill-formed operand or subject | `@command.invalidInput` | 2 | `unknown` | none |
 
 - A bare guard that is disproved has status `refuted`; one that is not
@@ -516,7 +527,7 @@ in the
 | `approve` | `target`: atom string; `entry`: `Identity`; `claim`: digest; `bindings`: `PresentedBinding[]`; `designLimits`: `{atom, sentence}[]`; `codeUnderRepair`: atom string list, the units whose modules an approval does not pin; `previous`: `{state, identity}` or null, the approval the snapshot holds for the target, `state` one of `@current`, `@stale`; `approval`: `{state, identity}`, the document the command computes, `state` `@current` when that document is the one installed and `@none` otherwise; `written`: boolean; `durable`: boolean; `path`: confined path or null |
 | `test` | `selected`, `passed`, `failed`: non-negative integers; `tests`: `TestItem[]`; `approvals`: `{target, identity, state, selection}[]`, `selection` one of `@equal`, `@covers`, `@part`, `@other` |
 | `build` | `target`: atom string; `triple`: string; `executable`: confined path or null; `manifest`: canonical build VIBON text or null; `semanticIdentity`: digest or null; `artifactIdentity`: digest or null |
-| `project add`, `project remove`, every `edit` | `plan`: `EditPlan` or null; `applied`: boolean, true exactly when every document of the plan is `written`, so a plan with no document is applied, in a preview as with `--write`; `resultingRevision`: digest or null, the revision of the tree a write produced, and for a plan with no document the snapshot's |
+| `project add`, `project remove`, every `edit` | `plan`: `EditPlan` or null; `applied`: boolean, true exactly when every document of the plan is `written` and the command was not refused, so a plan with no document that was not refused is applied, in a preview as with `--write`; `resultingRevision`: digest or null, the revision of the tree a write produced, `null` when that tree has no snapshot, and for a plan with no document that was not refused the snapshot's |
 | `project sync` | `dependencies`: `DependencySummary[]`; `lock`: confined path or null; `written`: boolean |
 
 | Record | Fields |

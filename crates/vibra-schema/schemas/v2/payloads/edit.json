@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:vibra:schema:v2:edit",
-  "description": "The payload of project add, project remove, and every edit command: the plan or null, whether every document of the plan is written, and the revision of the tree a write produced or null. An applied plan has every document written and states its resulting revision; a plan that is not applied has a document not written, so a plan with no document is applied.",
+  "description": "The payload of project add, project remove, and every edit command: the plan or null, whether every document of the plan is written, and the revision of the tree a write produced or null, null when that tree has no snapshot. An applied plan has every document written; a plan that is not applied has a document not written, or was refused, which writes nothing, so a plan with no document is applied exactly when the command was not refused.",
   "type": "object",
   "additionalProperties": false,
   "required": ["plan", "applied", "resultingRevision"],
@@ -22,7 +22,6 @@
       "if": { "properties": { "applied": { "const": true } }, "required": ["applied"] },
       "then": {
         "properties": {
-          "resultingRevision": { "type": "string" },
           "plan": {
             "if": { "type": "object" },
             "then": {
@@ -42,7 +41,12 @@
             "then": {
               "properties": {
                 "documents": {
-                  "contains": { "properties": { "written": { "const": false } } }
+                  "anyOf": [
+                    { "maxItems": 0 },
+                    {
+                      "contains": { "properties": { "written": { "const": false } } }
+                    }
+                  ]
                 }
               }
             }

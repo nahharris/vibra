@@ -554,14 +554,9 @@ fn every_document_states_what_was_committed() {
         refused(EDIT_SCHEMA_ID, &hiding),
         "not applied with every document written"
     );
-    let mut unrevised = serde_json::to_value(&unflushed).expect("serializes");
-    unrevised["resultingRevision"] = Value::Null;
-    assert!(
-        refused(EDIT_SCHEMA_ID, &unrevised),
-        "applied with no revision"
-    );
     // A plan with no document has every document written: it is applied
-    // and states its revision, in a preview as after a write.
+    // and states its revision, in a preview as after a write, unless the
+    // command was refused, which writes nothing (RE-04).
     let mut empty = s();
     empty.documents.clear();
     let nothing = payload_of(empty);
@@ -570,15 +565,7 @@ fn every_document_states_what_was_committed() {
     validate_against(EDIT_SCHEMA_ID, &unchanged).expect("applied with no document");
     unchanged["applied"] = json!(false);
     unchanged["resultingRevision"] = Value::Null;
-    assert!(
-        refused(EDIT_SCHEMA_ID, &unchanged),
-        "not applied with no document"
-    );
-    unchanged["applied"] = json!(true);
-    assert!(
-        refused(EDIT_SCHEMA_ID, &unchanged),
-        "applied with no document and no revision"
-    );
+    validate_against(EDIT_SCHEMA_ID, &unchanged).expect("refused with no document");
     for field in ["written", "durable"] {
         let mut missing = json_of(&s());
         missing["documents"][0]
@@ -854,4 +841,27 @@ fn the_envelope_routes_the_edit_payload() {
     validate_command_result(&value).expect("the empty payload");
     value["payload"] = serde_json::to_value(payload_of(p())).expect("serializes");
     assert!(validate_command_result(&value).is_err());
+}
+
+/// `ATK-fix-edit-applied-revision-forms` (RE-01): an applied payload states
+/// the revision of the tree its write produced, and `null` when that tree
+/// has no snapshot; both forms validate, and an applied payload with a
+/// document not written is refused in both.
+#[test]
+fn an_applied_payload_states_a_revision_or_none() {
+    let applied = payload_of(f());
+    let revised = serde_json::to_value(&applied).expect("serializes");
+    assert!(revised["resultingRevision"].is_string());
+    validate_against(EDIT_SCHEMA_ID, &revised).expect("applied with a revision");
+    let mut unrevised = revised.clone();
+    unrevised["resultingRevision"] = Value::Null;
+    validate_against(EDIT_SCHEMA_ID, &unrevised).expect("applied with no snapshot");
+    for mut form in [revised, unrevised] {
+        form["plan"]["documents"][1]["written"] = json!(false);
+        form["plan"]["documents"][1]["durable"] = json!(false);
+        assert!(
+            refused(EDIT_SCHEMA_ID, &form),
+            "applied with a document not written"
+        );
+    }
 }

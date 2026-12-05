@@ -1984,12 +1984,13 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `durable` beside `path` as they do; an edit plan carries both per entry
   of `documents` (`{path, change, revision, written, durable}`), and the
   edit payload's `applied` is `true` exactly when every document is
-  written. The moves run in path order and **each move is followed by its
-  directory's flush before the next move**, so a flush never stands pending
-  behind a later move. When a move fails after another succeeded the write
-  stops: `documents[].written` says exactly which documents were written
-  and which were not, `resultingRevision` is computed by capturing the tree
-  as it is, under the hold, the result is `@command.operationalFailure`
+  written and the command was not refused. The moves run in path order
+  and **each move is followed by its directory's flush before the next
+  move**, so a flush never stands pending behind a later move. When a move
+  fails after another succeeded the write stops: `documents[].written`
+  says exactly which documents were written and which were not,
+  `resultingRevision` is computed by capturing the tree as it is, under the
+  hold, the result is `@command.operationalFailure`
   (status `unknown`, exit 3) with `@module.ioError` or `@project.ioError`
   related to the failed document and the system's reason, `applied` is
   `false`, and the plan's `postconditions`, `voids`, and
@@ -2001,9 +2002,8 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `durable: true`, the documents after it are not written, `applied` is
   derived from `written` as always (so the last flush failing after the
   last move leaves `applied: true`), the result is
-  `@command.operationalFailure`, `resultingRevision` is the staged
-  snapshot's when every document is written and the captured tree's
-  otherwise, and the human format says that the entry's durability is not
+  `@command.operationalFailure`, `resultingRevision` is the captured
+  tree's, and the human format says that the entry's durability is not
   established. **The installed object.** The writer keeps its handle on the
   staged file across the rename and then checks that the destination names
   the object it staged (the same file identity as its handle); when it does
