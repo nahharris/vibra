@@ -379,7 +379,7 @@ both `null`.
 | `ri13_a_proc_with_a_body_error_states_its_ceiling_alone` | `appendBroken`, an operation whose body has a type error: ceiling `{Clock Log}`, `effects` and `applications` `null` | `2a89d031`: the await of `Log.append` listed |
 | `ri13_a_sound_body_that_reaches_no_witness_states_its_applications` | `caller`: its applications, the call of `broken`, and a `null` witness | holds on `2a89d031`, whose filter kept established facts; it fixes the reading the integrator agreed |
 
-**Commit.** `9666d323`.
+**Commit.** `9666d323`; the body side, `ac17a51b`.
 
 ### RI-14
 
@@ -411,3 +411,99 @@ its typed operands.
   of `34be291f`: the parser decides it.
 
 **Commit.** `7d30a7d4`.
+
+### Q65
+
+**Ruling (integrator).** A choice of an `impl` block is a declaration,
+recorded like the members of the block, with an identity made as theirs is.
+The pairing of a choice with its associated type is decided once, in
+resolution, and the checker reads it; `Facts::implemented` and
+`Facts::implementers` carry the pair both ways, so `edit rename` of an
+associated type renames its choices and every token bound to them, and a
+choice renamed alone does not conform and says so. Ruling (a): a name token
+is a reference exactly when what it names has an identity, so the label in
+`Source(Item: I32)` is a reference to the associated type; a label naming a
+labelled parameter stays no reference. The witnesses that move are the rule's
+consequence.
+
+**Fix.** `crates/vibra-resolve/src/lib.rs`: `implementation_members` records
+each choice as a declaration of kind `@associatedType`, a member of its block
+(the block's identity, `.`, and its name), with the access of the type or
+interface that holds the block. `crates/vibra-resolve/src/paths.rs`: the walk
+of an `impl` block pairs each choice with the associated type of its name
+where the block's names are scoped, the one place the pairing is decided
+(`Resolution::chooses`); the walk of a type path records each label that names
+an associated type of the interface applied as a reference to it.
+`crates/vibra-types/src/check/interfaces.rs`: `Program::impl_body` reads the
+pairing instead of matching names again, records it in `implemented`, and
+reports a choice resolution did not pair as `@name.unknownSymbol`.
+`crates/vibra-workspace/src/edit/rename.rs`: a choice is a subject, and the
+rename of an associated type reaches its choices through `implementers`.
+
+The choice's identities follow from the general rules. Its claim states its
+kind and access: no client names a choice, and what it chooses is in its
+block's implementation record, which the owner's claim holds (RI-01); it is
+no member of its owner, as no member of an `impl` is (RI-11). Its witness
+covers its own text and what that text binds. Nothing references a choice,
+so no other witness depends on one and no cycle forms.
+
+| Row | Holds | Seen failing |
+| --- | --- | --- |
+| `an_associated_type_is_renamed_with_its_choices` (`edit_rename.rs`) | `@app.source.Source.Item Element` over two `impl` blocks in two modules, a use inside each, and a use through a bound: every token renamed, no resulting diagnostic | `4520b702`: five resulting diagnostics |
+| `an_associated_type_rename_keeps_every_binding` (`edit_rename.rs`) | after the write, three declarations named `Element` and none named `Item` | `4520b702`: a count of 1 for 3 |
+| `a_choice_renamed_alone_no_longer_conforms` (`edit_rename.rs`) | one choice renamed alone: its own name only, with `@type.missingAbstractMember` and `@name.unknownSymbol` | `4520b702`: the choice refused as a subject |
+| `q65_a_choice_is_a_declaration_paired_with_its_associated_type` (`claim.rs`) | each choice has an identity ending `.Item`, a claim, and a witness; `chooses` and `implemented` give the associated type; `implementers` gives the choices | `4520b702`: does not compile, `chooses` did not exist |
+| `V2-TOOL-edit-rename-associated-type` | the rename over the tree above as one command, the bound row included | `4520b702`: refuted, the choices left `Item` |
+| `V2-TOOL-edit-rename-associated-choice` | the choice renamed alone, refuted with its resulting diagnostics | `4520b702`: `@command.invalidInput`, a choice no subject |
+| `V2-TOOL-query-expand-references-label` | the `references` of `@app.source.Source.Item`: four records, the label in `Source(Item: I32)` among them, `from` a member's identity for each use inside an `impl` | `4520b702`: `@command.trap`, a reference from inside an `impl` member refused by the schema |
+| `V2-TOOL-query-slot-impl-choice` | the choice's identity, the block's identity followed by `.Item`, of kind `@associatedType` | `4520b702`: the block's identity |
+
+**The pinned witnesses that move.** A label that names an associated type is
+now a use in the witness of the declaration that holds it, so the witness of
+every declaration whose closure reaches such a label moves; the standard
+library holds such labels, so most closures do. These are every pinned
+witness of the corpus that moved, each found by the corpus runner, repinned by
+hand to the tool's value, and shown to come back to its old value with a build
+that has the choices and not the label references:
+
+| Case | Declaration | Before | After |
+| --- | --- | --- | --- |
+| `V2-TOOL-fix-identity-query-name-error` | `ok` | `sha256:fe15a5ea…` | `sha256:f2a25f4a…` |
+| `V2-TOOL-query-expand-declarations` | `Pair` | `sha256:f7e02e45…` | `sha256:db608754…` |
+| `V2-TOOL-query-expand-declarations` | `Pair.first` | `sha256:be4e0e3f…` | `sha256:354c1608…` |
+| `V2-TOOL-edit-fix-duplicate-root` | `read`, before the fix | `sha256:c056c1fb…` | `sha256:df80fbaf…` |
+| `V2-TOOL-edit-fix-duplicate-root` | `read`, after the fix | `sha256:7ea16f4b…` | `sha256:23e7858f…` |
+| `V2-TOOL-edit-fix-no-claim-change` | `once`, before the fix | `sha256:22f0c011…` | `sha256:22f043b4…` |
+| `V2-TOOL-edit-fix-no-claim-change` | `once`, after the fix | `sha256:9a55d199…` | `sha256:f895a080…` |
+| `V2-TOOL-edit-fix-no-claim-change` | `twice`, before the fix | `sha256:5ac2b7ac…` | `sha256:945469be…` |
+| `V2-TOOL-edit-fix-no-claim-change` | `twice`, after the fix | `sha256:f26324c4…` | `sha256:1badb5ab…` |
+
+The pinned identity of `V2-TOOL-query-slot-impl-choice` changes too, from the
+block's identity to the choice's, `sha256:5b3e6072…` followed by `.Item`; no
+pinned claim changes. One witness is verified outside the engine: `ok`'s record,
+written by hand (its body, the use of `I32` at token 5, and the dependency on
+`I32`'s group), hashes with the script of the review's section 4 to
+`sha256:f2a25f4aadea997c7b9ced7c72516a97a6bd72c662f885a05c5998c93ef3c462`, the
+new pin; the witness of `I32`'s group in that record, `sha256:acaa9e9c…`, is the
+engine's, since it covers the standard library's closure. The tool alone
+recomputed the other repinned witnesses. The chapter's witness vector, `proc
+main returns code: ExitCode do return ExitCode(0u8) endproc` with no uses and no
+dependencies, holds no label and is unchanged.
+
+**No claim moves.** The `declarations` expansion of every tree of the corpus
+and of `examples`, before Q65 (at `4520b702`) and after, keyed by tree and
+identity: the 8,260 records common to both have equal claims; 5,661 witnesses
+differ (2,755 `fn`, 998 `proc`, 792 `type`, 436 `interface`, 393 test, 223
+`case`, 64 `value`), the declarations whose closure reaches a label that
+names an associated type, the standard library's included. NOLABEL The
+expansion lists no member of an `impl` block, so the choices add no record
+to it; the thirteen trees only in the second dump are the cases added since.
+
+**Files outside the package.**
+`crates/vibra-schema/schemas/v2/query/expansions.json`: its `identity` admits a
+member's identity, `sha256:`, the block's hash, `.`, and a name, as chapter 02
+states "A member of an `impl` block is identified by the block's identity
+followed by `.` and the member's name"; before it, a query whose `references`
+held a use from inside an `impl` member trapped.
+
+**Commit.** `2a89d031`, `f625f208`.
