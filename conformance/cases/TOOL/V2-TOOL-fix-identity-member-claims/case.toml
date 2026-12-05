@@ -1,0 +1,12 @@
+id = "V2-TOOL-fix-identity-member-claims"
+rule = "V2-TOOL-fix-identity-member-claims"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a member's default changed changes the member's claim and its owner's (the first tree)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

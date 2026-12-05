@@ -920,7 +920,7 @@ mod fix_identity {
         }
     }
 
-    /// RI-01, `V2-TOOL-fix-identity-impl-choice-plan`: for each receiver, a
+    /// RI-01, `ATK-fix-identity-impl-choice-plan`: for each receiver, a
     /// plan that changes the choice of the block states a `@claim`
     /// postcondition for the interface, with both sides decided and
     /// different.
@@ -1093,5 +1093,43 @@ mod fix_identity {
             base.claim("Box", "scale")
         );
         assert!(bytes.contains(&entry), "{bytes}");
+    }
+
+    /// The corpus pair of `rule`: its tree and its `-changed` tree.
+    fn corpus(rule: &str) -> (Checked, Checked) {
+        (
+            Checked::of(&super::corpus_claims::tree(rule)),
+            Checked::of(&super::corpus_claims::tree(&format!("{rule}-changed"))),
+        )
+    }
+
+    /// The corpus rows of RI-01: an `impl` of `I32` written in an interface
+    /// that chooses `U8`, then `U16`, gives the interface two claims; one
+    /// written in a type gives the type two claims and the interface one.
+    #[test]
+    fn ri01_the_corpus_pairs_of_the_implementations_written_in_a_declaration() {
+        let (first, second) = corpus("V2-TOOL-fix-identity-impl-receivers");
+        assert_ne!(first.claim("", "Source"), second.claim("", "Source"));
+        let (first, second) = corpus("V2-TOOL-fix-identity-impl-in-type");
+        assert_ne!(first.claim("", "Box"), second.claim("", "Box"));
+        assert_eq!(first.claim("", "Source"), second.claim("", "Source"));
+    }
+
+    /// The corpus rows of RI-10 and RI-11: the fields of a record reordered
+    /// and the cases of a type exchanged each give the type another claim,
+    /// each case keeping its own; a member's default changed gives the
+    /// member and its owner other claims.
+    #[test]
+    fn ri10_ri11_the_corpus_pairs_of_order_and_member_claims() {
+        let (first, second) = corpus("V2-TOOL-fix-identity-field-order");
+        assert_ne!(first.claim("", "User"), second.claim("", "User"));
+        let (first, second) = corpus("V2-TOOL-fix-identity-case-order");
+        assert_ne!(first.claim("", "Shape"), second.claim("", "Shape"));
+        for case in ["circle", "square"] {
+            assert_eq!(first.claim("Shape", case), second.claim("Shape", case));
+        }
+        let (first, second) = corpus("V2-TOOL-fix-identity-member-claims");
+        assert_ne!(first.claim("Box", "scale"), second.claim("Box", "scale"));
+        assert_ne!(first.claim("", "Box"), second.claim("", "Box"));
     }
 }
