@@ -639,8 +639,7 @@ fn package<'a>(
     capture: &'a WorkspaceCapture,
     resolved: &'a Resolved,
 ) -> Option<Records<'a>> {
-    resolved_package(capture, resolved)
-        .filter(|records| !records.resolution.has_errors())
+    parsed_package(capture, resolved).filter(|records| !records.resolution.has_errors())
 }
 
 /// The records of the query's check, whatever errors its resolution holds;
@@ -648,7 +647,7 @@ fn package<'a>(
 /// error removes no declaration from the resolution's list, and a module
 /// that does not parse has no canonical text, so no record of it can be
 /// stated: a list read from these records is never silently shorter.
-fn resolved_package<'a>(
+fn parsed_package<'a>(
     capture: &'a WorkspaceCapture,
     resolved: &'a Resolved,
 ) -> Option<Records<'a>> {
@@ -826,7 +825,7 @@ pub fn declarations(
     options: &QueryOptions,
 ) -> Member {
     let _ = options;
-    let Some(records) = resolved_package(capture, resolved) else {
+    let Some(records) = parsed_package(capture, resolved) else {
         return Member::unavailable();
     };
     let modules = records
