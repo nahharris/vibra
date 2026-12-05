@@ -1,0 +1,9 @@
+use @std.str enduse
+
+use @app.model enduse
+
+fn origin
+  returns cents: model.Cents
+  do
+    return model.Cents(0i32)
+endfn

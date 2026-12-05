@@ -112,14 +112,23 @@ impl Scope {
 /// One resolved reference: its source, its bytes, and the identity.
 pub(crate) type Reference = (String, ByteSpan, DeclarationId);
 
+/// One name the module scope bound to an import: the import's index in the
+/// graph, and the bytes of the name.
+pub(crate) type ImportUse = (usize, ByteSpan);
+
+/// What resolving the paths establishes besides the references and the
+/// diagnostics: what is visible at each statement of the local modules, the
+/// chain of bindings it links into, and every name bound through an import.
+pub(crate) type Walked = (Vec<Visibility>, crate::scope::Chain, Vec<ImportUse>);
+
 /// Resolves every path of the graph, in type positions and in bodies, and
-/// returns what is visible at each statement of the local modules and the
-/// chain of bindings it links into.
+/// returns what is visible at each statement of the local modules, the
+/// chain of bindings it links into, and every name bound through an import.
 pub(crate) fn resolve_paths(
     graph: &Graph<'_>,
     out: &mut Vec<Diagnostic>,
     references: &mut Vec<Reference>,
-) -> (Vec<Visibility>, crate::scope::Chain) {
+) -> Walked {
     let mut walker = Walker::new(graph, out, references);
     walker.constants = constants::table(graph);
     for module in 0..graph.modules.len() {
@@ -135,7 +144,7 @@ pub(crate) fn resolve_paths(
         }
     }
     let chain = walker.frames.take_chain();
-    (walker.visible, chain)
+    (walker.visible, chain, walker.import_uses)
 }
 
 /// The walk over one graph: the module being walked, the lexical scopes open
@@ -151,6 +160,8 @@ pub(crate) struct Walker<'g, 'a, 'o> {
     constants: Vec<bool>,
     /// The locals visible at each statement walked so far.
     visible: Vec<Visibility>,
+    /// Every name the module scope bound to an import so far.
+    import_uses: Vec<ImportUse>,
 }
 
 impl<'g, 'a, 'o> Walker<'g, 'a, 'o> {
@@ -168,6 +179,7 @@ impl<'g, 'a, 'o> Walker<'g, 'a, 'o> {
             frames: Frames::default(),
             constants: Vec::new(),
             visible: Vec::new(),
+            import_uses: Vec::new(),
         }
     }
 }
@@ -529,8 +541,41 @@ impl<'a> Walker<'_, 'a, '_> {
 
     /// The first name of a path, looked up innermost first: the type
     /// parameters, the associated names, `Self`, the module scope, and the
-    /// prelude.
-    pub(crate) fn lookup(&self, scope: &Scope, name: &str) -> Option<Entity> {
+    /// prelude. A name the module scope binds to an import is recorded as a
+    /// use of that import, whether or not the import resolved.
+    pub(crate) fn lookup(&mut self, scope: &Scope, name: Ident<'a>) -> Option<Entity> {
+        let entity = self.find(scope, name.text());
+        self.record_use(scope, name);
+        entity
+    }
+
+    /// Records `name` as a use of the import the module scope binds it to,
+    /// if it reaches one.
+    pub(crate) fn record_use(&mut self, scope: &Scope, name: Ident<'a>) {
+        if let Some(Binding::Import(index)) = self.module_binding(scope, name.text()) {
+            self.import_uses.push((index, name.span()));
+        }
+    }
+
+    /// The binding of the module scope that `name` reaches when no type
+    /// parameter, associated name, or `Self` comes first.
+    fn module_binding(&self, scope: &Scope, name: &str) -> Option<Binding> {
+        let inner = scope.params.iter().any(|(param, _)| param == name)
+            || scope.associated.iter().any(|(assoc, _, _)| assoc == name)
+            || name == SELF;
+        if inner {
+            return None;
+        }
+        self.graph
+            .modules
+            .get(self.module)
+            .and_then(|module| module.scope.get(name))
+            .copied()
+    }
+
+    /// What `name` denotes, looked up as [`Self::lookup`] does, recording
+    /// nothing.
+    pub(crate) fn find(&self, scope: &Scope, name: &str) -> Option<Entity> {
         if let Some((_, span)) = scope.params.iter().find(|(param, _)| param == name) {
             return Some(Entity::Param(*span));
         }
@@ -579,7 +624,7 @@ impl<'a> Walker<'_, 'a, '_> {
         let span = path.node().span();
         let segments = path.segments();
         let (first, rest) = segments.split_first()?;
-        let Some(mut entity) = self.lookup(scope, first.text()) else {
+        let Some(mut entity) = self.lookup(scope, *first) else {
             self.unknown_first(*first);
             return None;
         };
@@ -635,7 +680,7 @@ impl<'a> Walker<'_, 'a, '_> {
         if self.frames.find(first.text()).is_some() {
             return Some((Entity::Local, 1));
         }
-        let Some(mut entity) = self.lookup(scope, first.text()) else {
+        let Some(mut entity) = self.lookup(scope, *first) else {
             self.unknown_first(*first);
             return None;
         };

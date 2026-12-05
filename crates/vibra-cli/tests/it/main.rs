@@ -28,6 +28,7 @@ mod approve_write;
 mod check;
 mod edit_apply;
 mod edit_fix;
+mod edit_imports;
 mod edit_operations;
 mod edit_rename;
 mod eval;

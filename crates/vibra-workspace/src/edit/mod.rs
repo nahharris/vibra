@@ -267,8 +267,9 @@ mod tests {
     }
 
     /// The seams of step 02: every kind reaches its own planner through the
-    /// table. The written operations of step 17 and `fix` are planned; each other kind
-    /// answers unavailable naming its kind.
+    /// table. The written operations of step 17, `fix`, `rename`, and
+    /// `imports` are planned; each other kind answers unavailable naming its
+    /// kind.
     #[test]
     fn every_kind_is_planned_through_the_table() -> Result<(), String> {
         let tree = Tree::new(&[(
@@ -286,7 +287,8 @@ mod tests {
                 kind,
                 OperationKind::Replace | OperationKind::Insert | OperationKind::Remove
             ) || kind == OperationKind::Fix
-                || kind == OperationKind::Rename;
+                || kind == OperationKind::Rename
+                || kind == OperationKind::Imports;
             match answer {
                 Some(Planned::InvalidInput(_)) if written => {}
                 Some(Planned::Unavailable(diagnostic)) if !written => assert_eq!(

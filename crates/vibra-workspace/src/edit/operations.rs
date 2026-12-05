@@ -245,6 +245,18 @@ pub enum Derived {
         /// The items' source text.
         text: String,
     },
+    /// The run of top-level nodes at `span` of the captured module `path`,
+    /// its import block, replaced by `text`, zero or more items of a module.
+    /// It is a slot of the module: an insert into the module, and any change
+    /// on the run or inside it, overlaps it.
+    Replace {
+        /// The workspace path of the module.
+        path: String,
+        /// The run replaced.
+        span: ByteSpan,
+        /// The items' source text.
+        text: String,
+    },
     /// The one token at `span` of the captured module `path` replaced by
     /// `text`, one token of the same kind: an identifier (a name a rename
     /// writes), or an atom (the locator of a `use`).
@@ -670,6 +682,22 @@ fn prepare_derived(
                 fragment: Some(fragment),
             })
         }
+        Derived::Replace { path, span, text } => {
+            base_document(capture, path).map_err(invalid)?;
+            let fragment = module_items(index, text)?;
+            Ok(Resolved {
+                index,
+                act: Act::Replace,
+                slot: Slot {
+                    path: path.clone(),
+                    span: *span,
+                    kind: SlotKind::Module,
+                    exists: true,
+                },
+                span: *span,
+                fragment: Some(fragment),
+            })
+        }
         Derived::Token { path, span, text } => {
             base_document(capture, path).map_err(invalid)?;
             let kind = if text.starts_with('@') {
@@ -702,6 +730,26 @@ fn prepare_derived(
     }
 }
 
+/// The parse of `text`, the items a derived change at `index` writes into a
+/// module.
+fn module_items(index: usize, text: &str) -> Result<Fragment, Box<Planned>> {
+    parse(
+        NodeKind::Items {
+            container: "module",
+        },
+        text,
+    )
+    .map_err(|diagnostics| {
+        Box::new(Planned::Syntax(
+            diagnostics
+                .into_iter()
+                .map(|diagnostic| diagnostic.with_source_id(text_source(index)))
+                .collect(),
+            BTreeMap::from([(text_source(index), text.to_owned())]),
+        ))
+    })
+}
+
 /// The `@tool.invalidPlan` of the first two operations whose slots nest or
 /// overlap (Q18): one slot named twice, a change inside a node another
 /// replaces or removes, or an insert into a container another replaces or
@@ -709,7 +757,8 @@ fn prepare_derived(
 /// slot of its own at the empty place where it would be written, so two
 /// different sections of one declaration never overlap, present or absent,
 /// and are composed in canonical order. Two inserts into one container are
-/// composed in list order.
+/// composed in list order. A module's import block, which `imports`
+/// replaces, is a slot of the module: an insert into the module overlaps it.
 fn nesting(resolved: &[Resolved]) -> Option<Diagnostic> {
     for (at, first) in resolved.iter().enumerate() {
         for second in resolved.iter().skip(at + 1) {
@@ -718,6 +767,14 @@ fn nesting(resolved: &[Resolved]) -> Option<Diagnostic> {
             }
             let clash = match (first.act, second.act) {
                 (Act::Insert, Act::Insert) => false,
+                // A module's slot replaced or removed, the whole module or its
+                // import block, is where an insert into it would go.
+                (Act::Insert, _) | (_, Act::Insert)
+                    if first.slot.kind == SlotKind::Module
+                        && second.slot.kind == SlotKind::Module =>
+                {
+                    true
+                }
                 (Act::Insert, _) => {
                     second.span.contains_span(first.span) && !second.span.is_empty()
                 }

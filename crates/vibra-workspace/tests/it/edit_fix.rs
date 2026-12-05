@@ -442,13 +442,13 @@ fn a_fix_and_a_replace_plan_alike_in_either_order() {
 /// A kind outside this release is unavailable wherever it stands in the
 /// list, with the same diagnostic.
 #[test]
-fn an_imports_is_unavailable_in_either_order() {
-    let imports = Operation::Imports {
+fn a_format_is_unavailable_in_either_order() {
+    let format = Operation::Format {
         path: "src/app/main.vib".to_owned(),
     };
     let answers = [
-        planned_list(DUPLICATE, &[replace_body(), imports.clone()]),
-        planned_list(DUPLICATE, &[imports, replace_body()]),
+        planned_list(DUPLICATE, &[replace_body(), format.clone()]),
+        planned_list(DUPLICATE, &[format, replace_body()]),
     ];
     let [Planned::Unavailable(first), Planned::Unavailable(second)] = &answers else {
         panic!("not unavailable twice: {answers:?}");

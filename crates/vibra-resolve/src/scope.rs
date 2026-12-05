@@ -442,7 +442,8 @@ impl<'a> Walker<'_, 'a, '_> {
     }
 
     /// A bare name in a pattern: a constant pattern, a name that is neither
-    /// a binder nor a constant, or a binder.
+    /// a binder nor a constant, or a binder. Only a constant pattern is a
+    /// reference, so only it is a use of the import it names.
     fn pattern_name(
         &mut self,
         scope: &Scope,
@@ -456,7 +457,7 @@ impl<'a> Walker<'_, 'a, '_> {
         let entity = if self.frames.find(name.text()).is_some() {
             None
         } else {
-            self.lookup(scope, name.text())
+            self.find(scope, name.text())
         };
         let decl = match entity {
             Some(Entity::Failed) => return,
@@ -467,6 +468,7 @@ impl<'a> Walker<'_, 'a, '_> {
         };
         match decl {
             Some((index, DeclarationKind::Value)) if self.is_constant(index) => {
+                self.record_use(scope, name);
                 self.reference(name.span(), index);
             }
             Some((

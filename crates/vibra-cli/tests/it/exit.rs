@@ -27,7 +27,15 @@ fn json_single_document() {
     for arguments in [
         &["--format", "json", "help"][..],
         &["--format", "json", "lint"],
-        &["--format", "json", "edit", "imports", "a.vib", "--write"],
+        &[
+            "--format",
+            "json",
+            "project",
+            "remove",
+            "dependency",
+            "@lib",
+            "--write",
+        ],
         &["--format", "json", "frobnicate"],
         &["--format", "json", "help", "extra"],
     ] {

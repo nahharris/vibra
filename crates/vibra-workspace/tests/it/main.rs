@@ -17,6 +17,7 @@ mod coordination;
 mod discovery;
 mod edit_apply;
 mod edit_fix;
+mod edit_imports;
 mod edit_operations;
 mod edit_plan;
 mod edit_rename;

@@ -47,8 +47,8 @@ pub use input::{
     UnitKind,
 };
 pub use snapshot::{
-    RESOLVED_FORMAT, Resolution, ResolvedDeclaration, ResolvedImport, ResolvedModule,
-    ResolvedReference, VisibleLocals,
+    ImportUse, RESOLVED_FORMAT, Resolution, ResolvedDeclaration, ResolvedImport,
+    ResolvedModule, ResolvedReference, VisibleLocals,
 };
 
 use graph::{Graph, ImportTarget};
@@ -128,8 +128,19 @@ pub fn resolve(input: &ResolveInput) -> Resolution {
     imports::resolve_imports(&mut graph, &mut diagnostics);
     declare::casing(&graph, &mut diagnostics);
     let mut references = Vec::new();
-    let (visible, chain) =
+    let (visible, chain, uses) =
         paths::resolve_paths(&graph, &mut diagnostics, &mut references);
+    let import_uses = uses
+        .into_iter()
+        .filter_map(|(index, span)| {
+            let import = graph.imports.get(index)?;
+            (!graph.is_embedded(import.module)).then(|| snapshot::ImportUse {
+                source_id: graph.source_id(import.module).to_owned(),
+                import: import.span,
+                span,
+            })
+        })
+        .collect();
     let imports = graph
         .imports
         .iter()
@@ -204,6 +215,7 @@ pub fn resolve(input: &ResolveInput) -> Resolution {
             .collect(),
         imports,
         references,
+        import_uses,
         library_declarations,
         library_references,
         diagnostics,
