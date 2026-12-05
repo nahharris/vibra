@@ -41,7 +41,7 @@ step 02; `vibra-cli::edit::imports::run`.
 
 1. `PATH`: a module of the root project's units, else invalid input.
 2. The plan: the import block (the leading `use` declarations, each with
-   the comment lines right before it) with every `use` no reference,
+   the comments that belong to it, Q20) with every `use` no reference,
    pattern, row, `impl` target, or type of the module resolves through
    removed, except a test module's import of `@std.assert`, then
    reordered by the UTF-8 bytes of the paths; one edit over the block; a
@@ -50,9 +50,10 @@ step 02; `vibra-cli::edit::imports::run`.
    decide what is used: a name that appears in a comment or a string is
    not a use.
 3. The staged check must give the same `references` as the capture's for
-   every remaining reference, asserted by the step; `postconditions` has
-   `@witness` for the module declaration when the block changes; `voids`
-   lists every approval the staged snapshot voids (a pinned module's
+   every remaining reference, asserted by the step; `postconditions` is
+   empty, since identities are per declaration, a module has no claim and
+   no witness, and an imports edit changes no declaration's bindings;
+   `voids` lists every approval the staged snapshot voids (a pinned module's
    block changed).
 4. `--write` through `apply`: a one-document plan always; under
    `--expect-approval` a plan with a `voids` entry is `@tool.actionDenied`.
@@ -65,10 +66,10 @@ Cases are `edit` with an operation of kind `@imports`.
 | --- | --- | --- | --- | --- |
 | `V2-TOOL-edit-imports-sorted` | positive | `use @std.str enduse`, `use @app.model enduse`, `use @std.core.Ordering enduse`, each used | one edit; the block in the order `@app.model`, `@std.core.Ordering`, `@std.str` | Q20 |
 | `V2-TOOL-edit-imports-keeps-as` | positive | `use @billing.cents as money enduse`, used | the `as` kept | 05: "The formatter and the import organizer keep a written `as`" |
-| `V2-TOOL-edit-imports-keeps-comment` | positive | a comment line before the second `use` | the comment moves with its `use` | Q20 |
+| `V2-TOOL-edit-imports-keeps-comment` | positive | a comment line directly before the second `use` | the comment moves with its `use` | Q20 |
 | `V2-TOOL-edit-imports-already-sorted` | positive | a sorted block, every import used | `edits: []`; `@command.ok` | Q20 |
 | `V2-TOOL-edit-imports-resolution-unchanged` | positive | the first row's tree | `resultingDiagnostics: []`; the host test compares the resolution's references before and after | 05: "Organizing imports changes the resolution of no remaining reference" |
-| `V2-TOOL-edit-imports-removes-unused` | positive | `use @std.str enduse` with no reference through it | the `use` and its comment removed; `postconditions` has `@witness` for the module | Q20: "an import nothing in the module resolves through is removed" |
+| `V2-TOOL-edit-imports-removes-unused` | positive | `use @std.str enduse` with no reference through it | the `use` and its comment removed; `postconditions: []`: a module has no identity and no declaration's bindings change | Q20: "an import nothing in the module resolves through is removed" |
 | `V2-TOOL-edit-imports-keeps-row-use` | positive | an import used only in a `performs` row; one used only in a pattern; one used only as an `impl` target; one used only in a type | each kept | Q20: the resolver's references decide |
 | `V2-TOOL-edit-imports-keeps-assert` | positive | `tests/main.vib` whose `@std.assert` import no reference uses | kept; an unused `@std.str` import beside it removed | 04 Tests: "MUST contain an import that resolves to the module `@std.assert`" |
 | `V2-TOOL-edit-imports-comment-is-not-a-use` | positive | an import whose name appears in a comment and a string only | removed | Q20 |

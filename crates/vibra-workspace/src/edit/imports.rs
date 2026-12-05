@@ -10,8 +10,12 @@
 //! `docs/roadmap/v0.0.2/m3/spec-questions.md`, Q20.
 //!
 //! The import block is the run of a module's leading `use` declarations,
-//! each with the own-line comments written right before it and the comment
-//! that ends its line ([`import_block`]). What is used is what resolution
+//! each with the comments that belong to it, decided where every edit
+//! decides them ([`vibra_syntax::slot::form_run`]): the own-line comments
+//! written directly before it, no blank line between, and the comment that
+//! ends its line. A comment a blank line separates from what follows belongs
+//! to no form and keeps its place: a file's header stays first, and a comment
+//! between two imports keeps its place among them ([`import_block`]). What is used is what resolution
 //! says: an import is used when resolution bound a name of the module to it
 //! ([`vibra_resolve::Resolution::import_uses`]), the first name of a path in
 //! a body, a signature, a guard, a row, a type, or an `impl` target, or a
@@ -44,43 +48,47 @@ use crate::format_plan::WorkspaceCapture;
 use crate::semantic::check_snapshot;
 use crate::slot;
 
-/// One import of the block: its `use` node, the bytes it occupies with its
-/// comments, and its path as the canonical format writes it.
+/// One import of the block: its `use` node, the bytes it occupies with the
+/// comments that belong to it, and its path as the canonical format writes
+/// it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     /// The bytes of the `use`, opener to closer.
     pub span: ByteSpan,
-    /// The bytes of the `use` with the own-line comments before it and the
-    /// comment that ends its line.
+    /// The bytes of the `use` with the comments that belong to it
+    /// ([`vibra_syntax::slot::form_run`]).
     pub extent: ByteSpan,
     /// The canonical text of its locator, `@` included.
     pub path: String,
 }
 
-/// The import block of a module's tree `root` of `text`: its entries in
-/// written order, and the run of top-level nodes they occupy; `None` for a
-/// module with no `use`.
+/// One piece of the import block, in written order: an import, or an
+/// own-line comment between two imports that belongs to no form, which
+/// keeps its place among the block's pieces.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Piece {
+    /// An import with its comments.
+    Import(Entry),
+    /// A comment that belongs to no form.
+    Comment(ByteSpan),
+}
+
+/// The import block of a module's tree `root` of `text`: its pieces in
+/// written order, and the run of top-level nodes from the first import's
+/// comments to the last import's line; `None` for a module with no `use`.
+/// A comment before the first import that belongs to no form, as a file's
+/// header a blank line separates from it, lies outside the block.
 #[must_use]
-pub fn import_block(root: &CstNode, text: &str) -> Option<(Vec<Entry>, ByteSpan)> {
+pub fn import_block(root: &CstNode, text: &str) -> Option<(Vec<Piece>, ByteSpan)> {
     let children = root.children();
-    let mut entries = Vec::new();
-    let mut from = 0;
+    let mut runs = Vec::new();
     for (index, child) in children.iter().enumerate() {
         match child.kind() {
             SyntaxKind::Whitespace | SyntaxKind::Comment => continue,
             SyntaxKind::Use => {}
             _ => break,
         }
-        let start = children
-            .get(from..index)
-            .unwrap_or_default()
-            .iter()
-            .find(|node| node.kind() == SyntaxKind::Comment)
-            .map_or(child.span().start(), |comment| comment.span().start());
-        let next = line_end(children, index, text);
-        let end = children
-            .get(next.saturating_sub(1))
-            .map_or(child.span().end(), |last| last.span().end());
+        let (start, stop) = vibra_syntax::slot::form_run(root, index, index + 1, text);
         let path = child
             .children()
             .iter()
@@ -88,33 +96,37 @@ pub fn import_block(root: &CstNode, text: &str) -> Option<(Vec<Entry>, ByteSpan)
             .and_then(|atom| Atom::of(atom, text))
             .and_then(|atom| atom.canonical())
             .unwrap_or_default();
-        entries.push(Entry {
-            span: child.span(),
-            extent: ByteSpan::new(start, end),
+        runs.push((start, stop, child.span(), path));
+    }
+    let from = runs.first()?.0;
+    let to = runs.last()?.1;
+    let mut pieces = Vec::new();
+    let mut at = from;
+    for (start, stop, span, path) in runs {
+        pieces.extend(
+            children
+                .get(at..start)
+                .unwrap_or_default()
+                .iter()
+                .filter(|node| node.kind() == SyntaxKind::Comment)
+                .map(|comment| Piece::Comment(comment.span())),
+        );
+        let begin = children
+            .get(start)
+            .map_or(span.start(), |node| node.span().start());
+        let end = children
+            .get(stop.saturating_sub(1))
+            .map_or(span.end(), |node| node.span().end());
+        pieces.push(Piece::Import(Entry {
+            span,
+            extent: ByteSpan::new(begin, end),
             path,
-        });
-        from = next;
+        }));
+        at = stop;
     }
-    let first = entries.first()?.extent.start();
-    let last = entries.last()?.extent.end();
-    Some((entries, ByteSpan::new(first, last)))
-}
-
-/// The index after the child at `index` of `children` and the comment that
-/// ends its line.
-fn line_end(children: &[CstNode], index: usize, text: &str) -> usize {
-    let after = index + 1;
-    match (children.get(after), children.get(after + 1)) {
-        (Some(space), Some(comment))
-            if space.kind() == SyntaxKind::Whitespace
-                && !space.text(text).contains('\n')
-                && comment.kind() == SyntaxKind::Comment =>
-        {
-            after + 2
-        }
-        (Some(comment), _) if comment.kind() == SyntaxKind::Comment => after + 1,
-        _ => after,
-    }
+    let first = children.get(from)?.span().start();
+    let last = children.get(to.saturating_sub(1))?.span().end();
+    Some((pieces, ByteSpan::new(first, last)))
 }
 
 /// The deriver of `imports`: the change [`plan_imports`] computes for the
@@ -170,11 +182,18 @@ pub fn plan_imports(
             BTreeMap::from([(path.to_owned(), text.to_owned())]),
         )));
     }
-    let Some((entries, block)) =
+    let Some((pieces, block)) =
         document.root().and_then(|root| import_block(root, text))
     else {
         return Ok(None);
     };
+    let entries = pieces
+        .iter()
+        .filter_map(|piece| match piece {
+            Piece::Import(entry) => Some(entry.clone()),
+            Piece::Comment(_) => None,
+        })
+        .collect::<Vec<_>>();
     let used = used_imports(snapshot, path);
     let mut sorted = entries.clone();
     sorted.sort_by(|left, right| left.path.as_bytes().cmp(right.path.as_bytes()));
@@ -183,15 +202,27 @@ pub fn plan_imports(
         .filter(|entry| !used.contains(&entry.span))
         .map(|entry| entry.span)
         .collect::<Vec<_>>();
-    let change = |removed: &BTreeSet<ByteSpan>| Derived::Replace {
-        path: path.to_owned(),
-        span: block,
-        text: sorted
+    // The imports take the places of the imports in sorted order; a comment
+    // that belongs to no form keeps its place. Each piece is followed by a
+    // blank line, which the canonical format keeps after a comment.
+    let change = |removed: &BTreeSet<ByteSpan>| {
+        let mut next = sorted.iter();
+        let kept = pieces
             .iter()
-            .filter(|entry| !removed.contains(&entry.span))
-            .filter_map(|entry| text.get(entry.extent.start()..entry.extent.end()))
-            .collect::<Vec<_>>()
-            .join("\n"),
+            .filter_map(|piece| match piece {
+                Piece::Import(_) => next
+                    .next()
+                    .filter(|entry| !removed.contains(&entry.span))
+                    .map(|entry| entry.extent),
+                Piece::Comment(span) => Some(*span),
+            })
+            .filter_map(|span| text.get(span.start()..span.end()))
+            .collect::<Vec<_>>();
+        Derived::Replace {
+            path: path.to_owned(),
+            span: block,
+            text: kept.join("\n\n"),
+        }
     };
     if unused.is_empty() {
         return Ok((sorted != entries).then(|| change(&BTreeSet::new())));

@@ -1034,8 +1034,9 @@ Chapters: [01 source](../../../spec/01-source-language.md),
 - **Question.** The chapters say what organizing imports must not do and
   nothing about what it does.
 - **Ruling (Hannah).** `edit imports PATH` sorts the module's `use`
-  declarations by the UTF-8 bytes of their paths, keeps each `as`, keeps a
-  comment with the `use` it precedes, and removes every unused import. An
+  declarations by the UTF-8 bytes of their paths, keeps each `as`, moves
+  each `use` with the comments that belong to it, and removes every unused
+  import. An
   import is **unused** when no reference of the module resolves through its
   local name: no path in a body, a signature, a guard, a row, a pattern, a
   type position, or an `impl` target has that name as its first part, and
@@ -1050,7 +1051,27 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   check reports is kept; no list of exempt paths exists. A module whose
   imports are already sorted and all used has an empty plan with `edits:
   []`.
-- **Depends.** Step 31. Rows `V2-TOOL-edit-imports-*`.
+- **Ruling (integrator), comments, for every edit.** An own-line comment
+  belongs to the form that follows it exactly when no blank line stands
+  between them, and the comment that ends a form's last line belongs to
+  it; a comment a blank line separates from what follows belongs to no
+  form and keeps its place among its container's forms, a file's header
+  included. This is the distinction
+  [01 Canonical format](../../../spec/01-source-language.md#canonical-format)
+  already draws ("a blank line written after an own-line comment is kept as
+  one blank line"). An operation that moves, replaces, or removes a form
+  takes the comments that belong to it and no other, and an item inserted
+  before a form goes before the comments that belong to it. The forms are the
+  slots of a list: a top-level form of a module, a member, an associated
+  type or choice, an `impl` block, or a case of a construct, a section of a
+  construct, and an entry of a data list, dict, record, or tuple. So
+  `imports` leaves a header a blank line separates from the block first and
+  a comment between two imports, separated from both, in its place; and a
+  `remove` of a module's first declaration leaves such a header. Inside a
+  construct the canonical format keeps no blank line, so a printed comment
+  there stands directly before the next form and belongs to it.
+- **Depends.** Step 31. Rows `V2-TOOL-edit-imports-*`; the host tests of
+  `crates/vibra-workspace/tests/it/edit_comments.rs`.
 
 ### Q21. Which codes gain a safe fix
 

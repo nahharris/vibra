@@ -1194,25 +1194,93 @@ fn after_line(children: &[CstNode], index: usize, text: &str) -> usize {
     at
 }
 
-/// The index before the own-line comments that precede the child at
-/// `index`.
-fn before_comments(children: &[CstNode], index: usize, text: &str) -> usize {
+/// Whether a whitespace text holds a blank line: two line breaks.
+fn holds_blank_line(space: &str) -> bool {
+    space.matches('\n').nth(1).is_some()
+}
+
+/// The index of the first own-line comment that belongs to the child at
+/// `index`: the comments written directly before it, each on its own line
+/// with no blank line between it and what follows it. A comment a blank
+/// line separates from what follows belongs to no form, the first form of a
+/// document included.
+fn attached_before(children: &[CstNode], index: usize, text: &str) -> usize {
     let mut at = index;
-    let mut probe = index;
-    while let Some(previous) = probe.checked_sub(1) {
-        let Some(node) = children.get(previous) else {
-            break;
+    while let Some(previous) = at.checked_sub(1) {
+        let comment = match children.get(previous) {
+            Some(space) if space.kind() == SyntaxKind::Whitespace => {
+                if holds_blank_line(space.text(text)) {
+                    break;
+                }
+                previous.checked_sub(1)
+            }
+            Some(node) if node.kind() == SyntaxKind::Comment => Some(previous),
+            _ => None,
         };
-        match node.kind() {
-            SyntaxKind::Whitespace => probe = previous,
-            SyntaxKind::Comment if own_line(children, previous, text) => {
-                probe = previous;
-                at = previous;
+        match comment {
+            Some(comment)
+                if children
+                    .get(comment)
+                    .is_some_and(|node| node.kind() == SyntaxKind::Comment)
+                    && own_line(children, comment, text) =>
+            {
+                at = comment;
             }
             _ => break,
         }
     }
     at
+}
+
+/// Whether the child `child` of `parent` is a form comments can belong to:
+/// a top-level form of a module (a `use` included), a member, a `case`, an
+/// associated type or choice, or an `impl` block of a construct, a section
+/// of a construct, or an entry of a data list, dict, record, or tuple. A
+/// statement, an expression, and a token of a form's head are none.
+fn owns_comments(parent: &CstNode, child: &CstNode, text: &str) -> bool {
+    if is_trivia(child) {
+        return false;
+    }
+    match parent.kind() {
+        SyntaxKind::List
+        | SyntaxKind::Dict
+        | SyntaxKind::Record
+        | SyntaxKind::Tuple => child.kind() != SyntaxKind::Punctuation,
+        SyntaxKind::Source => is_item(child.kind()),
+        kind if is_construct(kind) => {
+            is_item(child.kind()) || opens_section(child, text).is_some()
+        }
+        _ => false,
+    }
+}
+
+/// The run of the children of `parent` that the forms at `first..end` hold
+/// with their comments: an own-line comment belongs to the form that
+/// follows it exactly when no blank line stands between them, and the
+/// comment that ends a form's last line belongs to it; a comment a blank
+/// line separates from what follows belongs to no form and keeps its place
+/// (`docs/spec/01-source-language.md`, "Canonical format"). A run that does
+/// not start at a form, a token of a head or a statement, holds no comment.
+/// This is the one place the attachment is decided: [`compose`] replaces
+/// and removes a form's run with its comments, and inserts before a form's
+/// comments.
+#[must_use]
+pub fn form_run(
+    parent: &CstNode,
+    first: usize,
+    end: usize,
+    text: &str,
+) -> (usize, usize) {
+    let children = parent.children();
+    let starts_at_form = children
+        .get(first)
+        .is_some_and(|child| owns_comments(parent, child, text));
+    if !starts_at_form || end <= first {
+        return (first, end);
+    }
+    let start = attached_before(children, first, text);
+    let stop = after_line(children, end.saturating_sub(1), text).max(end);
+    (start, stop)
 }
 
 /// The locator text of a `use` node, for its sorted position.
@@ -1239,7 +1307,7 @@ fn insert_index(
             if let Some(next) = children.iter().position(|child| {
                 child.kind() == SyntaxKind::Use && locator(child, text) > key
             }) {
-                return before_comments(children, next, text);
+                return attached_before(children, next, text);
             }
             if let Some(last) = children
                 .iter()
@@ -1251,7 +1319,7 @@ fn insert_index(
                 .iter()
                 .position(|child| !is_trivia(child))
                 .map_or(children.len(), |first| {
-                    before_comments(children, first, text)
+                    attached_before(children, first, text)
                 });
         }
         return children
@@ -1349,6 +1417,7 @@ pub fn compose(
                         span.end()
                     ))
                 })?;
+                let (first, end) = with_comments(root, &path, first, end, text);
                 plans.entry(path).or_default().replaced.push((
                     first,
                     end,
@@ -1359,13 +1428,15 @@ pub fn compose(
                 let (path, first, end) = if span == root.span() {
                     (Vec::new(), 0, root.children().len())
                 } else {
-                    run_at(root, span).ok_or_else(|| {
+                    let (path, first, end) = run_at(root, span).ok_or_else(|| {
                         ComposeError(format!(
                             "{}..{} is no run of the tree",
                             span.start(),
                             span.end()
                         ))
-                    })?
+                    })?;
+                    let (first, end) = with_comments(root, &path, first, end, text);
+                    (path, first, end)
                 };
                 plans
                     .entry(path)
@@ -1483,6 +1554,19 @@ pub fn compose(
         &plans,
         changes.len(),
     )
+}
+
+/// The run `first..end` of the children of the node at `path` with the
+/// comments its forms hold ([`form_run`]).
+fn with_comments(
+    root: &CstNode,
+    path: &[usize],
+    first: usize,
+    end: usize,
+    text: &str,
+) -> (usize, usize) {
+    node_at(root, path)
+        .map_or((first, end), |parent| form_run(parent, first, end, text))
 }
 
 /// The items of a fragment's nodes, between the boundaries of change

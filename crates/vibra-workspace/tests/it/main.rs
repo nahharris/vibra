@@ -16,6 +16,7 @@ mod claim;
 mod coordination;
 mod discovery;
 mod edit_apply;
+mod edit_comments;
 mod edit_fix;
 mod edit_imports;
 mod edit_operations;
