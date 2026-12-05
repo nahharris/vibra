@@ -119,6 +119,11 @@ short, preferably one word: `edit imports` organizes imports.
   no diagnostic. `run` selects its target before it checks anything and
   then checks that target, so a selector that names no binary target is
   answered with no diagnostic whatever the sources hold.
+- An operand of `--expect-approval` or `--expect-revision` that is not a
+  `DIGEST` can equal no identity: on every supported command that takes the
+  option it is `@command.invalidInput`, exit 2, with no diagnostic,
+  decided from the argument alone before anything is read, as a `TARGET`
+  that is not an atom is.
 - Every mutating command takes `--expect-revision DIGEST` at most once, the
   workspace revision the caller planned against; with it a different
   revision, or none where the capture failed, is `@tool.stalePlan` with

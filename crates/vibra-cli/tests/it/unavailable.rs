@@ -159,15 +159,18 @@ fn the_expectations_are_grammar_and_unavailable_lines_stay_unavailable() {
         assert_eq!(document["result"], "@command.unavailable", "{arguments:?}");
         assert_eq!(document["diagnostics"][0]["code"], "@tool.unavailable");
     }
+    // The repeated option is a digest each time, so that the repetition is
+    // what is invalid (RI-14).
+    let digest = format!("sha256:{}", "0".repeat(64));
     let invalid: [&[&str]; 3] = [
         &[
             "edit",
             "imports",
             "src/app/main.vib",
             "--expect-revision",
-            "sha256:00",
+            &digest,
             "--expect-revision",
-            "sha256:00",
+            &digest,
         ],
         &["query", "@workspace", "--expect-approval", "sha256:00"],
         &["reference", "card", "--expect-revision", "sha256:00"],
@@ -197,15 +200,12 @@ fn check_under_a_pin_with_no_approval_is_refused() {
     );
     let (plain_code, plain) =
         crate::support::envelope_in(tree.path(), &["--format", "json", "check"]);
+    // A digest, so that the operand is not invalid input (RI-14), naming
+    // no approval.
+    let nobody = format!("sha256:{}", "0".repeat(64));
     let (code, pinned) = crate::support::envelope_in(
         tree.path(),
-        &[
-            "--format",
-            "json",
-            "check",
-            "--expect-approval",
-            "sha256:00",
-        ],
+        &["--format", "json", "check", "--expect-approval", &nobody],
     );
     assert_eq!((plain_code, code), (0, 1));
     assert_eq!(pinned["result"], "@command.diagnostics");

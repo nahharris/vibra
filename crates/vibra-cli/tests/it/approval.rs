@@ -1408,7 +1408,7 @@ fn preview_and_write(tree: &TempDir, line: &[&str]) -> (i32, Vec<String>) {
 #[test]
 fn atk_fix_identity_preconditions_together() {
     let tree = tree_a("ri08");
-    let wrong = nobody("0");
+    let wrong = nobody("00");
     let text = "\"return \\\"none\\n\\\"\"";
     let open = "\"return (\"";
     let (code, both) = preview_and_write(
@@ -1487,7 +1487,7 @@ fn atk_fix_identity_pin_beside_capture_fault() {
             "collision" | "noted" => "@module.fileDirectoryCollision",
             _ => "@data.invalidValue",
         };
-        for pinned in [nobody("0"), pin] {
+        for pinned in [nobody("00"), pin] {
             for line in [&["check"][..], &["test"], &["run"]] {
                 let mut arguments = line.to_vec();
                 arguments.extend(["--expect-approval", pinned.as_str()]);
@@ -1777,4 +1777,40 @@ fn atk_fix_identity_approval_file_hash() {
         cli(tree.path(), &["check", "--expect-approval", &canonical]);
     assert_eq!(code, 1, "{document}");
     assert_eq!(codes(&document), ["@project.staleApproval"]);
+}
+
+/// `V2-TOOL-fix-identity-digest-operand` (RI-14): an operand of
+/// `--expect-approval` or `--expect-revision` that is not `sha256:` and 64
+/// lower-case hexadecimal digits can equal no identity: it is
+/// `@command.invalidInput`, exit 2, with no diagnostic, decided from the
+/// argument alone before anything is read. The review's three lines, a
+/// digest in upper case, and one without the prefix; the tree is equal.
+#[test]
+fn atk_fix_identity_digest_operand() {
+    let tree = tree_a("ri14");
+    let before = tree_bytes(tree.path());
+    let hex = "586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87";
+    let upper = format!("sha256:{}", hex.to_uppercase());
+    let lines: [Vec<&str>; 6] = [
+        vec!["check", "--expect-approval", "586a4b19"],
+        vec!["check", "--expect-approval", ""],
+        vec![
+            "fmt",
+            "src/gate/main.vib",
+            "--write",
+            "--expect-revision",
+            "7a2f",
+        ],
+        vec!["check", "--expect-approval", &upper],
+        vec!["check", "--expect-approval", hex],
+        vec!["approve", "@gate", "--write", "--expect-revision", hex],
+    ];
+    for line in lines {
+        let (code, document) = cli(tree.path(), &line);
+        assert_eq!(code, 2, "{line:?}: {document}");
+        assert_eq!(document["result"], "@command.invalidInput", "{line:?}");
+        assert_eq!(document["diagnostics"], json!([]), "{line:?}");
+        assert_eq!(document["workspaceRevision"], Value::Null, "{line:?}");
+    }
+    assert_eq!(tree_bytes(tree.path()), before);
 }
