@@ -1,0 +1,12 @@
+type Box of I32
+  visibility @public
+  impl Source
+    type Item of U16 endtype
+    fn size takes {value: Self} returns n: I32 do return 1i32 endfn
+  endimpl
+endtype
+
+interface Source
+  type Item endtype
+  fn size takes {value: Self} returns n: I32 endfn
+endinterface

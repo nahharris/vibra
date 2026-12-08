@@ -53,7 +53,7 @@ pub use effects::entry::{
 pub use facts::{
     ApplicationFact, ApplicationKind, BodyVerdict, CheckedEdge, Dispatch, EdgeKind,
     Fact, FactStatus, Facts, Identity, NodeContext, NodeFact, NodeKey, NodeRole,
-    PatternFact, PatternKind, Selection, without_facts,
+    PatternFact, PatternKind, Selection, WrittenImplementation, without_facts,
 };
 pub use facts::{
     AwaitFact, BodyEffects, BodyKind, CalleeKind, EffectWitness, HostOperation,
@@ -443,7 +443,7 @@ fn check_with(
         });
     }
     let documents = parse_all(&sources);
-    let inputs = build_inputs(input, stdlib, units);
+    let inputs = build_inputs(input, stdlib, units, &resolution);
     let recording = facts::begin();
     let program = Program::build(&sources, &documents, &inputs);
     recording.index(&program);
@@ -572,6 +572,7 @@ fn build_inputs<'s>(
     input: &ResolveInput,
     stdlib: &Stdlib,
     units: &'s [String],
+    resolution: &vibra_resolve::Resolution,
 ) -> BuildInputs<'s> {
     let builtin = stdlib
         .modules()
@@ -609,6 +610,13 @@ fn build_inputs<'s>(
             version: stdlib.package_version().to_owned(),
         },
         units,
+        chosen: resolution
+            .chosen()
+            .iter()
+            .map(|(choice, associated)| {
+                (choice.clone(), associated.as_str().to_owned())
+            })
+            .collect(),
         prelude,
         str_role: role(crate::Role::Str),
         bool_role: role(crate::Role::Bool),

@@ -116,14 +116,26 @@ pub(crate) type Reference = (String, ByteSpan, DeclarationId);
 /// graph, and the bytes of the name.
 pub(crate) type ImportUse = (usize, ByteSpan);
 
+/// One choice of an `impl` block: its source, the bytes of its node, and the
+/// associated type of the implemented interface it chooses, `None` when the
+/// interface declares none of its name.
+pub(crate) type Pairing = (String, ByteSpan, Option<DeclarationId>);
+
 /// What resolving the paths establishes besides the references and the
 /// diagnostics: what is visible at each statement of the local modules, the
-/// chain of bindings it links into, and every name bound through an import.
-pub(crate) type Walked = (Vec<Visibility>, crate::scope::Chain, Vec<ImportUse>);
+/// chain of bindings it links into, every name bound through an import, and
+/// the pairing of every choice.
+pub(crate) type Walked = (
+    Vec<Visibility>,
+    crate::scope::Chain,
+    Vec<ImportUse>,
+    Vec<Pairing>,
+);
 
 /// Resolves every path of the graph, in type positions and in bodies, and
 /// returns what is visible at each statement of the local modules, the
-/// chain of bindings it links into, and every name bound through an import.
+/// chain of bindings it links into, every name bound through an import, and
+/// the associated type each choice of an `impl` block chooses.
 pub(crate) fn resolve_paths(
     graph: &Graph<'_>,
     out: &mut Vec<Diagnostic>,
@@ -144,7 +156,7 @@ pub(crate) fn resolve_paths(
         }
     }
     let chain = walker.frames.take_chain();
-    (walker.visible, chain, walker.import_uses)
+    (walker.visible, chain, walker.import_uses, walker.pairings)
 }
 
 /// The walk over one graph: the module being walked, the lexical scopes open
@@ -162,6 +174,8 @@ pub(crate) struct Walker<'g, 'a, 'o> {
     visible: Vec<Visibility>,
     /// Every name the module scope bound to an import so far.
     import_uses: Vec<ImportUse>,
+    /// The pairing of every choice walked so far.
+    pairings: Vec<Pairing>,
 }
 
 impl<'g, 'a, 'o> Walker<'g, 'a, 'o> {
@@ -180,6 +194,7 @@ impl<'g, 'a, 'o> Walker<'g, 'a, 'o> {
             constants: Vec::new(),
             visible: Vec::new(),
             import_uses: Vec::new(),
+            pairings: Vec::new(),
         }
     }
 }
@@ -239,6 +254,23 @@ impl<'a> Walker<'_, 'a, '_> {
             _ => {}
         }
         scope
+    }
+
+    /// The labels of an application of the declaration `head`. A name token
+    /// is a reference exactly when what it names has an identity: a label
+    /// that names an associated type of the interface `head` is a reference
+    /// to it. A label that names none, and every label of a type's
+    /// application, names nothing with an identity here; the checker reports
+    /// a label that names nothing.
+    fn labels(&mut self, head: usize, labels: &[Ident<'a>]) {
+        let declared = self.associated_of(head);
+        for label in labels {
+            if let Some((_, Some(index), _)) =
+                declared.iter().find(|(name, _, _)| name == label.text())
+            {
+                self.reference(label.span(), *index);
+            }
+        }
     }
 
     /// The associated types `interface` declares.
@@ -404,6 +436,8 @@ impl<'a> Walker<'_, 'a, '_> {
         let declared = interface
             .map(|index| self.associated_of(index))
             .unwrap_or_default();
+        // The pairing is decided here, once: a choice chooses the associated
+        // type of its name, and the checker reads the pairing recorded.
         let mut associated = Vec::new();
         for choice in block.view.choices() {
             if let Some(name) = choice.name() {
@@ -411,6 +445,14 @@ impl<'a> Walker<'_, 'a, '_> {
                     .iter()
                     .find(|(declared, _, _)| *declared == name.text())
                     .and_then(|(_, decl, _)| *decl);
+                let paired = decl
+                    .and_then(|index| self.graph.decls.get(index))
+                    .map(|decl| decl.identity.clone());
+                self.pairings.push((
+                    self.source_id().to_owned(),
+                    choice.node().span(),
+                    paired,
+                ));
                 associated.push((name.text().to_owned(), decl, name.span()));
             }
         }
@@ -464,13 +506,19 @@ impl<'a> Walker<'_, 'a, '_> {
                     stack.extend(
                         positional.into_iter().rev().map(|ty| (ty, Position::Type)),
                     );
+                    let labels =
+                        labelled.iter().map(|(label, _)| *label).collect::<Vec<_>>();
                     stack.extend(
                         labelled
                             .into_iter()
                             .rev()
                             .map(|(_, ty)| (ty, Position::Type)),
                     );
-                    self.path(scope, path, position)
+                    let entity = self.path(scope, path, position);
+                    if let Some(Entity::Decl(index)) = entity {
+                        self.labels(index, &labels);
+                    }
+                    entity
                 }
                 Some(TypeForm::Tuple(components)) => {
                     stack.extend(

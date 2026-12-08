@@ -124,6 +124,7 @@ struct Renamed {
     /// included.
     local: BTreeSet<String>,
     /// For an interface member, the members of `impl` blocks the checker
+    /// paired with it, and for an associated type, the choices resolution
     /// paired with it ([`vibra_types::Facts::implementers`]): each is
     /// renamed with it, its name and every token bound to it.
     implementers: Vec<ResolvedDeclaration>,
@@ -132,10 +133,10 @@ struct Renamed {
     dispatches: Vec<(String, ByteSpan)>,
 }
 
-/// The members of `impl` blocks the check of `snapshot` paired with the
-/// interface member `declaration`, as resolution records them, and the
-/// contract calls it dispatched to it; none for a declaration that is no
-/// callable member.
+/// The members and choices of `impl` blocks paired with the interface
+/// member or associated type `declaration` in the facts of the check of
+/// `snapshot`, as resolution records them, and the contract calls the check
+/// dispatched to it; none for a declaration that is no member.
 fn implementations(
     snapshot: &SourceSnapshot,
     resolution: &Resolution,
@@ -143,7 +144,7 @@ fn implementations(
 ) -> (Vec<ResolvedDeclaration>, Vec<(String, ByteSpan)>) {
     if !matches!(
         declaration.anchor().kind(),
-        DeclarationKind::Fn | DeclarationKind::Proc
+        DeclarationKind::Fn | DeclarationKind::Proc | DeclarationKind::AssociatedType
     ) || declaration.anchor().owner().is_empty()
     {
         return (Vec::new(), Vec::new());
@@ -266,15 +267,14 @@ fn renameable_kind(slot: &Slot, subject: &AtomText) -> Result<(), Box<Planned>> 
         | SlotKind::Proc
         | SlotKind::Let
         | SlotKind::Case
-        | SlotKind::AssociatedType => return Ok(()),
+        | SlotKind::AssociatedType
+        | SlotKind::AssociatedChoice => return Ok(()),
         SlotKind::Module | SlotKind::ModuleDirectory => {
             "a module is a file: a move is a `remove` and an `insert`"
         }
         SlotKind::Use => "an import is no declaration: it names one",
         SlotKind::Test => "a test is named by a string, not by an identifier",
-        SlotKind::Impl | SlotKind::AssociatedChoice => {
-            "an `impl` block and its choices are named by what they implement"
-        }
+        SlotKind::Impl => "an `impl` block is named by what it implements",
         SlotKind::Section(_)
         | SlotKind::DataDocument
         | SlotKind::DataValue

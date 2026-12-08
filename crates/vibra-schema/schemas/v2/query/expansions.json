@@ -34,8 +34,9 @@
       ]
     },
     "identity": {
+      "description": "A declaration identity; the identity of a member or a choice of an impl block is its block's identity, '.', and its name.",
       "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$"
+      "pattern": "^sha256:[0-9a-f]{64}(\\.[A-Za-z][A-Za-z0-9]*)?$"
     },
     "nullableIdentity": {
       "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/identity" }]
@@ -59,7 +60,7 @@
       }
     },
     "declaration": {
-      "description": "A declaration record: access is null for a module and required for every other declaration; facts is null for a module and when not established.",
+      "description": "A declaration record: access is null for a module and required for every other declaration; facts is null for a module and when the declaration has neither a claim nor a witness.",
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "kind", "module", "owner", "access", "source", "text", "binding", "facts"],
@@ -103,7 +104,7 @@
       }
     },
     "facts": {
-      "description": "The facts of a declaration: every open type encoding in it refers to the binders of its signature.",
+      "description": "The facts of a declaration: every open type encoding in it refers to the binders of its signature; each identity is null when the declaration has none, and at least one is stated. effects and applications rest on the declaration's own body checked to its end and are null otherwise; an empty applications list is a body checked whole that applies nothing.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -130,8 +131,10 @@
           "items": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/typeDocument" }
         },
         "applications": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/application" }
+          "oneOf": [
+            { "type": "null" },
+            { "type": "array", "items": { "$ref": "#/$defs/application" } }
+          ]
         },
         "contracts": {
           "type": "array",
@@ -146,8 +149,14 @@
             }
           }
         },
-        "claimIdentity": { "$ref": "#/$defs/identity" },
-        "witnessIdentity": { "$ref": "#/$defs/identity" }
+        "claimIdentity": { "$ref": "#/$defs/nullableIdentity" },
+        "witnessIdentity": { "$ref": "#/$defs/nullableIdentity" }
+      },
+      "not": {
+        "properties": {
+          "claimIdentity": { "type": "null" },
+          "witnessIdentity": { "type": "null" }
+        }
       }
     },
     "application": {

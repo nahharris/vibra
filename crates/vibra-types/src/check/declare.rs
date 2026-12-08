@@ -471,6 +471,11 @@ pub(crate) struct Program<'a> {
     /// and the interface member's, by the member's identity. A member whose
     /// header is recovered, so that it has no name, has none.
     pub(crate) implemented: BTreeMap<String, String>,
+    /// The associated type each choice of an `impl` block chooses, by the
+    /// choice's identity, as resolution paired them
+    /// ([`vibra_resolve::Resolution::chooses`]): the one decision of the
+    /// pairing, which `Program::impl_body` reads.
+    pub(crate) chosen: BTreeMap<String, String>,
     local_package: PackageName,
     embedded_package: PackageName,
 }
@@ -493,6 +498,9 @@ pub(crate) struct BuildInputs<'s> {
     pub(crate) embedded: PackageName,
     /// The local units whose modules are checked, `@` included.
     pub(crate) units: &'s [String],
+    /// The associated type each choice of an `impl` block chooses, as
+    /// resolution paired them.
+    pub(crate) chosen: BTreeMap<String, String>,
     /// Each prelude name with the module and name of its declaration.
     pub(crate) prelude: Vec<(String, String, String)>,
     /// The module and name of the declarations playing `@str` and `@bool`.
@@ -529,6 +537,7 @@ impl<'a> Program<'a> {
             callable_warnings: super::effects::values::Warnings::default(),
             repeats: super::effects::rows::Repeats::default(),
             implemented: BTreeMap::new(),
+            chosen: inputs.chosen.clone(),
             local_package: inputs.local.clone(),
             embedded_package: inputs.embedded.clone(),
         };

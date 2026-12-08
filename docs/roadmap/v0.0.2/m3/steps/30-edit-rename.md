@@ -42,11 +42,12 @@ filled into the operation table of step 02; `vibra-cli::edit::rename::run`.
 
 1. Subject: an atom that names a declaration with an identity in the root
    project's units (Q19): a top-level declaration, a member, a case, an
-   associated type. A subject that names no identity (a section slot, a
-   name that is a field), a module, `_`, a `@std` or dependency entity, a
-   recovered node: invalid input. `NEWNAME`: one valid identifier that is
-   not a reserved word or a prelude name, else invalid input; the casing
-   convention is `@style.casing` in `resultingDiagnostics`, never a refusal.
+   associated type, a choice of an `impl` block. A subject that names no
+   identity (a section slot, a name that is a field), a module, `_`, a `@std`
+   or dependency entity, a recovered node: invalid input. `NEWNAME`: one
+   valid identifier that is not a reserved word or a prelude name, else
+   invalid input; the casing convention is `@style.casing` in
+   `resultingDiagnostics`, never a refusal.
 2. The edits: the declaration's name token and every reference token
    resolution binds to the identity, in every local module (`@tests`
    included), each a one-token edit; an atom or string equal to the name
@@ -74,7 +75,7 @@ filled into the operation table of step 02; `vibra-cli::edit::rename::run`.
 
 | Rule | Positions, each with a positive and a negative row |
 | --- | --- |
-| every bound token is renamed | a use in the same module; in another module; in `@tests`; a member through its type; a case in a constructor and a pattern; against: an equal atom, an equal string, a name in a comment, a same-spelled local in another scope |
+| every bound token is renamed | a use in the same module; in another module; in `@tests`; a member through its type; a case in a constructor and a pattern; an associated type with its choices and its label through a bound; against: an equal atom, an equal string, a name in a comment, a same-spelled local in another scope |
 | every binding survives | the good rename; against: a rename that would rebind a reference (caught as a collision or by the binding-map comparison) |
 | the report lists every void | a rename into `tests/`; against: a rename whose documents are all under `src/` |
 
@@ -90,6 +91,8 @@ Cases are `edit` under `toolingV2` with an operation of kind `@rename`.
 | `V2-TOOL-edit-rename-claim-of-callers` | positive | the same | `@claim` for every declaration whose signature names `User` | 05: "A rename or move changes it, and the edit preview says so" |
 | `V2-TOOL-edit-rename-interface-member` | positive | `@app.shape.Shape.area size`: two `impl` blocks in two modules, a call through a bound, a call on a concrete type, a default member no `impl` supplies | the interface member, each `impl` member the checker paired with it (`Facts::implementers`), and every token bound to them renamed; the default member untouched; result clean; bindings preserved | Q19 |
 | `V2-TOOL-edit-rename-impl-member` | negative | one `impl` member renamed alone | that member's own tokens only; `@type.missingAbstractMember` and `@name.unknownSymbol` in `resultingDiagnostics` | 02: an implementation MUST supply every abstract member |
+| `V2-TOOL-edit-rename-associated-type` | positive | `@app.source.Source.Item Element`: two `impl` blocks in two modules, a use inside each, a use through a bound (`Source(Item: I32)`) | the associated type, each choice resolution paired with it (`Facts::implementers`), and every token bound to them renamed; result clean; bindings preserved | Q19, Q65 |
+| `V2-TOOL-edit-rename-associated-choice` | negative | one choice of an `impl` renamed alone | that choice's own name only; `@type.missingAbstractMember` and `@name.unknownSymbol` in `resultingDiagnostics` | 02: an implementation chooses every associated type; Q65 |
 | `V2-TOOL-edit-rename-case` | positive | `Shape.circle` to `round` | the case and every constructor and pattern | Q19 |
 | `V2-TOOL-edit-rename-bindings-preserved` | positive | the tree of `V2-TOOL-edit-rename-fn` | the host test compares the binding map before and after: every reference bound to the same declaration, the renamed anchor substituted | 05: "A rename edits the renamed declaration's name and every token bound to its identity, and no other" |
 | `V2-TOOL-edit-rename-collision` | negative | to a name the module declares | `resultingDiagnostics` holds `@name.redeclaration`; `@command.diagnostics`; `applied: false` without `--write` | 05: "collisions" |

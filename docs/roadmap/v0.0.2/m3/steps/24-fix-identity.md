@@ -64,6 +64,13 @@ chapter the finding contradicted, as the M2 fix steps did. The ids are
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
 | each defect | negative | the finding's probe | the chapter's behaviour; the test fails on the reviewed commit | the finding's sentence |
+| `V2-TOOL-fix-identity-impl-receivers` | positive | an `impl I32` written in an interface, choosing `U8`, then `U16` | two claims of the interface | 05: the claim covers every implementation written in the declaration (RI-01) |
+| `V2-TOOL-fix-identity-impl-in-type` | positive | an `impl` written in a type, its choice changed | the type's claim changes; the interface's is equal | the same |
+| `ATK-fix-identity-impl-choice-plan` | negative | a plan that changes the choice of an `impl` for each of nine receivers | one `@claim` postcondition for the interface, both sides decided and different | the same |
+| `V2-TOOL-fix-identity-field-order` | positive | `type User of {name: Str id: I32}` and the two fields exchanged | two claims, `order` stating each | 05: "A declared type's declaration order fixes its discriminants, rendering, and comparison order, so `order` states it" (RI-10) |
+| `V2-TOOL-fix-identity-case-order` | positive | two cases exchanged; a case's fields exchanged | the type's claim changes; in the second pair the case's too | the same |
+| `V2-TOOL-fix-identity-member-claims` | positive | a member's default `be 2i32`, then `be 3i32` | the member's claim and the owner's both change | 05: "An owner's claim holds each member's claim identity, so it changes whenever a member's claim does, a member's default included" (RI-11) |
+| `V2-TOOL-fix-identity-query-name-error` | positive | `--expand declarations` beside a name error in another declaration | the sound record with both identities; the other with its claim, a `null` witness, and `applications: null` | 05: "The `declarations` expansion is decided per declaration"; "its body side, `effects` and `applications`, rests on the declaration's own body checked to its end and is absent otherwise" (RI-13) |
 | no regression | positive | the suites of steps 07, 08, 13, 14, 18, 20 | unchanged results | execution model |
 
 ## Diagnostics and schema changes

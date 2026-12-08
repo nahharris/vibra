@@ -677,11 +677,27 @@ pub(crate) struct Declared {
     pub(crate) signatures: BTreeMap<String, String>,
     /// The definition of each declared type, by identity.
     pub(crate) definitions: BTreeMap<String, vibra_ir::TypeDefinition>,
-    /// The encoded implementation record of each usable `impl` block.
-    pub(crate) implementations: Vec<String>,
+    /// The encoded implementation record of each usable `impl` block, with
+    /// where the block is written.
+    pub(crate) implementations: Vec<WrittenImplementation>,
     /// The interface member each member of an `impl` of a local module
     /// implements, by the member's identity, as the checker paired them.
     pub(crate) implemented: BTreeMap<String, String>,
+}
+
+/// The implementation record of one usable `impl` block of a local module,
+/// as the `@types.v2` document lists it, and where the block is written: a
+/// claim holds the records of the blocks written in its declaration,
+/// whatever their receiver (`docs/spec/05-tooling.md`, the `implementations`
+/// field of `@claim.v2`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WrittenImplementation {
+    /// The source identity of the module the block is written in.
+    pub source_id: Arc<str>,
+    /// The block's head: the keyword `impl` and its target.
+    pub head: ByteSpan,
+    /// The canonical bytes of the encoded implementation record.
+    pub record: String,
 }
 
 /// The status of a fact computed from facts of `inputs` statuses and
@@ -813,10 +829,11 @@ impl Facts {
 
     /// The encoded implementation record of every usable `impl` block of the
     /// local modules the check could build, as the `@types.v2` document
-    /// lists them. Kept by every check; a record is decided when the header
-    /// of the declaration it is written in is.
+    /// lists them, each with where its block is written. Kept by every
+    /// check; a record is decided when the header of the declaration it is
+    /// written in is.
     #[must_use]
-    pub fn implementations(&self) -> &[String] {
+    pub fn implementations(&self) -> &[WrittenImplementation] {
         &self.declared.implementations
     }
 

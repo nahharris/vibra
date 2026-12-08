@@ -38,8 +38,9 @@ the index: `declaration_record`, `reference_record`, `application_record`.
 
 1. The record builders, in the index's field order and sort order, from
    the resolution and the facts; `facts` of a declaration record absent
-   when its check failed; `references[].to` absent when it depends on
-   failed checking.
+   when it has neither a claim nor a witness, and each identity in it
+   absent when the declaration has none; `references[].to` absent when it
+   depends on failed checking.
 2. `references`: the reference records whose `to` is the subject;
    `members`: the subject's members' declaration records; `calls`: the
    application facts whose callee is the subject with kind `@function` or
@@ -58,12 +59,13 @@ Cases are `query` under `toolingV2`.
 | Case id | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
 | `V2-TOOL-query-expand-references` | positive | `@app.math.double --expand references` with three uses in two modules | three reference records sorted by source, start, end, each `from` the enclosing declaration's identity | 05 Index records: `references` |
+| `V2-TOOL-query-expand-references-label` | positive | `@app.source.Source.Item --expand references` on the tree of `V2-TOOL-edit-rename-associated-type` | four reference records: the use in the interface member, the use in each `impl` member, `from` the member's identity, the block's and its name, and the label in `Source(Item: I32)` | 05: `A name token is a reference exactly when what it names has an identity`; Q65 |
 | `V2-TOOL-query-expand-members` | positive | `@app.model.User --expand members` | the records of its fields' owner's members: the `fn` and `proc` members | 05: `members` |
 | `V2-TOOL-query-expand-calls` | positive | a `fn` called twice and passed once as a value | two application facts of kind `@function` | 05: "`calls` holds the edges that execute a function" |
 | `V2-TOOL-query-expand-applications` | positive | a constructor applied, a plan built, a field read | `applications` holds `@constructor`, `@procPlan`, `@recordProjection` facts | 05: "`applications` also holds constructions, projections, collection lookups, and the building of plans" |
 | `V2-TOOL-query-expand-declarations` | positive | `@workspace --expand declarations` | every declaration record of the local package sorted by `id`; none of `@std` | 05: "The index covers the local package" |
 | `V2-TOOL-query-expand-declaration-facts` | positive | a declaration that checks | `facts` with `signature`, `errors: []`, `applications`, `contracts: []`, `claimIdentity`, `witnessIdentity` | 05: the `facts` record |
-| `V2-TOOL-query-expand-declaration-no-facts` | positive | a declaration whose body has an error | no `facts` field | 05: "`facts` (optional, absent when not established)" |
+| `V2-TOOL-query-expand-declaration-body-error` | positive | a declaration whose body has an error | `facts` with its `claimIdentity`, `null` for `witnessIdentity`, `effects`, and `applications` | 05: "`facts` (optional, absent when the declaration has neither a claim nor a witness)"; 05: "its body side, `effects` and `applications`, rests on the declaration's own body checked to its end and is absent otherwise" |
 | `V2-TOOL-query-expand-bounded` | positive | a generated tree with 20,000 references to one declaration | the exhausted envelope: `expansions.references: []`, `complete: false`, status `unknown`, `limits.reached: ["outputBytes"]`, the envelope within 16 MiB and valid | 05: "the tool emits a bounded, valid document with status `unknown`"; Q28 |
 | `V2-TOOL-query-expand-unknown` | negative | `--expand bodies` | `@command.invalidInput` | 05: the option table |
 | JSON validates | positive | every envelope | validates | 05 |

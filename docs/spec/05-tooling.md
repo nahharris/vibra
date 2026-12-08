@@ -147,14 +147,15 @@ short, preferably one word: `edit imports` organizes imports.
   pin before its plan, and answers what the write would answer there.
 - `edit fix` needs exactly one applicable safe fix. `edit rename` needs a
   subject atom that names a declaration with an identity: a top-level
-  declaration of a local unit, a member, a case, or an associated type. A
-  field, a labelled parameter, a type parameter, and a local have no subject
-  and are rewritten with `replace` of the slot that holds them; a subject
-  that names no identity is invalid input. A subject that selects nothing is
-  invalid input; one whose part selects several candidates with no ordinal part
-  after it is `@tool.invalidPlan` with each candidate related, and so is a
-  plan whose operations name slots that nest or overlap. No tool guesses an
-  edit. `reference` takes no snapshot and reads no file of the workspace.
+  declaration of a local unit, a member, a case, an associated type, or a choice
+  of an `impl` block. A field, a labelled parameter, a type parameter, and a
+  local have no subject and are rewritten with `replace` of the slot that holds
+  them; a subject that names no identity is invalid input. A subject that
+  selects nothing is invalid input; one whose part selects several candidates
+  with no ordinal part after it is `@tool.invalidPlan` with each candidate
+  related, and so is a plan whose operations name slots that nest or overlap. No
+  tool guesses an edit. `reference` takes no snapshot and reads no file of the
+  workspace.
 
 ### Program arguments, execution and evaluation
 
@@ -721,13 +722,14 @@ not that of any particular build. A revision written in an expected
 observation, such as the `revision` of an audit trace, is computed with
 this record.
 
-**Claim and witness.** Each declaration has two further hashes, each
-`sha256:` and 64 lower-case hexadecimal digits of the SHA-256 of a framing
-text, one zero byte, and the canonical bytes of a record.
+**Claim and witness.** Each declaration but a module has two further hashes,
+each `sha256:` and 64 lower-case hexadecimal digits of the SHA-256 of a
+framing text, one zero byte, and the canonical bytes of a record. A module is
+a declaration kind and has neither a claim nor a witness.
 
 | Identity | Framing text | Record | Covers |
 | --- | --- | --- | --- |
-| claim | `vibraClaimIdentityV2` | `@claim.v2` | public signatures with their binders and bounds, labelled defaults, nominal anchors, representations and their visibility, guard predicates and consequences, implementations with their choices, and the approved bindings and policies of every target the declaration is the entry of |
+| claim | `vibraClaimIdentityV2` | `@claim.v2` | public signatures with their binders and bounds, labelled defaults, nominal anchors, representations and their visibility, the declaration order of a type's fields and cases, the claims of its members, guard predicates and consequences, implementations with their choices, and the approved bindings and policies of every target the declaration is the entry of |
 | witness | `vibraWitnessIdentityV2` | `@witness.v2` | the checked bodies of one recursive group and the witnesses of everything they resolve to |
 
 An identity exists exactly when every field of its record is decided: a
@@ -755,24 +757,29 @@ A `@claim.v2` record has these fields, in this order:
 | `access` | atom | `@public` or `@private` |
 | `representationAccess` | optional atom | `@public` or `@private`, for a type: the access of its representation |
 | `signature` | optional [signature record](06-runtime.md#open-signatures) | for a callable, a type, an interface, or a module value: its binders with their bounds, its receiver slot, and its type when it has one |
+| `order` | optional list of `Str` | for a type, the names of the fields of the record written after `of`, or of its cases, in declaration order, empty for any other body; for a case, the names of its fields in declaration order, empty for a case without fields; absent for every other declaration |
 | `defaults` | dict from `Str` label to `Str` | the canonical source text of the constant default of each labelled parameter; written even when empty |
 | `guards` | list of `{kind: Atom predicate: Str consequence: Str}` in written order | `consequence` optional; `kind` one of `@requires`, `@ensures`, `@where`; each text the canonical source of the expression |
 | `implementations` | list of [implementation records](06-runtime.md#open-signatures) | every implementation written in the declaration, sorted by the canonical bytes of `contract`, then of `receiver` |
-| `members` | optional list of `{name: Str kind: Atom access: Atom signature: G}` sorted by the UTF-8 bytes of `name`, `signature` optional | present for a declaration that has members: for an interface one entry per abstract member, default member, and associated type; for a type one entry per case and per `fn` and `proc` member; `signature` the member's signature record over the owner's binders, absent for an associated type |
+| `members` | optional list of `{name: Str claim: Str}` sorted by the UTF-8 bytes of `name` | present for a declaration that has members: for an interface one entry per abstract member, default member, and associated type; for a type one entry per case and per `fn` and `proc` member; `claim` the member's claim identity, which determines its kind, access, signature, defaults, and guards; a member with no claim leaves its owner with none |
 | `targets` | list of target facts sorted by `target` | one per binary target whose `entry` is this declaration; written even when empty |
 
-A bound is written on its binder, so the order of `given` entries is in no
-claim and the order of the header's type parameters is. A result's name is
-in no claim: no caller can name it, so a claim is the same under its
-renaming, as under the renaming of a positional parameter; a guard that
-names it is canonical text in `guards`, so a rename changes a claim exactly
-when a guard says so. A test performs its
-row and the runner calls it, so its claim describes it as a procedure:
-`signature` is `{binders: [] typeInfo: {kind: @proc parameters: P labels:
-[:] result: @void effects: R}}`, where `P` is `[]`, or the type
-`@std.test.TestWorld` when `takes` is written, and `R` is the written row,
-the empty row when `performs` is omitted; `defaults` is `[:]` and `guards`
-is empty.
+Two declarations that a client can tell apart without reading a body have
+different claims. A declared type's declaration order fixes its discriminants,
+rendering, and comparison order, so `order` states it while the signature record
+states the fields in canonical name order. An owner's claim holds each member's
+claim identity, so it changes whenever a member's claim does, a member's default
+included; no member's claim reads its owner's. A bound is written on its binder,
+so the order of `given` entries is in no claim and the order of the header's
+type parameters is. A result's name is in no claim: no caller can name it, so a
+claim is the same under its renaming, as under the renaming of a positional
+parameter; a guard that names it is canonical text in `guards`, so a rename
+changes a claim exactly when a guard says so. A test performs its row and the
+runner calls it, so its claim describes it as a procedure: `signature` is
+`{binders: [] typeInfo: {kind: @proc parameters: P labels: [:] result: @void
+effects: R}}`, where `P` is `[]`, or the type `@std.test.TestWorld` when `takes`
+is written, and `R` is the written row, the empty row when `performs` is
+omitted; `defaults` is `[:]` and `guards` is empty.
 
 A **target fact** is `{target: Atom effects: E bindings: B}`: the target's
 name; its admission ceiling `E`, a list of entity reference records sorted
@@ -794,9 +801,11 @@ member has the group's witness identity.
 | `members` | list of `{path: Atom declaration: Str body: Str uses: List({token: U64 declaration: Str}) choices: List({site: U64 kind: Atom declaration: Str instantiation: Str})}` sorted by the UTF-8 bytes of the spelling of `path` | every member, by name: its canonical path, its identity, the canonical source text of the whole declaration, one `uses` entry per name token of that text that resolution binds, in token order, with the token's ordinal in the text and the identity it binds to, and one `choices` entry per site where the checker chose what the source does not spell, with the site's ordinal, the edge kind (`@implementationMember`, `@defaultMember`, `@conformance`, `@generatedMember`), the chosen identity, and the canonical text of the receiver and type arguments of the choice |
 | `dependencies` | list of `{declaration: Str witness: Str}` sorted by `declaration` | one per declaration outside the group that a use or a choice of a member names, with the witness identity of that declaration's own group |
 
-An `impl` block is a declaration and has a record of its own, at the path
-of its owner, the word `impl`, and the canonical text of its target as a
-string part: `@app.model.User.impl."Printable"`. A path that resolution
+An `impl` block is no declaration (the
+[type chapter](02-type-system.md#declared-types)), but it has an identity
+hashed the same way and a witness record of its own, at the path of its
+owner, the word `impl`, and the canonical text of its target as a string
+part: `@app.model.User.impl."Printable"`. A path that resolution
 binds as a whole to one declaration, such as `Str.length`, is one `uses`
 entry, at the path's first token. A workspace with a module that has no
 canonical text has no witness.
@@ -1198,18 +1207,37 @@ and storage are not compiler services.
 
 | Record | Fields |
 | --- | --- |
-| declaration | `id` (`Str`, the identity); `kind` (a declaration kind atom of the [type chapter](02-type-system.md#declared-types)); `module` (atom); `owner` (optional `Str`, the owner's identity; absent at top level); `access` (optional, `@public` or `@private`; absent for a module, present for every other declaration); `source` (a span record); `text` (`Str`, the formatted source); `binding` (optional record `provider: Atom`, `wireSymbol: Str`, present for an external declaration); `facts` (optional, absent when not established) |
-| `facts` | in this order: `signature` (optional [signature record](06-runtime.md#open-signatures); absent for a module, an interface, and an associated type); `ceiling` (optional row, the declaration's ceiling: its written `performs`, with its owner for an operation; present for a `proc` and a test); `effects` (optional row, the performed row; present for a `proc` or a test with a checked body); `errors` (list of open type encodings, the ordinary result error types, in written order, written even when empty); `applications` (list of application facts sorted by `source`, written even when empty); `contracts` (list of `{kind: Atom predicate: Str consequence: Str}` in written order, with `consequence` optional, distinguishing bare guards from guards with a consequence; written even when empty); `claimIdentity` (`Str`, required); `witnessIdentity` (`Str`, required) |
+| declaration | `id` (`Str`, the identity); `kind` (a declaration kind atom of the [type chapter](02-type-system.md#declared-types)); `module` (atom); `owner` (optional `Str`, the owner's identity; absent at top level); `access` (optional, `@public` or `@private`; absent for a module, present for every other declaration); `source` (a span record); `text` (`Str`, the formatted source); `binding` (optional record `provider: Atom`, `wireSymbol: Str`, present for an external declaration); `facts` (optional, absent when the declaration has neither a claim nor a witness) |
+| `facts` | in this order: `signature` (optional [signature record](06-runtime.md#open-signatures); absent for a module, an interface, and an associated type); `ceiling` (optional row, the declaration's ceiling: its written `performs`, with its owner for an operation; present for a `proc` and a test); `effects` (optional row, the performed row; present for a `proc` or a test whose own body was checked to its end); `errors` (list of open type encodings, the ordinary result error types, in written order, written even when empty); `applications` (optional list of application facts sorted by `source`, present, even when empty, exactly where the declaration's own body was checked to its end); `contracts` (list of `{kind: Atom predicate: Str consequence: Str}` in written order, with `consequence` optional, distinguishing bare guards from guards with a consequence; written even when empty); `claimIdentity` (optional `Str`, absent when the declaration has no claim); `witnessIdentity` (optional `Str`, absent when the declaration has no witness) |
 | application fact | in this order: `source` (a span record); `kind` (`@function`, `@procPlan`, `@constructor`, `@contract`, `@recordProjection`, or `@collectionLookup`); `callee` (optional `Str` identity, absent without one resolved declaration); `calleeType` (optional open type encoding, the type of the value applied: absent where what is applied is not a value, a constructor or a contract; for a record projection and a collection lookup, the type of the record or collection applied); `positional` (list of open type encodings, the operand types in written order); `labels` (dict from `Str` label to open type encoding); `resultType` (an open type encoding, required for every application of a checked body); `dispatch` (optional dispatch fact) |
 | dispatch fact | in this order: `contract` (`Str`, the interface's identity); `member` (`Str`, the member's identity); `receiver` (an open type encoding); `selection` (`@static`, `@default`, `@dynamic`, or `@closed`); `destination` (`Bool`, `true` for a member with no receiver slot chosen by the expected type) |
 | index implementation | in this order: `implementation` (an [implementation record](06-runtime.md#open-signatures): its binders, its positional interface key `contract`, its `receiver`, and its `choices`); `source` (a span record); `text` (`Str`); `members` (list, in written order, of `{member: Str source: S signature: G text: Str}`, where `member` is the contract member's identity, `S` a span record, and `G` a signature record over the implementation's binders) |
 | reference | `from` (`Str`, the identity of the enclosing declaration); `written` (`Str`); `source` (a span record); `to` (optional `Str`, absent when it depends on failed checking) |
 
-A span record is `{sourceId: Str start: U64 end: U64}`. A row is
-`{roots: R}`, with `R` a list of
-[entity reference records](06-runtime.md#types). Every open type encoding
-inside a `facts` record refers to the binders of that record's `signature`.
-A `facts` record always holds its two identities, so it is never empty.
+A span record is `{sourceId: Str start: U64 end: U64}`. A row is `{roots: R}`,
+with `R` a list of [entity reference records](06-runtime.md#types). Every open
+type encoding inside a `facts` record refers to the binders of that record's
+`signature`. A `facts` record states each of its two identities that exists and
+at least one, so it is never empty. Its `signature` and `contracts` are fields
+of the declaration's claim record. The header side of the record, `signature`,
+`ceiling`, `errors`, and `contracts`, rests on what the claim rests on; its body
+side, `effects` and `applications`, rests on the declaration's own body checked
+to its end and is absent otherwise, so an empty `applications` is a body checked
+whole that applies nothing. The two conditions differ: a witness names a closure
+and the body side one body, so a sound body that reaches a declaration with no
+witness states its applications and no witness. The `declarations` expansion is
+decided per declaration, so an error elsewhere, a name error included, leaves
+the records of the sound declarations stated.
+
+A name token is a reference exactly when what it names has an identity, and a
+reference is recorded where resolution binds the name, its `to` the
+declaration named. A path, the bare name of an associated type, and a label
+that names an associated type of the interface it is applied to, as `Item` in
+`Source(Item: I32)`, are references; a label that names a labelled parameter
+names nothing with an identity and is no reference. A choice of an `impl`
+block is a declaration, a member of its block with the block's identity, `.`,
+and its name; resolution pairs it once with the associated type of its name,
+which it implements as a member of the block implements an interface member.
 
 The example's `id` is the declaration identity test vector of the
 [type chapter](02-type-system.md#declared-types), which matches its module
@@ -1455,24 +1483,25 @@ and a pinned command refuses the approval the interrupted write left stale.
 A backend that cannot replace a document by one rename, cannot create a
 file exclusively, or cannot lock a file MUST refuse before writing.
 
-Rename rejects discards, generated nodes, keywords, and a new name that is
-a reserved word or a prelude name; a collision, a shadowing, or a private
-access the new name causes is a resulting diagnostic. A rename edits the
-renamed declaration's name and every token bound to its identity, and no
-other; an equal atom, an equal string, and a name bound to another declaration
-are left alone. Edits reach the modules and project files of the local
-packages, a `@path` dependency beneath the root included, and syntax-only
-formatting reaches a confined `.vib` or `.vibon` file that is no module, no
-project file, no approval, and no lock, which enters no snapshot and voids
-no approval; no edit reaches a vendored tree, the lock, or an approval.
-Organizing imports sorts a module's imports and removes every import no
-reference of the module resolves through, keeping one whose removal the
-check would report; it changes neither resolution nor operand order. An
-edit may change a pinned test, a claim, or a policy: its plan states which
-approvals the result voids, and under `--expect-approval` an edit whose
-result would void the pinned approval fails with nothing written. Creating
-or replacing an approval is `approve --write` and is never implied by a
-plan's `--write`.
+Rename rejects discards, generated nodes, keywords, and a new name that is a
+reserved word or a prelude name; a collision, a shadowing, or a private access
+the new name causes is a resulting diagnostic. A rename edits the renamed
+declaration's name and every token bound to its identity, and no other; the
+rename of an interface member or an associated type also renames each member or
+choice of an `impl` block paired with it, and every token bound to those; an
+equal atom, an equal string, and a name bound to another declaration are left
+alone. Edits reach the modules and project files of the local packages, a
+`@path` dependency beneath the root included, and syntax-only formatting reaches
+a confined `.vib` or `.vibon` file that is no module, no project file, no
+approval, and no lock, which enters no snapshot and voids no approval; no edit
+reaches a vendored tree, the lock, or an approval. Organizing imports sorts a
+module's imports and removes every import no reference of the module resolves
+through, keeping one whose removal the check would report; it changes neither
+resolution nor operand order. An edit may change a pinned test, a claim, or a
+policy: its plan states which approvals the result voids, and under
+`--expect-approval` an edit whose result would void the pinned approval fails
+with nothing written. Creating or replacing an approval is `approve --write` and
+is never implied by a plan's `--write`.
 
 ## MCP server
 

@@ -18,7 +18,7 @@ Crates: `vibra-workspace`, `vibra-schema`, `conformance/cases`.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-resolve/src/snapshot.rs:418` | `pub fn canonical_text` | the model of a canonical observation writer (`@resolved.v2`) |
+| `crates/vibra-resolve/src/snapshot.rs:439` | `pub fn canonical_text` | the model of a canonical observation writer (`@resolved.v2`) |
 | `crates/vibra-ir/src/signature.rs:223` | `pub struct ImplementationRecord` | `implementations[].implementation` |
 | `crates/vibra-syntax/src/schema.rs:530` | `pub fn canonical_bytes` | canonical bytes of the index |
 
@@ -65,13 +65,13 @@ Cases are `query` with `@workspace --include index --expand declarations`.
 | `V2-TOOL-index-round-trip` | positive | the same | the JSON form decodes to the same facts; the VIBON decodes and round-trips | 07 Required coverage 15 |
 | `V2-TOOL-index-facts` | positive | a project with a checked `fn`, a `proc` with a row, an `impl` | the `fn` has `facts` with `signature`, `errors`, `applications`, `contracts`, both identities; the `proc` has `ceiling` and `effects`; the `impl` has an implementation record with `members` | 05: the `facts` record |
 | `V2-TOOL-index-identities-match` | positive | the trees of `V2-TOOL-claim-body-edit-same` | `claimIdentity` and `witnessIdentity` equal the host test's `Identities` | 05: "A `facts` record always holds its two identities" |
-| `V2-TOOL-index-no-facts` | positive | a declaration whose body has an error | no `facts` | 05: "`facts` (optional, absent when not established)" |
+| `V2-TOOL-index-body-error` | positive | a declaration whose body has an error | `facts` with its `claimIdentity`, its header side, no `witnessIdentity`, and no `applications` | 05: "`facts` (optional, absent when the declaration has neither a claim nor a witness)"; 05: "its body side, `effects` and `applications`, rests on the declaration's own body checked to its end and is absent otherwise" |
 | `V2-TOOL-index-unresolved-reference` | positive | a use inside a body with an error | its reference record has no `to` | 05: "`to` (optional `Str`, absent when it depends on failed checking)" |
 | `V2-TOOL-index-local-only` | positive | a project with a `@path` dependency and `@std` references | no dependency or `@std` declaration; references `to` their identities | 05: "The index covers the local package; a dependency or standard-library entity appears only as a reference target" |
 | `V2-TOOL-index-implementation-identity` | positive | two `impl Iter(Item: U8)` and `impl Iter(Item: Str)` on one type | two implementation records; a changed choice changes the receiver's claim | 05: "Two implementations for different applications of a generic interface never collapse into one" |
 | `V2-TOOL-index-module-declaration` | positive | the module record | no `access` and no `facts`; `text` the whole formatted module | 05: "A module declaration has no `access` and no `facts`, and its whole formatted text" |
 | `V2-TOOL-index-external-binding` | positive | a library query of a declaration bound `external` is outside the local package; a local project has none | the `binding` field is absent for every local declaration, and the schema admits it | 05: "`binding` (optional record …, present for an external declaration)" |
-| `V2-TOOL-index-rejected-body` | positive | a rejected `proc` | its record has no `facts`, so no rows | 05: "A rejected body never shows exact rows or proofs" |
+| `V2-TOOL-index-rejected-body` | positive | a rejected `proc` | its `facts` have its `ceiling` and no `effects` and no `applications`, so no rows | 05: "A rejected body never shows exact rows or proofs"; 05: "its body side, `effects` and `applications`, rests on the declaration's own body checked to its end and is absent otherwise" |
 | `V2-TOOL-query-index-bounded` | positive | a generated project with 10,000 declarations | the exhausted envelope: `metadata.index` null, `complete: false`, status `unknown`, `limits.reached: ["outputBytes"]`, a valid envelope within 16 MiB | 05: "the tool emits a bounded, valid document with status `unknown`"; Q28 |
 | `V2-TOOL-index-without-expand` | positive | `--include index` alone | `declarations: []` and the implementations and references | 05: "`query @workspace --include index --expand declarations` emits" the full index |
 | JSON validates | positive | every envelope | validates against `urn:vibra:schema:v2:index` and the query schema | 05 |

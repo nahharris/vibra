@@ -426,6 +426,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   | the indentation of a doc string, with equal processed text | same | same (no claim holds a doc string) | changes | changes |
   | the order of `given` entries | same | same (each bound is on its binder) | changes | changes |
   | the order of a header's type parameters | same | changes | changes | changes |
+  | the order of a declared type's fields or cases, or of a case's fields | same | changes (the type's, and the case's for its fields; `order` holds it) | changes | changes |
   | a member or a case added to a type, or an abstract member or associated type added to an interface | same | changes (the owner's) | changes (the owner's text) | changes |
   | a rename or a move to another module | changes, and every member's | changes, and every claim whose signature names it | changes, and every dependent's | changes |
   | a binding or policy of a target the declaration enters | same | changes (the entry's) | same | changes |
@@ -440,7 +441,8 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `V2-TOOL-witness-empty-section-same`,
   `V2-TOOL-witness-representation-explicit-differs`,
   `V2-TOOL-witness-doc-indentation-differs`,
-  `V2-TOOL-claim-given-order-same`, `V2-TOOL-claim-header-order-changes`.
+  `V2-TOOL-claim-given-order-same`, `V2-TOOL-claim-header-order-changes`,
+  `V2-TOOL-fix-identity-field-order`, `V2-TOOL-fix-identity-case-order`.
 
 ## Approvals and pinned evidence
 
@@ -987,14 +989,18 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   are renameable: a module, a local, a labelled parameter whose label is
   part of the call contract, a case, a field, a type parameter, an entity
   of `@std`? And what does `postconditions` hold?
-- **Ruling (Hannah).** `edit rename` renames what an atom names: a
-  declaration with an identity, and its subject is that atom. Renameable:
-  a top-level declaration of a local unit, a member, a case, and an
-  associated type. A field, a labelled parameter, a type parameter, and a
-  local have no subject ([Q1](#q1-how-an-agent-changes-code),
-  [Q48](#q48-the-slot-subject-grammar)) and are rewritten with `replace`
-  of the slot that holds them. A subject that names no identity, such as a
-  section slot or a name that is a field, is invalid input.
+- **Ruling (Hannah).** `edit rename` renames what an atom names: a declaration
+  with an identity, and its subject is that atom. Renameable: a top-level
+  declaration of a local unit, a member, a case, an associated type, and a
+  choice of an `impl` block. The rename of an associated type renames every
+  choice paired with it and every token bound to them, as the rename of an
+  interface member renames every member that implements it
+  ([Q65](#q65-the-rename-of-an-associated-type-and-its-choices)). A field, a
+  labelled parameter, a type parameter, and a local have no subject
+  ([Q1](#q1-how-an-agent-changes-code), [Q48](#q48-the-slot-subject-grammar))
+  and are rewritten with `replace` of the slot that holds them. A subject that
+  names no identity, such as a section slot or a name that is a field, is
+  invalid input.
 - **Ruling (integrator).** Not renameable, as invalid input: a
   module, which is a file (a move is `remove` and `insert`, reported as
   the identity change it is); `_`; a `@std` or vendored entity; a name of a
@@ -1468,8 +1474,14 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   application of a subject has a declaration as its callee, so a record
   projection and a collection lookup are in no `applications` list. The
   records are the index's, in their JSON form, so an expansion and the
-  index never disagree.
-- **Depends.** Steps 29, 33. Rows `V2-TOOL-query-expand-*`.
+  index never disagree. A declaration record's `facts` states its header
+  side, `signature`, `ceiling`, `errors`, and `contracts`, where the claim
+  rests on it, and its body side, `effects` and `applications`, exactly
+  where the declaration's own body was checked to its end, `null` otherwise:
+  an empty `applications` is a body checked whole that applies nothing, and a
+  sound body that reaches a declaration with no witness states its
+  applications beside a `null` witness (step 23 review, RI-13).
+- **Depends.** Steps 24, 29, 33. Rows `V2-TOOL-query-expand-*`.
 
 ### Q35. The effects value at a position
 
@@ -1777,28 +1789,27 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   then with a second member added.
 - **Ruling (Hannah).** `@claim.v2` gains one optional field after
   `implementations`: `members`, present for every declaration that has
-  members, a list of `{name: Str kind: Atom access: Atom signature: G}`
-  sorted by the UTF-8 bytes of `name`, `signature` optional. For an
-  interface: one entry per abstract member, default member, and associated
-  type, with `kind` the declaration kind atom and `signature` the member's
-  signature record over the interface's binders, absent for an associated
-  type; a default member is listed by name, kind, and signature, and its
-  body is not in the record. For a type: one entry per case (`kind:
-  @case`, `signature` with the owner's binders and, as `typeInfo`, the
-  record of its fields or the empty tuple) and per `fn` and `proc` member
-  (`kind`, `access` its own, `signature` its signature record over the
-  type's binders); a record's fields are in the representation type
-  already. A type's claim therefore changes when a member or a case is
-  added, removed, or renamed, or when a member's signature, access, or
-  default changes; a member's body changes the member's witness and the owner's, and no
+  members, a list of `{name: Str claim: Str}` sorted by the UTF-8 bytes of
+  `name`, `claim` the member's claim identity. For an interface: one entry
+  per abstract member, default member, and associated type; a default
+  member's body is in no claim. For a type: one entry per case and per `fn`
+  and `proc` member. A claim tells apart what a client can tell apart
+  without reading a body, so the owner's claim tells apart every two
+  members whose claims differ: the member's claim determines its kind,
+  access, signature, defaults, and guards, and no member's claim reads its
+  owner's. A member with no claim leaves its owner with none. A type's
+  claim therefore changes when a member or a case is added, removed, or
+  renamed, or when a member's signature, access, default, or guard changes;
+  a member's body changes the member's witness and the owner's, and no
   claim. The chapter's claim table gains the row, and the claim vector,
   whose record has no members, is unchanged.
-- **Depends.** Step 08. Rows `V2-TOOL-claim-interface-member-added`,
+- **Depends.** Steps 08 and 24. Rows `V2-TOOL-claim-interface-member-added`,
   `V2-TOOL-claim-interface-associated-added`,
   `V2-TOOL-claim-interface-default-body-same`,
   `V2-TOOL-claim-type-member-added`, `V2-TOOL-claim-type-case-added`,
   `V2-TOOL-claim-type-member-body-same`,
-  `V2-TOOL-claim-type-member-signature-changes`.
+  `V2-TOOL-claim-type-member-signature-changes`,
+  `V2-TOOL-fix-identity-member-claims`.
 
 ### Q42. A code for an invalid plan
 
@@ -2887,16 +2898,34 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `@type.missingAbstractMember` (the implementation no longer chooses the
   new name) and `@name.unknownSymbol` (the interface has no associated
   type of the old name).
-- **Open; recommended answer.** A choice is a declaration: resolution
-  records it as it records an `impl`'s members, with the identity of the
-  `impl` and the choice's name; the pairing is decided once, in
-  resolution, and read by the checker; and `Facts::implemented` and
-  `Facts::implementers` carry it, so the rename of an associated type
-  renames every choice paired with it and every token bound to those
-  choices. The alternative is that `edit rename` refuses an associated
-  type as invalid input until a choice has an identity.
-- **Depends.** The associated-type row of step 30, stopped until the
-  ruling; the index of step 33, which reads the same record.
+- **Ruling (integrator).** A choice is a declaration of kind
+  `@associatedType`: resolution records it as it records an `impl`'s
+  members, a member of its block with the block's identity, `.`, and its
+  name, and the access of the type or interface that holds the block. The
+  pairing is decided once, in resolution, where the names inside the block
+  are scoped (`Resolution::chooses`), and the checker reads it in
+  `Program::impl_body`; `Facts::implemented` and `Facts::implementers` carry
+  it both ways, so the rename of an associated type renames every choice
+  paired with it and every token bound to them, and a choice renamed alone
+  no longer conforms, its resulting diagnostics saying so. A name token is a
+  reference exactly when what it names has an identity: the label in
+  `Source(Item: I32)` names the associated type `Source.Item` and is a
+  reference to it, so a rename reaches it and the witness of every
+  declaration whose closure holds such a label holds that use; a label that
+  names a labelled parameter is no reference. A choice's identities follow
+  from the general rules: its claim states its kind and access, since no
+  client names a choice and what it chooses is in its block's
+  implementation record, which its owner's claim holds
+  ([Q41](#q41-members-in-a-claim)); it is no member of its owner, as no
+  member of an `impl` is; its witness covers its own text and what that
+  text binds. No witness depends on a choice, so no cycle is formed, and no
+  claim changes.
+- **Depends.** Steps 24 and 30; the index of step 33, which reads the same
+  record. Rows `V2-TOOL-edit-rename-associated-type`,
+  `V2-TOOL-edit-rename-associated-choice`,
+  `V2-TOOL-query-expand-references-label`,
+  `V2-TOOL-query-slot-impl-choice`.
+
 ## Where the tree contradicts the M3 chapters
 
 These are not open questions. Each is a place where the code as it stands

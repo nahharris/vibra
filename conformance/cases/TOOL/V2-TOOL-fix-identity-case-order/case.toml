@@ -1,0 +1,12 @@
+id = "V2-TOOL-fix-identity-case-order"
+rule = "V2-TOOL-fix-identity-case-order"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: the declaration order of a type's cases is in its claim, and each case keeps its own (the first tree)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

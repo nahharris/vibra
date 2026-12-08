@@ -1,0 +1,4 @@
+type Box of {n: I32}
+  visibility @public
+  fn scale takes {self: Self} labelled {by: I32 be 3i32} returns r: I32 requires Ordered.greater(by 0i32) visibility @public do return by endfn
+endtype

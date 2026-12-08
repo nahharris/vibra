@@ -1,0 +1,12 @@
+id = "V2-TOOL-fix-identity-field-order"
+rule = "V2-TOOL-fix-identity-field-order"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: the declaration order of a type's fields is in its claim (the first tree)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

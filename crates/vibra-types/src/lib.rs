@@ -25,8 +25,8 @@ pub use check::{
     EntryLeaf, EntrySignature, Fact, FactStatus, Facts, GrantShape, Identity,
     Interpretation, LeafType, NodeContext, NodeFact, NodeKey, NodeRole, Obligation,
     ObligationKind, ObligationStatus, PROOF_DERIVATIONS, PatternFact, PatternKind,
-    RowEntry, Selection, TargetCheck, TargetEntry, check_source, check_targets,
-    check_workspace, interpret, without_facts,
+    RowEntry, Selection, TargetCheck, TargetEntry, WrittenImplementation, check_source,
+    check_targets, check_workspace, interpret, without_facts,
 };
 pub use check::{
     AwaitFact, BodyEffects, BodyKind, CalleeKind, EffectWitness, HostOperation,
