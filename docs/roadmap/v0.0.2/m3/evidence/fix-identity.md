@@ -492,13 +492,31 @@ dependencies, holds no label and is unchanged.
 
 **No claim moves.** The `declarations` expansion of every tree of the corpus
 and of `examples`, before Q65 (at `4520b702`) and after, keyed by tree and
-identity: the 8,260 records common to both have equal claims; 5,661 witnesses
-differ (2,755 `fn`, 998 `proc`, 792 `type`, 436 `interface`, 393 test, 223
-`case`, 64 `value`), the declarations whose closure reaches a label that
-names an associated type, the standard library's included. NOLABEL The
-expansion lists no member of an `impl` block, so the choices add no record
-to it; the thirteen trees only in the second dump are the cases added since.
+identity: the 8,260 records common to both have equal claims, and 5,661
+witnesses differ (2,755 `fn`, 998 `proc`, 792 `type`, 436 `interface`, 393
+test, 223 `case`, 64 `value`). For each of the nine pinned witnesses that
+moved (above), a build with the choices and without the label references
+gives back the old value. The expansion lists no member of an `impl` block,
+so the choices add no record to it; the thirteen trees only in the second
+dump are the cases added since.
 
+**Why so many reach a label.** The label references written in the standard
+library, from the resolver's library references whose `to` is an associated
+type and whose token a `:` follows, are nine, each the label `Item` of
+`Iter`, all in `@std.iter`, one per declaration: the `fn` members `map`,
+`filter`, `skip`, and `take` of `Iter`, the `fn` `compareLexicographic`, and
+the types `MappedIter`, `FilteredIter`, `SkippedIter`, and `TakenIter`.
+Through the witness dependencies, three moved witnesses reach one of them:
+
+| Case | Chain |
+| --- | --- |
+| `V2-TOOL-fix-identity-query-name-error` | `@app.model.ok` → `@std.builtin.I32` → `@std.iter.FilteredIter` |
+| `V2-TOOL-query-expand-declarations` | `@app.math.Pair.first` → `@std.builtin.I32` → `@std.iter.FilteredIter` |
+| `V2-TOOL-edit-fix-no-claim-change` | `@app.main.twice` → `@app.main.Log` → `@std.str.Str` → `@std.iter.FilteredIter` |
+
+Each arrow is a dependency of a witness record; `FilteredIter` holds
+`source: Iter(Item: T)`. So a declaration that names `I32` or `Str` reaches a
+label.
 **Files outside the package.**
 `crates/vibra-schema/schemas/v2/query/expansions.json`: its `identity` admits a
 member's identity, `sha256:`, the block's hash, `.`, and a name, as chapter 02
