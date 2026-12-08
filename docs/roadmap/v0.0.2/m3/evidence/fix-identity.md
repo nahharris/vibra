@@ -524,4 +524,5 @@ states "A member of an `impl` block is identified by the block's identity
 followed by `.` and the member's name"; before it, a query whose `references`
 held a use from inside an `impl` member trapped.
 
-**Commit.** `2a89d031`, `f625f208`.
+**Commits.** `2a89d031`; the moved pins `f625f208`; the evidence `c6695eb7`,
+`e18c70b4`.
