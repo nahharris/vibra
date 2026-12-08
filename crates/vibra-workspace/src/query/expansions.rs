@@ -97,6 +97,9 @@ pub struct Records<'a> {
     claims: OnceCell<ClaimInputs<'a>>,
     identities: OnceCell<Option<Identities>>,
     canonical: OnceCell<BTreeMap<String, Option<CanonicalDocument>>>,
+    /// The application facts of the check, by the identity of the
+    /// declaration that encloses them, read in one pass.
+    applications: OnceCell<BTreeMap<&'a str, Vec<Application<'a>>>>,
 }
 
 impl<'a> Records<'a> {
@@ -129,6 +132,7 @@ impl<'a> Records<'a> {
             claims: OnceCell::new(),
             identities: OnceCell::new(),
             canonical: OnceCell::new(),
+            applications: OnceCell::new(),
         }
     }
 
@@ -150,6 +154,37 @@ impl<'a> Records<'a> {
             declaration.implementation().is_none()
                 && self.is_local(declaration.source_id())
         })
+    }
+
+    /// The source identity and the bytes of every module of the local
+    /// package, in snapshot order.
+    pub(super) fn local_modules(
+        &self,
+    ) -> impl Iterator<Item = (&'a str, &'a [u8])> + '_ {
+        let snapshot: &'a SourceSnapshot = self.snapshot;
+        snapshot
+            .modules()
+            .filter(|module| self.is_local(module.source_id()))
+            .map(|module| (module.source_id(), module.bytes()))
+    }
+
+    /// The resolution the records read.
+    pub(super) const fn resolution(&self) -> &'a Resolution {
+        self.resolution
+    }
+
+    /// The check the records read.
+    pub(super) const fn check(&self) -> &'a CheckResult {
+        self.check
+    }
+
+    /// The formatted text of `span` of the module `source_id`: the
+    /// canonical text of its tokens.
+    pub(super) fn text_at(&self, source_id: &str, span: ByteSpan) -> Option<String> {
+        self.canonical()
+            .get(source_id)?
+            .as_ref()
+            .map(|canonical| canonical.text_at(span))
     }
 
     /// The text of the captured module `source_id`.
@@ -252,6 +287,28 @@ impl<'a> Records<'a> {
             .get(declaration.source_id())?
             .as_ref()
             .map(|canonical| canonical.text_at(declaration.span()))
+    }
+
+    /// The application facts of the check, each with its node and status,
+    /// by the identity of the declaration that encloses it.
+    fn applications(&self) -> &BTreeMap<&'a str, Vec<Application<'a>>> {
+        self.applications.get_or_init(|| {
+            let check: &'a CheckResult = self.check;
+            let mut grouped: BTreeMap<&'a str, Vec<Application<'a>>> = BTreeMap::new();
+            for (key, fact) in check.facts().nodes() {
+                let (Some(enclosing), Some(application)) =
+                    (fact.enclosing.as_deref(), fact.application.value.as_deref())
+                else {
+                    continue;
+                };
+                grouped.entry(enclosing).or_default().push((
+                    key,
+                    fact.application.status,
+                    application,
+                ));
+            }
+            grouped
+        })
     }
 
     fn claims(&self) -> &ClaimInputs<'a> {
@@ -439,15 +496,10 @@ impl<'a> Records<'a> {
         let errors = errors(&signature);
         let applications = if checked {
             let mut applications = self
-                .check
-                .facts()
-                .nodes()
-                .filter(|(_, fact)| fact.enclosing.as_deref() == Some(identity))
-                .filter_map(|(key, fact)| {
-                    let application = fact.application.value.as_deref()?;
-                    Some((key, fact.application.status, application))
-                })
-                .collect::<Vec<_>>();
+                .applications()
+                .get(identity)
+                .cloned()
+                .unwrap_or_default();
             applications.sort_by(|(left, ..), (right, ..)| source_order(left, right));
             Json::Array(
                 applications
@@ -512,6 +564,9 @@ impl<'a> Records<'a> {
         (ceiling, effects)
     }
 }
+
+/// An application fact of the check: its node, its status, and the fact.
+type Application<'a> = (&'a NodeKey, FactStatus, &'a ApplicationFact);
 
 /// The ordinary result error types of a declaration whose signature record
 /// is `signature`: the error type `E` of a result written `Result(T E)`;
@@ -662,7 +717,7 @@ fn package<'a>(
 /// error removes no declaration from the resolution's list, and a module
 /// that does not parse has no canonical text, so no record of it can be
 /// stated: a list read from these records is never silently shorter.
-fn parsed_package<'a>(
+pub(super) fn parsed_package<'a>(
     capture: &'a WorkspaceCapture,
     resolved: &'a Resolved,
 ) -> Option<Records<'a>> {

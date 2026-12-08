@@ -57,11 +57,17 @@ pub struct QueryPayload {
 
 impl QueryPayload {
     /// The exhausted form (Q28): the payload that names nothing, with each
-    /// expansion asked for kept as the empty list. At most one name per
-    /// expansion, so nothing in it grows with the input.
+    /// expansion asked for kept as the empty list, and the index, when asked
+    /// for, kept as `null`. At most one name per expansion, so nothing in it
+    /// grows with the input.
     #[must_use]
     pub fn exhausted(&self) -> Self {
+        let mut metadata = Self::default().metadata;
+        if self.metadata.contains_key("index") {
+            metadata.insert("index".to_owned(), Value::Null);
+        }
         Self {
+            metadata,
             expansions: self
                 .expansions
                 .keys()

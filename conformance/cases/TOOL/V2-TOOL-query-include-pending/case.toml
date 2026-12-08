@@ -2,7 +2,7 @@ id = "V2-TOOL-query-include-pending"
 rule = "V2-TOOL-query-include-pending"
 profile = "toolingV2"
 operation = "query"
-description = "05-tooling.md#command-payloads: a member no step produces yet answers unavailable with a null value"
+description = "05-tooling.md#index-records: the index member at an entity subject is the index of the local package: no declaration without --expand declarations, its implementation, and every reference resolution binds, the dependency's none"
 
 [inputs]
 tree = "tree"

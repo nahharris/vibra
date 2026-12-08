@@ -206,6 +206,7 @@ pub const REFERENCED_SCHEMAS: &[(&str, &str)] = &[
         "urn:vibra:schema:v2:query:index",
         include_str!("../schemas/v2/query/index.json"),
     ),
+    (index::INDEX_SCHEMA_ID, index::INDEX_SCHEMA),
     (
         "urn:vibra:schema:v2:query:expansions",
         include_str!("../schemas/v2/query/expansions.json"),

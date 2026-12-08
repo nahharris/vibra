@@ -1,0 +1,20 @@
+{
+  format: @index.v2
+  revision: "sha256:0075c06eb6f96f9fa0cefbf0c54b96e74fc03452dfddc89767ef88c7912fcb7c"
+  declarations: []
+  implementations: []
+  references: [
+    {
+      from: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      written: "ExitCode"
+      source: {sourceId: "src/hello/main.vib" start: 60u64 end: 68u64}
+      to: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+    }
+    {
+      from: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      written: "ExitCode"
+      source: {sourceId: "src/hello/main.vib" start: 85u64 end: 93u64}
+      to: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+    }
+  ]
+}

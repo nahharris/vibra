@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:index",
+  "description": "The JSON form of the @index.v2 document (docs/spec/05-tooling.md, Index records): its fields in the same order, atoms keeping their @, and every absent optional field null. The declaration and reference records are those of the expansions, so an expansion and the index never disagree.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "revision", "declarations", "implementations", "references"],
+  "properties": {
+    "format": { "const": "@index.v2" },
+    "revision": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "declarations": {
+      "description": "Every declaration record of the local package, its modules included and no member of an impl block, sorted by the UTF-8 bytes of id; empty unless the declarations expansion is asked for.",
+      "type": "array",
+      "items": { "$ref": "urn:vibra:schema:v2:query:expansions#/$defs/declaration" }
+    },
+    "implementations": {
+      "description": "Every implementation of the local package, sorted by the canonical bytes of implementation.contract, then of implementation.receiver.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/implementation" }
+    },
+    "references": {
+      "description": "Every reference of the local package, each with the declaration resolution bound it to, sorted by source, then start, then end.",
+      "type": "array",
+      "items": { "$ref": "urn:vibra:schema:v2:query:expansions#/$defs/reference" }
+    }
+  },
+  "$defs": {
+    "implementation": {
+      "description": "An index implementation record: the implementation record, the span and formatted text of its impl block, and its members in written order.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["implementation", "source", "text", "members"],
+      "properties": {
+        "implementation": { "$ref": "#/$defs/implementationRecord" },
+        "source": { "$ref": "urn:vibra:schema:v2:query:effects#/$defs/spanRecord" },
+        "text": { "type": "string" },
+        "members": {
+          "type": "array",
+          "items": {
+            "description": "A member of the block, a choice included: the identity of the contract member it implements (for a choice, the associated type it chooses), its span, its signature record over the implementation's binders (null for a choice, as an associated type has none), and its formatted text.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["member", "source", "signature", "text"],
+            "properties": {
+              "member": { "$ref": "urn:vibra:schema:v2:query:expansions#/$defs/identity" },
+              "source": { "$ref": "urn:vibra:schema:v2:query:effects#/$defs/spanRecord" },
+              "signature": {
+                "oneOf": [
+                  { "$ref": "urn:vibra:schema:v2:query:signature#/$defs/signatureRecord" },
+                  { "type": "null" }
+                ]
+              },
+              "text": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "implementationRecord": {
+      "description": "The implementation record of docs/spec/06-runtime.md, Open signatures: its binders, its positional interface key, its receiver, and its choices.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["binders", "contract", "receiver", "choices"],
+      "properties": {
+        "binders": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "bound": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["contract", "choices"],
+                "properties": {
+                  "contract": { "$ref": "#/$defs/interfaceKey" },
+                  "choices": { "$ref": "#/$defs/choices" }
+                }
+              }
+            }
+          }
+        },
+        "contract": { "$ref": "#/$defs/interfaceKey" },
+        "receiver": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/typeDocument" },
+        "choices": { "$ref": "#/$defs/choices" }
+      }
+    },
+    "interfaceKey": {
+      "description": "A positional interface key: the interface's path and seed and its type arguments.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "seed", "arguments"],
+      "properties": {
+        "path": { "type": "string", "pattern": "^@" },
+        "seed": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "arguments": {
+          "type": "array",
+          "items": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/typeDocument" }
+        }
+      }
+    },
+    "choices": {
+      "description": "The choices of associated types, by name.",
+      "type": "object",
+      "additionalProperties": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/typeDocument" }
+    }
+  }
+}

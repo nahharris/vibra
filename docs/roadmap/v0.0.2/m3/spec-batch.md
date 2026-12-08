@@ -171,6 +171,11 @@ Markdown link.
 | Command payloads, the `fmt` row | "`voids`: `Voided[]`" | "`voids`: `Voided[]`; `complete`: boolean, `false` exactly when the plan of the write is" | step 23 review, RI-05 |
 | Snapshot, claim and witness identity, the sentence after the `@approval.v2` table | "The document's identity is `sha256:` and the SHA-256 of its canonical bytes, which are the file's bytes." | "The document's identity is `sha256:` and the SHA-256 of the file's bytes, so a person computes it with any hashing tool. `approve --write` writes the canonical bytes of the record, so for a document the tool wrote the two agree; a document whose bytes are not canonical is an approval under its file's hash, and no fault." | step 23 review, RI-09 |
 | Command surface, a bullet before the `--expect-revision` bullet | none | "An operand of `--expect-approval` or `--expect-revision` that is not a `DIGEST` can equal no identity: on every supported command that takes the option it is `@command.invalidInput`, exit 2, with no diagnostic, decided from the argument alone before anything is read, as a `TARGET` that is not an atom is." | step 23 review, RI-14 |
+| Index records, the example | the paragraph "The example's `id` is the declaration identity test vector of the LINK(type chapter, 02-type-system.md#declared-types), which matches its module and name. The record has no `facts`:" and the `@index.v2` fence after it | the block "Index records, the example" below: the tree the example indexes, its module record, the `facts` of `main`, which has a claim and a witness, and its two references | step 33 report |
+| Index records, first paragraph, after "absent optional fields projected as `null`." | none | "The index describes the workspace, not the subject: at every subject that takes `--include`, its content is the same." | step 33 report |
+| Index records, the index implementation record, `members` | "`members` (list, in written order, of `{member: Str source: S signature: G text: Str}`, where `member` is the contract member's identity, `S` a span record, and `G` a signature record over the implementation's binders)" | "`members` (list, in written order, of the block's members, its choices among them, each `{member: Str source: S signature: G text: Str}`, where `member` is the identity of the contract member it implements, for a choice the associated type it chooses, `S` a span record, and `G` an optional signature record over the implementation's binders, absent for a choice as it is for an associated type)" | step 33 report |
+| Index records, the reference record, `to` | "`to` (optional `Str`, absent when it depends on failed checking)" | "`to` (`Str`, the identity of the declaration resolution bound the name to)" | step 33 report |
+| Index records, the paragraph on references | "… are references; a label that names a labelled parameter names nothing with an identity and is no reference. A choice of an `impl` block is a declaration, a member of its block with the block's identity, `.`, and its name; resolution pairs it once with the associated type of its name, which it implements as a member of the block implements an interface member." | "… are references; a label that names a labelled parameter, and a bare `Self`, which names a binder, name nothing with an identity and are no references. A name that binds to nothing is no reference either: it leaves no reference record and has its diagnostic, so every reference states its `to`. A choice of an `impl` block is a member of its block with the block's identity, `.`, and its name; resolution pairs it once with the associated type of its name, which it implements as a member of the block implements an interface member. No member of an `impl` block, a choice included, is a record of `declarations`: each is an entry of its implementation's `members`." | step 33 report |
 
 ### Command surface, the block
 
@@ -455,6 +460,104 @@ result would void the pinned approval fails with nothing written. Creating
 or replacing an approval is `approve --write` and is never implied by a
 plan's `--write`.
 
+### Index records, the example
+
+The example indexes the package `hello` of version `0.1.0`, whose one
+target is the library `@hello` with its root at `src/hello`, and whose one
+module, `src/hello/main.vib`, is:
+
+```vibra
+use @std.process.ExitCode enduse
+
+proc main
+  returns code: ExitCode
+  do
+    return ExitCode(0u8)
+endproc
+```
+
+The `id` of `main` is the declaration identity test vector of the
+LINK(type chapter, 02-type-system.md#declared-types), which matches its module
+and name. The module's record has no `access` and no `facts`. `main` has a
+claim and a witness, so its record has `facts`, and each `ExitCode` it
+writes is a reference to the library's type:
+
+```vibon
+{
+  format: @index.v2
+  revision: "sha256:0075c06eb6f96f9fa0cefbf0c54b96e74fc03452dfddc89767ef88c7912fcb7c"
+  declarations: [
+    {
+      id: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      kind: @proc
+      module: @hello.main
+      access: @private
+      source: {sourceId: "src/hello/main.vib" start: 34u64 end: 106u64}
+      text: "proc main returns code: ExitCode do return ExitCode(0u8) endproc"
+      facts: {
+        signature: {
+          binders: []
+          typeInfo: {
+            kind: @proc
+            parameters: []
+            labels: [:]
+            result: {
+              kind: @declared
+              path: @std.process.ExitCode
+              seed: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+              arguments: []
+            }
+            effects: {roots: []}
+          }
+        }
+        ceiling: {roots: []}
+        effects: {roots: []}
+        errors: []
+        applications: [
+          {
+            source: {sourceId: "src/hello/main.vib" start: 85u64 end: 98u64}
+            kind: @constructor
+            callee: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+            positional: [@u8]
+            labels: [:]
+            resultType: {
+              kind: @declared
+              path: @std.process.ExitCode
+              seed: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+              arguments: []
+            }
+          }
+        ]
+        contracts: []
+        claimIdentity: "sha256:49815f192b7130ecc3f3251f0df5644b869838d8030e14eb59c0f7281a7f118c"
+        witnessIdentity: "sha256:88c5b55f43833ad739719f7038b81994712ad116d4e075d302213df6b9e22fc7"
+      }
+    }
+    {
+      id: "sha256:41feaa245bda2bfdfb22c9683000aaeb9063b7641f409a8d08713ac38d89adb5"
+      kind: @module
+      module: @hello.main
+      source: {sourceId: "src/hello/main.vib" start: 0u64 end: 107u64}
+      text: "use @std.process.ExitCode enduse proc main returns code: ExitCode do return ExitCode(0u8) endproc"
+    }
+  ]
+  implementations: []
+  references: [
+    {
+      from: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      written: "ExitCode"
+      source: {sourceId: "src/hello/main.vib" start: 60u64 end: 68u64}
+      to: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+    }
+    {
+      from: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      written: "ExitCode"
+      source: {sourceId: "src/hello/main.vib" start: 85u64 end: 93u64}
+      to: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+    }
+  ]
+}
+```
 ## 06 Runtime
 
 | Where | Current | Replacement | Rules |

@@ -1194,8 +1194,9 @@ which resource a run will touch.
 `query @workspace --include index --expand declarations` emits a canonical
 `@index.v2` VIBON document. Its JSON form is `urn:vibra:schema:v2:index`,
 with the same order and facts, atoms keeping their `@`, and absent optional
-fields projected as `null`. The index is for retrieval; embedding, ranking,
-and storage are not compiler services.
+fields projected as `null`. The index describes the workspace, not the subject:
+at every subject that takes `--include`, its content is the same. The index is
+for retrieval; embedding, ranking, and storage are not compiler services.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -1211,8 +1212,8 @@ and storage are not compiler services.
 | `facts` | in this order: `signature` (optional [signature record](06-runtime.md#open-signatures); absent for a module, an interface, and an associated type); `ceiling` (optional row, the declaration's ceiling: its written `performs`, with its owner for an operation; present for a `proc` and a test); `effects` (optional row, the performed row; present for a `proc` or a test whose own body was checked to its end); `errors` (list of open type encodings, the ordinary result error types, in written order, written even when empty); `applications` (optional list of application facts sorted by `source`, present, even when empty, exactly where the declaration's own body was checked to its end); `contracts` (list of `{kind: Atom predicate: Str consequence: Str}` in written order, with `consequence` optional, distinguishing bare guards from guards with a consequence; written even when empty); `claimIdentity` (optional `Str`, absent when the declaration has no claim); `witnessIdentity` (optional `Str`, absent when the declaration has no witness) |
 | application fact | in this order: `source` (a span record); `kind` (`@function`, `@procPlan`, `@constructor`, `@contract`, `@recordProjection`, or `@collectionLookup`); `callee` (optional `Str` identity, absent without one resolved declaration); `calleeType` (optional open type encoding, the type of the value applied: absent where what is applied is not a value, a constructor or a contract; for a record projection and a collection lookup, the type of the record or collection applied); `positional` (list of open type encodings, the operand types in written order); `labels` (dict from `Str` label to open type encoding); `resultType` (an open type encoding, required for every application of a checked body); `dispatch` (optional dispatch fact) |
 | dispatch fact | in this order: `contract` (`Str`, the interface's identity); `member` (`Str`, the member's identity); `receiver` (an open type encoding); `selection` (`@static`, `@default`, `@dynamic`, or `@closed`); `destination` (`Bool`, `true` for a member with no receiver slot chosen by the expected type) |
-| index implementation | in this order: `implementation` (an [implementation record](06-runtime.md#open-signatures): its binders, its positional interface key `contract`, its `receiver`, and its `choices`); `source` (a span record); `text` (`Str`); `members` (list, in written order, of `{member: Str source: S signature: G text: Str}`, where `member` is the contract member's identity, `S` a span record, and `G` a signature record over the implementation's binders) |
-| reference | `from` (`Str`, the identity of the enclosing declaration); `written` (`Str`); `source` (a span record); `to` (optional `Str`, absent when it depends on failed checking) |
+| index implementation | in this order: `implementation` (an [implementation record](06-runtime.md#open-signatures): its binders, its positional interface key `contract`, its `receiver`, and its `choices`); `source` (a span record); `text` (`Str`); `members` (list, in written order, of the block's members, its choices among them, each `{member: Str source: S signature: G text: Str}`, where `member` is the identity of the contract member it implements, for a choice the associated type it chooses, `S` a span record, and `G` an optional signature record over the implementation's binders, absent for a choice as it is for an associated type) |
+| reference | `from` (`Str`, the identity of the enclosing declaration); `written` (`Str`); `source` (a span record); `to` (`Str`, the identity of the declaration resolution bound the name to) |
 
 A span record is `{sourceId: Str start: U64 end: U64}`. A row is `{roots: R}`,
 with `R` a list of [entity reference records](06-runtime.md#types). Every open
@@ -1233,35 +1234,112 @@ A name token is a reference exactly when what it names has an identity, and a
 reference is recorded where resolution binds the name, its `to` the
 declaration named. A path, the bare name of an associated type, and a label
 that names an associated type of the interface it is applied to, as `Item` in
-`Source(Item: I32)`, are references; a label that names a labelled parameter
-names nothing with an identity and is no reference. A choice of an `impl`
-block is a declaration, a member of its block with the block's identity, `.`,
-and its name; resolution pairs it once with the associated type of its name,
-which it implements as a member of the block implements an interface member.
+`Source(Item: I32)`, are references; a label that names a labelled parameter,
+and a bare `Self`, which names a binder, name nothing with an identity and are
+no references. A name that binds to nothing is no reference either: it leaves
+no reference record and has its diagnostic, so every reference states its
+`to`. A choice of an `impl` block is a member of its block with the block's
+identity, `.`, and its name; resolution pairs it once with the associated type
+of its name, which it implements as a member of the block implements an
+interface member. No member of an `impl` block, a choice included, is a record
+of `declarations`: each is an entry of its implementation's `members`.
 
-The example's `id` is the declaration identity test vector of the
+The example indexes the package `hello` of version `0.1.0`, whose one
+target is the library `@hello` with its root at `src/hello`, and whose one
+module, `src/hello/main.vib`, is:
+
+```vibra
+use @std.process.ExitCode enduse
+
+proc main
+  returns code: ExitCode
+  do
+    return ExitCode(0u8)
+endproc
+```
+
+The `id` of `main` is the declaration identity test vector of the
 [type chapter](02-type-system.md#declared-types), which matches its module
-and name. The record has no `facts`:
+and name. The module's record has no `access` and no `facts`. `main` has a
+claim and a witness, so its record has `facts`, and each `ExitCode` it
+writes is a reference to the library's type:
 
 ```vibon
 {
   format: @index.v2
-  revision: "sha256:5fdc01744c45544c5765d4ec386b7a45bb990bc4b4c0ca415493546c7f36c8ec"
+  revision: "sha256:0075c06eb6f96f9fa0cefbf0c54b96e74fc03452dfddc89767ef88c7912fcb7c"
   declarations: [
     {
       id: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
       kind: @proc
       module: @hello.main
       access: @private
-      source: {sourceId: "src/hello/main.vib" start: 0u64 end: 68u64}
+      source: {sourceId: "src/hello/main.vib" start: 34u64 end: 106u64}
       text: "proc main returns code: ExitCode do return ExitCode(0u8) endproc"
+      facts: {
+        signature: {
+          binders: []
+          typeInfo: {
+            kind: @proc
+            parameters: []
+            labels: [:]
+            result: {
+              kind: @declared
+              path: @std.process.ExitCode
+              seed: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+              arguments: []
+            }
+            effects: {roots: []}
+          }
+        }
+        ceiling: {roots: []}
+        effects: {roots: []}
+        errors: []
+        applications: [
+          {
+            source: {sourceId: "src/hello/main.vib" start: 85u64 end: 98u64}
+            kind: @constructor
+            callee: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+            positional: [@u8]
+            labels: [:]
+            resultType: {
+              kind: @declared
+              path: @std.process.ExitCode
+              seed: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+              arguments: []
+            }
+          }
+        ]
+        contracts: []
+        claimIdentity: "sha256:49815f192b7130ecc3f3251f0df5644b869838d8030e14eb59c0f7281a7f118c"
+        witnessIdentity: "sha256:88c5b55f43833ad739719f7038b81994712ad116d4e075d302213df6b9e22fc7"
+      }
+    }
+    {
+      id: "sha256:41feaa245bda2bfdfb22c9683000aaeb9063b7641f409a8d08713ac38d89adb5"
+      kind: @module
+      module: @hello.main
+      source: {sourceId: "src/hello/main.vib" start: 0u64 end: 107u64}
+      text: "use @std.process.ExitCode enduse proc main returns code: ExitCode do return ExitCode(0u8) endproc"
     }
   ]
   implementations: []
-  references: []
+  references: [
+    {
+      from: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      written: "ExitCode"
+      source: {sourceId: "src/hello/main.vib" start: 60u64 end: 68u64}
+      to: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+    }
+    {
+      from: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      written: "ExitCode"
+      source: {sourceId: "src/hello/main.vib" start: 85u64 end: 93u64}
+      to: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+    }
+  ]
 }
 ```
-
 - An implementation is identified by the applied interface and the receiver
   type together, and a member also by its contract member. Two
   implementations for different applications of a generic interface never

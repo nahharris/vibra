@@ -236,10 +236,11 @@ fn a_code_subject_reads_the_registry() {
     }
 }
 
-/// `V2-TOOL-query-include-pending`: a member whose producer is a later
-/// step's answers `{status: "unavailable", value: null}`.
+/// `V2-TOOL-query-include-pending`: the `index` member, the last one a
+/// later step produced, answers at an entity subject with the index of the
+/// local package (step 33).
 #[test]
-fn a_pending_include_is_unavailable() {
+fn the_index_include_answers_at_an_entity() {
     let directory = tree("query-pending", &[]);
     let capture = captured(&directory);
     let result = query(
@@ -251,12 +252,13 @@ fn a_pending_include_is_unavailable() {
         },
     )
     .expect("answered");
-    assert_eq!(result.metadata, [(Include::Index, Member::unavailable())]);
+    assert_eq!(result.metadata.len(), 1);
+    assert_ne!(result.metadata[0].1, Member::unavailable());
     assert!(
         result
             .payload()
             .to_string()
-            .contains("\"index\":{\"status\":\"unavailable\",\"value\":null}")
+            .contains("\"index\":{\"format\":\"@index.v2\"")
     );
 }
 

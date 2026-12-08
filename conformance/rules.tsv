@@ -1667,3 +1667,5 @@ V2-TOOL-edit-format-module	active	05-tooling.md#transactional-edit-plans
 V2-TOOL-edit-format-with-replace	active	05-tooling.md#transactional-edit-plans
 V2-TOOL-edit-format-canonical	active	05-tooling.md#transactional-edit-plans
 V2-TOOL-edit-format-not-a-module	active	05-tooling.md#command-surface
+V2-TOOL-index-example	active	05-tooling.md#index-records
+V2-TOOL-index-without-expand	active	05-tooling.md#index-records

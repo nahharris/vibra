@@ -185,8 +185,11 @@ fn the_options_come_from_the_closed_table() {
         ],
     );
     assert_eq!(code, 0, "{document}");
-    let unavailable = json!({"status": "unavailable", "value": null});
-    assert_eq!(document["payload"]["metadata"]["index"], unavailable);
+    // The index is the package's at every subject (step 33).
+    assert_eq!(
+        document["payload"]["metadata"]["index"]["format"],
+        "@index.v2"
+    );
     assert_eq!(
         document["payload"]["metadata"]["syntax"],
         json!({

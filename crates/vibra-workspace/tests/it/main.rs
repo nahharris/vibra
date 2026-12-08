@@ -27,6 +27,7 @@ mod eval;
 mod format;
 mod graph;
 mod identities;
+mod index;
 mod limits;
 mod lint;
 mod present;

@@ -2926,6 +2926,35 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `V2-TOOL-query-expand-references-label`,
   `V2-TOOL-query-slot-impl-choice`.
 
+### Q66. The identity a reference's `from` names inside an `impl` block
+
+- **Anchor.** [05 Index records](../../../spec/05-tooling.md#index-records):
+  a reference's `from` is "the identity of the enclosing declaration", and
+  "no member of an `impl` block, a choice included, is a record of
+  `declarations`: each is an entry of its implementation's `members`",
+  whose `member` is the contract member's identity.
+  [Q65](#q65-the-rename-of-an-associated-type-and-its-choices): a member of
+  an `impl` block has the block's identity, `.`, and its name.
+- **Question.** A reference written inside an `impl` block (`Str` in the
+  result of an `impl` member `render`, `U8` in a choice
+  `type Item of U8 endtype`) has as its `from` the identity of that member
+  or choice, `<block>.render`. No record of the index states that identity
+  or the block's: the member's entry states the contract member it
+  implements, its span, and its text, and the index implementation record
+  states the implementation record, its span, and its text. What can a
+  client join? Today it can join such a reference to its member only by
+  span, the reference's `source` inside the entry's `source` in the same
+  module, and to its block the same way; it can strip the last `.name` from
+  `from` to get a string, but no record states that string, so a join by
+  identity finds nothing. A reference whose `from` is a top-level or owned
+  declaration joins by identity to its record of `declarations`.
+- **Open; recommended answer (integrator).** State it: each entry of
+  `members` states the identity of the member or choice, and each index
+  implementation record states the block's identity, so every `from` names
+  an identity some record of the index states. The alternative is that the
+  index states no new field and a client joins a reference inside an `impl`
+  block by span.
+- **Depends.** No row yet; the index of step 33 builds nothing for it.
 ## Where the tree contradicts the M3 chapters
 
 These are not open questions. Each is a place where the code as it stands

@@ -56,7 +56,7 @@
         "from": { "$ref": "#/$defs/identity" },
         "written": { "type": "string" },
         "source": { "$ref": "urn:vibra:schema:v2:query:effects#/$defs/spanRecord" },
-        "to": { "$ref": "#/$defs/nullableIdentity" }
+        "to": { "$ref": "#/$defs/identity" }
       }
     },
     "declaration": {

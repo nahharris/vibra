@@ -14,6 +14,7 @@
 //! `@tool.invalidPlan`, a capture fault with the capture's diagnostics; a
 //! snapshot past the nesting limit is unknown with the limit alone.
 
+use vibra_workspace::query::index::index_text;
 use vibra_workspace::query::{Expand, Include, QueryOptions, QueryRefusal, query};
 use vibra_workspace::{Discovery, WorkspaceCapture};
 
@@ -77,10 +78,13 @@ impl ProfileHandler for QueryHandler {
         Ok(match query(&capture, subject, &options) {
             Ok(result) => {
                 let mut observation = CaseObservation::new(Verdict::Accepted);
+                let payload = result.payload();
                 observation.query = Some(
-                    to_vibon(&result.payload().to_string())
+                    to_vibon(&payload.to_string())
                         .map_err(|error| HandlerError::new(error.to_string()))?,
                 );
+                // The index's own observation is its `@index.v2` document.
+                observation.index = index_text(&payload);
                 observation
             }
             Err(QueryRefusal::InvalidInput(_)) => {

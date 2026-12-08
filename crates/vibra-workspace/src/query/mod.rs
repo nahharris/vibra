@@ -382,7 +382,7 @@ impl Eq for Checked {}
 /// subject that names a node; `None` when no member reads them. The check
 /// records the semantic facts for a position, whose `nodeId` names the node
 /// whose facts its answer holds (RQ-09 of the step 27 review), or when
-/// `context`, `signature`, `type`, or `effects` is asked for, or the
+/// `context`, `signature`, `type`, `effects`, or `index` is asked for, or the
 /// `effectWitnesses` expansion, or an expansion of [`expansions`] that reads
 /// them: every other command and member checks without them.
 fn checked(
@@ -402,13 +402,15 @@ fn checked(
             Include::Signature,
             Include::Type,
             Include::Effects,
+            Include::Index,
         ])
         || options.expand.contains(&Expand::EffectWitnesses)
         || expansions::reads_facts(&options.expand);
     let resolves = options.expand.contains(&Expand::References);
     if !(facts || resolves || reads(&[Include::Visibility, Include::Diagnostics]))
         || (resolved.slot().is_none()
-            && !expansions::reads_the_package(&options.expand))
+            && !expansions::reads_the_package(&options.expand)
+            && !reads(&[Include::Index]))
     {
         return None;
     }
@@ -477,7 +479,7 @@ mod tests {
 
     /// The seams of step 02: every include and expansion has its entry, and
     /// at `@workspace` each answers `{status: "unavailable", value: null}`
-    /// but `declarations`, the list of the whole package.
+    /// but `declarations` and `index`, which read the whole package.
     #[test]
     fn every_member_is_unavailable_through_the_table() -> Result<(), String> {
         let tree = Tree::new(&[
@@ -500,9 +502,21 @@ mod tests {
         let result = query(&capture, "@workspace", &options)
             .map_err(|refusal| format!("{refusal:?}"))?;
         assert_eq!(result.subject, "@workspace");
+        // `index` reads the whole package, so `@workspace` answers it.
+        for (include, member) in &result.metadata {
+            if *include == Include::Index {
+                assert!(member.value.is_some(), "{member:?}");
+            } else {
+                assert_eq!(member, &Member::unavailable(), "{include:?}");
+            }
+        }
         assert_eq!(
-            result.metadata,
-            Include::ALL.map(|include| (include, Member::unavailable()))
+            result
+                .metadata
+                .iter()
+                .map(|(include, _)| *include)
+                .collect::<Vec<_>>(),
+            Include::ALL
         );
         // `declarations` reads the whole package, so `@workspace` answers it.
         for (expand, member) in &result.expansions {
