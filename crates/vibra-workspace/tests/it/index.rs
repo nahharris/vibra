@@ -566,3 +566,51 @@ fn a_declaration_with_no_body_has_no_body_side() {
         &Json::Array(Vec::new())
     );
 }
+
+/// RB-22, `V2-TOOL-fix-index-two-forms`: the canonical `@index.v2` VIBON
+/// document defines the index, and the `index` member of the payload is its
+/// JSON form, the records of each list in the document's order (chapter 05,
+/// "Index records": "the same facts, the records of each list in the same
+/// order"). On a tree with several declarations and references, the `id` of
+/// each declaration record and the `from` and `to` of each reference record
+/// of the JSON form are, in order, those the canonical document writes.
+#[test]
+fn the_json_form_keeps_the_order_of_the_document() {
+    let tree =
+        TempDir::project("index-two-forms", LIBRARY, &[("src/app/main.vib", FACTS)]);
+    let payload = payload(tree.path(), false);
+    let index = index_of(&payload);
+    let text = index_text(&payload).expect("the index is stated");
+    let written = |key: &str| {
+        let marker = format!("{key}: \"");
+        let mut found = Vec::new();
+        let mut rest = text.as_str();
+        while let Some(at) = rest.find(&marker) {
+            let preceded = rest[..at]
+                .chars()
+                .next_back()
+                .is_none_or(|before| !before.is_ascii_alphanumeric());
+            rest = &rest[at + marker.len()..];
+            let end = rest.find('"').expect("a closed string");
+            if preceded {
+                found.push(Json::String(rest[..end].to_owned()));
+            }
+        }
+        found
+    };
+    let stated = |list: &str, key: &str| {
+        items(get(index, list))
+            .iter()
+            .map(|record| get(record, key).clone())
+            .collect::<Vec<_>>()
+    };
+    let ids = stated("declarations", "id");
+    assert!(ids.len() > 4, "{index}");
+    assert_eq!(ids, written("id"));
+    let mut references = stated("references", "from");
+    references.extend(stated("references", "to"));
+    let mut document = written("from");
+    document.extend(written("to"));
+    assert!(!references.is_empty(), "{index}");
+    assert_eq!(references, document);
+}
