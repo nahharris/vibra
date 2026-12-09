@@ -28,7 +28,7 @@
 //! ([`claim_of`]); nothing here checks, resolves, or decides a fact. Each
 //! expansion is the index's records filtered by the subject, built by the
 //! builders the index uses from the records the index reads
-//! ([`parsed_package`]), whatever errors the snapshot holds elsewhere: no
+//! (`parsed_package`), whatever errors the snapshot holds elsewhere: no
 //! second set of records and no workspace-wide error test decides one.
 //! `references` rests on resolution alone and `members` on the declaration
 //! records, so both are `exact`; `calls` and `applications` read the bodies
