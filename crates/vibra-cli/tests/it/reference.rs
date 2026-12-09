@@ -592,3 +592,47 @@ fn docs_reference_holds_the_readme_alone() {
     }
     assert_eq!(listing(), ["README.md"]);
 }
+
+/// The step 38 guide's row "reference and registry parity" (07 Required
+/// coverage 2; Q38): `reference diagnostics` states the fix capability of
+/// every code as the registry holds it, so the two codes the registry gives
+/// `@safe` are the two the document gives `@safe`, read from the registry
+/// and not written here; and `reference commands` lists `edit fix` as
+/// supported.
+#[test]
+fn the_safe_capabilities_and_edit_fix_are_the_registry_s() {
+    let canonical = canonical(&vibon("diagnostics"));
+    let safe = DiagnosticCode::ALL
+        .iter()
+        .filter(|code| code.fix_capability().as_atom() == "@safe")
+        .map(|code| code.as_atom())
+        .collect::<Vec<_>>();
+    assert_eq!(safe.len(), 2, "{safe:?}");
+    for code in &safe {
+        let record = canonical
+            .split("{code: ")
+            .find(|record| record.starts_with(&format!("{code} ")))
+            .unwrap_or_else(|| panic!("{code} has its record"));
+        assert!(record.contains("fixCapability: @safe}"), "{code}: {record}");
+    }
+    assert_eq!(
+        canonical.matches("fixCapability: @safe}").count(),
+        safe.len()
+    );
+    let commands = canonical_of_commands();
+    assert!(
+        commands.contains("{command: \"edit fix\" ") && {
+            let record = commands
+                .split("{command: ")
+                .find(|record| record.starts_with("\"edit fix\" "))
+                .expect("the record of `edit fix`");
+            record.contains("supported: true")
+        },
+        "{commands}"
+    );
+}
+
+/// The canonical `reference commands` document.
+fn canonical_of_commands() -> String {
+    canonical(&vibon("commands"))
+}

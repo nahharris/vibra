@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use vibra_workspace::identity::{Identities, identities};
 use vibra_workspace::query::subject::Json;
 use vibra_workspace::query::{
-    Expand, Include, Member, MemberValue, QueryOptions, query,
+    Expand, Include, Member, MemberStatus, MemberValue, QueryOptions, query,
 };
 use vibra_workspace::{
     Discovery, Expectations, WorkspaceCapture, check_snapshot, resolve_input,
@@ -480,10 +480,13 @@ fn applications_are_every_application_of_the_subject() {
     assert!(list(&capture, "@app.model.User", Expand::Calls).is_empty());
 }
 
-/// An expansion is unavailable where it has no subject declaration or no
-/// resolution to read: at `@workspace`, at a slot of `project.vibon`, and
-/// in a snapshot that does not resolve. `declarations` is decided per
-/// declaration, so beside the name error it lists `f` and its module.
+/// An expansion is unavailable where it has no subject declaration: at
+/// `@workspace` and at a slot of `project.vibon`. In a snapshot with a name
+/// error each is still the index's records filtered (RB-07 of the breadth
+/// review): `references` and `members` are exact, and `calls`, which reads
+/// a body that was not checked to its end, is `recovered`. `declarations`
+/// is decided per declaration, so beside the name error it lists `f` and
+/// its module.
 #[test]
 fn an_expansion_without_its_inputs_is_unavailable() {
     let (_directory, capture) = captured("expand-unavailable", MODEL);
@@ -499,9 +502,18 @@ fn an_expansion_without_its_inputs_is_unavailable() {
         "expand-unresolved",
         "fn f returns r: I32 do return g() endfn\n",
     );
-    for expand in [Expand::References, Expand::Calls, Expand::Members] {
+    for (expand, status) in [
+        (Expand::References, MemberStatus::Exact),
+        (Expand::Calls, MemberStatus::Recovered),
+        (Expand::Members, MemberStatus::Exact),
+    ] {
         let member = expansion(&unresolved, "@app.model.f", expand);
-        assert!(member.value.is_none(), "{expand:?}: {member:?}");
+        assert_eq!(member.status, status, "{expand:?}: {member:?}");
+        assert_eq!(
+            member.value,
+            Some(MemberValue::Semantic(Json::Array(Vec::new()))),
+            "{expand:?}"
+        );
     }
     let records = list(&unresolved, "@app.model.f", Expand::Declarations);
     let mut kinds = records
@@ -889,4 +901,342 @@ fn ri13_a_sound_body_that_reaches_no_witness_states_its_applications() {
         callees(&facts),
         vec![string(&anchor("@app.model", "", "@fn", "broken"))]
     );
+}
+
+// ---------------------------------------------------------------------------
+// Step 38, the fixes of the breadth review (part b): RB-07, RB-21, RB-23.
+
+/// The module of RB-07 (`evidence/review-breadth.md`): the interface
+/// `Source`, its abstract member `first` and the implementation of it on
+/// `I32`; `helper`, which applies `Source.first` through the contract; and
+/// `caller`, which calls `helper`.
+const RB07: &str = "interface Source\n  visibility @public\n  fn first\n    takes {value: Self}\n    returns item: I32\n  endfn\n  \
+impl I32\n    fn first\n      takes {value: Self}\n      returns item: I32\n      do\n        return value\n    endfn\n  endimpl\nendinterface\n\n\
+fn helper\n  returns n: I32\n  visibility @public\n  do\n    return Source.first(7i32)\nendfn\n\n\
+fn caller\n  returns n: I32\n  visibility @public\n  do\n    return helper()\nendfn\n";
+
+/// The test module of RB-07: it calls `caller` and holds a name error.
+const RB07_TEST: &str = "use @std.assert enduse\n\nuse @app.m enduse\n\ntest \"t\"\n  do\n    assert.equal(m.caller() missing())\nendtest\n";
+
+/// A module of `@app` whose header holds a name error.
+const HEADER_NAME_ERROR: &str =
+    "fn odd takes {x: Missing} returns n: I32 do return 1i32 endfn\n";
+
+/// A module of `@app` whose body holds a type error.
+const BODY_TYPE_ERROR: &str = "fn bad returns n: I32 do return \"x\" endfn\n";
+
+/// The tree of [`LIBRARY`] with each of `files`, captured.
+fn captured_files(label: &str, files: &[(&str, &str)]) -> (TempDir, WorkspaceCapture) {
+    let directory = TempDir::project(label, LIBRARY, files);
+    let capture = WorkspaceCapture::capture(directory.path(), Discovery::Exact);
+    assert!(capture.snapshot().is_some(), "{:?}", capture.diagnostics());
+    (directory, capture)
+}
+
+/// The four expansions of this step's rows.
+const FOUR: [Expand; 4] = [
+    Expand::References,
+    Expand::Members,
+    Expand::Calls,
+    Expand::Applications,
+];
+
+/// The index and each of [`FOUR`] at `subject`, from one query
+/// (`--include index --expand references,members,calls,applications`).
+fn answered(
+    capture: &WorkspaceCapture,
+    subject: &str,
+) -> (Json, Vec<(Expand, Member)>) {
+    let options = QueryOptions {
+        include: vec![Include::Index],
+        expand: FOUR.to_vec(),
+    };
+    let result = query(capture, subject, &options)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let payload = result.payload();
+    let index = field(field(&payload, "metadata"), "index").clone();
+    (index, result.expansions)
+}
+
+/// The elements of the array `json`.
+fn elements(json: &Json) -> &[Json] {
+    match json {
+        Json::Array(items) => items,
+        other => panic!("not a list: {other:?}"),
+    }
+}
+
+/// The order of the index's `source`: by `sourceId`, then `start`, then
+/// `end`.
+fn source_key(record: &Json) -> (String, u64, u64) {
+    let source = field(record, "source");
+    let number = |name: &str| match field(source, name) {
+        Json::Integer(number) => *number,
+        other => panic!("{other:?}"),
+    };
+    let Json::String(source_id) = field(source, "sourceId") else {
+        panic!("{source:?}");
+    };
+    (source_id.clone(), number("start"), number("end"))
+}
+
+/// Whether the application fact `record` applies `subject`: its `callee`
+/// is the subject, or its `dispatch.member` is (Q34).
+fn applies(record: &Json, subject: &str) -> bool {
+    field(record, "callee") == &string(subject)
+        || matches!(field(record, "dispatch"), Json::Object(_) if field(field(record, "dispatch"), "member") == &string(subject))
+}
+
+/// The index's records that the expansion `expand` at `subject` is, by
+/// Q34 and nothing else: `references` the reference records whose `to` is
+/// the subject; `members` the declaration records whose `owner` is the
+/// subject, or for a module the records of its module with no `owner`;
+/// `calls` and `applications` the application facts of the declaration
+/// records' `facts` that apply the subject, `calls` those of kind
+/// `@function`, `@procPlan`, or `@contract`, sorted by `source`.
+fn filtered(index: &Json, subject: &str, expand: Expand) -> Vec<Json> {
+    let declarations = elements(field(index, "declarations"));
+    match expand {
+        Expand::References => elements(field(index, "references"))
+            .iter()
+            .filter(|record| field(record, "to") == &string(subject))
+            .cloned()
+            .collect(),
+        Expand::Members => {
+            let own = declarations
+                .iter()
+                .find(|record| field(record, "id") == &string(subject))
+                .expect("the subject's record");
+            declarations
+                .iter()
+                .filter(|record| {
+                    if field(own, "kind") == &string("@module") {
+                        field(record, "kind") != &string("@module")
+                            && field(record, "module") == field(own, "module")
+                            && field(record, "owner") == &Json::Null
+                    } else {
+                        field(record, "owner") == &string(subject)
+                    }
+                })
+                .cloned()
+                .collect()
+        }
+        Expand::Calls | Expand::Applications => {
+            let mut found = declarations
+                .iter()
+                .filter_map(|record| match field(record, "facts") {
+                    Json::Object(_) => {
+                        match field(field(record, "facts"), "applications") {
+                            Json::Array(applications) => Some(applications.clone()),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                })
+                .flatten()
+                .filter(|record| applies(record, subject))
+                .filter(|record| {
+                    expand == Expand::Applications
+                        || ["@function", "@procPlan", "@contract"]
+                            .iter()
+                            .any(|kind| field(record, "kind") == &string(kind))
+                })
+                .collect::<Vec<_>>();
+            found.sort_by_key(source_key);
+            found
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The list and the status of `member`.
+fn stated_list(member: &Member) -> (Vec<Json>, MemberStatus) {
+    match &member.value {
+        Some(MemberValue::Semantic(Json::Array(items))) => {
+            (items.clone(), member.status)
+        }
+        other => panic!("not a list: {other:?}"),
+    }
+}
+
+/// RB-07, `V2-TOOL-fix-query-expansion-beside-name-error`: beside a name
+/// error in a test, and beside one in a header of `@app`, `references` at
+/// `helper` is the index's one record, `exact`, since it rests on
+/// resolution alone; `calls` and `applications` state the one call by
+/// `caller` with the status `recovered`, since a body of the local package
+/// was not checked to its end.
+#[test]
+fn rb07_an_expansion_beside_a_name_error_is_the_index_s() {
+    for (label, other, text) in [
+        ("rb07-test", "tests/t.vib", RB07_TEST),
+        ("rb07-header", "src/app/odd.vib", HEADER_NAME_ERROR),
+    ] {
+        let (_directory, capture) =
+            captured_files(label, &[("src/app/m.vib", RB07), (other, text)]);
+        let helper = anchor("@app.m", "", "@fn", "helper");
+        let (index, members) = answered(&capture, "@app.m.helper");
+        for (expand, member) in &members {
+            let (items, status) = stated_list(member);
+            assert_eq!(
+                items,
+                filtered(&index, &helper, *expand),
+                "{label} {expand:?}"
+            );
+            let expected = match expand {
+                Expand::References | Expand::Members => MemberStatus::Exact,
+                _ => MemberStatus::Recovered,
+            };
+            assert_eq!(status, expected, "{label} {expand:?}");
+            let count = usize::from(*expand != Expand::Members);
+            assert_eq!(items.len(), count, "{label} {expand:?}: {items:?}");
+        }
+    }
+}
+
+/// RB-07, `V2-TOOL-fix-query-expansion-equals-index`: in a tree with a name
+/// error and in one with a type error, each of [`FOUR`] at a function, an
+/// interface, an interface member, and a module is the index's records
+/// filtered by the subject.
+#[test]
+fn rb07_every_expansion_is_the_index_filtered() {
+    for (label, other, text) in [
+        ("rb07-equal-name", "tests/t.vib", RB07_TEST),
+        ("rb07-equal-type", "src/app/bad.vib", BODY_TYPE_ERROR),
+    ] {
+        let (_directory, capture) =
+            captured_files(label, &[("src/app/m.vib", RB07), (other, text)]);
+        for (subject, id) in [
+            ("@app.m.helper", anchor("@app.m", "", "@fn", "helper")),
+            (
+                "@app.m.Source",
+                anchor("@app.m", "", "@interface", "Source"),
+            ),
+            (
+                "@app.m.Source.first",
+                anchor("@app.m", "Source", "@fn", "first"),
+            ),
+            ("@app.m", anchor("@app.m", "", "@module", "m")),
+        ] {
+            let (index, members) = answered(&capture, subject);
+            for (expand, member) in &members {
+                let (items, _) = stated_list(member);
+                assert_eq!(
+                    items,
+                    filtered(&index, &id, *expand),
+                    "{label} {subject} {expand:?}"
+                );
+            }
+        }
+    }
+}
+
+/// RB-21, `V2-TOOL-fix-query-calls-interface-member`: an application
+/// through the contract applies the interface member its dispatch names, so
+/// `calls` and `applications` at `Source.first` hold `helper`'s one
+/// `@contract` fact, `exact` in a sound tree. At the member of the `impl`
+/// block no application record states which implementation a selection
+/// chose: `calls` and `applications` are `unavailable`, and `references` is
+/// an exact empty list, since no token names such a member.
+#[test]
+fn rb21_calls_at_an_interface_member_hold_its_contract_applications() {
+    let (_directory, capture) = captured_files("rb21", &[("src/app/m.vib", RB07)]);
+    let first = anchor("@app.m", "Source", "@fn", "first");
+    let (_, members) = answered(&capture, "@app.m.Source.first");
+    for (expand, member) in &members {
+        if matches!(expand, Expand::Calls | Expand::Applications) {
+            let (items, status) = stated_list(member);
+            assert_eq!(status, MemberStatus::Exact, "{expand:?}");
+            let [application] = items.as_slice() else {
+                panic!("{expand:?}: {items:?}");
+            };
+            assert_eq!(field(application, "kind"), &string("@contract"));
+            assert_eq!(
+                field(field(application, "dispatch"), "member"),
+                &string(&first)
+            );
+        }
+    }
+    let (_, members) = answered(&capture, "@app.m.Source.impl.\"I32\".first");
+    for (expand, member) in &members {
+        match expand {
+            Expand::Calls | Expand::Applications => {
+                assert_eq!(member, &Member::unavailable(), "{expand:?}");
+            }
+            Expand::References => {
+                assert_eq!(stated_list(member), (Vec::new(), MemberStatus::Exact));
+            }
+            _ => {}
+        }
+    }
+}
+
+/// RB-23, `V2-TOOL-fix-query-members-module`: `members` at a module holds
+/// the declaration records of its top-level declarations, those whose
+/// `module` it is and that have no `owner`, sorted by `id`: `Source`,
+/// `helper`, and `caller`, `exact`, and equal to the index's records so
+/// filtered.
+#[test]
+fn rb23_members_at_a_module_are_its_top_level_declarations() {
+    let (_directory, capture) = captured_files("rb23", &[("src/app/m.vib", RB07)]);
+    let module = anchor("@app.m", "", "@module", "m");
+    let (index, members) = answered(&capture, "@app.m");
+    let (_, member) = members
+        .iter()
+        .find(|(expand, _)| *expand == Expand::Members)
+        .expect("members");
+    let (items, status) = stated_list(member);
+    assert_eq!(status, MemberStatus::Exact);
+    assert_eq!(items, filtered(&index, &module, Expand::Members));
+    let ids = items
+        .iter()
+        .map(|record| field(record, "id").clone())
+        .collect::<Vec<_>>();
+    let mut expected = [
+        anchor("@app.m", "", "@interface", "Source"),
+        anchor("@app.m", "", "@fn", "helper"),
+        anchor("@app.m", "", "@fn", "caller"),
+    ];
+    expected.sort_by(|left, right| left.as_bytes().cmp(right.as_bytes()));
+    assert_eq!(
+        ids,
+        expected.iter().map(|id| string(id)).collect::<Vec<_>>()
+    );
+}
+
+/// An `impl` member whose body calls a top-level function.
+const IMPL_CALLS: &str = "interface Source\n  visibility @public\n  fn first\n    takes {value: Self}\n    returns item: I32\n  endfn\n  \
+impl I32\n    fn first\n      takes {value: Self}\n      returns item: I32\n      do\n        return helper()\n    endfn\n  endimpl\nendinterface\n\n\
+fn helper\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+
+/// Q34 and Q66, `V2-TOOL-fix-query-calls-from-impl-member`: `calls` and
+/// `applications` hold the applications of every body of the local
+/// package, the bodies of `impl` members included, which the index states
+/// in no record until Q66: at `helper`, which only the body of the member
+/// of the `impl` block calls, both hold that one `@function` application,
+/// `exact`, while the index's records filtered by `helper` hold none.
+#[test]
+fn calls_hold_the_applications_of_an_impl_member_s_body() {
+    let (_directory, capture) =
+        captured_files("impl-calls", &[("src/app/m.vib", IMPL_CALLS)]);
+    let helper = anchor("@app.m", "", "@fn", "helper");
+    let call = u64::try_from(IMPL_CALLS.find("helper()").expect("the call"))
+        .expect("an offset");
+    let (index, members) = answered(&capture, "@app.m.helper");
+    for (expand, member) in &members {
+        if matches!(expand, Expand::Calls | Expand::Applications) {
+            let (items, status) = stated_list(member);
+            assert_eq!(status, MemberStatus::Exact, "{expand:?}");
+            let [application] = items.as_slice() else {
+                panic!("{expand:?}: {items:?}");
+            };
+            assert_eq!(field(application, "kind"), &string("@function"));
+            assert_eq!(field(application, "callee"), &string(&helper));
+            assert_eq!(
+                field(field(application, "source"), "start"),
+                &Json::Integer(call),
+                "{expand:?}: {application:?}"
+            );
+            assert_eq!(filtered(&index, &helper, *expand), Vec::new(), "{expand:?}");
+        }
+    }
 }

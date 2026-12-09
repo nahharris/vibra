@@ -476,13 +476,38 @@ pub fn evaluate_reading(
     inputs: &[Value],
     limits: Limits,
 ) -> (Evaluation, Reads) {
+    let (evaluation, reads, _) = evaluate_measured(set, expr, inputs, limits);
+    (evaluation, reads)
+}
+
+/// [`evaluate`], with the reductions it counted, whatever its outcome: a
+/// caller that draws several evaluations from one budget gives the next one
+/// what this one left.
+#[must_use]
+pub fn evaluate_counted(
+    set: &CheckedModuleSet,
+    expr: &Expr,
+    inputs: &[Value],
+    limits: Limits,
+) -> (Evaluation, u64) {
+    let (evaluation, _, reductions) = evaluate_measured(set, expr, inputs, limits);
+    (evaluation, reductions)
+}
+
+/// [`evaluate`], with what it read and the reductions it counted.
+fn evaluate_measured(
+    set: &CheckedModuleSet,
+    expr: &Expr,
+    inputs: &[Value],
+    limits: Limits,
+) -> (Evaluation, Reads, u64) {
     let defect = Evaluation::Defect(Trap::InvalidCheckedProgram);
     let origin = SourceOrigin::new("", ByteSpan::empty_at(0));
     if expr.check_type_depth().is_err() {
-        return (defect, Reads::default());
+        return (defect, Reads::default(), 0);
     }
     let Ok(value_type) = type_of_expr(set, expr) else {
-        return (defect, Reads::default());
+        return (defect, Reads::default(), 0);
     };
     let mut machine =
         Machine::new(set, Mode::Evaluate, limits.memory.bytes, limits.reductions);
@@ -503,7 +528,8 @@ pub fn evaluate_reading(
         Err(Halt::HostValue(_)) => Evaluation::Defect(Trap::InvalidHostValue),
         Err(_) => defect,
     };
-    (evaluation, machine.reads)
+    let reductions = machine.stats.reduction_count;
+    (evaluation, machine.reads, reductions)
 }
 
 /// [`evaluate`], observed: the value of `expr` at its static type, with its

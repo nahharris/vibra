@@ -7,17 +7,18 @@
 //! declaration's, never an import name. A row entry is a path that MUST
 //! resolve to one (`@effect.invalidReference` at the entry otherwise, a path
 //! that resolves to nothing included); a row that names one interface
-//! twice, under any spelling, is `@effect.duplicateRoot` at the later
+//! twice, under any spelling, is `@effect.duplicateRoot` at each later
 //! entry, related to the first; and the owner of a member written in the
 //! member's own `performs` is `@effect.duplicateRoot` at that entry. A
 //! resolved row is a [`Row`], sorted by the UTF-8 bytes of the paths.
 //!
 //! A row is a set, so a repeat is a spelling: the row it writes is the set
 //! of its entries, which the repeat leaves exact. A row whose only faults are
-//! repeats resolves to that set, and its first repeat is kept as a decided
-//! diagnostic ([`Repeats`]): it is reported, and no fact rests on it
+//! repeats resolves to that set, and each of its repeats is kept as a decided
+//! diagnostic ([`Repeats`]), so each has its fix and one plan of every fix
+//! leaves the row whole: each is reported, and no fact rests on it
 //! ([`crate::check::recovers`]). A row with any other fault keeps its first
-//! fault, a repeat included, as before.
+//! fault, a repeat included.
 //!
 //! The row of a written `Proc` or `Intent` type resolves the same way, an
 //! omitted row being the empty row ([`super::values`]).
@@ -46,7 +47,7 @@ pub(crate) fn is_operation_interface(program: &Program<'_>, index: usize) -> boo
 /// The row `written` of a declaration of `module`, resolved, with `owner`
 /// joined to it: the interface whose member the declaration is, if any.
 /// No row written is the empty row. A row whose only faults are repeats is
-/// the set of its entries, and its first repeat is kept in
+/// the set of its entries, and each repeat is kept in
 /// [`Program::repeats`]; otherwise the first entry that names no operation
 /// interface, or one already named, is the fault.
 pub(crate) fn resolve(
@@ -59,10 +60,13 @@ pub(crate) fn resolve(
     if let Some(owner) = owner {
         seen.push((owner, None));
     }
-    // The first repeat, which is the row's fault when another one follows.
-    let mut repeat: Option<Diagnostic> = None;
-    let first = |repeat: &mut Option<Diagnostic>, other: Diagnostic| {
-        Err(fault(repeat.take().unwrap_or(other)))
+    // Every repeat, in source order; the first is the row's fault when
+    // another fault follows.
+    let mut repeats: Vec<Diagnostic> = Vec::new();
+    let first = |repeats: &mut Vec<Diagnostic>, other: Diagnostic| {
+        Err(fault(
+            std::mem::take(repeats).into_iter().next().unwrap_or(other),
+        ))
     };
     for path in written.iter().flat_map(Written::paths) {
         let span = path.node().span();
@@ -74,7 +78,7 @@ pub(crate) fn resolve(
             }
             Some(Entity::Interface(_)) => {
                 return first(
-                    &mut repeat,
+                    &mut repeats,
                     Diagnostic::new(
                         DiagnosticCode::EffectInvalidReference,
                         span,
@@ -87,7 +91,7 @@ pub(crate) fn resolve(
             }
             Some(_) => {
                 return first(
-                    &mut repeat,
+                    &mut repeats,
                     Diagnostic::new(
                         DiagnosticCode::EffectInvalidReference,
                         span,
@@ -100,7 +104,7 @@ pub(crate) fn resolve(
             }
             None => {
                 return first(
-                    &mut repeat,
+                    &mut repeats,
                     Diagnostic::new(
                         DiagnosticCode::EffectInvalidReference,
                         span,
@@ -113,19 +117,17 @@ pub(crate) fn resolve(
             }
         };
         if let Some((_, earlier)) = seen.iter().find(|(index, _)| *index == found) {
-            if repeat.is_none() {
-                let diagnostic = Diagnostic::new(
-                    DiagnosticCode::EffectDuplicateRoot,
-                    span,
-                    format!("`{}` is named twice in this row", path.dotted()),
-                );
-                repeat = Some(match earlier {
-                    Some(earlier) => {
-                        program.related(diagnostic, module, *earlier, "the first")
-                    }
-                    None => owner_related(program, found, diagnostic),
-                });
-            }
+            let diagnostic = Diagnostic::new(
+                DiagnosticCode::EffectDuplicateRoot,
+                span,
+                format!("`{}` is named more than once in this row", path.dotted()),
+            );
+            repeats.push(match earlier {
+                Some(earlier) => {
+                    program.related(diagnostic, module, *earlier, "the first")
+                }
+                None => owner_related(program, found, diagnostic),
+            });
             continue;
         }
         seen.push((found, Some(span)));
@@ -137,21 +139,23 @@ pub(crate) fn resolve(
             .get(index)
             .and_then(|data| data.id.clone())
         else {
-            return repeat
-                .map_or(Err(NoType::Unsupported), |repeat| Err(fault(repeat)));
+            return Err(repeats
+                .into_iter()
+                .next()
+                .map_or(NoType::Unsupported, fault));
         };
         roots.push(id.entity().clone());
     }
     let Ok(row) = Row::new(roots) else {
-        return repeat.map_or(Err(NoType::Unresolved), |repeat| Err(fault(repeat)));
+        return Err(repeats.into_iter().next().map_or(NoType::Unresolved, fault));
     };
-    if let Some(repeat) = repeat {
+    for repeat in repeats {
         program.repeats.keep(module, repeat);
     }
     Ok(row)
 }
 
-/// The first repeat of each row that resolves despite it, by the module and
+/// Every repeat of each row that resolves despite them, by the module and
 /// the span of the repeated entry: a decided diagnostic, kept once however
 /// often the row is read.
 #[derive(Debug, Default)]

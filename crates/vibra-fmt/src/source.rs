@@ -65,7 +65,9 @@ fn comment(node: &CstNode, text: &str) -> String {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Last {
     Nothing,
+    /// A form, with the comment that ends its last line if one does.
     Form,
+    /// A comment on its own line.
     Comment,
 }
 
@@ -89,9 +91,10 @@ pub(crate) fn format_with_origins(
     for child in root.children() {
         match child.kind() {
             SyntaxKind::Whitespace => newlines += breaks(child.text(text)),
+            // A comment at the end of a form's last line belongs to that
+            // line: what follows is separated as after the form.
             SyntaxKind::Comment if last == Last::Form && newlines == 0 => {
                 items.push(trailing_comment(text, child.span().start()));
-                last = Last::Comment;
             }
             SyntaxKind::Comment => {
                 separate(&mut items, last, newlines);
@@ -120,7 +123,8 @@ pub(crate) fn format_with_origins(
 }
 
 /// The line breaks before the next top-level line: one blank line after a
-/// form, and after a comment a blank line only where one was written.
+/// form, the comment that ends its last line included, and after an
+/// own-line comment a blank line only where one was written.
 fn separate(items: &mut Vec<Item>, last: Last, newlines: usize) {
     match last {
         Last::Nothing => {}

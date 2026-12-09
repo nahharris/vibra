@@ -11,9 +11,12 @@
 //! this checked call boundary as GUARD-1 discharges a call with constant
 //! operands: its predicate is evaluated on the arguments as one compile-time
 //! evaluation. The call itself is evaluated by
-//! [`vibra_interp::evaluate_observed`] with no host context, under
-//! [`EVAL_LIMITS`], against the one capture the command took: it can make no
-//! grant, await no plan, and touch no resource.
+//! [`vibra_interp::evaluate_observed`] with no host context, against the one
+//! capture the command took: it can make no grant, await no plan, and touch
+//! no resource. The check of every argument and the call draw on one
+//! budget, [`EVAL_LIMITS`]: each check takes the reductions it counted, and
+//! the call runs on what is left, so an `eval` that passes the limit
+//! anywhere is `@tool.limitExceeded` with `limits.reached` `evalReductions`.
 
 use std::sync::Arc;
 
@@ -386,12 +389,18 @@ fn call(
             arguments.len()
         ));
     }
+    // One budget for the whole `eval`: each argument's check draws on it,
+    // and the call takes what they left.
+    let mut left = limits;
     let mut values = Vec::with_capacity(arguments.len());
     for (position, (document, parameter)) in
         arguments.iter().zip(&signature.parameters).enumerate()
     {
-        match decode_argument(set, document, parameter, limits) {
-            Ok(value) => values.push(value),
+        match decode_counted(set, document, parameter, left) {
+            Ok((value, used)) => {
+                values.push(value);
+                left.reductions = left.reductions.saturating_sub(used);
+            }
             Err(ArgumentRefusal::Invalid(reason)) => {
                 return Err(format!(
                     "argument {}: {reason}",
@@ -436,7 +445,7 @@ fn call(
     };
     let subject = identity.clone();
     Ok(
-        match vibra_interp::evaluate_observed(set, &expr, &values, limits) {
+        match vibra_interp::evaluate_observed(set, &expr, &values, left) {
             Ok(execution) => EvalOutcome::Value {
                 subject,
                 value: execution.canonical,
@@ -447,12 +456,8 @@ fn call(
                     value_type: vibra_ir::encode_type(&value_type).ok(),
                 }
             }
-            Err(error @ RuntimeError::ReductionsExhausted { .. }) => {
-                EvalOutcome::Diagnostics {
-                    diagnostics: vec![error.diagnostic()],
-                    reached: vec![EVAL_REDUCTIONS.to_owned()],
-                    unknown: true,
-                }
+            Err(RuntimeError::ReductionsExhausted { .. }) => {
+                limited(Limit::Reductions, limits)
             }
             Err(error @ RuntimeError::MemoryExhausted { .. }) => {
                 EvalOutcome::MemoryExhausted(error.diagnostic())
@@ -663,6 +668,17 @@ pub fn decode_argument(
     parameter: &Type,
     limits: Limits,
 ) -> Result<Value, ArgumentRefusal> {
+    decode_counted(set, document, parameter, limits).map(|(value, _)| value)
+}
+
+/// [`decode_argument`], with the reductions the check of the value's
+/// invariants counted, which an `eval` draws from its one budget.
+fn decode_counted(
+    set: &CheckedModuleSet,
+    document: &str,
+    parameter: &Type,
+    limits: Limits,
+) -> Result<(Value, u64), ArgumentRefusal> {
     let invalid = ArgumentRefusal::Invalid;
     let parsed = vibra_syntax::parse_data(None, document.as_bytes());
     let root = parsed
@@ -709,8 +725,14 @@ pub fn decode_argument(
         slot: 0,
         value_type: parameter.clone(),
     };
-    match vibra_interp::evaluate(set, &read, std::slice::from_ref(&value), limits) {
-        Evaluation::Value(_) => Ok(value),
+    let (evaluation, used) = vibra_interp::evaluate_counted(
+        set,
+        &read,
+        std::slice::from_ref(&value),
+        limits,
+    );
+    match evaluation {
+        Evaluation::Value(_) => Ok((value, used)),
         Evaluation::LimitReached(limit) => Err(ArgumentRefusal::Limit(limit)),
         Evaluation::Defect(_) => Err(invalid(format!(
             "the value is no value of {parameter}: an invariant or a dict's key order \

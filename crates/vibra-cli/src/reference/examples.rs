@@ -54,6 +54,10 @@ pub const SOURCES: &[(&str, &str)] = &[
         include_str!("../../reference/examples/imports.vib"),
     ),
     (
+        "awaits.vib",
+        include_str!("../../reference/examples/awaits.vib"),
+    ),
+    (
         "recordAsTuple.vib",
         include_str!("../../reference/examples/recordAsTuple.vib"),
     ),

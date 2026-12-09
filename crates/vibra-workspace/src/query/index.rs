@@ -5,11 +5,11 @@
 //! holds the workspace revision and three lists:
 //!
 //! - **`declarations`**, the declaration records of the local package,
-//!   modules included, sorted by the UTF-8 bytes of `id`: the very list of the `declarations` expansion
-//!   ([`expansions::declarations`]), so the two never disagree. It is
-//!   empty unless that expansion is asked for, as
-//!   `query @workspace --include index --expand declarations` emits the
-//!   whole index;
+//!   modules included, sorted by the UTF-8 bytes of `id`: the very list of
+//!   the `declarations` expansion ([`Records::declaration_records`]), so the
+//!   two never disagree. The index is whole wherever it is stated: `--include
+//!   index` states every declaration, with or without
+//!   `--expand declarations`;
 //! - **`implementations`**, one index implementation record per `impl`
 //!   block of the local package, sorted by the canonical bytes of its
 //!   `implementation.contract`, then of its `implementation.receiver`,
@@ -51,7 +51,7 @@ use super::effects::span_record;
 use super::expansions::{self, Records};
 use super::semantic::{member, object, vibon_json};
 use super::subject::Json;
-use super::{Expand, Member, MemberValue, QueryOptions, Resolved};
+use super::{Member, QueryOptions, Resolved};
 use crate::format_plan::WorkspaceCapture;
 use crate::identity::claim::{implementation_record, open_type, signature_record};
 
@@ -614,16 +614,10 @@ fn index_json(
     resolved: &Resolved,
     options: &QueryOptions,
 ) -> Option<Json> {
+    let _ = options;
     let records = expansions::parsed_package(capture, resolved)?;
     let revision = resolved.revision.as_deref()?;
-    let declarations = if options.expand.contains(&Expand::Declarations) {
-        match expansions::declarations(capture, resolved, options).value {
-            Some(MemberValue::Semantic(list @ Json::Array(_))) => list,
-            _ => return None,
-        }
-    } else {
-        Json::Array(Vec::new())
-    };
+    let declarations = Json::Array(records.declaration_records()?);
     let implementations = implementations(&records)?
         .into_iter()
         .map(|(_, record)| record)

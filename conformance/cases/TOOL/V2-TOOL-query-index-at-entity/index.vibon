@@ -1,0 +1,74 @@
+{
+  format: @index.v2
+  revision: "sha256:0075c06eb6f96f9fa0cefbf0c54b96e74fc03452dfddc89767ef88c7912fcb7c"
+  declarations: [
+    {
+      id: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      kind: @proc
+      module: @hello.main
+      access: @private
+      source: {sourceId: "src/hello/main.vib" start: 34u64 end: 106u64}
+      text: "proc main returns code: ExitCode do return ExitCode(0u8) endproc"
+      facts: {
+        signature: {
+          binders: []
+          typeInfo: {
+            kind: @proc
+            parameters: []
+            labels: [:]
+            result: {
+              kind: @declared
+              path: @std.process.ExitCode
+              seed: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+              arguments: []
+            }
+            effects: {roots: []}
+          }
+        }
+        ceiling: {roots: []}
+        effects: {roots: []}
+        errors: []
+        applications: [
+          {
+            source: {sourceId: "src/hello/main.vib" start: 85u64 end: 98u64}
+            kind: @constructor
+            callee: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+            positional: [@u8]
+            labels: [:]
+            resultType: {
+              kind: @declared
+              path: @std.process.ExitCode
+              seed: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+              arguments: []
+            }
+          }
+        ]
+        contracts: []
+        claimIdentity: "sha256:49815f192b7130ecc3f3251f0df5644b869838d8030e14eb59c0f7281a7f118c"
+        witnessIdentity: "sha256:88c5b55f43833ad739719f7038b81994712ad116d4e075d302213df6b9e22fc7"
+      }
+    }
+    {
+      id: "sha256:41feaa245bda2bfdfb22c9683000aaeb9063b7641f409a8d08713ac38d89adb5"
+      kind: @module
+      module: @hello.main
+      source: {sourceId: "src/hello/main.vib" start: 0u64 end: 107u64}
+      text: "use @std.process.ExitCode enduse proc main returns code: ExitCode do return ExitCode(0u8) endproc"
+    }
+  ]
+  implementations: []
+  references: [
+    {
+      from: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      written: "ExitCode"
+      source: {sourceId: "src/hello/main.vib" start: 60u64 end: 68u64}
+      to: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+    }
+    {
+      from: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      written: "ExitCode"
+      source: {sourceId: "src/hello/main.vib" start: 85u64 end: 93u64}
+      to: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+    }
+  ]
+}

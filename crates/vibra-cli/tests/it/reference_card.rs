@@ -682,3 +682,45 @@ fn the_card_is_answered_as_markdown() {
     }
     assert!(!card.contains("anon-"), "the anonymous kinds are camelCase");
 }
+
+/// RB-17, `ATK-fix-breadth-card-await`: the card says what chapter 01 says
+/// of `await` ("valid only inside a `proc`, named or anonymous, or a
+/// `test`"). The checked example `awaits.vib` awaits a plan in a named and
+/// an anonymous `proc`; a test module, which no example can be, awaits one
+/// in a `test`, and `check` and `test` accept it.
+#[test]
+fn the_card_says_where_await_is_valid() {
+    let card = TEMPLATE.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        card.contains(
+            "`await plan` runs it and is valid only inside a `proc`, named or \
+             anonymous, or a `test`; elsewhere it is `@effect.invalidAwait`."
+        ),
+        "the card's sentence on `await`"
+    );
+    assert!(
+        card.contains("{{example:awaits.vib}}"),
+        "the example is shown"
+    );
+    let tree = TempDir::project(
+        "card-await",
+        LIBRARY,
+        &[
+            (
+                "src/app/m.vib",
+                "proc work\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendproc\n",
+            ),
+            (
+                "tests/t.vib",
+                "use @std.assert enduse\n\nuse @app.m enduse\n\ntest \"t\"\n  do\n    let k be await m.work() endlet\n    assert.equal(k 1i32)\nendtest\n",
+            ),
+        ],
+    );
+    let (code, checked) = envelope_in(tree.path(), &["--format", "json", "check"]);
+    assert_eq!(code, 0, "{checked}");
+    assert_eq!(checked["diagnostics"], serde_json::json!([]));
+    let (code, tested) = envelope_in(tree.path(), &["--format", "json", "test"]);
+    assert_eq!(code, 0, "{tested}");
+    assert_eq!(tested["payload"]["passed"], 1, "{tested}");
+    assert_eq!(tested["payload"]["failed"], 0, "{tested}");
+}

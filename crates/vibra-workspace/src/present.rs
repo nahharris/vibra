@@ -226,7 +226,7 @@ pub fn present(
         ClaimInputs::new(snapshot, &resolution, check.check(), check.entries())
             .covering(check.covered());
     let (declaration, claim) =
-        entry_claim(&resolution, &inputs, facts).ok_or_else(undecided)?;
+        entry_claim(snapshot, &resolution, &inputs, facts).ok_or_else(undecided)?;
     let interfaces = facts
         .leaves()
         .into_iter()

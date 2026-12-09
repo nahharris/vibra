@@ -343,7 +343,7 @@ V2-TOOL-query-slot-candidates-from-syntax	active	05-tooling.md#workspace-queries
 V2-TOOL-query-slot-ordinal-misplaced	active	05-tooling.md#workspace-queries
 V2-TOOL-query-slot-word-string-distinct	active	01-source-language.md#atoms
 V2-TOOL-query-include-unknown	active	05-tooling.md#workspace-queries
-V2-TOOL-query-include-pending	active	05-tooling.md#command-payloads
+V2-TOOL-query-index-at-entity	active	05-tooling.md#index-records
 V2-TOOL-query-type-at-literal	active	05-tooling.md#structural-position-and-semantic-envelope
 V2-TOOL-query-type-written	active	05-tooling.md#structural-position-and-semantic-envelope
 V2-TOOL-query-context-locals	active	05-tooling.md#structural-position-and-semantic-envelope
@@ -1669,6 +1669,12 @@ V2-TOOL-edit-format-canonical	active	05-tooling.md#transactional-edit-plans
 V2-TOOL-edit-format-not-a-module	active	05-tooling.md#command-surface
 V2-TOOL-index-example	active	05-tooling.md#index-records
 V2-TOOL-index-without-expand	active	05-tooling.md#index-records
+V2-TYPE-NAMES-parameter-member	active	02-type-system.md#dispatch
+V2-TYPE-NAMES-parameter-unknown-member	active	02-type-system.md#dispatch
+V2-EFFECT-row-duplicate-thrice	active	03-effects.md#effect-ceilings
+V2-EFFECT-target-effects-duplicate-thrice	active	07-diagnostics-and-conformance.md#contract-effect-and-authority-diagnostics
+V2-SRC-FMT-trailing-comment-top-level	active	01-source-language.md#canonical-format
+V2-SRC-FMT-trailing-comment-then-own-line	active	01-source-language.md#canonical-format
 V2-TYPE-NAMES-type-parameter-shadows-type	active	01-source-language.md#declarations
 V2-TYPE-NAMES-type-parameter-shadows-import	active	01-source-language.md#declarations
 V2-TYPE-NAMES-anonymous-type-parameter-shadows-type	active	01-source-language.md#declarations

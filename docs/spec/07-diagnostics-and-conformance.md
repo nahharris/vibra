@@ -352,7 +352,7 @@ Every row is an error with no automatic fix.
 | a consequence of the wrong type, not constant where required, or not pure | `@contract.invalidConsequence`, the consequence |
 | a conversion to a plain callable type that would hide a bare `requires` | `@contract.obligationLost`, the conversion, related to the guard |
 | a type invariant that is not a predicate over the representation | `@type.invalidInvariant`, the `where` |
-| a row, or a target's `effects` list, names one interface twice, under any spelling | `@effect.duplicateRoot`, the second entry, related to the first |
+| a row, or a target's `effects` list, names one interface twice, under any spelling | `@effect.duplicateRoot`, each later entry, related to the first |
 | the owner of an interface member written in the member's own `performs` | `@effect.duplicateRoot`, that entry, related to the interface's name, since the owner's own entry is never written |
 | a row entry or an `effects` entry that is not an operation interface, one that resolves to nothing included | `@effect.invalidReference`, the entry |
 | a body performs an interface outside its ceiling | `@effect.outsideCeiling`, the first `await` that contributes it |

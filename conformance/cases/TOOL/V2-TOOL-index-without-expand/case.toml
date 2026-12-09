@@ -2,7 +2,7 @@ id = "V2-TOOL-index-without-expand"
 rule = "V2-TOOL-index-without-expand"
 profile = "toolingV2"
 operation = "query"
-description = "05-tooling.md#index-records: --include index without --expand declarations states no declaration record, and every implementation and reference"
+description = "05-tooling.md#index-records: --include index without --expand declarations states the whole index, byte for byte the document --expand declarations gives: the chapter's example"
 
 [inputs]
 tree = "tree"

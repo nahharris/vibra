@@ -218,10 +218,13 @@ A `proc` is a procedure that may perform operations. Its section
 or through what it awaits. A `fn` performs nothing.
 
 Applying a `proc` builds a plan and runs nothing. `await plan` runs it and
-is allowed only inside a `proc`. Each `await` runs the plan again. A plan
-has the type `Intent(R {Name ...})` and a procedure value the type
+is valid only inside a `proc`, named or anonymous, or a `test`; elsewhere it
+is `@effect.invalidAwait`. Each `await` runs the plan again. A plan has the
+type `Intent(R {Name ...})` and a procedure value the type
 `Proc({Params} R {Name ...})`. A `fn` may build and return a plan but
 cannot run it.
+
+{{example:awaits.vib}}
 
 Authority to perform an operation is a grant value, such as a
 `DirReadText`, which a procedure receives as a parameter; a program cannot

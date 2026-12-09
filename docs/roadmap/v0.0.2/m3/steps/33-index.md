@@ -1,7 +1,7 @@
 # Step 33: index
 
-Kind: vertical. `query @workspace --include index --expand declarations`:
-the `@index.v2` document with every declaration, implementation, and
+Kind: vertical. `query @workspace --include index`: the `@index.v2`
+document with every declaration, implementation, and
 reference of the local package, each declaration's claim and witness
 identities, its JSON form, and the output bound.
 Depends on: 24, 29.
@@ -57,7 +57,8 @@ From 08, 13, 24, 29: identities and the record builders. Proposed:
 
 ## Test matrix
 
-Cases are `query` with `@workspace --include index --expand declarations`.
+Cases are `query` with `@workspace --include index`, with or without
+`--expand declarations`: the index is whole wherever it is stated.
 
 | Case id | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
@@ -74,7 +75,7 @@ Cases are `query` with `@workspace --include index --expand declarations`.
 | `V2-TOOL-index-external-binding` | positive | a library query of a declaration bound `external` is outside the local package; a local project has none | the `binding` field is absent for every local declaration, and the schema admits it | 05: "`binding` (optional record …, present for an external declaration)" |
 | `V2-TOOL-index-rejected-body` | positive | a rejected `proc` | its `facts` have its `ceiling` and no `effects` and no `applications`, so no rows | 05: "A rejected body never shows exact rows or proofs"; 05: "its body side, `effects` and `applications`, rests on the declaration's own body checked to its end and is absent otherwise" |
 | `V2-TOOL-query-index-bounded` | positive | a generated project with 10,000 declarations | the exhausted envelope: `metadata.index` null, `complete: false`, status `unknown`, `limits.reached: ["outputBytes"]`, a valid envelope within 16 MiB | 05: "the tool emits a bounded, valid document with status `unknown`"; Q28 |
-| `V2-TOOL-index-without-expand` | positive | `--include index` alone | `declarations: []` and the implementations and references | 05: "`query @workspace --include index --expand declarations` emits" the full index |
+| `V2-TOOL-index-without-expand` | positive | `--include index` alone on the tree of `V2-TOOL-index-example` | the whole index, byte for byte the document `--expand declarations` gives: the chapter's example | 05: "The index is whole wherever it is stated: it holds every declaration of the local package with or without `--expand declarations`" |
 | `V2-TOOL-index-at-entity` | positive | the index at an entity subject and at `@workspace`, with and without `--expand declarations` | the two are equal byte for byte | 05: "The index describes the workspace, not the subject" |
 | JSON validates | positive | every envelope | validates against `urn:vibra:schema:v2:index` and the query schema | 05 |
 

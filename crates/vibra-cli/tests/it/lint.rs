@@ -675,3 +675,165 @@ fn atk_lint_write_writes_no_approval() {
         [("@gate".to_owned(), "@stale".to_owned())]
     );
 }
+
+/// RB-24, `ATK-fix-breadth-lint-repeats-once`: the trees of the cases
+/// `V2-EFFECT-row-duplicate-thrice` and
+/// `V2-EFFECT-target-effects-duplicate-thrice` under `lint`: a row, and a
+/// target's `effects` list, that name one interface three times have two
+/// `@effect.duplicateRoot` diagnostics, each with its one fix; `lint`
+/// previews one plan that edits the one document, and one `lint --write`
+/// leaves the workspace accepted, the row or list naming the interface once (chapter 03,
+/// "Effect ceilings"; chapter 07, "each later entry, related to the first";
+/// Q22).
+#[test]
+fn one_lint_repairs_every_repeat_of_a_row() {
+    for (case, document, entry) in [
+        (
+            "V2-EFFECT-row-duplicate-thrice",
+            "src/app/main.vib",
+            "StdoutText",
+        ),
+        (
+            "V2-EFFECT-target-effects-duplicate-thrice",
+            "project.vibon",
+            "effects: [@std.io.StdoutText]",
+        ),
+    ] {
+        let directory = TempDir::new(&format!("lint-{case}"));
+        copy_directory(
+            &cases().join("../EFFECT").join(case).join("tree"),
+            directory.path(),
+        );
+        let checked = check(directory.path());
+        assert_eq!(
+            codes(&checked),
+            ["@effect.duplicateRoot", "@effect.duplicateRoot"],
+            "{case}: {checked}"
+        );
+        for diagnostic in checked["diagnostics"].as_array().expect("diagnostics") {
+            assert_eq!(
+                diagnostic["fixes"].as_array().map(Vec::len),
+                Some(1),
+                "{case}"
+            );
+        }
+        let (code, preview) = lint(directory.path(), &[]);
+        assert_eq!(code, 0, "{case}: {preview}");
+        assert_eq!(paths(&preview), [document], "{case}: {preview}");
+        assert_eq!(preview["payload"]["accepted"], true, "{case}: {preview}");
+        let (code, written) = lint(directory.path(), &["--write"]);
+        assert_eq!(code, 0, "{case}: {written}");
+        assert_eq!(written["payload"]["applied"], true, "{case}: {written}");
+        assert_eq!(written["payload"]["accepted"], true, "{case}: {written}");
+        assert_eq!(
+            codes(&check(directory.path())),
+            Vec::<String>::new(),
+            "{case}"
+        );
+        let text =
+            std::fs::read_to_string(directory.path().join(document)).expect("read");
+        assert!(text.contains(entry), "{case}: {text}");
+    }
+}
+
+/// RB-14, `ATK-fix-breadth-fix-after-trailing-comment`: the fix of a
+/// missing import in a test module whose first import ends in a comment
+/// inserts the import after it, one blank line between the two imports, as
+/// between any two top-level forms (chapter 01, "Canonical format": "one
+/// blank line between top-level forms"); the result is accepted and is
+/// canonical, so `fmt` changes nothing.
+#[test]
+fn a_fix_after_a_trailing_comment_keeps_the_blank_line() {
+    let directory = TempDir::project(
+        "lint-trailing-comment",
+        "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}",
+        &[
+            (
+                "src/app/ok.vib",
+                "fn one\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n",
+            ),
+            (
+                "tests/t.vib",
+                "use @app.ok enduse // tail\n\ntest \"t\"\n  do\n    let k be ok.one() endlet\nendtest\n",
+            ),
+        ],
+    );
+    assert_eq!(
+        codes(&check(directory.path())),
+        ["@module.missingRequiredImport"]
+    );
+    let (code, written) = lint(directory.path(), &["--write"]);
+    assert_eq!(code, 0, "{written}");
+    assert_eq!(written["payload"]["accepted"], true, "{written}");
+    assert_eq!(
+        directory.read("tests/t.vib"),
+        "use @app.ok enduse // tail\n\nuse @std.assert enduse\n\ntest \"t\"\n  do\n    let k be ok.one() endlet\nendtest\n"
+    );
+    let formatted = line(
+        directory.path(),
+        &["--format", "json", "fmt", "tests/t.vib"],
+    );
+    assert_eq!(formatted.code, 0, "{}", formatted.stdout);
+    assert_eq!(
+        formatted.document["payload"]["changed"], false,
+        "{}",
+        formatted.stdout
+    );
+}
+
+/// RB-15, `V2-TOOL-fix-query-preview-sizes-its-write`: a preview is its
+/// write without the moves, so it is refused wherever its write would be,
+/// the output bound included (chapter 05, "Versioned envelope and results":
+/// "the largest result the write can end with would exceed `outputBytes`,
+/// for a preview as for the write"; Q58). At the review's two sizes of a
+/// test module that misses its `@std.assert` import, a string of `n`
+/// letters in its body: with `n` = 16,700,000 the preview and `--write`
+/// both answer the plan, one document, `accepted: true`; with `n` =
+/// 16,774,000, where the preview alone would fit and the largest result of
+/// the write would not, both answer the exhausted envelope with
+/// `limits.reached: ["outputBytes"]` and write nothing.
+#[test]
+fn a_preview_is_refused_where_its_write_would_be() {
+    let module = "fn one\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+    let test = |letters: usize| {
+        format!(
+            "use @app.m enduse\n\ntest \"t\"\n  do\n    let s be \"{}\" endlet\n    let k be m.one() endlet\nendtest\n",
+            "a".repeat(letters)
+        )
+    };
+    for (letters, fits) in [(16_700_000, true), (16_774_000, false)] {
+        let text = test(letters);
+        let tree = |label: &str| {
+            TempDir::project(
+                label,
+                "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}",
+                &[("src/app/m.vib", module), ("tests/t.vib", &text)],
+            )
+        };
+        let previewed = tree("lint-bound-preview");
+        let written = tree("lint-bound-write");
+        for (directory, arguments) in
+            [(&previewed, &[][..]), (&written, &["--write"][..])]
+        {
+            let (code, document) = lint(directory.path(), arguments);
+            let reached = &document["limits"]["reached"];
+            if fits {
+                assert_eq!(code, 0, "{letters} {arguments:?}");
+                assert_eq!(reached, &json!([]), "{letters} {arguments:?}");
+                assert_eq!(
+                    paths(&document),
+                    ["tests/t.vib"],
+                    "{letters} {arguments:?}"
+                );
+                assert_eq!(document["payload"]["accepted"], true, "{letters}");
+            } else {
+                assert_eq!(code, 1, "{letters} {arguments:?}");
+                assert_eq!(document["status"], "unknown", "{letters} {arguments:?}");
+                assert_eq!(codes(&document), ["@tool.limitExceeded"], "{letters}");
+                assert_eq!(reached, &json!(["outputBytes"]), "{letters} {arguments:?}");
+                assert_eq!(document["payload"]["plan"], Value::Null, "{letters}");
+                assert_eq!(directory.read("tests/t.vib"), text, "{letters}");
+            }
+        }
+    }
+}

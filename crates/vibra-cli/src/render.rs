@@ -97,12 +97,21 @@ fn bounded(envelope: Envelope, exhausted: bool) -> Result<Envelope, String> {
     if !exhausted && fits(&envelope) {
         return Ok(envelope);
     }
+    // A writing command, its preview included, sizes the largest result its
+    // write can end with (Q58), and says so.
+    let message = if exhausted {
+        format!(
+            "the largest result the write can end with would exceed \
+             `{OUTPUT_LIMIT_NAME}`, {OUTPUT_LIMIT} bytes, so nothing is written \
+             and a preview answers as its write would"
+        )
+    } else {
+        format!("the envelope would exceed `{OUTPUT_LIMIT_NAME}`, {OUTPUT_LIMIT} bytes")
+    };
     let diagnostic = Diagnostic::new(
         DiagnosticCode::ToolLimitExceeded,
         ByteSpan::empty_at(0),
-        format!(
-            "the envelope would exceed `{OUTPUT_LIMIT_NAME}`, {OUTPUT_LIMIT} bytes"
-        ),
+        message,
     );
     let document = DiagnosticDocument::render(&diagnostic, &LineIndex::new(""))
         .map_err(|error| error.to_string())?;

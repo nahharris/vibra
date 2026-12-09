@@ -1471,24 +1471,56 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `effectWitnesses` is given a shape.
 - **Ruling (integrator).** Each expansion is a list under its name in
   `expansions`, sorted as the index sorts the same records:
-  `references` the index's reference records whose `to` is the subject, so
-  a record with no `to` is in no expansion; `members` the declaration
-  records of the subject's members; `calls` the application facts whose
-  `callee` is the subject and whose kind is `@function` or `@procPlan`;
-  `applications` every application fact whose `callee` is the subject;
+  `references` the index's reference records whose `to` is the subject;
+  `members` the declaration records of the declarations directly inside
+  the subject, for a type or an interface its members and cases, for a
+  module its top-level declarations (the records whose `module` it is and
+  that have no `owner`), and an exact empty list for a declaration with
+  nothing inside it; `calls` the application facts that apply the subject
+  and whose kind is `@function`, `@procPlan`, or `@contract`;
+  `applications` every application fact that applies the subject;
   `declarations` the declaration records of the local package, its modules
-  included, at every subject (with `--include index`, the whole index). An
-  application of a subject has a declaration as its callee, so a record
-  projection and a collection lookup are in no `applications` list. The
-  records are the index's, in their JSON form, so an expansion and the
-  index never disagree. A declaration record's `facts` states its header
-  side, `signature`, `ceiling`, `errors`, and `contracts`, where the claim
-  rests on it, and its body side, `effects` and `applications`, exactly
-  where the declaration's own body was checked to its end, `null` otherwise:
-  an empty `applications` is a body checked whole that applies nothing, and a
-  sound body that reaches a declaration with no witness states its
-  applications beside a `null` witness (step 23 review, RI-13).
-- **Depends.** Steps 24, 29, 33. Rows `V2-TOOL-query-expand-*`.
+  included, at every subject. An application applies a declaration when its
+  `callee` is that declaration or its `dispatch.member` is, so at a member
+  of an interface `calls` and `applications` hold every application through
+  the contract, whatever its selection; a record projection and a
+  collection lookup apply no declaration and are in no list. At a member of
+  an `impl` block `calls` and `applications` are `unavailable`, since no
+  application record states which implementation a selection chose
+  ([Q66](#q66-the-identity-a-references-from-names-inside-an-impl-block)),
+  and `references` is an exact empty list, since no token names such a
+  member. The records are the index's, in their JSON form, computed from
+  the records the index reads by the builders the index uses: `references`,
+  `members`, and `declarations` are the index's records filtered by the
+  subject, and `calls` and `applications` hold the applications of every
+  body of the local package, the bodies of `impl` members included, which
+  the index states in no record until
+  [Q66](#q66-the-identity-a-references-from-names-inside-an-impl-block) is
+  answered; every fact both state is the same in both. `--include index` states the whole index, every
+  declaration included, with or without `--expand declarations`. An
+  expansion's status follows the chapter: `references` rests on resolution
+  alone and `members` on the declaration records, so both are `exact`
+  beside an error of resolution or of checking elsewhere; `calls` and
+  `applications` are `exact` where every body of the local package was
+  checked to its end and `recovered` where one was not, since an
+  application of the subject may be missing. A declaration record's `facts`
+  states its header side, `signature`, `ceiling`, `errors`, and
+  `contracts`, where the claim rests on it, and its body side, `effects`
+  and `applications`, exactly where the declaration has a body and its own
+  body was checked to its end, `null` otherwise: a declaration with no body
+  (an abstract member, an interface, a type with no anonymous `where`
+  predicate, a case, an associated type, an external declaration) has no
+  body side, an empty `applications` is a body checked whole that applies
+  nothing, and a sound body that reaches a declaration with no witness
+  states its applications beside a `null` witness (step 23 review, RI-13;
+  step 37 review, RB-07, RB-09, RB-10, RB-21, RB-23).
+- **Depends.** Steps 24, 29, 33, 38. Rows `V2-TOOL-query-expand-*`,
+  `V2-TOOL-index-without-expand`, `V2-TOOL-fix-index-no-body`,
+  `V2-TOOL-fix-query-expansion-beside-name-error`,
+  `V2-TOOL-fix-query-expansion-equals-index`,
+  `V2-TOOL-fix-query-calls-interface-member`,
+  `V2-TOOL-fix-query-members-module`,
+  `V2-TOOL-fix-query-calls-from-impl-member`.
 
 ### Q35. The effects value at a position
 
@@ -2647,7 +2679,10 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   result, the exhausted envelope, which strips the plan, is emitted only
   before the first move and never after one: a result issued after a move
   always carries the plan with its bits. A write is never begun whose
-  report cannot be returned. The one case that cannot be closed is a process
+  report cannot be returned. A preview is its write without the moves: it
+  sizes the same largest result, for a preview as for the write, and is
+  refused wherever the write would be, so a caller who previews and then
+  writes gets one answer (step 37 review, RB-15). The one case that cannot be closed is a process
   killed after its last move and before its output is read: the tree is
   then the applied one, and `check` and version control show it. The
   repair scenario still requires a preview before the apply, with the same
@@ -2660,7 +2695,8 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `ATK-output-bound-interrupted-at-boundary`,
   `ATK-edit-apply-direct-write-carries-report`,
   `ATK-edit-apply-same-revision-different-operations`,
-  `ATK-approve-write-oversized-refused`.
+  `ATK-approve-write-oversized-refused`,
+  `V2-TOOL-fix-query-preview-sizes-its-write`.
 
 ### Q59. One selector everywhere
 
@@ -2967,8 +3003,69 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   implementation record states the block's identity, so every `from` names
   an identity some record of the index states. The alternative is that the
   index states no new field and a client joins a reference inside an `impl`
-  block by span.
+  block by span. The same gap leaves an application fact silent on which
+  implementation a selection chose, so `calls` and `applications` at a
+  member of an `impl` block are `unavailable` until such an identity is
+  stated ([Q34](#q34-the-shape-of-each-expansion)).
 - **Depends.** No row yet; the index of step 33 builds nothing for it.
+
+### Q67. What a module that does not parse leaves of the workspace's facts
+
+- **Anchor.** [05 Index records](../../../spec/05-tooling.md#index-records):
+  the `declarations` expansion "is decided per declaration, so an error of
+  resolution or of checking elsewhere leaves the records of the sound
+  declarations stated". [05 Transactional edit
+  plans](../../../spec/05-tooling.md#transactional-edit-plans): "`complete`
+  is `false` when the plan's semantic facts are unavailable", followed by
+  the list of its cases. [05 Structural position and semantic
+  envelope](../../../spec/05-tooling.md#structural-position-and-semantic-envelope):
+  "A complete fact stays `exact` beside an unrelated broken module."
+- **Question.** A snapshot can hold a module the reader rejects, such as
+  one with `return (1i32` as a body. Is it a snapshot? What does the index
+  state beside it, and what does a plan over it state?
+- **Ruling (integrator), the owner's review pending.**
+  - A snapshot that holds a module the reader rejects has a revision and
+    no checked program: `check` reports that module's syntax diagnostics
+    and checks nothing, so it reports no error of another module. The
+    declarations of the rejected module are not known, so no list over the
+    local package is known whole: the index and every expansion are
+    `unavailable`, never a shorter list, and the index states no claim or
+    witness identity. What is decided without that module's declarations
+    is stated as beside any other broken module: the subject's identity,
+    the resolution facts of a sound module (a reference's target, a name's
+    role), the facts of a position in a sound module, its types and
+    applications included, and the entry's claim, where its closure holds
+    no module that does not parse, with the approval states it decides. The
+    entry's closure is what its claim reads: its module, the module of each
+    interface its target's `effects` names (the claim's target fact records
+    their identities), and every module those import, directly or through
+    others. A grant names a host provider and no declaration, and an
+    `impl` stands in its type or its interface (the orphan rule), so neither
+    reaches past that closure. An entry whose closure holds a module the
+    reader rejects has no claim, so `check`, `approve`, and `run` state its
+    approval `@stale` with a `@claim` cause, `approve` presents nothing and
+    `approve --write` writes nothing, and no pin of it is held.
+  - A plan over such a snapshot, before or staged, is `complete: false`,
+    with empty `postconditions` and `voids`, and its
+    `resultingDiagnostics` are the syntax diagnostics: the general sentence
+    of chapter 05 covers it, and its list of cases names it. Under
+    `--expect-approval` such a plan cannot show that its result keeps the
+    pinned approval: chapter 05 refuses a mutating command whose result
+    would void the pin as `@tool.actionDenied` with nothing written, and
+    "no incomplete fact authorizes a semantic edit", so the plan is refused
+    so, as a preview and with `--write`.
+  - The syntax diagnostics say why, and they are the first thing to
+    repair. The tool's own edits never produce such a module (a composed
+    document the reader rejects is a syntax rejection), so the state arises
+    only from a write outside the tool.
+  (step 37 review, RB-08, RB-19.)
+- **Depends.** Step 38. Rows `V2-TOOL-fix-index-unparsed-module`,
+  `V2-TOOL-fix-index-plan-unparsed-module`,
+  `V2-TOOL-fix-index-pin-unparsed-module`,
+  `V2-TOOL-fix-index-claim-beside-unparsed-module`,
+  `V2-TOOL-fix-index-claim-unparsed-closure`,
+  `V2-TOOL-fix-index-claim-unparsed-effects`.
+
 ## Where the tree contradicts the M3 chapters
 
 These are not open questions. Each is a place where the code as it stands
