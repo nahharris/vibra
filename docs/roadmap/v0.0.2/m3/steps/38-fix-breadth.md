@@ -110,6 +110,7 @@ Written by the step from the findings; ids `V2-TOOL-fix-eval-*`,
 | `V2-SRC-FMT-trailing-comment-top-level` | negative | the review's RB-14 module: `fn one … endfn // tail` and `fn two …` on the next line | `endfn // tail`, one blank line, then `fn two`; formatting the result again changes nothing | 01: "one blank line between top-level forms, which keep their written order"; 01: "a comment on a construct's line stays at the end of that line" |
 | `V2-SRC-FMT-trailing-comment-then-own-line` | negative | the same with `// about two` on its own line directly above `fn two` | `endfn // tail`, one blank line, `// about two`, `fn two`; idempotent | 01: "an own-line comment that follows a form is separated from it by one blank line" |
 | `ATK-fix-breadth-fix-after-trailing-comment` | negative | a test module beginning `use @app.ok enduse // tail` that misses `use @std.assert enduse`, under `lint --write` | the import inserted after it with one blank line between the two; `accepted: true`; `fmt` of the result changes nothing | 01: "one blank line between top-level forms"; Q22 |
+| `V2-TOOL-fix-eval-one-budget` | negative | the review's RB-16 module: `g0` to `g19`, `Slow17` whose invariant calls `g17`, and `one17`, `three17`, `four17` | `once18` accepted and `once19` limited; `three17` and `four17` `@tool.limitExceeded` with `limits.reached: ["evalReductions"]`, `complete: false`; `one17` with one argument accepted | 05: "`m1Default` allows an `eval` 10,000,000 reductions"; Q26 |
 
 ## Diagnostics and schema changes
 

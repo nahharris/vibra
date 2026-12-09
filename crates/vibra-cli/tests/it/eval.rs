@@ -224,3 +224,89 @@ fn the_human_report_writes_the_value() {
         outcome.stdout
     );
 }
+
+/// The module of RB-16 (`evidence/review-breadth.md`): `g0` to `g19`, each
+/// calling the one before twice; `once18` and `once19`, which call `g18` and
+/// `g19` once; `Slow17`, whose invariant calls `g17`; and `one17`,
+/// `three17`, and `four17`, which take one, three, and four of it.
+fn slow_module() -> String {
+    let mut text = String::from(
+        "fn g0 takes {n: I32} returns r: Bool do return Ordered.less(0i32 n) endfn\n",
+    );
+    for level in 1..20 {
+        text.push_str(&format!(
+            "fn g{level} takes {{n: I32}} returns r: Bool do return Bool.and(g{previous}(n) g{previous}(n)) endfn\n",
+            previous = level - 1
+        ));
+    }
+    text.push_str(
+        "fn once18 takes {n: I32} returns r: Bool do return g18(n) endfn\n\
+fn once19 takes {n: I32} returns r: Bool do return g19(n) endfn\n\
+type Slow17 of I32 where fn takes {raw: I32} returns ok: Bool do return g17(raw) endfn endtype\n\
+fn one17 takes {a: Slow17} returns r: Bool do return true endfn\n\
+fn three17 takes {a: Slow17 b: Slow17 c: Slow17} returns r: Bool do return true endfn\n\
+fn four17 takes {a: Slow17 b: Slow17 c: Slow17 d: Slow17} returns r: Bool do return true endfn\n",
+    );
+    text
+}
+
+/// RB-16, `V2-TOOL-fix-eval-one-budget`: the check of every argument and the
+/// call of one `eval` draw on one budget of 10,000,000 reductions (chapter
+/// 05: "`m1Default` allows an `eval` 10,000,000 reductions"; Q26). The
+/// review's four command lines: `once18` fits and `once19` does not, so
+/// `g18` costs more than 5,000,000 reductions and `g17` more than
+/// 2,500,000; `three17` checks the invariant of `Slow17` six times, once as
+/// each argument is decoded and once as the call takes it, and reaches the
+/// limit, as `four17` does; `one17`, two checks of one argument and its
+/// call, stays under it and is accepted.
+#[test]
+fn every_argument_and_the_call_draw_on_one_budget() {
+    let module = slow_module();
+    let tree =
+        TempDir::project("eval-one-budget", LIBRARY, &[("src/app/m.vib", &module)]);
+    let (code, signature) = envelope_in(
+        tree.path(),
+        &[
+            "--format",
+            "json",
+            "query",
+            "@app.m.one17",
+            "--include",
+            "signature",
+        ],
+    );
+    assert_eq!(code, 0, "{signature}");
+    let parameter = &signature["payload"]["metadata"]["signature"]["declaration"]["value"]
+        ["typeInfo"]["parameters"][0];
+    let seed = parameter["seed"].as_str().expect("the type's seed");
+    let slow = format!(
+        "{{kind: @declared path: @app.m.Slow17 seed: \"{seed}\" arguments: []}}"
+    );
+    let value = format!(
+        "{{format: @value.v2 typeInfo: {slow} value: {{kind: @wrapper typeInfo: {slow} value: 1i32}}}}"
+    );
+    let one = int(1);
+    let limited = |subject: &str, arguments: &[&str]| {
+        let (code, document) = eval(&tree, subject, arguments);
+        assert_eq!(code, 1, "{subject}: {document}");
+        assert_eq!(document["status"], "unknown", "{subject}");
+        assert_eq!(codes(&document), ["@tool.limitExceeded"], "{subject}");
+        assert_eq!(
+            document["limits"]["reached"],
+            json!(["evalReductions"]),
+            "{subject}"
+        );
+        assert_eq!(document["limits"]["complete"], false, "{subject}");
+    };
+    let accepted = |subject: &str, arguments: &[&str]| {
+        let (code, document) = eval(&tree, subject, arguments);
+        assert_eq!(code, 0, "{subject}: {document}");
+        assert_eq!(document["result"], "@command.ok", "{subject}");
+        assert_eq!(document["limits"]["reached"], json!([]), "{subject}");
+    };
+    accepted("@app.m.once18", &[&one]);
+    limited("@app.m.once19", &[&one]);
+    limited("@app.m.three17", &[&value, &value, &value]);
+    limited("@app.m.four17", &[&value, &value, &value, &value]);
+    accepted("@app.m.one17", &[&value]);
+}
