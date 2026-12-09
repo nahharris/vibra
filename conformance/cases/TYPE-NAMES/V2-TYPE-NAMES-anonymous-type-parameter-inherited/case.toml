@@ -1,0 +1,18 @@
+id = "V2-TYPE-NAMES-anonymous-type-parameter-inherited"
+rule = "V2-TYPE-NAMES-anonymous-type-parameter-inherited"
+profile = "staticV2"
+operation = "resolve"
+description = "02-type-system.md#generics: an anonymous fn that declares a type parameter of its enclosing declaration again is @name.genericRedeclaration at the parameter"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@name.genericRedeclaration"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 70, end = 71 }

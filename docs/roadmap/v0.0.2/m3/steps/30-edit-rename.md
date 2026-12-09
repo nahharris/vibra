@@ -40,11 +40,13 @@ filled into the operation table of step 02; `vibra-cli::edit::rename::run`.
 
 ## Ordered tasks
 
-1. Subject: an atom that names a declaration with an identity in the root
-   project's units (Q19): a top-level declaration, a member, a case, an
-   associated type, a choice of an `impl` block. A subject that names no
-   identity (a section slot, a name that is a field), a module, `_`, a `@std`
-   or dependency entity, a recovered node: invalid input. `NEWNAME`: one
+1. Subject: an atom that names a declaration with an identity in a local
+   unit (Q17, Q19): a target of the root project, `@tests`, or the library
+   target of a `@path` dependency beneath the root; a top-level
+   declaration, a member, a case, an associated type, a choice of an `impl`
+   block. A subject that names no identity (a section slot, a name that is
+   a field), a module, `_`, a `@std` or vendored entity, a recovered node:
+   invalid input. `NEWNAME`: one
    valid identifier that is not a reserved word or a prelude name, else
    invalid input; the casing convention is `@style.casing` in
    `resultingDiagnostics`, never a refusal.
@@ -60,7 +62,10 @@ filled into the operation table of step 02; `vibra-cli::edit::rename::run`.
    binding map of every local module is compared before and after: every
    reference bound to a declaration before is bound to the same
    declaration (by identity, with the renamed anchor substituted) after,
-   else the plan is ill-formed, `@tool.invalidPlan` (Q42).
+   unless a resulting `@name.redeclaration` or `@name.reservedDeclaration`
+   names the declaring names of the declarations it was and is bound to;
+   any other change of a binding makes the plan ill-formed,
+   `@tool.invalidPlan` (Q42), whatever another module holds.
 4. `postconditions`: `@nominal` for the renamed declaration and each
    member and `impl` block whose owner path changes; `@claim` for every
    declaration whose signature names it; `@witness` for every dependent;

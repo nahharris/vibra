@@ -24,7 +24,9 @@
 //!   decides it by what the entries resolve to, whatever their spelling; the
 //!   set the row or list names is unchanged.
 //! - `@module.missingRequiredImport` inserts `use @std.assert enduse` into
-//!   the test module, in sorted position in its import block.
+//!   the test module, in sorted position in its import block; the checker
+//!   withholds it where the module already binds `assert`, so no such
+//!   diagnostic offers it there.
 //!
 //! An edit subject is an atom (Q1): a declaration, a section, a module, or a
 //! data slot of a project file.

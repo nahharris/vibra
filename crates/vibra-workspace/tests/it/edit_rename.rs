@@ -1000,3 +1000,127 @@ fn a_choice_renamed_alone_no_longer_conforms() {
         "{found:?}"
     );
 }
+
+/// The module of the review's rename that rebinds a name (RB-02): renaming
+/// `Thing` to `T` makes the second parameter of `keep` name its type
+/// parameter.
+const GUARD_BOX: &str = "type Thing of I32\n  visibility @public\nendtype\n\nfn keep(T)\n  takes {value: T other: Thing}\n  returns same: T\n  visibility @public\n  do\n    return value\nendfn\n\nfn make\n  returns thing: Thing\n  visibility @public\n  do\n    return Thing(1i32)\nendfn\n";
+
+/// The other module of the guard's trees, with a body that holds nothing,
+/// a name error, a syntax error, or a type error.
+fn guard_tree(label: &str, body: Option<&str>) -> TempDir {
+    let other = body.map(|body| {
+        format!("fn broken\n  returns n: I32\n  visibility @public\n  do\n    {body}\nendfn\n")
+    });
+    let mut files = vec![("src/app/box.vib", GUARD_BOX)];
+    if let Some(other) = &other {
+        files.push(("src/app/other.vib", other.as_str()));
+    }
+    TempDir::project(label, crate::support::LIBRARY, &files)
+}
+
+/// The bodies of the other module: none, a name error, a syntax error, and
+/// a type error.
+const GUARD_OTHERS: [Option<&str>; 4] = [
+    None,
+    Some("return missing(1i32)"),
+    Some("return (1i32"),
+    Some("return \"x\""),
+];
+
+/// The rename of the guard's trees.
+fn guard_rename() -> Vec<Operation> {
+    decode_operations_operand("[{kind: @rename name: \"T\" subject: @app.box.Thing}]")
+        .expect("operations")
+}
+
+/// `V2-TOOL-fix-rename-guard-beside-errors` (RB-02): the rename's answer
+/// is a function of the module it touches. Beside nothing, a name error, a
+/// syntax error, and a type error of another module, the plan is the same:
+/// the same edits of `src/app/box.vib`, and `@name.redeclaration` at the type
+/// parameter `T` of `keep`, related to the renamed type's name, which states
+/// the binding the rename changes.
+#[test]
+fn v2_tool_fix_rename_guard_beside_errors() {
+    let mut answers = Vec::new();
+    for other in GUARD_OTHERS {
+        let tree = guard_tree("guard-errors", other);
+        let Planned::Plan(proposal) = planned_in(tree.path(), &guard_rename()) else {
+            panic!("{other:?}: no plan");
+        };
+        let edits = proposal
+            .plan
+            .edits
+            .iter()
+            .filter(|edit| edit.path == "src/app/box.vib")
+            .map(|edit| (edit.span, edit.replacement.clone()))
+            .collect::<Vec<_>>();
+        let stated = proposal
+            .plan
+            .resulting_diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.source_id() == Some("src/app/box.vib"))
+            .map(|diagnostic| {
+                (
+                    diagnostic.code(),
+                    diagnostic.primary_span(),
+                    diagnostic
+                        .related()
+                        .iter()
+                        .map(|related| related.span)
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            stated,
+            [(
+                DiagnosticCode::NameRedeclaration,
+                vibra_diagnostics::ByteSpan::new(52, 53),
+                vec![vibra_diagnostics::ByteSpan::new(5, 6)],
+            )],
+            "{other:?}"
+        );
+        answers.push(edits);
+    }
+    assert!(
+        answers.windows(2).all(|pair| pair[0] == pair[1]),
+        "{answers:?}"
+    );
+}
+
+/// `ATK-fix-breadth-rename-guard-seam` (RB-02): with the test seam, no
+/// diagnostic admits the binding the rename changes, so the rename is
+/// refused as `@tool.invalidPlan` whatever the other module holds, and its
+/// write writes nothing.
+#[test]
+fn atk_fix_breadth_rename_guard_seam() {
+    for other in GUARD_OTHERS {
+        let tree = guard_tree("guard-seam", other);
+        let before = listing(tree.path());
+        let _bypass = bypass_collisions(tree.path());
+        match planned_in(tree.path(), &guard_rename()) {
+            Planned::Invalid(_, refusal) => {
+                assert_eq!(
+                    refusal.code(),
+                    DiagnosticCode::ToolInvalidPlan,
+                    "{other:?}"
+                );
+            }
+            answer => panic!("{other:?}: {answer:?}"),
+        }
+        let outcome = write(tree.path(), &guard_rename());
+        assert!(
+            matches!(outcome.applied, Applied::Unplanned(Planned::Invalid(..))),
+            "{other:?}: {:?}",
+            outcome.applied
+        );
+        let without_locks = |files: Vec<(String, Vec<u8>)>| {
+            files
+                .into_iter()
+                .filter(|(path, _)| !path.ends_with(".vibra-lock"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(without_locks(listing(tree.path())), without_locks(before));
+    }
+}

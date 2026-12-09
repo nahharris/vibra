@@ -1,0 +1,7 @@
+fn keep(U)
+  takes {value: U}
+  returns same: U
+  do
+    let id be fn(U) takes {x: U} returns s: U do return x endfn endlet
+    return value
+endfn
