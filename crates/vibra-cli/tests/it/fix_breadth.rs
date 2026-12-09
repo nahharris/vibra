@@ -182,6 +182,16 @@ fn resulting_codes(document: &Value) -> Vec<(String, String)> {
         .collect()
 }
 
+/// One rename of the guard's shapes: a label, the tree's modules, the
+/// subject, the new name, and the module of the redeclaration it causes.
+type Shape = (
+    &'static str,
+    &'static [(&'static str, &'static str)],
+    &'static str,
+    &'static str,
+    &'static str,
+);
+
 /// `V2-TOOL-fix-rename-guard-shapes` (RB-02): the three renames that rebind
 /// a name, through the command line with no test seam: onto a type
 /// parameter beside a name error of another module, onto a parameter the
@@ -190,7 +200,7 @@ fn resulting_codes(document: &Value) -> Vec<(String, String)> {
 /// states the binding it changes; nothing is refused.
 #[test]
 fn v2_tool_fix_rename_guard_shapes() {
-    let shapes: [(&str, &[(&str, &str)], &str, &str, &str); 3] = [
+    let shapes: [Shape; 3] = [
         (
             "type-parameter",
             &[
