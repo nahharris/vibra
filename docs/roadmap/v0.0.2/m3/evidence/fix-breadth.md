@@ -267,9 +267,14 @@ and every expansion are `unavailable`, never a shorter list; a plan over it,
 before or staged, is `complete: false` with empty `postconditions` and
 `voids`, its syntax diagnostics the `resultingDiagnostics`; a pinned
 approval is refused with `@tool.actionDenied`. The entry's claim is stated
-where its closure, its module and every module it imports directly or
-through others, holds no module that does not parse; otherwise the entry has
-no claim and its approval is `@stale` with a `@claim` cause.
+where its closure holds no module that does not parse; otherwise the entry
+has no claim and its approval is `@stale` with a `@claim` cause. The closure
+is what the claim reads: the entry's module, the module of each interface
+the target's `effects` names, and every module those import. A grant names a
+host provider and no declaration, and an `impl` stands in its type or its
+interface, which the closure reaches by imports; a module of another target
+or a test module is outside it (a test module is pinned as a file, so an
+edit of it is `@stale` with `@file` and leaves the claim as it was).
 
 | Row | Holds | Seen failing |
 | --- | --- | --- |
@@ -278,12 +283,13 @@ no claim and its approval is `@stale` with a `@claim` cause.
 | `V2-TOOL-fix-index-pin-unparsed-module` (the same test) | under `--expect-approval`, a preview and `--write` are `@tool.actionDenied`, nothing written | a wording row; holds on the start head |
 | `V2-TOOL-fix-index-claim-beside-unparsed-module` (`an_entry_whose_closure_does_not_parse_has_no_claim`, vibra-cli) | `bad.vib` does not parse and nothing imports it: `approve` states the claim, the approval `@current` | holds on the start head |
 | `V2-TOOL-fix-index-claim-unparsed-closure` (the same test) | the entry module imports it, directly and through `@app.mid`: `check`, `approve`, and `run` state the approval `@stale` with a `@claim` cause and no claim; `approve --write` writes no approval, over an approval or none; an edit pinned to it is refused | `5c08df3b`: `check` states the approval `@current` |
+| `V2-TOOL-fix-index-claim-unparsed-effects` (`an_entry_whose_effects_do_not_parse_has_no_claim`, vibra-cli) | `effects: [@app.ops.Log]`, and `ops.vib`, which no `use` names, unparsable: no claim, `@stale` with `@claim` in `check`, `approve`, `run`; a broken module of a library target beside the binary leaves `@current` and the claim | `4b617ea7`: `check` states the approval `@current` |
 
 Chapter 05 states the limit in "Index records" and in the cases of
 `complete`; Q67 holds the ruling. The claim's half is decided at one site,
 `entry_claim` in `vibra-workspace/src/semantic.rs`, which the approval
-states and the presentation of `approve` both read. Commits `8fd73613`
-and `171dcc19`.
+states and the presentation of `approve` both read. Commits `8fd73613`,
+`171dcc19`, and `19496af9` (the target's `effects`).
 
 ### RB-09
 
