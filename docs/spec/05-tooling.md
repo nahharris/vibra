@@ -1248,7 +1248,10 @@ so beside it the index and every expansion are `unavailable`, never a shorter
 list, and no record states a claim or a witness identity. What is decided
 without that module's declarations is stated as beside any other broken
 module: the subject's identity, the resolution facts and the position facts of
-a sound module, and the entry's claim. The syntax diagnostics say why.
+a sound module, and the entry's claim, where its closure holds no module that
+does not parse. An entry whose module imports one, directly or through other
+modules, has no claim, so its approval is `@stale` with a `@claim` cause. The
+syntax diagnostics say why.
 
 A name token is a reference exactly when what it names has an identity, and a
 reference is recorded where resolution binds the name, its `to` the

@@ -3015,8 +3015,13 @@ Chapters: [01 source](../../../spec/01-source-language.md),
     is stated as beside any other broken module: the subject's identity,
     the resolution facts of a sound module (a reference's target, a name's
     role), the facts of a position in a sound module, its types and
-    applications included, and the entry's claim with the approval states
-    it decides.
+    applications included, and the entry's claim, where its closure holds
+    no module that does not parse, with the approval states it decides. The
+    entry's closure is its module and every module that module imports,
+    directly or through others: an entry whose closure holds a module the
+    reader rejects has no claim, so `check`, `approve`, and `run` state its
+    approval `@stale` with a `@claim` cause, `approve` presents nothing and
+    `approve --write` writes nothing, and no pin of it is held.
   - A plan over such a snapshot, before or staged, is `complete: false`,
     with empty `postconditions` and `voids`, and its
     `resultingDiagnostics` are the syntax diagnostics: the general sentence
@@ -3033,7 +3038,9 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   (step 37 review, RB-08, RB-19.)
 - **Depends.** Step 38. Rows `V2-TOOL-fix-index-unparsed-module`,
   `V2-TOOL-fix-index-plan-unparsed-module`,
-  `V2-TOOL-fix-index-pin-unparsed-module`.
+  `V2-TOOL-fix-index-pin-unparsed-module`,
+  `V2-TOOL-fix-index-claim-beside-unparsed-module`,
+  `V2-TOOL-fix-index-claim-unparsed-closure`.
 
 ## Where the tree contradicts the M3 chapters
 

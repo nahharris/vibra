@@ -18,6 +18,7 @@ use std::collections::BTreeSet;
 
 use vibra_diagnostics::{Diagnostic, DocumentRevision, Level};
 use vibra_resolve::{Resolution, ResolvedDeclaration};
+use vibra_syntax::parse_source;
 use vibra_types::{CheckResult, check_targets};
 
 use crate::approval::{self, Approval, ApprovalState, EntryClaims, Expectations};
@@ -335,7 +336,7 @@ fn entry_claims(snapshot: &SourceSnapshot, check: &WorkspaceCheck) -> EntryClaim
             .entries()
             .iter()
             .find(|facts| facts.target() == target)
-            .and_then(|facts| entry_claim(&resolution, &inputs, facts));
+            .and_then(|facts| entry_claim(snapshot, &resolution, &inputs, facts));
         match claim {
             Some((declaration, claim)) => {
                 claims.insert(target, declaration.identity().as_str(), &claim);
@@ -346,14 +347,71 @@ fn entry_claims(snapshot: &SourceSnapshot, check: &WorkspaceCheck) -> EntryClaim
     claims
 }
 
+/// Whether the entry module `source_id` or a module it imports, directly or
+/// through others, does not parse (Q67): that module's declarations are not
+/// known, so nothing the entry reaches through it is, and the entry has no
+/// claim. A module that does not parse and that the entry does not reach
+/// leaves its claim decided. A module the snapshot does not hold is the
+/// toolchain's own and parses.
+fn closure_unparsed(
+    snapshot: &SourceSnapshot,
+    resolution: &Resolution,
+    source_id: &str,
+) -> bool {
+    let module_of = |locator: &str| {
+        resolution
+            .modules()
+            .iter()
+            .filter(|module| {
+                locator == module.path()
+                    || locator
+                        .strip_prefix(module.path())
+                        .is_some_and(|rest| rest.starts_with('.'))
+            })
+            .max_by_key(|module| module.path().len())
+            .map(|module| module.source_id().to_owned())
+    };
+    let mut seen = BTreeSet::new();
+    let mut pending = vec![source_id.to_owned()];
+    while let Some(current) = pending.pop() {
+        if !seen.insert(current.clone()) {
+            continue;
+        }
+        let rejected = snapshot
+            .modules()
+            .find(|module| module.source_id() == current)
+            .is_some_and(|module| {
+                !parse_source(Some(module.source_id()), module.bytes())
+                    .diagnostics()
+                    .is_empty()
+            });
+        if rejected {
+            return true;
+        }
+        pending.extend(
+            resolution
+                .imports()
+                .iter()
+                .filter(|import| import.source_id() == current)
+                .filter_map(|import| module_of(import.path())),
+        );
+    }
+    false
+}
+
 /// The entry declaration of `facts` in `resolution`, the innermost top-level
 /// declaration around the entry's name, and its claim identity under
-/// `inputs`, when it has a claim ([`claim_of`]).
+/// `inputs`, when it has a claim ([`claim_of`]) and its import closure in
+/// `snapshot` holds no module that does not parse (Q67).
 pub(crate) fn entry_claim<'r>(
+    snapshot: &SourceSnapshot,
     resolution: &'r Resolution,
     inputs: &ClaimInputs<'_>,
     facts: &EntryFacts,
 ) -> Option<(&'r ResolvedDeclaration, String)> {
+    if closure_unparsed(snapshot, resolution, facts.signature().source_id()) {
+        return None;
+    }
     let name = facts.signature().declaration();
     let declaration = resolution
         .declarations()

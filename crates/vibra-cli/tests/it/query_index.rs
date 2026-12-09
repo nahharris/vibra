@@ -309,3 +309,121 @@ fn a_plan_beside_a_module_that_does_not_parse_is_incomplete() {
         assert_eq!(tree.read("src/app/main.vib"), before);
     }
 }
+
+/// A module of [`PINNED`] that `@app.main` imports, directly or through
+/// `@app.mid`.
+const LEAF: &str =
+    "fn f\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+
+/// [`LEAF`] as the reader rejects it.
+const LEAF_UNPARSED: &str =
+    "fn f\n  returns n: I32\n  visibility @public\n  do\n    return (1i32\nendfn\n";
+
+/// Q67, the entry's claim beside a module that does not parse. The claim is
+/// a function of the entry's closure, so it is stated "where its closure
+/// holds no module that does not parse" (chapter 05, "Index records").
+/// `V2-TOOL-fix-index-claim-beside-unparsed-module`: `src/app/bad.vib`
+/// does not parse and nothing imports it; the claim is stated and the
+/// approval is `@current`. `V2-TOOL-fix-index-claim-unparsed-closure`: the
+/// entry module imports it, directly and through `@app.mid`; no claim is
+/// stated, every envelope states the approval `@stale` with a `@claim`
+/// cause (`check`, `approve`, `run`), `approve --write` writes no approval,
+/// and an edit pinned to the approval is refused.
+#[test]
+fn an_entry_whose_closure_does_not_parse_has_no_claim() {
+    let main_direct = "use @std.process.ExitCode enduse\n\nuse @app.bad enduse\n\nproc main returns code: ExitCode do let k be bad.f() endlet return ExitCode(0u8) endproc\n";
+    let main_through = "use @std.process.ExitCode enduse\n\nuse @app.mid enduse\n\nproc main returns code: ExitCode do let k be mid.g() endlet return ExitCode(0u8) endproc\n";
+    let mid = "use @app.bad enduse\n\nfn g\n  returns n: I32\n  visibility @public\n  do\n    return bad.f()\nendfn\n";
+    let approvals = |document: &serde_json::Value| {
+        document["approvals"]
+            .as_array()
+            .expect("approvals")
+            .iter()
+            .map(|record| record["state"].as_str().expect("a state").to_owned())
+            .collect::<Vec<_>>()
+    };
+    let json = |tree: &TempDir, arguments: &[&str]| {
+        let mut line = vec!["--format", "json"];
+        line.extend_from_slice(arguments);
+        let outcome = run_in(tree.path(), &line);
+        let document = single_document(&outcome.stdout);
+        vibra_schema::validate_command_result(&document)
+            .expect("the envelope validates");
+        (outcome.code, document)
+    };
+    let beside = TempDir::project(
+        "cli-claim-beside-unparsed",
+        PINNED,
+        &[("src/app/main.vib", PINNED_MAIN)],
+    );
+    let (code, written) = json(&beside, &["approve", "@app", "--write"]);
+    assert_eq!(code, 0, "{written}");
+    beside.write("src/app/bad.vib", LEAF_UNPARSED);
+    let (_, preview) = json(&beside, &["approve", "@app"]);
+    assert!(preview["payload"]["claim"].is_string(), "{preview}");
+    assert_eq!(
+        preview["payload"]["previous"]["state"], "@current",
+        "{preview}"
+    );
+    assert_eq!(approvals(&preview), ["@current"], "{preview}");
+    for (label, files) in [
+        ("cli-claim-direct", vec![("src/app/main.vib", main_direct)]),
+        (
+            "cli-claim-through",
+            vec![("src/app/main.vib", main_through), ("src/app/mid.vib", mid)],
+        ),
+    ] {
+        let mut sound = files.clone();
+        sound.push(("src/app/bad.vib", LEAF));
+        let tree = TempDir::project(label, PINNED, &sound);
+        let (code, written) = json(&tree, &["approve", "@app", "--write"]);
+        assert_eq!(code, 0, "{label}: {written}");
+        let approval = written["payload"]["approval"]["identity"]
+            .as_str()
+            .expect("the approval's identity")
+            .to_owned();
+        let before = tree.read("approvals/app.vibon");
+        tree.write("src/app/bad.vib", LEAF_UNPARSED);
+        for command in [&["check"][..], &["approve", "@app"], &["run", "@app"]] {
+            let (code, document) = json(&tree, command);
+            assert_eq!(code, 1, "{label} {command:?}: {document}");
+            assert_eq!(
+                approvals(&document),
+                ["@stale"],
+                "{label} {command:?}: {document}"
+            );
+            assert_eq!(
+                document["approvals"][0]["causes"][0]["kind"], "@claim",
+                "{label} {command:?}: {document}"
+            );
+            assert!(
+                document["payload"]["claim"].is_null(),
+                "{label} {command:?}: {document}"
+            );
+        }
+        let (code, document) = json(&tree, &["approve", "@app", "--write"]);
+        assert_eq!(code, 1, "{label}: {document}");
+        assert_eq!(tree.read("approvals/app.vibon"), before, "{label}");
+        let (code, document) = json(
+            &tree,
+            &[
+                "edit",
+                "replace",
+                "@app.main.main.do",
+                "\"return ExitCode(1u8)\"",
+                "--expect-approval",
+                &approval,
+            ],
+        );
+        assert_eq!(code, 1, "{label}: {document}");
+        assert_eq!(document["payload"]["applied"], false, "{label}: {document}");
+        let fresh = TempDir::project(&format!("{label}-fresh"), PINNED, &files);
+        fresh.write("src/app/bad.vib", LEAF_UNPARSED);
+        let (code, document) = json(&fresh, &["approve", "@app", "--write"]);
+        assert_eq!(code, 1, "{label}: {document}");
+        assert!(
+            !fresh.path().join("approvals").join("app.vibon").exists(),
+            "{label}: an approval was written"
+        );
+    }
+}
