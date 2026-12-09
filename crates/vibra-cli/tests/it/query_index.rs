@@ -427,3 +427,84 @@ fn an_entry_whose_closure_does_not_parse_has_no_claim() {
         );
     }
 }
+
+/// Q67, `V2-TOOL-fix-index-claim-unparsed-effects`: the claim's target fact
+/// records the identity of each interface the target's `effects` names, so
+/// the entry's closure holds that interface's module though no `use` names
+/// it. With `effects: [@app.ops.Log]` approved and `src/app/ops.vib` made
+/// unparsable, no claim is stated and `check`, `approve`, and `run` state
+/// the approval `@stale` with a `@claim` cause. A module of a library target
+/// beside the binary that no part of the closure reads leaves the approval
+/// `@current` and the claim stated.
+#[test]
+fn an_entry_whose_effects_do_not_parse_has_no_claim() {
+    let ops = "interface Log\n  visibility @public\n  proc append\n    takes {log: Self entry: Str}\n    returns done: Void\n  endproc\nendinterface\n";
+    let ops_unparsed = "interface Log\n  visibility @public\n  proc append\n    takes {log: Self entry: Str}\n    returns done: Void\n    do\n      return (void\n  endproc\nendinterface\n";
+    let main = "use @std.process.ExitCode enduse\n\nproc main returns code: ExitCode do return ExitCode(0u8) endproc\n";
+    let json = |tree: &TempDir, arguments: &[&str]| {
+        let mut line = vec!["--format", "json"];
+        line.extend_from_slice(arguments);
+        let outcome = run_in(tree.path(), &line);
+        let document = single_document(&outcome.stdout);
+        vibra_schema::validate_command_result(&document)
+            .expect("the envelope validates");
+        (outcome.code, document)
+    };
+    let states = |document: &serde_json::Value| {
+        document["approvals"]
+            .as_array()
+            .expect("approvals")
+            .iter()
+            .map(|record| {
+                (
+                    record["state"].as_str().expect("a state").to_owned(),
+                    record["causes"]
+                        .as_array()
+                        .expect("causes")
+                        .iter()
+                        .map(|cause| cause["kind"].as_str().expect("a kind").to_owned())
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let effects = TempDir::project(
+        "cli-claim-effects",
+        "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @app kind: @bin root: \"src/app\" entry: @app.main.main effects: [@app.ops.Log] grants: [:]}] dependencies: [:]}",
+        &[("src/app/main.vib", main), ("src/app/ops.vib", ops)],
+    );
+    let (code, written) = json(&effects, &["approve", "@app", "--write"]);
+    assert_eq!(code, 0, "{written}");
+    effects.write("src/app/ops.vib", ops_unparsed);
+    for command in [&["check"][..], &["approve", "@app"], &["run", "@app"]] {
+        let (code, document) = json(&effects, command);
+        assert_eq!(code, 1, "{command:?}: {document}");
+        assert_eq!(
+            states(&document),
+            [("@stale".to_owned(), vec!["@claim".to_owned()])],
+            "{command:?}: {document}"
+        );
+        assert!(
+            document["payload"]["claim"].is_null(),
+            "{command:?}: {document}"
+        );
+    }
+    let library = TempDir::project(
+        "cli-claim-library",
+        "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @app kind: @bin root: \"src/app\" entry: @app.main.main effects: [] grants: [:]} {name: @lib kind: @lib root: \"src/lib\"}] dependencies: [:]}",
+        &[("src/app/main.vib", main), ("src/lib/x.vib", LEAF)],
+    );
+    let (code, written) = json(&library, &["approve", "@app", "--write"]);
+    assert_eq!(code, 0, "{written}");
+    library.write("src/lib/x.vib", LEAF_UNPARSED);
+    for command in [&["check"][..], &["approve", "@app"], &["run", "@app"]] {
+        let (_, document) = json(&library, command);
+        assert_eq!(
+            states(&document),
+            [("@current".to_owned(), Vec::new())],
+            "{command:?}: {document}"
+        );
+    }
+    let (_, preview) = json(&library, &["approve", "@app"]);
+    assert!(preview["payload"]["claim"].is_string(), "{preview}");
+}

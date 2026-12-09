@@ -347,32 +347,47 @@ fn entry_claims(snapshot: &SourceSnapshot, check: &WorkspaceCheck) -> EntryClaim
     claims
 }
 
-/// Whether the entry module `source_id` or a module it imports, directly or
-/// through others, does not parse (Q67): that module's declarations are not
-/// known, so nothing the entry reaches through it is, and the entry has no
-/// claim. A module that does not parse and that the entry does not reach
-/// leaves its claim decided. A module the snapshot does not hold is the
-/// toolchain's own and parses.
+/// The source of the module of `resolution` that the locator `locator`
+/// names, or that holds the declaration it names: the module whose path is
+/// the locator or its longest prefix ending at a `.`.
+fn module_of(resolution: &Resolution, locator: &str) -> Option<String> {
+    resolution
+        .modules()
+        .iter()
+        .filter(|module| {
+            locator == module.path()
+                || locator
+                    .strip_prefix(module.path())
+                    .is_some_and(|rest| rest.starts_with('.'))
+        })
+        .max_by_key(|module| module.path().len())
+        .map(|module| module.source_id().to_owned())
+}
+
+/// Whether the closure of the entry of `facts` holds a module that does not
+/// parse (Q67). The closure is what the entry's claim reads: the entry's
+/// module and the module of each interface the target's `effects` names,
+/// whose identities the claim's target fact records, and every module those
+/// import, directly or through others. A module that does not parse leaves
+/// its declarations unknown, so a claim that reads it is not decided; one
+/// outside the closure leaves the claim decided. A module the snapshot does
+/// not hold is the toolchain's own and parses.
 fn closure_unparsed(
     snapshot: &SourceSnapshot,
     resolution: &Resolution,
-    source_id: &str,
+    facts: &EntryFacts,
 ) -> bool {
-    let module_of = |locator: &str| {
-        resolution
-            .modules()
-            .iter()
-            .filter(|module| {
-                locator == module.path()
-                    || locator
-                        .strip_prefix(module.path())
-                        .is_some_and(|rest| rest.starts_with('.'))
-            })
-            .max_by_key(|module| module.path().len())
-            .map(|module| module.source_id().to_owned())
-    };
+    let effects = snapshot
+        .project()
+        .project()
+        .targets()
+        .iter()
+        .filter(|target| target.name() == facts.target())
+        .flat_map(|target| target.effects())
+        .filter_map(|(path, _)| module_of(resolution, path));
+    let mut pending = vec![facts.signature().source_id().to_owned()];
+    pending.extend(effects);
     let mut seen = BTreeSet::new();
-    let mut pending = vec![source_id.to_owned()];
     while let Some(current) = pending.pop() {
         if !seen.insert(current.clone()) {
             continue;
@@ -393,23 +408,22 @@ fn closure_unparsed(
                 .imports()
                 .iter()
                 .filter(|import| import.source_id() == current)
-                .filter_map(|import| module_of(import.path())),
+                .filter_map(|import| module_of(resolution, import.path())),
         );
     }
     false
 }
-
 /// The entry declaration of `facts` in `resolution`, the innermost top-level
 /// declaration around the entry's name, and its claim identity under
-/// `inputs`, when it has a claim ([`claim_of`]) and its import closure in
-/// `snapshot` holds no module that does not parse (Q67).
+/// `inputs`, when it has a claim ([`claim_of`]) and its closure in `snapshot`
+/// holds no module that does not parse (Q67).
 pub(crate) fn entry_claim<'r>(
     snapshot: &SourceSnapshot,
     resolution: &'r Resolution,
     inputs: &ClaimInputs<'_>,
     facts: &EntryFacts,
 ) -> Option<(&'r ResolvedDeclaration, String)> {
-    if closure_unparsed(snapshot, resolution, facts.signature().source_id()) {
+    if closure_unparsed(snapshot, resolution, facts) {
         return None;
     }
     let name = facts.signature().declaration();

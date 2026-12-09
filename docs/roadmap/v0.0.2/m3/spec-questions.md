@@ -3036,8 +3036,12 @@ Chapters: [01 source](../../../spec/01-source-language.md),
     role), the facts of a position in a sound module, its types and
     applications included, and the entry's claim, where its closure holds
     no module that does not parse, with the approval states it decides. The
-    entry's closure is its module and every module that module imports,
-    directly or through others: an entry whose closure holds a module the
+    entry's closure is what its claim reads: its module, the module of each
+    interface its target's `effects` names (the claim's target fact records
+    their identities), and every module those import, directly or through
+    others. A grant names a host provider and no declaration, and an
+    `impl` stands in its type or its interface (the orphan rule), so neither
+    reaches past that closure. An entry whose closure holds a module the
     reader rejects has no claim, so `check`, `approve`, and `run` state its
     approval `@stale` with a `@claim` cause, `approve` presents nothing and
     `approve --write` writes nothing, and no pin of it is held.
@@ -3059,7 +3063,8 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `V2-TOOL-fix-index-plan-unparsed-module`,
   `V2-TOOL-fix-index-pin-unparsed-module`,
   `V2-TOOL-fix-index-claim-beside-unparsed-module`,
-  `V2-TOOL-fix-index-claim-unparsed-closure`.
+  `V2-TOOL-fix-index-claim-unparsed-closure`,
+  `V2-TOOL-fix-index-claim-unparsed-effects`.
 
 ## Where the tree contradicts the M3 chapters
 
