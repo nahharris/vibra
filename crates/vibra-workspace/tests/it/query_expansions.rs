@@ -1202,3 +1202,41 @@ fn rb23_members_at_a_module_are_its_top_level_declarations() {
         expected.iter().map(|id| string(id)).collect::<Vec<_>>()
     );
 }
+
+/// An `impl` member whose body calls a top-level function.
+const IMPL_CALLS: &str = "interface Source\n  visibility @public\n  fn first\n    takes {value: Self}\n    returns item: I32\n  endfn\n  \
+impl I32\n    fn first\n      takes {value: Self}\n      returns item: I32\n      do\n        return helper()\n    endfn\n  endimpl\nendinterface\n\n\
+fn helper\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+
+/// Q34 and Q66, `V2-TOOL-fix-query-calls-from-impl-member`: `calls` and
+/// `applications` hold the applications of every body of the local
+/// package, the bodies of `impl` members included, which the index states
+/// in no record until Q66: at `helper`, which only the body of the member
+/// of the `impl` block calls, both hold that one `@function` application,
+/// `exact`, while the index's records filtered by `helper` hold none.
+#[test]
+fn calls_hold_the_applications_of_an_impl_member_s_body() {
+    let (_directory, capture) =
+        captured_files("impl-calls", &[("src/app/m.vib", IMPL_CALLS)]);
+    let helper = anchor("@app.m", "", "@fn", "helper");
+    let call = u64::try_from(IMPL_CALLS.find("helper()").expect("the call"))
+        .expect("an offset");
+    let (index, members) = answered(&capture, "@app.m.helper");
+    for (expand, member) in &members {
+        if matches!(expand, Expand::Calls | Expand::Applications) {
+            let (items, status) = stated_list(member);
+            assert_eq!(status, MemberStatus::Exact, "{expand:?}");
+            let [application] = items.as_slice() else {
+                panic!("{expand:?}: {items:?}");
+            };
+            assert_eq!(field(application, "kind"), &string("@function"));
+            assert_eq!(field(application, "callee"), &string(&helper));
+            assert_eq!(
+                field(field(application, "source"), "start"),
+                &Json::Integer(call),
+                "{expand:?}: {application:?}"
+            );
+            assert_eq!(filtered(&index, &helper, *expand), Vec::new(), "{expand:?}");
+        }
+    }
+}

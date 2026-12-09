@@ -984,7 +984,9 @@ constructions, projections, collection lookups, and the building of plans.
 An application applies a declaration when its `callee` is that declaration or
 its `dispatch.member` is, so a call through an interface applies the interface
 member whatever its selection; at a member of an `impl` block, which no
-application names, `calls` and `applications` are `unavailable`.
+application names, `calls` and `applications` are `unavailable`. They hold the
+applications of every body of the local package, the bodies of `impl` members
+included, though the index states the applications of such a body in no record.
 
 Query results are projections of the one checker's facts for one snapshot,
 never a second computation. They report the grammar slot, visible locals and

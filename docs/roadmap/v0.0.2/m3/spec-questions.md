@@ -1483,9 +1483,13 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   ([Q66](#q66-the-identity-a-references-from-names-inside-an-impl-block)),
   and `references` is an exact empty list, since no token names such a
   member. The records are the index's, in their JSON form, computed from
-  the records the index reads by the builders the index uses, so an
-  expansion is the index's records filtered by the subject and the two
-  never disagree. `--include index` states the whole index, every
+  the records the index reads by the builders the index uses: `references`,
+  `members`, and `declarations` are the index's records filtered by the
+  subject, and `calls` and `applications` hold the applications of every
+  body of the local package, the bodies of `impl` members included, which
+  the index states in no record until
+  [Q66](#q66-the-identity-a-references-from-names-inside-an-impl-block) is
+  answered; every fact both state is the same in both. `--include index` states the whole index, every
   declaration included, with or without `--expand declarations`. An
   expansion's status follows the chapter: `references` rests on resolution
   alone and `members` on the declaration records, so both are `exact`
@@ -1508,7 +1512,8 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `V2-TOOL-fix-query-expansion-beside-name-error`,
   `V2-TOOL-fix-query-expansion-equals-index`,
   `V2-TOOL-fix-query-calls-interface-member`,
-  `V2-TOOL-fix-query-members-module`.
+  `V2-TOOL-fix-query-members-module`,
+  `V2-TOOL-fix-query-calls-from-impl-member`.
 
 ### Q35. The effects value at a position
 

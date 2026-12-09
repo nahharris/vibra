@@ -2,9 +2,9 @@
 //! `declarations` expansions, and the index records they are lists of.
 //!
 //! `docs/spec/05-tooling.md`, "Workspace queries" and "Index records";
-//! `docs/roadmap/v0.0.2/m3/spec-questions.md`, Q28 and Q34. Each expansion is
-//! a list of the index's records in their JSON form, sorted as the index
-//! sorts them, so an expansion and the index never disagree:
+//! `docs/roadmap/v0.0.2/m3/spec-questions.md`, Q28, Q34, and Q66. Each
+//! expansion is a list of records in the index's JSON form, sorted as the
+//! index sorts them, and every fact it states is the index's:
 //!
 //! - **`references`** holds the reference records of the local package whose
 //!   `to` is the subject, sorted by `source`, then `start`, then `end`;
@@ -26,10 +26,13 @@
 //! ([`super::Checked`]), the identities of steps 08 and 13
 //! ([`crate::identity::identities`]), and the claim records they hash
 //! ([`claim_of`]); nothing here checks, resolves, or decides a fact. Each
-//! expansion is the index's records filtered by the subject, built by the
-//! builders the index uses from the records the index reads
-//! (`parsed_package`), whatever errors the snapshot holds elsewhere: no
-//! second set of records and no workspace-wide error test decides one.
+//! expansion is built by the builders the index uses from the records the
+//! index reads (`parsed_package`), whatever errors the snapshot holds
+//! elsewhere: no second set of records and no workspace-wide error test
+//! decides one. `references`, `members`, and `declarations` are the index's
+//! records filtered by the subject; `calls` and `applications` hold the
+//! applications of every body of the local package, the bodies of `impl`
+//! members included, which the index states in no record (Q66).
 //! `references` rests on resolution alone and `members` on the declaration
 //! records, so both are `exact`; `calls` and `applications` read the bodies
 //! of the local package, and are `recovered` where one of them was not
