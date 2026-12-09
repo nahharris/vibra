@@ -1464,24 +1464,51 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `effectWitnesses` is given a shape.
 - **Ruling (integrator).** Each expansion is a list under its name in
   `expansions`, sorted as the index sorts the same records:
-  `references` the index's reference records whose `to` is the subject, so
-  a record with no `to` is in no expansion; `members` the declaration
-  records of the subject's members; `calls` the application facts whose
-  `callee` is the subject and whose kind is `@function` or `@procPlan`;
-  `applications` every application fact whose `callee` is the subject;
+  `references` the index's reference records whose `to` is the subject;
+  `members` the declaration records of the declarations directly inside
+  the subject, for a type or an interface its members and cases, for a
+  module its top-level declarations (the records whose `module` it is and
+  that have no `owner`), and an exact empty list for a declaration with
+  nothing inside it; `calls` the application facts that apply the subject
+  and whose kind is `@function`, `@procPlan`, or `@contract`;
+  `applications` every application fact that applies the subject;
   `declarations` the declaration records of the local package, its modules
-  included, at every subject (with `--include index`, the whole index). An
-  application of a subject has a declaration as its callee, so a record
-  projection and a collection lookup are in no `applications` list. The
-  records are the index's, in their JSON form, so an expansion and the
-  index never disagree. A declaration record's `facts` states its header
-  side, `signature`, `ceiling`, `errors`, and `contracts`, where the claim
-  rests on it, and its body side, `effects` and `applications`, exactly
-  where the declaration's own body was checked to its end, `null` otherwise:
-  an empty `applications` is a body checked whole that applies nothing, and a
-  sound body that reaches a declaration with no witness states its
-  applications beside a `null` witness (step 23 review, RI-13).
-- **Depends.** Steps 24, 29, 33. Rows `V2-TOOL-query-expand-*`.
+  included, at every subject. An application applies a declaration when its
+  `callee` is that declaration or its `dispatch.member` is, so at a member
+  of an interface `calls` and `applications` hold every application through
+  the contract, whatever its selection; a record projection and a
+  collection lookup apply no declaration and are in no list. At a member of
+  an `impl` block `calls` and `applications` are `unavailable`, since no
+  application record states which implementation a selection chose
+  ([Q66](#q66-the-identity-a-references-from-names-inside-an-impl-block)),
+  and `references` is an exact empty list, since no token names such a
+  member. The records are the index's, in their JSON form, computed from
+  the records the index reads by the builders the index uses, so an
+  expansion is the index's records filtered by the subject and the two
+  never disagree. `--include index` states the whole index, every
+  declaration included, with or without `--expand declarations`. An
+  expansion's status follows the chapter: `references` rests on resolution
+  alone and `members` on the declaration records, so both are `exact`
+  beside an error of resolution or of checking elsewhere; `calls` and
+  `applications` are `exact` where every body of the local package was
+  checked to its end and `recovered` where one was not, since an
+  application of the subject may be missing. A declaration record's `facts`
+  states its header side, `signature`, `ceiling`, `errors`, and
+  `contracts`, where the claim rests on it, and its body side, `effects`
+  and `applications`, exactly where the declaration has a body and its own
+  body was checked to its end, `null` otherwise: a declaration with no body
+  (an abstract member, an interface, a type with no anonymous `where`
+  predicate, a case, an associated type, an external declaration) has no
+  body side, an empty `applications` is a body checked whole that applies
+  nothing, and a sound body that reaches a declaration with no witness
+  states its applications beside a `null` witness (step 23 review, RI-13;
+  step 37 review, RB-07, RB-09, RB-10, RB-21, RB-23).
+- **Depends.** Steps 24, 29, 33, 38. Rows `V2-TOOL-query-expand-*`,
+  `V2-TOOL-index-without-expand`, `V2-TOOL-fix-index-no-body`,
+  `V2-TOOL-fix-query-expansion-beside-name-error`,
+  `V2-TOOL-fix-query-expansion-equals-index`,
+  `V2-TOOL-fix-query-calls-interface-member`,
+  `V2-TOOL-fix-query-members-module`.
 
 ### Q35. The effects value at a position
 
@@ -2953,7 +2980,10 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   implementation record states the block's identity, so every `from` names
   an identity some record of the index states. The alternative is that the
   index states no new field and a client joins a reference inside an `impl`
-  block by span.
+  block by span. The same gap leaves an application fact silent on which
+  implementation a selection chose, so `calls` and `applications` at a
+  member of an `impl` block are `unavailable` until such an identity is
+  stated ([Q34](#q34-the-shape-of-each-expansion)).
 - **Depends.** No row yet; the index of step 33 builds nothing for it.
 ## Where the tree contradicts the M3 chapters
 

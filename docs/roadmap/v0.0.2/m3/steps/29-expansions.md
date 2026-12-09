@@ -42,11 +42,13 @@ the index: `declaration_record`, `reference_record`, `application_record`.
    absent when the declaration has none; `references[].to` absent when it
    depends on failed checking.
 2. `references`: the reference records whose `to` is the subject;
-   `members`: the subject's members' declaration records; `calls`: the
-   application facts whose callee is the subject with kind `@function` or
-   `@procPlan`; `applications`: every application fact whose callee is the
-   subject; `declarations`: every declaration record of the local package
-   (Q34).
+   `members`: the declaration records of the declarations directly inside
+   the subject, a module's top-level declarations included; `calls`: the
+   application facts that apply the subject (its `callee` or its
+   `dispatch.member`) with kind `@function`, `@procPlan`, or `@contract`;
+   `applications`: every application fact that applies the subject;
+   `declarations`: every declaration record of the local package. Each is
+   the index's records filtered by the subject, with the status Q34 gives.
 3. The bound: an expansion whose envelope would exceed the output limit
    is the exhausted envelope of step 02, with every expansion list empty,
    `complete: false`, status `unknown`, `limits.reached` `outputBytes`

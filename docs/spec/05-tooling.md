@@ -981,6 +981,10 @@ metadata by default.
 
 `calls` holds the edges that execute a function. `applications` also holds
 constructions, projections, collection lookups, and the building of plans.
+An application applies a declaration when its `callee` is that declaration or
+its `dispatch.member` is, so a call through an interface applies the interface
+member whatever its selection; at a member of an `impl` block, which no
+application names, `calls` and `applications` are `unavailable`.
 
 Query results are projections of the one checker's facts for one snapshot,
 never a second computation. They report the grammar slot, visible locals and
@@ -1191,12 +1195,17 @@ which resource a run will touch.
 
 ### Index records
 
-`query @workspace --include index --expand declarations` emits a canonical
-`@index.v2` VIBON document. Its JSON form is `urn:vibra:schema:v2:index`,
-with the same order and facts, atoms keeping their `@`, and absent optional
-fields projected as `null`. The index describes the workspace, not the subject:
-at every subject that takes `--include`, its content is the same. The index is
-for retrieval; embedding, ranking, and storage are not compiler services.
+The canonical `@index.v2` VIBON document defines the index: its fields, their
+order, and its bytes. `query @workspace --include index` answers with its JSON
+form, `urn:vibra:schema:v2:index`, as the `index` member of the payload: the
+same facts, the records of each list in the same order, atoms keeping their
+`@`, and absent optional fields projected as `null`. A JSON object's members
+carry no order, and the envelope writes them as every envelope does. The index
+is whole wherever it is stated: it holds every declaration of the local
+package with or without `--expand declarations`, which adds that expansion as
+at any subject. The index describes the workspace, not the subject: at every
+subject that takes `--include`, its content is the same. The index is for
+retrieval; embedding, ranking, and storage are not compiler services.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -1209,7 +1218,7 @@ for retrieval; embedding, ranking, and storage are not compiler services.
 | Record | Fields |
 | --- | --- |
 | declaration | `id` (`Str`, the identity); `kind` (a declaration kind atom of the [type chapter](02-type-system.md#declared-types)); `module` (atom); `owner` (optional `Str`, the owner's identity; absent at top level); `access` (optional, `@public` or `@private`; absent for a module, present for every other declaration); `source` (a span record); `text` (`Str`, the formatted source); `binding` (optional record `provider: Atom`, `wireSymbol: Str`, present for an external declaration); `facts` (optional, absent when the declaration has neither a claim nor a witness) |
-| `facts` | in this order: `signature` (optional [signature record](06-runtime.md#open-signatures); absent for a module, an interface, and an associated type); `ceiling` (optional row, the declaration's ceiling: its written `performs`, with its owner for an operation; present for a `proc` and a test); `effects` (optional row, the performed row; present for a `proc` or a test whose own body was checked to its end); `errors` (list of open type encodings, the ordinary result error types, in written order, written even when empty); `applications` (optional list of application facts sorted by `source`, present, even when empty, exactly where the declaration's own body was checked to its end); `contracts` (list of `{kind: Atom predicate: Str consequence: Str}` in written order, with `consequence` optional, distinguishing bare guards from guards with a consequence; written even when empty); `claimIdentity` (optional `Str`, absent when the declaration has no claim); `witnessIdentity` (optional `Str`, absent when the declaration has no witness) |
+| `facts` | in this order: `signature` (optional [signature record](06-runtime.md#open-signatures); absent for a module, an interface, and an associated type); `ceiling` (optional row, the declaration's ceiling: its written `performs`, with its owner for an operation; present for a `proc` and a test); `effects` (optional row, the performed row; present for a `proc` or a test that has a body and whose own body was checked to its end); `errors` (list of open type encodings, the ordinary result error types, in written order, written even when empty); `applications` (optional list of application facts sorted by `source`, present, even when empty, exactly where the declaration has a body and its own body was checked to its end); `contracts` (list of `{kind: Atom predicate: Str consequence: Str}` in written order, with `consequence` optional, distinguishing bare guards from guards with a consequence; written even when empty); `claimIdentity` (optional `Str`, absent when the declaration has no claim); `witnessIdentity` (optional `Str`, absent when the declaration has no witness) |
 | application fact | in this order: `source` (a span record); `kind` (`@function`, `@procPlan`, `@constructor`, `@contract`, `@recordProjection`, or `@collectionLookup`); `callee` (optional `Str` identity, absent without one resolved declaration); `calleeType` (optional open type encoding, the type of the value applied: absent where what is applied is not a value, a constructor or a contract; for a record projection and a collection lookup, the type of the record or collection applied); `positional` (list of open type encodings, the operand types in written order); `labels` (dict from `Str` label to open type encoding); `resultType` (an open type encoding, required for every application of a checked body); `dispatch` (optional dispatch fact) |
 | dispatch fact | in this order: `contract` (`Str`, the interface's identity); `member` (`Str`, the member's identity); `receiver` (an open type encoding); `selection` (`@static`, `@default`, `@dynamic`, or `@closed`); `destination` (`Bool`, `true` for a member with no receiver slot chosen by the expected type) |
 | index implementation | in this order: `implementation` (an [implementation record](06-runtime.md#open-signatures): its binders, its positional interface key `contract`, its `receiver`, and its `choices`); `source` (a span record); `text` (`Str`); `members` (list, in written order, of the block's members, its choices among them, each `{member: Str source: S signature: G text: Str}`, where `member` is the identity of the contract member it implements, for a choice the associated type it chooses, `S` a span record, and `G` an optional signature record over the implementation's binders, absent for a choice as it is for an associated type) |
@@ -1224,7 +1233,12 @@ of the declaration's claim record. The header side of the record, `signature`,
 `ceiling`, `errors`, and `contracts`, rests on what the claim rests on; its body
 side, `effects` and `applications`, rests on the declaration's own body checked
 to its end and is absent otherwise, so an empty `applications` is a body checked
-whole that applies nothing. The two conditions differ: a witness names a closure
+whole that applies nothing. A body is the `do` section or the initializer that
+the witness covers as the declaration's own text: a `fn` or `proc` with a `do`
+section, a test, a module value, and a type whose `where` operand is an
+anonymous `fn` have one; an abstract member, an interface, any other type, a
+case, an associated type, and an external declaration have none, so their
+`facts` have no body side. The two conditions differ: a witness names a closure
 and the body side one body, so a sound body that reaches a declaration with no
 witness states its applications and no witness. The `declarations` expansion is
 decided per declaration, so an error elsewhere, a name error included, leaves

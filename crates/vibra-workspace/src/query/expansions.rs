@@ -8,12 +8,15 @@
 //!
 //! - **`references`** holds the reference records of the local package whose
 //!   `to` is the subject, sorted by `source`, then `start`, then `end`;
-//! - **`members`** the declaration records of the subject's members, sorted
-//!   by the UTF-8 bytes of `id`;
-//! - **`calls`** the application facts whose `callee` is the subject and
-//!   whose kind is `@function` or `@procPlan`, and **`applications`** every
-//!   application fact whose `callee` is the subject, each sorted by
-//!   `source`;
+//! - **`members`** the declaration records of the declarations directly
+//!   inside the subject: for a type or an interface its members and cases,
+//!   for a module its top-level declarations (the records whose `module` it
+//!   is and that have no `owner`), sorted by the UTF-8 bytes of `id`;
+//! - **`calls`** the application facts that apply the subject and whose
+//!   kind is `@function`, `@procPlan`, or `@contract`, and
+//!   **`applications`** every application fact that applies it, each sorted
+//!   by `source`. An application applies a declaration when its `callee` is
+//!   that declaration or its `dispatch.member` is;
 //! - **`declarations`** the declaration records of the local package,
 //!   modules included, sorted by the UTF-8 bytes of `id`, whatever the
 //!   subject.
@@ -22,15 +25,23 @@
 //! record is built from the facts of the query's one check and resolution
 //! ([`super::Checked`]), the identities of steps 08 and 13
 //! ([`crate::identity::identities`]), and the claim records they hash
-//! ([`claim_of`]); nothing here checks, resolves, or decides a fact. An
-//! expansion is unavailable when the check did not run, when the snapshot
-//! does not resolve (but for `declarations`, which is decided per
-//! declaration beside a resolution error), or when the subject of an
-//! expansion that reads one names no declaration; a record that cannot be
-//! stated whole makes its expansion unavailable, so no list is ever
-//! silently shorter. The output bound of Q28 is the renderer's: an envelope
-//! that would pass it is the exhausted envelope, whose expansions are empty
-//! lists, never a truncated one.
+//! ([`claim_of`]); nothing here checks, resolves, or decides a fact. Each
+//! expansion is the index's records filtered by the subject, built by the
+//! builders the index uses from the records the index reads
+//! ([`parsed_package`]), whatever errors the snapshot holds elsewhere: no
+//! second set of records and no workspace-wide error test decides one.
+//! `references` rests on resolution alone and `members` on the declaration
+//! records, so both are `exact`; `calls` and `applications` read the bodies
+//! of the local package, and are `recovered` where one of them was not
+//! checked to its end ([`vibra_types::Facts::sound`]), since an application
+//! of the subject may lie in it. An expansion is unavailable when the check
+//! did not run (a module of the snapshot does not parse), when the subject
+//! of an expansion that reads one names no declaration, and for `calls` and
+//! `applications` at a member of an `impl` block, which no application
+//! record names; a record that cannot be stated whole makes its expansion
+//! unavailable, so no list is ever silently shorter. The output bound of
+//! Q28 is the renderer's: an envelope that would pass it is the exhausted
+//! envelope, whose expansions are empty lists, never a truncated one.
 //!
 //! The JSON form writes an absent optional field as `null`.
 
@@ -42,13 +53,14 @@ use vibra_fmt::fragment::CanonicalDocument;
 use vibra_resolve::{
     DeclarationKind, Resolution, ResolvedDeclaration, ResolvedReference,
 };
-use vibra_syntax::parse_source;
-use vibra_types::{ApplicationFact, ApplicationKind, CheckResult, FactStatus, NodeKey};
+use vibra_syntax::source::{Callable, TypeDecl};
+use vibra_syntax::{CstNode, SyntaxKind, parse_source};
+use vibra_types::{ApplicationFact, CheckResult, FactStatus, NodeKey};
 
 use super::effects::{row_json, span_record};
 use super::semantic::{member, object, record_field, type_json};
 use super::subject::{Json, module_identity};
-use super::{Expand, Member, QueryOptions, Resolved};
+use super::{Expand, Member, MemberStatus, MemberValue, QueryOptions, Resolved};
 use crate::entry::EntryFacts;
 use crate::format_plan::WorkspaceCapture;
 use crate::identity::claim::{ClaimInputs, claim_of};
@@ -100,14 +112,18 @@ pub struct Records<'a> {
     /// The application facts of the check, by the identity of the
     /// declaration that encloses them, read in one pass.
     applications: OnceCell<BTreeMap<&'a str, Vec<Application<'a>>>>,
+    /// The span of every declaration of each local module that has a body,
+    /// by source identity ([`Self::has_body`]).
+    bodies: OnceCell<BTreeMap<&'a str, Vec<ByteSpan>>>,
 }
 
 impl<'a> Records<'a> {
     /// The records of `snapshot` as `resolution` resolved it and `check`
     /// checked it, with the entry facts and the covered binary targets of
-    /// that check ([`crate::WorkspaceCheck`]). The resolution must hold no error: a
-    /// record of a snapshot that does not resolve would state a partial
-    /// list as a whole one.
+    /// that check ([`crate::WorkspaceCheck`]). A resolution error removes no
+    /// declaration from the resolution's list, and each record states what
+    /// its declaration's own facts decide, so the lists are whole beside an
+    /// error of resolution or of checking.
     #[must_use]
     pub fn new(
         snapshot: &'a SourceSnapshot,
@@ -133,7 +149,106 @@ impl<'a> Records<'a> {
             identities: OnceCell::new(),
             canonical: OnceCell::new(),
             applications: OnceCell::new(),
+            bodies: OnceCell::new(),
         }
+    }
+
+    /// Whether `declaration` has a body: a `do` section or an initializer
+    /// that its witness covers as its own text. A `fn` or `proc` with a
+    /// `do` section (a member of a type, the default member of an
+    /// interface, and a member of an `impl` block included), a test, a
+    /// module value, whose initializer is its body, and a type whose `where`
+    /// operand is an anonymous `fn`, whose `do` section is written in the
+    /// type's own text, have one. An abstract member, an interface, a type
+    /// with no such invariant, a case, an associated type, and an external
+    /// declaration have none.
+    #[must_use]
+    pub fn has_body(&self, declaration: &ResolvedDeclaration) -> bool {
+        self.bodies()
+            .get(declaration.source_id())
+            .is_some_and(|spans| spans.contains(&declaration.span()))
+    }
+
+    /// Whether the body side of `declaration` is stated: it has a body
+    /// ([`Self::has_body`]) and that body was checked to its end
+    /// ([`vibra_types::Facts::sound`]).
+    fn body_stated(&self, declaration: &ResolvedDeclaration) -> bool {
+        self.has_body(declaration)
+            && self
+                .check
+                .facts()
+                .sound(declaration.source_id(), declaration.span())
+    }
+
+    /// The application records of the body of `declaration`, sorted by
+    /// `source`: the list exactly where its body side is stated
+    /// ([`Self::body_stated`]), and `Some(None)` otherwise. The one builder
+    /// of the `applications` of a `facts` record, which `calls` and
+    /// `applications` filter. `None` when one of them cannot be stated.
+    fn body_applications(
+        &self,
+        declaration: &ResolvedDeclaration,
+    ) -> Option<Option<Vec<Json>>> {
+        if !self.body_stated(declaration) {
+            return Some(None);
+        }
+        let mut applications = self
+            .applications()
+            .get(declaration.identity().as_str())
+            .cloned()
+            .unwrap_or_default();
+        applications.sort_by(|(left, ..), (right, ..)| source_order(left, right));
+        applications
+            .into_iter()
+            .map(|(key, status, application)| {
+                (status != FactStatus::Unavailable)
+                    .then(|| application_record(key, application))
+                    .flatten()
+            })
+            .collect::<Option<Vec<_>>>()
+            .map(Some)
+    }
+
+    /// The declaration records of every declaration of the local package,
+    /// its modules included, sorted by the UTF-8 bytes of `id`: the
+    /// `declarations` of the index and the `declarations` expansion. `None`
+    /// when one of them cannot be stated.
+    #[must_use]
+    pub fn declaration_records(&self) -> Option<Vec<Json>> {
+        let modules = self
+            .local
+            .iter()
+            .map(|source_id| self.module_record(source_id));
+        let declarations = self
+            .local_declarations()
+            .map(|declaration| self.declaration_record(declaration));
+        let mut found = modules.chain(declarations).collect::<Option<Vec<_>>>()?;
+        let id = |record: &Json| match record {
+            Json::Object(fields) => fields.first().map(|(_, id)| id.clone()),
+            _ => None,
+        };
+        found.sort_by_cached_key(|record| match id(record) {
+            Some(Json::String(id)) => id,
+            _ => String::new(),
+        });
+        Some(found)
+    }
+
+    /// The span of every declaration of each local module that has a body,
+    /// read from the module's syntax tree with a stack of its own.
+    fn bodies(&self) -> &BTreeMap<&'a str, Vec<ByteSpan>> {
+        self.bodies.get_or_init(|| {
+            let snapshot: &'a SourceSnapshot = self.snapshot;
+            snapshot
+                .modules()
+                .filter(|module| self.is_local(module.source_id()))
+                .map(|module| {
+                    let document =
+                        parse_source(Some(module.source_id()), module.bytes());
+                    (module.source_id(), bodies_of(&document))
+                })
+                .collect()
+        })
     }
 
     /// Whether the module `source_id` belongs to the local package: the
@@ -482,10 +597,7 @@ impl<'a> Records<'a> {
             DeclarationKind::Interface | DeclarationKind::AssociatedType => Json::Null,
             _ => record_field(&claim, "signature").unwrap_or(Json::Null),
         };
-        let checked = self
-            .check
-            .facts()
-            .sound(declaration.source_id(), declaration.span());
+        let checked = self.body_stated(declaration);
         let (ceiling, effects) = match kind {
             DeclarationKind::Proc | DeclarationKind::Test => {
                 let (ceiling, effects) = self.rows(identity, &signature);
@@ -494,25 +606,9 @@ impl<'a> Records<'a> {
             _ => (Json::Null, Json::Null),
         };
         let errors = errors(&signature);
-        let applications = if checked {
-            let mut applications = self
-                .applications()
-                .get(identity)
-                .cloned()
-                .unwrap_or_default();
-            applications.sort_by(|(left, ..), (right, ..)| source_order(left, right));
-            Json::Array(
-                applications
-                    .into_iter()
-                    .map(|(key, status, application)| {
-                        (status != FactStatus::Unavailable)
-                            .then(|| application_record(key, application))
-                            .flatten()
-                    })
-                    .collect::<Option<Vec<_>>>()?,
-            )
-        } else {
-            Json::Null
+        let applications = match self.body_applications(declaration)? {
+            Some(applications) => Json::Array(applications),
+            None => Json::Null,
         };
         let contracts = match record_field(&claim, "guards")? {
             Json::Array(guards) => guards
@@ -567,6 +663,33 @@ impl<'a> Records<'a> {
 
 /// An application fact of the check: its node, its status, and the fact.
 type Application<'a> = (&'a NodeKey, FactStatus, &'a ApplicationFact);
+
+/// The span of every declaration of `document` that has a body
+/// ([`Records::has_body`]), walked with a stack of its own.
+fn bodies_of(document: &vibra_syntax::Document) -> Vec<ByteSpan> {
+    let (Some(root), Some(text)) = (document.root(), document.text()) else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    let mut stack: Vec<&CstNode> = vec![root];
+    while let Some(node) = stack.pop() {
+        let body = match node.kind() {
+            SyntaxKind::FnDecl | SyntaxKind::ProcDecl => Callable::new(node, text)
+                .is_some_and(|callable| callable.body().is_some()),
+            SyntaxKind::Test | SyntaxKind::ModuleLet => true,
+            SyntaxKind::TypeDecl => TypeDecl::new(node, text)
+                .and_then(|view| view.invariant())
+                .and_then(|invariant| invariant.predicate())
+                .is_some_and(|predicate| predicate.node().kind() == SyntaxKind::AnonFn),
+            _ => false,
+        };
+        if body {
+            found.push(node.span());
+        }
+        stack.extend(node.children());
+    }
+    found
+}
 
 /// The ordinary result error types of a declaration whose signature record
 /// is `signature`: the error type `E` of a result written `Result(T E)`;
@@ -692,31 +815,22 @@ fn nullable_type(ty: Option<&vibra_ir::Type>) -> Option<Json> {
 // The expansions.
 
 /// The records of the query's check and the subject's identity; `None` when
-/// the snapshot does not resolve, the check did not run, or the subject
-/// names no declaration.
+/// the check did not run or the subject names no declaration.
 fn records<'a>(
     capture: &'a WorkspaceCapture,
     resolved: &'a Resolved,
 ) -> Option<(Records<'a>, &'a str)> {
-    let records = package(capture, resolved)?;
+    let records = parsed_package(capture, resolved)?;
     let subject = resolved.identity()?.canonical.as_str();
     Some((records, subject))
 }
 
-/// The records of the query's check; `None` when the snapshot does not
-/// resolve or the check did not run.
-fn package<'a>(
-    capture: &'a WorkspaceCapture,
-    resolved: &'a Resolved,
-) -> Option<Records<'a>> {
-    parsed_package(capture, resolved).filter(|records| !records.resolution.has_errors())
-}
-
-/// The records of the query's check, whatever errors its resolution holds;
-/// `None` when nothing was resolved or the check did not run. A resolution
-/// error removes no declaration from the resolution's list, and a module
-/// that does not parse has no canonical text, so no record of it can be
-/// stated: a list read from these records is never silently shorter.
+/// The records of the query's check, whatever errors its resolution or its
+/// check holds; `None` when nothing was resolved or the check did not run,
+/// as it does not beside a module that does not parse. A resolution error
+/// removes no declaration from the resolution's list, and each record
+/// states what its own declaration's facts decide, so a list read from
+/// these records is never silently shorter.
 pub(super) fn parsed_package<'a>(
     capture: &'a WorkspaceCapture,
     resolved: &'a Resolved,
@@ -734,14 +848,19 @@ pub(super) fn parsed_package<'a>(
     Some(records)
 }
 
-/// The member of `items`: the list, or unavailable when an item could not
-/// be stated.
-fn list(items: Option<Vec<Json>>) -> Member {
-    items.map_or_else(Member::unavailable, |items| member(Json::Array(items)))
+/// The member of `items` with `status`: the list, or unavailable when an
+/// item could not be stated.
+fn list(items: Option<Vec<Json>>, status: MemberStatus) -> Member {
+    items.map_or_else(Member::unavailable, |items| Member {
+        status,
+        value: Some(MemberValue::Semantic(Json::Array(items))),
+    })
 }
 
 /// The `references` expansion: the reference records of the local package
 /// whose `to` is the subject, sorted by `source`, then `start`, then `end`.
+/// A name is bound by resolution alone, so the list is `exact` beside any
+/// error of checking.
 #[must_use]
 pub fn references(
     capture: &WorkspaceCapture,
@@ -773,13 +892,16 @@ pub fn references(
             .into_iter()
             .map(|reference| records.reference_record(reference))
             .collect(),
+        MemberStatus::Exact,
     )
 }
 
-/// The `members` expansion: the declaration records of the subject's
-/// members, the declarations of its module whose owner path is the
-/// subject's own path, sorted by the UTF-8 bytes of `id`; empty for a
-/// declaration that has none.
+/// The `members` expansion: the declaration records of the declarations
+/// directly inside the subject, sorted by the UTF-8 bytes of `id`. For a
+/// type or an interface those are the declarations of its module whose
+/// owner path is the subject's own path, its members and cases; for a
+/// module its top-level declarations, those of the module with no owner.
+/// A declaration with nothing inside it has an exact empty list.
 #[must_use]
 pub fn members(
     capture: &WorkspaceCapture,
@@ -790,25 +912,49 @@ pub fn members(
     let Some((records, subject)) = records(capture, resolved) else {
         return Member::unavailable();
     };
-    let Some(owner) = records
-        .local_declarations()
-        .find(|declaration| declaration.identity().as_str() == subject)
-    else {
-        return Member::unavailable();
-    };
-    let anchor = owner.anchor();
-    let path = if anchor.owner().is_empty() {
-        anchor.name().to_owned()
+    let inside = if let Some(module) = records.local.iter().find_map(|source_id| {
+        let identity = module_identity(records.snapshot, source_id)?;
+        (identity.canonical == subject)
+            .then(|| {
+                records
+                    .snapshot
+                    .modules()
+                    .find(|module| module.source_id() == *source_id)
+            })
+            .flatten()
+    }) {
+        let path = module.path().to_owned();
+        records
+            .local_declarations()
+            .filter(|declaration| {
+                let anchor = declaration.anchor();
+                anchor.kind() != DeclarationKind::Module
+                    && anchor.module() == path
+                    && anchor.owner().is_empty()
+            })
+            .collect::<Vec<_>>()
     } else {
-        format!("{}.{}", anchor.owner(), anchor.name())
+        let Some(owner) = records
+            .local_declarations()
+            .find(|declaration| declaration.identity().as_str() == subject)
+        else {
+            return Member::unavailable();
+        };
+        let anchor = owner.anchor();
+        let path = if anchor.owner().is_empty() {
+            anchor.name().to_owned()
+        } else {
+            format!("{}.{}", anchor.owner(), anchor.name())
+        };
+        records
+            .local_declarations()
+            .filter(|declaration| {
+                declaration.anchor().module() == anchor.module()
+                    && declaration.anchor().owner() == path
+            })
+            .collect::<Vec<_>>()
     };
-    let mut found = records
-        .local_declarations()
-        .filter(|declaration| {
-            declaration.anchor().module() == anchor.module()
-                && declaration.anchor().owner() == path
-        })
-        .collect::<Vec<_>>();
+    let mut found = inside;
     found.sort_by(|left, right| {
         left.identity()
             .as_str()
@@ -820,43 +966,82 @@ pub fn members(
             .into_iter()
             .map(|declaration| records.declaration_record(declaration))
             .collect(),
+        MemberStatus::Exact,
     )
 }
 
-/// The application records whose callee is the subject and whose kind
-/// `keeps` keeps, sorted by `source`.
+/// Whether the application record `record` applies `subject`: its `callee`
+/// is the subject, or its `dispatch.member` is.
+fn applies(record: &Json, subject: &str) -> bool {
+    let named = |value: Option<Json>| value == Some(Json::string(subject));
+    named(get(record, "callee"))
+        || get(record, "dispatch")
+            .is_some_and(|dispatch| named(get(&dispatch, "member")))
+}
+
+/// The application records of the local package's bodies that apply the
+/// subject and whose kind `keeps` keeps, sorted by `source`: the
+/// `applications` of the index's `facts` records filtered, read through the
+/// one builder ([`Records::body_applications`]), each body of a member of
+/// an `impl` block included. `recovered` when a body of the local package
+/// was not checked to its end, so that an application of the subject may be
+/// missing; unavailable at a member of an `impl` block, since no
+/// application record states which implementation a selection chose.
 fn applied(
     capture: &WorkspaceCapture,
     resolved: &Resolved,
-    keeps: fn(ApplicationKind) -> bool,
+    keeps: fn(&str) -> bool,
 ) -> Member {
     let Some((records, subject)) = records(capture, resolved) else {
         return Member::unavailable();
     };
-    let mut found = records
-        .check
-        .facts()
-        .nodes()
-        .filter(|(key, _)| records.is_local(&key.source_id))
-        .filter_map(|(key, fact)| {
-            let application = fact.application.value.as_deref()?;
-            (fact.application.status != FactStatus::Unavailable
-                && application.callee.as_deref() == Some(subject)
-                && keeps(application.kind))
-            .then_some((key, application))
-        })
-        .collect::<Vec<_>>();
-    found.sort_by(|(left, _), (right, _)| source_order(left, right));
-    list(
-        found
-            .into_iter()
-            .map(|(key, application)| application_record(key, application))
-            .collect(),
-    )
+    let local = || {
+        records
+            .resolution
+            .declarations()
+            .iter()
+            .filter(|declaration| records.is_local(declaration.source_id()))
+    };
+    if local().any(|declaration| {
+        declaration.implementation().is_some()
+            && declaration.identity().as_str() == subject
+    }) {
+        return Member::unavailable();
+    }
+    let mut status = MemberStatus::Exact;
+    let mut found = Vec::new();
+    for declaration in local() {
+        match records.body_applications(declaration) {
+            None => return Member::unavailable(),
+            Some(None) => {
+                if records.has_body(declaration) {
+                    status = MemberStatus::Recovered;
+                }
+            }
+            Some(Some(applications)) => found.extend(applications.into_iter().filter(|record| {
+                applies(record, subject)
+                    && matches!(get(record, "kind"), Some(Json::String(kind)) if keeps(&kind))
+            })),
+        }
+    }
+    found.sort_by_cached_key(|record| {
+        let source = get(record, "source");
+        let part = |name: &str| source.as_ref().and_then(|source| get(source, name));
+        let number = |name: &str| match part(name) {
+            Some(Json::Integer(number)) => number,
+            _ => 0,
+        };
+        let source_id = match part("sourceId") {
+            Some(Json::String(source_id)) => source_id,
+            _ => String::new(),
+        };
+        (source_id, number("start"), number("end"))
+    });
+    list(Some(found), status)
 }
 
 /// The `calls` expansion: the application facts that execute the subject,
-/// of kind `@function` or `@procPlan`.
+/// of kind `@function`, `@procPlan`, or `@contract`.
 #[must_use]
 pub fn calls(
     capture: &WorkspaceCapture,
@@ -865,12 +1050,12 @@ pub fn calls(
 ) -> Member {
     let _ = options;
     applied(capture, resolved, |kind| {
-        matches!(kind, ApplicationKind::Function | ApplicationKind::ProcPlan)
+        matches!(kind, "@function" | "@procPlan" | "@contract")
     })
 }
 
-/// The `applications` expansion: every application fact whose callee is
-/// the subject, constructions and the building of plans included. A record
+/// The `applications` expansion: every application fact that applies the
+/// subject, constructions and the building of plans included. A record
 /// projection and a collection lookup apply no declaration, so neither is
 /// in any list.
 #[must_use]
@@ -885,9 +1070,9 @@ pub fn applications(
 
 /// The `declarations` expansion: the declaration records of every
 /// declaration of the local package, its modules included, sorted by the
-/// UTF-8 bytes of `id`, whatever the subject. It is decided per
-/// declaration: an error elsewhere, a name error included, leaves the
-/// records of the sound declarations stated.
+/// UTF-8 bytes of `id`, whatever the subject ([`Records::declaration_records`]).
+/// It is decided per declaration: an error of resolution or of checking
+/// elsewhere leaves the records of the sound declarations stated.
 #[must_use]
 pub fn declarations(
     capture: &WorkspaceCapture,
@@ -898,24 +1083,7 @@ pub fn declarations(
     let Some(records) = parsed_package(capture, resolved) else {
         return Member::unavailable();
     };
-    let modules = records
-        .local
-        .iter()
-        .map(|source_id| records.module_record(source_id));
-    let declarations = records
-        .local_declarations()
-        .map(|declaration| records.declaration_record(declaration));
-    let Some(mut found) = modules.chain(declarations).collect::<Option<Vec<_>>>()
-    else {
-        return Member::unavailable();
-    };
-    let id = |record: &Json| match record {
-        Json::Object(fields) => fields.first().map(|(_, id)| id.clone()),
-        _ => None,
-    };
-    found.sort_by_cached_key(|record| match id(record) {
-        Some(Json::String(id)) => id,
-        _ => String::new(),
-    });
-    member(Json::Array(found))
+    records
+        .declaration_records()
+        .map_or_else(Member::unavailable, |found| member(Json::Array(found)))
 }

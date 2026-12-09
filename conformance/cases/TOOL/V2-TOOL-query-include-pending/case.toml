@@ -2,14 +2,14 @@ id = "V2-TOOL-query-include-pending"
 rule = "V2-TOOL-query-include-pending"
 profile = "toolingV2"
 operation = "query"
-description = "05-tooling.md#index-records: the index member at an entity subject is the index of the local package: no declaration without --expand declarations, its implementation, and every reference resolution binds, the dependency's none"
+description = "05-tooling.md#index-records: the index member at an entity subject is the index of the workspace, whole without --expand declarations: the chapter's example of the hello project, at the subject @hello.main.main"
 
 [inputs]
 tree = "tree"
 project = "tree/project.vibon"
-subject = '@app.math.double'
+subject = '@hello.main.main'
 include = ["index"]
 
 [expect]
 verdict = "accepted"
-query = "query.vibon"
+index = "index.vibon"

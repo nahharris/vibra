@@ -20,8 +20,9 @@ const BROKEN: &str = "fn bad returns r: I32 do\n  return I32.add(\"x\" 1i32)\nen
 /// "JSON validates": with and without `--expand declarations`, the
 /// envelope of `@workspace --include index` exits 0 and validates
 /// ([`envelope_in`] checks it against the command-result schema), and its
-/// `metadata.index` validates against the index schema, for a tree with an
-/// implementation and facts and for a tree with a body error.
+/// `metadata.index` validates against the index schema and states its
+/// declarations, for a tree with an implementation and facts and for a tree
+/// with a body error.
 #[test]
 fn every_index_envelope_validates() {
     let model =
@@ -45,9 +46,12 @@ fn every_index_envelope_validates() {
             assert_eq!(index["format"], "@index.v2", "{document}");
             vibra_schema::validate_against(vibra_schema::index::INDEX_SCHEMA_ID, index)
                 .expect("the index validates");
+            // The index is whole wherever it is stated (RB-09 of the
+            // breadth review): every declaration, with or without
+            // `--expand declarations`.
             assert_eq!(
                 index["declarations"].as_array().map(Vec::is_empty),
-                Some(expand.is_empty()),
+                Some(false),
                 "{document}"
             );
         }

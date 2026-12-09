@@ -500,19 +500,69 @@ fn the_index_is_the_same_at_every_subject() {
     }
 }
 
-/// `V2-TOOL-index-without-expand`: `--include index` alone lists no
-/// declaration record, and every implementation and reference.
+/// `V2-TOOL-index-without-expand` (RB-09 of the breadth review): the index
+/// is whole wherever it is stated. `--include index` alone states every
+/// declaration of the local package, so its index is the one
+/// `--expand declarations` gives, byte for byte, and its `declarations` is
+/// not empty.
 #[test]
-fn without_the_expansion_no_declaration_is_listed() {
+fn the_index_is_whole_without_the_expansion() {
     let tree =
         TempDir::project("index-no-expand", LIBRARY, &[("src/app/main.vib", FACTS)]);
-    let alone = index_of(&payload(tree.path(), false)).clone();
-    let whole = index(tree.path());
-    assert_eq!(get(&alone, "declarations"), &Json::Array(Vec::new()));
+    let alone = payload(tree.path(), false);
+    let whole = payload(tree.path(), true);
+    assert_eq!(index_of(&alone), index_of(&whole));
+    assert_eq!(index_text(&alone), index_text(&whole));
+    assert!(!items(get(index_of(&alone), "declarations")).is_empty());
+}
+
+/// The tree of RB-10 (`evidence/review-breadth.md`): an interface with an
+/// associated type, an abstract `fn` member, and an abstract operation; a
+/// variant type with two cases; a function; and a module value whose
+/// initializer applies the function.
+const NO_BODY: &str = "interface Source\n  type Item endtype\n  fn first takes {value: Self} returns item: Item endfn\n  \
+proc emit takes {value: Self} returns done: Void endproc\nendinterface\n\n\
+type Shape\n  case circle {r: I32}\n  case dot\nendtype\n\n\
+fn seven returns n: I32 do return 7i32 endfn\n\n\
+let answer: I32 be seven() endlet\n";
+
+/// RB-10, `V2-TOOL-fix-index-no-body`: a declaration with no body has no
+/// body side. The interface, its associated type, its abstract `fn` and
+/// abstract operation, the type, and its two cases each state `effects`
+/// and `applications` as `null` wherever they state `facts`; the module
+/// value, whose initializer is a body, states its one application, the call
+/// of `seven`, and `seven` its empty list.
+#[test]
+fn a_declaration_with_no_body_has_no_body_side() {
+    let tree =
+        TempDir::project("index-no-body", LIBRARY, &[("src/app/main.vib", NO_BODY)]);
+    let index = index(tree.path());
+    for text in [
+        "interface Source",
+        "type Item endtype",
+        "fn first takes",
+        "proc emit takes",
+        "type Shape",
+        "case circle",
+        "case dot",
+    ] {
+        let facts = get(declaration(&index, text), "facts");
+        if matches!(facts, Json::Null) {
+            continue;
+        }
+        assert_eq!(get(facts, "applications"), &Json::Null, "{text}: {facts}");
+        assert_eq!(get(facts, "effects"), &Json::Null, "{text}: {facts}");
+    }
+    let seven = get(declaration(&index, "fn seven"), "id").clone();
+    let answer = get(declaration(&index, "let answer"), "facts");
+    let applications = items(get(answer, "applications"));
+    assert_eq!(applications.len(), 1, "{answer}");
+    assert_eq!(get(&applications[0], "callee"), &seven);
     assert_eq!(
-        get(&alone, "implementations"),
-        get(&whole, "implementations")
+        get(
+            get(declaration(&index, "fn seven"), "facts"),
+            "applications"
+        ),
+        &Json::Array(Vec::new())
     );
-    assert_eq!(get(&alone, "references"), get(&whole, "references"));
-    assert!(!items(get(&alone, "references")).is_empty());
 }
