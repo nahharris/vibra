@@ -1,5 +1,5 @@
-id = "V2-TOOL-query-include-pending"
-rule = "V2-TOOL-query-include-pending"
+id = "V2-TOOL-query-index-at-entity"
+rule = "V2-TOOL-query-index-at-entity"
 profile = "toolingV2"
 operation = "query"
 description = "05-tooling.md#index-records: the index member at an entity subject is the index of the workspace, whole without --expand declarations: the chapter's example of the hello project, at the subject @hello.main.main"

@@ -236,12 +236,12 @@ fn a_code_subject_reads_the_registry() {
     }
 }
 
-/// `V2-TOOL-query-include-pending`: the `index` member, the last one a
-/// later step produced, answers at an entity subject with the index of the
-/// local package (step 33).
+/// `V2-TOOL-query-index-at-entity`: the `index` member answers at an entity subject with the
+/// index of the local package, which describes the workspace and not the
+/// subject (05, "Index records").
 #[test]
 fn the_index_include_answers_at_an_entity() {
-    let directory = tree("query-pending", &[]);
+    let directory = tree("query-index-at-entity", &[]);
     let capture = captured(&directory);
     let result = query(
         &capture,
