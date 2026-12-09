@@ -158,3 +158,46 @@ fn an_expansion_past_the_bound_is_the_exhausted_envelope() {
     assert_eq!(document["payload"]["expansions"], json!({"references": []}));
     assert!(outcome.stdout.len() < 4 * 1024, "{}", outcome.stdout.len());
 }
+
+// ---------------------------------------------------------------------------
+// Step 38: a member is called through its interface's path (RB-11).
+
+/// RB-11, `V2-TYPE-NAMES-interface-member-through-path`: the review's
+/// module with the member called through its interface's path,
+/// `Source.first(value)` for a `value` of the type parameter `T` under
+/// `given {T: Source}`, is accepted by `check`, and the application at its
+/// parenthesis is a contract application whose dispatch is `closed`, the
+/// receiver a type parameter in scope (chapter 05, the dispatch fact). Its
+/// two neighbours, `T.first(value)` and `T.second(value)`, are the cases
+/// `V2-TYPE-NAMES-parameter-member` and
+/// `V2-TYPE-NAMES-parameter-unknown-member`.
+#[test]
+fn a_member_through_its_interface_s_path_is_closed() {
+    let module = "interface Source\n  visibility @public\n  fn first\n    takes {value: Self}\n    returns item: I32\n  endfn\nendinterface\n\n\
+fn viaParameter(T)\n  takes {value: T}\n  returns n: I32\n  given {T: Source}\n  visibility @public\n  do\n    return Source.first(value)\nendfn\n";
+    let tree =
+        TempDir::project("cli-through-path", LIBRARY, &[("src/app/m.vib", module)]);
+    let (code, checked) = envelope_in(tree.path(), &["--format", "json", "check"]);
+    assert_eq!(code, 0, "{checked}");
+    assert_eq!(checked["diagnostics"], json!([]), "{checked}");
+    let at = module.find("(value)").expect("the call");
+    let (code, document) = envelope_in(
+        tree.path(),
+        &[
+            "--format",
+            "json",
+            "query",
+            &format!("src/app/m.vib:{at}"),
+            "--include",
+            "signature",
+        ],
+    );
+    assert_eq!(code, 0, "{document}");
+    let application = &document["payload"]["metadata"]["signature"]["application"];
+    assert_eq!(application["status"], "exact", "{document}");
+    assert_eq!(application["value"]["kind"], "@contract", "{document}");
+    assert_eq!(
+        application["value"]["dispatch"]["value"]["selection"], "closed",
+        "{document}"
+    );
+}

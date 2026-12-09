@@ -766,7 +766,24 @@ impl<'a> Walker<'_, 'a, '_> {
         let owner = match entity {
             Entity::Failed => return None,
             Entity::Local => return Some(Step::Value),
-            Entity::Param(_) | Entity::Associated(..) | Entity::SelfType(None) => {
+            // A type parameter has no members: a member is called through
+            // its path, the interface's (chapter 02, "A member is called
+            // through its path").
+            Entity::Param(declared) => {
+                let diagnostic = at(
+                    DiagnosticCode::NameUnknownSymbol,
+                    self.source_id(),
+                    part.span(),
+                    format!(
+                        "a type parameter has no members; `{}` names nothing: call a member through its interface's path",
+                        part.text()
+                    ),
+                )
+                .with_related(declared, "the type parameter");
+                self.report(diagnostic);
+                return None;
+            }
+            Entity::Associated(..) | Entity::SelfType(None) => {
                 return Some(Step::Dispatch);
             }
             Entity::Module(_) | Entity::Any => {

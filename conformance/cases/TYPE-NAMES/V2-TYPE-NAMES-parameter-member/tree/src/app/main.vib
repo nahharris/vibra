@@ -1,0 +1,16 @@
+interface Source
+  visibility @public
+  fn first
+    takes {value: Self}
+    returns item: I32
+  endfn
+endinterface
+
+fn viaParameter(T)
+  takes {value: T}
+  returns n: I32
+  given {T: Source}
+  visibility @public
+  do
+    return T.first(value)
+endfn
