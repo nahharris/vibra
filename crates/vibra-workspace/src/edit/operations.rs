@@ -343,7 +343,7 @@ fn planned_unit(
     resolved: &[Resolved],
     target: Option<&str>,
 ) -> Planned {
-    if let Some(refusal) = nesting(resolved) {
+    if let Some(refusal) = nesting(capture, operations, resolved) {
         let plan = written_plan(capture, operations, resolved);
         return Planned::Invalid(
             Box::new(Proposal {
@@ -822,12 +822,27 @@ fn module_items(index: usize, text: &str) -> Result<Fragment, Box<Planned>> {
 /// slot of its own at the empty place where it would be written, so two
 /// different sections of one declaration never overlap, present or absent,
 /// and are composed in canonical order. Two inserts into one container are
-/// composed in list order. A module's import block, which `imports`
-/// replaces, is a slot of the module: an insert into the module overlaps it.
-fn nesting(resolved: &[Resolved]) -> Option<Diagnostic> {
+/// composed in list order. The slot an operation names is decided by the
+/// operation, never by whether it changes anything: `imports` names its
+/// module's import block ([`import_block_overlap`]), whether the block
+/// changes or not.
+fn nesting(
+    capture: &WorkspaceCapture,
+    operations: &[Operation],
+    resolved: &[Resolved],
+) -> Option<Diagnostic> {
+    if let Some(refusal) = import_block_overlap(capture, operations, resolved) {
+        return Some(refusal);
+    }
+    let organizes = |one: &Resolved| {
+        matches!(operations.get(one.index), Some(Operation::Imports { .. }))
+    };
     for (at, first) in resolved.iter().enumerate() {
         for second in resolved.iter().skip(at + 1) {
-            if first.slot.path != second.slot.path {
+            if first.slot.path != second.slot.path
+                || organizes(first)
+                || organizes(second)
+            {
                 continue;
             }
             let clash = match (first.act, second.act) {
@@ -876,6 +891,68 @@ fn nesting(resolved: &[Resolved]) -> Option<Diagnostic> {
                 );
             }
         }
+    }
+    None
+}
+
+/// The `@tool.invalidPlan` of the first `imports` operation and another
+/// change of the same module that overlap (05, "Transactional edit
+/// plans"). `imports` names the module's import block: the place of every
+/// `use` of the module, whether its imports change or not. An insert names
+/// the place its items go, so it overlaps the block exactly when its text
+/// holds a `use`, whose place is in the block; an insert of other forms
+/// names the place after the module's items and is composed with it. Any
+/// other change overlaps the block when it touches a `use` of the module.
+fn import_block_overlap(
+    capture: &WorkspaceCapture,
+    operations: &[Operation],
+    resolved: &[Resolved],
+) -> Option<Diagnostic> {
+    for (index, operation) in operations.iter().enumerate() {
+        let Operation::Imports { path } = operation else {
+            continue;
+        };
+        let uses = slot::position_document(capture, path)
+            .ok()
+            .and_then(|document| {
+                document.root().map(|root| {
+                    root.children()
+                        .iter()
+                        .filter(|node| node.kind() == SyntaxKind::Use)
+                        .map(CstNode::span)
+                        .collect::<Vec<_>>()
+                })
+            })
+            .unwrap_or_default();
+        let Some(other) = resolved.iter().find(|one| {
+            one.index != index
+                && one.slot.path == *path
+                && match one.act {
+                    Act::Print => false,
+                    Act::Insert => one.fragment.as_ref().is_some_and(|fragment| {
+                        fragment
+                            .nodes()
+                            .iter()
+                            .any(|node| node.kind() == SyntaxKind::Use)
+                    }),
+                    _ => uses.iter().any(|span| {
+                        span.start() < one.span.end() && one.span.start() < span.end()
+                    }),
+                }
+        }) else {
+            continue;
+        };
+        let (first, second) = (index.min(other.index), index.max(other.index));
+        return Some(
+            Diagnostic::new(
+                DiagnosticCode::ToolInvalidPlan,
+                ByteSpan::empty_at(0),
+                format!(
+                    "the slots of operations {first} and {second} of `{path}` nest or overlap: an import is written into the import block `imports` organizes"
+                ),
+            )
+            .with_related_source(path.clone(), other.span, "the change of the import block"),
+        );
     }
     None
 }

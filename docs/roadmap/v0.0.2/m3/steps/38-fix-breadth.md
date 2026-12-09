@@ -120,6 +120,8 @@ Written by the step from the findings; ids `V2-TOOL-fix-eval-*`,
 | `V2-TOOL-fix-rename-entry-whole-document` | negative | RB-18: the same rename with the review's project file on one line | one edit of `project.vibon` from offset 0, its replacement the canonical file with `entry: @app.main.start` | 05 Transactional edit plans |
 | `V2-TOOL-fix-rename-entry-voids` | negative | RB-18: the rename beside a current approval of the target | `voids` names the approval with the causes a fresh `check` states | 05 Transactional edit plans |
 | `V2-TOOL-fix-rename-effects-entry` | negative | RB-18: `edit rename @app.main.Log Journal` where `effects` names the local operation interface `Log` | the `effects` atom becomes `@app.main.Journal`; `check` accepts | 05 Transactional edit plans; Q19 |
+| `V2-TOOL-fix-imports-insert-composed` | negative | RB-20: `edit plan` of an insert of `fn four` into a module and `imports` of it, where the block changes and where it does not, in either order; an insert beside a `replace` of a body | each plan valid; the write holds the new function and the organized block | 05 Transactional edit plans; Q18 |
+| `V2-TOOL-fix-imports-insert-use-invalid` | negative | RB-20: an insert of a `use` beside `imports` of the same module, in both trees and either order | `@tool.invalidPlan`, nothing written | 05 Transactional edit plans; Q42 |
 | `ATK-fix-breadth-missing-import-assert-bound` | negative | RB-12: a test module that declares `fn assert` and has no import of `@std.assert` | `check` reports the diagnostic with `fixes` empty; `lint` answers `plan: null`; `lint --write` leaves the tree unchanged | 07 Diagnostics are a language surface |
 
 ## Diagnostics and schema changes

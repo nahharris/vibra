@@ -629,22 +629,23 @@ fn atk_edit_imports_apply() {
     }
 }
 
-/// The import block is a slot of the module: an insert into the module, or
-/// a change of one of its imports, overlaps it and the plan is invalid; a
-/// change of a body beside it is planned with it, in either order.
+/// The import block is the slot `imports` names: an insert whose text holds
+/// a `use`, or a change of one of its imports, overlaps it and the plan is
+/// invalid; an insert of another form and a change of a body beside it are
+/// planned with it, in either order.
 #[test]
-fn an_insert_into_the_module_or_a_change_of_an_import_overlaps_the_block() {
+fn an_insert_of_a_use_or_a_change_of_an_import_overlaps_the_block() {
     let tree = case_tree(SORTED);
     let atom = |text: &str| AtomText::parse(text).expect("an atom");
-    let insert = Operation::Insert {
+    let insert_use = Operation::Insert {
         subject: atom("@app.main"),
-        text: "fn two returns r: I32 do return 2i32 endfn".to_owned(),
+        text: "use @std.str enduse".to_owned(),
     };
     let replace_use = Operation::Replace {
         subject: atom("@app.main.str"),
         text: "use @std.str enduse".to_owned(),
     };
-    for other in [insert, replace_use] {
+    for other in [insert_use, replace_use] {
         for list in [
             [imports(MAIN), other.clone()],
             [other.clone(), imports(MAIN)],
@@ -656,19 +657,25 @@ fn an_insert_into_the_module_or_a_change_of_an_import_overlaps_the_block() {
             assert_eq!(refusal.code(), DiagnosticCode::ToolInvalidPlan);
         }
     }
+    let insert = Operation::Insert {
+        subject: atom("@app.main"),
+        text: "fn two returns r: I32 do return 2i32 endfn".to_owned(),
+    };
     let body = Operation::Replace {
         subject: atom("@app.main.origin.do"),
         text: "return model.Cents(1i32)".to_owned(),
     };
-    let first = planned_in(&tree, &[imports(MAIN), body.clone()]);
-    let second = planned_in(&tree, &[body, imports(MAIN)]);
-    let (Planned::Plan(first), Planned::Plan(second)) = (&first, &second) else {
-        panic!("no plan: {first:?} {second:?}");
-    };
-    assert_eq!(first.overlay, second.overlay);
-    let staged = staged(first, MAIN);
-    assert!(staged.starts_with("use @app.model enduse\n\n"), "{staged}");
-    assert!(staged.contains("return model.Cents(1i32)"), "{staged}");
+    for (other, written) in [(insert, "fn two"), (body, "return model.Cents(1i32)")] {
+        let first = planned_in(&tree, &[imports(MAIN), other.clone()]);
+        let second = planned_in(&tree, &[other, imports(MAIN)]);
+        let (Planned::Plan(first), Planned::Plan(second)) = (&first, &second) else {
+            panic!("no plan: {first:?} {second:?}");
+        };
+        assert_eq!(first.overlay, second.overlay);
+        let staged = staged(first, MAIN);
+        assert!(staged.starts_with("use @app.model enduse\n\n"), "{staged}");
+        assert!(staged.contains(written), "{staged}");
+    }
 }
 
 /// The imports deriver answers invalid input for another operation.

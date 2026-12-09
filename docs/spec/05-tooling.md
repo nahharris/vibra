@@ -1377,7 +1377,13 @@ their edits. `edit plan` applies several operations as one unit. Two of its
 operations overlap when one names the slot the other names or a slot
 inside it; two different sections of one declaration, present or absent,
 are two slots and never overlap, and absent sections written at one place
-are composed in canonical order whatever the order of the list. Each
+are composed in canonical order whatever the order of the list. The slot an
+operation names is decided by the operation, never by whether it changes
+anything: an `insert` names the place its items go in the container, so an
+insert of a `use` names the module's import block and an insert of other
+forms a place among the module's declarations; organizing imports names the
+import block; canonical format names none, being the print every plan ends
+with; a rename and a fix name the tokens and the slots they rewrite. Each
 operation names a slot and, for `replace`, the source text of exactly one
 node of the kind the slot holds, or, for `insert`, the source text of one or
 more items of the container's kind. The tool parses the text as that kind,

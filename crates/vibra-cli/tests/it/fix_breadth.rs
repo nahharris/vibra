@@ -796,3 +796,102 @@ fn v2_tool_fix_rename_effects_entry() {
     );
     assert_eq!(checked(&tree), (0, Vec::new()));
 }
+
+/// A module of the review's `edit plan` probe whose imports are out of order
+/// and one unused.
+const UNSORTED: &str = "use @std.fs.DirList enduse\n\nuse @app.ok enduse\n\nfn two\n  returns n: I32\n  visibility @public\n  do\n    return ok.one()\nendfn\n";
+
+/// A module of that probe whose imports need no change.
+const SORTED: &str = "use @app.ok enduse\n\nfn two\n  returns n: I32\n  visibility @public\n  do\n    return ok.one()\nendfn\n";
+
+/// The review's three-module tree of the `edit plan` probe.
+fn slots_tree(label: &str) -> TempDir {
+    TempDir::project(
+        label,
+        LIBRARY,
+        &[
+            ("src/app/ok.vib", ONE),
+            ("src/app/m.vib", UNSORTED),
+            ("src/app/s.vib", SORTED),
+        ],
+    )
+}
+
+/// The plan of `first` and `second`, in that order, as `edit plan` reads it.
+fn pair(first: &str, second: &str) -> String {
+    format!("[{first} {second}]")
+}
+
+/// `V2-TOOL-fix-imports-insert-composed` (RB-20): an insert of a function
+/// into a module and `imports` of that module name different slots, the
+/// place of the module's items and its import block, whatever the block
+/// holds: each plan of the two, in either order, is valid and its write
+/// holds the new function and the organized block. An insert beside a
+/// `replace` of a body of the same module is valid too.
+#[test]
+fn v2_tool_fix_imports_insert_composed() {
+    let four = "fn four\n  returns n: I32\n  do\n    return 4i32\nendfn\n";
+    let organized = format!(
+        "use @app.ok enduse\n\nfn two\n  returns n: I32\n  visibility @public\n  do\n    return ok.one()\nendfn\n\n{four}"
+    );
+    for (module, path) in [("@app.m", "src/app/m.vib"), ("@app.s", "src/app/s.vib")] {
+        let insert = format!(
+            "{{kind: @insert subject: {module} text: \"fn four returns n: I32 do return 4i32 endfn\"}}"
+        );
+        let imports = format!("{{kind: @imports path: \"{path}\"}}");
+        for (order, plan) in [
+            ("insert first", pair(&insert, &imports)),
+            ("imports first", pair(&imports, &insert)),
+        ] {
+            let tree = slots_tree("rb20-composed");
+            let (code, document) =
+                json_line(&tree, &["edit", "plan", &plan, "--write"]);
+            assert_eq!(code, 0, "{path}, {order}: {document}");
+            assert_eq!(document["result"], "@command.ok", "{path}, {order}");
+            assert_eq!(tree.read(path), organized, "{path}, {order}");
+        }
+    }
+    let tree = slots_tree("rb20-replace");
+    let plan = pair(
+        "{kind: @insert subject: @app.m text: \"fn four returns n: I32 do return 4i32 endfn\"}",
+        "{kind: @replace subject: @app.m.two.do text: \"return 2i32\"}",
+    );
+    let (code, document) = json_line(&tree, &["edit", "plan", &plan]);
+    assert_eq!(code, 0, "{document}");
+}
+
+/// `V2-TOOL-fix-imports-insert-use-invalid` (RB-20): an insert whose text
+/// holds a `use` writes into the import block, the slot `imports` names, so
+/// the two overlap: `@tool.invalidPlan` beside a block that changes and
+/// beside one that does not, in either order, with nothing written.
+#[test]
+fn v2_tool_fix_imports_insert_use_invalid() {
+    for (module, path, text) in [
+        ("@app.m", "src/app/m.vib", UNSORTED),
+        ("@app.s", "src/app/s.vib", SORTED),
+    ] {
+        let insert = format!(
+            "{{kind: @insert subject: {module} text: \"use @std.fs.FsError enduse\"}}"
+        );
+        let imports = format!("{{kind: @imports path: \"{path}\"}}");
+        for (order, plan) in [
+            ("insert first", pair(&insert, &imports)),
+            ("imports first", pair(&imports, &insert)),
+        ] {
+            let tree = slots_tree("rb20-use");
+            let (code, document) =
+                json_line(&tree, &["edit", "plan", &plan, "--write"]);
+            assert_eq!(code, 1, "{path}, {order}: {document}");
+            let codes = document["diagnostics"]
+                .as_array()
+                .expect("diagnostics")
+                .iter()
+                .map(|diagnostic| {
+                    diagnostic["code"].as_str().unwrap_or_default().to_owned()
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(codes, ["@tool.invalidPlan"], "{path}, {order}: {document}");
+            assert_eq!(tree.read(path), text, "{path}, {order}");
+        }
+    }
+}
