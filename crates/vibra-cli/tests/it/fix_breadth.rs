@@ -1,0 +1,167 @@
+//! The fixes of the breadth review, part a (M3 step 38): the edits. Each row
+//! is a probe of `docs/roadmap/v0.0.2/m3/evidence/review-breadth.md` run
+//! through the built tool on a tree the test writes, expected as the
+//! chapters and the integrator's rulings state it
+//! (`docs/spec/05-tooling.md`, "Transactional edit plans" and "Versioned
+//! envelope and results"; `docs/roadmap/v0.0.2/m3/spec-questions.md`, Q45).
+
+use serde_json::Value;
+
+use crate::support::{LIBRARY, TempDir, envelope_in};
+
+/// The one envelope of `arguments` in `tree`, in JSON format, which must
+/// validate, and the exit code.
+fn json_line(tree: &TempDir, arguments: &[&str]) -> (i32, Value) {
+    let mut line = vec!["--format", "json"];
+    line.extend_from_slice(arguments);
+    envelope_in(tree.path(), &line)
+}
+
+/// The plan's resulting diagnostics of `document`.
+fn resulting(document: &Value) -> Vec<Value> {
+    document["payload"]["plan"]["resultingDiagnostics"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no plan in {document}"))
+        .clone()
+}
+
+/// The diagnostics `check` renders for `tree`, with its exit code.
+fn checked(tree: &TempDir) -> (i32, Vec<Value>) {
+    let (code, document) = json_line(tree, &["check"]);
+    let diagnostics = document["diagnostics"]
+        .as_array()
+        .expect("diagnostics")
+        .clone();
+    (code, diagnostics)
+}
+
+/// A module whose `other` returns a sound value.
+const SOUND: &str =
+    "fn other\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+
+/// A module whose `other` names a member a builtin type does not have, so
+/// its diagnostic is related to a source of the standard library, and a
+/// sound `two`.
+const MISTAKE: &str = "fn other\n  returns n: I32\n  visibility @public\n  do\n    return I32.first(5i32)\nendfn\n\nfn two\n  returns n: I32\n  visibility @public\n  do\n    return 2i32\nendfn\n";
+
+/// A module whose row names one interface twice: `@effect.duplicateRoot`,
+/// with its safe fix.
+const DUPLICATE: &str = "use @std.fs.DirReadText enduse\n\nuse @std.fs.FsError enduse\n\nuse @std.fs.RelativePath enduse\n\nproc read\n  takes {reader: DirReadText}\n  returns text: Result(Str FsError)\n  performs {DirReadText DirReadText}\n  do\n    let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet\n    return await DirReadText.read(reader at)\nendproc\n";
+
+/// A module that reads the private representation of a type of `@std.iter`:
+/// `@name.inaccessibleRepresentation`, related to the type's name there.
+const PRIVATE: &str = "use @std.iter.MappedIter enduse\n\nfn f\n  takes {m: MappedIter(I32 I32)}\n  returns r: I32\n  visibility @public\n  do\n    let MappedIter(source: s f: g) be m endlet\n    return 1i32\nendfn\n";
+
+/// Asserts that `document` answers a plan whose result has `expected`, the
+/// diagnostics `check` renders for that result, and no trap.
+fn answers_the_check(label: &str, code: i32, document: &Value, expected: &[Value]) {
+    assert_eq!(code, 1, "{label}: {document}");
+    assert_eq!(document["result"], "@command.diagnostics", "{label}");
+    assert_eq!(document["status"], "refuted", "{label}");
+    let resulting = resulting(document);
+    assert_eq!(resulting, expected, "{label}");
+    assert!(
+        resulting.iter().any(|diagnostic| {
+            diagnostic["related"].as_array().is_some_and(|related| {
+                related.iter().any(|entry| {
+                    entry["span"]["sourceId"]
+                        .as_str()
+                        .is_some_and(|source| source.starts_with("@std."))
+                })
+            })
+        }),
+        "{label}: a related span in the standard library: {document}"
+    );
+}
+
+/// `ATK-fix-breadth-render-std-related` (RB-01): a `replace` whose result
+/// names a member `I32` does not have answers `@command.diagnostics` with
+/// the plan, its resulting diagnostic rendered as `check` renders it for the
+/// written tree, its related span in `@std.builtin` included.
+#[test]
+fn atk_fix_breadth_render_std_related() {
+    let tree = TempDir::project("rb01-replace", LIBRARY, &[("src/app/m.vib", SOUND)]);
+    let (code, preview) = json_line(
+        &tree,
+        &[
+            "edit",
+            "replace",
+            "@app.m.other.do",
+            "\"return I32.first(5i32)\"",
+        ],
+    );
+    let (written_code, written) = json_line(
+        &tree,
+        &[
+            "edit",
+            "replace",
+            "@app.m.other.do",
+            "\"return I32.first(5i32)\"",
+            "--write",
+        ],
+    );
+    let (check_code, expected) = checked(&tree);
+    assert_eq!(check_code, 1);
+    answers_the_check("preview", code, &preview, &expected);
+    answers_the_check("write", written_code, &written, &expected);
+    assert_eq!(written["payload"]["applied"], true);
+    assert_eq!(written["diagnostics"].as_array(), Some(&expected));
+}
+
+/// `ATK-fix-breadth-render-std-related-tree` (RB-01): in a tree that holds
+/// that mistake, `rename`, `imports`, a `@format` plan, and a written
+/// `replace` of a sound declaration each answer `@command.diagnostics` with
+/// the plan and the diagnostic `check` renders; the write states `applied:
+/// true` and writes.
+#[test]
+fn atk_fix_breadth_render_std_related_tree() {
+    let lines: [&[&str]; 4] = [
+        &["edit", "rename", "@app.m.two", "second"],
+        &["edit", "imports", "src/app/m.vib"],
+        &["edit", "plan", "[{kind: @format path: \"src/app/m.vib\"}]"],
+        &[
+            "edit",
+            "replace",
+            "@app.m.two.do",
+            "\"return 3i32\"",
+            "--write",
+        ],
+    ];
+    for line in lines {
+        let tree =
+            TempDir::project("rb01-tree", LIBRARY, &[("src/app/m.vib", MISTAKE)]);
+        let (check_code, expected) = checked(&tree);
+        assert_eq!(check_code, 1);
+        let (code, document) = json_line(&tree, line);
+        answers_the_check(&line.join(" "), code, &document, &expected);
+        if line.contains(&"--write") {
+            assert_eq!(document["payload"]["applied"], true, "{document}");
+            assert!(tree.read("src/app/m.vib").contains("return 3i32"));
+            assert_eq!(checked(&tree).1, expected);
+        }
+    }
+}
+
+/// `ATK-fix-breadth-render-std-related-lint` (RB-01): `lint` renders its
+/// plan through the same function; beside that mistake the plan of the
+/// repeated root's fix is answered, previewed and written, with the
+/// diagnostic `check` renders for the result.
+#[test]
+fn atk_fix_breadth_render_std_related_lint() {
+    let tree = TempDir::project(
+        "rb01-lint",
+        LIBRARY,
+        &[("src/app/m.vib", PRIVATE), ("src/app/r.vib", DUPLICATE)],
+    );
+    let (code, preview) = json_line(&tree, &["lint"]);
+    let (written_code, written) = json_line(&tree, &["lint", "--write"]);
+    let (check_code, expected) = checked(&tree);
+    assert_eq!(check_code, 1);
+    answers_the_check("lint", code, &preview, &expected);
+    answers_the_check("lint --write", written_code, &written, &expected);
+    assert_eq!(written["payload"]["applied"], true);
+    assert!(
+        tree.read("src/app/r.vib")
+            .contains("performs {DirReadText}\n")
+    );
+}

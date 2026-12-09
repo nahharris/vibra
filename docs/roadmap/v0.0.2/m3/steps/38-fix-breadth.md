@@ -92,6 +92,9 @@ Written by the step from the findings; ids `V2-TOOL-fix-eval-*`,
 | no regression | positive | the suites of the nine steps | unchanged | execution model |
 | eval and query round trip | positive | `query @app.temp.toF --include signature` then `eval` with the parameter's `typeInfo` copied from the signature record | the second command's argument decodes; the result is the value; this step is the first whose dependencies own both commands (15 and 16 through 29) | Q23: the two commands |
 | reference and registry parity | positive | `reference diagnostics` after step 32 | the two `@safe` capabilities appear as the registry holds them; `reference commands` lists `edit fix` as supported | 07 Required coverage 2; Q38 |
+| `ATK-fix-breadth-render-std-related` | negative | RB-01: `edit replace` of a body with `return I32.first(5i32)`, previewed and written | `@command.diagnostics` with the plan; its resulting diagnostic is the one `check` renders for the written tree, its related span in `@std.builtin` included; the write states `applied: true` | 05 Versioned envelope and results; Q45 |
+| `ATK-fix-breadth-render-std-related-tree` | negative | RB-01: in a tree that holds that body, `edit rename`, `edit imports`, a `@format` plan, and `edit replace --write` of a sound body | each `@command.diagnostics` with the plan and the diagnostic `check` renders; the write writes and states `applied: true` | 05 Versioned envelope and results; Q45 |
+| `ATK-fix-breadth-render-std-related-lint` | negative | RB-01: `lint` and `lint --write` beside a read of the private representation of a type of `@std.iter` | the plan of the repeated root's fix, with the diagnostic `check` renders for the result | 05 Versioned envelope and results; Q45 |
 
 ## Diagnostics and schema changes
 

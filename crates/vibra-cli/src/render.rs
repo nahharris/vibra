@@ -322,16 +322,34 @@ fn envelope(response: &Response) -> Result<Envelope, String> {
     envelope
         .workspace_revision
         .clone_from(&response.workspace_revision);
-    let mut indexes = response
-        .sources
+    envelope.diagnostics =
+        diagnostic_documents(&response.diagnostics, &response.sources)?;
+    envelope.payload = response.payload.clone();
+    envelope.approvals.clone_from(&response.approvals);
+    Ok(envelope)
+}
+
+/// The documents of `diagnostics`, each span rendered against the text
+/// `sources` holds for its source: the one rendering of a diagnostic, the
+/// envelope's and a plan's resulting diagnostics alike.
+///
+/// A span in an embedded library module is rendered against that module's
+/// text, named by its module atom; a span in a document the command read no
+/// text of, such as a pinned file that does not exist, against the empty
+/// text, where offset 0 is line 1, column 1: no diagnostic is a trap.
+///
+/// # Errors
+///
+/// A span that does not lie in the text it is rendered against.
+pub(crate) fn diagnostic_documents(
+    diagnostics: &[Diagnostic],
+    sources: &BTreeMap<String, String>,
+) -> Result<Vec<DiagnosticDocument>, String> {
+    let mut indexes = sources
         .iter()
         .map(|(source_id, text)| (source_id.clone(), LineIndex::new(text.as_str())))
         .collect::<BTreeMap<_, _>>();
-    // A span in an embedded library module is rendered against that module's
-    // text, named by its module atom; a span in a document the command read
-    // no text of, such as a pinned file that does not exist, against the
-    // empty text, where offset 0 is line 1, column 1: no refusal is a trap.
-    for source_id in response.diagnostics.iter().flat_map(|diagnostic| {
+    for source_id in diagnostics.iter().flat_map(|diagnostic| {
         diagnostic.source_id().into_iter().chain(
             diagnostic
                 .related()
@@ -344,22 +362,19 @@ fn envelope(response: &Response) -> Result<Envelope, String> {
             indexes.insert(source_id.to_owned(), LineIndex::new(text));
         }
     }
-    // A diagnostic with no location, or naming a source that was never read,
-    // is at offset 0 of the empty document.
+    // A diagnostic with no location is at offset 0 of the empty document.
     let empty = LineIndex::new("");
-    for diagnostic in &response.diagnostics {
-        let index = diagnostic
-            .source_id()
-            .and_then(|source_id| indexes.get(source_id))
-            .unwrap_or(&empty);
-        envelope.diagnostics.push(
+    diagnostics
+        .iter()
+        .map(|diagnostic| {
+            let index = diagnostic
+                .source_id()
+                .and_then(|source_id| indexes.get(source_id))
+                .unwrap_or(&empty);
             DiagnosticDocument::render_with_source_indexes(diagnostic, index, &indexes)
-                .map_err(|error| error.to_string())?,
-        );
-    }
-    envelope.payload = response.payload.clone();
-    envelope.approvals.clone_from(&response.approvals);
-    Ok(envelope)
+                .map_err(|error| error.to_string())
+        })
+        .collect()
 }
 
 /// The text of the source source_id: a captured project document, or an
