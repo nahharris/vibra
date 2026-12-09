@@ -243,9 +243,11 @@ Commit `a6607813`.
 
 ### RB-07
 
-**Ruling.** An expansion is the index's records filtered by the subject:
-`references`, `members`, `calls`, and `applications` are computed from the
-records the index states, by the builder the index uses, and their status
+**Ruling.** An expansion is built from the records the index reads, by the
+builders the index uses: `references`, `members`, and `declarations` are the
+index's records filtered by the subject, and `calls` and `applications` hold the
+applications of every body of the local package, the bodies of `impl` members
+included, which the index states in no record until Q66. Their status
 follows chapter 05 (`exact` where the list is complete, `recovered` where a
 body of the local package was not checked to its end; `references` rests on
 resolution alone).
@@ -264,16 +266,24 @@ module the reader rejects has a revision and no checked program; the index
 and every expansion are `unavailable`, never a shorter list; a plan over it,
 before or staged, is `complete: false` with empty `postconditions` and
 `voids`, its syntax diagnostics the `resultingDiagnostics`; a pinned
-approval is refused with `@tool.actionDenied`.
+approval is refused with `@tool.actionDenied`. The entry's claim is stated
+where its closure, its module and every module it imports directly or
+through others, holds no module that does not parse; otherwise the entry has
+no claim and its approval is `@stale` with a `@claim` cause.
 
 | Row | Holds | Seen failing |
 | --- | --- | --- |
 | `V2-TOOL-fix-index-unparsed-module` (`beside_a_module_that_does_not_parse_no_list_is_stated`, vibra-cli) | the subject's identity and the revision stated; the index and every expansion `unavailable`; at `helper()` the role, the identity, the observed type, and the application `exact` | holds on the start head; fails on `43067dbe` with the reader check of `parsed_package` removed (the expansions stated) |
 | `V2-TOOL-fix-index-plan-unparsed-module` (`a_plan_beside_a_module_that_does_not_parse_is_incomplete`, vibra-cli) | `edit replace` beside the module: `complete: false`, `postconditions` and `voids` empty, the two syntax diagnostics the `resultingDiagnostics` | a wording row; holds on the start head |
 | `V2-TOOL-fix-index-pin-unparsed-module` (the same test) | under `--expect-approval`, a preview and `--write` are `@tool.actionDenied`, nothing written | a wording row; holds on the start head |
+| `V2-TOOL-fix-index-claim-beside-unparsed-module` (`an_entry_whose_closure_does_not_parse_has_no_claim`, vibra-cli) | `bad.vib` does not parse and nothing imports it: `approve` states the claim, the approval `@current` | holds on the start head |
+| `V2-TOOL-fix-index-claim-unparsed-closure` (the same test) | the entry module imports it, directly and through `@app.mid`: `check`, `approve`, and `run` state the approval `@stale` with a `@claim` cause and no claim; `approve --write` writes no approval, over an approval or none; an edit pinned to it is refused | `5c08df3b`: `check` states the approval `@current` |
 
 Chapter 05 states the limit in "Index records" and in the cases of
-`complete`; Q67 holds the ruling. Commit `8fd73613`.
+`complete`; Q67 holds the ruling. The claim's half is decided at one site,
+`entry_claim` in `vibra-workspace/src/semantic.rs`, which the approval
+states and the presentation of `approve` both read. Commits `8fd73613`
+and `171dcc19`.
 
 ### RB-09
 
@@ -374,9 +384,10 @@ declaration or its `dispatch.member` is; at a member of an `impl` block
 | Row | Holds | Seen failing |
 | --- | --- | --- |
 | `V2-TOOL-fix-query-calls-interface-member` (`rb21_calls_at_an_interface_member_hold_its_contract_applications`, vibra-workspace) | at `@app.m.Source.first` the one `@contract` fact; at the `impl` member both `unavailable`, `references` the exact empty list | start head: `calls` `[]` |
+| `V2-TOOL-fix-query-calls-from-impl-member` (`calls_hold_the_applications_of_an_impl_member_s_body`, vibra-workspace) | at `helper`, which only an `impl` member's body calls, `calls` and `applications` hold that `@function` application, `exact`; the index's records filtered by `helper` hold none | a wording row; holds on the start head |
 
 Chapter 05, "Workspace queries", states the rule; Q34 and Q66 hold it.
-Commit `43067dbe`.
+Commits `43067dbe` and `62f2d89f`.
 
 ### RB-22
 
