@@ -1231,18 +1231,19 @@ decided per declaration, so an error elsewhere, a name error included, leaves
 the records of the sound declarations stated.
 
 A name token is a reference exactly when what it names has an identity, and a
-reference is recorded where resolution binds the name, its `to` the
-declaration named. A path, the bare name of an associated type, and a label
-that names an associated type of the interface it is applied to, as `Item` in
-`Source(Item: I32)`, are references; a label that names a labelled parameter,
-and a bare `Self`, which names a binder, name nothing with an identity and are
-no references. A name that binds to nothing is no reference either: it leaves
-no reference record and has its diagnostic, so every reference states its
-`to`. A choice of an `impl` block is a member of its block with the block's
-identity, `.`, and its name; resolution pairs it once with the associated type
-of its name, which it implements as a member of the block implements an
-interface member. No member of an `impl` block, a choice included, is a record
-of `declarations`: each is an entry of its implementation's `members`.
+reference is recorded where resolution binds the name in a module, its `to` the
+declaration named; an atom of a project file is no reference record. A path,
+the bare name of an associated type, and a label that names an associated type
+of the interface it is applied to, as `Item` in `Source(Item: I32)`, are
+references; a label that names a labelled parameter, and a bare `Self`, which
+names a binder, name nothing with an identity and are no references. A name
+that binds to nothing is no reference either: it leaves no reference record and
+has its diagnostic, so every reference states its `to`. A choice of an `impl`
+block is a member of its block with the block's identity, `.`, and its name;
+resolution pairs it once with the associated type of its name, which it
+implements as a member of the block implements an interface member. No member
+of an `impl` block, a choice included, is a record of `declarations`: each is
+an entry of its implementation's `members`.
 
 The example indexes the package `hello` of version `0.1.0`, whose one
 target is the library `@hello` with its root at `src/hello`, and whose one
@@ -1568,7 +1569,10 @@ declaration's name and every token bound to its identity, and no other; the
 rename of an interface member or an associated type also renames each member or
 choice of an `impl` block paired with it, and every token bound to those; an
 equal atom, an equal string, and a name bound to another declaration are left
-alone. Edits reach the modules and project files of the local packages, a
+alone. A target's `entry` atom and each atom of its `effects` resolve to the
+declaration they name, as a `use` locator does, so each is a token bound to
+its identity; an equal atom left alone is an atom value, which names nothing.
+Edits reach the modules and project files of the local packages, a
 `@path` dependency beneath the root included, and syntax-only formatting reaches
 a confined `.vib` or `.vibon` file that is no module, no project file, no
 approval, and no lock, which enters no snapshot and voids no approval; no edit

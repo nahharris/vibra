@@ -19,7 +19,10 @@
 //!   type or interface, the name of its path the member's owner path puts
 //!   at the renamed declaration;
 //! - for each [`vibra_resolve::ResolvedImport`] to the declaration or to
-//!   such a member, the word of its locator at the same place.
+//!   such a member, the word of its locator at the same place;
+//! - for each atom of the root's project file whose typed slot names a
+//!   declaration, a target's `entry` and each entry of its `effects`, that
+//!   resolves to the declaration, the word at the same place.
 //!
 //! A name a module binds by an import's alias is the alias, not the
 //! declaration's name, and is left as written: a reference whose name
@@ -50,7 +53,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
-use vibra_resolve::{DeclarationKind, Resolution, ResolvedDeclaration};
+use vibra_resolve::{DeclarationId, DeclarationKind, Resolution, ResolvedDeclaration};
 use vibra_syntax::source::Atom;
 use vibra_syntax::{CstNode, Document, SyntaxKind, is_identifier, is_reserved_word};
 use vibra_types::PRELUDE;
@@ -562,10 +565,91 @@ fn tokens(
             found.insert((path.clone(), span), name.to_owned());
         }
     }
+    for (path, span, text) in project_atoms(capture, renamed, &by_identity, name)? {
+        found.insert((path, span), text);
+    }
     Ok(found
         .into_iter()
         .map(|((path, span), text)| Derived::Token { path, span, text })
         .collect())
+}
+
+/// The atoms of the root's project file that a rename of `renamed` to `name`
+/// rewrites, each with its place and its new text: a target's `entry` and
+/// each entry of its `effects`, the slots of a project file whose typed data
+/// names a declaration (05, "Structural position and semantic envelope").
+/// An atom is bound to the declaration its subject resolves to, as the
+/// subject of an edit is ([`slot::resolve`]); one that resolves to the
+/// renamed declaration, or to a declaration beneath it, has the renamed
+/// word replaced, as a `use` locator has. An atom that resolves to nothing
+/// is left alone, as an atom value is.
+fn project_atoms(
+    capture: &WorkspaceCapture,
+    renamed: &Renamed,
+    by_identity: &BTreeMap<&DeclarationId, &ResolvedDeclaration>,
+    name: &str,
+) -> Result<Vec<(String, ByteSpan, String)>, Box<Planned>> {
+    let Some(snapshot) = capture.snapshot() else {
+        return Ok(Vec::new());
+    };
+    let project = snapshot.project().project();
+    let mut written = Vec::new();
+    let mut documents: BTreeMap<String, Document> = BTreeMap::new();
+    for target in project.targets() {
+        let atoms = target
+            .entry()
+            .map(|(atom, span)| (atom.to_owned(), span))
+            .into_iter()
+            .chain(target.effects().iter().cloned());
+        for (atom, span) in atoms {
+            let Ok(parsed) = parse_subject(&atom) else {
+                continue;
+            };
+            if !matches!(parsed, Subject::Atom(_)) {
+                continue;
+            }
+            let Ok(slot) = slot::resolve(capture, &parsed) else {
+                continue;
+            };
+            let Some(depth) = renamed
+                .resolution
+                .declarations()
+                .iter()
+                .find(|declaration| {
+                    declaration.source_id() == slot.path
+                        && declaration.span() == slot.span
+                })
+                .and_then(|declaration| by_identity.get(declaration.identity()))
+                .and_then(|target| depth_of(renamed, target))
+            else {
+                continue;
+            };
+            let path = project.source_id();
+            let document = module(capture, &mut documents, path)?;
+            let Some(text) = document.text() else {
+                continue;
+            };
+            let Some(node) = holding(document, span)
+                .into_iter()
+                .flat_map(|node| std::iter::once(node).chain(node.children()))
+                .find(|node| node.kind() == SyntaxKind::Atom && node.span() == span)
+            else {
+                continue;
+            };
+            let Some(mut words) = Atom::of(node, text).and_then(|atom| atom.words())
+            else {
+                continue;
+            };
+            let Some(at) = words.len().checked_sub(depth + 1) else {
+                continue;
+            };
+            if let Some(word) = words.get_mut(at) {
+                *word = name;
+            }
+            written.push((path.to_owned(), span, format!("@{}", words.join("."))));
+        }
+    }
+    Ok(written)
 }
 
 /// The last name of the callee of the call written at `span` of `document`:

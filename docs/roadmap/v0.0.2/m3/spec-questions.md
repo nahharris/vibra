@@ -1005,7 +1005,11 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   module, which is a file (a move is `remove` and `insert`, reported as
   the identity change it is); `_`; a `@std` or vendored entity; a name of a
   recovered node. `NEWNAME` that is a reserved word or a prelude name is
-  invalid input. A collision or a shadowing the new name would cause is
+  invalid input. A target's `entry` atom and each atom of its `effects`
+  that resolve to the renamed declaration are tokens bound to its identity:
+  the rename rewrites them in the root's project file, which the plan then
+  holds with what every project edit states (`voids`, `postconditions`,
+  the staged capture). A collision or a shadowing the new name would cause is
   the plan's `resultingDiagnostics` (`@name.redeclaration`,
   `@name.reservedDeclaration`), reported as
   [Q45](#q45-writing-a-plan-the-checker-rejects) reports every resulting
@@ -1025,7 +1029,8 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `before` and `after` the recipe identities. A body edit lists `@witness`
   entries only, which is a fact the tool computes and reports, not a
   promise the operation makes.
-- **Depends.** Steps 17, 30. Rows `V2-TOOL-edit-rename-*`,
+- **Depends.** Steps 17, 30, 38. Rows `V2-TOOL-edit-rename-*`,
+  `V2-TOOL-fix-rename-entry*`, `V2-TOOL-fix-rename-effects-entry`,
   `V2-TOOL-edit-replace-body-postconditions-witness-only`,
   `V2-TOOL-edit-replace-performs-postcondition-ceiling`,
   `V2-TOOL-edit-replace-body-postcondition-effects`,

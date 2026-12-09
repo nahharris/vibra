@@ -634,3 +634,165 @@ fn v2_tool_fix_rename_path_dependency_voids() {
         serde_json::json!([{"kind": "@file", "subject": "util/src/util/n.vib"}])
     );
 }
+
+/// The project file of a package `t` with one binary target `@app` whose
+/// `entry` and `effects` are `entry` and `effects`, in canonical form.
+fn canonical_project(entry: &str, effects: &str) -> String {
+    format!(
+        "{{\n  format: @project.v2\n  package: {{name: \"t\" version: \"0.1.0\"}}\n  targets: [\n    {{\n      name: @app\n      kind: @bin\n      root: \"src/app\"\n      entry: {entry}\n      effects: {effects}\n      grants: [:]\n    }}\n  ]\n  dependencies: [:]\n}}\n"
+    )
+}
+
+/// The review's project file of that target, on one line: not canonical.
+const ONE_LINE_PROJECT: &str = "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @bin root: \"src/app\" entry: @app.main.main effects: [] grants: [:]}] dependencies: [:]}";
+
+/// The review's entry module.
+const ENTRY: &str = "use @std.process.ExitCode enduse\n\nproc main\n  returns code: ExitCode\n  visibility @public\n  do\n    return ExitCode(0u8)\nendproc\n";
+
+/// The paths of the documents of the plan of `document`.
+fn planned_paths(document: &Value) -> Vec<String> {
+    document["payload"]["plan"]["documents"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no plan in {document}"))
+        .iter()
+        .map(|planned| planned["path"].as_str().expect("a path").to_owned())
+        .collect()
+}
+
+/// `V2-TOOL-fix-rename-entry` (RB-18): the `entry` atom of a target resolves
+/// to the declaration it names, so it is a token bound to the renamed
+/// identity: the rename rewrites it in the project file with the
+/// declaration's name, the plan holds both documents with no resulting
+/// diagnostic, and `check` of the result accepts.
+#[test]
+fn v2_tool_fix_rename_entry() {
+    let project = canonical_project("@app.main.main", "[]");
+    let tree = TempDir::project(
+        "rb18-entry",
+        project.trim_end(),
+        &[("src/app/main.vib", ENTRY)],
+    );
+    let (code, document) =
+        json_line(&tree, &["edit", "rename", "@app.main.main", "start"]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(document["result"], "@command.ok");
+    assert_eq!(resulting(&document), Vec::<Value>::new());
+    assert_eq!(
+        planned_paths(&document),
+        ["project.vibon", "src/app/main.vib"]
+    );
+    let (written, _) = json_line(
+        &tree,
+        &["edit", "rename", "@app.main.main", "start", "--write"],
+    );
+    assert_eq!(written, 0);
+    assert_eq!(
+        tree.read("project.vibon"),
+        canonical_project("@app.main.start", "[]")
+    );
+    assert_eq!(
+        tree.read("src/app/main.vib"),
+        ENTRY.replace("proc main", "proc start")
+    );
+    assert_eq!(checked(&tree), (0, Vec::new()));
+}
+
+/// `V2-TOOL-fix-rename-entry-whole-document` (RB-18): in the review's
+/// project file, which is not in canonical form, the plan states the whole
+/// document as changed, as an `edit fix` there does: one edit from offset 0
+/// whose replacement is the canonical file with the renamed entry.
+#[test]
+fn v2_tool_fix_rename_entry_whole_document() {
+    let tree = TempDir::project(
+        "rb18-whole",
+        ONE_LINE_PROJECT,
+        &[("src/app/main.vib", ENTRY)],
+    );
+    let (code, document) =
+        json_line(&tree, &["edit", "rename", "@app.main.main", "start"]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(resulting(&document), Vec::<Value>::new());
+    let edits = document["payload"]["plan"]["edits"]
+        .as_array()
+        .expect("edits")
+        .iter()
+        .filter(|edit| edit["path"] == "project.vibon")
+        .collect::<Vec<_>>();
+    assert_eq!(edits.len(), 1, "{document}");
+    assert_eq!(edits[0]["span"]["start"], 0);
+    assert_eq!(edits[0]["span"]["end"], ONE_LINE_PROJECT.len());
+    assert_eq!(
+        edits[0]["replacement"],
+        canonical_project("@app.main.start", "[]")
+    );
+}
+
+/// `V2-TOOL-fix-rename-entry-voids` (RB-18): with a current approval of the
+/// target, the rename's `voids` names it with the causes a fresh `check` of
+/// the written tree states.
+#[test]
+fn v2_tool_fix_rename_entry_voids() {
+    let project = canonical_project("@app.main.main", "[]");
+    let tree = TempDir::project(
+        "rb18-voids",
+        project.trim_end(),
+        &[("src/app/main.vib", ENTRY)],
+    );
+    let (approved, approval) =
+        crate::approve::approve_in(tree.path(), &["@app", "--write"]);
+    assert_eq!(approved, 0, "{approval}");
+    // The tree holds an approval: each envelope is read with this reader.
+    let run = |arguments: &[&str]| {
+        let mut line = vec!["--format", "json"];
+        line.extend_from_slice(arguments);
+        let outcome = crate::support::run_in(tree.path(), &line);
+        (
+            outcome.code,
+            crate::support::single_document(&outcome.stdout),
+        )
+    };
+    let (code, document) =
+        run(&["edit", "rename", "@app.main.main", "start", "--write"]);
+    assert_eq!(code, 0, "{document}");
+    let voids = document["payload"]["plan"]["voids"].clone();
+    assert_eq!(voids.as_array().map(Vec::len), Some(1), "{document}");
+    let (_, fresh) = run(&["check"]);
+    let stated = fresh["approvals"]
+        .as_array()
+        .expect("approvals")
+        .iter()
+        .find(|state| state["target"] == "@app")
+        .unwrap_or_else(|| panic!("no state of @app in {fresh}"))
+        .clone();
+    assert_eq!(stated["state"], "@stale", "{fresh}");
+    assert_eq!(voids[0]["identity"], stated["identity"]);
+    assert_eq!(voids[0]["causes"], stated["causes"], "{document}\n{fresh}");
+}
+
+/// The entry module of a target whose ceiling names a local operation
+/// interface `Log`.
+const LOGGING: &str = "use @std.process.ExitCode enduse\n\ninterface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\nendinterface\n\ntype Memory of {lines: List(Str)}\n  impl Log\n    proc append takes {log: Self entry: Str} returns done: Void do return void endproc\n  endimpl\nendtype\n\nlet memory: Memory be Memory(lines: []) endlet\nproc main returns code: ExitCode performs {Log} do\n  await Log.append(memory \"start\")\n  return ExitCode(0u8)\nendproc\n";
+
+/// `V2-TOOL-fix-rename-effects-entry` (RB-18): an entry of a target's
+/// `effects` list resolves to the operation interface it names, so the
+/// rename of that interface rewrites it, and `check` of the result accepts.
+#[test]
+fn v2_tool_fix_rename_effects_entry() {
+    let project = canonical_project("@app.main.main", "[@app.main.Log]");
+    let tree = TempDir::project(
+        "rb18-effects",
+        project.trim_end(),
+        &[("src/app/main.vib", LOGGING)],
+    );
+    let (code, document) = json_line(
+        &tree,
+        &["edit", "rename", "@app.main.Log", "Journal", "--write"],
+    );
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(resulting(&document), Vec::<Value>::new());
+    assert_eq!(
+        tree.read("project.vibon"),
+        canonical_project("@app.main.main", "[@app.main.Journal]")
+    );
+    assert_eq!(checked(&tree), (0, Vec::new()));
+}

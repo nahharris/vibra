@@ -116,6 +116,10 @@ Written by the step from the findings; ids `V2-TOOL-fix-eval-*`,
 | `V2-TOOL-fix-rename-path-dependency` | negative | RB-06: `edit rename @util.n.one uno --write` where `util` is a `@path` dependency beneath the root | `util/src/util/n.vib` and `src/app/m.vib` change; `check` accepts | 05 Transactional edit plans; Q17, Q19 |
 | `V2-TOOL-fix-rename-path-dependency-chain` | negative | RB-06: a second `@path` dependency that imports the first | its module changes with the first's and the root's; `check` accepts | Q17, Q19 |
 | `V2-TOOL-fix-rename-path-dependency-voids` | negative | RB-06: that rename beside an approval of a binary target | `voids` names the approval, cause `@file` `util/src/util/n.vib` | 05 Transactional edit plans |
+| `V2-TOOL-fix-rename-entry` | negative | RB-18: `edit rename @app.main.main start` with a canonical project file | the plan holds `project.vibon` and `src/app/main.vib` with no resulting diagnostic; the write rewrites the `entry` atom; `check` accepts | 05 Transactional edit plans; Q19 |
+| `V2-TOOL-fix-rename-entry-whole-document` | negative | RB-18: the same rename with the review's project file on one line | one edit of `project.vibon` from offset 0, its replacement the canonical file with `entry: @app.main.start` | 05 Transactional edit plans |
+| `V2-TOOL-fix-rename-entry-voids` | negative | RB-18: the rename beside a current approval of the target | `voids` names the approval with the causes a fresh `check` states | 05 Transactional edit plans |
+| `V2-TOOL-fix-rename-effects-entry` | negative | RB-18: `edit rename @app.main.Log Journal` where `effects` names the local operation interface `Log` | the `effects` atom becomes `@app.main.Journal`; `check` accepts | 05 Transactional edit plans; Q19 |
 | `ATK-fix-breadth-missing-import-assert-bound` | negative | RB-12: a test module that declares `fn assert` and has no import of `@std.assert` | `check` reports the diagnostic with `fixes` empty; `lint` answers `plan: null`; `lint --write` leaves the tree unchanged | 07 Diagnostics are a language surface |
 
 ## Diagnostics and schema changes
