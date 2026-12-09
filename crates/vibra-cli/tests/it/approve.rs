@@ -32,10 +32,12 @@ fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
-/// A fresh copy of the gate program.
+/// A fresh copy of the gate program without its approval: each row starts
+/// from a target nobody approved.
 pub(crate) fn gate_copy(label: &str) -> TempDir {
     let directory = TempDir::new(label);
     copy_tree(&gate(), directory.path());
+    fs::remove_dir_all(directory.join("approvals")).expect("the approval");
     directory
 }
 

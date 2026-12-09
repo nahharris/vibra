@@ -273,7 +273,12 @@ fn check_format_and_test() {
     assert_eq!(code, 0, "{document}");
     assert_eq!(document["status"], "passed");
     assert_eq!(document["diagnostics"], json!([]));
+    // 05 "Formatting": `PATH` is decided as the destination of an edit is,
+    // and no edit reaches an approval.
     for file in files(&gate()) {
+        if file.starts_with("approvals/") {
+            continue;
+        }
         let (code, document) = envelope(&gate(), &gate(), &["fmt", &file], None);
         assert_eq!(code, 0, "{file}: {document}");
         assert_eq!(document["payload"]["changed"], false, "{file} is canonical");
@@ -739,14 +744,19 @@ fn the_same_program_under_a_world() {
 
 /// The world case's tree is the release program: each of its files is the
 /// file of `examples/gate/` at the same path, and it holds every file of the
-/// program outside the two `tests/` directories.
+/// program outside the two `tests/` directories and the approval, which
+/// pins `tests/main.vib`.
 #[test]
 fn the_world_case_runs_the_release_program() {
     let tree = world_case().join("tree");
     let held = files(&tree);
     let program = files(&gate())
         .into_iter()
-        .filter(|file| !file.starts_with("tests/") && !file.contains("/tests/"))
+        .filter(|file| {
+            !file.starts_with("tests/")
+                && !file.contains("/tests/")
+                && !file.starts_with("approvals/")
+        })
         .collect::<Vec<_>>();
     assert_eq!(held, program);
     for file in held {
@@ -756,4 +766,26 @@ fn the_world_case_runs_the_release_program() {
             "{file}"
         );
     }
+}
+
+/// The committed approval is the program's: on a copy of `examples/gate/`,
+/// `check` states one approval, of `@gate`, `@current`, whose identity is
+/// `sha256:` and the SHA-256 of the bytes of `approvals/gate.vibon` as
+/// committed (05 "Snapshot, claim and witness identity").
+#[test]
+fn the_committed_approval_is_current() {
+    let committed =
+        fs::read(gate().join("approvals/gate.vibon")).expect("the approval");
+    let identity = vibra_workspace::edit::plan::digest(&committed);
+    let copy = variant("approved", &[]);
+    assert_eq!(
+        fs::read(copy.join("approvals/gate.vibon")).expect("the copy's approval"),
+        committed
+    );
+    let (code, document) = check(copy.path());
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(
+        document["approvals"],
+        json!([{"target": "@gate", "identity": identity, "state": "@current", "causes": []}])
+    );
 }
