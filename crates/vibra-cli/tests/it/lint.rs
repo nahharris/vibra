@@ -675,3 +675,63 @@ fn atk_lint_write_writes_no_approval() {
         [("@gate".to_owned(), "@stale".to_owned())]
     );
 }
+
+/// RB-24, `ATK-fix-breadth-lint-repeats-once`: the trees of the cases
+/// `V2-EFFECT-row-duplicate-thrice` and
+/// `V2-EFFECT-target-effects-duplicate-thrice` under `lint`: a row, and a
+/// target's `effects` list, that name one interface three times have two
+/// `@effect.duplicateRoot` diagnostics, each with its one fix; `lint`
+/// previews one plan that edits the one document, and one `lint --write`
+/// leaves the workspace accepted, the row or list naming the interface once (chapter 03,
+/// "Effect ceilings"; chapter 07, "each later entry, related to the first";
+/// Q22).
+#[test]
+fn one_lint_repairs_every_repeat_of_a_row() {
+    for (case, document, entry) in [
+        (
+            "V2-EFFECT-row-duplicate-thrice",
+            "src/app/main.vib",
+            "StdoutText",
+        ),
+        (
+            "V2-EFFECT-target-effects-duplicate-thrice",
+            "project.vibon",
+            "effects: [@std.io.StdoutText]",
+        ),
+    ] {
+        let directory = TempDir::new(&format!("lint-{case}"));
+        copy_directory(
+            &cases().join("../EFFECT").join(case).join("tree"),
+            directory.path(),
+        );
+        let checked = check(directory.path());
+        assert_eq!(
+            codes(&checked),
+            ["@effect.duplicateRoot", "@effect.duplicateRoot"],
+            "{case}: {checked}"
+        );
+        for diagnostic in checked["diagnostics"].as_array().expect("diagnostics") {
+            assert_eq!(
+                diagnostic["fixes"].as_array().map(Vec::len),
+                Some(1),
+                "{case}"
+            );
+        }
+        let (code, preview) = lint(directory.path(), &[]);
+        assert_eq!(code, 0, "{case}: {preview}");
+        assert_eq!(paths(&preview), [document], "{case}: {preview}");
+        assert_eq!(preview["payload"]["accepted"], true, "{case}: {preview}");
+        let (code, written) = lint(directory.path(), &["--write"]);
+        assert_eq!(code, 0, "{case}: {written}");
+        assert_eq!(written["payload"]["applied"], true, "{case}: {written}");
+        assert_eq!(written["payload"]["accepted"], true, "{case}: {written}");
+        assert_eq!(
+            codes(&check(directory.path())),
+            Vec::<String>::new(),
+            "{case}"
+        );
+        let text =
+            std::fs::read_to_string(directory.path().join(document)).expect("read");
+        assert!(text.contains(entry), "{case}: {text}");
+    }
+}

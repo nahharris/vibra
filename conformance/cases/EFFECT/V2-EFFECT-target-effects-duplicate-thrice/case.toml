@@ -1,0 +1,26 @@
+id = "V2-EFFECT-target-effects-duplicate-thrice"
+rule = "V2-EFFECT-target-effects-duplicate-thrice"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "07-diagnostics-and-conformance.md#contract-effect-and-authority-diagnostics: a target's effects list that names one interface three times is @effect.duplicateRoot at each later entry, related to the first: two diagnostics"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@effect.duplicateRoot"
+level = "@error"
+source = "project.vibon"
+span = { start = 163, end = 181 }
+related = [{ source = "project.vibon", span = { start = 144, end = 162 } }]
+
+[[expect.diagnostics]]
+code = "@effect.duplicateRoot"
+level = "@error"
+source = "project.vibon"
+span = { start = 182, end = 200 }
+related = [{ source = "project.vibon", span = { start = 144, end = 162 } }]

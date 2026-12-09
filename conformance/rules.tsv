@@ -1671,3 +1671,5 @@ V2-TOOL-index-example	active	05-tooling.md#index-records
 V2-TOOL-index-without-expand	active	05-tooling.md#index-records
 V2-TYPE-NAMES-parameter-member	active	02-type-system.md#dispatch
 V2-TYPE-NAMES-parameter-unknown-member	active	02-type-system.md#dispatch
+V2-EFFECT-row-duplicate-thrice	active	03-effects.md#effect-ceilings
+V2-EFFECT-target-effects-duplicate-thrice	active	07-diagnostics-and-conformance.md#contract-effect-and-authority-diagnostics
