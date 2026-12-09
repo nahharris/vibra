@@ -104,6 +104,10 @@ Written by the step from the findings; ids `V2-TOOL-fix-eval-*`,
 | `V2-TOOL-fix-rename-guard-beside-errors` | negative | RB-02: the host test renames `Thing` to `T` beside a `fn keep(T)`, with another module that holds nothing, a name error, a syntax error, or a type error | the same plan each time: the same edits, and `@name.redeclaration` at the parameter `T`, related to the renamed type's name | 05 Transactional edit plans; Q19 |
 | `V2-TOOL-fix-rename-guard-shapes` | negative | RB-02: `edit rename` onto a type parameter beside a name error, onto a parameter the body calls, and onto a function of a `@tests` module | `@command.diagnostics` with the plan and the `@name.redeclaration` that states the changed binding | 05 Transactional edit plans; Q19 |
 | `ATK-fix-breadth-rename-guard-seam` | negative | RB-02: the host test forces the rebind through the test seam, in each of those trees | `@tool.invalidPlan`, nothing written, whatever the other module holds | Q42 |
+| `V2-TOOL-fix-rename-alias-and-bare` | negative | RB-03: a module that imports `@app.model.User` and `@app.model.User as U`; `User` renamed to `Person` | `User` in `takes` becomes `Person`, `U` stays, both locators change; the result is accepted | 05 Transactional edit plans |
+| `V2-TOOL-fix-rename-alias-alone` | positive | RB-03: the alias alone | `U` stays, the locator changes; accepted | 05 Transactional edit plans |
+| `V2-TOOL-fix-rename-two-aliases` | positive | RB-03: two aliases of one declaration | both aliases stay, both locators change; accepted | 05 Transactional edit plans |
+| `V2-TOOL-fix-rename-alias-and-path` | positive | RB-03: an alias and a path reference `model.User` in one module | the alias stays; `model.Person` and the locator change; accepted | 05 Transactional edit plans |
 
 ## Diagnostics and schema changes
 

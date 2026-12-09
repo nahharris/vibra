@@ -247,3 +247,76 @@ fn v2_tool_fix_rename_guard_shapes() {
         );
     }
 }
+
+/// The cases of the tooling commands.
+fn cases() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../conformance/cases/TOOL")
+}
+
+/// Copies the directory `from` and everything below it to `to`.
+fn copy_directory(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).expect("directory");
+    for entry in std::fs::read_dir(from).expect("listing") {
+        let entry = entry.expect("entry");
+        let target = to.join(entry.file_name());
+        if entry.file_type().expect("kind").is_dir() {
+            copy_directory(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).expect("copy");
+        }
+    }
+}
+
+/// A temporary copy of the tree of the case `case`.
+fn case_tree(case: &str) -> TempDir {
+    let directory = TempDir::new(&format!("fix-breadth-{case}"));
+    copy_directory(&cases().join(case).join("tree"), directory.path());
+    directory
+}
+
+/// `V2-TOOL-fix-rename-alias-and-bare`, `V2-TOOL-fix-rename-alias-alone`,
+/// `V2-TOOL-fix-rename-two-aliases`, `V2-TOOL-fix-rename-alias-and-path`
+/// (RB-03): a token is rewritten exactly when it is bound to the renamed
+/// type through a name the rename changes. A reference through an import
+/// with no alias and a path reference are renamed; an alias stays, and the
+/// locator of its import is renamed. Each write is `@command.ok`, and
+/// `check` of the result accepts.
+#[test]
+fn v2_tool_fix_rename_aliases() {
+    let expected = [
+        (
+            "V2-TOOL-fix-rename-alias-and-bare",
+            "use @app.model.Person enduse\n\nuse @app.model.Person as U enduse\n\nfn one\n  takes {u: Person}\n  returns v: U\n  visibility @public\n  do\n    return u\nendfn\n",
+        ),
+        (
+            "V2-TOOL-fix-rename-alias-alone",
+            "use @app.model.Person as U enduse\n\nfn one\n  takes {u: U}\n  returns v: U\n  visibility @public\n  do\n    return u\nendfn\n",
+        ),
+        (
+            "V2-TOOL-fix-rename-two-aliases",
+            "use @app.model.Person as U enduse\n\nuse @app.model.Person as W enduse\n\nfn one\n  takes {u: U}\n  returns v: W\n  visibility @public\n  do\n    return u\nendfn\n",
+        ),
+        (
+            "V2-TOOL-fix-rename-alias-and-path",
+            "use @app.model enduse\n\nuse @app.model.Person as U enduse\n\nfn one\n  takes {u: U}\n  returns v: model.Person\n  visibility @public\n  do\n    return u\nendfn\n",
+        ),
+    ];
+    for (case, text) in expected {
+        let tree = case_tree(case);
+        let (code, document) = json_line(
+            &tree,
+            &["edit", "rename", "@app.model.User", "Person", "--write"],
+        );
+        assert_eq!(code, 0, "{case}: {document}");
+        assert_eq!(document["result"], "@command.ok", "{case}");
+        assert_eq!(document["payload"]["applied"], true, "{case}");
+        assert_eq!(tree.read("src/app/a.vib"), text, "{case}");
+        assert_eq!(
+            tree.read("src/app/model.vib"),
+            "type Person of I32\n  visibility @public\nendtype\n",
+            "{case}"
+        );
+        assert_eq!(checked(&tree), (0, Vec::new()), "{case}");
+    }
+}

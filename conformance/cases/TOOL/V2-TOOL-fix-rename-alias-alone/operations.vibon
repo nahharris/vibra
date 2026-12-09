@@ -1,0 +1,1 @@
+[{kind: @rename name: "Person" subject: @app.model.User}]

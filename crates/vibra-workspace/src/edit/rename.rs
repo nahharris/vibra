@@ -22,7 +22,10 @@
 //!   such a member, the word of its locator at the same place.
 //!
 //! A name a module binds by an import's alias is the alias, not the
-//! declaration's name, and is left as written. Each token becomes a
+//! declaration's name, and is left as written: a reference whose name
+//! resolved through an aliased import ([`vibra_resolve::Resolution::import_uses`])
+//! keeps it, and the import's locator is renamed; a reference through an
+//! import with no alias, or by a path, is renamed. Each token becomes a
 //! [`Derived::Token`] that [`super::plan()`] plans with the other operations
 //! of the list through [`operations::plan_derived`], so a rename is composed
 //! from the tree, staged, checked whole, and reported as every edit is: a
@@ -474,8 +477,8 @@ fn tokens(
             found.insert((member.source_id().to_owned(), span), name.to_owned());
         }
     }
-    // The modules whose name for the renamed declaration is an import's
-    // alias: there a path's first name is the alias.
+    // The imports that name what they bind by an alias, by module and span:
+    // a name bound through one is the alias, and stays as written.
     let mut aliased = BTreeSet::new();
     for import in renamed.resolution.imports() {
         if !renamed.local.contains(import.source_id()) {
@@ -499,8 +502,8 @@ fn tokens(
         else {
             continue;
         };
-        if depth == 0 && alias {
-            aliased.insert(import.source_id().to_owned());
+        if alias {
+            aliased.insert((import.source_id().to_owned(), import.span()));
         }
         let Some(at) = words.len().checked_sub(depth + 1) else {
             continue;
@@ -513,6 +516,14 @@ fn tokens(
             format!("@{}", words.join(".")),
         );
     }
+    // The names bound through an aliased import: each is an alias.
+    let alias_names = renamed
+        .resolution
+        .import_uses()
+        .iter()
+        .filter(|used| aliased.contains(&(used.source_id().to_owned(), used.import())))
+        .map(|used| (used.source_id().to_owned(), used.span().start()))
+        .collect::<BTreeSet<_>>();
     for reference in renamed.resolution.references() {
         if !renamed.local.contains(reference.source_id()) {
             continue;
@@ -528,12 +539,13 @@ fn tokens(
         let Some(at) = names.len().checked_sub(depth + 1) else {
             continue;
         };
-        if at == 0 && aliased.contains(reference.source_id()) {
+        let Some(span) = names.get(at) else {
+            continue;
+        };
+        if alias_names.contains(&(reference.source_id().to_owned(), span.start())) {
             continue;
         }
-        if let Some(span) = names.get(at) {
-            found.insert((reference.source_id().to_owned(), *span), name.to_owned());
-        }
+        found.insert((reference.source_id().to_owned(), *span), name.to_owned());
     }
     for (path, call) in &renamed.dispatches {
         if !renamed.local.contains(path) {
