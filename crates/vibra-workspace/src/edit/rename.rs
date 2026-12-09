@@ -30,17 +30,23 @@
 //! resulting diagnostic (Q45).
 //!
 //! **The binding guard.** Before it answers, the deriver plans the rename on
-//! its own and resolves the staged tree. When the staged check reports no
-//! name error, the collision check, every reference and import of every
+//! its own and resolves the staged tree. Every reference and import of every
 //! local module must be bound after the rename to the declaration it was
 //! bound to before, the declarations of each module paired in written
-//! order, so a renamed identity counts as the same declaration; else the
-//! rename is refused as `@tool.invalidPlan` (Q42) with the plan computed.
+//! order, so a renamed identity counts as the same declaration. A binding
+//! the rename changes is admitted exactly when a resulting
+//! `@name.redeclaration` or `@name.reservedDeclaration` states it: one
+//! reported at or related to a name that brings the declaration it was, or
+//! is now, bound to into a scope (a declaration's name or an import's).
+//! Every other change, one that moved with no such diagnostic or one that
+//! became unbound, refuses the rename as `@tool.invalidPlan` (Q42) with the
+//! plan computed. The answer reads the bindings and the diagnostics the
+//! rename causes, never an error of a module it leaves alone.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode, Domain};
+use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 use vibra_resolve::{DeclarationKind, Resolution, ResolvedDeclaration};
 use vibra_syntax::source::Atom;
 use vibra_syntax::{CstNode, Document, SyntaxKind, is_identifier, is_reserved_word};
@@ -68,7 +74,7 @@ use crate::tree::RealTree;
 /// names no renameable declaration of a local unit (a module, a test, an
 /// `impl` block, a section, a `@std` or dependency entity, a recovered
 /// node); `@tool.invalidPlan` for a subject that selects several candidates
-/// and for a rename that rebinds a reference no name error reports.
+/// and for a rename that changes a binding no resulting diagnostic states.
 pub fn derive(
     capture: &WorkspaceCapture,
     operation: &Operation,
@@ -612,16 +618,117 @@ fn bindings(
     map
 }
 
-/// The first reference or import of `after` that is bound to a declaration
-/// no reference or import of its module in `before` was bound to as often,
-/// a declaration of a local module counting as the one at its place in
-/// written order: its module and its span after, or the module whose
-/// declarations or names no longer pair. A module's names are compared as
-/// the bindings they hold, not by place: staging lays a changed document
-/// out canonically, which may move a section and the names in it.
+/// The names that bring each identity into a scope after a rename: every
+/// declaration's name token and every import's name (its alias, or the last
+/// word of its locator), in the local modules, by source and span. These
+/// are the spans a name diagnostic is reported at and related to.
+fn declaring_names(
+    staged: &WorkspaceCapture,
+    resolution: &Resolution,
+    local: &BTreeSet<String>,
+) -> BTreeMap<(String, ByteSpan), String> {
+    let mut documents: BTreeMap<String, Document> = BTreeMap::new();
+    let mut names = BTreeMap::new();
+    for declaration in resolution.declarations() {
+        if !local.contains(declaration.source_id()) {
+            continue;
+        }
+        let Ok(document) = module(staged, &mut documents, declaration.source_id())
+        else {
+            continue;
+        };
+        if let Some(span) = name_token(document, declaration) {
+            names.insert(
+                (declaration.source_id().to_owned(), span),
+                declaration.identity().as_str().to_owned(),
+            );
+        }
+    }
+    for import in resolution.imports() {
+        let Some(to) = import.to() else {
+            continue;
+        };
+        if !local.contains(import.source_id()) {
+            continue;
+        }
+        let Ok(document) = module(staged, &mut documents, import.source_id()) else {
+            continue;
+        };
+        if let Some(span) = import_name(document, import.span()) {
+            names.insert(
+                (import.source_id().to_owned(), span),
+                to.as_str().to_owned(),
+            );
+        }
+    }
+    names
+}
+
+/// The name the `use` of `document` at `span` binds: its alias, or the last
+/// word of its locator.
+fn import_name(document: &Document, span: ByteSpan) -> Option<ByteSpan> {
+    let text = document.text()?;
+    let (locator, alias) = locator_of(document, span)?;
+    if alias {
+        let (node, _) = declaration_node(document, span)?;
+        let leaves = node.leaves();
+        let at = leaves.iter().position(|leaf| {
+            leaf.kind() == SyntaxKind::ReservedWord && leaf.text(text) == "as"
+        })?;
+        return leaves
+            .get(at + 1..)?
+            .iter()
+            .find(|leaf| leaf.kind() == SyntaxKind::Identifier)
+            .map(|leaf| leaf.span());
+    }
+    let words = Atom::of(locator, text)?.words()?;
+    let last = words.last()?;
+    let end = locator.span().end();
+    let start = end.checked_sub(last.len())?;
+    Some(ByteSpan::new(start, end))
+}
+
+/// Whether a resulting diagnostic states a change of a binding to or from
+/// the declaration `identity`: an error `@name.redeclaration` or
+/// `@name.reservedDeclaration` whose primary or related span is a name that
+/// brings `identity` into a scope.
+fn stated(
+    identity: &str,
+    diagnostics: &[&Diagnostic],
+    declaring: &BTreeMap<(String, ByteSpan), String>,
+) -> bool {
+    diagnostics.iter().any(|diagnostic| {
+        let Some(source) = diagnostic.source_id() else {
+            return false;
+        };
+        std::iter::once((source, diagnostic.primary_span()))
+            .chain(diagnostic.related().iter().map(|related| {
+                (related.source_id.as_deref().unwrap_or(source), related.span)
+            }))
+            .any(|(source, span)| {
+                declaring
+                    .get(&(source.to_owned(), span))
+                    .is_some_and(|named| named == identity)
+            })
+    })
+}
+
+/// The first change of a binding of `after` that no resulting diagnostic
+/// states: a reference or an import bound to a declaration no reference or
+/// import of its module in `before` was bound to as often, or one of
+/// `before` bound to a declaration none of `after` is bound to as often (it
+/// moved to a binder resolution records no reference to, or it became
+/// unbound); its module and its span after, or the module whose
+/// declarations no longer pair. A declaration of a local module counts as
+/// the one at its place in written order, so the renamed declaration is the
+/// same declaration after. A module's names are compared as the bindings
+/// they hold, not by place: staging lays a changed document out canonically,
+/// which may move a section and the names in it. `stated` says whether a
+/// resulting diagnostic states a change to or from a declaration.
 fn rebound(
     before: &BTreeMap<String, Bindings>,
     after: &BTreeMap<String, Bindings>,
+    stated: &dyn Fn(&str) -> bool,
 ) -> Option<(String, ByteSpan)> {
     // An identity two declarations share after (one name declared twice)
     // names neither: a name bound to it is bound to no one declaration.
@@ -644,9 +751,6 @@ fn rebound(
     }
     for (module, old) in before {
         let new = after.get(module)?;
-        if old.names.len() != new.names.len() {
-            return Some((module.clone(), ByteSpan::empty_at(0)));
-        }
         let mut expected: BTreeMap<Option<&str>, usize> = BTreeMap::new();
         for (_, was) in &old.names {
             let was = was
@@ -657,11 +761,16 @@ fn rebound(
         for (span, now) in &new.names {
             let now = now.as_deref();
             let held = expected.get_mut(&now).filter(|count| **count > 0);
-            match held {
-                Some(count) if !now.is_some_and(|now| shared.contains(now)) => {
-                    *count -= 1;
-                }
+            match (held, now) {
+                (Some(count), Some(now)) if !shared.contains(now) => *count -= 1,
+                (Some(count), None) => *count -= 1,
+                (_, Some(now)) if stated(now) => {}
                 _ => return Some((module.clone(), *span)),
+            }
+        }
+        for (was, count) in expected {
+            if count > 0 && !was.is_some_and(stated) {
+                return Some((module.clone(), ByteSpan::empty_at(0)));
             }
         }
     }
@@ -674,10 +783,14 @@ fn under(root: &Path, path: &str) -> PathBuf {
         .fold(root.to_path_buf(), |joined, part| joined.join(part))
 }
 
-/// The binding guard: plans the rename alone, and refuses it as
-/// `@tool.invalidPlan` when the staged check reports no name error and a
-/// reference or an import of a local module is bound to another
-/// declaration than before.
+/// The binding guard: plans the rename alone and compares what every
+/// reference and import of every local module is bound to before and after.
+/// A binding the rename changes is admitted exactly when a resulting
+/// `@name.redeclaration` or `@name.reservedDeclaration` is reported at or
+/// related to a name that brings the declaration it was or is now bound to
+/// into a scope; every other change refuses the rename as
+/// `@tool.invalidPlan` (Q42). No diagnostic of a module the rename leaves
+/// alone decides the answer.
 fn guard(
     capture: &WorkspaceCapture,
     operation: &Operation,
@@ -695,16 +808,6 @@ fn guard(
         // Every other answer is the one the plan of the list gives.
         return Ok(());
     };
-    let reported = proposal
-        .plan
-        .resulting_diagnostics
-        .iter()
-        .any(|diagnostic| {
-            diagnostic.is_error() && diagnostic.code().domain() == Domain::Name
-        });
-    if reported && !hook::bypassed(root) {
-        return Ok(());
-    }
     let real = RealTree::new();
     let mut tree = StagedTree::new(&real);
     for (path, bytes) in &proposal.overlay {
@@ -726,30 +829,50 @@ fn guard(
         return Ok(());
     };
     let local = local_modules(snapshot);
-    let Some((module, span)) =
-        rebound(&bindings(&before, &local), &bindings(&after, &local))
-    else {
+    // The seam of the tests forces a change no diagnostic states.
+    let stating = if hook::bypassed(root) {
+        Vec::new()
+    } else {
+        proposal
+            .plan
+            .resulting_diagnostics
+            .iter()
+            .filter(|diagnostic| {
+                diagnostic.is_error()
+                    && matches!(
+                        diagnostic.code(),
+                        DiagnosticCode::NameRedeclaration
+                            | DiagnosticCode::NameReservedDeclaration
+                    )
+            })
+            .collect::<Vec<_>>()
+    };
+    let declaring = declaring_names(&staged, &after, &local);
+    let Some((module, span)) = rebound(
+        &bindings(&before, &local),
+        &bindings(&after, &local),
+        &|identity| stated(identity, &stating, &declaring),
+    ) else {
         return Ok(());
     };
     let refusal = Diagnostic::new(
         DiagnosticCode::ToolInvalidPlan,
         ByteSpan::empty_at(0),
         format!(
-            "the rename rebinds a name of `{module}`: a reference bound to a declaration before is bound to another after"
+            "the rename rebinds a name of `{module}`: a name bound to a declaration before is bound to another after, and no resulting diagnostic states it"
         ),
     )
     .with_related_source(module, span, "the name bound to another declaration");
     Err(Box::new(Planned::Invalid(proposal, refusal)))
 }
-
 pub mod hook {
     //! The test seam of the binding guard.
     //!
     //! A test registers a directory with [`bypass_collisions`]; a rename
-    //! planned on the same thread in a workspace at or beneath it compares
-    //! the binding maps even where the staged check reports a name error, as
-    //! if the collision check had let the rename through. A rename reaches
-    //! the seam only when a test registered one.
+    //! planned on the same thread in a workspace at or beneath it is guarded
+    //! as if the collision check had reported nothing, so no resulting
+    //! diagnostic admits a change of a binding and every change refuses the
+    //! rename. A rename reaches the seam only when a test registered one.
 
     use std::cell::RefCell;
     use std::path::{Path, PathBuf};
@@ -775,7 +898,7 @@ pub mod hook {
         }
     }
 
-    /// Bypasses the collision check of every rename planned on this thread
+    /// Disregards the collision check of every rename planned on this thread
     /// in a workspace at or beneath `directory`, compared by its canonical
     /// path as the capture names its root, until the answer is dropped.
     pub fn bypass_collisions(directory: &Path) -> Bypass {

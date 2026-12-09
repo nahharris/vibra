@@ -165,3 +165,85 @@ fn atk_fix_breadth_render_std_related_lint() {
             .contains("performs {DirReadText}\n")
     );
 }
+
+/// The codes and sources of the plan's resulting diagnostics of `document`.
+fn resulting_codes(document: &Value) -> Vec<(String, String)> {
+    resulting(document)
+        .iter()
+        .map(|diagnostic| {
+            (
+                diagnostic["code"].as_str().expect("a code").to_owned(),
+                diagnostic["primarySpan"]["sourceId"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// `V2-TOOL-fix-rename-guard-shapes` (RB-02): the three renames that rebind
+/// a name, through the command line with no test seam: onto a type
+/// parameter beside a name error of another module, onto a parameter the
+/// body calls, and onto a function of a `@tests` module. Each answers
+/// `@command.diagnostics` with the plan and the `@name.redeclaration` that
+/// states the binding it changes; nothing is refused.
+#[test]
+fn v2_tool_fix_rename_guard_shapes() {
+    let shapes: [(&str, &[(&str, &str)], &str, &str, &str); 3] = [
+        (
+            "type-parameter",
+            &[
+                (
+                    "src/app/box.vib",
+                    "type Thing of I32\n  visibility @public\nendtype\n\nfn keep(T)\n  takes {value: T other: Thing}\n  returns same: T\n  visibility @public\n  do\n    return value\nendfn\n\nfn make\n  returns thing: Thing\n  visibility @public\n  do\n    return Thing(1i32)\nendfn\n",
+                ),
+                (
+                    "src/app/other.vib",
+                    "fn broken\n  returns n: I32\n  visibility @public\n  do\n    return missing(1i32)\nendfn\n",
+                ),
+            ],
+            "@app.box.Thing",
+            "T",
+            "src/app/box.vib",
+        ),
+        (
+            "local-capture",
+            &[(
+                "src/app/m.vib",
+                "fn helper\n  takes {n: I32}\n  returns r: I32\n  visibility @public\n  do\n    return n\nendfn\n\nfn user\n  takes {x: Fn({I32} I32)}\n  returns r: I32\n  visibility @public\n  do\n    return helper(x(1i32))\nendfn\n",
+            )],
+            "@app.m.helper",
+            "x",
+            "src/app/m.vib",
+        ),
+        (
+            "tests-only",
+            &[
+                (
+                    "src/app/m.vib",
+                    "fn one\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n",
+                ),
+                (
+                    "tests/t.vib",
+                    "use @std.assert enduse\n\nuse @app.m.one enduse\n\nfn two\n  returns n: I32\n  do\n    return 2i32\nendfn\n\ntest \"t\"\n  do\n    assert.equal(I32.add(one() 1i32) two())\nendtest\n",
+                ),
+            ],
+            "@app.m.one",
+            "two",
+            "tests/t.vib",
+        ),
+    ];
+    for (label, files, subject, name, source) in shapes {
+        let tree = TempDir::project(label, LIBRARY, files);
+        let (code, document) = json_line(&tree, &["edit", "rename", subject, name]);
+        assert_eq!(code, 1, "{label}: {document}");
+        assert_eq!(document["result"], "@command.diagnostics", "{label}");
+        assert_eq!(document["diagnostics"], serde_json::json!([]), "{label}");
+        assert!(
+            resulting_codes(&document)
+                .contains(&("@name.redeclaration".to_owned(), source.to_owned())),
+            "{label}: {document}"
+        );
+    }
+}

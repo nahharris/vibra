@@ -1828,10 +1828,17 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   of whose parts selects several candidates and no ordinal settles which",
   no primary location; for an ambiguous subject one related span per
   candidate, in source order, so the caller can write the ordinal part of
-  [Q48](#q48-the-slot-subject-grammar).
-- **Depends.** Steps 09, 11, 17. Rows `ATK-edit-plan-overlap-refused`,
+  [Q48](#q48-the-slot-subject-grammar). A rename that changes what a name
+  of a local module is bound to, with no resulting `@name.redeclaration` or
+  `@name.reservedDeclaration` reported at or related to a name that brings
+  the declaration it was or is now bound to into a scope, is also
+  `@tool.invalidPlan`, with one related span at the name: the binding guard
+  of `edit rename` reads the bindings and the diagnostics the rename causes,
+  never an error of a module it leaves alone.
+- **Depends.** Steps 09, 11, 17, 30, 38. Rows `ATK-edit-plan-overlap-refused`,
   `V2-TOOL-edit-plan-nested-slots-invalid`,
-  `V2-TOOL-edit-subject-ambiguous-candidates`, `V2-TOOL-query-slot-ambiguous`.
+  `V2-TOOL-edit-subject-ambiguous-candidates`, `V2-TOOL-query-slot-ambiguous`,
+  `ATK-edit-rename-binding-guard`, `ATK-fix-breadth-rename-guard-seam`.
 
 ### Q43. Whether the toolchain record names the runner
 

@@ -101,6 +101,9 @@ Written by the step from the findings; ids `V2-TOOL-fix-eval-*`,
 | `V2-TYPE-NAMES-anonymous-type-parameter-repeated` | negative | RB-05: an anonymous `fn(V V)` | `@name.genericRedeclaration` at the later parameter | 07 Availability, discovery and resolution |
 | `V2-TYPE-NAMES-anonymous-type-parameter-inherited` | negative | RB-05: an anonymous `fn(U)` inside `fn keep(U)` | `@name.genericRedeclaration` at the parameter | 02 Generics |
 | `V2-TYPE-NAMES-anonymous-type-parameter-prelude` | negative | RB-05: an anonymous `fn(Str)` | `@name.reservedDeclaration` at the parameter | 02 The prelude |
+| `V2-TOOL-fix-rename-guard-beside-errors` | negative | RB-02: the host test renames `Thing` to `T` beside a `fn keep(T)`, with another module that holds nothing, a name error, a syntax error, or a type error | the same plan each time: the same edits, and `@name.redeclaration` at the parameter `T`, related to the renamed type's name | 05 Transactional edit plans; Q19 |
+| `V2-TOOL-fix-rename-guard-shapes` | negative | RB-02: `edit rename` onto a type parameter beside a name error, onto a parameter the body calls, and onto a function of a `@tests` module | `@command.diagnostics` with the plan and the `@name.redeclaration` that states the changed binding | 05 Transactional edit plans; Q19 |
+| `ATK-fix-breadth-rename-guard-seam` | negative | RB-02: the host test forces the rebind through the test seam, in each of those trees | `@tool.invalidPlan`, nothing written, whatever the other module holds | Q42 |
 
 ## Diagnostics and schema changes
 

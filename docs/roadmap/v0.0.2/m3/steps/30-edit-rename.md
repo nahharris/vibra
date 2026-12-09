@@ -60,7 +60,10 @@ filled into the operation table of step 02; `vibra-cli::edit::rename::run`.
    binding map of every local module is compared before and after: every
    reference bound to a declaration before is bound to the same
    declaration (by identity, with the renamed anchor substituted) after,
-   else the plan is ill-formed, `@tool.invalidPlan` (Q42).
+   unless a resulting `@name.redeclaration` or `@name.reservedDeclaration`
+   names the declaring names of the declarations it was and is bound to;
+   any other change of a binding makes the plan ill-formed,
+   `@tool.invalidPlan` (Q42), whatever another module holds.
 4. `postconditions`: `@nominal` for the renamed declaration and each
    member and `impl` block whose owner path changes; `@claim` for every
    declaration whose signature names it; `@witness` for every dependent;
