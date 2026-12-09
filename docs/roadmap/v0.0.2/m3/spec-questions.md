@@ -2660,7 +2660,10 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   result, the exhausted envelope, which strips the plan, is emitted only
   before the first move and never after one: a result issued after a move
   always carries the plan with its bits. A write is never begun whose
-  report cannot be returned. The one case that cannot be closed is a process
+  report cannot be returned. A preview is its write without the moves: it
+  sizes the same largest result, for a preview as for the write, and is
+  refused wherever the write would be, so a caller who previews and then
+  writes gets one answer (step 37 review, RB-15). The one case that cannot be closed is a process
   killed after its last move and before its output is read: the tree is
   then the applied one, and `check` and version control show it. The
   repair scenario still requires a preview before the apply, with the same
@@ -2673,7 +2676,8 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `ATK-output-bound-interrupted-at-boundary`,
   `ATK-edit-apply-direct-write-carries-report`,
   `ATK-edit-apply-same-revision-different-operations`,
-  `ATK-approve-write-oversized-refused`.
+  `ATK-approve-write-oversized-refused`,
+  `V2-TOOL-fix-query-preview-sizes-its-write`.
 
 ### Q59. One selector everywhere
 

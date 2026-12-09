@@ -780,3 +780,60 @@ fn a_fix_after_a_trailing_comment_keeps_the_blank_line() {
         formatted.stdout
     );
 }
+
+/// RB-15, `V2-TOOL-fix-query-preview-sizes-its-write`: a preview is its
+/// write without the moves, so it is refused wherever its write would be,
+/// the output bound included (chapter 05, "Versioned envelope and results":
+/// "the largest result the write can end with would exceed `outputBytes`,
+/// for a preview as for the write"; Q58). At the review's two sizes of a
+/// test module that misses its `@std.assert` import, a string of `n`
+/// letters in its body: with `n` = 16,700,000 the preview and `--write`
+/// both answer the plan, one document, `accepted: true`; with `n` =
+/// 16,774,000, where the preview alone would fit and the largest result of
+/// the write would not, both answer the exhausted envelope with
+/// `limits.reached: ["outputBytes"]` and write nothing.
+#[test]
+fn a_preview_is_refused_where_its_write_would_be() {
+    let module = "fn one\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+    let test = |letters: usize| {
+        format!(
+            "use @app.m enduse\n\ntest \"t\"\n  do\n    let s be \"{}\" endlet\n    let k be m.one() endlet\nendtest\n",
+            "a".repeat(letters)
+        )
+    };
+    for (letters, fits) in [(16_700_000, true), (16_774_000, false)] {
+        let text = test(letters);
+        let tree = |label: &str| {
+            TempDir::project(
+                label,
+                "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}",
+                &[("src/app/m.vib", module), ("tests/t.vib", &text)],
+            )
+        };
+        let previewed = tree("lint-bound-preview");
+        let written = tree("lint-bound-write");
+        for (directory, arguments) in
+            [(&previewed, &[][..]), (&written, &["--write"][..])]
+        {
+            let (code, document) = lint(directory.path(), arguments);
+            let reached = &document["limits"]["reached"];
+            if fits {
+                assert_eq!(code, 0, "{letters} {arguments:?}");
+                assert_eq!(reached, &json!([]), "{letters} {arguments:?}");
+                assert_eq!(
+                    paths(&document),
+                    ["tests/t.vib"],
+                    "{letters} {arguments:?}"
+                );
+                assert_eq!(document["payload"]["accepted"], true, "{letters}");
+            } else {
+                assert_eq!(code, 1, "{letters} {arguments:?}");
+                assert_eq!(document["status"], "unknown", "{letters} {arguments:?}");
+                assert_eq!(codes(&document), ["@tool.limitExceeded"], "{letters}");
+                assert_eq!(reached, &json!(["outputBytes"]), "{letters} {arguments:?}");
+                assert_eq!(document["payload"]["plan"], Value::Null, "{letters}");
+                assert_eq!(directory.read("tests/t.vib"), text, "{letters}");
+            }
+        }
+    }
+}

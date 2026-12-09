@@ -504,7 +504,7 @@ when every document is written and the command was not refused:
 | written, with warnings only or none | `@command.ok` | 0 | `passed` | every one; `applied: true` |
 | written, with resulting errors | `@command.diagnostics` | 1 | `refuted` | every one; `applied: true` |
 | refused before the first move: `@tool.stalePlan`, `@tool.actionDenied`, `@tool.invalidPlan`, `@project.staleApproval`, a syntax rejection of the text | `@command.diagnostics` | 1 | `refuted` | none |
-| the result would exceed `outputBytes`: nothing written | `@command.diagnostics` | 1 | `unknown` | none |
+| the largest result the write can end with would exceed `outputBytes`, for a preview as for the write: nothing written | `@command.diagnostics` | 1 | `unknown` | none |
 | a package another vibra command holds; a failure before the first move | `@command.operationalFailure` | 3 | `unknown` | none |
 | a move that failed after another succeeded | `@command.operationalFailure` | 3 | `unknown` | those before the failure, as `documents[].written` says; `applied: false`; the report describes the plan and not the tree |
 | a directory flush that failed after a move, or a destination that does not name the staged object after its rename | `@command.operationalFailure` | 3 | `unknown` | every document moved so far; the one whose flush failed `durable: false`; `applied` as `written` derives it |
