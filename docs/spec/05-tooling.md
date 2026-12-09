@@ -1241,8 +1241,14 @@ case, an associated type, and an external declaration have none, so their
 `facts` have no body side. The two conditions differ: a witness names a closure
 and the body side one body, so a sound body that reaches a declaration with no
 witness states its applications and no witness. The `declarations` expansion is
-decided per declaration, so an error elsewhere, a name error included, leaves
-the records of the sound declarations stated.
+decided per declaration, so an error of resolution or of checking elsewhere
+leaves the records of the sound declarations stated. A module that does not
+parse leaves no list over the package known: its declarations are not known,
+so beside it the index and every expansion are `unavailable`, never a shorter
+list, and no record states a claim or a witness identity. What is decided
+without that module's declarations is stated as beside any other broken
+module: the subject's identity, the resolution facts and the position facts of
+a sound module, and the entry's claim. The syntax diagnostics say why.
 
 A name token is a reference exactly when what it names has an identity, and a
 reference is recorded where resolution binds the name, its `to` the
@@ -1477,8 +1483,10 @@ semantic facts are unavailable: a project edit
 prevented a complete staged capture (the capture's diagnostics are then
 the `resultingDiagnostics`, `postconditions` is empty, and `voids` keeps
 the causes the captured bytes alone decide), the state before had no
-snapshot (`postconditions` and `voids` are empty), or a write installed an
-object that is not the staged one. Every field of the report is
+snapshot (`postconditions` and `voids` are empty), the state before or the
+staged one holds a module that does not parse (its syntax diagnostics are
+the `resultingDiagnostics`, `postconditions` and `voids` are empty), or a
+write installed an object that is not the staged one. Every field of the report is
 computed by the engine from the snapshot before and the staged snapshot
 after; the caller's text is never the record.
 

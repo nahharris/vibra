@@ -2985,6 +2985,52 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   member of an `impl` block are `unavailable` until such an identity is
   stated ([Q34](#q34-the-shape-of-each-expansion)).
 - **Depends.** No row yet; the index of step 33 builds nothing for it.
+
+### Q67. What a module that does not parse leaves of the workspace's facts
+
+- **Anchor.** [05 Index records](../../../spec/05-tooling.md#index-records):
+  the `declarations` expansion "is decided per declaration, so an error of
+  resolution or of checking elsewhere leaves the records of the sound
+  declarations stated". [05 Transactional edit
+  plans](../../../spec/05-tooling.md#transactional-edit-plans): "`complete`
+  is `false` when the plan's semantic facts are unavailable", followed by
+  the list of its cases. [05 Structural position and semantic
+  envelope](../../../spec/05-tooling.md#structural-position-and-semantic-envelope):
+  "A complete fact stays `exact` beside an unrelated broken module."
+- **Question.** A snapshot can hold a module the reader rejects, such as
+  one with `return (1i32` as a body. Is it a snapshot? What does the index
+  state beside it, and what does a plan over it state?
+- **Ruling (integrator), the owner's review pending.**
+  - A snapshot that holds a module the reader rejects has a revision and
+    no checked program: `check` reports that module's syntax diagnostics
+    and checks nothing, so it reports no error of another module. The
+    declarations of the rejected module are not known, so no list over the
+    local package is known whole: the index and every expansion are
+    `unavailable`, never a shorter list, and the index states no claim or
+    witness identity. What is decided without that module's declarations
+    is stated as beside any other broken module: the subject's identity,
+    the resolution facts of a sound module (a reference's target, a name's
+    role), the facts of a position in a sound module, its types and
+    applications included, and the entry's claim with the approval states
+    it decides.
+  - A plan over such a snapshot, before or staged, is `complete: false`,
+    with empty `postconditions` and `voids`, and its
+    `resultingDiagnostics` are the syntax diagnostics: the general sentence
+    of chapter 05 covers it, and its list of cases names it. Under
+    `--expect-approval` such a plan cannot show that its result keeps the
+    pinned approval: chapter 05 refuses a mutating command whose result
+    would void the pin as `@tool.actionDenied` with nothing written, and
+    "no incomplete fact authorizes a semantic edit", so the plan is refused
+    so, as a preview and with `--write`.
+  - The syntax diagnostics say why, and they are the first thing to
+    repair. The tool's own edits never produce such a module (a composed
+    document the reader rejects is a syntax rejection), so the state arises
+    only from a write outside the tool.
+  (step 37 review, RB-08, RB-19.)
+- **Depends.** Step 38. Rows `V2-TOOL-fix-index-unparsed-module`,
+  `V2-TOOL-fix-index-plan-unparsed-module`,
+  `V2-TOOL-fix-index-pin-unparsed-module`.
+
 ## Where the tree contradicts the M3 chapters
 
 These are not open questions. Each is a place where the code as it stands

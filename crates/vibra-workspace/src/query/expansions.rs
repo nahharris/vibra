@@ -34,8 +34,9 @@
 //! records, so both are `exact`; `calls` and `applications` read the bodies
 //! of the local package, and are `recovered` where one of them was not
 //! checked to its end ([`vibra_types::Facts::sound`]), since an application
-//! of the subject may lie in it. An expansion is unavailable when the check
-//! did not run (a module of the snapshot does not parse), when the subject
+//! of the subject may lie in it. An expansion is unavailable when a module
+//! of the snapshot does not parse (Q67), whose declarations are not known,
+//! when the check did not run, when the subject
 //! of an expansion that reads one names no declaration, and for `calls` and
 //! `applications` at a member of an `impl` block, which no application
 //! record names; a record that cannot be stated whole makes its expansion
@@ -826,11 +827,13 @@ fn records<'a>(
 }
 
 /// The records of the query's check, whatever errors its resolution or its
-/// check holds; `None` when nothing was resolved or the check did not run,
-/// as it does not beside a module that does not parse. A resolution error
-/// removes no declaration from the resolution's list, and each record
-/// states what its own declaration's facts decide, so a list read from
-/// these records is never silently shorter.
+/// check holds; `None` when nothing was resolved, the check did not run, or
+/// a module of the snapshot does not parse (Q67): the declarations of such a
+/// module are not known, so no list over the package is known whole, and
+/// no declaration has a claim or a witness. A resolution error removes no
+/// declaration from the resolution's list, and each record states what its
+/// own declaration's facts decide, so a list read from these records is
+/// never silently shorter.
 pub(super) fn parsed_package<'a>(
     capture: &'a WorkspaceCapture,
     resolved: &'a Resolved,
@@ -845,7 +848,11 @@ pub(super) fn parsed_package<'a>(
         inputs.check.entries(),
         inputs.check.covered(),
     );
-    Some(records)
+    records
+        .canonical()
+        .values()
+        .all(Option::is_some)
+        .then_some(records)
 }
 
 /// The member of `items` with `status`: the list, or unavailable when an
