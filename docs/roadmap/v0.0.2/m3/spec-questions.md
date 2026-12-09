@@ -1005,7 +1005,11 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   module, which is a file (a move is `remove` and `insert`, reported as
   the identity change it is); `_`; a `@std` or vendored entity; a name of a
   recovered node. `NEWNAME` that is a reserved word or a prelude name is
-  invalid input. A collision or a shadowing the new name would cause is
+  invalid input. A target's `entry` atom and each atom of its `effects`
+  that resolve to the renamed declaration are tokens bound to its identity:
+  the rename rewrites them in the root's project file, which the plan then
+  holds with what every project edit states (`voids`, `postconditions`,
+  the staged capture). A collision or a shadowing the new name would cause is
   the plan's `resultingDiagnostics` (`@name.redeclaration`,
   `@name.reservedDeclaration`), reported as
   [Q45](#q45-writing-a-plan-the-checker-rejects) reports every resulting
@@ -1025,7 +1029,8 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `before` and `after` the recipe identities. A body edit lists `@witness`
   entries only, which is a fact the tool computes and reports, not a
   promise the operation makes.
-- **Depends.** Steps 17, 30. Rows `V2-TOOL-edit-rename-*`,
+- **Depends.** Steps 17, 30, 38. Rows `V2-TOOL-edit-rename-*`,
+  `V2-TOOL-fix-rename-entry*`, `V2-TOOL-fix-rename-effects-entry`,
   `V2-TOOL-edit-replace-body-postconditions-witness-only`,
   `V2-TOOL-edit-replace-performs-postcondition-ceiling`,
   `V2-TOOL-edit-replace-body-postcondition-effects`,
@@ -1092,7 +1097,9 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   fix: `@effect.duplicateRoot` removes the later entry of the row or list
   (the set is unchanged, so no claim changes), and
   `@module.missingRequiredImport` inserts `use @std.assert enduse` into the
-  test module's import block. Both are repairs of the shapes the pilot's
+  test module's import block, offered where the module binds no `assert`:
+  elsewhere the import needs a local name the tool would invent, and the
+  diagnostic offers no fix. Both are repairs of the shapes the pilot's
   models got wrong. `@contract.unusedEffect` stays `@none`: removing a root
   from a ceiling is a design choice the agent makes with `edit replace` on
   the `performs` section, which reports the row change, not a fix.
@@ -1860,10 +1867,17 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   of whose parts selects several candidates and no ordinal settles which",
   no primary location; for an ambiguous subject one related span per
   candidate, in source order, so the caller can write the ordinal part of
-  [Q48](#q48-the-slot-subject-grammar).
-- **Depends.** Steps 09, 11, 17. Rows `ATK-edit-plan-overlap-refused`,
+  [Q48](#q48-the-slot-subject-grammar). A rename that changes what a name
+  of a local module is bound to, with no resulting `@name.redeclaration` or
+  `@name.reservedDeclaration` reported at or related to a name that brings
+  the declaration it was or is now bound to into a scope, is also
+  `@tool.invalidPlan`, with one related span at the name: the binding guard
+  of `edit rename` reads the bindings and the diagnostics the rename causes,
+  never an error of a module it leaves alone.
+- **Depends.** Steps 09, 11, 17, 30, 38. Rows `ATK-edit-plan-overlap-refused`,
   `V2-TOOL-edit-plan-nested-slots-invalid`,
-  `V2-TOOL-edit-subject-ambiguous-candidates`, `V2-TOOL-query-slot-ambiguous`.
+  `V2-TOOL-edit-subject-ambiguous-candidates`, `V2-TOOL-query-slot-ambiguous`,
+  `ATK-edit-rename-binding-guard`, `ATK-fix-breadth-rename-guard-seam`.
 
 ### Q43. Whether the toolchain record names the runner
 

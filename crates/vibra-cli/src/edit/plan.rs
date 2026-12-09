@@ -25,10 +25,10 @@ use std::io::Write;
 
 use vibra_diagnostics::{Diagnostic, LineIndex};
 use vibra_schema::{
-    ApprovalCause, ApprovalCauseKind, ChangeDocument, CommandOutcome,
-    DiagnosticDocument, EditDocument, EditPayload, EditPlanDocument, OperationDocument,
-    Payload, PlanDocumentRecord, PostconditionDocument, PostconditionKindDocument,
-    SpanDocument, SyntaxIdentityDocument, UseDocument, VoidedRecord,
+    ApprovalCause, ApprovalCauseKind, ChangeDocument, CommandOutcome, EditDocument,
+    EditPayload, EditPlanDocument, OperationDocument, Payload, PlanDocumentRecord,
+    PostconditionDocument, PostconditionKindDocument, SpanDocument,
+    SyntaxIdentityDocument, UseDocument, VoidedRecord,
 };
 use vibra_workspace::WorkspaceCapture;
 use vibra_workspace::approval::CauseKind;
@@ -294,8 +294,9 @@ pub(crate) fn trapped(response: &Response, error: &str) -> Response {
     trapped
 }
 /// The JSON document of `plan`: each edit's span rendered against the text
-/// of its document `before`, and each resulting diagnostic against the text
-/// of its source `after` the plan.
+/// of its document `before`, and each resulting diagnostic as the envelope
+/// renders a diagnostic (the one function `render::diagnostic_documents`), against
+/// the text of its source `after` the plan.
 ///
 /// # Errors
 ///
@@ -305,23 +306,8 @@ pub fn document(
     before: &BTreeMap<String, String>,
     after: &BTreeMap<String, String>,
 ) -> Result<EditPlanDocument, String> {
-    let indexes = after
-        .iter()
-        .map(|(source_id, text)| (source_id.clone(), LineIndex::new(text.as_str())))
-        .collect::<BTreeMap<_, _>>();
-    let empty = LineIndex::new("");
-    let resulting_diagnostics = plan
-        .resulting_diagnostics
-        .iter()
-        .map(|diagnostic| {
-            let index = diagnostic
-                .source_id()
-                .and_then(|source_id| indexes.get(source_id))
-                .unwrap_or(&empty);
-            DiagnosticDocument::render_with_source_indexes(diagnostic, index, &indexes)
-                .map_err(|error| error.to_string())
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let resulting_diagnostics =
+        crate::render::diagnostic_documents(&plan.resulting_diagnostics, after)?;
     Ok(EditPlanDocument {
         schema_version: plan.schema_version(),
         tool_version: plan.tool_version.clone(),

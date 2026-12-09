@@ -1675,3 +1675,15 @@ V2-EFFECT-row-duplicate-thrice	active	03-effects.md#effect-ceilings
 V2-EFFECT-target-effects-duplicate-thrice	active	07-diagnostics-and-conformance.md#contract-effect-and-authority-diagnostics
 V2-SRC-FMT-trailing-comment-top-level	active	01-source-language.md#canonical-format
 V2-SRC-FMT-trailing-comment-then-own-line	active	01-source-language.md#canonical-format
+V2-TYPE-NAMES-type-parameter-shadows-type	active	01-source-language.md#declarations
+V2-TYPE-NAMES-type-parameter-shadows-import	active	01-source-language.md#declarations
+V2-TYPE-NAMES-anonymous-type-parameter-shadows-type	active	01-source-language.md#declarations
+V2-TYPE-NAMES-anonymous-type-parameter-repeated	active	07-diagnostics-and-conformance.md#availability-discovery-and-resolution
+V2-TYPE-NAMES-anonymous-type-parameter-inherited	active	02-type-system.md#generics
+V2-TYPE-NAMES-anonymous-type-parameter-prelude	active	02-type-system.md#the-prelude
+V2-TOOL-fix-rename-alias-and-bare	active	05-tooling.md#transactional-edit-plans
+V2-TOOL-fix-rename-alias-alone	active	05-tooling.md#transactional-edit-plans
+V2-TOOL-fix-rename-two-aliases	active	05-tooling.md#transactional-edit-plans
+V2-TOOL-fix-rename-alias-and-path	active	05-tooling.md#transactional-edit-plans
+V2-PROJECT-test-missing-assert-import-beside-unknown-assert	active	07-diagnostics-and-conformance.md#availability-discovery-and-resolution
+V2-PROJECT-test-missing-assert-import-beside-name-error	active	07-diagnostics-and-conformance.md#availability-discovery-and-resolution

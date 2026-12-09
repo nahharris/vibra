@@ -296,6 +296,7 @@ impl<'a> Walker<'_, 'a, '_> {
         };
         match decl.view {
             DeclView::Type(view) => {
+                self.type_parameters(&Scope::default(), &view.params());
                 let scope = self.owner_scope(index);
                 match view.body() {
                     Some(TypeBody::Of(body)) => {
@@ -328,6 +329,7 @@ impl<'a> Walker<'_, 'a, '_> {
                 }
             }
             DeclView::Interface(view) => {
+                self.type_parameters(&Scope::default(), &view.params());
                 let scope = self.owner_scope(index);
                 if let Some(given) = view.given() {
                     for (_, bound) in given.entries() {
@@ -373,6 +375,8 @@ impl<'a> Walker<'_, 'a, '_> {
     /// named callable sees no enclosing local; an anonymous one sees the
     /// locals visible where it is written.
     pub(crate) fn callable(&mut self, outer: &Scope, view: Callable<'a>) {
+        let enclosing = (!view.is_anonymous()).then(|| self.frames.take());
+        self.type_parameters(outer, &view.params());
         let scope = outer.with_params(&view.params());
         for (_, written) in view.takes() {
             self.type_expr(&scope, written, Position::Type);
@@ -391,7 +395,6 @@ impl<'a> Walker<'_, 'a, '_> {
         if let Some(row) = view.performs() {
             self.row(&scope, row);
         }
-        let enclosing = (!view.is_anonymous()).then(|| self.frames.take());
         self.callable_scope(&scope, view);
         if let Some(frames) = enclosing {
             self.frames.restore(frames);

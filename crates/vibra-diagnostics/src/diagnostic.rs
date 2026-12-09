@@ -152,6 +152,8 @@ pub struct Diagnostic {
     related: Vec<RelatedSpan>,
     notes: Vec<String>,
     fixes: Vec<Fix>,
+    /// Whether the producer withheld the fix the code registers.
+    fix_withheld: bool,
 }
 
 impl Diagnostic {
@@ -173,6 +175,7 @@ impl Diagnostic {
             related: Vec::new(),
             notes: Vec::new(),
             fixes: Vec::new(),
+            fix_withheld: false,
         }
     }
 
@@ -250,15 +253,28 @@ impl Diagnostic {
     /// [`FixCapability::Safe`](crate::FixCapability::Safe), and the
     /// diagnostic unchanged for every other code, so a `fixes` entry appears
     /// only for a `@safe` code. A diagnostic that already offers a fix is
-    /// unchanged.
+    /// unchanged, and so is one whose producer withheld it
+    /// ([`Self::without_fix`]).
     #[must_use]
     pub fn with_registered_fix(self, revision: DocumentRevision) -> Self {
         match self.code.fix_description() {
-            Some(description) if self.fixes.is_empty() => {
+            Some(description) if self.fixes.is_empty() && !self.fix_withheld => {
                 self.with_fix(Fix::safe(description, revision))
             }
             _ => self,
         }
+    }
+
+    /// This diagnostic offering no fix, whatever its code registers: its
+    /// producer found that the text the fix would write is not determined
+    /// where it stands, or binds a name the module already binds
+    /// (`docs/spec/07-diagnostics-and-conformance.md`, "Diagnostics are a
+    /// language surface"). [`Self::with_registered_fix`] leaves it unchanged.
+    #[must_use]
+    pub fn without_fix(mut self) -> Self {
+        self.fixes.clear();
+        self.fix_withheld = true;
+        self
     }
 
     /// The diagnostic's code.

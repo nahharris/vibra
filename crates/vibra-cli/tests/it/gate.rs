@@ -657,7 +657,8 @@ fn no_grant_from_data() {
 /// name.
 #[test]
 fn no_grant_from_a_row() {
-    let test = "use @std.fs.DirReadText enduse\n\n\
+    let test = "use @std.assert enduse\n\n\
+        use @std.fs.DirReadText enduse\n\n\
         use @std.fs.RelativePath enduse\n\n\
         test \"a row alone\"\n  \
         performs {DirReadText}\n  \

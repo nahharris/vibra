@@ -139,10 +139,13 @@ its level MUST agree with it.
 The compiler owns this closed registry. Each entry has a level, a domain
 (the code's first component), a summary, and a **fix capability**, which is
 `@safe` or `@none`. Only `@safe` permits an automatic fix; there is no
-"review needed" level between them. The summary's wording is compiler data,
-not fixed text. Every code in the registry has at least one trigger row in
-the tables of this chapter, naming its condition and its primary span, and
-every code any chapter cites is in the registry.
+"review needed" level between them. A diagnostic of a `@safe` code offers
+its fix exactly when the text the fix writes is determined and binds no
+name the module already binds; otherwise its `fixes` is empty. The
+summary's wording is compiler data, not fixed text. Every code in the
+registry has at least one trigger row in the tables of this chapter, naming
+its condition and its primary span, and every code any chapter cites is in
+the registry.
 
 - A project cannot change a level. A command may fail on warnings by policy
   without relabelling them.

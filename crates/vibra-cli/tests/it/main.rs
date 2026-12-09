@@ -34,6 +34,7 @@ mod edit_rename;
 mod eval;
 mod examples;
 mod exit;
+mod fix_breadth;
 mod fmt;
 mod gate;
 mod help;

@@ -47,8 +47,10 @@ operation table of step 02; `vibra-cli::edit::fix::run`.
    capability `@safe`; every other code stays `@none`; the registry test
    lists exactly the two. The diagnostics of those codes carry one
    `Fix::safe(description, document revision)` each; attaching the fix is
-   done in the engine from the diagnostic's code and span, so no checker
-   file changes. Invariant: a `fixes` entry appears only for a `@safe` code.
+   done in the engine from the diagnostic's code and span, unless the
+   checker withheld it: the missing import's fix where the module already
+   binds `assert`. Invariant: a `fixes` entry appears only for a `@safe`
+   code.
 2. `applicable_fixes(capture, subject)`: the diagnostics of the check
    whose primary span contains the position, or lies in the entity or the
    data slot, and whose code is `@safe`; exactly one is required, else
