@@ -1669,3 +1669,9 @@ V2-TOOL-edit-format-canonical	active	05-tooling.md#transactional-edit-plans
 V2-TOOL-edit-format-not-a-module	active	05-tooling.md#command-surface
 V2-TOOL-index-example	active	05-tooling.md#index-records
 V2-TOOL-index-without-expand	active	05-tooling.md#index-records
+V2-TYPE-NAMES-type-parameter-shadows-type	active	01-source-language.md#declarations
+V2-TYPE-NAMES-type-parameter-shadows-import	active	01-source-language.md#declarations
+V2-TYPE-NAMES-anonymous-type-parameter-shadows-type	active	01-source-language.md#declarations
+V2-TYPE-NAMES-anonymous-type-parameter-repeated	active	07-diagnostics-and-conformance.md#availability-discovery-and-resolution
+V2-TYPE-NAMES-anonymous-type-parameter-inherited	active	02-type-system.md#generics
+V2-TYPE-NAMES-anonymous-type-parameter-prelude	active	02-type-system.md#the-prelude

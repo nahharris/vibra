@@ -351,6 +351,59 @@ impl<'a> Walker<'_, 'a, '_> {
         Some((here, span))
     }
 
+    /// Checks the type parameters `params` of one header written where
+    /// `outer` is visible: a type parameter is a binder, and gets the check
+    /// every binder gets ([`Self::shadowed`]). A parameter that repeats an
+    /// earlier one of the header, or a parameter of an enclosing header, is
+    /// `@name.genericRedeclaration` at the later parameter; one with the name
+    /// of any other visible name (a local, an associated name, or a
+    /// declaration or import of the module) is `@name.redeclaration` at the
+    /// parameter, related to that name; and, outside the embedded unit, a
+    /// prelude name is `@name.reservedDeclaration`. The parameter still binds.
+    pub(crate) fn type_parameters(&mut self, outer: &Scope, params: &[Ident<'a>]) {
+        let source_id = self.source_id().to_owned();
+        for (index, parameter) in params.iter().enumerate() {
+            if parameter.is_reserved() {
+                continue;
+            }
+            let name = parameter.text();
+            let repeated = params
+                .get(..index)
+                .unwrap_or_default()
+                .iter()
+                .any(|earlier| earlier.text() == name)
+                || outer.params.iter().any(|(enclosing, _)| enclosing == name);
+            if repeated {
+                self.report(at(
+                    DiagnosticCode::NameGenericRedeclaration,
+                    &source_id,
+                    parameter.span(),
+                    format!("the type parameter `{name}` is already declared"),
+                ));
+            } else if let Some((visible, earlier)) = self.shadowed(outer, name) {
+                let diagnostic = at(
+                    DiagnosticCode::NameRedeclaration,
+                    &source_id,
+                    parameter.span(),
+                    format!(
+                        "`{name}` is already visible here; a type parameter may not shadow it"
+                    ),
+                )
+                .with_related_source(&visible, earlier, "the visible name");
+                self.report(diagnostic);
+            }
+            if !self.graph.is_embedded(self.module) {
+                reserve(
+                    self.graph,
+                    &source_id,
+                    *parameter,
+                    DiagnosticCode::NameReservedDeclaration,
+                    self.out,
+                );
+            }
+        }
+    }
+
     /// Introduces the binder `name` in the innermost scope. `pattern` holds
     /// the names the same pattern bound before it.
     pub(crate) fn bind(

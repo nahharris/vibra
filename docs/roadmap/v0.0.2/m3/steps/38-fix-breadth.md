@@ -95,6 +95,12 @@ Written by the step from the findings; ids `V2-TOOL-fix-eval-*`,
 | `ATK-fix-breadth-render-std-related` | negative | RB-01: `edit replace` of a body with `return I32.first(5i32)`, previewed and written | `@command.diagnostics` with the plan; its resulting diagnostic is the one `check` renders for the written tree, its related span in `@std.builtin` included; the write states `applied: true` | 05 Versioned envelope and results; Q45 |
 | `ATK-fix-breadth-render-std-related-tree` | negative | RB-01: in a tree that holds that body, `edit rename`, `edit imports`, a `@format` plan, and `edit replace --write` of a sound body | each `@command.diagnostics` with the plan and the diagnostic `check` renders; the write writes and states `applied: true` | 05 Versioned envelope and results; Q45 |
 | `ATK-fix-breadth-render-std-related-lint` | negative | RB-01: `lint` and `lint --write` beside a read of the private representation of a type of `@std.iter` | the plan of the repeated root's fix, with the diagnostic `check` renders for the result | 05 Versioned envelope and results; Q45 |
+| `V2-TYPE-NAMES-type-parameter-shadows-type` | negative | RB-05: `fn keep(T)` in a module that declares a type `T` | `@name.redeclaration` at the parameter, related to the type's name | 01 Declarations; 07 Availability, discovery and resolution |
+| `V2-TYPE-NAMES-type-parameter-shadows-import` | negative | RB-05: `fn keep(FsError)` in a module that imports `@std.fs.FsError` | `@name.redeclaration` at the parameter, related to the import's name | 01 Declarations |
+| `V2-TYPE-NAMES-anonymous-type-parameter-shadows-type` | negative | RB-05, the same gap in a second binder: an anonymous `fn(T)` in a module that declares a type `T` | `@name.redeclaration` at the parameter, related to the type's name | 01 Declarations |
+| `V2-TYPE-NAMES-anonymous-type-parameter-repeated` | negative | RB-05: an anonymous `fn(V V)` | `@name.genericRedeclaration` at the later parameter | 07 Availability, discovery and resolution |
+| `V2-TYPE-NAMES-anonymous-type-parameter-inherited` | negative | RB-05: an anonymous `fn(U)` inside `fn keep(U)` | `@name.genericRedeclaration` at the parameter | 02 Generics |
+| `V2-TYPE-NAMES-anonymous-type-parameter-prelude` | negative | RB-05: an anonymous `fn(Str)` | `@name.reservedDeclaration` at the parameter | 02 The prelude |
 
 ## Diagnostics and schema changes
 
