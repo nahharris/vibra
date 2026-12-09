@@ -36,10 +36,12 @@ fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
-/// A fresh copy of the gate program.
+/// A fresh copy of the gate program without its approval: each row starts
+/// from a target nobody approved.
 fn gate_copy(label: &str) -> TempDir {
     let directory = TempDir::new(label);
     copy_tree(&gate(), directory.path());
+    fs::remove_dir_all(directory.join("approvals")).expect("the approval");
     directory
 }
 
@@ -433,11 +435,12 @@ fn atk_approve_state_and_identity() {
 /// no claim and no presentation. A library has none either.
 #[test]
 fn atk_approve_refused_on_error() {
+    let clean = gate_copy("present-error-clean");
     let tree = gate_copy("present-error");
     let main = tree.read("src/gate/main.vib");
     let beside = format!("{main}\nfn wrong returns r: I32 do return \"text\" endfn\n");
     tree.write("src/gate/main.vib", &beside);
-    assert_eq!(presented(tree.path()), presented(&gate()));
+    assert_eq!(presented(tree.path()), presented(clean.path()));
     assert!(presented(tree.path()).is_ok());
     let broken = main.replacen("    out: StdoutText\n", "    out: Missing\n", 1);
     assert_ne!(broken, main);
