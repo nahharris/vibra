@@ -320,3 +320,192 @@ fn v2_tool_fix_rename_aliases() {
         assert_eq!(checked(&tree), (0, Vec::new()), "{case}");
     }
 }
+
+/// A module of `@app` whose `one` returns a sound value.
+const ONE: &str =
+    "fn one\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+
+/// The trees beside which a fact of one module is decided: no other module,
+/// and another module with a name error, a type error, or a syntax error.
+const ELSEWHERE: [(&str, Option<&str>); 4] = [
+    ("clean", None),
+    (
+        "name-error",
+        Some(
+            "fn bad\n  returns n: I32\n  visibility @public\n  do\n    return missing()\nendfn\n",
+        ),
+    ),
+    (
+        "type-error",
+        Some(
+            "fn bad\n  returns n: I32\n  visibility @public\n  do\n    return \"x\"\nendfn\n",
+        ),
+    ),
+    (
+        "syntax-error",
+        Some(
+            "fn bad\n  returns n: I32\n  visibility @public\n  do\n    return (1i32\nendfn\n",
+        ),
+    ),
+];
+
+/// A tree of `files`, with `src/app/bad.vib` holding `other` when given.
+fn beside(label: &str, files: &[(&str, &str)], other: Option<&str>) -> TempDir {
+    let mut all = files.to_vec();
+    if let Some(text) = other {
+        all.push(("src/app/bad.vib", text));
+    }
+    TempDir::project(label, LIBRARY, &all)
+}
+
+/// The diagnostics of `diagnostics` of `code` whose primary span is
+/// `start..end` of `source`.
+fn at<'a>(
+    diagnostics: &'a [Value],
+    code: &str,
+    source: &str,
+    (start, end): (u64, u64),
+) -> Vec<&'a Value> {
+    diagnostics
+        .iter()
+        .filter(|diagnostic| {
+            diagnostic["code"] == code
+                && diagnostic["primarySpan"]["sourceId"] == source
+                && diagnostic["primarySpan"]["start"] == start
+                && diagnostic["primarySpan"]["end"] == end
+        })
+        .collect()
+}
+
+/// `ATK-fix-breadth-missing-import-beside-errors` (RB-13): a test module with
+/// no import of `@std.assert` is `@module.missingRequiredImport` at its first
+/// test's name, with its one safe fix, whatever another module holds: a
+/// fact of the module's own forms and of what its imports resolve to.
+#[test]
+fn atk_fix_breadth_missing_import_beside_errors() {
+    for (label, other) in ELSEWHERE {
+        let tree = beside(
+            label,
+            &[
+                ("src/app/m.vib", ONE),
+                ("tests/t.vib", "test \"t\" do endtest\n"),
+            ],
+            other,
+        );
+        let (code, diagnostics) = checked(&tree);
+        assert_eq!(code, 1, "{label}");
+        let found = at(
+            &diagnostics,
+            "@module.missingRequiredImport",
+            "tests/t.vib",
+            (5, 8),
+        );
+        assert_eq!(found.len(), 1, "{label}: {diagnostics:?}");
+        assert_eq!(
+            found[0]["fixes"].as_array().map(Vec::len),
+            Some(1),
+            "{label}: {diagnostics:?}"
+        );
+    }
+}
+
+/// `ATK-fix-breadth-missing-import-lint` (RB-13): the test that uses
+/// `assert` with no import of `@std.assert` has the diagnostic and its fix,
+/// and one `lint --write` inserts the import, after which the module is
+/// accepted.
+#[test]
+fn atk_fix_breadth_missing_import_lint() {
+    let tree = TempDir::project(
+        "rb13-lint",
+        LIBRARY,
+        &[
+            ("src/app/m.vib", ONE),
+            (
+                "tests/t.vib",
+                "use @app.m enduse\n\ntest \"t\"\n  do\n    assert.equal(1i32 m.one())\nendtest\n",
+            ),
+        ],
+    );
+    let (code, document) = json_line(&tree, &["lint", "--write"]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(document["result"], "@command.ok");
+    assert_eq!(
+        tree.read("tests/t.vib"),
+        "use @app.m enduse\n\nuse @std.assert enduse\n\ntest \"t\"\n  do\n    assert.equal(1i32 m.one())\nendtest\n"
+    );
+    assert_eq!(checked(&tree), (0, Vec::new()));
+}
+
+/// The test module of the review's `edit imports` probe.
+const IMPORTS_TEST: &str = "use @std.assert enduse\n\nuse @app.ok enduse\n\ntest \"only here\"\n  do\n    let k be ok.one() endlet\nendtest\n";
+
+/// `V2-TOOL-fix-imports-beside-errors` (RB-04): the plan of `edit imports
+/// tests/t.vib` is the same in a clean tree and beside a name error, a type
+/// error, or a syntax error of another module: the import of `@std.assert`,
+/// whose removal the check reports, is kept, and the block is sorted. Each
+/// write leaves that block.
+#[test]
+fn v2_tool_fix_imports_beside_errors() {
+    let sorted = "use @app.ok enduse\n\nuse @std.assert enduse\n\ntest \"only here\"\n  do\n    let k be ok.one() endlet\nendtest\n";
+    let mut plans = Vec::new();
+    for (label, other) in ELSEWHERE {
+        let tree = beside(
+            label,
+            &[("src/app/ok.vib", ONE), ("tests/t.vib", IMPORTS_TEST)],
+            other,
+        );
+        let (_, document) = json_line(&tree, &["edit", "imports", "tests/t.vib"]);
+        let edits = document["payload"]["plan"]["edits"].clone();
+        assert_eq!(
+            edits.as_array().map(Vec::len),
+            Some(1),
+            "{label}: {document}"
+        );
+        assert_eq!(edits[0]["path"], "tests/t.vib", "{label}");
+        assert_eq!(edits[0]["replacement"], sorted, "{label}");
+        plans.push((label, edits));
+        json_line(&tree, &["edit", "imports", "tests/t.vib", "--write"]);
+        assert_eq!(tree.read("tests/t.vib"), sorted, "{label}");
+    }
+    for (label, edits) in &plans {
+        assert_eq!(edits, &plans[0].1, "{label}");
+    }
+}
+
+/// `ATK-fix-breadth-missing-import-assert-bound` (RB-12): where the test
+/// module already binds `assert`, the import the fix would write binds a
+/// name the module binds, so the diagnostic offers no fix: `check` reports
+/// it with `fixes` empty, `lint` answers `plan: null`, and `lint --write`
+/// leaves the tree unchanged.
+#[test]
+fn atk_fix_breadth_missing_import_assert_bound() {
+    let test = "use @app.ok enduse\n\nfn assert\n  returns n: I32\n  do\n    return ok.one()\nendfn\n\ntest \"t\"\n  do\n    let k be assert() endlet\nendtest\n";
+    let tree = TempDir::project(
+        "rb12-bound",
+        LIBRARY,
+        &[("src/app/ok.vib", ONE), ("tests/t.vib", test)],
+    );
+    let (code, diagnostics) = checked(&tree);
+    assert_eq!(code, 1);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert_eq!(
+        at(
+            &diagnostics,
+            "@module.missingRequiredImport",
+            "tests/t.vib",
+            (84, 87)
+        )
+        .len(),
+        1,
+        "{diagnostics:?}"
+    );
+    assert!(
+        diagnostics[0]["fixes"].as_array().is_none_or(Vec::is_empty),
+        "{diagnostics:?}"
+    );
+    let (lint_code, linted) = json_line(&tree, &["lint"]);
+    assert_eq!(lint_code, 1, "{linted}");
+    assert_eq!(linted["payload"]["plan"], Value::Null, "{linted}");
+    json_line(&tree, &["lint", "--write"]);
+    assert_eq!(tree.read("tests/t.vib"), test);
+}

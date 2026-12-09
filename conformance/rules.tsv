@@ -1679,3 +1679,5 @@ V2-TOOL-fix-rename-alias-and-bare	active	05-tooling.md#transactional-edit-plans
 V2-TOOL-fix-rename-alias-alone	active	05-tooling.md#transactional-edit-plans
 V2-TOOL-fix-rename-two-aliases	active	05-tooling.md#transactional-edit-plans
 V2-TOOL-fix-rename-alias-and-path	active	05-tooling.md#transactional-edit-plans
+V2-PROJECT-test-missing-assert-import-beside-unknown-assert	active	07-diagnostics-and-conformance.md#availability-discovery-and-resolution
+V2-PROJECT-test-missing-assert-import-beside-name-error	active	07-diagnostics-and-conformance.md#availability-discovery-and-resolution

@@ -1092,7 +1092,9 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   fix: `@effect.duplicateRoot` removes the later entry of the row or list
   (the set is unchanged, so no claim changes), and
   `@module.missingRequiredImport` inserts `use @std.assert enduse` into the
-  test module's import block. Both are repairs of the shapes the pilot's
+  test module's import block, offered where the module binds no `assert`:
+  elsewhere the import needs a local name the tool would invent, and the
+  diagnostic offers no fix. Both are repairs of the shapes the pilot's
   models got wrong. `@contract.unusedEffect` stays `@none`: removing a root
   from a ceiling is a design choice the agent makes with `edit replace` on
   the `performs` section, which reports the row change, not a fix.

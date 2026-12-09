@@ -7,6 +7,16 @@
 //! name). [`effects::procs::test_header`] decides whether the header of a
 //! test is checked: its row resolves, and it takes no world.
 //!
+//! The required import is a fact of one module: of its own forms and of
+//! what its imports resolve to. [`missing_imports`] decides it on the
+//! program, which the checker builds whether or not the workspace resolved,
+//! and [`settled`] keeps it for each module that parses and whose imports
+//! resolve when the check reports only what resolution found, so it is
+//! reported beside an unknown `assert` of the same module and beside any
+//! error of another module. Its fix inserts an import that binds `assert`;
+//! where the module already binds that name, the fix is withheld
+//! ([`Diagnostic::without_fix`]).
+//!
 //! When every error is `@tool.unavailable`, a test whose declaration
 //! closure holds an unsupported form is unavailable and the other tests
 //! still run: [`runnable`] drops every declaration that has, or reaches, a
@@ -14,7 +24,8 @@
 
 use std::collections::BTreeMap;
 
-use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
+use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode, Domain};
+use vibra_resolve::Resolution;
 
 use super::declare::{Entity, Program};
 use super::effects;
@@ -22,6 +33,9 @@ use super::expr::{Reference, Target};
 
 /// The module path the required import resolves to.
 const ASSERT_MODULE: &str = "@std.assert";
+
+/// The local name the fix's import, `use @std.assert enduse`, binds.
+const ASSERT_NAME: &str = "assert";
 
 /// What [`declaration_faults`] found.
 pub(crate) struct TestFaults {
@@ -97,9 +111,11 @@ pub(crate) fn declaration_faults(program: &Program<'_>) -> TestFaults {
 /// The `@module.missingRequiredImport` of each module of `@tests` in scope
 /// that declares a test and imports no module that resolves to
 /// `@std.assert`, at its first test's name. Each is a decided diagnostic
-/// ([`super::CheckResult::decided`]): it is found on the checked program,
-/// whose every name resolved without the import, and the checker drops,
-/// replaces, and retypes nothing for it.
+/// ([`super::CheckResult::decided`]): it reads the module's tests and the
+/// modules its imports resolve to, and the checker drops, replaces, and
+/// retypes nothing for it. Where the module already binds `assert`, by a
+/// declaration or an import, the import the fix would write binds a name
+/// the module binds, and the diagnostic offers no fix.
 pub(crate) fn missing_imports(program: &Program<'_>) -> Vec<Diagnostic> {
     let mut found = Vec::new();
     for (module_index, module) in program.modules.iter().enumerate() {
@@ -121,19 +137,54 @@ pub(crate) fn missing_imports(program: &Program<'_>) -> Vec<Diagnostic> {
                     .is_some_and(|imported| imported.path == ASSERT_MODULE))
         });
         if !imports_assert {
-            found.push(
-                Diagnostic::new(
-                    DiagnosticCode::ModuleMissingRequiredImport,
-                    first.name_span,
-                    format!(
-                        "a module that declares a test imports `{ASSERT_MODULE}`, under any name"
-                    ),
-                )
-                .with_source_id(module.source_id.as_ref()),
-            );
+            let diagnostic = Diagnostic::new(
+                DiagnosticCode::ModuleMissingRequiredImport,
+                first.name_span,
+                format!(
+                    "a module that declares a test imports `{ASSERT_MODULE}`, under any name"
+                ),
+            )
+            .with_source_id(module.source_id.as_ref());
+            found.push(if module.scope.contains_key(ASSERT_NAME) {
+                diagnostic.without_fix()
+            } else {
+                diagnostic
+            });
         }
     }
     found
+}
+
+/// The `@module.missingRequiredImport` of `decided` whose module parses and
+/// whose every import resolved, as `resolution` found them: what the check
+/// reports of the required import beside the errors of resolution. A module
+/// with a syntax error, or with an error at one of its imports, is left to
+/// those errors.
+pub(crate) fn settled(
+    decided: &[Diagnostic],
+    resolution: &Resolution,
+) -> Vec<Diagnostic> {
+    let unsettled = |source: &str| {
+        resolution.diagnostics().iter().any(|error| {
+            error.is_error()
+                && error.source_id() == Some(source)
+                && (error.code().domain() == Domain::Syntax
+                    || resolution.imports().iter().any(|import| {
+                        import.source_id() == source
+                            && import.span().contains_span(error.primary_span())
+                    }))
+        })
+    };
+    decided
+        .iter()
+        .filter(|diagnostic| {
+            diagnostic.code() == DiagnosticCode::ModuleMissingRequiredImport
+                && diagnostic
+                    .source_id()
+                    .is_some_and(|source| !unsettled(source))
+        })
+        .cloned()
+        .collect()
 }
 /// Why each declaration of a program whose every error is
 /// `@tool.unavailable` cannot be lowered: its own first fault, or the fault

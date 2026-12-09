@@ -108,6 +108,12 @@ Written by the step from the findings; ids `V2-TOOL-fix-eval-*`,
 | `V2-TOOL-fix-rename-alias-alone` | positive | RB-03: the alias alone | `U` stays, the locator changes; accepted | 05 Transactional edit plans |
 | `V2-TOOL-fix-rename-two-aliases` | positive | RB-03: two aliases of one declaration | both aliases stay, both locators change; accepted | 05 Transactional edit plans |
 | `V2-TOOL-fix-rename-alias-and-path` | positive | RB-03: an alias and a path reference `model.User` in one module | the alias stays; `model.Person` and the locator change; accepted | 05 Transactional edit plans |
+| `V2-PROJECT-test-missing-assert-import-beside-unknown-assert` | negative | RB-13: a test that uses `assert.equal` in a module with no import of `@std.assert` | `@name.unknownSymbol` at `assert` and `@module.missingRequiredImport` at the test's name, with its safe fix | 07 Availability, discovery and resolution |
+| `V2-PROJECT-test-missing-assert-import-beside-name-error` | negative | RB-13: a test module with no import of `@std.assert` beside a name error of another module | the name error and `@module.missingRequiredImport` with its safe fix | 07 Availability, discovery and resolution |
+| `ATK-fix-breadth-missing-import-beside-errors` | negative | RB-13: that test module in a clean tree and beside a name, type, or syntax error of another module | `@module.missingRequiredImport` with one fix in each | 07 Availability, discovery and resolution |
+| `ATK-fix-breadth-missing-import-lint` | negative | RB-13: `lint --write` on the test that uses `assert` with no import | the import inserted; `check` accepts | 05 Command surface (`lint`); Q21 |
+| `V2-TOOL-fix-imports-beside-errors` | negative | RB-04: `edit imports tests/t.vib` of the review's test module in a clean tree and beside a name, type, or syntax error of another module | the same plan in each: the block sorted, `use @std.assert enduse` kept; each write leaves that block | 05 Transactional edit plans; Q20 |
+| `ATK-fix-breadth-missing-import-assert-bound` | negative | RB-12: a test module that declares `fn assert` and has no import of `@std.assert` | `check` reports the diagnostic with `fixes` empty; `lint` answers `plan: null`; `lint --write` leaves the tree unchanged | 07 Diagnostics are a language surface |
 
 ## Diagnostics and schema changes
 

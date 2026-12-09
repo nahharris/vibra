@@ -456,7 +456,11 @@ fn check_with(
     facts.keep_obligations(result.obligations.clone());
     facts.keep_declared(std::mem::take(&mut result.declared));
     if unresolved {
-        let mut rejected = CheckResult::rejected(resolution.diagnostics().to_vec());
+        // The required import is a fact of one module, reported beside the
+        // errors resolution found (`testing::settled`).
+        let mut reported = resolution.diagnostics().to_vec();
+        reported.extend(testing::settled(&result.decided, &resolution));
+        let mut rejected = CheckResult::rejected(reported);
         rejected.facts = Arc::new(facts);
         rejected.targets = result.targets;
         return rejected;
