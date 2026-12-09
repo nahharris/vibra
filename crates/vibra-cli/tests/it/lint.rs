@@ -735,3 +735,48 @@ fn one_lint_repairs_every_repeat_of_a_row() {
         assert!(text.contains(entry), "{case}: {text}");
     }
 }
+
+/// RB-14, `ATK-fix-breadth-fix-after-trailing-comment`: the fix of a
+/// missing import in a test module whose first import ends in a comment
+/// inserts the import after it, one blank line between the two imports, as
+/// between any two top-level forms (chapter 01, "Canonical format": "one
+/// blank line between top-level forms"); the result is accepted and is
+/// canonical, so `fmt` changes nothing.
+#[test]
+fn a_fix_after_a_trailing_comment_keeps_the_blank_line() {
+    let directory = TempDir::project(
+        "lint-trailing-comment",
+        "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}",
+        &[
+            (
+                "src/app/ok.vib",
+                "fn one\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n",
+            ),
+            (
+                "tests/t.vib",
+                "use @app.ok enduse // tail\n\ntest \"t\"\n  do\n    let k be ok.one() endlet\nendtest\n",
+            ),
+        ],
+    );
+    assert_eq!(
+        codes(&check(directory.path())),
+        ["@module.missingRequiredImport"]
+    );
+    let (code, written) = lint(directory.path(), &["--write"]);
+    assert_eq!(code, 0, "{written}");
+    assert_eq!(written["payload"]["accepted"], true, "{written}");
+    assert_eq!(
+        directory.read("tests/t.vib"),
+        "use @app.ok enduse // tail\n\nuse @std.assert enduse\n\ntest \"t\"\n  do\n    let k be ok.one() endlet\nendtest\n"
+    );
+    let formatted = line(
+        directory.path(),
+        &["--format", "json", "fmt", "tests/t.vib"],
+    );
+    assert_eq!(formatted.code, 0, "{}", formatted.stdout);
+    assert_eq!(
+        formatted.document["payload"]["changed"], false,
+        "{}",
+        formatted.stdout
+    );
+}
