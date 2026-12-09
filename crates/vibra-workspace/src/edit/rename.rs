@@ -64,7 +64,10 @@ use crate::discovery::Discovery;
 use crate::format_plan::WorkspaceCapture;
 use crate::semantic::check_snapshot;
 use crate::slot::{self, Slot, SlotKind, SlotRefusal, Subject, parse_subject};
-use crate::snapshot::{SourceSnapshot, UnitKind};
+use crate::snapshot::SourceSnapshot;
+
+/// The vendored tree, beneath the root (Q63).
+const VENDORED: &str = "dep/";
 use crate::tree::RealTree;
 
 /// The deriver of `rename`: one change per token the rename writes, computed
@@ -75,7 +78,7 @@ use crate::tree::RealTree;
 /// Invalid input for an operation that is no `rename`, a `NEWNAME` that is
 /// no identifier or is a reserved word or a prelude name, and a subject that
 /// names no renameable declaration of a local unit (a module, a test, an
-/// `impl` block, a section, a `@std` or dependency entity, a recovered
+/// `impl` block, a section, a `@std` or vendored entity, a recovered
 /// node); `@tool.invalidPlan` for a subject that selects several candidates
 /// and for a rename that changes a binding no resulting diagnostic states.
 pub fn derive(
@@ -182,18 +185,21 @@ fn implementations(
     (implementers, dispatches)
 }
 
-/// The source identity of every module of the local units of `snapshot`:
-/// every unit but a dependency's.
+/// The source identity of every module of the local units of `snapshot`
+/// (Q17): the targets of the root project, `@tests`, and the library target
+/// of each `@path` dependency, which stays beneath the root. A module of the
+/// vendored tree, `dep/` at the root, is none: no edit reaches it. The
+/// embedded standard library is no unit of the snapshot.
 fn local_modules(snapshot: &SourceSnapshot) -> BTreeSet<String> {
     snapshot
         .units()
         .iter()
-        .filter(|unit| unit.kind() != UnitKind::Dependency)
         .flat_map(|unit| {
             unit.modules()
                 .iter()
                 .map(|module| module.source_id().to_owned())
         })
+        .filter(|source| !source.starts_with(VENDORED))
         .collect()
 }
 
@@ -227,7 +233,7 @@ fn renamed(
     let local = local_modules(snapshot);
     if !local.contains(&slot.path) {
         return Err(invalid(format!(
-            "the subject {} is no declaration of a local unit: a dependency's entity is renamed in its own package",
+            "the subject {} is no declaration of a local unit: a `@std` or vendored entity is renamed in its own package",
             subject.as_str()
         )));
     }

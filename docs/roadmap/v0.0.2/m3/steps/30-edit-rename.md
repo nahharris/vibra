@@ -40,11 +40,13 @@ filled into the operation table of step 02; `vibra-cli::edit::rename::run`.
 
 ## Ordered tasks
 
-1. Subject: an atom that names a declaration with an identity in the root
-   project's units (Q19): a top-level declaration, a member, a case, an
-   associated type, a choice of an `impl` block. A subject that names no
-   identity (a section slot, a name that is a field), a module, `_`, a `@std`
-   or dependency entity, a recovered node: invalid input. `NEWNAME`: one
+1. Subject: an atom that names a declaration with an identity in a local
+   unit (Q17, Q19): a target of the root project, `@tests`, or the library
+   target of a `@path` dependency beneath the root; a top-level
+   declaration, a member, a case, an associated type, a choice of an `impl`
+   block. A subject that names no identity (a section slot, a name that is
+   a field), a module, `_`, a `@std` or vendored entity, a recovered node:
+   invalid input. `NEWNAME`: one
    valid identifier that is not a reserved word or a prelude name, else
    invalid input; the casing convention is `@style.casing` in
    `resultingDiagnostics`, never a refusal.

@@ -509,3 +509,128 @@ fn atk_fix_breadth_missing_import_assert_bound() {
     json_line(&tree, &["lint", "--write"]);
     assert_eq!(tree.read("tests/t.vib"), test);
 }
+
+/// The project file of the package `util`, a library `@util`.
+const UTIL_PROJECT: &str = "{format: @project.v2 package: {name: \"util\" version: \"0.1.0\"} targets: [{name: @util kind: @lib root: \"src/util\"}] dependencies: [:]}\n";
+
+/// The module `@util.n`, whose `one` the rename renames.
+const UTIL_N: &str =
+    "fn one\n  returns r: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+
+/// A module that calls `n.one` of `@util`, named `name`.
+fn caller(name: &str) -> String {
+    format!(
+        "use @util.n enduse\n\nfn {name}\n  returns r: I32\n  visibility @public\n  do\n    return n.one()\nendfn\n"
+    )
+}
+
+/// `V2-TOOL-fix-rename-path-dependency` (RB-06): a declaration of the
+/// library of a `@path` dependency beneath the root is a declaration of a
+/// local unit: its rename edits the dependency's module and every token of
+/// the local units bound to it, and `check` of the result accepts.
+#[test]
+fn v2_tool_fix_rename_path_dependency() {
+    let app = caller("two");
+    let tree = TempDir::project(
+        "rb06-path",
+        "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [\"util\": {kind: @path path: \"util\"}]}",
+        &[
+            ("util/project.vibon", UTIL_PROJECT),
+            ("util/src/util/n.vib", UTIL_N),
+            ("src/app/m.vib", &app),
+        ],
+    );
+    let (code, document) =
+        json_line(&tree, &["edit", "rename", "@util.n.one", "uno", "--write"]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(document["result"], "@command.ok");
+    assert_eq!(document["payload"]["applied"], true);
+    assert_eq!(
+        tree.read("util/src/util/n.vib"),
+        UTIL_N.replace("fn one", "fn uno")
+    );
+    assert_eq!(
+        tree.read("src/app/m.vib"),
+        app.replace("n.one()", "n.uno()")
+    );
+    assert_eq!(checked(&tree), (0, Vec::new()));
+}
+
+/// `V2-TOOL-fix-rename-path-dependency-chain` (RB-06): a second `@path`
+/// dependency that imports the first is a local unit too: the rename edits
+/// its module with the first's and the root's, and `check` accepts.
+#[test]
+fn v2_tool_fix_rename_path_dependency_chain() {
+    let app = caller("two");
+    let more = caller("three");
+    let tree = TempDir::project(
+        "rb06-chain",
+        "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [\"more\": {kind: @path path: \"more\"} \"util\": {kind: @path path: \"util\"}]}",
+        &[
+            ("util/project.vibon", UTIL_PROJECT),
+            ("util/src/util/n.vib", UTIL_N),
+            (
+                "more/project.vibon",
+                "{format: @project.v2 package: {name: \"more\" version: \"0.1.0\"} targets: [{name: @more kind: @lib root: \"src/more\"}] dependencies: [\"util\": {kind: @path path: \"../util\"}]}\n",
+            ),
+            ("more/src/more/k.vib", &more),
+            ("src/app/m.vib", &app),
+        ],
+    );
+    let (code, document) =
+        json_line(&tree, &["edit", "rename", "@util.n.one", "uno", "--write"]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(
+        tree.read("util/src/util/n.vib"),
+        UTIL_N.replace("fn one", "fn uno")
+    );
+    assert_eq!(
+        tree.read("more/src/more/k.vib"),
+        more.replace("n.one()", "n.uno()")
+    );
+    assert_eq!(
+        tree.read("src/app/m.vib"),
+        app.replace("n.one()", "n.uno()")
+    );
+    assert_eq!(checked(&tree), (0, Vec::new()));
+}
+
+/// `V2-TOOL-fix-rename-path-dependency-voids` (RB-06): an approval pins
+/// every source of a dependency unit, so the rename of a declaration of a
+/// `@path` dependency voids it, and the plan's `voids` names it with the
+/// changed file as its cause.
+#[test]
+fn v2_tool_fix_rename_path_dependency_voids() {
+    let tree = TempDir::project(
+        "rb06-voids",
+        "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"} {name: @hello kind: @bin root: \"src/hello\" entry: @hello.main.main effects: [] grants: [:]}] dependencies: [\"util\": {kind: @path path: \"util\"}]}",
+        &[
+            ("util/project.vibon", UTIL_PROJECT),
+            ("util/src/util/n.vib", UTIL_N),
+            ("src/app/m.vib", &caller("two")),
+            (
+                "src/hello/main.vib",
+                "use @std.process.ExitCode enduse\n\nproc main returns code: ExitCode do return ExitCode(0u8) endproc\n",
+            ),
+        ],
+    );
+    let (approved, approval) =
+        crate::approve::approve_in(tree.path(), &["@hello", "--write"]);
+    assert_eq!(approved, 0, "{approval}");
+    // The tree holds an approval: the envelope is read with this reader.
+    let outcome = crate::support::run_in(
+        tree.path(),
+        &["--format", "json", "edit", "rename", "@util.n.one", "uno"],
+    );
+    let document = crate::support::single_document(&outcome.stdout);
+    assert_eq!(outcome.code, 0, "{document}");
+    let voids = document["payload"]["plan"]["voids"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no voids in {document}"));
+    assert_eq!(voids.len(), 1, "{document}");
+    assert_eq!(voids[0]["target"], "@hello");
+    assert_eq!(
+        voids[0]["causes"],
+        serde_json::json!([{"kind": "@file", "subject": "util/src/util/n.vib"}])
+    );
+}

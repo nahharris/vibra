@@ -113,6 +113,9 @@ Written by the step from the findings; ids `V2-TOOL-fix-eval-*`,
 | `ATK-fix-breadth-missing-import-beside-errors` | negative | RB-13: that test module in a clean tree and beside a name, type, or syntax error of another module | `@module.missingRequiredImport` with one fix in each | 07 Availability, discovery and resolution |
 | `ATK-fix-breadth-missing-import-lint` | negative | RB-13: `lint --write` on the test that uses `assert` with no import | the import inserted; `check` accepts | 05 Command surface (`lint`); Q21 |
 | `V2-TOOL-fix-imports-beside-errors` | negative | RB-04: `edit imports tests/t.vib` of the review's test module in a clean tree and beside a name, type, or syntax error of another module | the same plan in each: the block sorted, `use @std.assert enduse` kept; each write leaves that block | 05 Transactional edit plans; Q20 |
+| `V2-TOOL-fix-rename-path-dependency` | negative | RB-06: `edit rename @util.n.one uno --write` where `util` is a `@path` dependency beneath the root | `util/src/util/n.vib` and `src/app/m.vib` change; `check` accepts | 05 Transactional edit plans; Q17, Q19 |
+| `V2-TOOL-fix-rename-path-dependency-chain` | negative | RB-06: a second `@path` dependency that imports the first | its module changes with the first's and the root's; `check` accepts | Q17, Q19 |
+| `V2-TOOL-fix-rename-path-dependency-voids` | negative | RB-06: that rename beside an approval of a binary target | `voids` names the approval, cause `@file` `util/src/util/n.vib` | 05 Transactional edit plans |
 | `ATK-fix-breadth-missing-import-assert-bound` | negative | RB-12: a test module that declares `fn assert` and has no import of `@std.assert` | `check` reports the diagnostic with `fixes` empty; `lint` answers `plan: null`; `lint --write` leaves the tree unchanged | 07 Diagnostics are a language surface |
 
 ## Diagnostics and schema changes
