@@ -310,3 +310,50 @@ fn every_argument_and_the_call_draw_on_one_budget() {
     limited("@app.m.four17", &[&value, &value, &value, &value]);
     accepted("@app.m.one17", &[&value]);
 }
+
+/// The module `@app.temp` of Q23's round trip: `Celsius` wraps an `F64`,
+/// and `toF` reads it by its pattern and converts it to Fahrenheit.
+const TEMP: &str = "type Celsius of F64 endtype\n\
+fn toF takes {c: Celsius} returns f: F64 do match c case Celsius(raw) return F64.add(F64.mul(raw 1.8f64) 32.0f64) endmatch endfn\n";
+
+/// The step 38 guide's row "eval and query round trip" (Q23: "the two
+/// commands an agent runs"): `query @app.temp.toF --include signature`
+/// answers the parameter's type with its seed; copied into the `typeInfo`
+/// of the argument of `eval`, the argument decodes and the result is the
+/// value, 21.5 degrees Celsius as 70.7 degrees Fahrenheit.
+#[test]
+fn the_signature_query_gives_the_argument_of_eval() {
+    let tree =
+        TempDir::project("eval-round-trip", LIBRARY, &[("src/app/temp.vib", TEMP)]);
+    let (code, signature) = envelope_in(
+        tree.path(),
+        &[
+            "--format",
+            "json",
+            "query",
+            "@app.temp.toF",
+            "--include",
+            "signature",
+        ],
+    );
+    assert_eq!(code, 0, "{signature}");
+    let parameter = &signature["payload"]["metadata"]["signature"]["declaration"]["value"]
+        ["typeInfo"]["parameters"][0];
+    assert_eq!(parameter["path"], "@app.temp.Celsius", "{parameter}");
+    let seed = parameter["seed"]
+        .as_str()
+        .expect("the parameter type's seed");
+    let celsius = format!(
+        "{{kind: @declared path: @app.temp.Celsius seed: \"{seed}\" arguments: []}}"
+    );
+    let argument = format!(
+        "{{format: @value.v2 typeInfo: {celsius} value: {{kind: @wrapper typeInfo: {celsius} value: 21.5f64}}}}"
+    );
+    let (code, document) = eval(&tree, "@app.temp.toF", &[&argument]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(document["result"], "@command.ok");
+    assert_eq!(
+        document["payload"]["value"],
+        "{format: @value.v2 typeInfo: @f64 value: 70.7f64}"
+    );
+}
