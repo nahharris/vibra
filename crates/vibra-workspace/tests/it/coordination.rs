@@ -8,7 +8,10 @@
 //!
 //! No test waits without a bound: each runs on its own thread and fails
 //! after [`DEADLINE`] naming what it waited for, each command started from a
-//! hook does the same, and each hook starts its command once.
+//! hook does the same, and each hook starts its command once. The two tests
+//! that pause a `run` or a `test` at its first effect bound each wait by
+//! [`budget`] of the same command run alone, since those waits do that
+//! command's work.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -69,13 +72,15 @@ pub(crate) fn bounded<T: Send + 'static>(
     what: &str,
     work: impl FnOnce() -> T + Send + 'static,
 ) -> T {
-    bounded_as(what, what, work)
+    bounded_as(what, what, DEADLINE, work)
 }
 
-/// [`bounded`], with the thread that runs `work` named `name`.
+/// [`bounded`], with the thread that runs `work` named `name`, failing
+/// once `limit` passes.
 fn bounded_as<T: Send + 'static>(
     name: &str,
     what: &str,
+    limit: Duration,
     work: impl FnOnce() -> T + Send + 'static,
 ) -> T {
     let (answer, answered) = std::sync::mpsc::channel();
@@ -85,10 +90,10 @@ fn bounded_as<T: Send + 'static>(
             let _ = answer.send(work());
         })
         .expect("a thread");
-    match answered.recv_timeout(DEADLINE) {
+    match answered.recv_timeout(limit) {
         Ok(found) => found,
         Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-            panic!("waited {DEADLINE:?} for {what}, which did not finish")
+            panic!("waited {limit:?} for {what}, which did not finish")
         }
         Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
             panic!("{what} failed")
@@ -746,11 +751,12 @@ fn one_order() {
             }
             Ok(())
         });
-        let (applied, events) = bounded_as("paused", "the paused writer", move || {
-            let (outcome, events) =
-                coordination::record(|| write(&paused.0, &paused.1));
-            (matches!(outcome.applied, Applied::Applied(_)), events)
-        });
+        let (applied, events) =
+            bounded_as("paused", "the paused writer", DEADLINE, move || {
+                let (outcome, events) =
+                    coordination::record(|| write(&paused.0, &paused.1));
+                (matches!(outcome.applied, Applied::Applied(_)), events)
+            });
         let (other_applied, other_events) = ran
             .lock()
             .expect("ran")
@@ -851,7 +857,8 @@ impl Pause {
     }
 
     /// The first time only: marks `label` in the command's log, tells the
-    /// test, and waits until the test lets it go, at most [`DEADLINE`].
+    /// test, and waits until the test lets it go or drops what lets it go,
+    /// which [`while_paused`] does whatever happens.
     fn at(&self, label: &str) {
         let reached = self
             .reached
@@ -867,7 +874,7 @@ impl Pause {
             .go
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .recv_timeout(DEADLINE);
+            .recv();
     }
 }
 
@@ -902,48 +909,66 @@ impl Driver for Paused {
     }
 }
 
+/// The bound of each wait of [`while_paused`], from what the same command
+/// took `alone`: four times that, and ten seconds more.
+///
+/// The property these waits guard is that the command and the writer each
+/// end: a command that kept its hold past its first effect is seen by the
+/// writer, which meets the held lock, gives up after two seconds and a
+/// little, and is refused (`written` is then `Err`); a command or a writer
+/// that waits on something that never comes is seen by these bounds. Each
+/// wait does at most the work the command did alone (a capture, a check,
+/// the run up to its first effect, or the writer's own capture and check),
+/// so the bound grows with the machine's load as the work does, where a
+/// fixed number measured the machine.
+fn budget(alone: Duration) -> Duration {
+    alone * 4 + Duration::from_secs(10)
+}
+
 /// Runs `command` on its own thread under [`coordination::record`]; once it
 /// is paused at its first effect, the root's writer writes on another
-/// thread, and the command is let go. The command's answer, its log, and
-/// what the write ended as: `Ok` when it applied.
+/// thread, and the command is let go. Each of the three waits is bounded by
+/// `limit` ([`budget`]). The command's answer, its log, and what the write
+/// ended as: `Ok` when it applied.
 fn while_paused<T: Send + 'static>(
     tree: &Path,
     (reached, go): (Receiver<()>, Sender<()>),
+    limit: Duration,
     command: impl FnOnce() -> T + Send + 'static,
 ) -> (T, Vec<Event>, Result<(), String>) {
     let (answer, answered) = channel();
     std::thread::spawn(move || {
         let _ = answer.send(coordination::record(command));
     });
-    let written = match reached.recv_timeout(DEADLINE) {
+    let written = match reached.recv_timeout(limit) {
         Ok(()) => {
             let root = tree.to_path_buf();
-            bounded("a writer while the command is paused", move || match write(
-                &root,
-                &helper_writer(),
+            bounded_as(
+                "a writer while the command is paused",
+                "a writer while the command is paused",
+                limit,
+                move || match write(&root, &helper_writer()).applied {
+                    Applied::Applied(_) => Ok(()),
+                    Applied::Blocked(diagnostics) => Err(format!(
+                        "refused {:?}",
+                        diagnostics
+                            .iter()
+                            .map(vibra_diagnostics::Diagnostic::code)
+                            .collect::<Vec<_>>()
+                    )),
+                    other => Err(format!("{other:?}")),
+                },
             )
-            .applied
-            {
-                Applied::Applied(_) => Ok(()),
-                Applied::Blocked(diagnostics) => Err(format!(
-                    "refused {:?}",
-                    diagnostics
-                        .iter()
-                        .map(vibra_diagnostics::Diagnostic::code)
-                        .collect::<Vec<_>>()
-                )),
-                other => Err(format!("{other:?}")),
-            })
         }
         Err(_) => Err(format!(
-            "the command did not reach its first effect within {DEADLINE:?}"
+            "the command did not reach its first effect within {limit:?}"
         )),
     };
     let _ = go.send(());
-    match answered.recv_timeout(DEADLINE) {
+    match answered.recv_timeout(limit) {
         Ok((value, events)) => (value, events, written),
         Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-            panic!("waited {DEADLINE:?} for the command to end once let go")
+            panic!("waited {limit:?} for the command to end once let go")
         }
         Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
             panic!("the command failed")
@@ -997,19 +1022,14 @@ fn run_packages(tree: &Path) -> Vec<std::path::PathBuf> {
 /// holds both packages shared until its capture is complete and releases
 /// them before the program's first effect; a writer of the root applies
 /// while the program is paused there, and the program ends as it does
-/// alone.
+/// alone. Each wait is bounded by [`budget`] of the run alone, which waits
+/// on nothing: no other command holds a package.
 #[test]
 fn atk_coordination_run_releases_before_program() {
-    bounded(
-        "a run paused at its first effect",
-        run_releases_before_program,
-    );
-}
-
-fn run_releases_before_program() {
     let summary = |outcome: RunOutcome| {
         (outcome.result, outcome.application_code, outcome.stdout)
     };
+    let started = Instant::now();
     let alone = {
         let tree = run_tree();
         let capture = WorkspaceCapture::capture(tree.path(), Discovery::Exact);
@@ -1021,6 +1041,7 @@ fn run_releases_before_program() {
             &Expectations::default(),
         ))
     };
+    let limit = budget(started.elapsed());
     let tree = run_tree();
     let packages = run_packages(tree.path());
     let _hook = hook::install(&canonical(tree.path()), |point| {
@@ -1032,7 +1053,7 @@ fn run_releases_before_program() {
     let (pause, reached, go) = Pause::new();
     let path = tree.path().to_path_buf();
     let (outcome, events, written) =
-        while_paused(tree.path(), (reached, go), move || {
+        while_paused(tree.path(), (reached, go), limit, move || {
             let capture = WorkspaceCapture::capture(&path, Discovery::Exact);
             let world = run_world();
             let mut driver = Paused {
@@ -1064,16 +1085,10 @@ fn run_releases_before_program() {
 /// `ATK-coordination-run-releases-before-program`, `test`: `test` of the
 /// whole suite on `D` releases both packages before its first item; a writer
 /// of the root applies while that item is paused, and the suite ends as it
-/// does alone.
+/// does alone. Each wait is bounded by [`budget`] of the suite alone, which
+/// waits on nothing: no other command holds a package.
 #[test]
 fn atk_coordination_test_releases_before_first_item() {
-    bounded(
-        "a suite paused at its first item",
-        test_releases_before_first_item,
-    );
-}
-
-fn test_releases_before_first_item() {
     let summary = |path: &Path| {
         let capture = WorkspaceCapture::capture(path, Discovery::Exact);
         let run = run_tests(
@@ -1090,7 +1105,9 @@ fn test_releases_before_first_item() {
             .collect::<Vec<_>>();
         (format!("{:?}", run.result()), items)
     };
+    let started = Instant::now();
     let alone = summary(run_tree().path());
+    let limit = budget(started.elapsed());
     let tree = run_tree();
     let packages = run_packages(tree.path());
     let (pause, reached, go) = Pause::new();
@@ -1104,7 +1121,7 @@ fn test_releases_before_first_item() {
     });
     let path = tree.path().to_path_buf();
     let (suite, events, written) =
-        while_paused(tree.path(), (reached, go), move || summary(&path));
+        while_paused(tree.path(), (reached, go), limit, move || summary(&path));
     assert_eq!(
         written,
         Ok(()),
