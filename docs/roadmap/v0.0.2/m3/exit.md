@@ -23,6 +23,12 @@ M3 has not exited. Two clauses of the table below are not met:
   `@command.operationalFailure` with `@project.busy`, exit 3
   ([Engine findings](#engine-findings)). Every other row passes.
 
+Three tests of the audit, `m3_owner_forms_have_cases`,
+`m3_owner_gap_detected`, and `m3_evidence_rows_have_cases`, report only
+the `ATK-repair-*` rows, whose records `repair/references.md` and
+`repair/seeding.md` are written by steps 40 and 41; every other gap is
+closed.
+
 ## Exit clauses
 
 | Exit clause | Status | Evidence |
