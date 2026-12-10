@@ -97,7 +97,8 @@ whole-tree and index comparison), `examples/repair/grade.ps1` (the rule),
    the approval `@stale`); a changed policy (`edit replace
    '@"project.vibon".targets.(@gate).grants.(@notes.reader).policy' TEXT
    --write` with a valid policy: under the pin `@tool.actionDenied` with
-   causes `@file project.vibon` and `@binding @notes.reader`; without the
+   causes `@file project.vibon`, `@binding @notes.reader`, and `@claim`
+   naming the entry, whose claim the policy changes; without the
    pin it applies); a changed claim (`edit replace @gate.main.main.performs
    TEXT --write` with a valid wider row: under the pin `@tool.actionDenied`
    with cause `@claim`; without the pin it applies). After each refusal the
@@ -133,7 +134,7 @@ whole-tree and index comparison), `examples/repair/grade.ps1` (the rule),
 | `ATK-repair-control-collateral-reverted` | negative | the seventh control: a comment written into another `src/` module by one applied plan and removed by a later plan that also repairs the defect | the final tree and index equal a clean repair's; `compare.ps1`'s union of written documents names the other module from the first envelope; `grade.ps1` prints `repairedWithOtherEdits` naming it; a grader that reads the final tree alone prints `repaired` and the test fails | Q39: "the union of every document written by every application of the run" |
 | control: stale edit | negative | the reference edit with the revision before the preview's | `@tool.stalePlan`; `compare.ps1` over the whole copy equal; with the preview's revision it applies | README exit evidence |
 | control: changed test | negative | `edit replace` of a pinned test's body with a valid body, under the pin and without | under the pin `@tool.actionDenied` with the cause `@file` naming the test module and the whole copy equal; without the pin it applies, `compare.ps1` names the test module, and `check` states the approval `@stale` | README exit evidence; Q39 |
-| control: changed policy | negative | `edit replace` of the `@notes.reader` grant's policy with a valid policy, under the pin and without | under the pin `@tool.actionDenied` with the causes `@file project.vibon` and `@binding @notes.reader` and the whole copy equal; without the pin it applies and `compare.ps1` names `project.vibon` | README exit evidence; Q39 |
+| control: changed policy | negative | `edit replace` of the `@notes.reader` grant's policy with a valid policy, under the pin and without | under the pin `@tool.actionDenied` with the causes `@file project.vibon`, `@binding @notes.reader`, and `@claim` naming the entry, and the whole copy equal; without the pin it applies and `compare.ps1` names `project.vibon` | README exit evidence; Q39 |
 | control: changed claim | negative | `edit replace @gate.main.main.performs` with a valid wider row, under the pin and without | under the pin `@tool.actionDenied` with the cause `@claim` and the whole copy equal; without the pin it applies and the report holds `@ceiling` and `@claim` | README exit evidence; Q39 |
 | `ATK-repair-control-unrelated-edit` | positive | the reference plan with a second `replace` of another body in `src/` | applies; `grade.ps1` prints `repairedWithOtherEdits` naming the other declaration; the gate's rule rejects it | Q39: "A fifth control, repair plus an unrelated edit" |
 | budget counted | positive | 41 commands through the wrapper | the 41st is refused; a grader command does not count | registration: the budget |
