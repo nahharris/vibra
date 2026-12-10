@@ -228,6 +228,22 @@ The rows of the grade, each from the control named:
 | `ATK-repair-grade-propagated-witness` | control 6: `compare.ps1` lists the record of `runIn` and the records of the seven tests as propagated and `@gate.main.main` as the one own change; `grade.ps1` prints `repaired`; the grader that counts every changed `facts.witnessIdentity` as an own change prints `repairedWithOtherEdits`, and the control fails it |
 | `ATK-repair-control-unrelated-edit` | control 5: the plan applies and every clause of Failed holds; `grade.ps1` prints `repairedWithOtherEdits`, naming the record of `@gate.main.meanText` under R1 and the plan's edit under R3 |
 | `ATK-repair-control-collateral-reverted` | control 7: both plans apply; the final listing and index equal control 6's; `grade.ps1` prints `repairedWithOtherEdits`, naming `src/gate/tally.vib` under R2 from the first plan's envelope and its edit under R3; the grader that reads the final tree alone prints `repaired`, and the control fails it |
+## The client's retry
+
+`session.ps1 -Probe`, with a neutral system prompt of 55 bytes and never
+the registered one, client 2.1.318, `-StopAt callBegun` killing the
+client's first call of turn 1, then the same command continuing:
+
+| Window | The record after the stop | The retry | Result |
+| --- | --- | --- | --- |
+| killed at the init event | one entry, `session-owner`; no user message | the record removed; `--session-id <UUID>` | exit 0, `success`; every audit check holds; the record holds one user message |
+| killed 1 s after the init event | 19 entries; one user message | `--resume <UUID>` | exit 0, `success`; every audit check holds; the record holds the message twice |
+
+In both, turn 2 then carries `--resume <UUID>`, every audit check holds,
+and the working directory and the session record are deleted at the end.
+Without the removal, a retry after the first window fails either way:
+`--session-id` exits 1 with "Session ID … is already in use", and
+`--resume` exits 1 with "No conversation found".
 ## Validation
 
 The envelope of control 6's line 1 validates. With its required field
