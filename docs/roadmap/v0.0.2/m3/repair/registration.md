@@ -763,6 +763,11 @@ The freeze commit is the commit of `v0.0.2/m3-repair` that first holds
 this file and the approval. Its hash and date are recorded below by the
 commit that follows it.
 
+```text
+b89ad030005f7c8bd109de35d89cc420a774f631
+2026-12-10T10:32:14-03:00
+```
+
 ## Freeze checklist
 
 The freeze is refused while any item has no value.
