@@ -3066,6 +3066,68 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `V2-TOOL-fix-index-claim-unparsed-closure`,
   `V2-TOOL-fix-index-claim-unparsed-effects`.
 
+### Q68. Which answers precede the hold, and what a refused hold states
+
+- **Anchor.** [05 Transactional edit
+  plans](../../../spec/05-tooling.md#transactional-edit-plans),
+  "Coordination": "A command that cannot take its hold within two seconds is
+  `@project.busy` (`@command.operationalFailure`), with nothing changed, and
+  is retried by its caller". [05 Command
+  surface](../../../spec/05-tooling.md#command-surface): an operand of
+  `--expect-approval` or `--expect-revision` that is not a `DIGEST` is
+  `@command.invalidInput`, "decided from the argument alone before anything
+  is read, as a `TARGET` that is not an atom is". [05 Tests and
+  selection](../../../spec/05-tooling.md#tests-and-selection): "A malformed
+  selector is invalid input (exit 2, no diagnostics)", with no order against
+  the hold.
+- **Question.** Over a held package, `check @app.math` and
+  `test @tests.math` answer `@command.invalidInput`, exit 2, where the same
+  lines without an operand answer `@project.busy`. Which faults of a command
+  line precede the hold? And which payload does a refused hold carry, when
+  `test` and `run` carry their own payloads on every other ending?
+- **Readings.** (a) Only the two faults the chapter names, a `DIGEST` that
+  is not one and a `TARGET` that is not an atom, precede the hold; every
+  other fault waits for it, so a well-formed atom that cannot be a target,
+  a malformed selector, or a `NEWNAME` that is no identifier answers
+  `@project.busy` over a held package. (b) Every fault decided from the
+  arguments alone precedes the hold, and only what is decided against the
+  capture waits for it.
+- **Ruling (integrator), ruled on the owner's delegation; the owner's
+  review pending.** (b), by one principle: an answer is a function of what
+  it depends on.
+  - A fault decided from the arguments alone whose answer is
+    `@command.invalidInput` states nothing of the tree (no revision, no
+    diagnostic), so it depends on no package: it is that answer whatever
+    the packages' state, and it is decided before the hold is asked for. A
+    caller told `@project.busy` retries, and a line that can never be
+    accepted must not be answered with a retry. `check @app.math` and
+    `test @tests.math` are right to answer invalid input over a held
+    package, and so are an edit's subject that is no slot atom and a
+    `NEWNAME` that is no identifier.
+  - An answer that states anything of the tree is decided on the capture,
+    after the hold: the `@module.pathEscape` of a `..` in the `PATH` of
+    `fmt` is a diagnostic of the walk from the workspace root, whose
+    envelope states the tree's revision, so over a held package `fmt
+    ../outside.vib` is `@project.busy`. So is everything that needs the
+    tree to be decided, such as a `TARGET` that names no local target.
+  - A refused hold read nothing, so its answer states nothing of the tree,
+    whatever the command: `@project.busy` its one diagnostic, no revision,
+    no approval, and the empty payload. Step 2 of [05 Tests and
+    selection](../../../spec/05-tooling.md#tests-and-selection) names the
+    errors of a snapshot that was read; a refused hold has none. No
+    precondition (`--expect-revision`, `--expect-approval`) is decided on
+    it.
+  (step 44 exit audit, finding 1.)
+- **Observation for the owner, not ruled.** A `..` in the `PATH` of `fmt`
+  is a diagnostic, `@module.pathEscape` with `@command.diagnostics`, while
+  a `PATH` of `edit imports` that is not confined beneath the workspace
+  root is `@command.invalidInput`: two answers for one kind of operand.
+- **Depends.** Step 44. Host tests `every_line_over_a_held_package_is_busy`
+  and `every_command_that_takes_the_hold_has_its_busy_forms` in
+  `crates/vibra-cli/tests/it/edit_apply.rs`, and
+  `a_refused_hold_carries_the_empty_payload_whatever_the_command` in
+  `crates/vibra-schema/tests/it/command_result.rs`.
+
 ## Where the tree contradicts the M3 chapters
 
 These are not open questions. Each is a place where the code as it stands

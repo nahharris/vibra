@@ -55,12 +55,11 @@ use std::path::{Path, PathBuf};
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 use vibra_resolve::{DeclarationId, DeclarationKind, Resolution, ResolvedDeclaration};
 use vibra_syntax::source::Atom;
-use vibra_syntax::{CstNode, Document, SyntaxKind, is_identifier, is_reserved_word};
-use vibra_types::PRELUDE;
+use vibra_syntax::{CstNode, Document, SyntaxKind};
 
 use super::Planned;
 use super::operations::{self, Derived};
-use super::plan::{AtomText, Operation};
+use super::plan::{AtomText, Operation, name_fault};
 use super::staged::StagedTree;
 use crate::approval::Expectations;
 use crate::discovery::Discovery;
@@ -108,22 +107,7 @@ fn invalid(reason: String) -> Box<Planned> {
 
 /// Checks `NEWNAME`: one identifier, no reserved word, no prelude name.
 fn check_name(name: &str) -> Result<(), Box<Planned>> {
-    if !is_identifier(name) {
-        return Err(invalid(format!(
-            "`{name}` is no identifier: `NEWNAME` is one letter, then letters and digits"
-        )));
-    }
-    if is_reserved_word(name) {
-        return Err(invalid(format!(
-            "`{name}` is a reserved word: no declaration is named by one"
-        )));
-    }
-    if PRELUDE.contains(&name) {
-        return Err(invalid(format!(
-            "`{name}` is a prelude name: resolution reserves it"
-        )));
-    }
-    Ok(())
+    name_fault(name).map_or(Ok(()), |reason| Err(invalid(reason)))
 }
 
 /// The declaration a rename renames, as resolution records it, with what

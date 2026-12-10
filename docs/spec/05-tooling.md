@@ -593,8 +593,11 @@ payload's `auditTrace`; `drivers` and `policies` are those of the run's
 `@auditTrace.v2` document, so every projection's `policy` hash is a key of
 `policies`.
 
-Two endings of `run` carry the empty payload `{}` instead of a `run`
-payload. A run whose project could not be captured selected no target: it
+Beside a refused hold, whose answer
+[Transactional edit plans](#transactional-edit-plans) states under
+"Coordination", two endings of `run` carry the empty payload `{}` instead of
+a `run` payload. A run whose project could not be captured selected no
+target: it
 answers `@command.diagnostics` with the capture's diagnostics. A run whose
 outcome the payload cannot state, because its trace holds an event of a
 kind that has no JSON projection or a binding is still `acquired` after the
@@ -1567,7 +1570,19 @@ acquired again, a bounded number of times. The lock ends with the handle or
 the process, so no lock is ever stale. A command that cannot take its hold
 within two seconds is `@project.busy` (`@command.operationalFailure`), with
 nothing changed, and is retried by its caller; progress under contention is
-not guaranteed. Every workspace-reading command therefore reads the tree
+not guaranteed. A refused hold read nothing, so its answer states nothing of
+the tree, whatever the command: `@project.busy` is its one diagnostic,
+`workspaceRevision` is `null`, `approvals` is empty, and the payload is the
+empty payload `{}`. A fault of the command line decided from the arguments
+alone whose answer is `@command.invalidInput`, such as a `TARGET` that is not
+an atom, a selector that is not well formed, or a `NEWNAME` that is no
+identifier, states nothing of the tree either: it is that answer whatever
+the packages' state, and it is decided before the hold is asked for. Every
+other answer is decided on the capture, after the hold, so over a held
+package it is `@project.busy`: one that needs the tree, as a `TARGET` that
+names no local target does, and one that states anything of the tree, as
+the `@module.pathEscape` of a `..` in the `PATH` of `fmt` does, with the
+tree's revision. Every workspace-reading command therefore reads the tree
 before a write or the tree after it, for writes made by vibra, in every
 package of its set; another program MAY observe the tree between two
 moves. The coordination file is opened by its exact confined name, MUST be a

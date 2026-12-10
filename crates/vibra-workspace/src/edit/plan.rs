@@ -22,10 +22,12 @@ use std::fmt::Write as _;
 use sha2::{Digest, Sha256};
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode, DocumentRevision};
 use vibra_syntax::source::Atom;
-use vibra_syntax::{CstNode, parse_data};
+use vibra_syntax::{CstNode, is_identifier, is_reserved_word, parse_data};
+use vibra_types::PRELUDE;
 
 use super::OperationKind;
 use crate::approval::Cause;
+use crate::slot::{Subject, is_confined, parse_subject};
 
 /// The version of the `EditPlan` document.
 pub const SCHEMA_VERSION: u32 = 2;
@@ -171,6 +173,62 @@ impl Operation {
             Self::Imports { .. } | Self::Format { .. } => None,
         }
     }
+
+    /// Why the record can be planned in no workspace: a fault of its
+    /// spelling alone, which states nothing of the tree, so a command
+    /// answers it as invalid input before it asks for its hold
+    /// (`docs/roadmap/v0.0.2/m3/spec-questions.md`, Q68). A subject that is
+    /// no slot atom (`@workspace`, a diagnostic code), a `NEWNAME` that is no
+    /// identifier or is a reserved word or a prelude name, and a path that is
+    /// not confined beneath the workspace root are such faults; `None` when
+    /// only the capture can refuse the record.
+    #[must_use]
+    pub fn spelling_fault(&self) -> Option<String> {
+        if let Some(subject) = self.subject() {
+            match parse_subject(subject.as_str()) {
+                Err(invalid) => return Some(invalid.reason().to_owned()),
+                Ok(Subject::Atom(_)) => {}
+                Ok(_) => {
+                    return Some(format!(
+                        "the subject {} is no atom: an edit's subject names a slot",
+                        subject.as_str()
+                    ));
+                }
+            }
+        }
+        match self {
+            Self::Rename { name, .. } => name_fault(name),
+            Self::Imports { path } | Self::Format { path } if !is_confined(path) => {
+                Some(format!(
+                    "`{path}` is no module of the workspace's local units: a \
+                     module's path is confined beneath the workspace root"
+                ))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Why `name` cannot be a `NEWNAME`: it is no identifier, or it is a
+/// reserved word or a prelude name.
+#[must_use]
+pub fn name_fault(name: &str) -> Option<String> {
+    if !is_identifier(name) {
+        return Some(format!(
+            "`{name}` is no identifier: `NEWNAME` is one letter, then letters and digits"
+        ));
+    }
+    if is_reserved_word(name) {
+        return Some(format!(
+            "`{name}` is a reserved word: no declaration is named by one"
+        ));
+    }
+    if PRELUDE.contains(&name) {
+        return Some(format!(
+            "`{name}` is a prelude name: resolution reserves it"
+        ));
+    }
+    None
 }
 
 /// What a plan does to a document.
