@@ -31,6 +31,7 @@ mod edit_fix;
 mod edit_imports;
 mod edit_operations;
 mod edit_rename;
+mod endings;
 mod eval;
 mod examples;
 mod exit;

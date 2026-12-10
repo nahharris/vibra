@@ -430,16 +430,14 @@ mod corpus_claims {
                 .as_str()
                 .to_owned()
         };
-        let claim = |checked: &Checked, identity: &str| {
-            match checked
-                .identities()
-                .declarations
-                .get(identity)
-                .map(|found| &found.claim)
-            {
-                Some(Ok(claim)) => claim.clone(),
-                found => panic!("{identity} has no claim: {found:?}"),
-            }
+        let claim = |checked: &Checked, identity: &str| match checked
+            .identities()
+            .declarations
+            .get(identity)
+            .map(|found| &found.claim)
+        {
+            Some(Ok(claim)) => claim.clone(),
+            found => panic!("{identity} has no claim: {found:?}"),
         };
         let before = identity(&first, "@app.main", "f");
         let after = identity(&second, "@app.other", "f");

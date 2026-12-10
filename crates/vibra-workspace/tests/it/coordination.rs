@@ -191,7 +191,10 @@ fn reader_blocked_by_writer() {
 /// nothing.
 #[test]
 fn atk_coordination_reader_holds_across_capture() {
-    bounded("a reader paused inside its capture", reader_holds_across_capture);
+    bounded(
+        "a reader paused inside its capture",
+        reader_holds_across_capture,
+    );
 }
 
 fn reader_holds_across_capture() {

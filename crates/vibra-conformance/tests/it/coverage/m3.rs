@@ -273,7 +273,10 @@ const HOST_CODES: &[(&str, &str, &str, &str)] = &[
 /// Windows holds each, not a host test, so each resolves to the dated
 /// record of that run, by identity or, ending in `-`, by prefix.
 const RECORDS: &[(&str, &str)] = &[
-    ("ATK-repair-seed-sealed", "docs/roadmap/v0.0.2/m3/repair/seeding.md"),
+    (
+        "ATK-repair-seed-sealed",
+        "docs/roadmap/v0.0.2/m3/repair/seeding.md",
+    ),
     ("ATK-repair-", "docs/roadmap/v0.0.2/m3/repair/references.md"),
 ];
 
@@ -346,7 +349,9 @@ fn resolve_records(findings: &mut Findings) {
             None => gaps.push(gap),
         }
     }
-    gaps.dedup();
+    // One line per gap, in the order first found.
+    let mut seen = std::collections::BTreeSet::new();
+    gaps.retain(|gap| seen.insert(gap.clone()));
     findings.gaps = gaps;
 }
 
