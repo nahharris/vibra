@@ -39,7 +39,7 @@ function Read-Text([string]$Path) { return $StrictUtf8.GetString([IO.File]::Read
 
 # A JSON text as a hashtable tree; strings stay strings.
 function ConvertFrom-JsonText([string]$Text) {
-  return ConvertFrom-Json -InputObject $Text -AsHashtable -Depth 1024 -DateKind String -NoEnumerate
+  return ConvertFrom-Json -InputObject $Text -AsHashtable -Depth 1024 -DateKind String
 }
 
 function Read-Json([string]$Path) { return ConvertFrom-JsonText (Read-Text $Path) }
