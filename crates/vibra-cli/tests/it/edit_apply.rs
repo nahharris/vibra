@@ -361,6 +361,536 @@ fn atk_coordination_busy_lines() {
     held.release();
 }
 
+/// A digest no revision and no approval of the gate tree has.
+const NO_DIGEST: &str =
+    "sha256:0000000000000000000000000000000000000000000000000000000000000000";
+
+/// The forms of one command over the gate tree, each the arguments after
+/// the command's words.
+struct Forms {
+    /// The command, as its row of the support inventory names it.
+    command: &'static str,
+    /// Well-formed lines whose answer is decided against the capture: over a
+    /// held package each is `@project.busy`.
+    captured: &'static [&'static [&'static str]],
+    /// Lines with a fault decided from the arguments alone: each is invalid
+    /// input whatever the package's state, decided before the hold.
+    spelled: &'static [&'static [&'static str]],
+    /// Lines that take no snapshot, so no hold: each answers as it does over
+    /// a free package.
+    free: &'static [&'static [&'static str]],
+}
+
+/// The lines of the edit command whose operands are `operands`: the
+/// preview, the write, and each expectation.
+macro_rules! edit_forms {
+    ($($operand:expr),+) => {
+        &[
+            &[$($operand),+],
+            &[$($operand),+, "--write"],
+            &[$($operand),+, "--expect-revision", NO_DIGEST],
+            &[$($operand),+, "--expect-approval", NO_DIGEST],
+        ]
+    };
+}
+
+/// The commands that take no hold: `help` reads nothing, and `reference`
+/// answers from the toolchain's tables.
+const HOLDLESS: [&str; 2] = ["help", "reference"];
+
+/// Every command that takes the hold, with each form of its operands that
+/// takes a path of its own before the hold: a target or a selector, a
+/// subject, `--write`, `--expect-revision`, `--expect-approval`.
+const BUSY_FORMS: &[Forms] = &[
+    Forms {
+        command: "fmt",
+        captured: &[
+            &["src/gate/main.vib"],
+            &["project.vibon"],
+            // A `..` on the path is `@module.pathEscape` of the walk from the
+            // root, an answer that states the tree's revision: it is decided
+            // on the capture, after the hold (Q68).
+            &["../outside.vib"],
+            &["src/gate/main.vib", "--write"],
+            &["src/gate/main.vib", "--expect-revision", NO_DIGEST],
+            &["src/gate/main.vib", "--expect-approval", NO_DIGEST],
+            &[
+                "src/gate/main.vib",
+                "--write",
+                "--expect-revision",
+                NO_DIGEST,
+                "--expect-approval",
+                NO_DIGEST,
+            ],
+        ],
+        spelled: &[
+            &["notes.txt"],
+            &["src/gate/main.vib", "--expect-revision", "sha256:0"],
+        ],
+        free: &[],
+    },
+    Forms {
+        command: "check",
+        captured: &[
+            &[],
+            &["@gate"],
+            &["@nope"],
+            &["--expect-approval", NO_DIGEST],
+        ],
+        spelled: &[&["gate"], &["@gate.main"]],
+        free: &[],
+    },
+    Forms {
+        command: "lint",
+        captured: &[
+            &[],
+            &["@gate"],
+            &["@nope"],
+            &["--write"],
+            &["--expect-revision", NO_DIGEST],
+            &["--expect-approval", NO_DIGEST],
+            &[
+                "@gate",
+                "--write",
+                "--expect-revision",
+                NO_DIGEST,
+                "--expect-approval",
+                NO_DIGEST,
+            ],
+        ],
+        spelled: &[&["gate"], &["--expect-approval", "sha256:0"]],
+        free: &[],
+    },
+    Forms {
+        command: "test",
+        captured: &[
+            &[],
+            &["@tests.main.\"more than one argument is a usage error\""],
+            &["@tests.nope.\"no such test\""],
+            &["--expect-approval", NO_DIGEST],
+        ],
+        spelled: &[&["@tests.main"], &["--expect-approval", "sha256:0"]],
+        free: &[],
+    },
+    Forms {
+        command: "run",
+        captured: &[
+            &[],
+            &["@gate"],
+            &["@nope"],
+            &["@gate", "--", "notes"],
+            &["--expect-approval", NO_DIGEST],
+        ],
+        spelled: &[&["gate"], &["--expect-approval", "sha256:0"]],
+        free: &[],
+    },
+    Forms {
+        command: "approve",
+        captured: &[
+            &["@gate"],
+            &["@nope"],
+            &["@gate", "--write"],
+            &["@gate", "--expect-revision", NO_DIGEST],
+            &["@gate", "--expect-approval", NO_DIGEST],
+            &[
+                "@gate",
+                "--write",
+                "--expect-revision",
+                NO_DIGEST,
+                "--expect-approval",
+                NO_DIGEST,
+            ],
+        ],
+        spelled: &[&["gate"], &["@gate", "--expect-revision", "sha256:0"]],
+        free: &[],
+    },
+    Forms {
+        command: "eval",
+        captured: &[
+            &["@gate.main.meanText"],
+            &["@gate.tally.title", "--arg", "1u64"],
+            &["src/gate/main.vib:0"],
+        ],
+        spelled: &[&["no subject"]],
+        free: &[],
+    },
+    Forms {
+        command: "query",
+        captured: &[
+            &["@gate.main"],
+            &["@workspace"],
+            &["src/gate/main.vib:0"],
+            &[
+                "@gate.main.meanText",
+                "--include",
+                "syntax,type",
+                "--expand",
+                "references",
+            ],
+        ],
+        spelled: &[&["no subject"], &["@gate.main", "--include", "nothing"]],
+        free: &[&["@project.busy"]],
+    },
+    Forms {
+        command: "edit replace",
+        captured: edit_forms!("@gate.main.meanText.do", "\"return \\\"x\\\"\""),
+        spelled: &[&["@gate.main.meanText.do", "return x"]],
+        free: &[],
+    },
+    Forms {
+        command: "edit insert",
+        captured: edit_forms!(
+            "@gate.main",
+            "\"fn extra returns r: I32 do return 1i32 endfn\""
+        ),
+        spelled: &[&[
+            "no subject",
+            "\"fn extra returns r: I32 do return 1i32 endfn\"",
+        ]],
+        free: &[],
+    },
+    Forms {
+        command: "edit remove",
+        captured: edit_forms!("@gate.main.meanText"),
+        spelled: &[&["no subject"]],
+        free: &[],
+    },
+    Forms {
+        command: "edit plan",
+        captured: edit_forms!("[{kind: @remove subject: @gate.main.meanText}]"),
+        spelled: &[&["[{kind: @remove"]],
+        free: &[],
+    },
+    Forms {
+        command: "edit rename",
+        captured: edit_forms!("@gate.main.meanText", "meanLabel"),
+        spelled: &[&["@gate.main.meanText", "not a name"]],
+        free: &[],
+    },
+    Forms {
+        command: "edit imports",
+        captured: edit_forms!("src/gate/main.vib"),
+        spelled: &[&["../outside.vib"]],
+        free: &[],
+    },
+    Forms {
+        command: "edit fix",
+        captured: edit_forms!("@gate.main.meanText"),
+        spelled: &[&["no subject"], &["@workspace"]],
+        free: &[],
+    },
+];
+
+/// Which package of the gate tree a row holds.
+#[derive(Clone, Copy, Debug)]
+enum Held {
+    /// None: the answer of a free tree.
+    Nothing,
+    /// The root package.
+    Root,
+    /// The path dependency `gate-pure`, which the capture finds second.
+    Dependency,
+}
+
+/// What one line printed and returned.
+#[derive(Debug, PartialEq, Eq)]
+struct Printed {
+    code: i32,
+    stdout: String,
+    stderr: String,
+}
+
+/// Runs `arguments` over a fresh gate tree with `held` held exclusively,
+/// and returns what it printed, or why the tree changed.
+fn over_gate(held: Held, arguments: &[&str]) -> Result<Printed, String> {
+    let tree = case_tree(GATE);
+    tree.write(COORDINATION, "");
+    tree.write(&format!("gate-pure/{COORDINATION}"), "");
+    let root = std::fs::canonicalize(tree.path()).expect("root");
+    let package = match held {
+        Held::Nothing => None,
+        Held::Root => Some(root.clone()),
+        Held::Dependency => Some(root.join("gate-pure")),
+    };
+    // Every directory and file, the coordination files included, read
+    // outside the hold: a held lock file cannot be read on Windows.
+    let before = contents(tree.path(), false);
+    let hold = package.map(|package| {
+        coordination::acquire(&root, &[package], Mode::Exclusive).expect("held")
+    });
+    let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+    let code = vibra_cli::run(
+        arguments.iter().map(std::ffi::OsString::from),
+        tree.path(),
+        &mut stdout,
+        &mut stderr,
+    );
+    if let Some(hold) = hold {
+        hold.release();
+    }
+    let after = contents(tree.path(), false);
+    if before != after {
+        return Err(format!(
+            "the tree changed: {:?}",
+            after
+                .iter()
+                .filter(|(path, bytes)| before.get(*path) != Some(*bytes))
+                .map(|(path, _)| path)
+                .chain(before.keys().filter(|path| !after.contains_key(*path)))
+                .collect::<Vec<_>>()
+        ));
+    }
+    Ok(Printed {
+        code,
+        stdout: String::from_utf8(stdout).expect("UTF-8"),
+        stderr: String::from_utf8(stderr).expect("UTF-8"),
+    })
+}
+
+/// The envelope `printed` holds, validated against the published schema.
+fn validated(printed: &Printed) -> Result<Value, String> {
+    let value: Value = serde_json::from_str(printed.stdout.trim_end())
+        .map_err(|error| format!("{error}: {}", printed.stdout))?;
+    vibra_schema::validate_command_result(&value)
+        .map_err(|violation| format!("{violation}: {value}"))?;
+    Ok(value)
+}
+
+/// The faults of a busy answer: `@command.operationalFailure`, exit 3,
+/// status `unknown`, the one diagnostic `@project.busy`, no revision, no
+/// approval, and the empty payload, whatever the command; in
+/// the human format the one line of that diagnostic on standard error and
+/// nothing on standard output, as every command prints it.
+fn busy_faults(json: bool, printed: &Printed) -> Vec<String> {
+    let mut faults = Vec::new();
+    if printed.code != 3 {
+        faults.push(format!("exit {}", printed.code));
+    }
+    if json {
+        match validated(printed) {
+            Ok(document) => {
+                for (field, expected) in [
+                    ("result", Value::from("@command.operationalFailure")),
+                    ("status", Value::from("unknown")),
+                    ("workspaceRevision", Value::Null),
+                    ("approvals", serde_json::json!([])),
+                    ("payload", serde_json::json!({})),
+                ] {
+                    if document[field] != expected {
+                        faults.push(format!("{field} {}", document[field]));
+                    }
+                }
+                if codes(&document) != ["@project.busy"] {
+                    faults.push(format!("diagnostics {:?}", codes(&document)));
+                }
+            }
+            Err(error) => faults.push(error),
+        }
+    } else {
+        let lines = printed.stderr.lines().collect::<Vec<_>>();
+        let busy = lines.len() == 1
+            && lines.first().is_some_and(|line| {
+                line.starts_with("@error @project.busy: another vibra command holds")
+            });
+        if !busy {
+            faults.push(format!("standard error {:?}", printed.stderr));
+        }
+        if !printed.stdout.is_empty() {
+            faults.push(format!("standard output {:?}", printed.stdout));
+        }
+    }
+    faults
+}
+
+/// The faults of an answer decided from the arguments alone: invalid
+/// input, exit 2, no diagnostic, no revision, and the same answer as over a
+/// free tree.
+fn spelled_faults(json: bool, printed: &Printed, free: &Printed) -> Vec<String> {
+    let mut faults = Vec::new();
+    if printed.code != 2 {
+        faults.push(format!("exit {}", printed.code));
+    }
+    if printed != free {
+        faults.push(format!("over a free tree {free:?}, held {printed:?}"));
+    }
+    if json {
+        match validated(printed) {
+            Ok(document) => {
+                if document["result"] != "@command.invalidInput" {
+                    faults.push(format!("result {}", document["result"]));
+                }
+                if !codes(&document).is_empty() {
+                    faults.push(format!("diagnostics {:?}", codes(&document)));
+                }
+            }
+            Err(error) => faults.push(error),
+        }
+    }
+    faults
+}
+
+/// One line of the table: what it runs and how it is judged.
+struct Row {
+    arguments: Vec<&'static str>,
+    held: Held,
+    kind: RowKind,
+}
+
+#[derive(Clone, Copy)]
+enum RowKind {
+    Captured,
+    Spelled,
+    Free,
+}
+
+/// Every row of [`BUSY_FORMS`]: each form in both formats, a captured one
+/// with the root held and with the dependency held, the others with the
+/// root held.
+fn busy_rows() -> Vec<Row> {
+    let mut rows = Vec::new();
+    for forms in BUSY_FORMS {
+        let words = forms.command.split(' ').collect::<Vec<_>>();
+        let lines = [
+            (RowKind::Captured, forms.captured),
+            (RowKind::Spelled, forms.spelled),
+            (RowKind::Free, forms.free),
+        ];
+        for (kind, lines) in lines {
+            for form in lines {
+                for format in [&["--format", "json"][..], &[][..]] {
+                    let mut arguments = format.to_vec();
+                    arguments.extend(&words);
+                    arguments.extend(form.iter().copied());
+                    let held: &[Held] = match kind {
+                        RowKind::Captured => &[Held::Root, Held::Dependency],
+                        RowKind::Spelled | RowKind::Free => &[Held::Root],
+                    };
+                    for held in held {
+                        rows.push(Row {
+                            arguments: arguments.clone(),
+                            held: *held,
+                            kind,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    rows
+}
+
+/// The faults of `row`, run now.
+fn row_faults(row: &Row) -> Vec<String> {
+    let json = row.arguments.first() == Some(&"--format");
+    let printed = match over_gate(row.held, &row.arguments) {
+        Ok(printed) => printed,
+        Err(changed) => return vec![changed],
+    };
+    match row.kind {
+        RowKind::Captured => busy_faults(json, &printed),
+        RowKind::Spelled => match over_gate(Held::Nothing, &row.arguments) {
+            Ok(free) => spelled_faults(json, &printed, &free),
+            Err(changed) => vec![changed],
+        },
+        RowKind::Free => match over_gate(Held::Nothing, &row.arguments) {
+            Ok(free) if free == printed && printed.code == 0 => Vec::new(),
+            Ok(free) => vec![format!("over a free tree {free:?}, held {printed:?}")],
+            Err(changed) => vec![changed],
+        },
+    }
+}
+
+/// The table is the support inventory's: every supported command takes the
+/// hold and has its forms, or is one of [`HOLDLESS`], and no form names a
+/// command the inventory does not support. A command added later without
+/// its forms fails here.
+#[test]
+fn every_command_that_takes_the_hold_has_its_busy_forms() {
+    let supported = vibra_cli::inventory::LINES
+        .iter()
+        .filter(|line| line.supported)
+        .map(vibra_cli::inventory::Line::name)
+        .collect::<Vec<_>>();
+    for name in &supported {
+        let rows = BUSY_FORMS
+            .iter()
+            .filter(|forms| forms.command == name)
+            .count();
+        let holdless = HOLDLESS.contains(&name.as_str());
+        assert!(
+            rows == 1 && !holdless || rows == 0 && holdless,
+            "`{name}`: {rows} rows of forms, holdless {holdless}"
+        );
+    }
+    for forms in BUSY_FORMS {
+        assert!(supported.iter().any(|name| name == forms.command));
+        assert!(!forms.captured.is_empty(), "`{}`", forms.command);
+        assert!(!forms.spelled.is_empty(), "`{}`", forms.command);
+    }
+    for name in HOLDLESS {
+        assert!(
+            supported.iter().any(|supported| supported == name),
+            "{name}"
+        );
+    }
+}
+
+/// `@project.busy` for every command and every form of its operands
+/// (`docs/spec/05-tooling.md`, "Coordination"): a line decided against the
+/// capture is `@command.operationalFailure`, exit 3, status `unknown`, the
+/// one diagnostic `@project.busy`, with a valid envelope and the tree
+/// unchanged, the root or the dependency held; a line with a fault of its
+/// arguments alone is the invalid input it is over a free tree; `help`,
+/// `reference`, and a code subject read no package. The rows run in
+/// parallel, each over its own tree, since each waits for its hold.
+#[test]
+fn every_line_over_a_held_package_is_busy() {
+    let rows = busy_rows();
+    let mut failed = Vec::new();
+    for chunk in rows.chunks(24) {
+        let faults = std::thread::scope(|scope| {
+            let running = chunk
+                .iter()
+                .map(|row| scope.spawn(move || row_faults(row)))
+                .collect::<Vec<_>>();
+            running
+                .into_iter()
+                .map(|handle| {
+                    handle
+                        .join()
+                        .unwrap_or_else(|_| vec!["panicked".to_owned()])
+                })
+                .collect::<Vec<_>>()
+        });
+        for (row, faults) in chunk.iter().zip(faults) {
+            if !faults.is_empty() {
+                failed.push(format!(
+                    "{:?} held {:?}: {}",
+                    row.arguments,
+                    row.held,
+                    faults.join("; ")
+                ));
+            }
+        }
+    }
+    for holdless in [
+        &["--format", "json", "help"][..],
+        &["--format", "json", "reference", "card"][..],
+    ] {
+        let printed = over_gate(Held::Root, holdless).expect("unchanged");
+        if printed.code != 0 {
+            failed.push(format!("{holdless:?}: exit {}", printed.code));
+        }
+    }
+    assert!(
+        failed.is_empty(),
+        "{} of {} rows:\n{}",
+        failed.len(),
+        rows.len(),
+        failed.join("\n")
+    );
+}
+
 /// `ATK-output-bound-applied-edit`: a result past the bound is the exhausted
 /// envelope with `applied: false`, nothing written, and no reserved file.
 #[test]
