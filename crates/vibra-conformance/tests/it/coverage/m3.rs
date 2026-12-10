@@ -113,7 +113,7 @@ const COVERAGE_14: CoverageMap = &[
         &[
             "V2-TOOL-claim-rename-changes",
             "V2-TOOL-edit-rename-postconditions-nominal",
-            "V2-TOOL-edit-plan-move-postconditions",
+            "V2-TOOL-claim-move-changes",
         ],
     ),
     (

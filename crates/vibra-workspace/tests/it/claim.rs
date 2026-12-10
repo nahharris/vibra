@@ -417,6 +417,41 @@ mod corpus_claims {
         assert_ne!(first.claim("", "f"), second.claim("", "g"));
     }
 
+    /// `V2-TOOL-claim-move-changes`: `f`, moved from `@app.main` to
+    /// `@app.other` with its text unchanged, has another identity and
+    /// another claim; `g` and `h`, which stay, keep theirs.
+    #[test]
+    fn move_changes() {
+        let (first, second) = pair("V2-TOOL-claim-move-changes");
+        let identity = |checked: &Checked, module: &str, name: &str| {
+            checked
+                .declaration(module, "", name)
+                .identity()
+                .as_str()
+                .to_owned()
+        };
+        let claim = |checked: &Checked, identity: &str| {
+            match checked
+                .identities()
+                .declarations
+                .get(identity)
+                .map(|found| &found.claim)
+            {
+                Some(Ok(claim)) => claim.clone(),
+                found => panic!("{identity} has no claim: {found:?}"),
+            }
+        };
+        let before = identity(&first, "@app.main", "f");
+        let after = identity(&second, "@app.other", "f");
+        assert_ne!(before, after);
+        assert_ne!(claim(&first, &before), claim(&second, &after));
+        for (module, name) in [("@app.main", "g"), ("@app.other", "h")] {
+            let kept = identity(&first, module, name);
+            assert_eq!(kept, identity(&second, module, name), "{name}");
+            assert_eq!(claim(&first, &kept), claim(&second, &kept), "{name}");
+        }
+    }
+
     /// `V2-TOOL-claim-doc-same`.
     #[test]
     fn doc_same() {
@@ -801,7 +836,7 @@ mod corpus_claims {
             })
             .collect::<Vec<_>>();
         trees.sort();
-        assert_eq!(trees.len(), 57);
+        assert_eq!(trees.len(), 59);
         for name in trees {
             let identities = Checked::of(&tree(&name)).identities();
             let lacking = identities
