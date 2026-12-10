@@ -737,6 +737,14 @@ fn position(text: &str, offset: usize) -> (usize, usize) {
 /// The usage test of the release program, its selector.
 const USAGE: &str = "@tests.main.\"more than one argument is a usage error\"";
 
+/// A copy of the release program without its approval, which no row here
+/// reads, with each edit applied.
+fn gate_program(label: &str, edits: &[(&str, &str, &str)]) -> TempDir {
+    let gate = copy_of(label, "../../examples/gate", edits);
+    std::fs::remove_dir_all(gate.join("approvals")).expect("the approval");
+    gate
+}
+
 /// Rows "structured failure" and "selector run" (05 `TestItem.failure`,
 /// "Tests and selection"): the release program's usage test, its expected
 /// exit code made wrong, selected alone, is the one item, failed, with the
@@ -745,9 +753,8 @@ const USAGE: &str = "@tests.main.\"more than one argument is a usage error\"";
 #[test]
 fn test_gate_structured_failure() {
     let call = "assert.equal(3u8 code)";
-    let gate = copy_of(
+    let gate = gate_program(
         "test-gate-failure",
-        "../../examples/gate",
         &[("tests/main.vib", "assert.equal(2u8 code)", call)],
     );
     let (code, document) = test(&gate, &[USAGE]);
@@ -788,7 +795,7 @@ fn test_gate_structured_failure() {
 /// selected, is the one item, and passes.
 #[test]
 fn test_gate_selector_runs_one_item() {
-    let gate = copy_of("test-gate-selector", "../../examples/gate", &[]);
+    let gate = gate_program("test-gate-selector", &[]);
     let (code, document) = test(&gate, &[USAGE]);
     assert_eq!(code, 0, "{document}");
     assert_eq!(names(&document), [USAGE]);

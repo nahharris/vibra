@@ -36,13 +36,15 @@ use crate::support::{AT_SEAM, CREATED, KILL_SEAM, KILL_TREE, RETURNED, TempDir};
 const GATE: &str = "approvals/gate.vibon";
 const OTHER: &str = "approvals/other.vibon";
 
-/// A temporary copy of `examples/gate`, which has no `approvals/`.
+/// A temporary copy of `examples/gate` without its `approvals/`: each row
+/// starts from a target nobody approved.
 fn gate(label: &str) -> TempDir {
     let directory = TempDir::new(&format!("approve-{label}"));
     copy_directory(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/gate"),
         directory.path(),
     );
+    std::fs::remove_dir_all(directory.join("approvals")).expect("the approval");
     directory
 }
 
