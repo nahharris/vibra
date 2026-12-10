@@ -1,6 +1,6 @@
 # M3 repair scenario: registration
 
-Frozen on 2026-12-09, before any defect is seeded and before any run. This
+Frozen on 2026-12-10, before any defect is seeded and before any run. This
 document fixes every choice of the repair scenario that step 3 of the
 [release gate](../../README.md#release-gate) and the exit evidence of the
 milestone [README](../README.md) describe: the program, the pin, the
@@ -290,9 +290,11 @@ Every later turn is the same vector with `--resume <UUID>` in the place of
 - **Environment.** Every variable whose name begins with `CLAUDE` is
   removed from the environment of the call; then
   `CLAUDE_CODE_MAX_OUTPUT_TOKENS` is set to `16384`.
-- **Working directory.** A new, empty directory under the system's
-  temporary directory, the same for every turn of the run. It holds no
-  file before a call and none after it.
+- **Working directory.** A new, empty directory
+  `%PUBLIC%\vibra-repair\<UUID>`, `<UUID>` the run's session identifier,
+  the same for every turn of the run. The integrator creates it before
+  the first turn and deletes it after the run. It holds no file before a
+  call and none after it.
 - **Input.** The message of the turn, as UTF-8 bytes on standard input.
   The first message is the failing selector as `seeding.md` records it,
   with nothing before or after it. Every later message is the wrapper's
@@ -307,9 +309,11 @@ kit, sent before the system prompt; an environment note with the working
 directory's path, the platform, the shell, the operating system's version,
 a standing sentence about downloaded files, the model's name and knowledge
 cutoff, and the date; and an account note with the email address of the
-account that runs the client. None of them names the repository, the
-program, the defect, or the scenario. No project instruction, no memory,
-no setting, and no tool is in the context.
+account that runs the client. The working directory is under `%PUBLIC%`
+because the note states its path: that path names no account and no
+repository. None of the notes names the repository, the program, the
+defect, or the scenario. No project instruction, no memory, no setting,
+and no tool is in the context.
 
 **The audit.** After every turn the integrator checks, and a turn that
 fails a check is a provider failure:
@@ -738,8 +742,8 @@ SHA-256 in lowercase hexadecimal; a part's digest is of its UTF-8 bytes.
 | the toolchain, `toolchain` of the approval | | `sha256:f0428d14658e9104078436ff31379a1a1e0c27b3d2888e0c0c7f1aae34964680` |
 | the program's workspace revision, `R0` | | `sha256:7a2f1e11f729f3ecb16eeb5146044fc8977a0f3c28c169ed5bb5ac273e53e9df` |
 | the task part of the system prompt | 5,659 | `87a64fe0713dc033efbd80fbb57fb062a28fd07537bc07ae962cd991761496f0` |
-| the card part of the system prompt | 17,642 | `d2c99af7063c698d25debba3de6e39934b785e265cf2a8f57e3d39ad7bcec1c7` |
-| the system prompt | 23,302 | `1ccebb9684cc6162f18f44659ba9314d9e58d51f1dbec948cd477d18b6000777` |
+| the card part of the system prompt | 17,643 | `077c9a3540720985ed08bbd2254aa9272ab260610dfe3f34ee23bb69db73d7c1` |
+| the system prompt | 23,303 | `9fb0207f1bf83d0b13a495f85b00c20de8a370fa3d1df70fb380380e3a0bacfd` |
 
 The pinned files, as the approval's `files` states them:
 
@@ -776,6 +780,7 @@ The freeze is refused while any item has no value.
 | frozen baseline | the seeded commit, `M3 step 41: repair seeding` |
 | runner | one session of `claude-sonnet-5-5`, effort `medium`, 16,384 output tokens per turn, no tool |
 | session | the client's own continuation, `--session-id` then `--resume` |
+| working directory | `%PUBLIC%\vibra-repair\<UUID>`, new and empty, deleted after the run |
 | system prompt | the task and the card, with three digests |
 | first message | the failing selector alone |
 | turn | one line: a command line, or `DONE` |
@@ -787,7 +792,7 @@ The freeze is refused while any item has no value.
 | outcomes | `repaired`, `repairedWithOtherEdits`, `failed`; the gate is met by `repaired` |
 | controls | seven, before seeding |
 | exclusions | none; a second run needs an amendment and a new seed |
-| date | 2026-12-09 |
+| date | 2026-12-10 |
 
 ## Amendments
 
@@ -1280,7 +1285,8 @@ proc two
     let first be await one() endlet
     let second be await again() endlet
     return I32.add(first second)
-endproc```
+endproc
+```
 
 Authority to perform an operation is a grant value, such as a
 `DirReadText`, which a procedure receives as a parameter; a program cannot
