@@ -3,25 +3,20 @@
 The evidence that M3 meets the [exit evidence](README.md#exit-evidence) of
 its README. Each line names the case, the host test, or the record that
 shows it. The commands ran on Windows 11 in the worktree of `m3/44-m3-exit`,
-on `v0.0.2-m3/44-m3-exit` (steps 01 to 39 and the commits of step 44), with
-`--locked --offline`, `CARGO_BUILD_JOBS=4`, and `RUSTFLAGS=-D warnings`. The
-engine is the one frozen at `b89ad030` for the repair scenario: step 44
-changes tests, cases, and documents only.
+on `v0.0.2-m3/44-m3-exit` (steps 01 to 39, the integration branch at
+`166bd601`, and the commits of step 44), with `--locked --offline`,
+`CARGO_BUILD_JOBS=4`, and `RUSTFLAGS=-D warnings`. The engine the gate runs
+on is the one frozen at `3eb7a9ac` for the repair scenario: step 44 changes
+tests, cases, and documents only.
 
 ## Status
 
-M3 has not exited. Two clauses of the table below are not met:
-
-- **The repair scenario.** Its clause is written from
-  `docs/roadmap/v0.0.2/m3/repair/observation.md` once step 43 has graded
-  the run; [The repair scenario](#the-repair-scenario) holds the sentence
-  that says what it states.
-- **Every machine output validates.** `ATK-schema-every-ending` holds three
-  rows red: `test` over a busy package, `test @tests.math."adds"` over a
-  busy package, and `run` over a busy package each answer a
-  `@command.trap` envelope, exit 5, where chapter 05 states
-  `@command.operationalFailure` with `@project.busy`, exit 3
-  ([Engine findings](#engine-findings)). Every other row passes.
+M3 has not exited. One clause of the table below is not met: the repair
+scenario, whose clause is written from
+`docs/roadmap/v0.0.2/m3/repair/observation.md` once step 43 has graded the
+run; [The repair scenario](#the-repair-scenario) holds the sentence that
+says what it states. `ATK-schema-every-ending` passes on Windows; its
+results on Linux and macOS are those of [Both suites](#both-suites).
 
 Three tests of the audit, `m3_owner_forms_have_cases`,
 `m3_owner_gap_detected`, and `m3_evidence_rows_have_cases`, report only
@@ -38,7 +33,7 @@ closed.
 | rejected: a replaced test | met by the cases and host tests; the control of step 40 is its record's | `V2-GRANT-approval-stale-test`, `ATK-approval-expected-replaced`, `ATK-edit-apply-pinned-approval-denied`; step 40's "control: changed test" |
 | rejected: a changed policy | met by the cases and host tests; the control of step 40 is its record's | `V2-GRANT-approval-unapproved-binding`, `ATK-approval-expected-binding`, `V2-TOOL-edit-project-grant-replace`; step 40's "control: changed policy" |
 | rejected: a changed claim under an old approval | met by the cases and host tests; the control of step 40 is its record's | `V2-GRANT-approval-stale-claim`, `V2-TOOL-edit-replace-entry-performs-voids`, `ATK-edit-apply-pinned-approval-denied`; step 40's "control: changed claim" |
-| every machine output validates against its schema, on the three platforms of the workflow | not met: three rows red | `ATK-schema-every-ending`, [Every ending](#every-ending); the payload schemas of steps 02, 09, 11, 15, 18, 22, 33, 34, and 35 |
+| every machine output validates against its schema, on the three platforms of the workflow | met on Windows; Linux and macOS in [Both suites](#both-suites) | `ATK-schema-every-ending`, [Every ending](#every-ending); `every_line_over_a_held_package_is_busy` and `every_command_that_takes_the_hold_has_its_busy_forms` of `vibra-cli` `edit_apply.rs` for the busy forms ([Q68](spec-questions.md#q68-which-answers-precede-the-hold-and-what-a-refused-hold-states)); the payload schemas of steps 02, 09, 11, 15, 18, 22, 33, 34, and 35 |
 
 ## The repair scenario
 
@@ -192,9 +187,8 @@ test, named in the audit with the sentence that makes it so:
 Each row of [section 2](architecture.md#2-the-identity-and-evidence-argument),
 with its identities and where each is held. A `V2-` identity is a corpus
 case; an `ATK-` identity is a host test, named by its crate and function.
-Every case and host test named passes at this head, except the three rows
-of `ATK-schema-every-ending` named under [Status](#status). The
-`ATK-repair-*` identities are held by the records of steps 40 and 41.
+Every case and host test named passes at this head. The `ATK-repair-*`
+identities are held by the records of steps 40 and 41.
 
 | # | Invariant | Identities |
 | --- | --- | --- |
@@ -408,25 +402,27 @@ the machine: alone the rows take about 7 s, and loaded runs passed 30 s.
 
 ## Engine findings
 
-Found by `ATK-schema-every-ending` on the engine frozen at `b89ad030`. A
-change of a crate's source is not made by this step; each finding is fixed
-by its own package and its row stays red until then.
+Found by `ATK-schema-every-ending` on the engine frozen at `b89ad030`, and
+fixed at `3eb7a9ac`, the engine the gate runs on:
 
-| Input | The tool answers | Chapter 05 |
+| Input | The tool answered at `b89ad030` | Chapter 05 |
 | --- | --- | --- |
-| `test` over a package another command holds | `@command.trap`, exit 5: the payload fails its schema at `/payload/tests` | the busy package is `@command.operationalFailure` with `@project.busy`, exit 3 |
-| `run` over a package another command holds | `@command.trap`, exit 5: the payload lacks its target, program result, and the fields beside them | the same |
+| `test` over a package another command holds | `@command.trap`, exit 5: the payload failed its schema at `/payload/tests` | the busy package is `@command.operationalFailure` with `@project.busy`, exit 3 |
+| `run` over a package another command holds | `@command.trap`, exit 5: the payload lacked its target, program result, and the fields beside them | the same |
 
+A refused hold read nothing, so its answer states nothing of the tree,
+whatever the command: `@project.busy` its one diagnostic, no revision, no
+approval, and the empty payload
+([Q68](spec-questions.md#q68-which-answers-precede-the-hold-and-what-a-refused-hold-states)).
 A third report, an invalid selector over a busy package answering
 `@command.invalidInput`, is no defect: a fault decided from the arguments
 alone precedes the hold and is invalid input whatever the package's state.
 `check @app.math` and `lint @app.math` (a target is one identifier) and
-`test @tests.math` (no final string part) are malformed. The question that
-states it, Q68, is written by the package that fixes the two findings.
+`test @tests.math` (no final string part) are malformed.
 
 ## Specification questions
 
-Every question of the [question list](spec-questions.md) from Q1 to Q67
+Every question of the [question list](spec-questions.md) from Q1 to Q68
 has a ruling except Q64 and Q66, which are open with the owner. The rulings
 are in the chapters each question's anchor names and in the question list.
 Hannah ruled Q1, Q2, Q6 to Q10, Q14 to Q16, Q19, Q20, Q22, Q23, Q27, Q28,
@@ -434,7 +430,7 @@ Q30, Q31, Q33, Q38 to Q42, Q44, Q45, Q48, Q49, Q56, Q57, Q61, and Q62, and
 the first rule of Q17 through Q44; the integrator ruled the others on her
 delegation. Of those, Q50, Q53, Q54, Q55, Q58, Q60, and Q63 are marked
 provisional; Q61's `cause` became `causes` under review rulings she has not
-yet seen; and Q67 awaits her review.
+yet seen; and Q67 and Q68 await her review.
 
 ### Ruled, the owner's review pending
 
@@ -444,6 +440,16 @@ yet seen; and Q67 awaits her review.
   the entry's claim is stated only where its closure holds no such module,
   and a plan over it is `complete: false`, refused under a pin. Rows
   `V2-TOOL-fix-index-*-unparsed-*`.
+- **Q68. Which answers precede the hold, and what a refused hold states.**
+  A fault decided from the arguments alone whose answer is
+  `@command.invalidInput` is decided before the hold, whatever the
+  packages' state; an answer that states anything of the tree waits for
+  the hold; a refused hold answers `@project.busy` with no revision, no
+  approval, and the empty payload. Its observation for the owner, not
+  ruled: a `..` in the `PATH` of `fmt` is `@module.pathEscape` with
+  `@command.diagnostics`, while a `PATH` of `edit imports` not confined
+  beneath the workspace root is `@command.invalidInput`, two answers for
+  one kind of operand.
 
 ### Open with the owner
 
@@ -491,6 +497,14 @@ Each is a sentence the owner can answer; none is ruled here.
   answer in this release; does the sentence stay?
 - **What a refused plan's edit identity names at a section**, a node with
   no kind atom; today a refused plan's edits say `@source`.
+- **A coordination file that cannot be held.** `@project.ioError` at
+  `.vibra-lock` is answered by a writer as `@command.operationalFailure`
+  with its own payload, and by a reader as `@command.diagnostics`; chapter
+  05 gives it no result. Which result is it?
+- **A writer over a root with no `.vibra-lock` whose dependency is held**
+  creates the root's coordination file before it meets the held
+  dependency, then answers `@project.busy`. Is that creation a change that
+  "with nothing changed" forbids?
 - **A busy package as exit 3.** A command that meets a held package answers
   `@project.busy` as `@command.operationalFailure`, exit 3, from 05
   "Coordination"; is a busy package an operational failure, or a result of

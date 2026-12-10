@@ -593,7 +593,10 @@ fn rows() -> Vec<Row> {
             rows.push(row(tree, Meet::Free, &stale, "@command.diagnostics"));
         }
         // A package another command holds is busy for every command that
-        // reads a workspace.
+        // reads a workspace. The busy forms of each line are the host
+        // tests `edit_apply::every_line_over_a_held_package_is_busy` and
+        // `edit_apply::every_command_that_takes_the_hold_has_its_busy_forms`
+        // (Q68); this row is the busy ending of each command's envelope.
         if !matches!(name, "help" | "reference") {
             rows.push(row(tree, Meet::Busy, &words, "@command.operationalFailure"));
         }
