@@ -35,10 +35,12 @@ was stopped, wherever it was stopped:
 - a reply written and not yet sent is sent as the next turn's message.
 
 No completion is given to the wrapper twice, and no reply is sent twice
-except as the one retry of a failed call. A retry carries --resume <UUID>
-when the client's record of the session exists at the moment of the retry,
-and --session-id <UUID> when it does not; in every other respect it is the
-same vector and the same message.
+except as the one retry of a failed call. At the moment of a retry, when the
+client's record of the session holds a user message, the retry carries
+--resume <UUID>; when it holds none, the record, if there is one, is
+removed and the retry carries --session-id <UUID>; in every other respect
+it is the same vector and the same message (the registration's second
+amendment).
 
 -StopAt callBegun|completionKept|replyWritten [-StopTurn <k>] stops the
 relay on purpose at that point of turn k (1 by default), to show the
@@ -154,13 +156,22 @@ function Get-RecordEntries([string]$Path) {
 }
 
 # The flag of a call: the first call of the first turn carries --session-id,
-# the first call of a later turn --resume; a retry carries --resume when the
-# client's record of the session exists at the moment of the retry, and
-# --session-id when it does not.
+# the first call of a later turn --resume. A retry (the registration's
+# second amendment): when the client's record of the session holds a user
+# message at the moment of the retry, --resume; when it holds none, the
+# record, if there is one, is removed, and --session-id. The removed records
+# are counted in the call's begun.json.
 function Get-CallFlag([string]$Uuid, [int]$K, [int]$Call) {
-  if ($Call -eq 1) { if ($K -eq 1) { return '--session-id' } else { return '--resume' } }
-  if (@(Get-SessionRecords $Uuid).Count -gt 0) { return '--resume' }
-  return '--session-id'
+  if ($Call -eq 1) {
+    $flag = if ($K -eq 1) { '--session-id' } else { '--resume' }
+    return [pscustomobject]@{ Flag = $flag; UserMessages = $null; Removed = 0 }
+  }
+  $records = @(Get-SessionRecords $Uuid)
+  $users = 0
+  foreach ($record in $records) { $users += @(@(Get-RecordEntries $record) | Where-Object { $_['type'] -ceq 'user' }).Count }
+  if ($users -gt 0) { return [pscustomobject]@{ Flag = '--resume'; UserMessages = $users; Removed = 0 } }
+  foreach ($record in $records) { Remove-Item -LiteralPath $record -Force }
+  return [pscustomobject]@{ Flag = '--session-id'; UserMessages = 0; Removed = $records.Count }
 }
 
 # Any client process of the session still running (the relay was stopped
@@ -174,12 +185,13 @@ function Stop-SessionClients([string]$Uuid) {
 # One call of the client and the audit of "The runner". The call's directory
 # holds begun.json before the call, then events.jsonl, stderr.txt,
 # session.jsonl, completion.txt, and last audit.json, the call's end.
-function Invoke-ClientCall([string]$Uuid, [string]$PromptFile, [byte[]]$PromptBytes, [string]$Flag, [byte[]]$Message, [string]$Model, [string]$Keep, [bool]$StopHere) {
+function Invoke-ClientCall([string]$Uuid, [string]$PromptFile, [byte[]]$PromptBytes, $Choice, [byte[]]$Message, [string]$Model, [string]$Keep, [bool]$StopHere) {
   $directory = Get-WorkingDirectory $Uuid
   if (@(Get-ChildItem -LiteralPath $directory -Force).Count -ne 0) { throw "the client's working directory is not empty before the call" }
+  $Flag = $Choice.Flag
   $vector = Get-ClientVector $Uuid $PromptFile $Flag
   $null = New-Item -ItemType Directory -Force -Path $Keep
-  Write-Json (Join-Path $Keep 'begun.json') ([ordered]@{ flag = $Flag; recordExisted = (@(Get-SessionRecords $Uuid).Count -gt 0) })
+  Write-Json (Join-Path $Keep 'begun.json') ([ordered]@{ flag = $Flag; recordUserMessages = $Choice.UserMessages; recordsRemoved = $Choice.Removed })
   if ($StopHere) {
     $null = Invoke-Program -Program (Get-ClientPath) -Arguments $vector -Stdin $Message -Environment (Get-ClientEnvironment) -Directory $directory -Seconds $Registration.TurnSeconds -StopOnOutput '"subtype":"init"' -StopDelaySeconds $StopDelay
     return $null
@@ -252,7 +264,7 @@ function Invoke-ClientCall([string]$Uuid, [string]$PromptFile, [byte[]]$PromptBy
   elseif (@($checks | Where-Object { -not $_.holds }).Count -gt 0) { $reason = 'the audit failed: ' + (@($checks | Where-Object { -not $_.holds } | ForEach-Object { $_.check }) -join '; ') }
   if ($null -ne $completion) { Write-Bytes (Join-Path $Keep 'completion.txt') $Utf8.GetBytes($completion) }
   $audit = [ordered]@{
-    reason = $reason; flag = $Flag; exit = $ended.Exit; seconds = $ended.Seconds; checks = @($checks)
+    reason = $reason; flag = $Flag; recordsRemoved = $Choice.Removed; exit = $ended.Exit; seconds = $ended.Seconds; checks = @($checks)
     model = if ($null -ne $init) { $init.model } else { $null }
     clientVersion = if ($null -ne $init) { Get-Field $init 'claude_code_version' } else { $null }
     usage = if ($null -ne $result) { Get-Field $result 'usage' } else { $null }
@@ -356,7 +368,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Probe') {
       foreach ($audit in $calls.Audits) {
         $i++
         $vector = Get-ClientVector $uuid '<FILE>' $audit.flag
-        "  call $i`: $($audit.flag); $(if ($audit.reason -eq '') { 'ok' } else { "failed: $($audit.reason)" }); exit $($audit.exit); client $(Get-Field $audit 'clientVersion'); record user messages $(Get-Field $audit 'recordUserMessages')"
+        "  call $i`: $($audit.flag), records removed before it $(Get-Field $audit 'recordsRemoved'); $(if ($audit.reason -eq '') { 'ok' } else { "failed: $($audit.reason)" }); exit $($audit.exit); client $(Get-Field $audit 'clientVersion'); record user messages $(Get-Field $audit 'recordUserMessages')"
         "    " + (ConvertTo-JsonLine (@('claude') + $vector))
         foreach ($check in @(Get-List $audit.checks)) { "    $(if ($check.holds) { 'holds' } else { 'FAILS' })  $($check.check)  ($($check.seen))" }
       }

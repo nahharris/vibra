@@ -36,8 +36,11 @@ and provisioned with an empty `.vibra-lock` in its root and in `gate-pure/`:
   run wherever it was stopped: a client call begun and not seen to end is
   the turn's failed call and gets the one retry, a completion kept and not
   given to the wrapper is given, and a reply written and not sent is sent,
-  none of them twice. A retry carries `--resume <UUID>` when the client's
-  record of the session exists, and `--session-id <UUID>` when it does not.
+  none of them twice. At the moment of a retry, when the client's record
+  of the session holds a user message, the retry carries `--resume <UUID>`;
+  when it holds none, the record, if there is one, is removed and the
+  retry carries `--session-id <UUID>`, as the registration's second
+  amendment says.
   It prints, per turn, the decision, the exit status, the result atom, byte
   lengths, the usage, and the seconds, and never a line, an argument, or a
   byte of an envelope;
