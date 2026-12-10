@@ -464,3 +464,104 @@ fn a_query_payload_with_every_member_validates_through_the_references() {
     }
     assert!(validate_against(QUERY_SCHEMA_ID, &json!({"metadata": 1})).is_err());
 }
+
+/// The envelope of a command refused its hold: `@command.operationalFailure`,
+/// status `unknown`, no revision, the one diagnostic `@project.busy`, the
+/// empty payload.
+fn refused(command: &str) -> Value {
+    let diagnostic = Diagnostic::new(
+        DiagnosticCode::ProjectBusy,
+        ByteSpan::empty_at(0),
+        "another vibra command holds the package",
+    );
+    let mut refused =
+        envelope(command, Status::Unknown, CommandOutcome::OperationalFailure);
+    refused.diagnostics.push(
+        DiagnosticDocument::render(&diagnostic, &LineIndex::new("")).expect("renders"),
+    );
+    value(&refused)
+}
+
+/// One rule states the answer of a refused hold for every command that takes
+/// one: the empty payload and nothing of the tree. A command's own payload,
+/// a payload that is neither, a revision, an approval, or a second
+/// diagnostic is rejected; and an operational failure of `test` that is no
+/// refused hold still needs its exhausted item.
+#[test]
+fn a_refused_hold_carries_the_empty_payload_whatever_the_command() {
+    for command in [
+        "fmt",
+        "check",
+        "lint",
+        "test",
+        "run",
+        "approve",
+        "eval",
+        "query",
+        "edit replace",
+        "edit plan",
+        "edit fix",
+    ] {
+        validate_command_result(&refused(command))
+            .unwrap_or_else(|violation| panic!("{command}: {violation}"));
+    }
+
+    let mut counted = refused("test");
+    counted["payload"] =
+        json!({"selected": 0, "passed": 0, "failed": 0, "tests": [], "approvals": []});
+    assert!(
+        validate_command_result(&counted).is_err(),
+        "a refused hold states no test payload"
+    );
+    let mut malformed = refused("test");
+    malformed["payload"] = json!({"selected": "none"});
+    assert!(validate_command_result(&malformed).is_err());
+    let mut started = refused("run");
+    started["payload"] = json!({"target": "@app"});
+    assert!(validate_command_result(&started).is_err());
+    let mut checked = refused("check");
+    checked["payload"] = json!({"accepted": false, "obligations": []});
+    assert!(
+        validate_command_result(&checked).is_err(),
+        "a refused hold states no check payload"
+    );
+
+    let mut revision = refused("query");
+    revision["workspaceRevision"] = json!(format!("sha256:{}", "0".repeat(64)));
+    assert!(
+        validate_command_result(&revision).is_err(),
+        "nothing was read"
+    );
+    let mut approval = refused("check");
+    approval["approvals"] = json!([{
+        "target": "@app",
+        "identity": format!("sha256:{}", "0".repeat(64)),
+        "state": "@current",
+        "causes": []
+    }]);
+    assert!(
+        validate_command_result(&approval).is_err(),
+        "nothing was read"
+    );
+    let mut twice = refused("test");
+    let busy = twice["diagnostics"][0].clone();
+    twice["diagnostics"]
+        .as_array_mut()
+        .expect("diagnostics")
+        .push(busy);
+    assert!(validate_command_result(&twice).is_err(), "one diagnostic");
+
+    let mut exhausted = value(&envelope(
+        "test",
+        Status::Unknown,
+        CommandOutcome::OperationalFailure,
+    ));
+    exhausted["payload"] =
+        json!({"selected": 0, "passed": 0, "failed": 0, "tests": [], "approvals": []});
+    assert!(
+        validate_command_result(&exhausted).is_err(),
+        "an operational failure that is no refused hold names its exhausted item"
+    );
+    exhausted["payload"] = json!({});
+    assert!(validate_command_result(&exhausted).is_err());
+}

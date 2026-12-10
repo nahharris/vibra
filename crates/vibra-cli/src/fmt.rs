@@ -72,6 +72,9 @@ fn complete(outcome: &apply::Outcome) -> bool {
 }
 
 /// A command refused its hold: nothing was read, no revision, no snapshot.
+/// The answer of `@project.busy` is the crate's one answer of a refused
+/// hold, with the empty payload, which replaces this one; a coordination
+/// file that cannot be held, `@project.ioError`, keeps it.
 fn busy(invocation: &Invocation, path: &str, diagnostics: Vec<Diagnostic>) -> Response {
     let mut response = Response::new(
         invocation.globals.format,

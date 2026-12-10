@@ -46,13 +46,22 @@ pub fn requested(invocation: &Invocation) -> bool {
 /// taken under the command's hold, rendered at its largest, decided by the
 /// one gate of [`apply`], and committed with `--write`; without it, the same
 /// decisions under a shared hold, stopping before the first move
-/// ([`apply::preview`]).
+/// ([`apply::preview`]). A record that can be planned in no workspace is
+/// invalid input decided from the line alone, before the hold is asked for
+/// ([`Operation::spelling_fault`]).
 #[must_use]
 pub(crate) fn run(
     invocation: &Invocation,
     operations: &[Operation],
     single: bool,
 ) -> Response {
+    if let Some(reason) = operations.iter().find_map(Operation::spelling_fault) {
+        return crate::refusal(
+            invocation.globals.format,
+            invocation.line.name(),
+            &reason,
+        );
+    }
     let expectations = invocation.expectations();
     let fits = |worst: &Worst<'_>| worst_fits(invocation, worst);
     let plan = |capture: &WorkspaceCapture| {
@@ -96,7 +105,10 @@ pub(crate) fn respond(
     response.approvals = approval_records(&approvals);
     let answer = match applied {
         Applied::Blocked(diagnostics) => {
-            // Nothing was read: no revision, and no plan.
+            // Nothing was read: no revision, and no plan. `@project.busy`
+            // becomes the crate's one answer of a refused hold, with the
+            // empty payload; `@project.ioError` at a coordination file
+            // keeps this one.
             let mut busy = Response::new(
                 format,
                 name,

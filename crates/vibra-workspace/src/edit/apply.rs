@@ -585,7 +585,7 @@ pub fn format_proposal(capture: &WorkspaceCapture, format: &FormatPlan) -> Plann
 
 /// Whether `diagnostic` refused a hold: `@project.busy`, or `@project.ioError`
 /// at a coordination file.
-fn is_coordination_fault(diagnostic: &Diagnostic) -> bool {
+pub(crate) fn is_coordination_fault(diagnostic: &Diagnostic) -> bool {
     diagnostic.code() == DiagnosticCode::ProjectBusy
         || (diagnostic.code() == DiagnosticCode::ProjectIoError
             && diagnostic

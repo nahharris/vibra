@@ -759,13 +759,14 @@ The pinned files, as the approval's `files` states them:
 
 ## Freeze commit
 
-The freeze commit is the commit of `v0.0.2/m3-repair` that first holds
-this file and the approval. Its hash and date are recorded below by the
-commit that follows it.
+The freeze commit is the commit of `v0.0.2/m3-repair` that the binary is
+built from and that every "at the freeze commit" and "as the freeze commit
+holds it" of this document reads. Its hash and date are below; the
+amendment of 2026-12-10 "the freeze commit moved" set them.
 
 ```text
-b89ad030005f7c8bd109de35d89cc420a774f631
-2026-12-10T10:32:14-03:00
+3eb7a9acfe5355597e1b140306fdf6db5f1ea59a
+2026-12-10T14:19:50-03:00
 ```
 
 ## Freeze checklist
@@ -813,6 +814,54 @@ clause of the pass rule reads it. Why: the run has ended once that reply
 is relayed, so what the runner says after it is outside the run, and
 giving it to the wrapper would add a forty-first row, which F7 reads as a
 broken budget. No result had been seen.
+
+**2026-12-10, the retry of a failed turn.** Written while step 40 builds
+the relay, before any seed and before any run, from a probe of the client
+(version 2.1.318) with a neutral system prompt. [Budget](#budget) retries
+a failed turn "with the same command line and the same message". The
+client refuses `--session-id <UUID>` once it holds a record under that
+identifier ("Session ID … is already in use"), and refuses
+`--resume <UUID>` while that record holds no message ("No conversation
+found with session ID"), so the registered retry of a first turn could not
+succeed. It is this: at the moment of the retry, when the client's record
+of the session holds a user message, the retry carries `--resume <UUID>`;
+when it holds none, the record, if there is one, is removed and the retry
+carries `--session-id <UUID>`. In every other respect the retry is the
+same vector and the same message. A message that the client kept from the
+failed call is then in the session twice, as "whatever the client kept of
+the failed call stays in the session" says. A call that the relay did not
+see end because the relay itself was stopped is a failed call like any
+other. Why: one failure of the client on the first turn would otherwise
+end the only run before its first line. No result had been seen.
+
+**2026-12-10, the freeze commit moved.** Written before step 40 is landed,
+before any seed, and before any session with the registered prompt. The
+freeze commit was the commit that first holds this file and the approval,
+`b89ad030005f7c8bd109de35d89cc420a774f631` of 2026-12-10T10:32:14-03:00.
+The exit audit of step 44, built beside step 40, found that the tool of
+that commit broke chapter 05 over a package another command holds:
+`test` and `run` in the JSON format ended in `@command.trap`, exit 5, with
+a result that violates its schema; `check`, `test`, and `run` under
+`--expect-approval` answered `@project.staleApproval` beside
+`@project.busy`; and an edit line that no workspace can accept answered
+`@project.busy`, which asks for a retry. It is this: the freeze commit is
+`3eb7a9acfe5355597e1b140306fdf6db5f1ea59a`, which differs from the first
+under `crates` by the fix alone, and [Freeze commit](#freeze-commit)
+states it. The
+binary, the check of [The binary](#the-binary), and the program are read
+at that commit. Between the two commits `examples/gate/` and its approval
+have the same bytes, the approval is `@current` under the same pin, and
+the card the binary prints has the same bytes, so the pin and every digest
+of [Digests](#digests) stand. The controls are run again from the start on
+the binary of the new commit, and the record of step 40 holds that run
+alone. Why: the wrapper relays one command at a time, so the run would
+probably not have met a held package; but a fix made after the run would
+leave the milestone exiting with a tool that differs under `crates` from
+the one the gate ran on, and moving the freeze costs nothing while no seed
+exists. No seed had been planted and no result of the scenario had been
+seen. One thing had been seen: the controls, run once on the binary of the
+first commit with stand-ins for the runner, were 26 of 26 as registered;
+that run is discarded.
 
 The owner may replace the seeder or the runner's model by a dated
 amendment here, written before the step it affects: step 41 for the

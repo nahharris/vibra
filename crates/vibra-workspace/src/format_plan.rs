@@ -36,6 +36,7 @@ use vibra_syntax::{DocumentMode, parse};
 
 use crate::approval::{self, ApprovalState, Expectations, pin};
 use crate::discovery::{DiscoveredProject, Discovery};
+use crate::edit::apply::is_coordination_fault;
 use crate::edit::coordination::{Hold, Mode};
 use crate::nesting::SOURCE_NESTING;
 use crate::revision::workspace_revision;
@@ -249,14 +250,24 @@ impl WorkspaceCapture {
         self.revision.as_deref()
     }
 
+    /// Whether the capture was refused its hold: `@project.busy`, or
+    /// `@project.ioError` at a coordination file. Nothing was read, so
+    /// nothing is decided against the capture.
+    #[must_use]
+    pub fn hold_refused(&self) -> bool {
+        self.diagnostics.iter().any(is_coordination_fault)
+    }
+
     /// What a command that reports the capture's faults answers beside the
     /// preconditions `unmet` of its line that do not hold on the capture: the
     /// capture's faults ([`Self::diagnostics`], none when a snapshot was
-    /// taken) and `unmet`, in the envelope's order.
+    /// taken) and `unmet`, in the envelope's order. A capture refused its
+    /// hold read nothing, so it answers its refusal alone and decides no
+    /// precondition ([`Self::hold_refused`]).
     #[must_use]
     pub fn faults_with(&self, unmet: Vec<Diagnostic>) -> Vec<Diagnostic> {
         let mut faults = self.diagnostics.clone();
-        if unmet.is_empty() {
+        if unmet.is_empty() || self.hold_refused() {
             return faults;
         }
         faults.extend(unmet);
