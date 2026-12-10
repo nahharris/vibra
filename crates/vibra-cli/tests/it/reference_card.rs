@@ -683,6 +683,79 @@ fn the_card_is_answered_as_markdown() {
     assert!(!card.contains("anon-"), "the anonymous kinds are camelCase");
 }
 
+/// One line per line of `card` that holds a fence and is not the fence its
+/// place asks for: a code block opens with the line "```vibra" and closes
+/// with the line "```", each alone at column 0, alternately; and one more
+/// line when the last block is not closed.
+fn fence_faults(card: &str) -> Vec<String> {
+    let mut faults = Vec::new();
+    let mut open = false;
+    for (index, line) in card.lines().enumerate() {
+        if !line.contains("```") {
+            continue;
+        }
+        let expected = if open { "```" } else { "```vibra" };
+        if line == expected {
+            open = !open;
+        } else {
+            faults.push(format!(
+                "line {}: `{line}` is not the fence `{expected}`",
+                index + 1
+            ));
+        }
+    }
+    if open {
+        faults.push("the last code block is not closed".to_owned());
+    }
+    faults
+}
+
+/// Every fence of the card stands alone on its line at column 0, and the
+/// fences pair: one block for each example the template shows.
+#[test]
+fn every_fence_of_the_card_stands_alone() {
+    let card = printed_card();
+    let faults = fence_faults(&card);
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+    assert_eq!(
+        card.lines().filter(|line| *line == "```vibra").count(),
+        TEMPLATE.matches("{{example:").count()
+    );
+}
+
+/// The closing fence stands alone whatever the example's source ends with:
+/// a source with no final line break is shown with one before the fence,
+/// and a source that ends with one is shown as it is.
+#[test]
+fn a_source_without_a_final_line_break_keeps_its_fence_alone() {
+    let lists = Lists::current().expect("the lists");
+    let body = "fn one\n  returns n: I32\n  do\n    return 1i32\nendfn";
+    for source in [body.to_owned(), format!("{body}\n")] {
+        let shown = [Example {
+            path: "one.vib",
+            verdict: Verdict::Accepted,
+            codes: Vec::new(),
+            source: &source,
+        }];
+        let card =
+            card::render("{{example:one.vib}}\n", &lists, &shown).expect("it renders");
+        assert_eq!(fence_faults(&card), Vec::<String>::new(), "{card}");
+        assert_eq!(card, format!("```vibra\n{body}\n```\n"));
+    }
+}
+
+/// Every example's source ends with one line break, so the card and the
+/// examples document show each as a whole file.
+#[test]
+fn every_example_ends_with_one_line_break() {
+    for (path, source) in examples::SOURCES {
+        assert!(
+            source.ends_with('\n') && !source.ends_with("\n\n"),
+            "{path}"
+        );
+    }
+}
+
 /// RB-17, `ATK-fix-breadth-card-await`: the card says what chapter 01 says
 /// of `await` ("valid only inside a `proc`, named or anonymous, or a
 /// `test`"). The checked example `awaits.vib` awaits a plan in a named and

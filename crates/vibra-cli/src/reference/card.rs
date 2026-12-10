@@ -19,7 +19,7 @@
 //! - `{{tagSets}}`, a table of each section whose operand is a tag with its
 //!   closed tag set;
 //! - `{{example:P}}`, a `vibra` code block holding the source of the
-//!   accepted example at path `P`.
+//!   accepted example at path `P`, each fence alone on its line.
 //!
 //! Any other placeholder, an unclosed one, or an example that is not
 //! registered as accepted is a defect of the toolchain.
@@ -186,7 +186,7 @@ fn expand(
             .find(|example| {
                 example.path == path && example.verdict == Verdict::Accepted
             })
-            .map(|example| format!("```vibra\n{}```", example.source))
+            .map(|example| code_block(example.source))
             .ok_or_else(|| {
                 Defect::new(format!(
                     "the card shows `{path}`, which is no accepted example"
@@ -209,6 +209,14 @@ fn expand(
             _ => Err(unknown()),
         },
     }
+}
+
+/// The `vibra` code block of `source`: the opening fence, the source, and the
+/// closing fence. Each fence stands alone on its line whatever `source` ends
+/// with: a source with no final line break gets one before the closing fence.
+fn code_block(source: &str) -> String {
+    let line_break = if source.ends_with('\n') { "" } else { "\n" };
+    format!("```vibra\n{source}{line_break}```")
 }
 
 /// `items` as backticked items separated by `, `; `none` for no item.
