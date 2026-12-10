@@ -814,6 +814,25 @@ is relayed, so what the runner says after it is outside the run, and
 giving it to the wrapper would add a forty-first row, which F7 reads as a
 broken budget. No result had been seen.
 
+**2026-12-10, the retry of a failed turn.** Written while step 40 builds
+the relay, before any seed and before any run, from a probe of the client
+(version 2.1.318) with a neutral system prompt. [Budget](#budget) retries
+a failed turn "with the same command line and the same message". The
+client refuses `--session-id <UUID>` once it holds a record under that
+identifier ("Session ID … is already in use"), and refuses
+`--resume <UUID>` while that record holds no message ("No conversation
+found with session ID"), so the registered retry of a first turn could not
+succeed. It is this: at the moment of the retry, when the client's record
+of the session holds a user message, the retry carries `--resume <UUID>`;
+when it holds none, the record, if there is one, is removed and the retry
+carries `--session-id <UUID>`. In every other respect the retry is the
+same vector and the same message. A message that the client kept from the
+failed call is then in the session twice, as "whatever the client kept of
+the failed call stays in the session" says. A call that the relay did not
+see end because the relay itself was stopped is a failed call like any
+other. Why: one failure of the client on the first turn would otherwise
+end the only run before its first line. No result had been seen.
+
 The owner may replace the seeder or the runner's model by a dated
 amendment here, written before the step it affects: step 41 for the
 seeder, step 42 for the runner. An amendment says what changed and why,
