@@ -88,7 +88,7 @@ const EDIT_UNAVAILABLE: &str = "an edit states the check of its result in the pl
      status `refuted` ([`atk_schema_every_ending_edit_over_unavailable_check`]); \
      whether that status is the edit table's \"written, with resulting errors: \
      refuted\" or follows 07's \"Unavailable is not invalid\" is a question open \
-     with the owner (`exit.md`, \"Open questions\")";
+     with the owner (`exit.md`, \"Open with the owner\")";
 
 /// Every pair of a supported command and a result that no line reaches,
 /// with the sentence that makes it so.
