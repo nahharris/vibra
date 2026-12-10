@@ -213,9 +213,9 @@ Each through `run.ps1` on a fresh copy, one completion per call.
 The envelope of control 6's line 1 validates. With its required field
 `workspaceRevision` removed, it is rejected: "Required properties
 ["workspaceRevision"] are not present". With its `result` written
-`@command.repaired`, an atom outside the enumeration, it is rejected:
-"Value should match one of the values specified by the enum at
-'/result'".
+`@test.passed`, an atom of the registry that the enumeration of a
+command's result does not hold, it is rejected: "Value should match one
+of the values specified by the enum at '/result'".
 
 ## The result
 

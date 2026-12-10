@@ -500,14 +500,14 @@ $missing = ConvertFrom-JsonText ($Utf8.GetString($validBytes).TrimEnd("`n"))
 $missing.Remove('workspaceRevision')
 $missingCheck = Test-Envelope $Utf8.GetBytes((ConvertTo-JsonLine $missing) + "`n") $schema
 $atom = ConvertFrom-JsonText ($Utf8.GetString($validBytes).TrimEnd("`n"))
-$atom.result = '@command.repaired'
+$atom.result = '@test.passed'
 $atomCheck = Test-Envelope $Utf8.GetBytes((ConvertTo-JsonLine $atom) + "`n") $schema
 Add-Result 'validation rejects an envelope with a required field removed' @(
   (Expect 'the envelope of control 6, line 1, validates' $valid.Valid $valid.Valid),
   (Expect 'without workspaceRevision it is rejected' (-not $missingCheck.Valid) "$(@($missingCheck.Errors).Count) errors, the first: $(@($missingCheck.Errors)[0])")
 )
 Add-Result 'validation rejects an envelope with an atom outside its enumeration' @(
-  (Expect 'with result @command.repaired it is rejected' (-not $atomCheck.Valid) "$(@($atomCheck.Errors).Count) errors, the first: $(@($atomCheck.Errors)[0])")
+  (Expect 'with result @test.passed it is rejected' (-not $atomCheck.Valid) "$(@($atomCheck.Errors).Count) errors, the first: $(@($atomCheck.Errors)[0])")
 )
 
 Write-Json (Join-Path $Root 'facts.json') $Facts
