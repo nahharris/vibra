@@ -168,7 +168,7 @@ fn writer_blocked_by_reader() {
 /// held exclusively and is `@project.busy` with no revision; after the
 /// writer, it reads the tree.
 #[test]
-fn atk_coordination_reader_blocked_by_writer() {
+fn atk_coordination_reader_blocked_by_writer_busy() {
     bounded("a reader blocked by a writer", reader_blocked_by_writer);
 }
 
@@ -186,17 +186,15 @@ fn reader_blocked_by_writer() {
     assert!(revision_now(tree.path()).is_some());
 }
 
-/// `ATK-coordination-reader-holds-across-capture` and
-/// `ATK-coordination-dependency-root`: a reader paused inside its capture
-/// holds both packages, so a writer over both is busy and writes nothing;
-/// a writer paused between its moves holds the dependency, so a capture of
-/// the dependency's own root is busy.
+/// `ATK-coordination-reader-holds-across-capture`: a reader paused inside its
+/// capture holds both packages, so a writer over both is busy and writes
+/// nothing.
 #[test]
-fn atk_coordination_no_read_between_moves() {
-    bounded("a reader and a writer paused inside", no_read_between_moves);
+fn atk_coordination_reader_holds_across_capture() {
+    bounded("a reader paused inside its capture", reader_holds_across_capture);
 }
 
-fn no_read_between_moves() {
+fn reader_holds_across_capture() {
     let tree = case_tree(P);
     tree.write(COORDINATION, "");
     let original = tree.read("src/app/math.vib");
@@ -223,7 +221,16 @@ fn no_read_between_moves() {
     }
     assert_eq!(*seen.lock().expect("seen"), Some(true));
     assert_eq!(tree.read("src/app/math.vib"), original);
+}
 
+/// `ATK-coordination-dependency-root`: a writer paused between its moves
+/// holds the dependency, so a capture of the dependency's own root is busy.
+#[test]
+fn atk_coordination_dependency_root() {
+    bounded("a writer paused between its moves", dependency_root);
+}
+
+fn dependency_root() {
     let tree = case_tree(P);
     let money = canonical(&tree.join("money"));
     let busy = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -297,21 +304,35 @@ fn dependency_writer_after_validation() {
     assert!(tree.read("money/src/money/cents.vib").contains("300i32"));
 }
 
-/// `ATK-coordination-file-permanent` and `ATK-coordination-reader-writes-nothing`:
-/// a reader creates no coordination file; a writer creates it once, empty,
-/// and no later command removes it.
+/// A package with no coordination file, read once.
+fn read_once() -> crate::support::TempDir {
+    let tree = case_tree(P);
+    let _ = revision_now(tree.path());
+    tree
+}
+
+/// `ATK-coordination-reader-writes-nothing`: a reader creates no
+/// coordination file.
+#[test]
+fn atk_coordination_reader_writes_nothing() {
+    bounded("a reader of a package with no coordination file", || {
+        let tree = read_once();
+        assert!(
+            !tree.join(COORDINATION).exists(),
+            "a reader creates nothing"
+        );
+    });
+}
+
+/// `ATK-coordination-file-permanent`: a writer creates the coordination file
+/// once, empty, and no later command removes it.
 #[test]
 fn atk_coordination_file_permanent() {
     bounded("the permanent coordination file", file_permanent);
 }
 
 fn file_permanent() {
-    let tree = case_tree(P);
-    let _ = revision_now(tree.path());
-    assert!(
-        !tree.join(COORDINATION).exists(),
-        "a reader creates nothing"
-    );
+    let tree = read_once();
     assert!(matches!(
         write(tree.path(), &case_operations(P)).applied,
         Applied::Applied(_)

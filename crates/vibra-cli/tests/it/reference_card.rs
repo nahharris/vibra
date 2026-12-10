@@ -136,7 +136,7 @@ fn examples_give_registered_verdicts() {
 /// one of its codes, changed in the table fails the comparison, naming that
 /// example.
 #[test]
-fn a_changed_verdict_fails_naming_the_example() {
+fn atk_reference_example_verdicts() {
     let changes = [
         (
             "importMissing.vib\trefuted\t@name.unknownSymbol",
@@ -514,7 +514,7 @@ fn card_lists_from_data() {
 /// template by hand, beside the rendered list, fails the comparison, naming
 /// the list; so does one added to a table row.
 #[test]
-fn a_word_written_by_hand_fails_naming_the_list() {
+fn atk_reference_card_lists_from_data() {
     let lists = Lists::current().expect("the lists");
     let registered = examples::registered().expect("the examples");
     let attacks = [

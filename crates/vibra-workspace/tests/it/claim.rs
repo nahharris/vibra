@@ -776,7 +776,7 @@ mod corpus_claims {
     /// `V2-TOOL-revision-crlf-differs` and `ATK-identity-crlf-same-claim`:
     /// the revisions differ and every declaration's claim is equal.
     #[test]
-    fn revision_crlf_differs_and_every_claim_is_equal() {
+    fn atk_identity_crlf_same_claim() {
         let (first, second) = pair("V2-TOOL-revision-crlf-differs");
         assert_ne!(first.revision(), second.revision());
         let (first, second) = (first.identities(), second.identities());

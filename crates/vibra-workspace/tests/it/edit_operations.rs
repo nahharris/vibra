@@ -613,7 +613,7 @@ fn identities_of(
 /// and every declaration the postconditions do not name keeps its
 /// identities.
 #[test]
-fn atk_the_report_is_the_staged_capture() {
+fn atk_edit_report_recomputed() {
     let directory = tree("ops-recomputed");
     let plan = the_plan(
         &directory,
@@ -905,7 +905,7 @@ fn splices(sources: &[(String, Vec<String>)]) -> Vec<String> {
 /// composition replaces a byte range of a document or writes text that is
 /// no leaf of the tree it builds.
 #[test]
-fn no_text_is_spliced_into_text() {
+fn atk_edit_compose_no_splice() {
     let sources = composition_sources();
     let found = splices(&sources);
     assert!(found.is_empty(), "{}", found.join("\n"));

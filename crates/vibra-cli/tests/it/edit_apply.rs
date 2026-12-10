@@ -413,14 +413,19 @@ fn unformat(tree: &TempDir, path: &str, from: &str, to: &str) -> String {
     approval_of(tree.path())
 }
 
-/// `ATK-fmt-write-pinned-denied` and `ATK-fmt-write-unpinned-voids`: an
-/// unformatted pinned module under a current approval is refused under the
-/// pin, and written without it, its `voids` naming the approval with
-/// `@file`.
-#[test]
-fn atk_fmt_write_pinned_module() {
+/// The tree of `GATE` with its pinned module `tests/helpers.vib`
+/// unformatted under a current approval, and that approval's identity.
+fn pinned_module_unformatted() -> (TempDir, String) {
     let tree = case_tree(GATE);
     let identity = unformat(&tree, "tests/helpers.vib", "fn label", "fn  label");
+    (tree, identity)
+}
+
+/// `ATK-fmt-write-pinned-denied`: the unformatted pinned module of
+/// [`pinned_module_unformatted`] is refused under the pin, nothing written.
+#[test]
+fn atk_fmt_write_pinned_denied() {
+    let (tree, identity) = pinned_module_unformatted();
     let unformatted = tree.read("tests/helpers.vib");
     let denied = json(
         tree.path(),
@@ -436,7 +441,14 @@ fn atk_fmt_write_pinned_module() {
     assert_eq!(codes(&denied.document), ["@tool.actionDenied"]);
     assert_eq!(denied.document["payload"]["written"], false);
     assert_eq!(tree.read("tests/helpers.vib"), unformatted);
+}
 
+/// `ATK-fmt-write-unpinned-voids`: the unformatted pinned module of
+/// [`pinned_module_unformatted`] is written without the pin, its `voids`
+/// naming the approval with `@file`, and a check states it `@stale`.
+#[test]
+fn atk_fmt_write_unpinned_voids() {
+    let (tree, _) = pinned_module_unformatted();
     let written = json(tree.path(), &["fmt", "tests/helpers.vib", "--write"]);
     assert_eq!(written.code, 0, "{}", written.document);
     assert_eq!(written.document["payload"]["written"], true);
@@ -500,16 +512,20 @@ fn atk_fmt_write_project_file_voids() {
     assert_eq!(check.document["approvals"][0]["state"], "@stale");
 }
 
-/// `ATK-fmt-write-standalone-vibon`, `ATK-fmt-write-standalone-stale-pin-refused`,
-/// and the third line of `ATK-coordination-fmt-syntax-only-holds`: a
-/// syntax-only file is written under the pin with no void and no revision
-/// change; a stale pin refuses it first; a vendored file, an approval, and a
-/// file of a package the command does not hold are invalid input.
-#[test]
-fn atk_fmt_write_syntax_only() {
+/// The tree of `GATE` with an unformatted syntax-only file `notes.vibon`,
+/// and the identity of its current approval.
+fn syntax_only_unformatted() -> (TempDir, String) {
     let tree = case_tree(GATE);
     let identity = approval_of(tree.path());
     tree.write("notes.vibon", "{a:   1}\n");
+    (tree, identity)
+}
+
+/// `ATK-fmt-write-standalone-vibon`: a syntax-only file is written under the
+/// pin with no void and no revision change, the approval current.
+#[test]
+fn atk_fmt_write_standalone_vibon() {
+    let (tree, identity) = syntax_only_unformatted();
     let before = checked_revision(tree.path());
     let written = json(
         tree.path(),
@@ -531,7 +547,14 @@ fn atk_fmt_write_syntax_only() {
     assert_eq!(checked_revision(tree.path()), before);
     let check = json(tree.path(), &["check"]);
     assert_eq!(check.document["approvals"][0]["state"], "@current");
+}
 
+/// The third line of `ATK-coordination-fmt-syntax-only-holds`: a vendored
+/// file, an approval, and a file of a package the command does not hold are
+/// invalid input, nothing written.
+#[test]
+fn atk_coordination_fmt_syntax_only_holds_unheld_invalid() {
+    let (tree, _) = syntax_only_unformatted();
     for path in [
         "dep/x/notes.vibon",
         "approvals/app.vibon",
@@ -553,7 +576,14 @@ fn atk_fmt_write_syntax_only() {
         );
         assert_eq!(tree.read(path), "{a:   1}\n", "{path}");
     }
+}
 
+/// `ATK-fmt-write-standalone-stale-pin-refused`: under a stale pin the
+/// syntax-only file is refused first, nothing written; without the pin it
+/// is written.
+#[test]
+fn atk_fmt_write_standalone_stale_pin_refused() {
+    let (tree, identity) = syntax_only_unformatted();
     tree.write("notes.vibon", "{a:   2}\n");
     let main = tree.read("tests/main.vib");
     tree.write("tests/main.vib", &format!("{main}// changed by hand\n"));

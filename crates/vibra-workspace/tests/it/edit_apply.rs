@@ -280,14 +280,9 @@ fn atk_edit_apply_direct_write_carries_report() {
     assert_eq!(written, previewed);
 }
 
-/// `ATK-edit-apply-several-documents` and `ATK-edit-apply-order-of-operations`:
-/// two documents in two directories, of two packages, are moved in path
-/// order; the holds precede the replay, the render precedes the staging,
-/// every reserved file is created, written, and flushed before the first
-/// move, each move is followed by its identity check and its flush, and the
-/// holds are released after the last flush.
-#[test]
-fn atk_edit_apply_several_documents_in_order() {
+/// The write of two documents in two directories, of two packages, under a
+/// hook that records every step: the tree, the outcome, and the steps.
+fn two_directories_recorded() -> (TempDir, Outcome, Vec<String>) {
     let tree = case_tree(P);
     let steps = Steps::default();
     let recorded = steps.clone();
@@ -297,6 +292,15 @@ fn atk_edit_apply_several_documents_in_order() {
     });
     let outcome = write(tree.path(), &two_directories());
     let steps = steps.all();
+    (tree, outcome, steps)
+}
+
+/// `ATK-edit-apply-several-documents`: two documents in two directories, of
+/// two packages, both hold their new bytes, each written and durable, and
+/// the resulting revision is the new tree's.
+#[test]
+fn atk_edit_apply_several_documents() {
+    let (tree, outcome, _) = two_directories_recorded();
     let written = applied(&outcome);
     assert_eq!(
         bits(&written.proposal),
@@ -308,6 +312,17 @@ fn atk_edit_apply_several_documents_in_order() {
     assert!(tree.read("money/src/money/cents.vib").contains("200i32"));
     assert!(tree.read("src/app/math.vib").contains("I32.mul"));
     assert_eq!(written.resulting_revision, revision_now(tree.path()));
+}
+
+/// `ATK-edit-apply-order-of-operations`: the two documents of
+/// [`two_directories_recorded`] are moved in path order; the holds precede
+/// the replay, the render precedes the staging, every reserved file is
+/// created, written, and flushed before the first move, each move is
+/// followed by its identity check and its flush, and the holds are released
+/// after the last flush.
+#[test]
+fn atk_edit_apply_order_of_operations() {
+    let (_tree, _, steps) = two_directories_recorded();
     let position = |text: &str| {
         steps
             .iter()
@@ -346,13 +361,21 @@ fn atk_edit_apply_several_documents_in_order() {
     );
 }
 
-/// `ATK-edit-apply-written-per-document` and
-/// `ATK-edit-apply-move-failed-after-another`: a preview writes nothing; the
+/// The write of two documents in two directories on `tree` whose second
+/// move fails after the first succeeded.
+fn second_move_failed(tree: &TempDir) -> Outcome {
+    let _hook = hook::install(tree.path(), |point| match point {
+        Point::Move("src/app/math.vib") => Err(failure()),
+        _ => Ok(()),
+    });
+    write(tree.path(), &two_directories())
+}
+
+/// `ATK-edit-apply-written-per-document`: a preview writes nothing; the
 /// write writes both; a second move that fails after the first leaves the
-/// first written and durable, the second not, the result interrupted with
-/// `@module.ioError`, and the revision of the tree as it is.
+/// first written and durable, the second not, and the plan not applied.
 #[test]
-fn atk_edit_apply_move_failed_after_another() {
+fn atk_edit_apply_written_per_document() {
     let operations = two_directories();
     let tree = case_tree(P);
     let proposal = preview(tree.path(), &operations);
@@ -361,20 +384,11 @@ fn atk_edit_apply_move_failed_after_another() {
             .iter()
             .all(|(_, written, durable)| !written && !durable)
     );
-    let staged = applied(&write(case_tree(P).path(), &operations))
-        .resulting_revision
-        .clone();
-    let _hook = hook::install(tree.path(), |point| match point {
-        Point::Move("src/app/math.vib") => Err(failure()),
-        _ => Ok(()),
-    });
-    let outcome = write(tree.path(), &operations);
-    let Applied::Interrupted(written, diagnostic) = &outcome.applied else {
+    applied(&write(case_tree(P).path(), &operations));
+    let outcome = second_move_failed(&tree);
+    let Applied::Interrupted(written, _) = &outcome.applied else {
         panic!("{:?}", outcome.applied);
     };
-    assert_eq!(diagnostic.code(), DiagnosticCode::ModuleIoError);
-    assert_eq!(diagnostic.source_id(), Some("src/app/math.vib"));
-    assert!(diagnostic.message().contains("injected by the test"));
     assert_eq!(
         bits(&written.proposal),
         [
@@ -383,6 +397,25 @@ fn atk_edit_apply_move_failed_after_another() {
         ]
     );
     assert!(!written.proposal.plan.applied());
+}
+
+/// `ATK-edit-apply-move-failed-after-another`: a second move that fails
+/// after the first is `@module.ioError` at the second path with the reason,
+/// and the result names the revision of the tree as it is, not the staged
+/// one.
+#[test]
+fn atk_edit_apply_move_failed_after_another() {
+    let staged = applied(&write(case_tree(P).path(), &two_directories()))
+        .resulting_revision
+        .clone();
+    let tree = case_tree(P);
+    let outcome = second_move_failed(&tree);
+    let Applied::Interrupted(written, diagnostic) = &outcome.applied else {
+        panic!("{:?}", outcome.applied);
+    };
+    assert_eq!(diagnostic.code(), DiagnosticCode::ModuleIoError);
+    assert_eq!(diagnostic.source_id(), Some("src/app/math.vib"));
+    assert!(diagnostic.message().contains("injected by the test"));
     assert_eq!(written.resulting_revision, revision_now(tree.path()));
     assert_ne!(written.resulting_revision, staged);
     assert!(tree.read("money/src/money/cents.vib").contains("200i32"));
@@ -569,24 +602,52 @@ fn until_held<T>(tree: &Path, run: impl FnOnce() -> T) -> (std::time::Duration, 
     (waited, answer)
 }
 
-/// `ATK-edit-apply-killed-between-moves` and `ATK-coordination-dies-with-process`:
-/// a write ended by the operating system after the first of its two moves,
-/// while it holds both packages, issued nothing. No lock survives it: the
-/// next check holds the tree at once, reads it as it is, and names the
-/// revision and the diagnostics of that mixed tree; the plan's revision
-/// expected is `@tool.stalePlan`; under the approval that pinned the moved
-/// document a pinned write is `@project.staleApproval` and an unpinned check
-/// states the approval `@stale`; the next writer holds the tree at once,
-/// removes the leftover reserved file, and applies. No file is removed by
-/// hand.
-#[test]
-fn atk_edit_apply_killed_between_moves() {
+/// The tree of `VOIDS` after a write ended by the operating system after
+/// the first of its two moves, while it held both packages, with the
+/// identity of the approval and the revision the plan expected; `None`
+/// where the kill was not run.
+fn killed_between_moves() -> Option<(TempDir, String, Option<String>)> {
     let tree = case_tree(VOIDS);
     let identity = approval_identity(tree.path());
     let planned = revision_now(tree.path());
-    if killed_at("between-moves", tree.path()).is_none() {
+    killed_at("between-moves", tree.path())?;
+    Some((tree, identity, planned))
+}
+
+/// `ATK-coordination-dies-with-process`: no lock survives the write of
+/// [`killed_between_moves`]: the next check holds the tree at once and
+/// names a revision; the next writer holds the tree at once, removes the
+/// leftover reserved file, and applies. No file is removed by hand.
+#[test]
+fn atk_coordination_dies_with_process() {
+    let Some((tree, ..)) = killed_between_moves() else {
         return;
-    }
+    };
+    let (waited, capture) = until_held(tree.path(), || {
+        WorkspaceCapture::capture(tree.path(), Discovery::Exact)
+    });
+    assert!(waited < std::time::Duration::from_secs(1), "{waited:?}");
+    assert!(capture.revision().is_some());
+    let (waited, outcome) =
+        until_held(tree.path(), || write(tree.path(), &case_operations(VOIDS)));
+    assert!(waited < std::time::Duration::from_secs(1), "{waited:?}");
+    applied(&outcome);
+    assert!(tree.read("tests/helpers.vib").contains("\"labels\""));
+    assert!(reserved(tree.path()).is_empty());
+}
+
+/// `ATK-edit-apply-killed-between-moves`: the write of
+/// [`killed_between_moves`] issued nothing. A check reads the tree as it
+/// is, and names the revision and the diagnostics of that mixed tree; the
+/// plan's revision expected is `@tool.stalePlan`; under the approval that
+/// pinned the moved document a pinned write is `@project.staleApproval` and
+/// an unpinned check states the approval `@stale`; the reserved file stays
+/// until a writer applies.
+#[test]
+fn atk_edit_apply_killed_between_moves() {
+    let Some((tree, identity, planned)) = killed_between_moves() else {
+        return;
+    };
     assert!(
         tree.read("gate-pure/src/gatePure/paths.vib")
             .contains("\".text\"")
@@ -597,11 +658,7 @@ fn atk_edit_apply_killed_between_moves() {
     let mixed = case_tree(VOIDS);
     applied(&write(mixed.path(), &first_move_only()));
     let expected = WorkspaceCapture::capture(mixed.path(), Discovery::Exact);
-    let (waited, capture) = until_held(tree.path(), || {
-        WorkspaceCapture::capture(tree.path(), Discovery::Exact)
-    });
-    assert!(waited < std::time::Duration::from_secs(1), "{waited:?}");
-    assert!(capture.revision().is_some());
+    let capture = WorkspaceCapture::capture(tree.path(), Discovery::Exact);
     assert_eq!(capture.revision(), expected.revision());
     assert_ne!(capture.revision().map(str::to_owned), planned);
     let codes = |capture: &WorkspaceCapture| {
@@ -643,13 +700,6 @@ fn atk_edit_apply_killed_between_moves() {
         state.causes
     );
     assert_eq!(reserved(tree.path()), ["tests/.helpers.vib.vibra-publish"]);
-
-    let (waited, outcome) =
-        until_held(tree.path(), || write(tree.path(), &case_operations(VOIDS)));
-    assert!(waited < std::time::Duration::from_secs(1), "{waited:?}");
-    applied(&outcome);
-    assert!(tree.read("tests/helpers.vib").contains("\"labels\""));
-    assert!(reserved(tree.path()).is_empty());
 }
 
 /// `ATK-edit-apply-created-module`: a module two levels down is created with
@@ -848,9 +898,8 @@ fn atk_edit_apply_project_file() {
     assert!(tree.read("project.vibon").contains("@std.io.StdoutBytes"));
 }
 
-/// `ATK-edit-apply-expect-revision` and
-/// `ATK-edit-apply-same-revision-different-operations`: the expected revision
-/// identifies the input, not the operations.
+/// `ATK-edit-apply-expect-revision`: an expected revision of another tree is
+/// `@tool.stalePlan` with the bytes unchanged.
 #[test]
 fn atk_edit_apply_expect_revision() {
     let tree = case_tree(P);
@@ -865,6 +914,14 @@ fn atk_edit_apply_expect_revision() {
     );
     assert_eq!(code_of(&outcome), Some(DiagnosticCode::ToolStalePlan));
     assert_eq!(tree.read("src/app/math.vib"), original);
+}
+
+/// `ATK-edit-apply-same-revision-different-operations`: the expected revision
+/// identifies the input, not the operations: a write of other operations
+/// than the preview's, expecting the preview's revision, applies.
+#[test]
+fn atk_edit_apply_same_revision_different_operations() {
+    let tree = case_tree(P);
     let revision = revision_now(tree.path());
     let _ = preview(tree.path(), &case_operations(P));
     let outcome = write_with(
@@ -878,48 +935,58 @@ fn atk_edit_apply_expect_revision() {
     applied(&outcome);
 }
 
-/// `ATK-edit-apply-stale-document`, `ATK-edit-apply-unedited-input-changed`,
-/// and `ATK-edit-apply-absent-input-appeared`: a byte change in the edited
-/// module, in a module the plan does not touch, and a file the captures
-/// found absent, each between the capture and the first move, is
-/// `@tool.stalePlan` with nothing written. The tree's dependencies are all
-/// `@path`, so its captures never read `project-lock.vibon`
+/// A change of `path` between the capture and the first move, `contents`
+/// appended or, with `None`, the file created: `@tool.stalePlan` with
+/// nothing written. The tree's dependencies are all `@path`, so its
+/// captures never read `project-lock.vibon`
 /// (`docs/spec/04-programs-and-packages.md`, `project add`): its arrival is no
-/// observation, and the row's lock example does not apply to this tree.
-#[test]
-fn atk_edit_apply_replayed_changes_are_stale() {
-    for (path, contents) in [
-        ("src/app/math.vib", Some("// changed\n")),
-        ("src/app/model.vib", Some("// changed\n")),
-        ("src/app/util.vib", None),
-    ] {
-        let tree = case_tree(P);
-        let original = tree.read("src/app/math.vib");
-        let target = tree.join(path);
-        let _hook = hook::install(tree.path(), move |point| {
-            if matches!(point, Point::Rendered) {
-                match contents {
-                    Some(text) => {
-                        let mut bytes = std::fs::read(&target)?;
-                        bytes.extend_from_slice(text.as_bytes());
-                        std::fs::write(&target, bytes)?;
-                    }
-                    None => std::fs::write(&target, "{}\n")?,
+/// observation, and the rows' lock example does not apply to this tree.
+fn replayed_change_is_stale(path: &'static str, contents: Option<&'static str>) {
+    let tree = case_tree(P);
+    let original = tree.read("src/app/math.vib");
+    let target = tree.join(path);
+    let _hook = hook::install(tree.path(), move |point| {
+        if matches!(point, Point::Rendered) {
+            match contents {
+                Some(text) => {
+                    let mut bytes = std::fs::read(&target)?;
+                    bytes.extend_from_slice(text.as_bytes());
+                    std::fs::write(&target, bytes)?;
                 }
+                None => std::fs::write(&target, "{}\n")?,
             }
-            Ok(())
-        });
-        let outcome = write(tree.path(), &case_operations(P));
-        assert_eq!(
-            code_of(&outcome),
-            Some(DiagnosticCode::ToolStalePlan),
-            "{path}"
-        );
-        if path != "src/app/math.vib" {
-            assert_eq!(tree.read("src/app/math.vib"), original, "{path}");
         }
-        assert!(reserved(tree.path()).is_empty());
+        Ok(())
+    });
+    let outcome = write(tree.path(), &case_operations(P));
+    assert_eq!(
+        code_of(&outcome),
+        Some(DiagnosticCode::ToolStalePlan),
+        "{path}"
+    );
+    if path != "src/app/math.vib" {
+        assert_eq!(tree.read("src/app/math.vib"), original, "{path}");
     }
+    assert!(reserved(tree.path()).is_empty());
+}
+
+/// `ATK-edit-apply-stale-document`: a byte change in the edited module.
+#[test]
+fn atk_edit_apply_stale_document() {
+    replayed_change_is_stale("src/app/math.vib", Some("// changed\n"));
+}
+
+/// `ATK-edit-apply-unedited-input-changed`: a byte change in a module the
+/// plan does not touch.
+#[test]
+fn atk_edit_apply_unedited_input_changed() {
+    replayed_change_is_stale("src/app/model.vib", Some("// changed\n"));
+}
+
+/// `ATK-edit-apply-absent-input-appeared`: a file the captures found absent.
+#[test]
+fn atk_edit_apply_absent_input_appeared() {
+    replayed_change_is_stale("src/app/util.vib", None);
 }
 
 /// `ATK-edit-apply-observations-replayed`: every observation of both
@@ -964,29 +1031,32 @@ fn atk_edit_apply_observations_replayed() {
     );
 }
 
-/// `ATK-edit-apply-dependency-added-applies` and
-/// `ATK-edit-apply-overlay-input-changed`: a plan that adds a dependency on an
-/// unchanged tree applies; a change in a file only the staged capture read
-/// is stale.
-#[test]
-fn atk_edit_apply_dependency_added() {
-    let undeclared = |tree: &TempDir| {
-        let project = tree.read("project.vibon").replace(
-            "dependencies: [\"money\": {kind: @path path: \"money\"}]",
-            "dependencies: [:]",
-        );
-        tree.write("project.vibon", &project);
-        tree.write(
-            "src/app/math.vib",
-            "fn one returns r: I32 do return 1i32 endfn\n",
-        );
-    };
+/// The tree of `P` with `money` undeclared and the root's module no longer
+/// calling it, and the plan that adds the dependency again.
+fn dependency_undeclared() -> (TempDir, Vec<Operation>) {
+    let tree = case_tree(P);
+    let project = tree.read("project.vibon").replace(
+        "dependencies: [\"money\": {kind: @path path: \"money\"}]",
+        "dependencies: [:]",
+    );
+    tree.write("project.vibon", &project);
+    tree.write(
+        "src/app/math.vib",
+        "fn one returns r: I32 do return 1i32 endfn\n",
+    );
     let operations = decode_operations_operand(
         "[{kind: @insert subject: @\"project.vibon\".dependencies text: \"\\\"money\\\": {kind: @path path: \\\"money\\\"}\"}]",
     )
     .expect("operations");
-    let tree = case_tree(P);
-    undeclared(&tree);
+    (tree, operations)
+}
+
+/// `ATK-edit-apply-dependency-added-applies`: a plan that adds a dependency on
+/// an unchanged tree applies, the writer holding the new dependency with
+/// the root.
+#[test]
+fn atk_edit_apply_dependency_added_applies() {
+    let (tree, operations) = dependency_undeclared();
     let (outcome, events) =
         vibra_workspace::edit::coordination::record(|| write(tree.path(), &operations));
     applied(&outcome);
@@ -1003,9 +1073,13 @@ fn atk_edit_apply_dependency_added() {
         )),
         "{events:?}"
     );
+}
 
-    let tree = case_tree(P);
-    undeclared(&tree);
+/// `ATK-edit-apply-overlay-input-changed`: a change in a file only the staged
+/// capture read is stale.
+#[test]
+fn atk_edit_apply_overlay_input_changed() {
+    let (tree, operations) = dependency_undeclared();
     let cents = tree.join("money/src/money/cents.vib");
     let _hook = hook::install(tree.path(), move |point| {
         if matches!(point, Point::Rendered) {
@@ -1176,16 +1250,28 @@ fn atk_edit_apply_fingerprint_mismatch() {
 /// A named change of a proposal.
 type Alteration = (&'static str, fn(&mut Proposal));
 
-/// `ATK-edit-apply-dotdot-refused`, `ATK-edit-apply-vendored-refused`, and
-/// `ATK-edit-apply-destination-not-a-module`: a document the destination rule
-/// refuses is refused before the first move, nothing written.
+/// `ATK-edit-apply-dotdot-refused`: a document that leaves the root is
+/// refused before the first move, nothing written.
 #[test]
-fn atk_edit_apply_destinations_refused() {
-    let alterations: [Alteration; 7] = [
-        ("../x.vib", |proposal| retarget(proposal, "../x.vib")),
-        ("dep/x/src/x.vib", |proposal| {
-            retarget(proposal, "dep/x/src/x.vib")
-        }),
+fn atk_edit_apply_dotdot_refused() {
+    destinations_refused(&[("../x.vib", |proposal| retarget(proposal, "../x.vib"))]);
+}
+
+/// `ATK-edit-apply-vendored-refused`: a document under `dep/` is refused
+/// before the first move, nothing written.
+#[test]
+fn atk_edit_apply_vendored_refused() {
+    destinations_refused(&[("dep/x/src/x.vib", |proposal| {
+        retarget(proposal, "dep/x/src/x.vib")
+    })]);
+}
+
+/// `ATK-edit-apply-destination-not-a-module`: an approval document, the lock,
+/// a file that is no module, a reserved name, and the project file of a
+/// held package are each refused before the first move, nothing written.
+#[test]
+fn atk_edit_apply_destination_not_a_module() {
+    destinations_refused(&[
         ("approvals/app.vibon", |proposal| {
             retarget(proposal, "approvals/app.vibon");
         }),
@@ -1201,8 +1287,13 @@ fn atk_edit_apply_destinations_refused() {
         ("money/project.vibon", |proposal| {
             retarget(proposal, "money/project.vibon");
         }),
-    ];
-    for (path, alter) in alterations {
+    ]);
+}
+
+/// Each of `alterations`, a document the destination rule refuses, is
+/// refused before the first move, nothing written.
+fn destinations_refused(alterations: &[Alteration]) {
+    for &(path, alter) in alterations {
         let tree = case_tree(P);
         // The destination exists, so the rule alone refuses it; an approval
         // or a lock the capture cannot read is left absent.
@@ -1451,7 +1542,7 @@ fn atk_output_bound_applied_edit() {
 /// reason is [`apply::REASON_LIMIT`] characters at the plan's longest path;
 /// a longer reason is cut to the limit.
 #[test]
-fn atk_output_bound_worst_result() {
+fn atk_output_bound_interrupted_at_boundary() {
     let tree = case_tree(P);
     let operations = two_directories();
     let asked = Arc::new(Mutex::new(Vec::new()));
@@ -1615,13 +1706,10 @@ fn pinned(identity: &str) -> Expectations {
     }
 }
 
-/// `ATK-edit-apply-pinned-approval-denied` and
-/// `ATK-edit-apply-unpinned-approval-voided`: an edit that voids the pinned
-/// approval is refused with nothing written; unpinned it applies, its voids
-/// name the approval with the `@file` cause, and a check states the approval
-/// `@stale` with that cause.
+/// `ATK-edit-apply-pinned-approval-denied`: an edit that voids the pinned
+/// approval is refused, related to the voided file, with nothing written.
 #[test]
-fn atk_edit_apply_pinned_approval() {
+fn atk_edit_apply_pinned_approval_denied() {
     let tree = case_tree(VOIDS);
     let before = listing(tree.path());
     let identity = approval_identity(tree.path());
@@ -1645,7 +1733,16 @@ fn atk_edit_apply_pinned_approval() {
         .filter(|(path, _)| !path.ends_with(".vibra-lock"))
         .collect::<Vec<_>>();
     assert!(after == before, "nothing written");
+}
 
+/// `ATK-edit-apply-unpinned-approval-voided`: the edit of
+/// [`atk_edit_apply_pinned_approval_denied`] with no pin applies, its voids
+/// name the approval with the `@file` cause, and a check states the
+/// approval `@stale` with that cause.
+#[test]
+fn atk_edit_apply_unpinned_approval_voided() {
+    let tree = case_tree(VOIDS);
+    let identity = approval_identity(tree.path());
     let outcome = write(tree.path(), &case_operations(VOIDS));
     let written = applied(&outcome);
     let voids = &written.proposal.plan.voids;
@@ -1670,14 +1767,10 @@ fn atk_edit_apply_pinned_approval() {
     assert_eq!(state.causes, voids[0].causes);
 }
 
-/// `ATK-edit-apply-pin-missing-refused`, `ATK-edit-apply-pin-stale-refused`,
-/// `ATK-edit-apply-pin-changed-after-preview`, and
-/// `ATK-edit-apply-stale-approval-stated`: a pin no approval has, a pin stale
-/// in the pre-state, and a pin whose file changed after the preview are each
-/// `@project.staleApproval` with nothing written; with no pin, a stale
-/// approval is stated and raises nothing.
+/// `ATK-edit-apply-pin-missing-refused`: a pin no approval has is
+/// `@project.staleApproval` before anything else.
 #[test]
-fn atk_edit_apply_pin_refusals() {
+fn atk_edit_apply_pin_missing_refused() {
     let tree = case_tree(VOIDS);
     let missing = pinned(&format!("sha256:{}", "0".repeat(64)));
     let outcome = write_with(tree.path(), &case_operations(VOIDS), &missing);
@@ -1689,10 +1782,30 @@ fn atk_edit_apply_pin_refusals() {
         unmet.iter().map(|unmet| unmet.code()).collect::<Vec<_>>(),
         [DiagnosticCode::ProjectStaleApproval]
     );
+}
 
+/// `tests/main.vib` of the tree of `VOIDS` with a line added by hand, which
+/// leaves its approval stale.
+fn main_changed_by_hand(tree: &TempDir) -> String {
+    format!("{}\n// changed by hand\n", tree.read("tests/main.vib"))
+}
+
+/// The tree of `VOIDS` and the identity of its approval, which the hand
+/// change of [`main_changed_by_hand`] then left stale.
+fn approval_stale_by_hand() -> (TempDir, String) {
+    let tree = case_tree(VOIDS);
     let identity = approval_identity(tree.path());
-    let main = tree.read("tests/main.vib");
-    let changed = format!("{main}\n// changed by hand\n");
+    tree.write("tests/main.vib", &main_changed_by_hand(&tree));
+    (tree, identity)
+}
+
+/// `ATK-edit-apply-pin-changed-after-preview`: a pin whose approval's file
+/// changes once the write holds the tree is `@project.staleApproval`.
+#[test]
+fn atk_edit_apply_pin_changed_after_preview() {
+    let tree = case_tree(VOIDS);
+    let identity = approval_identity(tree.path());
+    let changed = main_changed_by_hand(&tree);
     let target = tree.join("tests/main.vib");
     {
         let target = target.clone();
@@ -1713,13 +1826,27 @@ fn atk_edit_apply_pin_refusals() {
         );
     }
     assert_eq!(tree.read("tests/main.vib"), changed);
+}
+
+/// `ATK-edit-apply-pin-stale-refused`: a pin stale in the pre-state is
+/// `@project.staleApproval` with nothing written.
+#[test]
+fn atk_edit_apply_pin_stale_refused() {
+    let (tree, identity) = approval_stale_by_hand();
     let outcome = write_with(tree.path(), &case_operations(VOIDS), &pinned(&identity));
     assert_eq!(
         code_of(&outcome),
         Some(DiagnosticCode::ProjectStaleApproval)
     );
     assert!(tree.read("tests/helpers.vib").contains("\"notes\""));
+}
 
+/// `ATK-edit-apply-stale-approval-stated`: with no pin, a write on a tree
+/// whose approval is stale applies, states the approval `@stale`, and
+/// raises nothing.
+#[test]
+fn atk_edit_apply_stale_approval_stated() {
+    let (tree, _) = approval_stale_by_hand();
     let outcome = write(tree.path(), &case_operations(VOIDS));
     let written = applied(&outcome);
     // The outcome states the tree the write read (RE-15), where the approval

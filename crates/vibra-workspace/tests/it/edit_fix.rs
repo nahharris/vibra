@@ -329,7 +329,7 @@ fn two_fixes_are_planned_as_one_unit() {
 /// `ATK-edit-fix-stale-fix-revision`: a fix computed against a document that
 /// changed since is `@tool.stalePlan`, and nothing is written.
 #[test]
-fn a_fix_of_a_changed_document_is_stale_and_writes_nothing() {
+fn atk_edit_fix_stale_fix_revision() {
     let tree = case_tree(DUPLICATE);
     let found =
         applicable_fixes(&capture(&tree), &atom("@app.main.read")).expect("fixes");

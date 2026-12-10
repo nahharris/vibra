@@ -105,7 +105,7 @@ fn fmt_payload(text: String) -> Payload {
 /// and the document written is under the bound. Without the bound the
 /// whole text is written.
 #[test]
-fn an_oversized_scalar_is_the_exhausted_envelope() {
+fn atk_output_bound_oversized_scalar() {
     let mut response = Response::new(
         OutputFormat::Json,
         "fmt",
@@ -127,7 +127,7 @@ fn an_oversized_scalar_is_the_exhausted_envelope() {
 /// message is 17 MiB: the diagnostics are the one `@tool.limitExceeded`,
 /// and the obligations are empty.
 #[test]
-fn an_oversized_item_is_the_exhausted_envelope() {
+fn atk_output_bound_oversized_item() {
     let mut response = Response::new(
         OutputFormat::Json,
         "check",

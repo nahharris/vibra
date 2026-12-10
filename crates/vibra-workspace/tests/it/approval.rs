@@ -678,37 +678,60 @@ fn test_runs_are_admitted() {
     );
 }
 
-/// `ATK-test-selection-equal`, `-covers`, `-part`, and `-other` over the
-/// engine: how the run's selection relates to the approved one.
-#[test]
-fn test_selection_relations() {
-    let tree = tree_a("test-selection");
-    let relation = |tree: &TempDir, selector: Option<&str>| {
-        let selector =
-            selector.map(|text| TestSelector::parse(text).expect("a selector"));
-        let run = run_tests(
-            &snapshot(tree.path()),
-            selector.as_ref(),
-            MemoryBudget::DEFAULT,
-            &Expectations::default(),
-        )
-        .expect("a valid selection");
-        let [stated] = run.approvals() else {
-            panic!("one approval: {:?}", run.approvals());
-        };
-        assert_eq!(stated.approval.state, ApprovalStatus::Current);
-        stated.selection
+/// How a run of `selector` on `tree` relates to the approved selection,
+/// the approval stated current.
+fn relation(tree: &TempDir, selector: Option<&str>) -> SelectionRelation {
+    let selector = selector.map(|text| TestSelector::parse(text).expect("a selector"));
+    let run = run_tests(
+        &snapshot(tree.path()),
+        selector.as_ref(),
+        MemoryBudget::DEFAULT,
+        &Expectations::default(),
+    )
+    .expect("a valid selection");
+    let [stated] = run.approvals() else {
+        panic!("one approval: {:?}", run.approvals());
     };
+    assert_eq!(stated.approval.state, ApprovalStatus::Current);
+    stated.selection
+}
+
+/// `ATK-test-selection-equal` over the engine: the approved selection run
+/// again, and any one selection beside itself, is equal.
+#[test]
+fn atk_test_selection_equal() {
+    let tree = tree_a("test-selection");
     assert_eq!(relation(&tree, Some(FIRST)), SelectionRelation::Equal);
-    assert_eq!(relation(&tree, None), SelectionRelation::Covers);
-    assert_eq!(relation(&tree, Some(SECOND)), SelectionRelation::Other);
-    edit(&tree, APPROVAL, FIRST, &format!("{SECOND} {FIRST}"));
-    assert_eq!(relation(&tree, Some(FIRST)), SelectionRelation::Part);
     let both = BTreeSet::from([FIRST.to_owned(), SECOND.to_owned()]);
     assert_eq!(
         SelectionRelation::of(&both, &both),
         SelectionRelation::Equal
     );
+}
+
+/// `ATK-test-selection-covers` over the engine: the whole suite covers the
+/// approved selection.
+#[test]
+fn atk_test_selection_covers() {
+    let tree = tree_a("test-selection");
+    assert_eq!(relation(&tree, None), SelectionRelation::Covers);
+}
+
+/// `ATK-test-selection-other` over the engine: a selection the approved one
+/// does not hold is other.
+#[test]
+fn atk_test_selection_other() {
+    let tree = tree_a("test-selection");
+    assert_eq!(relation(&tree, Some(SECOND)), SelectionRelation::Other);
+}
+
+/// `ATK-test-selection-part` over the engine: one test of an approved
+/// selection of two is part of it.
+#[test]
+fn atk_test_selection_part() {
+    let tree = tree_a("test-selection");
+    edit(&tree, APPROVAL, FIRST, &format!("{SECOND} {FIRST}"));
+    assert_eq!(relation(&tree, Some(FIRST)), SelectionRelation::Part);
 }
 
 /// `ATK-approval-voided-matches-admit`: for a staged change of each voiding
