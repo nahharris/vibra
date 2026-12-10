@@ -230,7 +230,7 @@ this one in the dependency graph; no two of them own one file.
 | 37 | [review-breadth](steps/37-review-breadth.md) | evidence | 15, 30, 31, 33, 34, 36 | 21, 22, 25, 26, 27, 28, 39, 40, 41, 42, 43 | none | [list](steps/37-review-breadth.md#files-owned) | landed |
 | 38 | [fix-breadth](steps/38-fix-breadth.md) | evidence | 37 | 21, 22, 25, 26, 27, 28, 39, 40, 41, 42, 43 | `vibra-diagnostics`, `vibra-workspace`, `vibra-cli`, `vibra-schema`, `vibra-conformance`, `conformance/cases`, `docs/reference` | [list](steps/38-fix-breadth.md#files-owned) | landed |
 | 39 | [repair-freeze](steps/39-repair-freeze.md) | evidence | 24, 26, 28, 30, 31, 32, 33 | 15, 34, 35, 36, 37, 38 | `examples` | [list](steps/39-repair-freeze.md#files-owned) | landed |
-| 40 | [repair-references](steps/40-repair-references.md) | evidence | 39 | 15, 34, 35, 36, 37, 38 | `examples` | [list](steps/40-repair-references.md#files-owned) | planned |
+| 40 | [repair-references](steps/40-repair-references.md) | evidence | 39 | 15, 34, 35, 36, 37, 38 | `examples` | [list](steps/40-repair-references.md#files-owned) | landed |
 | 41 | [repair-seeding](steps/41-repair-seeding.md) | evidence | 40 | 15, 34, 35, 36, 37, 38 | `examples` | [list](steps/41-repair-seeding.md#files-owned) | planned |
 | 42 | [repair-run](steps/42-repair-run.md) | evidence | 41 | 15, 34, 35, 36, 37, 38 | none | [list](steps/42-repair-run.md#files-owned) | planned |
 | 43 | [repair-record](steps/43-repair-record.md) | evidence | 42 | 15, 34, 35, 36, 37, 38 | none | [list](steps/43-repair-record.md#files-owned) | planned |
