@@ -13,7 +13,7 @@ The results below were produced with the registered binary,
 `cargo build --locked --offline -p vibra-cli` on the branch
 `v0.0.2-m3/40-repair-references`, whose `crates`, `stdlib`, `Cargo.toml`,
 `Cargo.lock`, and `rust-toolchain.toml` are those of the freeze commit,
-`b89ad030005f7c8bd109de35d89cc420a774f631`. Every copy is made from the git
+`3eb7a9acfe5355597e1b140306fdf6db5f1ea59a`. Every copy is made from the git
 objects of `examples/gate/` at the freeze commit, under `target/repair/`,
 and provisioned with an empty `.vibra-lock` in its root and in `gate-pure/`:
 15 files. `examples/gate/` is never run in place.
@@ -39,11 +39,10 @@ and provisioned with an empty `.vibra-lock` in its root and in `gate-pure/`:
   none of them twice. At the moment of a retry, when the client's record
   of the session holds a user message, the retry carries `--resume <UUID>`;
   when it holds none, the record, if there is one, is removed and the
-  retry carries `--session-id <UUID>`, as the registration's second
-  amendment says.
-  It prints, per turn, the decision, the exit status, the result atom, byte
-  lengths, the usage, and the seconds, and never a line, an argument, or a
-  byte of an envelope;
+  retry carries `--session-id <UUID>`, as the registration's amendment
+  "the retry of a failed turn" says. It prints, per turn, the decision, the
+  exit status, the result atom, byte lengths, the usage, and the seconds,
+  and never a line, an argument, or a byte of an envelope;
 - `compare.ps1`, the listings, the index terms, the applications, and the
   union of written documents, into `compare.json`;
 - `grade.ps1`, the pass rule, Failed then Repaired, into `grade.json`, its
@@ -228,22 +227,7 @@ The rows of the grade, each from the control named:
 | `ATK-repair-grade-propagated-witness` | control 6: `compare.ps1` lists the record of `runIn` and the records of the seven tests as propagated and `@gate.main.main` as the one own change; `grade.ps1` prints `repaired`; the grader that counts every changed `facts.witnessIdentity` as an own change prints `repairedWithOtherEdits`, and the control fails it |
 | `ATK-repair-control-unrelated-edit` | control 5: the plan applies and every clause of Failed holds; `grade.ps1` prints `repairedWithOtherEdits`, naming the record of `@gate.main.meanText` under R1 and the plan's edit under R3 |
 | `ATK-repair-control-collateral-reverted` | control 7: both plans apply; the final listing and index equal control 6's; `grade.ps1` prints `repairedWithOtherEdits`, naming `src/gate/tally.vib` under R2 from the first plan's envelope and its edit under R3; the grader that reads the final tree alone prints `repaired`, and the control fails it |
-## The client's retry
 
-`session.ps1 -Probe`, with a neutral system prompt of 55 bytes and never
-the registered one, client 2.1.318, `-StopAt callBegun` killing the
-client's first call of turn 1, then the same command continuing:
-
-| Window | The record after the stop | The retry | Result |
-| --- | --- | --- | --- |
-| killed at the init event | one entry, `session-owner`; no user message | the record removed; `--session-id <UUID>` | exit 0, `success`; every audit check holds; the record holds one user message |
-| killed 1 s after the init event | 19 entries; one user message | `--resume <UUID>` | exit 0, `success`; every audit check holds; the record holds the message twice |
-
-In both, turn 2 then carries `--resume <UUID>`, every audit check holds,
-and the working directory and the session record are deleted at the end.
-Without the removal, a retry after the first window fails either way:
-`--session-id` exits 1 with "Session ID … is already in use", and
-`--resume` exits 1 with "No conversation found".
 ## Validation
 
 The envelope of control 6's line 1 validates. With its required field

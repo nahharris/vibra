@@ -157,10 +157,10 @@ function Get-RecordEntries([string]$Path) {
 
 # The flag of a call: the first call of the first turn carries --session-id,
 # the first call of a later turn --resume. A retry (the registration's
-# second amendment): when the client's record of the session holds a user
-# message at the moment of the retry, --resume; when it holds none, the
-# record, if there is one, is removed, and --session-id. The removed records
-# are counted in the call's begun.json.
+# amendment "the retry of a failed turn"): when the client's record of the
+# session holds a user message at the moment of the retry, --resume; when it
+# holds none, the record, if there is one, is removed, and --session-id. The
+# removed records are counted in the call's begun.json.
 function Get-CallFlag([string]$Uuid, [int]$K, [int]$Call) {
   if ($Call -eq 1) {
     $flag = if ($K -eq 1) { '--session-id' } else { '--resume' }
