@@ -127,21 +127,32 @@ fn on_command_stack(invocation: &Invocation) -> Response {
     }
 }
 
-/// `response`, with the result of a command that could not take its hold:
-/// one that read nothing and met a held package is `@project.busy`,
-/// `@command.operationalFailure` (`docs/spec/05-tooling.md`,
-/// "Coordination").
-fn unheld(mut response: Response) -> Response {
+/// `response`, or, for a command that could not take its hold, the one
+/// answer of a refused hold (`docs/spec/05-tooling.md`, "Coordination"): a
+/// command that read nothing and met a held package is `@project.busy`,
+/// `@command.operationalFailure`, status `unknown`, with no revision, no
+/// approval, and the empty payload, whatever the command: it states nothing
+/// of the tree. Everything a command decides from its arguments alone was
+/// decided before its hold, so a response that reaches here holding
+/// `@project.busy` decided nothing else.
+fn unheld(response: Response) -> Response {
     let busy = response.workspace_revision.is_none()
         && response
             .diagnostics
             .iter()
             .any(|diagnostic| diagnostic.code() == DiagnosticCode::ProjectBusy);
-    if busy {
-        response.result = CommandOutcome::OperationalFailure;
-        response.status = render::status_for(CommandOutcome::OperationalFailure);
+    if !busy {
+        return response;
     }
-    response
+    let mut refused = Response::new(
+        response.format,
+        response.command,
+        CommandOutcome::OperationalFailure,
+        Payload::Empty {},
+    );
+    refused.diagnostics = response.diagnostics;
+    refused.log = response.log;
+    refused
 }
 
 /// The response to a well-formed command line.

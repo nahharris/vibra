@@ -107,7 +107,7 @@
       }
     },
     {
-      "description": "fmt that admitted its path carries the fmt payload. Diagnostics prevent writing, and the planned text is null only when the file was never read or is not UTF-8; a preview always carries its text. An operational failure is a package another command holds, a failure before the move, or a flush that failed after it, which written and durable state.",
+      "description": "fmt that admitted its path carries the fmt payload. Diagnostics prevent writing, and the planned text is null only when the file was never read or is not UTF-8; a preview always carries its text. An operational failure is a coordination file that cannot be held, a failure before the move, or a flush that failed after it, which written and durable state.",
       "if": { "$ref": "#/$defs/fmtResponse" },
       "then": {
         "properties": { "payload": { "$ref": "urn:vibra:schema:v2:fmt" } },
@@ -436,7 +436,7 @@
       }
     },
     {
-      "description": "query that answered its subject carries the query payload. An ambiguous subject, a capture fault, a refused hold, and a reached snapshot limit keep the empty payload; an answer past the output bound carries the exhausted query payload.",
+      "description": "query that answered its subject carries the query payload. An ambiguous subject, a capture fault, and a reached snapshot limit keep the empty payload; an answer past the output bound carries the exhausted query payload.",
       "if": { "$ref": "#/$defs/queryResponse" },
       "then": {
         "if": {
@@ -525,7 +525,7 @@
       }
     },
     {
-      "description": "approve that presented its target carries the approve payload, the preview of a write the tool does not support included; a target that does not check, a refused pin, an unavailable input, a capture fault, and a refused hold keep the empty payload; an answer past the output bound carries the exhausted approve payload.",
+      "description": "approve that presented its target carries the approve payload, the preview of a write the tool does not support included; a target that does not check, a refused pin, an unavailable input, and a capture fault keep the empty payload; an answer past the output bound carries the exhausted approve payload.",
       "if": { "$ref": "#/$defs/approveResponse" },
       "then": {
         "if": {
@@ -559,7 +559,20 @@
       }
     },
     {
-      "description": "Every other response carries the empty payload.",
+      "description": "A command refused its hold read nothing, so it states nothing of the tree: no revision, no approval, its one diagnostic @project.busy, and the empty payload, whatever the command. No command's own payload rule applies to it.",
+      "if": { "$ref": "#/$defs/refusedHold" },
+      "then": {
+        "properties": {
+          "status": { "const": "unknown" },
+          "workspaceRevision": { "type": "null" },
+          "diagnostics": { "maxItems": 1 },
+          "approvals": { "maxItems": 0 },
+          "payload": { "$ref": "#/$defs/emptyPayload" }
+        }
+      }
+    },
+    {
+      "description": "Every other response, a refused hold among them, carries the empty payload.",
       "if": {
         "not": {
           "anyOf": [
@@ -615,6 +628,19 @@
     }
   ],
   "$defs": {
+    "refusedHold": {
+      "description": "A command that could not take its hold: @command.operationalFailure with @project.busy.",
+      "properties": {
+        "result": { "const": "@command.operationalFailure" },
+        "diagnostics": {
+          "contains": {
+            "properties": { "code": { "const": "@project.busy" } },
+            "required": ["code"]
+          }
+        }
+      },
+      "required": ["result", "diagnostics"]
+    },
     "helpResponse": {
       "properties": {
         "command": { "const": "help" },
@@ -633,7 +659,8 @@
           ]
         }
       },
-      "required": ["command", "result"]
+      "required": ["command", "result"],
+      "not": { "$ref": "#/$defs/refusedHold" }
     },
     "checkResponse": {
       "properties": {
@@ -647,7 +674,8 @@
           ]
         }
       },
-      "required": ["command", "result"]
+      "required": ["command", "result"],
+      "not": { "$ref": "#/$defs/refusedHold" }
     },
     "testResponse": {
       "properties": {
@@ -663,7 +691,8 @@
           ]
         }
       },
-      "required": ["command", "result"]
+      "required": ["command", "result"],
+      "not": { "$ref": "#/$defs/refusedHold" }
     },
     "runResponse": {
       "properties": {
@@ -679,7 +708,8 @@
           ]
         }
       },
-      "required": ["command", "result"]
+      "required": ["command", "result"],
+      "not": { "$ref": "#/$defs/refusedHold" }
     },
     "queryResponse": {
       "properties": {
@@ -692,7 +722,8 @@
           ]
         }
       },
-      "required": ["command", "result"]
+      "required": ["command", "result"],
+      "not": { "$ref": "#/$defs/refusedHold" }
     },
     "evalResponse": {
       "properties": {
@@ -724,7 +755,8 @@
           ]
         }
       },
-      "required": ["command", "result"]
+      "required": ["command", "result"],
+      "not": { "$ref": "#/$defs/refusedHold" }
     },
     "lintResponse": {
       "properties": {
@@ -738,7 +770,8 @@
           ]
         }
       },
-      "required": ["command", "result"]
+      "required": ["command", "result"],
+      "not": { "$ref": "#/$defs/refusedHold" }
     },
     "approveResponse": {
       "properties": {
@@ -752,7 +785,8 @@
           ]
         }
       },
-      "required": ["command", "result"]
+      "required": ["command", "result"],
+      "not": { "$ref": "#/$defs/refusedHold" }
     },
     "referenceResponse": {
       "properties": {

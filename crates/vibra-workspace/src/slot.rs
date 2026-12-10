@@ -122,7 +122,7 @@ pub fn parse_subject(text: &str) -> Result<Subject<'_>, InvalidSubject> {
 
 /// Whether `path` is a relative path with `/` between non-empty names, none
 /// of them `.` or `..`.
-fn is_confined(path: &str) -> bool {
+pub(crate) fn is_confined(path: &str) -> bool {
     !path.is_empty()
         && !path.contains('\\')
         && path
