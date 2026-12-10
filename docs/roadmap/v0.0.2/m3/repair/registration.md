@@ -801,7 +801,18 @@ The freeze is refused while any item has no value.
 
 ## Amendments
 
-None.
+**2026-12-10, the end at the fortieth line.** Written while step 40 builds
+the relay, before any seed and before any run. [Budget](#budget) ends the
+run "when the reply to its fortieth line has been relayed", and
+[The run](#the-run), 3, did not say what is done with the completion that
+answers that reply. It is this: the reply to the fortieth line is sent as
+one more message, in a turn audited and retried like any other; the
+completion that comes back is kept with that turn and marked as received
+after the end; it is not given to the wrapper, it is no line, and no
+clause of the pass rule reads it. Why: the run has ended once that reply
+is relayed, so what the runner says after it is outside the run, and
+giving it to the wrapper would add a forty-first row, which F7 reads as a
+broken budget. No result had been seen.
 
 The owner may replace the seeder or the runner's model by a dated
 amendment here, written before the step it affects: step 41 for the
