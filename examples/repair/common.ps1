@@ -100,7 +100,13 @@ function Invoke-Program {
     [byte[]]$Stdin = [byte[]]::new(0),
     [hashtable]$Environment = $null,
     [Parameter(Mandatory)][string]$Directory,
-    [Parameter(Mandatory)][int]$Seconds
+    [Parameter(Mandatory)][int]$Seconds,
+    # When given, the process tree is killed as soon as its standard output
+    # holds this text (a stop made on purpose, for a probe or a stop of the
+    # relay); Stopped says so.
+    [string]$StopOnOutput = '',
+    # How long after that text is seen the tree is killed.
+    [double]$StopDelaySeconds = 0
   )
   $start = [Diagnostics.ProcessStartInfo]::new($Program)
   foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
@@ -128,19 +134,33 @@ function Invoke-Program {
       $process.StandardInput.Close()
     }
     catch { }
-    $timedOut = -not $process.WaitForExit($Seconds * 1000)
+    $stopped = $false
+    if ($StopOnOutput -ne '') {
+      $deadline = $clock.Elapsed.TotalSeconds + $Seconds
+      $killAt = $null
+      while (-not $process.WaitForExit(50) -and $clock.Elapsed.TotalSeconds -lt $deadline) {
+        if ($null -eq $killAt) {
+          $seen = ''
+          try { $seen = $Utf8.GetString($out.ToArray()) } catch { }
+          if ($seen.Contains($StopOnOutput)) { $killAt = $clock.Elapsed.TotalSeconds + $StopDelaySeconds }
+        }
+        if ($null -ne $killAt -and $clock.Elapsed.TotalSeconds -ge $killAt) { $process.Kill($true); $stopped = $true; break }
+      }
+      $timedOut = -not $stopped -and -not $process.HasExited
+    }
+    else { $timedOut = -not $process.WaitForExit($Seconds * 1000) }
     if ($timedOut) { $process.Kill($true); $process.WaitForExit() }
     $process.WaitForExit()
     $null = $reading.Wait(30000)
     $null = $readingErrors.Wait(30000)
-    $exit = if ($timedOut) { $null } else { $process.ExitCode }
+    $exit = if ($timedOut -or $stopped) { $null } else { $process.ExitCode }
   }
   finally {
     if (-not $process.HasExited) { $process.Kill($true); $process.WaitForExit() }
     $process.Dispose()
   }
   return [pscustomobject]@{
-    Exit = $exit; TimedOut = $timedOut; Seconds = [Math]::Round($clock.Elapsed.TotalSeconds, 3)
+    Exit = $exit; TimedOut = $timedOut; Stopped = $stopped; Seconds = [Math]::Round($clock.Elapsed.TotalSeconds, 3)
     Stdout = $out.ToArray(); Stderr = $err.ToArray()
   }
 }

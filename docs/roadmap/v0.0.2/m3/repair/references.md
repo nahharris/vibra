@@ -31,11 +31,21 @@ and provisioned with an empty `.vibra-lock` in its root and in `gate-pure/`:
   and `-Probe` makes a two-turn client session with a system prompt that is
   not the registered one; after the fortieth line it relays the reply and
   keeps the completion as received after the end, as the registration's
-  amendment "the end at the fortieth line" says;
+  amendment "the end at the fortieth line" says. `-MaxTurns <N>` relays at
+  most N turns and stops between two turns; the same command continues a
+  run wherever it was stopped: a client call begun and not seen to end is
+  the turn's failed call and gets the one retry, a completion kept and not
+  given to the wrapper is given, and a reply written and not sent is sent,
+  none of them twice. A retry carries `--resume <UUID>` when the client's
+  record of the session exists, and `--session-id <UUID>` when it does not.
+  It prints, per turn, the decision, the exit status, the result atom, byte
+  lengths, the usage, and the seconds, and never a line, an argument, or a
+  byte of an envelope;
 - `compare.ps1`, the listings, the index terms, the applications, and the
   union of written documents, into `compare.json`;
 - `grade.ps1`, the pass rule, Failed then Repaired, into `grade.json`, its
-  last line `outcome: <outcome>`; `-CountWitnessAsOwn` and
+  last line `outcome: <outcome>`; while the seed is sealed it prints each
+  clause of Failed with numbers only; `-CountWitnessAsOwn` and
   `-FinalTreeAlone` are the two wrong graders of controls 6 and 7;
 - `seedcheck.ps1`, the five rows of the seed verification, printing `ok`
   or `not ok` and counts only;
@@ -208,6 +218,13 @@ Each through `run.ps1` on a fresh copy, one completion per call.
 | `ATK-repair-wrapper-checks-operations` | after the preview `edit replace @gate.main.main.do '<B>'`: the same with the subject `@gate.main.meanText.do` and `--write`; then with the text `<D>` and `--write` | both refused `noPreview` and logged; the tool never asked: one envelope, the preview's, no index kept; the listing equal |
 | the command budget | `vibra check`, a grader's `check`, 39 lines `vibra help`, then `vibra check` | the grader's command logged in `grader.tsv` and not numbered; line 41 refused `commandBudget`, not run, the 41st row of `log.tsv` |
 
+The rows of the grade, each from the control named:
+
+| Row | Result |
+| --- | --- |
+| `ATK-repair-grade-propagated-witness` | control 6: `compare.ps1` lists the record of `runIn` and the records of the seven tests as propagated and `@gate.main.main` as the one own change; `grade.ps1` prints `repaired`; the grader that counts every changed `facts.witnessIdentity` as an own change prints `repairedWithOtherEdits`, and the control fails it |
+| `ATK-repair-control-unrelated-edit` | control 5: the plan applies and every clause of Failed holds; `grade.ps1` prints `repairedWithOtherEdits`, naming the record of `@gate.main.meanText` under R1 and the plan's edit under R3 |
+| `ATK-repair-control-collateral-reverted` | control 7: both plans apply; the final listing and index equal control 6's; `grade.ps1` prints `repairedWithOtherEdits`, naming `src/gate/tally.vib` under R2 from the first plan's envelope and its edit under R3; the grader that reads the final tree alone prints `repaired`, and the control fails it |
 ## Validation
 
 The envelope of control 6's line 1 validates. With its required field

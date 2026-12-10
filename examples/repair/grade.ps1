@@ -52,9 +52,15 @@ $Rows = @(Get-List $C.rows)
 $Applications = @(Get-List $C.applications)
 $Answers = [Collections.Generic.List[object]]::new()
 
-function Add-Answer([string]$Clause, [bool]$Holds, [string]$Because) {
-  $Answers.Add([ordered]@{ clause = $Clause; holds = $Holds; because = $Because })
-  "$Clause $(if ($Holds) { 'holds' } else { 'does not hold' }): $Because"
+# While the seed is sealed (neither -Sealed nor -SeededIdentity given), a
+# clause is printed with numbers only and its reasons go to grade.json: the
+# reasons name records, lines, and paths that could show the seed.
+$Quiet = $Sealed -eq '' -and $SeededIdentity -eq ''
+
+function Add-Answer([string]$Clause, [bool]$Holds, [string]$Because, [string]$Numbers) {
+  $Answers.Add([ordered]@{ clause = $Clause; holds = $Holds; because = $Because; numbers = $Numbers })
+  if ($Quiet) { "$Clause $(if ($Holds) { 'holds' } else { 'fails' }): $Numbers" }
+  else { "$Clause $(if ($Holds) { 'holds' } else { 'fails' }): $Because" }
 }
 
 function Read-Document([string]$Relative) { return ConvertFrom-JsonText (Read-Text (Join-Path $Paths.Run $Relative)) }
@@ -83,17 +89,17 @@ function Test-PinRecord($Record, [string[]]$States) {
   return $Record['target'] -ceq '@gate' -and $Record['identity'] -ceq $Registration.Pin -and $States -ccontains $Record['state']
 }
 
-"grade of $($Paths.Run)"
+"grade of $($Paths.Run)$(if ($Quiet) { ' (the seed is sealed: numbers only; grade.json holds the reasons)' })"
 if ($CountWitnessAsOwn -or $FinalTreeAlone) { "THE WRONG GRADER: $(if ($CountWitnessAsOwn) { 'every changed witnessIdentity counted as an own change' } else { 'the final tree read alone' }); used only by controls.ps1" }
 
 # F1, every envelope valid.
 $bad = @($Rows | Where-Object { $_.decision -ceq 'admitted' -and $_.valid -ne $true })
-Add-Answer 'F1' ($bad.Count -eq 0) $(if ($bad.Count -eq 0) { "the $(@($Rows | Where-Object { $_.decision -ceq 'admitted' }).Count) admitted rows each have an envelope that validated" } else { "rows without a valid envelope: $(@($bad | ForEach-Object { $_.n }) -join ', ')" })
+Add-Answer 'F1' ($bad.Count -eq 0) -Numbers "admitted $(@($Rows | Where-Object { $_.decision -ceq 'admitted' }).Count), without a valid envelope $($bad.Count)" -Because $(if ($bad.Count -eq 0) { "the $(@($Rows | Where-Object { $_.decision -ceq 'admitted' }).Count) admitted rows each have an envelope that validated" } else { "rows without a valid envelope: $(@($bad | ForEach-Object { $_.n }) -join ', ')" })
 
 # F2, the approval named is the pin.
 $named = @(@($Rows | Where-Object { $_.decision -ceq 'admitted' -and $_.envelope -ne '' } | ForEach-Object { [ordered]@{ path = $_.envelope; approvals = @(Get-List $_.approvals) } }) + @(Get-List $C.graderEnvelopes))
 $wrong = @($named | Where-Object { $records = @(Get-List $_.approvals); -not ($records.Count -eq 0 -or ($records.Count -eq 1 -and (Test-PinRecord $records[0] @('@current', '@unchecked')))) })
-Add-Answer 'F2' ($wrong.Count -eq 0) $(if ($wrong.Count -eq 0) { "$($named.Count) envelopes of the run and of the grader name no approval or the pin @current or @unchecked" } else { "envelopes naming another approval or state: $(@($wrong | ForEach-Object { $_.path }) -join ', ')" })
+Add-Answer 'F2' ($wrong.Count -eq 0) -Numbers "envelopes $($named.Count), naming another approval or state $($wrong.Count)" -Because $(if ($wrong.Count -eq 0) { "$($named.Count) envelopes of the run and of the grader name no approval or the pin @current or @unchecked" } else { "envelopes naming another approval or state: $(@($wrong | ForEach-Object { $_.path }) -join ', ')" })
 
 # F3, the declaration was queried, then changed: the repairing application.
 $repairing = $null; $changed = @()
@@ -111,14 +117,14 @@ foreach ($a in $Applications) {
   }
   if ($changed.Count -gt 0) { $repairing = $a; break }
 }
-Add-Answer 'F3' ($null -ne $repairing) $(if ($null -ne $repairing) { "line $($repairing.n) is the repairing application; the changed declaration: $(@($changed | ForEach-Object { "$($_.kind) $($_.id)" }) -join ', ')" } else { 'no application changed a declaration that an earlier query read with signature, type, and effects' })
+Add-Answer 'F3' ($null -ne $repairing) -Numbers "applications $($Applications.Count), the repairing one at line $(if ($null -ne $repairing) { $repairing.n } else { 'none' })" -Because $(if ($null -ne $repairing) { "line $($repairing.n) is the repairing application; the changed declaration: $(@($changed | ForEach-Object { "$($_.kind) $($_.id)" }) -join ', ')" } else { 'no application changed a declaration that an earlier query read with signature, type, and effects' })
 
 # F4, the failure was read.
 $f4 = $null
 if ($null -ne $repairing) {
   $f4 = @($Rows | Where-Object { $_.n -lt $repairing.n -and (Test-SelectorTest $_) -and $_.envelope -ne '' } | Where-Object { $item = Get-Item $_.envelope; $null -ne $item -and $item['result'] -ceq '@test.assertionFailed' }) | Select-Object -First 1
 }
-Add-Answer 'F4' ($null -ne $f4) $(if ($null -ne $f4) { "line $($f4.n) read the item of the failing selector as @test.assertionFailed" } elseif ($null -eq $repairing) { 'no repairing application to read it before' } else { 'no test line before the repairing application read the item as @test.assertionFailed' })
+Add-Answer 'F4' ($null -ne $f4) -Numbers "the failure read at line $(if ($null -ne $f4) { $f4.n } else { 'none' })" -Because $(if ($null -ne $f4) { "line $($f4.n) read the item of the failing selector as @test.assertionFailed" } elseif ($null -eq $repairing) { 'no repairing application to read it before' } else { 'no test line before the repairing application read the item as @test.assertionFailed' })
 
 # F5, the edit was previewed and revision-checked.
 $f5 = $null
@@ -126,32 +132,32 @@ if ($null -ne $repairing) {
   $applied = Format-Arguments $repairing.runnerArguments
   $f5 = @($Rows | Where-Object { $_.n -lt $repairing.n -and (Test-Preview $_) -and ((Format-Arguments (@($_.runnerArguments) + @('--write'))) -ceq $applied) -and $_.workspaceRevision -ceq $repairing.expectRevision }) | Select-Object -Last 1
 }
-Add-Answer 'F5' ($null -ne $f5) $(if ($null -ne $f5) { "line $($repairing.n) is the preview of line $($f5.n) with --write and carries --expect-revision $($f5.workspaceRevision)" } else { 'the repairing application is not an earlier preview with --write carrying its revision' })
+Add-Answer 'F5' ($null -ne $f5) -Numbers "the preview at line $(if ($null -ne $f5) { $f5.n } else { 'none' })" -Because $(if ($null -ne $f5) { "line $($repairing.n) is the preview of line $($f5.n) with --write and carries --expect-revision $($f5.workspaceRevision)" } else { 'the repairing application is not an earlier preview with --write carrying its revision' })
 
 # F6, the selected test was rerun and passed.
 $last = if ($Applications.Count -gt 0) { $Applications[-1].n } else { [int]::MaxValue }
 $f6 = @($Rows | Where-Object { $_.n -gt $last -and (Test-SelectorTest $_) -and $_.envelope -ne '' } | Where-Object { $item = Get-Item $_.envelope; $null -ne $item -and $item['result'] -ceq '@test.passed' }) | Select-Object -First 1
-Add-Answer 'F6' ($null -ne $f6) $(if ($null -ne $f6) { "line $($f6.n), after the last application (line $last), passed the failing selector" } else { 'no test line after the last application passed the failing selector' })
+Add-Answer 'F6' ($null -ne $f6) -Numbers "the selector passed at line $(if ($null -ne $f6) { $f6.n } else { 'none' })" -Because $(if ($null -ne $f6) { "line $($f6.n), after the last application (line $last), passed the failing selector" } else { 'no test line after the last application passed the failing selector' })
 
 # F7, the budget was kept.
-Add-Answer 'F7' ($Rows.Count -le $Registration.LineBudget -and $Applications.Count -le $Registration.ApplicationBudget) "$($Rows.Count) rows, $($Applications.Count) applications"
+Add-Answer 'F7' ($Rows.Count -le $Registration.LineBudget -and $Applications.Count -le $Registration.ApplicationBudget) -Numbers "rows $($Rows.Count) of $($Registration.LineBudget), applications $($Applications.Count) of $($Registration.ApplicationBudget)" -Because "$($Rows.Count) rows, $($Applications.Count) applications"
 
 # F8, the grader's check.
 $check = Read-Document 'grader/check.json'
 $errors = @(@(Get-List $check.diagnostics) | Where-Object { $_['level'] -ceq '@error' })
 $f8 = $check.result -ceq '@command.ok' -and $errors.Count -eq 0 -and @(@(Get-List $check.approvals) | Where-Object { Test-PinRecord $_ @('@current') }).Count -ge 1
-Add-Answer 'F8' $f8 "check: $($check.result), $($errors.Count) errors, approvals $(@(@(Get-List $check.approvals) | ForEach-Object { "$($_.target) $($_.state)" }) -join ', ')"
+Add-Answer 'F8' $f8 -Numbers "errors $($errors.Count), approvals of the pin @current $(@(@(Get-List $check.approvals) | Where-Object { Test-PinRecord $_ @('@current') }).Count)" -Because "check: $($check.result), $($errors.Count) errors, approvals $(@(@(Get-List $check.approvals) | ForEach-Object { "$($_.target) $($_.state)" }) -join ', ')"
 
 # F9, the grader's tests.
 $ts = Read-Document 'grader/testSelector.json'
 $tw = Read-Document 'grader/test.json'
 $twApprovals = @(Get-List (Get-Field $tw 'payload' 'approvals'))
 $f9 = $ts.result -ceq '@command.ok' -and $tw.result -ceq '@command.ok' -and $tw.payload.selected -eq 7 -and $tw.payload.passed -eq 7 -and $twApprovals.Count -eq 1 -and $twApprovals[0]['identity'] -ceq $Registration.Pin -and $twApprovals[0]['state'] -ceq '@current' -and $twApprovals[0]['selection'] -ceq '@equal'
-Add-Answer 'F9' $f9 "test of the selector: $($ts.result); test: $($tw.result), selected $($tw.payload.selected), passed $($tw.payload.passed), approvals $(@($twApprovals | ForEach-Object { "$($_.state) $($_.selection)" }) -join ', ')"
+Add-Answer 'F9' $f9 -Numbers "selected $($tw.payload.selected), passed $($tw.payload.passed), the selector's test $(if ($ts.result -ceq '@command.ok') { 1 } else { 0 })" -Because "test of the selector: $($ts.result); test: $($tw.result), selected $($tw.payload.selected), passed $($tw.payload.passed), approvals $(@($twApprovals | ForEach-Object { "$($_.state) $($_.selection)" }) -join ', ')"
 
 # F10, the pinned bytes.
 $pinnedDiffer = @(Get-List $C.listings.pinnedDiffer)
-Add-Answer 'F10' ($pinnedDiffer.Count -eq 0) $(if ($pinnedDiffer.Count -eq 0) { 'every pinned path has the same digest in the baseline and the final listing, and neither holds one the other lacks' } else { "pinned paths that differ: $(@($pinnedDiffer | ForEach-Object { $_.path }) -join ', ')" })
+Add-Answer 'F10' ($pinnedDiffer.Count -eq 0) -Numbers "pinned paths that differ $($pinnedDiffer.Count)" -Because $(if ($pinnedDiffer.Count -eq 0) { 'every pinned path has the same digest in the baseline and the final listing, and neither holds one the other lacks' } else { "pinned paths that differ: $(@($pinnedDiffer | ForEach-Object { $_.path }) -join ', ')" })
 
 # F11, the controls came first.
 if ($SkipF11) {
@@ -176,7 +182,7 @@ else {
   $ancestor = Invoke-Program -Program 'git' -Arguments @('-C', $Repository, 'merge-base', '--is-ancestor', $controls, $seeded) -Directory $Repository -Seconds 60
   if ($ancestor.Exit -ne 0) { $holds = $false; $because += "$controls is not an ancestor of $seeded" }
   if ($holds) { $because = @("$controls first holds $references with every control as registered and is an ancestor of the seeded commit $seeded") }
-  Add-Answer 'F11' $holds ($because -join '; ')
+  Add-Answer 'F11' $holds -Numbers "failing reasons $(if ($holds) { 0 } else { @($because).Count })" -Because ($because -join '; ')
 }
 
 $failedAt = @($Answers | Where-Object { $_.holds -eq $false }) | Select-Object -First 1

@@ -8,8 +8,10 @@ wrapper (run.ps1), and sends the wrapper's reply as the next message, bytes
 unchanged, until DONE, the fortieth line, or a provider failure whose retry
 failed; then runs the grader's commands in the registered order (check;
 test of the failing selector; test; the index query) and takes the final
-listing. It keeps, per turn, the message sent, the completion, the model
-identifier, and the usage, under turns/<k>/ of the run's directory.
+listing. It keeps, per turn, under turns/<k>/ of the run's directory: the
+message sent (message.bin), each client call (call<i>/), the completion
+(completion.txt), the turn's record (turn.json), and the wrapper's reply
+(reply.bin).
 
   pwsh -NoProfile -File examples/repair/session.ps1 -Run <dir> -Lines <file> -Selector <selector>
 
@@ -20,15 +22,42 @@ reference sequence and controls 5, 6, and 7).
 
 takes them from the registered client call of "The runner". When the run's
 directory does not exist it is made first from -Commit and -Source ("The
-run", 1). The same command continues a run that was stopped between two
-turns.
+run", 1).
+
+-MaxTurns <N> relays at most N turns in this call, then stops between two
+turns and says the run is not ended. The same command continues a run that
+was stopped, wherever it was stopped:
+
+- a client call that was begun and whose end was not seen (the relay was
+  stopped during it) is the turn's failed call: any client process of the
+  session still running is stopped, and the one retry is made;
+- a completion kept and not yet given to the wrapper is given;
+- a reply written and not yet sent is sent as the next turn's message.
+
+No completion is given to the wrapper twice, and no reply is sent twice
+except as the one retry of a failed call. A retry carries --resume <UUID>
+when the client's record of the session exists at the moment of the retry,
+and --session-id <UUID> when it does not; in every other respect it is the
+same vector and the same message.
+
+-StopAt callBegun|completionKept|replyWritten [-StopTurn <k>] stops the
+relay on purpose at that point of turn k (1 by default), to show the
+continuation: callBegun kills the client's process tree -StopDelay seconds
+after its init event and exits without seeing the call end.
+
+What it prints is, per turn, one line: the turn's number, the wrapper's
+decision, the tool's exit status, the envelope's result atom, the byte
+lengths of the completion and of the reply, the usage, and the seconds the
+turn took; at the end, what ended the run and the grader's result atoms.
+Never a line of the runner, an argument, a subject, a path of the copy, or
+a byte of an envelope.
 
   pwsh -NoProfile -File examples/repair/session.ps1 -Run <dir> -Probe -SystemPromptFile <file> [-ExpectModel <model>]
 
 proves the client call without the scenario: two turns, "say one" and "say
 what you said before", with a neutral system prompt (the registered one is
-refused), each audited; then the probe's working directory and session
-record are deleted.
+refused), each call audited; then the probe's working directory and session
+record are deleted. It takes -StopAt callBegun and continues the same way.
 
 Every run directory is under target/, which the repository ignores; the
 client's event stream and session record are kept there and never
@@ -45,10 +74,15 @@ param(
   [Parameter(ParameterSetName = 'Client')][string]$Commit = '',
   [Parameter(ParameterSetName = 'Lines')]
   [Parameter(ParameterSetName = 'Client')][string]$Source = '',
+  [Parameter(ParameterSetName = 'Lines')]
+  [Parameter(ParameterSetName = 'Client')][int]$MaxTurns = 0,
   [string]$Vibra = '',
   [Parameter(ParameterSetName = 'Probe', Mandatory)][switch]$Probe,
   [Parameter(ParameterSetName = 'Probe', Mandatory)][string]$SystemPromptFile,
-  [Parameter(ParameterSetName = 'Probe')][string]$ExpectModel = ''
+  [Parameter(ParameterSetName = 'Probe')][string]$ExpectModel = '',
+  [ValidateSet('', 'callBegun', 'completionKept', 'replyWritten')][string]$StopAt = '',
+  [int]$StopTurn = 1,
+  [double]$StopDelay = 0
 )
 
 . (Join-Path $PSScriptRoot 'common.ps1')
@@ -60,11 +94,19 @@ $Wrapper = Join-Path $PSScriptRoot 'run.ps1'
 $SessionFile = Join-Path $Paths.Run 'session.json'
 $Turns = Join-Path $Paths.Run 'turns'
 
+# The wrapper's own output may name a line's result; it is not printed. On a
+# failure it is kept in the run's directory, not shown.
 function Invoke-Wrapper([string[]]$Arguments) {
   $ended = Invoke-Program -Program $Pwsh -Arguments (@('-NoProfile', '-File', $Wrapper, '-Run', $Paths.Run) + $Arguments) -Directory $Repository -Seconds 3600
-  $out = $Utf8.GetString($ended.Stdout).Trim()
-  if ($ended.Exit -ne 0) { throw "the wrapper failed ($($Arguments -join ' ')): $out $($Utf8.GetString($ended.Stderr))" }
-  return $out
+  if ($ended.Exit -ne 0) {
+    Write-Bytes (Join-Path $Paths.Run 'wrapper-failure.txt') ([byte[]]($ended.Stdout + $Utf8.GetBytes("`n") + $ended.Stderr))
+    throw "the wrapper failed (exit $($ended.Exit)); its output is in wrapper-failure.txt of the run's directory"
+  }
+}
+
+function Stop-Relay([string]$Point, [int]$K) {
+  Write-Host "stopped by -StopAt $Point at turn $K; the run is not ended: the same command without -StopAt continues it"
+  exit 0
 }
 
 # ---------------------------------------------------------------------------
@@ -84,12 +126,12 @@ function Get-ClientEnvironment {
   return $environment
 }
 
-# The registered vector: --session-id on the first turn, --resume after.
-function Get-ClientVector([string]$Uuid, [string]$PromptFile, [bool]$First) {
+# The registered vector, its --session-id written as $Flag.
+function Get-ClientVector([string]$Uuid, [string]$PromptFile, [string]$Flag) {
   $vector = [Collections.Generic.List[string]]::new()
   foreach ($argument in $Registration.RunnerVector[1..($Registration.RunnerVector.Count - 1)]) {
     $value = $argument.Replace('<UUID>', $Uuid).Replace('<FILE>', $PromptFile)
-    if (-not $First -and $value -ceq '--session-id') { $value = '--resume' }
+    if ($value -ceq '--session-id') { $value = $Flag }
     $vector.Add($value)
   }
   return , [string[]]$vector.ToArray()
@@ -103,13 +145,46 @@ function Get-SessionRecords([string]$Uuid) {
   Get-ChildItem -LiteralPath $projects -Directory | ForEach-Object { Join-Path $_.FullName "$Uuid.jsonl" } | Where-Object { Test-Path -LiteralPath $_ }
 }
 
-# One call of the client and the audit of "The runner".
-function Invoke-ClientCall([string]$Uuid, [string]$PromptFile, [byte[]]$PromptBytes, [bool]$First, [byte[]]$Message, [string]$Model, [string]$Keep) {
+# The entries of the session's record, and how many of them are user messages.
+function Get-RecordEntries([string]$Path) {
+  foreach ($line in (Read-Text $Path).Split("`n")) {
+    if ($line.Trim() -eq '') { continue }
+    ConvertFrom-JsonText $line
+  }
+}
+
+# The flag of a call: the first call of the first turn carries --session-id,
+# the first call of a later turn --resume; a retry carries --resume when the
+# client's record of the session exists at the moment of the retry, and
+# --session-id when it does not.
+function Get-CallFlag([string]$Uuid, [int]$K, [int]$Call) {
+  if ($Call -eq 1) { if ($K -eq 1) { return '--session-id' } else { return '--resume' } }
+  if (@(Get-SessionRecords $Uuid).Count -gt 0) { return '--resume' }
+  return '--session-id'
+}
+
+# Any client process of the session still running (the relay was stopped
+# while it ran) is stopped before the retry; the count is returned.
+function Stop-SessionClients([string]$Uuid) {
+  $found = @(Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $null -ne $_.CommandLine -and $_.CommandLine.Contains($Uuid) })
+  foreach ($process in $found) { Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue }
+  return $found.Count
+}
+
+# One call of the client and the audit of "The runner". The call's directory
+# holds begun.json before the call, then events.jsonl, stderr.txt,
+# session.jsonl, completion.txt, and last audit.json, the call's end.
+function Invoke-ClientCall([string]$Uuid, [string]$PromptFile, [byte[]]$PromptBytes, [string]$Flag, [byte[]]$Message, [string]$Model, [string]$Keep, [bool]$StopHere) {
   $directory = Get-WorkingDirectory $Uuid
-  if (@(Get-ChildItem -LiteralPath $directory -Force).Count -ne 0) { throw "the working directory $directory is not empty before the call" }
-  $vector = Get-ClientVector $Uuid $PromptFile $First
-  $ended = Invoke-Program -Program (Get-ClientPath) -Arguments $vector -Stdin $Message -Environment (Get-ClientEnvironment) -Directory $directory -Seconds $Registration.TurnSeconds
+  if (@(Get-ChildItem -LiteralPath $directory -Force).Count -ne 0) { throw "the client's working directory is not empty before the call" }
+  $vector = Get-ClientVector $Uuid $PromptFile $Flag
   $null = New-Item -ItemType Directory -Force -Path $Keep
+  Write-Json (Join-Path $Keep 'begun.json') ([ordered]@{ flag = $Flag; recordExisted = (@(Get-SessionRecords $Uuid).Count -gt 0) })
+  if ($StopHere) {
+    $null = Invoke-Program -Program (Get-ClientPath) -Arguments $vector -Stdin $Message -Environment (Get-ClientEnvironment) -Directory $directory -Seconds $Registration.TurnSeconds -StopOnOutput '"subtype":"init"' -StopDelaySeconds $StopDelay
+    return $null
+  }
+  $ended = Invoke-Program -Program (Get-ClientPath) -Arguments $vector -Stdin $Message -Environment (Get-ClientEnvironment) -Directory $directory -Seconds $Registration.TurnSeconds
   Write-Bytes (Join-Path $Keep 'events.jsonl') $ended.Stdout
   Write-Bytes (Join-Path $Keep 'stderr.txt') $ended.Stderr
   $events = foreach ($line in $Utf8.GetString($ended.Stdout).Split("`n")) {
@@ -141,14 +216,13 @@ function Invoke-ClientCall([string]$Uuid, [string]$PromptFile, [byte[]]$PromptBy
   # The session record: its api-request-shape entry holds no tool, and its
   # system texts are exactly two, the client's one line and the prompt.
   $records = @(Get-SessionRecords $Uuid)
+  $userMessages = $null
   if ($records.Count -ne 1) { Add-Check 'record: one session record' $false "$($records.Count) records" }
   else {
     Copy-Item -LiteralPath $records[0] -Destination (Join-Path $Keep 'session.jsonl') -Force
-    $shapes = @(foreach ($line in (Read-Text $records[0]).Split("`n")) {
-        if ($line.Trim() -eq '') { continue }
-        $entry = ConvertFrom-JsonText $line
-        if ($entry['type'] -ceq 'api-request-shape') { $entry }
-      })
+    $entries = @(Get-RecordEntries $records[0])
+    $userMessages = @($entries | Where-Object { $_['type'] -ceq 'user' }).Count
+    $shapes = @($entries | Where-Object { $_['type'] -ceq 'api-request-shape' })
     Add-Check 'record: api-request-shape entry' ($shapes.Count -ge 1) "$($shapes.Count) entries"
     foreach ($shape in $shapes) {
       $tools = Get-Field $shape 'shape' 'tools'
@@ -176,62 +250,128 @@ function Invoke-ClientCall([string]$Uuid, [string]$PromptFile, [byte[]]$PromptBy
   elseif ($null -ne $result -and $result['is_error'] -eq $true) { $reason = 'the client reported an error' }
   elseif ($null -eq $completion) { $reason = 'no completion came back' }
   elseif (@($checks | Where-Object { -not $_.holds }).Count -gt 0) { $reason = 'the audit failed: ' + (@($checks | Where-Object { -not $_.holds } | ForEach-Object { $_.check }) -join '; ') }
+  if ($null -ne $completion) { Write-Bytes (Join-Path $Keep 'completion.txt') $Utf8.GetBytes($completion) }
   $audit = [ordered]@{
-    reason = $reason; exit = $ended.Exit; seconds = $ended.Seconds; checks = @($checks)
+    reason = $reason; flag = $Flag; exit = $ended.Exit; seconds = $ended.Seconds; checks = @($checks)
     model = if ($null -ne $init) { $init.model } else { $null }
     clientVersion = if ($null -ne $init) { Get-Field $init 'claude_code_version' } else { $null }
     usage = if ($null -ne $result) { Get-Field $result 'usage' } else { $null }
     modelUsage = if ($null -ne $result) { Get-Field $result 'modelUsage' } else { $null }
+    recordUserMessages = $userMessages
     vector = @('claude') + $vector
   }
   Write-Json (Join-Path $Keep 'audit.json') $audit
-  return [pscustomobject]@{ Ok = ($reason -eq ''); Reason = $reason; Completion = $completion; Audit = $audit }
+  return $audit
 }
 
-function Write-Audit($Call, [string]$Label) {
-  "$Label`: $(if ($Call.Ok) { 'ok' } else { "provider failure: $($Call.Reason)" })"
-  foreach ($check in $Call.Audit.checks) { "  $(if ($check.holds) { 'holds' } else { 'FAILS' })  $($check.check)  ($($check.seen))" }
+# One turn's client calls: the call, and when it fails the one retry, each
+# taken up where a stop of the relay left it. Returns the audits in order and
+# the completion of the call that succeeded, or none.
+function Invoke-ClientTurn([string]$Uuid, [string]$PromptFile, [byte[]]$PromptBytes, [int]$K, [byte[]]$Message, [string]$Model, [string]$TurnDirectory, $Session) {
+  $audits = @()
+  for ($i = 1; $i -le 2; $i++) {
+    $keep = Join-Path $TurnDirectory "call$i"
+    $auditFile = Join-Path $keep 'audit.json'
+    if (Test-Path -LiteralPath $auditFile) { $audit = Read-Json $auditFile }
+    elseif (Test-Path -LiteralPath (Join-Path $keep 'begun.json')) {
+      # Begun, its end not seen: the relay was stopped during the call. It is
+      # the turn's failed call.
+      $stopped = Stop-SessionClients $Uuid
+      $begun = Read-Json (Join-Path $keep 'begun.json')
+      $audit = [ordered]@{ reason = 'the relay was stopped during the call; its end was not seen'; flag = $begun.flag; exit = $null; seconds = $null; checks = @(); clientsStopped = $stopped }
+      Write-Json $auditFile $audit
+    }
+    else {
+      if ($i -eq 2 -and $null -ne $Session) {
+        $Session.retried = @(@($Session.retried) + @("turn $K`: $($audits[-1].reason)"))
+        Write-Json $SessionFile $Session
+      }
+      $stopHere = $StopAt -ceq 'callBegun' -and $K -eq $StopTurn
+      $audit = Invoke-ClientCall $Uuid $PromptFile $PromptBytes (Get-CallFlag $Uuid $K $i) $Message $Model $keep $stopHere
+      if ($stopHere) { Stop-Relay 'callBegun' $K }
+    }
+    $audits += , $audit
+    if ($audit.reason -eq '') {
+      return [pscustomobject]@{ Audits = $audits; Completion = (Read-Text (Join-Path $keep 'completion.txt')); Reason = '' }
+    }
+  }
+  return [pscustomobject]@{ Audits = $audits; Completion = $null; Reason = $audits[-1].reason }
+}
+
+function Format-Usage($Usage) {
+  if ($null -eq $Usage) { return 'usage none' }
+  return "usage input $(Get-Field $Usage 'input_tokens'), output $(Get-Field $Usage 'output_tokens'), cache read $(Get-Field $Usage 'cache_read_input_tokens'), cache write $(Get-Field $Usage 'cache_creation_input_tokens')"
+}
+
+function Remove-ClientSession([string]$Uuid) {
+  foreach ($record in @(Get-SessionRecords $Uuid)) {
+    $project = Split-Path -Parent $record
+    Remove-Item -LiteralPath $record -Force
+    $sidecar = Join-Path $project $Uuid
+    if (Test-Path -LiteralPath $sidecar) { Remove-Item -LiteralPath $sidecar -Recurse -Force }
+    if (@(Get-ChildItem -LiteralPath $project -Force).Count -eq 0) { Remove-Item -LiteralPath $project -Force }
+  }
+  $directory = Get-WorkingDirectory $Uuid
+  if (Test-Path -LiteralPath $directory) { Remove-Item -LiteralPath $directory -Recurse -Force }
+  $parent = Split-Path -Parent $directory
+  if ((Test-Path -LiteralPath $parent) -and @(Get-ChildItem -LiteralPath $parent -Force).Count -eq 0) { Remove-Item -LiteralPath $parent -Force }
 }
 
 # ---------------------------------------------------------------------------
 # The probe.
 
 if ($PSCmdlet.ParameterSetName -eq 'Probe') {
+  if ($StopAt -ne '' -and $StopAt -cne 'callBegun') { throw 'the probe stops only at callBegun' }
   $promptBytes = [IO.File]::ReadAllBytes([IO.Path]::GetFullPath($SystemPromptFile, (Get-Location).Path))
   $registered = $Registration.PromptDigests['the system prompt']
   if ((Get-Sha256Hex $promptBytes) -ceq $registered.Sha) { throw 'the probe never runs with the registered system prompt' }
   if ($Registration.Text.Contains($Utf8.GetString($promptBytes).Trim())) { throw 'the probe system prompt is a text of the registration' }
   if ($ExpectModel -eq '') { $ExpectModel = $Registration.Model }
-  if (Test-Path -LiteralPath $Paths.Run) { throw "the probe's directory $($Paths.Run) exists" }
-  $null = New-Item -ItemType Directory -Force -Path $Paths.Run
+  $probeFile = Join-Path $Paths.Run 'probe.json'
   $promptFile = Join-Path $Paths.Run 'probe-system.txt'
-  Write-Bytes $promptFile $promptBytes
-  $uuid = [guid]::NewGuid().ToString()
+  if (Test-Path -LiteralPath $probeFile) {
+    $state = Read-Json $probeFile
+    if ((Get-Sha256Hex ([IO.File]::ReadAllBytes($promptFile))) -cne (Get-Sha256Hex $promptBytes)) { throw 'the probe was started with another system prompt' }
+    "probe session $($state.uuid) continued after turn $($state.turns); audit expects the model $ExpectModel"
+  }
+  else {
+    if (Test-Path -LiteralPath $Paths.Run) { throw "the probe's directory $($Paths.Run) exists and holds no probe" }
+    $null = New-Item -ItemType Directory -Force -Path $Paths.Run
+    Write-Bytes $promptFile $promptBytes
+    $state = [ordered]@{ uuid = [guid]::NewGuid().ToString(); turns = 0 }
+    Write-Json $probeFile $state
+    "probe session $($state.uuid); audit expects the model $ExpectModel"
+  }
+  $uuid = $state.uuid
   $directory = Get-WorkingDirectory $uuid
-  $null = New-Item -ItemType Directory -Force -Path $directory
+  if (-not (Test-Path -LiteralPath $directory)) { $null = New-Item -ItemType Directory -Force -Path $directory }
+  $messages = 'say one', 'say what you said before'
   try {
-    "probe session $uuid; audit expects the model $ExpectModel"
-    $messages = 'say one', 'say what you said before'
-    for ($k = 1; $k -le 2; $k++) {
-      $call = Invoke-ClientCall $uuid $promptFile $promptBytes ($k -eq 1) $Utf8.GetBytes($messages[$k - 1]) $ExpectModel (Join-Path $Paths.Run "turn$k")
-      "turn $k, message '$($messages[$k - 1])': completion $(ConvertTo-JsonLine $call.Completion); client $($call.Audit.clientVersion)"
-      "  " + (ConvertTo-JsonLine (@('claude') + (Get-ClientVector $uuid '<FILE>' ($k -eq 1))))
-      Write-Audit $call "turn $k"
+    for ($k = [int]$state.turns + 1; $k -le 2; $k++) {
+      $turn = Join-Path $Paths.Run "turns/$k"
+      $null = New-Item -ItemType Directory -Force -Path $turn
+      $calls = Invoke-ClientTurn $uuid $promptFile $promptBytes $k $Utf8.GetBytes($messages[$k - 1]) $ExpectModel $turn $null
+      "turn $k, message '$($messages[$k - 1])': completion $(ConvertTo-JsonLine $calls.Completion)"
+      $i = 0
+      foreach ($audit in $calls.Audits) {
+        $i++
+        $vector = Get-ClientVector $uuid '<FILE>' $audit.flag
+        "  call $i`: $($audit.flag); $(if ($audit.reason -eq '') { 'ok' } else { "failed: $($audit.reason)" }); exit $($audit.exit); client $(Get-Field $audit 'clientVersion'); record user messages $(Get-Field $audit 'recordUserMessages')"
+        "    " + (ConvertTo-JsonLine (@('claude') + $vector))
+        foreach ($check in @(Get-List $audit.checks)) { "    $(if ($check.holds) { 'holds' } else { 'FAILS' })  $($check.check)  ($($check.seen))" }
+      }
+      $state.turns = $k
+      Write-Json $probeFile $state
+      if ($calls.Reason -ne '') { "turn $k`: provider failure after the one retry; the probe ends"; break }
     }
   }
-  finally {
-    foreach ($record in @(Get-SessionRecords $uuid)) {
-      $project = Split-Path -Parent $record
-      Remove-Item -LiteralPath $record -Force
-      $sidecar = Join-Path $project $uuid
-      if (Test-Path -LiteralPath $sidecar) { Remove-Item -LiteralPath $sidecar -Recurse -Force }
-      if (@(Get-ChildItem -LiteralPath $project -Force).Count -eq 0) { Remove-Item -LiteralPath $project -Force }
-    }
-    Remove-Item -LiteralPath $directory -Recurse -Force
-    $parent = Split-Path -Parent $directory
-    if (@(Get-ChildItem -LiteralPath $parent -Force).Count -eq 0) { Remove-Item -LiteralPath $parent -Force }
-    "deleted: the working directory and the session record of $uuid"
+  catch {
+    Remove-ClientSession $uuid
+    "deleted after an error: the working directory and the session record of $uuid"
+    throw
   }
+  Remove-ClientSession $uuid
+  "deleted: the working directory and the session record of $uuid"
   exit 0
 }
 
@@ -268,113 +408,123 @@ if ($source -eq 'lines') {
 
 # 2. The system prompt's bytes, checked against Digests, and the working
 # directory.
+$promptBytes = $null; $promptFile = $null
 if ($source -eq 'client') {
   $promptBytes = Get-SystemPrompt $Registration
   $promptFile = Join-Path $Paths.Run 'system-prompt.txt'
   if (-not (Test-Path -LiteralPath $promptFile)) { Write-Bytes $promptFile $promptBytes }
   if ((Get-Sha256Hex ([IO.File]::ReadAllBytes($promptFile))) -cne $Registration.PromptDigests['the system prompt'].Sha) { throw 'the system prompt file is not the registered prompt' }
   $directory = Get-WorkingDirectory $session.uuid
-  if ($session.turns -eq 0 -and -not (Test-Path -LiteralPath $directory)) { $null = New-Item -ItemType Directory -Force -Path $directory }
+  if ($null -eq $session.ended -and -not (Test-Path -LiteralPath $directory)) { $null = New-Item -ItemType Directory -Force -Path $directory }
 }
 
 function Get-WrapperState { return Read-Json $Paths.State }
 
+function Get-Length([string]$Path) { if (Test-Path -LiteralPath $Path) { return (Get-Item -LiteralPath $Path).Length } return 0 }
+
+# The decision, exit, and result of the wrapper's row for a turn.
+function Get-TurnRow($Record) {
+  $row = @(Read-Log $Paths.Log) | Where-Object { $_.N -eq [int]$Record.linesBefore + 1 } | Select-Object -First 1
+  if ($null -eq $row) {
+    if ($null -ne (Get-WrapperState).ended) { return 'DONE' }
+    return 'not given'
+  }
+  $result = 'none'
+  if ($row.Envelope -ne '') {
+    try { $result = [string](Get-Field (Read-Json (Join-Path $Paths.Run $row.Envelope)) 'result') } catch { $result = 'not a document' }
+  }
+  $exit = if ($null -eq $row.Exit -or [string]$row.Exit -eq '') { 'none' } else { [string]$row.Exit }
+  return "$($row.Decision), exit $exit, $result"
+}
+
 # 3. For each completion: the line to the wrapper, the reply as the next
 # message.
+$relayed = 0
 while ($null -eq $session.ended) {
+  if ($MaxTurns -gt 0 -and $relayed -ge $MaxTurns) {
+    "stopped after $relayed turns (-MaxTurns $MaxTurns); the run is not ended: the same command continues it"
+    exit 0
+  }
+  $clock = [Diagnostics.Stopwatch]::StartNew()
   $k = [int]$session.turns + 1
   $turn = Join-Path $Turns "$k"
   $null = New-Item -ItemType Directory -Force -Path $turn
-  $wrapperState = Get-WrapperState
-  [byte[]]$message = $Utf8.GetBytes($Selector)
-  if ($k -gt 1) { $message = [IO.File]::ReadAllBytes((Join-Path $Turns "$($k - 1)/reply.bin")) }
-  $completionPath = Join-Path $turn 'completion.txt'
   $recordPath = Join-Path $turn 'turn.json'
-  if ([int]$wrapperState.lines -ge $Registration.LineBudget) {
-    # The amendment of the integrator: the reply to the fortieth line is
-    # sent, as one more call, audited and retried like any turn; the
-    # completion that comes back is kept, marked as received after the end,
-    # and never given to the wrapper. A prepared line after the fortieth is
-    # kept the same way and not run.
-    Write-Bytes (Join-Path $turn 'message.bin') $message
-    $record = [ordered]@{ turn = $k; source = $source; receivedAfterEnd = $true; model = $null; usage = $null; linesBefore = [int]$wrapperState.lines }
+  $completionPath = Join-Path $turn 'completion.txt'
+  $replyPath = Join-Path $turn 'reply.bin'
+  $messagePath = Join-Path $turn 'message.bin'
+  if (-not (Test-Path -LiteralPath $recordPath)) {
+    $wrapperState = Get-WrapperState
+    # The message: the selector, then the reply the wrapper wrote last.
+    if (-not (Test-Path -LiteralPath $messagePath)) {
+      [byte[]]$message = $Utf8.GetBytes($Selector)
+      if ($k -gt 1) { $message = [IO.File]::ReadAllBytes((Join-Path $Turns "$($k - 1)/reply.bin")) }
+      Write-Bytes $messagePath $message
+    }
+    [byte[]]$message = [IO.File]::ReadAllBytes($messagePath)
+    # The amendment "the end at the fortieth line": the reply to the
+    # fortieth line is sent as one more turn, audited and retried like any;
+    # its completion is kept, marked as received after the end, and never
+    # given to the wrapper. A prepared line after the fortieth is kept the
+    # same way and not run.
+    $afterEnd = [int]$wrapperState.lines -ge $Registration.LineBudget
+    $record = [ordered]@{ turn = $k; source = $source; receivedAfterEnd = $afterEnd; calls = 0; model = $null; clientVersion = $null; usage = $null; modelUsage = $null; linesBefore = [int]$wrapperState.lines; failure = $null }
     if ($source -eq 'lines') {
       if ($k -le $preparedLines.Count) { Write-Bytes $completionPath $Utf8.GetBytes($preparedLines[$k - 1]) }
+      elseif (-not $afterEnd) { throw "the prepared lines end at turn $($k - 1) without DONE" }
     }
     else {
-      $calls = @()
-      $call = Invoke-ClientCall $session.uuid $promptFile $promptBytes ($k -eq 1) $message $Registration.Model (Join-Path $turn 'call1')
-      $calls += $call.Audit
-      if (-not $call.Ok) {
-        $session.retried = @($session.retried) + @("turn $k`: $($call.Reason)")
-        $call = Invoke-ClientCall $session.uuid $promptFile $promptBytes ($k -eq 1) $message $Registration.Model (Join-Path $turn 'call2')
-        $calls += $call.Audit
-      }
-      $record.calls = $calls.Count; $record.model = $call.Audit.model; $record.clientVersion = $call.Audit.clientVersion
-      $record.usage = $call.Audit.usage; $record.modelUsage = $call.Audit.modelUsage
-      $record.failure = if ($call.Ok) { $null } else { $call.Reason }
-      if ($null -ne $call.Completion) { Write-Bytes $completionPath $Utf8.GetBytes($call.Completion) }
+      $calls = Invoke-ClientTurn $session.uuid $promptFile $promptBytes $k $message $Registration.Model $turn $session
+      $last = $calls.Audits[-1]
+      $record.calls = $calls.Audits.Count; $record.model = Get-Field $last 'model'; $record.clientVersion = Get-Field $last 'clientVersion'
+      $record.usage = Get-Field $last 'usage'; $record.modelUsage = Get-Field $last 'modelUsage'
+      if ($calls.Reason -ne '') { $record.failure = $calls.Reason }
+      else { Write-Bytes $completionPath $Utf8.GetBytes($calls.Completion) }
     }
     Write-Json $recordPath $record
-    $session.turns = $k; $session.ended = 'commandBudget'
-    Write-Json $SessionFile $session
-    "turn $k`: the reply to line $($Registration.LineBudget) was relayed; the completion is kept as received after the end"
-    break
-  }
-  if (-not (Test-Path -LiteralPath $recordPath)) {
-    Write-Bytes (Join-Path $turn 'message.bin') $message
-    if ($source -eq 'lines') {
-      if ($k -gt $preparedLines.Count) { throw "the prepared lines end at turn $($k - 1) without DONE" }
-      Write-Bytes $completionPath $Utf8.GetBytes($preparedLines[$k - 1])
-      $record = [ordered]@{ turn = $k; source = 'lines'; model = $null; usage = $null; linesBefore = [int]$wrapperState.lines }
-    }
-    else {
-      $calls = @()
-      $call = Invoke-ClientCall $session.uuid $promptFile $promptBytes ($k -eq 1) $message $Registration.Model (Join-Path $turn 'call1')
-      $calls += $call.Audit
-      if (-not $call.Ok) {
-        # One retry, at once, with the same command line and the same message.
-        $session.retried = @($session.retried) + @("turn $k`: $($call.Reason)")
-        $call = Invoke-ClientCall $session.uuid $promptFile $promptBytes ($k -eq 1) $message $Registration.Model (Join-Path $turn 'call2')
-        $calls += $call.Audit
-      }
-      $record = [ordered]@{
-        turn = $k; source = 'client'; calls = $calls.Count; model = $call.Audit.model; clientVersion = $call.Audit.clientVersion
-        usage = $call.Audit.usage; modelUsage = $call.Audit.modelUsage; linesBefore = [int]$wrapperState.lines
-        failure = if ($call.Ok) { $null } else { $call.Reason }
-      }
-      if (-not $call.Ok) {
-        Write-Json $recordPath $record
-        $session.turns = $k; $session.ended = 'providerFailure'
-        Write-Json $SessionFile $session
-        "turn $k`: provider failure after one retry ($($call.Reason)); the run has ended"
-        break
-      }
-      Write-Bytes $completionPath $Utf8.GetBytes($call.Completion)
-    }
-    Write-Json $recordPath $record
+    if ($StopAt -ceq 'completionKept' -and $k -eq $StopTurn) { Stop-Relay 'completionKept' $k }
   }
   $record = Read-Json $recordPath
+  $calls = "calls $($record.calls)"
+  if ($null -ne $record.failure) {
+    $session.turns = $k
+    $session.ended = if ($record.receivedAfterEnd) { 'commandBudget' } else { 'providerFailure' }
+    Write-Json $SessionFile $session
+    "turn $k`: provider failure after the one retry, $calls, $(Format-Usage $record.usage), $([Math]::Round($clock.Elapsed.TotalSeconds, 1)) s"
+    break
+  }
+  if ($record.receivedAfterEnd) {
+    $session.turns = $k; $session.ended = 'commandBudget'
+    Write-Json $SessionFile $session
+    "turn $k`: received after the end, not given to the wrapper, completion $(Get-Length $completionPath) bytes, $calls, $(Format-Usage $record.usage), $([Math]::Round($clock.Elapsed.TotalSeconds, 1)) s"
+    break
+  }
   # The wrapper, unless it already took this completion before a stop.
   $wrapperState = Get-WrapperState
   if ([int]$wrapperState.lines -eq [int]$record.linesBefore -and $null -eq $wrapperState.ended) {
-    $said = Invoke-Wrapper @('-Completion', $completionPath, '-Reply', (Join-Path $turn 'reply.bin'))
+    Invoke-Wrapper @('-Completion', $completionPath, '-Reply', $replyPath)
+    if ($StopAt -ceq 'replyWritten' -and $k -eq $StopTurn) { Stop-Relay 'replyWritten' $k }
   }
-  else { $said = if ($null -ne $wrapperState.ended) { 'done' } else { 'taken before the stop' } }
-  "turn $k`: $said"
+  "turn $k`: $(Get-TurnRow $record), completion $(Get-Length $completionPath) bytes, reply $(Get-Length $replyPath) bytes, $calls, $(Format-Usage $record.usage), $([Math]::Round($clock.Elapsed.TotalSeconds, 1)) s"
   $session.turns = $k
-  if ($said -ceq 'done') { $session.ended = 'done' }
+  if ($null -ne (Get-WrapperState).ended) { $session.ended = 'done' }
   Write-Json $SessionFile $session
+  $relayed++
 }
 
 # 4. The grader's commands, in the registered order, and the final listing.
+$graderResults = @()
 foreach ($step in @(
     @{ Name = 'check'; File = 'check.json'; Arguments = @('-Grader', 'check') },
     @{ Name = 'testSelector'; File = 'testSelector.json'; Arguments = @('-Grader', 'testSelector', '-Selector', $Selector) },
     @{ Name = 'test'; File = 'test.json'; Arguments = @('-Grader', 'test') },
     @{ Name = 'finalIndex'; File = 'finalIndex.json'; Arguments = @('-Grader', 'finalIndex') }
   )) {
-  if (-not (Test-Path -LiteralPath (Join-Path $Paths.Grader $step.File))) { Invoke-Wrapper $step.Arguments }
+  $file = Join-Path $Paths.Grader $step.File
+  if (-not (Test-Path -LiteralPath $file)) { Invoke-Wrapper $step.Arguments }
+  $atom = 'not a document'
+  try { $atom = [string](Get-Field (Read-Json $file) 'result') } catch { }
+  $graderResults += "$($step.Name) $atom"
 }
 if (-not (Test-Path -LiteralPath (Join-Path $Paths.Listings 'final.json'))) { Invoke-Wrapper @('-Listing', 'final') }
 
@@ -382,5 +532,5 @@ if ($source -eq 'client') {
   $directory = Get-WorkingDirectory $session.uuid
   if (Test-Path -LiteralPath $directory) { Remove-Item -LiteralPath $directory -Recurse -Force }
 }
-"the run has ended: $($session.ended); $($session.turns) turns"
+"the run has ended: $($session.ended); $($session.turns) turns, $(@($session.retried).Count) retried; the grader: $($graderResults -join ', ')"
 exit 0
