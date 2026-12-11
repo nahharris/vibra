@@ -1487,23 +1487,26 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `applications` every application fact that applies the subject;
   `declarations` the declaration records of the local package, its modules
   included, at every subject. An application applies a declaration when its
-  `callee` is that declaration or its `dispatch.member` is, so at a member
-  of an interface `calls` and `applications` hold every application through
-  the contract, whatever its selection; a record projection and a
+  `callee` is that declaration, its `dispatch.member` is, or its
+  `dispatch.selected` is
+  ([Q66](#q66-the-identity-a-references-from-names-inside-an-impl-block)).
+  At a member of an interface `calls` and `applications` hold every
+  application through the contract, whatever its selection. At a member of
+  an `impl` block they hold the applications whose selection chose it, and
+  the two lists are the same there, since only a contract application
+  states a dispatch. No application applies an `impl` block or a choice, so
+  at either both lists are exact and empty. A record projection and a
   collection lookup apply no declaration and are in no list. At a member of
-  an `impl` block `calls` and `applications` are `unavailable`, since no
-  application record states which implementation a selection chose
-  ([Q66](#q66-the-identity-a-references-from-names-inside-an-impl-block)),
-  and `references` is an exact empty list, since no token names such a
-  member. The records are the index's, in their JSON form, computed from
-  the records the index reads by the builders the index uses: `references`,
-  `members`, and `declarations` are the index's records filtered by the
-  subject, and `calls` and `applications` hold the applications of every
-  body of the local package, the bodies of `impl` members included, which
-  the index states in no record until
-  [Q66](#q66-the-identity-a-references-from-names-inside-an-impl-block) is
-  answered; every fact both state is the same in both. `--include index` states the whole index, every
-  declaration included, with or without `--expand declarations`. An
+  an `impl` block `references` is an exact empty list, since no token names
+  such a member. The records are the index's, in their JSON form, computed
+  from the records the index reads by the builders the index uses:
+  `references`, `members`, and `declarations` are the index's records
+  filtered by the subject, and `calls` and `applications` hold the
+  applications of every body of the local package, the bodies of `impl`
+  members included, which the index states in the `facts` of each member's
+  entry; every fact both state is the same in both. `--include index`
+  states the whole index, every declaration included, with or without
+  `--expand declarations`. An
   expansion's status follows the chapter: `references` rests on resolution
   alone and `members` on the declaration records, so both are `exact`
   beside an error of resolution or of checking elsewhere; `calls` and
@@ -3053,16 +3056,74 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `from` to get a string, but no record states that string, so a join by
   identity finds nothing. A reference whose `from` is a top-level or owned
   declaration joins by identity to its record of `declarations`.
-- **Open; recommended answer (integrator).** State it: each entry of
-  `members` states the identity of the member or choice, and each index
-  implementation record states the block's identity, so every `from` names
-  an identity some record of the index states. The alternative is that the
-  index states no new field and a client joins a reference inside an `impl`
-  block by span. The same gap leaves an application fact silent on which
-  implementation a selection chose, so `calls` and `applications` at a
-  member of an `impl` block are `unavailable` until such an identity is
-  stated ([Q34](#q34-the-shape-of-each-expansion)).
-- **Depends.** No row yet; the index of step 33 builds nothing for it.
+- **Ruling (Hannah, 2026-12-11).** State it: each entry of `members`
+  states the identity of the member or choice as `id`, and each index
+  implementation record states the block's identity as `id`, so every
+  `from` names an identity some record of the index states. The principle
+  is referential integrity: the index is a relation, a reference's `from`
+  is a foreign key, and every value a foreign key takes is the key of a
+  record the same document states. It is the rule the index follows
+  elsewhere: a name is stated exactly where the thing named exists. The
+  field is named `id`, as a declaration record names its own identity. One
+  derivation gives each: an entry's `id` is the identity resolution gives
+  the member, the `from` of every reference written in its text, the
+  identity `query` states at its slot, and the one an edit's subject names;
+  the block's `id` is the identity of its anchor
+  ([Q46](#q46-the-anchor-of-an-impl-block-and-the-subject-key)), which
+  `query` states at the block's slot and every member's identity starts
+  with.
+- **Ruling (integrator), for Hannah's review.** An application states the
+  member its selection executes. The dispatch fact gains `selected`, beside
+  `selection`: the kind and the thing chosen (`implementation` already
+  names a block's record, and one word names one thing). It is present
+  exactly when the member executed is a declared one: the member of the
+  `impl` block a `static` selection chose, local or of another package, as
+  `callee`, `member`, and `to` name identities of a dependency or `@std`; and
+  for `default` the interface member itself, equal to `member`. It is absent
+  for a structural selection, whose generated member is declared nowhere,
+  and for `closed` and `dynamic`. The entry of an `impl` member states the
+  body side of a declaration's `facts`, all of it, `effects` and
+  `applications`, by the rule the index already has (a declaration with no
+  body has no body side, so a choice has none); it states no claim and no
+  witness of its own, since none exists: they are its owner's. Q34's
+  definitions hold unchanged with an `impl` member as the subject, with one
+  sentence extended: an application applies a declaration when its `callee`,
+  its `dispatch.member`, or its `dispatch.selected` is that declaration. So at
+  an `impl` member `applications` is every application that applies it and
+  `calls` those of kind `@function`, `@procPlan`, or `@contract`; the two are
+  equal there, since only a contract application carries a dispatch, and at
+  a default member taken by `default` an application is listed once. An
+  application whose selection is `closed` or `dynamic` applies the interface
+  member alone and is listed there with its selection stated; as for a
+  function passed as a value, `calls` never claims every execution. A
+  status is the join of the statuses of what the list was computed from, so
+  such an application makes no list `recovered`. One rule answers every
+  subject: an `impl` block and a choice are applied by no application, and
+  nothing at either is left uncomputed, so both lists are exact and empty,
+  as at a top-level `type Name of U8 endtype`. Referential integrity covers
+  every identity-valued field: each identity the index states that names a
+  declaration of the local package (a reference's `from` and `to`, `owner`,
+  `callee`, a dispatch fact's `contract`, `member`, and `selected`, an
+  entry's `member`, and the `seed` of a declared type, an interface key, or a
+  row's entity) is an identity a record of the same index states, and an
+  identity of another package is outside it, as it is for `to`. A
+  declaration is of the local package as the index decides it: resolution
+  lists it in a module of the local package. No claim and no witness moves.
+- **Depends.** Rows `V2-TOOL-index-impl-signature-reference`,
+  `V2-TOOL-index-impl-body-reference`,
+  `V2-TOOL-index-impl-choice-reference`, `V2-TOOL-index-dispatch-selected`,
+  `V2-TOOL-index-impl-member-facts`, `V2-TOOL-query-calls-impl-member`,
+  `V2-TOOL-query-applications-impl-member`,
+  `V2-TOOL-query-calls-interface-member-every-selection`,
+  `V2-TOOL-query-applications-default-once`, and
+  `V2-TOOL-query-calls-choice`; the host tests
+  `every_from_names_an_identity_a_record_states` in
+  `crates/vibra-conformance/tests/it/index_integrity.rs`,
+  `an_implementation_states_its_identities` in
+  `crates/vibra-workspace/tests/it/index.rs`, and
+  `rb21_calls_at_an_interface_member_hold_its_contract_applications` and
+  `calls_hold_the_applications_of_an_impl_member_s_body` in
+  `crates/vibra-workspace/tests/it/query_expansions.rs`.
 
 ### Q67. What a module that does not parse leaves of the workspace's facts
 

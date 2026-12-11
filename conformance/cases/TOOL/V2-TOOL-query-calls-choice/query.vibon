@@ -1,0 +1,17 @@
+{
+  subject: "@hello.main.Name.impl.\"Source\".Item"
+  resolvedKind: "slot"
+  identity: {
+    kind: "@associatedType"
+    canonical: "sha256:9d26e37673f20c4cd8bb53c696966fd8b53f894cd256e54fa5b897ffbb04d5f1.Item"
+  }
+  metadata: {
+    identity: {
+      canonical: "sha256:9d26e37673f20c4cd8bb53c696966fd8b53f894cd256e54fa5b897ffbb04d5f1.Item"
+      kind: "@associatedType"
+    }
+    nodeId: "src/hello/main.vib#85-108"
+    resolvedKind: "slot"
+  }
+  expansions: {applications: [] calls: []}
+}

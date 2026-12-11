@@ -2,12 +2,13 @@
 
 The evidence that M3 meets the [exit evidence](README.md#exit-evidence) of
 its README. Each line names the case, the host test, or the record that
-shows it. The commands ran on Windows 11 in the worktree of `m3/44-m3-exit`,
-on `v0.0.2-m3/44-m3-exit` (steps 01 to 43, the integration branch at
-`3f571318`, and the commits of step 44), with `--locked --offline`,
-`CARGO_BUILD_JOBS=4`, and `RUSTFLAGS=-D warnings`. The engine the gate runs
-on is the one frozen at `3eb7a9ac` for the repair scenario: step 44 changes
-tests, cases, and documents only.
+shows it. The commands ran on Windows 11 in the worktree of `m3/q66`, on
+`v0.0.2-m3/q66-impl-identities` (steps 01 to 44, the integration branch at
+`767de565` with Q64, and the commits of Q66), with `--locked --offline`,
+`CARGO_BUILD_JOBS=4`, and `RUSTFLAGS=-D warnings`. The repair scenario ran
+on the engine frozen at `3eb7a9ac`; Q64 and Q66 change the engine after its
+grading, and the counts of [Both suites](#both-suites) are of the head that
+holds both.
 
 ## Status
 
@@ -155,9 +156,9 @@ cargo doc --locked --offline --workspace --no-deps --all-features
 ```
 
 The last runs with `RUSTDOCFLAGS=-D warnings`. The counts below are of
-`41665d1d`; the commit that writes them changes this document alone.
+`80c5e227`; the commit that writes them changes this document alone.
 Windows is measured on this machine with the commands above, and Linux,
-macOS, and Windows in the pull request's run 48697213679. The pull
+macOS, and Windows in the pull request's run 48788478783. The pull
 request's `check` job runs
 `cargo test --locked --offline --workspace --all-targets --all-features`,
 the whole workspace, so its counts exceed the host suite's eleven
@@ -168,11 +169,11 @@ runs on this machine alone.
 | --- | --- | --- | --- | --- |
 | corpus, `readerV2` | 181 passed, 0 failed, 0 unknown, 0 unavailable | the same | the same | the same |
 | corpus, `staticV2` | 857 passed, 0 failed, 0 unknown, 0 unavailable | the same | the same | the same |
-| corpus, `interpreterV2` | 388 passed, 0 failed, 0 unknown, 0 unavailable | the same | the same | the same |
-| corpus, `toolingV2` | 290 passed, 0 failed, 0 unknown, 0 unavailable | the same | the same | the same |
-| corpus, total | 1,716 passed, 0 failed, 0 unknown, 0 unavailable | the same | the same | the same |
-| the host suite, eleven packages | 2,868 passed, 0 failed, 6 ignored | | | |
-| the workspace's tests | | 3,353 passed, 0 failed, 6 ignored | 3,365 passed, 0 failed, 6 ignored | 3,365 passed, 0 failed, 6 ignored |
+| corpus, `interpreterV2` | 389 passed, 0 failed, 0 unknown, 0 unavailable | the same | the same | the same |
+| corpus, `toolingV2` | 309 passed, 0 failed, 0 unknown, 0 unavailable | the same | the same | the same |
+| corpus, total | 1,736 passed, 0 failed, 0 unknown, 0 unavailable | the same | the same | the same |
+| the host suite, eleven packages | 2,875 passed, 0 failed, 6 ignored | | | |
+| the workspace's tests | | 3,360 passed, 0 failed, 6 ignored | 3,372 passed, 0 failed, 6 ignored | 3,372 passed, 0 failed, 6 ignored |
 | `fmt --check` | exit 0 | skipped | exit 0 | skipped |
 | `clippy` | exit 0 | exit 0 | exit 0 | exit 0 |
 | `revisions.ps1 -Check` | exit 0, "every expected revision is current" | | | |
@@ -342,7 +343,7 @@ test, named in the audit with the sentence that makes it so:
 | --- | --- | --- |
 | `V2-TOOL-query-index-bounded` | `vibra-cli` `query_index::an_index_past_the_bound_is_the_exhausted_envelope` | `outputBytes` is fixed at 16 MiB, so the index past it is a generated tree of 10,000 functions, which no hand-written case holds |
 | `V2-TOOL-query-expand-bounded` | `vibra-cli` `query_expansions::an_expansion_past_the_bound_is_the_exhausted_envelope` | the same bound: the expansion past it is a generated tree of 20,000 references |
-| `V2-TOOL-edit-vendored-subject-invalid` | `vibra-workspace` `edit_apply::atk_edit_apply_vendored_refused` | no lock and no vendor directory is captured in this release, so no subject can name a module under `dep/`; the host test refuses a plan document under `dep/` before the first move |
+| `V2-TOOL-edit-vendored-subject-invalid` | `vibra-workspace` `edit_apply::atk_edit_apply_vendored_refused` | no lock and no vendor directory is captured in this release, so no subject names a module of a vendored tree, and a file under `dep/` that no package declared by `@path` holds is closed ([Q64](spec-questions.md#q64-a-path-dependency-under-dep)); the host test refuses a plan document at `dep/x/src/x.vib`, of no declared package, before the first move |
 | `V2-RUNTIME-run-stale-approval-refused` | `vibra-cli` `approval::run_stale_approval_refused` | the refusal needs a pin on the stale approval, which no case input carries |
 | `V2-GRANT-approval-round-trip` | `vibra-workspace` `approval::round_trip` | the row compares the encoder's canonical bytes, which a case, comparing decoded values, does not observe |
 | `V2-TOOL-index-round-trip` | `vibra-workspace` `index::the_index_round_trips` | the row compares the canonical bytes of the index written as VIBON |
@@ -582,7 +583,6 @@ the machine: alone the rows take about 7 s, and loaded runs passed 30 s.
 | a contract call on an interface's type parameter whose bound leaves an associated type open | the checker of M1 | `V2-PROJECT-test-unavailable-closure` |
 | a time limit on any service | no service has one ([Q29](spec-questions.md#q29-a-time-limit)) | the slow checks above |
 | the slow checks: an index past 10,000 declarations in a debug build within a minute | no milestone names it | [Slow checks](#slow-checks) |
-| the forms the open questions leave as they stand: an edit under a `@path` dependency inside `dep/`, a join by identity of a reference inside an `impl` block, `calls` and `applications` at a member of an `impl` block | the owner's answers to Q64 and Q66 | [Open with the owner](#open-with-the-owner) |
 
 ## Engine findings
 
@@ -607,17 +607,41 @@ alone precedes the hold and is invalid input whatever the package's state.
 ## Specification questions
 
 Every question of the [question list](spec-questions.md) from Q1 to Q68
-has a ruling except Q64 and Q66, which are open with the owner. The rulings
-are in the chapters each question's anchor names and in the question list.
-Hannah ruled Q1, Q2, Q6 to Q10, Q14 to Q16, Q19, Q20, Q22, Q23, Q27, Q28,
-Q30, Q31, Q33, Q38 to Q42, Q44, Q45, Q48, Q49, Q56, Q57, Q61, and Q62, and
-the first rule of Q17 through Q44; the integrator ruled the others on her
-delegation. Of those, Q50, Q53, Q54, Q55, Q58, Q60, and Q63 are marked
-provisional; Q61's `cause` became `causes` under review rulings she has not
-yet seen; and Q67 and Q68 await her review.
+has a ruling. The rulings are in the chapters each question's anchor names
+and in the question list. Hannah ruled Q1, Q2, Q6 to Q10, Q14 to Q16, Q19,
+Q20, Q22, Q23, Q27, Q28, Q30, Q31, Q33, Q38 to Q42, Q44, Q45, Q48, Q49,
+Q56, Q57, Q61, and Q62, and the first rule of Q17 through Q44, and on
+2026-12-11 Q64 and Q66; the integrator ruled the others on her delegation.
+Of those, Q50, Q53, Q54, Q55, Q58, Q60, and Q63 are marked provisional;
+Q61's `cause` became `causes` under review rulings she has not yet seen;
+and the integrator's consequence under Q64, the integrator's rulings under
+Q66, Q67, and Q68 await her review.
 
 ### Ruled, the owner's review pending
 
+- **Q64. A `@path` dependency under `dep/`, the integrator's consequence.**
+  Hannah ruled that the unit list decides. The integrator reads the ruling
+  as one rule for every file under the workspace's `dep/`: a file is local
+  exactly when a package a project file declares by `@path` holds it, and
+  is then what it would be anywhere else, a module of a unit a destination
+  of an edit and any other file of the package the syntax-only destination
+  of Q63; any other file under `dep/` is closed, since without a lock a
+  vendored tree cannot be told apart. Rows
+  `V2-TOOL-*-path-dependency-under-dep*`.
+- **Q66. The identities inside an `impl` block, the integrator's rulings.**
+  Hannah ruled that the index states the `id` of every entry and every
+  implementation record. The integrator ruled: the dispatch fact states
+  `selected`, the member a `static` selection of an `impl` block executes,
+  local or of another package, or for `default` the interface member, and
+  nothing for a structural, `closed`, or `dynamic` one; an `impl` member's
+  entry states the body side of its `facts`, and no claim or witness; Q34's
+  `applies` extends to `dispatch.selected`, so `calls` and `applications`
+  at an `impl` member are exact, and at a block or a choice exact and
+  empty; no list is `recovered` for a `closed` or `dynamic` application;
+  referential integrity covers every identity-valued field that names a
+  declaration of the local package. No claim or witness moves. Rows
+  `V2-TOOL-index-impl-*`, `V2-TOOL-index-dispatch-selected`,
+  `V2-TOOL-query-calls-*`, `V2-TOOL-query-applications-*`.
 - **Q67. What a module that does not parse leaves of the workspace's
   facts.** A snapshot holding a module the reader rejects has a revision
   and no checked program: the index and every expansion are `unavailable`,
@@ -639,12 +663,6 @@ yet seen; and Q67 and Q68 await her review.
 
 Each is a sentence the owner can answer; none is ruled here.
 
-- **Q66. The identity a reference's `from` names inside an `impl` block.**
-  Do the index's `members` entries and implementation records state the
-  identities of the members, choices, and blocks, so that every `from`
-  joins by identity, or does a client join a reference inside an `impl`
-  block by span? Until then `calls` and `applications` at a member of an
-  `impl` block are `unavailable`.
 - **An edit whose resulting check holds only `@tool.unavailable`.** It
   answers `@command.diagnostics`, status `refuted`. It lies between two
   sentences: chapter 05's edit table, "written, with resulting errors:

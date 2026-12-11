@@ -9,7 +9,7 @@
     "format": { "const": "@index.v2" },
     "revision": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
     "declarations": {
-      "description": "Every declaration record of the local package, its modules included and no member of an impl block, sorted by the UTF-8 bytes of id; empty unless the declarations expansion is asked for.",
+      "description": "Every declaration record of the local package, its modules included and no member of an impl block, sorted by the UTF-8 bytes of id, with or without the declarations expansion.",
       "type": "array",
       "items": { "$ref": "urn:vibra:schema:v2:query:expansions#/$defs/declaration" }
     },
@@ -19,29 +19,41 @@
       "items": { "$ref": "#/$defs/implementation" }
     },
     "references": {
-      "description": "Every reference of the local package, each with the declaration resolution bound it to, sorted by source, then start, then end.",
+      "description": "Every reference of the local package, each with the declaration resolution bound it to, sorted by source, then start, then end. Its from is an identity a record of the same index states: the id of a declaration record, of an implementation record, or of an entry of its members.",
       "type": "array",
       "items": { "$ref": "urn:vibra:schema:v2:query:expansions#/$defs/reference" }
     }
   },
   "$defs": {
+    "blockIdentity": {
+      "description": "The identity of an impl block: its anchor hashed as a declaration's is, with the kind @impl and its target as the name.",
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "memberIdentity": {
+      "description": "The identity of a member or a choice of an impl block: its block's identity, '.', and its name.",
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}\\.[A-Za-z][A-Za-z0-9]*$"
+    },
     "implementation": {
-      "description": "An index implementation record: the implementation record, the span and formatted text of its impl block, and its members in written order.",
+      "description": "An index implementation record: the identity of its impl block, the implementation record, the span and formatted text of the block, and its members in written order.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["implementation", "source", "text", "members"],
+      "required": ["id", "implementation", "source", "text", "members"],
       "properties": {
+        "id": { "$ref": "#/$defs/blockIdentity" },
         "implementation": { "$ref": "#/$defs/implementationRecord" },
         "source": { "$ref": "urn:vibra:schema:v2:query:effects#/$defs/spanRecord" },
         "text": { "type": "string" },
         "members": {
           "type": "array",
           "items": {
-            "description": "A member of the block, a choice included: the identity of the contract member it implements (for a choice, the associated type it chooses), its span, its signature record over the implementation's binders (null for a choice, as an associated type has none), and its formatted text.",
+            "description": "A member of the block, a choice included: its own identity (the block's identity, '.', and its name), the identity of the contract member it implements (for a choice, the associated type it chooses), its span, its signature record over the implementation's binders (null for a choice, as an associated type has none), its formatted text, and the body side of its facts (null for a choice, which has no body; it states no claim and no witness, which are its owner's).",
             "type": "object",
             "additionalProperties": false,
-            "required": ["member", "source", "signature", "text"],
+            "required": ["id", "member", "source", "signature", "text", "facts"],
             "properties": {
+              "id": { "$ref": "#/$defs/memberIdentity" },
               "member": { "$ref": "urn:vibra:schema:v2:query:expansions#/$defs/identity" },
               "source": { "$ref": "urn:vibra:schema:v2:query:effects#/$defs/spanRecord" },
               "signature": {
@@ -50,9 +62,33 @@
                   { "type": "null" }
                 ]
               },
-              "text": { "type": "string" }
+              "text": { "type": "string" },
+              "facts": {
+                "oneOf": [
+                  { "type": "null" },
+                  { "$ref": "#/$defs/entryFacts" }
+                ]
+              }
             }
           }
+        }
+      }
+    },
+    "entryFacts": {
+      "description": "The body side of a declaration's facts, for the body of a member of an impl block: effects and applications rest on that body checked to its end and are null otherwise; an empty applications list is a body checked whole that applies nothing.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["effects", "applications"],
+      "properties": {
+        "effects": { "$ref": "urn:vibra:schema:v2:query:expansions#/$defs/nullableRow" },
+        "applications": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "array",
+              "items": { "$ref": "urn:vibra:schema:v2:query:expansions#/$defs/application" }
+            }
+          ]
         }
       }
     },

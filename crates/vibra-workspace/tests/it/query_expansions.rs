@@ -981,10 +981,26 @@ fn source_key(record: &Json) -> (String, u64, u64) {
 }
 
 /// Whether the application fact `record` applies `subject`: its `callee`
-/// is the subject, or its `dispatch.member` is (Q34).
+/// is the subject, or its `dispatch.member` is, or its `dispatch.selected`
+/// is (Q34, Q66).
 fn applies(record: &Json, subject: &str) -> bool {
+    let dispatch = field(record, "dispatch");
     field(record, "callee") == &string(subject)
-        || matches!(field(record, "dispatch"), Json::Object(_) if field(field(record, "dispatch"), "member") == &string(subject))
+        || matches!(dispatch, Json::Object(_)
+            if field(dispatch, "member") == &string(subject)
+                || field(dispatch, "selected") == &string(subject))
+}
+
+/// The `applications` of the `facts` of `record`, a declaration record or
+/// an entry of an implementation record's `members`, where stated.
+fn stated_applications(record: &Json) -> Vec<Json> {
+    match field(record, "facts") {
+        Json::Object(_) => match field(field(record, "facts"), "applications") {
+            Json::Array(applications) => applications.clone(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    }
 }
 
 /// The index's records that the expansion `expand` at `subject` is, by
@@ -992,8 +1008,9 @@ fn applies(record: &Json, subject: &str) -> bool {
 /// the subject; `members` the declaration records whose `owner` is the
 /// subject, or for a module the records of its module with no `owner`;
 /// `calls` and `applications` the application facts of the declaration
-/// records' `facts` that apply the subject, `calls` those of kind
-/// `@function`, `@procPlan`, or `@contract`, sorted by `source`.
+/// records' `facts` and of the `facts` of the entries of the implementation
+/// records that apply the subject, `calls` those of kind `@function`,
+/// `@procPlan`, or `@contract`, sorted by `source`.
 fn filtered(index: &Json, subject: &str, expand: Expand) -> Vec<Json> {
     let declarations = elements(field(index, "declarations"));
     match expand {
@@ -1022,18 +1039,13 @@ fn filtered(index: &Json, subject: &str, expand: Expand) -> Vec<Json> {
                 .collect()
         }
         Expand::Calls | Expand::Applications => {
+            let entries = elements(field(index, "implementations"))
+                .iter()
+                .flat_map(|implementation| elements(field(implementation, "members")));
             let mut found = declarations
                 .iter()
-                .filter_map(|record| match field(record, "facts") {
-                    Json::Object(_) => {
-                        match field(field(record, "facts"), "applications") {
-                            Json::Array(applications) => Some(applications.clone()),
-                            _ => None,
-                        }
-                    }
-                    _ => None,
-                })
-                .flatten()
+                .chain(entries)
+                .flat_map(stated_applications)
                 .filter(|record| applies(record, subject))
                 .filter(|record| {
                     expand == Expand::Applications
@@ -1133,10 +1145,11 @@ fn rb07_every_expansion_is_the_index_filtered() {
 /// RB-21, `V2-TOOL-fix-query-calls-interface-member`: an application
 /// through the contract applies the interface member its dispatch names, so
 /// `calls` and `applications` at `Source.first` hold `helper`'s one
-/// `@contract` fact, `exact` in a sound tree. At the member of the `impl`
-/// block no application record states which implementation a selection
-/// chose: `calls` and `applications` are `unavailable`, and `references` is
-/// an exact empty list, since no token names such a member.
+/// `@contract` fact, `exact` in a sound tree. The selection is `static`
+/// and its `dispatch.selected` is the member of the `impl` block, so at that
+/// member `calls` and `applications` hold the same one fact, `exact`, the
+/// index's records filtered by the entry's `id` (Q66); `references` is an
+/// exact empty list, since no token names such a member.
 #[test]
 fn rb21_calls_at_an_interface_member_hold_its_contract_applications() {
     let (_directory, capture) = captured_files("rb21", &[("src/app/m.vib", RB07)]);
@@ -1156,11 +1169,29 @@ fn rb21_calls_at_an_interface_member_hold_its_contract_applications() {
             );
         }
     }
-    let (_, members) = answered(&capture, "@app.m.Source.impl.\"I32\".first");
+    let (index, members) = answered(&capture, "@app.m.Source.impl.\"I32\".first");
+    let [implementation] = elements(field(&index, "implementations")) else {
+        panic!("{index:?}");
+    };
+    let [entry] = elements(field(implementation, "members")) else {
+        panic!("{implementation:?}");
+    };
+    let Json::String(selected) = field(entry, "id") else {
+        panic!("{entry:?}");
+    };
     for (expand, member) in &members {
         match expand {
             Expand::Calls | Expand::Applications => {
-                assert_eq!(member, &Member::unavailable(), "{expand:?}");
+                let (items, status) = stated_list(member);
+                assert_eq!(status, MemberStatus::Exact, "{expand:?}");
+                assert_eq!(items, filtered(&index, selected, *expand), "{expand:?}");
+                let [application] = items.as_slice() else {
+                    panic!("{expand:?}: {items:?}");
+                };
+                let dispatch = field(application, "dispatch");
+                assert_eq!(field(dispatch, "member"), &string(&first));
+                assert_eq!(field(dispatch, "selection"), &string("@static"));
+                assert_eq!(field(dispatch, "selected"), &string(selected));
             }
             Expand::References => {
                 assert_eq!(stated_list(member), (Vec::new(), MemberStatus::Exact));
@@ -1211,9 +1242,9 @@ fn helper\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\
 /// Q34 and Q66, `V2-TOOL-fix-query-calls-from-impl-member`: `calls` and
 /// `applications` hold the applications of every body of the local
 /// package, the bodies of `impl` members included, which the index states
-/// in no record until Q66: at `helper`, which only the body of the member
-/// of the `impl` block calls, both hold that one `@function` application,
-/// `exact`, while the index's records filtered by `helper` hold none.
+/// in the `facts` of the member's entry: at `helper`, which only the body
+/// of the member of the `impl` block calls, both hold that one `@function`
+/// application, `exact`, the index's records filtered by `helper`.
 #[test]
 fn calls_hold_the_applications_of_an_impl_member_s_body() {
     let (_directory, capture) =
@@ -1236,7 +1267,7 @@ fn calls_hold_the_applications_of_an_impl_member_s_body() {
                 &Json::Integer(call),
                 "{expand:?}: {application:?}"
             );
-            assert_eq!(filtered(&index, &helper, *expand), Vec::new(), "{expand:?}");
+            assert_eq!(filtered(&index, &helper, *expand), items, "{expand:?}");
         }
     }
 }
