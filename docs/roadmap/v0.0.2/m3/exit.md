@@ -156,9 +156,9 @@ cargo doc --locked --offline --workspace --no-deps --all-features
 ```
 
 The last runs with `RUSTDOCFLAGS=-D warnings`. The counts below are of
-`41665d1d`; the commit that writes them changes this document alone.
+`80c5e227`; the commit that writes them changes this document alone.
 Windows is measured on this machine with the commands above, and Linux,
-macOS, and Windows in the pull request's run 48697213679. The pull
+macOS, and Windows in the pull request's run 48788478783. The pull
 request's `check` job runs
 `cargo test --locked --offline --workspace --all-targets --all-features`,
 the whole workspace, so its counts exceed the host suite's eleven
@@ -169,11 +169,11 @@ runs on this machine alone.
 | --- | --- | --- | --- | --- |
 | corpus, `readerV2` | 181 passed, 0 failed, 0 unknown, 0 unavailable | the same | the same | the same |
 | corpus, `staticV2` | 857 passed, 0 failed, 0 unknown, 0 unavailable | the same | the same | the same |
-| corpus, `interpreterV2` | 388 passed, 0 failed, 0 unknown, 0 unavailable | the same | the same | the same |
-| corpus, `toolingV2` | 290 passed, 0 failed, 0 unknown, 0 unavailable | the same | the same | the same |
-| corpus, total | 1,716 passed, 0 failed, 0 unknown, 0 unavailable | the same | the same | the same |
-| the host suite, eleven packages | 2,868 passed, 0 failed, 6 ignored | | | |
-| the workspace's tests | | 3,353 passed, 0 failed, 6 ignored | 3,365 passed, 0 failed, 6 ignored | 3,365 passed, 0 failed, 6 ignored |
+| corpus, `interpreterV2` | 389 passed, 0 failed, 0 unknown, 0 unavailable | the same | the same | the same |
+| corpus, `toolingV2` | 309 passed, 0 failed, 0 unknown, 0 unavailable | the same | the same | the same |
+| corpus, total | 1,736 passed, 0 failed, 0 unknown, 0 unavailable | the same | the same | the same |
+| the host suite, eleven packages | 2,875 passed, 0 failed, 6 ignored | | | |
+| the workspace's tests | | 3,360 passed, 0 failed, 6 ignored | 3,372 passed, 0 failed, 6 ignored | 3,372 passed, 0 failed, 6 ignored |
 | `fmt --check` | exit 0 | skipped | exit 0 | skipped |
 | `clippy` | exit 0 | exit 0 | exit 0 | exit 0 |
 | `revisions.ps1 -Check` | exit 0, "every expected revision is current" | | | |
