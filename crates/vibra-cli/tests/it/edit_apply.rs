@@ -2351,7 +2351,10 @@ fn atk_edit_apply_path_dependency_under_dep() {
     assert_eq!(documents.as_array().map(Vec::len), Some(1), "{documents}");
     assert_eq!(documents[0]["path"], DEP_MODULE);
     assert_eq!(documents[0]["written"], true);
-    assert!(state(tree.path()) == expected, "the tree is the plan's result");
+    assert!(
+        state(tree.path()) == expected,
+        "the tree is the plan's result"
+    );
 }
 
 /// `ATK-fmt-write-path-dependency-under-dep`: `fmt --write` of the module
@@ -2365,7 +2368,11 @@ fn atk_fmt_write_path_dependency_under_dep() {
     let tree = case_tree(UNDER_DEP);
     let canonical = tree.read(DEP_MODULE);
     let loosen = |text: &str| {
-        text.replacen("fn cents\n  returns r: I32\n", "fn cents returns r: I32\n", 1)
+        text.replacen(
+            "fn cents\n  returns r: I32\n",
+            "fn cents returns r: I32\n",
+            1,
+        )
     };
     let loose = loosen(&canonical);
     assert_ne!(loose, canonical);
@@ -2375,7 +2382,10 @@ fn atk_fmt_write_path_dependency_under_dep() {
     let written = json(tree.path(), &["fmt", DEP_MODULE, "--write"]);
     assert_eq!(written.code, 0, "{}", written.document);
     assert_eq!(written.document["payload"]["written"], true);
-    assert!(state(tree.path()) == expected, "the tree is the formatted one");
+    assert!(
+        state(tree.path()) == expected,
+        "the tree is the formatted one"
+    );
     tree.write(
         DEP_MODULE,
         &loosen(&canonical.replacen("return 100i32", "return nowhere", 1)),
@@ -2429,7 +2439,11 @@ fn atk_fmt_write_under_dep_closed() {
         "dep/loose/project.vibon",
         "{format: @project.v2 package: {name: \"loose\" version: \"0.1.0\"} targets: [{name: @loose kind: @lib root: \"src/loose\"}] dependencies: [:]}\n",
     );
-    let closed = ["dep/notes.vibon", "dep/y/notes.vibon", "dep/loose/notes.vibon"];
+    let closed = [
+        "dep/notes.vibon",
+        "dep/y/notes.vibon",
+        "dep/loose/notes.vibon",
+    ];
     for path in closed {
         tree.write(path, "{a:   1}\n");
     }
