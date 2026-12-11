@@ -2301,6 +2301,158 @@ fn atk_fix_edit_fmt_closed_directories_preview() {
     }
 }
 
+// Q64: what is local under the workspace's `dep/` is decided by what the
+// project files declare.
+
+/// The tree whose project declares the `@path` dependency `money` at
+/// `dep/money`.
+const UNDER_DEP: &str = "V2-TOOL-edit-path-dependency-under-dep";
+
+/// The module of that dependency.
+const DEP_MODULE: &str = "dep/money/src/money/cents.vib";
+
+/// `state` of `tree` with the file `path` holding `text`.
+fn state_with(tree: &TempDir, path: &str, text: &str) -> Vec<(String, Vec<u8>)> {
+    let mut expected = state(tree.path());
+    let entry = expected
+        .iter_mut()
+        .find(|(found, _)| found == path)
+        .expect("the file is in the tree");
+    entry.1 = text.as_bytes().to_vec();
+    expected
+}
+
+/// `ATK-edit-apply-path-dependency-under-dep`: the replace of a body of the
+/// `@path` dependency under the workspace's `dep/` is written, its one
+/// document that module; the tree after it is the tree before with that
+/// body replaced, byte for byte, and a file under `dep/` that no package
+/// holds is unchanged.
+#[test]
+fn atk_edit_apply_path_dependency_under_dep() {
+    let tree = case_tree(UNDER_DEP);
+    tree.write("dep/loose.vibon", "{a:   1}\n");
+    let module = tree.read(DEP_MODULE);
+    let replaced = module.replacen("return 100i32", "return 200i32", 1);
+    assert_ne!(replaced, module);
+    let expected = state_with(&tree, DEP_MODULE, &replaced);
+    let written = json(
+        tree.path(),
+        &[
+            "edit",
+            "replace",
+            "@money.cents.cents.do",
+            "\"return 200i32\"",
+            "--write",
+        ],
+    );
+    assert_eq!(written.code, 0, "{}", written.document);
+    assert_eq!(written.document["payload"]["applied"], true);
+    let documents = &written.document["payload"]["plan"]["documents"];
+    assert_eq!(documents.as_array().map(Vec::len), Some(1), "{documents}");
+    assert_eq!(documents[0]["path"], DEP_MODULE);
+    assert_eq!(documents[0]["written"], true);
+    assert!(state(tree.path()) == expected, "the tree is the plan's result");
+}
+
+/// `ATK-fmt-write-path-dependency-under-dep`: `fmt --write` of the module
+/// of the `@path` dependency under the workspace's `dep/` writes it in its
+/// canonical form, as a local module's; the tree after it is the tree
+/// before with that module canonical, byte for byte, and a file under
+/// `dep/` that no package holds is unchanged. It is a captured module, so
+/// its candidate text is checked: an unknown name prevents the write.
+#[test]
+fn atk_fmt_write_path_dependency_under_dep() {
+    let tree = case_tree(UNDER_DEP);
+    let canonical = tree.read(DEP_MODULE);
+    let loosen = |text: &str| {
+        text.replacen("fn cents\n  returns r: I32\n", "fn cents returns r: I32\n", 1)
+    };
+    let loose = loosen(&canonical);
+    assert_ne!(loose, canonical);
+    tree.write(DEP_MODULE, &loose);
+    tree.write("dep/loose.vibon", "{a:   1}\n");
+    let expected = state_with(&tree, DEP_MODULE, &canonical);
+    let written = json(tree.path(), &["fmt", DEP_MODULE, "--write"]);
+    assert_eq!(written.code, 0, "{}", written.document);
+    assert_eq!(written.document["payload"]["written"], true);
+    assert!(state(tree.path()) == expected, "the tree is the formatted one");
+    tree.write(
+        DEP_MODULE,
+        &loosen(&canonical.replacen("return 100i32", "return nowhere", 1)),
+    );
+    let before = state(tree.path());
+    let refused = json(tree.path(), &["fmt", DEP_MODULE, "--write"]);
+    assert_eq!(refused.code, 1, "{}", refused.document);
+    assert_eq!(refused.document["payload"]["written"], false);
+    assert!(
+        codes(&refused.document)
+            .iter()
+            .any(|code| code == "@name.unknownSymbol"),
+        "{}",
+        refused.document
+    );
+    assert!(state(tree.path()) == before, "nothing is written");
+}
+
+/// `ATK-fmt-write-path-dependency-under-dep-syntax-only`: a file of the
+/// package declared by `@path` under the workspace's `dep/` that is no
+/// module is a syntax-only destination, as it is in a package anywhere
+/// else, the package's own `approvals/` an ordinary directory: the preview
+/// plans it and the write writes it, the tree otherwise equal byte for
+/// byte.
+#[test]
+fn atk_fmt_write_path_dependency_under_dep_syntax_only() {
+    let tree = case_tree(UNDER_DEP);
+    for path in ["dep/money/notes.vibon", "dep/money/approvals/x.vibon"] {
+        tree.write(path, "{a:   1}\n");
+        let preview = json(tree.path(), &["fmt", path]);
+        assert_eq!(preview.code, 0, "{path}: {}", preview.document);
+        assert_eq!(preview.document["payload"]["changed"], true, "{path}");
+        assert_eq!(tree.read(path), "{a:   1}\n", "{path}");
+        let expected = state_with(&tree, path, "{a: 1}\n");
+        let written = json(tree.path(), &["fmt", path, "--write"]);
+        assert_eq!(written.code, 0, "{path}: {}", written.document);
+        assert_eq!(written.document["payload"]["written"], true, "{path}");
+        assert!(state(tree.path()) == expected, "{path}: the tree");
+    }
+}
+
+/// `ATK-fmt-write-under-dep-closed`: under the workspace's `dep/`, a file no
+/// package declared by `@path` holds is closed: one directly under `dep/`,
+/// one under a directory no project file marks, and one of a package no
+/// project declares; `fmt` of each, preview and write, is invalid input, and
+/// so is an edit's subject in that package's project file, the tree equal.
+#[test]
+fn atk_fmt_write_under_dep_closed() {
+    let tree = case_tree(UNDER_DEP);
+    tree.write(
+        "dep/loose/project.vibon",
+        "{format: @project.v2 package: {name: \"loose\" version: \"0.1.0\"} targets: [{name: @loose kind: @lib root: \"src/loose\"}] dependencies: [:]}\n",
+    );
+    let closed = ["dep/notes.vibon", "dep/y/notes.vibon", "dep/loose/notes.vibon"];
+    for path in closed {
+        tree.write(path, "{a:   1}\n");
+    }
+    for path in closed {
+        let answered = twins(tree.path(), &["fmt", path]);
+        assert_eq!(answered["code"], 2, "{path}: {answered}");
+        assert_eq!(answered["result"], "@command.invalidInput", "{path}");
+        assert_eq!(tree.read(path), "{a:   1}\n", "{path}");
+    }
+    refused_both_ways(
+        &tree,
+        &[
+            "edit",
+            "replace",
+            "@\"dep/loose/project.vibon\".package",
+            "{name: \"x\" version: \"0.1.0\"}",
+        ],
+        2,
+        "@command.invalidInput",
+        None,
+    );
+}
+
 /// `ATK-fix-edit-not-the-result` (RE-03): another program rewrites the
 /// unedited module `src/app/model.vib` after the replay of tree P's write;
 /// the tree read again is not the plan's result, and the envelope says so:

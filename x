@@ -1,0 +1,1 @@
+C:\Users\jorge\AppData\Local\Temp\claude\397b5e5f2a6efaf3\c4c852e7-544d-4952-876b-eb55fd45ea0f\scratchpad\q64corpus\cases\TOOL\V2-TOOL-format-path-dependency-under-dep\formatted.vib
