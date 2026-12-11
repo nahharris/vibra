@@ -1,0 +1,14 @@
+grade of <W>\target\repair\run (the seed is sealed: numbers only; grade.json holds the reasons)
+F1 holds: admitted 7, without a valid envelope 0
+F2 holds: envelopes 13, naming another approval or state 0
+F3 holds: applications 1, the repairing one at line 9
+F4 holds: the failure read at line 2
+F5 holds: the preview at line 7
+F6 holds: the selector passed at line 10
+F7 holds: rows 10 of 40, applications 1 of 3
+F8 holds: errors 0, approvals of the pin @current 1
+F9 holds: selected 7, passed 7, the selector's test 1
+F10 holds: pinned paths that differ 0
+F11 holds: failing reasons 0
+every clause of Failed holds; the seed is sealed: give -Sealed and -SealedSha256 to answer R1 to R5
+outcome: not failed; the seed is sealed
