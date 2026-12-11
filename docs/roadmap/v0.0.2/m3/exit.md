@@ -154,12 +154,83 @@ pwsh -NoProfile -File conformance/tools/revisions.ps1 -Root conformance/cases -C
 cargo doc --locked --offline --workspace --no-deps --all-features
 ```
 
-The last runs with `RUSTDOCFLAGS=-D warnings`. The counts of each profile
-and of the host suite at the final head, one table per platform (Windows
-from this machine, Linux and macOS from the pull request's checks), with
-the ignored tests and every row that prints `NOT RUN`, are pasted here when
-step 43 has graded the run. The table requires 0 failed, 0 unknown, and 0
-unavailable required cases on each platform.
+The last runs with `RUSTDOCFLAGS=-D warnings`. The counts below are of
+`41665d1d`; the commit that writes them changes this document alone.
+Windows is measured on this machine with the commands above, and Linux,
+macOS, and Windows in the pull request's run 48697213679. The pull
+request's `check` job runs
+`cargo test --locked --offline --workspace --all-targets --all-features`,
+the whole workspace, so its counts exceed the host suite's eleven
+packages; it runs `fmt` and `doc` on Linux alone, and the revisions check
+runs on this machine alone.
+
+| Command | Windows, this machine | Windows, the pull request | Linux, the pull request | macOS, the pull request |
+| --- | --- | --- | --- | --- |
+| corpus, `readerV2` | 181 passed, 0 failed, 0 unknown, 0 unavailable | the same | the same | the same |
+| corpus, `staticV2` | 857 passed, 0 failed, 0 unknown, 0 unavailable | the same | the same | the same |
+| corpus, `interpreterV2` | 388 passed, 0 failed, 0 unknown, 0 unavailable | the same | the same | the same |
+| corpus, `toolingV2` | 290 passed, 0 failed, 0 unknown, 0 unavailable | the same | the same | the same |
+| corpus, total | 1,716 passed, 0 failed, 0 unknown, 0 unavailable | the same | the same | the same |
+| the host suite, eleven packages | 2,868 passed, 0 failed, 6 ignored | | | |
+| the workspace's tests | | 3,353 passed, 0 failed, 6 ignored | 3,365 passed, 0 failed, 6 ignored | 3,365 passed, 0 failed, 6 ignored |
+| `fmt --check` | exit 0 | skipped | exit 0 | skipped |
+| `clippy` | exit 0 | exit 0 | exit 0 | exit 0 |
+| `revisions.ps1 -Check` | exit 0, "every expected revision is current" | | | |
+| `doc` | exit 0 | skipped | exit 0 | skipped |
+
+The ignored tests are the same six on each platform, each run on its own:
+
+| Test | Why it is ignored |
+| --- | --- |
+| `vibra-conformance` `facts_cost::recording_the_facts_costs_less_than_a_fifth` | a bound on times, run alone ([Slow checks](#slow-checks)) |
+| `controls::no_handle_kept_child` | run by `no_handle_kept` in a child process |
+| `recursion::child` | a child of `recursion_probes` |
+| `recursion::recursion_probes` | minutes; prints the probe table of its report |
+| `stack::probe` | a child of `stack_per_level` |
+| `stack::stack_per_level` | about ten minutes; prints the table of `COMMAND_STACK` |
+
+Every row that prints `NOT RUN`, by its reason. A row printed twice is
+listed once per printing.
+
+Windows, 13 lines, the same on this machine and in the pull request:
+
+| Rows | Reason |
+| --- | --- |
+| `ATK-posix-create-no-replace`, `ATK-posix-cross-device-refused`, `ATK-posix-durability-calls`, `ATK-posix-exchange-undetected-recorded`, `ATK-posix-independent-scan`, `ATK-posix-remove-swapped-entry`, `ATK-posix-rename-needs-publish-creation`, `ATK-posix-reserved-source-exchanged-identity`, `ATK-posix-seam-every-branch`, `ATK-posix-uncertain-name-fails-closed` | the adapter of this platform makes no POSIX call; the Windows rows of step 05 hold |
+| `run_command::directory_target_other_platforms` | this platform has a driver |
+| `edit_apply::atk_edit_apply_installed_object_checked`, the exchange | the destination cannot be exchanged while the staged file is open (os error 5) |
+| `atk_fix_edit_junction_after_the_replay` at the move of `src/app/math.vib` | the system refused the rename of the directory the writer holds (os error 5) |
+
+Linux, 37 lines:
+
+| Rows | Reason |
+| --- | --- |
+| `ATK-fs-case-alias`; `ATK-fs-create-over-alias`, the case alias; `ATK-fs-alias-name`; `ATK-fs-create-denied-on-real-parent`; `ATK-posix-real-name`; `ATK-publish-alias-refused`, case; `ATK-publish-directory-created-once`, a case alias; a failed walk, the case alias; list a subdirectory, the case alias; opens nested directories, the case alias; the parent is reported before creation, the case alias; alias that passes; existence below a case alias; create over an alias | the volume is case-sensitive, so a case alias names another file |
+| `ATK-run-create-denied-leaves-directory` | the volume is case-sensitive, so a case alias names another entry |
+| `ATK-fs-junction`; `ATK-fs-create-parent-swapped`; `ATK-fs-swapped-junction`; a root that is a junction (twice); create below a link; list through a junction; junction component | a junction is a Windows object; this platform has none |
+| `ATK-fs-short-name`; `ATK-publish-alias-refused`, short name; `ATK-run-alias-denied`; existence below a short name; create below a short-name parent; short name | an 8.3 short name is a Windows alias; this platform has none |
+| `ATK-run-unc-root` | a UNC path is a Windows path; this platform has none |
+| `ATK-posix-remote-volume-refused`; `a_root_on_a_remote_volume_is_unsupported` | no NFS or SMB mount is reachable: "from this machine", and "without the permission to mount one" |
+| `ATK-posix-cross-device-refused`, a real second device | no other device is mounted below a temporary root without privilege; `ATK-posix-mount-crossing-refused` probes a real mount |
+| `run_command::directory_target_other_platforms` | this platform has a driver |
+| three lines that name no row | "the volume has no case alias"; "the volume keeps no short name"; "the read-only attribute is a Windows destination refusal" |
+
+macOS, 27 lines:
+
+| Rows | Reason |
+| --- | --- |
+| `ATK-fs-junction`; `ATK-fs-create-parent-swapped`; `ATK-fs-swapped-junction`; a root that is a junction (twice); create below a link; list through a junction; junction component | a junction is a Windows object; this platform has none |
+| `ATK-fs-short-name`; `ATK-publish-alias-refused`, short name; `ATK-run-alias-denied`; existence below a short name; create below a short-name parent; short name | an 8.3 short name is a Windows alias; this platform has none |
+| `ATK-run-unc-root` | a UNC path is a Windows path; this platform has none |
+| list sorted; list sorted (b, A, a); the dual system's listing | the volume is case-insensitive and cannot be made case-sensitive |
+| `ATK-posix-seam-every-branch`, the mount identifier; `ATK-posix-uncertain-name-fails-closed`, a mount identifier the kernel does not give | macOS has no mount identifier; the device alone identifies a mount |
+| `ATK-posix-seam-every-branch`, a name that is not UTF-8 | the volume refuses a name that is not UTF-8 (os error 92) |
+| `ATK-posix-remote-volume-refused`; `a_root_on_a_remote_volume_is_unsupported` | no NFS or SMB mount is reachable: "from this machine", and "without the permission to mount one" |
+| `ATK-posix-cross-device-refused`, a real second device | no other device is mounted below a temporary root without privilege; `ATK-posix-mount-crossing-refused` probes a real mount |
+| `run_command::directory_target_other_platforms` | this platform has a driver |
+| two lines that name no row | "the volume keeps no short name"; "the read-only attribute is a Windows destination refusal" |
+
+Each platform has 0 failed, 0 unknown, and 0 unavailable required cases.
 
 ## Every ending
 
