@@ -15,8 +15,9 @@ two states:
   recommendation and name the question, so a different ruling changes exactly
   those rows.
 
-Every question below is open. The [architecture](architecture.md) and the
-step guides are written against the recommended answers. Step
+Q1 to Q8 are Hannah's and open. Q9 to Q22 are ruled by the integrator. The
+[architecture](architecture.md) and the step guides are written against the
+rulings and against the recommended answers of the open questions. Step
 [01](steps/01-spec-batch.md) writes into chapters 04 to 07 the sentence each
 ruled question names under **Text**; a question with no **Text** changes no
 chapter.
@@ -36,14 +37,14 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
 
 | Question | Recommended answer, in one line |
 | --- | --- |
-| [Q1](#q1-what-agree-compares) | The three executors agree when their `@targetRun.v2` documents under one fake world are equal byte for byte; nothing is excused. |
+| [Q1](#q1-what-agree-compares) | The three executors agree when their `@targetRun.v2` documents under one fake world are equal as decoded values, a failure's `message` aside, as chapter 06 already rules; nothing else is excused. |
 | [Q2](#q2-where-a-built-executables-grants-come-from) | Only from the approved recipes the build embedded; no argument, variable, or file selects a recipe, a world, or a limit. |
 | [Q3](#q3-the-portable-semantic-inputs) | `@buildIdentity.v2` loses `triple`: the semantic identity does not see the target; `@build.v2` keeps it. |
 | [Q4](#q4-the-second-crate-with-unsafe-code) | The sentence of chapter 06 names two reviewed places: the bridge and the file-scope adapter. |
 | [Q5](#q5-the-parity-inventory-and-the-gap-inventory) | Two checked-in tables under `conformance/`, each bound by a test to the code's own lists. |
 | [Q6](#q6-what-a-built-executable-writes-for-its-own-endings) | One line on standard error: the code, then the message; nothing on standard output. |
 | [Q7](#q7-the-harness-observation) | The harness writes one `@targetRun.v2` document and no second format. |
-| [Q8](#q8-what-admission-checks-and-where-the-facts-are-carried) | The descriptor carries each fact chapter 06 lists; every mismatch is `@tool.incompatibleArtifact`, status 1004, before startup. |
+| [Q8](#q8-what-admission-checks-and-where-the-facts-are-carried) | The descriptor carries each fact chapter 06 lists; every mismatch, a provider with no driver included, is `@tool.incompatibleArtifact`, status 1004, before startup. |
 
 ## Agreement
 
@@ -67,8 +68,14 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
 - **Recommended answer.** The compared object is the `@targetRun.v2`
   document of chapter 07, which already holds every part chapter 07 lists
   for a run. Each executor runs the case in its own fresh fake world and
-  produces that document; two executors agree when the canonical bytes are
-  equal. Nothing is excused: `drivers` is `@hostWorld.v2` at the
+  produces that document; two executors agree when their documents are
+  equal as decoded values once the `message` of each `failure` record is
+  projected away. That is the rule chapter 06 states for a failure
+  ("`message` is text for a person, not part of the contract, and
+  conformance compares the record by its fields and its `code` only") and
+  the comparison the conformance runner makes of a `targetRun` expectation;
+  the differential harness calls the runner's function, so there is one
+  comparison. Nothing else is excused: `drivers` is `@hostWorld.v2` at the
   toolchain's release on all three, the origins are span records, and the
   ordinals are fixed by evaluation order. The expectation is the one the
   case already has, written from the specification; the stepper and the
@@ -79,15 +86,18 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
 - **Theory.** Agreement of executors is equality of observations under an
   observation function chosen once (trace equivalence; a simulation
   argument needs the observable alphabet fixed before the relation is
-  stated). Byte equality of a canonical form is the strongest relation that
-  costs nothing to check, and a relation with named exceptions is a second
-  specification.
-- **Alternative.** A field-wise comparison that drops `drivers` and
-  compares events by projection, as the M2 dual run does between the fake
-  and the real driver.
+  stated). Equality of decoded values is equality in the value model the
+  canonical form represents, and the one projection is of a field the
+  specification places outside the contract, so the relation has no
+  exception of its own.
+- **Alternative.** Equality of the canonical bytes, which this entry first
+  recommended. It contradicts the sentence of chapter 06 quoted above: the
+  expectation of V2-RUNTIME-run-required-refused holds a `message` no
+  executor writes, and an expectation file is not laid out canonically.
 - **Text.** 07 Differential execution: "For a `workspaceRun` case the
   compared observation is the `@targetRun.v2` document, and executors agree
-  when its canonical bytes are equal."
+  when the documents are equal as decoded values, the `message` of a
+  `failure` aside."
 - **Depends.** Steps [03](steps/03-launch-seam.md),
   [04](steps/04-harness-seam.md), [23](steps/23-launcher.md),
   [30](steps/30-stepper-executor.md), [31](steps/31-native-executor.md),
@@ -126,30 +136,36 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   exits 0 to 6; a built executable "passes application codes 0 to 255
   unchanged and exits with one of four fixed values for its own endings".
   The launcher of the tree exits 0, 3, 5, and 6.
-- **Recommended answer.** The compared exit code is `applicationCode` of the
-  observation, equal on the three. The status of the system executable is a
-  function of the observation, tested by one table bound to the code's list
-  of endings:
+- **Ruling (integrator).** The compared exit code is `applicationCode` of
+  the observation, equal on the three. The status of a built executable is
+  a function of the category of its ending alone. One table serves both
+  profiles and is bound by a test to the code's list of endings:
 
   | Ending | `result` of the observation | Status of the executable |
   | --- | --- | --- |
   | the entry returns `ExitCode` 0 | `@command.ok` | 0 |
   | the entry returns `ExitCode` n, n from 1 to 255 | `@command.programFailed` | n |
-  | a defect trap | `@command.trap` | 1001 |
-  | memory exhaustion | `@command.operationalFailure` | 1002 |
-  | a leaf stopped startup, or a broker fault ended it | `@command.operationalFailure`, or `@command.trap` for a driver fault | 1003 |
-  | admission refused the artifact | none: no observation exists | 1004 |
+  | a defect trap, of the program or during startup | `@command.trap` | 1001 |
+  | memory exhaustion, of the program or during startup | `@command.operationalFailure` | 1002 |
+  | a leaf stopped startup | `@command.operationalFailure` | 1003 |
+  | admission refused: the artifact, or its binding plan | none for the artifact, since nothing started; for the plan, the result `vibra run` gives the refusal | 1004 |
 
-  A driver fault during startup is a defect trap in the observation and a
-  failed startup for the process, since the chapter gives a failed startup
-  its own status and says "Either way startup has failed". The harness
-  executable exits 0 whenever it wrote its document and 2 when its input is
-  not a world; its status is not the program's.
-- **Alternative.** A driver fault during startup exits 1001.
-- **Text.** 06 Entry outcome: "A fault of the broker during startup is a
-  failed startup for the exit status of a built executable."
+  A fault of the broker or of a driver during startup is the ending
+  chapter 06 gives it, a defect trap or memory exhaustion, and has that
+  ending's status: the phase decides nothing, and no chapter changes. The
+  harness executable writes its document, when the ending has one, and
+  exits by the same table. Its own failure, an input that is not a world or
+  an argument it does not know, is no ending of the program: it exits 1000,
+  a value outside the application codes 0 to 255 and outside the four, so
+  that no status of the harness can be read as a code of the program or as
+  one of its endings.
+- **Not ruled: for v0.0.3.** An exit status on Linux and macOS has eight
+  bits, so 1001 to 1004 cannot be told apart from application codes there
+  as they are on Windows. The rule for those platforms is that release's
+  question; this milestone links on Windows only.
 - **Depends.** Steps [23](steps/23-launcher.md),
-  [27](steps/27-archive-link.md), [31](steps/31-native-executor.md).
+  [27](steps/27-archive-link.md), [31](steps/31-native-executor.md),
+  [32](steps/32-submission-evidence.md).
 
 ## Authority
 
@@ -181,11 +197,18 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   a recipe, a world, a quota, or a memory limit; the harness profile is a
   different archive. A leaf that stops startup releases what was acquired,
   writes its diagnostic as [Q6](#q6-what-a-built-executable-writes-for-its-own-endings)
-  states, and exits 1003.
+  states, and exits 1003. The threat model, in one sentence: the
+  executable is trusted exactly as its file is, because whoever can rewrite
+  the file can rewrite its recipes, their identities, and its code
+  together; the launcher's check shows that the record is whole, and
+  `artifactIdentity` is the check that a file is the one a build produced.
 - **Theory.** Authority enters at one audited point (object capabilities:
   no ambient authority), and a decoder that grants is confined by a
   round-trip law: decoding the embedded bytes and encoding the result gives
-  the embedded bytes, so the recomputed identity is the approved one.
+  the embedded bytes, and each recomputed identity equals the one stored
+  beside its recipe. The check shows the integrity of the record, a record
+  that is corrupt or edited in part is refused; it does not show approval,
+  which nothing inside the file can.
 - **Alternative.** The executable reads its recipes from a `project.vibon`
   beside it at start, so one executable runs under many policies.
 - **Text.** 06 Native execution, "Profiles": "The executable carries the
@@ -241,26 +264,33 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   the symbols, and a flag that says which variant of the entry's result is
   an error, which the chapter forbids ("An old descriptor's guessed
   error-variant flag MUST NOT decide how `ExitCode` behaves").
-- **Recommended answer.** The descriptor carries, and admission compares in
-  this order, stopping at the first mismatch:
+- **Recommended answer.** The descriptor carries each fact, and admission
+  compares them in one order, stopping at the first mismatch. The order is
+  defined once, by the list `ADMISSION_FACTS` of
+  [step 18](steps/18-descriptor-admission.md), and is the order of what
+  each check needs: a fact read from the launch record follows the fact
+  that decodes it.
 
-  | Fact | Carried as | Compared with |
+  | Fact, in the order of `ADMISSION_FACTS` | Carried as | Compared with |
   | --- | --- | --- |
   | runtime ABI | one number | the archive's own |
   | registry | major, minor, required symbols | the archive's registry: the same major, a minor not above its own, every symbol present |
   | function and block counts | two numbers | the tables' lengths |
-  | entry's shape | the launch record's leaves and row | the entry function's parameter count and classes |
-  | source-origin mapping | the SHA-256 of the origin table's bytes | the digest of the table the executable holds |
   | target and CPU profile | the triple and the generator's CPU baseline name | the archive's own two constants |
-  | driver and policy requirements | the providers of the launch record and its policy formats | the drivers the profile has, and the policy decoder's format |
+  | source-origin mapping | the SHA-256 of the origin table's bytes | the digest of the table the executable holds |
+  | launch record | its bytes | the decoder: the record decodes, and each recipe identity recomputes |
+  | entry's shape | the launch record's leaves and row | the entry function's parameter count and classes |
+  | driver and binding policy requirements | the providers of the launch record and its policy formats | the providers the profile holds a driver for, and the policy format the broker decodes |
 
-  Every mismatch is `@tool.incompatibleArtifact`, written as
+  The chapter's seven clauses are these eight facts: the launch record
+  carries the last two and is checked before them. Every mismatch, the
+  last included, is `@tool.incompatibleArtifact`, written as
   [Q6](#q6-what-a-built-executable-writes-for-its-own-endings) states,
-  status 1004, with no startup event, no acquisition, and no program step.
-  A provider the profile has no driver for is not a mismatch of the
-  artifact: it is the admission refusal `vibra run` reports as unavailable,
-  and for a process it is a failed startup, status 1003. The error-variant
-  flag is removed.
+  status 1004, with no startup event, no acquisition, no driver built, and
+  no program step. The origin fact shows the integrity of the object: the
+  table the launcher reads is the table the generator wrote. It binds the
+  mapping to nothing outside the object. The error-variant flag is
+  removed.
 - **Theory.** Admission is a total decision procedure over a closed record
   (translation validation of the artifact's envelope, not of its code): it
   either proves each stated equality or names the first that fails.
@@ -333,9 +363,19 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   what it names (content addressing; a functional dependency). The meaning
   of a checked program "does not depend on what executes it", so an input
   that selects an executor is not among them.
-- **Alternative.** Chapter 04 stands: the semantic identity includes the
-  triple, and "portable" means only that the host of the build is not an
-  input.
+- **Alternative (the review's).** Chapter 04 stands in this milestone:
+  `@buildIdentity.v2` keeps `triple`, the scope's "portable" is met by
+  independence from the host of the build and from the build directory, and
+  the `triple` is ruled when v0.0.3 records `@build.v2`.
+- **What each costs M4.** The recommendation: step 01 changes one field
+  list of chapter 04, a published preimage, before any build records it;
+  step 08 writes the record without `triple` and holds the row "two
+  targets, one semantic identity". The alternative: step 01 writes nothing
+  for this question; step 08 writes the record of chapter 04 as it stands,
+  with the one triple this milestone links for, and that row leaves the
+  milestone; chapter 04 and the v0.0.3 plan ("A target, link, or ABI change
+  moves the artifact identity") stay unreconciled until v0.0.3. No other
+  step moves under either.
 - **Text.** 04 Build products: the field list of `@buildIdentity.v2`
   without `triple`, and "It depends on no emitted byte and on no target."
 - **Depends.** Steps [08](steps/08-build-identity.md),
@@ -399,7 +439,7 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   the lowered program. The three sets differ: a ceiling may name an
   operation no path performs, and a lowering may drop a function no call
   reaches.
-- **Recommended answer.** The symbols of the build identity are the host
+- **Ruling (integrator).** The symbols of the build identity are the host
   operations of the members reachable from the entry in the checked
   program, by the flow facts the checked module set already holds, sorted
   by their bytes. The lowered program's own list is re-validated against
@@ -407,7 +447,6 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   toolchain. The descriptor carries the same list.
 - **Theory.** The identity is defined on the semantic object (the checked
   program), and the artifact is validated against it, not the reverse.
-- **Alternative.** The ceiling's operations, which over-approximate.
 - **Depends.** Steps [08](steps/08-build-identity.md),
   [18](steps/18-descriptor-admission.md), [26](steps/26-build-pipeline.md).
 
@@ -442,7 +481,7 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   endproc
   ```
 
-- **Recommended answer.** A step is one execution of generated or stepped
+- **Ruling (integrator).** A step is one execution of generated or stepped
   code from a resume block up to and including one of the five checkpoint
   transfers. The quota counts steps: with a quota of one the dispatcher
   returns to its caller after every transfer and is entered again, until
@@ -452,20 +491,19 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   | Position | A boundary falls there |
   | --- | --- |
   | inside a guard's predicate or consequence | only at a call the predicate makes; a predicate of scalars and intrinsics is inside one step |
-  | between building a plan and awaiting it | no: building a plan is an instruction, not a transfer; the boundary is after the `await`'s Call transfer |
+  | between building a plan and awaiting it | exactly where a transfer lies between them: building a plan is an instruction, not a transfer, so a call or another `await` between the two is a boundary, and with nothing between them the next one is after the `await`'s Call transfer |
   | between two `await`s of one plan | yes, after the first invocation's Return |
   | around a host operation | before the Host transfer's step and after it, never inside it |
   | during startup acquisition | no: startup runs in the launcher before the first step, outside the scheduler |
 
-  The interpreter is compared once; the stepper and the executable are each
-  compared twice, unbounded and at one, and "equal step counts between
-  engines are not required".
+  The interpreter has no scheduler, so it is compared once per case: a
+  second run "at the other quota" would be the same run. The stepper and
+  the executable are each compared twice, unbounded and at one, and "equal
+  step counts between engines are not required".
 - **Theory.** Small-step semantics with a scheduler that is a stuttering
   refinement: the quota inserts silent steps between labelled transitions
   and may not reorder or duplicate a labelled one, so observations are
   invariant under the schedule.
-- **Alternative.** The quota counts instructions, so a boundary may fall
-  between any two instructions of a block.
 - **Depends.** Steps [17](steps/17-ir-plans.md), [21](steps/21-ir-host.md),
   [30](steps/30-stepper-executor.md), [31](steps/31-native-executor.md),
   [32](steps/32-submission-evidence.md).
@@ -481,7 +519,7 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   what a resumed step may repeat, or how a second submission would be seen:
   a trace records completed events, and a second submission whose event was
   dropped leaves a correct trace.
-- **Recommended answer.** A submission is one call of the shared dispatch
+- **Ruling (integrator).** A submission is one call of the shared dispatch
   boundary for one invocation ordinal. Every `await` of a host-bound member
   takes one ordinal, and at most one dispatch carries it. A resumed step
   repeats nothing: the state a step leaves is the frame and its resume
@@ -493,15 +531,28 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   | Observation | What a second submission does to it |
   | --- | --- |
   | a grant limited to as many invocations as the program has host awaits | the last await is refused with `limitExceeded`, and the exit code differs |
-  | a driver that counts adapter calls by ordinal (the interpreter and the stepper, in process) | an ordinal counted twice fails the row |
+  | a wrapper of the `HostContext` the entry is given, which records the operation, the ordinal, and the room of every dispatch | an ordinal recorded twice fails the row |
   | the broker's rule that one reply is pending at a time | a dispatch before the commit of the last is a fault, a defect trap |
+
+  The wrapper is one type of `vibra-host`, placed between the broker and
+  the entry, so it counts at the dispatch boundary: a dispatch the broker
+  refuses is recorded like one that reaches a driver. For the interpreter
+  and the stepper it runs in the test's process; for generated code it runs
+  inside the harness executable, which writes the recorded list on its
+  counters line. The system executable shows no dispatch: its observations
+  are its status, its two streams, and what its driver did to the real
+  directory. On it a second submission is visible only through the limit of
+  the first row, which a row of [step 27](steps/27-archive-link.md) holds;
+  the count for generated code is held by the harness row of
+  [step 32](steps/32-submission-evidence.md).
 
 - **Theory.** Exactly-once delivery is at-most-once dispatch plus a
   continuation that advances atomically with the reply; a bounded linear
   resource (the invocation limit) turns a duplicate into an observable
   difference.
-- **Alternative.** Only the trace is compared, at both quotas.
-- **Depends.** Steps [21](steps/21-ir-host.md), [22](steps/22-gen-host.md),
+- **Depends.** Steps [03](steps/03-launch-seam.md),
+  [21](steps/21-ir-host.md), [22](steps/22-gen-host.md),
+  [23](steps/23-launcher.md), [27](steps/27-archive-link.md),
   [32](steps/32-submission-evidence.md).
 
 ### Q13. The lowered form of a guard and what "no code" shows
@@ -516,7 +567,7 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   lowering, what the lowered form is, and how the absence of code is shown
   are not stated; the scope asks for "a discharged bare guard that leaves
   no code".
-- **Recommended answer.** The checker decides everything static: a
+- **Ruling (integrator).** The checker decides everything static: a
   discharged bare guard has no node in the checked function, and a guard
   with a consequence is the function's entry guard or exit guard, a
   predicate and a consequence. Lowering adds no instruction kind for
@@ -524,17 +575,23 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   branch, and on false the consequence and a Return that no exit guard
   follows. An exit guard is one block every `return` of the body jumps to,
   with the candidate in the result slot: the predicate, a branch, and on
-  false the consequence and a Return. "No code" is shown twice: the checked
-  function of the discharged form has no guard, and its lowered function is
-  equal, instruction for instruction with origins set aside, to that of the
-  same source without the guard. A lowered guard holds no trap terminator,
-  which the lowering's own test reads off the function.
+  false the consequence and a Return. A lowered guard holds no trap
+  terminator, which the lowering's own test reads off the function.
+
+  "No code" is shown three ways. By type: a checked function holds an
+  optional entry guard and an optional exit guard, each a predicate with a
+  consequence, and nothing else, so the checked IR cannot hold a bare guard
+  and the lowering has no case for one. By the checker: a bare `requires`
+  that no rule discharges is `@contract.unproved` and the program is not
+  accepted, which the case V2-CONTRACT-bare-requires-unproved holds; a
+  program that is not accepted is never lowered. By equality: the whole
+  lowered program of a source whose bare guard is discharged at its call,
+  the caller included, is equal, instruction for instruction with origins
+  set aside, to that of the same source with the guard removed.
 - **Theory.** Guards with a consequence are total conditionals (the
   semantics is a case split, not a partial assertion), and erasure of a
   discharged guard is the erasure of a proof term: it has no computational
   content, so the erased and the guard-free program are the same term.
-- **Alternative.** A guard instruction that the verifier knows, so that
-  removal is a verified transformation of the execution IR.
 - **Depends.** Steps [19](steps/19-lower-guards.md),
   [28](steps/28-review-semantics.md).
 
@@ -550,7 +607,7 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   activation is replaced, are left to the reader.
 - **Program.** `let plan be readOnce(notes at true) endlet`, then `await
   plan` twice, the second as `return await plan`.
-- **Recommended answer.** On every executor each `await` runs the entry
+- **Ruling (integrator).** On every executor each `await` runs the entry
   guard again, takes the next ordinal, and performs its own host call: two
   invocations, two ordinals, two events in the trace, in order. A plan on
   native code is an immutable object of the arena with the layout of a
@@ -564,8 +621,6 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
 - **Theory.** A plan is a value of a thunk type and `await` is its
   elimination; values are not linear, so elimination twice is two
   computations (call-by-name, not call-by-need).
-- **Alternative.** None the chapter admits; the question fixes the parent
-  of a tail `await`.
 - **Depends.** Steps [17](steps/17-ir-plans.md),
   [20](steps/20-gen-plans.md), [24](steps/24-lower-plans.md).
 
@@ -577,7 +632,7 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   rule, its accepted and rejected tests, its stepper semantics, and its
   code generation." Read of every merge, the sentence makes each new
   instruction one step across five crates.
-- **Recommended answer.** The sentence binds what a lowering may emit and
+- **Ruling (integrator).** The sentence binds what a lowering may emit and
   what a gate reads. An instruction lands in two steps: its definition,
   verification rule, accepted and rejected tests, and stepper semantics;
   then its code generation and bridge routine. Between the two the
@@ -585,8 +640,11 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   unsupported instruction and MUST NOT emit partial code" requires, and no
   lowering step may emit an instruction before both halves have landed. At
   each review gate and at the exit every instruction has all four parts,
-  which one test reads from the instruction list.
-- **Alternative.** One step per instruction, serial.
+  which one test reads from the instruction list. Between the halves the
+  generator's crates build unchanged: a runtime half changes the signature
+  of no public item of `vibra-nexus` or `vibra-exec` that `vibra-codegen`
+  or `vibra-nexus-bridge` names. It adds items, and variants of enums
+  marked `#[non_exhaustive]`, and nothing else.
 - **Depends.** Steps [12](steps/12-ir-intrinsics.md) to
   [22](steps/22-gen-host.md).
 
@@ -599,7 +657,7 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   unavailable or unsupported, with the profile and the reason." No command
   reaches the native path in this release, so no envelope carries that
   result, and the code and the reason's form are not fixed.
-- **Recommended answer.** The lowering refuses a program at the first form
+- **Ruling (integrator).** The lowering refuses a program at the first form
   outside the slice, before any instruction exists, with the name of the
   form from its closed list. The build pipeline maps the refusal to the
   diagnostic `@tool.unavailable`, whose message names the profile
@@ -607,7 +665,6 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   as unavailable for that case, and the parity inventory's cell is
   `pending`. The names of the closed list are the rows of kind "form" in
   the gap inventory.
-- **Alternative.** `@tool.unsupportedValue`.
 - **Depends.** Steps [11](steps/11-lower-core.md),
   [26](steps/26-build-pipeline.md), [33](steps/33-gap-inventory.md).
 
@@ -626,20 +683,23 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   counts of one program differ, so the point of exhaustion differs, and the
   chapter does not say what "like" is. A host request carries the room the
   caller has left, which decides whether a read is memory exhaustion.
-- **Recommended answer.** Values of the slice are cells of a frame (a
+- **Ruling (integrator).** Values of the slice are cells of a frame (a
   scalar, or a reference into the context's arena) and arena objects of the
   closed kinds; ownership is the slot rule the verifier checks, and a
   release walks iteratively. The comparison states one profile: the limit
   of the launcher's system profile and of the interpreter's default, 256
   MiB, on the three executors. The agreement cases stay below a hundredth
   of it, so no executor's accounting decides an observation. Exhaustion is
-  compared by kind and never by position: one row per executor shows that a
-  read whose reservation exceeds the room ends as memory exhaustion with no
-  event, at a limit of 64 KiB against a file of 1 MiB, where every
-  executor's accounting gives the same answer. The room of a native request
-  is the context's limit minus the bytes the store has charged.
-- **Alternative.** The native store charges what the interpreter charges,
-  value for value, so that the point of exhaustion is itself compared.
+  compared by kind and never by position: one row per executor runs the
+  fixture at a limit of 64 KiB against a file of 1 MiB. The row holds only
+  when the read itself was refused for room: the document equals a
+  hand-written expectation, whose trace holds the startup events and no
+  event of the entry, and the wrapper of
+  [Q12](#q12-the-identity-of-a-submission) recorded exactly one request,
+  whose room is below the file's size. An executor that exhausts before the
+  read, in its frames or its path list, records no request and fails the
+  row. The room of a native request is the context's limit minus the bytes
+  the store has charged.
 - **Depends.** Steps [15](steps/15-ir-grants.md),
   [21](steps/21-ir-host.md), [32](steps/32-submission-evidence.md),
   [36](steps/36-agreement-registration.md).
@@ -653,13 +713,14 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   code, and the trace of a trap write the same record". The execution IR
   and the descriptor of the tree hold an origin as an ordinal into a table,
   and the harness of the tree prints the ordinal.
-- **Recommended answer.** The table is private to the artifact: an
+- **Ruling (integrator).** The table is private to the artifact: an
   instruction holds an index, the table holds span records, and every
   observation, event, and diagnostic holds the record. The index never
   leaves the process. The table's digest is the "identity of the
   source-origin mapping" of [Q8](#q8-what-admission-checks-and-where-the-facts-are-carried).
-- **Alternative.** None; the question records that the ordinal is not an
-  observation.
+  The digest shows the integrity of the object, that the table the
+  launcher reads is the table the generator wrote; it binds the mapping to
+  nothing outside the object.
 - **Depends.** Steps [02](steps/02-exec-vocabulary.md),
   [18](steps/18-descriptor-admission.md), [23](steps/23-launcher.md).
 
@@ -675,14 +736,13 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   `@tool.incompatibleArtifact` to M4, and `vibra build` is not in this
   milestone. A corpus case needs an operation, and no operation reaches a
   build.
-- **Recommended answer.** The first three are produced by the build
+- **Ruling (integrator).** The first three are produced by the build
   pipeline's library entry and held by host tests of `vibra-build`, each
   naming "the exact target and toolchain" in its message; the fourth is
   produced by the launcher and held by host tests of the bridge and by the
   linked executable. No corpus case expects any of the four in this
   release, and the coverage audit lists them as host-only with this
   sentence. `vibra build` stays `@tool.unavailable`.
-- **Alternative.** A `build` conformance operation is added in M4.
 - **Depends.** Steps [18](steps/18-descriptor-admission.md),
   [26](steps/26-build-pipeline.md), [27](steps/27-archive-link.md),
   [38](steps/38-m4-exit.md).
@@ -698,7 +758,7 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   and the launcher." Which linker, how the archive is built and found, what
   a machine needs for the test to run, and what the linked file is not
   claimed to be are not stated. No test of the tree links an executable.
-- **Recommended answer.** The linker is the MSVC `link.exe` the build
+- **Ruling (integrator).** The linker is the MSVC `link.exe` the build
   pipeline discovers through the Visual Studio installer's locator and the
   Windows SDK's library directories, never through `PATH`. The archive is
   the static library of the bridge crate, built by one explicit `cargo
@@ -713,8 +773,6 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   shows it); an executable that runs on a machine without the Visual C++
   runtime; a signed executable; any other linker; an archive shipped with
   the toolchain.
-- **Alternative.** The test builds the archive itself by running `cargo`
-  from inside the test process.
 - **Depends.** Steps [26](steps/26-build-pipeline.md),
   [27](steps/27-archive-link.md), [38](steps/38-m4-exit.md).
 
@@ -729,16 +787,16 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   unavailable cases", with "a missing executor is reported missing". No
   manifest field selects an executor, and the runner of the tree counts by
   profile alone.
-- **Recommended answer.** No manifest changes. The differential driver
+- **Ruling (integrator).** No manifest changes. The differential driver
   reads the parity inventory: for each row it runs the case's one manifest
-  on each executor whose cell is `matched`, at each quota, and compares
-  each observation with the case's expectation. The runner prints one line
+  on each executor whose cell is `matched`, the interpreter once and the
+  stepper and native code at each quota, and compares each observation
+  with the case's expectation. The runner prints one line
   per executor of `nativeV1` beside its profile lines: `stepper` on every
   platform, `native` on Windows, and `native: missing` on Linux and macOS
   with the reason. In this milestone the lines are reported and `nativeV1`
   is not claimed; the corpus gate stays the count of the profiles the
   release claims.
-- **Alternative.** A `nativeRun` operation with its own cases.
 - **Depends.** Steps [04](steps/04-harness-seam.md),
   [30](steps/30-stepper-executor.md), [31](steps/31-native-executor.md).
 
@@ -751,8 +809,15 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
 - **Question.** The scope lists what the slice contains and names neither
   the file operation nor the program. The Nexus plan names `fs.readText`
   through `DirReadText`.
-- **Recommended answer.** The operation is `fs.readText` through a
-  `DirReadText` leaf bound by an `@host.fs.directory` recipe. The fixture
+- **Ruling (integrator).** The operation is `fs.readText` through a
+  `DirReadText` leaf. The target binds two leaves: `@args`, an
+  `@host.env.args` recipe, and the directory, an `@host.fs.directory`
+  recipe whose resource is `@argumentPath` at index 0 of `@args`. Startup
+  therefore acquires two grants and performs one read, of the arguments,
+  which is invocation 1; the entry is invocation 2, each awaited plan the
+  next ordinal, and its read the one after. A row of
+  [step 17](steps/17-ir-plans.md) starts the entry at ordinal 5, so an
+  executor that numbers from 1 fails in both places. The fixture
   is one binary target whose entry builds a `RelativePath`, builds one plan
   of a procedure that has a `requires … else` and performs the read, awaits
   that plan twice, calls a function whose bare `requires` is discharged at
@@ -761,10 +826,9 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   leaf, a path the invariant rejects, and a non-zero code. Each is a
   `workspaceRun` case with a hand-written expectation that passes on the
   interpreter before any native step uses it.
-- **Alternative.** `fs.readFile` through `DirReadBytes`, which needs no
-  text validation.
 - **Depends.** Steps [06](steps/06-slice-fixture.md),
-  [25](steps/25-lower-host.md), [36](steps/36-agreement-registration.md).
+  [17](steps/17-ir-plans.md), [25](steps/25-lower-host.md),
+  [36](steps/36-agreement-registration.md).
 
 ## Where the documents differ
 
