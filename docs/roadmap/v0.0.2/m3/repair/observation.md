@@ -446,8 +446,11 @@ These are all the differences known to this record.
 - The integrator who relayed the run and graded it is the model that
   designed the registration's amendments, and this record is written by a
   session of a model of the same family. The sealing kept the seed from
-  the grade of F1 to F11; the grader had seen the run's lines, which name
-  the declaration the runner changed, before unsealing.
+  the grade of F1 to F11. Before unsealing, the integrator had seen what
+  the relay and the sealed grade print: for each turn the wrapper's
+  decision, the result atom, and byte counts, and for each clause numbers.
+  By its own account it had not read the run's lines, which name the
+  declaration the runner changed; no kept file shows that.
 - The task part of the prompt names the five steps of the loop in order,
   so the run shows the loop followed when asked for, not found unprompted.
   The runner read the source of both modules under repair before its
