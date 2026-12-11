@@ -1,0 +1,117 @@
+# Step 19: lower-guards
+
+Kind: vertical. Guards lower to blocks: an entry guard with a consequence,
+an exit guard with a consequence, and the invariant of a wrapper's
+construction. A discharged bare guard lowers to nothing, because the
+checked function holds nothing for it. Intrinsic calls lower to the
+instruction of steps 12 and 14, which the predicates need.
+Depends on: 11, 14.
+Crates: `vibra-lower`.
+
+## Prerequisites
+
+- Read: [questions](../spec-questions.md) Q13;
+  [architecture](../architecture.md) rows I6, I7, I8;
+  [02 Guards](../../../../spec/02-type-system.md#guards),
+  [Bare guards](../../../../spec/02-type-system.md#bare-guards),
+  [Guards with else](../../../../spec/02-type-system.md#guards-with-else);
+  [02 Type invariants](../../../../spec/02-type-system.md#type-invariants);
+  [06 Callable contract execution](../../../../spec/06-runtime.md#callable-contract-execution);
+  [06 Tail calls](../../../../spec/06-runtime.md#tail-calls).
+
+## Entry points
+
+| Existing | Symbol | Use |
+| --- | --- | --- |
+| `crates/vibra-ir/src/expr.rs:974` | `pub struct Guard {` | an entry guard of a checked function |
+| `crates/vibra-ir/src/expr.rs:983` | `pub struct ExitGuard {` | an exit guard, with the candidate's binding |
+| `crates/vibra-ir/src/module_set.rs:99` | `pub struct CheckedFunction {` | where a function's guards are, and where a discharged one is absent |
+| `crates/vibra-ir/src/module_set.rs:46` | `pub enum FunctionBody {` | an intrinsic body, lowered here |
+| `crates/vibra-ir/src/expr.rs:846` | `pub enum Construction {` | a wrapper whose type has an invariant |
+| `crates/vibra-lower/src/lib.rs:223` | `pub fn lower` | the entry of the crate, as step 11 leaves it |
+| `crates/vibra-exec/src/lib.rs:357` | `pub enum Terminator {` | Branch and Return are all a guard needs |
+
+## Files owned
+
+- `crates/vibra-lower/`
+
+## Ordered tasks
+
+1. A call whose target's body is an intrinsic of `INTRINSIC_ROWS` lowers
+   to the instruction; any other row stays in `REFUSED` under its own
+   name.
+2. An entry guard `requires C else V`: the function's first blocks
+   evaluate `C` once; on true control enters the body; on false they
+   evaluate `V` once and Return it, through no exit guard. Several guards
+   are evaluated in declaration order. Invariant: no trap terminator is
+   emitted for a guard, and the body's blocks are unreachable from the
+   false edge.
+3. An exit guard `ensures C else V`: every return of the body jumps to
+   one exit block with the candidate in the guard's binding; the block
+   evaluates `C` once; on true it Returns the candidate; on false it
+   evaluates `V` once and Returns it. Invariant: a function with an exit
+   guard has no TailCall in its body, and the consequence's value passes
+   through no guard again.
+4. A construction of a wrapper whose type has an invariant with a
+   consequence: the predicate over the candidate, then the `ok` case
+   around the wrapper or the `err` case around the consequence, with the
+   indices of the checked `Result`.
+5. A bare guard: the lowering has no code path for one. A checked
+   function that still holds an undischarged bare guard is refused under
+   its own name; the checker has already rejected it at the entry.
+
+## Positions
+
+| Rule | Positions, each with a positive and a negative row |
+| --- | --- |
+| an entry guard | true and false; two guards, the first false, the second false; a guard whose predicate calls a `fn`; against: the body's effects on the false edge |
+| an exit guard | true and false; a body with two returns; a body whose last expression is a call; against: a TailCall in such a body, the consequence checked again |
+| a bare guard | discharged by a literal argument; against: the same function with the guard removed from the source |
+
+## Test matrix
+
+| Row | Kind | Input | Expected | Specification |
+| --- | --- | --- | --- | --- |
+| `ATK-native-guard-no-trap` | negative | every lowered function of the guard positions, read for a trap terminator and for an edge from a false guard into the body | none of either; the false edge reaches only the consequence and a Return | 02 Guards with `else` |
+| `ATK-native-bare-guard-no-code` | negative | a function with a discharged bare guard and the same source without the guard, both lowered | the checked function holds no guard node; the two lowered functions are equal once origins are erased | questions, Q13 |
+| `ATK-native-exit-guard-once` | negative | a body whose candidate fails the exit guard, with a consequence that would fail it too; a predicate that counts its evaluations through a `fn` the test can observe | the consequence is returned; the predicate ran once | 07: "A pending `ensures … else`, widening, or cleanup prevents a tail transfer." |
+| each position, stepped | positive | one program per positive position | the interpreter's value at both quotas | 07 Differential execution |
+| a wrapper with an invariant | positive | a valid and an invalid path list through the construction | `ok` around the wrapper; `err` around the consequence | 02 Type invariants |
+| an intrinsic outside the rows | negative | a program that calls another registered row | refused under the row's name before any instruction | 06 Native execution |
+
+## Diagnostics and schema changes
+
+None.
+
+## Validation
+
+```powershell
+$env:RUSTFLAGS='-D warnings'
+cargo fmt --all --check
+cargo clippy --locked --offline --workspace --all-targets --all-features -- -D warnings
+cargo test --locked --offline -p vibra-lower --all-features
+$env:RUSTDOCFLAGS='-D warnings'
+cargo doc --locked --offline --workspace --no-deps --all-features
+```
+
+Read: all exit 0. Platforms: the three, every row.
+
+## Stays unavailable
+
+Guards on a procedure's plan before step 24; a guard on a callable type's
+value, widening, and cleanup, each a row of the gap inventory.
+
+## Excluded
+
+A new instruction; the written review of sound removal of discharged
+guards, which is the checker's and v0.0.3's.
+
+## Completion evidence
+
+- [ ] Each row is a test, named in the report; each `ATK-` row was seen to
+      fail with its protection removed (a trap emitted on the false edge;
+      a guard node lowered to a no-op block; the exit block entered from
+      the consequence).
+- [ ] The report gives the text form of one lowered function per guard
+      kind.
+- [ ] The validation commands exit 0.

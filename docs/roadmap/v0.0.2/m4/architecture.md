@@ -194,10 +194,15 @@ pub enum Inst {
     // … the instructions that exist, and:
     Plan { dst: Slot, function: FuncId, captures: Vec<Slot> },
 }
-pub enum Callee { Direct(FuncId), Indirect(Slot), Plan(Slot) }
+pub enum Callee {
+    Direct(FuncId),
+    Indirect(Slot),
+    /// An `await`: the plan's slot and the origin of the `await`.
+    Plan { plan: Slot, origin: OriginId },
+}
 pub struct ReplyShape { pub ok: u32, pub err: u32, pub cases: Vec<(&'static str, u32)> }
 pub enum Terminator {
-    // … Call and TailCall gain `origin: OriginId`, the origin of an `await`;
+    // … the transfers that exist, and, in its new form:
     Host { op: HostOp, grant: Slot, args: Vec<Slot>, shape: ReplyShape,
            dst: Slot, resume: BlockId },
 }
@@ -241,11 +246,37 @@ which every caller of the launch sequence uses. The interpreter's `Entry`
 lives there: it builds the entry's arguments from the signature and calls
 `vibra_interp::run_entry`.
 
+### How an instruction lands
+
+An instruction, or a property of a program an executor must support,
+lands in two steps: first its definition, its verification rule with
+accepted and rejected programs, its context method, and its stepper arm;
+then its generated code and its bridge routine
+([Q21](spec-questions.md#q21-when-a-new-instruction-arrives)).
+The tree compiles and passes between the two because of three things that
+step 02 puts in place:
+
+- `Inst`, `Terminator`, and `Callee` are `#[non_exhaustive]`, and
+  `Program` and `Function` are built through constructors, so a variant or
+  a field added in `vibra-exec` breaks no other crate's build;
+- `vibra_exec::InstKind::ALL` lists every kind, `vibra_nexus_eval::STEPPED`
+  the kinds the stepper runs, and `vibra_codegen::GENERATED` the kinds the
+  generator emits; each executor has one arm that rejects, by name, a
+  program holding a kind outside its list, before it runs or emits
+  anything;
+- the lowering emits only kinds of `GENERATED`.
+
+Between the halves `GENERATED` is a proper subset of `STEPPED`; at the
+semantics gate the three lists are equal, and row I4 is the test of that
+equality. The Host transfer of the old execution IR carried no grant; it
+leaves the execution IR in step 02, with the old dispatch in step 05, and
+returns whole in steps 21 and 22.
+
 ### Changes in existing crates
 
 | Crate | Change | Kind |
 | --- | --- | --- |
-| `vibra-ir` | `authority::{Entry, Entered}` | additive |
+| `vibra-ir` | `authority::{Entry, Entered}`; the arena kind codes of a grant and of a plan | additive |
 | `vibra-host` | `launch`, `launch_data`, `recipe::decode`; the sequence and the document writer move in from `vibra-workspace::run` | additive, and one move with no change of behaviour |
 | `vibra-workspace` | `run.rs` calls `vibra_host::launch`; `prepare_target` and `PreparedTarget` are public; `identity::build` | a move, an exposure, an addition |
 | `vibra-conformance` | `differential`, `parity`, the M4 data table of the audit engine, the architecture table | additive |
@@ -274,8 +305,17 @@ vibra-conformance   -> (its M3 edges), vibra-build, vibra-lower,
                        vibra-exec, vibra-nexus, vibra-nexus-eval, vibra-host
 ```
 
+Test-only edges, set in the same step: the tests of `vibra-lower` name
+`vibra-workspace`, `vibra-nexus`, `vibra-nexus-eval`, and `vibra-host`, so
+that a lowered program is stepped and compared with the interpreter in the
+crate that lowered it; the tests of `vibra-nexus-eval` name `vibra-host`,
+so that the Host transfer is tested on the real broker; the tests of
+`vibra-codegen` name `vibra-nexus-eval`, so that the routine table reads
+the stepper's side.
+
 The graph has no cycle: `vibra-workspace` depends on no native crate, and
-`vibra-nexus` depends on neither `vibra-host` nor a compiler crate.
+`vibra-nexus` depends on neither `vibra-host` nor a compiler crate, in any
+section of its manifest.
 
 ## 3. Why the three executors agree
 
@@ -415,8 +455,10 @@ platform by a condition of its own.
 
 **One cargo at a time.** The machine runs one `cargo` at a time, and no
 guide names the whole-workspace test suite; each names the packages it
-changed. The archive is built by its own command into its own target
-directory, before the tests that link.
+changed. Each archive is built by its own command into its own target
+directory (`target/nexus-system`, and `target/nexus-harness` with the
+`harness` feature), before the tests that link; a test never starts a
+`cargo` of its own.
 
 ## 5. What M1, M2, and M3 left to this milestone
 
@@ -437,9 +479,9 @@ The Nexus packages map onto the steps as follows, and the
 | Package | Steps |
 | --- | --- |
 | X2-01, rebaseline | 02, 05, 07, and the gate 09, 10 |
-| X2-02, guards and plans | 12, 14, 17, 19, 20, 24 |
+| X2-02, guards and plans | 11, 12, 14, 17, 19, 20, 24 |
 | X2-03, grants, startup, entry | 03, 13, 15, 16, 18, 21, 22, 23, 25 |
-| X2-04, the slice's exit | 04, 06, 08, 26, 27, 30 to 38 |
+| X2-04, the slice's exit | 04, 06, 08, 26 to 38 |
 
 ## 6. Risks
 
@@ -448,12 +490,13 @@ Ranked by what they cost if they happen late.
 | # | Risk | Mitigation | Measured by |
 | --- | --- | --- | --- |
 | 1 | The cut from the `-v1` crates is larger than three steps, because a vocabulary type is used more widely than read | steps 02 and 05 change types and delete what cannot compile, and add no behaviour; the lowering becomes a skeleton that refuses everything, so nothing must be ported to keep the tree green | step 02's report lists the count of changed lines per crate; a count above 3,000 splits the step before it merges |
-| 2 | The archive, linking `vibra-host` and `vibra-fs-scope`, needs system libraries the link command does not name | step 27 reads the list from `rustc` and binds the link command to it in a test | `cargo rustc -p vibra-nexus-bridge --features harness -- --print native-static-libs`, Windows, dev profile |
-| 3 | Variant numbering differs between the lowering and what the runtime builds for a reply or an optional leaf | the indices travel in the program (`ReplyShape`, `EntryParam`); the verifier checks a shape against the operation's registered error type | rows of steps 15 and 21 |
-| 4 | Two executors agree with each other and not with the specification | expectations exist and pass on the interpreter in step 06, before lowering; the harness cannot write one | step 06 lands before step 11 starts |
-| 5 | The differential test is slow or exhausts memory, because each case links | the object is built once per case and both quotas reuse the executable; the archive is built once | wall time and peak memory of step 31's command, Windows, dev profile, the nine slice cases; a registered bound follows the measurement |
-| 6 | The moved launch sequence changes an M2 observation | the move is one step with no other change, and every M2 run case and the dual run are its regression | the corpus count before and after step 03 |
-| 7 | A boundary between two steps hides a duplicate dispatch that the trace does not show | the invocation limit of the fixture is exact, and a counting driver runs in process | steps 06 and 32 |
-| 8 | The Windows runner lacks a tool, and the row is skipped without notice | on Windows the row fails; the reason line exists only off Windows | step 27's row with the tool hidden |
-| 9 | The plan's lanes collide in a shared file | every manifest edge is set in step 07; each lane owns its files, and the plan check finds a shared one | the plan check of the README |
-| 10 | The slice's predicate needs more of the language than the slice holds | the fixture's guards use a `Bool` parameter and `u8.equal`; step 06 writes the fixture and reports every form it uses before step 11 fixes the list | step 06's report |
+| 2 | The archive, linking `vibra-host` and `vibra-fs-scope`, needs system libraries the link command does not name | step 23 links the first executable, from a hand-built program, before the lowering is complete, and binds the link command's list to the one `rustc` reports | `cargo rustc -p vibra-nexus-bridge --features harness -- --print native-static-libs`, Windows, dev profile |
+| 3 | Generated code is not executed before something links, so a defect of the generator surfaces late | each routine is run by step functions written by hand in the calling shape of generated code, and compared with the stepper, in the step that adds it; the routine table (I1) and the closed imports (I30) tie the emitted calls to those routines; step 23 runs generated code of a hand-built program, and step 27 of the lowered fixture, before the comparison is built | the first-executable row of step 23; the linked rows of step 27 |
+| 4 | Variant numbering differs between the lowering and what the runtime builds for a reply or an optional leaf | the indices travel in the program (`ReplyShape`, `EntryParam`); the verifier checks a shape against the operation's registered error type | rows of steps 15 and 21 |
+| 5 | Two executors agree with each other and not with the specification | expectations exist and pass on the interpreter in step 06, before lowering; the harness cannot write one | step 06 lands before step 11 starts |
+| 6 | The differential test is slow or exhausts memory, because each case links | the object is built once per case and both quotas reuse the executable; the archive is built once | wall time and peak memory of step 31's command, Windows, dev profile, the nine slice cases; a registered bound follows the measurement |
+| 7 | The moved launch sequence changes an M2 observation | the move is one step with no other change, and every M2 run case and the dual run are its regression | the corpus count before and after step 03 |
+| 8 | A boundary between two steps hides a duplicate dispatch that the trace does not show | the invocation limit of the fixture is exact, and a counting driver runs in process | steps 06 and 32 |
+| 9 | The Windows runner lacks a tool, and the row is skipped without notice | on Windows the row fails; the reason line exists only off Windows | step 27's row with the tool hidden |
+| 10 | The plan's lanes collide in a shared file | every manifest edge is set in step 07; each lane owns its files, and the plan check finds a shared one | the plan check of the README |
+| 11 | The slice's predicate needs more of the language than the slice holds | the fixture's guards use a `Bool` parameter and `u8.equal`; step 06 writes the fixture and reports every form it uses before step 11 fixes the list | step 06's report |
