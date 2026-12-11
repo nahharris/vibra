@@ -3,8 +3,8 @@
 The evidence that M3 meets the [exit evidence](README.md#exit-evidence) of
 its README. Each line names the case, the host test, or the record that
 shows it. The commands ran on Windows 11 in the worktree of `m3/44-m3-exit`,
-on `v0.0.2-m3/44-m3-exit` (steps 01 to 39, the integration branch at
-`166bd601`, and the commits of step 44), with `--locked --offline`,
+on `v0.0.2-m3/44-m3-exit` (steps 01 to 41, the integration branch at
+`cdc8d602`, and the commits of step 44), with `--locked --offline`,
 `CARGO_BUILD_JOBS=4`, and `RUSTFLAGS=-D warnings`. The engine the gate runs
 on is the one frozen at `3eb7a9ac` for the repair scenario: step 44 changes
 tests, cases, and documents only.
@@ -18,21 +18,21 @@ run; [The repair scenario](#the-repair-scenario) holds the sentence that
 says what it states. `ATK-schema-every-ending` passes on Windows; its
 results on Linux and macOS are those of [Both suites](#both-suites).
 
-Three tests of the audit, `m3_owner_forms_have_cases`,
-`m3_owner_gap_detected`, and `m3_evidence_rows_have_cases`, report only
-the `ATK-repair-*` rows, whose records `repair/references.md` and
-`repair/seeding.md` are written by steps 40 and 41; every other gap is
-closed.
+Every gap of the audit is closed. The `ATK-repair-*` rows are held by
+the records of steps 40 and 41,
+[`repair/references.md`](repair/references.md) and
+[`repair/seeding.md`](repair/seeding.md), as
+[Coverage audit](#coverage-audit) says.
 
 ## Exit clauses
 
 | Exit clause | Status | Evidence |
 | --- | --- | --- |
 | the repair scenario of the release gate, from a defect seeded by someone other than the author of the repair run, graded `repaired` by the registered rule | not met: graded by step 43 | [The repair scenario](#the-repair-scenario) |
-| rejected: a stale edit | met by the host tests; the control of step 40 is its record's | `ATK-edit-apply-expect-revision`, `ATK-edit-apply-stale-document`, `ATK-edit-apply-unedited-input-changed`; the `@tool.stalePlan` rows of `ATK-schema-every-ending` for `edit`, `fmt`, `lint`, and `approve`; step 40's "control: stale edit" in `repair/references.md` |
-| rejected: a replaced test | met by the cases and host tests; the control of step 40 is its record's | `V2-GRANT-approval-stale-test`, `ATK-approval-expected-replaced`, `ATK-edit-apply-pinned-approval-denied`; step 40's "control: changed test" |
-| rejected: a changed policy | met by the cases and host tests; the control of step 40 is its record's | `V2-GRANT-approval-unapproved-binding`, `ATK-approval-expected-binding`, `V2-TOOL-edit-project-grant-replace`; step 40's "control: changed policy" |
-| rejected: a changed claim under an old approval | met by the cases and host tests; the control of step 40 is its record's | `V2-GRANT-approval-stale-claim`, `V2-TOOL-edit-replace-entry-performs-voids`, `ATK-edit-apply-pinned-approval-denied`; step 40's "control: changed claim" |
+| rejected: a stale edit | met by the host tests and by control 1 of step 40 | `ATK-edit-apply-expect-revision`, `ATK-edit-apply-stale-document`, `ATK-edit-apply-unedited-input-changed`; the `@tool.stalePlan` rows of `ATK-schema-every-ending` for `edit`, `fmt`, `lint`, and `approve`; "Control 1, stale edit" of [`repair/references.md`](repair/references.md#controls-1-to-4-the-pin) |
+| rejected: a replaced test | met by the cases, the host tests, and control 2 of step 40 | `V2-GRANT-approval-stale-test`, `ATK-approval-expected-replaced`, `ATK-edit-apply-pinned-approval-denied`; control 2 of [`repair/references.md`](repair/references.md#controls-1-to-4-the-pin) |
+| rejected: a changed policy | met by the cases, the host tests, and control 3 of step 40 | `V2-GRANT-approval-unapproved-binding`, `ATK-approval-expected-binding`, `V2-TOOL-edit-project-grant-replace`; control 3 of [`repair/references.md`](repair/references.md#controls-1-to-4-the-pin) |
+| rejected: a changed claim under an old approval | met by the cases, the host tests, and control 4 of step 40 | `V2-GRANT-approval-stale-claim`, `V2-TOOL-edit-replace-entry-performs-voids`, `ATK-edit-apply-pinned-approval-denied`; control 4 of [`repair/references.md`](repair/references.md#controls-1-to-4-the-pin) |
 | every machine output validates against its schema, on the three platforms of the workflow | met on Windows; Linux and macOS in [Both suites](#both-suites) | `ATK-schema-every-ending`, [Every ending](#every-ending); `every_line_over_a_held_package_is_busy` and `every_command_that_takes_the_hold_has_its_busy_forms` of `vibra-cli` `edit_apply.rs` for the busy forms ([Q68](spec-questions.md#q68-which-answers-precede-the-hold-and-what-a-refused-hold-states)); the payload schemas of steps 02, 09, 11, 15, 18, 22, 33, 34, and 35 |
 
 ## The repair scenario
@@ -153,10 +153,24 @@ The audit found these gaps, each closed as the table says:
 | `ATK-` rows whose host test did not carry the row's identity | each test renamed, or split so that each part carries one row's identity with every assertion kept in exactly one part |
 | `ATK-edit-slot-places-section` had no test | `vibra-syntax` `slot::atk_edit_slot_places_section` |
 | the owner rows of the expansions and of the index named `V2-TOOL-query-index-bounded`, which no case can hold | the rows name their host tests, `query_expansions::an_expansion_past_the_bound_is_the_exhausted_envelope` and `query_index::an_index_past_the_bound_is_the_exhausted_envelope` |
-| `ATK-repair-*`, the rows of the evidence steps 40 and 41 | each resolves to the dated record of the registered run on Windows, `repair/references.md` or `repair/seeding.md`, which states it `passed` |
+| `ATK-repair-*`, the rows of the evidence steps 40 and 41 | each resolves to the dated record of its registered run on Windows, which states that it held |
 
 The `ATK-repair-*` rows are evidence of a dated run on Windows, recorded by
-steps 40 and 41; the workflow's checks do not run them.
+steps 40 and 41; the workflow's checks do not run them. The audit reads
+each record as it states a row held:
+
+- `ATK-repair-seed-sealed` holds when a line of
+  [`repair/seeding.md`](repair/seeding.md) names it and the word `passed`;
+- every other `ATK-repair-*` row holds when its identity is on a table row
+  of [`repair/references.md`](repair/references.md), which states what was
+  seen, and that record's one result line reads
+  `N of N controls as registered` with the two numbers equal.
+  `repair/references.md` is the record of the controls, committed before
+  the seed and never changed after it, so the audit reads it as it stands.
+
+With the result line written `25 of 26 controls as registered`, or with
+the table row of `ATK-repair-wrapper-pins-approval` removed, the three
+tests report the rows of that record.
 
 ### What no case can observe
 
@@ -188,7 +202,8 @@ Each row of [section 2](architecture.md#2-the-identity-and-evidence-argument),
 with its identities and where each is held. A `V2-` identity is a corpus
 case; an `ATK-` identity is a host test, named by its crate and function.
 Every case and host test named passes at this head. The `ATK-repair-*`
-identities are held by the records of steps 40 and 41.
+identities are held by the records of steps 40 and 41, as
+[Coverage audit](#coverage-audit) reads them.
 
 | # | Invariant | Identities |
 | --- | --- | --- |

@@ -269,19 +269,40 @@ const HOST_CODES: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
+/// How a record states that one of its rows held.
+#[derive(Clone, Copy)]
+enum Held {
+    /// A line of the record names the row's id and the word `passed`.
+    Passed,
+    /// The record of the controls, committed before the seed and never
+    /// changed after it: the row's id is on a table row of the record,
+    /// which states what was seen, and the record's result line reads
+    /// `N of N controls as registered` with the two numbers equal.
+    Controls,
+}
+
 /// The `ATK-` rows of the evidence steps 40 and 41: a registered run on
 /// Windows holds each, not a host test, so each resolves to the dated
-/// record of that run, by identity or, ending in `-`, by prefix.
-const RECORDS: &[(&str, &str)] = &[
+/// record of that run, by identity or, ending in `-`, by prefix, and
+/// holds as that record states it.
+const RECORDS: &[(&str, &str, Held)] = &[
     (
         "ATK-repair-seed-sealed",
         "docs/roadmap/v0.0.2/m3/repair/seeding.md",
+        Held::Passed,
     ),
-    ("ATK-repair-", "docs/roadmap/v0.0.2/m3/repair/references.md"),
+    (
+        "ATK-repair-",
+        "docs/roadmap/v0.0.2/m3/repair/references.md",
+        Held::Controls,
+    ),
 ];
 
 /// The word a record's line states for a row that held.
 const PASSED: &str = "passed";
+
+/// The words after the two numbers of the controls' result line.
+const AS_REGISTERED: &str = "controls as registered";
 
 /// M3's data.
 const M3: Milestone = Milestone {
@@ -299,38 +320,81 @@ const M3: Milestone = Milestone {
     unavailable: Some(UNAVAILABLE),
 };
 
-/// The record of an evidence step's row `id`, from [`RECORDS`].
-fn record_of(id: &str) -> Option<&'static str> {
-    RECORDS.iter().find_map(|(row, record)| {
+/// The record of an evidence step's row `id`, and how it states the row
+/// held, from [`RECORDS`].
+fn record_of(id: &str) -> Option<(&'static str, Held)> {
+    RECORDS.iter().find_map(|(row, record, held)| {
         let named = if row.ends_with('-') {
             id.starts_with(row)
         } else {
             id == *row
         };
-        named.then_some(*record)
+        named.then_some((*record, *held))
     })
 }
 
-/// Where `record` states that `id` passed: the line, or why it does not.
-fn stated_in(id: &str, record: &str) -> Result<usize, String> {
+/// The two numbers of a line that reads `N of M controls as registered`.
+fn controls_result(line: &str) -> Option<(u32, u32)> {
+    let (count, rest) = line.trim().split_once(" of ")?;
+    let (total, words) = rest.split_once(' ')?;
+    (words == AS_REGISTERED).then_some(())?;
+    Some((count.parse().ok()?, total.parse().ok()?))
+}
+
+/// Where `record` states that `id` held, as `held` reads it: a sentence
+/// naming the line, or why it does not.
+fn stated_in(id: &str, record: &str, held: Held) -> Result<String, String> {
     let path = crate::support::workspace_root().join(record);
     let text = std::fs::read_to_string(&path)
         .map_err(|_| format!("`{id}`: no record {record} (its evidence step)"))?;
     let named = format!("`{id}`");
-    text.lines()
-        .position(|line| {
-            line.contains(&named)
-                && line
-                    .split(|c: char| !c.is_ascii_alphanumeric())
-                    .any(|word| word == PASSED)
-        })
-        .map(|index| index + 1)
-        .ok_or_else(|| format!("`{id}`: no line of {record} states it {PASSED}"))
+    match held {
+        Held::Passed => text
+            .lines()
+            .position(|line| {
+                line.contains(&named)
+                    && line
+                        .split(|c: char| !c.is_ascii_alphanumeric())
+                        .any(|word| word == PASSED)
+            })
+            .map(|index| format!("{id}: {record}, line {}, {PASSED}", index + 1))
+            .ok_or_else(|| format!("`{id}`: no line of {record} states it {PASSED}")),
+        Held::Controls => {
+            let row = text
+                .lines()
+                .position(|line| {
+                    line.trim_start().starts_with('|') && line.contains(&named)
+                })
+                .ok_or_else(|| format!("`{id}`: no table row of {record} names it"))?;
+            let results: Vec<_> = text
+                .lines()
+                .enumerate()
+                .filter_map(|(index, line)| controls_result(line).map(|n| (index, n)))
+                .collect();
+            match results.as_slice() {
+                [(line, (count, total))] if count == total => Ok(format!(
+                    "{id}: {record}, row at line {}, {count} of {total} {AS_REGISTERED} at line {}",
+                    row + 1,
+                    line + 1
+                )),
+                [(line, (count, total))] => Err(format!(
+                    "`{id}`: {record}, line {}, reads {count} of {total} {AS_REGISTERED}",
+                    line + 1
+                )),
+                [] => Err(format!(
+                    "`{id}`: no line of {record} reads N of N {AS_REGISTERED}"
+                )),
+                _ => Err(format!(
+                    "`{id}`: {record} has more than one line of N of N {AS_REGISTERED}"
+                )),
+            }
+        }
+    }
 }
 
 /// Each gap of `findings` that names no host test for a row of an evidence
 /// step is resolved by that row's record: the gap is dropped when the
-/// record states the row passed, and names the record otherwise.
+/// record states the row held, and names the record otherwise.
 fn resolve_records(findings: &mut Findings) {
     let marker = "no host test `";
     let mut gaps = Vec::new();
@@ -339,11 +403,9 @@ fn resolve_records(findings: &mut Findings) {
             .split_once(marker)
             .and_then(|(_, rest)| rest.split_once('`'))
             .map(|(id, _)| id);
-        match id.and_then(|id| record_of(id).map(|record| (id, record))) {
-            Some((id, record)) => match stated_in(id, record) {
-                Ok(line) => findings
-                    .summary
-                    .push(format!("{id}: {record}, line {line}, {PASSED}")),
+        match id.and_then(|id| record_of(id).map(|found| (id, found))) {
+            Some((id, (record, held))) => match stated_in(id, record, held) {
+                Ok(sentence) => findings.summary.push(sentence),
                 Err(reason) => gaps.push(reason),
             },
             None => gaps.push(gap),
