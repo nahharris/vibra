@@ -1,0 +1,125 @@
+# Step 05: nexus-rebase
+
+Kind: infrastructure. The runtime and the bridge stop naming the old
+contracts: the store is built on the arena of `vibra-native`, a trap is one
+of the two of `vibra-ir`, and the context holds a `HostContext` in place of
+the old provider, whose dispatch is deleted. The step changes types and
+deletes; no host operation can be performed after it, and none is until
+step 21.
+Depends on: 02.
+Crates: `vibra-nexus`, `vibra-nexus-eval`, `vibra-nexus-bridge`,
+`vibra-codegen`, `vibra-build`, `vibra-conformance`.
+
+## Prerequisites
+
+- Read: [architecture](../architecture.md) sections 1 and 2 and row I24;
+  [M0 native contract](../../m0/native-contract.md) section 4;
+  [06 Value arena](../../../../spec/06-runtime.md#value-arena);
+  [06 Traps](../../../../spec/06-runtime.md#traps);
+  [06 Native execution](../../../../spec/06-runtime.md#native-execution).
+
+## Entry points
+
+| Existing | Symbol | Use |
+| --- | --- | --- |
+| `crates/vibra-nexus/src/context.rs:15` | `use vibra_host_v1::{AuditEvent, HostCall, HostProvider, build_reply, perform};` | the dispatch that is deleted |
+| `crates/vibra-nexus/src/context.rs:73` | `pub struct Trap {` | holds a `vibra_ir::Trap` and an origin ordinal |
+| `crates/vibra-nexus/src/context.rs:152` | `pub fn new(limit: u64, globals: usize, host: &'h mut dyn HostProvider) -> Self {` | takes `&mut dyn HostContext` |
+| `crates/vibra-nexus/src/context.rs:634` | `pub fn host(` | removed; step 21 writes it against `HostContext` |
+| `crates/vibra-nexus/src/store.rs:20` | `use vibra_ir_v1::arena::{` | the layout of `vibra-ir`, through `vibra-native` |
+| `crates/vibra-nexus/src/host.rs:12` | `use vibra_host_v1::{HostEnum, HostRecord, HostValues, ReadError};` | the module is deleted |
+| `crates/vibra-nexus/src/lib.rs:35` | `use vibra_ir_v1::external::host::{HOST_REGISTRY_MINOR, host_row};` | registry major 2 of `vibra-ir` |
+| `crates/vibra-nexus/src/lib.rs:47` | `pub const ABI_VERSION: u32 = 0;` | raised: the object kinds and the routine list change |
+| `crates/vibra-nexus-bridge/src/abi.rs:197` | `pub const KIND_ARRAY: u32 = 1;` | becomes the list kind |
+| `crates/vibra-nexus-bridge/src/abi.rs:205` | `pub const KIND_UNION: u32 = 5;` | removed |
+| `crates/vibra-nexus-bridge/src/launcher.rs:14` | `use vibra_host_v1::{AuditEvent, HostProvider, SystemProvider};` | the launcher runs on a context that refuses every operation, until step 23 |
+| `crates/vibra-nexus-bridge/src/launcher.rs:182` | `pub const fn trap_atom(code: TrapCode) -> &'static str {` | removed: the trap's own code is its atom |
+| `crates/vibra-nexus-bridge/src/harness.rs:64` | `use vibra_host_v1::{HostWorld, WorldProvider, trace_to_vibon};` | the old world and trace leave the harness |
+| `crates/vibra-nexus-bridge/src/routines.rs:316` | `pub unsafe extern "C" fn nexus_host(` | removed with its row of `ROUTINES`; step 22 writes it |
+| `crates/vibra-native/src/arena.rs:29` | `pub fn memory(bytes: &mut [u8]) -> Memory<'_> {` | the arena the store is built on |
+| `crates/vibra-ir/src/arena.rs:34` | `pub const STRIDE_CELLS: u32 = 8;` | the one layout |
+| `crates/vibra-conformance/tests/it/architecture_boundary.rs:649` | `fn only_nexus_runs_the_v1_native_code() {` | removed with the edge |
+
+## Files owned
+
+- `crates/vibra-nexus/`
+- `crates/vibra-nexus-eval/`
+- `crates/vibra-nexus-bridge/`
+- `crates/vibra-codegen/`
+- `crates/vibra-build/`
+- `crates/vibra-conformance/tests/it/architecture_boundary.rs`
+- `Cargo.lock`
+
+## Ordered tasks
+
+1. `vibra-nexus::store`: objects are laid out by the header, strides,
+   classes, and kinds of `vibra_ir::arena`, read and written through
+   `vibra-native`. Invariant: the store's accounting of live and peak bytes
+   is unchanged for the kinds that stay; every store test passes or is
+   rewritten for the new kind's name, never deleted without a row in the
+   report.
+2. `vibra-nexus::context`: `Trap` holds `vibra_ir::Trap`; exhaustion stays
+   a separate halt; `Context::new` takes `&mut dyn HostContext` and stores
+   it; `Context::host`, the audit list, and `host.rs` are deleted. An
+   operation of `arith.rs` whose only failure was a retired trap is removed
+   and named in the report. Invariant: `vibra-nexus` names no host crate.
+3. `vibra-nexus::admit`: the registry is major 2 of `vibra-ir`; the ABI
+   version is raised.
+4. `vibra-nexus-bridge`: the object-kind constants follow the store;
+   `nexus_host` and its row leave `ROUTINES`; the launcher and the harness
+   build the context on a `HostContext` that answers every request with a
+   fault, read no world, and write the result as before. Invariant: every
+   routine is still one context method; the misuse tests pass.
+5. `vibra-codegen`, `vibra-build`, `vibra-nexus-eval`: compile against the
+   renamed constants and the new trap; no behaviour changes.
+6. The architecture table and its lists: `vibra-nexus` names `vibra-ir`
+   and `vibra-native`; the bridge names `vibra-nexus` and `vibra-ir`.
+
+## Test matrix
+
+| Row | Kind | Input | Expected | Specification |
+| --- | --- | --- | --- | --- |
+| `ATK-native-trap-codes-closed` | negative | the atoms the runtime, the bridge, and the launcher can print for a trap, against the two codes of the registry; a scan of the three crates for a string beginning `@runtime.` | exactly the two; the scan finds none outside `vibra-ir` | 06: "The observation holds the exact trap code and the source origin record, or no origin when none is known, and every executor MUST agree on them." |
+| the foundation's proof cases | positive | the hand-built programs of the stepper's and the bridge's suites that use no host operation | the same results, at a quota of one and unbounded | 06: "The stepper and generated code share these transfers." |
+| the store on the shared layout | positive | each object kind built and read back through `vibra-native` | equal cells; live and peak bytes as before | 06 Value arena |
+| the union kind is refused | negative | a build of the removed kind through the bridge | the defect trap, no allocation | M0 native contract, section 4 |
+| a host request cannot be made | negative | the routine list and the context's methods | no routine and no method performs a host operation | architecture, section 1 |
+| the old ABI is refused | negative | a descriptor with the previous ABI version | refused before any code runs | 06: "An incompatible change is rejected; it is never run on a best-effort basis." |
+
+## Diagnostics and schema changes
+
+None. The runtime's trap atoms become the two codes of the registry.
+
+## Validation
+
+```powershell
+$env:RUSTFLAGS='-D warnings'
+cargo fmt --all --check
+cargo clippy --locked --offline --workspace --all-targets --all-features -- -D warnings
+cargo test --locked --offline -p vibra-nexus -p vibra-nexus-eval -p vibra-nexus-bridge -p vibra-codegen -p vibra-build --all-features
+cargo test --locked --offline -p vibra-conformance --all-features architecture_boundary
+$env:RUSTDOCFLAGS='-D warnings'
+cargo doc --locked --offline --workspace --no-deps --all-features
+```
+
+Read: all exit 0. Platforms: the three, every row; no row links.
+
+## Stays unavailable
+
+The whole native path: no program lowers, and no host operation exists in
+the execution IR.
+
+## Excluded
+
+Deleting the `-v1` crates and setting the new edges (07); the launcher on
+the launch sequence (23); any new routine.
+
+## Completion evidence
+
+- [ ] Each row is a test, named in the report; the `ATK-` row was seen to
+      fail with a third atom added to the launcher.
+- [ ] The report lists every removed test and operation with the step or
+      the gap row that owns it.
+- [ ] No native crate names `vibra-host-v1`, `vibra-native-v1`, or
+      `vibra-ir-v1` in a source file.
+- [ ] The validation commands exit 0.

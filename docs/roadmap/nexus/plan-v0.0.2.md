@@ -19,6 +19,31 @@ X2-01 needs only the frozen contracts and can start as soon as M0 exits.
 X2-02 and X2-03 need the interpreter to run the same forms first, because
 the interpreter is the oracle. The gate of M4 is claimed after M3's (N40).
 
+The [M4 plan](../v0.0.2/m4/README.md) divides the packages into steps, each
+with a guide. A package below states what must be true when its steps have
+landed; where this page and a guide differ, the guide holds.
+
+| Package | Steps of the M4 plan |
+| --- | --- |
+| X2-01 | 02, 05, 07; reviewed and fixed in 09, 10 |
+| X2-02 | 11, 12, 14, 17, 19, 20, 24 |
+| X2-03 | 03, 13, 15, 16, 18, 21, 22, 23, 25 |
+| X2-04 | 04, 06, 08, 26 to 38 |
+
+Four things hold across the packages, from the
+[M4 architecture](../v0.0.2/m4/architecture.md):
+
+- the broker, the policies, the counters, the trace, and the startup order
+  are those of `vibra-host`, which `vibra run` uses; the native track adds
+  none of its own and reaches them through `HostContext`;
+- admission, startup, the entry, release, and the observation are one
+  launch sequence, which the interpreter, the stepper, and the launcher
+  call;
+- the observation compared is the `@targetRun.v2` document, and the
+  harness writes no other;
+- an instruction lands in two steps, runtime half first, and no lowering
+  emits it before both.
+
 ---
 
 ## X2-01 · Rebaseline against the new contracts
@@ -31,9 +56,11 @@ and §6.
 
 **Deliver:**
 
-1. A table in [v0.0.2 M4](../v0.0.2/m4/README.md), one row per crate of the
-   native track and per test file: kept unchanged, changed (what and by
-   which package), or removed.
+1. The table of
+   [the native crates](../v0.0.2/m4/architecture.md#1-the-native-crates),
+   one row per crate of the native track: kept, changed, or removed. The
+   report of each rebaseline step lists every test file it kept, changed,
+   or removed.
 2. The checked-IR nodes the rewritten checker produces, mapped to the rows of
    [From checked IR](design.md#from-checked-ir). The table there is corrected
    in the same change. Rows for removed forms are deleted from `vibra-lower`
@@ -41,8 +68,11 @@ and §6.
 3. The trap codes `DivisionByZero` and `UnobservableFunction` leave the
    native track: every hand-built fixture that ends in one is rewritten
    around a defect trap or a typed error (N44).
-4. The existing lowering slice passes again on the rewritten checked IR, for
-   the forms that survive unchanged.
+4. The lowering is a function of the rewritten checked IR that refuses
+   every form by name, with a closed list bound to the IR's own variants.
+   The forms of the slice lower in X2-02 and X2-03; the Host transfer of
+   the old execution IR, which carried no grant, leaves it here and
+   returns in X2-03.
 5. The native track depends on `vibra-diagnostics`, `vibra-ir`,
    `vibra-native`, and `vibra-host`, and the five `-v1` crates it was
    compiled against are deleted: `vibra-diagnostics-v1`, `vibra-syntax-v1`,
@@ -54,14 +84,14 @@ and §6.
 
 **Validation:**
 
-- `every_lowered_program_verifies` and `lowering_is_deterministic` pass on
-  the rewritten checked IR.
-- `a_form_outside_the_slice_is_not_lowered_and_names_the_form` covers every
-  new node the slice does not lower yet: guards with consequences, plan
-  construction, `await`, a host call with a grant.
+- No program lowers: every accepted run case of the corpus is refused with
+  a name of the closed list, and the list names every variant of the
+  checked IR. `every_lowered_program_verifies` and
+  `lowering_is_deterministic` apply from the first lowering step on.
 - No test of the native track names a removed trap code or a removed form.
   The search that shows it is recorded.
-- `architecture_boundary::` passes with no new dependency.
+- `architecture_boundary::` passes with exactly the edges of
+  [the M4 graph](../v0.0.2/m4/architecture.md#the-dependency-graph).
 
 **Out of scope:** lowering anything new.
 
@@ -86,7 +116,7 @@ unbounded and with quota 1:
   with a discharged bare `requires` equals that of the same function without
   it.
 - `a_false_requires_returns_its_consequence_and_skips_the_body_and_the_ensures`:
-  the body contains a host write that must not appear in the trace.
+  the body contains a host read that must not appear in the trace.
 - `a_false_ensures_returns_its_consequence_evaluated_with_the_candidate`,
   and the consequence is not checked again.
 - `a_call_before_an_ensures_check_is_not_a_tail_call`, and
@@ -104,7 +134,7 @@ through callable conversion (X3-28), plans through interface values (X3-29).
 
 ## X2-03 · Grants, startup, and the entry
 
-**Decisions:** N42, N43, N46. Split into three PRs, in this order.
+**Decisions:** N42, N43, N46. Delivered by the steps of the table above.
 
 **Read first:** [capability values](../../spec/03-effects.md#capability-values);
 [targets](../../spec/04-programs-and-packages.md#targets);
@@ -114,14 +144,17 @@ through callable conversion (X3-28), plans through interface values (X3-29).
 
 **Deliver:**
 
-1. **The grant value and the broker.** A sealed value kind in the store; a
-   broker per world that owns resources, policies, and counters; the checks
-   of `Context::host` in the specified order. One operation of registry
-   major 2 is bound: `fs.readText` through a `DirReadText` grant, with the
-   Windows adapter whose feasibility v0.0.2 M0 recorded and the fake
-   directory of the test world.
-2. **Startup.** The launcher validates recipes, acquires in dependency
-   order, binds a refused optional grant to none, and releases in reverse.
+1. **The grant value and the Host transfer.** A sealed value kind in the
+   store, which names a token of the broker of `vibra-host` and never
+   holds it; `Context::host` in the order host, accept, advance, commit,
+   through `HostContext`. One operation of registry major 2 is bound:
+   `fs.readText` through a `DirReadText` grant, on the drivers of
+   `vibra-host`: the system driver with its scoped adapter, and the world
+   driver with its fake directory.
+2. **Startup.** The executable embeds a launch record; the launcher
+   decodes it and calls the launch sequence of `vibra-host`, which admits
+   the plan, acquires in dependency order, binds a refused optional grant
+   to none, and releases in reverse on every ending.
 3. **The entry.** The descriptor's entry contract replaces the
    `entry_outcome` field; `ExitCode` is returned to the operating system by
    the `system` launcher and recorded by the `harness` launcher;
@@ -134,8 +167,7 @@ through callable conversion (X3-28), plans through interface values (X3-29).
 - `a_grant_from_another_world_is_a_toolchain_defect`, and the same for a
   stale generation. Both are built by hand; checked source cannot express
   them.
-- `a_narrowed_grant_shares_its_parents_limit`: two children exhaust one
-  parent counter, and the next request is `limitExceeded`.
+
 - `yielding_around_a_host_call_does_not_repeat_it`, with quota 1.
 - `a_refusal_before_the_adapter_appends_no_completed_event`.
 - `a_required_grant_that_cannot_be_acquired_fails_startup_before_the_entry`,
@@ -147,14 +179,17 @@ through callable conversion (X3-28), plans through interface values (X3-29).
 - One test per exit path of the `system` launcher: a zero code, a non-zero
   code, a defect trap, memory exhaustion, a startup failure. None is
   confused with another.
-- On Windows through the real adapter: the attack cases of the
-  [scope policies](../../spec/03-effects.md#scope-policies) that concern a
-  read (a link, a reparse point, a name that differs in case, a replaced
-  root).
-- No `unsafe` outside the bridge.
+- On Windows the `system` executable reads one file of a real directory
+  through its embedded recipe and ignores arguments, input, and variables
+  that would redirect the harness. The attack cases of the
+  [scope policies](../../spec/03-effects.md#scope-policies) are the
+  adapter's own evidence, which the executable shares because it links the
+  same adapter.
+- No `unsafe` outside the bridge and the file-scope adapter.
 
-**Out of scope:** the other sixteen operations (X3-19); Linux and macOS
-adapters (X3-08, X3-20).
+**Out of scope:** the other sixteen operations (X3-19); narrowing a grant
+on native code, whose policy is the shared broker's and whose instruction
+is a row of the gap inventory; Linux and macOS adapters (X3-08, X3-20).
 
 ## X2-04 · Slice exit
 
@@ -174,10 +209,10 @@ read through a bound grant, startup acquisition, and an `ExitCode` result.
 | Clause | Evidence |
 | --- | --- |
 | Three-way agreement | The interpreter, the stepper, and the linked Windows executable agree on result, exit code, and audit trace, from one expectation written from the specification, unbounded and with quota 1 |
-| No repeated submission | The quota-1 run has exactly the host events of the unbounded run |
+| No repeated submission | The quota-1 run has exactly the host events of the unbounded run; a driver that counts dispatches per invocation ordinal shows one each, in process; a leaf whose limit is exactly the program's awaits succeeds on the executable |
 | Refusals | A program mutated after verification is rejected by `verify`; a descriptor of another ABI and one naming an unknown symbol are refused by the launcher. None performs a host operation |
-| Inventory | The rewritten corpus has an inventory with the columns and rules of N14. The record states matched and pending counts per column and per owning package |
-| Gap inventory | Per feature and platform, what the native path does not support yet |
+| Inventory | `conformance/native-parity.tsv`, one row per executable case, with the columns and rules of N14. The record states matched and pending counts per column and per owner |
+| Gap inventory | `conformance/native-gaps.tsv`: per form, intrinsic, operation, provider, coverage item, and command, and per platform, what the native path does not support yet, each row held to the code's own list |
 | Handoff | [design.md](design.md#11-what-v004-extends-the-m1-handoff) reviewed against the as-built ABI and corrected in the same change |
 
 **Not claimed:** Linux and macOS, the whole language, `vibra build`.
