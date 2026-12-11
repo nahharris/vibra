@@ -448,7 +448,7 @@ fn edits_are_sorted_by_path_then_span() {
 /// as built and `@tool.invalidPlan` relating both spans, never a trap; an
 /// edit of a document the plan removes is refused the same way.
 #[test]
-fn overlapping_and_nesting_edits_are_an_invalid_plan() {
+fn atk_edit_plan_overlap_refused() {
     for (first, second, relation) in
         [((3, 6), (5, 8), "overlap"), ((2, 9), (4, 6), "nest")]
     {

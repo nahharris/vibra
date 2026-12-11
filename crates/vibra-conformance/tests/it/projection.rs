@@ -47,7 +47,7 @@ fn the_projection_follows_its_table() {
 /// project to one text, its keys sorted by their UTF-8 bytes, as a record
 /// and as a dict alike.
 #[test]
-fn reordered_keys_project_alike() {
+fn atk_projection_reordered_keys() {
     let record = [r#"{"b": 1, "a": 2}"#, r#"{"a": 2, "b": 1}"#];
     let dict = [r#"{"b:": 1, "a:": 2}"#, r#"{"a:": 2, "b:": 1}"#];
     for (pair, expected) in [
@@ -70,7 +70,7 @@ fn reordered_keys_project_alike() {
 /// domain are mapped by value, and `1E0`, a spelling the tool never emits,
 /// is refused.
 #[test]
-fn the_boundary_numbers_are_mapped_by_value() {
+fn atk_projection_boundary_numbers() {
     let largest = SAFE_INTEGER.to_string();
     let smallest = format!("-{SAFE_INTEGER}");
     for (json, expected) in [
@@ -91,7 +91,7 @@ fn the_boundary_numbers_are_mapped_by_value() {
 /// record, at the top of a payload and nested in a dict's value, and the
 /// expectation `expansions: [:]` compares equal.
 #[test]
-fn the_empty_object_is_the_empty_dict() {
+fn atk_projection_empty_object() {
     assert_eq!(to_vibon("{}").expect("projects"), "[:]");
     let payload =
         r#"{"subject": "@workspace", "metadata": {"nodeId": "x"}, "expansions": {}}"#;
@@ -110,7 +110,7 @@ fn the_empty_object_is_the_empty_dict() {
 /// every magnitude past the safe range are refused, and so is a key named
 /// twice and text that is not one JSON document; nothing is compared.
 #[test]
-fn out_of_domain_numbers_are_refused() {
+fn atk_projection_out_of_domain_refused() {
     for json in [
         "1.5",
         "1e3",

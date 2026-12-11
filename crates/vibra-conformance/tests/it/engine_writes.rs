@@ -149,7 +149,7 @@ fn engine_sources(root: &Path) -> Vec<(String, String)> {
 /// coordination and the commit alone, and they create, rename, and remove
 /// only what the write path admits.
 #[test]
-fn the_engine_writes_through_the_coordination_and_the_commit_alone() {
+fn atk_edit_apply_no_create_no_remove() {
     let sources = engine_sources(&workspace_root());
     for expected in [COORDINATION, APPLY, "lib.rs", "query/index.rs", "slot.rs"] {
         assert!(
@@ -180,7 +180,7 @@ fn the_engine_writes_through_the_coordination_and_the_commit_alone() {
 /// resolver that creates one are each reported; so is a removal or a
 /// creation the write path does not admit.
 #[test]
-fn a_writer_outside_the_write_path_is_reported() {
+fn atk_edit_writers_enumerated() {
     let files = [
         (
             "lib.rs".to_owned(),

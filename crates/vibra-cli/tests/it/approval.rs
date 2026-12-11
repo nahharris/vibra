@@ -1025,25 +1025,46 @@ fn atk_run_pin_admits_snapshot() {
     );
 }
 
-/// `ATK-test-selected-run-admitted` and `ATK-test-whole-suite-admitted`:
-/// under a pin on a stale approval a selected and a whole-suite `test` are
-/// refused with the one `@project.staleApproval` and run nothing;
+/// A copy of `V2-GRANT-approval-stale-test`, whose approval is stale, and
+/// that approval's identity.
+fn stale_test_tree() -> (TempDir, String) {
+    let tree = copy_case("V2-GRANT-approval-stale-test", "test-admitted");
+    let pin = identity(&tree, APPROVAL);
+    (tree, pin)
+}
+
+/// `command`, a `test` under a pin on the stale approval of
+/// [`stale_test_tree`], is refused with the one `@project.staleApproval`
+/// and runs nothing.
+fn pinned_run_refused(tree: &TempDir, command: &[&str]) {
+    let (code, document) = cli(tree.path(), command);
+    assert_eq!(code, 1, "{command:?}: {document}");
+    assert_eq!(document["result"], "@command.diagnostics");
+    assert_eq!(codes(&document), ["@project.staleApproval"]);
+    assert_eq!(document["payload"]["tests"], json!([]), "no item runs");
+}
+
+/// `ATK-test-selected-run-admitted`: a selected `test` under a pin on a
+/// stale approval is refused and runs nothing.
+#[test]
+fn atk_test_selected_run_admitted() {
+    let (tree, pin) = stale_test_tree();
+    pinned_run_refused(&tree, &["test", FIRST, "--expect-approval", &pin]);
+}
+
+/// `ATK-test-whole-suite-admitted`: a whole-suite `test` under a pin on a
+/// stale approval is refused and runs nothing.
+#[test]
+fn atk_test_whole_suite_admitted() {
+    let (tree, pin) = stale_test_tree();
+    pinned_run_refused(&tree, &["test", "--expect-approval", &pin]);
+}
+
 /// `ATK-test-stale-unpinned-runs`: with no pin the tests run and the
 /// approval is stated stale with no diagnostic.
 #[test]
-fn atk_test_runs_are_admitted() {
-    let tree = copy_case("V2-GRANT-approval-stale-test", "test-admitted");
-    let pin = identity(&tree, APPROVAL);
-    for command in [
-        &["test", FIRST, "--expect-approval", &pin][..],
-        &["test", "--expect-approval", &pin][..],
-    ] {
-        let (code, document) = cli(tree.path(), command);
-        assert_eq!(code, 1, "{command:?}: {document}");
-        assert_eq!(document["result"], "@command.diagnostics");
-        assert_eq!(codes(&document), ["@project.staleApproval"]);
-        assert_eq!(document["payload"]["tests"], json!([]), "no item runs");
-    }
+fn atk_test_stale_unpinned_runs() {
+    let (tree, _) = stale_test_tree();
     let (code, document) = cli(tree.path(), &["test"]);
     assert_eq!(code, 0, "{document}");
     assert_eq!(document["diagnostics"], json!([]));

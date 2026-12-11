@@ -159,7 +159,7 @@ fn the_empty_text_is_an_empty_module_and_an_empty_body() {
 /// `ATK-edit-slot-parse-consumes-all`: every kind, read from a valid text,
 /// is rejected with one trailing token appended, located at that token.
 #[test]
-fn atk_every_kind_consumes_the_whole_text() {
+fn atk_edit_slot_parse_consumes_all() {
     let declaration = |opener, owner| SlotKind::Declaration { opener, owner };
     let valid: &[(SlotKind, &str)] = &[
         (SlotKind::Module, "fn a returns r: I32 do return 1i32 endfn"),
@@ -315,6 +315,48 @@ fn absent_sections_are_written_in_their_construct() {
         "{text:?}"
     );
     assert!(parse_source(None, text.as_bytes()).diagnostics().is_empty());
+}
+
+/// `ATK-edit-slot-places-section`: a section placed at the end of its
+/// construct, instead of where 01's canonical order puts it, is refused by
+/// the composition, which knows no such place; a printed text holding the
+/// section there rereads to another tree, so `same_shape` fails; composed
+/// at its place, the reread is the composed tree.
+#[test]
+fn atk_edit_slot_places_section() {
+    let document = parse_source(None, MATH.as_bytes());
+    let requires = parse(fn_section("requires"), "Ordered.greater(n 0i32)").unwrap();
+    let expected = DataTokens(requires.host()).text_at(requires.span());
+    let at_end = compose(
+        &document,
+        &[Change::Replace {
+            span: ByteSpan::empty_at(MATH.find("endfn").unwrap()),
+            fragment: &requires,
+        }],
+    );
+    assert!(at_end.is_err(), "the end of the construct is no place");
+    let composed = compose(
+        &document,
+        &[Change::Replace {
+            span: ByteSpan::empty_at(MATH.find(" do\n").unwrap()),
+            fragment: &requires,
+        }],
+    )
+    .unwrap();
+    let placed = composed.placed()[0].unwrap();
+    let shape = |printed: &Document| {
+        same_shape(
+            composed.document(),
+            printed,
+            &[(placed, expected.clone())],
+            &DataTokens(composed.document()),
+            &DataTokens(printed),
+        )
+    };
+    let text = composed.document().text().unwrap();
+    assert_eq!(shape(&parse_source(None, text.as_bytes())), Ok(()));
+    let misplaced = "use @std.str enduse\n\nfn double takes {n: I32} returns twice: I32 do\n  return I32.add(n n)\nrequires Ordered.greater(n 0i32)\nendfn\n";
+    assert!(shape(&parse_source(None, misplaced.as_bytes())).is_err());
 }
 
 /// A `use` goes into the import block in sorted position, before the

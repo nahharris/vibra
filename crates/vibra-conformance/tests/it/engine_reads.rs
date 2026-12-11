@@ -114,7 +114,7 @@ fn the_engine_reads_the_filesystem_through_the_one_tree() {
 }
 
 #[test]
-fn a_resolver_that_reads_a_file_is_reported() {
+fn atk_engine_reads_enumerated() {
     let files = [
         (
             TREE.to_owned(),

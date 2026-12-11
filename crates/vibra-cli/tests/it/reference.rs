@@ -551,7 +551,7 @@ fn readme_names_every_kind() {
 /// removed fails, naming the kind; so does a heading of a kind that does not
 /// exist.
 #[test]
-fn a_readme_without_a_kind_fails_naming_it() {
+fn atk_reference_readme_kinds() {
     let readme = std::fs::read_to_string(reference_directory().join("README.md"))
         .expect("docs/reference/README.md");
     for kind in Kind::ALL {
