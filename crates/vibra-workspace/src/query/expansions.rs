@@ -16,7 +16,9 @@
 //!   kind is `@function`, `@procPlan`, or `@contract`, and
 //!   **`applications`** every application fact that applies it, each sorted
 //!   by `source`. An application applies a declaration when its `callee` is
-//!   that declaration or its `dispatch.member` is;
+//!   that declaration, its `dispatch.member` is, or its `dispatch.selected`
+//!   is, so at a member of an `impl` block both hold the applications whose
+//!   selection chose it;
 //! - **`declarations`** the declaration records of the local package,
 //!   modules included, sorted by the UTF-8 bytes of `id`, whatever the
 //!   subject.
@@ -32,20 +34,20 @@
 //! decides one. `references`, `members`, and `declarations` are the index's
 //! records filtered by the subject; `calls` and `applications` hold the
 //! applications of every body of the local package, the bodies of `impl`
-//! members included, which the index states in no record (Q66).
+//! members included, which the index states in the `facts` of each
+//! member's entry (Q66).
 //! `references` rests on resolution alone and `members` on the declaration
 //! records, so both are `exact`; `calls` and `applications` read the bodies
 //! of the local package, and are `recovered` where one of them was not
 //! checked to its end ([`vibra_types::Facts::sound`]), since an application
 //! of the subject may lie in it. An expansion is unavailable when a module
 //! of the snapshot does not parse (Q67), whose declarations are not known,
-//! when the check did not run, when the subject
-//! of an expansion that reads one names no declaration, and for `calls` and
-//! `applications` at a member of an `impl` block, which no application
-//! record names; a record that cannot be stated whole makes its expansion
-//! unavailable, so no list is ever silently shorter. The output bound of
-//! Q28 is the renderer's: an envelope that would pass it is the exhausted
-//! envelope, whose expansions are empty lists, never a truncated one.
+//! when the check did not run, and when the subject of an expansion that
+//! reads one names no declaration; a record that cannot be stated whole
+//! makes its expansion unavailable, so no list is ever silently shorter.
+//! The output bound of Q28 is the renderer's: an envelope that would pass
+//! it is the exhausted envelope, whose expansions are empty lists, never a
+//! truncated one.
 //!
 //! The JSON form writes an absent optional field as `null`.
 
@@ -633,6 +635,33 @@ impl<'a> Records<'a> {
         ]))
     }
 
+    /// The `facts` of the entry of the member of an `impl` block
+    /// `declaration`: the body side of a declaration's `facts`, all of it,
+    /// `{effects, applications}`, read by the builders a declaration's
+    /// record uses, each stated where its body was checked to its end and
+    /// `null` otherwise. `null` for an entry with no body, a choice. An
+    /// entry states no claim and no witness of its own: they are its
+    /// owner's. `None` when an application cannot be stated.
+    pub fn entry_facts(&self, declaration: &ResolvedDeclaration) -> Option<Json> {
+        if !self.has_body(declaration) {
+            return Some(Json::Null);
+        }
+        let effects = match declaration.anchor().kind() {
+            DeclarationKind::Proc if self.body_stated(declaration) => {
+                self.rows(declaration.identity().as_str(), &Json::Null).1
+            }
+            _ => Json::Null,
+        };
+        let applications = match self.body_applications(declaration)? {
+            Some(applications) => Json::Array(applications),
+            None => Json::Null,
+        };
+        Some(object(vec![
+            ("effects", effects),
+            ("applications", applications),
+        ]))
+    }
+
     /// The ceiling and the performed row of the `proc` or test `identity`
     /// whose signature record is `signature`. The ceiling is the one the
     /// effects projection states for it (`enclosing.ceiling`): the written
@@ -778,6 +807,7 @@ pub fn application_record(
                 Json::string(&format!("@{}", dispatch.selection.as_str())),
             ),
             ("destination", Json::Bool(dispatch.destination)),
+            ("selected", Json::optional(dispatch.selected.as_deref())),
         ]),
     };
     let labels = application
@@ -981,12 +1011,15 @@ pub fn members(
 }
 
 /// Whether the application record `record` applies `subject`: its `callee`
-/// is the subject, or its `dispatch.member` is.
+/// is the subject, or its `dispatch.member` is, or its `dispatch.selected`
+/// is. At an interface member taken by `default`, `selected` is `member`,
+/// so the record is listed once.
 fn applies(record: &Json, subject: &str) -> bool {
     let named = |value: Option<Json>| value == Some(Json::string(subject));
     named(get(record, "callee"))
-        || get(record, "dispatch")
-            .is_some_and(|dispatch| named(get(&dispatch, "member")))
+        || get(record, "dispatch").is_some_and(|dispatch| {
+            named(get(&dispatch, "member")) || named(get(&dispatch, "selected"))
+        })
 }
 
 /// The application records of the local package's bodies that apply the
@@ -995,8 +1028,11 @@ fn applies(record: &Json, subject: &str) -> bool {
 /// one builder ([`Records::body_applications`]), each body of a member of
 /// an `impl` block included. `recovered` when a body of the local package
 /// was not checked to its end, so that an application of the subject may be
-/// missing; unavailable at a member of an `impl` block, since no
-/// application record states which implementation a selection chose.
+/// missing. One rule for every subject: at a member of an `impl` block the
+/// list holds the applications whose `dispatch.selected` it is, and an
+/// application whose selection is `closed` or `dynamic` applies the
+/// interface member alone; at an `impl` block and at a choice, which no
+/// application applies, it is an exact empty list.
 fn applied(
     capture: &WorkspaceCapture,
     resolved: &Resolved,
@@ -1012,12 +1048,6 @@ fn applied(
             .iter()
             .filter(|declaration| records.is_local(declaration.source_id()))
     };
-    if local().any(|declaration| {
-        declaration.implementation().is_some()
-            && declaration.identity().as_str() == subject
-    }) {
-        return Member::unavailable();
-    }
     let mut status = MemberStatus::Exact;
     let mut found = Vec::new();
     for declaration in local() {

@@ -481,6 +481,7 @@ fn application_json(
                 ("receiver", type_json(&dispatch.receiver)?),
                 ("selection", Json::string(dispatch.selection.as_str())),
                 ("destination", Json::Bool(dispatch.destination)),
+                ("selected", Json::optional(dispatch.selected.as_deref())),
             ]))
         })
     });

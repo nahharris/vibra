@@ -9,8 +9,8 @@ use std::sync::Arc;
 use vibra_ir::Type;
 
 use super::super::facts::{
-    ApplicationKind, BodyVerdict, CheckedEdge, EdgeKind, Fact, FactStatus, Identity,
-    NodeContext, NodeFact, NodeKey, NodeRole, Selection,
+    ApplicationKind, BodyVerdict, CheckedEdge, Dispatch, EdgeKind, Fact, FactStatus,
+    Identity, NodeContext, NodeFact, NodeKey, NodeRole, Selection,
 };
 use super::{SOURCE, at, check_source};
 use crate::CheckResult;
@@ -267,6 +267,43 @@ fn a_contract_call_has_its_dispatch() -> Result<(), String> {
         .ok_or(format!("no dispatch: {fact:#?}"))?;
     assert!(dispatch.destination, "{dispatch:#?}");
     assert_eq!(dispatch.selection, Selection::Static);
+    assert!(
+        dispatch
+            .selected
+            .as_deref()
+            .is_some_and(|selected| selected.ends_with(".convert")),
+        "{dispatch:#?}"
+    );
+    Ok(())
+}
+
+/// 05 Application fact, `dispatch.selected` (Q66): a `static` selection of
+/// an implementation written in an `impl` block names that block's member,
+/// in `@std` as in the local package; a structural selection, whose member
+/// is declared nowhere, names none.
+#[test]
+fn a_static_selection_names_its_member() -> Result<(), String> {
+    let dispatch_at = |source: &str, call: &str| -> Result<Dispatch, String> {
+        let result = clean(source)?;
+        let fact = node(&result, source, call, 0)?;
+        fact.application
+            .value
+            .as_ref()
+            .and_then(|application| application.dispatch.value.clone().flatten())
+            .ok_or(format!("no dispatch: {fact:#?}"))
+    };
+    let source =
+        "fn main returns r: Ordering do return Ordered.compare(1i32 2i32) endfn\n";
+    let dispatch = dispatch_at(source, "Ordered.compare(1i32 2i32)")?;
+    assert_eq!(dispatch.selection, Selection::Static);
+    let selected = dispatch.selected.clone().ok_or(format!("{dispatch:#?}"))?;
+    assert!(selected.ends_with(".compare"), "{dispatch:#?}");
+    assert_ne!(selected, dispatch.member, "{dispatch:#?}");
+    let source =
+        "fn main returns r: Ordering do return Ordered.compare(@low @low) endfn\n";
+    let dispatch = dispatch_at(source, "Ordered.compare(@low @low)")?;
+    assert_eq!(dispatch.selection, Selection::Static, "{dispatch:#?}");
+    assert_eq!(dispatch.selected, None, "{dispatch:#?}");
     Ok(())
 }
 

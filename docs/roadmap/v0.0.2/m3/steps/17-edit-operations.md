@@ -294,7 +294,11 @@ say so. Subjects are written as PowerShell passes them; `replace S T` is
 | `V2-TOOL-edit-path-dependency-subject` | positive | `replace @money.cents.fromI64.do '"…"'` | the plan over `money/src/money/cents.vib`; `voids` when an approval pins it | Q17, Q44 |
 | `V2-TOOL-edit-path-dependency-project` | positive | `insert '@"money/project.vibon".targets' '"…"'` | the dependency's project file edited | Q44 |
 | `V2-TOOL-edit-std-subject-invalid` | negative | `@std.str.length.do` | `@command.invalidInput` | Q17 |
-| `V2-TOOL-edit-vendored-subject-invalid` | negative | a module under `dep/` | `@command.invalidInput` | 05: "never a vendored tree" |
+| `V2-TOOL-edit-vendored-subject-invalid` | negative | a module of a vendored tree under `dep/` | `@command.invalidInput` | 05: "never a vendored tree" |
+| `V2-TOOL-edit-path-dependency-under-dep` | positive | `replace @money.cents.cents.do '"return 200i32"'`, the project declaring `money` at `dep/money` | the plan over `dep/money/src/money/cents.vib` | 05: "a `@path` dependency beneath the root included wherever its directory lies"; Q64 |
+| `V2-TOOL-edit-path-dependency-under-dep-voids` | positive | the same replace under an approval of `@app` that pins the dependency's module | `voids` names `@app`, cause `@file` `dep/money/src/money/cents.vib` | 05: "its plan states which approvals the result voids"; Q64 |
+| `V2-TOOL-edit-path-dependency-under-dep-undeclared-subject` | negative | a subject in the project file of a package under `dep/` that no project declares | `@command.invalidInput` | 05: "any other file under it is closed as a vendored tree is"; Q64 |
+| `V2-TOOL-edit-format-path-dependency-under-dep-undeclared` | negative | `{kind: @format}` of a module of a package under `dep/` that no project declares | `@command.invalidInput` | 05: "any other file under it is closed as a vendored tree is"; Q64 |
 | `V2-TOOL-edit-subject-section-not-admitted` | negative | `@app.math.double.performs` | `@command.invalidInput` | 01: `performs` on a `fn` is `@syntax.invalidSection`; Q1 |
 | `V2-TOOL-edit-subject-unknown-slot` | negative | `@app.math.nope.do`, `@app.math.nope`, `'@app.model.User.impl."Nope"'` | each `@command.invalidInput` | 05: "A part that selects nothing is invalid input" |
 | `V2-TOOL-edit-subject-field-invalid` | negative | a record type's field as subject | `@command.invalidInput` | Q48: a field of a record type is no slot |

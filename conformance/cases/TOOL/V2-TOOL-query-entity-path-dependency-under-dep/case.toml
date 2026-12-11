@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-entity-path-dependency-under-dep"
+rule = "V2-TOOL-query-entity-path-dependency-under-dep"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#transactional-edit-plans: a module of a @path dependency whose directory lies under the workspace's dep/ is local, and a subject in it is queried as any local unit's is"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@money.cents.cents'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

@@ -145,7 +145,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   alternative of the grammar). An operation that is ill-formed is invalid
   input: a slot that selects nothing, a required section removed, an insert
   into something that is not a container, a section a construct does not
-  admit, a subject in `@std` or under `dep/`
+  admit, a subject in `@std` or in a vendored tree
   ([Q17](#q17-what-edit-may-write-and-what-confines-it)), an operand that
   is not a VIBON string. A subject that selects several candidates with no
   ordinal part to settle it is `@tool.invalidPlan` with each candidate
@@ -888,20 +888,25 @@ Chapters: [01 source](../../../spec/01-source-language.md),
 - **Ruling (integrator, Hannah on the first rule through Q44).** Three
   rules. **What.** Source publication admits as a destination a module of a
   local unit (a target of the root project, `@tests`, or the library target
-  of a `@path` dependency beneath the root), a module that does not exist
-  yet under such a unit's root, and the project file of a local package
+  of a `@path` dependency beneath the root, wherever its directory lies,
+  the workspace's `dep/` included), a module that does not exist yet under
+  such a unit's root, and the project file of a local package
   ([Q44](#q44-the-project-file-and-path-dependencies-under-the-tool)),
   decided from the unit list of the snapshot captured under the hold,
-  never from the plan's path. A vendored tree under `dep/`, the lock,
-  anything under `approvals/`, and `@std` are never destinations: a
-  vendored tree's identity is the lock's content hash, so writing into it
-  would make the tree misstate what it is, which is the one thing the
-  principle forbids; the lock is `project sync`'s; an approval is written by
-  its own transaction kind to the one destination its target's name
-  derives. A confined `.vib` or `.vibon` file that is no module, no project
-  file, no approval, and no lock is a destination of syntax-only formatting
-  alone ([Q63](#q63-syntax-only-formatting-of-a-confined-file)). A subject
-  in `@std` or under `dep/` is invalid input. **How.** The publisher opens
+  never from the plan's path ([Q64](#q64-a-path-dependency-under-dep)). A
+  vendored tree, the lock, anything under `approvals/`, and `@std` are
+  never destinations: a vendored tree's identity is the lock's content
+  hash, so writing into it would make the tree misstate what it is, which
+  is the one thing the principle forbids; the lock is `project sync`'s; an
+  approval is written by its own transaction kind to the one destination
+  its target's name derives. A vendored tree is one the lock names, under
+  the workspace's `dep/`; this release captures no lock, so a file under
+  the workspace's `dep/` that no package declared by `@path` holds is
+  closed as a vendored tree is. A confined `.vib` or `.vibon` file that is
+  no module, no project file, no approval, and no lock is a destination of
+  syntax-only formatting alone
+  ([Q63](#q63-syntax-only-formatting-of-a-confined-file)). A subject in
+  `@std` or in a vendored tree is invalid input. **How.** The publisher opens
   the workspace root once as a held directory and reaches every
   destination's directory from it one real name at a time through the
   scoped adapter, so a link anywhere on the path, a component whose real
@@ -935,7 +940,8 @@ Chapters: [01 source](../../../spec/01-source-language.md),
 - **Depends.** Steps 05, 06, 17, 19, 25. Rows `ATK-edit-apply-symlink-refused`,
   `ATK-edit-apply-alias-refused`, `V2-TOOL-edit-std-subject-invalid`,
   `V2-TOOL-edit-vendored-subject-invalid`,
-  `V2-TOOL-edit-path-dependency-subject`, `ATK-edit-writers-enumerated`,
+  `V2-TOOL-edit-path-dependency-subject`,
+  `V2-TOOL-edit-path-dependency-under-dep`, `ATK-edit-writers-enumerated`,
   `ATK-edit-apply-unedited-input-changed`,
   `ATK-edit-apply-absent-input-appeared`,
   `ATK-edit-apply-two-writers-one-revision`,
@@ -1481,23 +1487,26 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `applications` every application fact that applies the subject;
   `declarations` the declaration records of the local package, its modules
   included, at every subject. An application applies a declaration when its
-  `callee` is that declaration or its `dispatch.member` is, so at a member
-  of an interface `calls` and `applications` hold every application through
-  the contract, whatever its selection; a record projection and a
+  `callee` is that declaration, its `dispatch.member` is, or its
+  `dispatch.selected` is
+  ([Q66](#q66-the-identity-a-references-from-names-inside-an-impl-block)).
+  At a member of an interface `calls` and `applications` hold every
+  application through the contract, whatever its selection. At a member of
+  an `impl` block they hold the applications whose selection chose it, and
+  the two lists are the same there, since only a contract application
+  states a dispatch. No application applies an `impl` block or a choice, so
+  at either both lists are exact and empty. A record projection and a
   collection lookup apply no declaration and are in no list. At a member of
-  an `impl` block `calls` and `applications` are `unavailable`, since no
-  application record states which implementation a selection chose
-  ([Q66](#q66-the-identity-a-references-from-names-inside-an-impl-block)),
-  and `references` is an exact empty list, since no token names such a
-  member. The records are the index's, in their JSON form, computed from
-  the records the index reads by the builders the index uses: `references`,
-  `members`, and `declarations` are the index's records filtered by the
-  subject, and `calls` and `applications` hold the applications of every
-  body of the local package, the bodies of `impl` members included, which
-  the index states in no record until
-  [Q66](#q66-the-identity-a-references-from-names-inside-an-impl-block) is
-  answered; every fact both state is the same in both. `--include index` states the whole index, every
-  declaration included, with or without `--expand declarations`. An
+  an `impl` block `references` is an exact empty list, since no token names
+  such a member. The records are the index's, in their JSON form, computed
+  from the records the index reads by the builders the index uses:
+  `references`, `members`, and `declarations` are the index's records
+  filtered by the subject, and `calls` and `applications` hold the
+  applications of every body of the local package, the bodies of `impl`
+  members included, which the index states in the `facts` of each member's
+  entry; every fact both state is the same in both. `--include index`
+  states the whole index, every declaration included, with or without
+  `--expand declarations`. An
   expansion's status follows the chapter: `references` rests on resolution
   alone and `members` on the declaration records, so both are `exact`
   beside an error of resolution or of checking elsewhere; `calls` and
@@ -2880,7 +2889,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   ([Q56](#q56-the-coordination-file)), which must be a package of the
   command's set: a file beneath a nested project the set does not hold
   belongs to that project and is no destination of this command (invalid
-  input, as a file under the workspace's `dep/` is). Whether a formatted
+  input, as a closed file under the workspace's `dep/` is). Whether a formatted
   file can void an approval is decided by the pinned set alone, as for
   every other write: a syntax-only file is in no pinned set, so formatting
   it voids nothing, while `project.vibon` is a pinned record, so
@@ -2889,13 +2898,25 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   admission of a pin ([Q40](#q40-the-approval-pin-and---expect-approval))
   applies to every command given a pin, the formatting of a standalone file
   included: a stale or missing `D` refuses it before its plan. A file
-  under the workspace's own `dep/` or `approvals/` stays closed; a
-  directory of either name anywhere else is an ordinary directory. The
+  under the workspace's own `approvals/` stays closed. A file under the
+  workspace's own `dep/` is local exactly when a package a project file
+  declares by `@path` holds it, that is, when the nearest `project.vibon`
+  above it is that package's and the package is in the command's set; it
+  is then what it would be anywhere else, a module of a unit a destination
+  of an edit and any other file of the package a syntax-only destination
+  ([Q64](#q64-a-path-dependency-under-dep)). Any other file under it, one
+  directly under `dep/` or under a directory of it that no declared
+  package holds, stays closed: `dep/` is where vendored trees go, and
+  without a lock no vendored tree is told from another. A directory named
+  `dep` or `approvals` anywhere else, a package's own included, is an
+  ordinary directory. The
   alternative is to refuse `fmt --write` outside modules and project files,
   which leaves a documented `fmt` mode with no way to write.
 - **Depends.** Step 19. Rows `ATK-fmt-write-standalone-vibon`,
   `ATK-fmt-write-standalone-stale-pin-refused`,
-  `ATK-fmt-write-project-file-voids`.
+  `ATK-fmt-write-project-file-voids`,
+  `ATK-fmt-write-path-dependency-under-dep-syntax-only`,
+  `ATK-fmt-write-under-dep-closed`.
 
 ### Q64. A `@path` dependency under `dep/`
 
@@ -2909,18 +2930,55 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   lies under the workspace's `dep/`. Its library target is then a local
   unit of the snapshot whose modules lie under `dep/`. What does `dep/`
   mean for a package the project declares local: is a module of that unit
-  a destination of an edit, or is everything under `dep/` closed? The tool
-  as it stands lets the unit list decide: such a module is a destination,
-  and a subject under it is resolved as any local unit's is.
-- **Open; recommended answer.** The unit list decides: a module of a
-  `@path` dependency's unit is a destination wherever its directory lies,
-  since its project file declares it local and a vendored tree is one the
-  lock names, and "under `dep/`" in Q17 names a vendored tree. The
-  alternative is that the workspace's `dep/` is closed whatever the project
-  file declares, so a `@path` dependency there is read and checked but
-  never edited.
-- **Depends.** No row yet: the review of step 25 records the case
-  (RE-14), and the ruling adds its rows.
+  a destination of an edit, or is everything under `dep/` closed?
+- **Ruling (Hannah, 2026-12-11).** The unit list decides. A module of a
+  `@path` dependency's unit is a destination of an edit wherever its
+  directory lies, since the project file declares the package local.
+  "Under `dep/`" in [Q17](#q17-what-edit-may-write-and-what-confines-it)
+  names a vendored tree, which is one the lock names. The principle: a
+  classification is a function of what is declared, decided at one site.
+  Whether a file may be written is a fact of the snapshot's unit list,
+  which the project file decides; how a path is spelled decides nothing.
+  One fact, one decision site. This release captures no lock and no vendor
+  directory, so a module under the workspace's `dep/` is a module of a
+  unit the snapshot holds, and then it is local for every command that
+  decides locality (the destination of an edit; a subject of `query`,
+  `edit`, and `eval`; a position `path:offset`; `fmt PATH`, previewed or
+  written; `edit imports PATH`; `lint`; a rename from the root that reaches
+  a reference in that unit; the approval causes of a write there), or it
+  is no module of any unit, and then it is closed.
+- **Consequence (integrator's reading of the ruling, 2026-12-11, for
+  Hannah's review).** The ruling's reason, that the project file declares
+  the package local, holds for every file of the package, not only its
+  modules. So one rule covers everything under the workspace's `dep/`: a
+  file is local exactly when a package a project file declares by `@path`
+  holds it, that is, when the nearest `project.vibon` above it is that
+  package's and the package is in the command's set. It is then what it
+  would be anywhere else: a module of a unit is a destination of an edit,
+  and a file of the package that is no module is the syntax-only
+  destination of [Q63](#q63-syntax-only-formatting-of-a-confined-file).
+  Any other file under `dep/`, one directly under it or under a directory
+  of it that no declared package holds, is not the root package's file:
+  `dep/` is where vendored trees go, and without a lock the tool cannot
+  tell one from another, so it fails closed. `approvals/` is not part of
+  the question: the workspace's own stays closed, and a package's own
+  `approvals/`, under `dep/` or elsewhere, is an ordinary directory, as Q63
+  has it.
+- **Depends.** Rows `V2-TOOL-query-entity-path-dependency-under-dep`,
+  `V2-TOOL-query-position-path-dependency-under-dep`,
+  `V2-TOOL-edit-path-dependency-under-dep`,
+  `V2-TOOL-edit-path-dependency-under-dep-voids`,
+  `V2-TOOL-edit-rename-path-dependency-under-dep`,
+  `V2-TOOL-edit-imports-path-dependency-under-dep`,
+  `V2-TOOL-format-path-dependency-under-dep`,
+  `V2-TOOL-eval-path-dependency-under-dep`,
+  `V2-TOOL-edit-path-dependency-under-dep-undeclared-subject`,
+  `V2-TOOL-edit-format-path-dependency-under-dep-undeclared`, and
+  `V2-TOOL-edit-imports-dependency`; the host tests
+  `ATK-edit-apply-path-dependency-under-dep`,
+  `ATK-fmt-write-path-dependency-under-dep`,
+  `ATK-fmt-write-path-dependency-under-dep-syntax-only`, and
+  `ATK-fmt-write-under-dep-closed`.
 
 ### Q65. The rename of an associated type and its choices
 
@@ -2998,16 +3056,74 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `from` to get a string, but no record states that string, so a join by
   identity finds nothing. A reference whose `from` is a top-level or owned
   declaration joins by identity to its record of `declarations`.
-- **Open; recommended answer (integrator).** State it: each entry of
-  `members` states the identity of the member or choice, and each index
-  implementation record states the block's identity, so every `from` names
-  an identity some record of the index states. The alternative is that the
-  index states no new field and a client joins a reference inside an `impl`
-  block by span. The same gap leaves an application fact silent on which
-  implementation a selection chose, so `calls` and `applications` at a
-  member of an `impl` block are `unavailable` until such an identity is
-  stated ([Q34](#q34-the-shape-of-each-expansion)).
-- **Depends.** No row yet; the index of step 33 builds nothing for it.
+- **Ruling (Hannah, 2026-12-11).** State it: each entry of `members`
+  states the identity of the member or choice as `id`, and each index
+  implementation record states the block's identity as `id`, so every
+  `from` names an identity some record of the index states. The principle
+  is referential integrity: the index is a relation, a reference's `from`
+  is a foreign key, and every value a foreign key takes is the key of a
+  record the same document states. It is the rule the index follows
+  elsewhere: a name is stated exactly where the thing named exists. The
+  field is named `id`, as a declaration record names its own identity. One
+  derivation gives each: an entry's `id` is the identity resolution gives
+  the member, the `from` of every reference written in its text, the
+  identity `query` states at its slot, and the one an edit's subject names;
+  the block's `id` is the identity of its anchor
+  ([Q46](#q46-the-anchor-of-an-impl-block-and-the-subject-key)), which
+  `query` states at the block's slot and every member's identity starts
+  with.
+- **Ruling (integrator), for Hannah's review.** An application states the
+  member its selection executes. The dispatch fact gains `selected`, beside
+  `selection`: the kind and the thing chosen (`implementation` already
+  names a block's record, and one word names one thing). It is present
+  exactly when the member executed is a declared one: the member of the
+  `impl` block a `static` selection chose, local or of another package, as
+  `callee`, `member`, and `to` name identities of a dependency or `@std`; and
+  for `default` the interface member itself, equal to `member`. It is absent
+  for a structural selection, whose generated member is declared nowhere,
+  and for `closed` and `dynamic`. The entry of an `impl` member states the
+  body side of a declaration's `facts`, all of it, `effects` and
+  `applications`, by the rule the index already has (a declaration with no
+  body has no body side, so a choice has none); it states no claim and no
+  witness of its own, since none exists: they are its owner's. Q34's
+  definitions hold unchanged with an `impl` member as the subject, with one
+  sentence extended: an application applies a declaration when its `callee`,
+  its `dispatch.member`, or its `dispatch.selected` is that declaration. So at
+  an `impl` member `applications` is every application that applies it and
+  `calls` those of kind `@function`, `@procPlan`, or `@contract`; the two are
+  equal there, since only a contract application carries a dispatch, and at
+  a default member taken by `default` an application is listed once. An
+  application whose selection is `closed` or `dynamic` applies the interface
+  member alone and is listed there with its selection stated; as for a
+  function passed as a value, `calls` never claims every execution. A
+  status is the join of the statuses of what the list was computed from, so
+  such an application makes no list `recovered`. One rule answers every
+  subject: an `impl` block and a choice are applied by no application, and
+  nothing at either is left uncomputed, so both lists are exact and empty,
+  as at a top-level `type Name of U8 endtype`. Referential integrity covers
+  every identity-valued field: each identity the index states that names a
+  declaration of the local package (a reference's `from` and `to`, `owner`,
+  `callee`, a dispatch fact's `contract`, `member`, and `selected`, an
+  entry's `member`, and the `seed` of a declared type, an interface key, or a
+  row's entity) is an identity a record of the same index states, and an
+  identity of another package is outside it, as it is for `to`. A
+  declaration is of the local package as the index decides it: resolution
+  lists it in a module of the local package. No claim and no witness moves.
+- **Depends.** Rows `V2-TOOL-index-impl-signature-reference`,
+  `V2-TOOL-index-impl-body-reference`,
+  `V2-TOOL-index-impl-choice-reference`, `V2-TOOL-index-dispatch-selected`,
+  `V2-TOOL-index-impl-member-facts`, `V2-TOOL-query-calls-impl-member`,
+  `V2-TOOL-query-applications-impl-member`,
+  `V2-TOOL-query-calls-interface-member-every-selection`,
+  `V2-TOOL-query-applications-default-once`, and
+  `V2-TOOL-query-calls-choice`; the host tests
+  `every_from_names_an_identity_a_record_states` in
+  `crates/vibra-conformance/tests/it/index_integrity.rs`,
+  `an_implementation_states_its_identities` in
+  `crates/vibra-workspace/tests/it/index.rs`, and
+  `rb21_calls_at_an_interface_member_hold_its_contract_applications` and
+  `calls_hold_the_applications_of_an_impl_member_s_body` in
+  `crates/vibra-workspace/tests/it/query_expansions.rs`.
 
 ### Q67. What a module that does not parse leaves of the workspace's facts
 

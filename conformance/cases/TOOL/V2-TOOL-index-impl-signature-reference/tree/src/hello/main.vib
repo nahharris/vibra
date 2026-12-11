@@ -1,0 +1,17 @@
+interface Show
+  fn render
+    takes {value: Self}
+    returns text: Str
+  endfn
+endinterface
+
+type Name of U8
+  impl Show
+    fn render
+      takes {value: Self}
+      returns text: Str
+      do
+        return "n"
+    endfn
+  endimpl
+endtype

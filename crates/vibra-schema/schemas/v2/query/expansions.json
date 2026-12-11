@@ -202,16 +202,17 @@
       }
     },
     "dispatch": {
-      "description": "A dispatch fact of the index.",
+      "description": "A dispatch fact of the index. selected is the identity of the member the selection executes where a record can state it: the impl member a static selection chose in an impl block, or the interface member itself for default; null for a structural selection and for closed and dynamic.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["contract", "member", "receiver", "selection", "destination"],
+      "required": ["contract", "member", "receiver", "selection", "destination", "selected"],
       "properties": {
         "contract": { "$ref": "#/$defs/identity" },
         "member": { "$ref": "#/$defs/identity" },
         "receiver": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/typeDocument" },
         "selection": { "enum": ["@static", "@default", "@dynamic", "@closed"] },
-        "destination": { "type": "boolean" }
+        "destination": { "type": "boolean" },
+        "selected": { "$ref": "#/$defs/nullableIdentity" }
       }
     }
   }

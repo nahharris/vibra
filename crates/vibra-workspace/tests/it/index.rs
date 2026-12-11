@@ -450,6 +450,71 @@ fn a_choice_is_a_member_of_its_block() {
     }
 }
 
+/// `V2-TOOL-index-impl-identities` (Q66): each index implementation record
+/// states its block's identity as `id`, and each entry of its `members` the
+/// identity of its member or choice, the block's identity, `.`, and its
+/// name. One derivation gives each: the `id` is the identity `query` states
+/// at the block's slot and at the member's slot, which an edit's subject
+/// names through the same resolver, and the `from` of each reference
+/// written inside a member's text.
+#[test]
+fn an_implementation_states_its_identities() {
+    let tree = feed("index-impl-identities", "U8");
+    let index = index(tree.path());
+    let identity = |subject: &str| {
+        get(
+            get(&payload_at(tree.path(), subject, false), "identity"),
+            "canonical",
+        )
+        .clone()
+    };
+    let mut blocks = 0;
+    for record in items(get(&index, "implementations")) {
+        let Json::String(text) = get(record, "text") else {
+            panic!("{record}");
+        };
+        let target = text
+            .strip_prefix("impl ")
+            .and_then(|rest| rest.split_whitespace().next())
+            .expect("the block's target");
+        let block = format!("@app.main.Box.impl.\"{target}\"");
+        assert_eq!(get(record, "id"), &identity(&block), "{block}");
+        let Json::String(id) = get(record, "id") else {
+            panic!("{record}");
+        };
+        for entry in items(get(record, "members")) {
+            let Json::String(member) = get(entry, "id") else {
+                panic!("{entry}");
+            };
+            let name = member
+                .strip_prefix(id.as_str())
+                .and_then(|rest| rest.strip_prefix('.'))
+                .unwrap_or_else(|| panic!("{member} is no member of {id}"));
+            assert_eq!(
+                get(entry, "id"),
+                &identity(&format!("{block}.{name}")),
+                "{block}.{name}"
+            );
+            let source = get(entry, "source");
+            let span = |name: &str| match get(source, name) {
+                Json::Integer(number) => *number,
+                other => panic!("{other}"),
+            };
+            for reference in items(get(&index, "references")) {
+                let at = get(reference, "source");
+                let inside = get(at, "sourceId") == get(source, "sourceId")
+                    && matches!(get(at, "start"), Json::Integer(start) if *start >= span("start"))
+                    && matches!(get(at, "end"), Json::Integer(end) if *end <= span("end"));
+                if inside {
+                    assert_eq!(get(reference, "from"), get(entry, "id"), "{reference}");
+                }
+            }
+        }
+        blocks += 1;
+    }
+    assert_eq!(blocks, 3, "{index}");
+}
+
 /// `V2-TOOL-index-module-declaration`: the module record has no `access`
 /// and no `facts`, and its whole formatted text.
 #[test]
@@ -571,9 +636,11 @@ fn a_declaration_with_no_body_has_no_body_side() {
 /// document defines the index, and the `index` member of the payload is its
 /// JSON form, the records of each list in the document's order (chapter 05,
 /// "Index records": "the same facts, the records of each list in the same
-/// order"). On a tree with several declarations and references, the `id` of
-/// each declaration record and the `from` and `to` of each reference record
-/// of the JSON form are, in order, those the canonical document writes.
+/// order"). On a tree with several declarations, an implementation, and
+/// references, the `id` of each declaration record, then of each
+/// implementation record and each entry of its `members`, and the `from`
+/// and `to` of each reference record of the JSON form are, in order, those
+/// the canonical document writes.
 #[test]
 fn the_json_form_keeps_the_order_of_the_document() {
     let tree =
@@ -604,8 +671,18 @@ fn the_json_form_keeps_the_order_of_the_document() {
             .map(|record| get(record, key).clone())
             .collect::<Vec<_>>()
     };
-    let ids = stated("declarations", "id");
+    let mut ids = stated("declarations", "id");
     assert!(ids.len() > 4, "{index}");
+    let implementations = items(get(index, "implementations"));
+    assert!(!implementations.is_empty(), "{index}");
+    for record in implementations {
+        ids.push(get(record, "id").clone());
+        ids.extend(
+            items(get(record, "members"))
+                .iter()
+                .map(|entry| get(entry, "id").clone()),
+        );
+    }
     assert_eq!(ids, written("id"));
     let mut references = stated("references", "from");
     references.extend(stated("references", "to"));

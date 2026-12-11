@@ -14,6 +14,19 @@ fn span(start: u64, end: u64) -> Value {
     json!({"sourceId": "src/app/main.vib", "start": start, "end": end})
 }
 
+/// A contract application whose static selection chose the member `first`
+/// of the block `SEED` (Q66).
+fn application() -> Value {
+    json!({
+        "source": span(76, 79), "kind": "@contract", "callee": null, "calleeType": null,
+        "positional": ["@u8"], "labels": {}, "resultType": "@u8",
+        "dispatch": {
+            "contract": SEED, "member": SEED, "receiver": "@u8", "selection": "@static",
+            "destination": false, "selected": format!("{SEED}.first")
+        }
+    })
+}
+
 /// An index with one declaration of each shape, one implementation, and
 /// one reference of each shape.
 fn index() -> Value {
@@ -45,6 +58,7 @@ fn index() -> Value {
         ],
         "implementations": [
             {
+                "id": SEED,
                 "implementation": {
                     "binders": [],
                     "contract": {"path": "@app.main.Source", "seed": SEED, "arguments": []},
@@ -55,27 +69,31 @@ fn index() -> Value {
                 "text": "impl Source type Item of U8 endtype endimpl",
                 "members": [
                     {
-                        "member": SEED, "source": span(52, 75), "signature": null,
-                        "text": "type Item of U8 endtype"
+                        "id": format!("{SEED}.Item"), "member": SEED,
+                        "source": span(52, 75), "signature": null,
+                        "text": "type Item of U8 endtype", "facts": null
                     },
                     {
-                        "member": SEED, "source": span(70, 80),
+                        "id": format!("{SEED}.first"), "member": SEED,
+                        "source": span(70, 80),
                         "signature": {"binders": [], "typeInfo": {"kind": "@fn", "parameters": [declared], "labels": {}, "result": "@u8"}},
-                        "text": "fn first"
+                        "text": "fn first",
+                        "facts": {"effects": null, "applications": [application()]}
                     }
                 ]
             }
         ],
         "references": [
             {"from": SEED, "written": "I32", "source": span(15, 18), "to": SEED},
-            {"from": SEED, "written": "Item", "source": span(75, 79), "to": SEED}
+            {"from": format!("{SEED}.first"), "written": "Item", "source": span(75, 79), "to": SEED}
         ]
     })
 }
 
 /// "JSON validates": an index with a module, an external declaration with
 /// its binding, an associated type, and an implementation whose members are
-/// a choice, with no `signature`, and a `fn` validates; the member admits the
+/// a choice, with no `signature` and no `facts`, and a `fn`, whose `facts`
+/// state an application with its `selected`, validates; the member admits the
 /// index, the unavailable member, and `null`.
 #[test]
 fn the_index_validates() {
@@ -92,7 +110,10 @@ fn the_index_validates() {
 
 /// The schema is closed: an unknown field, a missing list, another format,
 /// and a reference with no `to` are refused: a name that binds to nothing is
-/// no reference.
+/// no reference. An implementation record with no `id`, an entry of its
+/// `members` with no `id`, an entry whose `id` is no member's identity, an
+/// entry with no `facts`, and a dispatch fact with no `selected` are refused
+/// (Q66).
 #[test]
 fn the_index_schema_is_closed() {
     let mut extra = index();
@@ -109,6 +130,31 @@ fn the_index_schema_is_closed() {
     let mut unbound = index();
     unbound["references"][0]["to"] = Value::Null;
     assert!(validate_against(INDEX_SCHEMA_ID, &unbound).is_err());
+    let mut anonymous = index();
+    if let Value::Object(fields) = &mut anonymous["implementations"][0] {
+        fields.remove("id");
+    }
+    assert!(validate_against(INDEX_SCHEMA_ID, &anonymous).is_err());
+    let mut unnamed = index();
+    if let Value::Object(fields) = &mut unnamed["implementations"][0]["members"][1] {
+        fields.remove("id");
+    }
+    assert!(validate_against(INDEX_SCHEMA_ID, &unnamed).is_err());
+    let mut block = index();
+    block["implementations"][0]["members"][1]["id"] = json!(SEED);
+    assert!(validate_against(INDEX_SCHEMA_ID, &block).is_err());
+    let mut factless = index();
+    if let Value::Object(fields) = &mut factless["implementations"][0]["members"][1] {
+        fields.remove("facts");
+    }
+    assert!(validate_against(INDEX_SCHEMA_ID, &factless).is_err());
+    let mut unselected = index();
+    if let Value::Object(fields) = &mut unselected["implementations"][0]["members"][1]["facts"]
+        ["applications"][0]["dispatch"]
+    {
+        fields.remove("selected");
+    }
+    assert!(validate_against(INDEX_SCHEMA_ID, &unselected).is_err());
 }
 
 /// `V2-TOOL-query-index-bounded`, the payload's part: the exhausted payload

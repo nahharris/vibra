@@ -74,7 +74,8 @@ Cases are `edit` with an operation of kind `@imports`.
 | `V2-TOOL-edit-imports-keeps-assert` | positive | `tests/main.vib` whose `@std.assert` import no reference uses | kept; an unused `@std.str` import beside it removed | 04 Tests: "MUST contain an import that resolves to the module `@std.assert`" |
 | `V2-TOOL-edit-imports-comment-is-not-a-use` | positive | an import whose name appears in a comment and a string only | removed | Q20 |
 | `V2-TOOL-edit-imports-not-a-module` | negative | `project.vibon` | `@command.invalidInput` | 05 Command surface: `PATH` |
-| `V2-TOOL-edit-imports-dependency` | negative | a module under `dep/` | `@command.invalidInput` | 05: "never vendored dependencies" |
+| `V2-TOOL-edit-imports-dependency` | negative | a file under `dep/` that no unit holds | `@command.invalidInput` | 05: "never vendored dependencies" |
+| `V2-TOOL-edit-imports-path-dependency-under-dep` | positive | the module of `money`, declared at `dep/money`, with an import nothing resolves through | the import removed, as in a local module | 05: "a module of a unit of the snapshot is local wherever it lies, for every command"; Q64 |
 | `V2-TOOL-edit-imports-pinned-voids` | positive | `tests/main.vib` with an unused import under an approval in force | the plan with the approval under `voids`; `@command.ok` | Q10, Q49 |
 | `ATK-edit-imports-apply` | positive | `--write` | written through `apply`; a following `check` is accepted | 17 |
 | `ATK-edit-imports-pinned-denied` | negative | `--write --expect-approval <pin>` on the pinned module | `@tool.actionDenied`; nothing written | Q10, Q40 |
