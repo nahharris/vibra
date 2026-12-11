@@ -186,7 +186,9 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   one **launch record**: for each leaf its name, its interface, whether it
   is optional, and the canonical bytes of its recipe (the bytes the recipe
   identity of chapter 05 hashes); the entry's row and ceiling; the
-  workspace revision; the target; and the standard library's identity. The
+  workspace revision; the target and the span record of its `name` value
+  in the project file, which is where chapter 07 places a diagnostic of
+  the target; and the standard library's identity. The
   launcher decodes it, recomputes each recipe identity, and runs the
   admission, startup order, and release of `vibra run`, the same code, on
   the system driver. The executable reads from its environment only what a
@@ -319,8 +321,11 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   release "is one line in the tool's log, which is the command's standard
   error": an executable is no command.
 - **Recommended answer.** One line per diagnostic on standard error: the
-  code, a space, the message, and for a trap with a known origin, a space
-  and the span as `sourceId:start..end`. The line is for a person; the
+  code, a space, the message, and for a diagnostic with a known location,
+  a space and the span as `sourceId:start..end`. Two diagnostics of an
+  executable have one: a trap, at its origin, from the origin table; and
+  `@tool.unavailable` for a provider with no driver, at the target's
+  `name` value, from the launch record. The line is for a person; the
   contract is the exit status and, under the harness, the observation. A
   failed release writes one line of the same form after the ending's line
   and changes no status. Nothing of the runtime is written to standard
@@ -328,7 +333,7 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
 - **Alternative.** The canonical VIBON text of a diagnostic document, one
   per line.
 - **Text.** 06 Entry outcome: "The diagnostic is one line: its code, its
-  message, and the origin when one is known."
+  message, and its location when one is known."
 - **Depends.** Steps [23](steps/23-launcher.md),
   [27](steps/27-archive-link.md).
 

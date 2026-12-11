@@ -268,7 +268,7 @@ reports:
 - every diagnostic and result code cited is in the registry of the
   diagnostics chapter or the result tables of the tooling chapter; the
   questions propose none;
-- each of the 284 `path:line` entries of the entry-point tables exists and
+- each of the 285 `path:line` entries of the entry-point tables exists and
   holds the symbol named beside it;
 - every package named with `-p` is known to `cargo metadata --offline`,
   every crate a guide owns a file of is named on its `Crates` line, and no

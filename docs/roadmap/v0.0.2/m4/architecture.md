@@ -250,6 +250,9 @@ In `vibra-host::launch_data`:
 /// What an executable embeds to start: section 2, "launch record".
 pub struct LaunchRecord {
     pub target: String,
+    /// Where the project file names the target: the location chapter 07
+    /// gives a diagnostic of the target, carried as an origin is.
+    pub target_origin: SourceOrigin,
     pub revision: String,
     pub library: StdlibIdentity,
     pub row: Row,

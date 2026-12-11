@@ -85,7 +85,9 @@ TrapRecord, Observation, document, observed, Dispatch, Watched}`;
    watched run and a plain run of one entry give equal endings, records,
    and traces.
 5. `vibra-workspace::run`: `prepare_target` is public and answers a
-   `PreparedTarget`; `run_target` and `run_target_on` are
+   `PreparedTarget`, which gives the project's source id and the span of
+   the target's `name` value as one origin, the location a diagnostic of
+   the target has; `run_target` and `run_target_on` are
    `PreparedTarget::run_with` over the interpreter's `Entry`. That entry
    builds the arguments, calls `run_entry` under the budget, and maps the
    result by this table, which is the present mapping:

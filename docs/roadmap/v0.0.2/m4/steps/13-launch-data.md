@@ -50,7 +50,9 @@ decode}`.
    `decode(recipe_bytes(l))` equals `l` in every field but the span.
 2. `launch_data::encode(record)`: a canonical VIBON record with a format
    atom and exactly the fields of the architecture's `LaunchRecord`,
-   leaves in startup order.
+   leaves in startup order. The target's origin is a span record, the
+   source id of the project file and the start and end of the target's
+   `name` value, written as an origin of the origin table is.
 3. `launch_data::decode(bytes)`: reads the record under fixed bounds of
    size and count checked before allocation; rejects an unknown format, a
    missing or extra field, a duplicate leaf, a leaf whose interface the
@@ -73,7 +75,7 @@ decode}`.
 
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
-| `ATK-native-recipe-roundtrip` | positive | every leaf the recipe and policy suites build, and the plan of step 06's fixture | encode then decode gives an equal plan, shape, ceiling, and header; decode then encode gives equal bytes | questions, Q2 |
+| `ATK-native-recipe-roundtrip` | positive | every leaf the recipe and policy suites build, and the plan of step 06's fixture | encode then decode gives an equal plan, shape, ceiling, header, and target origin; decode then encode gives equal bytes | questions, Q2 |
 | `ATK-native-launch-record-tampered` | negative | a record with one byte of a recipe changed; an identity changed; truncated; with trailing bytes; with a leaf twice; with a non-canonical spelling | each rejected, naming the leaf or the field; no plan | 06: "An incompatible change is rejected; it is never run on a best-effort basis." |
 | the envelope is judged before a recipe | negative | a record with an identity changed and, in another leaf, a policy of an unknown format | rejected for the identity; with the identity restored, rejected as a recipe that does not decode, naming the leaf | questions, Q8 |
 | a record rewritten whole decodes | positive | a recipe replaced by another valid recipe together with its recomputed identity | accepted, and the plan is the new recipe's: the check shows that a record is whole, not that it was approved, which nothing inside the file can show | questions, Q2 |
