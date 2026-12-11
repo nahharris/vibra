@@ -50,9 +50,9 @@ Crates: `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`.
    and its digest; the generator writes them, the entry's parameters, the
    target's triple, and the baseline's name into the descriptor as
    read-only data, and writes no `entry_outcome`. `Admitted` owns the
-   decoded plan, the entry's shape, the ceiling, the header, and the
-   origin table. Invariant: the generator computes no digest and decodes
-   no record; it copies bytes.
+   decoded plan, the entry's shape, the ceiling, the header, the target's
+   origin, and the origin table. Invariant: the generator computes no
+   digest and decodes no record; it copies bytes.
 2. `ADMISSION_FACTS` is the one order of the artifact's admission; the
    questions and the architecture cite it and define none.
    `admission::admit` iterates it and stops at the first mismatch:

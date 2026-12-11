@@ -193,7 +193,9 @@ crates (07); lowering any form (11).
 - [ ] The report lists every removed test with the step that owns its
       replacement, and the count of changed lines per crate.
 - [ ] `vibra-exec`, `vibra-lower`, `vibra-codegen`, and `vibra-build` name
-      no `-v1` crate in a manifest or a source file.
+      no `-v1` crate in a manifest or a source file, with one exception:
+      `vibra-codegen` names `vibra_ir_v1::boundary::TrapCode`, and lists
+      `vibra-ir-v1` for it, until step 05 removes both.
 - [ ] The workspace's `clippy` command of the validation block exits 0 on
       this step's commit alone, with no other step merged after step 01.
 - [ ] The validation commands exit 0.

@@ -28,6 +28,7 @@ Crates: `vibra-build`.
 | `crates/vibra-codegen/src/emit.rs:61` | `pub fn emit(` | the generator |
 | `crates/vibra-codegen/src/descriptor.rs:27` | `pub struct Inputs {` | filled from the prepared target |
 | `crates/vibra-workspace/src/run.rs:415` | `fn prepare(` | `prepare_target` (step 03) |
+| `crates/vibra-workspace/src/run.rs:404` | `target_span: ByteSpan,` | the span of the target's `name` value, which the prepared target gives with the project's source id and the launch record carries |
 | `crates/vibra-codegen/tests/it/determinism.rs:1` | `//!` | the model of the object's determinism rows |
 
 Proposed: `vibra_build::build_target`, `vibra_build::build_object`;
@@ -41,7 +42,9 @@ Proposed: `vibra_build::build_target`, `vibra_build::build_object`;
 
 1. `build_object(prepared, target)`: lower the checked program; verify;
    compute the origin table and its digest; encode the launch record
-   from the prepared target's plan, entry shape, ceiling, and header;
+   from the prepared target's plan, entry shape, ceiling, and header,
+   and the span of the target's `name` value in the project file, the
+   one `vibra run` reports a missing driver at;
    compare three lists of host symbols and fail on any difference: the
    reachable operations of the build identity (step 08), those of the
    lowered program, and those the descriptor will require; emit.
@@ -72,7 +75,7 @@ Proposed: `vibra_build::build_target`, `vibra_build::build_object`;
 | --- | --- | --- | --- | --- |
 | `ATK-native-object-deterministic` | negative | the fixture built twice, from two captures of the tree under different paths and into two work directories; then with a map's iteration order made observable in a copy of the origin table's builder | byte-equal objects; the copy differs and the row fails | 06: "compilation MUST produce byte-identical objects, artifacts, and canonical build data, before signing." |
 | `ATK-native-symbols-equal` | negative | a target whose ceiling names an operation no path performs; then the comparison with one list replaced by the ceiling's | the three lists are equal and omit it; the replaced list fails the build | questions, Q22 |
-| the fixture's object is admitted | positive | the object's descriptor read back through admission | admitted; the decoded plan equals the prepared target's | 06 Native execution |
+| the fixture's object is admitted | positive | the object's descriptor read back through admission | admitted; the decoded plan equals the prepared target's, and the decoded target origin is the span of the target's `name` in the fixture's project file | 06 Native execution |
 | each failure has its code | negative | each negative position of the failures | the four codes, each with the target and toolchain and no location; no output file | 07: "Native build failures name the exact target and toolchain. They are tool outcomes, not exit codes of the program." |
 | a refusal emits nothing | negative | a program with one refused form | `@tool.unavailable`; no object, no partial file | 06: "It MUST reject an unsupported instruction and MUST NOT emit partial code." |
 | the build links | positive | the fixture through `build_target` against the harness archive, on Windows | an executable; elsewhere `NOT RUN: no native target on this platform` | 06 Native execution |

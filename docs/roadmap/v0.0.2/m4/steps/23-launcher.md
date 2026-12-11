@@ -69,9 +69,11 @@ Crates: `vibra-nexus-bridge`, `vibra-build`.
    startup; 1003 for a leaf that stopped startup; 1004 for refused
    admission, of the descriptor or of the binding plan. A plan the launch
    sequence refuses because the profile's driver has no driver for a
-   provider is `@tool.unavailable`, naming the target, the code the same
-   refusal has under `vibra run`; a refused descriptor is
-   `@tool.incompatibleArtifact`. Invariant: the launcher holds no
+   provider is `@tool.unavailable` at the target's `name` value, the code
+   and the location the same refusal has under `vibra run`: the line
+   gives the span the admitted launch record carries, in the form of Q6.
+   A refused descriptor is `@tool.incompatibleArtifact`, with no
+   location. Invariant: the launcher holds no
    startup, release, policy, or trace code of its own; `exit_status` is
    a `match` with no wildcard over `Exit`, so it is total, the 1004 of a
    refused descriptor is one of its rows and no constant beside it, and
@@ -138,7 +140,7 @@ Crates: `vibra-nexus-bridge`, `vibra-build`.
 | the first executable | positive | the hand-built program that returns a code, linked against each archive and run, on Windows | each process exits with the program's code; the harness executable also writes its document; elsewhere the reason line | 06: "Generated objects link with a static runtime archive that contains the Nexus kernel, the shared host and native implementations, and the launcher." |
 | a linked executable traps | positive | the hand-built program that traps, linked against each archive and run, on Windows | each process exits 1001; standard error holds the line of Q6 with the trap's code and the span of its origin; the harness executable's document holds the `trap` record with that span, and no bare ordinal; elsewhere the reason line | 06: "The observation holds the exact trap code and the source origin record, or no origin when none is known, and every executor MUST agree on them." |
 | the harness's own failure | negative | the harness executable given bytes that are no world, and an unknown argument; a scan of the source outside the `harness` module for the value | status 1000; no document; one line on standard error; the scan finds none | 06: "A separate test archive may provide a harness profile, with deterministic worlds and a versioned observation document." |
-| a provider with no driver | negative | a hand-written program whose plan names a provider the profile's driver has none for, through the launcher of each profile in process | `Exit::Launched` with the launch sequence's refusal `Unavailable`; the line holds `@tool.unavailable` and the target; status 1004; the driver acquired nothing and no startup event exists | 07: "a driver the platform does not support, at admission" |
+| a provider with no driver | negative | a hand-written program whose plan names a provider the profile's driver has none for, through the launcher of each profile in process | `Exit::Launched` with the launch sequence's refusal `Unavailable`; the line holds `@tool.unavailable`, the message, and the span of the target's `name` value as the launch record carries it, `sourceId:start..end`; status 1004; the driver acquired nothing and no startup event exists | 07: "the whole form, the command-line context, or, for a driver, the target's `name` value" |
 | the harness reports its dispatches | positive | a hand-written program with two bound leaves, the second from the first's startup read, that makes two requests, in process under the harness profile | the counters line lists the entry's two dispatches with their ordinals and rooms, and not the startup read; the `system` profile's source does not name `Watched` | questions, Q12 |
 | the link libraries | positive | `SYSTEM_LIBRARIES` against the list in the test | equal | questions, Q19 |
 

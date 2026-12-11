@@ -143,7 +143,9 @@ the launch sequence (23); any new routine.
       fail with a third atom added to the launcher.
 - [ ] The report lists every removed test and operation with the step or
       the gap row that owns it.
+- [ ] `vibra-exec`, `vibra-lower`, `vibra-codegen`, and `vibra-build` name
+      no `-v1` crate in a manifest or a source file.
 - [ ] No native crate names one of the five `-v1` crates in a source file
-      or a test file; only manifests still list them, which step 07, the
-      owner of every manifest, removes.
+      or a test file; only manifests other than those four still list
+      them, which step 07 removes.
 - [ ] The validation commands exit 0.
