@@ -1,0 +1,7 @@
+n	line	decision	arguments	exit	envelope
+1	"baselineIndex"	admitted	["vibra","--format","json","--workspace","<W>\\target\\repair\\run\\copy","query","@workspace","--include","index","--expand","declarations"]	0	grader/baselineIndex.json
+2	"index"	admitted	["vibra","--format","json","--workspace","<W>\\target\\repair\\run\\copy","query","@workspace","--include","index","--expand","declarations"]	0	indexes/9.json
+3	"check"	admitted	["vibra","--format","json","--workspace","<W>\\target\\repair\\run\\copy","check","--expect-approval","sha256:586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87"]	0	grader/check.json
+4	"testSelector"	admitted	["vibra","--format","json","--workspace","<W>\\target\\repair\\run\\copy","test","@tests.main.\"a read past the reader's limit is logged as exceeded\"","--expect-approval","sha256:586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87"]	0	grader/testSelector.json
+5	"test"	admitted	["vibra","--format","json","--workspace","<W>\\target\\repair\\run\\copy","test","--expect-approval","sha256:586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87"]	0	grader/test.json
+6	"finalIndex"	admitted	["vibra","--format","json","--workspace","<W>\\target\\repair\\run\\copy","query","@workspace","--include","index","--expand","declarations"]	0	grader/finalIndex.json
