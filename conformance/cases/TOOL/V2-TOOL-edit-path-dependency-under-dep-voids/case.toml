@@ -1,0 +1,14 @@
+id = "V2-TOOL-edit-path-dependency-under-dep-voids"
+rule = "V2-TOOL-edit-path-dependency-under-dep-voids"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: an edit of a module of a @path dependency under the workspace's dep/ that an approval pins voids it, the module under dep/ its file cause"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"
+edit = "edit.vibon"

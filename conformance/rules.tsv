@@ -1688,3 +1688,13 @@ V2-TOOL-fix-rename-alias-and-path	active	05-tooling.md#transactional-edit-plans
 V2-PROJECT-test-missing-assert-import-beside-unknown-assert	active	07-diagnostics-and-conformance.md#availability-discovery-and-resolution
 V2-PROJECT-test-missing-assert-import-beside-name-error	active	07-diagnostics-and-conformance.md#availability-discovery-and-resolution
 V2-TOOL-claim-move-changes	active	02-type-system.md#declared-types
+V2-TOOL-query-entity-path-dependency-under-dep	active	05-tooling.md#transactional-edit-plans
+V2-TOOL-edit-path-dependency-under-dep	active	05-tooling.md#transactional-edit-plans
+V2-TOOL-edit-rename-path-dependency-under-dep	active	05-tooling.md#transactional-edit-plans
+V2-TOOL-edit-imports-path-dependency-under-dep	active	05-tooling.md#transactional-edit-plans
+V2-TOOL-format-path-dependency-under-dep	active	05-tooling.md#formatting
+V2-TOOL-eval-path-dependency-under-dep	active	05-tooling.md#transactional-edit-plans
+V2-TOOL-edit-path-dependency-under-dep-undeclared-subject	active	05-tooling.md#transactional-edit-plans
+V2-TOOL-edit-format-path-dependency-under-dep-undeclared	active	05-tooling.md#transactional-edit-plans
+V2-TOOL-edit-path-dependency-under-dep-voids	active	05-tooling.md#transactional-edit-plans
+V2-TOOL-query-position-path-dependency-under-dep	active	05-tooling.md#transactional-edit-plans

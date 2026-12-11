@@ -79,6 +79,10 @@ pub const APPROVALS: &str = "approvals";
 /// The lock of a project's dependencies (`docs/spec/04-programs-and-packages.md`).
 const LOCK: &str = "project-lock.vibon";
 
+/// The workspace's directory of vendored trees, `vibra project sync`'s
+/// (`docs/spec/04-programs-and-packages.md`, "Dependencies and lock").
+const VENDOR: &str = "dep";
+
 /// The reserved name of the destination leaf `leaf`.
 #[must_use]
 pub fn reserved_name(leaf: &str) -> String {
@@ -1083,9 +1087,10 @@ impl Commit<'_> {
 
     /// The syntax-only destination of `fmt --write` (Q63): a confined `.vib`
     /// or `.vibon` file that is no module, no project file, no approval, no
-    /// lock, no reserved name, and not under the workspace's `dep/` or
-    /// `approvals/`, whose package, the nearest `project.vibon` above it, is
-    /// held.
+    /// lock, no reserved name, and not under the workspace's `approvals/`,
+    /// whose package, the nearest `project.vibon` above it, is held. Under
+    /// the workspace's `dep/` that package is one a project file declares by
+    /// `@path`, never the root package (Q64).
     fn syntax_only(
         &self,
         packages: &[PathBuf],
@@ -1102,16 +1107,10 @@ impl Commit<'_> {
         if leaf == LOCK {
             return Err(invalid("it is the lock"));
         }
-        // The closed directories are the workspace's own (Q63): `dep/` and
-        // `approvals/` at the root; a directory of either name elsewhere is
-        // an ordinary directory.
-        if names
-            .first()
-            .is_some_and(|name| *name == "dep" || *name == APPROVALS)
-        {
-            return Err(invalid(
-                "a vendored tree and the approvals are never written by `fmt`",
-            ));
+        // The workspace's own `approvals/` is closed (Q63); a directory of
+        // that name elsewhere is an ordinary directory.
+        if names.first().is_some_and(|name| *name == APPROVALS) {
+            return Err(invalid("the approvals are never written by `fmt`"));
         }
         let Some(root) = self.capture.root() else {
             return Err(invalid("the workspace has no project"));
@@ -1124,12 +1123,22 @@ impl Commit<'_> {
             marker.push(PROJECT_FILE_NAME);
             if directory.stat(&marker).is_ok() {
                 let package = under(root, &prefix.join("/"));
-                if packages.iter().any(|held| same_path(held, &package)) {
-                    return Ok(false);
+                if !packages.iter().any(|held| same_path(held, &package)) {
+                    return Err(invalid(
+                        "it belongs to a package this command does not hold",
+                    ));
                 }
-                return Err(invalid(
-                    "it belongs to a package this command does not hold",
-                ));
+                // The workspace's own `dep/` is where vendored trees go
+                // (Q64): what a package declared by `@path` holds there is
+                // local, and the root package holds nothing there. Without
+                // a lock no vendored tree is told from another, so the rest
+                // is closed.
+                if depth == 0 && names.first().is_some_and(|name| *name == VENDOR) {
+                    return Err(invalid(
+                        "no package declared by `@path` holds it under the workspace's `dep/`, where vendored trees go",
+                    ));
+                }
+                return Ok(false);
             }
         }
         Err(invalid("no package holds it"))

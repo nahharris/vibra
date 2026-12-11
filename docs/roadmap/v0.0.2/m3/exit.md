@@ -639,10 +639,6 @@ yet seen; and Q67 and Q68 await her review.
 
 Each is a sentence the owner can answer; none is ruled here.
 
-- **Q64. A `@path` dependency under `dep/`.** Is a module of a `@path`
-  dependency whose directory lies under the workspace's `dep/` a
-  destination of an edit, as the unit list decides today, or is everything
-  under `dep/` closed whatever the project file declares?
 - **Q66. The identity a reference's `from` names inside an `impl` block.**
   Do the index's `members` entries and implementation records state the
   identities of the members, choices, and blocks, so that every `from`
