@@ -123,6 +123,24 @@
             }
           }
           text: "fn render takes {value: Self} returns text: U8 do return seven() endfn"
+          facts: {
+            applications: [
+              {
+                source: {sourceId: "src/hello/main.vib" start: 261u64 end: 268u64}
+                kind: @function
+                callee: "sha256:38304edee2883acde64ed2e694c58207ea6886ef84a14ba8416c8d3299c2c698"
+                calleeType: {
+                  kind: @fn
+                  parameters: []
+                  labels: [:]
+                  result: @u8
+                }
+                positional: []
+                labels: [:]
+                resultType: @u8
+              }
+            ]
+          }
         }
       ]
     }

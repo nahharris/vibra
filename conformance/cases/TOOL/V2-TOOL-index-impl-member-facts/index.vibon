@@ -1,0 +1,187 @@
+{
+  format: @index.v2
+  revision: "sha256:aba98ee76eb78df7882a3e446ec3579119a29ca64d46d95b19e6d0553c2f4ecf"
+  declarations: [
+    {
+      id: "sha256:41feaa245bda2bfdfb22c9683000aaeb9063b7641f409a8d08713ac38d89adb5"
+      kind: @module
+      module: @hello.main
+      source: {sourceId: "src/hello/main.vib" start: 0u64 end: 287u64}
+      text: "interface Log proc append takes {log: Self entry: Str} returns done: Void endproc endinterface type Memory of {lines: List(Str)} impl Log proc append takes {log: Self entry: Str} returns done: Void do return void endproc endimpl endtype"
+    }
+    {
+      id: "sha256:5d2c21e423a678e34d625965b06b09ac8bcbb54e4a6cacda7d1c57e50ab004ac"
+      kind: @interface
+      module: @hello.main
+      access: @private
+      source: {sourceId: "src/hello/main.vib" start: 0u64 end: 106u64}
+      text: "interface Log proc append takes {log: Self entry: Str} returns done: Void endproc endinterface"
+      facts: {errors: [] contracts: [] claimIdentity: "sha256:d20cfe1b99fb40996acb86553d234b1856b45332a58a01beaa64f7ef151ae4db" witnessIdentity: "sha256:52a5a8ddae50dde71ce165ec5a7b9c74c59faacff1d137f119139309d3e05b65"}
+    }
+    {
+      id: "sha256:a3b7591995b6914e2f67b0848c8d8de3a9920f9d3330fa7dbcca77faff622254"
+      kind: @proc
+      module: @hello.main
+      owner: "sha256:5d2c21e423a678e34d625965b06b09ac8bcbb54e4a6cacda7d1c57e50ab004ac"
+      access: @private
+      source: {sourceId: "src/hello/main.vib" start: 16u64 end: 93u64}
+      text: "proc append takes {log: Self entry: Str} returns done: Void endproc"
+      facts: {
+        signature: {
+          binders: []
+          receiver: 0u64
+          typeInfo: {
+            kind: @proc
+            parameters: [
+              {kind: @self}
+              {
+                kind: @declared
+                path: @std.str.Str
+                seed: "sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a"
+                arguments: []
+              }
+            ]
+            labels: [:]
+            result: @void
+            effects: {
+              roots: [
+                {path: @hello.main.Log seed: "sha256:5d2c21e423a678e34d625965b06b09ac8bcbb54e4a6cacda7d1c57e50ab004ac"}
+              ]
+            }
+          }
+        }
+        ceiling: {
+          roots: [
+            {path: @hello.main.Log seed: "sha256:5d2c21e423a678e34d625965b06b09ac8bcbb54e4a6cacda7d1c57e50ab004ac"}
+          ]
+        }
+        errors: []
+        contracts: []
+        claimIdentity: "sha256:86a78c94fae2707385d46ddfa60a56f89df80d2827a15c18c120c14421b6248b"
+        witnessIdentity: "sha256:73628659cb35483c0287a6aa73f0ef77935b6d60b18ecdcad292924ce1c8c02f"
+      }
+    }
+    {
+      id: "sha256:ae17f686293932909773d2c24131d842d69a93f8753559e85c55b993519ae5ee"
+      kind: @type
+      module: @hello.main
+      access: @private
+      source: {sourceId: "src/hello/main.vib" start: 108u64 end: 287u64}
+      text: "type Memory of {lines: List(Str)} impl Log proc append takes {log: Self entry: Str} returns done: Void do return void endproc endimpl endtype"
+      facts: {
+        signature: {
+          binders: []
+          typeInfo: {
+            kind: @record
+            fields: {lines: {kind: @list arguments: [{kind: @declared path: @std.str.Str seed: "sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a" arguments: []}]}}
+          }
+        }
+        errors: []
+        contracts: []
+        claimIdentity: "sha256:51a24acd6bb6b310005506e88088eece23f2ca0b3b8a2259a64b1302fb472792"
+        witnessIdentity: "sha256:b4b9497ff9337df5c906a47bb4986529ab73ffa4fb2a53a4db68546926187b8c"
+      }
+    }
+  ]
+  implementations: [
+    {
+      id: "sha256:0fe7564485382d61e62f9d61eb803da846856db1776763dcc497c6ad1fc0a5d9"
+      implementation: {
+        binders: []
+        contract: {path: @hello.main.Log seed: "sha256:5d2c21e423a678e34d625965b06b09ac8bcbb54e4a6cacda7d1c57e50ab004ac" arguments: []}
+        receiver: {
+          kind: @declared
+          path: @hello.main.Memory
+          seed: "sha256:ae17f686293932909773d2c24131d842d69a93f8753559e85c55b993519ae5ee"
+          arguments: []
+        }
+        choices: [:]
+      }
+      source: {sourceId: "src/hello/main.vib" start: 144u64 end: 279u64}
+      text: "impl Log proc append takes {log: Self entry: Str} returns done: Void do return void endproc endimpl"
+      members: [
+        {
+          id: "sha256:0fe7564485382d61e62f9d61eb803da846856db1776763dcc497c6ad1fc0a5d9.append"
+          member: "sha256:a3b7591995b6914e2f67b0848c8d8de3a9920f9d3330fa7dbcca77faff622254"
+          source: {sourceId: "src/hello/main.vib" start: 157u64 end: 269u64}
+          signature: {
+            binders: []
+            typeInfo: {
+              kind: @proc
+              parameters: [
+                {
+                  kind: @declared
+                  path: @hello.main.Memory
+                  seed: "sha256:ae17f686293932909773d2c24131d842d69a93f8753559e85c55b993519ae5ee"
+                  arguments: []
+                }
+                {
+                  kind: @declared
+                  path: @std.str.Str
+                  seed: "sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a"
+                  arguments: []
+                }
+              ]
+              labels: [:]
+              result: @void
+              effects: {
+                roots: [
+                  {path: @hello.main.Log seed: "sha256:5d2c21e423a678e34d625965b06b09ac8bcbb54e4a6cacda7d1c57e50ab004ac"}
+                ]
+              }
+            }
+          }
+          text: "proc append takes {log: Self entry: Str} returns done: Void do return void endproc"
+          facts: {
+            effects: {roots: []}
+            applications: []
+          }
+        }
+      ]
+    }
+  ]
+  references: [
+    {
+      from: "sha256:a3b7591995b6914e2f67b0848c8d8de3a9920f9d3330fa7dbcca77faff622254"
+      written: "Str"
+      source: {sourceId: "src/hello/main.vib" start: 56u64 end: 59u64}
+      to: "sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a"
+    }
+    {
+      from: "sha256:a3b7591995b6914e2f67b0848c8d8de3a9920f9d3330fa7dbcca77faff622254"
+      written: "Void"
+      source: {sourceId: "src/hello/main.vib" start: 79u64 end: 83u64}
+      to: "sha256:d7d4186d15c985bf178a3ce2c62ebd8c67645a88e362fde28585f917690c9bc5"
+    }
+    {
+      from: "sha256:ae17f686293932909773d2c24131d842d69a93f8753559e85c55b993519ae5ee"
+      written: "List"
+      source: {sourceId: "src/hello/main.vib" start: 131u64 end: 135u64}
+      to: "sha256:58273595fa7101aedb164ee474e4deed307012dc077a493e68abf74b08094028"
+    }
+    {
+      from: "sha256:ae17f686293932909773d2c24131d842d69a93f8753559e85c55b993519ae5ee"
+      written: "Str"
+      source: {sourceId: "src/hello/main.vib" start: 136u64 end: 139u64}
+      to: "sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a"
+    }
+    {
+      from: "sha256:ae17f686293932909773d2c24131d842d69a93f8753559e85c55b993519ae5ee"
+      written: "Log"
+      source: {sourceId: "src/hello/main.vib" start: 149u64 end: 152u64}
+      to: "sha256:5d2c21e423a678e34d625965b06b09ac8bcbb54e4a6cacda7d1c57e50ab004ac"
+    }
+    {
+      from: "sha256:0fe7564485382d61e62f9d61eb803da846856db1776763dcc497c6ad1fc0a5d9.append"
+      written: "Str"
+      source: {sourceId: "src/hello/main.vib" start: 199u64 end: 202u64}
+      to: "sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a"
+    }
+    {
+      from: "sha256:0fe7564485382d61e62f9d61eb803da846856db1776763dcc497c6ad1fc0a5d9.append"
+      written: "Void"
+      source: {sourceId: "src/hello/main.vib" start: 224u64 end: 228u64}
+      to: "sha256:d7d4186d15c985bf178a3ce2c62ebd8c67645a88e362fde28585f917690c9bc5"
+    }
+  ]
+}

@@ -147,6 +147,7 @@ fn application() -> Slot {
                 required("receiver", open_type()),
                 required("selection", Slot::AtomOf(SELECTIONS.to_vec())),
                 required("destination", Slot::Bool),
+                optional("selected", string()),
             ]),
         ),
     ])
@@ -209,6 +210,13 @@ fn implementation() -> Slot {
                 required("source", span()),
                 optional("signature", signature_record()),
                 required("text", string()),
+                optional(
+                    "facts",
+                    record(vec![
+                        optional("effects", row()),
+                        optional("applications", Slot::list(application())),
+                    ]),
+                ),
             ])),
         ),
     ])
@@ -583,7 +591,7 @@ fn implementations(records: &Records<'_>) -> Option<Vec<((String, String), Json)
     Some(found)
 }
 
-/// The member record `{id, member, source, signature?, text}` of the member
+/// The member record `{id, member, source, signature?, text, facts?}` of the member
 /// of an `impl` block written at `span` of `source_id`: its own identity,
 /// the one resolution gives it and a reference's `from` carries (its
 /// block's identity, `.`, and its name), the contract member it implements,
@@ -591,7 +599,8 @@ fn implementations(records: &Records<'_>) -> Option<Vec<((String, String), Json)
 /// binders, and its formatted text. A choice is a member: its
 /// `member` is the associated type it chooses
 /// ([`vibra_resolve::Resolution::chooses`]), and it has no `signature`, as
-/// an associated type has none.
+/// an associated type has none. `facts` is the body side of its body
+/// ([`Records::entry_facts`]), absent for a choice.
 fn member_record(
     records: &Records<'_>,
     source_id: &str,
@@ -626,6 +635,7 @@ fn member_record(
         ("source", span_record(source_id, span)),
         ("signature", signature),
         ("text", Json::String(records.text_at(source_id, span)?)),
+        ("facts", records.entry_facts(declaration)?),
     ]))
 }
 

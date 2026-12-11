@@ -150,13 +150,14 @@
     "dispatch": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["contract", "member", "receiver", "selection", "destination"],
+      "required": ["contract", "member", "receiver", "selection", "destination", "selected"],
       "properties": {
         "contract": { "type": "string", "minLength": 1 },
         "member": { "type": "string", "minLength": 1 },
         "receiver": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/typeDocument" },
         "selection": { "enum": ["static", "default", "dynamic", "closed"] },
-        "destination": { "type": "boolean" }
+        "destination": { "type": "boolean" },
+        "selected": { "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1 }] }
       }
     },
     "pattern": {

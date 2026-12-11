@@ -109,6 +109,7 @@
             }
           }
           text: "fn render takes {value: Self} returns text: Str do return \"n\" endfn"
+          facts: {applications: []}
         }
       ]
     }

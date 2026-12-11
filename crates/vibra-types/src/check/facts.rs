@@ -326,6 +326,13 @@ pub struct Dispatch {
     /// Whether the member has no receiver slot and was chosen by the
     /// expected type.
     pub destination: bool,
+    /// The identity of the member the selection executes, where a record
+    /// can state it: the `impl` member a `static` selection chose in an
+    /// `impl` block, or the interface's own member a `default` one takes.
+    /// None for a structural selection, whose generated member is declared
+    /// nowhere, and for a `closed` or `dynamic` one, decided by the
+    /// activation's evidence or at run time.
+    pub selected: Option<String>,
 }
 
 /// The application fact of a node.
@@ -975,6 +982,7 @@ struct MemberChoice {
     member: String,
     receiver: Type,
     selection: Option<Selection>,
+    selected: Option<String>,
 }
 
 /// The program index of each function and of each module value by its
@@ -2923,6 +2931,7 @@ fn application(
                                 .clone(),
                             receiver: choice.receiver.clone(),
                             selection: choice.selection?,
+                            selected: choice.selected.clone(),
                             destination: recorder.tables.destinations.iter().any(
                                 |(interface, member)| {
                                     *interface == choice.interface
@@ -3774,6 +3783,16 @@ impl Recorder {
                     (ChoiceView::Evidence, _) => Some(Selection::Closed),
                     (ChoiceView::Public, _) => Some(Selection::Dynamic),
                 };
+                // The member executed, where a record states it: the same
+                // function the checked edge below names.
+                let selected = match (view, chosen.as_ref().map(|(_, data)| data.role)) {
+                    (ChoiceView::Unresolved, _) => None,
+                    (_, Some(Role::Default))
+                    | (ChoiceView::Selected { .. }, Some(Role::Member)) => chosen
+                        .as_ref()
+                        .map(|(_, data)| data.identity.clone()),
+                    _ => None,
+                };
                 if self.recording() {
                     self.members.insert(
                         site.clone(),
@@ -3782,6 +3801,7 @@ impl Recorder {
                             member: member.to_owned(),
                             receiver: receiver.clone(),
                             selection,
+                            selected,
                         },
                     );
                 }

@@ -1,0 +1,15 @@
+id = "V2-TOOL-index-dispatch-selected"
+rule = "V2-TOOL-index-dispatch-selected"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#index-records: dispatch.selected names the member a selection executes where it is declared: the impl member for static, the interface member itself for default; absent for closed and dynamic"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@workspace'
+include = ["index"]
+
+[expect]
+verdict = "accepted"
+index = "index.vibon"
