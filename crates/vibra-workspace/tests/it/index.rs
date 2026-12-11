@@ -462,7 +462,11 @@ fn an_implementation_states_its_identities() {
     let tree = feed("index-impl-identities", "U8");
     let index = index(tree.path());
     let identity = |subject: &str| {
-        get(get(&payload_at(tree.path(), subject, false), "identity"), "canonical").clone()
+        get(
+            get(&payload_at(tree.path(), subject, false), "identity"),
+            "canonical",
+        )
+        .clone()
     };
     let mut blocks = 0;
     for record in items(get(&index, "implementations")) {

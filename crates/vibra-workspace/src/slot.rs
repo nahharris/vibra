@@ -21,7 +21,9 @@
 use std::str::FromStr;
 
 use vibra_diagnostics::{ByteSpan, DiagnosticCode};
-use vibra_resolve::{Anchor, DeclarationId, implementation_identity, implementation_name};
+use vibra_resolve::{
+    Anchor, DeclarationId, implementation_identity, implementation_name,
+};
 use vibra_syntax::canonical::type_expr_nodes;
 use vibra_syntax::position::{Owner, admitted_sections};
 use vibra_syntax::slot::section_spans;

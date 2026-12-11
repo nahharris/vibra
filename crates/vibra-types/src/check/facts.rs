@@ -3785,12 +3785,13 @@ impl Recorder {
                 };
                 // The member executed, where a record states it: the same
                 // function the checked edge below names.
-                let selected = match (view, chosen.as_ref().map(|(_, data)| data.role)) {
+                let selected = match (view, chosen.as_ref().map(|(_, data)| data.role))
+                {
                     (ChoiceView::Unresolved, _) => None,
                     (_, Some(Role::Default))
-                    | (ChoiceView::Selected { .. }, Some(Role::Member)) => chosen
-                        .as_ref()
-                        .map(|(_, data)| data.identity.clone()),
+                    | (ChoiceView::Selected { .. }, Some(Role::Member)) => {
+                        chosen.as_ref().map(|(_, data)| data.identity.clone())
+                    }
                     _ => None,
                 };
                 if self.recording() {

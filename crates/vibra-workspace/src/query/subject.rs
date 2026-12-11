@@ -12,9 +12,7 @@
 use std::fmt::{self, Write as _};
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
-use vibra_resolve::{
-    Anchor, DeclarationKind, Resolution, ResolvedDeclaration,
-};
+use vibra_resolve::{Anchor, DeclarationKind, Resolution, ResolvedDeclaration};
 use vibra_syntax::source::{AtomPart, Declaration};
 use vibra_syntax::{is_reserved_word, parse_source};
 

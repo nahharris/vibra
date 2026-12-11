@@ -108,7 +108,8 @@ fn is_identity(text: &str) -> bool {
 /// a facts record's `claimIdentity` and `witnessIdentity`, which name a
 /// claim and a witness.
 fn identities(value: &Json) -> Vec<(String, String)> {
-    const NOT_DECLARATIONS: [&str; 3] = ["revision", "claimIdentity", "witnessIdentity"];
+    const NOT_DECLARATIONS: [&str; 3] =
+        ["revision", "claimIdentity", "witnessIdentity"];
     let mut found = Vec::new();
     let mut stack = vec![(String::new(), value)];
     while let Some((path, value)) = stack.pop() {
@@ -160,11 +161,15 @@ fn findings(root: &Path, index: &Json, declared: &BTreeSet<String>) -> Vec<Strin
         let block = string(record, "id");
         for entry in list(record, "members") {
             let id = string(entry, "id");
-            let joined = block.as_deref().zip(id.as_deref()).is_some_and(|(block, id)| {
-                id.strip_prefix(block)
-                    .and_then(|rest| rest.strip_prefix('.'))
-                    .is_some_and(|name| !name.is_empty() && !name.contains('.'))
-            });
+            let joined =
+                block
+                    .as_deref()
+                    .zip(id.as_deref())
+                    .is_some_and(|(block, id)| {
+                        id.strip_prefix(block)
+                            .and_then(|rest| rest.strip_prefix('.'))
+                            .is_some_and(|name| !name.is_empty() && !name.contains('.'))
+                    });
             if !joined {
                 found.push(format!(
                     "{}: the entry {id:?} is no member of its block {block:?}",
@@ -197,7 +202,9 @@ fn findings(root: &Path, index: &Json, declared: &BTreeSet<String>) -> Vec<Strin
     let mut other = identities(index)
         .into_iter()
         .filter(|(path, identity)| {
-            !path.ends_with(".from") && declared.contains(identity) && !stated.contains(identity)
+            !path.ends_with(".from")
+                && declared.contains(identity)
+                && !stated.contains(identity)
         })
         .map(|(path, identity)| format!("{}: {path} {identity}", root.display()))
         .collect::<Vec<_>>();
@@ -245,7 +252,9 @@ fn walk(trees: &[PathBuf], next: &AtomicUsize) -> Seen {
             .count();
         seen.inside_blocks += list(&index, "references")
             .iter()
-            .filter(|reference| string(reference, "from").is_some_and(|from| from.contains('.')))
+            .filter(|reference| {
+                string(reference, "from").is_some_and(|from| from.contains('.'))
+            })
             .count();
         seen.findings.extend(findings(root, &index, &declared));
     }
@@ -293,7 +302,10 @@ fn every_from_names_an_identity_a_record_states() {
         seen.selected
     );
     assert!(seen.indexes > 1, "no index was read");
-    assert!(seen.inside_blocks > 0, "no reference lies inside an impl block");
+    assert!(
+        seen.inside_blocks > 0,
+        "no reference lies inside an impl block"
+    );
     assert!(seen.selected > 0, "no application states what it selected");
     assert!(
         seen.findings.is_empty(),
