@@ -43,18 +43,20 @@ Crates: `vibra-build`.
    its world on standard input; the process status and the document are
    read. This step compares statuses and the result atom only; the whole
    document is step 31's.
-3. The `system` executable: the fixture variant whose recipe names a
-   directory is built with the recipe pointing at a directory the test
-   creates; the executable is run with the harness's arguments, a world
-   on standard input, and environment variables named like the harness's
-   options. It reads the file, writes nothing but its own output, and
-   exits with the program's code.
+3. The `system` executable: the fixture is built as it is, its directory
+   an `@argumentPath` of its arguments leaf, and run with one argument,
+   the path of a directory the test creates. It is run again with the
+   harness's quota and limit arguments after that one, a world on
+   standard input, and environment variables named like the harness's
+   options. Both runs read the file, write nothing but the program's
+   output, and exit with the program's code.
 4. The statuses the fixture can reach from outside are reached: a
-   returned code, exhaustion under a small limit through the harness, a
-   refused required leaf, and a refused descriptor, built by giving the
-   generator's inputs an ABI version one higher. The defect trap is not
-   reachable from a world; its row cites step 23's in-process row and
-   says so.
+   returned code; exhaustion under a small limit, through the harness; a
+   refused required leaf, on the harness by its world and on the system
+   executable by an argument that names no directory; and a refused
+   descriptor, built by giving the generator's inputs an ABI version one
+   higher. No world makes the fixture trap: 1001 on a linked executable
+   is step 23's hand-built program, and this step has no row for it.
 
 ## Positions
 

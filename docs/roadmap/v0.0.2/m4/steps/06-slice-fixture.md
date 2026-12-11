@@ -3,18 +3,22 @@
 Kind: vertical. The slice as cases of the corpus, passing on the
 interpreter before any native step exists. Each field of an expectation is
 either derived by hand from a chapter sentence or computed by a named
-function that a test runs again over the case's inputs. These nine cases
+function that a test runs again over the case's inputs, and one seed and
+one policy hash of each case are also computed from the chapters'
+preimages with SHA-256 alone. These nine cases
 are what the three executors are later compared on; nothing after this
 step may change an expectation to make an executor pass.
 Depends on: 04.
-Crates: `conformance`, `vibra-workspace` (one test).
+Crates: `conformance`, `vibra-workspace` (two tests).
 
 ## Prerequisites
 
-- Read: [questions](../spec-questions.md) Q1, Q10, Q12, Q13, Q14;
+- Read: [questions](../spec-questions.md) Q1, Q10, Q12, Q13, Q14, Q16;
   [architecture](../architecture.md) section 2, "The slice", section 4,
   and risk 5;
   [02 Guards](../../../../spec/02-type-system.md#guards);
+  [02 Declared types](../../../../spec/02-type-system.md#declared-types);
+  [03 The wire form](../../../../spec/03-effects.md#the-wire-form);
   [04 Startup order](../../../../spec/04-programs-and-packages.md#startup-order);
   [06 Cold plans](../../../../spec/06-runtime.md#cold-plans-and-invocation-identity);
   [06 Host calls](../../../../spec/06-runtime.md#host-calls);
@@ -36,6 +40,8 @@ Crates: `conformance`, `vibra-workspace` (one test).
 | `crates/vibra-host/src/policy.rs:1060` | `pub fn hash(policy: &Policy) -> String {` | computes every policy hash |
 | `crates/vibra-host/src/world.rs:51` | `pub const DRIVER_VERSION: &str = "0.0.2";` | the version a world's driver declares |
 | `crates/vibra-workspace/tests/it/main.rs:1` | `//!` | the test list the recomputing test joins |
+| `stdlib/manifest.vibon:3` | `package: {name: "std" version: "0.0.2"}` | the package name and version of a library declaration's anchor, read from the file |
+| `crates/vibra-workspace/src/run.rs:259` | `pub fn run_target(` | runs a case under a memory budget the test gives: the measurement of task 4 |
 
 ## Files owned
 
@@ -70,7 +76,10 @@ Crates: `conformance`, `vibra-workspace` (one test).
    | `startup`: each binding, its status, a failure's `code` and fields | by hand: 04 Startup order |
    | each event's kind, `invocation`, `parent`, `phase`, `op`, binding, status, `args`, `result`, the order of events, a grant's `issuedBy` and `root` | by hand: 06 Audit trace; 06 Cold plans and invocation identity; 06 Host calls |
    | an event's `origin` | by hand: the offsets of the `await` in the case's source |
-   | `target`, `redaction`, `drivers` | by hand: the project, and the version the world driver declares |
+   | `target`, `redaction`, `drivers`, an event's `driver` | by hand: the project, and the provider and version the world driver declares |
+   | every `format` atom | by hand: the name of the document's schema in chapters 03, 05, and 06 |
+   | the value of each `policies` entry: the normalized policy record | by hand: the recipe's policy in the normal form of 03 The wire form |
+   | a grant's `rights[].path` | by hand: the operation interface the leaf's row names |
    | `auditTrace.revision` | computed: `workspace_revision` over the case's tree |
    | every `seed`, in a `typeInfo` and in a grant's `rights` | computed: `StdlibIdentity::seed` |
    | every policy hash: a key of `policies`, a grant's `policy` | computed: `vibra_host::policy::hash` of the recipe's policy |
@@ -81,9 +90,34 @@ Crates: `conformance`, `vibra-workspace` (one test).
 3. `slice_fields.rs`: for each of the nine cases, decode the expectation
    and recompute the three computed kinds from the case's tree, project,
    and world, without running the program; every occurrence in the
-   document equals the recomputed value. Invariant: the test names the
-   three functions of the table and no other source of a value.
-4. Add one `active` row per case to `conformance/rules.tsv` and one row
+   document equals the recomputed value. The three functions are the ones
+   the trace writer calls, so a defect of theirs is in the expectation and
+   in every executor alike. The test therefore computes, per case, one
+   seed and one policy hash a second way, with `sha2` and nothing of
+   `vibra-host`:
+
+   - the seed of `DirReadText`: the SHA-256 of the preimage 02 Declared
+     types defines, the text `vibraDeclarationIdentityV2`, a zero byte,
+     and six byte strings each after its length as a big-endian 64-bit
+     integer: the package name and version read from
+     `stdlib/manifest.vibon`, `@std.fs`, the empty owner path,
+     `@interface`, and `DirReadText`;
+   - the hash of the directory leaf's policy: the SHA-256 of the
+     canonical bytes of its normalized document, which the test holds as
+     one hand-written line, with no prefix bytes, as 03 The wire form
+     defines.
+
+   Both are `sha256:` and 64 lower-case hexadecimal digits, and equal the
+   function's value and the expectation's. Invariant: the test names the
+   three functions of the table, `sha2`, and no other source of a value.
+4. The limit of the exhaustion row. `slice_fields.rs` runs
+   `V2-RUNTIME-slice-reads-twice` through `run_target` under a memory
+   budget of 64 KiB and requires the case's expectation: startup and both
+   reads fit, so that under the same limit a file sixteen times as large
+   is refused at the read and nowhere earlier. If the case does not end
+   `ok` at 64 KiB, the limit is the smallest power of two at which it
+   does. The report records the limit, and step 32 states it.
+5. Add one `active` row per case to `conformance/rules.tsv` and one row
    per case to the parity inventory, every cell pending.
 
 ## Positions
@@ -109,7 +143,8 @@ Crates: `conformance`, `vibra-workspace` (one test).
 | `V2-RUNTIME-slice-required-refused` | negative | a world whose arguments name a directory it does not hold | failed startup; the startup read happened; the entry does not run; the record names the directory leaf with its failure, and the arguments leaf as released | 06: "After startup the launcher builds the entry's plan and runs it under the same contract and authority rules as any procedure." |
 | `V2-RUNTIME-slice-optional-absent` | positive | the directory leaf optional, absent in the world | the entry receives `none` and returns its code; no read of the file | 04 Startup order |
 | `V2-RUNTIME-slice-limit-exact` | positive | an invocation limit of exactly two on the directory leaf | both reads succeed; a third dispatch would be refused, so a duplicate is visible | 06 Host calls |
-| `ATK-slice-computed-fields` | negative | the nine expectations against the three functions over each case's inputs; then a copy of one expectation with one seed, one policy hash, and the revision changed in turn | every computed field equals its function's value; each change is reported by its field | 06: "Expected results MUST be written from this specification and MUST NOT be regenerated from a backend's output." |
+| the exhaustion limit admits the fixture | positive | `V2-RUNTIME-slice-reads-twice` through `run_target` under the memory budget the report records, 64 KiB unless it does not fit | the case's expectation: `ok`, both reads | 06: "A comparison MUST state the limits and compare like profiles." |
+| `ATK-slice-computed-fields` | negative | the nine expectations against the three functions over each case's inputs; per case, the seed of `DirReadText` and the hash of the directory leaf's policy computed from the chapters' preimages with `sha2` alone; then a copy of one expectation with one seed, one policy hash, and the revision changed in turn | every computed field equals its function's value; the two values computed the second way equal both; each change is reported by its field | 06: "Expected results MUST be written from this specification and MUST NOT be regenerated from a backend's output." |
 
 ## Diagnostics and schema changes
 
@@ -143,5 +178,8 @@ holds.
       expectation is changed in one field.
 - [ ] The report lists every checked form the program uses, and for each
       case and each hand-derived field the sentence it was written from.
-- [ ] The `ATK-` row was seen to fail with one computed field changed.
+- [ ] The `ATK-` row was seen to fail with one computed field changed, and
+      with one byte of a hand-written preimage changed.
+- [ ] The report records the limit of the exhaustion row and the run that
+      fixed it.
 - [ ] The validation commands exit 0.

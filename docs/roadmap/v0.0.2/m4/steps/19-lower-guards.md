@@ -59,7 +59,11 @@ Crates: `vibra-lower`.
    indices of the checked `Result`.
 
 A bare guard has no task: the type of a checked function cannot hold one,
-so the lowering has nothing to lower and nothing to refuse.
+so the lowering has nothing to lower and nothing to refuse. What can
+change is the type. The lowering therefore reads a `CheckedFunction` by
+one pattern that names every field and has no rest pattern, so a field
+added to the checked IR, for a bare guard or for anything else, stops this
+crate's build until the lowering says what it does with it.
 
 ## Positions
 
@@ -67,14 +71,15 @@ so the lowering has nothing to lower and nothing to refuse.
 | --- | --- |
 | an entry guard | true and false; two guards, the first false, the second false; a guard whose predicate calls a `fn`; against: the body's effects on the false edge |
 | an exit guard | true and false; a body with two returns; a body whose last expression is a call; against: a TailCall in such a body, the consequence checked again |
-| a bare guard | discharged by a literal argument at a direct call, and where a plan is built; against: the same source with the guard removed, compared as whole programs |
+| a bare guard | discharged by a literal argument at a direct call, and where a plan is built, each beside the same source with the guard removed, compared as whole programs; against: a checked function with a field the lowering does not name |
 
 ## Test matrix
 
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
 | `ATK-native-guard-no-trap` | negative | every lowered function of the guard positions, read for a trap terminator and for an edge from a false guard into the body | none of either; the false edge reaches only the consequence and a Return | 02 Guards with `else` |
-| `ATK-native-bare-guard-no-code` | negative | a source whose bare guard is discharged at its call and the same source with the guard removed, both checked and lowered whole; then a copy of the lowering that adds an instruction at a call whose callee declares a contract | the two lowered programs, the caller and every reachable function, are equal once origins are erased; the copy differs and fails | 06: "An obligation that is unproved or unsupported MUST NOT become a run-time assertion." |
+| `ATK-native-bare-guard-no-code` | positive | a source whose bare guard is discharged at its call and the same source with the guard removed, both checked and lowered whole | the two lowered programs, the caller and every reachable function, are equal once origins are erased | 06: "An obligation that is unproved or unsupported MUST NOT become a run-time assertion." |
+| a checked function is read whole | negative | the lowering's source, read for its pattern of `CheckedFunction`; in the report, the build with one field added to the type | one pattern, every field named, no rest pattern; the build fails at that pattern | questions, Q13 |
 | `ATK-native-exit-guard-once` | negative | a body whose candidate fails the exit guard, with a consequence that would fail it too; a predicate that counts its evaluations through a `fn` the test can observe | the consequence is returned; the predicate ran once | 07: "A pending `ensures … else`, widening, or cleanup prevents a tail transfer." |
 | each position, stepped | positive | one program per positive position | the interpreter's value at both quotas | 07 Differential execution |
 | a wrapper with an invariant | positive | a valid and an invalid path list through the construction | `ok` around the wrapper; `err` around the consequence | 02 Type invariants |
@@ -109,10 +114,10 @@ guards, which is the checker's and v0.0.3's.
 
 ## Completion evidence
 
-- [ ] Each row is a test, named in the report; each `ATK-` row was seen to
+- [ ] Each row is a test, named in the report; each negative row was seen to
       fail with its protection removed (a trap emitted on the false edge;
-      an instruction added at the call of a function with a contract; the
-      exit block entered from the consequence).
+      the exit block entered from the consequence), and the lowering was
+      seen not to build with a field added to `CheckedFunction`.
 - [ ] The report gives the text form of one lowered function per guard
       kind.
 - [ ] The validation commands exit 0.

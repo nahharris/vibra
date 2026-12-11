@@ -155,14 +155,13 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   ending's status: the phase decides nothing, and no chapter changes. The
   harness executable writes its document, when the ending has one, and
   exits by the same table. Its own failure, an input that is not a world or
-  an argument it does not know, is no ending of the program: it exits 1000,
-  a value outside the application codes 0 to 255 and outside the four, so
-  that no status of the harness can be read as a code of the program or as
-  one of its endings.
-- **Not ruled: for v0.0.3.** An exit status on Linux and macOS has eight
-  bits, so 1001 to 1004 cannot be told apart from application codes there
-  as they are on Windows. The rule for those platforms is that release's
-  question; this milestone links on Windows only.
+  an argument it does not know, is no ending of a program and has no row
+  here: it is the status of an instrument, which
+  [step 23](steps/23-launcher.md) states.
+- **Not ruled.** The table is Windows's. For the other two platforms
+  chapter 06 already says who rules: "Linux and macOS give a process eight
+  bits of exit status; their rule is fixed by the native release, v0.0.3,
+  which qualifies those platforms." This milestone links on Windows only.
 - **Depends.** Steps [23](steps/23-launcher.md),
   [27](steps/27-archive-link.md), [31](steps/31-native-executor.md),
   [32](steps/32-submission-evidence.md).
@@ -266,10 +265,12 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   error-variant flag MUST NOT decide how `ExitCode` behaves").
 - **Recommended answer.** The descriptor carries each fact, and admission
   compares them in one order, stopping at the first mismatch. The order is
-  defined once, by the list `ADMISSION_FACTS` of
-  [step 18](steps/18-descriptor-admission.md), and is the order of what
-  each check needs: a fact read from the launch record follows the fact
-  that decodes it.
+  defined once: the list `ADMISSION_FACTS` of
+  [step 18](steps/18-descriptor-admission.md), eight facts of the artifact
+  alone, and after it the admission of the binding plan that the launch
+  sequence performs for every executor. It is the order of what each check
+  needs: a fact read from the launch record follows the fact that decodes
+  it, and the driver is asked last.
 
   | Fact, in the order of `ADMISSION_FACTS` | Carried as | Compared with |
   | --- | --- | --- |
@@ -279,15 +280,22 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   | target and CPU profile | the triple and the generator's CPU baseline name | the archive's own two constants |
   | source-origin mapping | the SHA-256 of the origin table's bytes | the digest of the table the executable holds |
   | launch record | its bytes | the decoder: the record decodes, and each recipe identity recomputes |
+  | binding policy requirements | the recipes of the launch record | the decoders: each recipe decodes, its policy being a document of the format the broker decodes |
   | entry's shape | the launch record's leaves and row | the entry function's parameter count and classes |
-  | driver and binding policy requirements | the providers of the launch record and its policy formats | the providers the profile holds a driver for, and the policy format the broker decodes |
+  | driver requirements, after the list | the providers of the decoded plan | the driver of the profile, which the launch sequence's admission asks for each provider, as it does under `vibra run` |
 
-  The chapter's seven clauses are these eight facts: the launch record
-  carries the last two and is checked before them. Every mismatch, the
-  last included, is `@tool.incompatibleArtifact`, written as
-  [Q6](#q6-what-a-built-executable-writes-for-its-own-endings) states,
-  status 1004, with no startup event, no acquisition, no driver built, and
-  no program step. The origin fact shows the integrity of the object: the
+  The chapter's seven clauses are these nine facts: the launch record
+  carries the last three and is checked before them. A mismatch of one of
+  the eight is `@tool.incompatibleArtifact`, the code chapter 07 gives "an
+  artifact whose ABI, registry, or identities the runtime cannot admit",
+  and no driver is built. A provider the profile has no driver for is
+  `@tool.unavailable`, which names the target: chapter 07 gives that code
+  to "a driver the platform does not support, at admission", and the
+  launch sequence already answers it so for the interpreter, so the three
+  executors report one code. Both are refused admission: each is written
+  as [Q6](#q6-what-a-built-executable-writes-for-its-own-endings) states,
+  with status 1004, no startup event, no acquisition, and no program step.
+  The origin fact shows the integrity of the object: the
   table the launcher reads is the table the generator wrote. It binds the
   mapping to nothing outside the object. The error-variant flag is
   removed.
@@ -531,12 +539,18 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   | Observation | What a second submission does to it |
   | --- | --- |
   | a grant limited to as many invocations as the program has host awaits | the last await is refused with `limitExceeded`, and the exit code differs |
-  | a wrapper of the `HostContext` the entry is given, which records the operation, the ordinal, and the room of every dispatch | an ordinal recorded twice fails the row |
+  | a wrapper of the `HostContext` the entry is given, which records the operation, the ordinal, and the room of every dispatch the entry makes | an ordinal recorded twice fails the row |
   | the broker's rule that one reply is pending at a time | a dispatch before the commit of the last is a fault, a defect trap |
 
   The wrapper is one type of `vibra-host`, placed between the broker and
   the entry, so it counts at the dispatch boundary: a dispatch the broker
-  refuses is recorded like one that reaches a driver. For the interpreter
+  refuses is recorded like one that reaches a driver. Its list holds the
+  dispatches of the entry, from the entry's ordinal on: a startup read is
+  dispatched by the launch sequence and passes through no entry. Two
+  executors are compared on their lists as pairs of operation and ordinal.
+  The room is what an executor measures of itself, which
+  [Q1](#q1-what-agree-compares) excludes from any comparison across
+  executors, so it is read only within one run. For the interpreter
   and the stepper it runs in the test's process; for generated code it runs
   inside the harness executable, which writes the recorded list on its
   counters line. The system executable shows no dispatch: its observations
@@ -587,7 +601,11 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   program that is not accepted is never lowered. By equality: the whole
   lowered program of a source whose bare guard is discharged at its call,
   the caller included, is equal, instruction for instruction with origins
-  set aside, to that of the same source with the guard removed.
+  set aside, to that of the same source with the guard removed. The
+  equality follows from the first two and cannot fail while they hold, so
+  it is a positive row; what can change is the type, and the lowering
+  therefore reads a checked function by naming every field, so that a
+  field added for a bare guard stops its build.
 - **Theory.** Guards with a consequence are total conditionals (the
   semantics is a case split, not a partial assertion), and erasure of a
   discharged guard is the erasure of a proof term: it has no computational
@@ -644,7 +662,12 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   generator's crates build unchanged: a runtime half changes the signature
   of no public item of `vibra-nexus` or `vibra-exec` that `vibra-codegen`
   or `vibra-nexus-bridge` names. It adds items, and variants of enums
-  marked `#[non_exhaustive]`, and nothing else.
+  marked `#[non_exhaustive]`, and nothing else. The list of kinds is one
+  of those enums, and `vibra-exec` gives one small verified example
+  program per kind, which the runtime half that adds a kind adds with it:
+  the generator's test of "emits or rejects by name" iterates the list and
+  those examples, so it covers a kind between its halves and its source
+  does not change.
 - **Depends.** Steps [12](steps/12-ir-intrinsics.md) to
   [22](steps/22-gen-host.md).
 
@@ -690,8 +713,13 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   of the launcher's system profile and of the interpreter's default, 256
   MiB, on the three executors. The agreement cases stay below a hundredth
   of it, so no executor's accounting decides an observation. Exhaustion is
-  compared by kind and never by position: one row per executor runs the
-  fixture at a limit of 64 KiB against a file of 1 MiB. The row holds only
+  compared by kind and never by position: one row runs the fixture on each
+  executor under a limit the row states, as the chapter requires of a
+  comparison, against a file sixteen times that limit. The limit is 64 KiB
+  unless the fixture's startup and its two reads of a small file do not
+  fit in it on some executor; it is then the smallest power of two in
+  which they do, which a row of [step 06](steps/06-slice-fixture.md) finds
+  for the interpreter before any native step exists. The row holds only
   when the read itself was refused for room: the document equals a
   hand-written expectation, whose trace holds the startup events and no
   event of the entry, and the wrapper of
@@ -700,8 +728,9 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   read, in its frames or its path list, records no request and fails the
   row. The room of a native request is the context's limit minus the bytes
   the store has charged.
-- **Depends.** Steps [15](steps/15-ir-grants.md),
-  [21](steps/21-ir-host.md), [32](steps/32-submission-evidence.md),
+- **Depends.** Steps [06](steps/06-slice-fixture.md),
+  [15](steps/15-ir-grants.md), [21](steps/21-ir-host.md),
+  [32](steps/32-submission-evidence.md),
   [36](steps/36-agreement-registration.md).
 
 ### Q17. Origins and the origin table

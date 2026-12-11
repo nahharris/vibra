@@ -49,7 +49,8 @@ Proposed: `vibra_ir::arena::kind::PLAN`; `Inst::Plan`;
    capture's class is the parameter's; the destination is empty; the plan
    operand of an `await` has the reference class and is not consumed by
    it; an `await` passes no further argument. Both kinds join
-   `InstKind::ALL`.
+   `InstKind::ALL`, each with its `InstKind::example`, so the generator's
+   test over the kinds covers them with no change of its source.
 2. `vibra-nexus`: the plan object holds the function and the captured
    cells and is never written after `Context::plan` returns. A frame
    holds its invocation ordinal, its parent's ordinal, and the origin of
@@ -70,6 +71,7 @@ This is a runtime half. Invariant: no public item of `vibra-nexus` or
 its signature; additions only. The same holds for the items of
 `vibra-nexus-eval` their tests name. The second test command of the
 validation block builds and tests those two crates unchanged.
+
 ## Positions
 
 | Rule | Positions, each with a positive and a negative row |

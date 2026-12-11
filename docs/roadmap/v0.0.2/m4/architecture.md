@@ -137,7 +137,11 @@ pub trait Entry {
 
 `Run`, the entry of the stepper and of generated code, has `Other =
 Infallible`: by its type a linked executable has the three endings and no
-fourth. The interpreter's entry has two endings of its own, which stay in
+fourth. A run that completes with a value that is no `U8` scalar is the
+trap `@runtime.invalidCheckedProgram` with no origin, on `Run` as on the
+interpreter's entry: the checker gave the entry its result type, so such a
+value is a defect of the toolchain. The interpreter's entry has two endings
+of its own, which stay in
 `vibra-workspace`: the program is unavailable on it, and a tool limit
 stopped it (its reduction budget, or a value it cannot carry).
 
@@ -217,7 +221,28 @@ them from `run`, so no crate that names them today changes an import.
 authority and decides nothing; it is the one place a submission is counted
 ([Q12](spec-questions.md#q12-the-identity-of-a-submission)), in the test's
 process for the interpreter and the stepper and inside the harness archive
-for generated code. The `system` profile never names it.
+for generated code. The `system` profile never names it. Its list holds
+the entry's dispatches, from the entry's ordinal on: a startup read is the
+launch sequence's and passes through no entry. Across executors two lists
+are compared as pairs of `op` and `invocation`; `room` is an executor's own
+measure and is read within one run only.
+
+In `vibra-nexus-bridge::launcher`:
+
+```rust
+/// How a process of either profile ended: every ending an executable has.
+pub enum Exit {
+    /// Admission refused the descriptor: one of `ADMISSION_FACTS`.
+    Refused(Refusal),
+    /// The launch sequence ran and ended.
+    Launched(Ending<Infallible>),
+}
+/// The status of each ending: the table of Q9.
+pub const fn exit_status(exit: &Exit) -> u32;
+```
+
+`exit_status` is a `match` with no wildcard, so the 1004 of a refused
+descriptor is a row of the one table and no constant beside it.
 
 In `vibra-host::launch_data`:
 
@@ -313,13 +338,18 @@ lands in two steps: first its definition, its verification rule with
 accepted and rejected programs, its context method, and its stepper arm;
 then its generated code and its bridge routine
 ([Q21](spec-questions.md#q21-when-a-new-instruction-arrives)).
-The tree compiles and passes between the two because of three things that
+The tree compiles and passes between the two because of five things that
 step 02 puts in place:
 
-- `Inst`, `Terminator`, `Callee`, and `ObjectKind` are
+- `Inst`, `Terminator`, `Callee`, `ObjectKind`, and `InstKind` are
   `#[non_exhaustive]`, and `Program` and `Function` are built through
   constructors, so a variant or a field added in `vibra-exec` breaks no
   other crate's build;
+- `vibra_exec::InstKind::example` answers one small verified program per
+  kind. It is a total `match` inside `vibra-exec`, so the runtime half
+  that adds a kind adds its example or does not build, and a test of
+  another crate that iterates the kinds, the generator's first, covers a
+  new kind with no change of its source;
 - a runtime half changes the signature of no public item of `vibra-nexus`
   or `vibra-exec` that `vibra-codegen` or `vibra-nexus-bridge` names: it
   adds items, variants of those enums, and fields behind those
@@ -433,23 +463,23 @@ in brackets is the step whose guide holds the row.
 | I4 | At a gate every instruction has a rule, a stepper arm, and generated code | each half-step's tests | one test reads the instruction list and finds each part | `ATK-native-instruction-parts` [22] | an instruction is emitted through an arm the test does not reach |
 | I5 | No stage uses host stack in proportion to the program | work lists in the lowering, the verifier, and the generator; frames in the context | a body at the source nesting limit and a sequence of 100,000 statements, on a thread with a 256 KiB stack | `ATK-native-lower-iterative` [11] | a recursion is introduced on a path the two inputs do not take |
 | I6 | A `requires C else V` evaluates `C` once, on false evaluates `V` once, skips the body and the `ensures`, and never traps | the lowering's entry-guard blocks | the three executors on a false guard; the lowered function read for a trap terminator | `V2-RUNTIME-slice-guard-refuses` [06], `ATK-native-guard-no-trap` [19] | the lowering and the interpreter both evaluate the consequence wrongly in the same way |
-| I7 | A bare guard leaves no code: the checked IR has no node for one, and the checker accepts none that is unproved | the type of a checked function, which holds only guards with a consequence; the checker's `@contract.unproved` | the whole lowered program, caller included, of a source whose bare guard is discharged equals that of the guard-free source; the corpus case of an unproved bare `requires` | `ATK-native-bare-guard-no-code` [19], `V2-CONTRACT-bare-requires-unproved` (M2) | the lowering adds code at a call whose callee has a contract, in the same way for both sources |
+| I7 | A bare guard leaves no code: the checked IR has no node for one, and the checker accepts none that is unproved | the type of a checked function, which holds only guards with a consequence; the checker's `@contract.unproved`; the lowering reads a checked function by naming every field | the whole lowered program, caller included, of a source whose bare guard is discharged equals that of the guard-free source; the corpus case of an unproved bare `requires`; a field added to the checked function stops the lowering's build | `ATK-native-bare-guard-no-code` [19], `V2-CONTRACT-bare-requires-unproved` (M2) | the checked IR records a bare guard somewhere other than a field of the function |
 | I8 | An `ensures C else V` binds the candidate, evaluates `C` once, on false returns `V` once and is not entered again | the lowering's exit block | the three executors where the consequence differs from the candidate | `V2-RUNTIME-slice-exit-guard-replaces` [06], `ATK-native-exit-guard-once` [19] | a second exit path bypasses the exit block and no case returns through it |
 | I9 | Building a plan runs nothing; each `await` is a new invocation; a plan is never changed | the plan instruction allocates and does nothing else; an `await` is a Call transfer | two awaits of one plan give two events; the plan's bytes are equal before and after | `V2-RUNTIME-slice-reads-twice` [06], `ATK-native-plan-build-inert` [17], `ATK-native-plan-immutable` [17] | the context mutates a plan through a path the byte comparison does not cover |
 | I10 | Ordinals and parents are those of the interpreter, a tail `await` included, from the first ordinal the launch sequence gives the entry | the Call and TailCall transfers allocate the ordinal and read the parent before the frame changes; `Run` numbers from the ordinal it is given | the trace of the three executors, whose entry is invocation 2 after a startup read; a tail `await` beside a plain one; `Run` started at 1 and at 5 | `ATK-native-tail-await-parent` [17], `ATK-native-entry-ordinal-given` [17], `V2-RUNTIME-slice-tail-await` [06], `V2-RUNTIME-slice-reads-twice` [06] | evaluation order differs on a form outside the slice's cases |
 | I11 | Every host operation of native code passes the one broker | `vibra-nexus` holds `&mut dyn HostContext` and depends on no host crate; the bridge reaches the system only through `vibra-host` | the architecture table; a scan of the bridge's source for ambient reads | `ATK-native-authority-single-path` [07], `ATK-native-bridge-no-ambient` [23] | a new dependency edge is added together with its row of the architecture table |
 | I12 | A host call is dispatched, its reply accepted, its continuation advanced, and only then committed; a failure before the commit appends no event | `Context::host` | a reply too large for the room; a trap after the commit keeps the event | `ATK-native-commit-after-advance` [21], `ATK-native-reply-too-large-no-event` [21] | the order is changed in the context and in both tests' expectations |
-| I13 | At most one dispatch carries an invocation ordinal, at any quota | a step is entered at a block's start and the Host transfer ends its block | `Watched` records every dispatch of the three executors, the generated code's inside the harness executable; a limit of exactly the program's host awaits, on the system executable too | `ATK-native-submit-once-quota-one` [32], `V2-RUNTIME-slice-limit-exact` [06], `ATK-native-yield-every-checkpoint` [32] | a second dispatch bypasses the `HostContext` the entry was given, which I11 forbids |
+| I13 | At most one dispatch carries an invocation ordinal, at any quota | a step is entered at a block's start and the Host transfer ends its block | `Watched` records every dispatch of the entry on the three executors, the generated code's inside the harness executable, and the lists are compared as pairs of operation and ordinal; a limit of exactly the program's host awaits, on the system executable too | `ATK-native-submit-once-quota-one` [32], `V2-RUNTIME-slice-limit-exact` [06], `ATK-native-yield-every-checkpoint` [32] | a second dispatch bypasses the `HostContext` the entry was given, which I11 forbids |
 | I14 | A grant in native memory cannot be made from other values, and a stale one is a defect trap | the verifier's class rule; the sealed kind, which no instruction builds | a program that builds the kind is rejected; a released token traps | `ATK-native-grant-forged` [15], `ATK-native-grant-stale` [21] | the verifier and the store both treat the sealed kind as an ordinary object |
 | I15 | The launch record decodes to the plan it was encoded from, and a record that is corrupt or edited in part is refused; the check is of integrity, not of approval | `launch_data::decode` recomputes every recipe identity | encode then decode over every provider and policy shape; one changed byte | `ATK-native-recipe-roundtrip` [13], `ATK-native-launch-record-tampered` [13] | the encoder and the decoder share a mistake that preserves the identity's bytes |
 | I16 | Startup order, statuses, and reverse release on every ending are those of `vibra run` | `vibra_host::launch`, the one sequence | the M2 run cases through the moved sequence; a refused required leaf and an absent optional one on the three executors; release on a trap and on exhaustion in the launcher | `ATK-launch-sequence-single` [03], `V2-RUNTIME-slice-required-refused` [06], `V2-RUNTIME-slice-optional-absent` [06], `ATK-native-release-every-ending` [23] | a caller starts or releases outside the sequence |
-| I17 | Admission decides before any startup event, acquisition, driver, or step, and names the first mismatch in the one order of `ADMISSION_FACTS` | `admission::admit` iterates the list | one row per element of the list; two facts changed at once name the earlier; a refused descriptor leaves the driver unbuilt | `ATK-native-admission-table` [18], `ATK-native-admission-before-startup` [23] | a fact is added to the descriptor and not to the list |
+| I17 | Admission decides before any startup event, acquisition, or step, and names the first mismatch in one order: the eight facts of `ADMISSION_FACTS`, before any driver is built, then the driver requirements, which the launch sequence's admission decides for every executor | `admission::admit` iterates the list; `vibra_host::launch::launch` admits the plan | one row per element of the list; two facts changed at once name the earlier; a refused descriptor leaves the driver unbuilt; a provider with no driver is `@tool.unavailable` on the executable as on the interpreter | `ATK-native-admission-table` [18], `ATK-native-admission-before-startup` [23] | a fact is added to the descriptor and not to the list |
 | I18 | A system executable takes no recipe, world, quota, or limit from its environment | the system archive holds no harness code and reads arguments only for an arguments leaf | the linked executable run with the harness's arguments, input, and variables | `ATK-native-system-ignores-environment` [27], `ATK-native-profile-separate` [23] | a read of the environment is added outside the launcher's one module |
 | I19 | Every `@targetRun.v2` document, of any executor and of an ending that never reached a launch, is written by one writer | `vibra_host::launch::document` | every M2 run case through the moved writer, the two that end before a launch included; a scan for a second writer; the differential comparison | `ATK-observation-single-writer` [03], `ATK-differential-first-difference` [04] | a second writer is added under a text the scan does not look for |
 | I20 | No expectation is produced from an executor's output: a field is derived by hand from a chapter sentence or computed by a named function over the case's inputs | the differential driver has no write path to a case | a scan of its source and a run over a read-only copy of the corpus; the computed fields of the slice recomputed | `ATK-differential-no-regeneration` [04], `ATK-slice-computed-fields` [06] | a hand-derived field is edited to match an executor and the gate's reader accepts its sentence |
 | I21 | An observation is the same at a quota of one and unbounded | the dispatcher | each slice case at both quotas on the stepper and on the executable | `ATK-stepper-quota-invariance` [30], `ATK-native-quota-invariance` [31] | a boundary changes an observation only on a path no slice case takes |
 | I22 | An origin leaves the process only as a span record | `Run` maps an ordinal through the origin table | a trap with an origin on the three executors; a scan of the document for a bare ordinal | `ATK-native-trap-origin` [30], `ATK-native-origin-record` [23] | the table is built in a different order from the ordinals |
-| I23 | The exit status of an executable, of either profile, is a function of the category of its ending | one table in the launcher, a `match` with no wildcard over `Ending<Infallible>` | the table's test; a linked executable of each archive at each reachable ending, a trap included | `ATK-native-exit-status-table` [23], `ATK-native-exit-status-linked` [27] | a profile maps an ending outside the table |
+| I23 | The exit status of an executable, of either profile, is a function of the category of its ending | one table in the launcher, a `match` with no wildcard over `Exit`, which holds the refusal of a descriptor beside `Ending<Infallible>` | the table's test; a linked executable of each archive at each reachable ending, a trap included | `ATK-native-exit-status-table` [23], `ATK-native-exit-status-linked` [27] | a profile maps an ending outside the table |
 | I24 | Native code has the two defect traps and no other | the trap type of `vibra-ir` | the runtime's trap atoms are compared with the registry | `ATK-native-trap-codes-closed` [05] | a trap is reported as a string outside the type |
 | I25 | The build identity is a function of the closed snapshot and the target's name | `identity::build` reads the snapshot only | the same snapshot under two paths; a fixed digest equal on the three platforms; a changed source moves it and a changed triple does not | `ATK-build-identity-path-independent` [08], `ATK-build-identity-platform-independent` [08], `ATK-build-identity-moves-with-source` [08] | an input outside the snapshot is read through a helper the rows do not exercise |
 | I26 | The object of a build is byte-identical for identical inputs | the generator's determinism | two builds in two work directories | `ATK-native-object-deterministic` [26] | a map's iteration order reaches the object on a program larger than the fixture |

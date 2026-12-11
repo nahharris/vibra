@@ -54,7 +54,9 @@ Proposed: `Terminator::Host { op, grant, args, shape, dst, resume }`;
    argument count and classes are the operation's; the shape names every
    case of the error type exactly once and no other; the destination is
    empty; the resume block exists. `host_symbols` answers the symbols of
-   the transfers. The kind joins `InstKind::ALL`.
+   the transfers. The kind joins `InstKind::ALL` with its
+   `InstKind::example`, a read through a bound leaf, so the generator's
+   test over the kinds covers it with no change of its source.
 2. `vibra-nexus::Context::host`: read the token through `token_of`; read
    each argument from the arena into a `HostArgument`; compute the room
    the store has left; call `HostContext::host` once with the frame's
@@ -72,13 +74,15 @@ Proposed: `Terminator::Host { op, grant, args, shape, dst, resume }`;
 4. `vibra-nexus-eval`: the arm; the kind joins `STEPPED`. The tests run
    on the broker of `vibra-host` with a world driver, under `Watched`,
    which records each dispatch with its ordinal and room, and on a driver
-   of the test that can answer a wrong value.
+   of the test that can answer a wrong value. A room is read within one
+   run and never compared with another executor's.
 
 This is a runtime half. Invariant: no public item of `vibra-nexus` or
 `vibra-exec` that `vibra-codegen` or `vibra-nexus-bridge` names changes
 its signature; additions only. The same holds for the items of
 `vibra-nexus-eval` their tests name. The second test command of the
 validation block builds and tests those two crates unchanged.
+
 ## Positions
 
 | Rule | Positions, each with a positive and a negative row |

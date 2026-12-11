@@ -22,7 +22,7 @@ Crates: `vibra-codegen`, `vibra-nexus-bridge`.
 | `crates/vibra-codegen/src/function.rs:411` | `fn terminator(&mut self, term: &Terminator) -> Result<(), EmitError> {` | where a transfer ends a step |
 | `crates/vibra-nexus-bridge/src/lib.rs:201` | `pub const ROUTINES: &[Routine] = &[` | the list, in `routines.rs` since step 14, gains three rows |
 | `crates/vibra-nexus-bridge/src/abi.rs:33` | `pub const STATUS_WAIT: u32 = 4;` | the statuses a transfer answers; none is added |
-| `crates/vibra-codegen/tests/it/totality.rs:432` | `fn every_terminator_the_stepper_runs_is_generated() {` | covers the plan callee |
+| `crates/vibra-codegen/tests/it/totality.rs:432` | `fn every_terminator_the_stepper_runs_is_generated() {` | one of the two tests step 02 made the test over `InstKind::ALL`; it covers both plan kinds through their examples and turns from rejection to emission here with no edit |
 
 ## Files owned
 

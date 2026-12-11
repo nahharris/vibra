@@ -48,7 +48,6 @@ Crates: `vibra-nexus-bridge`, `vibra-build`.
 - `crates/vibra-nexus-bridge/tests/it/main.rs`
 - `crates/vibra-nexus-bridge/tests/it/exit_codes.rs`
 - `crates/vibra-nexus-bridge/tests/it/dump.rs`
-- `crates/vibra-nexus-bridge/tests/it/demo.rs`
 - `crates/vibra-nexus-bridge/tests/it/launch.rs`
 - `crates/vibra-build/src/link.rs`
 - `crates/vibra-build/src/toolchain.rs`
@@ -58,20 +57,26 @@ Crates: `vibra-nexus-bridge`, `vibra-build`.
 
 ## Ordered tasks
 
-1. One function runs both profiles: admit the descriptor; on a refusal
-   write the diagnostic and answer the refused status, having built no
-   driver. Otherwise build the driver the profile names, call
+1. One function runs both profiles and answers an `Exit`: admit the
+   descriptor; a refusal is `Exit::Refused` with its fact, and no driver
+   is built. Otherwise build the driver the profile names, call
    `vibra_host::launch::launch` with the decoded plan, shape, ceiling,
-   and header and with `Run` over the generated functions, and map the
-   ending through `EXIT_STATUS`, the table of Q9: the application code
-   for a return; 1001 for a defect trap, of the program or of startup;
-   1002 for memory exhaustion, of the program or of startup; 1003 for a
-   leaf that stopped startup; 1004 for refused admission, of the
-   descriptor or of the binding plan. Invariant: the launcher holds no
-   startup, release, policy, or trace code of its own; the table is a
-   `match` with no wildcard over `Ending<Infallible>`, so it is total and
+   and header and with `Run` over the generated functions, and answer
+   `Exit::Launched` with the ending. The process writes the diagnostic of
+   the exit and ends with `exit_status(&exit)`, the table of Q9: the
+   application code for a return; 1001 for a defect trap, of the program
+   or of startup; 1002 for memory exhaustion, of the program or of
+   startup; 1003 for a leaf that stopped startup; 1004 for refused
+   admission, of the descriptor or of the binding plan. A plan the launch
+   sequence refuses because the profile's driver has no driver for a
+   provider is `@tool.unavailable`, naming the target, the code the same
+   refusal has under `vibra run`; a refused descriptor is
+   `@tool.incompatibleArtifact`. Invariant: the launcher holds no
+   startup, release, policy, or trace code of its own; `exit_status` is
+   a `match` with no wildcard over `Exit`, so it is total, the 1004 of a
+   refused descriptor is one of its rows and no constant beside it, and
    an executable has no ending outside it; both profiles call the one
-   table.
+   function.
 2. `system`: the driver is the system driver; the quota is unbounded and
    the limit is the memory profile's; an ending of the process itself
    writes one line per diagnostic to standard error, in the form of Q6,
@@ -85,12 +90,16 @@ Crates: `vibra-nexus-bridge`, `vibra-build`.
    writes the document of `vibra_host::launch::document` to standard
    output, when the ending has one, and writes to standard error one line
    with the counters and the recorded dispatches, each as its operation,
-   ordinal, and room. It exits by `EXIT_STATUS`, like the `system`
+   ordinal, and room. It exits by `exit_status`, like the `system`
    profile. Its own failure, an input that is not a world or an argument
-   it does not know, exits 1000, the value Q9 fixes outside the
-   application codes and the four. Invariant: the module exists only
-   under the `harness` feature, and nothing of it is reachable from the
-   `system` profile.
+   it does not know, is no `Exit`: no program was admitted or run. The
+   harness then exits 1000, the instrument's status for its own malformed
+   input. The value is outside the application codes 0 to 255 and outside
+   chapter 06's four, so that a reader of a status cannot take the
+   instrument's failure for a code of the program or for one of its
+   endings; it is this archive's alone, and the `system` profile has no
+   such status. Invariant: the module exists only under the `harness`
+   feature, and nothing of it is reachable from the `system` profile.
 4. The archives: `cargo build --locked --offline -p vibra-nexus-bridge`
    into the target directory `target/nexus-system`, and the same with
    `--features harness` into `target/nexus-harness`. `vibra-build`
@@ -112,14 +121,14 @@ Crates: `vibra-nexus-bridge`, `vibra-build`.
 
 | Rule | Positions, each with a positive and a negative row |
 | --- | --- |
-| the status table | a returned 0, 7, and 255; a defect trap of the program; a driver fault at acquisition, which is a defect trap; exhaustion of the program; a grant the broker has no room to record, which is exhaustion; a refused required leaf; a refused descriptor; a refused binding plan; against: the harness's own malformed input, which is none of them |
+| the status table | a returned 0, 7, and 255; a defect trap of the program; a driver fault at acquisition, which is a defect trap; exhaustion of the program; a grant the broker has no room to record, which is exhaustion; a refused required leaf; a refused descriptor; a refused binding plan, by a provider the driver lacks; against: the harness's own malformed input, which is none of them |
 | release | after each ending that acquired a grant; against: a refused descriptor acquires and releases nothing |
 
 ## Test matrix
 
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
-| `ATK-native-exit-status-table` | negative | every position of the status table, through the launcher of each profile in process with step functions written by hand; then a copy of the table that sends a startup fault to 1003 | the statuses of Q9, equal on the two profiles; a driver fault at acquisition is 1001 and a full grant table 1002; the copy fails both | 06: "Memory exhaustion, startup failure, and tool failure keep their own categories and MUST NOT appear as a returned application code." |
+| `ATK-native-exit-status-table` | negative | every position of the status table, through the launcher of each profile in process with step functions written by hand; a scan of the launcher for a status written outside `exit_status`; then a copy of the table that sends a startup fault to 1003 | the statuses of Q9, equal on the two profiles; a refused descriptor is a variant of `Exit` and its 1004 a row of the table; a driver fault at acquisition is 1001 and a full grant table 1002; the scan finds none; the copy fails both | 06: "Memory exhaustion, startup failure, and tool failure keep their own categories and MUST NOT appear as a returned application code." |
 | `ATK-native-release-every-ending` | negative | the same endings on a driver that records acquisitions and releases | every acquired grant released once, in reverse order, at each ending | 04 Startup order |
 | `ATK-native-admission-before-startup` | negative | a descriptor refused for each fact, on a driver that counts every call | the refused status; the diagnostic names the fact; the driver saw no call; no step ran | 06: "Before startup or any program action, the runtime MUST check the runtime ABI; the registry major, minor, and required symbols; the function and block counts; the entry's shape; the identity of the source-origin mapping; the target and CPU profile; and the driver and binding policy requirements." |
 | `ATK-native-bridge-no-ambient` | negative | a scan of the bridge's source for the environment, arguments, the clock, and the filesystem, outside `entry.rs` and the `harness` module | none; `entry.rs` passes its arguments only to the profile | 06: "The shipped launcher uses the system profile and the approved binding recipes." |
@@ -128,16 +137,19 @@ Crates: `vibra-nexus-bridge`, `vibra-build`.
 | the harness document | positive | a hand-written program with one bound leaf that returns a code, under a world, at both quotas | one `@targetRun.v2` document on standard output, with the startup record and the trace of the acquisition, equal at both quotas; counters only on standard error | questions, Q7 |
 | the first executable | positive | the hand-built program that returns a code, linked against each archive and run, on Windows | each process exits with the program's code; the harness executable also writes its document; elsewhere the reason line | 06: "Generated objects link with a static runtime archive that contains the Nexus kernel, the shared host and native implementations, and the launcher." |
 | a linked executable traps | positive | the hand-built program that traps, linked against each archive and run, on Windows | each process exits 1001; standard error holds the line of Q6 with the trap's code and the span of its origin; the harness executable's document holds the `trap` record with that span, and no bare ordinal; elsewhere the reason line | 06: "The observation holds the exact trap code and the source origin record, or no origin when none is known, and every executor MUST agree on them." |
-| the harness's own failure | negative | the harness executable given bytes that are no world, and an unknown argument | status 1000; no document; one line on standard error | questions, Q9 |
-| the harness reports its dispatches | positive | a hand-written program with one bound leaf that makes two requests, in process under the harness profile | the counters line lists two dispatches with their ordinals and rooms; the `system` profile's source does not name `Watched` | questions, Q12 |
+| the harness's own failure | negative | the harness executable given bytes that are no world, and an unknown argument; a scan of the source outside the `harness` module for the value | status 1000; no document; one line on standard error; the scan finds none | 06: "A separate test archive may provide a harness profile, with deterministic worlds and a versioned observation document." |
+| a provider with no driver | negative | a hand-written program whose plan names a provider the profile's driver has none for, through the launcher of each profile in process | `Exit::Launched` with the launch sequence's refusal `Unavailable`; the line holds `@tool.unavailable` and the target; status 1004; the driver acquired nothing and no startup event exists | 07: "a driver the platform does not support, at admission" |
+| the harness reports its dispatches | positive | a hand-written program with two bound leaves, the second from the first's startup read, that makes two requests, in process under the harness profile | the counters line lists the entry's two dispatches with their ordinals and rooms, and not the startup read; the `system` profile's source does not name `Watched` | questions, Q12 |
 | the link libraries | positive | `SYSTEM_LIBRARIES` against the list in the test | equal | questions, Q19 |
 
 ## Diagnostics and schema changes
 
 `@tool.incompatibleArtifact` is written by the launcher, with status
 1004. The harness's unversioned record is replaced by `@targetRun.v2`. No
-schema changes. The statuses 1001 to 1004 are chapter 06's; 1000 is the
-harness's own and belongs to no chapter.
+schema changes. `@tool.unavailable` is written for a provider the
+profile's driver lacks, with status 1004 too. The statuses 1001 to 1004
+are chapter 06's; 1000 is the harness's own, the status of an instrument
+for its own input, and belongs to no chapter.
 
 ## Validation
 

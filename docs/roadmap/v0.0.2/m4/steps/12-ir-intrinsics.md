@@ -42,8 +42,9 @@ Crates: `vibra-exec`, `vibra-nexus`, `vibra-nexus-eval`.
 1. `vibra-exec`: the rule of the intrinsic instruction: the row is
    registered; the operand count and each operand's class are the row's;
    the destination is empty; a consumed operand is not used again. The
-   crate declares `INTRINSIC_ROWS`, the rows that have a rule. Invariant:
-   one accepted and one rejected program for each kind of rejection.
+   crate declares `INTRINSIC_ROWS`, the rows that have a rule, and the
+   intrinsic kind's `InstKind::example` uses one of them. Invariant: one
+   accepted and one rejected program for each kind of rejection.
 2. `vibra-nexus`: `Context::intrinsic(row, operands, dst)`, which reads
    its operands from the arena, calls the shared implementation, and
    writes the result. `fs.validNames` calls `vibra_ir::names::valid_names`
@@ -62,6 +63,7 @@ This is a runtime half. Invariant: no public item of `vibra-nexus` or
 its signature; additions only. The same holds for the items of
 `vibra-nexus-eval` their tests name. The second test command of the
 validation block builds and tests those two crates unchanged.
+
 ## Positions
 
 | Rule | Positions, each with a positive and a negative row |
