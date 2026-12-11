@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-project-effects-remove"
+rule = "V2-TOOL-edit-project-effects-remove"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: an admission entry removed by position: the entry awaits outside its ceiling"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

@@ -1,0 +1,13 @@
+use @app.model.Shape enduse
+
+fn area
+  takes {shape: Shape}
+  returns a: I32
+  do
+    return match shape
+      case Shape.circle(radius: r)
+        r
+      case Shape.square(side: s)
+        s
+    endmatch
+endfn

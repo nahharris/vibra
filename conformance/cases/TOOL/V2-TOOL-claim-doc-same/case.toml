@@ -1,0 +1,12 @@
+id = "V2-TOOL-claim-doc-same"
+rule = "V2-TOOL-claim-doc-same"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a doc string is in no claim (the first tree)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:eval",
+  "description": "The eval payload: the identity of the function evaluated, the canonical @value.v2 text of its result, and the observation error of a result that cannot be shown. value and observationError are never both set; the exhausted payload sets no field.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["subject", "value", "observationError"],
+  "properties": {
+    "subject": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/identity" }
+      ]
+    },
+    "value": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "pattern": "^\\{format: @value\\.v2 typeInfo: .+ value: .+\\}$" }
+      ]
+    },
+    "observationError": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "urn:vibra:schema:v2:commandResult#/$defs/observationError" }
+      ]
+    }
+  },
+  "not": {
+    "properties": {
+      "value": { "type": "string" },
+      "observationError": { "type": "object" }
+    },
+    "required": ["value", "observationError"]
+  }
+}

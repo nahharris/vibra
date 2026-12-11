@@ -1,0 +1,15 @@
+id = "V2-TOOL-fix-identity-query-name-error"
+rule = "V2-TOOL-fix-identity-query-name-error"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#index-records: the declarations expansion is decided per declaration; a name error in another module leaves the records of the sound declarations stated, and a declaration with a claim and no witness states its claim and no witness"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@workspace'
+expand = ["declarations"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

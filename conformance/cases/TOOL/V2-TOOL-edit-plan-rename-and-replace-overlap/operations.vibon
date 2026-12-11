@@ -1,0 +1,1 @@
+[{kind: @rename name: "twice" subject: @app.math.double} {kind: @replace subject: @app.math.quad.do text: "return double(n)"}]

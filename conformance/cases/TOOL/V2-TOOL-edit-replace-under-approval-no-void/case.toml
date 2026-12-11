@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-replace-under-approval-no-void"
+rule = "V2-TOOL-edit-replace-under-approval-no-void"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: the code under repair is not pinned: no void"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

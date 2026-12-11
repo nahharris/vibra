@@ -7,14 +7,28 @@
 //! file is `@project.notFound`. A nearest marker that cannot be read or
 //! decoded is that failure, and no older ancestor is tried. A marker that is
 //! a symbolic link or junction is `@project.ioError`.
+//!
+//! Discovery is two steps, so that the capture's acquisition loop can take
+//! the root's lock between them: [`locate`] finds the root from the kinds of
+//! the markers it asks for, and [`load`] reads and decodes the root's marker.
+//! Both read through a [`FileTree`] and through nothing else.
 
-use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 
 use crate::project::{PROJECT_FILE_NAME, Project, decode_project};
+use crate::tree::{FileTree, RealTree};
+
+/// How the project of a workspace is found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Discovery {
+    /// The nearest `project.vibon` at or above the workspace root.
+    Search,
+    /// The `project.vibon` of exactly the workspace root: a confined tree.
+    Exact,
+}
 
 /// A project root and its decoded marker.
 #[derive(Clone, Debug, PartialEq)]
@@ -63,24 +77,17 @@ fn io_error(message: String) -> Vec<Diagnostic> {
     ]
 }
 
-/// What a directory holds under the marker's name.
-enum Marker {
-    Absent,
-    Present(PathBuf),
-}
-
-fn marker_in(directory: &Path) -> Result<Marker, Vec<Diagnostic>> {
+/// Whether `directory` holds a marker: a regular `project.vibon` that is not
+/// a link. A directory or another entry of that name is no marker.
+fn has_marker(tree: &dyn FileTree, directory: &Path) -> Result<bool, Vec<Diagnostic>> {
     let marker = directory.join(PROJECT_FILE_NAME);
-    match fs::symlink_metadata(&marker) {
-        Ok(metadata) if metadata.file_type().is_symlink() => Err(io_error(format!(
+    match tree.kind(&marker) {
+        Ok(Some(kind)) if kind.is_link() => Err(io_error(format!(
             "the project marker {} is a link",
             marker.display()
         ))),
-        Ok(metadata) if metadata.is_file() => Ok(Marker::Present(marker)),
-        // A directory or another entry named `project.vibon` is not a
-        // regular file, so this directory has no marker.
-        Ok(_) => Ok(Marker::Absent),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(Marker::Absent),
+        Ok(Some(kind)) => Ok(kind.is_plain_file()),
+        Ok(None) => Ok(false),
         Err(error) => Err(io_error(format!(
             "cannot inspect {}: {error}",
             marker.display()
@@ -88,9 +95,83 @@ fn marker_in(directory: &Path) -> Result<Marker, Vec<Diagnostic>> {
     }
 }
 
-fn load(root: &Path, marker: &Path) -> Result<DiscoveredProject, Vec<Diagnostic>> {
-    let bytes = fs::read(marker).map_err(|error| {
-        io_error(format!("cannot read {}: {error}", marker.display()))
+/// The canonical project root of `start`: with [`Discovery::Search`] the
+/// nearest directory at or above it (a directory, or a file whose parent
+/// starts the search) that holds a marker, and with [`Discovery::Exact`]
+/// `start` itself when it holds one.
+///
+/// # Errors
+///
+/// `@project.notFound` when no directory holds a marker, and
+/// `@project.ioError` when an entry cannot be inspected or the nearest
+/// marker is a link.
+pub fn locate(
+    tree: &dyn FileTree,
+    start: &Path,
+    discovery: Discovery,
+) -> Result<PathBuf, Vec<Diagnostic>> {
+    // A start that does not exist is not found by a search, and cannot be
+    // resolved as the exact root a confined tree names.
+    let missing = || match discovery {
+        Discovery::Search => not_found(),
+        Discovery::Exact => io_error(format!("cannot resolve {}", start.display())),
+    };
+    let kind = match tree.kind(start) {
+        Ok(Some(kind)) => kind,
+        Ok(None) => return Err(missing()),
+        Err(error) => {
+            return Err(io_error(format!(
+                "cannot resolve {}: {error}",
+                start.display()
+            )));
+        }
+    };
+    let Some(canonical) = kind.canonical().map(Path::to_path_buf) else {
+        return Err(missing());
+    };
+    if discovery == Discovery::Exact {
+        return if has_marker(tree, &canonical)? {
+            Ok(canonical)
+        } else {
+            Err(not_found())
+        };
+    }
+    let mut directory = if kind.is_directory() {
+        canonical
+    } else {
+        match canonical.parent() {
+            Some(parent) => parent.to_path_buf(),
+            None => return Err(not_found()),
+        }
+    };
+    loop {
+        if has_marker(tree, &directory)? {
+            return Ok(directory);
+        }
+        match directory.parent() {
+            Some(parent) if parent != directory => directory = parent.to_path_buf(),
+            _ => return Err(not_found()),
+        }
+    }
+}
+
+/// Reads and decodes the marker of the project root `root`.
+///
+/// # Errors
+///
+/// `@project.ioError` when the marker cannot be read, and the faults of
+/// [`decode_project`].
+pub fn load(
+    tree: &dyn FileTree,
+    root: &Path,
+) -> Result<DiscoveredProject, Vec<Diagnostic>> {
+    let marker = root.join(PROJECT_FILE_NAME);
+    let bytes = tree.read(&marker).map_err(|error| {
+        if error.kind() == ErrorKind::NotFound {
+            not_found()
+        } else {
+            io_error(format!("cannot read {}: {error}", marker.display()))
+        }
     })?;
     let project = decode_project(PROJECT_FILE_NAME, &bytes)?;
     Ok(DiscoveredProject {
@@ -102,50 +183,28 @@ fn load(root: &Path, marker: &Path) -> Result<DiscoveredProject, Vec<Diagnostic>
 
 /// Finds the nearest `project.vibon` at or above `start` (a directory, or a
 /// file whose parent starts the search) and decodes it.
+///
+/// # Errors
+///
+/// The faults of [`locate`] and [`load`].
 pub fn discover_project(
     start: impl AsRef<Path>,
 ) -> Result<DiscoveredProject, Vec<Diagnostic>> {
-    let start = start.as_ref();
-    let canonical = match fs::canonicalize(start) {
-        Ok(canonical) => canonical,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Err(not_found()),
-        Err(error) => {
-            return Err(io_error(format!(
-                "cannot resolve {}: {error}",
-                start.display()
-            )));
-        }
-    };
-    let mut directory = if canonical.is_dir() {
-        canonical
-    } else {
-        match canonical.parent() {
-            Some(parent) => parent.to_path_buf(),
-            None => return Err(not_found()),
-        }
-    };
-    loop {
-        if let Marker::Present(marker) = marker_in(&directory)? {
-            return load(&directory, &marker);
-        }
-        match directory.parent() {
-            Some(parent) if parent != directory => directory = parent.to_path_buf(),
-            _ => return Err(not_found()),
-        }
-    }
+    let tree = RealTree::new();
+    let root = locate(&tree, start.as_ref(), Discovery::Search)?;
+    load(&tree, &root)
 }
 
 /// Decodes the `project.vibon` of exactly the directory `root`, searching no
 /// ancestor: the form a confined tree uses.
+///
+/// # Errors
+///
+/// The faults of [`locate`] and [`load`].
 pub fn discover_project_at(
     root: impl AsRef<Path>,
 ) -> Result<DiscoveredProject, Vec<Diagnostic>> {
-    let root = root.as_ref();
-    let canonical = fs::canonicalize(root).map_err(|error| {
-        io_error(format!("cannot resolve {}: {error}", root.display()))
-    })?;
-    match marker_in(&canonical)? {
-        Marker::Present(marker) => load(&canonical, &marker),
-        Marker::Absent => Err(not_found()),
-    }
+    let tree = RealTree::new();
+    let root = locate(&tree, root.as_ref(), Discovery::Exact)?;
+    load(&tree, &root)
 }

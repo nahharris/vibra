@@ -1,0 +1,12 @@
+id = "V2-PROJECT-empty-directory-no-collision"
+rule = "V2-PROJECT-empty-directory-no-collision"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "04-programs-and-packages.md#discovery-and-the-source-snapshot: a module text.vib collides only with a directory text/ that holds a module; a directory that holds no module is no part of the layout"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

@@ -1,0 +1,13 @@
+use @app.model enduse
+
+fn   origin
+      returns cents: model.Cents
+  do
+        return model.Cents(0i32)
+endfn
+fn twice
+  takes {n: I32}
+    returns r: I32
+  do
+    return n
+endfn

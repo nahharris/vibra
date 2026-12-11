@@ -18,7 +18,7 @@ use std::process::{Command, Stdio};
 use serde_json::{Value, json};
 use vibra_workspace::run::{CommandResult, Launch, run_target};
 use vibra_workspace::{
-    MemoryBudget, SourceSnapshot, decode_world, discover_project_at,
+    Discovery, MemoryBudget, Mode, RealTree, SourceSnapshot, decode_world,
 };
 
 use crate::support::{TempDir, VIBRA, files, single_document};
@@ -202,12 +202,21 @@ fn notes_argument(scene: &TempDir) -> String {
         .to_owned()
 }
 
-/// Whether the directory driver exists; prints `NOT RUN` for `row` when not.
+/// Writes one line to the process's standard error, past the test harness's
+/// capture, so that the line is in the log of every run, a passing one too.
+macro_rules! say {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
+/// Whether the directory driver exists (`vibra_fs_scope::supported`:
+/// Windows, Linux, and macOS); prints `NOT RUN` for `row` when not.
 fn has_directory_driver(row: &str) -> bool {
-    if cfg!(windows) {
+    if vibra_fs_scope::supported() {
         return true;
     }
-    println!("NOT RUN: {row}: no directory driver");
+    say!("NOT RUN: {row}: no directory driver on this platform");
     false
 }
 
@@ -264,7 +273,12 @@ fn check_format_and_test() {
     assert_eq!(code, 0, "{document}");
     assert_eq!(document["status"], "passed");
     assert_eq!(document["diagnostics"], json!([]));
+    // 05 "Formatting": `PATH` is decided as the destination of an edit is,
+    // and no edit reaches an approval.
     for file in files(&gate()) {
+        if file.starts_with("approvals/") {
+            continue;
+        }
         let (code, document) = envelope(&gate(), &gate(), &["fmt", &file], None);
         assert_eq!(code, 0, "{file}: {document}");
         assert_eq!(document["payload"]["changed"], false, "{file} is canonical");
@@ -648,7 +662,8 @@ fn no_grant_from_data() {
 /// name.
 #[test]
 fn no_grant_from_a_row() {
-    let test = "use @std.fs.DirReadText enduse\n\n\
+    let test = "use @std.assert enduse\n\n\
+        use @std.fs.DirReadText enduse\n\n\
         use @std.fs.RelativePath enduse\n\n\
         test \"a row alone\"\n  \
         performs {DirReadText}\n  \
@@ -676,13 +691,22 @@ fn world_text() -> String {
 #[test]
 fn the_same_program_under_a_world() {
     let world = decode_world(None, world_text().as_bytes()).expect("the world decodes");
-    let project = discover_project_at(gate()).expect("the release program");
-    let snapshot = SourceSnapshot::capture(project).expect("its snapshot");
+    let captured = SourceSnapshot::capture(
+        &RealTree::new(),
+        &gate(),
+        Discovery::Exact,
+        Mode::Shared,
+    );
+    if let Some(hold) = captured.hold {
+        hold.release();
+    }
+    let snapshot = captured.snapshot.expect("its snapshot");
     let in_world = run_target(
         &snapshot,
         None,
         Launch::World(&world),
         MemoryBudget::DEFAULT,
+        &vibra_workspace::Expectations::default(),
     );
     assert_eq!(
         in_world.result,
@@ -720,14 +744,19 @@ fn the_same_program_under_a_world() {
 
 /// The world case's tree is the release program: each of its files is the
 /// file of `examples/gate/` at the same path, and it holds every file of the
-/// program outside the two `tests/` directories.
+/// program outside the two `tests/` directories and the approval, which
+/// pins `tests/main.vib`.
 #[test]
 fn the_world_case_runs_the_release_program() {
     let tree = world_case().join("tree");
     let held = files(&tree);
     let program = files(&gate())
         .into_iter()
-        .filter(|file| !file.starts_with("tests/") && !file.contains("/tests/"))
+        .filter(|file| {
+            !file.starts_with("tests/")
+                && !file.contains("/tests/")
+                && !file.starts_with("approvals/")
+        })
         .collect::<Vec<_>>();
     assert_eq!(held, program);
     for file in held {
@@ -737,4 +766,26 @@ fn the_world_case_runs_the_release_program() {
             "{file}"
         );
     }
+}
+
+/// The committed approval is the program's: on a copy of `examples/gate/`,
+/// `check` states one approval, of `@gate`, `@current`, whose identity is
+/// `sha256:` and the SHA-256 of the bytes of `approvals/gate.vibon` as
+/// committed (05 "Snapshot, claim and witness identity").
+#[test]
+fn the_committed_approval_is_current() {
+    let committed =
+        fs::read(gate().join("approvals/gate.vibon")).expect("the approval");
+    let identity = vibra_workspace::edit::plan::digest(&committed);
+    let copy = variant("approved", &[]);
+    assert_eq!(
+        fs::read(copy.join("approvals/gate.vibon")).expect("the copy's approval"),
+        committed
+    );
+    let (code, document) = check(copy.path());
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(
+        document["approvals"],
+        json!([{"target": "@gate", "identity": identity, "state": "@current", "causes": []}])
+    );
 }

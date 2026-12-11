@@ -1,0 +1,23 @@
+use @std.fs.DirReadText enduse
+
+use @std.fs.DirWriteText enduse
+
+use @std.fs.FsError enduse
+
+use @std.fs.RelativePath enduse
+
+proc readNote
+  takes {reader: DirReadText first: RelativePath second: RelativePath}
+  returns outcome: Result(Str FsError)
+  performs {DirReadText}
+  do
+    return await DirReadText.read(reader first)
+endproc
+
+proc copyNote
+  takes {reader: DirReadText writer: DirWriteText path: RelativePath}
+  returns outcome: Result(Str FsError)
+  performs {DirReadText DirWriteText}
+  do
+    return await DirReadText.read(reader path)
+endproc

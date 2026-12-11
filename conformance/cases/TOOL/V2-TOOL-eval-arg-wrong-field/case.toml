@@ -1,0 +1,14 @@
+id = "V2-TOOL-eval-arg-wrong-field"
+rule = "V2-TOOL-eval-arg-wrong-field"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a record argument with a field its type does not have is invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.model.idOf'
+arguments = ["arguments/0.vibon"]
+
+[expect]
+verdict = "refuted"

@@ -1,0 +1,12 @@
+id = "V2-GRANT-approval-result-renamed-current"
+rule = "V2-GRANT-approval-result-renamed-current"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a result's name is in no claim, so the release program with its entry's result renamed from code to status is accepted and its approval is stated current"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

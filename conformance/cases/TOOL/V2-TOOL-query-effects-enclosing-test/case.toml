@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-effects-enclosing-test"
+rule = "V2-TOOL-query-effects-enclosing-test"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#effect-and-authority-projections: inside a test the enclosing body is the test, its ceiling its row"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'tests/run.vib:183'
+include = ["effects"]
+[expect]
+verdict = "accepted"
+query = "query.vibon"

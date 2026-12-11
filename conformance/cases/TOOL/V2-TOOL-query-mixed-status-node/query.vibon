@@ -1,0 +1,33 @@
+{
+  subject: "src/app/main.vib:113"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:02018c63f288fbd9c9b157fe12b15180d4c076fc74189476c17306fa976a03d8" kind: "@fn"}
+  metadata: [
+    "context": [
+      "nodeId": "src/app/main.vib#107-118"
+      "role": {status: "exact" value: "@application"}
+      "context": {status: "exact" value: "returnOperand"}
+      "identity": {status: "unavailable" value: @null}
+      "visibleLocals": {status: "exact" value: []}
+      "visibleImports": {status: "exact" value: []}
+      "declarationCandidates": {status: "exact" value: [
+        {canonical: "sha256:02018c63f288fbd9c9b157fe12b15180d4c076fc74189476c17306fa976a03d8" kind: "@fn"}
+        {canonical: "sha256:738727a9ae8c75cbe0696492d57539414765ee4767e43cb432f2df2e066307ef" kind: "@fn"}
+      ]}
+    ]
+    "identity": {canonical: "sha256:02018c63f288fbd9c9b157fe12b15180d4c076fc74189476c17306fa976a03d8" kind: "@fn"}
+    "nodeId": "src/app/main.vib#107-118"
+    "resolvedKind": "position"
+    "signature": {
+      declaration: {status: "unavailable" value: @null}
+      application: {status: "unavailable" value: @null}
+      pattern: {status: "unavailable" value: @null}
+      obligations: {status: "unavailable" value: @null}
+    }
+    "type": {
+      expectedType: {status: "exact" value: "@i32" written: true}
+      observedType: {status: "recovered" value: "@i32"}
+    }
+  ]
+  expansions: [:]
+}

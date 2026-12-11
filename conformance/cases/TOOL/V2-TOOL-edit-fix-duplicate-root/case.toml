@@ -1,0 +1,14 @@
+id = "V2-TOOL-edit-fix-duplicate-root"
+rule = "V2-TOOL-edit-fix-duplicate-root"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#command-surface: the later entry of a row removed: the plan has no resulting error"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"
+edit = "edit.vibon"

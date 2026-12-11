@@ -1,0 +1,1 @@
+[{kind: @replace subject: @std.str.length.do text: "return 0u64"}]

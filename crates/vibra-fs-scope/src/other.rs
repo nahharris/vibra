@@ -1,11 +1,19 @@
-//! Every platform other than Windows: no root can be acquired, so
-//! [`ScopedDir::open_root`] returns [`ScopeError::Unsupported`] and no other
-//! operation can be reached. The signatures are those of the Windows adapter.
+//! Every platform that is neither Windows nor Linux nor macOS: no root can be
+//! acquired, so [`ScopedDir::open_root`] returns [`ScopeError::Unsupported`]
+//! and no other operation can be reached. The signatures are those of the
+//! Windows and POSIX adapters, the publish primitive's included, and each
+//! answers [`ScopeError::Unsupported`] after the name check.
 
 use std::marker::PhantomData;
 use std::path::Path;
 
-use crate::{Metadata, ScopeError, ScopedFile, WalkError, name};
+use crate::{LockMode, Metadata, RenameMode, ScopeError, ScopedFile, WalkError, name};
+
+/// Whether this build has a scoped directory adapter: on this platform it
+/// has none.
+pub const fn supported() -> bool {
+    false
+}
 
 /// A held root directory. On this platform none can be acquired.
 #[derive(Debug)]
@@ -78,7 +86,69 @@ impl ScopedParent<'_> {
     }
 
     /// Returns [`ScopeError::DeniedName`] or [`ScopeError::Unsupported`].
-    pub fn create_new(self, leaf: &str) -> Result<ScopedFile, ScopeError> {
+    pub fn create_new(&self, leaf: &str) -> Result<ScopedFile, ScopeError> {
+        name::check_name(leaf)?;
+        Err(ScopeError::Unsupported)
+    }
+
+    /// Returns [`ScopeError::DeniedName`] or [`ScopeError::Unsupported`].
+    pub fn create_for_publish(&self, leaf: &str) -> Result<ScopedFile, ScopeError> {
+        name::check_name(leaf)?;
+        Err(ScopeError::Unsupported)
+    }
+
+    /// Returns [`ScopeError::DeniedName`] or [`ScopeError::Unsupported`].
+    pub fn remove_file(&self, leaf: &str) -> Result<(), ScopeError> {
+        name::check_name(leaf)?;
+        Err(ScopeError::Unsupported)
+    }
+
+    /// Returns [`ScopeError::DeniedName`] or [`ScopeError::Unsupported`].
+    pub fn create_directory(&self, leaf: &str) -> Result<(), ScopeError> {
+        name::check_name(leaf)?;
+        Err(ScopeError::Unsupported)
+    }
+
+    /// Returns [`ScopeError::Unsupported`].
+    pub fn flush(&self) -> Result<(), ScopeError> {
+        Err(ScopeError::Unsupported)
+    }
+
+    /// Returns [`ScopeError::DeniedName`] or [`ScopeError::Unsupported`].
+    pub fn preflight(&self, leaf: &str) -> Result<(), ScopeError> {
+        name::check_name(leaf)?;
+        Err(ScopeError::Unsupported)
+    }
+}
+
+impl ScopedFile {
+    /// Returns [`ScopeError::Unsupported`].
+    pub fn flush(&mut self) -> Result<(), ScopeError> {
+        Err(ScopeError::Unsupported)
+    }
+
+    /// Returns [`ScopeError::DeniedName`] or [`ScopeError::Unsupported`].
+    pub fn rename_into(
+        &mut self,
+        _parent: &ScopedParent<'_>,
+        leaf: &str,
+        _mode: RenameMode,
+    ) -> Result<(), ScopeError> {
+        name::check_name(leaf)?;
+        Err(ScopeError::Unsupported)
+    }
+
+    /// Returns [`ScopeError::Unsupported`].
+    pub fn lock(&self, _mode: LockMode) -> Result<(), ScopeError> {
+        Err(ScopeError::Unsupported)
+    }
+
+    /// Returns [`ScopeError::DeniedName`] or [`ScopeError::Unsupported`].
+    pub fn is_still(
+        &self,
+        _parent: &ScopedParent<'_>,
+        leaf: &str,
+    ) -> Result<bool, ScopeError> {
         name::check_name(leaf)?;
         Err(ScopeError::Unsupported)
     }
@@ -116,6 +186,11 @@ pub fn is_regular_file(file: &std::fs::File) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn there_is_no_adapter() {
+        assert!(!supported());
+    }
 
     #[test]
     fn open_root_is_unsupported() {

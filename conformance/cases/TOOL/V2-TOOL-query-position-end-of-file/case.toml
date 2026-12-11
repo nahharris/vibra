@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-position-end-of-file"
+rule = "V2-TOOL-query-position-end-of-file"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: the offset may be the end of the file, where the deepest node ending there wins (Q32)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/twice.vib:138'
+include = ["syntax"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

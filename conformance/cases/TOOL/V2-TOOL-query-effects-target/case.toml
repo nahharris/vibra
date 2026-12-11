@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-effects-target"
+rule = "V2-TOOL-query-effects-target"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#effect-and-authority-projections: inside a target's entry the target is its entry, the projections of its recipes, the operations they allow, the read of the arguments startup performs to choose the notes directory, and the policy each binding names; the awaited write reports its binding"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:543'
+include = ["effects"]
+[expect]
+verdict = "accepted"
+query = "query.vibon"

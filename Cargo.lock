@@ -1130,6 +1130,7 @@ version = "0.0.1"
 dependencies = [
  "serde_json",
  "vibra-diagnostics",
+ "vibra-fs-scope",
  "vibra-schema",
  "vibra-workspace",
 ]
@@ -1193,6 +1194,7 @@ dependencies = [
 name = "vibra-fs-scope"
 version = "0.0.1"
 dependencies = [
+ "libc",
  "windows-sys",
 ]
 
@@ -1350,6 +1352,7 @@ dependencies = [
  "sha2",
  "vibra-diagnostics",
  "vibra-fmt",
+ "vibra-fs-scope",
  "vibra-host",
  "vibra-interp",
  "vibra-ir",

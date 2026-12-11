@@ -15,9 +15,13 @@
 //!
 //! "Packages, units, and targets": a module names its own unit, `@std`, and
 //! its project's dependencies (the units its [`crate::SourceUnit`] lists); a
-//! module of `@tests` also names every local target. Any other unit is
+//! module of a binary target also names every library target of its own
+//! package, and a module of `@tests` every local target. Any other unit is
 //! `@module.unknownPath` at the reference. The modules of `@std` are the
 //! embedded unit's, walked like any other unit's.
+//!
+//! "Atoms": a part of a locator that is a string or a value names no
+//! entity, so a locator with one is `@module.unknownPath` at the locator.
 
 use std::collections::VecDeque;
 
@@ -84,7 +88,6 @@ fn resolve_import(
         return ImportTarget::Unresolved;
     };
     let source_id = module.source_id.as_str();
-    let parts = locator.parts();
     let unknown_path = |out: &mut Vec<Diagnostic>, message: String| {
         out.push(at(
             DiagnosticCode::ModuleUnknownPath,
@@ -94,18 +97,35 @@ fn resolve_import(
         ));
         ImportTarget::Unresolved
     };
+    // A part that is a string or a value names no entity: no unit or module
+    // has such a name.
+    let Some(parts) = locator.words() else {
+        return unknown_path(
+            out,
+            format!(
+                "`{}` names no entity: a part that is a string or a value names none",
+                locator.text()
+            ),
+        );
+    };
     let Some(first) = parts.first() else {
         return ImportTarget::Unresolved;
     };
     let unit = format!("@{first}");
+    // A target of the importing module's own package, of one of `kinds`.
+    let local = |kinds: &[UnitKind]| {
+        graph.modules.iter().any(|other| {
+            other.unit == unit
+                && other.package == module.package
+                && kinds.contains(&other.unit_kind)
+        })
+    };
     let visible = unit == module.unit
         || unit == graph.embedded_unit
         || module.dependencies.contains(&unit)
+        || (module.unit_kind == UnitKind::Bin && local(&[UnitKind::Lib]))
         || (module.unit_kind == UnitKind::Tests
-            && graph.modules.iter().any(|other| {
-                other.unit == unit
-                    && matches!(other.unit_kind, UnitKind::Bin | UnitKind::Lib)
-            }));
+            && local(&[UnitKind::Bin, UnitKind::Lib]));
     if !visible {
         return unknown_path(
             out,

@@ -1,0 +1,12 @@
+id = "V2-TOOL-witness-group-acyclic"
+rule = "V2-TOOL-witness-group-acyclic"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: even and odd call each other: one group of two members with one witness, whose dependencies name neither"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

@@ -1,0 +1,11 @@
+type Shape
+  case circle {radius: F64}
+  case empty
+endtype
+
+fn area takes {s: Shape} returns out: F64 do
+  return match s
+    case Shape.circle(radius: r) r
+    case Shape.empty() 0.0f64
+  endmatch
+endfn

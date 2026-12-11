@@ -1,0 +1,12 @@
+id = "V2-SRC-FMT-trailing-comment-then-own-line"
+rule = "V2-SRC-FMT-trailing-comment-then-own-line"
+profile = "readerV2"
+operation = "reader"
+description = "01-source-language.md#canonical-format: after a form whose last line ends in a comment, an own-line comment directly above the next form is separated from the form before by one blank line and stays directly above the form it belongs to"
+
+[inputs]
+source = "input.vib"
+
+[expect]
+verdict = "accepted"
+formatted = "formatted.vib"

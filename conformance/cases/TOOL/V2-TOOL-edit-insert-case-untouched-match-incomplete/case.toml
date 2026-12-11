@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-insert-case-untouched-match-incomplete"
+rule = "V2-TOOL-edit-insert-case-untouched-match-incomplete"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: the whole staged workspace is checked: an untouched match is no longer exhaustive"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

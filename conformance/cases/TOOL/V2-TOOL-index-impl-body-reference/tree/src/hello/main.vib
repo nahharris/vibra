@@ -1,0 +1,23 @@
+interface Show
+  fn render
+    takes {value: Self}
+    returns text: U8
+  endfn
+endinterface
+
+fn seven
+  returns n: U8
+  do
+    return 7u8
+endfn
+
+type Name of U8
+  impl Show
+    fn render
+      takes {value: Self}
+      returns text: U8
+      do
+        return seven()
+    endfn
+  endimpl
+endtype

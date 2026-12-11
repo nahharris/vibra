@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-position-path-dependency-under-dep"
+rule = "V2-TOOL-query-position-path-dependency-under-dep"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#transactional-edit-plans: a position in a module of a @path dependency under the workspace's dep/ is answered as a position in any local module, with the identity of its declaration in that package"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'dep/money/src/money/cents.vib:3'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

@@ -1,0 +1,20 @@
+id = "V2-TOOL-eval-requires-exhausted"
+rule = "V2-TOOL-eval-requires-exhausted"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a bare requires whose discharge a limit stops is tool.limitExceeded at the predicate, unknown, and nothing runs"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.heavy.heavy'
+arguments = ["arguments/0.vibon"]
+
+[expect]
+verdict = "unknown"
+
+[[expect.diagnostics]]
+code = "@tool.limitExceeded"
+level = "@error"
+source = "src/app/heavy.vib"
+span = { start = 2436, end = 2442 }

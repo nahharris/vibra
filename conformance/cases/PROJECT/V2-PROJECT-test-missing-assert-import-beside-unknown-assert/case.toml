@@ -1,0 +1,25 @@
+id = "V2-PROJECT-test-missing-assert-import-beside-unknown-assert"
+rule = "V2-PROJECT-test-missing-assert-import-beside-unknown-assert"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "07-diagnostics-and-conformance.md#availability-discovery-and-resolution: a test module that uses assert with no import of @std.assert reports both the unknown name and the missing import, with its fix"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@name.unknownSymbol"
+level = "@error"
+source = "tests/t.vib"
+span = { start = 37, end = 43 }
+
+[[expect.diagnostics]]
+code = "@module.missingRequiredImport"
+level = "@error"
+source = "tests/t.vib"
+span = { start = 24, end = 27 }
+fixes = [{ safe = true, expectedRevision = "sha256:d073412e758c73e84c901e53329765f062c3ccaaf3240e646383ef3e2b8f2124" }]

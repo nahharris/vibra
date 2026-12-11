@@ -1,0 +1,12 @@
+id = "V2-TOOL-claim-representation-changes"
+rule = "V2-TOOL-claim-representation-changes"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a representation and its visibility are in the claim (the first tree)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

@@ -7,7 +7,8 @@
 //! for every diagnostic and for the `@types.v2` document.
 //!
 //! The checker resolves the graph first; a graph with resolution errors is
-//! reported as resolution reports it and is not type-checked. It then reads
+//! reported as resolution reports it, and is type-checked only by a check
+//! that records its facts, for the facts of what resolved. It then reads
 //! every declaration's header ([`declare`]), checks and lowers the bodies of
 //! the modules in scope ([`expr`]), deciding the coverage of their patterns
 //! ([`pattern`]), runs the initializer-cycle analysis ([`cycle`]), reviews
@@ -24,6 +25,7 @@ mod cycle;
 mod declare;
 mod effects;
 mod expr;
+mod facts;
 mod generics;
 mod interfaces;
 mod literal;
@@ -48,6 +50,15 @@ pub use effects::entry::{
     DataReference, EntryLeaf, EntrySignature, GrantShape, LeafType, RowEntry,
     TargetCheck, TargetEntry,
 };
+pub use facts::{
+    ApplicationFact, ApplicationKind, BodyVerdict, CheckedEdge, Dispatch, EdgeKind,
+    Fact, FactStatus, Facts, Identity, NodeContext, NodeFact, NodeKey, NodeRole,
+    PatternFact, PatternKind, Selection, WrittenImplementation, without_facts,
+};
+pub use facts::{
+    AwaitFact, BodyEffects, BodyKind, CalleeKind, EffectWitness, HostOperation,
+    WitnessHop,
+};
 pub use obligation::{Obligation, ObligationKind, ObligationStatus};
 
 /// The package of a source checked alone.
@@ -68,8 +79,8 @@ pub const COMPILE_TIME_REDUCTIONS: &str = "compileTimeReductions";
 pub const PROOF_DERIVATIONS: &str = "proofDerivations";
 
 /// What one check found: its diagnostics, the notes recording the
-/// standard-library declarations it skipped, and, when nothing was rejected,
-/// the checked module set and the `@types.v2` document.
+/// standard-library declarations it skipped, the `@types.v2` document, and,
+/// when nothing was rejected, the checked module set.
 #[derive(Clone, Debug)]
 pub struct CheckResult {
     diagnostics: Vec<Diagnostic>,
@@ -77,7 +88,12 @@ pub struct CheckResult {
     module_set: Option<Arc<CheckedModuleSet>>,
     entry: Option<usize>,
     types: Option<String>,
+    /// The records of the `@types.v2` document, until the facts are final.
+    types_entries: Option<lower::TypesEntries>,
     functions: Vec<(String, usize)>,
+    /// The predicate of each lowered function's bare `requires`, by
+    /// module-set index.
+    bare_requires: std::collections::BTreeMap<usize, vibra_ir::Node>,
     tests: Vec<CheckedTest>,
     test_set: Option<Arc<CheckedModuleSet>>,
     obligations: Vec<Obligation>,
@@ -89,6 +105,19 @@ pub struct CheckResult {
     /// The limits a local declaration reached, by name, in the order first
     /// reached.
     limits_reached: Vec<&'static str>,
+    /// The facts the check recorded ([`facts`]).
+    facts: Arc<Facts>,
+    /// The errors among `diagnostics` that reject nothing they lie in
+    /// ([`CheckResult::decided`]).
+    decided: Vec<Diagnostic>,
+    /// The errors among `diagnostics` at whose site the checker recorded
+    /// every fact as written, `decided` among them ([`recovers`]).
+    exact: Vec<Diagnostic>,
+    /// The records of the local declarations the check could build, which
+    /// its facts keep ([`Facts::signature`]).
+    declared: facts::Declared,
+    /// Whether resolution found no error.
+    resolved: bool,
 }
 
 /// One test of a covered module of `@tests`: the function its body was
@@ -99,6 +128,8 @@ pub struct CheckedTest {
     name: String,
     function: Option<usize>,
     unavailable: Option<Diagnostic>,
+    world: Option<vibra_ir::Type>,
+    row: vibra_ir::Row,
 }
 
 impl CheckedTest {
@@ -127,8 +158,37 @@ impl CheckedTest {
     pub const fn unavailable(&self) -> Option<&Diagnostic> {
         self.unavailable.as_ref()
     }
+
+    /// The type of the test's parameter, the resolved `@std.test.TestWorld`,
+    /// when `takes` is written; `None` for a test with no `takes`.
+    #[must_use]
+    pub const fn world(&self) -> Option<&vibra_ir::Type> {
+        self.world.as_ref()
+    }
+
+    /// The test's resolved row: the written `performs`, the empty row when
+    /// it is omitted.
+    #[must_use]
+    pub const fn row(&self) -> &vibra_ir::Row {
+        &self.row
+    }
 }
 
+/// Whether `diagnostic` is an error the checker recovered from, so that the
+/// facts at its site are not exact: every error but one of `exact`. What
+/// decides is what the checker did where it reported the error, never its
+/// code. The checker lists an error as exact when, reporting it, it
+/// recorded every fact at its site as written, dropping, replacing,
+/// retyping, and leaving uncomputed nothing: a decided error
+/// ([`CheckResult::decided`]), each finding of the review of checked
+/// guards and constant constructions (a proof that fails or reaches a
+/// limit, a guard outside the certified fragment, a pattern a construction
+/// may not match, a lost obligation), and an entry the source does not
+/// declare. Every other error, `@tool.unavailable` at a form this checker
+/// does not support among them, leaves what rests on it not exact.
+pub(crate) fn recovers(diagnostic: &Diagnostic, exact: &[Diagnostic]) -> bool {
+    diagnostic.level() == Level::Error && !exact.contains(diagnostic)
+}
 impl CheckResult {
     fn rejected(diagnostics: Vec<Diagnostic>) -> Self {
         Self {
@@ -137,14 +197,48 @@ impl CheckResult {
             module_set: None,
             entry: None,
             types: None,
+            types_entries: None,
             functions: Vec::new(),
+            bare_requires: std::collections::BTreeMap::new(),
             tests: Vec::new(),
             test_set: None,
             obligations: Vec::new(),
             library_faults: Vec::new(),
             targets: Vec::new(),
             limits_reached: Vec::new(),
+            facts: Arc::default(),
+            decided: Vec::new(),
+            exact: Vec::new(),
+            declared: facts::Declared::default(),
+            resolved: false,
         }
+    }
+
+    /// The errors among the [`diagnostics`](Self::diagnostics) the checker
+    /// reported without assuming anything about what they report, so that
+    /// no fact rests on them and no body they lie in is rejected. An error
+    /// is decided when the checker, reporting it, checks the text as
+    /// written, dropping, replacing, and retyping nothing and marking
+    /// nothing faulty, so that every body stands as it does in the repaired
+    /// text: the first repeat of a row whose entries otherwise resolve,
+    /// since a row is a set, and the missing import of `@std.assert` in a
+    /// test module whose every name resolves. A decided error leaves every
+    /// fact at its site exact; so does each finding of the review of
+    /// checked guards, which rejects its body all the same. Every other
+    /// error the checker recovered from leaves undecided what rests on it.
+    #[must_use]
+    pub fn decided(&self) -> &[Diagnostic] {
+        &self.decided
+    }
+
+    /// Whether resolution found no error. A workspace that does not resolve
+    /// is reported as resolution reports it: its diagnostics are
+    /// resolution's, and what the check found past it is kept only as its
+    /// facts and its [`targets`](Self::targets), whose faults are not
+    /// reported.
+    #[must_use]
+    pub const fn resolved(&self) -> bool {
+        self.resolved
     }
 
     /// The limits the check of a local declaration reached, by the name
@@ -157,7 +251,8 @@ impl CheckResult {
     }
 
     /// What [`check_targets`] found of each binary target it was given, in
-    /// order; empty when resolution failed or no target was given.
+    /// order; empty when no target was given. When resolution failed
+    /// ([`resolved`](Self::resolved)), their faults are not reported.
     #[must_use]
     pub fn targets(&self) -> &[TargetCheck] {
         &self.targets
@@ -209,25 +304,22 @@ impl CheckResult {
         vibra_diagnostics::only_unavailable(&self.diagnostics)
     }
 
-    /// Whether every type is known: no error, or only contract diagnostics,
-    /// `@tool.unavailable`, and `@tool.limitExceeded`.
+    /// Whether every type is known: no error the checker recovered from,
+    /// only errors at whose site it recorded every fact as written, the
+    /// [`decided`](Self::decided) errors and the findings of the review of
+    /// checked guards among them.
     #[must_use]
     pub fn types_known(&self) -> bool {
-        self.diagnostics
+        !self
+            .diagnostics
             .iter()
-            .filter(|diagnostic| diagnostic.level() == Level::Error)
-            .all(|diagnostic| {
-                diagnostic.code().as_atom().starts_with("@contract.")
-                    || matches!(
-                        diagnostic.code(),
-                        DiagnosticCode::ToolUnavailable
-                            | DiagnosticCode::ToolLimitExceeded
-                    )
-            })
+            .any(|diagnostic| recovers(diagnostic, &self.exact))
     }
 
-    /// The obligation of every bare-guard site of the local declarations,
-    /// sorted by declaration and then span, when every type is known.
+    /// The obligation of every bare-guard site of the sound local
+    /// declarations ([`Facts::sound`]), sorted by declaration and then span:
+    /// an obligation in a declaration an error the checker recovered from
+    /// lies in, or that reads one, rests on that error.
     #[must_use]
     pub fn obligations(&self) -> &[Obligation] {
         &self.obligations
@@ -239,8 +331,10 @@ impl CheckResult {
         self.module_set.as_ref()
     }
 
-    /// The `@types.v2` document of the local declarations checked, when
-    /// every type is known ([`types_known`](Self::types_known)).
+    /// The `@types.v2` document of the local declarations checked, when the
+    /// workspace resolved: the records of the declarations whose header is
+    /// decided ([`Facts::decided`]), of each implementation written in one,
+    /// and the [`obligations`](Self::obligations).
     #[must_use]
     pub fn types_document(&self) -> Option<&str> {
         self.types.as_deref()
@@ -250,6 +344,16 @@ impl CheckResult {
     #[must_use]
     pub fn functions(&self) -> &[(String, usize)] {
         &self.functions
+    }
+
+    /// The predicate of the bare `requires` of the function at module-set
+    /// index `function`, over its parameter slots, when it has one: the
+    /// guard the module set holds no code for, which a call boundary outside
+    /// any checked caller discharges (`docs/spec/02-type-system.md`, "Bare
+    /// guards"). `None` when no module set was built.
+    #[must_use]
+    pub fn bare_requires(&self, function: usize) -> Option<&vibra_ir::Node> {
+        self.bare_requires.get(&function)
     }
 
     /// The module-set index of the first function with no parameter that
@@ -308,9 +412,10 @@ fn check_with(
 ) -> CheckResult {
     let resolution = resolve(input);
     let mut diagnostics = resolution.diagnostics().to_vec();
-    if resolution.has_errors() {
-        return CheckResult::rejected(diagnostics);
-    }
+    // A workspace that does not resolve is reported as resolution reports
+    // it. The check goes on past it for the facts of what resolved, and of
+    // each declaration they decide; its own findings are not reported.
+    let unresolved = resolution.has_errors();
     let mut sources = Vec::new();
     for unit in input.units() {
         for module in unit.modules() {
@@ -338,25 +443,51 @@ fn check_with(
         });
     }
     let documents = parse_all(&sources);
-    let inputs = build_inputs(input, stdlib, units);
+    let inputs = build_inputs(input, stdlib, units, &resolution);
+    let recording = facts::begin();
     let program = Program::build(&sources, &documents, &inputs);
+    recording.index(&program);
     let targets = effects::entry::check_targets(&program, targets);
     let mut result = lower::check_program(program, &documents);
     result.targets = targets;
     diagnostics.append(&mut result.diagnostics);
+    let mut facts =
+        recording.finish(&diagnostics, &result.decided, &result.exact, &resolution);
+    facts.keep_obligations(result.obligations.clone());
+    facts.keep_declared(std::mem::take(&mut result.declared));
+    if unresolved {
+        // The required import is a fact of one module, reported beside the
+        // errors resolution found (`testing::settled`).
+        let mut reported = resolution.diagnostics().to_vec();
+        reported.extend(testing::settled(&result.decided, &resolution));
+        let mut rejected = CheckResult::rejected(reported);
+        rejected.facts = Arc::new(facts);
+        rejected.targets = result.targets;
+        return rejected;
+    }
+    result.resolved = true;
     result.diagnostics = diagnostics;
+    // What rests on an error the checker recovered from stays with it: the
+    // check keeps the obligations of the sound declarations, and the
+    // document the records of the declarations whose header is decided.
+    result
+        .obligations
+        .retain(|obligation| facts.sound(obligation.source_id(), obligation.span()));
+    result.types = result.types_entries.take().map(|entries| {
+        entries.document(&result.obligations, |source_id, span| {
+            facts.decided_at(source_id, span)
+        })
+    });
+    result.facts = Arc::new(facts);
     if result.has_errors() {
         result.module_set = None;
-        if !result.types_known() {
-            result.types = None;
-            result.obligations.clear();
-        }
         if !result.only_unavailable() {
             result.tests.clear();
             result.test_set = None;
         }
         result.entry = None;
         result.functions.clear();
+        result.bare_requires.clear();
     }
     result
 }
@@ -409,14 +540,16 @@ pub fn interpret(
     let mut check = check_source(source_id, source);
     let (Some(set), Some(entry)) = (check.module_set.clone(), check.entry) else {
         if !check.has_errors() {
-            check.diagnostics.push(
-                Diagnostic::new(
-                    DiagnosticCode::ToolUnavailable,
-                    ByteSpan::empty_at(0),
-                    "the source declares no function without parameters to enter",
-                )
-                .with_source_id(source_id),
-            );
+            // The check is complete and every fact as written: only the run
+            // has nothing to enter.
+            let diagnostic = Diagnostic::new(
+                DiagnosticCode::ToolUnavailable,
+                ByteSpan::empty_at(0),
+                "the source declares no function without parameters to enter",
+            )
+            .with_source_id(source_id);
+            check.exact.push(diagnostic.clone());
+            check.diagnostics.push(diagnostic);
         }
         return Interpretation { check, run: None };
     };
@@ -443,6 +576,7 @@ fn build_inputs<'s>(
     input: &ResolveInput,
     stdlib: &Stdlib,
     units: &'s [String],
+    resolution: &vibra_resolve::Resolution,
 ) -> BuildInputs<'s> {
     let builtin = stdlib
         .modules()
@@ -480,6 +614,13 @@ fn build_inputs<'s>(
             version: stdlib.package_version().to_owned(),
         },
         units,
+        chosen: resolution
+            .chosen()
+            .iter()
+            .map(|(choice, associated)| {
+                (choice.clone(), associated.as_str().to_owned())
+            })
+            .collect(),
         prelude,
         str_role: role(crate::Role::Str),
         bool_role: role(crate::Role::Bool),

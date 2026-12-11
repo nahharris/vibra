@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-insert-case-last"
+rule = "V2-TOOL-edit-insert-case-last"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a case appended as the last case"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

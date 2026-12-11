@@ -1,0 +1,1 @@
+vibra test '@tests.main."a read past the reader''s limit is logged as exceeded"'

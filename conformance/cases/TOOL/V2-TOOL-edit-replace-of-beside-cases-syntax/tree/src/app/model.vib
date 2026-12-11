@@ -1,0 +1,9 @@
+type Shape
+  case circle {radius: I32}
+  case square {side: I32}
+  visibility @public
+endtype
+
+type Reading of I32
+  visibility @public
+endtype

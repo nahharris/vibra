@@ -1,0 +1,8 @@
+interface Source
+  type Item endtype
+  fn size takes {value: Self} returns n: I32 endfn
+  impl I32
+    type Item of U8 endtype
+    fn size takes {value: Self} returns n: I32 do return 1i32 endfn
+  endimpl
+endinterface

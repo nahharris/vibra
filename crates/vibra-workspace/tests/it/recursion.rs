@@ -43,7 +43,8 @@ fn chains_past_the_limit_are_the_limit_alone() {
         let Some(snapshot) = capture.snapshot() else {
             panic!("{name}: no snapshot: {:?}", capture.diagnostics());
         };
-        let check = check_snapshot(snapshot, None);
+        let check =
+            check_snapshot(snapshot, None, &vibra_workspace::Expectations::default());
         let found = check
             .diagnostics()
             .iter()
@@ -71,15 +72,21 @@ fn probes_check_and_pass_when_small() {
         let Some(snapshot) = capture.snapshot() else {
             panic!("{name}: no snapshot: {:?}", capture.diagnostics());
         };
-        let check = check_snapshot(snapshot, None);
+        let check =
+            check_snapshot(snapshot, None, &vibra_workspace::Expectations::default());
         let errors = check
             .diagnostics()
             .iter()
             .filter(|diagnostic| diagnostic.is_error())
             .collect::<Vec<_>>();
         assert!(errors.is_empty(), "{name}: {errors:?}");
-        let run =
-            run_tests(snapshot, None, MemoryBudget::DEFAULT).expect("no selection");
+        let run = run_tests(
+            snapshot,
+            None,
+            MemoryBudget::DEFAULT,
+            &vibra_workspace::Expectations::default(),
+        )
+        .expect("no selection");
         assert_eq!(
             run.result(),
             SuiteResult::Ok,

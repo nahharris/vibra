@@ -22,6 +22,7 @@ mod intrinsics;
 mod observation;
 mod plans;
 mod soundness;
+mod test_limits;
 mod tests_and_dispatch;
 
 // The hand-built IR the tests of `vibra-ir` build on; this crate uses some of

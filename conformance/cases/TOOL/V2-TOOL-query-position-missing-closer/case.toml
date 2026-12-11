@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-position-missing-closer"
+rule = "V2-TOOL-query-position-missing-closer"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a zero-width recovery node at the offset wins: the @missing closer of a fn over the whitespace after it"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/open.vib:39'
+include = ["syntax"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

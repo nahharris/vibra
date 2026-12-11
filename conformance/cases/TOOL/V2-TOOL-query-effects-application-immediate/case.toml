@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-effects-application-immediate"
+rule = "V2-TOOL-query-effects-application-immediate"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#effect-and-authority-projections: the immediate row of an application is the row the await nodes written inside its operands perform"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:328'
+include = ["effects"]
+[expect]
+verdict = "accepted"
+query = "query.vibon"

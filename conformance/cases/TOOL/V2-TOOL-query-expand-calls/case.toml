@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-expand-calls"
+rule = "V2-TOOL-query-expand-calls"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: calls lists the applications that execute the subject, sorted by source; passing it as a value is no call"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.double'
+expand = ["calls"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

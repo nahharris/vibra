@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-rename-keyword"
+rule = "V2-TOOL-edit-rename-keyword"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a new name that is a reserved word is invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

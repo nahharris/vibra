@@ -1,0 +1,18 @@
+id = "V2-TYPE-NAMES-anonymous-type-parameter-prelude"
+rule = "V2-TYPE-NAMES-anonymous-type-parameter-prelude"
+profile = "staticV2"
+operation = "resolve"
+description = "02-type-system.md#the-prelude: a type parameter of an anonymous fn with a prelude name is @name.reservedDeclaration at the parameter"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@name.reservedDeclaration"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 44, end = 47 }

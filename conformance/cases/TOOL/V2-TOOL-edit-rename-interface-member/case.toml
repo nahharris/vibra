@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-rename-interface-member"
+rule = "V2-TOOL-edit-rename-interface-member"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: an interface member renamed with the members of the impl blocks the checker paired with it, its calls through a bound and on a concrete type, beside a default member no impl supplies"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

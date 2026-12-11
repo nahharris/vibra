@@ -20,10 +20,17 @@ mod check;
 mod stdlib;
 
 pub use check::{
-    COMPILE_TIME_REDUCTIONS, CheckResult, CheckedTest, DataReference, EntryLeaf,
-    EntrySignature, GrantShape, Interpretation, LeafType, Obligation, ObligationKind,
-    ObligationStatus, PROOF_DERIVATIONS, RowEntry, TargetCheck, TargetEntry,
-    check_source, check_targets, check_workspace, interpret,
+    ApplicationFact, ApplicationKind, BodyVerdict, COMPILE_TIME_REDUCTIONS,
+    CheckResult, CheckedEdge, CheckedTest, DataReference, Dispatch, EdgeKind,
+    EntryLeaf, EntrySignature, Fact, FactStatus, Facts, GrantShape, Identity,
+    Interpretation, LeafType, NodeContext, NodeFact, NodeKey, NodeRole, Obligation,
+    ObligationKind, ObligationStatus, PROOF_DERIVATIONS, PatternFact, PatternKind,
+    RowEntry, Selection, TargetCheck, TargetEntry, WrittenImplementation, check_source,
+    check_targets, check_workspace, interpret, without_facts,
+};
+pub use check::{
+    AwaitFact, BodyEffects, BodyKind, CalleeKind, EffectWitness, HostOperation,
+    WitnessHop,
 };
 
 pub use stdlib::{

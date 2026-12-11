@@ -244,10 +244,18 @@ fn static_error() {
     assert!(stderr.contains("@type.argumentMismatch"), "{stderr}");
 }
 
+/// Writes one line to the process's standard error, past the test harness's
+/// capture, so that the line is in the log of every run, a passing one too.
+macro_rules! say {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
 #[test]
 fn required_refused() {
-    if !cfg!(windows) {
-        println!("NOT RUN: the directory driver exists on Windows only");
+    if !vibra_fs_scope::supported() {
+        say!("NOT RUN: required refused (no directory driver on this platform)");
         return;
     }
     let tree = case_tree("V2-RUNTIME-run-reads-note");
@@ -520,7 +528,7 @@ fn directory_target() {
     let notes = TempDir::new("run-notes");
     notes.write("a.txt", "hello");
     let directory = notes.path().to_str().expect("a Unicode path");
-    if cfg!(windows) {
+    if vibra_fs_scope::supported() {
         let ran = vibra(tree.path(), &["run", "--", directory], b"");
         assert_eq!(ran.code, 0, "{}", String::from_utf8_lossy(&ran.stderr));
         assert_eq!(ran.stdout, b"hello");
@@ -542,16 +550,14 @@ fn directory_target() {
             .expect("policies");
         assert_eq!(policies.len(), 1, "the `.txt` policy of `@notes`");
     } else {
-        println!(
-            "NOT RUN: directory target, Windows (the directory driver exists on Windows only)"
-        );
+        say!("NOT RUN: directory target (no directory driver on this platform)");
     }
 }
 
 #[test]
 fn directory_target_other_platforms() {
-    if cfg!(windows) {
-        println!("NOT RUN: directory target, other platforms (this is Windows)");
+    if vibra_fs_scope::supported() {
+        say!("NOT RUN: directory target, other platforms (this platform has a driver)");
         return;
     }
     let tree = case_tree("V2-RUNTIME-run-reads-note");

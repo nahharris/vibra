@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-path-dependency-subject"
+rule = "V2-TOOL-edit-path-dependency-subject"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a path dependency module is edited"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

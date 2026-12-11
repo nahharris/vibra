@@ -1,0 +1,10 @@
+use @std.assert enduse
+
+// A procedure that awaits itself in tail position without end.
+proc spin takes {n: U64} returns done: Void do
+  return await spin(U64.add(n 1u64))
+endproc
+
+test "spins" do
+  await spin(0u64)
+endtest

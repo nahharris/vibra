@@ -54,7 +54,9 @@ const OWN_PROFILES: &[(&str, &str)] = &[
     ("workspaceCheck", "staticV2"),
     ("format", "toolingV2"),
     ("query", "toolingV2"),
+    ("edit", "toolingV2"),
     ("interpret", "interpreterV2"),
+    ("eval", "interpreterV2"),
     ("workspaceRun", "interpreterV2"),
     ("workspaceTest", "interpreterV2"),
 ];
@@ -161,6 +163,14 @@ fn manifest_of_operation(operation: &str) -> String {
             "tree = \"workspace\"\nproject = \"workspace/project.vibon\"\n\
              source = \"workspace/src/main.vib\""
         }
+        "query" | "eval" => {
+            "tree = \"workspace\"\nproject = \"workspace/project.vibon\"\n\
+             subject = \"@workspace\""
+        }
+        "edit" => {
+            "tree = \"workspace\"\nproject = \"workspace/project.vibon\"\n\
+             operations = \"ops.vibon\""
+        }
         _ => "tree = \"workspace\"\nproject = \"workspace/project.vibon\"",
     };
     // An operation outside the table (a misspelling) keeps a profile that
@@ -186,7 +196,9 @@ fn every_operation_spelling_is_accepted() {
         "workspaceCheck",
         "format",
         "query",
+        "edit",
         "interpret",
+        "eval",
         "workspaceRun",
         "workspaceTest",
     ];
@@ -688,4 +700,319 @@ fn the_target_run_observation_is_compared_without_failure_messages() {
                 if reason.contains("targetRun snapshot mismatch"))),
         "{statuses:?}"
     );
+}
+
+/// A manifest of `operation` under its own profile with `inputs` and
+/// `expect` lines.
+fn keyed(operation: &str, inputs: &str, expect: &str) -> String {
+    format!(
+        "id = \"V2-TOOL-x\"\nrule = \"V2-TOOL-x\"\nprofile = \"{}\"\n\
+         operation = \"{operation}\"\n\n[inputs]\n\
+         tree = \"workspace\"\nproject = \"workspace/project.vibon\"\n{inputs}\n\n\
+         [expect]\nverdict = \"accepted\"\n{expect}",
+        own_profile(operation)
+    )
+}
+
+/// Q30, Q31: a `query` case names `subject`, `include`, and `expand`, and
+/// expects `query` and `index`; an `eval` case names `subject` and
+/// `arguments` under `interpreterV2` and expects `eval` or, for a result
+/// that cannot be shown, `observationError`; an `edit` case
+/// names `operations` under `toolingV2` and expects `edit`.
+#[test]
+fn manifest_keys_of_query_eval_and_edit_decode() {
+    let query = CaseManifest::from_str(&keyed(
+        "query",
+        "subject = \"src/app/main.vib:12\"\ninclude = [\"syntax\", \"type\"]\n\
+         expand = [\"references\"]",
+        "query = \"expected/query.vibon\"\nindex = \"expected/index.vibon\"",
+    ))
+    .expect("a query case decodes");
+    assert_eq!(query.operation, ConformanceOperation::Query);
+    assert_eq!(query.inputs.subject.as_deref(), Some("src/app/main.vib:12"));
+    assert_eq!(query.inputs.include, ["syntax", "type"]);
+    assert_eq!(query.inputs.expand, ["references"]);
+    assert_eq!(
+        query.expectations.query.as_deref(),
+        Some("expected/query.vibon")
+    );
+    assert_eq!(
+        query.expectations.index.as_deref(),
+        Some("expected/index.vibon")
+    );
+    assert_eq!(
+        query.expectations.snapshots(),
+        [
+            ("query", "expected/query.vibon"),
+            ("index", "expected/index.vibon")
+        ]
+    );
+
+    let eval = CaseManifest::from_str(&keyed(
+        "eval",
+        "subject = \"@app.math.double\"\narguments = [\"args/one.vibon\"]",
+        "eval = \"expected/value.vibon\"",
+    ))
+    .expect("an eval case decodes");
+    assert_eq!(eval.profile, ConformanceProfile::InterpreterV2);
+    assert_eq!(eval.inputs.arguments, ["args/one.vibon"]);
+    assert_eq!(
+        eval.expectations.eval.as_deref(),
+        Some("expected/value.vibon")
+    );
+
+    let unobservable = CaseManifest::from_str(&keyed(
+        "eval",
+        "subject = \"@app.math.hidden\"",
+        "observationError = \"expected/error.vibon\"",
+    ))
+    .expect("an eval case of a result that cannot be shown decodes");
+    assert_eq!(unobservable.expectations.eval, None);
+    assert_eq!(
+        unobservable.expectations.snapshots(),
+        [("observationError", "expected/error.vibon")]
+    );
+
+    let edit = CaseManifest::from_str(&keyed(
+        "edit",
+        "operations = \"ops.vibon\"",
+        "edit = \"expected/edit.vibon\"",
+    ))
+    .expect("an edit case decodes");
+    assert_eq!(edit.profile, ConformanceProfile::ToolingV2);
+    assert_eq!(edit.inputs.operations.as_deref(), Some("ops.vibon"));
+    assert_eq!(
+        edit.expectations.edit.as_deref(),
+        Some("expected/edit.vibon")
+    );
+}
+
+/// 07 "Conformance profiles": a case naming another profile than its
+/// operation's is malformed; and a key of one operation is refused on
+/// another, a required key missing is refused, and an input file outside
+/// the case or not a `.vibon` document is refused.
+#[test]
+fn manifest_keys_belong_to_their_operations() {
+    let wrong = keyed("eval", "subject = \"@app.math.double\"", "")
+        .replace("profile = \"interpreterV2\"", "profile = \"toolingV2\"");
+    let error = error_of(&wrong);
+    assert!(
+        error.contains("`eval`") && error.contains("`interpreterV2`"),
+        "{error}"
+    );
+
+    for (operation, inputs, expect, needle) in [
+        (
+            "workspaceCheck",
+            "subject = \"@workspace\"",
+            "",
+            "`subject`",
+        ),
+        (
+            "eval",
+            "subject = \"@a\"\ninclude = [\"type\"]",
+            "",
+            "`include`",
+        ),
+        (
+            "query",
+            "subject = \"@a\"\narguments = [\"a.vibon\"]",
+            "",
+            "`arguments`",
+        ),
+        (
+            "query",
+            "subject = \"@a\"\noperations = \"ops.vibon\"",
+            "",
+            "`operations`",
+        ),
+        ("query", "", "", "requires the `subject`"),
+        ("eval", "", "", "requires the `subject`"),
+        ("edit", "", "", "requires the `operations`"),
+        (
+            "edit",
+            "operations = \"../ops.vibon\"",
+            "",
+            "relative `.vibon`",
+        ),
+        ("edit", "operations = \"ops.json\"", "", "relative `.vibon`"),
+        (
+            "eval",
+            "subject = \"@a\"\narguments = [\"/abs.vibon\"]",
+            "",
+            "relative `.vibon`",
+        ),
+        ("query", "subject = \"\"", "", "empty"),
+        (
+            "query",
+            "subject = \"@a\"",
+            "eval = \"v.vibon\"",
+            "`eval` expectation",
+        ),
+        (
+            "edit",
+            "operations = \"ops.vibon\"",
+            "query = \"q.vibon\"",
+            "`query` expectation",
+        ),
+        (
+            "eval",
+            "subject = \"@a\"",
+            "edit = \"e.vibon\"",
+            "`edit` expectation",
+        ),
+        (
+            "workspaceCheck",
+            "",
+            "index = \"i.vibon\"",
+            "`index` expectation",
+        ),
+        (
+            "query",
+            "subject = \"@a\"",
+            "observationError = \"o.vibon\"",
+            "`observationError` expectation",
+        ),
+        (
+            "workspaceCheck",
+            "",
+            "observationError = \"o.vibon\"",
+            "`observationError` expectation",
+        ),
+        (
+            "eval",
+            "subject = \"@a\"",
+            "eval = \"v.vibon\"\nobservationError = \"o.vibon\"",
+            "at most one of `eval` and `observationError`",
+        ),
+    ] {
+        let error = error_of(&keyed(operation, inputs, expect));
+        assert!(
+            error.contains(needle),
+            "{operation} {inputs} {expect}: {error}"
+        );
+    }
+}
+
+/// The `edit`, `query`, and `eval` handlers run their cases: the `edit`
+/// handler plans a `format` of an empty module, which plans, and a subject
+/// that names no function is invalid input to `eval`.
+#[test]
+fn the_new_handlers_run_their_cases() {
+    let project = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} \
+                   targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}";
+    let cases = [
+        (
+            "V2-TOOL-query-x",
+            "query",
+            "subject = \"@workspace\"",
+            "accepted",
+        ),
+        (
+            "V2-TOOL-edit-x",
+            "edit",
+            "operations = \"ops.vibon\"",
+            "accepted",
+        ),
+        ("V2-TOOL-eval-x", "eval", "subject = \"@app.f\"", "refuted"),
+    ];
+    let rows = cases.map(|(id, ..)| (id, "active"));
+    let manifests = cases.map(|(id, operation, inputs, verdict)| {
+        (
+            format!("TOOL/{id}"),
+            keyed(operation, inputs, "")
+                .replace("V2-TOOL-x", id)
+                .replace(
+                    "verdict = \"accepted\"",
+                    &format!("verdict = \"{verdict}\""),
+                ),
+        )
+    });
+    let listed = manifests
+        .iter()
+        .map(|(directory, manifest)| (directory.as_str(), manifest.clone()))
+        .collect::<Vec<_>>();
+    let root = corpus_with(&rows, &listed);
+    for (directory, _) in &manifests {
+        write(
+            &root,
+            &format!("{directory}/workspace/project.vibon"),
+            project,
+        );
+        write(
+            &root,
+            &format!("{directory}/workspace/src/app/main.vib"),
+            "",
+        );
+        write(
+            &root,
+            &format!("{directory}/ops.vibon"),
+            "[{kind: @format path: \"src/app/main.vib\"}]",
+        );
+    }
+    let corpus = Corpus::discover(&root).expect("the corpus loads");
+    let runner = ConformanceRunner::new(standard_dispatcher());
+    for case in &corpus {
+        let report = runner.run_case(case);
+        assert_eq!(report.status, CaseStatus::Passed, "{}", report.case_id);
+    }
+    assert_eq!(corpus.len(), 3);
+}
+
+/// The seams of step 02: every derived operation kind driven through the
+/// `edit` handler is planned through the operation table of
+/// `vibra_workspace::edit`, and none answers unavailable. The empty plan is
+/// no operation of the table: it is refuted as invalid input, with no
+/// payload.
+#[test]
+fn every_edit_kind_is_planned_through_the_table() {
+    use vibra_workspace::edit::Operation;
+    use vibra_workspace::edit::plan::AtomText;
+    use vibra_workspace::{Discovery, WorkspaceCapture};
+    let root = scratch_directory("edit-table");
+    write(
+        &root,
+        "project.vibon",
+        "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} \
+         targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}",
+    );
+    write(&root, "src/app/main.vib", "");
+    let capture = WorkspaceCapture::capture(&root, Discovery::Exact);
+    let subject = AtomText::parse("@app.main").expect("an atom");
+    // `rename` is planned (step 30): a module is no renameable identity.
+    let renamed = vibra_conformance::edit::answer(
+        &capture,
+        &[Operation::Rename {
+            subject: subject.clone(),
+            name: "other".to_owned(),
+        }],
+    )
+    .expect("an observation");
+    assert_eq!(renamed.verdict, Verdict::Refuted);
+    // `fix` is planned (step 32): no safe fix applies in an empty module.
+    let fixed =
+        vibra_conformance::edit::answer(&capture, &[Operation::Fix { subject }])
+            .expect("an observation");
+    assert_eq!(fixed.verdict, Verdict::Refuted);
+    // `imports` is planned (step 31): an empty module has nothing to organize.
+    let organized = vibra_conformance::edit::answer(
+        &capture,
+        &[Operation::Imports {
+            path: "src/app/main.vib".to_owned(),
+        }],
+    )
+    .expect("an observation");
+    assert_eq!(organized.verdict, Verdict::Accepted);
+    // `format` is planned (step 34): an empty module prints as it is.
+    let formatted = vibra_conformance::edit::answer(
+        &capture,
+        &[Operation::Format {
+            path: "src/app/main.vib".to_owned(),
+        }],
+    )
+    .expect("an observation");
+    assert_eq!(formatted.verdict, Verdict::Accepted);
+    let empty = vibra_conformance::edit::answer(&capture, &[]).expect("an observation");
+    assert_eq!(empty.verdict, Verdict::Refuted);
+    assert!(empty.edit.is_none(), "{empty:?}");
 }

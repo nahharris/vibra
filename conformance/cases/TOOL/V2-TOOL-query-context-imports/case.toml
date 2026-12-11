@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-context-imports"
+rule = "V2-TOOL-query-context-imports"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: the visible imports are in written order"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:101'
+include = ["context"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

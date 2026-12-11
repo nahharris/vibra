@@ -1,0 +1,12 @@
+id = "V2-GRANT-approval-stale-toolchain"
+rule = "V2-GRANT-approval-stale-toolchain"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: the approval pins another toolchain digest: the approval is stale with the toolchain as cause"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

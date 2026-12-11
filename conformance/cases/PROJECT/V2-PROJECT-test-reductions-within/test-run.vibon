@@ -1,0 +1,7 @@
+{
+  format: @testRun.v2
+  result: @command.ok
+  tests: [
+    {name: @tests.run."counts down" result: @test.passed auditTrace: {format: @auditTrace.v2 revision: "sha256:1c8d0da7d036b65d9adbec0b3009592ff0c9811c2947d78fea7bf4418bd06a2c" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
+  ]
+}

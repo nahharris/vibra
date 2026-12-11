@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-effects-authority-entry"
+rule = "V2-TOOL-query-effects-authority-entry"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#effect-and-authority-projections: a parameter of a target's entry is the grant its recipe builds, with its leaf, its policy hash and its limits"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:544'
+include = ["effects"]
+[expect]
+verdict = "accepted"
+query = "query.vibon"

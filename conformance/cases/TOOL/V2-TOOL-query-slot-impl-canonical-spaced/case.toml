@@ -1,0 +1,13 @@
+id = "V2-TOOL-query-slot-impl-canonical-spaced"
+rule = "V2-TOOL-query-slot-impl-canonical"
+profile = "toolingV2"
+operation = "query"
+description = "02-type-system.md#declared-types: a string that is not the canonical text of a target selects no block: invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.list.Bytes.impl."Iter( U8 )"'
+
+[expect]
+verdict = "refuted"

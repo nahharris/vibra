@@ -1,0 +1,1 @@
+[{kind: @replace subject: @"project.vibon".targets.(@gate).grants.(@out) text: "{provider: @host.io.stdout resource: {kind: @processStream} after: [@args]}"}]

@@ -1,0 +1,20 @@
+id = "V2-TOOL-edit-replace-text-is-section-syntax"
+rule = "V2-TOOL-edit-replace-text-is-section-syntax"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a section where a statement belongs is a syntax rejection"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"
+edit = "edit.vibon"
+
+[[expect.diagnostics]]
+code = "@syntax.invalidForm"
+level = "@error"
+source = "<operations>[0].text"
+span = { start = 0, end = 8 }

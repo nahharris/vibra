@@ -224,6 +224,79 @@ let zero: I32 be 0i32 endlet
     assert_eq!(found, expected);
 }
 
+/// Each visible name carries its binder's span, in the same order as the
+/// names: a parameter, a `case` arm's binding, and an earlier `let`.
+#[test]
+fn each_visible_name_has_its_binders_span() {
+    let text = "fn f takes {x: Option(I32)} returns r: I32 do\n  \
+                let a be 1i32 endlet\n  \
+                return match x\n    case Option.some(value: n) n\n    \
+                case Option.none() a\n  endmatch\nendfn\n";
+    let resolution = resolve_main(text);
+    assert_clean(&resolution);
+    let at = |snippet: &str| {
+        resolution
+            .visible_locals()
+            .into_iter()
+            .find(|visible| visible.span().start() == span_of(text, snippet, 0).0)
+            .map(|visible| {
+                visible
+                    .names()
+                    .iter()
+                    .cloned()
+                    .zip(
+                        visible
+                            .binders()
+                            .iter()
+                            .map(|binder| (binder.start(), binder.end())),
+                    )
+                    .collect::<Vec<_>>()
+            })
+    };
+    let x = ("x".to_owned(), inside(text, "{x:", "x"));
+    let a = ("a".to_owned(), inside(text, "let a", "a"));
+    let n = ("n".to_owned(), inside(text, "value: n", "n"));
+    assert_eq!(at("n\n    case"), Some(vec![x.clone(), a.clone(), n]));
+    assert_eq!(at("a\n  endmatch"), Some(vec![x.clone(), a]));
+    assert_eq!(at("let a"), Some(vec![x]));
+}
+
+/// A guard's predicate and its consequence see the locals in scope, as a
+/// statement does: the parameters in `requires`, and the result name as
+/// well in `ensures` and its `else` consequence.
+#[test]
+fn a_guard_sees_the_parameters_and_ensures_the_result() {
+    let text = "fn f takes {x: I32} returns r: I32 requires Ordered.greater(x 0i32) \
+                ensures Ordered.greater(r x) else r do return x endfn\n";
+    let resolution = resolve_main(text);
+    assert_clean(&resolution);
+    let at = |snippet: &str| {
+        let start = span_of(text, snippet, 0).0;
+        resolution
+            .visible_locals()
+            .into_iter()
+            .find(|visible| visible.span().start() == start)
+            .map(|visible| {
+                visible
+                    .names()
+                    .iter()
+                    .cloned()
+                    .zip(
+                        visible
+                            .binders()
+                            .iter()
+                            .map(|binder| (binder.start(), binder.end())),
+                    )
+                    .collect::<Vec<_>>()
+            })
+    };
+    let x = ("x".to_owned(), inside(text, "{x:", "x"));
+    let r = ("r".to_owned(), inside(text, "r: I32", "r"));
+    assert_eq!(at("Ordered.greater(x"), Some(vec![x.clone()]));
+    assert_eq!(at("Ordered.greater(r"), Some(vec![x.clone(), r.clone()]));
+    assert_eq!(at("r do"), Some(vec![x, r]));
+}
+
 // Task 2: binders.
 
 #[test]
@@ -306,6 +379,37 @@ fn a_constant_module_value_is_a_constant_pattern() {
         .find(|visible| visible.span().start() == span_of(text, "return 1i32", 0).0)
         .map(|visible| visible.names().to_vec());
     assert_eq!(visible, Some(vec!["x".to_owned()]));
+}
+
+/// A module value whose initializer is an anonymous `fn` or the name of a
+/// `fn` is constant, so its name in pattern position is a constant pattern,
+/// which the checker then refuses as a pattern form; one whose initializer
+/// is an anonymous `proc` is not constant.
+#[test]
+fn a_module_value_holding_a_function_is_constant() {
+    let anonymous = "let inc: Fn({I32} I32) be fn takes {x: I32} returns r: I32 do return x endfn endlet\nfn f takes {g: Fn({I32} I32)} returns r: I32 do match g case inc return 1i32 case _ return 0i32 endmatch endfn\n";
+    let resolution = resolve_main(anonymous);
+    assert_clean(&resolution);
+    assert!(has_reference(
+        &resolution,
+        inside(anonymous, "case inc", "inc"),
+        &main_id("", K::Value, "inc"),
+    ));
+    let named = "fn id takes {x: I32} returns r: I32 do return x endfn\nlet inc: Fn({I32} I32) be id endlet\nfn f takes {g: Fn({I32} I32)} returns r: I32 do match g case inc return 1i32 case _ return 0i32 endmatch endfn\n";
+    let resolution = resolve_main(named);
+    assert_clean(&resolution);
+    assert!(has_reference(
+        &resolution,
+        inside(named, "case inc", "inc"),
+        &main_id("", K::Value, "inc"),
+    ));
+    let procedure = "let one: Proc({} I32) be proc returns r: I32 do return 1i32 endproc endlet\nfn f takes {g: Proc({} I32)} returns r: I32 do match g case one return 1i32 case _ return 0i32 endmatch endfn\n";
+    assert_one(
+        &resolve_main(procedure),
+        C::NameRedeclaration,
+        tail(procedure, "case one", 3),
+        &[span_of(procedure, "one", 0)],
+    );
 }
 
 #[test]

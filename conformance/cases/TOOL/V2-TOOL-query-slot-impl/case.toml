@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-impl"
+rule = "V2-TOOL-query-slot-impl"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: an impl block is selected by the canonical text of its target; it is a declaration with an identity of its own, the anchor owned by the type with kind @impl and the canonical text as its name"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.model.User.impl."Printable"'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

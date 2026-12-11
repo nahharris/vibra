@@ -1,0 +1,13 @@
+id = "V2-TOOL-query-slot-ordinal-misplaced-negative"
+rule = "V2-TOOL-query-slot-ordinal-misplaced"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a negative ordinal selects nothing"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.two.str.(-1)'
+
+[expect]
+verdict = "refuted"

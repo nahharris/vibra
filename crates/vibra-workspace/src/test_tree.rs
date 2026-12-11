@@ -2,11 +2,13 @@
 //! tests.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::discovery::discover_project_at;
+use crate::discovery::Discovery;
+use crate::edit::coordination::Mode;
 use crate::snapshot::SourceSnapshot;
+use crate::tree::RealTree;
 
 /// A counter makes each tree's directory unique in the process.
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -32,11 +34,23 @@ impl Tree {
         Ok(tree)
     }
 
+    /// The tree's root.
+    pub(crate) fn path(&self) -> &Path {
+        &self.0
+    }
+
     /// The snapshot of the tree's project, found at exactly its root.
     pub(crate) fn snapshot(&self) -> Result<SourceSnapshot, String> {
-        let project =
-            discover_project_at(&self.0).map_err(|faults| format!("{faults:?}"))?;
-        SourceSnapshot::capture(project).map_err(|faults| format!("{faults:?}"))
+        let captured = SourceSnapshot::capture(
+            &RealTree::new(),
+            &self.0,
+            Discovery::Exact,
+            Mode::Shared,
+        );
+        if let Some(hold) = captured.hold {
+            hold.release();
+        }
+        captured.snapshot.map_err(|faults| format!("{faults:?}"))
     }
 }
 

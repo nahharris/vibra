@@ -1,0 +1,18 @@
+id = "V2-GRANT-approval-decode-unknown-field"
+rule = "V2-GRANT-approval-decode-unknown-field"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "04-programs-and-packages.md#schemas: an approval with a field the schema does not have is a shape fault at its name"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@data.invalidShape"
+level = "@error"
+source = "approvals/gate.vibon"
+span = { start = 2122, end = 2128 }

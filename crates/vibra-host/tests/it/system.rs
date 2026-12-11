@@ -18,7 +18,6 @@ use std::path::Path;
 use std::rc::Rc;
 
 use vibra_diagnostics::ByteSpan;
-#[cfg(not(windows))]
 use vibra_diagnostics::DiagnosticCode;
 use vibra_host::broker::{Context, RootGrant};
 use vibra_host::driver::{
@@ -29,9 +28,7 @@ use vibra_host::policy;
 use vibra_host::recipe::{
     self, BindingPlan, Leaf, LeafName, Limits, Provider, Resource,
 };
-#[cfg(not(windows))]
-use vibra_host::startup::AdmissionRefusal;
-use vibra_host::startup::{EntryLeaf, EntryShape, admit};
+use vibra_host::startup::{AdmissionRefusal, EntryLeaf, EntryShape, admit};
 use vibra_host::system::{
     Input, InputSource, Output, OutputSink, SystemDriver, SystemInputs, Variables,
     WriteFailure,
@@ -1009,8 +1006,8 @@ const SYSTEM_PROVIDERS: [Provider; 8] = [
     Provider::Random,
 ];
 
-/// Row "identities" (Q24); the directory provider has a driver on Windows
-/// only (step 31).
+/// Row "identities" (Q24); the directory provider has a driver where the
+/// adapter exists (`vibra_fs_scope::supported`: Windows, Linux, and macOS).
 #[test]
 fn identities() {
     let driver = SystemDriver::new(inputs());
@@ -1023,7 +1020,7 @@ fn identities() {
             })
         );
     }
-    let directory = cfg!(windows).then(|| DriverIdentity {
+    let directory = vibra_fs_scope::supported().then(|| DriverIdentity {
         provider: "@host.fs.directory".to_owned(),
         version: "0.0.2".to_owned(),
     });
@@ -1111,34 +1108,37 @@ fn directory_target() -> (BindingPlan, EntryShape, Row) {
     (plan, shape, row)
 }
 
+/// Row `ATK-posix-directory-leaf-admitted`: where the adapter exists
+/// (Windows, Linux, and macOS) a target that binds `@host.fs.directory`
+/// passes the drivers check of admission.
+#[test]
+fn atk_posix_directory_leaf_admitted() {
+    let (plan, shape, row) = directory_target();
+    let (driver, _) = watched(inputs());
+    let admitted = admit(&plan, &shape, &row, &driver);
+    if vibra_fs_scope::supported() {
+        assert!(admitted.is_ok(), "the driver exists here: {admitted:?}");
+    }
+}
+
 /// Row `ATK-driver-absent-at-admission`: where the platform has no
-/// directory driver, admission refuses a target that binds
-/// `@host.fs.directory` as `@tool.unavailable`. `admit` holds the driver
-/// shared, so it cannot acquire; the watch confirms no call either. From
-/// step 31 this is Linux and macOS only.
-#[cfg(not(windows))]
+/// directory driver (`vibra_fs_scope::supported` is false), admission
+/// refuses a target that binds `@host.fs.directory` as `@tool.unavailable`.
+/// `admit` holds the driver shared, so it cannot acquire; the watch
+/// confirms no call either way.
 #[test]
 fn atk_driver_absent_at_admission() {
     let (plan, shape, row) = directory_target();
     let (driver, watch) = watched(inputs());
-    let refusal = admit(&plan, &shape, &row, &driver).expect_err("refused");
-    assert_eq!(
-        refusal,
-        AdmissionRefusal::Unavailable(vec![Provider::FsDirectory])
-    );
-    assert_eq!(refusal.code(), DiagnosticCode::ToolUnavailable);
-    assert_eq!(watch.borrow().acquires, 0, "nothing acquired");
-    assert_eq!(watch.borrow().calls, 0);
-}
-
-/// On Windows the directory driver exists, so the same target passes the
-/// drivers check of admission; admission still acquires nothing.
-#[cfg(windows)]
-#[test]
-fn the_directory_driver_passes_admission_on_windows() {
-    let (plan, shape, row) = directory_target();
-    let (driver, watch) = watched(inputs());
-    assert!(admit(&plan, &shape, &row, &driver).is_ok());
+    let admitted = admit(&plan, &shape, &row, &driver);
+    if !vibra_fs_scope::supported() {
+        let refusal = admitted.expect_err("refused");
+        assert_eq!(
+            refusal,
+            AdmissionRefusal::Unavailable(vec![Provider::FsDirectory])
+        );
+        assert_eq!(refusal.code(), DiagnosticCode::ToolUnavailable);
+    }
     assert_eq!(watch.borrow().acquires, 0, "nothing acquired");
     assert_eq!(watch.borrow().calls, 0);
 }

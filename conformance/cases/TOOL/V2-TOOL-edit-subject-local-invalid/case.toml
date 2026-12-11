@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-subject-local-invalid"
+rule = "V2-TOOL-edit-subject-local-invalid"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a parameter is no slot: invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

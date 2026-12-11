@@ -49,6 +49,8 @@ use vibra_syntax::source::{
 use vibra_syntax::{CstNode, Document, parse_source, parse_source_with};
 
 use super::effects;
+use super::facts;
+use super::literal::without_at;
 use crate::stdlib::declaration_identity;
 
 /// One module handed to the checker.
@@ -461,6 +463,19 @@ pub(crate) struct Program<'a> {
     pub(crate) goals: RefCell<Vec<BoundGoal>>,
     /// The `@type.suspiciousRow` warnings of the written callable types.
     pub(crate) callable_warnings: super::effects::values::Warnings,
+    /// The first repeat of each row that resolves despite it
+    /// ([`super::effects::rows::resolve`]).
+    pub(crate) repeats: super::effects::rows::Repeats,
+    /// The interface member each member of an `impl` of a local module
+    /// implements, as `Program::impl_body` pairs them: the member's identity
+    /// and the interface member's, by the member's identity. A member whose
+    /// header is recovered, so that it has no name, has none.
+    pub(crate) implemented: BTreeMap<String, String>,
+    /// The associated type each choice of an `impl` block chooses, by the
+    /// choice's identity, as resolution paired them
+    /// ([`vibra_resolve::Resolution::chooses`]): the one decision of the
+    /// pairing, which `Program::impl_body` reads.
+    pub(crate) chosen: BTreeMap<String, String>,
     local_package: PackageName,
     embedded_package: PackageName,
 }
@@ -483,6 +498,9 @@ pub(crate) struct BuildInputs<'s> {
     pub(crate) embedded: PackageName,
     /// The local units whose modules are checked, `@` included.
     pub(crate) units: &'s [String],
+    /// The associated type each choice of an `impl` block chooses, as
+    /// resolution paired them.
+    pub(crate) chosen: BTreeMap<String, String>,
     /// Each prelude name with the module and name of its declaration.
     pub(crate) prelude: Vec<(String, String, String)>,
     /// The module and name of the declarations playing `@str` and `@bool`.
@@ -517,6 +535,9 @@ impl<'a> Program<'a> {
             ordered: Vec::new(),
             goals: RefCell::new(Vec::new()),
             callable_warnings: super::effects::values::Warnings::default(),
+            repeats: super::effects::rows::Repeats::default(),
+            implemented: BTreeMap::new(),
+            chosen: inputs.chosen.clone(),
             local_package: inputs.local.clone(),
             embedded_package: inputs.embedded.clone(),
         };
@@ -1158,12 +1179,13 @@ impl<'a> Program<'a> {
                 );
                 data.applied(arguments).ok_or(NoType::Unsupported)
             }
-            TypeForm::Atom(atom) => Ok(Type::AtomSingleton(
-                atom.text()
-                    .strip_prefix('@')
-                    .unwrap_or(atom.text())
-                    .to_owned(),
-            )),
+            // The singleton of the atom's canonical text, so a type written
+            // `@a."\u{41}"` admits the value `@a."A"`.
+            TypeForm::Atom(atom) => atom
+                .canonical()
+                .map(|canonical| Type::AtomSingleton(without_at(&canonical).to_owned()))
+                // The reader reported a token that is no atom.
+                .ok_or(NoType::Unresolved),
             TypeForm::Tuple(components) => Ok(Type::Tuple(
                 components
                     .into_iter()
@@ -1530,8 +1552,8 @@ impl<'a> Program<'a> {
     }
 
     /// The identity of the `impl` block nested in `owner` in the module
-    /// `module` whose target is written `target`: see
-    /// [`vibra_resolve::implementation_identity`].
+    /// `module` whose target's [`vibra_resolve::implementation_name`] is
+    /// `target`: see [`vibra_resolve::implementation_identity`].
     pub(crate) fn implementation_identity(
         &self,
         module: usize,
@@ -1733,6 +1755,7 @@ impl<'a> Program<'a> {
             let what = effects::procs::describe(data);
             match header {
                 Ok((signature, bounds)) => {
+                    facts::record_header(index, &signature);
                     let (binders, bounds) = self.open_choices(&data.binders, bounds);
                     if let Some(data) = self.functions.get_mut(index) {
                         data.signature = Some(signature);

@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-imports-sorted"
+rule = "V2-TOOL-edit-imports-sorted"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: the imports of a module sorted by the bytes of their paths"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

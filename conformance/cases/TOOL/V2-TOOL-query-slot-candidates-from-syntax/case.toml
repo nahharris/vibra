@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-candidates-from-syntax"
+rule = "V2-TOOL-query-slot-candidates-from-syntax"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: candidates are built from syntax in source order, whatever resolution kept: (0) is the import"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.two.str.(0)'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

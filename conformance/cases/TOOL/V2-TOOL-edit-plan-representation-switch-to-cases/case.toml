@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-plan-representation-switch-to-cases"
+rule = "V2-TOOL-edit-plan-representation-switch-to-cases"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: the opposite switch removes .of and inserts the cases, valid as a unit"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

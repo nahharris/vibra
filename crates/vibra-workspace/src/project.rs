@@ -420,10 +420,13 @@ fn semantic_version(text: &str) -> Option<&'static str> {
     (!valid).then_some(REASON)
 }
 
+/// The rule of a target name, read on the atom's canonical text: one part,
+/// a word, not a reserved word. A string or value part makes no target name,
+/// so `@"app"` and `@(1)` are none.
 fn target_name(atom: &str) -> Option<&'static str> {
     let part = atom.strip_prefix('@').unwrap_or(atom);
-    if part.contains('.') {
-        return Some("a target name is a one-part atom");
+    if !is_identifier(part) {
+        return Some("a target name is a one-part atom whose part is a word");
     }
     if is_reserved_word(part) {
         return Some("a target name's part is not a reserved word");
@@ -757,6 +760,9 @@ mod tests {
         assert_eq!(target_name("@hello"), None);
         assert!(target_name("@hello.main").is_some());
         assert!(target_name("@fn").is_some());
+        assert!(target_name("@\"app\"").is_some());
+        assert!(target_name("@(1)").is_some());
+        assert!(target_name("@app.(1)").is_some());
         assert_eq!(git_url("https://example.com/money.git"), None);
         assert_eq!(git_url("HTTPS://example.com/x"), None);
         assert!(git_url("http://example.com/x").is_some());

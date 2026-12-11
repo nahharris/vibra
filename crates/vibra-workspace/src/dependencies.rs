@@ -38,8 +38,6 @@
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, VecDeque};
-use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
@@ -49,7 +47,10 @@ use crate::project::{
     Dependency, DependencyKind, PROJECT_FILE_NAME, Package, Project, TargetKind,
     decode_project,
 };
-use crate::snapshot::{canonical_root, is_reserved_unit, lexically_relative};
+use crate::snapshot::{
+    canonical_root, is_reserved_unit, lexically_relative, nested_marker,
+};
+use crate::tree::{FileTree, Kind};
 
 /// One dependency's unit: the selected library target of one package.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -226,8 +227,8 @@ fn project_id(relative: &str) -> String {
 }
 
 /// `@project.reservedUnitName` and `@project.duplicateName` among the names
-/// of `project`, read as `source_id`: a target or dependency named `tests`
-/// or `std`, and a later name equal to an earlier one, a target's `name`
+/// of `project`, read as `source_id`: a target or dependency named `tests`,
+/// `std`, or `workspace`, and a later name equal to an earlier one, a target's `name`
 /// value or a dependency's key, related to the earlier one.
 pub(crate) fn name_faults(project: &Project, source_id: &str) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
@@ -269,17 +270,24 @@ pub(crate) fn name_faults(project: &Project, source_id: &str) -> Vec<Diagnostic>
 }
 
 /// The graph being read.
-struct Loader {
+struct Loader<'t> {
+    tree: &'t dyn FileTree,
     root: PathBuf,
+    /// The canonical directory of every package whose project file was
+    /// asked for, in the order reached.
+    reached: Vec<PathBuf>,
     nodes: Vec<Node>,
     by_dir: BTreeMap<PathBuf, usize>,
     edges: Vec<Edge>,
     files: Vec<(String, Vec<u8>)>,
+    /// Every dependency project file read, one that does not decode
+    /// included: the text a fault's span is in.
+    read: Vec<(String, Vec<u8>)>,
     faults: Vec<Diagnostic>,
     unavailable: Vec<Diagnostic>,
 }
 
-impl Loader {
+impl Loader<'_> {
     fn dependency(&self, edge: Edge) -> Option<(&Node, &Dependency)> {
         let node = self.nodes.get(edge.from)?;
         Some((node, node.project.dependencies().get(edge.entry)?))
@@ -305,9 +313,14 @@ impl Loader {
         let lexical_dir = parts
             .iter()
             .fold(self.root.clone(), |dir, part| dir.join(part));
-        let canonical = match fs::canonicalize(&lexical_dir) {
-            Ok(canonical) => canonical,
-            Err(error) if error.kind() == ErrorKind::NotFound => {
+        let found = self.tree.kind(&lexical_dir);
+        let canonical = match &found {
+            Ok(kind)
+                if let Some(canonical) = kind.as_ref().and_then(Kind::canonical) =>
+            {
+                canonical.to_path_buf()
+            }
+            Ok(_) => {
                 self.faults.push(at(
                     DiagnosticCode::ProjectNotFound,
                     "no `project.vibon` in the dependency's directory",
@@ -332,24 +345,20 @@ impl Loader {
         if let Some(&node) = self.by_dir.get(&canonical) {
             return Some(node);
         }
+        if !self.reached.contains(&canonical) {
+            self.reached.push(canonical.clone());
+        }
         let marker = canonical.join(PROJECT_FILE_NAME);
-        match fs::symlink_metadata(&marker) {
-            Ok(metadata) if metadata.file_type().is_symlink() => {
+        match self.tree.kind(&marker) {
+            Ok(Some(kind)) if kind.is_link() => {
                 self.faults.push(at(
                     DiagnosticCode::ProjectIoError,
                     "the dependency's project marker is a link",
                 ));
                 return None;
             }
-            Ok(metadata) if metadata.is_file() => {}
+            Ok(Some(kind)) if kind.is_plain_file() => {}
             Ok(_) => {
-                self.faults.push(at(
-                    DiagnosticCode::ProjectNotFound,
-                    "no `project.vibon` in the dependency's directory",
-                ));
-                return None;
-            }
-            Err(error) if error.kind() == ErrorKind::NotFound => {
                 self.faults.push(at(
                     DiagnosticCode::ProjectNotFound,
                     "no `project.vibon` in the dependency's directory",
@@ -364,7 +373,7 @@ impl Loader {
                 return None;
             }
         }
-        let bytes = match fs::read(&marker) {
+        let bytes = match self.tree.read(&marker) {
             Ok(bytes) => bytes,
             Err(error) => {
                 self.faults.push(at(
@@ -375,6 +384,7 @@ impl Loader {
             }
         };
         let id = project_id(&relative);
+        self.read.push((id.clone(), bytes.clone()));
         let project = match decode_project(&id, &bytes) {
             Ok(project) => project,
             Err(mut diagnostics) => {
@@ -556,7 +566,7 @@ impl Loader {
                 "a target root is a non-empty relative path without `.` or `..` parts",
             ));
         }
-        let canonical = match canonical_root(&package.dir, selected.root()) {
+        let canonical = match canonical_root(self.tree, &package.dir, selected.root()) {
             Ok(Some(canonical)) => canonical,
             Ok(None) => {
                 return Err(at(
@@ -566,6 +576,30 @@ impl Loader {
             }
             Err((code, message)) => return Err(at(code, &message)),
         };
+        match nested_marker(self.tree, &package.dir, selected.root()) {
+            Ok(None) => {}
+            Ok(Some(marker)) => {
+                let marker = if package.relative.is_empty() {
+                    marker
+                } else {
+                    format!("{}/{marker}", package.relative)
+                };
+                return Err(Box::new(
+                    fault(
+                        DiagnosticCode::ProjectInvalidTargetRoot,
+                        &package.source_id,
+                        selected.root_span(),
+                        "a target root lies in no other package's directory",
+                    )
+                    .with_related_source(
+                        marker,
+                        ByteSpan::empty_at(0),
+                        "the project file of another package",
+                    ),
+                ));
+            }
+            Err((code, message)) => return Err(at(code, &message)),
+        }
         Ok(DependencyUnit {
             name,
             package: package.project.package().clone(),
@@ -608,113 +642,155 @@ fn shortest_chain(outgoing: &[Vec<Edge>], from: usize, to: usize) -> Option<Vec<
     None
 }
 
+/// What [`load`] read: the dependency graph, or every fault of it, and the
+/// canonical directory of every package whose project file it asked for,
+/// the root project's first.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Loaded {
+    /// The graph, or every fault of it: of a path, a project file, a cycle,
+    /// a target selection, a unit name, or a selected target's root.
+    pub dependencies: Result<Dependencies, Vec<Diagnostic>>,
+    /// The packages read, the root project's first, in the order reached.
+    pub packages: Vec<PathBuf>,
+    /// The bytes of every dependency project file read, by source
+    /// identity, one that does not decode included: the text the faults'
+    /// spans are in.
+    pub documents: Vec<(String, Vec<u8>)>,
+}
+
 /// Reads the dependency graph of `project`, whose own unit names have
-/// already been checked.
-///
-/// # Errors
-///
-/// Every fault of the graph: of a path, a project file, a cycle, a target
-/// selection, a unit name, or a selected target's root.
-pub fn load(project: &DiscoveredProject) -> Result<Dependencies, Vec<Diagnostic>> {
-    let root = project.root().to_path_buf();
-    let mut loader = Loader {
-        root: root.clone(),
-        nodes: vec![Node {
-            dir: root.clone(),
-            relative: String::new(),
-            source_id: PROJECT_FILE_NAME.to_owned(),
-            project: project.project().clone(),
-        }],
-        by_dir: BTreeMap::from([(root, 0)]),
-        edges: Vec::new(),
-        files: Vec::new(),
-        faults: Vec::new(),
-        unavailable: Vec::new(),
-    };
-    loader.read();
-    if !loader.faults.is_empty() {
-        return Err(loader.faults);
+/// already been checked, through `tree`.
+pub fn load(tree: &dyn FileTree, project: &DiscoveredProject) -> Loaded {
+    let mut loader = Loader::new(tree, project);
+    let dependencies = loader.graph(project);
+    let mut packages = vec![project.root().to_path_buf()];
+    packages.extend(
+        loader
+            .reached
+            .iter()
+            .filter(|dir| *dir != project.root())
+            .cloned(),
+    );
+    Loaded {
+        dependencies,
+        packages,
+        documents: loader.read,
     }
-    let accepted = loader.acyclic();
-    if !loader.faults.is_empty() {
-        return Err(loader.faults);
+}
+
+impl<'t> Loader<'t> {
+    fn new(tree: &'t dyn FileTree, project: &DiscoveredProject) -> Self {
+        let root = project.root().to_path_buf();
+        Loader {
+            tree,
+            root: root.clone(),
+            reached: Vec::new(),
+            nodes: vec![Node {
+                dir: root.clone(),
+                relative: String::new(),
+                source_id: PROJECT_FILE_NAME.to_owned(),
+                project: project.project().clone(),
+            }],
+            by_dir: BTreeMap::from([(root, 0)]),
+            edges: Vec::new(),
+            files: Vec::new(),
+            read: Vec::new(),
+            faults: Vec::new(),
+            unavailable: Vec::new(),
+        }
     }
-    let mut names: BTreeMap<String, (String, ByteSpan)> = project
-        .project()
-        .targets()
-        .iter()
-        .map(|target| {
-            (
-                target.name().to_owned(),
-                (PROJECT_FILE_NAME.to_owned(), target.name_span()),
-            )
-        })
-        .collect();
-    let mut units: Vec<DependencyUnit> = Vec::new();
-    let mut unit_of: BTreeMap<(usize, usize), usize> = BTreeMap::new();
-    let mut visible: Vec<Vec<String>> = vec![Vec::new(); loader.nodes.len()];
-    let mut faults = Vec::new();
-    for edge in accepted {
-        let target = match loader.select(edge) {
-            Ok(target) => target,
-            Err(diagnostic) => {
-                faults.push(*diagnostic);
-                continue;
-            }
-        };
-        let Some((node, dependency)) = loader.dependency(edge) else {
-            continue;
-        };
-        let name = format!("@{}", dependency.name());
-        let key = (node.source_id.clone(), dependency.name_span());
-        if let Entry::Vacant(slot) = unit_of.entry((edge.to, target)) {
-            if let Some((source_id, span)) = names.get(&name) {
-                faults.push(
-                    fault(
-                        DiagnosticCode::ProjectDuplicateName,
-                        &key.0,
-                        key.1,
-                        format!("two units of the snapshot are named `{name}`"),
-                    )
-                    .with_related_source(
-                        source_id.clone(),
-                        *span,
-                        "the unit of the same name",
-                    ),
-                );
-                continue;
-            }
-            names.insert(name.clone(), key);
-            let entry = (node.source_id.clone(), dependency.span());
-            match loader.unit(edge.to, target, name.clone(), entry) {
-                Ok(unit) => {
-                    slot.insert(units.len());
-                    units.push(unit);
-                }
+
+    /// The graph of `project`, or every fault of it.
+    fn graph(
+        &mut self,
+        project: &DiscoveredProject,
+    ) -> Result<Dependencies, Vec<Diagnostic>> {
+        let loader = self;
+        loader.read();
+        if !loader.faults.is_empty() {
+            return Err(std::mem::take(&mut loader.faults));
+        }
+        let accepted = loader.acyclic();
+        if !loader.faults.is_empty() {
+            return Err(std::mem::take(&mut loader.faults));
+        }
+        let mut names: BTreeMap<String, (String, ByteSpan)> = project
+            .project()
+            .targets()
+            .iter()
+            .map(|target| {
+                (
+                    target.name().to_owned(),
+                    (PROJECT_FILE_NAME.to_owned(), target.name_span()),
+                )
+            })
+            .collect();
+        let mut units: Vec<DependencyUnit> = Vec::new();
+        let mut unit_of: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+        let mut visible: Vec<Vec<String>> = vec![Vec::new(); loader.nodes.len()];
+        let mut faults = Vec::new();
+        for edge in accepted {
+            let target = match loader.select(edge) {
+                Ok(target) => target,
                 Err(diagnostic) => {
                     faults.push(*diagnostic);
                     continue;
                 }
+            };
+            let Some((node, dependency)) = loader.dependency(edge) else {
+                continue;
+            };
+            let name = format!("@{}", dependency.name());
+            let key = (node.source_id.clone(), dependency.name_span());
+            if let Entry::Vacant(slot) = unit_of.entry((edge.to, target)) {
+                if let Some((source_id, span)) = names.get(&name) {
+                    faults.push(
+                        fault(
+                            DiagnosticCode::ProjectDuplicateName,
+                            &key.0,
+                            key.1,
+                            format!("two units of the snapshot are named `{name}`"),
+                        )
+                        .with_related_source(
+                            source_id.clone(),
+                            *span,
+                            "the unit of the same name",
+                        ),
+                    );
+                    continue;
+                }
+                names.insert(name.clone(), key);
+                let entry = (node.source_id.clone(), dependency.span());
+                match loader.unit(edge.to, target, name.clone(), entry) {
+                    Ok(unit) => {
+                        slot.insert(units.len());
+                        units.push(unit);
+                    }
+                    Err(diagnostic) => {
+                        faults.push(*diagnostic);
+                        continue;
+                    }
+                }
+            }
+            if let Some(list) = visible.get_mut(edge.from)
+                && !list.contains(&name)
+            {
+                list.push(name);
             }
         }
-        if let Some(list) = visible.get_mut(edge.from)
-            && !list.contains(&name)
-        {
-            list.push(name);
+        if !faults.is_empty() {
+            return Err(faults);
         }
-    }
-    if !faults.is_empty() {
-        return Err(faults);
-    }
-    for (&(node, _), &unit) in &unit_of {
-        if let (Some(unit), Some(list)) = (units.get_mut(unit), visible.get(node)) {
-            unit.dependencies.clone_from(list);
+        for (&(node, _), &unit) in &unit_of {
+            if let (Some(unit), Some(list)) = (units.get_mut(unit), visible.get(node)) {
+                unit.dependencies.clone_from(list);
+            }
         }
+        Ok(Dependencies {
+            units,
+            root: visible.first().cloned().unwrap_or_default(),
+            files: loader.files.clone(),
+            unavailable: loader.unavailable.clone(),
+        })
     }
-    Ok(Dependencies {
-        units,
-        root: visible.first().cloned().unwrap_or_default(),
-        files: loader.files,
-        unavailable: loader.unavailable,
-    })
 }

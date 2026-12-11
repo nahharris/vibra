@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-replace-declaration-renamed-nominal"
+rule = "V2-TOOL-edit-replace-declaration-renamed-nominal"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a declaration replaced under a new name: its caller names nothing"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

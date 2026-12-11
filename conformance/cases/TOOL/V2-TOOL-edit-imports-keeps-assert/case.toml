@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-imports-keeps-assert"
+rule = "V2-TOOL-edit-imports-keeps-assert"
+profile = "toolingV2"
+operation = "edit"
+description = "04-programs-and-packages.md#tests: a test module's import of the assert module, which no reference uses, is kept; an unused import beside it is removed"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

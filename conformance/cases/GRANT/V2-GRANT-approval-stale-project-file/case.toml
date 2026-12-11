@@ -1,0 +1,12 @@
+id = "V2-GRANT-approval-stale-project-file"
+rule = "V2-GRANT-approval-stale-project-file"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a comment added to the project file: the project record is pinned, so the approval is stale with the project file as cause"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

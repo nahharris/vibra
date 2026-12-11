@@ -1,0 +1,12 @@
+id = "V2-TOOL-approve-not-a-target"
+rule = "V2-TOOL-approve-not-a-target"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#command-surface: a project whose one target is the library @lib checks; approve @lib names no binary target, so the CLI test approve::not_a_target answers @command.invalidInput, as run does for a library"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

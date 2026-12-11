@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-position-no-check-implied"
+rule = "V2-TOOL-query-position-no-check-implied"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: structural facts do not imply the source checked: a module with a type error has an exact record"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/wrong.vib:20'
+include = ["syntax"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

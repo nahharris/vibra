@@ -1,0 +1,19 @@
+id = "V2-TYPE-NAMES-anonymous-type-parameter-shadows-type"
+rule = "V2-TYPE-NAMES-anonymous-type-parameter-shadows-type"
+profile = "staticV2"
+operation = "resolve"
+description = "01-source-language.md#declarations: a type parameter of an anonymous fn that has the name of a type of its module shadows it, and is @name.redeclaration at the parameter, related to the type"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@name.redeclaration"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 88, end = 89 }
+related = [{ source = "src/app/main.vib", span = { start = 5, end = 6 } }]

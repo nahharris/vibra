@@ -14,6 +14,9 @@ vibra-diagnostics.workspace = true
 vibra-schema.workspace = true
 vibra-workspace.workspace = true
 
+[dev-dependencies]
+vibra-fs-scope.workspace = true
+
 [[bin]]
 name = "vibra"
 path = "src/main.rs"

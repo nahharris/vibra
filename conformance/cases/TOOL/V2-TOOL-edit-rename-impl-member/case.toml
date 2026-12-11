@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-rename-impl-member"
+rule = "V2-TOOL-edit-rename-impl-member"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: one member of an impl renamed alone: its implementation no longer conforms, among the resulting diagnostics"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

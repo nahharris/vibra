@@ -1,0 +1,6 @@
+type User of I32 endtype
+
+fn make returns u: User do
+  let made be User(3i32) endlet
+  return made
+endfn

@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-signature-slot"
+rule = "V2-TOOL-query-signature-slot"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a slot has the signature member of every subject; its declaration is the record of the declaration it lies in, and its obligations those inside it"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.main.g.do'
+include = ["signature"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:query:type",
+  "description": "The type member: the type the context expected, whether it was written, and the type observed, at a position or at the name an entity's declaration introduces. Each field is {status, value} with the status of its own fact; unavailable carries null. The type document is the JSON projection of the open type encoding.",
+  "$defs": {
+    "type": { "$ref": "#/$defs/types" },
+    "types": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expectedType", "observedType"],
+      "properties": {
+        "expectedType": {
+          "oneOf": [
+            { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "value", "written"],
+              "properties": {
+                "status": { "$ref": "#/$defs/status" },
+                "value": { "$ref": "#/$defs/typeDocument" },
+                "written": { "type": "boolean" }
+              }
+            }
+          ]
+        },
+        "observedType": { "$ref": "#/$defs/typeField" }
+      }
+    },
+    "status": {
+      "description": "The status of a fact that holds a value.",
+      "enum": ["exact", "recovered"]
+    },
+    "typeField": {
+      "oneOf": [
+        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "value"],
+          "properties": {
+            "status": { "$ref": "#/$defs/status" },
+            "value": { "$ref": "#/$defs/typeDocument" }
+          }
+        }
+      ]
+    },
+    "typeDocument": {
+      "description": "The JSON projection of an open type encoding: a scalar is its atom; every other type a record keyed by kind. A declared type is its path and seed, never its body; a binder reference indexes the binders of the enclosing declaration's signature record.",
+      "oneOf": [
+        { "type": "string", "pattern": "^@[a-zA-Z][a-zA-Z0-9]*$" },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "enum": [
+                "@atomSingleton",
+                "@list",
+                "@tuple",
+                "@record",
+                "@fn",
+                "@proc",
+                "@intent",
+                "@declared",
+                "@interface",
+                "@binder",
+                "@self",
+                "@associated"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

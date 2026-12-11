@@ -1,0 +1,12 @@
+id = "V2-TOOL-witness-direct-call-control"
+rule = "V2-TOOL-witness-direct-call-control"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: the cycle of V2-TOOL-witness-checked-edge-cycle with the interface call replaced by a direct call: one group, through the spelled references alone"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

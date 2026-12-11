@@ -1,0 +1,2 @@
+fn g takes {x: @k."x y"} returns r: I32 do match x case @k."x y" return 1i32 endmatch endfn
+fn main returns r: I32 do let a be @k."x y" endlet return g(a) endfn

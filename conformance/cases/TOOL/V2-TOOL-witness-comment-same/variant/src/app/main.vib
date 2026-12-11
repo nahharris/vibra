@@ -1,0 +1,6 @@
+fn f
+  returns n: I32
+  do
+    // the answer
+    return 1i32 // one
+endfn

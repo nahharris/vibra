@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-position-inside-scalar"
+rule = "V2-TOOL-query-position-inside-scalar"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: an offset inside a character is rejected: invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/accent.vib:23'
+include = ["syntax"]
+
+[expect]
+verdict = "refuted"

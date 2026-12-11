@@ -1,0 +1,16 @@
+{
+  plan: {
+    schemaVersion: 2u64
+    toolVersion: "0.0.1"
+    workspaceRevision: "sha256:ee7548587be5cba2ae34780b6ce610815865456d84f9b2503c22460196fcfe47"
+    operations: [{kind: "@replace" subject: "@app.math.double.do" text: "return I32.add(n n)"}]
+    documents: []
+    edits: []
+    resultingDiagnostics: []
+    postconditions: []
+    voids: []
+    complete: true
+  }
+  applied: true
+  resultingRevision: "sha256:ee7548587be5cba2ae34780b6ce610815865456d84f9b2503c22460196fcfe47"
+}

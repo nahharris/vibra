@@ -320,7 +320,17 @@ fn a_repeat_is_related_to_the_first_in_the_project_file() -> Result<(), String> 
             ),
         ]
     );
-    assert!(target.ceiling().is_none());
+    // A repeat is a decided spelling: the ceiling is the list's set.
+    let alone = check(
+        source,
+        "@app.main.main",
+        &["@std.io.StdoutText", "@std.fs.DirList"],
+    )?;
+    let [repaired] = alone.targets() else {
+        return Err("one repaired target".to_owned());
+    };
+    assert!(repaired.ceiling().is_some());
+    assert_eq!(target.ceiling(), repaired.ceiling());
     assert!(target.signature().is_some());
     Ok(())
 }

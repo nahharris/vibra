@@ -1,0 +1,18 @@
+id = "V2-TOOL-atom-nesting-limit"
+rule = "V2-TOOL-atom-nesting-limit"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a token nested 1,024 lists deep in an atom's part is 1,025 levels deep, one for the part: @tool.limitExceeded at it, the only diagnostic, and the outcome unknown"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "unknown"
+
+[[expect.diagnostics]]
+code = "@tool.limitExceeded"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 1043, end = 1046 }

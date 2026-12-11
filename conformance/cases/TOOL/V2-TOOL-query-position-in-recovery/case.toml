@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-position-in-recovery"
+rule = "V2-TOOL-query-position-in-recovery"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a closer that closes nothing is a leaf of an @error node, of category recovery, recovered"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/stray.vib:45'
+include = ["syntax"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

@@ -814,8 +814,8 @@ fn the_admissibility_table_is_the_chapters_grammar() {
         ("impl", section_alternatives(grammar, "impl")),
         ("fn", section_alternatives(grammar, "fn-decl")),
         ("proc", section_alternatives(grammar, "proc-decl")),
-        ("anon-fn", section_alternatives(grammar, "anon-fn")),
-        ("anon-proc", section_alternatives(grammar, "anon-proc")),
+        ("anonFn", section_alternatives(grammar, "anon-fn")),
+        ("anonProc", section_alternatives(grammar, "anon-proc")),
         ("test", section_alternatives(grammar, "test")),
         ("let", section_alternatives(grammar, "module-let")),
     ];

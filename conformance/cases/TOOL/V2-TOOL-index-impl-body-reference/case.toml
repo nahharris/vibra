@@ -1,0 +1,15 @@
+id = "V2-TOOL-index-impl-body-reference"
+rule = "V2-TOOL-index-impl-body-reference"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#index-records: a reference written in the body of an impl member, the call of seven, has as its from the identity of the member, which the member's entry of its implementation's members states as id: the block's identity, the implementation record's id, a dot, and the member's name"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@workspace'
+include = ["index"]
+
+[expect]
+verdict = "accepted"
+index = "index.vibon"

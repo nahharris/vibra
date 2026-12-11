@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-replace-module-empty"
+rule = "V2-TOOL-edit-replace-module-empty"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a module replaced by the empty text: its caller names nothing"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

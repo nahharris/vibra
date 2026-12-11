@@ -97,7 +97,7 @@ fn test_all_pass() {
     assert_eq!(
         document["payload"]["tests"],
         json!([{
-            "name": "@tests.math::\"adds\"",
+            "name": "@tests.math.\"adds\"",
             "result": "@test.passed",
             "failure": null,
             "trap": null,
@@ -167,7 +167,7 @@ fn test_observation_error() {
     assert_eq!(span["sourceId"], "tests/observe.vib");
     assert_eq!((&span["start"], &span["end"]), (&json!(187), &json!(204)));
     let item = &document["payload"]["tests"][0];
-    assert_eq!(item["name"], "@tests.observe::\"closures\"");
+    assert_eq!(item["name"], "@tests.observe.\"closures\"");
     assert_eq!(item["result"], "@test.assertionFailed");
     assert_eq!(item["status"], "refuted");
     assert_eq!(item["trap"], Value::Null);
@@ -200,10 +200,10 @@ fn test_selector() {
         "test-selector",
         &[("tests/math.vib", &math_tests(&[ADDS, other]))],
     );
-    let (code, document) = test(&root, &["@tests.math::\"adds\""]);
+    let (code, document) = test(&root, &["@tests.math.\"adds\""]);
     assert_eq!(code, 0, "{document}");
     assert_eq!(counts(&document), (1, 1, 0));
-    assert_eq!(names(&document), ["@tests.math::\"adds\""]);
+    assert_eq!(names(&document), ["@tests.math.\"adds\""]);
     let (code, all) = test(&root, &[]);
     assert_eq!(code, 1);
     assert_eq!(counts(&all), (2, 1, 1));
@@ -216,7 +216,7 @@ fn test_selector_escaped_name() {
         "test-escaped",
         &[("tests/math.vib", &math_tests(&[ADDS, escaped]))],
     );
-    let selector = "@tests.math::\"a \\\"b\\\"\"";
+    let selector = "@tests.math.\"a \\\"b\\\"\"";
     let (code, document) = test(&root, &[selector]);
     assert_eq!(code, 0, "{document}");
     assert_eq!(counts(&document), (1, 1, 0));
@@ -242,12 +242,102 @@ fn test_selector_malformed() {
     for selector in [
         "@tests.math:\"adds\"",
         "@tests.math:: \"adds\"",
-        "@app.math::\"adds\"",
         "@tests.math::adds",
+        "@tests.math. \"adds\"",
+        "@tests.math.(1)",
+        "@tests.\"math\".\"adds\"",
+        "@tests.math.\"adds\" ",
+        "tests.math.\"adds\"",
     ] {
         let (code, document) = test(&root, &[selector]);
         assert_invalid_input(code, &document);
     }
+}
+
+/// `tests/main.vib` of the selector rows: two tests, `counts` first.
+const MAIN_TESTS: &str = "use @std.assert enduse\n\n\
+                          test \"counts\" do assert.true(true) endtest\n\n\
+                          test \"other\" do assert.true(false) endtest\n";
+
+/// `V2-TOOL-selector-atom-accepted`, through the command line: 05 "Tests
+/// and selection", "A test selector is one atom". The operand
+/// `@tests.main."counts"` selects the one test, and the item's `name` is the
+/// same atom.
+#[test]
+fn test_selector_atom_accepted() {
+    let root = project("selector-atom", &[("tests/main.vib", MAIN_TESTS)]);
+    let (code, document) = test(&root, &["@tests.main.\"counts\""]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(document["result"], "@command.ok");
+    assert_eq!(counts(&document), (1, 1, 0));
+    assert_eq!(names(&document), ["@tests.main.\"counts\""]);
+    // Another spelling of the same atom selects the same test, named by the
+    // canonical text.
+    let (code, document) = test(&root, &["@tests.main.\"\\u{63}ounts\""]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(names(&document), ["@tests.main.\"counts\""]);
+}
+
+/// `V2-TOOL-selector-atom-old-form-invalid`: 05 "A malformed selector is
+/// invalid input". The old form `@tests.main::"counts"` is no atom.
+#[test]
+fn test_selector_atom_old_form_invalid() {
+    let root = project("selector-old-form", &[("tests/main.vib", MAIN_TESTS)]);
+    let (code, document) = test(&root, &[r#"@tests.main::"counts""#]);
+    assert_invalid_input(code, &document);
+}
+
+/// `V2-TOOL-selector-atom-word-last-invalid`: 05, "the test's name as a
+/// string part". `@tests.main.counts` is an atom whose last part is a word.
+#[test]
+fn test_selector_atom_word_last_invalid() {
+    let root = project("selector-word-last", &[("tests/main.vib", MAIN_TESTS)]);
+    let (code, document) = test(&root, &["@tests.main.counts"]);
+    assert_invalid_input(code, &document);
+}
+
+/// `V2-TOOL-selector-atom-not-tests-invalid`: 05, "the first is `tests`".
+/// `@app.main."counts"` is an atom whose first part is not `tests`.
+#[test]
+fn test_selector_atom_not_tests_invalid() {
+    let root = project("selector-not-tests", &[("tests/main.vib", MAIN_TESTS)]);
+    let (code, document) = test(&root, &["@app.main.\"counts\""]);
+    assert_invalid_input(code, &document);
+}
+
+/// `tests/main.vib` whose source writes atoms with a string part and with a
+/// value part, in patterns and in arguments.
+const ATOM_PARTS: &str = "use @std.assert enduse\n\n\
+                          fn pick takes {key: Atom} returns r: I32 do match key \
+                          case @key.\"a b\" return 1i32 case @key.(2) return 2i32 \
+                          case _ return 0i32 endmatch endfn\n\n\
+                          test \"parts\" do \
+                          assert.equal(3i32 I32.add(pick(@key.\"a b\") pick(@key.(2)))) \
+                          endtest\n\n\
+                          test \"other\" do assert.equal(0i32 pick(@key.\"a\".(2))) endtest\n";
+
+/// 01 "Atoms" through the JSON output: `check`, and `test` with a selector,
+/// over a tree whose source writes atoms with a string part and a value
+/// part. Every envelope validates against its schema (`envelope_in`).
+#[test]
+fn check_and_test_over_atom_parts_validate() {
+    let root = project("atom-parts-json", &[("tests/main.vib", ATOM_PARTS)]);
+    let (code, check) = envelope_in(root.path(), &["--format", "json", "check"]);
+    assert_eq!(code, 0, "{check}");
+    assert_eq!(check["result"], "@command.ok");
+    assert_eq!(check["diagnostics"], json!([]));
+    for selector in ["@tests.main.\"parts\"", "@tests.main.\"other\""] {
+        let (code, document) = test(&root, &[selector]);
+        assert_eq!(code, 0, "{document}");
+        assert_eq!(names(&document), [selector]);
+        assert_eq!(results(&document), [json!("@test.passed")]);
+    }
+    let (code, all) = test(&root, &[]);
+    assert_eq!(code, 0, "{all}");
+    assert_eq!(
+        names(&all),
+        ["@tests.main.\"parts\"", "@tests.main.\"other\""]
+    );
 }
 
 #[test]
@@ -256,14 +346,14 @@ fn test_selector_no_module() {
         "test-no-module",
         &[("tests/math.vib", &math_tests(&[ADDS]))],
     );
-    let (code, document) = test(&root, &["@tests.none::\"x\""]);
+    let (code, document) = test(&root, &["@tests.none.\"x\""]);
     assert_invalid_input(code, &document);
 }
 
 #[test]
 fn test_selector_no_test() {
     let root = project("test-no-test", &[("tests/math.vib", &math_tests(&[ADDS]))]);
-    let (code, document) = test(&root, &["@tests.math::\"missing\""]);
+    let (code, document) = test(&root, &["@tests.math.\"missing\""]);
     assert_invalid_input(code, &document);
 }
 
@@ -312,11 +402,11 @@ fn test_selector_parses_one_module() {
         "test-one-module",
         &[("tests/a.vib", one), ("tests/b.vib", "test \"x\" do endfn")],
     );
-    let (code, document) = test(&root, &["@tests.a::\"one\""]);
+    let (code, document) = test(&root, &["@tests.a.\"one\""]);
     assert_eq!(code, 0, "{document}");
     assert_eq!(document["diagnostics"], json!([]));
     assert_eq!(counts(&document), (1, 1, 0));
-    assert_eq!(names(&document), ["@tests.a::\"one\""]);
+    assert_eq!(names(&document), ["@tests.a.\"one\""]);
     let (code, all) = test(&root, &[]);
     assert_eq!(code, 1, "without a selector every test module is parsed");
     assert_eq!(
@@ -369,7 +459,7 @@ fn test_unavailable_item() {
     assert_eq!((&span["start"], &span["end"]), (&json!(174), &json!(191)));
     assert_eq!(counts(&document), (2, 1, 1));
     let items = &document["payload"]["tests"];
-    assert_eq!(items[0]["name"], "@tests.math::\"open\"");
+    assert_eq!(items[0]["name"], "@tests.math.\"open\"");
     assert_eq!(items[0]["result"], "@test.unavailable");
     assert_eq!(items[0]["status"], "unsupported");
     assert_eq!(items[0]["diagnostics"], json!(["@tool.unavailable"]));
@@ -441,7 +531,7 @@ fn test_memory_exhausted() {
     );
     assert_eq!(counts(&document), (2, 1, 1));
     let items = &document["payload"]["tests"];
-    assert_eq!(items[0]["name"], "@tests.memory::\"a exhausts\"");
+    assert_eq!(items[0]["name"], "@tests.memory.\"a exhausts\"");
     assert_eq!(items[0]["result"], "@test.exhausted");
     assert_eq!(items[0]["status"], "unknown");
     assert_eq!(items[0]["trap"], Value::Null);
@@ -472,10 +562,10 @@ fn test_order() {
     assert_eq!(
         names(&document),
         [
-            "@tests.a::\"z\"",
-            "@tests.a::\"y\"",
-            "@tests.b::\"second\"",
-            "@tests.b::\"first\"",
+            "@tests.a.\"z\"",
+            "@tests.a.\"y\"",
+            "@tests.b.\"second\"",
+            "@tests.b.\"first\"",
         ]
     );
 }
@@ -491,7 +581,7 @@ fn test_human_report() {
     let lines = outcome.stdout.lines().collect::<Vec<_>>();
     assert_eq!(
         lines.first(),
-        Some(&"@tests.math::\"adds\" @test.assertionFailed"),
+        Some(&"@tests.math.\"adds\" @test.assertionFailed"),
         "{}",
         outcome.stdout
     );
@@ -512,7 +602,7 @@ fn test_human_report() {
     assert_eq!(outcome.code, 0);
     assert_eq!(
         outcome.stdout,
-        "@tests.math::\"adds\" @test.passed\npassed 1, failed 0, selected 1\n"
+        "@tests.math.\"adds\" @test.passed\npassed 1, failed 0, selected 1\n"
     );
 }
 
@@ -558,7 +648,7 @@ fn test_conflicting_fixture() {
         [json!("@test.passed"), json!("@test.invalid")]
     );
     let item = &document["payload"]["tests"][1];
-    assert_eq!(item["name"], "@tests.world::\"conflict\"");
+    assert_eq!(item["name"], "@tests.world.\"conflict\"");
     assert_eq!(item["status"], "refuted");
     assert_eq!(item["diagnostics"], json!(["@test.conflictingFixture"]));
     assert_eq!(item["auditTrace"], json!([]));
@@ -610,6 +700,191 @@ fn test_trace_origin_in_a_library_module() {
                 "startPosition": {"line": 146, "column": 22},
                 "endPosition": {"line": 146, "column": 58},
             })
+        );
+    }
+}
+
+/// A copy of the tree at `source`, relative to this crate, with each
+/// `(file, old, new)` edit applied; each `old` occurs once in its file.
+fn copy_of(label: &str, source: &str, edits: &[(&str, &str, &str)]) -> TempDir {
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(source);
+    let directory = TempDir::new(label);
+    for file in crate::support::files(&source) {
+        let text = std::fs::read_to_string(source.join(&file)).expect("a tree file");
+        directory.write(&file, &text);
+    }
+    for (file, old, new) in edits {
+        let text = directory.read(file);
+        assert_eq!(
+            text.matches(old).count(),
+            1,
+            "`{old}` occurs once in {file}"
+        );
+        directory.write(file, &text.replacen(old, new, 1));
+    }
+    directory
+}
+
+/// The 1-based line and column of byte `offset` of `text`, a column
+/// counting characters.
+fn position(text: &str, offset: usize) -> (usize, usize) {
+    let before = &text[..offset];
+    let line = before.matches('\n').count() + 1;
+    let start = before.rfind('\n').map_or(0, |newline| newline + 1);
+    (line, before[start..].chars().count() + 1)
+}
+
+/// The usage test of the release program, its selector.
+const USAGE: &str = "@tests.main.\"more than one argument is a usage error\"";
+
+/// A copy of the release program without its approval, which no row here
+/// reads, with each edit applied.
+fn gate_program(label: &str, edits: &[(&str, &str, &str)]) -> TempDir {
+    let gate = copy_of(label, "../../examples/gate", edits);
+    std::fs::remove_dir_all(gate.join("approvals")).expect("the approval");
+    gate
+}
+
+/// Rows "structured failure" and "selector run" (05 `TestItem.failure`,
+/// "Tests and selection"): the release program's usage test, its expected
+/// exit code made wrong, selected alone, is the one item, failed, with the
+/// failure's every field: `kind`, the assertion's symbol, the canonical
+/// texts of the two operands, the call's span, and no observation error.
+#[test]
+fn test_gate_structured_failure() {
+    let call = "assert.equal(3u8 code)";
+    let gate = gate_program(
+        "test-gate-failure",
+        &[("tests/main.vib", "assert.equal(2u8 code)", call)],
+    );
+    let (code, document) = test(&gate, &[USAGE]);
+    assert_eq!(code, 1, "{document}");
+    assert_eq!(document["result"], "@command.testFailed");
+    assert_eq!(names(&document), [USAGE]);
+    assert_eq!(counts(&document), (1, 0, 1));
+    let text = gate.read("tests/main.vib");
+    let start = text.find(call).expect("the call");
+    let end = start + call.len();
+    let (start_line, start_column) = position(&text, start);
+    let (end_line, end_column) = position(&text, end);
+    let item = &document["payload"]["tests"][0];
+    assert_eq!(item["result"], "@test.assertionFailed");
+    assert_eq!(item["status"], "refuted");
+    assert_eq!(item["trap"], Value::Null);
+    assert_eq!(item["diagnostics"], json!([]));
+    assert_eq!(
+        item["failure"],
+        json!({
+            "kind": "assertion",
+            "assertion": "assert.equal",
+            "expected": "3u8",
+            "actual": "2u8",
+            "primarySpan": {
+                "sourceId": "tests/main.vib",
+                "start": start,
+                "end": end,
+                "startPosition": {"line": start_line, "column": start_column},
+                "endPosition": {"line": end_line, "column": end_column}
+            },
+            "observationError": null
+        })
+    );
+}
+
+/// Row "selector run": the unchanged release program's usage test,
+/// selected, is the one item, and passes.
+#[test]
+fn test_gate_selector_runs_one_item() {
+    let gate = gate_program("test-gate-selector", &[]);
+    let (code, document) = test(&gate, &[USAGE]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(names(&document), [USAGE]);
+    assert_eq!(results(&document), [json!("@test.passed")]);
+    assert_eq!(counts(&document), (1, 1, 0));
+}
+
+/// `tests/files.vib`: one test writing two files through its test world.
+const TWO_WRITES: &str = "use @std.assert enduse\n\nuse @std.test.TestWorld enduse\n\n\
+    use @std.fs.DirWriteText enduse\n\nuse @std.fs.RelativePath enduse\n\n\
+    test \"writes two\"\n  takes {world: TestWorld}\n  performs {TestWorld DirWriteText}\n  do\n    \
+    let Result.ok(value: a) be RelativePath([\"a.txt\"]) endlet\n    \
+    let Result.ok(value: b) be RelativePath([\"b.txt\"]) endlet\n    \
+    let {writeText: writer} be await TestWorld.directory(world) endlet\n    \
+    assert.equal(Result.ok(value: void) await DirWriteText.write(writer a \"one\"))\n    \
+    assert.equal(Result.ok(value: void) await DirWriteText.write(writer b \"two\"))\nendtest\n";
+
+/// Row "trace per item" (05 `TestItem`, "the test's events in completion
+/// order"): a test with two host calls has two `@host` events of phase
+/// `@entry`, the first write's before the second's.
+#[test]
+fn test_trace_per_item() {
+    let root = project("test-trace-two", &[("tests/files.vib", TWO_WRITES)]);
+    let (code, document) = test(&root, &[]);
+    assert_eq!(code, 0, "{document}");
+    let trace = document["payload"]["tests"][0]["auditTrace"]
+        .as_array()
+        .expect("an audit trace");
+    assert_eq!(trace.len(), 2, "{document}");
+    for event in trace {
+        assert_eq!(event["kind"], "@host");
+        assert_eq!(event["phase"], "@entry");
+        assert_eq!(event["op"], "fs.writeText");
+    }
+    assert!(
+        trace[0]["args"][1]
+            .as_str()
+            .is_some_and(|text| text.contains("one"))
+    );
+    assert!(
+        trace[1]["args"][1]
+            .as_str()
+            .is_some_and(|text| text.contains("two"))
+    );
+    assert!(trace[0]["invocation"].as_u64() < trace[1]["invocation"].as_u64());
+    assert!(
+        trace[0]["origin"]["start"].as_u64() < trace[1]["origin"]["start"].as_u64()
+    );
+}
+
+/// The release program with the approval written for it, whose stored
+/// selection is the one test below.
+const APPROVED: &str = "../../conformance/cases/GRANT/V2-GRANT-approval-current/tree";
+
+const APPROVED_TEST: &str =
+    "@tests.main.\"the summary counts each note and the total\"";
+
+/// Row "approvals rendered" (Q40, Q61): the payload's `approvals` states
+/// the approval the snapshot holds, the envelope's same target, identity,
+/// and state, with how the run's selection relates to the stored one:
+/// `@equal` for the approved test alone, `@covers` for the whole suite, and
+/// `@other` for another test alone.
+#[test]
+fn test_approvals_rendered() {
+    let tree = copy_of("test-approvals", APPROVED, &[]);
+    for (selector, selection) in [
+        (Some(APPROVED_TEST), "@equal"),
+        (None, "@covers"),
+        (Some(USAGE), "@other"),
+    ] {
+        // `envelope_in` holds trees without an approval; this one has one.
+        let mut line = vec!["--format", "json", "test"];
+        line.extend(selector);
+        let outcome = run_in(tree.path(), &line);
+        let document = crate::support::single_document(&outcome.stdout);
+        vibra_schema::validate_command_result(&document)
+            .unwrap_or_else(|violation| panic!("{line:?}: {violation}"));
+        assert_eq!(outcome.code, 0, "{selector:?}: {document}");
+        let stated = &document["approvals"][0];
+        assert_eq!(stated["state"], "@current", "{document}");
+        assert_eq!(
+            document["payload"]["approvals"],
+            json!([{
+                "target": "@gate",
+                "identity": stated["identity"],
+                "state": "@current",
+                "selection": selection
+            }]),
+            "{selector:?}"
         );
     }
 }

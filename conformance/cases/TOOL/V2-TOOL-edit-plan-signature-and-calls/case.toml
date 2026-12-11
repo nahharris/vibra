@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-plan-signature-and-calls"
+rule = "V2-TOOL-edit-plan-signature-and-calls"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a signature and its call sites change as one unit"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

@@ -1,0 +1,19 @@
+id = "V2-TYPE-NAMES-parameter-unknown-member"
+rule = "V2-TYPE-NAMES-parameter-unknown-member"
+profile = "staticV2"
+operation = "resolve"
+description = "02-type-system.md#dispatch: a member the bound does not have, named through a type parameter, is @name.unknownSymbol at the member name, related to the type parameter"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@name.unknownSymbol"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 231, end = 237 }
+related = [{ source = "src/app/main.vib", span = { start = 133, end = 134 } }]

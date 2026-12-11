@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-unfixed-type"
+rule = "V2-TOOL-query-unfixed-type"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a node whose type the checker could not fix has an unavailable observed type"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:37'
+include = ["type"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

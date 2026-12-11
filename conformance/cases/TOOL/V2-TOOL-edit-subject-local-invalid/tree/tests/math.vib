@@ -1,0 +1,3 @@
+use @std.assert enduse
+
+test "doubles" do assert.true(true) endtest

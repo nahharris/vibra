@@ -3,10 +3,12 @@
 Status: normative target
 Implementation status: none of this chapter is implemented. Delivery is
 scheduled in
-[v0.0.2](../roadmap/v0.0.2/README.md). The Windows file-scope adapter that
-[Filesystem policies](#filesystem-policies) requires meets the contract on a
-local NTFS volume, as its
-[feasibility record](../roadmap/v0.0.2/m0/file-scope-feasibility.md) shows.
+[v0.0.2](../roadmap/v0.0.2/README.md). The file-scope adapter that
+[Filesystem policies](#filesystem-policies) requires meets the contract on
+Windows (a local NTFS volume, as its
+[feasibility record](../roadmap/v0.0.2/m0/file-scope-feasibility.md) shows),
+on Linux, and on macOS; the differences between the three, the by-name window
+of `renameat` and `unlinkat` included, are recorded in the M3 architecture.
 
 ## Two mechanisms
 

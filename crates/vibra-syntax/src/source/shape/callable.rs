@@ -108,8 +108,8 @@ impl CallableRole {
     /// The row of the admissibility table.
     const fn row(self) -> &'static str {
         match (self.kind, self.place) {
-            (CallableKind::Fn, Place::Anonymous) => "anon-fn",
-            (CallableKind::Proc, Place::Anonymous) => "anon-proc",
+            (CallableKind::Fn, Place::Anonymous) => "anonFn",
+            (CallableKind::Proc, Place::Anonymous) => "anonProc",
             (CallableKind::Fn, _) => "fn",
             (CallableKind::Proc, _) => "proc",
         }

@@ -1,0 +1,12 @@
+id = "V2-TOOL-claim-kind-interface"
+rule = "V2-TOOL-claim-kind-interface"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: the claim of an interface and of its member"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-data-entry-field"
+rule = "V2-TOOL-query-slot-data-entry"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a word at a record selects the field of that name"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@"project.vibon".package.name'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

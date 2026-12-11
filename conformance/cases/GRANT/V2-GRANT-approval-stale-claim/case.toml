@@ -1,0 +1,12 @@
+id = "V2-GRANT-approval-stale-claim"
+rule = "V2-GRANT-approval-stale-claim"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: the approval pins the claim the entry had when the effects list also held StderrText: the claim cause is known where the target is checked"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

@@ -1,0 +1,16 @@
+id = "V2-TOOL-index-example"
+rule = "V2-TOOL-index-example"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#index-records: the chapter's @index.v2 example of the hello project, corrected by the chapter's rules: the module record, the facts of main, and its two references"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@workspace'
+include = ["index"]
+expand = ["declarations"]
+
+[expect]
+verdict = "accepted"
+index = "index.vibon"

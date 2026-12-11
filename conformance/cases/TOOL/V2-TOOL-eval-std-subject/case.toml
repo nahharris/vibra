@@ -1,0 +1,14 @@
+id = "V2-TOOL-eval-std-subject"
+rule = "V2-TOOL-eval-std-subject"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a parameterless top-level function of a path dependency is a subject"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@money.cents.cents'
+
+[expect]
+verdict = "accepted"
+eval = "eval.vibon"

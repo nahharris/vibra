@@ -1,0 +1,8 @@
+fn double takes {n: I32} returns r: I32 do
+  return I32.add(n n)
+endfn
+
+fn main returns r: I32 do
+  let y be double("x") endlet
+  return y
+endfn

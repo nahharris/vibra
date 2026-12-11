@@ -16,12 +16,13 @@ use vibra_ir::{
     CheckedGlobal, CheckedModuleSet, Constant, ExitGuard, Expr, FnType, FunctionBody,
     Guard, Implementation, ImplementationRecord, InterfaceDefinition, InterfaceKey,
     InterfaceMember, Invariant, Library, LibraryTypes, ModuleSetParts, NamedTypes,
-    Node, SignatureRecord, SourceOrigin, Type, TypeBody, TypeDefinition, Value,
-    Visibility, encode_open_type, encode_type,
+    Node, ProcType, Row, SignatureRecord, SourceOrigin, Type, TypeBody, TypeDefinition,
+    Value, Visibility, encode_binders, encode_open_type, encode_type,
 };
 use vibra_syntax::Document;
+use vibra_syntax::source::CallableKind;
 
-use super::callables::fold;
+use super::callables::{NotConstant, callable_form, fold};
 use super::contract::{
     self, CheckedGuard, CheckedInvariant, ContractGuard, Fold, Inputs, Owner,
     Predicate, Site, anonymous_entries,
@@ -72,7 +73,7 @@ pub(crate) struct Pass {
     unchecked: Vec<(Diagnostic, usize, ByteSpan)>,
     /// The labelled defaults of each interface member bound with
     /// `external @host`, which has no body to hold them, by program index.
-    host_defaults: BTreeMap<usize, Vec<(String, vibra_ir::Constant)>>,
+    host_defaults: BTreeMap<usize, Vec<(String, Node)>>,
 }
 
 fn layout(program: &Program<'_>) -> Layout {
@@ -431,7 +432,7 @@ fn host_defaults(
     documents: &[Document],
     layout: &Layout,
     data: &FnData<'_>,
-) -> Option<Vec<(String, vibra_ir::Constant)>> {
+) -> Option<Vec<(String, Node)>> {
     let labelled = data.view.labelled();
     if labelled.is_empty() || data.view.external()?.tag()?.text() != "@host" {
         return None;
@@ -696,16 +697,20 @@ fn contract_guards<'a>(
 }
 
 /// The `@type.mismatch` of each labelled default of `data`, a member of an
-/// implementation of the interface `interface` whose constant defaults are
+/// implementation of the interface `interface` whose checked defaults are
 /// `defaults`, that differs from the default its contract member writes,
-/// both checked under the implementation's substitution.
+/// both checked under the implementation's substitution. Two defaults are
+/// the same when they denote the same value: equal constants, or the same
+/// checked form for defaults that hold a function value
+/// (`docs/spec/02-type-system.md`, "Constant expressions and constant
+/// patterns").
 fn differing_defaults(
     program: &Program<'_>,
     documents: &[Document],
     layout: &Layout,
     data: &FnData<'_>,
     interface: usize,
-    defaults: &[(String, vibra_ir::Constant)],
+    defaults: &[(String, Node)],
 ) -> Vec<Diagnostic> {
     let Some(interface_data) = program.interfaces.get(interface) else {
         return Vec::new();
@@ -749,7 +754,7 @@ fn differing_defaults(
         let declared = declared.iter().find(|(found, _, _)| found.text() == label);
         if let (Some((_, actual)), Some((_, wanted)), Some((_, _, declared))) =
             (actual, wanted, declared)
-            && actual != wanted
+            && !actual.same_form(wanted)
         {
             let diagnostic = Diagnostic::new(
                 DiagnosticCode::TypeMismatch,
@@ -875,8 +880,17 @@ fn constants(
     provisional: &Layout,
     first: &Pass,
     layout: &Layout,
-) -> BTreeMap<usize, Value> {
+) -> (BTreeMap<usize, Value>, BTreeSet<usize>) {
     let mut known: BTreeMap<usize, Value> = BTreeMap::new();
+    let mut callables: BTreeSet<usize> = BTreeSet::new();
+    let is_fn = |function: usize| {
+        let index = provisional
+            .functions
+            .iter()
+            .position(|lowered| *lowered == Some(function))?;
+        let data = program.functions.get(index)?;
+        Some(data.view.kind() == CallableKind::Fn)
+    };
     loop {
         let mut grew = false;
         for (index, checked) in &first.values {
@@ -884,32 +898,58 @@ fn constants(
             else {
                 continue;
             };
-            if known.contains_key(&global) {
+            if known.contains_key(&global) || callables.contains(&global) {
                 continue;
             }
-            if let Some(value) = checked
+            let Some(node) = checked
                 .node
                 .as_ref()
                 .filter(|node| !fallible_construction(program, node))
-                .and_then(|node| fold(node, &known, &|id| program.library_of(id)).ok())
-            {
-                known.insert(global, value);
-                grew = true;
+            else {
+                continue;
+            };
+            match fold(node, &known, &|id| program.library_of(id)) {
+                Ok(value) => {
+                    known.insert(global, value);
+                    grew = true;
+                }
+                // A constant that holds a function value has no folded
+                // value; its form alone decides it.
+                Err(NotConstant::Pending | NotConstant::Expression)
+                    if callable_form(node, &known, &callables, &is_fn).is_ok() =>
+                {
+                    callables.insert(global);
+                    grew = true;
+                }
+                Err(_) => {}
             }
         }
         if !grew {
             break;
         }
     }
-    first
+    let remap = |index: &usize| {
+        let before = provisional.globals.get(*index).copied().flatten()?;
+        let after = layout.globals.get(*index).copied().flatten()?;
+        Some((before, after))
+    };
+    let values = first
         .values
         .keys()
         .filter_map(|index| {
-            let before = provisional.globals.get(*index).copied().flatten()?;
-            let after = layout.globals.get(*index).copied().flatten()?;
+            let (before, after) = remap(index)?;
             Some((after, known.get(&before)?.clone()))
         })
-        .collect()
+        .collect();
+    let forms = first
+        .values
+        .keys()
+        .filter_map(|index| {
+            let (before, after) = remap(index)?;
+            callables.contains(&before).then_some(after)
+        })
+        .collect();
+    (values, forms)
 }
 
 /// Checks `program`, whose modules are parsed as `documents`, and lowers it.
@@ -921,7 +961,8 @@ pub(crate) fn check_program(
     let first = check_bodies(&program, documents, &provisional);
     skip_faulty_stdlib(&mut program, &first);
     let mut layout = layout(&program);
-    layout.constants = constants(&program, &provisional, &first, &layout);
+    (layout.constants, layout.callable_constants) =
+        constants(&program, &provisional, &first, &layout);
     layout.constants_known = true;
     layout.errors = first.errors.clone();
     drop(first);
@@ -943,9 +984,19 @@ pub(crate) fn check_program(
             .map(|assembled| assembled.set)
     });
     let test_faults = testing::declaration_faults(&program);
-    let reported = std::mem::take(&mut program.diagnostics);
+    let mut reported = std::mem::take(&mut program.diagnostics);
+    // The decided diagnostics (`CheckResult::decided`): a repeat in a row,
+    // reported where the row's other faults are, and a missing required
+    // import, reported where the tests' faults are. Each leaves the checked
+    // program the program as written.
+    let repeats = effects::rows::repeats(&program);
+    reported.extend(repeats.iter().cloned());
+    let missing = testing::missing_imports(&program);
     let mut diagnostics = reported.clone();
+    diagnostics.extend(missing.iter().cloned());
     diagnostics.extend(test_faults.diagnostics.iter().cloned());
+    let mut decided = repeats;
+    decided.extend(missing);
     for (target, faults) in &pass.faults {
         if !embedded(&program, *target) {
             diagnostics.extend(faults.iter().cloned());
@@ -953,6 +1004,13 @@ pub(crate) fn check_program(
     }
     diagnostics.extend(warnings);
     diagnostics.extend(pass.contract.iter().cloned());
+    // The exact diagnostics (`recovers`): the decided ones, and every
+    // finding of the review, which reads the checked guards, invariants,
+    // and constant constructions and changes none of their facts: a proof
+    // that fails or reaches a limit, a node outside the certified
+    // fragment, a pattern a construction may not match, a lost obligation.
+    let mut exact = decided.clone();
+    exact.extend(reviewed.diagnostics.iter().cloned());
     diagnostics.extend(reviewed.diagnostics);
     for (diagnostic, module, contract) in &pass.unchecked {
         let source = program
@@ -1007,18 +1065,31 @@ pub(crate) fn check_program(
         module_set: None,
         entry: None,
         types: None,
+        types_entries: None,
         functions: Vec::new(),
+        bare_requires: BTreeMap::new(),
         tests: Vec::new(),
         test_set: None,
         obligations: Vec::new(),
         library_faults: reviewed.library,
         targets: Vec::new(),
         limits_reached: reviewed.limits,
+        facts: std::sync::Arc::default(),
+        decided,
+        exact,
+        declared: super::facts::Declared {
+            signatures: signature_records(&program),
+            definitions: type_definitions(&program),
+            implementations: implementation_records(&program),
+            implemented: program.implemented.clone(),
+        },
+        resolved: false,
     };
-    if result.types_known() {
-        result.types = types_document(&program, &obligations);
-        result.obligations = obligations;
-    }
+    // The document and the obligations wait for the facts: the check keeps
+    // what rests on a decided header or a sound declaration, and its facts
+    // keep every obligation.
+    result.types_entries = types_entries(&program);
+    result.obligations = obligations;
     if result.has_errors() {
         if result.only_unavailable() {
             let (set, tests) = runnable_tests(
@@ -1039,6 +1110,7 @@ pub(crate) fn check_program(
         Ok(assembled) => {
             result.entry = entry(&program, &layout);
             result.functions = assembled.functions;
+            result.bare_requires = assembled.bare_requires;
             result.tests = checked_tests(&program, &assembled.tests, &BTreeMap::new());
             result.test_set = Some(Arc::clone(&assembled.set));
             result.module_set = Some(assembled.set);
@@ -1078,6 +1150,11 @@ fn checked_tests(
             name: test.name.clone(),
             function: lowered.get(&index).copied(),
             unavailable: unavailable.get(&Target::Test(index)).cloned(),
+            world: effects::procs::test_world(program, test).map(|(_, world)| world),
+            row: match effects::procs::test_context(program, test) {
+                BodyContext::Procedure(row) => row,
+                BodyContext::Pure => Row::empty(),
+            },
         })
         .collect()
 }
@@ -1206,6 +1283,8 @@ struct Assembled {
     set: Arc<CheckedModuleSet>,
     /// The qualified name and index of every function of a declaration.
     functions: Vec<(String, usize)>,
+    /// The predicate of each bare `requires`, by function index.
+    bare_requires: BTreeMap<usize, Node>,
     /// The function index of each lowered test, by test index.
     tests: BTreeMap<usize, usize>,
 }
@@ -1240,28 +1319,8 @@ fn assemble(
             continue;
         }
         let Some(id) = data.id.clone() else { continue };
-        let body = match &data.kind {
-            TypeKind::Variant(cases) => TypeBody::Variant(
-                cases
-                    .iter()
-                    .map(|case| {
-                        Case::new(
-                            case.name.clone(),
-                            case.fields.clone().unwrap_or_default(),
-                        )
-                    })
-                    .collect(),
-            ),
-            TypeKind::Wrapper(representation) => {
-                TypeBody::Wrapper(representation.clone())
-            }
-            TypeKind::Tuple(components) => TypeBody::Tuple(components.clone()),
-            TypeKind::Record(fields) => TypeBody::Record(fields.clone()),
-            TypeKind::Scalar(_)
-            | TypeKind::List
-            | TypeKind::Pending
-            | TypeKind::Faulty
-            | TypeKind::Unsupported => continue,
+        let Some(body) = type_body(&data.kind) else {
+            continue;
         };
         let visibility = if data.representation_public {
             Visibility::Public
@@ -1372,6 +1431,7 @@ fn assemble(
     }
     let mut functions = Vec::new();
     let mut names = Vec::new();
+    let mut bare_requires = BTreeMap::new();
     for (index, data) in program.functions.iter().enumerate() {
         let Some(at) = layout.functions.get(index).copied().flatten() else {
             continue;
@@ -1408,6 +1468,11 @@ fn assemble(
             {
                 Some(checked) => {
                     let fold = folds.get(&index).copied().unwrap_or_default();
+                    if let Some(guard) = &checked.guards.entry
+                        && guard.consequence.is_none()
+                    {
+                        bare_requires.insert(at, guard.predicate.clone());
+                    }
                     let entry_guard = match &checked.guards.entry {
                         Some(guard) => lower_guard(program, guard, fold.entry)?,
                         None => None,
@@ -1581,6 +1646,7 @@ fn assemble(
     Ok(Assembled {
         set,
         functions: names,
+        bare_requires,
         tests: lowered_tests,
     })
 }
@@ -1752,7 +1818,7 @@ fn member_record(
 
 /// The signature record of the function `data`: the member's record for a
 /// default body, an ordinary one otherwise.
-fn function_record(
+pub(super) fn function_record(
     program: &Program<'_>,
     data: &FnData<'_>,
     signature: FnType,
@@ -1784,6 +1850,283 @@ fn function_record(
         effects::procs::callable_type(program, data, signature),
         &associated,
     )
+}
+
+/// The body of a declared type of the kind `kind`, as its definition holds
+/// it; `None` for a kind that has no definition of its own.
+fn type_body(kind: &TypeKind) -> Option<TypeBody> {
+    Some(match kind {
+        TypeKind::Variant(cases) => TypeBody::Variant(
+            cases
+                .iter()
+                .map(|case| {
+                    Case::new(
+                        case.name.clone(),
+                        case.fields.clone().unwrap_or_default(),
+                    )
+                })
+                .collect(),
+        ),
+        TypeKind::Wrapper(representation) => TypeBody::Wrapper(representation.clone()),
+        TypeKind::Tuple(components) => TypeBody::Tuple(components.clone()),
+        TypeKind::Record(fields) => TypeBody::Record(fields.clone()),
+        TypeKind::Scalar(_)
+        | TypeKind::List
+        | TypeKind::Pending
+        | TypeKind::Faulty
+        | TypeKind::Unsupported => return None,
+    })
+}
+
+/// The canonical signature record of every local declaration in scope of
+/// `program` that has one, by identity, as the claim states it
+/// (`docs/spec/06-runtime.md`, "Open signatures"): a function, a member of
+/// an interface, and a module value with the record `@types.v2` writes; a
+/// type with its binders and the representation type of an `of` body; a
+/// case with its owner's binders and the record of its fields, the empty
+/// tuple when it has none; an interface with its binders; a test as the
+/// procedure the runner calls. An associated type has no record. A
+/// declaration whose record the check could not build has none here.
+pub(super) fn signature_records(program: &Program<'_>) -> BTreeMap<String, String> {
+    let local = |module: usize| {
+        program
+            .modules
+            .get(module)
+            .is_some_and(|data| data.in_scope && !data.embedded)
+    };
+    let encode = |record: Result<SignatureRecord, String>| {
+        record.and_then(|record| record.encode().map_err(|error| error.to_string()))
+    };
+    let binders_only = |binders: &[Binder]| {
+        encode_binders(binders)
+            .ok()
+            .map(|binders| format!("{{binders: {binders}}}"))
+    };
+    let mut records = BTreeMap::new();
+    for (index, data) in program.functions.iter().enumerate() {
+        if !local(data.module) || !program.supported_fn(index) {
+            continue;
+        }
+        let Some(signature) = data.signature.clone() else {
+            continue;
+        };
+        if let Ok(text) = encode(function_record(program, data, signature)) {
+            records.insert(data.identity.clone(), text);
+        }
+    }
+    for (index, data) in program.values.iter().enumerate() {
+        if !local(data.module) || !program.supported_value(index) {
+            continue;
+        }
+        if let Some(Ok(info)) = data.ty.as_ref().map(encode_type) {
+            records.insert(
+                data.identity.clone(),
+                format!("{{binders: [] typeInfo: {info}}}"),
+            );
+        }
+    }
+    for data in &program.types {
+        let Some(module) = program.modules.get(data.module) else {
+            continue;
+        };
+        if !local(data.module) {
+            continue;
+        }
+        let Some(definition) = type_definition(program, data) else {
+            continue;
+        };
+        let record = match definition.representation_type() {
+            Some(representation) => encode(
+                SignatureRecord::new(definition.parameters().to_vec(), representation)
+                    .map_err(|error| error.to_string()),
+            )
+            .ok(),
+            None => binders_only(definition.parameters()),
+        };
+        if let Some(record) = record {
+            records.insert(data.identity.clone(), record);
+        }
+        if let TypeKind::Variant(cases) = &data.kind {
+            for case in cases {
+                let fields = case.fields.clone().unwrap_or_default();
+                let info = if fields.is_empty() {
+                    Ok(Type::Tuple(Vec::new()))
+                } else {
+                    NamedTypes::new(fields)
+                        .map(Type::Record)
+                        .map_err(|error| error.to_string())
+                };
+                let record = info.and_then(|info| {
+                    SignatureRecord::new(definition.parameters().to_vec(), info)
+                        .map_err(|error| error.to_string())
+                });
+                if let Ok(text) = encode(record) {
+                    records.insert(
+                        program.identity_of(
+                            &module.path,
+                            module.embedded,
+                            &data.name,
+                            "@case",
+                            &case.name,
+                        ),
+                        text,
+                    );
+                }
+            }
+        }
+    }
+    for data in &program.interfaces {
+        let Some(module) = program.modules.get(data.module) else {
+            continue;
+        };
+        if !local(data.module) {
+            continue;
+        }
+        let Some(id) = data.id.as_ref() else {
+            continue;
+        };
+        if let Some(record) = binders_of(program, &data.params, &data.bounds)
+            .ok()
+            .and_then(|binders| binders_only(&binders))
+        {
+            records.insert(id.seed().to_owned(), record);
+        }
+        let associated = data
+            .associated
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect::<Vec<_>>();
+        for member in data
+            .members
+            .iter()
+            .filter(|member| member.default.is_none())
+        {
+            let record = member_record(
+                program,
+                &member.binders,
+                &member.bounds,
+                member.receiver,
+                effects::members::member_type(member),
+                &associated,
+            );
+            if let Ok(text) = encode(record) {
+                records.insert(
+                    program.identity_of(
+                        &module.path,
+                        module.embedded,
+                        &data.name,
+                        effects::members::identity_kind(member),
+                        &member.name,
+                    ),
+                    text,
+                );
+            }
+        }
+    }
+    for test in &program.tests {
+        let Some(module) = program.modules.get(test.module) else {
+            continue;
+        };
+        if !module.in_scope || module.embedded {
+            continue;
+        }
+        let procedure = NamedTypes::new(Vec::new()).map(|labels| {
+            Type::Proc(Box::new(ProcType {
+                parameters: effects::procs::test_world(program, test)
+                    .map(|(_, world)| world)
+                    .into_iter()
+                    .collect(),
+                labels,
+                result: Type::Void,
+                effects: match effects::procs::test_context(program, test) {
+                    BodyContext::Procedure(row) => row,
+                    BodyContext::Pure => Row::empty(),
+                },
+            }))
+        });
+        let record =
+            procedure
+                .map_err(|error| error.to_string())
+                .and_then(|procedure| {
+                    SignatureRecord::new(Vec::new(), procedure)
+                        .map_err(|error| error.to_string())
+                });
+        if let Ok(text) = encode(record) {
+            records.insert(
+                program.identity_of(
+                    &module.path,
+                    module.embedded,
+                    "",
+                    "@test",
+                    &test.name,
+                ),
+                text,
+            );
+        }
+    }
+    records
+}
+
+/// The definition of the declared type `data` as its header gives it: its
+/// binders with their bounds, its body, and the visibility of its
+/// representation; `None` for a kind with no definition of its own, or one
+/// the check could not build. The invariant is a body's, so it is absent.
+fn type_definition(
+    program: &Program<'_>,
+    data: &super::declare::TypeData<'_>,
+) -> Option<TypeDefinition> {
+    let (Some(id), Some(body)) = (data.id.clone(), type_body(&data.kind)) else {
+        return None;
+    };
+    let binders = binders_of(program, &data.params, &data.bounds).ok()?;
+    let visibility = if data.representation_public {
+        Visibility::Public
+    } else {
+        Visibility::Private
+    };
+    TypeDefinition::new(id, binders, body, None, visibility).ok()
+}
+
+/// The definition of every local declared type in scope of `program` that
+/// has one, by identity ([`type_definition`]).
+fn type_definitions(program: &Program<'_>) -> BTreeMap<String, TypeDefinition> {
+    program
+        .types
+        .iter()
+        .filter(|data| {
+            program
+                .modules
+                .get(data.module)
+                .is_some_and(|module| module.in_scope && !module.embedded)
+        })
+        .filter_map(|data| {
+            Some((data.identity.clone(), type_definition(program, data)?))
+        })
+        .collect()
+}
+
+/// The encoded implementation record of every usable `impl` block of the
+/// local modules in scope of `program` whose record the check could build,
+/// as the `@types.v2` document lists them.
+fn implementation_records(
+    program: &Program<'_>,
+) -> Vec<super::facts::WrittenImplementation> {
+    program
+        .impls
+        .iter()
+        .filter_map(|data| {
+            let module = program
+                .modules
+                .get(data.module)
+                .filter(|module| data.usable && module.in_scope && !module.embedded)?;
+            let record = implementation_record(program, data).ok()??.encode().ok()?;
+            Some(super::facts::WrittenImplementation {
+                source_id: Arc::clone(&module.source_id),
+                head: data.head,
+                record,
+            })
+        })
+        .collect()
 }
 
 /// The implementation record of `data`, when its interface is supported.
@@ -1828,8 +2171,66 @@ fn entry(program: &Program<'_>, layout: &Layout) -> Option<usize> {
         .and_then(|(index, _)| layout.functions.get(index).copied().flatten())
 }
 
-/// The `@types.v2` document of the local declarations in scope.
-fn types_document(program: &Program<'_>, obligations: &[Obligation]) -> Option<String> {
+/// One record of the `@types.v2` document: its sort key, the source and
+/// span it is written at, and its text.
+#[derive(Clone, Debug)]
+struct TypesEntry {
+    key: String,
+    source_id: Arc<str>,
+    span: ByteSpan,
+    text: String,
+}
+
+/// The records of the `@types.v2` document of the local declarations in
+/// scope, kept until the facts are final: the document holds those of the
+/// declarations whose header is decided and the obligations of the sound
+/// ones ([`TypesEntries::document`]).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct TypesEntries {
+    values: Vec<TypesEntry>,
+    callables: Vec<TypesEntry>,
+    implementations: Vec<TypesEntry>,
+}
+
+impl TypesEntries {
+    /// The document of the records at which `keeps` holds, by source and
+    /// span, with `obligations`.
+    pub(crate) fn document(
+        &self,
+        obligations: &[Obligation],
+        keeps: impl Fn(&str, ByteSpan) -> bool,
+    ) -> String {
+        let join = |entries: &[TypesEntry]| {
+            entries
+                .iter()
+                .filter(|entry| keeps(&entry.source_id, entry.span))
+                .map(|entry| entry.text.as_str())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        format!(
+            "{{format: @types.v2 moduleValues: [{}] callables: [{}] implementations: [{}] obligations: [{}]}}\n",
+            join(&self.values),
+            join(&self.callables),
+            join(&self.implementations),
+            obligations
+                .iter()
+                .map(Obligation::record)
+                .collect::<Vec<_>>()
+                .join(" ")
+        )
+    }
+}
+
+/// The records of the `@types.v2` document of the local declarations in
+/// scope; `None` when one does not encode.
+fn types_entries(program: &Program<'_>) -> Option<TypesEntries> {
+    let at = |module: usize, span: ByteSpan| {
+        program
+            .modules
+            .get(module)
+            .map(|data| (Arc::clone(&data.source_id), span))
+    };
     let local = |module: usize| {
         program
             .modules
@@ -1842,14 +2243,17 @@ fn types_document(program: &Program<'_>, obligations: &[Obligation]) -> Option<S
             continue;
         }
         let ty = data.ty.as_ref()?;
-        values.push((
-            data.identity.clone(),
-            format!(
+        let (source_id, span) = at(data.module, data.view.construct().span())?;
+        values.push(TypesEntry {
+            key: data.identity.clone(),
+            source_id,
+            span,
+            text: format!(
                 "{{declaration: \"{}\" typeInfo: {}}}",
                 data.identity,
                 encode_type(ty).ok()?
             ),
-        ));
+        });
     }
     let mut callables = Vec::new();
     for (index, data) in program.functions.iter().enumerate() {
@@ -1858,14 +2262,17 @@ fn types_document(program: &Program<'_>, obligations: &[Obligation]) -> Option<S
         }
         let signature = data.signature.clone()?;
         let record = function_record(program, data, signature).ok()?;
-        callables.push((
-            data.identity.clone(),
-            format!(
+        let (source_id, span) = at(data.module, data.view.construct().span())?;
+        callables.push(TypesEntry {
+            key: data.identity.clone(),
+            source_id,
+            span,
+            text: format!(
                 "{{declaration: \"{}\" signature: {}}}",
                 data.identity,
                 record.encode().ok()?
             ),
-        ));
+        });
     }
     // An abstract member has no function; a default member is one above.
     for data in &program.interfaces {
@@ -1901,13 +2308,16 @@ fn types_document(program: &Program<'_>, obligations: &[Obligation]) -> Option<S
                 &associated,
             )
             .ok()?;
-            callables.push((
-                identity.clone(),
-                format!(
+            let (source_id, span) = at(data.module, member.span)?;
+            callables.push(TypesEntry {
+                text: format!(
                     "{{declaration: \"{identity}\" signature: {}}}",
                     record.encode().ok()?
                 ),
-            ));
+                key: identity,
+                source_id,
+                span,
+            });
         }
     }
     let mut implementations = Vec::new();
@@ -1918,31 +2328,20 @@ fn types_document(program: &Program<'_>, obligations: &[Obligation]) -> Option<S
         let record = implementation_record(program, data).ok()??;
         let contract = record.contract().encode().ok()?;
         let receiver = encode_open_type(record.receiver()).ok()?;
-        implementations.push(((contract, receiver), record.encode().ok()?));
+        let (source_id, span) = at(data.module, data.head)?;
+        implementations.push(TypesEntry {
+            key: format!("{contract}\u{0}{receiver}"),
+            source_id,
+            span,
+            text: record.encode().ok()?,
+        });
     }
-    implementations.sort();
-    values.sort();
-    callables.sort();
-    let join = |entries: Vec<(String, String)>| {
-        entries
-            .into_iter()
-            .map(|(_, text)| text)
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    Some(format!(
-        "{{format: @types.v2 moduleValues: [{}] callables: [{}] implementations: [{}] obligations: [{}]}}\n",
-        join(values),
-        join(callables),
-        implementations
-            .into_iter()
-            .map(|(_, text)| text)
-            .collect::<Vec<_>>()
-            .join(" "),
-        obligations
-            .iter()
-            .map(Obligation::record)
-            .collect::<Vec<_>>()
-            .join(" ")
-    ))
+    for entries in [&mut values, &mut callables, &mut implementations] {
+        entries.sort_by(|left, right| left.key.cmp(&right.key));
+    }
+    Some(TypesEntries {
+        values,
+        callables,
+        implementations,
+    })
 }

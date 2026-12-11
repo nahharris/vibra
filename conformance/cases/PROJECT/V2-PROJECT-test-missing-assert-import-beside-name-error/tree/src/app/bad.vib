@@ -1,0 +1,6 @@
+fn bad
+  returns n: I32
+  visibility @public
+  do
+    return missing()
+endfn

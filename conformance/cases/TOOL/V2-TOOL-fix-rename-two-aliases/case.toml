@@ -1,0 +1,13 @@
+id = "V2-TOOL-fix-rename-two-aliases"
+rule = "V2-TOOL-fix-rename-two-aliases"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a module imports the renamed type under two aliases: both aliases stay, both locators change, and the result is accepted"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

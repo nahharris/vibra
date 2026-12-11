@@ -1,0 +1,8 @@
+{
+  format: @testRun.v2
+  result: @command.operationalFailure
+  tests: [
+    {name: @tests.run."a spins" result: @test.exhausted auditTrace: {format: @auditTrace.v2 revision: "sha256:36d796e2e2e29f827bcbf87e6da406a7179cf7753f219d59b733f55d6da9c9f1" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
+    {name: @tests.run."b passes" result: @test.passed auditTrace: {format: @auditTrace.v2 revision: "sha256:36d796e2e2e29f827bcbf87e6da406a7179cf7753f219d59b733f55d6da9c9f1" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
+  ]
+}

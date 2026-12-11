@@ -1,0 +1,15 @@
+id = "V2-TOOL-fix-query-caller-of-broken-signature"
+rule = "V2-TOOL-fix-query-caller-of-broken-signature"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: no fact is more certain than its inputs; a declaration that reads the signature of a broken one has no exact fact"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/sound.vib:108'
+include = ["context", "type", "signature", "effects"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

@@ -1,0 +1,6 @@
+fn f
+  takes {s: Str}
+  returns n: U64
+  do
+    return Str.length(s)
+endfn

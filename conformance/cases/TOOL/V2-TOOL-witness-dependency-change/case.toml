@@ -1,0 +1,12 @@
+id = "V2-TOOL-witness-dependency-change"
+rule = "V2-TOOL-witness-dependency-change"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: f calls g and g's body changes: g's and f's witnesses change; tree/ and variant/ are the two programs"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

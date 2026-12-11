@@ -1,0 +1,17 @@
+use @app.model.Pair enduse
+
+interface Display
+  visibility @public
+  fn render
+    takes {value: Self}
+    returns text: Str
+  endfn
+  impl Pair
+    fn render
+      takes {value: Self}
+      returns text: Str
+      do
+        return "pair"
+    endfn
+  endimpl
+endinterface
