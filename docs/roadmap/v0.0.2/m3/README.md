@@ -234,7 +234,7 @@ this one in the dependency graph; no two of them own one file.
 | 41 | [repair-seeding](steps/41-repair-seeding.md) | evidence | 40 | 15, 34, 35, 36, 37, 38 | `examples` | [list](steps/41-repair-seeding.md#files-owned) | landed |
 | 42 | [repair-run](steps/42-repair-run.md) | evidence | 41 | 15, 34, 35, 36, 37, 38 | none | [list](steps/42-repair-run.md#files-owned) | landed |
 | 43 | [repair-record](steps/43-repair-record.md) | evidence | 42 | 15, 34, 35, 36, 37, 38 | none | [list](steps/43-repair-record.md#files-owned) | landed |
-| 44 | [m3-exit](steps/44-m3-exit.md) | evidence | 38, 43 | — | `vibra-conformance`, `vibra-cli`, `conformance/cases` | [list](steps/44-m3-exit.md#files-owned) | planned |
+| 44 | [m3-exit](steps/44-m3-exit.md) | evidence | 38, 43 | — | `vibra-conformance`, `vibra-cli`, `conformance/cases` | [list](steps/44-m3-exit.md#files-owned) | landed |
 
 ### How the steps run
 

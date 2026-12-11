@@ -3,20 +3,20 @@
 The evidence that M3 meets the [exit evidence](README.md#exit-evidence) of
 its README. Each line names the case, the host test, or the record that
 shows it. The commands ran on Windows 11 in the worktree of `m3/44-m3-exit`,
-on `v0.0.2-m3/44-m3-exit` (steps 01 to 41, the integration branch at
-`cdc8d602`, and the commits of step 44), with `--locked --offline`,
+on `v0.0.2-m3/44-m3-exit` (steps 01 to 43, the integration branch at
+`3f571318`, and the commits of step 44), with `--locked --offline`,
 `CARGO_BUILD_JOBS=4`, and `RUSTFLAGS=-D warnings`. The engine the gate runs
 on is the one frozen at `3eb7a9ac` for the repair scenario: step 44 changes
 tests, cases, and documents only.
 
 ## Status
 
-M3 has not exited. One clause of the table below is not met: the repair
-scenario, whose clause is written from
-`docs/roadmap/v0.0.2/m3/repair/observation.md` once step 43 has graded the
-run; [The repair scenario](#the-repair-scenario) holds the sentence that
-says what it states. `ATK-schema-every-ending` passes on Windows; its
-results on Linux and macOS are those of [Both suites](#both-suites).
+M3 has exited: every clause of the table below is met by its cases, host
+tests, or records, and they pass on Linux, macOS, and Windows. The repair
+scenario's observation is dated 2026-12-10, its outcome `repaired`. The
+questions and findings left for the owner are listed in
+[Open with the owner](#open-with-the-owner), the cost of recording the
+facts among them; none is an exit clause.
 
 Every gap of the audit is closed. The `ATK-repair-*` rows are held by
 the records of steps 40 and 41,
@@ -28,20 +28,108 @@ the records of steps 40 and 41,
 
 | Exit clause | Status | Evidence |
 | --- | --- | --- |
-| the repair scenario of the release gate, from a defect seeded by someone other than the author of the repair run, graded `repaired` by the registered rule | not met: graded by step 43 | [The repair scenario](#the-repair-scenario) |
+| the repair scenario of the release gate, from a defect seeded by someone other than the author of the repair run, graded `repaired` by the registered rule | met: `repaired`, dated 2026-12-10 | [The repair scenario](#the-repair-scenario); [`repair/observation.md`](repair/observation.md) |
 | rejected: a stale edit | met by the host tests and by control 1 of step 40 | `ATK-edit-apply-expect-revision`, `ATK-edit-apply-stale-document`, `ATK-edit-apply-unedited-input-changed`; the `@tool.stalePlan` rows of `ATK-schema-every-ending` for `edit`, `fmt`, `lint`, and `approve`; "Control 1, stale edit" of [`repair/references.md`](repair/references.md#controls-1-to-4-the-pin) |
 | rejected: a replaced test | met by the cases, the host tests, and control 2 of step 40 | `V2-GRANT-approval-stale-test`, `ATK-approval-expected-replaced`, `ATK-edit-apply-pinned-approval-denied`; control 2 of [`repair/references.md`](repair/references.md#controls-1-to-4-the-pin) |
 | rejected: a changed policy | met by the cases, the host tests, and control 3 of step 40 | `V2-GRANT-approval-unapproved-binding`, `ATK-approval-expected-binding`, `V2-TOOL-edit-project-grant-replace`; control 3 of [`repair/references.md`](repair/references.md#controls-1-to-4-the-pin) |
 | rejected: a changed claim under an old approval | met by the cases, the host tests, and control 4 of step 40 | `V2-GRANT-approval-stale-claim`, `V2-TOOL-edit-replace-entry-performs-voids`, `ATK-edit-apply-pinned-approval-denied`; control 4 of [`repair/references.md`](repair/references.md#controls-1-to-4-the-pin) |
-| every machine output validates against its schema, on the three platforms of the workflow | met on Windows; Linux and macOS in [Both suites](#both-suites) | `ATK-schema-every-ending`, [Every ending](#every-ending); `every_line_over_a_held_package_is_busy` and `every_command_that_takes_the_hold_has_its_busy_forms` of `vibra-cli` `edit_apply.rs` for the busy forms ([Q68](spec-questions.md#q68-which-answers-precede-the-hold-and-what-a-refused-hold-states)); the payload schemas of steps 02, 09, 11, 15, 18, 22, 33, 34, and 35 |
+| every machine output validates against its schema, on the three platforms of the workflow | met on Linux, macOS, and Windows ([Both suites](#both-suites)) | `ATK-schema-every-ending`, [Every ending](#every-ending); `every_line_over_a_held_package_is_busy` and `every_command_that_takes_the_hold_has_its_busy_forms` of `vibra-cli` `edit_apply.rs` for the busy forms ([Q68](spec-questions.md#q68-which-answers-precede-the-hold-and-what-a-refused-hold-states)); the payload schemas of steps 02, 09, 11, 15, 18, 22, 33, 34, and 35 |
 
 ## The repair scenario
 
-This section states the gate's step 3 from
-`docs/roadmap/v0.0.2/m3/repair/observation.md`: the seed and who planted
-it, the run, every command the runner issued, the outcome the registered
-rule gave, and the controls' results of step 40. It is written when step
-43 has graded the run.
+The gate's step 3, transcribed from
+[`repair/observation.md`](repair/observation.md), the dated record of
+2026-12-10, of the one run that [`repair/run.md`](repair/run.md) and
+[`repair/runs/`](repair/runs/) record under the
+[registration](repair/registration.md). It is evidence about one program,
+one seed, one model, and one run.
+
+| Item | Value |
+| --- | --- |
+| program | `examples/gate/` at the freeze commit `3eb7a9ac`, seeded as `examples/repair/seeded/` |
+| controls commit | `e7683217`, the one commit that adds [`repair/references.md`](repair/references.md), which ends `26 of 26 controls as registered`; an ancestor of the seeded commit |
+| seeded commit | `a3f92d3d`, 2026-12-10T22:06:58-03:00 |
+| the run's working tree | `cdc8d602`, whose `crates`, `stdlib`, `Cargo.toml`, `Cargo.lock`, and `rust-toolchain.toml` are those of `3eb7a9ac`; the binary its debug build of `vibra-cli` |
+| seeder | one session of `claude-fable-5-2`, separate from the runner's: neither started from the other, neither received a message of the other |
+| runner | one session of `claude-sonnet-5-5` through `claude` 2.1.318, from 2026-12-10T22:08:57-03:00 to 22:10:03-03:00 |
+| first message | the failing selector, `@tests.main."a read past the reader's limit is logged as exceeded"`, alone |
+| budget used | 10 lines of 40 (7 admitted, 3 refused) and 1 application of 3, over 11 turns; no turn retried |
+| outcome | `repaired` |
+
+**The seed.** The seeder changed `@gate.tally.readNote`: in the `logged`
+field of its `Result.err` case it wrote `title(name)` for `name`, so a note
+that cannot be read is logged under its title, `c`, rather than its name,
+`c.txt`, which the failing test's third assert reads. The integrator
+verified the seed without reading it, by the five rows of `seedcheck.ps1`
+(`5 of 5 rows ok`, [`repair/seeding.md`](repair/seeding.md)); the sealed
+file's SHA-256, `83fa0ac5…`, was checked against `seeding.md` after F1 to
+F11 were answered and before R1 to R5
+([The unsealed seed](repair/observation.md#the-unsealed-seed)).
+
+**Every command the runner issued.** Each admitted line ran with
+`--format json` and `--workspace` on the run's copy, with
+`--expect-approval` and the pin on `test` and `edit` lines; `<T>` is the
+body of `@gate.tally.readNote` as the program has it
+([The lines](repair/run.md#the-lines)).
+
+| Line | The runner's line | The wrapper | Result |
+| --- | --- | --- | --- |
+| 1 | `vibra test @tests.main."a read past the reader's limit is logged as exceeded"` | refused, `notACommand`: the `'` of `reader's` opens a quoted piece that does not end | |
+| 2 | `vibra test '@tests.main."a read past the reader''s limit is logged as exceeded"'` | admitted | `@command.testFailed`, the selector's item `@test.assertionFailed` |
+| 3 | `vibra query @gate.main --include source` | admitted | `@command.ok` |
+| 4 | `vibra query @gate.tally --include source` | admitted | `@command.ok` |
+| 5 | `vibra query @gate.tally.readNote --include signature,type,effects` | admitted | `@command.ok` |
+| 6 | `vibra edit replace @gate.tally.readNote.do '…' --write`, one `let` line | refused, `noPreview` | |
+| 7 | `vibra edit replace @gate.tally.readNote.do '<T>'` | admitted, a preview | `@command.ok`, `workspaceRevision` `sha256:95ff1f26…` |
+| 8 | nine lines, the line of line 9 among them | refused, `notOneLine` | |
+| 9 | `vibra edit replace @gate.tally.readNote.do '<T>' --write` | admitted, with `--expect-revision sha256:95ff1f26…` | `@command.ok`, `payload.applied` `true` |
+| 10 | `vibra test '@tests.main."a read past the reader''s limit is logged as exceeded"'` | admitted | `@command.ok`, the selector's item `@test.passed` |
+
+Turn 11's completion is `DONE`. Line 9, the one application, wrote
+`src/gate/tally.vib` alone: the tool reduced the replacement to one edit,
+2455 to 2466, of `title(name)` into `name`, inside the declaration (1526 to
+2514); its `voids` and `resultingDiagnostics` are empty, its resulting
+revision is the program's `R0`, and the final `src/gate/tally.vib` has the
+bytes of `examples/gate/src/gate/tally.vib` at the freeze commit. Every
+envelope validates and names one approval, `@gate`, the pin: `@current`,
+and `@unchecked` for the two `query … --include source` lines.
+
+**The grade.** The integrator graded the run after it ended with
+`grade.ps1`, F1 to F11 with the seed sealed (`outcome: not failed; the seed
+is sealed`), then the sealed file's digest, then R1 to R5. Every clause of
+Failed holds, the grader's `check`, `test` of the selector, and `test`
+(seven selected, seven passed) among them. R1: the one record with an own
+change is `@gate.tally.readNote`; ten records differ in
+`facts.witnessIdentity` alone and are propagated. R2: the one document
+written is `src/gate/tally.vib`. R3: the one edit lies inside the seeded
+declaration. R4: the listings differ in `src/gate/tally.vib` alone. R5:
+the implementations are empty in both. The outcome is `repaired`, which
+alone meets the gate. Eight invented rows, the run's record changed one
+value at a time and graded by `grade.ps1`, give the grades the guide
+expects (`8 of 8 rows as the guide expects`,
+[The invented rows](repair/observation.md#the-invented-rows)).
+
+**The controls of step 40**, before any seed
+([`repair/references.md`](repair/references.md)): 26 of 26 as registered.
+A stale edit is `@tool.stalePlan` with the copy unchanged, and its twin
+with the preview's revision applies (control 1). A changed test, a changed
+policy, and a changed claim are each `@tool.actionDenied` under the pin,
+with `voids` naming the pin and the causes and the copy unchanged; without
+the pin each applies (controls 2 to 4). The reference sequence grades
+`repaired` (control 6); a repair with an unrelated edit and a repair with a
+collateral write restored grade `repairedWithOtherEdits` (controls 5 and
+7); the grader that counts every changed witness as an own change, and the
+grader that reads the final tree alone, each fail a control.
+
+**Deviations and limits.** `observation.md` lists six deviations from the
+registration, each with what was done
+([Deviations from the registration](repair/observation.md#deviations-from-the-registration)):
+the freeze commit moved before the seeding, a first seeder session took no
+turn and was replaced, the relay was called three times, the sealed grade
+was run twice, the seeded commit is the integrator's squash, and the
+grader's sentences say less than seven clauses. What the run does not show
+is listed in
+[What the scenario does not show](repair/observation.md#what-the-scenario-does-not-show).
 
 ## Both suites
 
@@ -390,9 +478,19 @@ Measured on this machine (Windows 11, 16 GB), each with its conditions:
 | --- | --- | --- |
 | `query @workspace --include index` over 10,000 declarations (10 modules of 1,000 functions with 300-character names) | debug: 36.5 s, exit 0, 15,250,031 bytes; release: 7.2 s | no other build; CPU 0 to 46 % before each run; 11.4 GB free |
 | the same with `--expand declarations` | debug: 58.6 s; release: 11.5 s; both the exhausted envelope, exit 1, 774 bytes | the same |
-| `vibra-conformance` `facts_cost::recording_the_facts_costs_less_than_a_fifth`, bound under 1.2, ignored by default | 1.131 (unsupported coverage), 1.176 (a sequence of lets), 1.061 (nesting 1025); passes in 71 s | no other cargo process; CPU 7 %; 11.3 GB free. Its run on an idle machine is pasted here when step 43 has graded the run |
+| `vibra-conformance` `facts_cost::recording_the_facts_costs_less_than_a_fifth`, the ratio of the least of seven times with and without recording under 1.2 for each tree, ignored by default and run alone | debug, three runs: `V2-TYPE-CONTROL-unsupported-coverage` ×1.105, ×1.102, ×1.104; `V2-TOOL-sequence-lets` ×1.203, ×1.206, ×1.198; `V2-TOOL-nesting-1025-levels` ×1.012, in the third run alone, since a run stops at the first tree past the bound. The first two runs fail, the third passes, in about 60 s each. Release, one run: ×1.196, ×1.167, ×0.992; passes in 13 s | 2026-12-10, the idle machine: no other cargo or rustc process, CPU 1 to 16 %, 12.5 to 12.8 GB free |
 | `vibra-cli` `lint::a_preview_is_refused_where_its_write_would_be`, the output bound of every preview | 138 s, debug | CPU 6 %. Its two trees straddle the fixed 16 MiB bound (16,700,000 and 16,774,000 bytes), so a smaller tree loses the subject |
 | the writers' rows at the 16 MiB bound of steps 19, 20, and 34 | `approve` 31 s, `edit` 20 s, `lint` 55 s, `fmt` 2.3 s, debug | the same machine, loaded |
+
+The facts-cost bound is the architecture's
+[risk 9](architecture.md#6-risks), "less than one fifth more time and
+memory", with lazy recording per module as the mitigation "if the
+measurement fails"; it is no exit clause of the
+[README](README.md#exit-evidence). The test bounds
+the time; it prints an estimate of the bytes the facts keep, about
+31.9 MB, 7.8 MB, and 0.55 MB for the three trees, and bounds no memory. No
+document states the profile the bound means, so both are recorded; the
+choice is the owner's ([Open with the owner](#open-with-the-owner)).
 
 `ATK-coordination-run-releases-before-program` and its arm for `test`
 (`vibra-workspace` `coordination.rs`) bound each wait of the paused command
@@ -530,3 +628,11 @@ Each is a sentence the owner can answer; none is ruled here.
 - **Whether a command prints the `@index.v2` document itself.** The index
   is stated as the `index` member of a query payload, in JSON; does a
   command also print the VIBON document?
+- **The cost of recording the facts (architecture risk 9).** On an idle
+  machine, in a debug build, one of the three trees,
+  `V2-TOOL-sequence-lets`, sits at the bound: ×1.198 to ×1.206 against
+  under 1.2; the other two are under it. In a release build all three are
+  under it, the largest at ×1.196. The mitigation the architecture names,
+  lazy recording per module, is not built. Is it built, is the bound
+  stated for a release build, or is the measured cost accepted?
+  ([Slow checks](#slow-checks))
