@@ -28,11 +28,12 @@
 //! its signature record the one it kept ([`vibra_types::Facts::signature`]).
 //! A reference's `to` is the declaration resolution bound the name to:
 //! a name is bound by resolution alone, so every `to` is stated. The index
-//! holds referential integrity: a reference's `from` is a foreign key, and
-//! every value it takes is an identity a record of the same index states,
-//! the `id` of a declaration record, of an implementation record, or of an
-//! entry of its `members` (Q66). The block's identity is derived once
-//! ([`crate::slot::block_identity`]), and a member's is resolution's.
+//! holds referential integrity: each field whose value is a declaration's
+//! identity is a foreign key, and every such identity that names a
+//! declaration of the local package is one a record of the same index
+//! states, the `id` of a declaration record, of an implementation record,
+//! or of an entry of its `members` (Q66). The block's identity is derived
+//! once (`slot::block_identity`), and a member's is resolution's.
 //!
 //! The member is the index's JSON form: its fields in the order of the
 //! VIBON document, atoms keeping their `@`, absent optional fields `null`.
