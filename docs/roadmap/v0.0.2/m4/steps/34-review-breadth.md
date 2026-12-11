@@ -31,8 +31,9 @@ Crates: none.
    of the nine cases; is each expectation what the chapters require?
    Does the comparison compare everything the exit names: result, exit
    code, trace? Is anything excused from it? Can a `matched` cell be
-   true by accident of an empty document? Does the counting driver see
-   every dispatch the executable's twin makes? Is any gap missing from
+   true by accident of an empty document? Does `Watched` see every
+   dispatch of each executor, and can a request reach the broker around
+   it? Is any gap missing from
    the inventory: take five constructs of the chapters at random and
    find each a row. Does any row run on Windows only without saying so
    elsewhere?

@@ -38,7 +38,8 @@ Crates: `vibra-conformance`, `conformance`.
 1. The stepper's arm of `observe`: `prepare_target`; `lower`, where a
    refusal answers `Unavailable` with the form's name; `verified`; an
    `Evaluator`; `run_with` on a new world driver with `Run` at the quota
-   and the memory profile's limit; the document. Invariant: each call
+   and the memory profile's limit, under `Watched`; the document, and the
+   recorded dispatches beside it. Invariant: each call
    builds its own world from the case's bytes; nothing is shared between
    two runs.
 2. The driver compares every case whose stepper cell is `matched` at
@@ -67,7 +68,7 @@ Crates: `vibra-conformance`, `conformance`.
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
 | `ATK-stepper-quota-invariance` | negative | the nine fixture cases on the stepper at both quotas; then a copy of the stepper's arm that drops the last event at a quota of one | each document equals the expectation at both quotas; the copy is reported with the quota and the first difference | 06: "The executable corpus is run both with an unrestricted scheduling quota and with a quota of one. Results, traps and their origins, typed outcomes, and the order of completed events MUST agree." |
-| `ATK-native-trap-origin` | negative | the trap row of task 4, on the interpreter and on the stepper at both quotas | the same trap code and the same origin record in the three documents; the origin is the `await`'s span | 06: "The observation holds the exact trap code and the source origin record, or no origin when none is known, and every executor MUST agree on them." |
+| `ATK-native-trap-origin` | negative | the trap row of task 4, on the interpreter once and on the stepper at both quotas | the same trap code and the same origin record in the three documents; the origin is the `await`'s span | 06: "The observation holds the exact trap code and the source origin record, or no origin when none is known, and every executor MUST agree on them." |
 | the whole corpus is classified | positive | every row of the parity inventory through the stepper | matched, or unavailable with a form of the lowering's refusal list; none failed | 07: "Every admitted source form lowers, verifies, and emits completely, or the profile fails. A program is never partly executed." |
 | fresh worlds | positive | one case run twice in one process, in both orders of executor | equal documents; the world's counters start at zero each time | 07: "Each required executor runs it in its own fresh, equivalent world." |
 | a failed match fails the runner | negative | a copy of the inventory that marks an unavailable case `matched` | the runner's status is non-zero and names the case | 07: "A listed match that fails, fails the gate." |

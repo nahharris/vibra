@@ -20,14 +20,13 @@ Crates: `vibra-codegen`, `vibra-nexus-bridge`.
 | `crates/vibra-codegen/src/function.rs:305` | `fn inst(&mut self, inst: &Inst) -> Result<(), EmitError> {` | the arm of the plan instruction |
 | `crates/vibra-codegen/src/function.rs:449` | `Terminator::Call {` | the arm that gains the plan callee |
 | `crates/vibra-codegen/src/function.rs:411` | `fn terminator(&mut self, term: &Terminator) -> Result<(), EmitError> {` | where a transfer ends a step |
-| `crates/vibra-nexus-bridge/src/lib.rs:201` | `pub const ROUTINES: &[Routine] = &[` | gains three rows |
+| `crates/vibra-nexus-bridge/src/lib.rs:201` | `pub const ROUTINES: &[Routine] = &[` | the list, in `routines.rs` since step 14, gains three rows |
 | `crates/vibra-nexus-bridge/src/abi.rs:33` | `pub const STATUS_WAIT: u32 = 4;` | the statuses a transfer answers; none is added |
 | `crates/vibra-codegen/tests/it/totality.rs:432` | `fn every_terminator_the_stepper_runs_is_generated() {` | covers the plan callee |
 
 ## Files owned
 
 - `crates/vibra-codegen/`
-- `crates/vibra-nexus-bridge/src/lib.rs`
 - `crates/vibra-nexus-bridge/src/routines.rs`
 - `crates/vibra-nexus-bridge/src/generated.rs`
 - `crates/vibra-nexus-bridge/tests/it/fixture.rs`

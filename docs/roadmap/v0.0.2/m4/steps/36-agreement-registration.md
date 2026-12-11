@@ -28,18 +28,27 @@ Crates: none.
 ## Ordered tasks
 
 1. Write the registration: the freeze commit; the nine case ids; the
-   three executors and two quotas; the commands, each a single `cargo`
+   three executors and the quotas each is run at, the interpreter once
+   and the other two at both; the commands, each a single `cargo`
    invocation, in order, with the profile and the target directories; the
-   expected line count and form of the output of
-   `differential::slice_agrees`; the tests that show no operation is
+   expected output of `differential::slice_agrees`, 45 lines, and its
+   form; the tests that show no operation is
    submitted twice; the inventory tests; and for each of Windows, Linux,
    and macOS, which commands run and which print a reason.
-2. State agreement: every document equals its case's expectation byte
-   for byte, at both quotas, on the three executors, on Windows; on Linux
-   and macOS the interpreter and the stepper do, and the native lines
-   print their reason. State failure: any difference, any `NOT RUN` on
-   Windows, any change under the frozen directories.
-3. State the non-claims: one slice; one platform's executable; MSVC
+2. State agreement: every document agrees with its case's expectation
+   under the comparison of Q1, on each executor at each of its quotas, on
+   Windows; on Linux and macOS the interpreter and the stepper do, and
+   the eighteen native lines print their reason. State failure: any
+   difference, any `NOT RUN` on Windows, any change under the frozen
+   directories.
+3. State the bounds, which are only what the code decides: nine builds,
+   eighteen runs of an executable, 45 lines, and the greatest size of a
+   document. Record beside them, as information and as no bound, the
+   wall time and peak memory measured for each registered command, with
+   the profile and the conditions of the measurement (Windows, the dev
+   profile, the machine). Invariant: no bound of the registration can
+   fail on a slower machine with no change of code.
+4. State the non-claims: one slice; one platform's executable; MSVC
    tools present; no `build` command; no reproducible executable; no
    claim for any row the gap inventory marks.
 
@@ -49,6 +58,7 @@ Crates: none.
 | --- | --- | --- | --- | --- |
 | the registration is complete | positive | the document | a commit, commands, cases, quotas, platforms, agreement, failure, non-claims | M4 README, "Exit evidence" |
 | every command is a guide's | negative | each command against the validation blocks of steps 27, 31, 32, and 33 | each appears in one of them; none is new | execution model |
+| no bound measures the machine | negative | the bounds of the registration | each is a count or a size the code decides; a time or a memory figure appears only as recorded information with its conditions | architecture, section 6, risk 6 |
 | the freeze holds | negative | `git diff --stat` of the frozen directories between the freeze commit and this step's commit | empty | execution model |
 
 ## Diagnostics and schema changes

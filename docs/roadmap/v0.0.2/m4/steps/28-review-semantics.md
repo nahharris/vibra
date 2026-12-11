@@ -37,7 +37,10 @@ Crates: none.
    position no row holds? Does any index of a variant come from anywhere
    but a checked type? Can the launcher be made to read a recipe from
    outside the executable? Is a refusal ever partial?
-4. Rule on each finding: fixed in step 29, or tabled with an owner.
+4. The nine expectations again: the case directories are unchanged since
+   the rebase gate, or each changed field is derived anew, one sentence
+   per field, as that gate did.
+5. Rule on each finding: fixed in step 29, or tabled with an owner.
 
 ## Test matrix
 
@@ -45,6 +48,7 @@ Crates: none.
 | --- | --- | --- | --- | --- |
 | every invariant was attacked | positive | the review document | each listed invariant has an input and an outcome | architecture, section 3 |
 | every unsafe block was read | positive | the blocks the reports list | each has a verdict | 06: "One reviewed bridge is the only place in the workspace's source that contains unsafe or foreign-ABI operations." |
+| the expectations are the gate's | negative | `git diff --stat` of the nine case directories since the rebase gate's commit | empty, or every changed field listed with its sentence and a verdict | 07: "Expected results are never regenerated from native or stepper output to make a failure pass." |
 | every finding is ruled | negative | the findings | none without `fix` or `tabled` and an owner | execution model |
 
 ## Diagnostics and schema changes

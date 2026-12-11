@@ -1,8 +1,9 @@
 # Step 07: native-graph
 
 Kind: infrastructure. The five `-v1` crates are deleted, and every
-dependency edge the rest of the milestone needs is set at once, so that no
-later step edits a manifest, the lock file, or the architecture table.
+dependency edge the rest of the milestone needs, beyond those steps 02 and
+05 set while retyping, is set at once, so that no later step edits a
+manifest, the lock file, or the architecture table.
 Depends on: 05.
 Crates: `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`,
 `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`, `vibra-conformance`,
@@ -54,7 +55,9 @@ Crates: `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`,
 2. Set the edges of the architecture's graph: the bridge gains
    `vibra-host`; `vibra-build` gains `vibra-host` and `vibra-workspace`;
    `vibra-conformance` gains `vibra-build`, `vibra-lower`, `vibra-exec`,
-   `vibra-nexus`, `vibra-nexus-eval`. Set the test-only edges: the tests of
+   `vibra-nexus`, `vibra-nexus-eval`, and `vibra-host`; the bridge's test
+   edge to `vibra-ir`, which step 02 set, becomes the crate's own edge.
+   Set the test-only edges: the tests of
    `vibra-lower` name `vibra-workspace`, `vibra-nexus`, `vibra-nexus-eval`,
    and `vibra-host`; the tests of `vibra-nexus-eval` name `vibra-host`;
    the tests of `vibra-codegen` name `vibra-nexus-eval`. Invariant: the
@@ -67,6 +70,11 @@ Crates: `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`,
 4. Add the test of the single authority path: of the native crates only
    the bridge names `vibra-host`, and no native crate holds an
    implementation of `HostContext` outside a test.
+
+No file outside "Files owned" stops compiling when these tasks are done:
+step 05 left no source or test file naming a deleted crate, so deleting
+them and their manifest entries breaks nothing, and a new edge is used by
+no file yet.
 
 ## Test matrix
 

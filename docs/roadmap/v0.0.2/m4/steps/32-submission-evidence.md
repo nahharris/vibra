@@ -1,10 +1,10 @@
 # Step 32: submission-evidence
 
 Kind: evidence. The evidence that no host operation is submitted twice,
-at any quota, on any executor: a driver that counts dispatches per
-ordinal in process, the exact invocation limit of the fixture on the
-linked executable, and the state of the broker at every yield. The step
-adds tests and no mechanism.
+at any quota, on any executor: the dispatches `Watched` records at the
+boundary between each entry and the broker, the exact invocation limit of
+the fixture, and the state of the broker at every yield. The step adds
+tests and no mechanism.
 Depends on: 31.
 Crates: `vibra-conformance`.
 
@@ -21,9 +21,9 @@ Crates: `vibra-conformance`.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-workspace/src/run.rs:300` | `pub fn run_target_on<D: Driver>(` | the model: a run on a driver the test wraps |
+| `crates/vibra-workspace/src/run.rs:300` | `pub fn run_target_on<D: Driver>(` | the interpreter's run, which `run_with` gives an entry the test wraps in `Watched` |
 | `crates/vibra-host/src/broker.rs:850` | `pub fn new(driver: &'d mut dyn Driver, header: TraceHeader) -> Self {` | the broker every executor's requests pass |
-| `crates/vibra-ir/src/authority.rs:71` | `pub struct HostRequest<'v> {` | the ordinal a dispatch carries |
+| `crates/vibra-ir/src/authority.rs:71` | `pub struct HostRequest<'v> {` | the ordinal and the room a dispatch carries; a driver sees neither, so nothing is counted there |
 | `crates/vibra-nexus/src/lib.rs:61` | `pub enum Step {` | what a step answers; a yield is one of them |
 | `crates/vibra-nexus/src/lib.rs:102` | `pub fn run(ctx: &mut Context<'_>, code: &dyn Code, quota: u64) -> Outcome {` | the dispatcher the yield row drives one step at a time |
 | `crates/vibra-interp/src/lib.rs:55` | `pub const DEFAULT: Self = Self::new(256 * 1024 * 1024);` | the memory profile every executor shares |
@@ -32,38 +32,47 @@ Crates: `vibra-conformance`.
 
 - `crates/vibra-conformance/tests/it/differential.rs`
 - `crates/vibra-conformance/tests/it/differential/submission.rs`
+- `crates/vibra-conformance/tests/it/differential/exhausted.vibon`
 
 ## Ordered tasks
 
-1. A driver of the test wraps the world driver and records, for each
-   call it receives, the operation and the invocation ordinal of the
-   request. Each fixture case runs on the interpreter and on the stepper
-   at both quotas through it. Invariant: the wrapper changes no reply.
+1. Each fixture case runs under `Watched` on the three executors: the
+   interpreter once and the stepper at both quotas in the test's process,
+   and generated code at both quotas inside the harness executable, whose
+   counters line the test parses. The recorded lists are compared: every
+   ordinal appears once, and the five lists of a case are equal.
+   Invariant: the test holds no counter of its own and wraps no driver; a
+   dispatch the broker refuses is in the list like any other.
 2. The yield row: the stepper is driven one step at a time; after every
    step that yields, the test reads the broker's pending receipt and the
-   wrapper's counts, then resumes.
-3. The linked executable cannot hold the wrapper. Its evidence is the
-   fixture case whose leaf allows exactly as many invocations as the
-   program awaits, at both quotas, and the equality of its trace with the
-   stepper's, whose dispatches were counted.
-4. The exhaustion row: one program reads a file larger than the limit it
-   runs under, on the three executors.
+   recorded dispatches, then resumes.
+3. What a linked executable shows. The harness executable shows its
+   dispatches, as above. The system executable shows none: its status,
+   its streams, and the directory are all it gives, so on it a duplicate
+   is visible only through the fixture case whose leaf allows exactly as
+   many invocations as the program awaits, which step 27 runs.
+4. The exhaustion row: the fixture reads a file of 1 MiB under a limit of
+   64 KiB, on the three executors. Its expectation is a document written
+   by hand: the result of memory exhaustion, the startup events, and no
+   event of the entry. The row requires that document, and exactly one
+   recorded dispatch, whose room is below the file's size: a run that
+   exhausts before the read records none and fails.
 
 ## Positions
 
 | Rule | Positions, each with a positive and a negative row |
 | --- | --- |
-| one dispatch per ordinal | each fixture case, each quota, interpreter and stepper; against: a copy of the stepper's context that calls the broker again when a step is resumed |
+| one dispatch per ordinal | each fixture case, on the interpreter, on the stepper at each quota, and in the harness executable at each quota; against: a copy of the stepper's context that calls the broker again when a step is resumed, and a second call the broker refuses |
 | a yield | after a Call, a TailCall, a Return, a Host transfer, and an `await`; against: a yield with a receipt pending |
 
 ## Test matrix
 
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
-| `ATK-native-submit-once-quota-one` | negative | the nine cases through the counting driver at both quotas; then the copy that dispatches again on resume | every ordinal has one dispatch, and the counts are equal at both quotas and on both executors; the copy shows two for one ordinal and fails | M4 README, "Exit evidence" |
+| `ATK-native-submit-once-quota-one` | negative | the nine cases under `Watched` on the three executors, the generated code's list read from the harness executable's counters line; then the copy that dispatches again on resume, whose second call the broker refuses | every ordinal has one dispatch, and the five lists of a case are equal; the copy shows two for one ordinal and fails, though its trace is the expectation's | M4 README, "Exit evidence" |
 | `ATK-native-yield-every-checkpoint` | negative | the reads-twice case stepped one step at a time | at every yield no receipt is pending and the dispatch count equals the number of committed events; the final trace is the expectation's | 06 Host calls |
-| the exact limit on the executable | positive | the limit-exact case on the linked executable at both quotas | both reads succeed and the document equals the expectation; a duplicate would have been refused by the limit | 06: "A yield is not a source error, and is not a proof of fairness or of a time bound." |
-| `ATK-native-exhaustion-kind` | negative | a read of a 1 MiB file under a limit of 64 KiB, on the interpreter, the stepper, and the linked executable through the harness's limit argument | the memory-exhaustion result on each; no event for the read; the executable's status is 1002 | 06 Activations and memory |
+| the exact limit on the executable | positive | the limit-exact case on the linked harness executable at both quotas | both reads succeed and the document agrees with the expectation; a duplicate would have been refused by the limit | 06: "A yield is not a source error, and is not a proof of fairness or of a time bound." |
+| `ATK-native-exhaustion-kind` | negative | the fixture with a file of 1 MiB under a limit of 64 KiB, on the interpreter, the stepper, and the linked executable through the harness's limit argument; then the same at a limit so small that the entry's frame exhausts it | each document agrees with the hand-written expectation: memory exhaustion, the startup events, no event of the entry; each run recorded exactly one dispatch, with a room below 1 MiB; the executable's status is 1002; the second input records no dispatch and fails the row | 06 Activations and memory |
 | a long primitive charges after it completes | positive | the path validation over a list of 10,000 names at a quota of one | one step; the result is unchanged | 06: "A long primitive charges its proportional work after it completes." |
 
 ## Diagnostics and schema changes

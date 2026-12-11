@@ -10,7 +10,7 @@ grant, leaves the execution IR here and returns whole in steps 21 and 22.
 After the step the native path admits no program.
 Depends on: 01.
 Crates: `vibra-exec`, `vibra-lower`, `vibra-nexus-eval`, `vibra-codegen`,
-`vibra-build`, `vibra-conformance`.
+`vibra-build`, `vibra-nexus-bridge` (its tests), `vibra-conformance`.
 
 ## Prerequisites
 
@@ -25,7 +25,7 @@ Crates: `vibra-exec`, `vibra-lower`, `vibra-nexus-eval`, `vibra-codegen`,
 | Existing | Symbol | Use |
 | --- | --- | --- |
 | `crates/vibra-exec/src/lib.rs:40` | `use vibra_ir_v1::SourceOrigin;` | the four imports that change |
-| `crates/vibra-exec/src/lib.rs:126` | `pub enum ObjectKind` | `Array` becomes `List`; `Union` leaves |
+| `crates/vibra-exec/src/lib.rs:126` | `pub enum ObjectKind` | `Array` becomes `List`; `Union` leaves; the enum is `#[non_exhaustive]`, since step 15 adds a kind while the generator's own step runs |
 | `crates/vibra-exec/src/lib.rs:357` | `pub enum Terminator` | `Host` leaves; `Trap` names one of the two traps; the enum is `#[non_exhaustive]` |
 | `crates/vibra-exec/src/lib.rs:251` | `pub enum Inst` | `#[non_exhaustive]`, with a kind for each variant |
 | `crates/vibra-exec/src/lib.rs:474` | `pub struct Program` | built through a constructor, so a later field breaks no caller |
@@ -36,6 +36,11 @@ Crates: `vibra-exec`, `vibra-lower`, `vibra-nexus-eval`, `vibra-codegen`,
 | `crates/vibra-nexus-eval/src/lib.rs:280` | `Terminator::Host` | the arm leaves with the variant; one arm rejects any kind outside `STEPPED` |
 | `crates/vibra-codegen/src/function.rs:493` | `Terminator::Host` | the arm leaves with the variant; one arm rejects any kind outside `GENERATED` |
 | `crates/vibra-build/src/pipeline.rs:104` | `pub fn build_executable` | takes the new checked program |
+| `crates/vibra-nexus-bridge/tests/it/stepper.rs:6` | `use vibra_exec::{` | the bridge's tests build execution-IR programs: the one file outside the five crates that the retyping breaks |
+| `crates/vibra-nexus-bridge/tests/it/stepper.rs:64` | `Terminator::Host {` | the demo's host write, which leaves with the variant |
+| `crates/vibra-nexus-bridge/tests/it/demo.rs:10` | `use crate::stepper;` | the hand-written step functions are compared with those programs, so the write leaves both sides |
+| `crates/vibra-codegen/tests/it/totality.rs:401` | `#[test]` | `every_instruction_the_stepper_runs_is_generated`, rewritten over `InstKind::ALL` |
+| `crates/vibra-ir/src/program.rs:113` | `pub fn for_entry(` | the checked program a test builds by hand, as the tests of `vibra-ir` do |
 | `crates/vibra-ir/src/expr.rs:698` | `pub enum Expr` | the variants the refusal list is bound to |
 | `crates/vibra-ir/src/trap.rs:9` | `pub enum Trap` | the two defect traps |
 | `crates/vibra-conformance/tests/it/architecture_boundary.rs:23` | `const ARCHITECTURE` | the rows of the five crates lose their `-v1` edges to the IR |
@@ -47,6 +52,8 @@ Crates: `vibra-exec`, `vibra-lower`, `vibra-nexus-eval`, `vibra-codegen`,
 - `crates/vibra-nexus-eval/`
 - `crates/vibra-codegen/`
 - `crates/vibra-build/`
+- `crates/vibra-nexus-bridge/tests/it/`
+- `crates/vibra-nexus-bridge/Cargo.toml`
 - `Cargo.lock`
 - `crates/vibra-conformance/tests/it/architecture_boundary.rs`
 
@@ -60,7 +67,7 @@ Crates: `vibra-exec`, `vibra-lower`, `vibra-nexus-eval`, `vibra-codegen`,
    rule and tests. The text form follows. Invariant: the verifier's rules
    are the same set minus the union's; every rejected-program test still
    rejects for its own kind.
-2. `vibra-exec`: `Inst`, `Terminator`, and `Callee` are
+2. `vibra-exec`: `Inst`, `Terminator`, `Callee`, and `ObjectKind` are
    `#[non_exhaustive]`; `InstKind` names every instruction and terminator
    kind, and later every property of a program an executor must support,
    with `InstKind::ALL` and `Program::kinds()`; `RULES` names, per kind,
@@ -79,19 +86,37 @@ Crates: `vibra-exec`, `vibra-lower`, `vibra-nexus-eval`, `vibra-codegen`,
    `Expr`, `CallTarget`, `Construction`, `FunctionBody`, and for the entry
    with parameters, the guards with a consequence, and the closure.
    Invariant: no program lowers; the list is in the order of the IR's
-   declarations.
+   declarations. The tests build their checked programs by hand, with
+   `vibra-ir` alone, so the crate gains no edge here; the corpus reaches
+   the lowering in step 11, after step 07 has set that edge.
 4. `vibra-nexus-eval` and `vibra-codegen`: a trap of the execution IR
    maps to the runtime's trap by a total `match` of two arms. Tests that
    ran a host terminator are removed and listed in the report for steps
-   21 and 22.
-5. `vibra-build`: `build_executable` takes the new checked program and
+   21 and 22. The generator's test that every instruction emits becomes a
+   test over `InstKind::ALL`: a kind of `GENERATED` emits, and a kind
+   outside it is rejected by its name, so the test holds between the two
+   halves of an instruction.
+5. The bridge's tests: `stepper.rs` builds its programs with the origins
+   and traps of `vibra-ir`, which the test target names through one new
+   test edge in the bridge's manifest, an edge the architecture's graph
+   has; the demo's host write leaves the program and the hand-written
+   step functions `demo.rs` compares it with, and is listed for steps 21
+   and 22. The bridge's source is untouched: it names `vibra-nexus`, not
+   `vibra-exec`. Invariant: every other bridge test passes unchanged.
+6. `vibra-build`: `build_executable` takes the new checked program and
    reports the lowering's refusal; `entry_outcome` and `inputs_for` are
    removed with the descriptor input they fed, which the generator sets to
    a constant until step 18.
-6. The architecture table: `vibra-exec`, `vibra-lower`, `vibra-codegen`,
+7. The architecture table: `vibra-exec`, `vibra-lower`, `vibra-codegen`,
    and `vibra-build` name `vibra-ir` and `vibra-diagnostics`;
    `vibra-nexus-eval` keeps its edges to the old crates only as far as
-   `vibra-nexus` still needs them.
+   `vibra-nexus` still needs them; the bridge's tests name `vibra-ir`.
+
+No file outside "Files owned" stops compiling when these tasks are done.
+The crates that name `vibra-exec` are `vibra-lower`, `vibra-nexus-eval`,
+`vibra-codegen`, and `vibra-build`, all owned, and the bridge, in its tests
+only; the crates that name `vibra-nexus-eval` are the bridge's tests again.
+Nothing else in the workspace reaches a native crate.
 
 ## Positions
 
@@ -104,11 +129,13 @@ Crates: `vibra-exec`, `vibra-lower`, `vibra-nexus-eval`, `vibra-codegen`,
 
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
-| nothing lowers | negative | the checked program of every accepted `workspaceRun` case of the corpus | `NotLowered` with a name of `form::ALL`; no `Program` | 06: "An executor that does not support an admitted operation MUST reject the program before running any of it." |
+| nothing lowers | negative | one hand-built checked program per name of `form::ALL`, whose first reachable form is that one | `NotLowered` with that name; no `Program` | 06: "An executor that does not support an admitted operation MUST reject the program before running any of it." |
 | the list is closed | positive | `form::ALL` against the variants of `Expr`, `CallTarget`, `Construction`, `FunctionBody` | one name per variant, no name without one | architecture, section 2, "The slice" |
 | unreachable forms do not refuse | negative | an entry of one literal beside an unreachable function with a `match` | the reason is the literal's name | architecture, section 2 |
 | a kind outside a list is rejected | negative | a verified program with an intrinsic instruction | the stepper and the generator answer unsupported, naming the kind; no object | 06: "It MUST reject an unsupported instruction and MUST NOT emit partial code." |
 | the kind lists nest | positive | `GENERATED`, `STEPPED`, `InstKind::ALL` | each a subset of the next; every variant has one kind | questions, Q21 |
+| every kind emits or is rejected by name | positive | one small verified program per kind of `InstKind::ALL`, to `emit` | an object for a kind of `GENERATED`; unsupported, naming the kind, for any other | 06: "It MUST reject an unsupported instruction and MUST NOT emit partial code." |
+| the bridge's suite on the retyped programs | positive | the bridge's tests, the demo without its host write | pass; the removed write is listed | execution model |
 | the Host transfer is gone | negative | the text form of a program with a host terminator | a parse error of the text form | architecture, section 2 |
 | the union kind is gone | negative | the text form of a program that builds a union | a parse error of the text form | M0 native contract, section 4 |
 | the kept suites | positive | the tests of the five crates that use no host terminator | pass unchanged | execution model |
@@ -123,7 +150,7 @@ None. The retired trap atoms leave the execution IR with the old trap type.
 $env:RUSTFLAGS='-D warnings'
 cargo fmt --all --check
 cargo clippy --locked --offline --workspace --all-targets --all-features -- -D warnings
-cargo test --locked --offline -p vibra-exec -p vibra-lower -p vibra-nexus-eval -p vibra-codegen -p vibra-build --all-features
+cargo test --locked --offline -p vibra-exec -p vibra-lower -p vibra-nexus-eval -p vibra-codegen -p vibra-build -p vibra-nexus-bridge --all-features
 cargo test --locked --offline -p vibra-conformance --all-features architecture_boundary
 $env:RUSTDOCFLAGS='-D warnings'
 cargo doc --locked --offline --workspace --no-deps --all-features
@@ -149,4 +176,6 @@ crates (07); lowering any form (11).
       replacement, and the count of changed lines per crate.
 - [ ] `vibra-exec`, `vibra-lower`, `vibra-codegen`, and `vibra-build` name
       no `-v1` crate in a manifest or a source file.
+- [ ] The workspace's `clippy` command of the validation block exits 0 on
+      this step's commit alone, with no other step merged after step 01.
 - [ ] The validation commands exit 0.
