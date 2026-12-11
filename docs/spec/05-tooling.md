@@ -1656,10 +1656,19 @@ alone. A target's `entry` atom and each atom of its `effects` resolve to the
 declaration they name, as a `use` locator does, so each is a token bound to
 its identity; an equal atom left alone is an atom value, which names nothing.
 Edits reach the modules and project files of the local packages, a
-`@path` dependency beneath the root included, and syntax-only formatting reaches
-a confined `.vib` or `.vibon` file that is no module, no project file, no
-approval, and no lock, which enters no snapshot and voids no approval; no edit
-reaches a vendored tree, the lock, or an approval. Organizing imports sorts a
+`@path` dependency beneath the root included wherever its directory lies, and
+syntax-only formatting reaches a confined `.vib` or `.vibon` file that is no
+module, no project file, no approval, and no lock, which enters no snapshot and
+voids no approval; no edit reaches a vendored tree, the lock, or an approval.
+What is local is decided by what the project files declare, never by how a
+path is spelled: a module of a unit of the snapshot is local wherever it lies,
+for every command, and any other file belongs to the package of the nearest
+`project.vibon` above it. The workspace's own `dep/` is where vendored trees
+go: a file under it is local exactly when its package is one a project file
+declares by `@path` and is in the command's package set, and any other file
+under it is closed as a vendored tree is. A file under the workspace's own
+`approvals/` is closed; a directory named `dep` or `approvals` anywhere else is
+an ordinary directory. Organizing imports sorts a
 module's imports and removes every import no reference of the module resolves
 through, keeping one whose removal the check would report; it changes neither
 resolution nor operand order. An edit may change a pinned test, a claim, or a

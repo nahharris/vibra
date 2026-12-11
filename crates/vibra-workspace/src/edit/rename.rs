@@ -67,9 +67,6 @@ use crate::format_plan::WorkspaceCapture;
 use crate::semantic::check_snapshot;
 use crate::slot::{self, Slot, SlotKind, SlotRefusal, Subject, parse_subject};
 use crate::snapshot::SourceSnapshot;
-
-/// The vendored tree, beneath the root (Q63).
-const VENDORED: &str = "dep/";
 use crate::tree::RealTree;
 
 /// The deriver of `rename`: one change per token the rename writes, computed
@@ -174,19 +171,14 @@ fn implementations(
 
 /// The source identity of every module of the local units of `snapshot`
 /// (Q17): the targets of the root project, `@tests`, and the library target
-/// of each `@path` dependency, which stays beneath the root. A module of the
-/// vendored tree, `dep/` at the root, is none: no edit reaches it. The
-/// embedded standard library is no unit of the snapshot.
+/// of each `@path` dependency, which stays beneath the root, wherever its
+/// directory lies, the workspace's `dep/` included (Q64). The unit list
+/// decides, never the path's spelling: a vendored tree is no unit of the
+/// snapshot, and neither is the embedded standard library.
 fn local_modules(snapshot: &SourceSnapshot) -> BTreeSet<String> {
     snapshot
-        .units()
-        .iter()
-        .flat_map(|unit| {
-            unit.modules()
-                .iter()
-                .map(|module| module.source_id().to_owned())
-        })
-        .filter(|source| !source.starts_with(VENDORED))
+        .modules()
+        .map(|module| module.source_id().to_owned())
         .collect()
 }
 

@@ -145,7 +145,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   alternative of the grammar). An operation that is ill-formed is invalid
   input: a slot that selects nothing, a required section removed, an insert
   into something that is not a container, a section a construct does not
-  admit, a subject in `@std` or under `dep/`
+  admit, a subject in `@std` or in a vendored tree
   ([Q17](#q17-what-edit-may-write-and-what-confines-it)), an operand that
   is not a VIBON string. A subject that selects several candidates with no
   ordinal part to settle it is `@tool.invalidPlan` with each candidate
@@ -888,20 +888,25 @@ Chapters: [01 source](../../../spec/01-source-language.md),
 - **Ruling (integrator, Hannah on the first rule through Q44).** Three
   rules. **What.** Source publication admits as a destination a module of a
   local unit (a target of the root project, `@tests`, or the library target
-  of a `@path` dependency beneath the root), a module that does not exist
-  yet under such a unit's root, and the project file of a local package
+  of a `@path` dependency beneath the root, wherever its directory lies,
+  the workspace's `dep/` included), a module that does not exist yet under
+  such a unit's root, and the project file of a local package
   ([Q44](#q44-the-project-file-and-path-dependencies-under-the-tool)),
   decided from the unit list of the snapshot captured under the hold,
-  never from the plan's path. A vendored tree under `dep/`, the lock,
-  anything under `approvals/`, and `@std` are never destinations: a
-  vendored tree's identity is the lock's content hash, so writing into it
-  would make the tree misstate what it is, which is the one thing the
-  principle forbids; the lock is `project sync`'s; an approval is written by
-  its own transaction kind to the one destination its target's name
-  derives. A confined `.vib` or `.vibon` file that is no module, no project
-  file, no approval, and no lock is a destination of syntax-only formatting
-  alone ([Q63](#q63-syntax-only-formatting-of-a-confined-file)). A subject
-  in `@std` or under `dep/` is invalid input. **How.** The publisher opens
+  never from the plan's path ([Q64](#q64-a-path-dependency-under-dep)). A
+  vendored tree, the lock, anything under `approvals/`, and `@std` are
+  never destinations: a vendored tree's identity is the lock's content
+  hash, so writing into it would make the tree misstate what it is, which
+  is the one thing the principle forbids; the lock is `project sync`'s; an
+  approval is written by its own transaction kind to the one destination
+  its target's name derives. A vendored tree is one the lock names, under
+  the workspace's `dep/`; this release captures no lock, so a file under
+  the workspace's `dep/` that no package declared by `@path` holds is
+  closed as a vendored tree is. A confined `.vib` or `.vibon` file that is
+  no module, no project file, no approval, and no lock is a destination of
+  syntax-only formatting alone
+  ([Q63](#q63-syntax-only-formatting-of-a-confined-file)). A subject in
+  `@std` or in a vendored tree is invalid input. **How.** The publisher opens
   the workspace root once as a held directory and reaches every
   destination's directory from it one real name at a time through the
   scoped adapter, so a link anywhere on the path, a component whose real
@@ -935,7 +940,8 @@ Chapters: [01 source](../../../spec/01-source-language.md),
 - **Depends.** Steps 05, 06, 17, 19, 25. Rows `ATK-edit-apply-symlink-refused`,
   `ATK-edit-apply-alias-refused`, `V2-TOOL-edit-std-subject-invalid`,
   `V2-TOOL-edit-vendored-subject-invalid`,
-  `V2-TOOL-edit-path-dependency-subject`, `ATK-edit-writers-enumerated`,
+  `V2-TOOL-edit-path-dependency-subject`,
+  `V2-TOOL-edit-path-dependency-under-dep`, `ATK-edit-writers-enumerated`,
   `ATK-edit-apply-unedited-input-changed`,
   `ATK-edit-apply-absent-input-appeared`,
   `ATK-edit-apply-two-writers-one-revision`,
@@ -2880,7 +2886,7 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   ([Q56](#q56-the-coordination-file)), which must be a package of the
   command's set: a file beneath a nested project the set does not hold
   belongs to that project and is no destination of this command (invalid
-  input, as a file under the workspace's `dep/` is). Whether a formatted
+  input, as a closed file under the workspace's `dep/` is). Whether a formatted
   file can void an approval is decided by the pinned set alone, as for
   every other write: a syntax-only file is in no pinned set, so formatting
   it voids nothing, while `project.vibon` is a pinned record, so
@@ -2889,13 +2895,25 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   admission of a pin ([Q40](#q40-the-approval-pin-and---expect-approval))
   applies to every command given a pin, the formatting of a standalone file
   included: a stale or missing `D` refuses it before its plan. A file
-  under the workspace's own `dep/` or `approvals/` stays closed; a
-  directory of either name anywhere else is an ordinary directory. The
+  under the workspace's own `approvals/` stays closed. A file under the
+  workspace's own `dep/` is local exactly when a package a project file
+  declares by `@path` holds it, that is, when the nearest `project.vibon`
+  above it is that package's and the package is in the command's set; it
+  is then what it would be anywhere else, a module of a unit a destination
+  of an edit and any other file of the package a syntax-only destination
+  ([Q64](#q64-a-path-dependency-under-dep)). Any other file under it, one
+  directly under `dep/` or under a directory of it that no declared
+  package holds, stays closed: `dep/` is where vendored trees go, and
+  without a lock no vendored tree is told from another. A directory named
+  `dep` or `approvals` anywhere else, a package's own included, is an
+  ordinary directory. The
   alternative is to refuse `fmt --write` outside modules and project files,
   which leaves a documented `fmt` mode with no way to write.
 - **Depends.** Step 19. Rows `ATK-fmt-write-standalone-vibon`,
   `ATK-fmt-write-standalone-stale-pin-refused`,
-  `ATK-fmt-write-project-file-voids`.
+  `ATK-fmt-write-project-file-voids`,
+  `ATK-fmt-write-path-dependency-under-dep-syntax-only`,
+  `ATK-fmt-write-under-dep-closed`.
 
 ### Q64. A `@path` dependency under `dep/`
 
@@ -2909,18 +2927,55 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   lies under the workspace's `dep/`. Its library target is then a local
   unit of the snapshot whose modules lie under `dep/`. What does `dep/`
   mean for a package the project declares local: is a module of that unit
-  a destination of an edit, or is everything under `dep/` closed? The tool
-  as it stands lets the unit list decide: such a module is a destination,
-  and a subject under it is resolved as any local unit's is.
-- **Open; recommended answer.** The unit list decides: a module of a
-  `@path` dependency's unit is a destination wherever its directory lies,
-  since its project file declares it local and a vendored tree is one the
-  lock names, and "under `dep/`" in Q17 names a vendored tree. The
-  alternative is that the workspace's `dep/` is closed whatever the project
-  file declares, so a `@path` dependency there is read and checked but
-  never edited.
-- **Depends.** No row yet: the review of step 25 records the case
-  (RE-14), and the ruling adds its rows.
+  a destination of an edit, or is everything under `dep/` closed?
+- **Ruling (Hannah, 2026-12-11).** The unit list decides. A module of a
+  `@path` dependency's unit is a destination of an edit wherever its
+  directory lies, since the project file declares the package local.
+  "Under `dep/`" in [Q17](#q17-what-edit-may-write-and-what-confines-it)
+  names a vendored tree, which is one the lock names. The principle: a
+  classification is a function of what is declared, decided at one site.
+  Whether a file may be written is a fact of the snapshot's unit list,
+  which the project file decides; how a path is spelled decides nothing.
+  One fact, one decision site. This release captures no lock and no vendor
+  directory, so a module under the workspace's `dep/` is a module of a
+  unit the snapshot holds, and then it is local for every command that
+  decides locality (the destination of an edit; a subject of `query`,
+  `edit`, and `eval`; a position `path:offset`; `fmt PATH`, previewed or
+  written; `edit imports PATH`; `lint`; a rename from the root that reaches
+  a reference in that unit; the approval causes of a write there), or it
+  is no module of any unit, and then it is closed.
+- **Consequence (integrator's reading of the ruling, 2026-12-11, for
+  Hannah's review).** The ruling's reason, that the project file declares
+  the package local, holds for every file of the package, not only its
+  modules. So one rule covers everything under the workspace's `dep/`: a
+  file is local exactly when a package a project file declares by `@path`
+  holds it, that is, when the nearest `project.vibon` above it is that
+  package's and the package is in the command's set. It is then what it
+  would be anywhere else: a module of a unit is a destination of an edit,
+  and a file of the package that is no module is the syntax-only
+  destination of [Q63](#q63-syntax-only-formatting-of-a-confined-file).
+  Any other file under `dep/`, one directly under it or under a directory
+  of it that no declared package holds, is not the root package's file:
+  `dep/` is where vendored trees go, and without a lock the tool cannot
+  tell one from another, so it fails closed. `approvals/` is not part of
+  the question: the workspace's own stays closed, and a package's own
+  `approvals/`, under `dep/` or elsewhere, is an ordinary directory, as Q63
+  has it.
+- **Depends.** Rows `V2-TOOL-query-entity-path-dependency-under-dep`,
+  `V2-TOOL-query-position-path-dependency-under-dep`,
+  `V2-TOOL-edit-path-dependency-under-dep`,
+  `V2-TOOL-edit-path-dependency-under-dep-voids`,
+  `V2-TOOL-edit-rename-path-dependency-under-dep`,
+  `V2-TOOL-edit-imports-path-dependency-under-dep`,
+  `V2-TOOL-format-path-dependency-under-dep`,
+  `V2-TOOL-eval-path-dependency-under-dep`,
+  `V2-TOOL-edit-path-dependency-under-dep-undeclared-subject`,
+  `V2-TOOL-edit-format-path-dependency-under-dep-undeclared`, and
+  `V2-TOOL-edit-imports-dependency`; the host tests
+  `ATK-edit-apply-path-dependency-under-dep`,
+  `ATK-fmt-write-path-dependency-under-dep`,
+  `ATK-fmt-write-path-dependency-under-dep-syntax-only`, and
+  `ATK-fmt-write-under-dep-closed`.
 
 ### Q65. The rename of an associated type and its choices
 

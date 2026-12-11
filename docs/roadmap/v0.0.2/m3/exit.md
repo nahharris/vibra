@@ -639,10 +639,6 @@ yet seen; and Q67 and Q68 await her review.
 
 Each is a sentence the owner can answer; none is ruled here.
 
-- **Q64. A `@path` dependency under `dep/`.** Is a module of a `@path`
-  dependency whose directory lies under the workspace's `dep/` a
-  destination of an edit, as the unit list decides today, or is everything
-  under `dep/` closed whatever the project file declares?
 - **An edit whose resulting check holds only `@tool.unavailable`.** It
   answers `@command.diagnostics`, status `refuted`. It lies between two
   sentences: chapter 05's edit table, "written, with resulting errors:

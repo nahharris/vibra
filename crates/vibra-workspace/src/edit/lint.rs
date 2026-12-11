@@ -143,7 +143,7 @@ pub fn plan_lint(
 ///
 /// Invalid input for an operation that is no `format`, a workspace with no
 /// snapshot, and a path that is no module of the capture's local units: the
-/// project file, a module of a dependency, a file outside every unit.
+/// project file, a vendored tree, a file outside every unit.
 pub fn derive(
     capture: &WorkspaceCapture,
     operation: &Operation,
