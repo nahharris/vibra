@@ -52,7 +52,10 @@ Proposed: `vibra_ir::arena::kind::GRANT`; `vibra_exec::EntryParam`;
    parameter count; each parameter's slot has the reference class; a
    build instruction naming the sealed kind is rejected; a program with
    parameters uses the kind `InstKind::EntryParams`, which joins
-   `STEPPED` here and `GENERATED` in step 16.
+   `STEPPED` here and `GENERATED` in step 16, and whose
+   `InstKind::example` is added here: an entry with one required leaf.
+   The generator's test over the kinds then covers it with no change of
+   its source.
 3. `vibra-nexus`: the context holds a table of the tokens installed for
    this run; `install_grant(token)` allocates the sealed object naming the
    next index; `token_of(ref)` answers the token or the defect trap when
@@ -65,17 +68,18 @@ Proposed: `vibra_ir::arena::kind::GRANT`; `vibra_exec::EntryParam`;
    answers the defect trap when a required leaf has no binding; enters
    the entry's frame; calls `run` with the quota until the outcome is not
    a yield; maps a completed run whose value is a `U8` scalar to
-   `Returned`, a trap to its code and the origin record its ordinal
-   names, exhaustion to `MemoryExhausted`. It keeps the first ordinal the
-   launch sequence gives it for the entry's frame. Invariant: `Run` is
-   generic in the code it steps and holds no state between calls of
-   `enter`.
+   `Returned`, a completed run whose value is anything else to the trap
+   `@runtime.invalidCheckedProgram` with no origin, as the interpreter's
+   entry does, a trap to its code and the origin record its ordinal
+   names, exhaustion to `MemoryExhausted`. Invariant: `Run` is generic in
+   the code it steps and holds no state between calls of `enter`.
 
 This is a runtime half. Invariant: no public item of `vibra-nexus` or
 `vibra-exec` that `vibra-codegen` or `vibra-nexus-bridge` names changes
 its signature; additions only. The same holds for the items of
 `vibra-nexus-eval` their tests name. The second test command of the
 validation block builds and tests those two crates unchanged.
+
 ## Positions
 
 | Rule | Positions, each with a positive and a negative row |
@@ -89,7 +93,7 @@ validation block builds and tests those two crates unchanged.
 | --- | --- | --- | --- | --- |
 | `ATK-native-verify-grant` | negative | one hand-built program per negative position of the entry's parameters, and one that builds the sealed kind | each rejected for exactly its kind; the accepted twins pass | 06: "The verifier checks references; function, block, and resume ranges; arities and classes; and slot ownership on every path: no read of an empty slot, no write over a full slot without a release, and no consumed operand used twice." |
 | `ATK-native-grant-forged` | negative | an unverified program, stepped directly, that builds the sealed kind and one that reads a tuple as a grant | the defect trap at the build and at `token_of`; no token is answered | 03 Effects |
-| `Run` at each ending | positive | hand-built entries that return a code, return a non-`U8` value, trap, and exhaust the limit, each at a quota of one and unbounded | `Returned`, the defect trap, the trap with its origin record, `MemoryExhausted`; equal at both quotas | 06 Entry outcome |
+| `Run` at each ending | positive | hand-built entries that return a code, return a non-`U8` value, trap, and exhaust the limit, each at a quota of one and unbounded | `Returned`; `@runtime.invalidCheckedProgram` with no origin; the trap with its origin record; `MemoryExhausted`; equal at both quotas | 06 Entry outcome |
 | an optional leaf | positive | an entry that tests its `Option` parameter, bound and absent | the `some` and the `none` branch | 04 Startup order |
 | a grant survives transfers | positive | a grant passed through a call, a tail call, and a return | `token_of` answers the installed token | 06 Native execution |
 | the generator still rejects | negative | a verified program with parameters, to `emit` | unsupported, naming the kind; no object | 06: "It MUST reject an unsupported instruction and MUST NOT emit partial code." |

@@ -79,9 +79,11 @@ TrapRecord, Observation, document, observed, Dispatch, Watched}`;
    origin is a span record or absent; the writer decides no field.
 4. `vibra-host::launch::Watched`: an `Entry` that runs another on a
    `HostContext` that records one `Dispatch` (the operation, the ordinal,
-   the room) per `host` call and forwards every member unchanged.
-   Invariant: a watched run and a plain run of one entry give equal
-   endings, records, and traces.
+   the room) per `host` call and forwards every member unchanged. The
+   list holds what the entry dispatched: a startup read is made by the
+   sequence before the entry is entered and is not in it. Invariant: a
+   watched run and a plain run of one entry give equal endings, records,
+   and traces.
 5. `vibra-workspace::run`: `prepare_target` is public and answers a
    `PreparedTarget`; `run_target` and `run_target_on` are
    `PreparedTarget::run_with` over the interpreter's `Entry`. That entry
@@ -122,7 +124,7 @@ TrapRecord, Observation, document, observed, Dispatch, Watched}`;
 | `ATK-observation-single-writer` | positive | every M2 run case through `document`, the two that end before a launch included (V2-RUNTIME-run-static-error, V2-RUNTIME-run-target-selection); a scan of every crate's source for the text `format: @targetRun` | each case passes the runner's comparison as before the step; one writer | questions, Q7: "exactly one `@targetRun.v2` document" |
 | a stub entry at each ending | positive | `launch` with an `Entry` that answers each variant of `Entered` and an `Other` of its own | the ending, the record with every acquired binding released, the trace | architecture, section 2 |
 | each present ending keeps its document | positive | one run per row of task 5's table, on a world or a stub, before and after the move | equal documents, field for field; `limitsReached` and the diagnostics equal | 07 Persistent observations |
-| a watched run is the same run | positive | a stub entry that makes three requests, one of which the broker refuses, run plainly and under `Watched` | equal endings, records, and traces; three dispatches recorded with their ordinals and rooms, the refused one among them | questions, Q12 |
+| a watched run is the same run | positive | a plan whose startup reads once and a stub entry that makes three requests, one of which the broker refuses, run plainly and under `Watched` | equal endings, records, and traces; three dispatches recorded with their ordinals and rooms, the refused one among them and the startup read not | questions, Q12 |
 | the entry is not entered | negative | a required leaf the world refuses; a driver fault at acquisition | `enter` is never called; the ending names the cause | 06: "A required grant that is refused fails startup before the entry runs" |
 | refused admission starts nothing | negative | a plan outside the ceiling | no startup event, no acquisition, the driver's counters at zero | 04 Startup order |
 

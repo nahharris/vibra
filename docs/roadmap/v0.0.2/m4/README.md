@@ -64,7 +64,7 @@ this one in the dependency graph; no two of them own one file.
 | 03 | [launch-seam](steps/03-launch-seam.md) | infrastructure | 01 | 02, 04, 05, 06, 07 | `vibra-ir`, `vibra-host`, `vibra-workspace` | [list](steps/03-launch-seam.md#files-owned) | planned |
 | 04 | [harness-seam](steps/04-harness-seam.md) | infrastructure | 01 | 02, 03, 05, 07 | `vibra-conformance`, `conformance` | [list](steps/04-harness-seam.md#files-owned) | planned |
 | 05 | [nexus-rebase](steps/05-nexus-rebase.md) | infrastructure | 02 | 03, 04, 06, 08 | `vibra-nexus`, `vibra-nexus-eval`, `vibra-nexus-bridge`, `vibra-codegen`, `vibra-build`, `vibra-conformance` | [list](steps/05-nexus-rebase.md#files-owned) | planned |
-| 06 | [slice-fixture](steps/06-slice-fixture.md) | vertical | 04 | 02, 03, 05, 07 | `conformance`, `vibra-workspace` (one test) | [list](steps/06-slice-fixture.md#files-owned) | planned |
+| 06 | [slice-fixture](steps/06-slice-fixture.md) | vertical | 04 | 02, 03, 05, 07 | `conformance`, `vibra-workspace` (two tests) | [list](steps/06-slice-fixture.md#files-owned) | planned |
 | 07 | [native-graph](steps/07-native-graph.md) | infrastructure | 05 | 03, 04, 06, 08 | `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`, `vibra-conformance`, `vibra-ir-v1`, `vibra-host-v1`, `vibra-native-v1`, `vibra-diagnostics-v1`, `vibra-syntax-v1` | [list](steps/07-native-graph.md#files-owned) | planned |
 | 08 | [build-identity](steps/08-build-identity.md) | vertical | 03, 06 | 02, 05, 07 | `vibra-workspace` | [list](steps/08-build-identity.md#files-owned) | planned |
 | 09 | [review-rebase](steps/09-review-rebase.md) | evidence | 06, 07, 08 | — | none | [list](steps/09-review-rebase.md#files-owned) | planned |
@@ -135,7 +135,10 @@ fields against its chapter sentence.
 Between the first and the second gate each instruction lands in two
 steps, runtime half first; the tree stays green between the halves
 because the generator rejects, by name, a kind it does not yet emit, and
-the lowering emits only kinds both halves hold. A runtime half only adds:
+the lowering emits only kinds both halves hold. The generator's test of
+that reads the kinds and one example program of each from `vibra-exec`, so
+it covers a kind the runtime half has just added and its source does not
+change. A runtime half only adds:
 it changes the signature of no public item the generator or the bridge
 names, so the generator lane's crates build unchanged beside it. A lane
 never edits another lane's files: no step after 07 edits a manifest, the
@@ -265,7 +268,7 @@ reports:
 - every diagnostic and result code cited is in the registry of the
   diagnostics chapter or the result tables of the tooling chapter; the
   questions propose none;
-- each of the 275 `path:line` entries of the entry-point tables exists and
+- each of the 284 `path:line` entries of the entry-point tables exists and
   holds the symbol named beside it;
 - every package named with `-p` is known to `cargo metadata --offline`,
   every crate a guide owns a file of is named on its `Crates` line, and no

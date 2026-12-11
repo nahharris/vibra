@@ -35,6 +35,8 @@ Crates: `vibra-nexus`, `vibra-nexus-eval`, `vibra-nexus-bridge`,
 | `crates/vibra-nexus-bridge/src/launcher.rs:14` | `use vibra_host_v1::{AuditEvent, HostProvider, SystemProvider};` | the launcher takes its `HostContext` from its caller; the process entry has none to give until step 23 |
 | `crates/vibra-nexus-bridge/src/launcher.rs:182` | `pub const fn trap_atom(code: TrapCode) -> &'static str {` | removed: the trap's own code is its atom |
 | `crates/vibra-nexus-bridge/src/harness.rs:64` | `use vibra_host_v1::{HostWorld, WorldProvider, trace_to_vibon};` | the old world and trace leave the harness |
+| `crates/vibra-nexus-bridge/src/routines.rs:386` | `let code = i32::try_from(code).ok().and_then(TrapCode::from_code);` | reads a trap's number through the function the bridge's `abi` now defines |
+| `crates/vibra-codegen/src/function.rs:568` | `let code = u32::try_from(code.code())` | writes it through the other |
 | `crates/vibra-nexus-bridge/src/routines.rs:316` | `pub unsafe extern "C" fn nexus_host(` | removed with its row of `ROUTINES`; step 22 writes it |
 | `crates/vibra-native/src/arena.rs:29` | `pub fn memory(bytes: &mut [u8]) -> Memory<'_> {` | the arena the store is built on |
 | `crates/vibra-ir/src/arena.rs:34` | `pub const STRIDE_CELLS: u32 = 8;` | the one layout |
@@ -75,9 +77,17 @@ Crates: `vibra-nexus`, `vibra-nexus-eval`, `vibra-nexus-bridge`,
    answers every request with a fault. Invariant: every routine is still
    one context method; the misuse tests pass; the bridge's source holds no
    implementation of `HostContext`, which row I11 forbids.
-5. `vibra-codegen`, `vibra-build`, `vibra-nexus-eval`: compile against the
+5. The number of a trap. `vibra_ir::Trap` has no number, and the old type
+   that gave one leaves here, so the bridge's `abi` defines the two
+   numbers beside its other wire constants, with one total function from a
+   trap to its number and one from a number to a trap; `nexus_trap` reads
+   through the second and answers the defect for a number outside the
+   two. The generator's two arms name the first, and its edge to
+   `vibra-ir-v1` leaves. Invariant: the number of a trap is written in one
+   place, which both sides of the call name.
+6. `vibra-codegen`, `vibra-build`, `vibra-nexus-eval`: compile against the
    renamed constants and the new trap; no behaviour changes.
-6. The architecture table and its lists: `vibra-nexus` names `vibra-ir`
+7. The architecture table and its lists: `vibra-nexus` names `vibra-ir`
    and `vibra-native`; the bridge names `vibra-nexus` and `vibra-ir`.
 
 No file outside "Files owned" stops compiling when these tasks are done.
@@ -91,6 +101,7 @@ alone and is untouched.
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
 | `ATK-native-trap-codes-closed` | negative | the atoms the runtime, the bridge, and the launcher can print for a trap, against the two codes of the registry; a scan of the three crates for a string beginning `@runtime.` | exactly the two; the scan finds none outside `vibra-ir` | 06: "The observation holds the exact trap code and the source origin record, or no origin when none is known, and every executor MUST agree on them." |
+| a trap's number has one definition | negative | the two functions of the bridge's `abi` over `Trap::ALL` and over every number from 0 to 8; a scan of the generator for a literal trap number | each trap's number reads back as that trap; every other number is the defect; the generator holds no such literal | 06: "An unknown engine trap is reported as this one" |
 | the foundation's proof cases | positive | the hand-built programs of the stepper's and the bridge's suites that use no host operation | the same results, at a quota of one and unbounded | 06: "The stepper and generated code share these transfers." |
 | the store on the shared layout | positive | each object kind built and read back through `vibra-native` | equal cells; live and peak bytes as before | 06 Value arena |
 | the union kind is refused | negative | a build of the removed kind through the bridge | the defect trap, no allocation | M0 native contract, section 4 |

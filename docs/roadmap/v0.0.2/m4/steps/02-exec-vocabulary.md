@@ -39,11 +39,13 @@ Crates: `vibra-exec`, `vibra-lower`, `vibra-nexus-eval`, `vibra-codegen`,
 | `crates/vibra-nexus-bridge/tests/it/stepper.rs:6` | `use vibra_exec::{` | the bridge's tests build execution-IR programs: the one file outside the five crates that the retyping breaks |
 | `crates/vibra-nexus-bridge/tests/it/stepper.rs:64` | `Terminator::Host {` | the demo's host write, which leaves with the variant |
 | `crates/vibra-nexus-bridge/tests/it/demo.rs:10` | `use crate::stepper;` | the hand-written step functions are compared with those programs, so the write leaves both sides |
-| `crates/vibra-codegen/tests/it/totality.rs:401` | `#[test]` | `every_instruction_the_stepper_runs_is_generated`, rewritten over `InstKind::ALL` |
+| `crates/vibra-codegen/tests/it/totality.rs:401` | `#[test]` | `every_instruction_the_stepper_runs_is_generated`, rewritten over `InstKind::ALL` and `InstKind::example`: its own list of instructions and its builder per arm leave |
+| `crates/vibra-codegen/src/function.rs:22` | `use vibra_ir_v1::boundary::TrapCode;` | the one use of an old crate the generator keeps until step 05: the number a trap has on the wire |
+| `crates/vibra-nexus-bridge/src/routines.rs:386` | `let code = i32::try_from(code).ok().and_then(TrapCode::from_code);` | the reader of that number, untouched by this step |
 | `crates/vibra-ir/src/program.rs:113` | `pub fn for_entry(` | the checked program a test builds by hand, as the tests of `vibra-ir` do |
 | `crates/vibra-ir/src/expr.rs:698` | `pub enum Expr` | the variants the refusal list is bound to |
 | `crates/vibra-ir/src/trap.rs:9` | `pub enum Trap` | the two defect traps |
-| `crates/vibra-conformance/tests/it/architecture_boundary.rs:23` | `const ARCHITECTURE` | the rows of the five crates lose their `-v1` edges to the IR |
+| `crates/vibra-conformance/tests/it/architecture_boundary.rs:23` | `const ARCHITECTURE` | the rows of the five crates lose their `-v1` edges to the IR, but for the two that task 7 keeps until step 05 |
 
 ## Files owned
 
@@ -68,9 +70,12 @@ Crates: `vibra-exec`, `vibra-lower`, `vibra-nexus-eval`, `vibra-codegen`,
    are the same set minus the union's; every rejected-program test still
    rejects for its own kind.
 2. `vibra-exec`: `Inst`, `Terminator`, `Callee`, and `ObjectKind` are
-   `#[non_exhaustive]`; `InstKind` names every instruction and terminator
-   kind, and later every property of a program an executor must support,
-   with `InstKind::ALL` and `Program::kinds()`; `RULES` names, per kind,
+   `#[non_exhaustive]`; `InstKind`, `#[non_exhaustive]` too, names every
+   instruction and terminator kind, and later every property of a program
+   an executor must support, with `InstKind::ALL`, `Program::kinds()`, and
+   `InstKind::example`, one small program per kind that verifies and holds
+   that kind, written as a total `match` so that a kind cannot be added
+   without one; `RULES` names, per kind,
    the rejections of its verification rule, and the verifier's suite is
    checked against it; `Program` and
    `Function` are built through constructors. The stepper declares
@@ -90,18 +95,27 @@ Crates: `vibra-exec`, `vibra-lower`, `vibra-nexus-eval`, `vibra-codegen`,
    `vibra-ir` alone, so the crate gains no edge here; the corpus reaches
    the lowering in step 11, after step 07 has set that edge.
 4. `vibra-nexus-eval` and `vibra-codegen`: a trap of the execution IR
-   maps to the runtime's trap by a total `match` of two arms. Tests that
-   ran a host terminator are removed and listed in the report for steps
-   21 and 22. The generator's test that every instruction emits becomes a
-   test over `InstKind::ALL`: a kind of `GENERATED` emits, and a kind
-   outside it is rejected by its name, so the test holds between the two
-   halves of an instruction.
+   maps to the runtime's trap by a total `match` of two arms. The runtime
+   and the bridge still hold the old trap type until step 05, and
+   generated code passes a trap to `nexus_trap` as a number, so the
+   generator's two arms answer `TrapCode::InvalidCheckedProgram.code()`
+   and `TrapCode::InvalidHostValue.code()`, the numbers 1 and 3, through
+   the edge to `vibra-ir-v1` it keeps for this one use. No number is
+   copied into the generator. Tests that ran a host terminator are
+   removed and listed in the report for steps 21 and 22. The generator's
+   two tests that every instruction and every terminator emits become one
+   test over `InstKind::ALL`: it emits `kind.example()`, and requires an
+   object for a kind of `GENERATED` and a rejection by the kind's name for
+   any other. The test builds no program of its own and matches on no
+   kind, so it holds between the two halves of an instruction and its
+   source does not change when a kind is added.
 5. The bridge's tests: `stepper.rs` builds its programs with the origins
    and traps of `vibra-ir`, which the test target names through one new
    test edge in the bridge's manifest, an edge the architecture's graph
    has; the demo's host write leaves the program and the hand-written
-   step functions `demo.rs` compares it with, and is listed for steps 21
-   and 22. The bridge's source is untouched: it names `vibra-nexus`, not
+   step functions `demo.rs` compares it with, and is listed for step 22,
+   which owns the three files then and restores it. The bridge's source
+   is untouched: it names `vibra-nexus`, not
    `vibra-exec`. Invariant: every other bridge test passes unchanged.
 6. `vibra-build`: `build_executable` takes the new checked program and
    reports the lowering's refusal; `entry_outcome` and `inputs_for` are
@@ -110,7 +124,9 @@ Crates: `vibra-exec`, `vibra-lower`, `vibra-nexus-eval`, `vibra-codegen`,
 7. The architecture table: `vibra-exec`, `vibra-lower`, `vibra-codegen`,
    and `vibra-build` name `vibra-ir` and `vibra-diagnostics`;
    `vibra-nexus-eval` keeps its edges to the old crates only as far as
-   `vibra-nexus` still needs them; the bridge's tests name `vibra-ir`.
+   `vibra-nexus` still needs them, and `vibra-codegen` its edge to
+   `vibra-ir-v1` for the trap numbers alone; the bridge's tests name
+   `vibra-ir`.
 
 No file outside "Files owned" stops compiling when these tasks are done.
 The crates that name `vibra-exec` are `vibra-lower`, `vibra-nexus-eval`,
@@ -134,7 +150,9 @@ Nothing else in the workspace reaches a native crate.
 | unreachable forms do not refuse | negative | an entry of one literal beside an unreachable function with a `match` | the reason is the literal's name | architecture, section 2 |
 | a kind outside a list is rejected | negative | a verified program with an intrinsic instruction | the stepper and the generator answer unsupported, naming the kind; no object | 06: "It MUST reject an unsupported instruction and MUST NOT emit partial code." |
 | the kind lists nest | positive | `GENERATED`, `STEPPED`, `InstKind::ALL` | each a subset of the next; every variant has one kind | questions, Q21 |
-| every kind emits or is rejected by name | positive | one small verified program per kind of `InstKind::ALL`, to `emit` | an object for a kind of `GENERATED`; unsupported, naming the kind, for any other | 06: "It MUST reject an unsupported instruction and MUST NOT emit partial code." |
+| every kind emits or is rejected by name | positive | `InstKind::example` of every kind of `InstKind::ALL`, to `emit` | an object for a kind of `GENERATED`; unsupported, naming the kind, for any other | 06: "It MUST reject an unsupported instruction and MUST NOT emit partial code." |
+| every kind has its example | negative | `InstKind::example` of every kind, to `verify` and to `Program::kinds()`; then a copy of `InstKind::ALL` with one kind more | each verifies and holds its kind; the copy has a kind with no example and fails | questions, Q21 |
+| a trap keeps its number | positive | a program that ends in each of the two traps, to `emit`, and the listing of each | the number passed to `nexus_trap` is the one `TrapCode::from_code` reads back as the trap the program named | 06: "The observation holds the exact trap code and the source origin record, or no origin when none is known, and every executor MUST agree on them." |
 | the bridge's suite on the retyped programs | positive | the bridge's tests, the demo without its host write | pass; the removed write is listed | execution model |
 | the Host transfer is gone | negative | the text form of a program with a host terminator | a parse error of the text form | architecture, section 2 |
 | the union kind is gone | negative | the text form of a program that builds a union | a parse error of the text form | M0 native contract, section 4 |

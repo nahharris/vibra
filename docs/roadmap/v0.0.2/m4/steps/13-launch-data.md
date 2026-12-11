@@ -56,8 +56,11 @@ decode}`.
    missing or extra field, a duplicate leaf, a leaf whose interface the
    registry lacks, a recipe that does not decode, and a recipe identity
    that differs from the one recomputed; answers the record, the plan,
-   and the entry's shape. Invariant: the decoder performs no host
-   operation and reads no clock, environment, or file.
+   and the entry's shape. It checks the envelope and every recipe identity
+   before it decodes any recipe, and its error tells a recipe that does not
+   decode, with its leaf, from every other rejection: admission reports the
+   two as different facts, in that order. Invariant: the decoder performs
+   no host operation and reads no clock, environment, or file.
 
 ## Positions
 
@@ -72,6 +75,7 @@ decode}`.
 | --- | --- | --- | --- | --- |
 | `ATK-native-recipe-roundtrip` | positive | every leaf the recipe and policy suites build, and the plan of step 06's fixture | encode then decode gives an equal plan, shape, ceiling, and header; decode then encode gives equal bytes | questions, Q2 |
 | `ATK-native-launch-record-tampered` | negative | a record with one byte of a recipe changed; an identity changed; truncated; with trailing bytes; with a leaf twice; with a non-canonical spelling | each rejected, naming the leaf or the field; no plan | 06: "An incompatible change is rejected; it is never run on a best-effort basis." |
+| the envelope is judged before a recipe | negative | a record with an identity changed and, in another leaf, a policy of an unknown format | rejected for the identity; with the identity restored, rejected as a recipe that does not decode, naming the leaf | questions, Q8 |
 | a record rewritten whole decodes | positive | a recipe replaced by another valid recipe together with its recomputed identity | accepted, and the plan is the new recipe's: the check shows that a record is whole, not that it was approved, which nothing inside the file can show | questions, Q2 |
 | the decoded plan starts as the original | positive | `startup::admit` and `start` over the decoded plan under the fixture's world | the startup record of the original | 04 Startup order |
 | bounds before allocation | negative | a record that declares 2^32 leaves in ten bytes | rejected without allocating for them | 06: "Resource bounds are checked before the verifier allocates its own state." |
