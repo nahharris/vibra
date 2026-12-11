@@ -21,7 +21,7 @@
 use std::str::FromStr;
 
 use vibra_diagnostics::{ByteSpan, DiagnosticCode};
-use vibra_resolve::implementation_name;
+use vibra_resolve::{Anchor, DeclarationId, implementation_identity, implementation_name};
 use vibra_syntax::canonical::type_expr_nodes;
 use vibra_syntax::position::{Owner, admitted_sections};
 use vibra_syntax::slot::section_spans;
@@ -760,6 +760,30 @@ pub(crate) fn block_name(text: &str, block: Impl<'_>) -> Option<String> {
     block
         .target()
         .map(|target| implementation_name(text, &type_expr_nodes(&target)))
+}
+
+/// The identity of the `impl` block `block` of the document `text`, nested
+/// in the type or interface whose anchor is `owner`: the anchor of the
+/// owner's package, version, and module, whose owner path is the owner's
+/// name, whose kind is `@impl`, and whose name is [`block_name`]. Resolution
+/// derives each member's identity from the same anchor
+/// ([`DeclarationId::member`]), so the block's identity, `.`, and a member's
+/// name is that member's identity. The one derivation of the block's
+/// identity in the engine: the subject resolver, the witness, and the index
+/// call it.
+pub(crate) fn block_identity(
+    owner: &Anchor,
+    text: &str,
+    block: Impl<'_>,
+) -> Option<DeclarationId> {
+    let name = block_name(text, block)?;
+    Some(implementation_identity(
+        owner.package(),
+        owner.version(),
+        owner.module(),
+        owner.name(),
+        &name,
+    ))
 }
 
 /// The position or ordinal a value part names: a non-negative integer

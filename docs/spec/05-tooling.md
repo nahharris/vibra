@@ -1226,7 +1226,7 @@ retrieval; embedding, ranking, and storage are not compiler services.
 | `facts` | in this order: `signature` (optional [signature record](06-runtime.md#open-signatures); absent for a module, an interface, and an associated type); `ceiling` (optional row, the declaration's ceiling: its written `performs`, with its owner for an operation; present for a `proc` and a test); `effects` (optional row, the performed row; present for a `proc` or a test that has a body and whose own body was checked to its end); `errors` (list of open type encodings, the ordinary result error types, in written order, written even when empty); `applications` (optional list of application facts sorted by `source`, present, even when empty, exactly where the declaration has a body and its own body was checked to its end); `contracts` (list of `{kind: Atom predicate: Str consequence: Str}` in written order, with `consequence` optional, distinguishing bare guards from guards with a consequence; written even when empty); `claimIdentity` (optional `Str`, absent when the declaration has no claim); `witnessIdentity` (optional `Str`, absent when the declaration has no witness) |
 | application fact | in this order: `source` (a span record); `kind` (`@function`, `@procPlan`, `@constructor`, `@contract`, `@recordProjection`, or `@collectionLookup`); `callee` (optional `Str` identity, absent without one resolved declaration); `calleeType` (optional open type encoding, the type of the value applied: absent where what is applied is not a value, a constructor or a contract; for a record projection and a collection lookup, the type of the record or collection applied); `positional` (list of open type encodings, the operand types in written order); `labels` (dict from `Str` label to open type encoding); `resultType` (an open type encoding, required for every application of a checked body); `dispatch` (optional dispatch fact) |
 | dispatch fact | in this order: `contract` (`Str`, the interface's identity); `member` (`Str`, the member's identity); `receiver` (an open type encoding); `selection` (`@static`, `@default`, `@dynamic`, or `@closed`); `destination` (`Bool`, `true` for a member with no receiver slot chosen by the expected type) |
-| index implementation | in this order: `implementation` (an [implementation record](06-runtime.md#open-signatures): its binders, its positional interface key `contract`, its `receiver`, and its `choices`); `source` (a span record); `text` (`Str`); `members` (list, in written order, of the block's members, its choices among them, each `{member: Str source: S signature: G text: Str}`, where `member` is the identity of the contract member it implements, for a choice the associated type it chooses, `S` a span record, and `G` an optional signature record over the implementation's binders, absent for a choice as it is for an associated type) |
+| index implementation | in this order: `id` (`Str`, the identity of the `impl` block); `implementation` (an [implementation record](06-runtime.md#open-signatures): its binders, its positional interface key `contract`, its `receiver`, and its `choices`); `source` (a span record); `text` (`Str`); `members` (list, in written order, of the block's members, its choices among them, each `{id: Str member: Str source: S signature: G text: Str}`, where `id` is the identity of the member or choice, the block's identity, `.`, and its name, `member` is the identity of the contract member it implements, for a choice the associated type it chooses, `S` a span record, and `G` an optional signature record over the implementation's binders, absent for a choice as it is for an associated type) |
 | reference | `from` (`Str`, the identity of the enclosing declaration); `written` (`Str`); `source` (a span record); `to` (`Str`, the identity of the declaration resolution bound the name to) |
 
 A span record is `{sourceId: Str start: U64 end: U64}`. A row is `{roots: R}`,
@@ -1273,7 +1273,18 @@ block is a member of its block with the block's identity, `.`, and its name;
 resolution pairs it once with the associated type of its name, which it
 implements as a member of the block implements an interface member. No member
 of an `impl` block, a choice included, is a record of `declarations`: each is
-an entry of its implementation's `members`.
+an entry of its implementation's `members`, which states its identity as `id`,
+and the implementation record states its block's identity as `id`.
+
+The index holds referential integrity: it is a relation, a reference's `from`
+is a foreign key, and every value `from` takes is an identity a record of the
+same index states, the `id` of a declaration record, of an index
+implementation record, or of an entry of its `members`. A name is stated
+exactly where the thing named exists, so a reference written inside an `impl`
+member or a choice joins to its entry, and through it to its block, by
+identity. Each `id` is the identity `query` states at that slot and the one an
+edit's subject names, and an entry's `id` is the `from` of every reference
+written in its text.
 
 The example indexes the package `hello` of version `0.1.0`, whose one
 target is the library `@hello` with its root at `src/hello`, and whose one

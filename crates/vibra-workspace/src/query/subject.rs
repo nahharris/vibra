@@ -13,7 +13,7 @@ use std::fmt::{self, Write as _};
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 use vibra_resolve::{
-    Anchor, DeclarationKind, Resolution, ResolvedDeclaration, implementation_identity,
+    Anchor, DeclarationKind, Resolution, ResolvedDeclaration,
 };
 use vibra_syntax::source::{AtomPart, Declaration};
 use vibra_syntax::{is_reserved_word, parse_source};
@@ -24,7 +24,7 @@ use super::{
 };
 use crate::format_plan::WorkspaceCapture;
 use crate::slot::{
-    Candidate, Slot, SlotKind, SlotRefusal, Subject, block_name, parse_subject, resolve,
+    Candidate, Slot, SlotKind, SlotRefusal, Subject, parse_subject, resolve,
 };
 use crate::snapshot::SourceSnapshot;
 
@@ -267,10 +267,9 @@ fn identity_of(
 }
 
 /// The identity of the `impl` block of `owner`, a type or an interface,
-/// that holds `slot` outside every member: the anchor of the owner's
-/// package, version, and module, whose owner is `owner`'s name, whose kind
-/// is `@impl`, and whose name is the block's ([`block_name`]), the identity
-/// each of its members' identities starts with.
+/// that holds `slot` outside every member, by the one derivation of a
+/// block's identity ([`crate::slot::block_identity`]), the identity each of
+/// its members' identities starts with.
 fn block_identity(
     snapshot: &SourceSnapshot,
     owner: &ResolvedDeclaration,
@@ -301,14 +300,7 @@ fn block_identity(
         let span = block.node().span();
         span.contains_span(slot.span) && owner.span().contains_span(span)
     })?;
-    let name = block_name(text, block)?;
-    let identity = implementation_identity(
-        anchor.package(),
-        anchor.version(),
-        anchor.module(),
-        anchor.name(),
-        &name,
-    );
+    let identity = crate::slot::block_identity(anchor, text, block)?;
     Some(Identity {
         kind: "@impl".to_owned(),
         canonical: identity.as_str().to_owned(),

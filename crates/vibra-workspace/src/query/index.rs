@@ -13,8 +13,9 @@
 //! - **`implementations`**, one index implementation record per `impl`
 //!   block of the local package, sorted by the canonical bytes of its
 //!   `implementation.contract`, then of its `implementation.receiver`,
-//!   whose `members` are the block's members in written order, its choices
-//!   among them; no member of a block is a record of `declarations`;
+//!   whose `id` is the block's identity and whose `members` are the block's
+//!   members in written order, its choices among them, each with its own
+//!   identity as `id`; no member of a block is a record of `declarations`;
 //! - **`references`**, the reference records of every reference resolution
 //!   binds in the local package, sorted by `source`, then `start`, then
 //!   `end`.
@@ -26,7 +27,12 @@
 //! the pairing the checker decided ([`vibra_types::Facts::implemented`]) and
 //! its signature record the one it kept ([`vibra_types::Facts::signature`]).
 //! A reference's `to` is the declaration resolution bound the name to:
-//! a name is bound by resolution alone, so every `to` is stated.
+//! a name is bound by resolution alone, so every `to` is stated. The index
+//! holds referential integrity: a reference's `from` is a foreign key, and
+//! every value it takes is an identity a record of the same index states,
+//! the `id` of a declaration record, of an implementation record, or of an
+//! entry of its `members` (Q66). The block's identity is derived once
+//! ([`crate::slot::block_identity`]), and a member's is resolution's.
 //!
 //! The member is the index's JSON form: its fields in the order of the
 //! VIBON document, atoms keeping their `@`, absent optional fields `null`.
@@ -40,7 +46,7 @@
 use std::rc::Rc;
 
 use vibra_diagnostics::ByteSpan;
-use vibra_resolve::ResolvedDeclaration;
+use vibra_resolve::{DeclarationId, DeclarationKind, ResolvedDeclaration};
 use vibra_syntax::source::{Declaration, Impl, Module};
 use vibra_syntax::{
     DataValue, FieldSchema, IntegerSuffix, RecordSchema, Schema, Slot, TypedDocument,
@@ -191,12 +197,14 @@ fn declaration() -> Slot {
 /// An index implementation record.
 fn implementation() -> Slot {
     record(vec![
+        required("id", string()),
         required("implementation", implementation_record()),
         required("source", span()),
         required("text", string()),
         required(
             "members",
             Slot::list(record(vec![
+                required("id", string()),
                 required("member", string()),
                 required("source", span()),
                 optional("signature", signature_record()),
@@ -484,11 +492,43 @@ fn impl_blocks<'a>(module_view: &Module<'a>) -> Vec<Impl<'a>> {
         .collect()
 }
 
+/// The identity of the `impl` block `block` of the module `source_id`,
+/// whose text is `text`: the one derivation of a block's identity
+/// ([`crate::slot::block_identity`]) under the anchor of the type or
+/// interface resolution records around it. `None` when no such declaration
+/// is resolved or the block has no target.
+fn block_identity(
+    records: &Records<'_>,
+    source_id: &str,
+    text: &str,
+    block: Impl<'_>,
+) -> Option<DeclarationId> {
+    let whole = block.node().span();
+    let owner = records
+        .resolution()
+        .declarations()
+        .iter()
+        .filter(|declaration| {
+            declaration.implementation().is_none()
+                && matches!(
+                    declaration.anchor().kind(),
+                    DeclarationKind::Type | DeclarationKind::Interface
+                )
+                && declaration.source_id() == source_id
+                && declaration.span().contains_span(whole)
+        })
+        .min_by_key(|declaration| declaration.span().len())?;
+    crate::slot::block_identity(owner.anchor(), text, block)
+}
+
 /// The index implementation record of each `impl` block of the local
 /// package, each with its sort key: the canonical bytes of its contract and
-/// of its receiver. `None` when a block has no implementation record the
-/// checker built, or a member's contract member or signature record is not
-/// decided.
+/// of its receiver. The record states the block's identity as `id`, and
+/// each entry of its `members` the identity of its member or choice, so
+/// every reference's `from` inside the block names an identity a record of
+/// the index states (Q66). `None` when a block has no implementation record
+/// the checker built or no identity, or a member's contract member or
+/// signature record is not decided.
 fn implementations(records: &Records<'_>) -> Option<Vec<((String, String), Json)>> {
     let facts = records.check().facts();
     let mut found = Vec::new();
@@ -503,6 +543,7 @@ fn implementations(records: &Records<'_>) -> Option<Vec<((String, String), Json)
                 written.source_id.as_ref() == source_id
                     && whole.contains_span(written.head)
             })?;
+            let identity = block_identity(records, source_id, view.text(), block)?;
             let mut written_members = block
                 .choices()
                 .iter()
@@ -526,6 +567,7 @@ fn implementations(records: &Records<'_>) -> Option<Vec<((String, String), Json)
             found.push((
                 key,
                 object(vec![
+                    ("id", Json::String(identity.as_str().to_owned())),
                     ("implementation", vibon_json(&written.record)?),
                     ("source", span_record(source_id, whole)),
                     ("text", Json::String(records.text_at(source_id, whole)?)),
@@ -541,10 +583,12 @@ fn implementations(records: &Records<'_>) -> Option<Vec<((String, String), Json)
     Some(found)
 }
 
-/// The member record `{member, source, signature?, text}` of the member of
-/// an `impl` block written at `span` of `source_id`: the contract member it
-/// implements, its span, the signature record the check kept of it, over
-/// its block's binders, and its formatted text. A choice is a member: its
+/// The member record `{id, member, source, signature?, text}` of the member
+/// of an `impl` block written at `span` of `source_id`: its own identity,
+/// the one resolution gives it and a reference's `from` carries (its
+/// block's identity, `.`, and its name), the contract member it implements,
+/// its span, the signature record the check kept of it, over its block's
+/// binders, and its formatted text. A choice is a member: its
 /// `member` is the associated type it chooses
 /// ([`vibra_resolve::Resolution::chooses`]), and it has no `signature`, as
 /// an associated type has none.
@@ -577,6 +621,7 @@ fn member_record(
             )
         };
     Some(object(vec![
+        ("id", Json::string(identity)),
         ("member", Json::String(member)),
         ("source", span_record(source_id, span)),
         ("signature", signature),

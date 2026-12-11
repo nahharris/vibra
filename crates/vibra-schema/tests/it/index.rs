@@ -45,6 +45,7 @@ fn index() -> Value {
         ],
         "implementations": [
             {
+                "id": SEED,
                 "implementation": {
                     "binders": [],
                     "contract": {"path": "@app.main.Source", "seed": SEED, "arguments": []},
@@ -55,11 +56,13 @@ fn index() -> Value {
                 "text": "impl Source type Item of U8 endtype endimpl",
                 "members": [
                     {
-                        "member": SEED, "source": span(52, 75), "signature": null,
+                        "id": format!("{SEED}.Item"), "member": SEED,
+                        "source": span(52, 75), "signature": null,
                         "text": "type Item of U8 endtype"
                     },
                     {
-                        "member": SEED, "source": span(70, 80),
+                        "id": format!("{SEED}.first"), "member": SEED,
+                        "source": span(70, 80),
                         "signature": {"binders": [], "typeInfo": {"kind": "@fn", "parameters": [declared], "labels": {}, "result": "@u8"}},
                         "text": "fn first"
                     }
@@ -68,7 +71,7 @@ fn index() -> Value {
         ],
         "references": [
             {"from": SEED, "written": "I32", "source": span(15, 18), "to": SEED},
-            {"from": SEED, "written": "Item", "source": span(75, 79), "to": SEED}
+            {"from": format!("{SEED}.first"), "written": "Item", "source": span(75, 79), "to": SEED}
         ]
     })
 }
@@ -92,7 +95,9 @@ fn the_index_validates() {
 
 /// The schema is closed: an unknown field, a missing list, another format,
 /// and a reference with no `to` are refused: a name that binds to nothing is
-/// no reference.
+/// no reference. An implementation record with no `id`, an entry of its
+/// `members` with no `id`, and an entry whose `id` is no member's identity
+/// are refused (Q66).
 #[test]
 fn the_index_schema_is_closed() {
     let mut extra = index();
@@ -109,6 +114,19 @@ fn the_index_schema_is_closed() {
     let mut unbound = index();
     unbound["references"][0]["to"] = Value::Null;
     assert!(validate_against(INDEX_SCHEMA_ID, &unbound).is_err());
+    let mut anonymous = index();
+    if let Value::Object(fields) = &mut anonymous["implementations"][0] {
+        fields.remove("id");
+    }
+    assert!(validate_against(INDEX_SCHEMA_ID, &anonymous).is_err());
+    let mut unnamed = index();
+    if let Value::Object(fields) = &mut unnamed["implementations"][0]["members"][1] {
+        fields.remove("id");
+    }
+    assert!(validate_against(INDEX_SCHEMA_ID, &unnamed).is_err());
+    let mut block = index();
+    block["implementations"][0]["members"][1]["id"] = json!(SEED);
+    assert!(validate_against(INDEX_SCHEMA_ID, &block).is_err());
 }
 
 /// `V2-TOOL-query-index-bounded`, the payload's part: the exhausted payload

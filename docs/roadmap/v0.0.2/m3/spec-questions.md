@@ -2998,16 +2998,32 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `from` to get a string, but no record states that string, so a join by
   identity finds nothing. A reference whose `from` is a top-level or owned
   declaration joins by identity to its record of `declarations`.
-- **Open; recommended answer (integrator).** State it: each entry of
-  `members` states the identity of the member or choice, and each index
-  implementation record states the block's identity, so every `from` names
-  an identity some record of the index states. The alternative is that the
-  index states no new field and a client joins a reference inside an `impl`
-  block by span. The same gap leaves an application fact silent on which
+- **Ruling (Hannah, 2026-12-11).** State it: each entry of `members`
+  states the identity of the member or choice as `id`, and each index
+  implementation record states the block's identity as `id`, so every
+  `from` names an identity some record of the index states. The principle
+  is referential integrity: the index is a relation, a reference's `from`
+  is a foreign key, and every value a foreign key takes is the key of a
+  record the same document states. It is the rule the index follows
+  elsewhere: a name is stated exactly where the thing named exists. The
+  field is named `id`, as a declaration record names its own identity. One
+  derivation gives each: an entry's `id` is the identity resolution gives
+  the member, the `from` of every reference written in its text, the
+  identity `query` states at its slot, and the one an edit's subject names;
+  the block's `id` is the identity of its anchor
+  ([Q46](#q46-the-anchor-of-an-impl-block-and-the-subject-key)), which
+  `query` states at the block's slot and every member's identity starts
+  with. An application fact stays silent on which
   implementation a selection chose, so `calls` and `applications` at a
-  member of an `impl` block are `unavailable` until such an identity is
-  stated ([Q34](#q34-the-shape-of-each-expansion)).
-- **Depends.** No row yet; the index of step 33 builds nothing for it.
+  member of an `impl` block are `unavailable`
+  ([Q34](#q34-the-shape-of-each-expansion)).
+- **Depends.** Rows `V2-TOOL-index-impl-signature-reference`,
+  `V2-TOOL-index-impl-body-reference`, and
+  `V2-TOOL-index-impl-choice-reference`; the host tests
+  `every_from_names_an_identity_a_record_states` in
+  `crates/vibra-conformance/tests/it/index_integrity.rs` and
+  `an_implementation_states_its_identities` in
+  `crates/vibra-workspace/tests/it/index.rs`.
 
 ### Q67. What a module that does not parse leaves of the workspace's facts
 
