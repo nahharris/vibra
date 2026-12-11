@@ -1487,23 +1487,26 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `applications` every application fact that applies the subject;
   `declarations` the declaration records of the local package, its modules
   included, at every subject. An application applies a declaration when its
-  `callee` is that declaration or its `dispatch.member` is, so at a member
-  of an interface `calls` and `applications` hold every application through
-  the contract, whatever its selection; a record projection and a
+  `callee` is that declaration, its `dispatch.member` is, or its
+  `dispatch.selected` is
+  ([Q66](#q66-the-identity-a-references-from-names-inside-an-impl-block)).
+  At a member of an interface `calls` and `applications` hold every
+  application through the contract, whatever its selection. At a member of
+  an `impl` block they hold the applications whose selection chose it, and
+  the two lists are the same there, since only a contract application
+  states a dispatch. No application applies an `impl` block or a choice, so
+  at either both lists are exact and empty. A record projection and a
   collection lookup apply no declaration and are in no list. At a member of
-  an `impl` block `calls` and `applications` are `unavailable`, since no
-  application record states which implementation a selection chose
-  ([Q66](#q66-the-identity-a-references-from-names-inside-an-impl-block)),
-  and `references` is an exact empty list, since no token names such a
-  member. The records are the index's, in their JSON form, computed from
-  the records the index reads by the builders the index uses: `references`,
-  `members`, and `declarations` are the index's records filtered by the
-  subject, and `calls` and `applications` hold the applications of every
-  body of the local package, the bodies of `impl` members included, which
-  the index states in no record until
-  [Q66](#q66-the-identity-a-references-from-names-inside-an-impl-block) is
-  answered; every fact both state is the same in both. `--include index` states the whole index, every
-  declaration included, with or without `--expand declarations`. An
+  an `impl` block `references` is an exact empty list, since no token names
+  such a member. The records are the index's, in their JSON form, computed
+  from the records the index reads by the builders the index uses:
+  `references`, `members`, and `declarations` are the index's records
+  filtered by the subject, and `calls` and `applications` hold the
+  applications of every body of the local package, the bodies of `impl`
+  members included, which the index states in the `facts` of each member's
+  entry; every fact both state is the same in both. `--include index`
+  states the whole index, every declaration included, with or without
+  `--expand declarations`. An
   expansion's status follows the chapter: `references` rests on resolution
   alone and `members` on the declaration records, so both are `exact`
   beside an error of resolution or of checking elsewhere; `calls` and
