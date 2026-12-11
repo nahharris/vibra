@@ -3013,17 +3013,59 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   the block's `id` is the identity of its anchor
   ([Q46](#q46-the-anchor-of-an-impl-block-and-the-subject-key)), which
   `query` states at the block's slot and every member's identity starts
-  with. An application fact stays silent on which
-  implementation a selection chose, so `calls` and `applications` at a
-  member of an `impl` block are `unavailable`
-  ([Q34](#q34-the-shape-of-each-expansion)).
+  with.
+- **Ruling (integrator), for Hannah's review.** An application states the
+  member its selection executes. The dispatch fact gains `selected`, beside
+  `selection`: the kind and the thing chosen (`implementation` already
+  names a block's record, and one word names one thing). It is present
+  exactly when the member executed is a declared one: the member of the
+  `impl` block a `static` selection chose, local or of another package, as
+  `callee`, `member`, and `to` name identities of a dependency or `@std`; and
+  for `default` the interface member itself, equal to `member`. It is absent
+  for a structural selection, whose generated member is declared nowhere,
+  and for `closed` and `dynamic`. The entry of an `impl` member states the
+  body side of a declaration's `facts`, all of it, `effects` and
+  `applications`, by the rule the index already has (a declaration with no
+  body has no body side, so a choice has none); it states no claim and no
+  witness of its own, since none exists: they are its owner's. Q34's
+  definitions hold unchanged with an `impl` member as the subject, with one
+  sentence extended: an application applies a declaration when its `callee`,
+  its `dispatch.member`, or its `dispatch.selected` is that declaration. So at
+  an `impl` member `applications` is every application that applies it and
+  `calls` those of kind `@function`, `@procPlan`, or `@contract`; the two are
+  equal there, since only a contract application carries a dispatch, and at
+  a default member taken by `default` an application is listed once. An
+  application whose selection is `closed` or `dynamic` applies the interface
+  member alone and is listed there with its selection stated; as for a
+  function passed as a value, `calls` never claims every execution. A
+  status is the join of the statuses of what the list was computed from, so
+  such an application makes no list `recovered`. One rule answers every
+  subject: an `impl` block and a choice are applied by no application, and
+  nothing at either is left uncomputed, so both lists are exact and empty,
+  as at a top-level `type Name of U8 endtype`. Referential integrity covers
+  every identity-valued field: each identity the index states that names a
+  declaration of the local package (a reference's `from` and `to`, `owner`,
+  `callee`, a dispatch fact's `contract`, `member`, and `selected`, an
+  entry's `member`, and the `seed` of a declared type, an interface key, or a
+  row's entity) is an identity a record of the same index states, and an
+  identity of another package is outside it, as it is for `to`. A
+  declaration is of the local package as the index decides it: resolution
+  lists it in a module of the local package. No claim and no witness moves.
 - **Depends.** Rows `V2-TOOL-index-impl-signature-reference`,
-  `V2-TOOL-index-impl-body-reference`, and
-  `V2-TOOL-index-impl-choice-reference`; the host tests
+  `V2-TOOL-index-impl-body-reference`,
+  `V2-TOOL-index-impl-choice-reference`, `V2-TOOL-index-dispatch-selected`,
+  `V2-TOOL-index-impl-member-facts`, `V2-TOOL-query-calls-impl-member`,
+  `V2-TOOL-query-applications-impl-member`,
+  `V2-TOOL-query-calls-interface-member-every-selection`,
+  `V2-TOOL-query-applications-default-once`, and
+  `V2-TOOL-query-calls-choice`; the host tests
   `every_from_names_an_identity_a_record_states` in
-  `crates/vibra-conformance/tests/it/index_integrity.rs` and
+  `crates/vibra-conformance/tests/it/index_integrity.rs`,
   `an_implementation_states_its_identities` in
-  `crates/vibra-workspace/tests/it/index.rs`.
+  `crates/vibra-workspace/tests/it/index.rs`, and
+  `rb21_calls_at_an_interface_member_hold_its_contract_applications` and
+  `calls_hold_the_applications_of_an_impl_member_s_body` in
+  `crates/vibra-workspace/tests/it/query_expansions.rs`.
 
 ### Q67. What a module that does not parse leaves of the workspace's facts
 

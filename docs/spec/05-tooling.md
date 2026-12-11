@@ -984,12 +984,20 @@ metadata by default.
 
 `calls` holds the edges that execute a function. `applications` also holds
 constructions, projections, collection lookups, and the building of plans.
-An application applies a declaration when its `callee` is that declaration or
-its `dispatch.member` is, so a call through an interface applies the interface
-member whatever its selection; at a member of an `impl` block, which no
-application names, `calls` and `applications` are `unavailable`. They hold the
+An application applies a declaration when its `callee` is that declaration,
+its `dispatch.member` is, or its `dispatch.selected` is, so a call through an
+interface applies the interface member whatever its selection, and a member of
+an `impl` block exactly where a selection names it. At a member of an `impl`
+block `calls` lists the applications whose selection chose it, and
+`applications` every application that applies it; only a contract application
+carries a dispatch, so the two lists are equal there. An application whose
+selection is `closed` or `dynamic` applies the interface member alone and is
+listed there with its selection stated, which is how a client finds the
+executions no static fact names. It is the same as a function passed as a
+value: `calls` never claims every execution. No application applies an `impl`
+block or a choice, so at either both lists are empty. They hold the
 applications of every body of the local package, the bodies of `impl` members
-included, though the index states the applications of such a body in no record.
+included, which the index states in the `facts` of each member's entry.
 
 Query results are projections of the one checker's facts for one snapshot,
 never a second computation. They report the grammar slot, visible locals and
@@ -1134,13 +1142,20 @@ resultType, dispatch}`.
 - A constructor's `resultType` is `T` for a bare `where` and
   `Result(T E)` for `where … else`, whatever the checker can fold.
 - `dispatch` is `null` or `{contract, member, receiver, selection,
-  destination}`. `selection` is `static`, `default`, `dynamic`, or
+  destination, selected}`. `selection` is `static`, `default`, `dynamic`, or
   `closed`: `static` for an implementation selected for a concrete receiver,
   structural conformance included; `default` when the interface's default
   member is taken; `closed` when the receiver is a type parameter in scope
   and the selection is the activation's evidence; `dynamic` when the
   receiver is an interface value. `destination` is `true` for a member with
-  no receiver slot that was chosen by the expected type.
+  no receiver slot that was chosen by the expected type. `selected` is the
+  identity of the member the selection executes where that member is
+  declared: for `static` with an implementation written in an `impl` block,
+  the member of that block, in whatever package it is declared; for
+  `default`, the interface's own member, equal to `member`. It is `null` for
+  a structural selection, whose generated member is declared nowhere, and
+  for `closed` and `dynamic`, where the activation's evidence or the value
+  decides the implementation at run time.
 - Applying a `proc` member builds a plan and performs nothing. An `await` is
   reported separately, with the plan's type, its complete row, and its
   witness.
@@ -1225,8 +1240,8 @@ retrieval; embedding, ranking, and storage are not compiler services.
 | declaration | `id` (`Str`, the identity); `kind` (a declaration kind atom of the [type chapter](02-type-system.md#declared-types)); `module` (atom); `owner` (optional `Str`, the owner's identity; absent at top level); `access` (optional, `@public` or `@private`; absent for a module, present for every other declaration); `source` (a span record); `text` (`Str`, the formatted source); `binding` (optional record `provider: Atom`, `wireSymbol: Str`, present for an external declaration); `facts` (optional, absent when the declaration has neither a claim nor a witness) |
 | `facts` | in this order: `signature` (optional [signature record](06-runtime.md#open-signatures); absent for a module, an interface, and an associated type); `ceiling` (optional row, the declaration's ceiling: its written `performs`, with its owner for an operation; present for a `proc` and a test); `effects` (optional row, the performed row; present for a `proc` or a test that has a body and whose own body was checked to its end); `errors` (list of open type encodings, the ordinary result error types, in written order, written even when empty); `applications` (optional list of application facts sorted by `source`, present, even when empty, exactly where the declaration has a body and its own body was checked to its end); `contracts` (list of `{kind: Atom predicate: Str consequence: Str}` in written order, with `consequence` optional, distinguishing bare guards from guards with a consequence; written even when empty); `claimIdentity` (optional `Str`, absent when the declaration has no claim); `witnessIdentity` (optional `Str`, absent when the declaration has no witness) |
 | application fact | in this order: `source` (a span record); `kind` (`@function`, `@procPlan`, `@constructor`, `@contract`, `@recordProjection`, or `@collectionLookup`); `callee` (optional `Str` identity, absent without one resolved declaration); `calleeType` (optional open type encoding, the type of the value applied: absent where what is applied is not a value, a constructor or a contract; for a record projection and a collection lookup, the type of the record or collection applied); `positional` (list of open type encodings, the operand types in written order); `labels` (dict from `Str` label to open type encoding); `resultType` (an open type encoding, required for every application of a checked body); `dispatch` (optional dispatch fact) |
-| dispatch fact | in this order: `contract` (`Str`, the interface's identity); `member` (`Str`, the member's identity); `receiver` (an open type encoding); `selection` (`@static`, `@default`, `@dynamic`, or `@closed`); `destination` (`Bool`, `true` for a member with no receiver slot chosen by the expected type) |
-| index implementation | in this order: `id` (`Str`, the identity of the `impl` block); `implementation` (an [implementation record](06-runtime.md#open-signatures): its binders, its positional interface key `contract`, its `receiver`, and its `choices`); `source` (a span record); `text` (`Str`); `members` (list, in written order, of the block's members, its choices among them, each `{id: Str member: Str source: S signature: G text: Str}`, where `id` is the identity of the member or choice, the block's identity, `.`, and its name, `member` is the identity of the contract member it implements, for a choice the associated type it chooses, `S` a span record, and `G` an optional signature record over the implementation's binders, absent for a choice as it is for an associated type) |
+| dispatch fact | in this order: `contract` (`Str`, the interface's identity); `member` (`Str`, the member's identity); `receiver` (an open type encoding); `selection` (`@static`, `@default`, `@dynamic`, or `@closed`); `destination` (`Bool`, `true` for a member with no receiver slot chosen by the expected type); `selected` (optional `Str`, the identity of the member the selection executes: present for `@static` with an implementation written in an `impl` block and for `@default`, where it equals `member`; absent for a structural selection and for `@closed` and `@dynamic`) |
+| index implementation | in this order: `id` (`Str`, the identity of the `impl` block); `implementation` (an [implementation record](06-runtime.md#open-signatures): its binders, its positional interface key `contract`, its `receiver`, and its `choices`); `source` (a span record); `text` (`Str`); `members` (list, in written order, of the block's members, its choices among them, each `{id: Str member: Str source: S signature: G text: Str facts: F}`, where `id` is the identity of the member or choice, the block's identity, `.`, and its name, `member` is the identity of the contract member it implements, for a choice the associated type it chooses, `S` a span record, `G` an optional signature record over the implementation's binders, absent for a choice as it is for an associated type, and `F` the optional record `{effects applications}`, the body side of a `facts` record for the member's body by the same rule, absent for a choice, which has no body; an entry states no claim and no witness identity, which are its owner's) |
 | reference | `from` (`Str`, the identity of the enclosing declaration); `written` (`Str`); `source` (a span record); `to` (`Str`, the identity of the declaration resolution bound the name to) |
 
 A span record is `{sourceId: Str start: U64 end: U64}`. A row is `{roots: R}`,
@@ -1276,15 +1291,22 @@ of an `impl` block, a choice included, is a record of `declarations`: each is
 an entry of its implementation's `members`, which states its identity as `id`,
 and the implementation record states its block's identity as `id`.
 
-The index holds referential integrity: it is a relation, a reference's `from`
-is a foreign key, and every value `from` takes is an identity a record of the
-same index states, the `id` of a declaration record, of an index
-implementation record, or of an entry of its `members`. A name is stated
+The index holds referential integrity: it is a relation, and each field whose
+value is a declaration's identity is a foreign key. Every such identity it
+states that names a declaration of the local package, a reference's `from`
+and `to`, an `owner`, an application's `callee`, a dispatch fact's
+`contract`, `member`, and `selected`, an entry's `member`, and the `seed` of a
+declared type, an interface key, or a row's entity, is an identity a record of
+the same index
+states: the `id` of a declaration record, of an index implementation record,
+or of an entry of its `members`. An identity of another package is outside
+the index. Every value `from` takes names the local package. A name is stated
 exactly where the thing named exists, so a reference written inside an `impl`
 member or a choice joins to its entry, and through it to its block, by
 identity. Each `id` is the identity `query` states at that slot and the one an
 edit's subject names, and an entry's `id` is the `from` of every reference
-written in its text.
+written in its text and the `selected` of every application whose selection
+chose that member.
 
 The example indexes the package `hello` of version `0.1.0`, whose one
 target is the library `@hello` with its root at `src/hello`, and whose one

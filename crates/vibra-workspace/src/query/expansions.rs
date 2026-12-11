@@ -16,7 +16,9 @@
 //!   kind is `@function`, `@procPlan`, or `@contract`, and
 //!   **`applications`** every application fact that applies it, each sorted
 //!   by `source`. An application applies a declaration when its `callee` is
-//!   that declaration or its `dispatch.member` is;
+//!   that declaration, its `dispatch.member` is, or its `dispatch.selected`
+//!   is, so at a member of an `impl` block both hold the applications whose
+//!   selection chose it;
 //! - **`declarations`** the declaration records of the local package,
 //!   modules included, sorted by the UTF-8 bytes of `id`, whatever the
 //!   subject.
@@ -32,20 +34,20 @@
 //! decides one. `references`, `members`, and `declarations` are the index's
 //! records filtered by the subject; `calls` and `applications` hold the
 //! applications of every body of the local package, the bodies of `impl`
-//! members included, which the index states in no record (Q66).
+//! members included, which the index states in the `facts` of each
+//! member's entry (Q66).
 //! `references` rests on resolution alone and `members` on the declaration
 //! records, so both are `exact`; `calls` and `applications` read the bodies
 //! of the local package, and are `recovered` where one of them was not
 //! checked to its end ([`vibra_types::Facts::sound`]), since an application
 //! of the subject may lie in it. An expansion is unavailable when a module
 //! of the snapshot does not parse (Q67), whose declarations are not known,
-//! when the check did not run, when the subject
-//! of an expansion that reads one names no declaration, and for `calls` and
-//! `applications` at a member of an `impl` block, which no application
-//! record names; a record that cannot be stated whole makes its expansion
-//! unavailable, so no list is ever silently shorter. The output bound of
-//! Q28 is the renderer's: an envelope that would pass it is the exhausted
-//! envelope, whose expansions are empty lists, never a truncated one.
+//! when the check did not run, and when the subject of an expansion that
+//! reads one names no declaration; a record that cannot be stated whole
+//! makes its expansion unavailable, so no list is ever silently shorter.
+//! The output bound of Q28 is the renderer's: an envelope that would pass
+//! it is the exhausted envelope, whose expansions are empty lists, never a
+//! truncated one.
 //!
 //! The JSON form writes an absent optional field as `null`.
 
