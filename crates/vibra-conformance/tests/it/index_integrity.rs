@@ -22,8 +22,9 @@ use crate::support::workspace_root;
 /// corpus tree nests 1,025 levels deep.
 const STACK: usize = 64 * 1024 * 1024;
 
-/// The workers that read the trees.
-const WORKERS: usize = 4;
+/// The most workers that read the trees: the index of a tree takes about
+/// three seconds in a debug build, and the corpus holds over 1,300 trees.
+const WORKERS: usize = 8;
 
 /// The field `name` of the object `value`, if it has one.
 fn field<'j>(value: &'j Json, name: &str) -> Option<&'j Json> {
@@ -182,7 +183,10 @@ fn every_from_names_an_identity_a_record_states() {
     let next = AtomicUsize::new(0);
     let mut seen = Seen::default();
     std::thread::scope(|scope| {
-        let workers = (0..WORKERS)
+        let count = std::thread::available_parallelism()
+            .map_or(1, std::num::NonZeroUsize::get)
+            .min(WORKERS);
+        let workers = (0..count)
             .map(|_| {
                 std::thread::Builder::new()
                     .stack_size(STACK)
