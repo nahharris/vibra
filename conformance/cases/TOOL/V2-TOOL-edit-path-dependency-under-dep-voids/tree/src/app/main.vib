@@ -1,0 +1,11 @@
+use @std.process.ExitCode enduse
+
+use @money.cents enduse
+
+proc main
+  returns code: ExitCode
+  visibility @public
+  do
+    let _ be cents.cents() endlet
+    return ExitCode(0u8)
+endproc

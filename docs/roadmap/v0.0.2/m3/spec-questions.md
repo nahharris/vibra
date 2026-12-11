@@ -2962,7 +2962,9 @@ Chapters: [01 source](../../../spec/01-source-language.md),
   `approvals/`, under `dep/` or elsewhere, is an ordinary directory, as Q63
   has it.
 - **Depends.** Rows `V2-TOOL-query-entity-path-dependency-under-dep`,
+  `V2-TOOL-query-position-path-dependency-under-dep`,
   `V2-TOOL-edit-path-dependency-under-dep`,
+  `V2-TOOL-edit-path-dependency-under-dep-voids`,
   `V2-TOOL-edit-rename-path-dependency-under-dep`,
   `V2-TOOL-edit-imports-path-dependency-under-dep`,
   `V2-TOOL-format-path-dependency-under-dep`,
