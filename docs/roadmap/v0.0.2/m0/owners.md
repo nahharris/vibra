@@ -5,14 +5,16 @@ that implements it, the conformance cases planned for it, its diagnostics,
 and its schema. A form without all four is not supported. A bare step number
 is a step of the [M1 plan](../m1/README.md); a number after `M2` is a step
 of the [M2 plan](../m2/README.md); a number after `M3` is a step of the
-[M3 plan](../m3/README.md). A form owned by a later milestone carries that
-milestone's name and no detail.
+[M3 plan](../m3/README.md); a number after `M4` is a step of the
+[M4 plan](../m4/README.md). A form this release does not hold says so and
+carries no detail.
 
 ## Findings
 
-Forms that the release names and no M1, M2, or M3 step can own, and forms
+Forms that the release names and no M1, M2, M3, or M4 step can own, forms
 an M3 step owns under a question of the [M3 question list](../m3/spec-questions.md)
-that is still open.
+that is still open, and forms an M4 step owns under a question of the
+[M4 question list](../m4/spec-questions.md).
 
 | Form | Finding |
 | --- | --- |
@@ -26,6 +28,10 @@ that is still open.
 | The slot subject grammar | Ruled, [Q48](../m3/spec-questions.md#q48-the-slot-subject-grammar): a subject is an ordinary atom; M3 steps 03, 09, and 17 own it. |
 | The report's `voids` with their causes, `documents[].change` and `written`, and the postcondition kinds `@ceiling`, `@effects`, `@admission`, and `@recipe` | Ruled, [Q49](../m3/spec-questions.md#q49-the-shape-of-the-report); M3 steps 11, 17, and 19 own them. |
 | `vibra mcp` and its permission flags; `build` | Not in this release; v0.0.3 ships `vibra build`. |
+| Every M4 row | Planned against the [M4 question list](../m4/spec-questions.md): the integrator's rulings of Q9 to Q22, and the recommended answers of Q1 to Q8, which are Hannah's and open; a ruling of hers that differs changes the steps the question names. |
+| `@tool.unsupportedTarget`, `@tool.missingLinkTool`, `@tool.linkFailed` as command results | No command of this release builds, so no command prints them and no corpus case can expect one. M4 step 26 produces them as values of `vibra-build` under host tests ([Q18](../m4/spec-questions.md#q18-the-build-diagnostics-without-a-build-command)); the command that reports them is v0.0.3's. |
+| A linked executable on Linux and macOS; every form, intrinsic, host operation, and provider outside the slice on native code | Not in M4. Each is a row of the gap inventory with its v0.0.3 owner (M4 step 33); on Linux and macOS the linking rows print their reason (M4 step 27). |
+| Narrowing a grant on native code | The slice binds a grant and does not narrow one. The policy is the shared broker's and is M2's; the native instruction is a row of the gap inventory (M4 step 33). |
 
 How to read a row:
 
@@ -315,7 +321,18 @@ intrinsic registry".
 | The `query`, `eval`, and `edit` case operations and their manifest keys | M3 02 / M3 09, 15, 17 | the host tests "manifest keys", "manifest: wrong profile", "handlers unavailable" of M3 step 02 | none | `case.toml` |
 | The repair scenario | M3 39 / M3 40, 41, 42, 43 | the host tests `ATK-repair-wrapper-refuses-other-commands`, `ATK-repair-wrapper-admits-every-operation`, `ATK-repair-control-unrelated-edit`, `ATK-repair-wrapper-pins-approval`, `ATK-repair-wrapper-supplies-revision`, `ATK-repair-seed-sealed` | none | `docs/roadmap/v0.0.2/m3/repair/` |
 | MCP server | not in this release | | | |
-| Native execution slice | M4 | | | |
+| The native slice as cases: a guard with a consequence, a discharged bare guard, a plan built once and awaited twice, a tail `await`, one scoped read through a bound grant, required and optional startup acquisition, an `ExitCode` result | M4 06 / M4 11, 19, 24, 25 | `V2-RUNTIME-slice-reads-twice`, `V2-RUNTIME-slice-tail-await`, `V2-RUNTIME-slice-guard-refuses`, `V2-RUNTIME-slice-exit-guard-replaces`, `V2-RUNTIME-slice-file-missing`, `V2-RUNTIME-slice-invalid-path`, `V2-RUNTIME-slice-required-refused`, `V2-RUNTIME-slice-optional-absent`, `V2-RUNTIME-slice-limit-exact`; the host test `ATK-slice-computed-fields` | none of its own; the codes of `run` | `@targetRun.v2` |
+| The one launch sequence and the one writer of the run observation | M4 03 / M4 23 | the host tests `ATK-launch-sequence-single`, `ATK-observation-single-writer`, `ATK-native-release-every-ending`, `ATK-native-admission-before-startup` | none; the codes of M2's startup, unchanged | `@targetRun.v2`, unchanged |
+| The execution IR on the vocabulary of `vibra-ir`; each kind with its verification rule, its stepper arm, its generated code, and its routine | M4 02 / M4 05, 12, 14, 15, 16, 17, 20, 21, 22 | the host tests `ATK-native-trap-codes-closed`, `ATK-native-verify-intrinsic`, `ATK-native-verify-grant`, `ATK-native-verify-plan`, `ATK-native-verify-host`, `ATK-native-routine-table`, `ATK-native-imports-closed`, `ATK-native-instruction-parts` | `@runtime.invalidCheckedProgram`, `@runtime.invalidHostValue` | none |
+| The lowering of the slice, its closed refusal list, guards as blocks | M4 11 / M4 19, 24, 25 | the host tests `ATK-native-form-list-closed`, `ATK-native-refused-before-lowering`, `ATK-native-lower-iterative`, `ATK-native-guard-no-trap`, `ATK-native-bare-guard-no-code`, `ATK-native-exit-guard-once` | none; a refusal is a value until M4 step 26 names it | none |
+| Plans, `await`, and invocation ordinals on the native runtime | M4 17 / M4 20, 24 | the host tests `ATK-native-plan-build-inert`, `ATK-native-plan-immutable`, `ATK-native-tail-await-parent`, `ATK-native-entry-ordinal-given` | `@runtime.invalidCheckedProgram` | none |
+| The sealed grant and the Host transfer through the one broker | M4 15 / M4 07, 16, 21, 22 | the host tests `ATK-native-grant-forged`, `ATK-native-grant-stale`, `ATK-native-commit-after-advance`, `ATK-native-reply-too-large-no-event`, `ATK-native-authority-single-path` | `@runtime.invalidHostValue`, `@runtime.memoryExhausted` | none |
+| The launch record, the descriptor, and admission | M4 13 / M4 18, 23 | the host tests `ATK-native-recipe-roundtrip`, `ATK-native-launch-record-tampered`, `ATK-native-admission-table` | `@tool.incompatibleArtifact` | none published; the launch record is private to one toolchain version |
+| The launcher, its two profiles, and the exit statuses | M4 23 / M4 27 | the host tests `ATK-native-exit-status-table`, `ATK-native-bridge-no-ambient`, `ATK-native-profile-separate`, `ATK-native-origin-record`, `ATK-native-exit-status-linked`, `ATK-native-system-ignores-environment` | `@tool.incompatibleArtifact`, `@tool.unavailable` for a provider the profile's driver lacks, `@runtime.memoryExhausted` | `@targetRun.v2` on the harness profile |
+| The portable semantic inputs | M4 08 / M4 26 | the host tests `ATK-build-identity-path-independent`, `ATK-build-identity-platform-independent`, `ATK-build-identity-moves-with-source`, `ATK-native-symbols-equal` | none | `@buildIdentity.v2`, formed and not stored |
+| The build pipeline, the object, and Windows linking | M4 26 / M4 23, 27 | the host tests `ATK-native-object-deterministic`, `ATK-native-not-run-reason` | `@tool.unsupportedTarget`, `@tool.missingLinkTool`, `@tool.linkFailed`, `@tool.unavailable` | none |
+| Differential execution over three executors and two quotas | M4 04 / M4 30, 31, 32 | the host tests `ATK-differential-first-difference`, `ATK-differential-no-regeneration`, `ATK-stepper-quota-invariance`, `ATK-native-quota-invariance`, `ATK-native-trap-origin`, `ATK-native-submit-once-quota-one`, `ATK-native-yield-every-checkpoint`, `ATK-native-exhaustion-kind` | none | none; the documents compared are `@targetRun.v2` |
+| The parity inventory and the gap inventory | M4 04 / M4 31, 33 | the host tests `ATK-parity-inventory-complete`, `ATK-parity-matched-must-match`, `ATK-native-gaps-complete` | none | `conformance/native-parity.tsv`, `conformance/native-gaps.tsv` |
 
 ## Diagnostic codes
 
@@ -417,9 +434,9 @@ A code with no step belongs to the milestone named.
 | `@project.notFound` | steps 11, 27 |
 | `@project.invalidTargetRoot` | steps 11 |
 | `@project.ioError` | steps 11; M3 steps 14, 19, 20 |
-| `@runtime.invalidHostValue` | M2 step 20 |
-| `@runtime.invalidCheckedProgram` | steps 14, 15, 16, 29 |
-| `@runtime.memoryExhausted` | steps 15, 17, 28, 31; M3 steps 15, 22 |
+| `@runtime.invalidHostValue` | M2 step 20; M4 steps 05, 15, 21 |
+| `@runtime.invalidCheckedProgram` | steps 14, 15, 16, 29; M4 steps 05, 12, 17 |
+| `@runtime.memoryExhausted` | steps 15, 17, 28, 31; M3 steps 15, 22; M4 steps 21, 23, 32 |
 | `@style.casing` | steps 02, 12; M3 step 30 |
 | `@contract.unusedEffect` | M2 steps 09, 10, 25, 26 |
 | `@contract.unproved` | steps 23, 24, 31; M3 step 15 |
@@ -434,13 +451,13 @@ A code with no step belongs to the milestone named.
 | `@grant.acquisitionFailed` | M2 steps 17, 28 |
 | `@grant.invalidPolicy` | M2 step 26 |
 | `@grant.policyTooComplex` | M2 step 26 |
-| `@tool.unavailable` | steps 05, 06, 07, 08, 09, 17, 25, 26, 27, 28, 29; M3 step 18 |
+| `@tool.unavailable` | steps 05, 06, 07, 08, 09, 17, 25, 26, 27, 28, 29; M3 step 18; M4 step 26 |
 | `@tool.stalePlan` | M3 steps 19, 20 |
 | `@tool.actionDenied` | M3 steps 19, 30, 31, 32, 34 (Q10) |
 | `@tool.invalidPlan` | M3 steps 01, 11, 17, 30 (Q42) |
 | `@tool.limitExceeded` | steps 23, 24; M3 steps 02, 09, 15, 22, 29, 33 |
 | `@tool.unsupportedValue` | steps 15, 25, 28; M3 step 15 |
-| `@tool.unsupportedTarget` | M4 |
-| `@tool.missingLinkTool` | M4 |
-| `@tool.linkFailed` | M4 |
-| `@tool.incompatibleArtifact` | M4 |
+| `@tool.unsupportedTarget` | M4 step 26 |
+| `@tool.missingLinkTool` | M4 steps 26, 27 |
+| `@tool.linkFailed` | M4 step 26 |
+| `@tool.incompatibleArtifact` | M4 steps 18, 23, 27 |
