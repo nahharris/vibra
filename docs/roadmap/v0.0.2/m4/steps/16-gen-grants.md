@@ -28,7 +28,6 @@ Crates: `vibra-codegen`, `vibra-nexus-bridge`.
 ## Files owned
 
 - `crates/vibra-codegen/`
-- `crates/vibra-nexus-bridge/src/lib.rs`
 - `crates/vibra-nexus-bridge/src/routines.rs`
 - `crates/vibra-nexus-bridge/src/generated.rs`
 - `crates/vibra-nexus-bridge/src/launcher.rs`

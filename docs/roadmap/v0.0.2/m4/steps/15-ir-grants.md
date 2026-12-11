@@ -23,13 +23,13 @@ Crates: `vibra-ir`, `vibra-exec`, `vibra-nexus`, `vibra-nexus-eval`.
 | `crates/vibra-ir/src/authority.rs:19` | `pub struct GrantToken {` | what a sealed object names, never holds |
 | `crates/vibra-ir/src/authority.rs:304` | `pub trait HostContext {` | `Entry`, from step 03, is beside it |
 | `crates/vibra-ir/src/arena.rs:83` | `pub const FUNCTION: u8 = 9;` | the last kind; the grant kind follows it |
-| `crates/vibra-exec/src/lib.rs:126` | `pub enum ObjectKind {` | gains the sealed kind, which no build may name |
+| `crates/vibra-exec/src/lib.rs:126` | `pub enum ObjectKind {` | gains the sealed kind, which no build may name; the enum is `#[non_exhaustive]` since step 02, so the generator builds unchanged |
 | `crates/vibra-exec/src/lib.rs:474` | `pub struct Program {` | gains the entry's parameters |
 | `crates/vibra-exec/src/lib.rs:478` | `pub entry: FuncId,` | the function the parameters belong to |
 | `crates/vibra-nexus/src/store.rs:242` | `pub fn alloc(` | refuses the sealed kind from a build |
 | `crates/vibra-nexus/src/context.rs:774` | `pub fn build(` | the refusal's caller |
 | `crates/vibra-nexus/src/lib.rs:102` | `pub fn run(ctx: &mut Context<'_>, code: &dyn Code, quota: u64) -> Outcome {` | what `Run` calls until the run ends |
-| `crates/vibra-nexus-eval/src/lib.rs:134` | `pub fn start(&self, ctx: &mut Context<'_>) -> Result<(), Halt> {` | entering the entry moves into `Run` |
+| `crates/vibra-nexus-eval/src/lib.rs:134` | `pub fn start(&self, ctx: &mut Context<'_>) -> Result<(), Halt> {` | `Run` enters the entry; the method keeps its signature, which the bridge's tests name |
 | `crates/vibra-interp/src/host.rs:49` | `pub enum EntryArgument {` | the interpreter's form of the same binding |
 
 Proposed: `vibra_ir::arena::kind::GRANT`; `vibra_exec::EntryParam`;
@@ -71,6 +71,11 @@ Proposed: `vibra_ir::arena::kind::GRANT`; `vibra_exec::EntryParam`;
    generic in the code it steps and holds no state between calls of
    `enter`.
 
+This is a runtime half. Invariant: no public item of `vibra-nexus` or
+`vibra-exec` that `vibra-codegen` or `vibra-nexus-bridge` names changes
+its signature; additions only. The same holds for the items of
+`vibra-nexus-eval` their tests name. The second test command of the
+validation block builds and tests those two crates unchanged.
 ## Positions
 
 | Rule | Positions, each with a positive and a negative row |

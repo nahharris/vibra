@@ -3,7 +3,7 @@
 Kind: vertical. The portable semantic inputs of a target: the
 `@buildIdentity.v2` record and its hash, formed from a closed snapshot and
 the target's name alone. No object, no linker, and no platform takes part.
-Depends on: 03.
+Depends on: 03, 06.
 Crates: `vibra-workspace`.
 
 ## Prerequisites
@@ -12,6 +12,8 @@ Crates: `vibra-workspace`.
   [questions](../spec-questions.md) Q3, Q22;
   [architecture](../architecture.md) row I25;
   [06 Determinism](../../../../spec/06-runtime.md#determinism-and-observability).
+- Step 06 comes first for one reason: both steps add a module to the test
+  list of `vibra-workspace`, and no two parallel steps own one file.
 
 ## Entry points
 

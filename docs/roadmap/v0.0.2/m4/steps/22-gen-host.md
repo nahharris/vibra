@@ -21,7 +21,7 @@ Crates: `vibra-codegen`, `vibra-nexus-bridge`.
 | --- | --- | --- |
 | `crates/vibra-codegen/src/function.rs:493` | `Terminator::Host {` | the arm, written anew |
 | `crates/vibra-nexus-bridge/src/routines.rs:316` | `pub unsafe extern "C" fn nexus_host(` | the routine, written anew |
-| `crates/vibra-nexus-bridge/src/lib.rs:201` | `pub const ROUTINES: &[Routine] = &[` | gains the row |
+| `crates/vibra-nexus-bridge/src/lib.rs:201` | `pub const ROUTINES: &[Routine] = &[` | the list, in `routines.rs` since step 14, gains the row |
 | `crates/vibra-codegen/src/descriptor.rs:159` | `pub(crate) fn define_program(` | the reply shapes are read-only data beside the constants |
 | `crates/vibra-codegen/tests/it/totality.rs:402` | `fn every_instruction_the_stepper_runs_is_generated() {` | becomes the equality of the three lists |
 | `crates/vibra-exec/tests/it/kinds.rs:1` | `//!` | the rejected programs the parts test counts |
@@ -29,7 +29,6 @@ Crates: `vibra-codegen`, `vibra-nexus-bridge`.
 ## Files owned
 
 - `crates/vibra-codegen/`
-- `crates/vibra-nexus-bridge/src/lib.rs`
 - `crates/vibra-nexus-bridge/src/routines.rs`
 - `crates/vibra-nexus-bridge/src/generated.rs`
 - `crates/vibra-nexus-bridge/tests/it/fixture.rs`
@@ -67,7 +66,7 @@ Crates: `vibra-codegen`, `vibra-nexus-bridge`.
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
 | `ATK-native-instruction-parts` | negative | the three lists and the verifier's suite; then a copy of `InstKind::ALL` with one kind more | equal lists, and each kind has its accepted and rejected programs; the copy names the kind with no stepper arm and no generated form | 07: "A new feature updates the IR instruction, its verification, the runtime, lowering, the stepper, the generator, the observations, and the cases together." |
-| host, both ways | positive | each positive position of step 21 on hand-written step functions and on the stepper, under one world, at both quotas | equal traces, byte for byte, and equal `Entered` values | 06: "The stepper and generated code share these transfers." |
+| host, both ways | positive | each positive position of step 21 on hand-written step functions and on the stepper, under one world, at both quotas | equal traces as decoded values, and equal `Entered` values | 06: "The stepper and generated code share these transfers." |
 | the transfer ends the step | positive | the listing of a function with a host transfer | the call is followed by the return to the dispatcher; the resume block is an argument of the call, not saved by generated code | 06 Host calls |
 | misuse is a defect trap | negative | each negative position of the routine | the defect trap; no dispatch reached the driver | architecture, "What the argument does not cover" |
 | the routine table still holds | positive | the table test of step 14 over every kind | one method per kind on both sides | architecture, row I1 |

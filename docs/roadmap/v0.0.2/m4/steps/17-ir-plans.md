@@ -65,6 +65,11 @@ Proposed: `vibra_ir::arena::kind::PLAN`; `Inst::Plan`;
 3. `vibra-nexus-eval`: arms for the instruction and for the callee under
    both transfers; the two kinds join `STEPPED`.
 
+This is a runtime half. Invariant: no public item of `vibra-nexus` or
+`vibra-exec` that `vibra-codegen` or `vibra-nexus-bridge` names changes
+its signature; additions only. The same holds for the items of
+`vibra-nexus-eval` their tests name. The second test command of the
+validation block builds and tests those two crates unchanged.
 ## Positions
 
 | Rule | Positions, each with a positive and a negative row |
@@ -79,6 +84,7 @@ Proposed: `vibra_ir::arena::kind::PLAN`; `Inst::Plan`;
 | `ATK-native-verify-plan` | negative | one hand-built program per negative position | each rejected for exactly its kind; the accepted twins pass | 06: "A new IR operation arrives together with its verification rule, its accepted and rejected tests, its stepper semantics, and its code generation." |
 | `ATK-native-plan-build-inert` | negative | a program that builds a plan whose function would trap, and never awaits it | completes; the next ordinal is unchanged; no frame was pushed | 06 Cold plans and invocation identity |
 | `ATK-native-plan-immutable` | negative | the plan object's bytes before the first `await`, between the two, and after | equal three times; the second invocation sees the captures the first saw | questions, Q14 |
+| `ATK-native-entry-ordinal-given` | negative | an entry that awaits one plan twice, through `Run` with a first ordinal of 1 and of 5; then a copy of `Run` that numbers from 1 whatever it is given | the pairs of ordinal and parent are (2, 1), (3, 1) and (6, 5), (7, 5); the copy fails the second run | 06: "The startup reads of the recipes come first, in processing order, each an invocation with no parent; the launcher's run of the entry's plan is the next invocation" |
 | `ATK-native-tail-await-parent` | negative | an awaited procedure whose body ends in a tail `await`, beside the same body with a plain `await` | in both, the inner invocation's parent is the ordinal of the body that awaited it; the tail form uses one frame | 06 Audit trace |
 | ordinals follow the reference | positive | each positive position of awaiting, on the stepper and on `vibra-interp` | the same sequence of ordinal and parent pairs | 06 Audit trace |
 | a quota of one changes nothing | positive | each positive position at both quotas | equal results and ordinals | 07: "Every stepper and native case runs with an unbounded scheduler quota and with a quota of one. The observations MUST agree. Equal step counts between engines are not required." |

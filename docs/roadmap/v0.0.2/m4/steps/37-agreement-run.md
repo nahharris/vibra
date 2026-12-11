@@ -37,7 +37,7 @@ Crates: none.
 
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
-| the three executors agree | positive | the output of `differential::slice_agrees` on Windows | 54 lines, each equal to its expectation; none `NOT RUN` | M4 README, "Exit evidence" |
+| the three executors agree | positive | the output of `differential::slice_agrees` on Windows | 45 lines, nine of the interpreter and eighteen of each other executor, each agreeing with its expectation; none `NOT RUN` | M4 README, "Exit evidence" |
 | no operation is submitted twice | positive | the output of the submission tests | pass, with the dispatch counts | M4 README, "Exit evidence" |
 | the inventories hold | positive | the output of the inventory tests and the runner | pass; the runner's executor lines | M4 README, "Exit evidence" |
 | the other platforms say what they did not run | positive | the CI output on Linux and macOS | the interpreter and stepper lines pass; each native line prints its reason | architecture, section 4 |

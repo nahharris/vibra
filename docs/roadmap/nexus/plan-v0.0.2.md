@@ -112,9 +112,11 @@ and §6.
 **Validation**, each compared on the stepper against the interpreter,
 unbounded and with quota 1:
 
-- `a_bare_guard_lowers_to_no_instruction`: the lowered program of a function
-  with a discharged bare `requires` equals that of the same function without
-  it.
+- `a_bare_guard_lowers_to_no_instruction`: the whole lowered program of a
+  source whose bare `requires` is discharged at its call, the caller
+  included, equals that of the same source without the guard. The checked
+  IR has no node for a bare guard, and the checker accepts none that is
+  unproved.
 - `a_false_requires_returns_its_consequence_and_skips_the_body_and_the_ensures`:
   the body contains a host read that must not appear in the trace.
 - `a_false_ensures_returns_its_consequence_evaluated_with_the_candidate`,
@@ -126,8 +128,11 @@ unbounded and with quota 1:
 - `one_plan_awaited_twice_runs_twice`: two host events from one plan value.
 - `a_plan_called_as_a_function_is_a_toolchain_defect`, built by hand in
   execution IR, since checked source cannot express it.
-- The generator emits everything the stepper runs:
-  `every_instruction_the_stepper_runs_is_generated` still passes.
+- The generator emits every kind of its own list and rejects any other by
+  name: step 02 rewrites `every_instruction_the_stepper_runs_is_generated`
+  over the list of kinds, because between the two halves of an instruction
+  the stepper runs a kind the generator does not yet emit. At the
+  semantics gate the two lists are equal.
 
 **Out of scope:** `where … else` (X3-11), guards on interface members and
 through callable conversion (X3-28), plans through interface values (X3-29).
@@ -208,8 +213,8 @@ read through a bound grant, startup acquisition, and an `ExitCode` result.
 
 | Clause | Evidence |
 | --- | --- |
-| Three-way agreement | The interpreter, the stepper, and the linked Windows executable agree on result, exit code, and audit trace, from one expectation written from the specification, unbounded and with quota 1 |
-| No repeated submission | The quota-1 run has exactly the host events of the unbounded run; a driver that counts dispatches per invocation ordinal shows one each, in process; a leaf whose limit is exactly the program's awaits succeeds on the executable |
+| Three-way agreement | The interpreter, the stepper, and the linked Windows executable agree on result, exit code, and audit trace, from one expectation written from the specification: the interpreter once, the other two unbounded and with quota 1 |
+| No repeated submission | The quota-1 run has exactly the host events of the unbounded run; a wrapper of the `HostContext` each entry is given records one dispatch per invocation ordinal on the three executors, the generated code's inside the harness executable; a leaf whose limit is exactly the program's awaits succeeds on the executable of each profile |
 | Refusals | A program mutated after verification is rejected by `verify`; a descriptor of another ABI and one naming an unknown symbol are refused by the launcher. None performs a host operation |
 | Inventory | `conformance/native-parity.tsv`, one row per executable case, with the columns and rules of N14. The record states matched and pending counts per column and per owner |
 | Gap inventory | `conformance/native-gaps.tsv`: per form, intrinsic, operation, provider, coverage item, and command, and per platform, what the native path does not support yet, each row held to the code's own list |

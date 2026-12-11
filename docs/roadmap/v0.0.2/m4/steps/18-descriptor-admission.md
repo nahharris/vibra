@@ -1,10 +1,12 @@
 # Step 18: descriptor-admission
 
 Kind: vertical. The descriptor carries every fact admission must check,
-and admission checks each before anything else happens: the ABI, the
-registry and its symbols, the counts, the entry's shape, the digest of
-the origin table, the target and its CPU baseline, and the launch record.
-The guessed error-variant flag is removed.
+and admission checks each before anything else happens, in one order that
+this step defines as the list `ADMISSION_FACTS`: the ABI, the registry
+and its symbols, the counts, the target and its CPU baseline, the digest
+of the origin table, the launch record, the entry's shape, and the
+drivers and policies the record requires. The guessed error-variant flag
+is removed.
 Depends on: 13, 16.
 Crates: `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`.
 
@@ -49,13 +51,26 @@ Crates: `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`.
    decoded plan, the entry's shape, the ceiling, the header, and the
    origin table. Invariant: the generator computes no digest and decodes
    no record; it copies bytes.
-2. `admission::admit` checks, in this order and stopping at the first
-   mismatch: the ABI version; the registry major and minor and each
-   required symbol; the function and block counts against the tables'
-   lengths; the triple and the baseline against the constants the archive
-   was built for; the digest of the origin table against its bytes; the
-   launch record through `launch_data::decode`; the entry's parameters
-   against the decoded shape, leaf by leaf, name and optionality. Each
+2. `ADMISSION_FACTS` is the one order of admission; the questions and
+   the architecture cite it and define none. `admission::admit` iterates
+   it and stops at the first mismatch:
+
+   | # | Fact | Check |
+   | --- | --- | --- |
+   | 1 | runtime ABI | the version equals the archive's |
+   | 2 | registry | the major, the minor, and each required symbol |
+   | 3 | function and block counts | against the tables' lengths |
+   | 4 | target and CPU profile | the triple and the baseline against the constants the archive was built for |
+   | 5 | source-origin mapping | the digest against the origin table's bytes |
+   | 6 | launch record | `launch_data::decode` accepts it: it decodes and each recipe identity recomputes |
+   | 7 | entry's shape | the entry's parameters against the decoded shape, leaf by leaf, name and optionality |
+   | 8 | driver and binding policy requirements | each provider the record names is in the list of providers the profile holds a driver for, and each policy is of the format the broker decodes |
+
+   The order is that of what a check needs: facts 7 and 8 read what fact
+   6 decoded. Fact 8 compares names with a list the profile's module
+   exports; it builds no driver. Fact 5 shows the integrity of the
+   object, that the table the launcher reads is the one the generator
+   wrote, and binds the mapping to nothing outside the object. Each
    refusal names the fact, the value found, and the value wanted.
    Invariant: `ADMISSION_FACTS` is the list the function iterates, and no
    pointer of the descriptor is read before its length is checked.
@@ -68,7 +83,7 @@ Crates: `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`.
 
 | Rule | Positions, each with a positive and a negative row |
 | --- | --- |
-| each fact | the descriptor the generator emits; against: the fact changed alone, for every element of `ADMISSION_FACTS` |
+| each fact | the descriptor the generator emits; against: the fact changed alone, for every element of `ADMISSION_FACTS`; two facts changed at once, for every pair in order |
 | the entry's shape | zero, one required, one optional leaf; against: a leaf renamed, a required one made optional, one missing, one extra |
 
 ## Test matrix
@@ -76,6 +91,8 @@ Crates: `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`.
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
 | `ATK-native-admission-table` | negative | for every element of `ADMISSION_FACTS`, a descriptor with that fact alone changed; then a copy of the list with one element removed | each refused, naming that fact; the copy leaves a fact with no row and fails | 06: "Before startup or any program action, the runtime MUST check the runtime ABI; the registry major, minor, and required symbols; the function and block counts; the entry's shape; the identity of the source-origin mapping; the target and CPU profile; and the driver and binding policy requirements." |
+| the first mismatch is the earlier fact | negative | for every ordered pair of `ADMISSION_FACTS`, a descriptor with both changed | refused naming the earlier of the two | questions, Q8 |
+| a provider with no driver is refused here | negative | a record that names a provider outside the profile's list; a policy of an unknown format | refused as fact 8, `@tool.incompatibleArtifact`; no driver was built and no startup event exists | 06: "Before startup or any program action, the runtime MUST check the runtime ABI; the registry major, minor, and required symbols; the function and block counts; the entry's shape; the identity of the source-origin mapping; the target and CPU profile; and the driver and binding policy requirements." |
 | the emitted descriptor is admitted | positive | every program of the generator's suite with a launch record of zero leaves and of the fixture's leaves | admitted; the decoded plan equals the encoded one | questions, Q8 |
 | the flag is gone | negative | a scan of the two crates for the flag's name; a descriptor of the old layout | none; refused by its ABI version | 06: "An old descriptor's guessed error-variant flag MUST NOT decide how `ExitCode` behaves." |
 | lengths before pointers | negative | a descriptor whose counts exceed its tables; a null table with a count | refused; no read outside the descriptor | architecture, "What the argument does not cover" |

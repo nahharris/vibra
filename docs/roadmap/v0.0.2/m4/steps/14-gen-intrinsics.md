@@ -43,20 +43,25 @@ Crates: `vibra-codegen`, `vibra-nexus-bridge`.
 
 ## Ordered tasks
 
-1. The bridge: `nexus_intrinsic(ctx, row, operands, count, dst)`, one call
+1. The bridge's `lib.rs`: `Routine` and `ROUTINES` move into
+   `routines.rs`, and `lib.rs` declares the modules and re-exports each
+   module's public items whole. Invariant: after this step no generator
+   step edits `lib.rs`, which is the launcher's (23): a routine or an
+   item added in a module is exported by that module's one line.
+2. The bridge: `nexus_intrinsic(ctx, row, operands, count, dst)`, one call
    of `Context::intrinsic`, with the pointer and count checked before use;
    its row in `ROUTINES`. Each `Routine` names the context method it
    calls. Invariant: a wrong row, a null pointer, or a count past the
    frame is the defect trap, never undefined behaviour.
-2. The generator: the arm emits the operand list and one call of the
+3. The generator: the arm emits the operand list and one call of the
    routine, then the status check every routine call has; a row outside
    the context's rows is rejected before emission; the kind joins
    `GENERATED`.
-3. The routine table's test: for each kind of `GENERATED`, the routine
+4. The routine table's test: for each kind of `GENERATED`, the routine
    the generator imports for it and the method the stepper's arm calls
    are the same method. The stepper's side is read from a table
    `vibra-nexus-eval` exports, which its own arms are tested against.
-4. The import test: the undefined symbols of the object of every program
+5. The import test: the undefined symbols of the object of every program
    of the generator's suite are a subset of `ROUTINES`.
 
 ## Positions

@@ -3,16 +3,18 @@
 Kind: vertical. The launcher of an executable runs the launch sequence of
 `vibra-host`: admission, the decoded launch record, startup, the entry
 through `Run`, release, and an exit status that is a function of the
-ending. The `system` profile reads nothing but its embedded record; the
-`harness` profile reads a world and writes one `@targetRun.v2` document.
-The step also links the first executable, from a hand-built program, so
-that linking is proven before the lowering is complete.
+ending's category, by one table for both profiles. The `system` profile
+reads nothing but its embedded record; the `harness` profile reads a
+world and writes one `@targetRun.v2` document. The step also links the
+first executables, from two hand-built programs, one that returns a code
+and one that traps, so that linking and every status a case cannot reach
+are proven before the lowering is complete.
 Depends on: 18.
 Crates: `vibra-nexus-bridge`, `vibra-build`.
 
 ## Prerequisites
 
-- Read: [questions](../spec-questions.md) Q2, Q6, Q7, Q9, Q19;
+- Read: [questions](../spec-questions.md) Q2, Q6, Q7, Q9, Q12, Q19;
   [architecture](../architecture.md) sections 2 and 4, rows I11, I16,
   I17, I18, I22, I23; [06 Entry outcome](../../../../spec/06-runtime.md#entry-outcome);
   [06 Native execution](../../../../spec/06-runtime.md#native-execution),
@@ -26,6 +28,7 @@ Crates: `vibra-nexus-bridge`, `vibra-build`.
 | `crates/vibra-nexus-bridge/src/launcher.rs:122` | `pub(crate) fn run_admitted<T>(` | replaced by a call of `vibra_host::launch::launch` |
 | `crates/vibra-nexus-bridge/src/launcher.rs:225` | `pub unsafe fn launch_system(` | the `system` profile |
 | `crates/vibra-nexus-bridge/src/harness.rs:304` | `pub fn observation(execution: &Execution, observed: Option<&Observed>) -> String {` | removed: the one writer is `vibra-host`'s |
+| `crates/vibra-nexus-bridge/src/lib.rs:175` | `pub use launcher::{` | the crate's root, the launcher's since step 14: the old statuses leave its exports |
 | `crates/vibra-nexus-bridge/src/harness.rs:349` | `pub unsafe fn launch_harness(` | the `harness` profile |
 | `crates/vibra-nexus-bridge/src/entry.rs:34` | `pub extern "C" fn main(_argc: c_int, _argv: *const *const c_char) -> c_int {` | the process entry of both archives |
 | `crates/vibra-host/src/system.rs:217` | `pub fn new(inputs: SystemInputs) -> Self {` | the system driver |
@@ -38,6 +41,7 @@ Crates: `vibra-nexus-bridge`, `vibra-build`.
 
 ## Files owned
 
+- `crates/vibra-nexus-bridge/src/lib.rs`
 - `crates/vibra-nexus-bridge/src/launcher.rs`
 - `crates/vibra-nexus-bridge/src/harness.rs`
 - `crates/vibra-nexus-bridge/src/entry.rs`
@@ -59,10 +63,15 @@ Crates: `vibra-nexus-bridge`, `vibra-build`.
    driver. Otherwise build the driver the profile names, call
    `vibra_host::launch::launch` with the decoded plan, shape, ceiling,
    and header and with `Run` over the generated functions, and map the
-   ending through `EXIT_STATUS`, a table with one row per ending.
-   Invariant: the launcher holds no startup, release, policy, or trace
-   code of its own, and the table is total over the endings by a `match`
-   with no wildcard.
+   ending through `EXIT_STATUS`, the table of Q9: the application code
+   for a return; 1001 for a defect trap, of the program or of startup;
+   1002 for memory exhaustion, of the program or of startup; 1003 for a
+   leaf that stopped startup; 1004 for refused admission, of the
+   descriptor or of the binding plan. Invariant: the launcher holds no
+   startup, release, policy, or trace code of its own; the table is a
+   `match` with no wildcard over `Ending<Infallible>`, so it is total and
+   an executable has no ending outside it; both profiles call the one
+   table.
 2. `system`: the driver is the system driver; the quota is unbounded and
    the limit is the memory profile's; an ending of the process itself
    writes one line per diagnostic to standard error, in the form of Q6,
@@ -72,11 +81,16 @@ Crates: `vibra-nexus-bridge`, `vibra-build`.
    grants them.
 3. `harness`: the world is read from standard input under the bounds the
    module has; the quota is the first argument, `one` or `unbounded`; the
-   limit is the second, when given. It writes the document of
-   `vibra_host::launch::observation` to standard output and the counters
-   as one line to standard error, and exits 0, or 2 when its own input is
-   malformed. Invariant: the module exists only under the `harness`
-   feature, and nothing of it is reachable from the `system` profile.
+   limit is the second, when given. It runs the entry under `Watched`,
+   writes the document of `vibra_host::launch::document` to standard
+   output, when the ending has one, and writes to standard error one line
+   with the counters and the recorded dispatches, each as its operation,
+   ordinal, and room. It exits by `EXIT_STATUS`, like the `system`
+   profile. Its own failure, an input that is not a world or an argument
+   it does not know, exits 1000, the value Q9 fixes outside the
+   application codes and the four. Invariant: the module exists only
+   under the `harness` feature, and nothing of it is reachable from the
+   `system` profile.
 4. The archives: `cargo build --locked --offline -p vibra-nexus-bridge`
    into the target directory `target/nexus-system`, and the same with
    `--features harness` into `target/nexus-harness`. `vibra-build`
@@ -85,11 +99,12 @@ Crates: `vibra-nexus-bridge`, `vibra-build`.
    the archive's path or the command that builds it. The link command's
    system libraries are compared with a list the step's report takes
    from `rustc`.
-5. The first link: a hand-built verified program with no leaf that
-   returns a code is emitted, linked against each archive, and run. On
-   Windows a missing archive or tool fails the test with the command that
-   provides it; elsewhere the test prints
-   `NOT RUN: no native target on this platform` and passes.
+5. The first links: two hand-built verified programs with no leaf, one
+   that returns a code and one whose block ends in a Trap terminator with
+   an origin of a hand-written origin table, are each emitted, linked
+   against each archive, and run. On Windows a missing archive or tool
+   fails the test with the command that provides it; elsewhere the test
+   prints `NOT RUN: no native target on this platform` and passes.
 6. CI: on the Windows runner the two archive builds run before the
    tests.
 
@@ -97,28 +112,32 @@ Crates: `vibra-nexus-bridge`, `vibra-build`.
 
 | Rule | Positions, each with a positive and a negative row |
 | --- | --- |
-| the status table | a returned 0, 7, and 255; a defect trap; exhaustion; a refused required leaf; a driver fault at acquisition; a refused descriptor; against: an ending with no row |
+| the status table | a returned 0, 7, and 255; a defect trap of the program; a driver fault at acquisition, which is a defect trap; exhaustion of the program; a grant the broker has no room to record, which is exhaustion; a refused required leaf; a refused descriptor; a refused binding plan; against: the harness's own malformed input, which is none of them |
 | release | after each ending that acquired a grant; against: a refused descriptor acquires and releases nothing |
 
 ## Test matrix
 
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
-| `ATK-native-exit-status-table` | negative | every ending of `vibra_host::launch::Ending` and `Entered`, through the launcher in process with step functions written by hand; then a copy of the endings with one more | the statuses of Q9; the copy has no row and fails | 06 Entry outcome |
+| `ATK-native-exit-status-table` | negative | every position of the status table, through the launcher of each profile in process with step functions written by hand; then a copy of the table that sends a startup fault to 1003 | the statuses of Q9, equal on the two profiles; a driver fault at acquisition is 1001 and a full grant table 1002; the copy fails both | 06: "Memory exhaustion, startup failure, and tool failure keep their own categories and MUST NOT appear as a returned application code." |
 | `ATK-native-release-every-ending` | negative | the same endings on a driver that records acquisitions and releases | every acquired grant released once, in reverse order, at each ending | 04 Startup order |
 | `ATK-native-admission-before-startup` | negative | a descriptor refused for each fact, on a driver that counts every call | the refused status; the diagnostic names the fact; the driver saw no call; no step ran | 06: "Before startup or any program action, the runtime MUST check the runtime ABI; the registry major, minor, and required symbols; the function and block counts; the entry's shape; the identity of the source-origin mapping; the target and CPU profile; and the driver and binding policy requirements." |
 | `ATK-native-bridge-no-ambient` | negative | a scan of the bridge's source for the environment, arguments, the clock, and the filesystem, outside `entry.rs` and the `harness` module | none; `entry.rs` passes its arguments only to the profile | 06: "The shipped launcher uses the system profile and the approved binding recipes." |
 | `ATK-native-profile-separate` | negative | the crate built without the feature; the signature of `launch_system` | no `harness` item exists; the function takes no world, quota, or limit | 06: "A separate test archive may provide a harness profile, with deterministic worlds and a versioned observation document." |
 | `ATK-native-origin-record` | negative | a trap with an origin and one without, through both profiles | the diagnostic line and the document hold a span record or no origin; a scan of both for a bare ordinal finds none | 06: "The observation holds the exact trap code and the source origin record, or no origin when none is known, and every executor MUST agree on them." |
 | the harness document | positive | a hand-written program with one bound leaf that returns a code, under a world, at both quotas | one `@targetRun.v2` document on standard output, with the startup record and the trace of the acquisition, equal at both quotas; counters only on standard error | questions, Q7 |
-| the first executable | positive | the hand-built program linked against each archive and run, on Windows | the process exits with the program's code; elsewhere the reason line | 06: "Generated objects link with a static runtime archive that contains the Nexus kernel, the shared host and native implementations, and the launcher." |
+| the first executable | positive | the hand-built program that returns a code, linked against each archive and run, on Windows | each process exits with the program's code; the harness executable also writes its document; elsewhere the reason line | 06: "Generated objects link with a static runtime archive that contains the Nexus kernel, the shared host and native implementations, and the launcher." |
+| a linked executable traps | positive | the hand-built program that traps, linked against each archive and run, on Windows | each process exits 1001; standard error holds the line of Q6 with the trap's code and the span of its origin; the harness executable's document holds the `trap` record with that span, and no bare ordinal; elsewhere the reason line | 06: "The observation holds the exact trap code and the source origin record, or no origin when none is known, and every executor MUST agree on them." |
+| the harness's own failure | negative | the harness executable given bytes that are no world, and an unknown argument | status 1000; no document; one line on standard error | questions, Q9 |
+| the harness reports its dispatches | positive | a hand-written program with one bound leaf that makes two requests, in process under the harness profile | the counters line lists two dispatches with their ordinals and rooms; the `system` profile's source does not name `Watched` | questions, Q12 |
 | the link libraries | positive | `SYSTEM_LIBRARIES` against the list in the test | equal | questions, Q19 |
 
 ## Diagnostics and schema changes
 
 `@tool.incompatibleArtifact` is written by the launcher, with status
 1004. The harness's unversioned record is replaced by `@targetRun.v2`. No
-schema changes.
+schema changes. The statuses 1001 to 1004 are chapter 06's; 1000 is the
+harness's own and belongs to no chapter.
 
 ## Validation
 

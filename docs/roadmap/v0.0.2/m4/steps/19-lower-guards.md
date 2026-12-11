@@ -2,9 +2,9 @@
 
 Kind: vertical. Guards lower to blocks: an entry guard with a consequence,
 an exit guard with a consequence, and the invariant of a wrapper's
-construction. A discharged bare guard lowers to nothing, because the
-checked function holds nothing for it. Intrinsic calls lower to the
-instruction of steps 12 and 14, which the predicates need.
+construction. A bare guard lowers to nothing, because the checked IR has
+no node for one. Intrinsic calls lower to the instruction of steps 12 and
+14, which the predicates need.
 Depends on: 11, 14.
 Crates: `vibra-lower`.
 
@@ -25,7 +25,8 @@ Crates: `vibra-lower`.
 | --- | --- | --- |
 | `crates/vibra-ir/src/expr.rs:974` | `pub struct Guard {` | an entry guard of a checked function |
 | `crates/vibra-ir/src/expr.rs:983` | `pub struct ExitGuard {` | an exit guard, with the candidate's binding |
-| `crates/vibra-ir/src/module_set.rs:99` | `pub struct CheckedFunction {` | where a function's guards are, and where a discharged one is absent |
+| `crates/vibra-ir/src/module_set.rs:99` | `pub struct CheckedFunction {` | holds an optional entry guard and an optional exit guard, each with a consequence, and nothing else: a bare guard has no representation |
+| `conformance/cases/CONTRACT/V2-CONTRACT-bare-requires-unproved/case.toml:1` | `id = "V2-CONTRACT-bare-requires-unproved"` | the checker rejects a bare `requires` no rule discharges, so no accepted program holds one undischarged |
 | `crates/vibra-ir/src/module_set.rs:46` | `pub enum FunctionBody {` | an intrinsic body, lowered here |
 | `crates/vibra-ir/src/expr.rs:846` | `pub enum Construction {` | a wrapper whose type has an invariant |
 | `crates/vibra-lower/src/lib.rs:223` | `pub fn lower` | the entry of the crate, as step 11 leaves it |
@@ -56,9 +57,9 @@ Crates: `vibra-lower`.
    consequence: the predicate over the candidate, then the `ok` case
    around the wrapper or the `err` case around the consequence, with the
    indices of the checked `Result`.
-5. A bare guard: the lowering has no code path for one. A checked
-   function that still holds an undischarged bare guard is refused under
-   its own name; the checker has already rejected it at the entry.
+
+A bare guard has no task: the type of a checked function cannot hold one,
+so the lowering has nothing to lower and nothing to refuse.
 
 ## Positions
 
@@ -66,14 +67,14 @@ Crates: `vibra-lower`.
 | --- | --- |
 | an entry guard | true and false; two guards, the first false, the second false; a guard whose predicate calls a `fn`; against: the body's effects on the false edge |
 | an exit guard | true and false; a body with two returns; a body whose last expression is a call; against: a TailCall in such a body, the consequence checked again |
-| a bare guard | discharged by a literal argument; against: the same function with the guard removed from the source |
+| a bare guard | discharged by a literal argument at a direct call, and where a plan is built; against: the same source with the guard removed, compared as whole programs |
 
 ## Test matrix
 
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
 | `ATK-native-guard-no-trap` | negative | every lowered function of the guard positions, read for a trap terminator and for an edge from a false guard into the body | none of either; the false edge reaches only the consequence and a Return | 02 Guards with `else` |
-| `ATK-native-bare-guard-no-code` | negative | a function with a discharged bare guard and the same source without the guard, both lowered | the checked function holds no guard node; the two lowered functions are equal once origins are erased | questions, Q13 |
+| `ATK-native-bare-guard-no-code` | negative | a source whose bare guard is discharged at its call and the same source with the guard removed, both checked and lowered whole; then a copy of the lowering that adds an instruction at a call whose callee declares a contract | the two lowered programs, the caller and every reachable function, are equal once origins are erased; the copy differs and fails | 06: "An obligation that is unproved or unsupported MUST NOT become a run-time assertion." |
 | `ATK-native-exit-guard-once` | negative | a body whose candidate fails the exit guard, with a consequence that would fail it too; a predicate that counts its evaluations through a `fn` the test can observe | the consequence is returned; the predicate ran once | 07: "A pending `ensures … else`, widening, or cleanup prevents a tail transfer." |
 | each position, stepped | positive | one program per positive position | the interpreter's value at both quotas | 07 Differential execution |
 | a wrapper with an invariant | positive | a valid and an invalid path list through the construction | `ok` around the wrapper; `err` around the consequence | 02 Type invariants |
@@ -110,8 +111,8 @@ guards, which is the checker's and v0.0.3's.
 
 - [ ] Each row is a test, named in the report; each `ATK-` row was seen to
       fail with its protection removed (a trap emitted on the false edge;
-      a guard node lowered to a no-op block; the exit block entered from
-      the consequence).
+      an instruction added at the call of a function with a contract; the
+      exit block entered from the consequence).
 - [ ] The report gives the text form of one lowered function per guard
       kind.
 - [ ] The validation commands exit 0.

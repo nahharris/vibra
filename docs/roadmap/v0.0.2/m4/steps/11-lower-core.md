@@ -31,6 +31,7 @@ Crates: `vibra-lower`.
 | `crates/vibra-nexus-eval/src/lib.rs:99` | `pub fn new(program: &'p Program) -> Result<Self, EvalError> {` | the tests step what they lower |
 | `crates/vibra-workspace/src/lib.rs:79` | `pub use nesting::{COMMAND_STACK, SOURCE_NESTING, nesting_fault, source_nesting_limit};` | the nesting limit the deep row uses |
 | `crates/vibra-conformance/tests/it/deep_nesting.rs:1` | `//!` | the model of a test on a small stack |
+| `crates/vibra-nexus/src/context.rs:91` | `pub struct Stats {` | the frames held and the tail transfers made, which the tail-call row reads |
 
 ## Files owned
 
@@ -60,7 +61,12 @@ Crates: `vibra-lower`.
    the lowered program is the checked node's.
 4. The tests check a source text, lower it, verify it, step it with a
    quota of one and unbounded on a context that refuses host requests,
-   and compare the entry's value with the interpreter's.
+   and compare the entry's value with the interpreter's. These forms hold
+   no arithmetic, no branch on a computed value, and no pattern of a
+   list, and a type may not hold itself, so no source of this step counts
+   down: the tail-call row runs a self call that never returns under a
+   bounded quota and reads the context's counters, and never compares a
+   value.
 
 ## Positions
 
@@ -77,7 +83,7 @@ Crates: `vibra-lower`.
 | `ATK-native-refused-before-lowering` | negative | a program whose third reachable function holds a `match`; the lowering instrumented to count allocated functions | the refusal names the form; the count is zero | 06: "An executor that does not support an admitted operation MUST reject the program before running any of it." |
 | `ATK-native-lower-iterative` | negative | a body nested to the source nesting limit; a sequence of 100,000 statements; both on a thread with a 256 KiB stack | both lower and verify | standing rule: no recursion on the host stack in proportion to the program |
 | each form, stepped | positive | one program per form and per position | the interpreter's value at both quotas | 07 Differential execution |
-| a tail call is a TailCall | positive | a self call in tail position, 100,000 transfers | completes; one frame | 06 Tail calls |
+| a tail call is a TailCall | positive | `fn spin` whose body is `return spin(x)`, called by the entry and stepped under a quota of 100,000 | the block ends in a TailCall; the run yields with one frame of `spin` held, 100,000 tail transfers counted, and no growth of live bytes | 06 Tail calls |
 | origins are the checked nodes' | positive | each lowered instruction's origin | a span of the source, never empty | 06 Traps |
 
 ## Diagnostics and schema changes

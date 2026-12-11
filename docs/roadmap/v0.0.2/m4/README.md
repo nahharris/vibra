@@ -60,13 +60,13 @@ this one in the dependency graph; no two of them own one file.
 | Id | Name | Kind | Depends on | Can run in parallel with | Crates touched | Files owned | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 01 | [spec-batch](steps/01-spec-batch.md) | infrastructure | — | — | none (`docs/spec`, `docs/roadmap/v0.0.2/m4`) | [list](steps/01-spec-batch.md#files-owned) | planned |
-| 02 | [exec-vocabulary](steps/02-exec-vocabulary.md) | infrastructure | 01 | 03, 04, 06, 08 | `vibra-exec`, `vibra-lower`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-build`, `vibra-conformance` | [list](steps/02-exec-vocabulary.md#files-owned) | planned |
+| 02 | [exec-vocabulary](steps/02-exec-vocabulary.md) | infrastructure | 01 | 03, 04, 06, 08 | `vibra-exec`, `vibra-lower`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-build`, `vibra-nexus-bridge` (its tests), `vibra-conformance` | [list](steps/02-exec-vocabulary.md#files-owned) | planned |
 | 03 | [launch-seam](steps/03-launch-seam.md) | infrastructure | 01 | 02, 04, 05, 06, 07 | `vibra-ir`, `vibra-host`, `vibra-workspace` | [list](steps/03-launch-seam.md#files-owned) | planned |
-| 04 | [harness-seam](steps/04-harness-seam.md) | infrastructure | 01 | 02, 03, 05, 07, 08 | `vibra-conformance`, `conformance` | [list](steps/04-harness-seam.md#files-owned) | planned |
+| 04 | [harness-seam](steps/04-harness-seam.md) | infrastructure | 01 | 02, 03, 05, 07 | `vibra-conformance`, `conformance` | [list](steps/04-harness-seam.md#files-owned) | planned |
 | 05 | [nexus-rebase](steps/05-nexus-rebase.md) | infrastructure | 02 | 03, 04, 06, 08 | `vibra-nexus`, `vibra-nexus-eval`, `vibra-nexus-bridge`, `vibra-codegen`, `vibra-build`, `vibra-conformance` | [list](steps/05-nexus-rebase.md#files-owned) | planned |
-| 06 | [slice-fixture](steps/06-slice-fixture.md) | vertical | 04 | 02, 03, 05, 07, 08 | `conformance` | [list](steps/06-slice-fixture.md#files-owned) | planned |
+| 06 | [slice-fixture](steps/06-slice-fixture.md) | vertical | 04 | 02, 03, 05, 07 | `conformance`, `vibra-workspace` (one test) | [list](steps/06-slice-fixture.md#files-owned) | planned |
 | 07 | [native-graph](steps/07-native-graph.md) | infrastructure | 05 | 03, 04, 06, 08 | `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`, `vibra-conformance`, `vibra-ir-v1`, `vibra-host-v1`, `vibra-native-v1`, `vibra-diagnostics-v1`, `vibra-syntax-v1` | [list](steps/07-native-graph.md#files-owned) | planned |
-| 08 | [build-identity](steps/08-build-identity.md) | vertical | 03 | 02, 04, 05, 06, 07 | `vibra-workspace` | [list](steps/08-build-identity.md#files-owned) | planned |
+| 08 | [build-identity](steps/08-build-identity.md) | vertical | 03, 06 | 02, 05, 07 | `vibra-workspace` | [list](steps/08-build-identity.md#files-owned) | planned |
 | 09 | [review-rebase](steps/09-review-rebase.md) | evidence | 06, 07, 08 | — | none | [list](steps/09-review-rebase.md#files-owned) | planned |
 | 10 | [fix-rebase](steps/10-fix-rebase.md) | evidence | 09 | — | `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`, `vibra-host`, `vibra-workspace`, `vibra-conformance`, `conformance` | [list](steps/10-fix-rebase.md#files-owned) | planned |
 | 11 | [lower-core](steps/11-lower-core.md) | vertical | 10 | 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 23 | `vibra-lower` | [list](steps/11-lower-core.md#files-owned) | planned |
@@ -123,26 +123,32 @@ gates.
   37, 38).
 
 Before the first gate nothing native runs: steps 02 and 05 change types
-and delete, step 07 deletes the old crates and sets every dependency edge
-the milestone needs, and beside them the launch sequence moves (03), the
+and delete, each landing green alone because it owns every file its
+retyping breaks, step 07 deletes the old crates and sets every dependency
+edge the two did not, and beside them the launch sequence moves (03), the
 harness and its inventory appear with one executor (04), the nine cases
 are written and pass on the interpreter (06), and the build identity is
 formed (08). The cases exist before any lowering, so no expectation can
-follow an executor.
+follow an executor; the first gate reads each of their hand-derived
+fields against its chapter sentence.
 
 Between the first and the second gate each instruction lands in two
 steps, runtime half first; the tree stays green between the halves
 because the generator rejects, by name, a kind it does not yet emit, and
-the lowering emits only kinds both halves hold. A lane never edits
-another lane's files: every manifest edge is set in step 07, the bridge is
-split by file between the generator steps and the launcher (23), and the
-lowering has a crate to itself. No step needs, to complete at its own
+the lowering emits only kinds both halves hold. A runtime half only adds:
+it changes the signature of no public item the generator or the bridge
+names, so the generator lane's crates build unchanged beside it. A lane
+never edits another lane's files: no step after 07 edits a manifest, the
+bridge is split by file between the generator steps and the launcher
+(23), which owns the crate's root from step 14 on, and the lowering has a
+crate to itself. No step needs, to complete at its own
 merge point, anything a later or parallel step provides: the lowering of
 guards (19) waits for both halves of the intrinsic it calls, the lowering
 of plans (24) and of host members (25) for both halves of theirs, the
 launcher (23) for admission (18), and the pipeline (26) for the launcher,
-the whole lowering, and the build identity. The first executable links in
-step 23, from a hand-built program, so that linking is proven before the
+the whole lowering, and the build identity. The first executables link in
+step 23, from two hand-built programs, one that returns and one that
+traps, so that linking and the trap's status are proven before the
 lowering is complete; the fixture links in step 27.
 
 After the second gate the graph is narrow by design: the stepper is
@@ -160,8 +166,8 @@ takes the next ready step of any lane:
 | --- | --- | --- |
 | 01 | — | — |
 | 02 | 03 | 04 |
-| 05 | 08 | 06 |
-| 07 | — | — |
+| 05 | 06 | — |
+| 07 | 08 | — |
 | 09 | — | — |
 | 10 | — | — |
 | 12 | 11 | 13 |
@@ -206,8 +212,8 @@ takes the next ready step of any lane:
 | 03 | reconcile: one launch sequence and one writer of `@targetRun.v2`, called by `vibra run` |
 | 04 | the comparison harness with one executor, the parity inventory, the M4 table of the coverage audit |
 | 05 | reconcile: the runtime and the bridge on the shared arena, the two traps, and `HostContext` |
-| 06 | the slice as nine cases, passing on the interpreter |
-| 07 | reconcile: the old crates deleted, every edge of the milestone set |
+| 06 | the slice as nine cases, passing on the interpreter; each field derived by hand or recomputed by a test |
+| 07 | reconcile: the old crates deleted, every remaining edge of the milestone set |
 | 08 | the portable semantic inputs |
 | 09, 10 | the review gate of the rebaseline and the seams, and its fixes |
 | 11 | the slice: values, bindings, constructions, patterns, direct calls, returns; the closed refusal list |
@@ -222,13 +228,13 @@ takes the next ready step of any lane:
 | 20 | the slice: plans, generator half |
 | 21 | the slice: the Host transfer through the broker, runtime half |
 | 22 | the slice: the Host transfer, generator half; every kind has its four parts |
-| 23 | reconcile: the launcher on the launch sequence, the exit statuses, the two archives, the first linked executable |
+| 23 | reconcile: the launcher on the launch sequence, one status table for both profiles, the two archives, the first linked executables, one of which traps |
 | 24 | the slice: procedures, plans, and `await` |
 | 25 | the slice: host members and the entry's leaves; the fixture lowers whole |
 | 26 | the build pipeline and its four diagnostics |
 | 27 | the fixture as linked executables; the platform's reason line |
 | 28, 29 | the review gate of the instructions, the lowering, the launcher, and the pipeline, and its fixes |
-| 30 | the exit: the stepper compared, at both quotas |
+| 30 | the exit: the stepper compared, at both quotas, with the interpreter compared once |
 | 31 | the exit: the linked executable compared, at both quotas |
 | 32 | the exit: no host operation is submitted twice |
 | 33 | the exit: the gap inventory |
@@ -252,19 +258,19 @@ reports:
 
 - 38 guides, each with every required section;
 - every dependency points to an earlier step, so the graph is acyclic;
-- 59 pairs of steps can run in parallel, and no pair owns one file;
+- 57 pairs of steps can run in parallel, and no pair owns one file;
 - the step table above equals the guides, row by row, and the suggested
   order schedules every step once, at most three to a line, each after
   its dependencies and beside steps it can run with;
 - every diagnostic and result code cited is in the registry of the
   diagnostics chapter or the result tables of the tooling chapter; the
   questions propose none;
-- each of the 255 `path:line` entries of the entry-point tables exists and
+- each of the 275 `path:line` entries of the entry-point tables exists and
   holds the symbol named beside it;
 - every package named with `-p` is known to `cargo metadata --offline`,
   every crate a guide owns a file of is named on its `Crates` line, and no
   guide runs the test suite of the whole workspace;
-- each of the 61 case and attack ids is a row of exactly one guide and
+- each of the 63 case and attack ids is a row of exactly one guide and
   names no case that the corpus already has;
 - each of the 31 invariants of the agreement argument has at least one
   case, and each such id is a row of the step the table names;

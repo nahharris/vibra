@@ -32,7 +32,7 @@ Crates: `vibra-nexus`, `vibra-nexus-eval`, `vibra-nexus-bridge`,
 | `crates/vibra-nexus/src/lib.rs:47` | `pub const ABI_VERSION: u32 = 0;` | raised: the object kinds and the routine list change |
 | `crates/vibra-nexus-bridge/src/abi.rs:197` | `pub const KIND_ARRAY: u32 = 1;` | becomes the list kind |
 | `crates/vibra-nexus-bridge/src/abi.rs:205` | `pub const KIND_UNION: u32 = 5;` | removed |
-| `crates/vibra-nexus-bridge/src/launcher.rs:14` | `use vibra_host_v1::{AuditEvent, HostProvider, SystemProvider};` | the launcher runs on a context that refuses every operation, until step 23 |
+| `crates/vibra-nexus-bridge/src/launcher.rs:14` | `use vibra_host_v1::{AuditEvent, HostProvider, SystemProvider};` | the launcher takes its `HostContext` from its caller; the process entry has none to give until step 23 |
 | `crates/vibra-nexus-bridge/src/launcher.rs:182` | `pub const fn trap_atom(code: TrapCode) -> &'static str {` | removed: the trap's own code is its atom |
 | `crates/vibra-nexus-bridge/src/harness.rs:64` | `use vibra_host_v1::{HostWorld, WorldProvider, trace_to_vibon};` | the old world and trace leave the harness |
 | `crates/vibra-nexus-bridge/src/routines.rs:316` | `pub unsafe extern "C" fn nexus_host(` | removed with its row of `ROUTINES`; step 22 writes it |
@@ -66,14 +66,25 @@ Crates: `vibra-nexus`, `vibra-nexus-eval`, `vibra-nexus-bridge`,
 3. `vibra-nexus::admit`: the registry is major 2 of `vibra-ir`; the ABI
    version is raised.
 4. `vibra-nexus-bridge`: the object-kind constants follow the store;
-   `nexus_host` and its row leave `ROUTINES`; the launcher and the harness
-   build the context on a `HostContext` that answers every request with a
-   fault, read no world, and write the result as before. Invariant: every
-   routine is still one context method; the misuse tests pass.
+   `nexus_host` and its row leave `ROUTINES`; the launcher's and the
+   harness's functions take the `HostContext` from their caller, read no
+   world, and write the result as before. The process entry of both
+   archives has no context to give until step 23 gives it the launch
+   sequence: it admits the descriptor and answers the status of a refused
+   admission, running nothing. The tests pass a context of their own that
+   answers every request with a fault. Invariant: every routine is still
+   one context method; the misuse tests pass; the bridge's source holds no
+   implementation of `HostContext`, which row I11 forbids.
 5. `vibra-codegen`, `vibra-build`, `vibra-nexus-eval`: compile against the
    renamed constants and the new trap; no behaviour changes.
 6. The architecture table and its lists: `vibra-nexus` names `vibra-ir`
    and `vibra-native`; the bridge names `vibra-nexus` and `vibra-ir`.
+
+No file outside "Files owned" stops compiling when these tasks are done.
+The crates that name `vibra-nexus` are `vibra-nexus-eval` and the bridge;
+`vibra-codegen` names the bridge and `vibra-build` names `vibra-codegen`:
+the four are owned whole, tests included. `vibra-lower` names `vibra-exec`
+alone and is untouched.
 
 ## Test matrix
 
@@ -84,6 +95,7 @@ Crates: `vibra-nexus`, `vibra-nexus-eval`, `vibra-nexus-bridge`,
 | the store on the shared layout | positive | each object kind built and read back through `vibra-native` | equal cells; live and peak bytes as before | 06 Value arena |
 | the union kind is refused | negative | a build of the removed kind through the bridge | the defect trap, no allocation | M0 native contract, section 4 |
 | a host request cannot be made | negative | the routine list and the context's methods | no routine and no method performs a host operation | architecture, section 1 |
+| the bridge holds no authority | negative | a scan of the bridge's source, tests aside, for an implementation of `HostContext` | none | architecture, row I11 |
 | the old ABI is refused | negative | a descriptor with the previous ABI version | refused before any code runs | 06: "An incompatible change is rejected; it is never run on a best-effort basis." |
 
 ## Diagnostics and schema changes
@@ -120,6 +132,7 @@ the launch sequence (23); any new routine.
       fail with a third atom added to the launcher.
 - [ ] The report lists every removed test and operation with the step or
       the gap row that owns it.
-- [ ] No native crate names `vibra-host-v1`, `vibra-native-v1`, or
-      `vibra-ir-v1` in a source file.
+- [ ] No native crate names one of the five `-v1` crates in a source file
+      or a test file; only manifests still list them, which step 07, the
+      owner of every manifest, removes.
 - [ ] The validation commands exit 0.

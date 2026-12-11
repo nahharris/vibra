@@ -25,7 +25,8 @@ Crates: none (`docs/spec`, `docs/roadmap/v0.0.2/m4`).
 | --- | --- | --- |
 | `crates/vibra-conformance/tests/it/coverage.rs:1` | `//!` | the audit engine reads the chapters; a changed anchor must still resolve |
 
-The questions with a **Text** entry are Q1, Q2, Q3, Q4, Q5, Q6, and Q9.
+The questions with a **Text** entry are Q1, Q2, Q3, Q4, Q5, and Q6, all
+Hannah's; no question the integrator ruled changes a chapter.
 
 ## Files owned
 

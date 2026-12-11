@@ -34,7 +34,7 @@ Crates: `vibra-exec`, `vibra-nexus`, `vibra-nexus-eval`.
 | `crates/vibra-interp/src/host.rs:562` | `pub(crate) fn commit(&mut self, pending: Option<Receipt>) -> Result<(), Halt> {` | the reference commit |
 | `crates/vibra-exec/src/lib.rs:357` | `pub enum Terminator {` | regains `Host` |
 | `crates/vibra-exec/src/lib.rs:504` | `pub fn host_symbols(&self) -> BTreeSet<&'static str> {` | the symbols of the program's transfers |
-| `crates/vibra-nexus/src/context.rs:634` | `pub fn host(` | written anew against `HostContext` |
+| `crates/vibra-nexus/src/context.rs:634` | `pub fn host(` | absent since step 05, so the new method is an addition; written against `HostContext` |
 
 Proposed: `Terminator::Host { op, grant, args, shape, dst, resume }`;
 `vibra_exec::ReplyShape`; `Context::host`; `vibra_nexus::reply`.
@@ -70,9 +70,15 @@ Proposed: `Terminator::Host { op, grant, args, shape, dst, resume }`;
    string, bytes, a list of strings, a unit, and an error case by name
    through the shape. A case name the shape lacks is the defect trap.
 4. `vibra-nexus-eval`: the arm; the kind joins `STEPPED`. The tests run
-   on the broker of `vibra-host` with a world driver, and on a driver of
-   the test that counts dispatches and can answer a wrong value.
+   on the broker of `vibra-host` with a world driver, under `Watched`,
+   which records each dispatch with its ordinal and room, and on a driver
+   of the test that can answer a wrong value.
 
+This is a runtime half. Invariant: no public item of `vibra-nexus` or
+`vibra-exec` that `vibra-codegen` or `vibra-nexus-bridge` names changes
+its signature; additions only. The same holds for the items of
+`vibra-nexus-eval` their tests name. The second test command of the
+validation block builds and tests those two crates unchanged.
 ## Positions
 
 | Rule | Positions, each with a positive and a negative row |
@@ -86,10 +92,10 @@ Proposed: `Terminator::Host { op, grant, args, shape, dst, resume }`;
 | --- | --- | --- | --- | --- |
 | `ATK-native-verify-host` | negative | one hand-built program per negative position of the rule | each rejected for exactly its kind; the accepted twin passes | 06: "A new IR operation arrives together with its verification rule, its accepted and rejected tests, its stepper semantics, and its code generation." |
 | `ATK-native-commit-after-advance` | negative | a read on a context whose `HostContext` records the order of calls and the frame's resume block at each; then a trap in the instruction after the transfer | host, then the frame advanced, then commit; the trace keeps the event of the trapped run | 06 Host calls |
-| `ATK-native-reply-too-large-no-event` | negative | a read of a 1 MiB file under a limit of 64 KiB | the exhaustion halt; the trace has no event for the read; the driver's dispatch count is one | 06 Activations and memory |
+| `ATK-native-reply-too-large-no-event` | negative | a read of a 1 MiB file under a limit of 64 KiB | the exhaustion halt; the trace has no event for the read; `Watched` recorded one dispatch, whose room is below the file's size | 06 Activations and memory |
 | `ATK-native-grant-stale` | negative | a read through a sealed object whose token the broker has released, and through one whose index is outside the table | the defect trap the interpreter raises for the same token; no event | 03 Effects |
 | the reply shape decides the indices | positive | one program whose `Result` declares `err` before `ok`, and an error type whose cases are in another order than the registry's | the value the lowered pattern expects, in both | architecture, section 2 |
-| the stepper agrees with the interpreter | positive | a read that succeeds, a missing file, a denied path, each at both quotas, on the stepper and on `vibra-interp` under one world | equal traces, byte for byte, and equal values | 07: "The comparison covers canonical values, exit codes, typed errors, assertion outcomes, trap codes and origins, startup results, and the ordered audit events." |
+| the stepper agrees with the interpreter | positive | a read that succeeds, a missing file, a denied path, on the stepper at both quotas and on `vibra-interp` once, under one world, with a first ordinal of 2 | equal traces as decoded values, and equal values | 07: "The comparison covers canonical values, exit codes, typed errors, assertion outcomes, trap codes and origins, startup results, and the ordered audit events." |
 | a wrong-typed reply | negative | the test's driver answers a list where a string is owed | the defect trap with the origin of the transfer, as on the interpreter | 06 Traps |
 | the generator still rejects | negative | a verified program with the transfer, to `emit` | unsupported, naming the kind; no object | 06: "It MUST reject an unsupported instruction and MUST NOT emit partial code." |
 

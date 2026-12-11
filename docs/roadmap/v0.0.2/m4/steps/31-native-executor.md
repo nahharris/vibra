@@ -3,8 +3,8 @@
 Kind: vertical. The differential harness drives its third executor: a
 case's target is built against the `harness` archive, the executable is
 run with the case's world on standard input at each quota, and the
-document it writes is compared, byte for byte, with the same expectation
-the interpreter and the stepper met.
+document it writes is compared, by the one comparison of step 04, with
+the same expectation the interpreter and the stepper met.
 Depends on: 30.
 Crates: `vibra-conformance`, `conformance`.
 
@@ -39,8 +39,10 @@ Crates: `vibra-conformance`, `conformance`.
    the world's bytes on standard input and the quota as its argument; the
    bytes of standard output. A build refusal answers `Unavailable` with
    the form's name. Invariant: the process's status and standard error
-   are kept for the report and take no part in the comparison; a process
-   that writes nothing is a failure, never an empty match.
+   are kept beside the document: the status must be the one Q9's table
+   gives the document's ending, and the dispatches of the counters line
+   are read by step 32; a process that writes nothing is a failure, never
+   an empty match.
 2. The driver compares every case whose cell for this platform is
    `matched`, at both quotas, under the rules of step 30 for a pending
    cell. The cases matched on the stepper become `matched` in the
@@ -50,8 +52,9 @@ Crates: `vibra-conformance`, `conformance`.
    `native: missing` with the reason. A failed match makes the runner's
    status non-zero.
 4. The gate's command is one test, `differential::slice_agrees`, which
-   runs the nine cases on the three executors and both quotas and prints
-   one line per case, executor, and quota.
+   runs the nine cases on each executor at `Executor::quotas`, the
+   interpreter once and the other two at both quotas, and prints one
+   line per run: 45 lines.
 
 ## Positions
 
@@ -66,7 +69,8 @@ Crates: `vibra-conformance`, `conformance`.
 | --- | --- | --- | --- | --- |
 | `ATK-native-quota-invariance` | negative | the nine fixture cases on the linked executable at both quotas; then the comparison given a document with its last event removed | each document equals the expectation at both quotas; the altered one is reported with the executor, the quota, and the first difference | 07: "Every stepper and native case runs with an unbounded scheduler quota and with a quota of one. The observations MUST agree. Equal step counts between engines are not required." |
 | `ATK-parity-matched-must-match` | negative | a copy of the inventory that marks one refused case `matched` for this platform, and one that marks a fixture case `matched` with its expectation altered in a copy of the case | both reported as failed by case, executor, and first difference; the runner's status is non-zero | 07: "A listed match that fails, fails the gate." |
-| the slice agrees | positive | `differential::slice_agrees` | 9 cases, 3 executors, 2 quotas: every document equal to its expectation, on Windows; elsewhere the native lines read `NOT RUN: no native target on this platform` and the others pass | M4 README, "Exit evidence" |
+| the slice agrees | positive | `differential::slice_agrees` | 45 lines, nine for the interpreter and eighteen for each of the stepper and native code: every document agrees with its expectation, on Windows; elsewhere the eighteen native lines read `NOT RUN: no native target on this platform` and the others pass | M4 README, "Exit evidence" |
+| the status is the ending's | positive | each native run of the nine cases | the process status is the one Q9's table gives the document's result and code | questions, Q9 |
 | a malformed output is a failure | negative | the three negative positions of the process, through a stand-in executable the test writes | each reported as failed, none as matched | questions, Q7 |
 | one build per case | positive | the build count of a run over the nine cases | nine builds, eighteen runs | architecture, section 6 |
 

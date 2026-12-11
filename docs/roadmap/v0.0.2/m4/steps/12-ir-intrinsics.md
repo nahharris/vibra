@@ -57,6 +57,11 @@ Crates: `vibra-exec`, `vibra-nexus`, `vibra-nexus-eval`.
    through the entry of that table, so the table cannot differ from the
    arms.
 
+This is a runtime half. Invariant: no public item of `vibra-nexus` or
+`vibra-exec` that `vibra-codegen` or `vibra-nexus-bridge` names changes
+its signature; additions only. The same holds for the items of
+`vibra-nexus-eval` their tests name. The second test command of the
+validation block builds and tests those two crates unchanged.
 ## Positions
 
 | Rule | Positions, each with a positive and a negative row |

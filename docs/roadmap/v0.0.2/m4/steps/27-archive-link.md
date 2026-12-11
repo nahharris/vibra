@@ -10,7 +10,7 @@ Crates: `vibra-build`.
 
 ## Prerequisites
 
-- Read: [questions](../spec-questions.md) Q2, Q9, Q19;
+- Read: [questions](../spec-questions.md) Q2, Q9, Q12, Q19;
   [architecture](../architecture.md) section 4, "Platforms", and rows
   I18, I23, I29; [06 Entry outcome](../../../../spec/06-runtime.md#entry-outcome);
   [06 Native execution](../../../../spec/06-runtime.md#native-execution),
@@ -60,17 +60,18 @@ Crates: `vibra-build`.
 
 | Rule | Positions, each with a positive and a negative row |
 | --- | --- |
-| the executable's status | 0, 7, 9, 1002, 1003, 1004; against: the same endings never exit with a status of the old table |
+| the executable's status | the harness executable at 0, 7, 9, 1002, 1003, and 1004; the system executable at 0, at 1003 (its argument names a directory that does not exist), and at 1004 (the raised ABI); against: the same endings never exit with a status of the old table; 1001 is step 23's linked trap |
 | the platform | Windows with its tools; against: Windows with discovery's sources emptied, Linux, macOS |
 
 ## Test matrix
 
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
-| `ATK-native-exit-status-linked` | negative | the linked harness executable at each reachable ending of the Positions table | the status of Q9 at each; standard error holds one diagnostic line for 1002, 1003, and 1004 and none for a returned code | 06: "A built executable on Windows" |
-| `ATK-native-system-ignores-environment` | negative | the linked system executable, run plainly and run with arguments, input, and variables that would redirect the harness | equal output and status in both runs; the file read is the embedded recipe's | 06: "The shipped launcher uses the system profile and the approved binding recipes." |
+| `ATK-native-exit-status-linked` | negative | the linked executable of each profile at each of its positions of the Positions table | the status of Q9 at each, the same number on both profiles for one ending; standard error holds one diagnostic line for 1002, 1003, and 1004 and none for a returned code | 06: "A built executable on Windows" |
+| `ATK-native-system-ignores-environment` | negative | the linked system executable, run with its directory argument alone and run with the harness's quota and limit arguments after it, a world on standard input, and the variables that would redirect the harness | equal output and status in both runs; the directory read is the one the recipe's argument index names, and nothing else of the environment decides anything | 06: "The shipped launcher uses the system profile and the approved binding recipes." |
 | `ATK-native-not-run-reason` | negative | `native_target()` and the helper with discovery's sources emptied, on every host | on Windows the row fails with the missing tool's name; elsewhere it prints `NOT RUN: no native target on this platform`; never a silent pass | 06: "An executable MUST be qualified on the platform it targets: Windows x64, Linux x86-64, and macOS arm64." |
 | the nine cases exit as expected | positive | each fixture case's linked harness executable under its world | the status that the case's expected result and code imply | 06 Entry outcome |
+| a duplicate is visible on the system executable | positive | the system executable of the limit-exact program on a real directory that holds the file | status 0: both reads succeeded within a limit of two, which a third dispatch would have exceeded | questions, Q12 |
 | a refused descriptor starts nothing | negative | the executable with the raised ABI version, in a directory the test watches | status 1004; no file is opened; the diagnostic is `@tool.incompatibleArtifact` | 06 Native execution |
 | the executable is self-contained | positive | the system executable copied alone to an empty directory and run | the same status; no archive or object is needed at run time | 06 Native execution |
 

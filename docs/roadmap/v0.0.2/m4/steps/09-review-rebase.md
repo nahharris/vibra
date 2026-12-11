@@ -30,17 +30,27 @@ Crates: none.
    decided (a trap, a kind, a row)? Is anything of the old suites gone
    without a row in a report? Does `vibra run` behave byte for byte as
    before the launch sequence moved? Can a caller start or release
-   outside the sequence? Can the differential driver write a case? Is
-   each slice expectation derivable from the chapters alone, and is any
-   wrong? Does the build identity read anything outside the snapshot? Is
-   there an edge in a manifest that no later step uses?
-3. Rule on each finding: fixed in step 10, or tabled with an owner.
+   outside the sequence? Is any `@targetRun.v2` document, of an ending
+   before a launch too, written outside the one writer? Can the
+   differential driver write a case? Does the build identity read
+   anything outside the snapshot? Is there an edge in a manifest that no
+   later step uses?
+3. The nine expectations, field by field. For every field step 06
+   derived by hand, in every case, read the chapter sentence its report
+   cites and decide whether the sentence fixes that value; a field with
+   no sentence, or whose sentence allows another value, is a finding. For
+   every computed field, confirm it is one of the three kinds step 06
+   names and that its test recomputes it. This is the check that sees a
+   defect of `vibra-host`, which the three executors share and therefore
+   agree on.
+4. Rule on each finding: fixed in step 10, or tabled with an owner.
 
 ## Test matrix
 
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
 | every question is answered | positive | the review document | each question has an answer and its evidence | execution model |
+| every hand-derived field has its sentence | negative | the fields of the nine expectations against the review document | each hand-derived field of each case is listed with one sentence and a verdict; none is listed as computed outside the three kinds | 06: "Expected results MUST be written from this specification and MUST NOT be regenerated from a backend's output." |
 | every finding is ruled | negative | the findings | none without `fix` or `tabled` and an owner | execution model |
 
 ## Diagnostics and schema changes
