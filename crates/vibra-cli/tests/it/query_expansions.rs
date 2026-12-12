@@ -109,25 +109,30 @@ fn an_unknown_expansion_is_invalid_input() {
     assert_eq!(document["payload"], json!({}));
 }
 
-/// The length of the name of the function [`bounded`] references: with
-/// 20,000 references, each record is longer than the name, so the list is
-/// past 16 MiB.
+/// The length of the name of the function the bounded test references:
+/// with 200 references, each record is longer than the name, so the list is
+/// past [`BOUND`].
 const NAME: usize = 800;
 
+/// The bound the bounded test runs under: the published bound is 16 MiB,
+/// and the test lowers it so that a list past it is a small tree.
+const BOUND: u64 = 64 * 1024;
+
 /// `V2-TOOL-query-expand-bounded`: a generated tree whose function is
-/// referenced 20,000 times, by a name of [`NAME`] bytes, so the list of its
-/// reference records is past `outputBytes`. The envelope is the exhausted
-/// envelope of Q28: status `unknown`, `@tool.limitExceeded`,
+/// referenced 200 times, by a name of [`NAME`] bytes, so the list of its
+/// reference records is past `outputBytes`, lowered to [`BOUND`]. The
+/// envelope is the exhausted envelope of Q28: status `unknown`,
+/// `@tool.limitExceeded`,
 /// `limits.reached` `outputBytes`, `complete: false`, and the expansion
 /// asked for is the empty list, never a shorter one. It is one line far
 /// under the bound and validates.
 #[test]
 fn an_expansion_past_the_bound_is_the_exhausted_envelope() {
     let name = format!("n{}", "a".repeat(NAME - 1));
-    let calls = vec![format!("{name}(x)"); 1_000].join(" ");
+    let calls = vec![format!("{name}(x)"); 100].join(" ");
     let mut text =
         format!("fn {name} takes {{x: I32}} returns r: I32 do return x endfn\n");
-    for index in 0..20 {
+    for index in 0..2 {
         text.push_str(&format!(
             "\nfn use{index} takes {{x: I32}} returns r: List(I32) do return [{calls}] endfn\n"
         ));
@@ -146,7 +151,8 @@ fn an_expansion_past_the_bound_is_the_exhausted_envelope() {
         "--expand",
         "references",
     ];
-    let outcome = run_in(tree.path(), &arguments);
+    let outcome =
+        vibra_cli::render::with_output_limit(BOUND, || run_in(tree.path(), &arguments));
     let document = single_document(&outcome.stdout);
     vibra_schema::validate_command_result(&document).expect("the envelope validates");
     assert_eq!(outcome.code, 1, "{document}");

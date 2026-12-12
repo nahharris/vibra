@@ -175,14 +175,16 @@ const HOST_ONLY: &[(&str, &str, &str)] = &[
     (
         "V2-TOOL-query-index-bounded",
         "an_index_past_the_bound_is_the_exhausted_envelope",
-        "`outputBytes` is fixed at 16 MiB, so the index past it is a generated \
-         tree of 10,000 functions, which no hand-written case holds",
+        "a case runs under the published `outputBytes`, 16 MiB, and an index \
+         past that is a generated tree of 10,000 functions, which no \
+         hand-written case holds; the host test lowers the bound",
     ),
     (
         "V2-TOOL-query-expand-bounded",
         "an_expansion_past_the_bound_is_the_exhausted_envelope",
-        "`outputBytes` is fixed at 16 MiB, so the expansion past it is a \
-         generated tree of 20,000 references, which no hand-written case holds",
+        "a case runs under the published `outputBytes`, 16 MiB, and an \
+         expansion past that is a generated tree of 20,000 references, which \
+         no hand-written case holds; the host test lowers the bound",
     ),
     (
         "V2-TOOL-edit-vendored-subject-invalid",

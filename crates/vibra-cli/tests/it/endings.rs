@@ -442,6 +442,10 @@ fn assert_result(ran: &Ran, result: &str, context: &str) {
     );
 }
 
+/// The interval between two tries of a command over a package a test holds
+/// until the command ends.
+const HELD_INTERVAL: std::time::Duration = std::time::Duration::from_millis(1);
+
 /// Holds the package at the root of `tree` as another command would.
 fn held(tree: &TempDir) -> Hold {
     let root = std::fs::canonicalize(tree.path()).expect("root");
@@ -826,7 +830,14 @@ fn run_row(row: &Row, result: &str) {
     let tree = row.tree.build();
     let hold = matches!(row.meet, Meet::Busy).then(|| held(&tree));
     let words = row.line.iter().map(String::as_str).collect::<Vec<_>>();
-    let ran = json(tree.path(), &words);
+    // A package held for the whole command is busy after the same tries
+    // whatever the time between them.
+    let interval = if hold.is_some() {
+        HELD_INTERVAL
+    } else {
+        coordination::INTERVAL
+    };
+    let ran = coordination::with_interval(interval, || json(tree.path(), &words));
     drop(hold);
     let context = format!("{:?} {:?} {words:?}", row.tree, row.meet);
     assert_result(&ran, result, &context);
@@ -1450,7 +1461,9 @@ fn q50(writer: Writer, outcome: Outcome) {
             let built = tree.build();
             let before = tree_of(&built);
             let hold = held(&built);
-            let ran = json(built.path(), &line);
+            let ran = coordination::with_interval(HELD_INTERVAL, || {
+                json(built.path(), &line)
+            });
             drop(hold);
             assert_result(&ran, "@command.operationalFailure", &context);
             assert_eq!(codes(&ran.document), ["@project.busy"], "{context}");

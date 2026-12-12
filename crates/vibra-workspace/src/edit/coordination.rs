@@ -42,6 +42,36 @@ pub const TRIES: u32 = 20;
 /// The interval between two tries.
 pub const INTERVAL: Duration = Duration::from_millis(100);
 
+thread_local! {
+    /// The interval of the commands this thread runs; see [`with_interval`].
+    static TRY_INTERVAL: std::cell::Cell<Duration> =
+        const { std::cell::Cell::new(INTERVAL) };
+}
+
+/// The interval between two tries of the commands this thread runs:
+/// [`INTERVAL`], unless a test shortened it with [`with_interval`].
+#[must_use]
+pub fn interval() -> Duration {
+    TRY_INTERVAL.get()
+}
+
+/// The test seam of the wait: runs `body` with `interval` between two tries
+/// of every lock this thread takes, and restores the interval it found. No
+/// command shortens it; a test whose package stays held for the whole
+/// command shortens it, since the answer is `@project.busy` after
+/// [`TRIES`] tries whatever the time between them.
+pub fn with_interval<T>(interval: Duration, body: impl FnOnce() -> T) -> T {
+    /// Restores the interval when dropped, a panic of `body` included.
+    struct Restore(Duration);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            TRY_INTERVAL.set(self.0);
+        }
+    }
+    let _restore = Restore(TRY_INTERVAL.replace(interval));
+    body()
+}
+
 /// The most rounds of the acquisition loop before `@project.busy`, and the
 /// most times a reader begins its capture again.
 pub const ROUNDS: usize = 3;
@@ -330,7 +360,7 @@ fn lock_package(root: &Path, package: &Path, mode: Mode) -> Result<Lock, Blocked
     let at = std::slice::from_ref(&owned);
     for attempt in 0..TRIES {
         if attempt > 0 {
-            std::thread::sleep(INTERVAL);
+            std::thread::sleep(interval());
         }
         let file = match directory.open_read(&[COORDINATION]) {
             Ok(file) => file,

@@ -72,10 +72,17 @@ unimplemented = "warn"
 
 # Every test that generates native code runs Cranelift, and an unoptimized
 # Cranelift is an order of magnitude slower than an optimized one. Dependencies
-# are built once and cached, so they are optimized in the test profile, while the
-# workspace's own crates stay unoptimized and debuggable.
+# are built once and cached, so they are optimized in every profile, while a
+# plain build of the workspace's own crates stays unoptimized and debuggable.
 [profile.dev.package."*"]
 opt-level = 2
+
+# The host tests drive the whole engine thousands of times. At level 1 they
+# take a third of the time they take unoptimized, for half a minute more of
+# compiling; level 2 runs them no faster and compiles for minutes longer.
+# Overflow checks and debug assertions stay on.
+[profile.test]
+opt-level = 1
 
 # A test item may run 100,000,000 reductions: the interpreter is optimized.
 [profile.dev.package.vibra-interp]

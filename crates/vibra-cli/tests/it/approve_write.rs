@@ -521,9 +521,14 @@ fn padded(label: &str, length: usize) -> TempDir {
     tree
 }
 
-/// The bound of `outputBytes`, in bytes, newline included.
+/// The bound [`atk_approve_write_oversized_refused`] runs under, in bytes,
+/// newline included: the published bound is 16 MiB, and the test lowers it
+/// ([`with_output_limit`]) so that a result at the bound is a small tree.
+const BOUND: usize = 200_000;
+
+/// The bound of `outputBytes` under [`with_output_limit`] of [`BOUND`].
 fn bound() -> usize {
-    usize::try_from(vibra_cli::render::OUTPUT_LIMIT).expect("16 MiB")
+    BOUND
 }
 
 /// The JSON line of `approve @gate --write` in `tree` under a hook that
@@ -558,7 +563,12 @@ fn failing_write(tree: &TempDir, failing: fn(&Point<'_>) -> bool) -> (i32, Strin
 /// on the unpadded tree, and every byte of padding adds one byte to it.
 #[test]
 fn atk_approve_write_oversized_refused() {
-    let tree = padded("write-oversized", 17 * 1024 * 1024);
+    vibra_cli::render::with_output_limit(BOUND as u64, oversized_refused);
+}
+
+/// The body of [`atk_approve_write_oversized_refused`], under [`BOUND`].
+fn oversized_refused() {
+    let tree = padded("write-oversized", BOUND + 1024);
     let before = contents(tree.path());
     let (code, document) = write(tree.path(), "@gate", &[]);
     assert_eq!(code, 1);
