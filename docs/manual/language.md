@@ -28,6 +28,25 @@ Use `if … then … endif` to guard statements. When an `if` supplies a value, 
 
 A callable returns with `return expression`. A statement expression must produce `Void` or leave the body. Use `let _ be … endlet` for an intentional discard. Use `try` to unwrap success and return early on absence or error when the enclosing result can carry that failure. A result with a different error type is handled by matching and constructing the caller’s error. [Branches](../../crates/vibra-cli/reference/examples/branches.vib), [inventory example](../../crates/vibra-cli/reference/examples/inventory.vib)
 
+This function looks up the first item. On an empty list, `try` returns
+`Option.none()` from the function. Otherwise, the function wraps the
+first item's count in `Option.some`.
+
+```vibra
+type Item of {name: Str count: U64}
+  visibility @public
+endtype
+
+fn firstCount
+  takes {items: List(Item)}
+  returns count: Option(U64)
+  visibility @public
+  do
+    let first be try items(0u64) endlet
+    return Option.some(value: first.count)
+endfn
+```
+
 ## Functions, interfaces and iteration
 
 A `fn` is pure. Give its positional parameters in `takes`, optional named parameters and constant defaults in `labelled`, and the result in `returns`. Write `return void` for a `Void` result. A generic function declares type parameters after its name and can constrain them with `given`. The checker infers type arguments at the call. Give the surrounding expression a type when inference needs help.
@@ -35,6 +54,20 @@ A `fn` is pure. Give its positional parameters in `takes`, optional named parame
 Named functions can be used as values. An anonymous `fn` can capture names in scope. An interface names operations that different types can implement. A nested `impl` supplies those operations, and a bound lets generic code use them. Use calls on the interface owner, such as `Equatable.equal(a b)`, or dispatch through an interface value where the type permits it. See the standard library for actual interfaces, implementations, and bounds. [Type system](../spec/02-type-system.md), [standard library manifest](../../stdlib/manifest.vibon)
 
 Repeat a pure operation with recursion or `Iter.fold`. A tail-recursive helper carries the next state in its arguments. A fold carries an accumulator and can take an anonymous function. The checked inventory example uses `Iter.fold` to sum item counts, shows a labelled default, and handles an empty list through `try`. [Inventory example](../../crates/vibra-cli/reference/examples/inventory.vib)
+
+A generic function can require an interface. Here `given` lets the body
+call `Equatable.equal` for the inferred type `T`. The call
+`same(7u64 8u64)` returns `false`.
+
+```vibra
+fn same(T)
+  takes {left: T right: T}
+  returns equal: Bool
+  given {T: Equatable}
+  do
+    return Equatable.equal(left right)
+endfn
+```
 
 The receiver dispatch example defines `Printable.render` with a `Self`
 parameter. Both `User` and `Celsius` implement it, so a call to

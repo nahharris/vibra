@@ -13,6 +13,34 @@ The commands check the library and its tests, then run the two greeting tests on
 
 ## Read the project
 
+Open `src/hello/greeting.vib`. The type declares two ways to make a greeting,
+and the function turns each one into text.
+
+```vibra
+type Greeting
+  case world
+  case named {name: Str}
+  visibility @public
+endtype
+
+fn message
+  takes {greeting: Greeting}
+  returns text: Str
+  visibility @public
+  do
+    return match greeting
+      case Greeting.world()
+        "Hello, world!"
+      case Greeting.named(name: name)
+        Str.concat("Hello, " Str.concat(name "!"))
+    endmatch
+endfn
+```
+
+`Greeting.named(name: "Ada")` constructs a value. The corresponding
+`case` extracts its `name` field. The checker requires the match to cover
+both cases.
+
 - [project.vibon](../../examples/hello/project.vibon) declares package `hello`, a library target rooted at `src/hello`, and no dependencies.
 - [greeting.vib](../../examples/hello/src/hello/greeting.vib) defines a public `Greeting` type with two cases. The public `message` function matches both cases and returns a string.
 - [tests/greeting.vib](../../examples/hello/tests/greeting.vib) imports the library and `@std.assert`, then checks the rendered greeting for each case.

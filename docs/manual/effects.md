@@ -10,6 +10,37 @@ An operation needs both permission in the effect ceiling and a suitable grant va
 
 Pass only the authority a helper needs. The gate program passes a write-only logging callback to its tally code. Its metrics directory is an optional writer, so the reporting procedure handles `Option.none()` explicitly. The separate reader grant is limited to permitted text files. Requests outside policy and exhausted grant limits produce typed errors, which the program can handle as values. [Gate entry](../../examples/gate/src/gate/main.vib), [gate policies](../../examples/gate/project.vibon)
 
+The same read operation can run immediately or be returned as a plan.
+`joined` runs two reads and propagates the first error it encounters.
+`later` leaves execution to the caller.
+
+```vibra
+use @std.fs.DirReadText enduse
+
+use @std.fs.FsError enduse
+
+use @std.fs.RelativePath enduse
+
+proc joined
+  takes {reader: DirReadText first: RelativePath second: RelativePath}
+  returns text: Result(Str FsError)
+  performs {DirReadText}
+  visibility @public
+  do
+    let head be try await DirReadText.read(reader first) endlet
+    let tail be try await DirReadText.read(reader second) endlet
+    return Result.ok(value: Str.concat(head tail))
+endproc
+
+fn later
+  takes {reader: DirReadText at: RelativePath}
+  returns plan: Intent(Result(Str FsError) {DirReadText})
+  visibility @public
+  do
+    return DirReadText.read(reader at)
+endfn
+```
+
 ## Bind an entry point
 
 A binary target declares an entry, its admission ceiling, and grant recipes in `project.vibon`. The entry accepts bound authority and returns `ExitCode`. Recipes select resources through providers, declare acquisition dependencies in `after`, and can restrict filesystem names, depth, and actions with a policy. The runtime acquires required grants before calling the entry. Failure to acquire a required grant prevents startup. A refused optional grant reaches the entry as `Option.none()`.

@@ -6,9 +6,70 @@ A guard without `else` must be discharged by the checker. A call establishes the
 
 The proof rules cover a small fragment. They include constant facts, a type’s invariant, a matching branch fact, substitution, conjunction, simple integer comparisons, and an established postcondition. In the inventory example, the `Percent` wrapper requires `inBounds`. The function `toPercent` tests that predicate on the same input before constructing the wrapper. Reuse the condition in the branch when it supplies the fact the checker needs. [Inventory example](../../crates/vibra-cli/reference/examples/inventory.vib)
 
+In the true branch, `inBounds(raw)` establishes the condition needed to
+construct `Percent(raw)`. The other branch returns absence.
+
+```vibra
+type Percent of I32
+  where inBounds
+  visibility @public
+endtype
+
+fn inBounds
+  takes {value: I32}
+  returns ok: Bool
+  do
+    return Bool.and(
+      Ordered.greaterOrEqual(value 0i32)
+      Ordered.lessOrEqual(value 100i32)
+    )
+endfn
+
+fn toPercent
+  takes {raw: I32}
+  returns made: Option(Percent)
+  visibility @public
+  do
+    if inBounds(raw) then return Option.some(value: Percent(raw)) endif
+    return Option.none()
+endfn
+```
+
 ## Choose a failure value
 
 When an invalid input is part of normal program behavior, give the guard an `else`. A false `requires` returns its consequence before the body runs. A false `ensures` replaces the body’s result. A `where … else …` constructor returns a `Result` with the declared constant error on failure. Match or propagate that error like any other `Result`.
+
+With `Item` from the language chapter, this function returns a typed
+error when the threshold is zero.
+
+```vibra
+type Stock
+  case empty
+  case low {remaining: U64}
+  case plenty
+  visibility @public
+endtype
+
+type StockError
+  case noThreshold
+  visibility @public
+endtype
+
+fn level
+  takes {item: Item threshold: U64}
+  returns stock: Result(Stock StockError)
+  requires Ordered.greater(threshold 0u64)
+    else Result.err(error: StockError.noThreshold())
+  visibility @public
+  do
+    let Item(name: _ count: count) be item endlet
+    if Equatable.equal(count 0u64) then return Result.ok(value: Stock.empty()) endif
+    if Ordered.less(count threshold) then
+      return Result.ok(value: Stock.low(remaining: count))
+    endif
+    return Result.ok(value: Stock.plenty())
+endfn
+```
 
 The inventory function `level` takes a threshold. It returns `StockError.noThreshold()` through its `Result` when the threshold is zero. Tests can assert the returned error as well as the valid cases. For a bare guard, use `vibra check` to see the rejected obligation and, when scripting, `vibra --format json check` to inspect its structured output.
 

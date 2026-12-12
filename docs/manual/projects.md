@@ -5,6 +5,18 @@ It names the package and version, lists targets, and maps dependency names
 to local dependency records. Start from [hello's manifest](../../examples/hello/project.vibon)
 for a library or [gate's manifest](../../examples/gate/project.vibon) for a program.
 
+This is a complete library manifest. The target root contains the library
+modules, and `[:]` is the empty dependency dictionary.
+
+```vibon
+{
+  format: @project.v2
+  package: {name: "hello" version: "0.1.0"}
+  targets: [{name: @hello kind: @lib root: "src/hello"}]
+  dependencies: [:]
+}
+```
+
 ## Modules and local libraries
 
 A target gives a name atom, a kind such as `@lib` or `@bin`, and a source
@@ -65,6 +77,20 @@ For the hello project, the PowerShell form is:
 
 ```powershell
 & vibra test '@tests.greeting."greets by name"'
+```
+
+Here is the selected test from `tests/greeting.vib`. It constructs a
+named greeting and compares the rendered text with the expectation.
+
+```vibra
+use @std.assert enduse
+
+use @hello.greeting enduse
+
+test "greets by name"
+  do
+    assert.equal("Hello, Ada!" greeting.message(greeting.Greeting.named(name: "Ada")))
+endtest
 ```
 
 Tests run on the interpreter. Selected tests are checked before execution

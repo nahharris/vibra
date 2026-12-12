@@ -25,6 +25,29 @@ combine more pieces. The gate's pure library shows string rendering,
 aggregation, and conversion without bringing host authority into those
 functions. [Gate pure library](../../examples/gate/gate-pure/src/gatePure)
 
+The fold below starts with `0u64` and adds each item's count. It returns
+`0u64` for an empty list. Use the `Item` declaration from the language
+chapter.
+
+```vibra
+fn total
+  takes {items: List(Item)}
+  returns sum: U64
+  visibility @public
+  do
+    return Iter.fold(
+      items
+      0u64
+      fn
+        takes {gathered: U64 item: Item}
+        returns next: U64
+        do
+          return U64.add(gathered item.count)
+      endfn
+    )
+endfn
+```
+
 Use a pure callback with an iterator adapter. If a walk needs host
 operations, put the walk in a procedure and await each operation explicitly,
 as in the gate's `readNotes`. A matching interface or collection type
