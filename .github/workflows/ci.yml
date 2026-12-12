@@ -25,10 +25,17 @@ env:
   # shortens every compile and link, Cranelift included. Local builds keep the
   # default profile.
   CARGO_PROFILE_DEV_DEBUG: 0
+  # The corpus runner is built in the `dev` profile and runs the whole engine
+  # over every case, so it is optimized as the tests are (`profile.test` in
+  # `Cargo.toml`).
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
 
 jobs:
-  check:
-    name: check (${{ matrix.os }})
+  # Formatting, lints and documentation. Each platform has code of its own:
+  # `cfg(windows)`, `cfg(target_os = "linux")`, and `cfg(target_os = "macos")`
+  # items of the file-scope adapter. So the lints run on all three.
+  lint:
+    name: lint (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -41,14 +48,10 @@ jobs:
       - name: Install pinned toolchain
         run: rustup toolchain install
 
-      # The cache key is shared with the conformance job of the same operating
-      # system, and both restore it, Cranelift included. Only `main` saves it,
-      # and only this job does: this job builds the whole workspace with every
-      # test target, a superset of what the conformance job builds, and a pull
-      # request run would save a cache that nothing restores.
+      # A lint build holds metadata only, so it has a cache of its own.
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: workspace-${{ matrix.os }}
+          shared-key: lint-${{ matrix.os }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Fetch locked dependencies
@@ -60,14 +63,8 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: cargo fmt --all --check
 
-      # Each platform has code of its own: `cfg(windows)`, `cfg(target_os =
-      # "linux")`, and `cfg(target_os = "macos")` items of the file-scope
-      # adapter. So the lints run on all three.
       - name: Lints
         run: cargo clippy --locked --offline --workspace --all-targets --all-features -- -D warnings
-
-      - name: Tests
-        run: cargo test --locked --offline --workspace --all-targets --all-features
 
       - name: Documentation
         if: matrix.os == 'ubuntu-latest'
@@ -75,16 +72,91 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
 
-  # The conformance corpus is a separate job from the host-language tests, and
+  # The host tests of every crate but the four whose suites take minutes.
+  # They hold all the code that differs by platform (the file-scope adapter,
+  # the host, native code generation), so they run on the three platforms on
+  # every pull request.
+  #
+  # This job saves the build cache the test jobs and the conformance job of
+  # the same operating system restore, and only `main` saves it: a pull
+  # request run would save a cache that nothing restores. So on `main` it
+  # first builds every test target of the workspace, a superset of what any
+  # of those jobs builds.
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install pinned toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: workspace-${{ matrix.os }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Fetch locked dependencies
+        run: cargo fetch --locked
+
+      - name: Build every test target for the cache
+        if: github.ref == 'refs/heads/main'
+        run: cargo test --locked --offline --workspace --all-targets --all-features --no-run
+
+      - name: Tests
+        run: >-
+          cargo test --locked --offline --workspace --all-targets --all-features
+          --exclude vibra-cli --exclude vibra-workspace
+          --exclude vibra-conformance --exclude vibra-types
+
+  # The four suites that take minutes, one job each, so the pipeline takes as
+  # long as the slowest of them and not their sum. They drive the engine
+  # through code that does not differ by platform, so a pull request runs
+  # them on Linux alone; `main` runs them on the three platforms.
+  test-suite:
+    name: test ${{ matrix.package }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
+        package: [vibra-cli, vibra-workspace, vibra-conformance, vibra-types]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install pinned toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: workspace-${{ matrix.os }}
+          save-if: false
+
+      - name: Fetch locked dependencies
+        run: cargo fetch --locked
+
+      - name: Tests
+        run: cargo test --locked --offline -p ${{ matrix.package }} --all-targets --all-features
+
+      # `COMMAND_STACK` is sized from the stack an unoptimized build needs
+      # (`vibra-workspace`, `nesting.rs`), and the optimized test build needs
+      # less. So `main` runs the stack tests unoptimized too.
+      - name: Stack budget in an unoptimized build
+        if: github.event_name == 'push' && matrix.package == 'vibra-workspace'
+        run: cargo test --locked --offline -p vibra-workspace --test it -- stack::
+        env:
+          CARGO_PROFILE_TEST_OPT_LEVEL: 0  # The conformance corpus is a separate job from the host-language tests, and
   # it runs on the three platforms the toolchain must build on. It does not
-  # wait for `check`: the two jobs run in parallel, so the pipeline takes as
-  # long as the slower of them and not the sum. On a cold cache each job
-  # compiles its dependencies for itself; on a warm one both restore the build
+  # wait for the test jobs: they run in parallel. On a cold cache each job
+  # compiles its dependencies for itself; on a warm one all restore the build
   # that `main` saved under the shared key. This job never saves that cache,
-  # because it builds less than `check` does and its smaller build must not
-  # take the key from the fuller one. The host tests run in `check`, whose
-  # workspace test run includes them on every platform, so this job does not
-  # repeat them.
+  # because it builds less than `test` does and its smaller build must not
+  # take the key from the fuller one. The host tests run in the test jobs,
+  # so this job does not repeat them.
   conformance:
     name: conformance corpus (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

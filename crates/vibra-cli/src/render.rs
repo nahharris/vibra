@@ -12,6 +12,7 @@
 //! replaced by its exhausted envelope, so no truncated JSON is ever written
 //! (Q28).
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::io::Write;
 
@@ -37,6 +38,35 @@ pub const OUTPUT_LIMIT: u64 = 16 * 1024 * 1024;
 
 /// The name `limits.reached` gives [`OUTPUT_LIMIT`].
 pub const OUTPUT_LIMIT_NAME: &str = "outputBytes";
+
+thread_local! {
+    /// The bound of the commands this thread runs; see [`with_output_limit`].
+    static LIMIT: Cell<u64> = const { Cell::new(OUTPUT_LIMIT) };
+}
+
+/// The bound on one JSON envelope the commands of this thread answer under:
+/// [`OUTPUT_LIMIT`], unless a test lowered it with [`with_output_limit`].
+#[must_use]
+pub fn output_limit() -> u64 {
+    LIMIT.get()
+}
+
+/// The test seam of the output bound: runs `body` with `limit` as the bound
+/// of every command this thread runs, the command's own thread included,
+/// and restores the bound it found. The published bound is [`OUTPUT_LIMIT`]
+/// and no command lowers it; a test lowers it so that a result past the
+/// bound is a few kilobytes and not 16 MiB of generated input.
+pub fn with_output_limit<T>(limit: u64, body: impl FnOnce() -> T) -> T {
+    /// Restores the bound when dropped, a panic of `body` included.
+    struct Restore(u64);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            LIMIT.set(self.0);
+        }
+    }
+    let _restore = Restore(LIMIT.replace(limit));
+    body()
+}
 
 /// A sink that counts the bytes written to it, keeps none, and fails the
 /// write that would pass its bound, so a serializer stops there.
@@ -65,7 +95,7 @@ impl Write for Counting {
 }
 
 /// Whether `envelope`, rendered as one line of JSON with its newline, fits
-/// under [`OUTPUT_LIMIT`]. It renders into a sink that keeps nothing and
+/// under [`output_limit`]. It renders into a sink that keeps nothing and
 /// stops at the bound, so it holds no buffer and writes nothing; a writer
 /// asks it of the largest result its write can end with before its first
 /// move (Q58).
@@ -74,7 +104,7 @@ pub fn fits(envelope: &Envelope) -> bool {
     let mut sink = Counting {
         count: 0,
         // The final newline.
-        bound: OUTPUT_LIMIT - 1,
+        bound: output_limit().saturating_sub(1),
     };
     serde_json::to_writer(&mut sink, envelope).is_ok()
 }
@@ -99,14 +129,15 @@ fn bounded(envelope: Envelope, exhausted: bool) -> Result<Envelope, String> {
     }
     // A writing command, its preview included, sizes the largest result its
     // write can end with (Q58), and says so.
+    let limit = output_limit();
     let message = if exhausted {
         format!(
             "the largest result the write can end with would exceed \
-             `{OUTPUT_LIMIT_NAME}`, {OUTPUT_LIMIT} bytes, so nothing is written \
+             `{OUTPUT_LIMIT_NAME}`, {limit} bytes, so nothing is written \
              and a preview answers as its write would"
         )
     } else {
-        format!("the envelope would exceed `{OUTPUT_LIMIT_NAME}`, {OUTPUT_LIMIT} bytes")
+        format!("the envelope would exceed `{OUTPUT_LIMIT_NAME}`, {limit} bytes")
     };
     let diagnostic = Diagnostic::new(
         DiagnosticCode::ToolLimitExceeded,

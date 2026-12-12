@@ -59,18 +59,23 @@ fn every_index_envelope_validates() {
 }
 
 /// The number of modules of the generated tree of the bounded test.
-const MODULES: usize = 10;
+const MODULES: usize = 2;
 
-/// The number of functions of each module of the bounded test: 10,000 in all.
-const FUNCTIONS: usize = 1_000;
+/// The number of functions of each module of the bounded test: 200 in all.
+const FUNCTIONS: usize = 100;
 
 /// The length of the name of each function of the bounded test: with each
 /// record stated twice, in the index and in the `declarations` expansion,
-/// the envelope of 10,000 records is past 16 MiB.
+/// the envelope of 200 records is past [`BOUND`].
 const NAME: usize = 300;
 
-/// `V2-TOOL-query-index-bounded`: a generated project of 10,000 functions,
-/// written into a temporary directory, whose index is past `outputBytes`.
+/// The bound the bounded test runs under: the published bound is 16 MiB,
+/// and the test lowers it so that an index past it is a small tree.
+const BOUND: u64 = 64 * 1024;
+
+/// `V2-TOOL-query-index-bounded`: a generated project of 200 functions,
+/// written into a temporary directory, whose index is past `outputBytes`,
+/// lowered to [`BOUND`].
 /// The envelope is the exhausted envelope of Q28: status `unknown`,
 /// `@tool.limitExceeded`, `limits.reached` `outputBytes`, `complete: false`,
 /// `metadata.index` null and the expansion the empty list. It is one line
@@ -105,7 +110,8 @@ fn an_index_past_the_bound_is_the_exhausted_envelope() {
         "declarations",
     ];
     let started = Instant::now();
-    let outcome = run_in(tree.path(), &arguments);
+    let outcome =
+        vibra_cli::render::with_output_limit(BOUND, || run_in(tree.path(), &arguments));
     eprintln!(
         "the bounded index took {:.1} s; the envelope is {} bytes",
         started.elapsed().as_secs_f64(),

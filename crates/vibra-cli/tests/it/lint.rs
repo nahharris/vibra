@@ -10,6 +10,7 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
+use vibra_cli::render::with_output_limit;
 use vibra_workspace::edit::coordination::hook::{self, Point};
 use vibra_workspace::edit::plan::digest;
 
@@ -524,14 +525,19 @@ fn failing_write(tree: &TempDir) -> (i32, String) {
     (outcome.code, outcome.stdout)
 }
 
-/// The bound of `outputBytes`, in bytes, newline included.
+/// The bound the tests of the output bound run under, in bytes, newline
+/// included: the published bound is 16 MiB, and these lower it
+/// ([`with_output_limit`]) so that a result at the bound is a small tree.
+const BOUND: usize = 90_000;
+
+/// The bound of `outputBytes` under [`with_output_limit`] of [`BOUND`].
 fn bound() -> usize {
-    usize::try_from(vibra_cli::render::OUTPUT_LIMIT).expect("16 MiB")
+    BOUND
 }
 
 /// The padding of the calibration: the edit's end offset then has the
 /// digits it has near the bound.
-const CALIBRATION: usize = 10_000_000;
+const CALIBRATION: usize = 50_000;
 
 /// Whether `tree`'s write was refused at the bound: the exhausted envelope,
 /// and nothing staged or written.
@@ -561,6 +567,11 @@ fn exhausted(tree: &TempDir) {
 /// exactly at the bound, lint's is over and the write is refused.
 #[test]
 fn atk_lint_write_oversized_refused() {
+    with_output_limit(BOUND as u64, oversized_refused);
+}
+
+/// The body of [`atk_lint_write_oversized_refused`], under [`BOUND`].
+fn oversized_refused() {
     let calibration = padded(CALIBRATION);
     let (code, moved) = failing_write(&calibration);
     drop(calibration);
@@ -787,13 +798,22 @@ fn a_fix_after_a_trailing_comment_keeps_the_blank_line() {
 /// "the largest result the write can end with would exceed `outputBytes`,
 /// for a preview as for the write"; Q58). At the review's two sizes of a
 /// test module that misses its `@std.assert` import, a string of `n`
-/// letters in its body: with `n` = 16,700,000 the preview and `--write`
-/// both answer the plan, one document, `accepted: true`; with `n` =
-/// 16,774,000, where the preview alone would fit and the largest result of
+/// letters in its body, 77,216 and 3,216 bytes under the bound (the
+/// review's 16,700,000 and 16,774,000 at 16 MiB): at the first the preview
+/// and `--write` both answer the plan, one document, `accepted: true`; at
+/// the second, where the preview alone would fit and the largest result of
 /// the write would not, both answer the exhausted envelope with
 /// `limits.reached: ["outputBytes"]` and write nothing.
 #[test]
 fn a_preview_is_refused_where_its_write_would_be() {
+    with_output_limit(PREVIEW_BOUND as u64, preview_refused_where_its_write_is);
+}
+
+/// The bound [`a_preview_is_refused_where_its_write_would_be`] runs under.
+const PREVIEW_BOUND: usize = 200_000;
+
+/// The body of [`a_preview_is_refused_where_its_write_would_be`].
+fn preview_refused_where_its_write_is() {
     let module = "fn one\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
     let test = |letters: usize| {
         format!(
@@ -801,7 +821,10 @@ fn a_preview_is_refused_where_its_write_would_be() {
             "a".repeat(letters)
         )
     };
-    for (letters, fits) in [(16_700_000, true), (16_774_000, false)] {
+    for (letters, fits) in [
+        (PREVIEW_BOUND - 77_216, true),
+        (PREVIEW_BOUND - 3_216, false),
+    ] {
         let text = test(letters);
         let tree = |label: &str| {
             TempDir::project(

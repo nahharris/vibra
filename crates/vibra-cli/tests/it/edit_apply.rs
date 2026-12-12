@@ -619,12 +619,21 @@ fn over_gate(held: Held, arguments: &[&str]) -> Result<Printed, String> {
         coordination::acquire(&root, &[package], Mode::Exclusive).expect("held")
     });
     let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
-    let code = vibra_cli::run(
-        arguments.iter().map(std::ffi::OsString::from),
-        tree.path(),
-        &mut stdout,
-        &mut stderr,
-    );
+    // A package held for the whole command is busy after the same tries
+    // whatever the time between them.
+    let interval = if hold.is_some() {
+        std::time::Duration::from_millis(1)
+    } else {
+        coordination::INTERVAL
+    };
+    let code = coordination::with_interval(interval, || {
+        vibra_cli::run(
+            arguments.iter().map(std::ffi::OsString::from),
+            tree.path(),
+            &mut stdout,
+            &mut stderr,
+        )
+    });
     if let Some(hold) = hold {
         hold.release();
     }
@@ -893,15 +902,20 @@ fn every_line_over_a_held_package_is_busy() {
 
 /// `ATK-output-bound-applied-edit`: a result past the bound is the exhausted
 /// envelope with `applied: false`, nothing written, and no reserved file.
+/// The bound is lowered from the published 16 MiB to the 64 KiB the
+/// replacement text is past.
 #[test]
 fn atk_output_bound_applied_edit() {
+    const BOUND: usize = 64 * 1024;
     let tree = case_tree(P);
     let original = tree.read("src/app/math.vib");
-    let large = format!("\"return \\\"{}\\\"\"", "a".repeat(17 * 1024 * 1024));
-    let written = json(
-        tree.path(),
-        &["edit", "replace", "@app.math.double.do", &large, "--write"],
-    );
+    let large = format!("\"return \\\"{}\\\"\"", "a".repeat(BOUND + 1024));
+    let written = vibra_cli::render::with_output_limit(BOUND as u64, || {
+        json(
+            tree.path(),
+            &["edit", "replace", "@app.math.double.do", &large, "--write"],
+        )
+    });
     assert_eq!(written.code, 1);
     assert_eq!(written.document["status"], "unknown");
     assert_eq!(written.document["limits"]["reached"][0], "outputBytes");

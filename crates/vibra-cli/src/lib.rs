@@ -98,11 +98,19 @@ pub fn run<W: Write, E: Write>(
 fn on_command_stack(invocation: &Invocation) -> Response {
     let format = invocation.globals.format;
     let name = invocation.line.name();
+    // The bound of this thread is the bound of the command's.
+    let limit = render::output_limit();
+    // And so is the interval between two tries of a lock.
+    let interval = vibra_workspace::edit::coordination::interval();
     let ended = std::thread::scope(|scope| {
         std::thread::Builder::new()
             .name("vibra-command".to_owned())
             .stack_size(COMMAND_STACK)
-            .spawn_scoped(scope, move || execute(invocation))
+            .spawn_scoped(scope, move || {
+                vibra_workspace::edit::coordination::with_interval(interval, || {
+                    render::with_output_limit(limit, || execute(invocation))
+                })
+            })
             .map(|handle| handle.join())
     });
     match ended {
