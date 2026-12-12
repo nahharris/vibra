@@ -42,9 +42,9 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
 | [Q3](#q3-the-portable-semantic-inputs) | `@buildIdentity.v2` loses `triple`: the semantic identity does not see the target; `@build.v2` keeps it. |
 | [Q4](#q4-the-second-crate-with-unsafe-code) | The sentence of chapter 06 names two reviewed places: the bridge and the file-scope adapter. |
 | [Q5](#q5-the-parity-inventory-and-the-gap-inventory) | Two checked-in tables under `conformance/`, each bound by a test to the code's own lists. |
-| [Q6](#q6-what-a-built-executable-writes-for-its-own-endings) | One line on standard error: the code, then the message; nothing on standard output. |
+| [Q6](#q6-what-a-built-executable-writes-for-its-own-endings) | One line on standard error: the code, the message, and the location when one is known; nothing on standard output. |
 | [Q7](#q7-the-harness-observation) | The harness writes one `@targetRun.v2` document and no second format. |
-| [Q8](#q8-what-admission-checks-and-where-the-facts-are-carried) | The descriptor carries each fact chapter 06 lists; every mismatch, a provider with no driver included, is `@tool.incompatibleArtifact`, status 1004, before startup. |
+| [Q8](#q8-what-admission-checks-and-where-the-facts-are-carried) | The descriptor carries each fact chapter 06 lists, checked in one order; a mismatch is `@tool.incompatibleArtifact` and a provider with no driver is `@tool.unavailable`, both status 1004, before startup. |
 
 ## Agreement
 
