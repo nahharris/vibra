@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:approve",
+  "description": "The approve payload: a binary target's authority presented from the project file alone, each leaf in startup order, the two limits of the design, the units an approval does not pin, the approval found before a write, the target's approval with the candidate's identity, and what was written. A document written is at its path; a durable one is written.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "target",
+    "entry",
+    "claim",
+    "bindings",
+    "designLimits",
+    "codeUnderRepair",
+    "previous",
+    "approval",
+    "written",
+    "durable",
+    "path"
+  ],
+  "properties": {
+    "target": { "type": "string", "pattern": "^@." },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "canonical"],
+      "properties": {
+        "kind": { "type": "string", "pattern": "^@." },
+        "canonical": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "claim": { "$ref": "#/$defs/digest" },
+    "bindings": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/presentedBinding" }
+    },
+    "designLimits": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["atom", "sentence"],
+        "properties": {
+          "atom": { "type": "string", "pattern": "^@." },
+          "sentence": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "codeUnderRepair": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^@." }
+    },
+    "previous": {
+      "description": "The approval the snapshot holds for the target, its own state and identity; null for none.",
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/previousApproval" }]
+    },
+    "approval": {
+      "description": "The document the command computes: @current when it is the one installed, @none otherwise; never stale, since it is computed from the snapshot.",
+      "$ref": "#/$defs/candidateApproval"
+    },
+    "written": { "type": "boolean" },
+    "durable": { "type": "boolean" },
+    "path": { "type": ["string", "null"], "minLength": 1 }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "written": { "const": true } } },
+      "then": { "properties": { "path": { "type": "string" } } }
+    },
+    {
+      "if": { "properties": { "durable": { "const": true } } },
+      "then": { "properties": { "written": { "const": true } } }
+    }
+  ],
+  "$defs": {
+    "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "previousApproval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "identity"],
+      "properties": {
+        "state": { "enum": ["@current", "@stale"] },
+        "identity": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "candidateApproval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "identity"],
+      "properties": {
+        "state": { "enum": ["@none", "@current"] },
+        "identity": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "presentedBinding": {
+      "description": "PresentedBinding: one leaf of the target, data about its recipe as a grant projection is data about a grant.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "leaf",
+        "operationInterface",
+        "provider",
+        "resource",
+        "source",
+        "policy",
+        "terms",
+        "limits",
+        "after"
+      ],
+      "properties": {
+        "leaf": { "type": "string", "pattern": "^@." },
+        "operationInterface": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path", "seed"],
+          "properties": {
+            "path": { "type": "string", "pattern": "^@." },
+            "seed": { "$ref": "#/$defs/digest" }
+          }
+        },
+        "provider": { "type": "string", "pattern": "^@." },
+        "resource": { "type": "string", "pattern": "^\\{kind: @" },
+        "source": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "pattern": "^@." }]
+        },
+        "policy": {
+          "oneOf": [{ "const": "" }, { "$ref": "#/$defs/digest" }]
+        },
+        "terms": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "pattern": "^\\{format: @scopePolicy\\.v1 " }
+          ]
+        },
+        "limits": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["invocations", "inputBytes", "outputBytes"],
+              "properties": {
+                "invocations": { "oneOf": [{ "type": "null" }, { "type": "integer", "minimum": 0 }] },
+                "inputBytes": { "oneOf": [{ "type": "null" }, { "type": "integer", "minimum": 0 }] },
+                "outputBytes": { "oneOf": [{ "type": "null" }, { "type": "integer", "minimum": 0 }] }
+              }
+            }
+          ]
+        },
+        "after": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^@." }
+        }
+      },
+      "if": { "properties": { "policy": { "const": "" } } },
+      "then": { "properties": { "terms": { "type": "null" } } },
+      "else": { "properties": { "terms": { "type": "string" } } }
+    }
+  }
+}

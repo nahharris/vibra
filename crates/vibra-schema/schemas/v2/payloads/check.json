@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:check",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["accepted", "obligations"],
+  "properties": {
+    "accepted": { "type": "boolean" },
+    "obligations": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/obligationRecord" }
+    }
+  },
+  "$defs": {
+    "obligationRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "declaration",
+        "predicateIdentity",
+        "source",
+        "status",
+        "ruleIds",
+        "dependencies",
+        "counterexample"
+      ],
+      "properties": {
+        "kind": { "enum": ["requires", "ensures", "where"] },
+        "declaration": { "type": "string", "minLength": 1 },
+        "predicateIdentity": { "type": "string", "minLength": 1 },
+        "source": { "$ref": "urn:vibra:schema:v2:diagnostic#/$defs/span" },
+        "status": { "enum": ["passed", "refuted", "unknown", "unsupported"] },
+        "ruleIds": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "dependencies": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "counterexample": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

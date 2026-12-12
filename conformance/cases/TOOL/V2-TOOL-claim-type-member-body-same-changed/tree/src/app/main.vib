@@ -1,0 +1,4 @@
+type User of {name: Str}
+  visibility @public
+  fn nameLength takes {self: Self} returns length: U64 do return 1u64 endfn
+endtype

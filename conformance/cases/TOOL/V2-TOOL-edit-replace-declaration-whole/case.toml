@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-replace-declaration-whole"
+rule = "V2-TOOL-edit-replace-declaration-whole"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a whole declaration replaced: its caller mismatches"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

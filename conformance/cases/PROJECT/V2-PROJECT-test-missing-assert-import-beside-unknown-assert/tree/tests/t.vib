@@ -1,0 +1,6 @@
+use @app.m enduse
+
+test "t"
+  do
+    assert.equal(1i32 m.one())
+endtest

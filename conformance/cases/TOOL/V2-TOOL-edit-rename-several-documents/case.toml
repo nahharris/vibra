@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-rename-several-documents"
+rule = "V2-TOOL-edit-rename-several-documents"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a public function used in two other modules: three documents, no approval voided"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

@@ -1,0 +1,3 @@
+fn bad returns r: I32 do return 1i32 endfn
+
+fn bad returns r: I32 do return 2i32 endfn

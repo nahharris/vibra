@@ -31,8 +31,10 @@
 //!   directory the policy does not permit is not told.
 //!
 //! The driver keeps no handle but the root between calls, and has no remove,
-//! rename, append, or directory creation. On every platform other than
-//! Windows the adapter acquires no root, and `SUPPORTED` is `false`.
+//! rename, append, or directory creation. `SUPPORTED` is the adapter's one
+//! capability decision, [`vibra_fs_scope::supported`]: true on Windows,
+//! Linux, and macOS, and on every other platform the adapter acquires no
+//! root.
 
 use std::io;
 use std::path::Path;
@@ -46,8 +48,8 @@ use crate::driver::{
     Acquire, Action, Found, FoundAction, Gate, Measured, Operand, Progress,
 };
 
-/// Whether this platform has a directory driver.
-pub(super) const SUPPORTED: bool = cfg!(windows);
+/// Whether this platform has a directory driver: whether the adapter has.
+pub(super) const SUPPORTED: bool = vibra_fs_scope::supported();
 
 /// The progress of a write that failed after it began, whose count the
 /// system does not report.
@@ -369,6 +371,8 @@ pub(super) fn map_error(error: ScopeError, progress: Progress) -> Answer {
         ScopeError::Io(error) if error.kind() == io::ErrorKind::PermissionDenied => {
             "permissionDenied"
         }
+        // Only the publish primitive answers these, and no driver calls it.
+        ScopeError::Busy | ScopeError::Denied | ScopeError::ReadOnly => "other",
         ScopeError::Io(_) => "other",
     };
     Answer::Err(case, progress)

@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-context-params-then-lets"
+rule = "V2-TOOL-query-context-params-then-lets"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a position in a body sees its parameters, then its earlier lets, in lexical order, each with the identity of its binder"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:128'
+include = ["context"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

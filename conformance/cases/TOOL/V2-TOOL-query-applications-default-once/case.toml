@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-applications-default-once"
+rule = "V2-TOOL-query-applications-default-once"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: at a default member taken by default, dispatch.selected equals dispatch.member, and the application is listed once"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.main.Ranked.twice'
+expand = ["calls", "applications"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

@@ -1,0 +1,19 @@
+id = "V2-TOOL-query-slot-ambiguous"
+rule = "V2-TOOL-query-slot-ambiguous"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a word that selects two bindings with no ordinal after it is one @tool.invalidPlan with each candidate related in source order"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.two.str'
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@tool.invalidPlan"
+level = "@error"
+span = { start = 0, end = 0 }
+related = [{ source = "src/app/two.vib", span = { start = 0, end = 30 } }, { source = "src/app/two.vib", span = { start = 32, end = 76 } }]

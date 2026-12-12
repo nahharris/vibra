@@ -1,0 +1,9 @@
+interface P
+  fn render takes {value: Self} returns t: Str endfn
+  fn label
+    takes {value: Self}
+    returns t: Str
+    do
+      return "y"
+  endfn
+endinterface

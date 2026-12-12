@@ -1,0 +1,12 @@
+id = "V2-TOOL-claim-type-member-signature-changes"
+rule = "V2-TOOL-claim-type-member-signature-changes"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a member's signature is in its claim and its type's (the first tree)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

@@ -37,7 +37,8 @@ impl ProfileHandler for WorkspaceCheckHandler {
                 return Ok(observation);
             }
         };
-        let check = check_snapshot(&snapshot, None);
+        let check =
+            check_snapshot(&snapshot, None, &vibra_workspace::Expectations::default());
         let mut observation = CaseObservation::new(check_verdict(check.diagnostics()));
         observation.diagnostics = check.diagnostics().to_vec();
         observation.types = check.types_document().map(str::to_owned);

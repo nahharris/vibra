@@ -1,0 +1,8 @@
+use @app.math enduse
+
+fn sixteen
+  returns r: I32
+  visibility @public
+  do
+    return math.double(8i32)
+endfn

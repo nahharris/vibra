@@ -23,6 +23,7 @@ use vibra_diagnostics::ByteSpan;
 
 use crate::cst::{CstNode, SyntaxKind};
 use crate::document::Document;
+use crate::lexer::atom_nesting;
 use crate::source::keyword::closer_of;
 
 /// The construct openers whose constructs are forms: those of expressions
@@ -83,6 +84,19 @@ pub fn nesting(document: &Document, limit: usize) -> Nesting {
             found.deepest = found.deepest.max(depth);
             if depth > limit && found.first_over.is_none() {
                 found.first_over = Some(node.span());
+            }
+            // The tokens inside an atom's value parts, each part one level.
+            if node.kind() == SyntaxKind::Atom {
+                let start = node.span().start();
+                let (inner, over) =
+                    atom_nesting(node.text(text), limit.saturating_sub(depth));
+                found.deepest = found.deepest.max(depth + inner);
+                if found.first_over.is_none()
+                    && let Some(over) = over
+                {
+                    found.first_over =
+                        Some(ByteSpan::new(start + over.start(), start + over.end()));
+                }
             }
             continue;
         }

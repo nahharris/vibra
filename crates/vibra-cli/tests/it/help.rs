@@ -21,13 +21,34 @@ fn help_json() {
     let capabilities = document["payload"]["capabilities"]
         .as_array()
         .expect("capabilities");
-    assert_eq!(capabilities.len(), 18);
+    assert_eq!(capabilities.len(), 24);
     let supported = capabilities
         .iter()
         .filter(|capability| capability["supported"] == true)
         .map(|capability| capability["command"].as_str().expect("command"))
         .collect::<Vec<_>>();
-    assert_eq!(supported, ["fmt", "check", "test", "run", "help"]);
+    assert_eq!(
+        supported,
+        [
+            "fmt",
+            "check",
+            "lint",
+            "test",
+            "run",
+            "approve",
+            "eval",
+            "query",
+            "reference",
+            "edit replace",
+            "edit insert",
+            "edit remove",
+            "edit plan",
+            "edit rename",
+            "edit imports",
+            "edit fix",
+            "help"
+        ]
+    );
     assert!(
         document["payload"]["usage"]
             .as_str()
@@ -48,13 +69,13 @@ fn help_names_what_it_supports_and_nothing_else() {
                 Some("help") => (
                     json!(["help"]),
                     json!(["toolingV2"]),
-                    json!(["urn:vibra:schema:v2:command-result"]),
+                    json!(["urn:vibra:schema:v2:commandResult"]),
                 ),
                 Some("fmt") => (
                     json!(["format"]),
                     json!(["toolingV2"]),
                     json!([
-                        "urn:vibra:schema:v2:command-result",
+                        "urn:vibra:schema:v2:commandResult",
                         "urn:vibra:schema:v2:diagnostic"
                     ]),
                 ),
@@ -62,15 +83,24 @@ fn help_names_what_it_supports_and_nothing_else() {
                     json!(["workspaceCheck"]),
                     json!(["staticV2"]),
                     json!([
-                        "urn:vibra:schema:v2:command-result",
+                        "urn:vibra:schema:v2:commandResult",
                         "urn:vibra:schema:v2:diagnostic"
+                    ]),
+                ),
+                Some("lint") => (
+                    json!(["workspaceCheck", "edit"]),
+                    json!(["staticV2", "toolingV2"]),
+                    json!([
+                        vibra_schema::COMMAND_RESULT_SCHEMA_ID,
+                        vibra_schema::DIAGNOSTIC_SCHEMA_ID,
+                        vibra_schema::EDIT_PLAN_SCHEMA_ID
                     ]),
                 ),
                 Some("test") => (
                     json!(["workspaceTest"]),
                     json!(["interpreterV2"]),
                     json!([
-                        "urn:vibra:schema:v2:command-result",
+                        "urn:vibra:schema:v2:commandResult",
                         "urn:vibra:schema:v2:diagnostic"
                     ]),
                 ),
@@ -78,8 +108,49 @@ fn help_names_what_it_supports_and_nothing_else() {
                     json!(["workspaceRun"]),
                     json!(["interpreterV2"]),
                     json!([
-                        "urn:vibra:schema:v2:command-result",
+                        "urn:vibra:schema:v2:commandResult",
                         "urn:vibra:schema:v2:diagnostic"
+                    ]),
+                ),
+                Some("eval") => (
+                    json!(["eval"]),
+                    json!(["interpreterV2"]),
+                    json!([
+                        "urn:vibra:schema:v2:commandResult",
+                        "urn:vibra:schema:v2:diagnostic"
+                    ]),
+                ),
+                Some("query") => (
+                    json!(["query"]),
+                    json!(["toolingV2"]),
+                    json!([
+                        "urn:vibra:schema:v2:commandResult",
+                        "urn:vibra:schema:v2:diagnostic"
+                    ]),
+                ),
+                Some("approve") => (
+                    json!([]),
+                    json!([]),
+                    json!([
+                        vibra_schema::COMMAND_RESULT_SCHEMA_ID,
+                        vibra_schema::DIAGNOSTIC_SCHEMA_ID
+                    ]),
+                ),
+                Some("reference") => (
+                    json!(["reference"]),
+                    json!(["toolingV2"]),
+                    json!(["urn:vibra:schema:v2:commandResult"]),
+                ),
+                Some(
+                    "edit replace" | "edit insert" | "edit remove" | "edit plan"
+                    | "edit rename" | "edit imports" | "edit fix",
+                ) => (
+                    json!(["edit"]),
+                    json!(["toolingV2"]),
+                    json!([
+                        vibra_schema::COMMAND_RESULT_SCHEMA_ID,
+                        vibra_schema::DIAGNOSTIC_SCHEMA_ID,
+                        vibra_schema::EDIT_PLAN_SCHEMA_ID
                     ]),
                 ),
                 other => panic!("{other:?} is not supported"),
@@ -140,14 +211,26 @@ fn help_marks_unavailable() {
         .lines()
         .filter_map(|line| line.strip_prefix("  vibra [GLOBAL...] "))
         .collect::<Vec<_>>();
-    assert_eq!(commands.len(), 18);
+    assert_eq!(commands.len(), 24);
     for line in &commands {
         if [
             "help",
             "fmt PATH [--write]",
             "check [TARGET]",
+            "lint [TARGET] [--write]",
             "test [TEST]",
             "run [TARGET] [-- ARG...]",
+            "approve TARGET [--write]",
+            "eval SUBJECT [--arg VIBON]...",
+            "query SUBJECT [--include METADATA] [--expand RELATIONS]",
+            "reference KIND",
+            "edit replace SUBJECT TEXT [--write]",
+            "edit insert SUBJECT TEXT [--write]",
+            "edit remove SUBJECT [--write]",
+            "edit plan OPERATIONS [--write]",
+            "edit rename SUBJECT NEWNAME [--write]",
+            "edit imports PATH [--write]",
+            "edit fix SUBJECT [--write]",
         ]
         .contains(line)
         {
@@ -161,8 +244,9 @@ fn help_marks_unavailable() {
             .iter()
             .filter(|line| !line.contains("unavailable"))
             .count(),
-        5,
-        "exactly help, fmt, check, test, and run are shown as working"
+        17,
+        "exactly help, fmt, check, lint, test, run, approve, eval, query, reference, \
+         the written edits, `edit rename`, `edit imports`, and `edit fix` are shown as working"
     );
     assert!(outcome.stderr.is_empty());
 }

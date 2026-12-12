@@ -1,0 +1,8 @@
+use @money.cents enduse
+
+fn total
+  returns r: I32
+  visibility @public
+  do
+    return cents.cents()
+endfn

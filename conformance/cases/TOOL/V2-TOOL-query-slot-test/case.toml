@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-test"
+rule = "V2-TOOL-query-slot-test"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a string at a module of @tests selects the test of that name"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@tests.math."doubles"'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

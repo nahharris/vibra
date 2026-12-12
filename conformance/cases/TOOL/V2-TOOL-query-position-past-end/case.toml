@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-position-past-end"
+rule = "V2-TOOL-query-position-past-end"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: an offset outside the source is rejected: invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/twice.vib:139'
+include = ["syntax"]
+
+[expect]
+verdict = "refuted"

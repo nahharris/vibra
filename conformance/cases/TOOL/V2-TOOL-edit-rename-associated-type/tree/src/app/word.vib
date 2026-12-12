@@ -1,0 +1,14 @@
+use @app.source.Source enduse
+
+type Word of Str
+  visibility @public
+  impl Source
+    type Item of Str endtype
+    fn first
+      takes {value: Self}
+      returns item: Item
+      do
+        return "w"
+    endfn
+  endimpl
+endtype

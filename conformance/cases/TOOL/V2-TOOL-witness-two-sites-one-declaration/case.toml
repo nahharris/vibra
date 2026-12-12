@@ -1,0 +1,12 @@
+id = "V2-TOOL-witness-two-sites-one-declaration"
+rule = "V2-TOOL-witness-two-sites-one-declaration"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: one default member applied twice at I32 and once at I64 gives three choices with distinct sites and two instantiations; exchanging an I32 site with the I64 site changes the witness and keeps the selected declarations; tree/ and variant/ are the two programs"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

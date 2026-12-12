@@ -1,0 +1,5 @@
+fn main returns r: I32 do
+  let a be 1i32 endlet
+  let b be I32.add(a 2i32) endlet
+  return I32.add(a b)
+endfn

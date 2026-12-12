@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-calls-impl-member"
+rule = "V2-TOOL-query-calls-impl-member"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: calls at a member of an impl block lists the applications whose dispatch.selected it is, exact; the closed and dynamic applications of the same interface member are not listed"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.main.Ranked.impl."I32".rank'
+expand = ["calls"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

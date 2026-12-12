@@ -264,10 +264,255 @@ pub fn is_identifier(text: &str) -> bool {
         && characters.all(|character| character.is_ascii_alphanumeric())
 }
 
-/// Whether `text` matches the atom production.
-pub(crate) fn is_atom(text: &str) -> bool {
-    text.strip_prefix('@')
-        .is_some_and(|parts| parts.split('.').all(is_identifier))
+/// Whether `character`, directly after `@`, starts an atom: a letter, a
+/// digit, `_`, `"`, or `(`.
+fn starts_atom(character: char) -> bool {
+    continues_word(character) || matches!(character, '"' | '(')
+}
+
+/// One step of the scan of an atom, in source order.
+///
+/// A nested atom, one written inside a value part, is reported by its own
+/// [`AtomEvent::Start`] to [`AtomEvent::End`]; its tokens are no
+/// [`AtomEvent::Token`] of the part that holds it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AtomEvent {
+    /// An atom starts at this offset, its `@`.
+    Start(usize),
+    /// A word part, as written, and its nesting below the outermost atom.
+    Word(ByteSpan, usize),
+    /// A string part, its string token, and its nesting below the outermost
+    /// atom.
+    Text(ByteSpan, usize),
+    /// The `(` of a value part.
+    Open(ByteSpan),
+    /// One token inside the innermost value part, trivia included, and its
+    /// nesting below the outermost atom: one level for each value part and
+    /// each bracket form around it.
+    Token(Token, usize),
+    /// The `)` of a value part.
+    Close(ByteSpan),
+    /// The atom that started last ends at this offset.
+    End(usize),
+}
+
+/// The extent of an atom and whether its parts are lexically well formed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct AtomScan {
+    /// The atom's length in bytes.
+    pub(crate) len: usize,
+    /// Whether every word part is a word, every string part a terminated
+    /// string literal, every value part closed and its tokens well formed,
+    /// and no part is empty. Whether a value part holds exactly one value of
+    /// the data grammar is the reader's to decide.
+    pub(crate) well_formed: bool,
+}
+
+/// One open value part: the bracket forms open inside it.
+struct OpenPart {
+    brackets: Vec<TokenKind>,
+}
+
+const fn closes(opener: TokenKind, closer: TokenKind) -> bool {
+    matches!(
+        (opener, closer),
+        (TokenKind::OpenParen, TokenKind::CloseParen)
+            | (TokenKind::OpenBrace, TokenKind::CloseBrace)
+            | (TokenKind::OpenBracket, TokenKind::CloseBracket)
+    )
+}
+
+/// Scans the atom whose `@` is at `at` in `text`, reporting each step to
+/// `event`.
+///
+/// `atom = "@", atom-part, { ".", atom-part }`, a part being a word, a
+/// string literal, or `(`, one value, `)`. A value part's tokens are lexed
+/// by this lexer, one at a time; an atom written inside one is scanned by
+/// the same loop, so nesting needs no host stack. A `(` opens a part only
+/// directly after `@` or `.`. A value part that is never closed runs to the
+/// end of the text, as an unterminated string does.
+pub(crate) fn scan_atom(
+    text: &str,
+    at: usize,
+    mut event: impl FnMut(AtomEvent),
+) -> AtomScan {
+    /// Where the scan stands.
+    enum State {
+        /// A part starts here, after `@` or `.`.
+        Part,
+        /// A part just ended: a `.` continues its atom, anything else ends
+        /// it.
+        After,
+        /// Inside the innermost open value part.
+        Inside,
+    }
+    let mut well_formed = true;
+    let mut parts: Vec<OpenPart> = Vec::new();
+    let mut scratch = Vec::new();
+    let mut cursor = at + 1;
+    let mut state = State::Part;
+    let depth = |parts: &[OpenPart]| {
+        parts
+            .iter()
+            .map(|part| 1 + part.brackets.len())
+            .sum::<usize>()
+    };
+    event(AtomEvent::Start(at));
+    loop {
+        let rest = text.get(cursor..).unwrap_or_default();
+        match state {
+            State::Part => {
+                match rest.chars().next() {
+                    Some('"') => {
+                        let scan = scan_quoted(rest);
+                        well_formed &= scan.terminated
+                            && !scan.doc
+                            && rest.get(..scan.len).and_then(decode_string).is_some();
+                        event(AtomEvent::Text(
+                            ByteSpan::sized(cursor, scan.len),
+                            depth(&parts),
+                        ));
+                        cursor += scan.len;
+                    }
+                    Some('(') => {
+                        event(AtomEvent::Open(ByteSpan::sized(cursor, 1)));
+                        cursor += 1;
+                        parts.push(OpenPart {
+                            brackets: Vec::new(),
+                        });
+                        state = State::Inside;
+                        continue;
+                    }
+                    Some(character) if continues_identifier(character) => {
+                        let len = run_length(rest, continues_identifier);
+                        well_formed &= rest.get(..len).is_some_and(is_identifier);
+                        event(AtomEvent::Word(
+                            ByteSpan::sized(cursor, len),
+                            depth(&parts),
+                        ));
+                        cursor += len;
+                    }
+                    // An empty part, as in `@a.` or `@a..b`.
+                    _ => well_formed = false,
+                }
+                state = State::After;
+            }
+            State::After => {
+                if rest.starts_with('.') {
+                    cursor += 1;
+                    state = State::Part;
+                    continue;
+                }
+                event(AtomEvent::End(cursor));
+                if parts.is_empty() {
+                    break;
+                }
+                state = State::Inside;
+            }
+            State::Inside => {
+                let Some(character) = rest.chars().next() else {
+                    // A value part that is never closed.
+                    well_formed = false;
+                    break;
+                };
+                if character == '@'
+                    && char_at(text, cursor + 1).is_some_and(starts_atom)
+                {
+                    event(AtomEvent::Start(cursor));
+                    cursor += 1;
+                    state = State::Part;
+                    continue;
+                }
+                scratch.clear();
+                let (kind, len) = scan_token(text, cursor, &mut scratch);
+                well_formed &= scratch.is_empty();
+                let token = Token {
+                    kind,
+                    span: ByteSpan::sized(cursor, len),
+                };
+                cursor += len;
+                if matches!(
+                    kind,
+                    TokenKind::OpenParen
+                        | TokenKind::OpenBrace
+                        | TokenKind::OpenBracket
+                ) {
+                    event(AtomEvent::Token(token, depth(&parts)));
+                    if let Some(part) = parts.last_mut() {
+                        part.brackets.push(kind);
+                    }
+                    continue;
+                }
+                if !matches!(
+                    kind,
+                    TokenKind::CloseParen
+                        | TokenKind::CloseBrace
+                        | TokenKind::CloseBracket
+                ) {
+                    event(AtomEvent::Token(token, depth(&parts)));
+                    continue;
+                }
+                let Some(part) = parts.last_mut() else {
+                    break;
+                };
+                let open = part
+                    .brackets
+                    .iter()
+                    .rposition(|opener| closes(*opener, kind));
+                let closes_part = match open {
+                    Some(position) => {
+                        well_formed &= position + 1 == part.brackets.len();
+                        part.brackets.truncate(position);
+                        false
+                    }
+                    None if kind == TokenKind::CloseParen => {
+                        well_formed &= part.brackets.is_empty();
+                        true
+                    }
+                    None => {
+                        // A closer that closes nothing inside the part.
+                        well_formed = false;
+                        false
+                    }
+                };
+                if closes_part {
+                    parts.pop();
+                    event(AtomEvent::Close(token.span));
+                    state = State::After;
+                } else {
+                    event(AtomEvent::Token(token, depth(&parts)));
+                }
+            }
+        }
+    }
+    AtomScan {
+        len: cursor - at,
+        well_formed,
+    }
+}
+
+/// The nesting of the tokens inside the atom `atom`, below the atom itself:
+/// the greatest, and the first token, in source order, nested more than
+/// `limit` levels below it, as a span of `atom`.
+pub(crate) fn atom_nesting(atom: &str, limit: usize) -> (usize, Option<ByteSpan>) {
+    let mut deepest = 0;
+    let mut first_over = None;
+    scan_atom(atom, 0, |event| {
+        let (span, depth) = match event {
+            AtomEvent::Token(token, depth) if !token.kind.is_trivia() => {
+                (token.span, depth)
+            }
+            AtomEvent::Word(span, depth) | AtomEvent::Text(span, depth) => {
+                (span, depth)
+            }
+            _ => return,
+        };
+        deepest = deepest.max(depth);
+        if depth > limit && first_over.is_none() {
+            first_over = Some(span);
+        }
+    });
+    (deepest, first_over)
 }
 
 fn char_at(text: &str, at: usize) -> Option<char> {
@@ -290,115 +535,22 @@ fn run_length(rest: &str, mut accepts: impl FnMut(char) -> bool) -> usize {
 /// that reaches the end of the file, and `@syntax.missingSeparator` at a
 /// zero-width span where the second of two adjacent tokens that need
 /// separation starts.
+///
+/// An atom is one token, its value parts included. Whether it is an atom at
+/// all, which takes the data grammar to decide for a value part, is the
+/// reader's: an atom token is never reported here.
 #[must_use]
 pub fn lex(text: &str) -> Lexed {
     let mut tokens = Vec::new();
     let mut diagnostics = Vec::new();
     let mut at = 0;
-    while let Some(character) = char_at(text, at) {
-        let rest = text.get(at..).unwrap_or_default();
-        let next = char_at(text, at + character.len_utf8());
-        let (kind, len) = match character {
-            ' ' | '\t' | '\r' | '\n' => (
-                TokenKind::Whitespace,
-                run_length(rest, |c| matches!(c, ' ' | '\t' | '\r' | '\n')),
-            ),
-            '/' if next == Some('/') => (
-                TokenKind::Comment,
-                run_length(rest, |c| !matches!(c, '\n' | '\r')),
-            ),
-            '"' => {
-                let scan = scan_quoted(rest);
-                let kind = if scan.doc {
-                    TokenKind::DocString
-                } else {
-                    TokenKind::String
-                };
-                let span = ByteSpan::sized(at, scan.len);
-                if !scan.terminated {
-                    diagnostics.push(Diagnostic::new(
-                        DiagnosticCode::SyntaxUnmatchedDelimiter,
-                        span,
-                        "this string reaches the end of the file without its closing quote",
-                    ));
-                } else if !scan.doc
-                    && rest.get(..scan.len).and_then(decode_string).is_none()
-                {
-                    diagnostics.push(Diagnostic::new(
-                        DiagnosticCode::SyntaxInvalidStringLiteral,
-                        span,
-                        "this string has a malformed or unsupported escape",
-                    ));
-                }
-                (kind, scan.len)
-            }
-            '\'' => {
-                let (len, terminated) = scan_character(rest);
-                let valid =
-                    terminated && rest.get(..len).and_then(decode_character).is_some();
-                if !valid {
-                    diagnostics.push(Diagnostic::new(
-                        DiagnosticCode::SyntaxInvalidCharacterLiteral,
-                        ByteSpan::sized(at, len),
-                        "a character literal holds exactly one Unicode scalar",
-                    ));
-                }
-                (TokenKind::Character, len)
-            }
-            '-' if next.is_some_and(|c| c.is_ascii_digit()) => {
-                number(rest, at, &mut diagnostics)
-            }
-            '0'..='9' => number(rest, at, &mut diagnostics),
-            '@' if next.is_some_and(continues_word) => {
-                let len = 1 + run_length(rest.get(1..).unwrap_or_default(), |c| {
-                    continues_identifier(c) || c == '.'
-                });
-                let token = rest.get(..len).unwrap_or_default();
-                if !is_atom(token) {
-                    diagnostics.push(Diagnostic::new(
-                        DiagnosticCode::SyntaxInvalidName,
-                        ByteSpan::sized(at, len),
-                        "an atom part starts with an ASCII letter and continues with \
-                         ASCII letters and digits",
-                    ));
-                }
-                (TokenKind::Atom, len)
-            }
-            c if starts_identifier(c, next) => {
-                let len = run_length(rest, continues_identifier);
-                let token = rest.get(..len).unwrap_or_default();
-                if !is_identifier(token) {
-                    diagnostics.push(Diagnostic::new(
-                        DiagnosticCode::SyntaxInvalidName,
-                        ByteSpan::sized(at, len),
-                        "an identifier starts with an ASCII letter and continues with \
-                         ASCII letters and digits",
-                    ));
-                    (TokenKind::Identifier, len)
-                } else if is_reserved_word(token) {
-                    (TokenKind::ReservedWord, len)
-                } else {
-                    (TokenKind::Identifier, len)
-                }
-            }
-            '_' => (TokenKind::Discard, 1),
-            '(' => (TokenKind::OpenParen, 1),
-            ')' => (TokenKind::CloseParen, 1),
-            '{' => (TokenKind::OpenBrace, 1),
-            '}' => (TokenKind::CloseBrace, 1),
-            '[' => (TokenKind::OpenBracket, 1),
-            ']' => (TokenKind::CloseBracket, 1),
-            ':' => (TokenKind::Colon, 1),
-            '.' => (TokenKind::Dot, 1),
-            '\0' => (TokenKind::Undecodable, 1),
-            '\u{FEFF}' if at == 0 => (TokenKind::Undecodable, character.len_utf8()),
-            other => (TokenKind::Stray, other.len_utf8()),
-        };
+    while at < text.len() {
+        let (kind, len) = scan_token(text, at, &mut diagnostics);
         tokens.push(Token {
             kind,
             span: ByteSpan::sized(at, len),
         });
-        at += len;
+        at += len.max(1);
     }
     for pair in tokens.windows(2) {
         if let [first, second] = pair
@@ -421,6 +573,104 @@ pub fn lex(text: &str) -> Lexed {
     Lexed {
         tokens,
         diagnostics,
+    }
+}
+
+/// Scans the one token at `at` in `text`, pushing the faults of its text to
+/// `diagnostics`. Returns its class and its length, at least one byte.
+fn scan_token(
+    text: &str,
+    at: usize,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> (TokenKind, usize) {
+    let Some(character) = char_at(text, at) else {
+        return (TokenKind::Stray, 0);
+    };
+    let rest = text.get(at..).unwrap_or_default();
+    let next = char_at(text, at + character.len_utf8());
+    match character {
+        ' ' | '\t' | '\r' | '\n' => (
+            TokenKind::Whitespace,
+            run_length(rest, |c| matches!(c, ' ' | '\t' | '\r' | '\n')),
+        ),
+        '/' if next == Some('/') => (
+            TokenKind::Comment,
+            run_length(rest, |c| !matches!(c, '\n' | '\r')),
+        ),
+        '"' => {
+            let scan = scan_quoted(rest);
+            let kind = if scan.doc {
+                TokenKind::DocString
+            } else {
+                TokenKind::String
+            };
+            let span = ByteSpan::sized(at, scan.len);
+            if !scan.terminated {
+                diagnostics.push(Diagnostic::new(
+                    DiagnosticCode::SyntaxUnmatchedDelimiter,
+                    span,
+                    "this string reaches the end of the file without its closing quote",
+                ));
+            } else if !scan.doc
+                && rest.get(..scan.len).and_then(decode_string).is_none()
+            {
+                diagnostics.push(Diagnostic::new(
+                    DiagnosticCode::SyntaxInvalidStringLiteral,
+                    span,
+                    "this string has a malformed or unsupported escape",
+                ));
+            }
+            (kind, scan.len)
+        }
+        '\'' => {
+            let (len, terminated) = scan_character(rest);
+            let valid =
+                terminated && rest.get(..len).and_then(decode_character).is_some();
+            if !valid {
+                diagnostics.push(Diagnostic::new(
+                    DiagnosticCode::SyntaxInvalidCharacterLiteral,
+                    ByteSpan::sized(at, len),
+                    "a character literal holds exactly one Unicode scalar",
+                ));
+            }
+            (TokenKind::Character, len)
+        }
+        '-' if next.is_some_and(|c| c.is_ascii_digit()) => {
+            number(rest, at, diagnostics)
+        }
+        '0'..='9' => number(rest, at, diagnostics),
+        '@' if next.is_some_and(starts_atom) => {
+            (TokenKind::Atom, scan_atom(text, at, |_| {}).len)
+        }
+        c if starts_identifier(c, next) => {
+            let len = run_length(rest, continues_identifier);
+            let token = rest.get(..len).unwrap_or_default();
+            if !is_identifier(token) {
+                diagnostics.push(Diagnostic::new(
+                    DiagnosticCode::SyntaxInvalidName,
+                    ByteSpan::sized(at, len),
+                    "an identifier starts with an ASCII letter and continues with \
+                         ASCII letters and digits",
+                ));
+                (TokenKind::Identifier, len)
+            } else if is_reserved_word(token) {
+                (TokenKind::ReservedWord, len)
+            } else {
+                (TokenKind::Identifier, len)
+            }
+        }
+        '_' => (TokenKind::Discard, 1),
+        '(' => (TokenKind::OpenParen, 1),
+        ')' => (TokenKind::CloseParen, 1),
+        '{' => (TokenKind::OpenBrace, 1),
+        '}' => (TokenKind::CloseBrace, 1),
+        '[' => (TokenKind::OpenBracket, 1),
+        ']' => (TokenKind::CloseBracket, 1),
+        ':' => (TokenKind::Colon, 1),
+        '.' => (TokenKind::Dot, 1),
+        '\0' => (TokenKind::Undecodable, 1),
+        '\u{FEFF}' if at == 0 => (TokenKind::Undecodable, character.len_utf8()),
+        other => (TokenKind::Stray, other.len_utf8()),
     }
 }
 

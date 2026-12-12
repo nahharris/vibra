@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-type-written"
+rule = "V2-TOOL-query-type-written"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: the initializer of a let with a written type has that type as its expected type, written"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:42'
+include = ["type"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

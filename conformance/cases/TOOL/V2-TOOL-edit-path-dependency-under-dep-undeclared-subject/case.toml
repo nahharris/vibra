@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-path-dependency-under-dep-undeclared-subject"
+rule = "V2-TOOL-edit-path-dependency-under-dep-undeclared-subject"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: the project file of a package under the workspace's dep/ that no project declares is no file of a local package: a subject in it is invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

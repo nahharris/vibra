@@ -1,0 +1,25 @@
+{
+  subject: "src/app/main.vib:108"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:febb68755770dd3d8a0d2e583dce546174ffe649611f748cee9a76e0fef1326a" kind: "@proc"}
+  metadata: {
+    identity: {canonical: "sha256:febb68755770dd3d8a0d2e583dce546174ffe649611f748cee9a76e0fef1326a" kind: "@proc"}
+    nodeId: "src/app/main.vib#105-114"
+    resolvedKind: "position"
+    signature: {
+      declaration: {status: "exact" value: {binders: [] typeInfo: {kind: "@proc" parameters: [] labels: [:] result: "@i32" effects: {roots: []}}}}
+      application: {status: "exact" value: {
+        kind: "@procPlan"
+        callee: {canonical: "sha256:7238f913be69d9953bb288f45161aa074f3740fb4242d6f5762cd6f0c0b17737" kind: "@proc"}
+        calleeType: {kind: "@proc" parameters: ["@i32"] labels: [:] result: "@i32" effects: {roots: []}}
+        positional: ["@i32"]
+        labels: [:]
+        resultType: {kind: "@intent" result: "@i32" effects: {roots: []}}
+        dispatch: {status: "exact" value: @null}
+      }}
+      pattern: {status: "unavailable" value: @null}
+      obligations: {status: "exact" value: []}
+    }
+  }
+  expansions: [:]
+}

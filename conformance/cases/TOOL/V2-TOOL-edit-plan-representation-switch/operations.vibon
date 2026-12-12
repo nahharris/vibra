@@ -1,0 +1,1 @@
+[{kind: @remove subject: @app.model.Shape.circle} {kind: @remove subject: @app.model.Shape.square} {kind: @replace subject: @app.model.Shape.of text: "F64"}]

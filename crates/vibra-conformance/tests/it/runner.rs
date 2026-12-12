@@ -51,37 +51,52 @@ fn the_binary_takes_only_root_and_rejects_an_unknown_option() {
     assert!(text(&output.stderr).contains("--root"));
 }
 
-/// The one case of `root` made a `query` case of `toolingV2`, the profile of
-/// its operation, with a tree. No standard handler runs `query`.
-fn as_query_case(root: &Path) {
+/// The one case of `root` made an `edit` case of `toolingV2`, the profile of
+/// its operation, with a tree whose project does not decode and one `format`
+/// operation. The standard `edit` handler refutes it: the workspace has no
+/// snapshot.
+fn as_edit_case(root: &Path) {
     let directory = root.join("SRC-READER/V2-SRC-READER-x");
     let manifest = directory.join("case.toml");
     let text = std::fs::read_to_string(&manifest).expect("the manifest");
     let text = text
         .replace("profile = \"readerV2\"", "profile = \"toolingV2\"")
-        .replace("operation = \"reader\"", "operation = \"query\"")
+        .replace("operation = \"reader\"", "operation = \"edit\"")
         .replace(
             "data = [\"input.vibon\"]",
-            "tree = \"workspace\"\nproject = \"workspace/project.vibon\"",
+            "tree = \"workspace\"\nproject = \"workspace/project.vibon\"\n\
+             operations = \"ops.vibon\"",
         );
     std::fs::write(&manifest, text).expect("rewrite");
     write(&directory, "workspace/project.vibon", "{}");
+    write(
+        &directory,
+        "ops.vibon",
+        "[{kind: @format path: \"src/app/main.vib\"}]",
+    );
 }
 
+/// 07 "Case operations and inputs": "A handler that does not exist is
+/// unavailable", and an unavailable case fails the run. Every operation has
+/// a standard handler and none answers unavailable, so the case is run by a
+/// dispatcher with no handler.
 #[test]
 fn a_case_with_no_handler_is_unavailable_and_fails_the_run() {
     let root = one_reader_case("");
-    as_query_case(&root);
-    let output = conformance(&["--root".as_ref(), root.as_os_str()]);
-    assert_eq!(output.status.code(), Some(1));
-    let stdout = text(&output.stdout);
+    let corpus = Corpus::discover(&root).expect("the corpus loads");
+    let report = ConformanceRunner::new(ProfileDispatcher::new()).run(&corpus);
     assert!(
-        stdout.lines().any(|line| line
-            == "toolingV2 conformance: 0 passed, 0 failed, 0 unknown, 1 unavailable"),
-        "{stdout}"
+        matches!(&report.cases()[0].status, CaseStatus::Unavailable { reason }
+            if reason.contains("no handler runs operation `reader`")),
+        "{:?}",
+        report.cases()[0].status
     );
-    assert!(stdout.contains("UNAVAILABLE V2-SRC-READER-x"), "{stdout}");
-    assert!(!stdout.to_lowercase().contains("skipped"), "{stdout}");
+    assert!(!report.is_success());
+    let counts = report.profile_counts();
+    assert_eq!(
+        counts[0].1.to_string(),
+        "0 passed, 0 failed, 0 unknown, 1 unavailable"
+    );
 }
 
 #[test]
@@ -94,7 +109,7 @@ fn an_empty_corpus_fails_the_run() {
 }
 
 #[test]
-fn the_standard_dispatcher_runs_reader_cases_only() {
+fn the_standard_dispatcher_runs_each_case_by_its_operation() {
     let root =
         one_reader_case("tree = \"tree.vibon\"\nformatted = \"formatted.vibon\"\n");
     write(
@@ -112,13 +127,18 @@ fn the_standard_dispatcher_runs_reader_cases_only() {
         report.cases()[0].provided_profile,
         Some(ConformanceProfile::ReaderV2)
     );
-    as_query_case(&root);
+    as_edit_case(&root);
     let corpus = Corpus::discover(&root).expect("the corpus loads");
     let report = ConformanceRunner::new(standard_dispatcher()).run(&corpus);
-    assert!(matches!(
-        report.cases()[0].status,
-        CaseStatus::Unavailable { .. }
-    ));
+    assert!(
+        matches!(report.cases()[0].status, CaseStatus::Failed { .. }),
+        "{:?}",
+        report.cases()[0].status
+    );
+    assert_eq!(
+        report.cases()[0].provided_profile,
+        Some(ConformanceProfile::ToolingV2)
+    );
     assert!(!report.is_success());
 }
 
@@ -210,7 +230,7 @@ fn a_narrower_profile_does_not_run_a_broader_case() {
     // A `readerV2` handler that claims every case is not given a
     // `toolingV2` one.
     let root = one_reader_case("");
-    as_query_case(&root);
+    as_edit_case(&root);
     let status = status_under(
         &root,
         ConformanceProfile::ReaderV2,

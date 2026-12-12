@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-context-arm-binding"
+rule = "V2-TOOL-query-context-arm-binding"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a position in a case arm sees the binding of the arm pattern after the parameters"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:105'
+include = ["context"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

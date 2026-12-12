@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-expand-references"
+rule = "V2-TOOL-query-expand-references"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: references lists the reference records whose to is the subject, sorted by source, start, and end, each from its enclosing declaration"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.double'
+expand = ["references"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

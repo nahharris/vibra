@@ -1,0 +1,13 @@
+id = "V2-TOOL-query-position-not-a-module"
+rule = "V2-TOOL-query-position-not-a-module"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a position in a file that is no module and no project file is invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'notes.txt:0'
+
+[expect]
+verdict = "refuted"

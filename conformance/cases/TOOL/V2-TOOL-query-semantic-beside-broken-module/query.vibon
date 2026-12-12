@@ -1,0 +1,26 @@
+{
+  subject: "src/app/sound.vib:58"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:80a74ce7192c9f5469718ade4a00d19c79700ed16982a135d9352c0f09ee7db5" kind: "@fn"}
+  metadata: [
+    "context": [
+      "nodeId": "src/app/sound.vib#58-59"
+      "role": {status: "exact" value: "@localBinding"}
+      "context": {status: "exact" value: "returnOperand"}
+      "identity": {status: "exact" value: {canonical: "binder:src/app/sound.vib:32-33" kind: "@localBinding"}}
+      "visibleLocals": {status: "exact" value: [{name: "a" identity: {canonical: "binder:src/app/sound.vib:32-33" kind: "@localBinding"}}]}
+      "visibleImports": {status: "exact" value: []}
+      "declarationCandidates": {status: "exact" value: [
+        {canonical: "sha256:80a74ce7192c9f5469718ade4a00d19c79700ed16982a135d9352c0f09ee7db5" kind: "@fn"}
+      ]}
+    ]
+    "identity": {canonical: "sha256:80a74ce7192c9f5469718ade4a00d19c79700ed16982a135d9352c0f09ee7db5" kind: "@fn"}
+    "nodeId": "src/app/sound.vib#58-59"
+    "resolvedKind": "position"
+    "type": {
+      expectedType: {status: "exact" value: "@i32" written: true}
+      observedType: {status: "exact" value: "@i32"}
+    }
+  ]
+  expansions: [:]
+}

@@ -4,9 +4,10 @@
 use serde_json::{Value, json};
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode, LineIndex};
 use vibra_schema::{
-    CommandOutcome, DiagnosticDocument, Envelope, Limits, ObservationError,
-    ObservationErrorCode, Payload, SpanDocument, Status, TestFailure, TestFailureKind,
-    TestItem, TestPayload, TestResult, TrapRecord, validate_command_result,
+    ApprovalState, CommandOutcome, DiagnosticDocument, Envelope, Limits,
+    ObservationError, ObservationErrorCode, Payload, SpanDocument, Status,
+    TestApprovalRecord, TestFailure, TestFailureKind, TestItem, TestPayload,
+    TestResult, TestSelection, TrapRecord, validate_command_result,
 };
 
 const REVISION: &str =
@@ -20,7 +21,7 @@ fn diagnostic(code: DiagnosticCode) -> DiagnosticDocument {
 
 fn item(result: TestResult, status: Status) -> TestItem {
     TestItem {
-        name: "@tests.math::\"adds\"".to_owned(),
+        name: "@tests.math.\"adds\"".to_owned(),
         result,
         failure: None,
         trap: None,
@@ -124,6 +125,7 @@ fn run(result: CommandOutcome, status: Status, items: Vec<TestItem>) -> Value {
         passed: good,
         failed: selected - good,
         tests: items,
+        approvals: Vec::new(),
     });
     serde_json::to_value(&envelope).expect("serializes")
 }
@@ -197,7 +199,7 @@ fn a_suite_result_that_the_items_do_not_give_is_rejected() {
 fn a_test_item_projects_the_test_record() {
     let document = run(CommandOutcome::TestFailed, Status::Refuted, vec![failed()]);
     let item = &document["payload"]["tests"][0];
-    assert_eq!(item["name"], "@tests.math::\"adds\"");
+    assert_eq!(item["name"], "@tests.math.\"adds\"");
     assert_eq!(item["result"], "@test.assertionFailed");
     assert_eq!(item["trap"], Value::Null);
     assert_eq!(item["auditTrace"], json!([]));
@@ -265,7 +267,7 @@ fn a_test_item_relates_its_result_to_its_fields() {
         ),
         ("/payload/tests/0/failure/kind", json!("@assertion")),
         ("/payload/tests/0/auditTrace", json!([{"kind": "@host"}])),
-        ("/payload/tests/0/name", json!("@app.math::\"adds\"")),
+        ("/payload/tests/0/name", json!("@app.math.\"adds\"")),
         ("/payload/tests/0/result", json!("@test.skipped")),
         ("/payload/tests/0/result", Value::Null),
         (
@@ -277,6 +279,42 @@ fn a_test_item_relates_its_result_to_its_fields() {
         let mut bad = good.clone();
         *bad.pointer_mut(pointer).expect("the field") = replacement;
         assert!(validate_command_result(&bad).is_err(), "{pointer}");
+    }
+}
+
+/// 05 "Command payloads": `TestItem.name` is the selector, an atom, in its
+/// canonical text: words, the first `tests`, then the test's name as a string
+/// part. The old form, a word or a value as the last part, a first part other
+/// than `tests`, and a string before the last part are no selector.
+#[test]
+fn a_test_item_name_is_a_selector_atom() {
+    let good = run(CommandOutcome::Ok, Status::Passed, vec![passed()]);
+    for name in [
+        "@tests.math.\"adds\"",
+        "@tests.a.b.\"adds one\"",
+        "@tests.main.\"\"",
+        "@tests.math.\"a \\\"b\\\"\"",
+        "@tests.math.\"tab\\there\"",
+    ] {
+        let mut document = good.clone();
+        document["payload"]["tests"][0]["name"] = json!(name);
+        validate_command_result(&document)
+            .unwrap_or_else(|violation| panic!("{name}: {violation}"));
+    }
+    for name in [
+        r#"@tests.math::"adds""#,
+        "@tests.math.adds",
+        "@tests.math.(1)",
+        "@app.math.\"adds\"",
+        "@tests.\"adds\"",
+        "@tests.\"math\".\"adds\"",
+        "@tests.math.\"a\"b\"",
+        "@tests.math.\"adds\" ",
+        "tests.math.\"adds\"",
+    ] {
+        let mut document = good.clone();
+        document["payload"]["tests"][0]["name"] = json!(name);
+        assert!(validate_command_result(&document).is_err(), "{name}");
     }
 }
 
@@ -358,4 +396,213 @@ fn a_test_item_carries_its_host_events() {
         *bad.pointer_mut(pointer).expect("the field") = replacement;
         assert!(validate_command_result(&bad).is_err(), "{pointer}");
     }
+}
+
+fn worked() -> TestItem {
+    let mut worked = item(TestResult::Exhausted, Status::Unknown);
+    worked.diagnostics = vec!["@tool.limitExceeded".to_owned()];
+    worked
+}
+
+/// Row "JSON: exhausted item" (Q27): an item that reached its work limit is
+/// `@test.exhausted`, status `unknown`, with `@tool.limitExceeded`
+/// attributed, and the suite an operational failure beside a failed and a
+/// memory-exhausted item.
+#[test]
+fn an_item_exhausted_by_its_work_validates() {
+    for items in [
+        vec![worked()],
+        vec![failed(), worked()],
+        vec![exhausted(), worked(), passed()],
+    ] {
+        let document = run(CommandOutcome::OperationalFailure, Status::Unknown, items);
+        validate_command_result(&document)
+            .unwrap_or_else(|violation| panic!("{violation}"));
+    }
+    let mut good = run(
+        CommandOutcome::OperationalFailure,
+        Status::Unknown,
+        vec![worked()],
+    );
+    good["payload"]["tests"][0]["diagnostics"] = json!([]);
+    assert!(
+        validate_command_result(&good).is_err(),
+        "an exhausted item names the diagnostic of its ending"
+    );
+}
+
+/// Task 4: the payload's `TestItem` and `TestItem.failure` have exactly the
+/// fields of 05's tables, in the tables' order, and no other.
+#[test]
+fn a_test_item_has_the_fields_of_the_chapter() {
+    let mut observed = failed();
+    observed.failure = Some(failure(TestFailureKind::Observation));
+    observed.diagnostics = vec!["@tool.unsupportedValue".to_owned()];
+    let document = run(CommandOutcome::TestFailed, Status::Refuted, vec![observed]);
+    let keys = |value: &Value| {
+        value
+            .as_object()
+            .map(|object| object.keys().cloned().collect::<Vec<_>>())
+            .unwrap_or_default()
+    };
+    let item = &document["payload"]["tests"][0];
+    let mut expected = [
+        "name",
+        "result",
+        "failure",
+        "trap",
+        "auditTrace",
+        "diagnostics",
+        "status",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    let mut found = keys(item);
+    found.sort();
+    expected.sort();
+    assert_eq!(found, expected);
+    let mut expected = [
+        "kind",
+        "assertion",
+        "expected",
+        "actual",
+        "primarySpan",
+        "observationError",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    let mut found = keys(&item["failure"]);
+    found.sort();
+    expected.sort();
+    assert_eq!(found, expected);
+    let mut found = keys(&document["payload"]);
+    found.sort();
+    assert_eq!(
+        found,
+        ["approvals", "failed", "passed", "selected", "tests"]
+    );
+}
+
+fn approval(state: ApprovalState, selection: TestSelection) -> TestApprovalRecord {
+    TestApprovalRecord {
+        target: "@gate".to_owned(),
+        identity: REVISION.to_owned(),
+        state,
+        selection,
+    }
+}
+
+/// Row "approvals rendered" (Q40, Q61): the payload's `approvals` holds
+/// `{target, identity, state, selection}`, `state` one of `@current`,
+/// `@stale`, `@unchecked`, and `selection` one of `@equal`, `@covers`,
+/// `@part`, `@other`; any other spelling, a missing field, or an extra one
+/// is rejected.
+#[test]
+fn the_payload_states_the_approvals_with_their_selection() {
+    let mut envelope = run(CommandOutcome::Ok, Status::Passed, vec![passed()]);
+    let entries = [
+        approval(ApprovalState::Current, TestSelection::Equal),
+        approval(ApprovalState::Stale, TestSelection::Covers),
+        approval(ApprovalState::Unchecked, TestSelection::Part),
+        approval(ApprovalState::Current, TestSelection::Other),
+    ];
+    envelope["payload"]["approvals"] =
+        serde_json::to_value(entries).expect("serializes");
+    validate_command_result(&envelope)
+        .unwrap_or_else(|violation| panic!("{violation}"));
+    assert_eq!(
+        envelope["payload"]["approvals"][1],
+        json!({
+            "target": "@gate",
+            "identity": REVISION,
+            "state": "@stale",
+            "selection": "@covers"
+        })
+    );
+    let edits: [(&str, Value); 4] = [
+        ("/payload/approvals/0/selection", json!("@same")),
+        ("/payload/approvals/0/selection", json!("equal")),
+        ("/payload/approvals/0/state", json!("@none")),
+        ("/payload/approvals/0/selection", Value::Null),
+    ];
+    for (pointer, replacement) in edits {
+        let mut bad = envelope.clone();
+        *bad.pointer_mut(pointer).expect("the field") = replacement;
+        assert!(validate_command_result(&bad).is_err(), "{pointer}");
+    }
+    let mut extra = envelope.clone();
+    extra["payload"]["approvals"][0]["causes"] = json!([]);
+    assert!(validate_command_result(&extra).is_err(), "an extra field");
+    let mut missing = envelope;
+    if let Some(payload) = missing["payload"].as_object_mut() {
+        payload.remove("approvals");
+    }
+    assert!(validate_command_result(&missing).is_err(), "a missing list");
+}
+
+/// R1 of step 22 (05 "Versioned envelope and results": in the exhausted
+/// payload "every list is empty, every string from the program or the
+/// source is empty or `null`"): the exhausted `test` payload keeps its
+/// counts, empties `tests` and `approvals`, and the exhausted envelope
+/// validates. The counts are the counts of the items only in a complete
+/// payload; `failed` is always `selected` minus `passed`.
+#[test]
+fn the_exhausted_test_payload_keeps_its_counts() {
+    let complete = run(
+        CommandOutcome::TestFailed,
+        Status::Refuted,
+        vec![passed(), failed(), passed()],
+    );
+    validate_command_result(&complete).expect("the complete run validates");
+    let mut envelope = Envelope::new(
+        "0.0.1",
+        "test",
+        Status::Refuted,
+        CommandOutcome::TestFailed,
+        Limits {
+            profile: "m1Default".to_owned(),
+            reached: Vec::new(),
+            complete: true,
+        },
+    );
+    envelope.workspace_revision = Some(REVISION.to_owned());
+    envelope.payload = Payload::Test(TestPayload {
+        selected: 3,
+        passed: 2,
+        failed: 1,
+        tests: vec![passed(), failed(), passed()],
+        approvals: vec![approval(ApprovalState::Current, TestSelection::Equal)],
+    });
+    let limit = Diagnostic::new(
+        DiagnosticCode::ToolLimitExceeded,
+        ByteSpan::new(0, 0),
+        "the envelope would exceed `outputBytes`",
+    );
+    let exhausted = envelope.exhausted(
+        "outputBytes",
+        DiagnosticDocument::render(&limit, &LineIndex::new("")).expect("renders"),
+    );
+    let Payload::Test(payload) = &exhausted.payload else {
+        panic!("the exhausted form of a test payload is a test payload")
+    };
+    assert_eq!(
+        (payload.selected, payload.passed, payload.failed),
+        (3, 2, 1)
+    );
+    assert!(payload.tests.is_empty());
+    assert!(payload.approvals.is_empty());
+    let document = exhausted
+        .to_validated_value()
+        .unwrap_or_else(|violation| panic!("{violation}"));
+    assert_eq!(document["payload"]["selected"], 3);
+    assert_eq!(document["limits"]["complete"], false);
+    // The difference holds in every payload.
+    let mut wrong = document.clone();
+    wrong["payload"]["failed"] = json!(2);
+    assert!(validate_command_result(&wrong).is_err());
+    // A complete observation with no item states no count.
+    let mut claimed = run(CommandOutcome::Ok, Status::Passed, vec![]);
+    claimed["payload"]["selected"] = json!(1);
+    claimed["payload"]["failed"] = json!(1);
+    assert!(validate_command_result(&claimed).is_err());
 }

@@ -1,0 +1,14 @@
+id = "V2-TOOL-edit-replace-equal-text"
+rule = "V2-TOOL-edit-replace-equal-text"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a slot replaced by an equal text is an empty report"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"
+edit = "edit.vibon"

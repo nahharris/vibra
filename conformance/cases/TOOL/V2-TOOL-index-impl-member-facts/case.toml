@@ -1,0 +1,15 @@
+id = "V2-TOOL-index-impl-member-facts"
+rule = "V2-TOOL-index-impl-member-facts"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#index-records: the entry of a proc member of an impl block states the body side of its facts, its effects and its applications, and no claim or witness of its own"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@workspace'
+include = ["index"]
+
+[expect]
+verdict = "accepted"
+index = "index.vibon"

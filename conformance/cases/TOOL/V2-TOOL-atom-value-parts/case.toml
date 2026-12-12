@@ -1,0 +1,13 @@
+id = "V2-TOOL-atom-value-parts"
+rule = "V2-TOOL-atom-value-parts"
+profile = "readerV2"
+operation = "reader"
+description = "01-source-language.md#atoms: an integer, a nested atom, and a record in parentheses are value parts, each atom one @atom leaf"
+
+[inputs]
+data = ["input.vibon"]
+
+[expect]
+verdict = "accepted"
+tree = "tree.vibon"
+formatted = "formatted.vibon"

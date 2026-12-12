@@ -1,0 +1,3 @@
+type Id of U64
+  visibility @public
+endtype

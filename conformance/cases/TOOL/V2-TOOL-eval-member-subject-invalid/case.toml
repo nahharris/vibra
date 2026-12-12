@@ -1,0 +1,13 @@
+id = "V2-TOOL-eval-member-subject-invalid"
+rule = "V2-TOOL-eval-member-subject-invalid"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a member is no subject"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.model.User.nameLength'
+
+[expect]
+verdict = "refuted"

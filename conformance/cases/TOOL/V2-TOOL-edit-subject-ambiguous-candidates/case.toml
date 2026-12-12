@@ -1,0 +1,20 @@
+id = "V2-TOOL-edit-subject-ambiguous-candidates"
+rule = "V2-TOOL-edit-subject-ambiguous-candidates"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: an ambiguous subject is one @tool.invalidPlan with each candidate related in source order"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"
+edit = "edit.vibon"
+
+[[expect.diagnostics]]
+code = "@tool.invalidPlan"
+level = "@error"
+span = { start = 0, end = 0 }
+related = [{ source = "src/app/math.vib", span = { start = 0, end = 26 } }, { source = "src/app/math.vib", span = { start = 28, end = 72 } }]

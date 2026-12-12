@@ -1,0 +1,13 @@
+id = "V2-TOOL-fix-rename-alias-alone"
+rule = "V2-TOOL-fix-rename-alias-alone"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a module imports the renamed type under an alias only: the alias stays, the locator changes, and the result is accepted"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

@@ -1,0 +1,18 @@
+interface Log
+  proc append
+    takes {log: Self entry: Str}
+    returns done: Void
+  endproc
+  proc appendTwice
+    takes {log: Self entry: Str}
+    returns done: Void
+    performs {Clock}
+    do
+      let _ be await Log.append(log entry) endlet
+      return await Log.append(log entry)
+  endproc
+endinterface
+
+interface Clock
+  proc now takes {clock: Self} returns at: I64 endproc
+endinterface

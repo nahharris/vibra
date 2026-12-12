@@ -1,0 +1,14 @@
+use @std.str enduse
+
+fn cents
+  returns r: I32
+  visibility @public
+  do
+    return 100i32
+endfn
+
+fn twice
+  returns r: I32
+  do
+    return I32.add(cents() cents())
+endfn

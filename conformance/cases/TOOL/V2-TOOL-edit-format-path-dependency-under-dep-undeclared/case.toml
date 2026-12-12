@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-format-path-dependency-under-dep-undeclared"
+rule = "V2-TOOL-edit-format-path-dependency-under-dep-undeclared"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a file under the workspace's dep/ that no unit holds is no module of a local unit: formatting it as an edit is invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

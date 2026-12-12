@@ -1,0 +1,3 @@
+fn bad returns r: Nope do
+  return 1i32
+endfn

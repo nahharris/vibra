@@ -1,0 +1,6 @@
+proc p
+  performs {}
+  returns n: I32
+  do
+    return 1i32
+endproc

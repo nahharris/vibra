@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-unavailable-in-trivia"
+rule = "V2-TOOL-query-unavailable-in-trivia"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a position in a comment has no semantic fact"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:35'
+include = ["type"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

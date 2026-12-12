@@ -31,10 +31,11 @@ use std::process::ExitCode;
 
 use vibra_diagnostics::{ByteSpan, Diagnostic};
 use vibra_fmt::format_document;
+use vibra_syntax::source::Atom;
 use vibra_syntax::source::keyword::is_section;
 use vibra_syntax::{
     Document, DocumentMode, RESERVED_WORDS, SyntaxKind, TokenKind, check_encoding, lex,
-    parse,
+    parse, parse_data,
 };
 
 /// The seed of a run that names none.
@@ -820,16 +821,35 @@ const fn other(mode: DocumentMode) -> DocumentMode {
 /// The sections the formatter removes when their brace is empty.
 const REMOVABLE_WHEN_EMPTY: [&str; 4] = ["takes", "labelled", "given", "performs"];
 
+/// The canonical text of the atom token `token`, read as a data document.
+fn canonical_atom(token: &str) -> Option<String> {
+    let document = parse_data(None, token.as_bytes());
+    let node = document
+        .root()?
+        .children()
+        .iter()
+        .find(|node| node.kind() == SyntaxKind::Atom)?;
+    Atom::of(node, token)?.canonical()
+}
+
 /// The output holds the input's tokens: the same sequence, or, where a
 /// declaration's sections or members moved, the same tokens in another
-/// order. An empty removable section may be gone.
+/// order. An empty removable section may be gone. An atom has one
+/// spelling, its canonical text, so an atom token is compared by that text.
 fn same_tokens(input: &str, output: &str) -> Result<(), String> {
     let significant = |text: &'_ str| -> Vec<String> {
         lex(text)
             .tokens
             .iter()
             .filter(|token| !token.kind.is_trivia())
-            .map(|token| token.span.text(text).unwrap_or_default().to_owned())
+            .map(|token| {
+                let written = token.span.text(text).unwrap_or_default();
+                if token.kind == TokenKind::Atom {
+                    canonical_atom(written).unwrap_or_else(|| written.to_owned())
+                } else {
+                    written.to_owned()
+                }
+            })
             .collect()
     };
     let written = significant(input);

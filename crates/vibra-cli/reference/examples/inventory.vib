@@ -1,0 +1,139 @@
+use @std.fs.DirReadText enduse
+
+use @std.fs.FsError enduse
+
+use @std.fs.RelativePath enduse
+
+type Percent of I32
+  where inBounds
+  visibility @public
+endtype
+
+type Item of {name: Str count: U64}
+  visibility @public
+endtype
+
+type Stock
+  case empty
+  case low {remaining: U64}
+  case plenty
+  visibility @public
+endtype
+
+type StockError
+  case noThreshold
+  visibility @public
+endtype
+
+let reorderLevel: U64 be 1u64 endlet
+
+fn inBounds
+  takes {value: I32}
+  returns ok: Bool
+  do
+    return Bool.and(
+      Ordered.greaterOrEqual(value 0i32)
+      Ordered.lessOrEqual(value 100i32)
+    )
+endfn
+
+// The branch on the same function proves the invariant of Percent.
+fn toPercent
+  takes {raw: I32}
+  returns made: Option(Percent)
+  visibility @public
+  do
+    if inBounds(raw) then return Option.some(value: Percent(raw)) endif
+    return Option.none()
+endfn
+
+// A zero threshold returns the error and skips the body.
+fn level
+  takes {item: Item threshold: U64}
+  returns stock: Result(Stock StockError)
+  requires Ordered.greater(threshold 0u64)
+    else Result.err(error: StockError.noThreshold())
+  visibility @public
+  do
+    let Item(name: _ count: count) be item endlet
+    if Equatable.equal(count 0u64) then return Result.ok(value: Stock.empty()) endif
+    if Ordered.less(count threshold) then
+      return Result.ok(value: Stock.low(remaining: count))
+    endif
+    return Result.ok(value: Stock.plenty())
+endfn
+
+// reorderLevel is a constant pattern: it matches 1u64 and binds nothing.
+fn describe
+  takes {stock: Stock}
+  returns text: Str
+  visibility @public
+  do
+    return match stock
+      case Stock.empty()
+        "none"
+      case Stock.low(remaining: reorderLevel)
+        "reorder now"
+      case Stock.low(remaining: remaining)
+        Str.concat("only " From.convert(remaining))
+      case Stock.plenty()
+        "plenty"
+    endmatch
+endfn
+
+fn firstCount
+  takes {items: List(Item)}
+  returns count: Option(U64)
+  visibility @public
+  do
+    let first be try items(0u64) endlet
+    return Option.some(value: first.count)
+endfn
+
+fn total
+  takes {items: List(Item)}
+  returns sum: U64
+  visibility @public
+  do
+    return Iter.fold(
+      items
+      0u64
+      fn
+        takes {gathered: U64 item: Item}
+        returns next: U64
+        do
+          return U64.add(gathered item.count)
+      endfn
+    )
+endfn
+
+// Called as spread({1i32 5i32}) or spread({1i32 5i32} floor: 2i32).
+fn spread
+  takes {{low high}: {I32 I32}}
+  labelled {floor: I32 be 0i32}
+  returns width: I32
+  visibility @public
+  do
+    let gap be I32.sub(high low) endlet
+    return if Ordered.less(gap floor) then floor else gap endif
+endfn
+
+proc joined
+  takes {reader: DirReadText first: RelativePath second: RelativePath}
+  returns text: Result(Str FsError)
+  performs {DirReadText}
+  visibility @public
+  do
+    let head be try await DirReadText.read(reader first) endlet
+    let tail be try await DirReadText.read(reader second) endlet
+    return Result.ok(value: Str.concat(head tail))
+endproc
+
+// Builds the plan of a read; the caller decides when to run it.
+fn later
+  takes {reader: DirReadText at: RelativePath}
+  returns plan: Intent(Result(Str FsError) {DirReadText})
+  visibility @public
+  do
+    return DirReadText.read(reader at)
+endfn

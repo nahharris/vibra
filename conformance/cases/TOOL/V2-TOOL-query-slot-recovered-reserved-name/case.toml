@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-recovered-reserved-name"
+rule = "V2-TOOL-query-slot-recovered-reserved-name"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a module introduces no section, so a reserved word at a module is a word: it selects the declaration the reader recovered with that name"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.recovered.do'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

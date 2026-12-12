@@ -1,0 +1,7 @@
+module @pilot.gate
+
+fn open
+  returns ready: Bool
+  do
+    return true
+endfn

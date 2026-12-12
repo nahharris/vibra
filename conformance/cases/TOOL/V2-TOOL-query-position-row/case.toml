@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-position-row"
+rule = "V2-TOOL-query-position-row"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a name inside performs {...} is in an effect row"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/read.vib:39'
+include = ["syntax"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

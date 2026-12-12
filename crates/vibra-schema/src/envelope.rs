@@ -7,9 +7,15 @@ use std::fmt;
 use serde::Serialize;
 
 use crate::SCHEMA_VERSION;
+use crate::approve_payload::ApprovePayload;
 use crate::capability::CommandCapability;
 use crate::diagnostic::{DiagnosticDocument, SpanDocument};
-use crate::run_payload::RunPayload;
+use crate::edit_plan::EditPayload;
+use crate::eval_payload::EvalPayload;
+use crate::lint_payload::LintPayload;
+use crate::query_payload::QueryPayload;
+use crate::reference_payload::ReferencePayload;
+use crate::run_payload::{RunPayload, StartupRecordDocument, StartupStatus};
 use crate::test_payload::TestPayload;
 use crate::validate::{SchemaViolation, validate_command_result};
 
@@ -134,11 +140,22 @@ pub struct FmtPayload {
     pub path: String,
     /// Whether the input bytes differ from the formatted bytes.
     pub changed: bool,
-    /// Whether the file was replaced.
+    /// Whether the file was replaced: true once its move returned, the one
+    /// commit indicator of the write.
     pub written: bool,
+    /// Whether the replacement is durable: true once the flush of its
+    /// directory after the move returned.
+    pub durable: bool,
     /// The formatted or planned text; `null` after a write, or when the file
     /// was never read or is not UTF-8.
     pub text: Option<String>,
+    /// The approvals the write voids, as a plan's `voids`; empty unless
+    /// written.
+    pub voids: Vec<crate::VoidedRecord>,
+    /// Whether the plan's semantic facts are available, as a plan's
+    /// `complete`: `false` exactly when the plan of the write is, as where
+    /// the state before had no snapshot and `voids` could not be decided.
+    pub complete: bool,
 }
 
 /// The kind of a bare guard obligation.
@@ -192,8 +209,71 @@ pub struct CheckPayload {
     pub obligations: Vec<ObligationRecord>,
 }
 
-/// The payload, keyed by the command. This version publishes the `help`,
-/// `fmt`, `check`, `test`, and `run` payloads and the empty payload.
+/// The state of an approval the checked snapshot holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum ApprovalState {
+    /// No voiding cause is known.
+    #[serde(rename = "@current")]
+    Current,
+    /// At least one voiding cause is known.
+    #[serde(rename = "@stale")]
+    Stale,
+    /// No cause is known, and the entry's claim needs a check that was not
+    /// run.
+    #[serde(rename = "@unchecked")]
+    Unchecked,
+}
+
+/// The kind of a voiding cause, in the order the causes are listed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub enum ApprovalCauseKind {
+    /// A pinned file changed.
+    #[serde(rename = "@file")]
+    File,
+    /// A binding changed.
+    #[serde(rename = "@binding")]
+    Binding,
+    /// The entry's claim changed.
+    #[serde(rename = "@claim")]
+    Claim,
+    /// The selection changed.
+    #[serde(rename = "@selection")]
+    Selection,
+    /// The toolchain changed.
+    #[serde(rename = "@toolchain")]
+    Toolchain,
+}
+
+/// One voiding cause of an approval.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ApprovalCause {
+    /// What changed.
+    pub kind: ApprovalCauseKind,
+    /// The changed file, binding, claim, selection, or toolchain.
+    pub subject: String,
+}
+
+/// One record of the envelope's `approvals`: an approval document the
+/// checked snapshot holds (`docs/spec/05-tooling.md`, "Versioned envelope
+/// and results").
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ApprovalRecord {
+    /// The approved target.
+    pub target: String,
+    /// The approval's identity.
+    pub identity: String,
+    /// Its state.
+    pub state: ApprovalState,
+    /// Every voiding cause independently known, in kind order; empty for a
+    /// current approval.
+    pub causes: Vec<ApprovalCause>,
+}
+
+/// The payload, keyed by the command, each published by its own schema
+/// under `schemas/v2/payloads/`. The `help`, `fmt`, `check`, `test`, `run`,
+/// `query`, `eval`, `edit`, `lint`, and `reference` payloads carry their
+/// fields; the others are the empty object until their commands are
+/// supported.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum Payload {
@@ -209,6 +289,84 @@ pub enum Payload {
     Test(TestPayload),
     /// The payload of `run` once its target was selected.
     Run(Box<RunPayload>),
+    /// The payload of `query`.
+    Query(Box<QueryPayload>),
+    /// The payload of `eval`.
+    Eval(Box<EvalPayload>),
+    /// The payload of `project add`, `project remove`, and every `edit`.
+    Edit(Box<EditPayload>),
+    /// The payload of `approve`.
+    Approve(Box<ApprovePayload>),
+    /// The payload of `lint`.
+    Lint(Box<LintPayload>),
+    /// The payload of `reference`.
+    Reference(Box<ReferencePayload>),
+}
+
+impl Payload {
+    /// The exhausted form of this payload, which the envelope carries when
+    /// the output would exceed its bound (`docs/spec/05-tooling.md`,
+    /// "Versioned envelope and results"; Q28): every list empty, every
+    /// string from the program or the source empty or `null` as its field
+    /// admits, the fields that state what was committed kept, and so are the
+    /// `test` payload's counts, which are neither lists nor strings. Nothing
+    /// in it grows with the input but the fields its schema requires to name
+    /// the command's subject: `fmt`'s `path`, `run`'s `target`, and
+    /// `approve`'s `target` and `path`. The help
+    /// payload belongs to a successful help only, so its exhausted form is
+    /// the empty payload.
+    #[must_use]
+    pub fn exhausted(&self) -> Self {
+        match self {
+            Self::Empty {} | Self::Help(_) => Self::Empty {},
+            Self::Fmt(fmt) => Self::Fmt(FmtPayload {
+                path: fmt.path.clone(),
+                changed: fmt.changed,
+                written: fmt.written,
+                durable: fmt.durable,
+                text: None,
+                voids: Vec::new(),
+                complete: fmt.complete,
+            }),
+            Self::Check(_) => Self::Check(CheckPayload {
+                accepted: false,
+                obligations: Vec::new(),
+            }),
+            // A count is neither a list nor a string: the counts are kept.
+            Self::Test(test) => Self::Test(TestPayload {
+                selected: test.selected,
+                passed: test.passed,
+                failed: test.failed,
+                tests: Vec::new(),
+                approvals: Vec::new(),
+            }),
+            Self::Run(run) => Self::Run(Box::new(RunPayload {
+                target: run.target.clone(),
+                program_result: None,
+                application_code: None,
+                stdout: String::new(),
+                stderr: String::new(),
+                audit_trace: Vec::new(),
+                drivers: Vec::new(),
+                policies: std::collections::BTreeMap::new(),
+                startup: StartupRecordDocument {
+                    status: StartupStatus::NotStarted,
+                    bindings: Vec::new(),
+                    audit_trace: Vec::new(),
+                    failure: None,
+                },
+                trap: None,
+            })),
+            Self::Query(query) => Self::Query(Box::new(query.exhausted())),
+            Self::Eval(eval) => Self::Eval(Box::new(eval.exhausted())),
+            Self::Edit(edit) => Self::Edit(Box::new(edit.exhausted())),
+            Self::Approve(approve) => Self::Approve(Box::new(approve.exhausted())),
+            Self::Lint(lint) => Self::Lint(Box::new(lint.exhausted())),
+            Self::Reference(reference) => {
+                Self::Reference(Box::new(reference.exhausted()))
+            }
+        }
+    }
 }
 
 /// The closed object every structured response is.
@@ -231,6 +389,8 @@ pub struct Envelope {
     pub diagnostics: Vec<DiagnosticDocument>,
     /// The limit profile and the limits reached.
     pub limits: Limits,
+    /// Every approval document the checked snapshot holds, with its state.
+    pub approvals: Vec<ApprovalRecord>,
     /// The payload keyed by the command.
     pub payload: Payload,
 }
@@ -255,7 +415,65 @@ impl Envelope {
             result,
             diagnostics: Vec::new(),
             limits,
+            approvals: Vec::new(),
             payload: Payload::Empty {},
+        }
+    }
+
+    /// The exhausted envelope of this one, which loses no limit and no
+    /// result: status `unknown`; every limit this envelope reached, in its
+    /// order, then `limit`; the diagnostics of the limits it reached (each
+    /// `@tool.limitExceeded`, or `@runtime.memoryExhausted` for the memory
+    /// limit), then `diagnostic` (one `@tool.limitExceeded` with no
+    /// location); the greater, in the order of the result table, of this
+    /// envelope's result and `@command.diagnostics`, so `@command.ok` becomes
+    /// `@command.diagnostics` and a greater result stays; an incomplete
+    /// observation, no approval listed, and the payload's exhausted form. Its
+    /// command, tool version, revision, and limit profile are this
+    /// envelope's.
+    #[must_use]
+    pub fn exhausted(&self, limit: &str, diagnostic: DiagnosticDocument) -> Self {
+        let rank = |result: CommandOutcome| {
+            CommandOutcome::ALL
+                .iter()
+                .position(|known| *known == result)
+        };
+        let result = if rank(self.result) > rank(CommandOutcome::Diagnostics) {
+            self.result
+        } else {
+            CommandOutcome::Diagnostics
+        };
+        let mut reached = self.limits.reached.clone();
+        if !reached.iter().any(|known| known == limit) {
+            reached.push(limit.to_owned());
+        }
+        let mut diagnostics = self
+            .diagnostics
+            .iter()
+            .filter(|kept| {
+                matches!(
+                    kept.code.as_str(),
+                    "@tool.limitExceeded" | "@runtime.memoryExhausted"
+                )
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        diagnostics.push(diagnostic);
+        Self {
+            schema_version: self.schema_version,
+            tool_version: self.tool_version.clone(),
+            command: self.command.clone(),
+            workspace_revision: self.workspace_revision.clone(),
+            status: Status::Unknown,
+            result,
+            diagnostics,
+            limits: Limits {
+                profile: self.limits.profile.clone(),
+                reached,
+                complete: false,
+            },
+            approvals: Vec::new(),
+            payload: self.payload.exhausted(),
         }
     }
 

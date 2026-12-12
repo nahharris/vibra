@@ -1,0 +1,19 @@
+id = "V2-TOOL-query-slot-reserved-ambiguous"
+rule = "V2-TOOL-query-slot-reserved-ambiguous"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a reserved word at a declaration selects both the section it introduces and a recovered member of that name: @tool.invalidPlan with the absent doc section and the member related"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.show.Show.doc'
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@tool.invalidPlan"
+level = "@error"
+span = { start = 0, end = 0 }
+related = [{ source = "src/app/show.vib", span = { start = 14, end = 14 } }, { source = "src/app/show.vib", span = { start = 17, end = 33 } }]

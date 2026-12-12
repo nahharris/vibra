@@ -1,0 +1,14 @@
+id = "V2-TOOL-eval-arg-count"
+rule = "V2-TOOL-eval-arg-count"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: one argument for two parameters is invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.sum'
+arguments = ["arguments/0.vibon"]
+
+[expect]
+verdict = "refuted"

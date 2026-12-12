@@ -1,0 +1,3 @@
+fn double takes {x: I32} returns r: I32 do
+  return I32.add(x x)
+endfn

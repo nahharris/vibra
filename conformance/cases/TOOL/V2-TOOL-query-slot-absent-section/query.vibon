@@ -1,0 +1,21 @@
+{
+  subject: "@app.math.double.requires"
+  resolvedKind: "slot"
+  identity: {canonical: "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5" kind: "@fn"}
+  metadata: {
+    identity: {canonical: "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5" kind: "@fn"}
+    nodeId: @null
+    resolvedKind: "slot"
+    source: {
+      span: {
+        sourceId: "src/app/math.vib"
+        start: 71u64
+        end: 71u64
+        startPosition: {line: 3u64 column: 40u64}
+        endPosition: {line: 3u64 column: 40u64}
+      }
+      text: ""
+    }
+  }
+  expansions: [:]
+}

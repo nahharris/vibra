@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-open-type"
+rule = "V2-TOOL-query-open-type"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a type inside an open declaration refers to its binder by position"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:71'
+include = ["type"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

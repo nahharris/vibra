@@ -1,0 +1,8 @@
+{
+  "source": "client",
+  "selector": "@tests.main.\"a read past the reader's limit is logged as exceeded\"",
+  "uuid": "eb4e67a1-61e4-4d84-96b2-3b6caf09c252",
+  "ended": "done",
+  "turns": 11,
+  "retried": []
+}

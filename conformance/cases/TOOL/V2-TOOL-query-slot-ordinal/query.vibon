@@ -1,0 +1,11 @@
+{
+  subject: "@app.two.str.(1)"
+  resolvedKind: "slot"
+  identity: {canonical: "sha256:d55e3eb6af4b53672614da10e98562bd157f4b4adaa5f7c09eeaeda06f4fab60" kind: "@fn"}
+  metadata: {
+    identity: {canonical: "sha256:d55e3eb6af4b53672614da10e98562bd157f4b4adaa5f7c09eeaeda06f4fab60" kind: "@fn"}
+    nodeId: "src/app/two.vib#32-76"
+    resolvedKind: "slot"
+  }
+  expansions: [:]
+}

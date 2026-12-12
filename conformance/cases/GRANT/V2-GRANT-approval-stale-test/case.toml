@@ -1,0 +1,12 @@
+id = "V2-GRANT-approval-stale-test"
+rule = "V2-GRANT-approval-stale-test"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: one byte of a test module changed: accepted with no diagnostic, the approval stated stale with the file as cause"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

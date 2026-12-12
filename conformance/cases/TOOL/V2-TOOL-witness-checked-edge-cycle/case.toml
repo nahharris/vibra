@@ -1,0 +1,12 @@
+id = "V2-TOOL-witness-checked-edge-cycle"
+rule = "V2-TOOL-witness-checked-edge-cycle"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a calls Display.render, whose selected implementation member calls a: the cycle is closed by a checked edge and is one group"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

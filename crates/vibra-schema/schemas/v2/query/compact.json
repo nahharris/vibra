@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:query:compact",
+  "description": "The metadata of a query with no include: nodeId, identity, and resolvedKind, beside the members of the includes; the identity record; and the form of a field that holds no fact.",
+  "$defs": {
+    "compact": {
+      "type": "object",
+      "required": ["nodeId", "identity", "resolvedKind"],
+      "properties": {
+        "nodeId": {
+          "description": "<sourceId>#<start>-<end> of the node the subject names, or null when it names none.",
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "pattern": "^.+#[0-9]+-[0-9]+$" }
+          ]
+        },
+        "identity": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/identity" }]
+        },
+        "resolvedKind": { "$ref": "#/$defs/resolvedKind" }
+      }
+    },
+    "resolvedKind": {
+      "description": "What the subject resolved to, or null in the exhausted payload.",
+      "enum": ["position", "entity", "slot", "diagnosticCode", "workspace", null]
+    },
+    "identity": {
+      "description": "A declaration's kind atom and canonical identity, or @diagnosticCode and the code.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "canonical"],
+      "properties": {
+        "kind": { "type": "string", "pattern": "^@[a-zA-Z][a-zA-Z0-9]*$" },
+        "canonical": { "type": "string", "minLength": 1 }
+      }
+    },
+    "unavailable": {
+      "description": "A field that holds no fact.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "value"],
+      "properties": {
+        "status": { "const": "unavailable" },
+        "value": { "type": "null" }
+      }
+    }
+  }
+}

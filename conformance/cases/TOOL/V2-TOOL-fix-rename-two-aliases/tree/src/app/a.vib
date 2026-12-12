@@ -1,0 +1,11 @@
+use @app.model.User as U enduse
+
+use @app.model.User as W enduse
+
+fn one
+  takes {u: U}
+  returns v: W
+  visibility @public
+  do
+    return u
+endfn

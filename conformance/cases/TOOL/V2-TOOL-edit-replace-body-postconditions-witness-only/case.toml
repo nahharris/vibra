@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-replace-body-postconditions-witness-only"
+rule = "V2-TOOL-edit-replace-body-postconditions-witness-only"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: editing a body changes witnesses alone"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

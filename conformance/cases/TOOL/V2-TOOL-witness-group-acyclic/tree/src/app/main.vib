@@ -1,0 +1,23 @@
+fn even
+  takes {n: I32}
+  returns r: Bool
+  do
+    match n
+      case 0i32
+        return true
+      case _
+        return odd(I32.sub(n 1i32))
+    endmatch
+endfn
+
+fn odd
+  takes {n: I32}
+  returns r: Bool
+  do
+    match n
+      case 0i32
+        return false
+      case _
+        return even(I32.sub(n 1i32))
+    endmatch
+endfn

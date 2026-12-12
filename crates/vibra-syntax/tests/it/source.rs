@@ -92,7 +92,7 @@ fn use_plain() {
     assert!(document.diagnostics().is_empty());
     let uses = module(&document).unwrap().uses();
     assert_eq!(uses.len(), 1);
-    assert_eq!(uses[0].locator().unwrap().parts(), ["std", "io"]);
+    assert_eq!(uses[0].locator().unwrap().words().unwrap(), ["std", "io"]);
     assert!(uses[0].alias().is_none());
     assert_eq!(uses[0].name(), Some("io"));
     assert_eq!(
@@ -114,7 +114,10 @@ fn use_alias_and_exact_case() {
     let document = source("use @Billing.CENTS enduse");
     assert!(document.diagnostics().is_empty());
     let uses = module(&document).unwrap().uses();
-    assert_eq!(uses[0].locator().unwrap().parts(), ["Billing", "CENTS"]);
+    assert_eq!(
+        uses[0].locator().unwrap().words().unwrap(),
+        ["Billing", "CENTS"]
+    );
 }
 
 #[test]

@@ -1,0 +1,5 @@
+use @std.assert enduse
+
+use @std.test.TestWorld enduse
+
+test "t" takes {w: TestWorld} performs {TestWorld} do endtest

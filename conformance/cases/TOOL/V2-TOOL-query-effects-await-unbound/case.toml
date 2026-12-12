@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-effects-await-unbound"
+rule = "V2-TOOL-query-effects-await-unbound"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#effect-and-authority-projections: the same await in a proc that is the entry of no target reports the operation and its delivery class, and its binding is unavailable"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:445'
+include = ["effects"]
+[expect]
+verdict = "accepted"
+query = "query.vibon"

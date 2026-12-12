@@ -1,0 +1,739 @@
+{
+  "run": "<W>\\target\\repair\\run",
+  "source": "a3f92d3d42de1ca162db974b0c3a7b83ec3b321e:examples/repair/seeded",
+  "listings": {
+    "baseline": 15,
+    "final": 15,
+    "differ": [
+      {
+        "path": "src/gate/tally.vib",
+        "before": {
+          "path": "src/gate/tally.vib",
+          "length": 4325,
+          "sha256": "5fed6cfc8f2878c7ba75822d6387c76c77d805848796d162b6b2e8bbbcd41fa8"
+        },
+        "after": {
+          "path": "src/gate/tally.vib",
+          "length": 4318,
+          "sha256": "cf0daa2ca469fce3a98a590bf69c23f078f9d6d8f30dbda49f2d6871cd637c1f"
+        }
+      }
+    ],
+    "pinnedDiffer": []
+  },
+  "index": {
+    "ownChanges": [
+      {
+        "id": "sha256:fd786ffba7349232bf20fd1ab330655750c7bdfb3632ff7175564a73bc654a14",
+        "kind": "@proc",
+        "module": "@gate.tally",
+        "sourceId": "src/gate/tally.vib",
+        "reasons": [
+          "ownText"
+        ]
+      }
+    ],
+    "propagated": [
+      {
+        "id": "sha256:0049f957250cc0f8a4e11653991343e6565ac75ff67f861b96d2afa522a9fed8",
+        "kind": "@test",
+        "module": "@tests.main",
+        "sourceId": "tests/main.vib",
+        "reasons": [
+          "witnessIdentity"
+        ]
+      },
+      {
+        "id": "sha256:09f21aa319bdada15137488d519738733030ff997d13c06504e9c4ff0d38e0c9",
+        "kind": "@proc",
+        "module": "@tests.main",
+        "sourceId": "tests/main.vib",
+        "reasons": [
+          "witnessIdentity"
+        ]
+      },
+      {
+        "id": "sha256:1728f57a965bf1980e58e2f806e71348b7f51dbeb75884baa2db2cfb4aa26aa9",
+        "kind": "@test",
+        "module": "@tests.main",
+        "sourceId": "tests/main.vib",
+        "reasons": [
+          "witnessIdentity"
+        ]
+      },
+      {
+        "id": "sha256:36e791390e0b75499ed61daa701a921f6f4cb839d5f4f296573985304aca883e",
+        "kind": "@proc",
+        "module": "@gate.tally",
+        "sourceId": "src/gate/tally.vib",
+        "reasons": [
+          "witnessIdentity"
+        ]
+      },
+      {
+        "id": "sha256:3caf3631ae52d811118036036fbf78a0209508a924dd49a02b607be7a0d6fee4",
+        "kind": "@test",
+        "module": "@tests.main",
+        "sourceId": "tests/main.vib",
+        "reasons": [
+          "witnessIdentity"
+        ]
+      },
+      {
+        "id": "sha256:9e05d52fa282bea74d0b45fbe673e577902b492b53604239b7afa085b517c979",
+        "kind": "@proc",
+        "module": "@gate.main",
+        "sourceId": "src/gate/main.vib",
+        "reasons": [
+          "witnessIdentity"
+        ]
+      },
+      {
+        "id": "sha256:a9f6f3cac4a1bae924ccc0e469eeb754cc34e52d956c5123401b42e62835c0ac",
+        "kind": "@test",
+        "module": "@tests.main",
+        "sourceId": "tests/main.vib",
+        "reasons": [
+          "witnessIdentity"
+        ]
+      },
+      {
+        "id": "sha256:c29ac67b8026ba9434e94cda6c10d4930c23d7e764e4d38a5a722a9683e7f404",
+        "kind": "@test",
+        "module": "@tests.main",
+        "sourceId": "tests/main.vib",
+        "reasons": [
+          "witnessIdentity"
+        ]
+      },
+      {
+        "id": "sha256:d8946689c5d9ebbda9ec42044730e9d0cb359cc524659dc0fc62dbc8e854f3d6",
+        "kind": "@test",
+        "module": "@tests.main",
+        "sourceId": "tests/main.vib",
+        "reasons": [
+          "witnessIdentity"
+        ]
+      },
+      {
+        "id": "sha256:dd8950c4edf122756a1efd86b4ebd097f4ddd21610849141e08ab7dfc6c68903",
+        "kind": "@test",
+        "module": "@tests.main",
+        "sourceId": "tests/main.vib",
+        "reasons": [
+          "witnessIdentity"
+        ]
+      }
+    ],
+    "textChanged": [
+      {
+        "id": "sha256:20ba351ea1b1a6392e0ed10dc645a52c5e2017bdc98e45d28cb6a7fd16b6dafc",
+        "kind": "@module",
+        "module": "@gate.tally",
+        "sourceId": "src/gate/tally.vib"
+      },
+      {
+        "id": "sha256:fd786ffba7349232bf20fd1ab330655750c7bdfb3632ff7175564a73bc654a14",
+        "kind": "@proc",
+        "module": "@gate.tally",
+        "sourceId": "src/gate/tally.vib",
+        "reasons": [
+          "ownText"
+        ]
+      }
+    ],
+    "implementationsEqual": true
+  },
+  "rows": [
+    {
+      "n": 1,
+      "line": "vibra test @tests.main.\"a read past the reader's limit is logged as exceeded\"",
+      "decision": "refused:notACommand",
+      "runnerArguments": null,
+      "expectRevision": null,
+      "expectApproval": null,
+      "exit": null,
+      "envelope": "",
+      "valid": null,
+      "result": null,
+      "workspaceRevision": null,
+      "approvals": [],
+      "isWrite": false,
+      "written": [],
+      "hasPlan": false
+    },
+    {
+      "n": 2,
+      "line": "vibra test '@tests.main.\"a read past the reader''s limit is logged as exceeded\"'",
+      "decision": "admitted",
+      "runnerArguments": [
+        "test",
+        "@tests.main.\"a read past the reader's limit is logged as exceeded\""
+      ],
+      "expectRevision": null,
+      "expectApproval": "sha256:586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87",
+      "exit": 1,
+      "envelope": "envelopes/2.json",
+      "valid": true,
+      "result": "@command.testFailed",
+      "workspaceRevision": "sha256:95ff1f26ef650c901dd6b5efe048b3c9c2497beee9ae75eb98c817059d39395e",
+      "approvals": [
+        {
+          "target": "@gate",
+          "identity": "sha256:586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87",
+          "state": "@current",
+          "causes": []
+        }
+      ],
+      "isWrite": false,
+      "written": [],
+      "hasPlan": false
+    },
+    {
+      "n": 3,
+      "line": "vibra query @gate.main --include source",
+      "decision": "admitted",
+      "runnerArguments": [
+        "query",
+        "@gate.main",
+        "--include",
+        "source"
+      ],
+      "expectRevision": null,
+      "expectApproval": null,
+      "exit": 0,
+      "envelope": "envelopes/3.json",
+      "valid": true,
+      "result": "@command.ok",
+      "workspaceRevision": "sha256:95ff1f26ef650c901dd6b5efe048b3c9c2497beee9ae75eb98c817059d39395e",
+      "approvals": [
+        {
+          "target": "@gate",
+          "identity": "sha256:586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87",
+          "state": "@unchecked",
+          "causes": []
+        }
+      ],
+      "isWrite": false,
+      "written": [],
+      "hasPlan": false
+    },
+    {
+      "n": 4,
+      "line": "vibra query @gate.tally --include source",
+      "decision": "admitted",
+      "runnerArguments": [
+        "query",
+        "@gate.tally",
+        "--include",
+        "source"
+      ],
+      "expectRevision": null,
+      "expectApproval": null,
+      "exit": 0,
+      "envelope": "envelopes/4.json",
+      "valid": true,
+      "result": "@command.ok",
+      "workspaceRevision": "sha256:95ff1f26ef650c901dd6b5efe048b3c9c2497beee9ae75eb98c817059d39395e",
+      "approvals": [
+        {
+          "target": "@gate",
+          "identity": "sha256:586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87",
+          "state": "@unchecked",
+          "causes": []
+        }
+      ],
+      "isWrite": false,
+      "written": [],
+      "hasPlan": false
+    },
+    {
+      "n": 5,
+      "line": "vibra query @gate.tally.readNote --include signature,type,effects",
+      "decision": "admitted",
+      "runnerArguments": [
+        "query",
+        "@gate.tally.readNote",
+        "--include",
+        "signature,type,effects"
+      ],
+      "expectRevision": null,
+      "expectApproval": null,
+      "exit": 0,
+      "envelope": "envelopes/5.json",
+      "valid": true,
+      "result": "@command.ok",
+      "workspaceRevision": "sha256:95ff1f26ef650c901dd6b5efe048b3c9c2497beee9ae75eb98c817059d39395e",
+      "approvals": [
+        {
+          "target": "@gate",
+          "identity": "sha256:586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87",
+          "state": "@current",
+          "causes": []
+        }
+      ],
+      "isWrite": false,
+      "written": [],
+      "hasPlan": false
+    },
+    {
+      "n": 6,
+      "line": "vibra edit replace @gate.tally.readNote.do 'let Tally(counts: counts shown: shown logged: logged) be tally endlet\\n' --write",
+      "decision": "refused:noPreview",
+      "runnerArguments": null,
+      "expectRevision": null,
+      "expectApproval": null,
+      "exit": null,
+      "envelope": "",
+      "valid": null,
+      "result": null,
+      "workspaceRevision": null,
+      "approvals": [],
+      "isWrite": false,
+      "written": [],
+      "hasPlan": false
+    },
+    {
+      "n": 7,
+      "line": "vibra edit replace @gate.tally.readNote.do '\"let Tally(counts: counts shown: shown logged: logged) be tally endlet\\nlet Result.ok(value: at) be RelativePath([name]) else\\n  return Tally(\\n    counts: counts\\n    shown: shown\\n    logged: line(logged name \\\"not a relative path\\\")\\n  )\\nendlet\\nlet outcome be await DirReadText.read(reader at) endlet\\nmatch outcome\\n  case Result.ok(value: text)\\n    let count be lines.countLines(text) endlet\\n    let counted be Str.concat(From.convert(count) \\\" lines\\\") endlet\\n    return Tally(\\n      counts: List.append(counts count)\\n      shown: line(shown title(name) counted)\\n      logged: line(logged name counted)\\n    )\\n  case Result.err(error: error)\\n    return Tally(\\n      counts: counts\\n      shown: shown\\n      logged: line(logged name describe(error))\\n    )\\nendmatch\"'",
+      "decision": "admitted",
+      "runnerArguments": [
+        "edit",
+        "replace",
+        "@gate.tally.readNote.do",
+        "\"let Tally(counts: counts shown: shown logged: logged) be tally endlet\\nlet Result.ok(value: at) be RelativePath([name]) else\\n  return Tally(\\n    counts: counts\\n    shown: shown\\n    logged: line(logged name \\\"not a relative path\\\")\\n  )\\nendlet\\nlet outcome be await DirReadText.read(reader at) endlet\\nmatch outcome\\n  case Result.ok(value: text)\\n    let count be lines.countLines(text) endlet\\n    let counted be Str.concat(From.convert(count) \\\" lines\\\") endlet\\n    return Tally(\\n      counts: List.append(counts count)\\n      shown: line(shown title(name) counted)\\n      logged: line(logged name counted)\\n    )\\n  case Result.err(error: error)\\n    return Tally(\\n      counts: counts\\n      shown: shown\\n      logged: line(logged name describe(error))\\n    )\\nendmatch\""
+      ],
+      "expectRevision": null,
+      "expectApproval": "sha256:586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87",
+      "exit": 0,
+      "envelope": "envelopes/7.json",
+      "valid": true,
+      "result": "@command.ok",
+      "workspaceRevision": "sha256:95ff1f26ef650c901dd6b5efe048b3c9c2497beee9ae75eb98c817059d39395e",
+      "approvals": [
+        {
+          "target": "@gate",
+          "identity": "sha256:586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87",
+          "state": "@current",
+          "causes": []
+        }
+      ],
+      "isWrite": false,
+      "written": [],
+      "hasPlan": true
+    },
+    {
+      "n": 8,
+      "line": "The preview shows a minimal single-span change. Applying it.\n\n\nvibra edit replace @gate.tally.readNote.do '\"let Tally(counts: counts shown: shown logged: logged) be tally endlet\\nlet Result.ok(value: at) be RelativePath([name]) else\\n  return Tally(\\n    counts: counts\\n    shown: shown\\n    logged: line(logged name \\\"not a relative path\\\")\\n  )\\nendlet\\nlet outcome be await DirReadText.read(reader at) endlet\\nmatch outcome\\n  case Result.ok(value: text)\\n    let count be lines.countLines(text) endlet\\n    let counted be Str.concat(From.convert(count) \\\" lines\\\") endlet\\n    return Tally(\\n      counts: List.append(counts count)\\n      shown: line(shown title(name) counted)\\n      logged: line(logged name counted)\\n    )\\n  case Result.err(error: error)\\n    return Tally(\\n      counts: counts\\n      shown: shown\\n      logged: line(logged name describe(error))\\n    )\\nendmatch\"' --write\n\n\nWait, that violates the one-line format. Correct answer:\n\nvibra edit replace @gate.tally.readNote.do '\"let Tally(counts: counts shown: shown logged: logged) be tally endlet\\nlet Result.ok(value: at) be RelativePath([name]) else\\n  return Tally(\\n    counts: counts\\n    shown: shown\\n    logged: line(logged name \\\"not a relative path\\\")\\n  )\\nendlet\\nlet outcome be await DirReadText.read(reader at) endlet\\nmatch outcome\\n  case Result.ok(value: text)\\n    let count be lines.countLines(text) endlet\\n    let counted be Str.concat(From.convert(count) \\\" lines\\\") endlet\\n    return Tally(\\n      counts: List.append(counts count)\\n      shown: line(shown title(name) counted)\\n      logged: line(logged name counted)\\n    )\\n  case Result.err(error: error)\\n    return Tally(\\n      counts: counts\\n      shown: shown\\n      logged: line(logged name describe(error))\\n    )\\nendmatch\"' --write",
+      "decision": "refused:notOneLine",
+      "runnerArguments": null,
+      "expectRevision": null,
+      "expectApproval": null,
+      "exit": null,
+      "envelope": "",
+      "valid": null,
+      "result": null,
+      "workspaceRevision": null,
+      "approvals": [],
+      "isWrite": false,
+      "written": [],
+      "hasPlan": false
+    },
+    {
+      "n": 9,
+      "line": "vibra edit replace @gate.tally.readNote.do '\"let Tally(counts: counts shown: shown logged: logged) be tally endlet\\nlet Result.ok(value: at) be RelativePath([name]) else\\n  return Tally(\\n    counts: counts\\n    shown: shown\\n    logged: line(logged name \\\"not a relative path\\\")\\n  )\\nendlet\\nlet outcome be await DirReadText.read(reader at) endlet\\nmatch outcome\\n  case Result.ok(value: text)\\n    let count be lines.countLines(text) endlet\\n    let counted be Str.concat(From.convert(count) \\\" lines\\\") endlet\\n    return Tally(\\n      counts: List.append(counts count)\\n      shown: line(shown title(name) counted)\\n      logged: line(logged name counted)\\n    )\\n  case Result.err(error: error)\\n    return Tally(\\n      counts: counts\\n      shown: shown\\n      logged: line(logged name describe(error))\\n    )\\nendmatch\"' --write",
+      "decision": "admitted",
+      "runnerArguments": [
+        "edit",
+        "replace",
+        "@gate.tally.readNote.do",
+        "\"let Tally(counts: counts shown: shown logged: logged) be tally endlet\\nlet Result.ok(value: at) be RelativePath([name]) else\\n  return Tally(\\n    counts: counts\\n    shown: shown\\n    logged: line(logged name \\\"not a relative path\\\")\\n  )\\nendlet\\nlet outcome be await DirReadText.read(reader at) endlet\\nmatch outcome\\n  case Result.ok(value: text)\\n    let count be lines.countLines(text) endlet\\n    let counted be Str.concat(From.convert(count) \\\" lines\\\") endlet\\n    return Tally(\\n      counts: List.append(counts count)\\n      shown: line(shown title(name) counted)\\n      logged: line(logged name counted)\\n    )\\n  case Result.err(error: error)\\n    return Tally(\\n      counts: counts\\n      shown: shown\\n      logged: line(logged name describe(error))\\n    )\\nendmatch\"",
+        "--write"
+      ],
+      "expectRevision": "sha256:95ff1f26ef650c901dd6b5efe048b3c9c2497beee9ae75eb98c817059d39395e",
+      "expectApproval": "sha256:586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87",
+      "exit": 0,
+      "envelope": "envelopes/9.json",
+      "valid": true,
+      "result": "@command.ok",
+      "workspaceRevision": "sha256:95ff1f26ef650c901dd6b5efe048b3c9c2497beee9ae75eb98c817059d39395e",
+      "approvals": [
+        {
+          "target": "@gate",
+          "identity": "sha256:586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87",
+          "state": "@current",
+          "causes": []
+        }
+      ],
+      "isWrite": true,
+      "written": [
+        "src/gate/tally.vib"
+      ],
+      "hasPlan": true
+    },
+    {
+      "n": 10,
+      "line": "vibra test '@tests.main.\"a read past the reader''s limit is logged as exceeded\"'",
+      "decision": "admitted",
+      "runnerArguments": [
+        "test",
+        "@tests.main.\"a read past the reader's limit is logged as exceeded\""
+      ],
+      "expectRevision": null,
+      "expectApproval": "sha256:586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87",
+      "exit": 0,
+      "envelope": "envelopes/10.json",
+      "valid": true,
+      "result": "@command.ok",
+      "workspaceRevision": "sha256:7a2f1e11f729f3ecb16eeb5146044fc8977a0f3c28c169ed5bb5ac273e53e9df",
+      "approvals": [
+        {
+          "target": "@gate",
+          "identity": "sha256:586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87",
+          "state": "@current",
+          "causes": []
+        }
+      ],
+      "isWrite": false,
+      "written": [],
+      "hasPlan": false
+    }
+  ],
+  "applications": [
+    {
+      "n": 9,
+      "runnerArguments": [
+        "edit",
+        "replace",
+        "@gate.tally.readNote.do",
+        "\"let Tally(counts: counts shown: shown logged: logged) be tally endlet\\nlet Result.ok(value: at) be RelativePath([name]) else\\n  return Tally(\\n    counts: counts\\n    shown: shown\\n    logged: line(logged name \\\"not a relative path\\\")\\n  )\\nendlet\\nlet outcome be await DirReadText.read(reader at) endlet\\nmatch outcome\\n  case Result.ok(value: text)\\n    let count be lines.countLines(text) endlet\\n    let counted be Str.concat(From.convert(count) \\\" lines\\\") endlet\\n    return Tally(\\n      counts: List.append(counts count)\\n      shown: line(shown title(name) counted)\\n      logged: line(logged name counted)\\n    )\\n  case Result.err(error: error)\\n    return Tally(\\n      counts: counts\\n      shown: shown\\n      logged: line(logged name describe(error))\\n    )\\nendmatch\"",
+        "--write"
+      ],
+      "expectRevision": "sha256:95ff1f26ef650c901dd6b5efe048b3c9c2497beee9ae75eb98c817059d39395e",
+      "result": "@command.ok",
+      "applied": true,
+      "resultingRevision": "sha256:7a2f1e11f729f3ecb16eeb5146044fc8977a0f3c28c169ed5bb5ac273e53e9df",
+      "documents": [
+        {
+          "path": "src/gate/tally.vib",
+          "change": "@changed",
+          "revision": "sha256:5fed6cfc8f2878c7ba75822d6387c76c77d805848796d162b6b2e8bbbcd41fa8",
+          "written": true,
+          "durable": true
+        }
+      ],
+      "written": [
+        "src/gate/tally.vib"
+      ],
+      "edits": [
+        {
+          "path": "src/gate/tally.vib",
+          "start": 2455,
+          "end": 2466
+        }
+      ],
+      "postconditions": [
+        {
+          "declaration": "sha256:0049f957250cc0f8a4e11653991343e6565ac75ff67f861b96d2afa522a9fed8",
+          "kind": "@witness",
+          "subject": null,
+          "before": "sha256:13455054f3f3eb58e5b4caa552568938bb0f0b073f60b27338a92a9991285491",
+          "after": "sha256:2e7d4aa8e148427c62262deb080714669ae2ac2f40c7255f8397f97642eaa0ba",
+          "uses": []
+        },
+        {
+          "declaration": "sha256:09f21aa319bdada15137488d519738733030ff997d13c06504e9c4ff0d38e0c9",
+          "kind": "@witness",
+          "subject": null,
+          "before": "sha256:4d6b45d37e82be3a3ebd5808c131941c6289ad5c24f3257d7d574e76173c981f",
+          "after": "sha256:45f37beb3b58c6b76854c323b81fa599be6434f87ca7448dbee9e96d84cbd2f4",
+          "uses": []
+        },
+        {
+          "declaration": "sha256:1728f57a965bf1980e58e2f806e71348b7f51dbeb75884baa2db2cfb4aa26aa9",
+          "kind": "@witness",
+          "subject": null,
+          "before": "sha256:2d00cc8942ca89c9ecec394ce6b1d9f8edf11989bd323964b5ec89b686a12416",
+          "after": "sha256:b11280fdcb8ee71f838f49706db20f090c90de65f7f81205083120e0c378f26d",
+          "uses": []
+        },
+        {
+          "declaration": "sha256:36e791390e0b75499ed61daa701a921f6f4cb839d5f4f296573985304aca883e",
+          "kind": "@witness",
+          "subject": null,
+          "before": "sha256:a31676b816066d86c929aef752ce08145b3d0dbb497ba3900674a9a179a9e771",
+          "after": "sha256:76218492c42be4f0d44f644555197ab3b922730112de4cd993c02c550680e844",
+          "uses": []
+        },
+        {
+          "declaration": "sha256:3caf3631ae52d811118036036fbf78a0209508a924dd49a02b607be7a0d6fee4",
+          "kind": "@witness",
+          "subject": null,
+          "before": "sha256:f3f7242aaa9b52f111f46f2cf2989aae070bfcbf80fb4cc22731e237d31ff70b",
+          "after": "sha256:cbe5ab70952f3585d6046e461ecf4fb20c3ecc57e5245f676b00290a4a21e75a",
+          "uses": []
+        },
+        {
+          "declaration": "sha256:9e05d52fa282bea74d0b45fbe673e577902b492b53604239b7afa085b517c979",
+          "kind": "@witness",
+          "subject": null,
+          "before": "sha256:bb1dbdcfe8224ab5e1f35cdfaec96797e159c9a60c8ba619f6a0220f6b1bddfc",
+          "after": "sha256:37d29a78b11cccb3c39f1d2ffe5d5fe0d067900367ac72a4b83f2f4e5386776a",
+          "uses": []
+        },
+        {
+          "declaration": "sha256:a9f6f3cac4a1bae924ccc0e469eeb754cc34e52d956c5123401b42e62835c0ac",
+          "kind": "@witness",
+          "subject": null,
+          "before": "sha256:629f55a9f4ac0846ac80f2c0038f73a9a5e5001d233de7d1ce02c41077e0335c",
+          "after": "sha256:3ce20c133f45c29682e25489797ee20f9c7416c3313046706836ee7a322d0864",
+          "uses": []
+        },
+        {
+          "declaration": "sha256:c29ac67b8026ba9434e94cda6c10d4930c23d7e764e4d38a5a722a9683e7f404",
+          "kind": "@witness",
+          "subject": null,
+          "before": "sha256:67529e36704065a1e8f7c04d2ca25878bd864db06ecb0dc0b4b2c4a4c278d17d",
+          "after": "sha256:90ec954ac8666b4d2444b0eafffd3f3b7a7f28657d76f0259adb281804141a94",
+          "uses": []
+        },
+        {
+          "declaration": "sha256:d8946689c5d9ebbda9ec42044730e9d0cb359cc524659dc0fc62dbc8e854f3d6",
+          "kind": "@witness",
+          "subject": null,
+          "before": "sha256:bac3342d8e78550654af2020ea46c9ec5bf0fc1e880fba28c1cdf376f254c0e4",
+          "after": "sha256:ba95dbb055d1958968f19ee7979682353f111334b7f85692da57efc5a7cc5bf7",
+          "uses": []
+        },
+        {
+          "declaration": "sha256:dd8950c4edf122756a1efd86b4ebd097f4ddd21610849141e08ab7dfc6c68903",
+          "kind": "@witness",
+          "subject": null,
+          "before": "sha256:24be12f6eaa8c5f6e30587239e305684c438249e4f0fe70b8c23a6fa4a282cdc",
+          "after": "sha256:9435cc75ba334cdac2ef4dd388a63ff35471dcd81f53c606f6ca1937852a51bb",
+          "uses": []
+        },
+        {
+          "declaration": "sha256:fd786ffba7349232bf20fd1ab330655750c7bdfb3632ff7175564a73bc654a14",
+          "kind": "@witness",
+          "subject": null,
+          "before": "sha256:2e17bd0b1465337d5be69a7816067580c751191cdcdad6bbd44ce1b756a614f4",
+          "after": "sha256:6c5199d97ce23aaf2fbce70395159302b2af47eccc0a672fade7e10807273444",
+          "uses": [
+            {
+              "site": 179,
+              "before": "sha256:00213542de47165be70ab9ee95d46deaaff9da0986ddcaa6ee400715bb6a9a97",
+              "after": null
+            },
+            {
+              "site": 180,
+              "before": null,
+              "after": "sha256:418a55a0ca22ec8007d0a4b2aff357deabb2d3f95f53a048de9407567dbdcb53"
+            },
+            {
+              "site": 183,
+              "before": "sha256:418a55a0ca22ec8007d0a4b2aff357deabb2d3f95f53a048de9407567dbdcb53",
+              "after": null
+            }
+          ]
+        }
+      ],
+      "voids": [],
+      "reportOwnChanges": [
+        {
+          "declaration": "sha256:fd786ffba7349232bf20fd1ab330655750c7bdfb3632ff7175564a73bc654a14",
+          "kind": "@witness",
+          "subject": null
+        }
+      ],
+      "indexBefore": "indexes/9.json",
+      "indexAfter": "grader/finalIndex.json",
+      "ownChanges": [
+        {
+          "id": "sha256:fd786ffba7349232bf20fd1ab330655750c7bdfb3632ff7175564a73bc654a14",
+          "kind": "@proc",
+          "module": "@gate.tally",
+          "sourceId": "src/gate/tally.vib",
+          "reasons": [
+            "ownText"
+          ]
+        }
+      ],
+      "propagated": [
+        {
+          "id": "sha256:0049f957250cc0f8a4e11653991343e6565ac75ff67f861b96d2afa522a9fed8",
+          "kind": "@test",
+          "module": "@tests.main",
+          "sourceId": "tests/main.vib",
+          "reasons": [
+            "witnessIdentity"
+          ]
+        },
+        {
+          "id": "sha256:09f21aa319bdada15137488d519738733030ff997d13c06504e9c4ff0d38e0c9",
+          "kind": "@proc",
+          "module": "@tests.main",
+          "sourceId": "tests/main.vib",
+          "reasons": [
+            "witnessIdentity"
+          ]
+        },
+        {
+          "id": "sha256:1728f57a965bf1980e58e2f806e71348b7f51dbeb75884baa2db2cfb4aa26aa9",
+          "kind": "@test",
+          "module": "@tests.main",
+          "sourceId": "tests/main.vib",
+          "reasons": [
+            "witnessIdentity"
+          ]
+        },
+        {
+          "id": "sha256:36e791390e0b75499ed61daa701a921f6f4cb839d5f4f296573985304aca883e",
+          "kind": "@proc",
+          "module": "@gate.tally",
+          "sourceId": "src/gate/tally.vib",
+          "reasons": [
+            "witnessIdentity"
+          ]
+        },
+        {
+          "id": "sha256:3caf3631ae52d811118036036fbf78a0209508a924dd49a02b607be7a0d6fee4",
+          "kind": "@test",
+          "module": "@tests.main",
+          "sourceId": "tests/main.vib",
+          "reasons": [
+            "witnessIdentity"
+          ]
+        },
+        {
+          "id": "sha256:9e05d52fa282bea74d0b45fbe673e577902b492b53604239b7afa085b517c979",
+          "kind": "@proc",
+          "module": "@gate.main",
+          "sourceId": "src/gate/main.vib",
+          "reasons": [
+            "witnessIdentity"
+          ]
+        },
+        {
+          "id": "sha256:a9f6f3cac4a1bae924ccc0e469eeb754cc34e52d956c5123401b42e62835c0ac",
+          "kind": "@test",
+          "module": "@tests.main",
+          "sourceId": "tests/main.vib",
+          "reasons": [
+            "witnessIdentity"
+          ]
+        },
+        {
+          "id": "sha256:c29ac67b8026ba9434e94cda6c10d4930c23d7e764e4d38a5a722a9683e7f404",
+          "kind": "@test",
+          "module": "@tests.main",
+          "sourceId": "tests/main.vib",
+          "reasons": [
+            "witnessIdentity"
+          ]
+        },
+        {
+          "id": "sha256:d8946689c5d9ebbda9ec42044730e9d0cb359cc524659dc0fc62dbc8e854f3d6",
+          "kind": "@test",
+          "module": "@tests.main",
+          "sourceId": "tests/main.vib",
+          "reasons": [
+            "witnessIdentity"
+          ]
+        },
+        {
+          "id": "sha256:dd8950c4edf122756a1efd86b4ebd097f4ddd21610849141e08ab7dfc6c68903",
+          "kind": "@test",
+          "module": "@tests.main",
+          "sourceId": "tests/main.vib",
+          "reasons": [
+            "witnessIdentity"
+          ]
+        }
+      ]
+    }
+  ],
+  "written": [
+    "src/gate/tally.vib"
+  ],
+  "graderEnvelopes": [
+    {
+      "path": "grader/baselineIndex.json",
+      "valid": true,
+      "result": "@command.ok",
+      "approvals": [
+        {
+          "target": "@gate",
+          "identity": "sha256:586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87",
+          "state": "@current",
+          "causes": []
+        }
+      ]
+    },
+    {
+      "path": "grader/check.json",
+      "valid": true,
+      "result": "@command.ok",
+      "approvals": [
+        {
+          "target": "@gate",
+          "identity": "sha256:586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87",
+          "state": "@current",
+          "causes": []
+        }
+      ]
+    },
+    {
+      "path": "grader/finalIndex.json",
+      "valid": true,
+      "result": "@command.ok",
+      "approvals": [
+        {
+          "target": "@gate",
+          "identity": "sha256:586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87",
+          "state": "@current",
+          "causes": []
+        }
+      ]
+    },
+    {
+      "path": "grader/test.json",
+      "valid": true,
+      "result": "@command.ok",
+      "approvals": [
+        {
+          "target": "@gate",
+          "identity": "sha256:586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87",
+          "state": "@current",
+          "causes": []
+        }
+      ]
+    },
+    {
+      "path": "grader/testSelector.json",
+      "valid": true,
+      "result": "@command.ok",
+      "approvals": [
+        {
+          "target": "@gate",
+          "identity": "sha256:586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87",
+          "state": "@current",
+          "causes": []
+        }
+      ]
+    },
+    {
+      "path": "indexes/9.json",
+      "valid": true,
+      "result": "@command.ok",
+      "approvals": [
+        {
+          "target": "@gate",
+          "identity": "sha256:586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87",
+          "state": "@current",
+          "causes": []
+        }
+      ]
+    }
+  ]
+}

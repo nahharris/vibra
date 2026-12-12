@@ -1,0 +1,10 @@
+{
+  "vibra": "<W>\\target\\debug\\vibra.exe",
+  "copy": "<W>\\target\\repair\\run\\copy",
+  "source": "a3f92d3d42de1ca162db974b0c3a7b83ec3b321e:examples/repair/seeded",
+  "lines": 10,
+  "applications": 1,
+  "graderRows": 6,
+  "preview": null,
+  "ended": "done"
+}

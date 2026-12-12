@@ -1,0 +1,14 @@
+id = "V2-TOOL-atom-data-document"
+rule = "V2-TOOL-atom-data-document"
+profile = "toolingV2"
+operation = "format"
+description = "04-programs-and-packages.md#vibon-data-documents: an atom with a string part and a value part reads as one atom, and its canonical text is the input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+source = "tree/data/path.vibon"
+
+[expect]
+verdict = "accepted"
+formatted = "formatted.vibon"

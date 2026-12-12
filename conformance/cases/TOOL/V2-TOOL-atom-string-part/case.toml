@@ -1,0 +1,13 @@
+id = "V2-TOOL-atom-string-part"
+rule = "V2-TOOL-atom-string-part"
+profile = "readerV2"
+operation = "reader"
+description = "01-source-language.md#atoms: an atom of two word parts and a string part is one @atom leaf"
+
+[inputs]
+data = ["input.vibon"]
+
+[expect]
+verdict = "accepted"
+tree = "tree.vibon"
+formatted = "formatted.vibon"

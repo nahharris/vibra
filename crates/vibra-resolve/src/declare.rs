@@ -1,17 +1,14 @@
-//! Declaration headers: type parameters, `given` keys, and the prelude
+//! Declaration headers: `given` keys, associated types, and the prelude
 //! reservations.
 //!
 //! `docs/spec/02-type-system.md`, "Generics": a `given` key MUST be a type
 //! parameter of the same header, or it is `@name.unknownSymbol` at the key;
 //! a repeated key is `@name.redeclaration` at the later entry, related to
-//! the earlier. A nested member sees its owner's parameters and declares
-//! only additional ones; redeclaring an inherited name is
-//! `@name.genericRedeclaration`, and an `impl` block declares none, so its
-//! members see the parameters of the `type` or `interface` it is in.
-//! "Associated types": an associated type with the name of a parameter of
-//! its interface is `@name.genericRedeclaration` at the associated type,
-//! related to the parameter. `docs/spec/07-diagnostics-and-conformance.md`
-//! adds a repeated type parameter, at the later parameter.
+//! the earlier. "Associated types": an associated type with the name of a
+//! parameter of its interface is `@name.genericRedeclaration` at the
+//! associated type, related to the parameter. A type parameter is a binder,
+//! and is checked where its header is walked, with every other binder
+//! (`Walker::type_parameters`).
 //!
 //! "The prelude": declaring a type, interface, or type parameter with a
 //! prelude name is `@name.reservedDeclaration`; a module value, `fn`,
@@ -56,14 +53,7 @@ pub(crate) fn headers(graph: &Graph<'_>, out: &mut Vec<Diagnostic>) {
             | DeclView::Case(_)
             | DeclView::Assoc(_) => None,
         };
-        header(
-            graph,
-            (source_id, graph.is_embedded(decl.module)),
-            &own_params(decl.view),
-            &inherited,
-            given,
-            out,
-        );
+        header(source_id, &own_params(decl.view), given, out);
         if decl.kind() == DeclarationKind::AssociatedType
             && let Some(parameter) = inherited
                 .iter()
@@ -85,67 +75,22 @@ pub(crate) fn headers(graph: &Graph<'_>, out: &mut Vec<Diagnostic>) {
     }
     for module in &graph.modules {
         for block in &module.impls {
-            let inherited = graph
-                .decls
-                .get(block.owner)
-                .map(|owner| own_params(owner.view))
-                .unwrap_or_default();
             for member in block.view.members() {
-                header(
-                    graph,
-                    (&module.source_id, module.embedded),
-                    &member.params(),
-                    &inherited,
-                    member.given(),
-                    out,
-                );
+                header(&module.source_id, &member.params(), member.given(), out);
             }
         }
     }
 }
 
-/// Checks one header of the module `source_id`: its parameters against each
-/// other, against the `inherited` ones, and, outside the embedded unit,
-/// against the prelude; and its `given` keys.
+/// Checks the `given` keys of one header of the module `source_id` against
+/// its parameters `params`. Its parameters themselves are checked where the
+/// header is walked, with every other binder (`Walker::type_parameters`).
 fn header(
-    graph: &Graph<'_>,
-    (source_id, embedded): (&str, bool),
+    source_id: &str,
     params: &[Ident<'_>],
-    inherited: &[Ident<'_>],
     given: Option<Given<'_>>,
     out: &mut Vec<Diagnostic>,
 ) {
-    for (index, parameter) in params.iter().enumerate() {
-        let earlier = params
-            .get(..index)
-            .unwrap_or_default()
-            .iter()
-            .any(|earlier| earlier.text() == parameter.text());
-        if earlier
-            || inherited
-                .iter()
-                .any(|outer| outer.text() == parameter.text())
-        {
-            out.push(at(
-                DiagnosticCode::NameGenericRedeclaration,
-                source_id,
-                parameter.span(),
-                format!(
-                    "the type parameter `{}` is already declared",
-                    parameter.text()
-                ),
-            ));
-        }
-        if !embedded {
-            reserve(
-                graph,
-                source_id,
-                *parameter,
-                DiagnosticCode::NameReservedDeclaration,
-                out,
-            );
-        }
-    }
     let Some(given) = given else {
         return;
     };

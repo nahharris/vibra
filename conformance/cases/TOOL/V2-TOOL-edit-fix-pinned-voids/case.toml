@@ -1,0 +1,14 @@
+id = "V2-TOOL-edit-fix-pinned-voids"
+rule = "V2-TOOL-edit-fix-pinned-voids"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#command-surface: the assert import inserted into a test module the approval of @gate pins and holds current: the plan voids that approval for the file"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"
+edit = "edit.vibon"

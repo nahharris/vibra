@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:query:index",
+  "description": "The index member: the JSON form of the @index.v2 document of the local package; unavailable when the check did not run, and null in the exhausted envelope of the output bound.",
+  "$defs": {
+    "index": {
+      "oneOf": [
+        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+        { "type": "null" },
+        { "$ref": "urn:vibra:schema:v2:index" }
+      ]
+    }
+  }
+}

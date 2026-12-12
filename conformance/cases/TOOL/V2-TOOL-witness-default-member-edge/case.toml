@@ -1,0 +1,12 @@
+id = "V2-TOOL-witness-default-member-edge"
+rule = "V2-TOOL-witness-default-member-edge"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a call of a default member at I32 and a change of the default's body: the caller's witness changes; tree/ and variant/ are the two programs"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

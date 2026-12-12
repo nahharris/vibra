@@ -1,0 +1,13 @@
+interface Shape
+  visibility @public
+  fn area
+    takes {value: Self}
+    returns n: I32
+  endfn
+  fn twice
+    takes {value: Self}
+    returns n: I32
+    do
+      return I32.add(Shape.area(value) Shape.area(value))
+  endfn
+endinterface

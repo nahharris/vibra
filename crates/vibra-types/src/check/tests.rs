@@ -10,6 +10,8 @@ use vibra_resolve::{PackageId, ResolveInput, SourceModule, SourceUnit, UnitKind}
 use super::{CheckResult, check_source, check_workspace, interpret};
 use crate::stdlib::load_stdlib;
 
+mod anchor;
+mod atom;
 mod bodies;
 mod bounds;
 mod callables;
@@ -17,6 +19,7 @@ mod ceilings;
 mod contracts;
 mod discharge;
 mod entry;
+mod facts;
 mod grants;
 mod interfaces;
 mod procs;
@@ -405,4 +408,69 @@ fn callable_depth_counts_its_parameters() {
         "fn f returns r: I32 do let x: {deepest} be [] endlet return 1i32 endfn\n"
     );
     assert_eq!(faults(&source), []);
+}
+
+/// The seams of step 02 (architecture, "The seams of step 02"):
+/// `record_choice` is given, for one application whose implementation's
+/// bound rests on two more, one call from `contract_target` and three from
+/// the goal loop of `evidence`, each with the full instantiation at the
+/// application, and each is a checked edge there.
+#[test]
+fn the_facts_hooks_see_every_choice() -> Result<(), String> {
+    let source = "interface Sized\n  fn size takes {value: Self} returns r: I32 endfn\nendinterface\ntype Small of I32\n  impl Sized\n    fn size takes {value: Self} returns r: I32 do return 1i32 endfn\n  endimpl\nendtype\ntype Flag of Bool\n  impl Sized\n    fn size takes {value: Self} returns r: I32 do return 2i32 endfn\n  endimpl\nendtype\ntype Pair(A B) of {a: A b: B} given {A: Sized B: Sized}\n  impl Sized\n    fn size takes {value: Self} returns r: I32 do return 3i32 endfn\n  endimpl\nendtype\nfn main returns r: I32 do return Sized.size(Pair(a: Small(4i32) b: Flag(true))) endfn\n";
+    let (result, choices) =
+        super::facts::observe::choices(|| check_source(SOURCE, source));
+    assert!(
+        result.diagnostics().is_empty(),
+        "{:#?}",
+        result.diagnostics()
+    );
+    let application = at(source, "Sized.size(Pair(a: Small(4i32) b: Flag(true)))", 0);
+    assert_eq!(
+        result
+            .checked_edges()
+            .iter()
+            .filter(|edge| edge.site.span == application)
+            .count(),
+        4,
+        "{:#?}",
+        result.checked_edges()
+    );
+    let own = choices
+        .iter()
+        .filter(|choice| {
+            choice.site.source_id.as_ref() == SOURCE && choice.site.span == application
+        })
+        .collect::<Vec<_>>();
+    let (members, conformances): (Vec<&&super::facts::observe::Choice>, Vec<_>) =
+        own.iter().partition(|choice| choice.kind == "member");
+    let [member] = members.as_slice() else {
+        return Err(format!("one member choice: {own:#?}"));
+    };
+    assert_eq!(member.site.span, application);
+    assert!(member.receiver.contains("Pair"), "{member:#?}");
+    assert!(member.implementation.is_some(), "{member:#?}");
+    assert_eq!(conformances.len(), 3, "{own:#?}");
+    let mut receivers = conformances
+        .iter()
+        .map(|choice| {
+            assert_eq!(choice.site.span, application);
+            assert!(choice.implementation.is_some(), "{choice:#?}");
+            assert!(
+                choice.arguments.iter().all(|argument| argument != "_"),
+                "{choice:#?}"
+            );
+            choice.receiver.clone()
+        })
+        .collect::<Vec<_>>();
+    receivers.sort();
+    assert_eq!(receivers.len(), 3);
+    assert!(receivers.iter().any(|receiver| receiver.contains("Flag")));
+    assert!(receivers.iter().any(|receiver| receiver.contains("Small")));
+    assert!(
+        receivers
+            .iter()
+            .any(|receiver| receiver.contains("Pair") && receiver.contains("Small"))
+    );
+    Ok(())
 }

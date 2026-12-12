@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-signature-type-record"
+rule = "V2-TOOL-query-signature-type-record"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: an entity has the signature record of its declaration whatever its kind: a variant type has its binders and no typeInfo"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.main.Shape'
+include = ["signature"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

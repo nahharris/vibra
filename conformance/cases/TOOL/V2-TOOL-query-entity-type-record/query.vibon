@@ -1,0 +1,12 @@
+{
+  subject: "@app.model.Celsius"
+  resolvedKind: "entity"
+  identity: {canonical: "sha256:3f146b1485e7d0d5a8452bcf7c5e91ef87fcbab49f60eadb7c2e07965ee69109" kind: "@type"}
+  metadata: [
+    "identity": {canonical: "sha256:3f146b1485e7d0d5a8452bcf7c5e91ef87fcbab49f60eadb7c2e07965ee69109" kind: "@type"}
+    "nodeId": "src/app/model.vib#0-74"
+    "resolvedKind": "entity"
+    "visibility": ["access": "@public" "representation": "@private"]
+  ]
+  expansions: [:]
+}

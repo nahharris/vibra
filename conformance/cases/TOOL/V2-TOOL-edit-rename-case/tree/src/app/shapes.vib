@@ -1,0 +1,25 @@
+type Shape
+  case circle {radius: I32}
+  case square {side: I32}
+  visibility @public
+endtype
+
+fn size
+  takes {shape: Shape}
+  returns n: I32
+  visibility @public
+  do
+    return match shape
+      case Shape.circle(radius: r)
+        r
+      case Shape.square(side: s)
+        s
+    endmatch
+endfn
+
+fn unit
+  returns shape: Shape
+  visibility @public
+  do
+    return Shape.circle(radius: 1i32)
+endfn

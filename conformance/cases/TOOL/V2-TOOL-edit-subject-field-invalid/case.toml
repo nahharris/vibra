@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-subject-field-invalid"
+rule = "V2-TOOL-edit-subject-field-invalid"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a field of a record type is no slot"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

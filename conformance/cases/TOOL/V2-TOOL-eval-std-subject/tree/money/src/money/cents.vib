@@ -1,0 +1,1 @@
+fn cents returns r: I32 do return 100i32 endfn

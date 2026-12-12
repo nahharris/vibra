@@ -1,0 +1,12 @@
+id = "V2-TOOL-claim-signature-changes-changed"
+rule = "V2-TOOL-claim-signature-changes"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a public signature is in the claim (the second tree)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

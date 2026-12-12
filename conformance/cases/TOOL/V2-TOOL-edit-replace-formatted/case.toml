@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-replace-formatted"
+rule = "V2-TOOL-edit-replace-formatted"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: the composed tree is printed with the formatter"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

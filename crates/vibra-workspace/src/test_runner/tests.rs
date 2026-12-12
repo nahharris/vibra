@@ -33,7 +33,8 @@ fn the_suite_result_follows_the_precedence_over_all_five_outcomes() {
         trap: Trap::InvalidCheckedProgram,
         origin: None,
     };
-    let exhausted = TestOutcome::Exhausted;
+    let exhausted = TestOutcome::Exhausted(vibra_interp::Limit::Memory);
+    let worked = TestOutcome::Exhausted(vibra_interp::Limit::Reductions);
     let unavailable = TestOutcome::Unavailable(vibra_diagnostics::Diagnostic::new(
         vibra_diagnostics::DiagnosticCode::ToolUnavailable,
         vibra_diagnostics::ByteSpan::empty_at(0),
@@ -50,7 +51,15 @@ fn the_suite_result_follows_the_precedence_over_all_five_outcomes() {
         ),
     });
     let passed = TestOutcome::Passed;
-    let table: [(&[&TestOutcome], SuiteResult); 9] = [
+    let table: [(&[&TestOutcome], SuiteResult); 14] = [
+        // Position "the suite's precedence" (Q27): an item exhausted by its
+        // work limit ranks as memory exhaustion does, alone, after a failed
+        // item, and below a trap; against it, all passed.
+        (&[&worked], SuiteResult::OperationalFailure),
+        (&[&failed, &worked], SuiteResult::OperationalFailure),
+        (&[&worked, &passed], SuiteResult::OperationalFailure),
+        (&[&exhausted, &worked], SuiteResult::OperationalFailure),
+        (&[&worked, &trap], SuiteResult::Trap),
         (&[], SuiteResult::Ok),
         (&[&passed, &passed], SuiteResult::Ok),
         (&[&passed, &failed], SuiteResult::TestFailed),
@@ -77,7 +86,12 @@ fn the_suite_result_follows_the_precedence_over_all_five_outcomes() {
 fn a_trap_ends_only_its_own_test() -> Result<(), String> {
     let (_tree, snapshot) = snapshot()?;
     TRAP_FIRST.set(true);
-    let run = run_tests(&snapshot, None, MemoryBudget::DEFAULT);
+    let run = run_tests(
+        &snapshot,
+        None,
+        MemoryBudget::DEFAULT,
+        &crate::approval::Expectations::default(),
+    );
     TRAP_FIRST.set(false);
     let run = run.map_err(|error| error.to_string())?;
     let outcomes = run
@@ -115,7 +129,12 @@ fn a_trap_ends_only_its_own_test() -> Result<(), String> {
 fn a_trap_record_writes_its_origin_when_known() -> Result<(), String> {
     let (_tree, snapshot) = snapshot()?;
     TRAP_FIRST.set(true);
-    let run = run_tests(&snapshot, None, MemoryBudget::DEFAULT);
+    let run = run_tests(
+        &snapshot,
+        None,
+        MemoryBudget::DEFAULT,
+        &crate::approval::Expectations::default(),
+    );
     TRAP_FIRST.set(false);
     let mut run = run.map_err(|error| error.to_string())?;
     // `assert.true(true)` of the first test: line 3 of `TESTS` starts at
@@ -135,6 +154,28 @@ fn a_trap_record_writes_its_origin_when_known() -> Result<(), String> {
         "{document}"
     );
     Ok(())
+}
+
+/// Q27: the interpreter's reached reduction limit makes the item
+/// `@test.exhausted` by its work, and memory exhaustion by its memory;
+/// neither keeps instrumentation, as neither ran to an end of its own.
+#[test]
+fn an_exhausted_budget_is_the_exhausted_outcome_naming_it() {
+    let (worked, instrumentation) =
+        outcome(Err(vibra_interp::RuntimeError::ReductionsExhausted {
+            reductions: super::WORK_BUDGET,
+        }));
+    assert_eq!(
+        worked,
+        TestOutcome::Exhausted(vibra_interp::Limit::Reductions)
+    );
+    assert_eq!(worked.result(), "@test.exhausted");
+    assert_eq!(instrumentation, None);
+    let (memory, _) = outcome(Err(vibra_interp::RuntimeError::MemoryExhausted {
+        budget: MemoryBudget::DEFAULT,
+    }));
+    assert_eq!(memory, TestOutcome::Exhausted(vibra_interp::Limit::Memory));
+    assert_eq!(super::WORK_BUDGET, 100_000_000);
 }
 
 /// Row "a test that reaches a host body": the interpreter answers a

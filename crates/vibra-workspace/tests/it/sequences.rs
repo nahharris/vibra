@@ -142,7 +142,8 @@ fn stages(shape: &str, n: usize) {
             "{shape}: within the limit"
         );
 
-        let check = check_snapshot(snapshot, None);
+        let check =
+            check_snapshot(snapshot, None, &vibra_workspace::Expectations::default());
         let errors = check
             .diagnostics()
             .iter()
@@ -151,8 +152,13 @@ fn stages(shape: &str, n: usize) {
         assert!(errors.is_empty(), "{shape}: {errors:?}");
         drop(check);
 
-        let run =
-            run_tests(snapshot, None, MemoryBudget::DEFAULT).expect("no selection");
+        let run = run_tests(
+            snapshot,
+            None,
+            MemoryBudget::DEFAULT,
+            &vibra_workspace::Expectations::default(),
+        )
+        .expect("no selection");
         assert_eq!(
             run.result(),
             SuiteResult::Ok,
@@ -162,8 +168,13 @@ fn stages(shape: &str, n: usize) {
         drop(run);
 
         let world = HostWorld::default();
-        let outcome =
-            run_target(snapshot, None, Launch::World(&world), MemoryBudget::DEFAULT);
+        let outcome = run_target(
+            snapshot,
+            None,
+            Launch::World(&world),
+            MemoryBudget::DEFAULT,
+            &vibra_workspace::Expectations::default(),
+        );
         assert_eq!(
             (outcome.result, outcome.application_code),
             (CommandResult::ProgramFailed, Some(EXIT)),
@@ -172,8 +183,13 @@ fn stages(shape: &str, n: usize) {
         );
         drop(outcome);
 
-        let plan =
-            plan_format(path, &capture, "src/app/main.vib").expect("a module path");
+        let plan = plan_format(
+            path,
+            &capture,
+            "src/app/main.vib",
+            &vibra_workspace::Expectations::default(),
+        )
+        .expect("a module path");
         assert!(!plan.has_errors(), "{shape}: {:?}", plan.diagnostics());
     });
 }

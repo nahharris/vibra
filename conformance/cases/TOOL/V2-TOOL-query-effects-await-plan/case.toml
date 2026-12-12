@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-effects-await-plan"
+rule = "V2-TOOL-query-effects-await-plan"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#effect-and-authority-projections: an awaited plan of a proc the package declares applies no operation member, so awaited is null and its row is the application's latent row"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:419'
+include = ["effects"]
+[expect]
+verdict = "accepted"
+query = "query.vibon"

@@ -1,0 +1,12 @@
+id = "V2-TOOL-witness-selected-body-changes-caller"
+rule = "V2-TOOL-witness-selected-body-changes-caller"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: the body of the implementation member a caller selects changes: the caller's witness changes and its dependencies name the member; tree/ and variant/ are the two programs"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

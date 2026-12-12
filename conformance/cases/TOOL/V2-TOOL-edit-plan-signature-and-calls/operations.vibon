@@ -1,0 +1,1 @@
+[{kind: @replace subject: @app.math.double.takes text: "{n: I64}"} {kind: @replace subject: @app.math.double.returns text: "twice: I64"} {kind: @replace subject: @app.math.double.do text: "return I64.add(n n)"} {kind: @replace subject: @app.math.quad.takes text: "{n: I64}"} {kind: @replace subject: @app.math.quad.returns text: "q: I64"}]

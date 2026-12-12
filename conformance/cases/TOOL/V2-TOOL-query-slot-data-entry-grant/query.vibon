@@ -1,0 +1,11 @@
+{
+  subject: "@\"project.vibon\".targets.(@app).grants.(@notes.reader)"
+  resolvedKind: "slot"
+  identity: @null
+  metadata: {
+    identity: @null
+    nodeId: "project.vibon#242-312"
+    resolvedKind: "slot"
+  }
+  expansions: [:]
+}

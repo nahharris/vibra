@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-position-data"
+rule = "V2-TOOL-query-position-data"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a position in the project file is read in data mode; a field name is a data field"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'project.vibon:27'
+include = ["syntax"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

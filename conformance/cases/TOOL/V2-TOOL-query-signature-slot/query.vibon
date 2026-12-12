@@ -1,0 +1,34 @@
+{
+  subject: "@app.main.g.do"
+  resolvedKind: "slot"
+  identity: {canonical: "sha256:2b9dd4da1c7f74baab2626d3d7fae418e480229dda8edfac24e12e57ec6ec997" kind: "@fn"}
+  metadata: {
+    identity: {canonical: "sha256:2b9dd4da1c7f74baab2626d3d7fae418e480229dda8edfac24e12e57ec6ec997" kind: "@fn"}
+    nodeId: "src/app/main.vib#124-135"
+    resolvedKind: "slot"
+    signature: {
+      declaration: {status: "exact" value: {binders: [] typeInfo: {kind: "@fn" parameters: ["@i32"] labels: [:] result: "@i32"}}}
+      application: {status: "unavailable" value: @null}
+      pattern: {status: "unavailable" value: @null}
+      obligations: {status: "exact" value: [
+        {
+          kind: "requires"
+          declaration: "sha256:2b9dd4da1c7f74baab2626d3d7fae418e480229dda8edfac24e12e57ec6ec997"
+          predicateIdentity: "sha256:f3c870e944033d6e6987ecef581ed5094a138bf3e8ff09402d86952cddbfef8b"
+          source: {
+            sourceId: "src/app/main.vib"
+            start: 131u64
+            end: 135u64
+            startPosition: {line: 2u64 column: 46u64}
+            endPosition: {line: 2u64 column: 50u64}
+          }
+          status: "unknown"
+          ruleIds: []
+          dependencies: ["sha256:f3c870e944033d6e6987ecef581ed5094a138bf3e8ff09402d86952cddbfef8b"]
+          counterexample: @null
+        }
+      ]}
+    }
+  }
+  expansions: [:]
+}

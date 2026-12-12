@@ -1,0 +1,4 @@
+let a: @a."A" be @a."\u{41}" endlet
+let b: @a."\u{41}" be @a."A" endlet
+fn g takes {x: @a."\u{41}"} returns r: I32 do match x case @a."A" return 1i32 endmatch endfn
+fn main returns r: Atom do match I32.add(g(a) g(b)) case 2i32 return @a."\u{41}" case _ return @wrong endmatch endfn

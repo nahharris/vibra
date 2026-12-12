@@ -1,0 +1,8 @@
+interface Source
+  visibility @public
+  type Item endtype
+  fn first
+    takes {value: Self}
+    returns item: Item
+  endfn
+endinterface

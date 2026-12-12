@@ -1,0 +1,9 @@
+use @app.model.User enduse
+
+fn hello
+  takes {user: User}
+  returns text: Str
+  visibility @public
+  do
+    return User.greet(user)
+endfn

@@ -1,0 +1,19 @@
+id = "V2-TOOL-fix-capability-missing-import"
+rule = "V2-TOOL-fix-capability-missing-import"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "07-diagnostics-and-conformance.md#diagnostics-are-a-language-surface: a missing assert import offers one safe fix computed against its document"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@module.missingRequiredImport"
+level = "@error"
+source = "tests/smoke.vib"
+span = { start = 5, end = 13 }
+fixes = [{ safe = true, expectedRevision = "sha256:14dfcdccdf1f9a87fd176a8f3ac38b67d1093d478f19b67b0a512c269d98d7a4" }]

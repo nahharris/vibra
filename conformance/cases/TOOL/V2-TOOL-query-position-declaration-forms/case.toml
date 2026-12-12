@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-position-declaration-forms"
+rule = "V2-TOOL-query-position-declaration-forms"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: after takes the declaration admits its unwritten sections, in canonical order"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/draft.vib:24'
+include = ["syntax"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

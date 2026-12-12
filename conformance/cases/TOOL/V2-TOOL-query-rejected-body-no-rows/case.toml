@@ -1,0 +1,16 @@
+id = "V2-TOOL-query-rejected-body-no-rows"
+rule = "V2-TOOL-query-rejected-body-no-rows"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a body rejected for a type error shows no performed row, no application rows and no witnesses; its identity, kind and ceiling stay exact"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:262'
+include = ["effects"]
+expand = ["effectWitnesses"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

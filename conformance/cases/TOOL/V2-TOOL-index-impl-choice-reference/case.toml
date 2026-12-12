@@ -1,0 +1,15 @@
+id = "V2-TOOL-index-impl-choice-reference"
+rule = "V2-TOOL-index-impl-choice-reference"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#index-records: a reference written in a choice of an impl block, U8 in type Item of U8 endtype, has as its from the identity of the choice, which the choice's entry of its implementation's members states as id: the block's identity, the implementation record's id, a dot, and the choice's name"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@workspace'
+include = ["index"]
+
+[expect]
+verdict = "accepted"
+index = "index.vibon"

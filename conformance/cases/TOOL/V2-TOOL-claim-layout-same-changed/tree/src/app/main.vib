@@ -1,0 +1,1 @@
+fn f takes {x: I32} labelled {by: I32 be 2i32} returns r: I32 requires Ordered.greater(x 0i32) do return x endfn

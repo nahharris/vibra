@@ -1,0 +1,12 @@
+id = "V2-TOOL-fix-identity-impl-receivers-changed"
+rule = "V2-TOOL-fix-identity-impl-receivers"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: an implementation written in an interface for a builtin receiver is in the interface's claim, so its choice changes it (the second tree)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

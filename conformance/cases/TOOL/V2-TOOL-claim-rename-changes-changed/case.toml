@@ -1,0 +1,12 @@
+id = "V2-TOOL-claim-rename-changes-changed"
+rule = "V2-TOOL-claim-rename-changes"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "02-type-system.md#declared-types: renaming a declaration changes its identity and its claim (the second tree)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

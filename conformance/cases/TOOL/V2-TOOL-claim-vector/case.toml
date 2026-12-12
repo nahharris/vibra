@@ -1,0 +1,12 @@
+id = "V2-TOOL-claim-vector"
+rule = "V2-TOOL-claim-vector"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: the claim vector; the real hello entry differs from its placeholder record"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

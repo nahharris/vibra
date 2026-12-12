@@ -82,7 +82,9 @@ pub const TYPE_HEADS: &[&str] = &["Fn", "Proc", "Intent", "Intrinsic"];
 /// or its `case` list), the signature of a callable (`takes`, `labelled`,
 /// `returns`), the `takes` of a `test`, the body `do`, and the `be` of a
 /// module value. A section that
-/// is not in its kind's row is `@syntax.invalidSection`.
+/// is not in its kind's row is `@syntax.invalidSection`. A row is named by the
+/// kind a tool prints, in camel case: the anonymous `fn` and `proc` are
+/// `anonFn` and `anonProc`.
 pub const ADMISSIBLE_SECTIONS: &[(&str, &[&str])] = &[
     (
         "type",
@@ -123,8 +125,8 @@ pub const ADMISSIBLE_SECTIONS: &[(&str, &[&str])] = &[
             "doc",
         ],
     ),
-    ("anon-fn", &["given", "requires", "ensures"]),
-    ("anon-proc", &["given", "requires", "ensures", "performs"]),
+    ("anonFn", &["given", "requires", "ensures"]),
+    ("anonProc", &["given", "requires", "ensures", "performs"]),
     ("test", &["performs"]),
     ("let", &["visibility", "doc"]),
 ];

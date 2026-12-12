@@ -1,0 +1,11 @@
+fn f
+  returns n: I32
+  do
+    return g()
+endfn
+
+fn g
+  returns n: I32
+  do
+    return 1i32
+endfn

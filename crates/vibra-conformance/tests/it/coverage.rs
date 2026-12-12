@@ -36,6 +36,7 @@
 
 mod m1;
 mod m2;
+mod m3;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -1409,7 +1410,7 @@ fn authority_rows(architecture: &str) -> Vec<(String, Vec<String>)> {
         }
         let Some(cells) = cells(line) else { continue };
         if let [number, _, _, _, attacks, _] = cells.as_slice()
-            && number.starts_with('A')
+            && (number.starts_with('A') || number.starts_with('I'))
             && number.chars().skip(1).all(|c| c.is_ascii_digit())
         {
             let ids = code_spans(attacks)

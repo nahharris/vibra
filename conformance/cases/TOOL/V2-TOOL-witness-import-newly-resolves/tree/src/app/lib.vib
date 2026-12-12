@@ -1,0 +1,6 @@
+fn helper
+  returns n: I32
+  visibility @public
+  do
+    return 7i32
+endfn

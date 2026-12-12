@@ -1,0 +1,1 @@
+{format: @value.v2 typeInfo: {kind: @declared path: @app.model.Shape seed: "sha256:cae5e2bc33104fc3a82ec5e766db4e32945e4f7e8149b69c47c8dbbc32a953e8" arguments: []} value: {kind: @enum typeInfo: {kind: @declared path: @app.model.Shape seed: "sha256:cae5e2bc33104fc3a82ec5e766db4e32945e4f7e8149b69c47c8dbbc32a953e8" arguments: []} variant: @triangle payload: {radius: 1.5f64}}}

@@ -385,6 +385,7 @@ impl<'a> Machine<'a> {
             .map(|(parameter, value)| owned(parameter.ty, value))
             .collect::<Result<Vec<_>, _>>()?;
         let arguments = held.iter().map(Owned::argument).collect::<Vec<_>>();
+        self.charge(crate::evaluate::request_charge(op, &arguments))?;
         let room = self.room();
         let invocation = self.invocation;
         let request = HostRequest {
@@ -402,6 +403,7 @@ impl<'a> Machine<'a> {
             .as_deref_mut()
             .ok_or_else(|| Halt::Unavailable("no host context".to_owned()))?;
         let completion = context.host(request).map_err(fault)?;
+        self.charge(crate::evaluate::reply_charge(op, &completion.reply))?;
         let value = reply_value(&row, completion.reply)?;
         // 06 "Memory": the bytes a call hands the program are compared with
         // what the budget can still account, which is the room measured
@@ -441,6 +443,7 @@ impl<'a> Machine<'a> {
             .map(|((_, ty), value)| to_neutral(self.set, value, &env.apply(ty)))
             .collect::<Result<Vec<_>, _>>()?;
         let invocation = self.invocation.ordinal;
+        self.charge(crate::evaluate::world_charge(op, &values))?;
         let context = self
             .host
             .context
@@ -458,6 +461,7 @@ impl<'a> Machine<'a> {
                     }
                     other => fault(other),
                 })?;
+        self.charge(crate::evaluate::issued_charge(&issued))?;
         let value = issued_value(op, issued)?;
         self.allocated_whole(&value)?;
         Ok(Step::Ret(value))

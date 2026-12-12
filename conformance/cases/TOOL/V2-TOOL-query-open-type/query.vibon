@@ -1,0 +1,15 @@
+{
+  subject: "src/app/main.vib:71"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:db9e23aec9b9cce4de3b8b3f46e18daf53101ba8173ec6a844a3b1f00e560dec" kind: "@fn"}
+  metadata: [
+    "identity": {canonical: "sha256:db9e23aec9b9cce4de3b8b3f46e18daf53101ba8173ec6a844a3b1f00e560dec" kind: "@fn"}
+    "nodeId": "src/app/main.vib#71-73"
+    "resolvedKind": "position"
+    "type": {
+      expectedType: {status: "unavailable" value: @null}
+      observedType: {status: "exact" value: {kind: "@list" arguments: [{kind: "@binder" index: 0u64}]}}
+    }
+  ]
+  expansions: [:]
+}

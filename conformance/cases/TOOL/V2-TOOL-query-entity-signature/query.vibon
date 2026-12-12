@@ -1,0 +1,28 @@
+{
+  subject: "@app.math.double"
+  resolvedKind: "entity"
+  identity: {canonical: "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5" kind: "@fn"}
+  metadata: [
+    "identity": {canonical: "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5" kind: "@fn"}
+    "nodeId": "src/app/math.vib#0-70"
+    "resolvedKind": "entity"
+    "signature": {
+      declaration: {status: "exact" value: {binders: [] typeInfo: {kind: "@fn" parameters: ["@i32"] labels: [:] result: "@i32"}}}
+      application: {status: "unavailable" value: @null}
+      pattern: {status: "unavailable" value: @null}
+      obligations: {status: "exact" value: []}
+    }
+    "source": {
+      span: {
+        sourceId: "src/app/math.vib"
+        start: 0u64
+        end: 70u64
+        startPosition: {line: 1u64 column: 1u64}
+        endPosition: {line: 3u64 column: 6u64}
+      }
+      text: "fn double takes {x: I32} returns r: I32 do\n  return I32.add(x x)\nendfn"
+    }
+    "visibility": ["access": "@private" "representation": @null]
+  ]
+  expansions: [:]
+}

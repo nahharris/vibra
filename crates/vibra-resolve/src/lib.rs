@@ -47,22 +47,29 @@ pub use input::{
     UnitKind,
 };
 pub use snapshot::{
-    RESOLVED_FORMAT, Resolution, ResolvedDeclaration, ResolvedImport, ResolvedModule,
-    ResolvedReference, VisibleLocals,
+    ImportUse, RESOLVED_FORMAT, Resolution, ResolvedDeclaration, ResolvedImport,
+    ResolvedModule, ResolvedReference, VisibleLocals,
 };
 
-use graph::{Graph, ImportTarget};
+use std::collections::BTreeMap;
 
-/// The declaration record of every member of a local `impl` block. Its
-/// identity is its block's, `.`, and its name; its access is that of the
-/// type or interface the block is nested in.
+use graph::{Graph, ImportTarget};
+use vibra_syntax::canonical::type_expr_nodes;
+
+/// The declaration record of every member and every choice of an `impl`
+/// block of a local module, or with `embedded` of an embedded library
+/// module. Its identity is its block's, `.`, and its name; its access is
+/// that of the type or interface the block is nested in. A choice is a
+/// declaration of kind `@associatedType`, as the associated type it chooses
+/// is.
 fn implementation_members(
     graph: &Graph<'_>,
     documents: &[vibra_syntax::Document],
+    embedded: bool,
 ) -> Vec<snapshot::ResolvedDeclaration> {
     let mut records = Vec::new();
     for (module, data) in graph.modules.iter().enumerate() {
-        if data.embedded {
+        if data.embedded != embedded {
             continue;
         }
         let text = documents
@@ -75,16 +82,34 @@ fn implementation_members(
             else {
                 continue;
             };
-            let span = target.span();
-            let written = text.get(span.start()..span.end()).unwrap_or_default();
-            let name = implementation_name(written);
+            let name = implementation_name(text, &type_expr_nodes(&target));
             let identity = implementation_identity(
                 data.package.name(),
                 data.package.version(),
                 &data.path,
                 &owner.name,
-                written,
+                &name,
             );
+            for choice in block.view.choices() {
+                let Some(choice_name) = choice.name() else {
+                    continue;
+                };
+                records.push(snapshot::ResolvedDeclaration {
+                    identity: identity.member(choice_name.text()),
+                    anchor: Anchor::new(
+                        data.package.name(),
+                        data.package.version(),
+                        data.path.clone(),
+                        owner.name.clone(),
+                        DeclarationKind::AssociatedType,
+                        choice_name.text(),
+                    ),
+                    implementation: Some(name.clone()),
+                    access: owner.access,
+                    source_id: data.source_id.clone(),
+                    span: choice.node().span(),
+                });
+            }
             for member in block.view.members() {
                 let Some(member_name) = member.name() else {
                     continue;
@@ -114,6 +139,32 @@ fn implementation_members(
     records
 }
 
+/// Each choice of an `impl` block among `declarations`, by identity, with
+/// the associated type resolution paired it with (`pairings`, by source and
+/// span); a choice the interface declares no associated type for is absent.
+fn chosen<'d>(
+    pairings: &[paths::Pairing],
+    declarations: impl Iterator<Item = &'d snapshot::ResolvedDeclaration>,
+) -> BTreeMap<String, DeclarationId> {
+    let paired = pairings
+        .iter()
+        .filter_map(|(source_id, span, associated)| {
+            Some(((source_id.as_str(), *span), associated.clone()?))
+        })
+        .collect::<BTreeMap<_, _>>();
+    declarations
+        .filter(|declaration| {
+            declaration.implementation.is_some()
+                && declaration.anchor.kind() == DeclarationKind::AssociatedType
+        })
+        .filter_map(|declaration| {
+            let associated =
+                paired.get(&(declaration.source_id.as_str(), declaration.span))?;
+            Some((declaration.identity.as_str().to_owned(), associated.clone()))
+        })
+        .collect()
+}
+
 /// Resolves every module of `input`.
 #[must_use]
 pub fn resolve(input: &ResolveInput) -> Resolution {
@@ -127,8 +178,19 @@ pub fn resolve(input: &ResolveInput) -> Resolution {
     imports::resolve_imports(&mut graph, &mut diagnostics);
     declare::casing(&graph, &mut diagnostics);
     let mut references = Vec::new();
-    let (visible, chain) =
+    let (visible, chain, uses, pairings) =
         paths::resolve_paths(&graph, &mut diagnostics, &mut references);
+    let import_uses = uses
+        .into_iter()
+        .filter_map(|(index, span)| {
+            let import = graph.imports.get(index)?;
+            (!graph.is_embedded(import.module)).then(|| snapshot::ImportUse {
+                source_id: graph.source_id(import.module).to_owned(),
+                import: import.span,
+                span,
+            })
+        })
+        .collect();
     let imports = graph
         .imports
         .iter()
@@ -155,6 +217,35 @@ pub fn resolve(input: &ResolveInput) -> Resolution {
             })
         })
         .collect();
+    let declaration = |decl: &graph::Decl<'_>| snapshot::ResolvedDeclaration {
+        identity: decl.identity.clone(),
+        anchor: decl.anchor.clone(),
+        implementation: None,
+        access: decl.access,
+        source_id: graph.source_id(decl.module).to_owned(),
+        span: decl.span,
+    };
+    let library_declarations: Vec<snapshot::ResolvedDeclaration> = graph
+        .decls
+        .iter()
+        .filter(|decl| graph.is_embedded(decl.module))
+        .map(declaration)
+        .chain(implementation_members(&graph, &documents, true))
+        .collect();
+    let local_members = implementation_members(&graph, &documents, false);
+    let chosen = chosen(&pairings, library_declarations.iter().chain(&local_members));
+    let (library_references, references): (Vec<_>, Vec<_>) = references
+        .into_iter()
+        .map(|(source_id, span, to)| snapshot::ResolvedReference {
+            source_id,
+            span,
+            to,
+        })
+        .partition(|reference| {
+            graph.modules.iter().any(|module| {
+                module.embedded && module.source_id == reference.source_id
+            })
+        });
     let mut resolution = Resolution {
         package: input.package().clone(),
         modules: graph
@@ -171,31 +262,15 @@ pub fn resolve(input: &ResolveInput) -> Resolution {
             .decls
             .iter()
             .filter(|decl| !graph.is_embedded(decl.module))
-            .map(|decl| snapshot::ResolvedDeclaration {
-                identity: decl.identity.clone(),
-                anchor: decl.anchor.clone(),
-                implementation: None,
-                access: decl.access,
-                source_id: graph.source_id(decl.module).to_owned(),
-                span: decl.span,
-            })
-            .chain(implementation_members(&graph, &documents))
+            .map(declaration)
+            .chain(local_members)
             .collect(),
         imports,
-        references: references
-            .into_iter()
-            .filter(|(source_id, _, _)| {
-                !graph
-                    .modules
-                    .iter()
-                    .any(|module| module.embedded && module.source_id == *source_id)
-            })
-            .map(|(source_id, span, to)| snapshot::ResolvedReference {
-                source_id,
-                span,
-                to,
-            })
-            .collect(),
+        references,
+        import_uses,
+        library_declarations,
+        library_references,
+        chosen,
         diagnostics,
         visible,
         chain,

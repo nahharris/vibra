@@ -10,7 +10,7 @@ use std::path::Path;
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 
 use crate::cst::{CstNode, match_brackets};
-use crate::data::{DataNode, DataShaper};
+use crate::data::{DataNode, DataShaper, report_atoms};
 use crate::lexer::{check_encoding, lex};
 use crate::source::SourceOptions;
 
@@ -103,6 +103,18 @@ impl Document {
         self.value.as_ref()
     }
 
+    /// A document whose tree an edit composed rather than the reader read
+    /// (`crate::slot::compose`): `text` is the texts of the tree's leaves in
+    /// order, and it has no diagnostic, since nothing was read.
+    pub(crate) fn composed(
+        mode: DocumentMode,
+        source_id: Option<&str>,
+        text: String,
+        root: CstNode,
+    ) -> Self {
+        Self::finish(mode, source_id, Some(text), Some(root), Vec::new(), None)
+    }
+
     fn finish(
         mode: DocumentMode,
         source_id: Option<&str>,
@@ -171,6 +183,7 @@ fn parse_data_with(
     };
     let lexed = lex(text);
     diagnostics.extend(lexed.diagnostics);
+    report_atoms(text, &lexed.tokens, &mut diagnostics);
     let mut shaper = if check_keys {
         DataShaper::new(text)
     } else {
@@ -223,6 +236,7 @@ pub fn parse_source_with(
     };
     let lexed = lex(text);
     diagnostics.extend(lexed.diagnostics);
+    report_atoms(text, &lexed.tokens, &mut diagnostics);
     let root = crate::source::parse(text, &lexed.tokens, options, &mut diagnostics);
     Document::finish(
         DocumentMode::Source,

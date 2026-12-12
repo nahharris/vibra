@@ -1,0 +1,8 @@
+// A record bound with a tuple pattern: the record form names its fields.
+fn sum
+  takes {pair: {first: I32 second: I32}}
+  returns total: I32
+  do
+    let {first second} be pair endlet
+    return I32.add(first second)
+endfn

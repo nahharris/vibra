@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:query",
+  "description": "The query payload. metadata holds the compact metadata and one optional member per include, expansions one optional member per expansion; each member's shape is its own schema under query/.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["subject", "resolvedKind", "identity", "metadata", "expansions"],
+  "properties": {
+    "subject": { "type": "string" },
+    "resolvedKind": { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/resolvedKind" },
+    "identity": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/identity" }
+      ]
+    },
+    "metadata": {
+      "type": "object",
+      "allOf": [{ "$ref": "urn:vibra:schema:v2:query:compact#/$defs/compact" }],
+      "unevaluatedProperties": false,
+      "properties": {
+        "syntax": { "$ref": "urn:vibra:schema:v2:query:syntax#/$defs/syntax" },
+        "context": { "$ref": "urn:vibra:schema:v2:query:context#/$defs/context" },
+        "source": { "$ref": "urn:vibra:schema:v2:query:source#/$defs/source" },
+        "signature": { "$ref": "urn:vibra:schema:v2:query:signature#/$defs/signature" },
+        "type": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/type" },
+        "effects": { "$ref": "urn:vibra:schema:v2:query:effects#/$defs/effects" },
+        "visibility": { "$ref": "urn:vibra:schema:v2:query:visibility#/$defs/visibility" },
+        "diagnostics": { "$ref": "urn:vibra:schema:v2:query:diagnostics#/$defs/diagnostics" },
+        "diagnostic": { "$ref": "urn:vibra:schema:v2:query:diagnostic#/$defs/diagnostic" },
+        "index": { "$ref": "urn:vibra:schema:v2:query:index#/$defs/index" }
+      }
+    },
+    "expansions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "references": { "$ref": "urn:vibra:schema:v2:query:expansions#/$defs/references" },
+        "members": { "$ref": "urn:vibra:schema:v2:query:expansions#/$defs/members" },
+        "calls": { "$ref": "urn:vibra:schema:v2:query:expansions#/$defs/calls" },
+        "applications": { "$ref": "urn:vibra:schema:v2:query:expansions#/$defs/applications" },
+        "declarations": { "$ref": "urn:vibra:schema:v2:query:expansions#/$defs/declarations" },
+        "effectWitnesses": { "$ref": "urn:vibra:schema:v2:query:effectWitnesses#/$defs/effectWitnesses" }
+      }
+    }
+  }
+}

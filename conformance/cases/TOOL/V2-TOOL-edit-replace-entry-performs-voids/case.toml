@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-replace-entry-performs-voids"
+rule = "V2-TOOL-edit-replace-entry-performs-voids"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: the entry ceiling widened: the approval is voided, cause claim, and the test callers await outside their ceilings"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

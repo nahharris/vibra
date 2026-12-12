@@ -1,0 +1,11 @@
+{
+  subject: "@app.math.double"
+  resolvedKind: "entity"
+  identity: {canonical: "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5" kind: "@fn"}
+  metadata: {identity: {canonical: "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5" kind: "@fn"} nodeId: "src/app/math.vib#0-89" resolvedKind: "entity"}
+  expansions: {references: [
+    {from: "sha256:e2d7831623e373879f3e48f2e0ce61f70ede081a6b00e8377b5384e698547e74" written: "math.double" source: {sourceId: "src/app/main.vib" start: 73u64 end: 84u64} to: "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5"}
+    {from: "sha256:b37b5a1fdb9e65959608447ec9b5d3d3f30d5d85e147291d0a8e511a51d93edd" written: "double" source: {sourceId: "src/app/math.vib" start: 141u64 end: 147u64} to: "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5"}
+    {from: "sha256:b37b5a1fdb9e65959608447ec9b5d3d3f30d5d85e147291d0a8e511a51d93edd" written: "double" source: {sourceId: "src/app/math.vib" start: 148u64 end: 154u64} to: "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5"}
+  ]}
+}

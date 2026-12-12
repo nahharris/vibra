@@ -1,0 +1,20 @@
+id = "V2-TOOL-format-path-dependency-under-dep"
+rule = "V2-TOOL-format-path-dependency-under-dep"
+profile = "toolingV2"
+operation = "format"
+description = "05-tooling.md#formatting: a module of a @path dependency under the workspace's dep/ is a captured module: it is laid out and its candidate text is checked, so its unknown name is reported"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+source = "tree/dep/money/src/money/cents.vib"
+
+[expect]
+verdict = "refuted"
+formatted = "formatted.vib"
+
+[[expect.diagnostics]]
+code = "@name.unknownSymbol"
+level = "@error"
+source = "dep/money/src/money/cents.vib"
+span = { start = 135, end = 142 }

@@ -1,0 +1,1 @@
+proc p returns r: I32 performs {} do return 1i32 endproc

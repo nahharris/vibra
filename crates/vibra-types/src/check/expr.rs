@@ -15,7 +15,7 @@ mod dispatch;
 mod guards;
 mod patterns;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -26,18 +26,19 @@ use vibra_ir::{
     SourceOrigin, Type, Value,
 };
 use vibra_syntax::source::{
-    Argument, Body, Callable, Expr, ExprForm, Ident, If, Let as LetView, Match,
-    MatchArm as ArmView, Pattern, PatternForm, Postfix, Primary, Statement, Suffix,
-    TypeExpr,
+    Argument, Body, Callable, CallableKind, Expr, ExprForm, Ident, If, Let as LetView,
+    Match, MatchArm as ArmView, Pattern, PatternForm, Postfix, Primary, Statement,
+    Suffix, TypeExpr,
 };
 use vibra_syntax::{CstNode, SyntaxKind};
 
-use super::callables::{NotConstant, fold, mark_tail, substitute};
+use super::callables::{NotConstant, callable_form, fold, mark_tail, substitute};
 use super::contract::{CheckedGuard, ClosureContract, Guards, Site, constant_operands};
 use super::declare::{
     BoundData, Entity, NoType, Program, Scope, TypeKind, key_diagnostic,
 };
 use super::effects;
+use super::facts::{self, ExprInputs, NodeKey};
 use super::literal::{self, LiteralFault};
 use super::pattern::{Coverage, LimitReached, Pat};
 use dispatch::Dispatch;
@@ -52,10 +53,14 @@ pub(crate) struct Layout {
     /// The function index of each function of the program.
     pub(crate) functions: Vec<Option<usize>>,
     /// The value of each module value, by global index, whose initializer
-    /// is a constant expression.
+    /// is a constant expression that holds no function value.
     pub(crate) constants: BTreeMap<usize, Value>,
-    /// Whether `constants` is complete; before it is, a default that names a
-    /// module value is left unchecked rather than called not constant.
+    /// The module values, by global index, whose initializer is a constant
+    /// expression that holds a function value, which has no folded value.
+    pub(crate) callable_constants: BTreeSet<usize>,
+    /// Whether `constants` and `callable_constants` are complete; before
+    /// they are, a default that names a module value is left unchecked
+    /// rather than called not constant.
     pub(crate) constants_known: bool,
     /// The static type of the `else` consequence of each type's `where …
     /// else`, by the type's program index, once the invariants are checked.
@@ -345,12 +350,23 @@ enum Piece {
     Skip,
 }
 
+/// What a `let … else` keeps while its fallback is checked: the pattern's
+/// binders, the span of the name of each, the pattern, and the initializer.
+type Waiting = (
+    Vec<Local>,
+    Vec<Option<ByteSpan>>,
+    Option<IrPattern>,
+    Option<Node>,
+);
+
 #[derive(Debug)]
 enum Pending<'a> {
     Nothing,
     /// A `let` binding a generic anonymous callable to `name`.
     GenericLet {
         name: String,
+        /// The span of the name.
+        binder: ByteSpan,
     },
     Let {
         pattern: Option<Pattern<'a>>,
@@ -360,8 +376,9 @@ enum Pending<'a> {
         value_span: ByteSpan,
     },
     /// A `let … else` whose fallback is being checked: the pattern's
-    /// binders, the pattern, and the initializer.
-    Fallback(Box<(Vec<Local>, Option<IrPattern>, Option<Node>)>),
+    /// binders, the span of the name of each, the pattern, and the
+    /// initializer.
+    Fallback(Box<Waiting>),
     Expr {
         span: ByteSpan,
         last: bool,
@@ -432,6 +449,9 @@ struct Local {
 struct Locals {
     locals: Vec<Local>,
     named: BTreeMap<String, Vec<usize>>,
+    /// The span of the name that binds each local, when one is written and
+    /// the check records facts: what a use of it refers to.
+    binders: Vec<Option<ByteSpan>>,
 }
 
 impl Locals {
@@ -443,18 +463,31 @@ impl Locals {
         self.locals.get(index)
     }
 
-    fn push(&mut self, local: Local) {
+    /// Binds `local`, written as the name at `binder`.
+    fn bind(&mut self, local: Local, binder: Option<ByteSpan>) {
         self.named
             .entry(local.name.clone())
             .or_default()
             .push(self.locals.len());
         self.locals.push(local);
+        self.binders.push(binder);
     }
 
-    fn extend(&mut self, locals: impl IntoIterator<Item = Local>) {
+    /// Binds each of `locals`, written as the name at the span beside it.
+    fn extend_bound(
+        &mut self,
+        locals: impl IntoIterator<Item = Local>,
+        binders: impl IntoIterator<Item = Option<ByteSpan>>,
+    ) {
+        let mut binders = binders.into_iter();
         for local in locals {
-            self.push(local);
+            self.bind(local, binders.next().flatten());
         }
+    }
+
+    /// The span of the name that binds the local at `index`.
+    fn binder(&self, index: usize) -> Option<ByteSpan> {
+        self.binders.get(index).copied().flatten()
     }
 
     /// Ends every local from `len` on.
@@ -463,6 +496,7 @@ impl Locals {
             let Some(local) = self.locals.pop() else {
                 break;
             };
+            self.binders.pop();
             if let Some(positions) = self.named.get_mut(&local.name) {
                 positions.pop();
                 if positions.is_empty() {
@@ -475,6 +509,7 @@ impl Locals {
     fn clear(&mut self) {
         self.locals.clear();
         self.named.clear();
+        self.binders.clear();
     }
 
     /// The index of the innermost local named `name`.
@@ -565,7 +600,7 @@ pub(crate) struct ClosureState<'a> {
     instance: Option<Vec<Type>>,
     labelled: Vec<(Ident<'a>, TypeExpr<'a>, Expr<'a>)>,
     next: usize,
-    defaults: Vec<(String, Constant)>,
+    defaults: Vec<(String, Node)>,
     destructured: Vec<Destructure>,
     /// The length of the instantiations when it started.
     instantiations: usize,
@@ -628,6 +663,13 @@ pub(crate) struct BodyChecker<'p, 'a> {
     destinations: BTreeMap<ByteSpan, ByteSpan>,
     /// The span of the written result type of the callable being checked.
     result_span: Option<ByteSpan>,
+    /// Whether the check records facts of this module's nodes: the settled
+    /// pass of a module the recording holds.
+    recording: bool,
+    /// What the name at the head of each expression binds to, by the
+    /// expression's start, with the span of the path it reads, while facts
+    /// are recorded: what [`facts::record_expr`] hands on.
+    paths: BTreeMap<usize, (ByteSpan, facts::Bound)>,
     /// Forms the checked IR cannot hold, reported only when the body has no
     /// other fault.
     gaps: Vec<(ByteSpan, String)>,
@@ -667,8 +709,9 @@ pub(crate) struct Checked {
     pub(crate) node: Option<Node>,
     /// The number of slots its activation has.
     pub(crate) slot_count: usize,
-    /// The constant default of each labelled parameter, in written order.
-    pub(crate) defaults: Vec<(String, Constant)>,
+    /// The default of each labelled parameter, in written order, in its
+    /// checked form ([`BodyChecker::default_value`]).
+    pub(crate) defaults: Vec<(String, Node)>,
     /// The guards of a callable.
     pub(crate) guards: Guards,
     /// The guards of each anonymous callable in it that has one.
@@ -690,6 +733,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             .modules
             .get(module)
             .map_or_else(|| Arc::from(""), |data| Arc::clone(&data.source_id));
+        let recording = layout.constants_known && facts::records(&source_id);
         Self {
             program,
             layout,
@@ -714,6 +758,8 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             self_interface: None,
             destinations: BTreeMap::new(),
             result_span: None,
+            recording,
+            paths: BTreeMap::new(),
             gaps: Vec::new(),
             sites: Vec::new(),
             closures: Vec::new(),
@@ -839,14 +885,14 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         }
     }
 
-    /// Checks each labelled default of `labelled` as a constant of its
-    /// label's type in `signature`: whether one had a fault, and the
-    /// constants, in written order.
+    /// Checks each labelled default of `labelled` as a constant expression
+    /// of its label's type in `signature`: whether one had a fault, and the
+    /// checked defaults, in written order.
     fn labelled_defaults(
         &mut self,
         signature: &FnType,
         labelled: &[(Ident<'a>, TypeExpr<'a>, Expr<'a>)],
-    ) -> (bool, Vec<(String, Constant)>) {
+    ) -> (bool, Vec<(String, Node)>) {
         // A default is checked where nothing can leave a callable.
         self.result = None;
         let mut failed = false;
@@ -878,7 +924,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         patterns: &[Pattern<'a>],
         labelled: &[(Ident<'a>, TypeExpr<'a>, Expr<'a>)],
         scope: CallableScope,
-    ) -> Vec<(String, Constant)> {
+    ) -> Vec<(String, Node)> {
         self.locals.clear();
         self.slots.clear();
         self.frames.clear();
@@ -999,20 +1045,23 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         {
             let span = pattern_span(*pattern, self.text);
             let typed = self.type_pattern(*pattern, span, Some(ty));
+            let binders = self.pattern_binders(&typed, None);
             match typed.lowered {
                 Some(IrPattern::Bind(fresh)) if fresh + 1 == self.slots.len() => {
                     self.slots.pop();
-                    self.locals
-                        .extend(typed.bindings.into_iter().map(|local| Local {
+                    self.locals.extend_bound(
+                        typed.bindings.into_iter().map(|local| Local {
                             slot: index,
                             ..local
-                        }));
+                        }),
+                        binders,
+                    );
                 }
                 Some(IrPattern::Discard) => {}
                 Some(lowered)
                     if self.irrefutable(&typed.cover, ty, span) != Some(false) =>
                 {
-                    self.locals.extend(typed.bindings);
+                    self.locals.extend_bound(typed.bindings, binders);
                     destructured.push((index, ty.clone(), lowered, span));
                 }
                 _ => return None,
@@ -1024,13 +1073,16 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             else {
                 continue;
             };
-            self.locals.push(Local {
-                name: name.text().to_owned(),
-                slot: signature.parameters.len() + at,
-                ty: entries.get(at).map(|(_, ty)| ty.clone()),
-                frame,
-                generic: None,
-            });
+            self.bind_name(
+                Local {
+                    name: name.text().to_owned(),
+                    slot: signature.parameters.len() + at,
+                    ty: entries.get(at).map(|(_, ty)| ty.clone()),
+                    frame,
+                    generic: None,
+                },
+                name.span(),
+            );
         }
         let bound = start..self.slots.len();
         let (failed, guards) = self.guards(views, signature, &destructured, &bound);
@@ -1056,6 +1108,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             let slot = base + index;
             let span = pattern_span(*pattern, self.text);
             let typed = self.type_pattern(*pattern, span, Some(ty));
+            let binders = self.pattern_binders(&typed, None);
             if typed.lowered.is_some()
                 && self.irrefutable(&typed.cover, ty, span) == Some(false)
             {
@@ -1070,20 +1123,21 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 Some(IrPattern::Bind(fresh)) if fresh + 1 == self.slots.len() => {
                     // A bare name binds the parameter's own slot.
                     self.slots.pop();
-                    self.locals.extend(
+                    self.locals.extend_bound(
                         typed
                             .bindings
                             .into_iter()
                             .map(|local| Local { slot, ..local }),
+                        binders,
                     );
                 }
                 Some(IrPattern::Discard) => {}
                 Some(lowered) => {
-                    self.locals.extend(typed.bindings);
+                    self.locals.extend_bound(typed.bindings, binders);
                     destructured.push((slot, ty.clone(), lowered, span));
                 }
                 None => {
-                    self.locals.extend(typed.bindings);
+                    self.locals.extend_bound(typed.bindings, binders);
                     failed = true;
                 }
             }
@@ -1094,13 +1148,16 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             else {
                 continue;
             };
-            self.locals.push(Local {
-                name: name.text().to_owned(),
-                slot: base + params.len() + at,
-                ty: entries.get(at).map(|(_, ty)| ty.clone()),
-                frame,
-                generic: None,
-            });
+            self.bind_name(
+                Local {
+                    name: name.text().to_owned(),
+                    slot: base + params.len() + at,
+                    ty: entries.get(at).map(|(_, ty)| ty.clone()),
+                    frame,
+                    generic: None,
+                },
+                name.span(),
+            );
         }
         (failed, destructured)
     }
@@ -1124,15 +1181,12 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         )
     }
 
-    /// The constant a labelled default of type `ty`, written at `span`,
-    /// denotes, once its value `out` arrived; reports a default that does
-    /// not fit its type or is not a constant expression.
-    fn default_value(
-        &mut self,
-        out: Out,
-        ty: &Type,
-        span: ByteSpan,
-    ) -> Option<Constant> {
+    /// The checked form of a labelled default of type `ty`, written at
+    /// `span`, once its value `out` arrived: one literal when the default
+    /// holds no function value, else its checked node, whose leaves are
+    /// literals, function values, and constant module values. Reports a
+    /// default that does not fit its type or is not a constant expression.
+    fn default_value(&mut self, out: Out, ty: &Type, span: ByteSpan) -> Option<Node> {
         let node = match out.ty {
             Some(Type::Never) => {
                 self.report(
@@ -1162,12 +1216,16 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         // A construction of a type whose `where` has an `else` is no
         // constant expression.
         let program = self.program;
-        let folded = if fallible_construction(program, &node) {
+        // A construction of a type whose `where` has an `else` is decided by
+        // running the predicate: no constant expression, whatever it holds.
+        let fallible = fallible_construction(program, &node);
+        let folded = if fallible {
             Err(NotConstant::Expression)
         } else {
             fold(&node, &self.layout.constants, &|id| program.library_of(id))
         };
-        match folded {
+        let folded = match folded {
+            Err(NotConstant::Expression) if fallible => Err(NotConstant::Expression),
             Ok(value) => {
                 // The default checked at `ty`, binders included, so it holds
                 // nothing at a binder's position; the checked IR keeps a
@@ -1175,12 +1233,12 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 // Unreachable: the default checked at `ty`, so its value is
                 // one of `ty`, and no value has an open type; kept as a
                 // defect net.
-                if let Ok(constant) = Constant::new(ty.at_never(), value) {
-                    Some(constant)
+                return if let Ok(constant) = Constant::new(ty.at_never(), value) {
+                    Some(self.node(IrExpr::Literal(constant), span))
                 } else {
                     self.unavailable(span, "a labelled default of an open type");
                     None
-                }
+                };
             }
             Err(NotConstant::Dict) => {
                 self.report(
@@ -1190,16 +1248,48 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                      is no constant expression: ordering its entries would run that \
                      implementation",
                 );
+                return None;
+            }
+            // A default that holds a function value has no folded value
+            // and keeps its checked form, which its form alone decides.
+            Err(NotConstant::Pending | NotConstant::Expression) => {
+                let layout = self.layout;
+                let is_fn = |function: usize| {
+                    let index =
+                        layout.functions.iter().position(|f| *f == Some(function))?;
+                    let data = program.functions.get(index)?;
+                    Some(data.view.kind() == CallableKind::Fn)
+                };
+                callable_form(
+                    &node,
+                    &layout.constants,
+                    &layout.callable_constants,
+                    &is_fn,
+                )
+            }
+            Err(NotConstant::Procedure) => Err(NotConstant::Procedure),
+        };
+        match folded {
+            Ok(()) => Some(node),
+            Err(NotConstant::Pending) if !self.layout.constants_known => None,
+            Err(NotConstant::Procedure) => {
+                self.report(
+                    DiagnosticCode::TypeNotConstant,
+                    span,
+                    "a labelled default must be a constant expression, and a procedure \
+                     value is none: an anonymous `proc`, the name of a `proc`, and a \
+                     plan stand for effects still to be performed",
+                );
                 None
             }
-            Err(NotConstant::Pending) if !self.layout.constants_known => None,
-            Err(NotConstant::Pending | NotConstant::Expression) => {
+            Err(_) => {
                 self.report(
                     DiagnosticCode::TypeNotConstant,
                     span,
                     "a labelled default must be a constant expression: a literal, an \
-                     atom, `void`, a construction, tuple, record, list, or dict of \
-                     constants, or the name of a constant module value",
+                     atom, `void`, an anonymous `fn`, the name of a `fn`, a construction, \
+                     tuple, record, list, or dict of constants, or the name of a \
+                     constant module value",
                 );
                 None
             }
@@ -1397,6 +1487,52 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         slot
     }
 
+    /// The span of the name that binds each binder of the typed pattern
+    /// `typed`, in the order of its bindings; when facts are recorded, its
+    /// levels, its binders, their types, and the span of the expression
+    /// `source` they are computed from are handed to
+    /// [`facts::record_pattern`].
+    fn pattern_binders(
+        &self,
+        typed: &patterns::Typed<'a>,
+        source: Option<ByteSpan>,
+    ) -> Vec<Option<ByteSpan>> {
+        if self.recording {
+            let bindings = typed
+                .binders
+                .iter()
+                .zip(&typed.bindings)
+                .map(|(binder, local)| (*binder, local.ty.as_ref()))
+                .collect::<Vec<_>>();
+            facts::record_pattern(&facts::PatternInputs {
+                program: self.program,
+                module: self.module,
+                source_id: &self.source_id,
+                levels: &typed.levels,
+                bindings: &bindings,
+                source,
+            });
+        }
+        typed.binders.iter().copied().map(Some).collect()
+    }
+
+    /// Binds `local`, written as the bare name at `binder`: a labelled
+    /// parameter or a result name; the binder is handed to
+    /// [`facts::record_pattern`] when facts are recorded.
+    fn bind_name(&mut self, local: Local, binder: ByteSpan) {
+        if self.recording {
+            facts::record_pattern(&facts::PatternInputs {
+                program: self.program,
+                module: self.module,
+                source_id: &self.source_id,
+                levels: &[],
+                bindings: &[(binder, local.ty.as_ref())],
+                source: None,
+            });
+        }
+        self.locals.bind(local, Some(binder));
+    }
+
     /// The index of the innermost local named `name`.
     fn local_index(&self, name: &str) -> Option<usize> {
         self.locals.innermost(name)
@@ -1448,12 +1584,34 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         Out { ty, node }
     }
 
+    /// Whether this is the final pass over the bodies, whose constants are
+    /// known: the facts and choices of a provisional pass are not final.
+    pub(super) const fn settled(&self) -> bool {
+        self.layout.constants_known
+    }
+
     fn run(&mut self, root: Task<'a>) -> Out {
         let mut tasks = vec![root];
         let mut input: Option<Out> = None;
+        // Each expression begun and not yet done, for its fact: the depth of
+        // the task stack it is done at, its span, the role of its slot, and
+        // the type its context expects.
+        let mut open: Vec<(usize, ByteSpan, Option<facts::NodeRole>, Option<Type>)> =
+            Vec::new();
+        let recorded = self.recording;
         while let Some(task) = tasks.pop() {
             let step = match task {
-                Task::Expr(expr, ctx) => self.start_expr(expr, ctx),
+                Task::Expr(expr, ctx) => {
+                    if recorded {
+                        open.push((
+                            tasks.len(),
+                            expr_span(&expr),
+                            facts::role(&expr),
+                            ctx.expected().cloned(),
+                        ));
+                    }
+                    self.start_expr(expr, ctx)
+                }
                 Task::Return(span) => self.finish_return(span, input.take()),
                 Task::Try(span, operand) => {
                     self.finish_try(span, operand, input.take())
@@ -1473,7 +1631,27 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 Task::Closure(state) => self.step_closure(state, input.take()),
             };
             match step {
-                Step::Done(out) => input = Some(out),
+                Step::Done(out) => {
+                    if open.last().is_some_and(|(depth, ..)| *depth == tasks.len())
+                        && let Some((_, span, role, expected)) = open.pop()
+                    {
+                        let path = self.paths.remove(&span.start());
+                        facts::record_expr(
+                            NodeKey::new(&self.source_id, span),
+                            &ExprInputs {
+                                program: self.program,
+                                layout: self.layout,
+                                role,
+                                expected: expected.as_ref(),
+                                written: self.destinations.contains_key(&span),
+                                observed: out.ty.as_ref(),
+                                node: out.node.as_ref(),
+                                path: path.as_ref(),
+                            },
+                        );
+                    }
+                    input = Some(out);
+                }
                 Step::Child(parent, child) => {
                     tasks.push(parent);
                     tasks.push(child);
@@ -1803,6 +1981,8 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         suffixes: &[(Suffix<'a>, ByteSpan)],
     ) -> (Head, usize) {
         if let Some(index) = self.local_index(name) {
+            let binder = self.locals.binder(index);
+            self.note_path(span, span.end(), facts::Bound::Local(binder));
             if let Some(generic) = self
                 .locals
                 .get(index)
@@ -1814,6 +1994,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         }
         let program = self.program;
         let Some(mut entity) = program.lookup(self.module, name) else {
+            self.note_path(span, span.end(), facts::Bound::Nothing);
             return (Head::Error, 0);
         };
         let mut consumed = 0;
@@ -1827,6 +2008,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                         .get(module)
                         .and_then(|data| data.scope.get(field.text()).copied())
                     else {
+                        self.note_path(span, suffix_span.end(), facts::Bound::Nothing);
                         return (Head::Error, consumed + 1);
                     };
                     entity = next;
@@ -1837,6 +2019,15 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     let Some(data) = program.types.get(index) else {
                         return (Head::Error, consumed + 1);
                     };
+                    let bound = if let Some(&function) = data.members.get(field.text())
+                    {
+                        facts::Bound::Function(function)
+                    } else if data.case(field.text()).is_some() {
+                        facts::Bound::Case(index, field.text().to_owned())
+                    } else {
+                        facts::Bound::Nothing
+                    };
+                    self.note_path(span, suffix_span.end(), bound);
                     if let Some(&function) = data.members.get(field.text()) {
                         let head = if program.supported_fn(function) {
                             Head::Function(function)
@@ -1857,6 +2048,17 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     return (Head::Error, consumed + 1);
                 }
                 Entity::Interface(index) => {
+                    let member = program
+                        .interfaces
+                        .get(index)
+                        .and_then(|data| data.member(field.text()))
+                        .is_some();
+                    let bound = if member {
+                        facts::Bound::Member(index, field.text().to_owned())
+                    } else {
+                        facts::Bound::Nothing
+                    };
+                    self.note_path(span, suffix_span.end(), bound);
                     let supported = program.interfaces.get(index).is_some_and(|data| {
                         data.id.is_some()
                             && data
@@ -1878,6 +2080,16 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             }
         }
         let whole = ByteSpan::new(span.start(), end);
+        let bound = match entity {
+            Entity::Fn(index) => Some(facts::Bound::Function(index)),
+            Entity::Value(index) => Some(facts::Bound::Value(index)),
+            Entity::Type(index) => Some(facts::Bound::Type(index)),
+            Entity::Interface(index) => Some(facts::Bound::Interface(index)),
+            Entity::Module(_) => None,
+        };
+        if let Some(bound) = bound {
+            self.note_path(span, end, bound);
+        }
         let head = match entity {
             Entity::Fn(index) if program.supported_fn(index) => Head::Function(index),
             Entity::Value(index) if program.supported_value(index) => {
@@ -1904,6 +2116,15 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             }
         };
         (head, consumed)
+    }
+
+    /// Notes, while facts are recorded, what the name at `span` binds to,
+    /// with the path it heads, which ends at `end`.
+    fn note_path(&mut self, span: ByteSpan, end: usize, bound: facts::Bound) {
+        if self.recording {
+            self.paths
+                .insert(span.start(), (ByteSpan::new(span.start(), end), bound));
+        }
     }
 
     /// A reference to a declaration this checker does not lower: one of the
@@ -1950,6 +2171,11 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                         _ => None,
                     };
                     if let Some(value) = value {
+                        if self.recording
+                            && let Some(ty) = value.ty.as_ref()
+                        {
+                            facts::record_applied(&self.source_id, callee_span, ty);
+                        }
                         let out =
                             self.field_read(value, name.text(), name.span(), whole);
                         state.head = Head::Value(Box::new(out));
@@ -1969,7 +2195,14 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                             Some(Callee::Contract(interface, member))
                         }
                         Head::Type(index) => self.constructor(index, callee_span),
-                        Head::Value(out) => self.applied_value(*out, callee_span),
+                        Head::Value(out) => {
+                            if self.recording
+                                && let Some(ty) = out.ty.as_ref()
+                            {
+                                facts::record_applied(&self.source_id, callee_span, ty);
+                            }
+                            self.applied_value(*out, callee_span)
+                        }
                         Head::Static(_) => {
                             self.report(
                                 DiagnosticCode::TypeNotApplicable,
@@ -4354,7 +4587,10 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                         pattern_span,
                         state.subject.as_ref(),
                     );
-                    self.locals.extend(typed.bindings);
+                    let subject =
+                        state.view.subject().map(|subject| expr_span(&subject));
+                    let binders = self.pattern_binders(&typed, subject);
+                    self.locals.extend_bound(typed.bindings, binders);
                     state.covers.push((typed.cover, pattern_span));
                     typed.lowered
                 }
@@ -4562,10 +4798,10 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             }
             match statement {
                 Statement::Let(view) => {
-                    if let Some((name, callable, callable_span)) =
+                    if let Some((name, binder, callable, callable_span)) =
                         self.generic_let(&view)
                     {
-                        state.pending = Pending::GenericLet { name };
+                        state.pending = Pending::GenericLet { name, binder };
                         return Step::Child(
                             Task::Body(state),
                             Task::Anon(
@@ -4629,14 +4865,14 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         }
     }
 
-    /// The name, the callable, and its span, of a `let` that binds a generic
+    /// The name, its span, the callable, and its span, of a `let` that binds a generic
     /// anonymous callable to a bare name, which keeps it generic: one with
     /// no written type and no `else`, whose initializer is the callable
     /// alone.
     fn generic_let(
         &self,
         view: &LetView<'a>,
-    ) -> Option<(String, Callable<'a>, ByteSpan)> {
+    ) -> Option<(String, ByteSpan, Callable<'a>, ByteSpan)> {
         if view.written_type().is_some() || view.fallback().is_some() {
             return None;
         }
@@ -4667,7 +4903,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             return None;
         }
         let span = primary_node(postfix).map_or(postfix.node().span(), CstNode::span);
-        Some((name.text().to_owned(), callable, span))
+        Some((name.text().to_owned(), name.span(), callable, span))
     }
 
     /// Takes the value of the statement or fallback that `state` waits for,
@@ -4675,20 +4911,23 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
     fn arrive(&mut self, state: &mut BodyState<'a>, out: Out) -> Option<Task<'a>> {
         match std::mem::replace(&mut state.pending, Pending::Nothing) {
             Pending::Nothing => {}
-            Pending::GenericLet { name } => {
+            Pending::GenericLet { name, binder } => {
                 state.last_type = None;
                 let generic = self.generic.take().map(Rc::new);
                 if generic.is_none() {
                     state.failed = true;
                 }
                 // The name has no slot: each use is a closure of its own.
-                self.locals.push(Local {
-                    name,
-                    slot: 0,
-                    ty: None,
-                    frame: self.frames.len(),
-                    generic: generic.clone(),
-                });
+                self.bind_name(
+                    Local {
+                        name,
+                        slot: 0,
+                        ty: None,
+                        frame: self.frames.len(),
+                        generic: generic.clone(),
+                    },
+                    binder,
+                );
                 state.pieces.push(generic.map(|_| Piece::Skip));
             }
             Pending::Let {
@@ -4698,6 +4937,9 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 written,
                 value_span,
             } => {
+                // A written type decides the bound types; else the
+                // initializer's type does.
+                let source = written.is_none().then_some(value_span);
                 let (ty, node) = match out.ty {
                     Some(Type::Never) => {
                         self.report(
@@ -4729,6 +4971,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     return None;
                 };
                 let typed = self.type_pattern(pattern, pattern_span, ty.as_ref());
+                let binders = self.pattern_binders(&typed, source);
                 let irrefutable = match (&ty, &typed.lowered) {
                     (Some(ty), Some(_)) => {
                         self.irrefutable(&typed.cover, ty, pattern_span)
@@ -4746,6 +4989,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     }
                     state.pending = Pending::Fallback(Box::new((
                         typed.bindings,
+                        binders,
                         typed.lowered,
                         node,
                     )));
@@ -4767,7 +5011,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     );
                     state.failed = true;
                 }
-                self.locals.extend(typed.bindings);
+                self.locals.extend_bound(typed.bindings, binders);
                 let piece = match (typed.lowered, node) {
                     (Some(IrPattern::Discard), Some(node)) => {
                         Some(Piece::Let(None, node))
@@ -4786,8 +5030,8 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 state.pieces.push(piece);
             }
             Pending::Fallback(waiting) => {
-                let (bindings, pattern, value) = *waiting;
-                self.locals.extend(bindings);
+                let (bindings, binders, pattern, value) = *waiting;
+                self.locals.extend_bound(bindings, binders);
                 let piece = match (pattern, value, out.node) {
                     (Some(pattern), Some(value), Some(fallback)) => {
                         Some(Piece::LetElse(Box::new((pattern, value, fallback))))

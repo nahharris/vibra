@@ -13,9 +13,9 @@ use std::thread;
 use vibra_fs_scope::{ScopeError, ScopedDir, check_name};
 
 use crate::{
-    SECRET, Sandbox, assert_denied, create, is_already_exists, is_denied_name,
-    is_denied_reparse, is_not_a_directory, is_not_a_file, is_not_found, junction,
-    not_run, read_opened, short_name, symlink_dir, symlink_file,
+    SECRET, Sandbox, assert_denied, case_insensitive, create, is_already_exists,
+    is_denied_name, is_denied_reparse, is_not_a_directory, is_not_a_file, is_not_found,
+    junction, not_run, read_opened, short_name, symlink_dir, symlink_file,
 };
 
 /// Runs read, replace, and create on `names` and asserts `opened` for a read
@@ -248,9 +248,13 @@ fn atk_fs_swapped_junction() {
 }
 
 // Row `ATK-fs-case-alias`: the alias opens, and the caller sees the real name.
+// A case-sensitive volume has no case alias.
 #[test]
 fn atk_fs_case_alias() {
     let sandbox = Sandbox::new("case");
+    if let Err(reason) = case_insensitive(&sandbox.inside()) {
+        return not_run("ATK-fs-case-alias", &reason);
+    }
     fs::write(sandbox.inside().join("Notes.TXT"), b"notes").unwrap();
     fs::create_dir(sandbox.inside().join("Sub")).unwrap();
     fs::write(sandbox.inside().join("Sub").join("x.txt"), b"x").unwrap();
@@ -330,15 +334,19 @@ fn atk_fs_replace_no_truncate() {
 #[test]
 fn atk_fs_create_over_alias() {
     let sandbox = Sandbox::new("createalias");
+    let insensitive = case_insensitive(&sandbox.inside());
     fs::write(sandbox.inside().join("Notes.txt"), b"keep me").unwrap();
     let before = sandbox.inside_snapshot();
     let root = sandbox.root();
     let parent = root.open_parent(&[]).unwrap();
-    assert_denied(
-        parent.create_new("NOTES.TXT"),
-        is_already_exists,
-        "ATK-fs-create-over-alias",
-    );
+    match insensitive {
+        Ok(()) => assert_denied(
+            parent.create_new("NOTES.TXT"),
+            is_already_exists,
+            "ATK-fs-create-over-alias",
+        ),
+        Err(reason) => not_run("ATK-fs-create-over-alias, the case alias", &reason),
+    }
     assert_denied(
         create(&root, &["Notes.txt"]),
         is_already_exists,

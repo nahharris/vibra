@@ -1,0 +1,37 @@
+{
+  subject: "@app.main.Ranked.impl.\"I32\".rank"
+  resolvedKind: "slot"
+  identity: {
+    kind: "@fn"
+    canonical: "sha256:9e1d6e63aebcc6290a38b1705af3926a1afb3472db4000b328ef046d81bfdb0f.rank"
+  }
+  metadata: {
+    identity: {
+      canonical: "sha256:9e1d6e63aebcc6290a38b1705af3926a1afb3472db4000b328ef046d81bfdb0f.rank"
+      kind: "@fn"
+    }
+    nodeId: "src/app/main.vib#222-316"
+    resolvedKind: "slot"
+  }
+  expansions: {
+    calls: [
+      {
+        callee: @null
+        calleeType: @null
+        dispatch: {
+          contract: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
+          destination: false
+          member: "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
+          receiver: "@i32"
+          selected: "sha256:9e1d6e63aebcc6290a38b1705af3926a1afb3472db4000b328ef046d81bfdb0f.rank"
+          selection: "@static"
+        }
+        kind: "@contract"
+        labels: [:]
+        positional: ["@i32"]
+        resultType: "@i32"
+        source: {end: 401u64 sourceId: "src/app/main.vib" start: 384u64}
+      }
+    ]
+  }
+}

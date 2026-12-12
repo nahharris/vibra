@@ -3,7 +3,11 @@
 //! `docs/spec/04-programs-and-packages.md`, "Decoded values and canonical
 //! bytes": the source-preserving formatter keeps comments, written spellings,
 //! and the written order of fields, elements, and entries, and applies only
-//! the layout rules. It never produces canonical bytes.
+//! the layout rules. It never produces canonical bytes. An atom has one
+//! spelling, its canonical text, which is what it prints: layout inside a
+//! parenthesised part is removed, and a comment there moves to a line of its
+//! own before the line or the value that holds the atom
+//! (`docs/spec/05-tooling.md`, "Formatting").
 //!
 //! The layout rules are those of `docs/spec/01-source-language.md`,
 //! "Canonical format": one space between tokens, none inside brackets or
@@ -13,9 +17,33 @@
 //! of that line, and any other comment stays on its own line before the form
 //! that follows it.
 
+use vibra_syntax::source::Atom;
 use vibra_syntax::{CstNode, SyntaxKind};
 
 use crate::layout::{Item, trailing_comment};
+
+/// The comments written inside an atom, which the layout moves out of the
+/// token to lines of their own before it; none for any other node.
+fn inner_comments(node: &CstNode, text: &str) -> Vec<String> {
+    Atom::of(node, text)
+        .map(|atom| atom.comments().into_iter().map(str::to_owned).collect())
+        .unwrap_or_default()
+}
+
+/// The atom that starts a line: an element, or the key of an entry.
+fn leading_atom(node: &CstNode) -> Option<&CstNode> {
+    match node.kind() {
+        SyntaxKind::Atom => Some(node),
+        SyntaxKind::Entry => node
+            .children()
+            .iter()
+            .find(|child| {
+                !matches!(child.kind(), SyntaxKind::Whitespace | SyntaxKind::Comment)
+            })
+            .filter(|key| key.kind() == SyntaxKind::Atom),
+        _ => None,
+    }
+}
 
 /// One line of a form's contents, before layout.
 struct Line<'a> {
@@ -96,7 +124,7 @@ fn form<'a>(node: &'a CstNode, text: &str, out: &mut Vec<Work<'a>>) {
         } else {
             Item::Space
         }));
-        push_line(line, text, out);
+        push_line(line, text, &Item::Space, out);
     }
     out.push(Work::Emit(Item::Dedent));
     out.push(Work::Emit(Item::Soft));
@@ -104,7 +132,21 @@ fn form<'a>(node: &'a CstNode, text: &str, out: &mut Vec<Work<'a>>) {
     out.push(Work::Emit(Item::End));
 }
 
-fn push_line<'a>(line: &Line<'a>, text: &str, out: &mut Vec<Work<'a>>) {
+/// One line of a form or a document; `separator` ends a line of its own. A
+/// comment inside the atom that starts the line is a line of its own before
+/// it, as a comment written there is.
+fn push_line<'a>(
+    line: &Line<'a>,
+    text: &str,
+    separator: &Item,
+    out: &mut Vec<Work<'a>>,
+) {
+    if let Some(atom) = leading_atom(line.node) {
+        for comment in inner_comments(atom, text) {
+            out.push(Work::Emit(Item::Comment(comment)));
+            out.push(Work::Emit(separator.clone()));
+        }
+    }
     if line.node.kind() == SyntaxKind::Comment {
         out.push(Work::Emit(Item::Comment(comment(line.node, text))));
     } else {
@@ -150,6 +192,25 @@ fn pair<'a>(node: &'a CstNode, text: &str, out: &mut Vec<Work<'a>>) {
                 broke = false;
             }
             _ => {
+                // A comment inside the value's atom is a comment on its own
+                // line before the value.
+                let moved = if seen_colon {
+                    inner_comments(child, text)
+                } else {
+                    Vec::new()
+                };
+                for comment in moved {
+                    if !indented {
+                        out.push(Work::Emit(Item::Indent));
+                        indented = true;
+                    }
+                    if !after_break {
+                        out.push(Work::Emit(Item::Hard));
+                    }
+                    out.push(Work::Emit(Item::Comment(comment)));
+                    out.push(Work::Emit(Item::Hard));
+                    after_break = true;
+                }
                 if seen_colon && !after_break {
                     out.push(Work::Emit(Item::Text(" ".to_owned())));
                 }
@@ -174,7 +235,7 @@ pub(crate) fn document_items(root: &CstNode, text: &str) -> Vec<Item> {
         top.push(Work::Emit(Item::Hard));
     }
     for line in &lines {
-        push_line(line, text, &mut top);
+        push_line(line, text, &Item::Hard, &mut top);
         top.push(Work::Emit(Item::Hard));
     }
     let mut items = Vec::new();
@@ -195,6 +256,12 @@ pub(crate) fn document_items(root: &CstNode, text: &str) -> Vec<Item> {
                     SyntaxKind::Field | SyntaxKind::Entry => {
                         pair(node, text, &mut expanded)
                     }
+                    // An atom is printed as its one canonical text.
+                    SyntaxKind::Atom => items.push(Item::Text(
+                        Atom::of(node, text)
+                            .and_then(|atom| atom.canonical())
+                            .unwrap_or_else(|| node.text(text).to_owned()),
+                    )),
                     _ => items.push(Item::Text(node.text(text).to_owned())),
                 }
                 work.extend(expanded.into_iter().rev());

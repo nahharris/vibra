@@ -390,6 +390,11 @@ fn matches(
         ("result", observation.result.as_deref()),
         ("testRun", observation.test_run.as_deref()),
         ("targetRun", observation.target_run.as_deref()),
+        ("query", observation.query.as_deref()),
+        ("index", observation.index.as_deref()),
+        ("eval", observation.eval.as_deref()),
+        ("observationError", observation.observation_error.as_deref()),
+        ("edit", observation.edit.as_deref()),
     ];
     for (key, path) in expected.snapshots() {
         let snapshot = case.read_bytes(path).map_err(|error| {

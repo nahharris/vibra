@@ -1,0 +1,1 @@
+{format: @project.v2 package: {name: "loose" version: "0.1.0"} targets: [{name: @loose kind: @lib root: "src/loose"}] dependencies: [:]}

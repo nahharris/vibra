@@ -1,0 +1,12 @@
+id = "V2-TOOL-witness-alias-swap-differs"
+rule = "V2-TOOL-witness-alias-swap-differs"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a caller whose text and set of dependencies stay equal when two imports swap their local names: the witness differs, because uses binds the x token to b where it bound a; tree/ and variant/ are the two programs"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

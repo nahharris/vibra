@@ -1,0 +1,12 @@
+id = "V2-TOOL-atom-word-and-string-differ"
+rule = "V2-TOOL-atom-word-and-string-differ"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "01-source-language.md#atoms: @a.b and @a.\"b\" are two constant patterns, with no redundancy diagnostic"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

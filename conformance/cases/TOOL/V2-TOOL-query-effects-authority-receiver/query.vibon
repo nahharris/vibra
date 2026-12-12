@@ -1,0 +1,18 @@
+{
+  subject: "src/app/main.vib:229"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:3dc08168a5fb07bc940e55e169861e4364850826513d21ff9bd33e1998ab9389" kind: "@proc"}
+  metadata: {
+    effects: {
+      enclosing: {status: "exact" value: {identity: {status: "exact" value: {canonical: "sha256:3dc08168a5fb07bc940e55e169861e4364850826513d21ff9bd33e1998ab9389" kind: "@proc"}} kind: {status: "exact" value: "operation"} ceiling: {status: "exact" value: {roots: [{path: "@app.main.Clock" seed: "sha256:60e30ebe72481b0bcea491f2e24f2ac6adca0474aeb9787974b6185d19d73fa3"} {path: "@app.main.Log" seed: "sha256:19ed28f8a5411245910eb5cf7feb56f53f8e336aed44beb6433bf9a89608cf52"}]}} performed: {status: "exact" value: {roots: [{path: "@app.main.Log" seed: "sha256:19ed28f8a5411245910eb5cf7feb56f53f8e336aed44beb6433bf9a89608cf52"}]}}}}
+      application: {status: "exact" value: @null}
+      target: {status: "exact" value: @null}
+      authority: {status: "exact" value: [{name: "log" operationInterface: {path: "@app.main.Log" seed: "sha256:19ed28f8a5411245910eb5cf7feb56f53f8e336aed44beb6433bf9a89608cf52"} leaf: @null policy: @null limits: @null status: "unavailable"}]}
+      awaited: {status: "exact" value: @null}
+    }
+    identity: {canonical: "sha256:3dc08168a5fb07bc940e55e169861e4364850826513d21ff9bd33e1998ab9389" kind: "@proc"}
+    nodeId: "src/app/main.vib#229-232"
+    resolvedKind: "position"
+  }
+  expansions: [:]
+}

@@ -1,0 +1,18 @@
+{
+  subject: "src/app/main.vib:391"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:63db04aa219f67a8c2a7a71b81c6c5282c808bea87b8e912ba3a4e3068b55461" kind: "@proc"}
+  metadata: {
+    effects: {
+      enclosing: {status: "exact" value: {identity: {status: "exact" value: {canonical: "sha256:63db04aa219f67a8c2a7a71b81c6c5282c808bea87b8e912ba3a4e3068b55461" kind: "@proc"}} kind: {status: "exact" value: "proc"} ceiling: {status: "exact" value: {roots: [{path: "@std.fs.DirReadText" seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"} {path: "@std.fs.DirWriteText" seed: "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"}]}} performed: {status: "exact" value: {roots: [{path: "@std.fs.DirReadText" seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"} {path: "@std.fs.DirWriteText" seed: "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"}]}}}}
+      application: {status: "exact" value: {immediate: {roots: []} latent: {roots: [{path: "@std.fs.DirWriteText" seed: "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"}]} awaitSite: {sourceId: "src/app/main.vib" start: 367u64 end: 409u64}}}
+      target: {status: "exact" value: @null}
+      authority: {status: "exact" value: [{name: "reader" operationInterface: {path: "@std.fs.DirReadText" seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"} leaf: @null policy: @null limits: @null status: "unavailable"} {name: "writer" operationInterface: {path: "@std.fs.DirWriteText" seed: "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"} leaf: @null policy: @null limits: @null status: "unavailable"}]}
+      awaited: {status: "exact" value: {operation: "fs.writeText" delivery: "@once" binding: {status: "unavailable" value: @null}}}
+    }
+    identity: {canonical: "sha256:63db04aa219f67a8c2a7a71b81c6c5282c808bea87b8e912ba3a4e3068b55461" kind: "@proc"}
+    nodeId: "src/app/main.vib#373-409"
+    resolvedKind: "position"
+  }
+  expansions: [:]
+}

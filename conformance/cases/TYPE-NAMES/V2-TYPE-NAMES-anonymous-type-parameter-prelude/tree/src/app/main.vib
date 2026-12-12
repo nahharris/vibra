@@ -1,0 +1,6 @@
+fn f
+  returns r: I32
+  do
+    let id be fn(Str) takes {x: Str} returns s: Str do return x endfn endlet
+    return 1i32
+endfn

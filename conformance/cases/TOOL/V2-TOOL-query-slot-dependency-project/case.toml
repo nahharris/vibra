@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-dependency-project"
+rule = "V2-TOOL-query-slot-dependency-project"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: the project file of a @path dependency is a confined data document of the workspace"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@"money/project.vibon".targets'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

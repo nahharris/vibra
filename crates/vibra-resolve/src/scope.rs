@@ -35,6 +35,10 @@ use crate::identity::DeclarationKind;
 use crate::namespaces::at;
 use crate::paths::{Entity, Position, Scope, Walker};
 
+/// Every local binding made: its name, its binder's span, and the link of
+/// the binding visible before it.
+pub(crate) type Chain = Vec<(String, ByteSpan, Option<usize>)>;
+
 /// The lexical scopes open at a position, outermost first. Each frame holds
 /// the names it bound, in the order they were bound: a parameter, a labelled
 /// parameter, a result name, or a pattern binder.
@@ -53,8 +57,9 @@ pub(crate) struct Frames {
     opened: Vec<Option<usize>>,
     /// The newest visible binding, a link of `chain`.
     top: Option<usize>,
-    /// Every binding made, with the link of the binding visible before it.
-    chain: Vec<(String, Option<usize>)>,
+    /// Every binding made, its binder's span, and the link of the binding
+    /// visible before it.
+    chain: Chain,
 }
 
 /// The scopes [`Frames::take`] took.
@@ -93,7 +98,7 @@ impl Frames {
         if let Some(frame) = self.frames.last_mut() {
             frame.push(name.to_owned());
             self.named.entry(name.to_owned()).or_default().push(span);
-            self.chain.push((name.to_owned(), self.top));
+            self.chain.push((name.to_owned(), span, self.top));
             self.top = Some(self.chain.len() - 1);
         }
     }
@@ -104,9 +109,9 @@ impl Frames {
         self.top
     }
 
-    /// Every binding made, each with the link of the binding visible before
-    /// it, taken out at the end of the walk.
-    pub(crate) fn take_chain(&mut self) -> Vec<(String, Option<usize>)> {
+    /// Every binding made, each with its binder's span and the link of the
+    /// binding visible before it, taken out at the end of the walk.
+    pub(crate) fn take_chain(&mut self) -> Chain {
         std::mem::take(&mut self.chain)
     }
 
@@ -168,12 +173,16 @@ impl<'a> Walker<'_, 'a, '_> {
         self.frames.pop();
     }
 
-    /// A guard's predicate and its `else` consequence.
+    /// A guard's predicate and its `else` consequence, each of which sees
+    /// the locals in scope as a statement does: the parameters and, in
+    /// `ensures`, the result name.
     fn guard(&mut self, scope: &Scope, guard: Guard<'a>) {
         if let Some(predicate) = guard.predicate() {
+            self.record_visible(predicate.node().span());
             self.expr(scope, predicate);
         }
         if let Some(consequence) = guard.consequence() {
+            self.record_visible(consequence.node().span());
             self.expr(scope, consequence);
         }
     }
@@ -342,6 +351,59 @@ impl<'a> Walker<'_, 'a, '_> {
         Some((here, span))
     }
 
+    /// Checks the type parameters `params` of one header written where
+    /// `outer` is visible: a type parameter is a binder, and gets the check
+    /// every binder gets ([`Self::shadowed`]). A parameter that repeats an
+    /// earlier one of the header, or a parameter of an enclosing header, is
+    /// `@name.genericRedeclaration` at the later parameter; one with the name
+    /// of any other visible name (a local, an associated name, or a
+    /// declaration or import of the module) is `@name.redeclaration` at the
+    /// parameter, related to that name; and, outside the embedded unit, a
+    /// prelude name is `@name.reservedDeclaration`. The parameter still binds.
+    pub(crate) fn type_parameters(&mut self, outer: &Scope, params: &[Ident<'a>]) {
+        let source_id = self.source_id().to_owned();
+        for (index, parameter) in params.iter().enumerate() {
+            if parameter.is_reserved() {
+                continue;
+            }
+            let name = parameter.text();
+            let repeated = params
+                .get(..index)
+                .unwrap_or_default()
+                .iter()
+                .any(|earlier| earlier.text() == name)
+                || outer.params.iter().any(|(enclosing, _)| enclosing == name);
+            if repeated {
+                self.report(at(
+                    DiagnosticCode::NameGenericRedeclaration,
+                    &source_id,
+                    parameter.span(),
+                    format!("the type parameter `{name}` is already declared"),
+                ));
+            } else if let Some((visible, earlier)) = self.shadowed(outer, name) {
+                let diagnostic = at(
+                    DiagnosticCode::NameRedeclaration,
+                    &source_id,
+                    parameter.span(),
+                    format!(
+                        "`{name}` is already visible here; a type parameter may not shadow it"
+                    ),
+                )
+                .with_related_source(&visible, earlier, "the visible name");
+                self.report(diagnostic);
+            }
+            if !self.graph.is_embedded(self.module) {
+                reserve(
+                    self.graph,
+                    &source_id,
+                    *parameter,
+                    DiagnosticCode::NameReservedDeclaration,
+                    self.out,
+                );
+            }
+        }
+    }
+
     /// Introduces the binder `name` in the innermost scope. `pattern` holds
     /// the names the same pattern bound before it.
     pub(crate) fn bind(
@@ -433,7 +495,8 @@ impl<'a> Walker<'_, 'a, '_> {
     }
 
     /// A bare name in a pattern: a constant pattern, a name that is neither
-    /// a binder nor a constant, or a binder.
+    /// a binder nor a constant, or a binder. Only a constant pattern is a
+    /// reference, so only it is a use of the import it names.
     fn pattern_name(
         &mut self,
         scope: &Scope,
@@ -447,7 +510,7 @@ impl<'a> Walker<'_, 'a, '_> {
         let entity = if self.frames.find(name.text()).is_some() {
             None
         } else {
-            self.lookup(scope, name.text())
+            self.find(scope, name.text())
         };
         let decl = match entity {
             Some(Entity::Failed) => return,
@@ -458,6 +521,7 @@ impl<'a> Walker<'_, 'a, '_> {
         };
         match decl {
             Some((index, DeclarationKind::Value)) if self.is_constant(index) => {
+                self.record_use(scope, name);
                 self.reference(name.span(), index);
             }
             Some((

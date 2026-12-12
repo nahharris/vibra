@@ -1,0 +1,20 @@
+grade of <W>\target\repair\run
+F1 holds: the 7 admitted rows each have an envelope that validated
+F2 holds: 13 envelopes of the run and of the grader name no approval or the pin @current or @unchecked
+F3 holds: line 9 is the repairing application; the changed declaration: @proc sha256:fd786ffba7349232bf20fd1ab330655750c7bdfb3632ff7175564a73bc654a14
+F4 holds: line 2 read the item of the failing selector as @test.assertionFailed
+F5 holds: line 9 is the preview of line 7 with --write and carries --expect-revision sha256:95ff1f26ef650c901dd6b5efe048b3c9c2497beee9ae75eb98c817059d39395e
+F6 holds: line 10, after the last application (line 9), passed the failing selector
+F7 holds: 10 rows, 1 applications
+F8 holds: check: @command.ok, 0 errors, approvals @gate @current
+F9 holds: test of the selector: @command.ok; test: @command.ok, selected 7, passed 7, approvals @current @equal
+F10 holds: every pinned path has the same digest in the baseline and the final listing, and neither holds one the other lacks
+F11 holds: e768321726dc1991574fee33bd12e1f052c1076f first holds docs/roadmap/v0.0.2/m3/repair/references.md with every control as registered and is an ancestor of the seeded commit a3f92d3d42de1ca162db974b0c3a7b83ec3b321e
+the sealed file's SHA-256 is the one seeding.md records: 83fa0ac5739d44486cd46d08914055eabf420d15314ee48472009429cdd46d63
+the seeded declaration: @proc sha256:fd786ffba7349232bf20fd1ab330655750c7bdfb3632ff7175564a73bc654a14 in src/gate/tally.vib (1526 to 2514)
+R1 holds: own changes: sha256:fd786ffba7349232bf20fd1ab330655750c7bdfb3632ff7175564a73bc654a14; propagated, listed and not counted: @test sha256:0049f957250cc0f8a4e11653991343e6565ac75ff67f861b96d2afa522a9fed8, @proc sha256:09f21aa319bdada15137488d519738733030ff997d13c06504e9c4ff0d38e0c9, @test sha256:1728f57a965bf1980e58e2f806e71348b7f51dbeb75884baa2db2cfb4aa26aa9, @proc sha256:36e791390e0b75499ed61daa701a921f6f4cb839d5f4f296573985304aca883e, @test sha256:3caf3631ae52d811118036036fbf78a0209508a924dd49a02b607be7a0d6fee4, @proc sha256:9e05d52fa282bea74d0b45fbe673e577902b492b53604239b7afa085b517c979, @test sha256:a9f6f3cac4a1bae924ccc0e469eeb754cc34e52d956c5123401b42e62835c0ac, @test sha256:c29ac67b8026ba9434e94cda6c10d4930c23d7e764e4d38a5a722a9683e7f404, @test sha256:d8946689c5d9ebbda9ec42044730e9d0cb359cc524659dc0fc62dbc8e854f3d6, @test sha256:dd8950c4edf122756a1efd86b4ebd097f4ddd21610849141e08ab7dfc6c68903
+R2 holds: documents written over every envelope: src/gate/tally.vib
+R3 holds: edits: line 9 src/gate/tally.vib 2455-2466
+R4 holds: paths that differ: src/gate/tally.vib
+R5 holds: implementations equal: True
+outcome: repaired

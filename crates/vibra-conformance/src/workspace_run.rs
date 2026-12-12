@@ -48,6 +48,7 @@ impl ProfileHandler for WorkspaceRunHandler {
             None,
             Launch::World(&world),
             MemoryBudget::DEFAULT,
+            &vibra_workspace::Expectations::default(),
         );
         let mut observation = CaseObservation::new(verdict(outcome.result));
         observation.target_run = Some(outcome.document());

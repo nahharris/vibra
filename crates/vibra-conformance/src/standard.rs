@@ -4,12 +4,15 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::corpus::Case;
+use crate::edit::EditHandler;
+use crate::eval::EvalHandler;
 use crate::format::FormatHandler;
 use crate::interpret::InterpretHandler;
 use crate::profile::{
     CaseObservation, ConformanceProfile, HandlerError, ProfileHandler,
 };
 use crate::project::{ProjectDecodeHandler, SourceGraphHandler};
+use crate::query::QueryHandler;
 use crate::reader::ReaderV2Handler;
 use crate::resolve::ResolveHandler;
 use crate::workspace_check::WorkspaceCheckHandler;
@@ -96,6 +99,10 @@ impl ProfileDispatcher {
                 required,
                 provided,
                 observation: Box::new(observation),
+            },
+            Err(error) if error.is_unavailable() => DispatchResult::Unavailable {
+                required,
+                reason: error.message().to_owned(),
             },
             Err(error) => DispatchResult::Failed {
                 required,
@@ -185,7 +192,9 @@ pub enum DispatchResult {
 /// The reader runs under `readerV2`; the project decoder, the source graph,
 /// resolution, and the workspace check run under `staticV2`; `interpret`,
 /// `workspaceRun`, and `workspaceTest` run under `interpreterV2`; `format`
-/// runs under `toolingV2`. Every other operation has no handler yet.
+/// runs under `toolingV2`. The `query` and `edit` handlers, under
+/// `toolingV2`, and the `eval` handler, under `interpreterV2`, answer every
+/// case unavailable until their operations are supported.
 /// The binary and the host tests build this one dispatcher, so the two cannot
 /// disagree about which handlers exist.
 #[must_use]
@@ -199,5 +208,8 @@ pub fn standard_dispatcher() -> ProfileDispatcher {
         .with_handler(ConformanceProfile::InterpreterV2, InterpretHandler)
         .with_handler(ConformanceProfile::InterpreterV2, WorkspaceRunHandler)
         .with_handler(ConformanceProfile::InterpreterV2, WorkspaceTestHandler)
+        .with_handler(ConformanceProfile::InterpreterV2, EvalHandler)
         .with_handler(ConformanceProfile::ToolingV2, FormatHandler)
+        .with_handler(ConformanceProfile::ToolingV2, QueryHandler)
+        .with_handler(ConformanceProfile::ToolingV2, EditHandler)
 }

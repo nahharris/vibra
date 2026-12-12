@@ -1,0 +1,11 @@
+{
+  subject: "@\"project.vibon\".dependencies.\"money\""
+  resolvedKind: "slot"
+  identity: @null
+  metadata: {
+    identity: @null
+    nodeId: "project.vibon#357-384"
+    resolvedKind: "slot"
+  }
+  expansions: [:]
+}

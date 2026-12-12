@@ -1,0 +1,12 @@
+id = "V2-TOOL-claim-interface-member-added-changed"
+rule = "V2-TOOL-claim-interface-member-added"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: an abstract member added changes the interface's claim and not the other member's (the second tree)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

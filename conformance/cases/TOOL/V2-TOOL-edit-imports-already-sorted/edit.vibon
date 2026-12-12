@@ -1,0 +1,16 @@
+{
+  plan: {
+    schemaVersion: 2u64
+    toolVersion: "0.0.1"
+    workspaceRevision: "sha256:74c374957a286f0c883f7a0a0a54dcd5dcca5d6e66baccbfef7ac0445798744d"
+    operations: [{kind: "@imports" path: "src/app/main.vib"}]
+    documents: []
+    edits: []
+    resultingDiagnostics: []
+    postconditions: []
+    voids: []
+    complete: true
+  }
+  applied: true
+  resultingRevision: "sha256:74c374957a286f0c883f7a0a0a54dcd5dcca5d6e66baccbfef7ac0445798744d"
+}

@@ -1,0 +1,12 @@
+id = "V2-GRANT-approval-stale-helper"
+rule = "V2-GRANT-approval-stale-helper"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a helper of the test unit that no selected test names changed: the unit is pinned whole, so the approval is stale with that file as cause"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

@@ -1,0 +1,5 @@
+use @std.assert enduse
+
+test "starts"
+  do
+endtest

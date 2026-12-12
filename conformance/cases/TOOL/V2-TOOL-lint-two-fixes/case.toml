@@ -1,0 +1,27 @@
+id = "V2-TOOL-lint-two-fixes"
+rule = "V2-TOOL-lint-two-fixes"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#command-surface: a duplicate root in a module of @app and a missing assert import in a test module: lint plans one edit in each document, and its result has no error"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@effect.duplicateRoot"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 193, end = 204 }
+related = [{ source = "src/app/main.vib", span = { start = 181, end = 192 } }]
+fixes = [{ safe = true, expectedRevision = "sha256:b071b1b66393b4933888ff777cda76564c40d640a95973ff8e43a9e6c4d15663" }]
+
+[[expect.diagnostics]]
+code = "@module.missingRequiredImport"
+level = "@error"
+source = "tests/smoke.vib"
+span = { start = 5, end = 13 }
+fixes = [{ safe = true, expectedRevision = "sha256:14dfcdccdf1f9a87fd176a8f3ac38b67d1093d478f19b67b0a512c269d98d7a4" }]

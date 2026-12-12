@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-signature-no-record"
+rule = "V2-TOOL-query-signature-no-record"
+profile = "toolingV2"
+operation = "query"
+description = "06-runtime.md#open-signatures: an impl block has an implementation record and no signature record, so its signature declaration is exact and null"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.main.User.impl."Printable"'
+include = ["signature"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

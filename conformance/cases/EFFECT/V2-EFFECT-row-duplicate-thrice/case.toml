@@ -1,0 +1,26 @@
+id = "V2-EFFECT-row-duplicate-thrice"
+rule = "V2-EFFECT-row-duplicate-thrice"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "03-effects.md#effect-ceilings: a row that names one interface three times is @effect.duplicateRoot at each later entry, related to the first: two diagnostics"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@effect.duplicateRoot"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 112, end = 122 }
+related = [{ source = "src/app/main.vib", span = { start = 101, end = 111 } }]
+
+[[expect.diagnostics]]
+code = "@effect.duplicateRoot"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 123, end = 133 }
+related = [{ source = "src/app/main.vib", span = { start = 101, end = 111 } }]

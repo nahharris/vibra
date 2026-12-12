@@ -1,0 +1,11 @@
+{
+  subject: "@tests.math.\"doubles\""
+  resolvedKind: "slot"
+  identity: {canonical: "sha256:7a142629c9db9b353598f177a9e7748622f513f6a1daa81749feb8223d679283" kind: "@test"}
+  metadata: {
+    identity: {canonical: "sha256:7a142629c9db9b353598f177a9e7748622f513f6a1daa81749feb8223d679283" kind: "@test"}
+    nodeId: "tests/math.vib#24-67"
+    resolvedKind: "slot"
+  }
+  expansions: [:]
+}

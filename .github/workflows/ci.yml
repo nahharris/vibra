@@ -60,12 +60,10 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: cargo fmt --all --check
 
-      # The workspace has no `cfg(target_os = "macos")` code. Its `cfg(unix)`
-      # code is linted on Ubuntu and its `cfg(windows)` code on Windows, so
-      # macOS adds no lint coverage. macOS still builds and tests below. A
-      # macOS-specific item would need this condition changed.
+      # Each platform has code of its own: `cfg(windows)`, `cfg(target_os =
+      # "linux")`, and `cfg(target_os = "macos")` items of the file-scope
+      # adapter. So the lints run on all three.
       - name: Lints
-        if: matrix.os != 'macos-latest'
         run: cargo clippy --locked --offline --workspace --all-targets --all-features -- -D warnings
 
       - name: Tests

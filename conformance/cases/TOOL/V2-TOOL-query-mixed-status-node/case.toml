@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-mixed-status-node"
+rule = "V2-TOOL-query-mixed-status-node"
+profile = "toolingV2"
+operation = "query"
+description = "07-diagnostics-and-conformance.md#recovery: one node holds exact, recovered, and unavailable fields, each on its own"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:113'
+include = ["context", "type", "signature"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

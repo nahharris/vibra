@@ -1,0 +1,25 @@
+// `double` in a comment stays as it is written.
+
+use @app.math enduse
+
+fn eight
+  returns r: I32
+  visibility @public
+  do
+    return math.double(4i32)
+endfn
+
+fn spelled
+  returns text: Str
+  visibility @public
+  do
+    let double be "double" endlet
+    return double
+endfn
+
+fn kind
+  returns name: Atom
+  visibility @public
+  do
+    return @double
+endfn

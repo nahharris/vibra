@@ -1,20 +1,21 @@
 //! The directory driver: `@host.fs.directory` through `Context` over a
 //! `SystemDriver`, on the real filesystem (M2 step 31).
 //!
-//! On Windows each row makes its objects in a new temporary directory whose
+//! Where the adapter exists (`vibra_fs_scope::supported`: Windows, Linux,
+//! and macOS) each row makes its objects in a new temporary directory whose
 //! `r` is the held root and whose `outside` is a sibling the attacks aim at.
 //! `P(…)` in a row's name is the root grant's policy. After a refused write
 //! the row reads the directory with `std::fs`: "unchanged" means the listing
 //! of `r`, recursively, and the bytes of every file equal what they were
 //! before the call. A row that needs an object the machine cannot make (a
-//! symbolic link, a junction, an 8.3 short name, a case-sensitive directory,
-//! a file identity from `fsutil`) prints `NOT RUN <row>: <reason>` and
-//! returns; run with `--nocapture` to see such lines.
+//! symbolic link, a junction, an 8.3 short name, a case alias on a
+//! case-sensitive volume, a case-sensitive directory, a file identity from
+//! `fsutil`) prints `NOT RUN <row>: <reason>` and returns.
 //!
-//! The rows "names agree with the adapter" and "no remove and no rename" run
-//! on every platform, and "not Windows" on Linux and macOS.
+//! The rows "names agree with the adapter", "no remove and no rename", and
+//! "a driver where the adapter is" run on every platform.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use vibra_syntax::decode_string;
 
@@ -47,8 +48,9 @@ fn names_agree_with_the_adapter() {
 
 // --- No remove and no rename -----------------------------------------------
 
-/// The identifiers of a delete disposition, a delete access, a rename, and
-/// a removal, which neither the adapter nor the driver names.
+/// The identifiers of a delete disposition, a delete access, a rename, a
+/// removal, and the adapter's publish primitive, which the driver names
+/// none of.
 const MUTATIONS: &[&str] = &[
     "DELETE",
     "FILE_DELETE_ON_CLOSE",
@@ -68,6 +70,15 @@ const MUTATIONS: &[&str] = &[
     "remove_file",
     "remove_dir",
     "remove_dir_all",
+    "rename_into",
+    "create_for_publish",
+    "create_directory",
+    "preflight",
+    "lock",
+    "flush",
+    "is_still",
+    "RenameMode",
+    "LockMode",
 ];
 
 /// The identifiers of `source` outside comments and `#[cfg(test)]`
@@ -115,44 +126,22 @@ fn mutations(source: &str) -> Vec<String> {
         .collect()
 }
 
-fn rust_sources(directory: &Path, found: &mut Vec<PathBuf>) {
-    for entry in std::fs::read_dir(directory).expect("a source directory") {
-        let path = entry.expect("an entry").path();
-        if path.is_dir() {
-            rust_sources(&path, found);
-        } else if path.extension().is_some_and(|extension| extension == "rs") {
-            found.push(path);
-        }
-    }
-}
-
-/// Row "no remove and no rename": `vibra-fs-scope/src` and the directory
-/// driver name no delete disposition or delete access, no rename, and no
-/// removal (03 Actions: "Append, remove, and rename do not exist yet").
+/// Row "no remove and no rename": the directory driver names no delete
+/// disposition or delete access, no rename, no removal, and none of the
+/// adapter's publish primitive (03 Actions: "Append, remove, and rename do not
+/// exist yet"). The adapter itself has the publish primitive, which only the
+/// workspace engine's publisher calls.
 #[test]
 fn no_remove_and_no_rename() {
-    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut files = vec![manifest.join("src").join("system").join("fs.rs")];
-    rust_sources(
-        &manifest.join("..").join("vibra-fs-scope").join("src"),
-        &mut files,
-    );
-    assert!(
-        files.iter().any(|path| path.ends_with("windows.rs")),
-        "the scan reads the adapter"
-    );
-    let found = files
-        .iter()
-        .flat_map(|path| {
-            let source = std::fs::read_to_string(path).expect("a readable source");
-            mutations(&source)
-                .into_iter()
-                .map(move |line| format!("{}:{line}", path.display()))
-        })
-        .collect::<Vec<_>>();
+    let driver = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("src")
+        .join("system")
+        .join("fs.rs");
+    let source = std::fs::read_to_string(&driver).expect("a readable source");
+    let found = mutations(&source);
     assert!(
         found.is_empty(),
-        "the adapter or the driver can remove or rename:\n{}",
+        "the driver can remove, rename, or publish:\n{}",
         found.join("\n")
     );
 }
@@ -174,6 +163,10 @@ fn the_mutation_scan_finds_each_form() {
         mutations("    FileDispositionInformation,\n"),
         ["1: `FileDispositionInformation`"]
     );
+    assert_eq!(
+        mutations("    staged.rename_into(&parent, leaf, mode)?;\n"),
+        ["1: `rename_into`"]
+    );
     assert!(mutations("share: FILE_SHARE_DELETE,\n").is_empty());
     assert!(mutations("// a created entry is never removed or renamed\n").is_empty());
     assert!(
@@ -188,31 +181,32 @@ fn the_mutation_scan_finds_each_form() {
     );
 }
 
-// --- Not Windows -----------------------------------------------------------
+// --- A driver where the adapter is -----------------------------------------
 
-/// Row "not Windows": the platform has no directory driver, so admission
-/// refuses a target that binds one.
-#[cfg(not(windows))]
+/// Row "a driver where the adapter is": the system driver offers the
+/// directory driver exactly where `vibra_fs_scope::supported` says the
+/// adapter exists; on any other platform it has none, so admission refuses a
+/// target that binds one.
 #[test]
-fn not_windows() {
+fn a_driver_where_the_adapter_is() {
     use vibra_host::driver::Driver;
     use vibra_host::recipe::Provider;
     use vibra_host::system::{SystemDriver, SystemInputs};
 
     let driver = SystemDriver::new(SystemInputs::process(Vec::new()));
-    assert_eq!(driver.identity(Provider::FsDirectory), None);
+    assert_eq!(
+        driver.identity(Provider::FsDirectory).is_some(),
+        vibra_fs_scope::supported()
+    );
 }
 
-// The Windows filesystem helpers of `vibra-fs-scope`'s tests.
-#[cfg(windows)]
+// The filesystem helpers of `vibra-fs-scope`'s tests.
 #[path = "../../../vibra-fs-scope/tests/it/windows.rs"]
 mod windows;
 
-#[cfg(windows)]
-mod on_windows {
+mod on_disk {
     use std::collections::BTreeMap;
-    use std::fs::{self, File, OpenOptions};
-    use std::os::windows::fs::OpenOptionsExt;
+    use std::fs;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -232,8 +226,8 @@ mod on_windows {
     use vibra_ir::external::host::{HostInterface, HostOp};
 
     use super::windows::{
-        Node, case_sensitive, file_id, junction, not_run, short_name, snapshot,
-        symlink_file,
+        Node, case_insensitive, case_sensitive, file_id, junction, not_run, short_name,
+        snapshot, symlink_file,
     };
     use crate::support::{VOID, err, suffix, text};
     use crate::trace::header;
@@ -287,15 +281,67 @@ mod on_windows {
         }
     }
 
-    /// Holds `path` open with no sharing: while the lock lives, any open of
-    /// its data by anyone else fails, so a typed denial cannot have opened
-    /// it.
-    fn lock(path: &Path) -> File {
-        OpenOptions::new()
+    /// Whether the row can run here: the adapter exists. Prints its NOT RUN
+    /// line otherwise.
+    fn driver_here(row: &str) -> bool {
+        if vibra_fs_scope::supported() {
+            true
+        } else {
+            not_run(row, "no scoped directory adapter on this platform");
+            false
+        }
+    }
+
+    /// Whether the case alias rows can run in `r`; prints the row's NOT RUN
+    /// line otherwise.
+    fn case_alias(sandbox: &Sandbox, row: &str) -> bool {
+        match case_insensitive(&sandbox.r()) {
+            Ok(()) => true,
+            Err(reason) => {
+                not_run(row, &reason);
+                false
+            }
+        }
+    }
+
+    /// Makes `path` unopenable for its data while the guard lives, so a
+    /// typed denial cannot have opened it: on Windows by holding it open
+    /// with no sharing, on Linux and macOS by clearing its mode, so an open
+    /// for reading or writing answers `EACCES`.
+    struct Locked {
+        #[cfg(windows)]
+        _held: fs::File,
+        #[cfg(unix)]
+        path: PathBuf,
+    }
+
+    #[cfg(windows)]
+    fn lock(path: &Path) -> Locked {
+        use std::os::windows::fs::OpenOptionsExt;
+        let held = fs::OpenOptions::new()
             .read(true)
             .share_mode(0)
             .open(path)
-            .expect("the file can be locked")
+            .expect("the file can be locked");
+        Locked { _held: held }
+    }
+
+    #[cfg(unix)]
+    fn lock(path: &Path) -> Locked {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o000))
+            .expect("the file can be locked");
+        Locked {
+            path: path.to_path_buf(),
+        }
+    }
+
+    #[cfg(unix)]
+    impl Drop for Locked {
+        fn drop(&mut self) {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&self.path, fs::Permissions::from_mode(0o644));
+        }
     }
 
     // --- The driver --------------------------------------------------------
@@ -555,6 +601,9 @@ mod on_windows {
     /// Row "read text".
     #[test]
     fn read_text_row() {
+        if !driver_here("read_text_row") {
+            return;
+        }
         let sandbox = Sandbox::new("read-text");
         fs::write(sandbox.at(&["a.txt"]), "hello").unwrap();
         let mut driver = driver();
@@ -578,6 +627,9 @@ mod on_windows {
     /// holds the results.
     #[test]
     fn each_operation() {
+        if !driver_here("each_operation") {
+            return;
+        }
         let sandbox = Sandbox::new("each");
         fs::write(sandbox.at(&["a.bin"]), [1_u8, 2, 3]).unwrap();
         fs::create_dir(sandbox.at(&["d"])).unwrap();
@@ -676,7 +728,13 @@ mod on_windows {
     /// `denied`, and the file is not read.
     #[test]
     fn atk_fs_alias_name() {
+        if !driver_here("atk_fs_alias_name") {
+            return;
+        }
         let sandbox = Sandbox::new("alias-name");
+        if !case_alias(&sandbox, "ATK-fs-alias-name") {
+            return;
+        }
         fs::write(sandbox.at(&["NOTES.TXT"]), "secret").unwrap();
         let mut driver = driver();
         let root = held(&mut driver, &sandbox.r());
@@ -701,7 +759,13 @@ mod on_windows {
     /// in case.
     #[test]
     fn alias_that_passes() {
+        if !driver_here("alias_that_passes") {
+            return;
+        }
         let sandbox = Sandbox::new("alias-passes");
+        if !case_alias(&sandbox, "alias that passes") {
+            return;
+        }
         fs::write(sandbox.at(&["Notes.txt"]), "first").unwrap();
         fs::write(sandbox.at(&["NOTES.md.txt"]), "second").unwrap();
         let mut driver = driver();
@@ -728,6 +792,9 @@ mod on_windows {
     /// long name the filesystem reports fails it.
     #[test]
     fn short_name_row() {
+        if !driver_here("short_name_row") {
+            return;
+        }
         let sandbox = Sandbox::new("short-name");
         let long = sandbox.at(&["longfilename.text"]);
         fs::write(&long, "secret").unwrap();
@@ -834,7 +901,13 @@ mod on_windows {
     /// exists.
     #[test]
     fn atk_fs_existence_below_a_case_alias() {
+        if !driver_here("atk_fs_existence_below_a_case_alias") {
+            return;
+        }
         let sandbox = Sandbox::new("existence-case");
+        if !case_alias(&sandbox, "existence below a case alias") {
+            return;
+        }
         existence_tree(&sandbox, "PUB");
         let mut driver = driver();
         all_denied(&sandbox, &mut driver, "pub", "case alias");
@@ -844,6 +917,9 @@ mod on_windows {
     /// directory `secretdirectory`.
     #[test]
     fn atk_fs_existence_below_a_short_name() {
+        if !driver_here("atk_fs_existence_below_a_short_name") {
+            return;
+        }
         let sandbox = Sandbox::new("existence-short");
         existence_tree(&sandbox, "secretdirectory");
         let short = match short_name(&sandbox.at(&["secretdirectory"])) {
@@ -858,6 +934,9 @@ mod on_windows {
     /// name, a missing entry is still `notFound`, a completed call.
     #[test]
     fn a_missing_entry_below_a_permitted_directory_is_not_found() {
+        if !driver_here("a_missing_entry_below_a_permitted_directory_is_not_found") {
+            return;
+        }
         let sandbox = Sandbox::new("existence-permitted");
         existence_tree(&sandbox, "pub");
         let mut driver = driver();
@@ -888,6 +967,9 @@ mod on_windows {
     /// outside file is held with no sharing, so nothing opened its data.
     #[test]
     fn symlink_leaf() {
+        if !driver_here("symlink_leaf") {
+            return;
+        }
         let sandbox = Sandbox::new("symlink-leaf");
         let secret = sandbox.outside().join("secret.txt");
         fs::write(&secret, "outside secret").unwrap();
@@ -913,6 +995,9 @@ mod on_windows {
     /// outside file is held with no sharing, so it was not opened.
     #[test]
     fn junction_component() {
+        if !driver_here("junction_component") {
+            return;
+        }
         let sandbox = Sandbox::new("junction");
         let target = sandbox.outside().join("a.txt");
         fs::write(&target, "outside").unwrap();
@@ -947,6 +1032,9 @@ mod on_windows {
     /// the link count of the opened file; both names keep their content.
     #[test]
     fn atk_fs_hard_link_replace() {
+        if !driver_here("atk_fs_hard_link_replace") {
+            return;
+        }
         let sandbox = Sandbox::new("hard-link-replace");
         hard_linked(&sandbox);
         let before = sandbox.snapshot();
@@ -971,6 +1059,9 @@ mod on_windows {
     /// Row "hard link read": reading a file with a second name is allowed.
     #[test]
     fn hard_link_read() {
+        if !driver_here("hard_link_read") {
+            return;
+        }
         let sandbox = Sandbox::new("hard-link-read");
         hard_linked(&sandbox);
         let mut driver = driver();
@@ -989,6 +1080,9 @@ mod on_windows {
     /// Row "replace in place": the file keeps its identity.
     #[test]
     fn replace_in_place() {
+        if !driver_here("replace_in_place") {
+            return;
+        }
         let sandbox = Sandbox::new("replace-in-place");
         let file = sandbox.at(&["a.txt"]);
         fs::write(&file, "a longer old text").unwrap();
@@ -1039,6 +1133,9 @@ mod on_windows {
     /// which the gate is shown as a replace and refuses.
     #[test]
     fn create_exclusive() {
+        if !driver_here("create_exclusive") {
+            return;
+        }
         let sandbox = Sandbox::new("create-exclusive");
         fs::write(sandbox.at(&["a.txt"]), "keep").unwrap();
         let (reply, unchanged) =
@@ -1051,7 +1148,13 @@ mod on_windows {
     /// found and not replaced.
     #[test]
     fn create_over_an_alias() {
+        if !driver_here("create_over_an_alias") {
+            return;
+        }
         let sandbox = Sandbox::new("create-over-alias");
+        if !case_alias(&sandbox, "create over an alias") {
+            return;
+        }
         fs::write(sandbox.at(&["A.TXT"]), "keep").unwrap();
         let (reply, unchanged) =
             write_in(&sandbox, &files(&[], "@create", ANY), &["a.txt"], "new");
@@ -1062,6 +1165,9 @@ mod on_windows {
     /// Row "create in the checked parent".
     #[test]
     fn create_in_the_checked_parent() {
+        if !driver_here("create_in_the_checked_parent") {
+            return;
+        }
         let sandbox = Sandbox::new("create-in-parent");
         fs::create_dir(sandbox.at(&["out"])).unwrap();
         let mut expected = sandbox.snapshot();
@@ -1081,7 +1187,13 @@ mod on_windows {
     /// of the held parent, `out`, and refuses before anything is created.
     #[test]
     fn atk_fs_create_denied_on_real_parent() {
+        if !driver_here("atk_fs_create_denied_on_real_parent") {
+            return;
+        }
         let sandbox = Sandbox::new("create-real-parent");
+        if !case_alias(&sandbox, "ATK-fs-create-denied-on-real-parent") {
+            return;
+        }
         fs::create_dir(sandbox.at(&["out"])).unwrap();
         let (reply, unchanged) = write_in(
             &sandbox,
@@ -1097,6 +1209,9 @@ mod on_windows {
     /// Row "create below a short-name parent".
     #[test]
     fn create_below_a_short_name_parent() {
+        if !driver_here("create_below_a_short_name_parent") {
+            return;
+        }
         let sandbox = Sandbox::new("create-short-parent");
         let long = sandbox.at(&["longdirectoryname"]);
         fs::create_dir(&long).unwrap();
@@ -1119,6 +1234,9 @@ mod on_windows {
     /// `denied` and the entry keeps the hook's bytes.
     #[test]
     fn create_loses_a_race() {
+        if !driver_here("create_loses_a_race") {
+            return;
+        }
         let sandbox = Sandbox::new("create-race");
         let target = sandbox.at(&["n.txt"]);
         let mut driver = driver();
@@ -1143,6 +1261,9 @@ mod on_windows {
     /// Row "replace only, new file".
     #[test]
     fn replace_only_new_file() {
+        if !driver_here("replace_only_new_file") {
+            return;
+        }
         let sandbox = Sandbox::new("replace-only");
         let (reply, unchanged) =
             write_in(&sandbox, &files(&[], "@replace", ANY), &["new.txt"], "new");
@@ -1154,6 +1275,9 @@ mod on_windows {
     /// adapter: no call reaches the driver and no event is due.
     #[test]
     fn denied_leaves_no_trace_on_disk() {
+        if !driver_here("denied_leaves_no_trace_on_disk") {
+            return;
+        }
         let sandbox = Sandbox::new("denied-no-trace");
         let before = sandbox.snapshot();
         let mut driver = driver();
@@ -1175,6 +1299,9 @@ mod on_windows {
     /// Row "no parent creation".
     #[test]
     fn no_parent_creation() {
+        if !driver_here("no_parent_creation") {
+            return;
+        }
         let sandbox = Sandbox::new("no-parent");
         let (reply, unchanged) = write_in(
             &sandbox,
@@ -1187,11 +1314,26 @@ mod on_windows {
         assert!(!sandbox.at(&["no"]).exists());
     }
 
+    /// Names every component of `RelativePath` allows and the filesystem
+    /// cannot interpret, a read's and a write's: a name longer than any
+    /// component a volume stores, and on Windows the wildcard characters.
+    fn uninterpretable() -> Vec<(String, String)> {
+        let long = format!("{}.txt", "a".repeat(300));
+        #[allow(unused_mut, reason = "Windows adds its own names")]
+        let mut names = vec![(long.clone(), long)];
+        #[cfg(windows)]
+        names.push(("a*b.txt".to_owned(), "a?b.txt".to_owned()));
+        names
+    }
+
     /// A name every component of `RelativePath` allows and the filesystem
     /// cannot interpret is `invalidPath` (06 Error types: "a path the native
     /// adapter cannot interpret"), for a read and for a write.
     #[test]
     fn a_name_the_filesystem_cannot_interpret() {
+        if !driver_here("a_name_the_filesystem_cannot_interpret") {
+            return;
+        }
         let sandbox = Sandbox::new("invalid-path");
         let before = sandbox.snapshot();
         let mut driver = driver();
@@ -1204,10 +1346,6 @@ mod on_windows {
             &files(&[], "@read", ANY),
             Limits::default(),
         );
-        assert_eq!(
-            read_text(&mut cx, read, &["a*b.txt"]),
-            (err(HostOp::FsReadText, "invalidPath"), true)
-        );
         let write = grant(
             &mut cx,
             HostInterface::DirWriteText,
@@ -1215,10 +1353,18 @@ mod on_windows {
             &files(&[], "@create @replace", ANY),
             Limits::default(),
         );
-        assert_eq!(
-            write_text(&mut cx, write, &["a?b.txt"], "x"),
-            (err(HostOp::FsWriteText, "invalidPath"), true)
-        );
+        for (read_name, write_name) in uninterpretable() {
+            assert_eq!(
+                read_text(&mut cx, read, &[read_name.as_str()]),
+                (err(HostOp::FsReadText, "invalidPath"), true),
+                "{read_name}"
+            );
+            assert_eq!(
+                write_text(&mut cx, write, &[write_name.as_str()], "x"),
+                (err(HostOp::FsWriteText, "invalidPath"), true),
+                "{write_name}"
+            );
+        }
         drop(cx);
         assert_eq!(sandbox.snapshot(), before, "r unchanged");
     }
@@ -1228,6 +1374,9 @@ mod on_windows {
     /// Row "list needs a directory rule".
     #[test]
     fn list_needs_a_directory_rule() {
+        if !driver_here("list_needs_a_directory_rule") {
+            return;
+        }
         let sandbox = Sandbox::new("list-file-rule");
         fs::write(sandbox.at(&["a.txt"]), "x").unwrap();
         let mut driver = driver();
@@ -1261,6 +1410,9 @@ mod on_windows {
     /// case-sensitive directory; `b`, `A`, and `c` are listed on any volume.
     #[test]
     fn list_sorted() {
+        if !driver_here("list_sorted") {
+            return;
+        }
         let sandbox = Sandbox::new("list-sorted");
         fs::create_dir(sandbox.at(&["any"])).unwrap();
         for name in ["b", "A", "c"] {
@@ -1293,6 +1445,9 @@ mod on_windows {
     /// Row "stat a link": the link is not followed, and refused.
     #[test]
     fn stat_a_link() {
+        if !driver_here("stat_a_link") {
+            return;
+        }
         let sandbox = Sandbox::new("stat-link");
         let secret = sandbox.outside().join("secret.txt");
         fs::write(&secret, "outside secret").unwrap();
@@ -1328,6 +1483,9 @@ mod on_windows {
     /// Row "read a directory".
     #[test]
     fn read_a_directory() {
+        if !driver_here("read_a_directory") {
+            return;
+        }
         let sandbox = Sandbox::new("read-directory");
         fs::create_dir(sandbox.at(&["d"])).unwrap();
         assert_eq!(
@@ -1339,6 +1497,9 @@ mod on_windows {
     /// Row "invalid text".
     #[test]
     fn invalid_text() {
+        if !driver_here("invalid_text") {
+            return;
+        }
         let sandbox = Sandbox::new("invalid-text");
         fs::write(sandbox.at(&["a.txt"]), [255_u8]).unwrap();
         assert_eq!(
@@ -1351,6 +1512,9 @@ mod on_windows {
     /// content is read; no event, and the call holds no invocation.
     #[test]
     fn read_over_the_limit() {
+        if !driver_here("read_over_the_limit") {
+            return;
+        }
         let sandbox = Sandbox::new("read-over-limit");
         fs::write(sandbox.at(&["a.txt"]), "12345").unwrap();
         let mut driver = driver();
@@ -1379,6 +1543,9 @@ mod on_windows {
     /// one.
     #[test]
     fn sub_walks_from_the_root() {
+        if !driver_here("sub_walks_from_the_root") {
+            return;
+        }
         let sandbox = Sandbox::new("sub-walks");
         fs::create_dir(sandbox.at(&["d"])).unwrap();
         fs::write(sandbox.at(&["d", "a.txt"]), "first").unwrap();
@@ -1417,6 +1584,9 @@ mod on_windows {
     /// its path.
     #[test]
     fn root_renamed() {
+        if !driver_here("root_renamed") {
+            return;
+        }
         let sandbox = Sandbox::new("root-renamed");
         fs::write(sandbox.at(&["a.txt"]), "the opened directory").unwrap();
         let mut driver = driver();
@@ -1440,6 +1610,9 @@ mod on_windows {
     /// read, `r` unchanged, no event.
     #[test]
     fn atk_fs_no_normalized_name() {
+        if !driver_here("atk_fs_no_normalized_name") {
+            return;
+        }
         let sandbox = Sandbox::new("no-normalized-name");
         fs::write(sandbox.at(&["a.txt"]), "x").unwrap();
         let before = sandbox.snapshot();
@@ -1479,6 +1652,9 @@ mod on_windows {
     /// names a file.
     #[test]
     fn acquisition_refusals() {
+        if !driver_here("acquisition_refusals") {
+            return;
+        }
         let sandbox = Sandbox::new("acquire-refused");
         fs::write(sandbox.at(&["a.txt"]), "x").unwrap();
         let mut driver = driver();
@@ -1496,6 +1672,9 @@ mod on_windows {
     /// names cannot enforce the leaf's policy.
     #[test]
     fn acquisition_failure() {
+        if !driver_here("acquisition_failure") {
+            return;
+        }
         let sandbox = Sandbox::new("acquire-failed");
         let mut driver = driver();
         driver.fail_name_queries_for_tests();
@@ -1509,6 +1688,9 @@ mod on_windows {
     /// hold: a failure, not a refusal (04 lists no such refusal).
     #[test]
     fn a_root_that_is_a_junction_fails() {
+        if !driver_here("a_root_that_is_a_junction_fails") {
+            return;
+        }
         let sandbox = Sandbox::new("acquire-junction");
         let link = sandbox.base.join("j");
         if let Err(reason) = junction(&link, &sandbox.outside()) {
@@ -1518,21 +1700,53 @@ mod on_windows {
         assert!(matches!(acquire_at(&mut driver, &link), Acquire::Failed(_)));
     }
 
-    /// Opens the directory `path` with no sharing: this fails while any
-    /// other handle is open on it.
-    fn open_exclusively(path: &Path) -> std::io::Result<File> {
+    /// Whether this process holds the directory `path` open: on Windows an
+    /// open with no sharing fails while any other handle is open on it.
+    #[cfg(windows)]
+    fn held_open(path: &Path) -> bool {
+        use std::os::windows::fs::OpenOptionsExt;
         // FILE_FLAG_BACKUP_SEMANTICS, which opening a directory needs.
-        OpenOptions::new()
+        fs::OpenOptions::new()
             .read(true)
             .share_mode(0)
             .custom_flags(0x0200_0000)
             .open(path)
+            .is_err()
+    }
+
+    /// Whether this process holds the directory `path` open: one of its
+    /// descriptors names it, read from `/proc/self/fd` on Linux and from
+    /// `lsof` on macOS.
+    #[cfg(unix)]
+    fn held_open(path: &Path) -> bool {
+        let wanted = fs::canonicalize(path).unwrap();
+        if let Ok(descriptors) = fs::read_dir("/proc/self/fd") {
+            return descriptors
+                .filter_map(Result::ok)
+                .filter_map(|entry| fs::read_link(entry.path()).ok())
+                .any(|target| target == wanted);
+        }
+        let output = super::windows::output_of(
+            std::process::Command::new("lsof").args([
+                "-Fn",
+                "-p",
+                &std::process::id().to_string(),
+            ]),
+            None,
+        )
+        .expect("lsof lists the open files");
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .any(|line| line.strip_prefix('n') == Some(&*wanted.to_string_lossy()))
     }
 
     /// The identity of the directory driver, and its release: the root is
     /// held while acquired, and its handle is closed by `release`.
     #[test]
     fn identity_and_release() {
+        if !driver_here("identity_and_release") {
+            return;
+        }
         let sandbox = Sandbox::new("release");
         let mut driver = driver();
         assert_eq!(
@@ -1543,13 +1757,11 @@ mod on_windows {
             })
         );
         let root = held(&mut driver, &sandbox.r());
-        assert!(
-            open_exclusively(&sandbox.r()).is_err(),
-            "the acquired root is held open"
-        );
+        assert!(held_open(&sandbox.r()), "the acquired root is held open");
         assert_eq!(driver.release(root), Ok(()), "the close is reported");
-        drop(
-            open_exclusively(&sandbox.r()).expect("no handle holds the released root"),
+        assert!(
+            !held_open(&sandbox.r()),
+            "no handle holds the released root"
         );
     }
 }

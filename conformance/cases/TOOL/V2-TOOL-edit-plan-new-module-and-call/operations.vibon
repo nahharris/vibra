@@ -1,0 +1,1 @@
+[{kind: @insert subject: @app.util text: "fn helper returns r: I32 visibility @public do return 1i32 endfn"} {kind: @insert subject: @app.math text: "use @app.util enduse"} {kind: @replace subject: @app.math.quad.do text: "return util.helper()"}]

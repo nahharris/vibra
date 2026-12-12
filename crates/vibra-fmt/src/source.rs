@@ -35,6 +35,7 @@
 //! body statements one step in from `do`. Comments inside a form go with
 //! their tokens ([`crate::comments`]), so a comment moves with its section.
 
+use vibra_diagnostics::ByteSpan;
 use vibra_syntax::source::Construct;
 use vibra_syntax::source::keyword::{SECTIONS, section_rank};
 use vibra_syntax::{CstNode, SyntaxKind};
@@ -64,23 +65,36 @@ fn comment(node: &CstNode, text: &str) -> String {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Last {
     Nothing,
+    /// A form, with the comment that ends its last line if one does.
     Form,
+    /// A comment on its own line.
     Comment,
 }
 
 /// The canonical text of a module with no diagnostic. `None` only when the
 /// tree is not of a shape the reader accepts.
 pub(crate) fn format(root: &CstNode, text: &str) -> Option<String> {
+    format_with_origins(root, text).map(|(formatted, _)| formatted)
+}
+
+/// [`format`], with the span of the source token of each token the text
+/// holds, in the order of the text.
+pub(crate) fn format_with_origins(
+    root: &CstNode,
+    text: &str,
+) -> Option<(String, Vec<ByteSpan>)> {
     let mut comments = Comments::of(root, text);
     let mut items = Vec::new();
+    let mut origins = Vec::new();
     let mut last = Last::Nothing;
     let mut newlines = 0;
     for child in root.children() {
         match child.kind() {
             SyntaxKind::Whitespace => newlines += breaks(child.text(text)),
+            // A comment at the end of a form's last line belongs to that
+            // line: what follows is separated as after the form.
             SyntaxKind::Comment if last == Last::Form && newlines == 0 => {
                 items.push(trailing_comment(text, child.span().start()));
-                last = Last::Comment;
             }
             SyntaxKind::Comment => {
                 separate(&mut items, last, newlines);
@@ -90,7 +104,13 @@ pub(crate) fn format(root: &CstNode, text: &str) -> Option<String> {
             }
             _ => {
                 separate(&mut items, last, newlines);
-                run(Work::Declaration(child), text, &mut comments, &mut items)?;
+                run(
+                    Work::Declaration(child),
+                    text,
+                    &mut comments,
+                    &mut items,
+                    &mut origins,
+                )?;
                 last = Last::Form;
                 newlines = 0;
             }
@@ -99,11 +119,12 @@ pub(crate) fn format(root: &CstNode, text: &str) -> Option<String> {
     if last != Last::Nothing {
         items.push(Item::Hard);
     }
-    Some(render(&items))
+    Some((render(&items), origins))
 }
 
 /// The line breaks before the next top-level line: one blank line after a
-/// form, and after a comment a blank line only where one was written.
+/// form, the comment that ends its last line included, and after an
+/// own-line comment a blank line only where one was written.
 fn separate(items: &mut Vec<Item>, last: Last, newlines: usize) {
     match last {
         Last::Nothing => {}

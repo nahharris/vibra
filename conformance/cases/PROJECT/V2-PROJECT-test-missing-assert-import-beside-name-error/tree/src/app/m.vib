@@ -1,0 +1,6 @@
+fn one
+  returns n: I32
+  visibility @public
+  do
+    return 1i32
+endfn

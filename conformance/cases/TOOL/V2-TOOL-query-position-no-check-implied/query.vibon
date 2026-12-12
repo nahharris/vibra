@@ -1,0 +1,23 @@
+{
+  subject: "src/app/wrong.vib:20"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:12e512d1df6603b5abcec2bb7d1e6b32f41fa3c6cc47d130fdc5bb54f38dbb15" kind: "@fn"}
+  metadata: {
+    identity: {canonical: "sha256:12e512d1df6603b5abcec2bb7d1e6b32f41fa3c6cc47d130fdc5bb54f38dbb15" kind: "@fn"}
+    nodeId: "src/app/wrong.vib#20-23"
+    resolvedKind: "position"
+    syntax: {
+      category: "type"
+      mode: "source"
+      offset: 20u64
+      permittedForms: @null
+      permittedLabels: @null
+      schemaVersion: 2u64
+      sourceId: "src/app/wrong.vib"
+      span: {end: 23u64 endPosition: {column: 24u64 line: 1u64} sourceId: "src/app/wrong.vib" start: 20u64 startPosition: {column: 21u64 line: 1u64}}
+      status: "exact"
+      syntaxKind: "@identifier"
+    }
+  }
+  expansions: [:]
+}

@@ -1,0 +1,36 @@
+{
+  subject: "src/app/main.vib:543"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:fee86afdde2750786f850a2f3b3da704ff413e29a5b6753e40cc06f42d0d555e" kind: "@proc"}
+  metadata: {
+    effects: {
+      enclosing: {status: "exact" value: {identity: {status: "exact" value: {canonical: "sha256:fee86afdde2750786f850a2f3b3da704ff413e29a5b6753e40cc06f42d0d555e" kind: "@proc"}} kind: {status: "exact" value: "proc"} ceiling: {status: "exact" value: {roots: [{path: "@std.env.EnvReadArgs" seed: "sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225"} {path: "@std.fs.DirReadText" seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"} {path: "@std.io.StdoutText" seed: "sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11"}]}} performed: {status: "exact" value: {roots: [{path: "@std.fs.DirReadText" seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"} {path: "@std.io.StdoutText" seed: "sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11"}]}}}}
+      application: {status: "exact" value: {immediate: {roots: []} latent: {roots: [{path: "@std.io.StdoutText" seed: "sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11"}]} awaitSite: {sourceId: "src/app/main.vib" start: 521u64 end: 553u64}}}
+      target: {status: "exact" value: {
+        entry: {canonical: "sha256:fee86afdde2750786f850a2f3b3da704ff413e29a5b6753e40cc06f42d0d555e" kind: "@proc"}
+        bindings: [
+          {leaf: "@args" operationInterface: {path: "@std.env.EnvReadArgs" seed: "sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225"} provider: "@host.env.args" policy: "" limits: @null}
+          {leaf: "@notes.reader" operationInterface: {path: "@std.fs.DirReadText" seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"} provider: "@host.fs.directory" policy: "sha256:5deae5223f065bd0470333f79d8dbada1c3f8ab74407fe0879f0392ba52b162b" limits: @null}
+          {leaf: "@out" operationInterface: {path: "@std.io.StdoutText" seed: "sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11"} provider: "@host.io.stdout" policy: "" limits: @null}
+        ]
+        possibleOperations: [
+          {leaf: "@args" operation: "env.readArgs" delivery: "@once"}
+          {leaf: "@notes.reader" operation: "fs.readText" delivery: "@once"}
+          {leaf: "@out" operation: "io.stdoutText" delivery: "@once"}
+        ]
+        startupOperations: [{leaf: "@notes.reader" operationInterface: {path: "@std.env.EnvReadArgs" seed: "sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225"}}]
+        policies: ["sha256:5deae5223f065bd0470333f79d8dbada1c3f8ab74407fe0879f0392ba52b162b": "{format: @scopePolicy.v1 family: @filesystem expression: {kind: @fileRule root: @notes.reader prefix: [] depth: @tree actions: [@read] names: {kind: @suffix value: \".txt\"}}}"]
+      }}
+      authority: {status: "exact" value: [
+        {name: "args" operationInterface: {path: "@std.env.EnvReadArgs" seed: "sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225"} leaf: "@args" policy: "" limits: @null status: "exact"}
+        {name: "notes" operationInterface: {path: "@std.fs.DirReadText" seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"} leaf: "@notes.reader" policy: "sha256:5deae5223f065bd0470333f79d8dbada1c3f8ab74407fe0879f0392ba52b162b" limits: @null status: "exact"}
+        {name: "out" operationInterface: {path: "@std.io.StdoutText" seed: "sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11"} leaf: "@out" policy: "" limits: @null status: "exact"}
+      ]}
+      awaited: {status: "exact" value: {operation: "io.stdoutText" delivery: "@once" binding: {status: "exact" value: {leaf: "@out" operationInterface: {path: "@std.io.StdoutText" seed: "sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11"} provider: "@host.io.stdout" policy: "" limits: @null}}}}
+    }
+    identity: {canonical: "sha256:fee86afdde2750786f850a2f3b3da704ff413e29a5b6753e40cc06f42d0d555e" kind: "@proc"}
+    nodeId: "src/app/main.vib#527-553"
+    resolvedKind: "position"
+  }
+  expansions: [:]
+}

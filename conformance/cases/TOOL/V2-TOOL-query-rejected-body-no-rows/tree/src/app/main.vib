@@ -1,0 +1,14 @@
+use @std.fs.DirWriteText enduse
+
+use @std.fs.FsError enduse
+
+use @std.fs.RelativePath enduse
+
+proc broken
+  takes {writer: DirWriteText at: RelativePath}
+  returns outcome: Result(Void FsError)
+  performs {DirWriteText}
+  do
+    let _ be await DirWriteText.write(writer at "x") endlet
+    return Result.ok(value: 1i32)
+endproc

@@ -8,10 +8,17 @@
 //! literal that rounds to infinity is out of range.
 
 use vibra_ir::{Type, Value};
+use vibra_syntax::source::Atom;
 use vibra_syntax::{
     CstNode, FloatSuffix, IntegerSuffix, SyntaxKind, decode_character, decode_string,
     split_number,
 };
+
+/// An atom's canonical text without its `@`, as an atom value and a
+/// singleton type hold it.
+pub(crate) fn without_at(canonical: &str) -> &str {
+    canonical.strip_prefix('@').unwrap_or(canonical)
+}
 
 /// What a literal is, before its type is fixed.
 #[derive(Clone, Debug, PartialEq)]
@@ -26,7 +33,7 @@ pub(crate) enum Literal {
     Str(String),
     /// A character literal.
     Char(char),
-    /// An atom literal, without its `@`.
+    /// An atom literal: its canonical text, without its `@`.
     Atom(String),
     /// `void`.
     Void,
@@ -70,9 +77,11 @@ pub(crate) fn read(node: &CstNode, text: &str) -> Option<Literal> {
         }
         SyntaxKind::String => decode_string(token).map(Literal::Str),
         SyntaxKind::Character => decode_character(token).map(Literal::Char),
-        SyntaxKind::Atom => Some(Literal::Atom(
-            token.strip_prefix('@').unwrap_or(token).to_owned(),
-        )),
+        // An atom's value is its canonical text, never the written token:
+        // `@a."A"` and `@a."\u{41}"` are one literal.
+        SyntaxKind::Atom => Atom::of(node, text)?
+            .canonical()
+            .map(|canonical| Literal::Atom(without_at(&canonical).to_owned())),
         SyntaxKind::ReservedWord if token == "void" => Some(Literal::Void),
         _ => None,
     }

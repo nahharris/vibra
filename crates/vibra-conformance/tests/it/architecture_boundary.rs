@@ -46,10 +46,17 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
     // language phase depends on them.
     ("vibra-schema", &["vibra-diagnostics"]),
     // The command line: the grammar, the support inventory, the envelope,
-    // and the commands, each an adapter over the workspace engine.
+    // and the commands, each an adapter over the workspace engine. Only its
+    // tests name the file-scope adapter, to read its capability
+    // (`vibra_fs_scope::supported`).
     (
         "vibra-cli",
-        &["vibra-diagnostics", "vibra-schema", "vibra-workspace"],
+        &[
+            "vibra-diagnostics",
+            "vibra-fs-scope",
+            "vibra-schema",
+            "vibra-workspace",
+        ],
     ),
     // Checked IR names its traps by diagnostic code and knows no syntax.
     ("vibra-ir", &["vibra-diagnostics"]),
@@ -57,12 +64,15 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
     // snapshot with the embedded standard library, and its test runner runs
     // the checked tests in the reference interpreter. It is the only crate
     // that holds an interpreter and the host broker at once (M2 architecture,
-    // section 1); no language crate depends on it.
+    // section 1); no language crate depends on it. Its coordination of the
+    // packages a command reads or writes takes its locks through the
+    // file-scope adapter.
     (
         "vibra-workspace",
         &[
             "vibra-diagnostics",
             "vibra-fmt",
+            "vibra-fs-scope",
             "vibra-host",
             "vibra-interp",
             "vibra-ir",
@@ -207,9 +217,10 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
         "vibra-build",
         &["vibra-codegen", "vibra-exec", "vibra-ir-v1", "vibra-lower"],
     ),
-    // The Windows file-scope adapter of the v0.0.2 M0 feasibility check. It
-    // knows no language: it opens files below a held directory handle. Only
-    // `vibra-host` depends on it.
+    // The file-scope adapter, on Windows, Linux, and macOS. It knows no
+    // language: it opens files below a held directory handle. Only
+    // `vibra-host` and `vibra-workspace` depend on it, and the tests of
+    // `vibra-cli`, which read its capability.
     ("vibra-fs-scope", &[]),
 ];
 
@@ -840,11 +851,13 @@ fn shipped_crates_do_not_depend_on_their_build_checkout() {
 /// N10). Its lint tables restate the workspace's.
 const BRIDGE_CRATE: &str = "vibra-nexus-bridge";
 
-/// The Windows file-scope adapter, whose NT calls need `unsafe`. Only the one
-/// source file below may contain it, and its lint tables restate the
-/// workspace's as the bridge's do.
+/// The file-scope adapter, whose system calls need `unsafe`: the NT calls of
+/// the Windows module, and the `libc` calls of the seam's real implementation
+/// under the POSIX module. Only the source files below may contain it, and
+/// its lint tables restate the workspace's as the bridge's do.
 const FS_SCOPE_CRATE: &str = "vibra-fs-scope";
-const FS_SCOPE_UNSAFE_SOURCE: &str = "src/windows.rs";
+const FS_SCOPE_UNSAFE_SOURCES: &[&str] =
+    &["src/windows.rs", "src/posix.rs", "src/sys.rs"];
 
 /// Every crate with its own lint tables.
 const UNSAFE_CRATES: &[&str] = &[BRIDGE_CRATE, FS_SCOPE_CRATE];
@@ -960,8 +973,14 @@ fn only_the_bridge_and_the_file_scope_adapter_contain_unsafe() {
         }
         checked += 1;
         let crate_dir = path.parent().expect("a crate directory");
-        let allowed_source =
-            (name == FS_SCOPE_CRATE).then(|| crate_dir.join(FS_SCOPE_UNSAFE_SOURCE));
+        let allowed_sources = if name == FS_SCOPE_CRATE {
+            FS_SCOPE_UNSAFE_SOURCES
+                .iter()
+                .map(|source| crate_dir.join(source))
+                .collect()
+        } else {
+            Vec::new()
+        };
         if name != FS_SCOPE_CRATE {
             let lints = manifest.get("lints").and_then(toml::Value::as_table);
             let inherits = lints.is_some_and(|lints| {
@@ -979,7 +998,7 @@ fn only_the_bridge_and_the_file_scope_adapter_contain_unsafe() {
         let mut sources = Vec::new();
         rust_sources(crate_dir, &mut sources);
         for source_path in sources {
-            if allowed_source.as_ref() == Some(&source_path) {
+            if allowed_sources.contains(&source_path) {
                 continue;
             }
             let source =
@@ -995,9 +1014,52 @@ fn only_the_bridge_and_the_file_scope_adapter_contain_unsafe() {
     );
     assert!(
         found.is_empty(),
-        "only `{BRIDGE_CRATE}` and `{FS_SCOPE_CRATE}/{FS_SCOPE_UNSAFE_SOURCE}` may \
-         contain `unsafe`, and only those two crates may have their own lint \
+        "only `{BRIDGE_CRATE}` and `{FS_SCOPE_CRATE}`'s {FS_SCOPE_UNSAFE_SOURCES:?} \
+         may contain `unsafe`, and only those two crates may have their own lint \
          tables:\n{}",
+        found.join("\n")
+    );
+}
+
+/// The test directories whose platform decisions read the file-scope
+/// adapter's one capability function, `vibra_fs_scope::supported`.
+const CAPABILITY_TEST_DIRECTORIES: &[&str] = &[
+    "crates/vibra-host/tests",
+    "crates/vibra-workspace/tests",
+    "crates/vibra-fs-scope/tests",
+    "crates/vibra-cli/tests",
+];
+
+/// Row `ATK-capability-one-function`: no test under
+/// [`CAPABILITY_TEST_DIRECTORIES`] decides by `cfg!(windows)` or
+/// `cfg!(unix)`, in code or prose, so whether the directory driver exists has
+/// one answer, `vibra_fs_scope::supported`. A `#[cfg(...)]` attribute that
+/// selects how a helper makes an object is not a decision and stays.
+#[test]
+fn every_platform_decision_of_a_test_reads_the_capability() {
+    let root = workspace_root();
+    let mut found = Vec::new();
+    for directory in CAPABILITY_TEST_DIRECTORIES {
+        let mut sources = Vec::new();
+        rust_sources(&root.join(directory), &mut sources);
+        assert!(!sources.is_empty(), "{directory} holds tests");
+        for path in sources {
+            let source = std::fs::read_to_string(&path).expect("readable source");
+            for (number, line) in source.lines().enumerate() {
+                if line.contains("cfg!(windows)") || line.contains("cfg!(unix)") {
+                    found.push(format!(
+                        "{}:{}: {}",
+                        path.display(),
+                        number + 1,
+                        line.trim()
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "a test decides by platform instead of `vibra_fs_scope::supported()`:\n{}",
         found.join("\n")
     );
 }

@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-effects-enclosing-proc"
+rule = "V2-TOOL-query-effects-enclosing-proc"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#effect-and-authority-projections: inside the chapter's copyNote the enclosing body is the proc, its ceiling the written row and its performed row the same"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:335'
+include = ["effects"]
+[expect]
+verdict = "accepted"
+query = "query.vibon"

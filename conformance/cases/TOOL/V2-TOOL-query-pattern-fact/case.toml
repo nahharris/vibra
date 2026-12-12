@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-pattern-fact"
+rule = "V2-TOOL-query-pattern-fact"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a variant pattern has its kind, scrutinee type, bindings, and constructor"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:144'
+include = ["signature"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

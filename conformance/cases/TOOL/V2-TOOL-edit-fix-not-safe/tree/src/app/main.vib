@@ -1,0 +1,5 @@
+fn wrong
+  returns r: I32
+  do
+    return "text"
+endfn

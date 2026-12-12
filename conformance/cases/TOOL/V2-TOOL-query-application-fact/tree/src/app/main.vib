@@ -1,0 +1,7 @@
+fn double takes {n: I32} returns r: I32 do
+  return I32.add(n n)
+endfn
+
+fn twice takes {n: I32} returns r: I32 do
+  return double(n)
+endfn

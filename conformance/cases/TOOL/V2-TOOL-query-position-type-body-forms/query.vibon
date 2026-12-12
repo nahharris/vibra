@@ -1,0 +1,23 @@
+{
+  subject: "src/app/draft.vib:39"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:86af268ec2faa221be554040dc619263cf4ca7f53f210c0041c8726fd26767e1" kind: "@type"}
+  metadata: {
+    identity: {canonical: "sha256:86af268ec2faa221be554040dc619263cf4ca7f53f210c0041c8726fd26767e1" kind: "@type"}
+    nodeId: "src/app/draft.vib#39-46"
+    resolvedKind: "position"
+    syntax: {
+      category: "declaration"
+      mode: "source"
+      offset: 39u64
+      permittedForms: ["of" "case" "given" "where" "visibility" "representation" "doc"]
+      permittedLabels: @null
+      schemaVersion: 2u64
+      sourceId: "src/app/draft.vib"
+      span: {end: 46u64 endPosition: {column: 8u64 line: 3u64} sourceId: "src/app/draft.vib" start: 39u64 startPosition: {column: 1u64 line: 3u64}}
+      status: "exact"
+      syntaxKind: "@reservedWord"
+    }
+  }
+  expansions: [:]
+}

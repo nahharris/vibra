@@ -1,0 +1,1 @@
+[{kind: @replace subject: @app.math.double text: "fn a returns r: I32 do return 1i32 endfn fn b returns r: I32 do return 2i32 endfn"}]

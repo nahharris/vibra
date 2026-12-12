@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-module-directory-child"
+rule = "V2-TOOL-query-slot-module-directory"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a word after a directory of modules selects its module file: the whole document, with the module identity"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.text.child'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

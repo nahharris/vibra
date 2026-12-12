@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-entity-signature"
+rule = "V2-TOOL-query-entity-signature"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#command-payloads: an entity has its signature record, its access, and its source"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.double'
+include = ["signature", "visibility", "source"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

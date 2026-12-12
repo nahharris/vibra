@@ -34,7 +34,7 @@ Created:
 | Path | Contents |
 | --- | --- |
 | `crates/vibra-schema/Cargo.toml` | package `vibra-schema`; dependencies `vibra-diagnostics`, `serde`, `serde_json`, `jsonschema` |
-| `crates/vibra-schema/schemas/v2/command-result.json` | `urn:vibra:schema:v2:command-result` |
+| `crates/vibra-schema/schemas/v2/command-result.json` | `urn:vibra:schema:v2:commandResult` |
 | `crates/vibra-schema/schemas/v2/diagnostic.json` | `urn:vibra:schema:v2:diagnostic`, with `SpanDocument` |
 | `crates/vibra-schema/src/lib.rs` | module list; the two schemas embedded with `include_str!` |
 | `crates/vibra-schema/src/envelope.rs` | `Envelope`, `Status`, `CommandOutcome`, `Limits` |
@@ -61,7 +61,7 @@ identifier is `m1Default`.
 
 ## Ordered tasks
 
-1. Schemas: `urn:vibra:schema:v2:command-result` as a closed object with
+1. Schemas: `urn:vibra:schema:v2:commandResult` as a closed object with
    `schemaVersion` 2, `toolVersion`, `command`, `workspaceRevision`
    (nullable), `status` (`passed`, `refuted`, `unknown`, `unsupported`),
    `result` (the eight `@command.*` atoms), `diagnostics`, `limits`
@@ -124,7 +124,7 @@ Formatter: not applicable; this step formats no source.
 ## Diagnostics and schema changes
 
 Codes: `@tool.unavailable`. Schemas published:
-`urn:vibra:schema:v2:command-result`, `urn:vibra:schema:v2:diagnostic`.
+`urn:vibra:schema:v2:commandResult`, `urn:vibra:schema:v2:diagnostic`.
 
 ## Validation
 

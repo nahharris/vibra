@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-position-dependency"
+rule = "V2-TOOL-query-position-dependency"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a position in a module of a @path dependency is answered, with the identity of its declaration in that package"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'money/src/money/cents.vib:36'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

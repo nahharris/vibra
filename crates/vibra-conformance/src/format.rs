@@ -42,7 +42,12 @@ impl ProfileHandler for FormatHandler {
             .ok_or_else(|| HandlerError::new("the document is beneath the tree"))?;
         let directory = case.tree()?;
         let capture = WorkspaceCapture::capture(&directory, Discovery::Exact);
-        let plan = plan_format(&directory, &capture, path)?;
+        let plan = plan_format(
+            &directory,
+            &capture,
+            path,
+            &vibra_workspace::Expectations::default(),
+        )?;
         let mut observation = CaseObservation::new(if plan.has_errors() {
             Verdict::Refuted
         } else {

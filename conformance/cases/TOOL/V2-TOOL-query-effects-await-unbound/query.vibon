@@ -1,0 +1,18 @@
+{
+  subject: "src/app/main.vib:445"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:fee86afdde2750786f850a2f3b3da704ff413e29a5b6753e40cc06f42d0d555e" kind: "@proc"}
+  metadata: {
+    effects: {
+      enclosing: {status: "exact" value: {identity: {status: "exact" value: {canonical: "sha256:fee86afdde2750786f850a2f3b3da704ff413e29a5b6753e40cc06f42d0d555e" kind: "@proc"}} kind: {status: "exact" value: "proc"} ceiling: {status: "exact" value: {roots: [{path: "@std.env.EnvReadArgs" seed: "sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225"} {path: "@std.fs.DirReadText" seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"} {path: "@std.io.StdoutText" seed: "sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11"}]}} performed: {status: "exact" value: {roots: [{path: "@std.fs.DirReadText" seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"} {path: "@std.io.StdoutText" seed: "sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11"}]}}}}
+      application: {status: "exact" value: {immediate: {roots: []} latent: {roots: [{path: "@std.fs.DirReadText" seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"}]} awaitSite: {sourceId: "src/app/main.vib" start: 423u64 end: 464u64}}}
+      target: {status: "exact" value: @null}
+      authority: {status: "exact" value: [{name: "args" operationInterface: {path: "@std.env.EnvReadArgs" seed: "sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225"} leaf: @null policy: @null limits: @null status: "unavailable"} {name: "notes" operationInterface: {path: "@std.fs.DirReadText" seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"} leaf: @null policy: @null limits: @null status: "unavailable"} {name: "out" operationInterface: {path: "@std.io.StdoutText" seed: "sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11"} leaf: @null policy: @null limits: @null status: "unavailable"}]}
+      awaited: {status: "exact" value: {operation: "fs.readText" delivery: "@once" binding: {status: "unavailable" value: @null}}}
+    }
+    identity: {canonical: "sha256:fee86afdde2750786f850a2f3b3da704ff413e29a5b6753e40cc06f42d0d555e" kind: "@proc"}
+    nodeId: "src/app/main.vib#429-464"
+    resolvedKind: "position"
+  }
+  expansions: [:]
+}

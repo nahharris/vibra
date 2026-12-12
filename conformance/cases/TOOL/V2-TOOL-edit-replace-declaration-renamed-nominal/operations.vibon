@@ -1,0 +1,1 @@
+[{kind: @replace subject: @app.math.double text: "fn twice takes {n: I32} returns t: I32 do return I32.add(n n) endfn"}]

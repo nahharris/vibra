@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-imports-keeps-as"
+rule = "V2-TOOL-edit-imports-keeps-as"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: the import organizer keeps a written as"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

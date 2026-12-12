@@ -1,0 +1,1 @@
+vibra query @gate.tally.readNote --include signature,type,effects

@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-rename-claim-of-callers"
+rule = "V2-TOOL-edit-rename-claim-of-callers"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a type renamed: the claim of every declaration whose signature names it changes"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

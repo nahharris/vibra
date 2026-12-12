@@ -1,0 +1,113 @@
+{
+  subject: "@app.main.Ranked.rank"
+  resolvedKind: "entity"
+  identity: {kind: "@fn" canonical: "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"}
+  metadata: {
+    identity: {canonical: "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81" kind: "@fn"}
+    nodeId: "src/app/main.vib#19-77"
+    resolvedKind: "entity"
+  }
+  expansions: {
+    calls: [
+      {
+        callee: @null
+        calleeType: @null
+        dispatch: {
+          contract: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
+          destination: false
+          member: "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
+          receiver: {kind: "@self"}
+          selected: @null
+          selection: "@closed"
+        }
+        kind: "@contract"
+        labels: [:]
+        positional: [{kind: "@self"}]
+        resultType: "@i32"
+        source: {end: 178u64 sourceId: "src/app/main.vib" start: 160u64}
+      }
+      {
+        callee: @null
+        calleeType: @null
+        dispatch: {
+          contract: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
+          destination: false
+          member: "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
+          receiver: {kind: "@self"}
+          selected: @null
+          selection: "@closed"
+        }
+        kind: "@contract"
+        labels: [:]
+        positional: [{kind: "@self"}]
+        resultType: "@i32"
+        source: {end: 197u64 sourceId: "src/app/main.vib" start: 179u64}
+      }
+      {
+        callee: @null
+        calleeType: @null
+        dispatch: {
+          contract: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
+          destination: false
+          member: "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
+          receiver: "@i32"
+          selected: "sha256:9e1d6e63aebcc6290a38b1705af3926a1afb3472db4000b328ef046d81bfdb0f.rank"
+          selection: "@static"
+        }
+        kind: "@contract"
+        labels: [:]
+        positional: ["@i32"]
+        resultType: "@i32"
+        source: {end: 401u64 sourceId: "src/app/main.vib" start: 384u64}
+      }
+      {
+        callee: @null
+        calleeType: @null
+        dispatch: {
+          contract: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
+          destination: false
+          member: "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
+          receiver: {index: 0u64 kind: "@binder"}
+          selected: @null
+          selection: "@closed"
+        }
+        kind: "@contract"
+        labels: [:]
+        positional: [{index: 0u64 kind: "@binder"}]
+        resultType: "@i32"
+        source: {end: 583u64 sourceId: "src/app/main.vib" start: 565u64}
+      }
+      {
+        callee: @null
+        calleeType: @null
+        dispatch: {
+          contract: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
+          destination: false
+          member: "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
+          receiver: {
+            arguments: []
+            choices: [:]
+            kind: "@interface"
+            path: "@app.main.Ranked"
+            seed: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
+          }
+          selected: @null
+          selection: "@dynamic"
+        }
+        kind: "@contract"
+        labels: [:]
+        positional: [
+          {
+            arguments: []
+            choices: [:]
+            kind: "@interface"
+            path: "@app.main.Ranked"
+            seed: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
+          }
+        ]
+        resultType: "@i32"
+        source: {end: 679u64 sourceId: "src/app/main.vib" start: 660u64}
+      }
+    ]
+  }
+}

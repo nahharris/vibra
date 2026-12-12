@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-module-nested-to-create"
+rule = "V2-TOOL-query-slot-module-nested-to-create"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: with no deep directory or module, deep is a virtual directory and util the module to create: a slot with no node and no identity"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.deep.util'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

@@ -1,0 +1,1 @@
+fn f(T U) takes {t: T u: U} returns r: I32 given {U: Ordered T: Equatable} do return 1i32 endfn

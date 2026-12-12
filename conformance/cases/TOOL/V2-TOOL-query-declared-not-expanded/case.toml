@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-declared-not-expanded"
+rule = "V2-TOOL-query-declared-not-expanded"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a declared type is its path and identity, never its body"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:94'
+include = ["type"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

@@ -1,0 +1,12 @@
+id = "V2-TOOL-claim-type-case-added-changed"
+rule = "V2-TOOL-claim-type-case-added"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "02-type-system.md#declared-types: a case added changes the type's claim (the second tree)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

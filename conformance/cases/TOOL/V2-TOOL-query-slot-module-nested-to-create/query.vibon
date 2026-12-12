@@ -1,0 +1,11 @@
+{
+  subject: "@app.deep.util"
+  resolvedKind: "slot"
+  identity: @null
+  metadata: {
+    identity: @null
+    nodeId: @null
+    resolvedKind: "slot"
+  }
+  expansions: [:]
+}

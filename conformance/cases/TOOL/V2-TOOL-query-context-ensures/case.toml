@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-context-ensures"
+rule = "V2-TOOL-query-context-ensures"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a position in an ensures guard sees the parameters and the result name"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:92'
+include = ["context"]
+[expect]
+verdict = "accepted"
+query = "query.vibon"

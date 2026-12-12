@@ -1,0 +1,12 @@
+id = "V2-TOOL-witness-representation-explicit-differs"
+rule = "V2-TOOL-witness-representation-explicit-differs"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: an explicit representation equal to the visibility is kept by the formatter, so it changes the witness; tree/ omits it and variant/ writes it"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

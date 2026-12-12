@@ -1,0 +1,18 @@
+id = "V2-PROJECT-reserved-unit-workspace"
+rule = "V2-PROJECT-reserved-unit-workspace"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "04-programs-and-packages.md#discovery-and-the-source-snapshot: a target named workspace is a reserved unit name, as tests and std are"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@project.reservedUnitName"
+level = "@error"
+source = "project.vibon"
+span = { start = 80, end = 90 }

@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-plan-new-module-and-call"
+rule = "V2-TOOL-edit-plan-new-module-and-call"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a new module and a call into it as one unit"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-format-with-replace"
+rule = "V2-TOOL-edit-format-with-replace"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a format and a replace in one module make one plan; the format changes no slot and overlaps nothing"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

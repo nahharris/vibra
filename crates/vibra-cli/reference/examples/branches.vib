@@ -1,0 +1,31 @@
+// `if`, `match`, and `do` are expressions.
+fn smaller
+  takes {a: I32 b: I32}
+  returns least: I32
+  do
+    if Ordered.less(a b) then return a else return b endif
+endfn
+
+fn sign
+  takes {value: I32}
+  returns name: Str
+  do
+    return match Ordered.compare(value 0i32)
+      case Ordering.less()
+        "negative"
+      case Ordering.equal()
+        "zero"
+      case Ordering.greater()
+        "positive"
+    endmatch
+endfn
+
+fn twice
+  takes {value: I32}
+  returns doubled: I32
+  do
+    return do
+      let sum be I32.add(value value) endlet
+      sum
+    enddo
+endfn

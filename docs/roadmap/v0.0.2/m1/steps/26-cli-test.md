@@ -97,7 +97,7 @@ Formatter: not applicable.
 Codes: `@syntax.unmatchedDelimiter`, `@type.mismatch`, `@tool.unavailable`,
 `@tool.unsupportedValue`, `@runtime.memoryExhausted`. Schema: the `test`
 payload, `TestItem`, `TestItem.failure`, `TrapRecord`, `ObservationError`
-added to `urn:vibra:schema:v2:command-result`.
+added to `urn:vibra:schema:v2:commandResult`.
 
 ## Validation
 

@@ -1,0 +1,13 @@
+fn double
+  takes {n: I32}
+  returns twice: I32
+  do
+    return I32.add(n n)
+endfn
+
+fn quad
+  takes {n: I32}
+  returns q: I32
+  do
+    return double(double(n))
+endfn

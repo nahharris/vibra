@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-module"
+rule = "V2-TOOL-query-slot-module"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a word selects a module file: the slot of the whole document, with the module identity"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

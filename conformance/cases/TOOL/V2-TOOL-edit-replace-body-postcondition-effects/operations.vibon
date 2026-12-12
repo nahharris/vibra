@@ -1,0 +1,1 @@
+[{kind: @replace subject: @app.files.copyNote.do text: "let text be try await DirReadText.read(reader path) endlet let written be try await DirWriteText.write(writer path text) endlet return await DirReadText.read(reader path)"}]

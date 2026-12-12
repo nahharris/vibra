@@ -1,0 +1,12 @@
+id = "V2-TOOL-witness-import-stops-resolving"
+rule = "V2-TOOL-witness-import-stops-resolving"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: the use that binds a call removed: the uses of the caller lose the entry and its witness differs; tree/ is the program with the use and variant/ the one without it"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

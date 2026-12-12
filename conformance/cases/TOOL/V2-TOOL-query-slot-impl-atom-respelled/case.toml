@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-impl-atom-respelled"
+rule = "V2-TOOL-query-slot-impl-atom-respelled"
+profile = "toolingV2"
+operation = "query"
+description = "02-type-system.md#declared-types: a target holding an atom written with an escape keys the block by the canonical atom"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.feed.Source.impl."Feed(@\"A\")"'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

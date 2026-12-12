@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:fmt",
+  "description": "The fmt payload: a preview carries the formatted text, a written file carries null text and the approvals the write voids, and only a changed file is written. complete is false exactly when the plan of the write is: its semantic facts are unavailable, as where the state before had no snapshot, so voids could not be decided. written is true once the document's move returned and durable once its directory's flush after the move returned.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["path", "changed", "written", "durable", "text", "voids", "complete"],
+  "properties": {
+    "path": { "type": "string", "minLength": 1 },
+    "changed": { "type": "boolean" },
+    "written": { "type": "boolean" },
+    "durable": { "type": "boolean" },
+    "text": { "type": ["string", "null"] },
+    "voids": {
+      "type": "array",
+      "items": { "$ref": "urn:vibra:schema:v2:commandResult#/$defs/voided" }
+    },
+    "complete": { "type": "boolean" }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "changed": { "const": true },
+        "written": { "const": true },
+        "text": { "type": "null" }
+      }
+    },
+    {
+      "properties": {
+        "written": { "const": false },
+        "durable": { "const": false },
+        "voids": { "maxItems": 0 }
+      }
+    }
+  ]
+}

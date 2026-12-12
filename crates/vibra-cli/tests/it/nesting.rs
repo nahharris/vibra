@@ -121,7 +121,10 @@ fn a_project_file_past_the_limit_is_the_limit_alone() {
 
 #[test]
 fn fmt_formats_a_captured_module_far_past_the_limit() {
-    let module = blocks(3_000);
+    // Twice the limit, and its envelope still under `outputBytes`; deeper
+    // nesting is `output_bound::a_formatted_module_past_the_bound_is_exhausted`.
+    let depth = 2 * LIMIT;
+    let module = blocks(depth);
     let directory = library("nesting-fmt", &module);
     let (code, value) = json(directory.path(), &["fmt", "src/app/main.vib"]);
     assert_eq!(value["result"], "@command.ok", "{}", &value["diagnostics"]);
@@ -130,7 +133,7 @@ fn fmt_formats_a_captured_module_far_past_the_limit() {
     let text = value["payload"]["text"]
         .as_str()
         .expect("the formatted text");
-    assert!(text.len() > 3_000 * 3_000, "the nesting is laid out");
+    assert!(text.len() > depth * depth, "the nesting is laid out");
 }
 
 #[test]
@@ -151,17 +154,14 @@ fn every_command_answers_a_module_past_the_limit_with_its_document() {
         (&["check"][..], "@command.diagnostics"),
         (&["test"][..], "@command.diagnostics"),
         (&["run"][..], "@command.diagnostics"),
+        (&["eval", "@app.main.x"][..], "@command.diagnostics"),
     ] {
         let (code, value) = json(directory.path(), line);
         assert_eq!(value["result"], result, "{line:?}: {value}");
         assert_eq!(code, 1, "{line:?}");
         assert_limit_alone(&value, "src/app/main.vib", start);
     }
-    for line in [
-        &["build"][..],
-        &["eval", "@app.main.x"][..],
-        &["project", "inspect"][..],
-    ] {
+    for line in [&["build"][..], &["project", "inspect"][..]] {
         let (code, value) = json(directory.path(), line);
         assert_eq!(value["result"], "@command.unavailable", "{line:?}: {value}");
         assert_eq!(code, 4, "{line:?}");

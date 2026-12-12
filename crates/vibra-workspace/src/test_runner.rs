@@ -24,7 +24,6 @@
 //! `target`.
 
 use std::collections::BTreeSet;
-use std::fmt;
 use std::sync::Arc;
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode, Level};
@@ -33,20 +32,21 @@ use vibra_host::driver::DriverIdentity;
 use vibra_host::trace::{self, AuditTrace, StdlibIdentity, TraceHeader};
 use vibra_host::world::{DRIVER_VERSION, HostWorld, WORLD_FORMAT, WorldDriver};
 use vibra_interp::{
-    FailureKind, Instrumentation, MemoryBudget, RuntimeError, TestAssertionFailure,
-    run_test,
+    FailureKind, Instrumentation, Limit, LimitProfile, Limits, MemoryBudget,
+    RuntimeError, TestAssertionFailure, run_test,
 };
 use vibra_ir::{
     CheckedModuleSet, CheckedProgram, SourceOrigin, Trap, Type, encode_type,
 };
 use vibra_syntax::source::Declaration;
-use vibra_syntax::{
-    canonical_string, decode_string, is_identifier, parse_source, span_record,
-};
+use vibra_syntax::{canonical_string, parse_source, span_record};
 use vibra_types::{CheckResult, check_workspace, load_stdlib};
 
+use crate::approval::{ApprovalState, Expectations, TestApproval, admit_test_run};
+use crate::edit::coordination::hook::{self, Point};
 use crate::resolve::resolve_input_of;
 use crate::revision::workspace_revision;
+use crate::semantic::check_snapshot;
 use crate::snapshot::{SourceFile, SourceSnapshot, UnitKind};
 
 /// The format atom of the observation.
@@ -56,86 +56,15 @@ pub const TEST_RUN_FORMAT: &str = "@testRun.v2";
 /// module.
 const TESTS_UNIT: &str = "@tests";
 
-/// One selected test: `@tests.math::"adds one"`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TestSelector {
-    module: String,
-    name: String,
-}
+pub use crate::selector::{InvalidSelection, TestSelector};
 
-impl TestSelector {
-    /// Reads a selector: a module atom that begins `@tests.`, `::`, and the
-    /// test's name as one canonical string literal, with no other
-    /// whitespace.
-    ///
-    /// # Errors
-    ///
-    /// The text is not a selector: invalid input.
-    pub fn parse(text: &str) -> Result<Self, InvalidSelection> {
-        let malformed = || InvalidSelection::Malformed(text.to_owned());
-        let (module, literal) = text.split_once("::").ok_or_else(malformed)?;
-        let segments = module
-            .strip_prefix(TESTS_UNIT)
-            .and_then(|rest| rest.strip_prefix('.'))
-            .ok_or_else(malformed)?;
-        if !segments.split('.').all(is_identifier) {
-            return Err(malformed());
-        }
-        let name = decode_string(literal).ok_or_else(malformed)?;
-        if canonical_string(&name) != literal {
-            return Err(malformed());
-        }
-        Ok(Self {
-            module: module.to_owned(),
-            name,
-        })
-    }
-
-    /// The module path atom.
-    #[must_use]
-    pub fn module(&self) -> &str {
-        &self.module
-    }
-
-    /// The decoded test name.
-    #[must_use]
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-}
-
-impl fmt::Display for TestSelector {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "{}::{}",
-            self.module,
-            canonical_string(&self.name)
-        )
-    }
-}
-
-/// A selection that is invalid input: it has no diagnostics.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum InvalidSelection {
-    /// The selector is not well formed.
-    Malformed(String),
-    /// The selector names no test module, or no test of its module.
-    Unknown(String),
-}
-
-impl fmt::Display for InvalidSelection {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Malformed(text) => {
-                write!(formatter, "`{text}` is not a test selector")
-            }
-            Self::Unknown(text) => write!(formatter, "`{text}` names no test"),
-        }
-    }
-}
-
-impl std::error::Error for InvalidSelection {}
+/// The reductions one test item may perform under `m1Default`: 100,000,000,
+/// ten compile-time evaluations (`docs/spec/05-tooling.md`, "Limits"). Each
+/// operation of the test world is charged on the same count.
+pub const WORK_BUDGET: u64 = LimitProfile::M1_DEFAULT
+    .compile_time
+    .reductions
+    .saturating_mul(10);
 
 /// How one test ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -159,9 +88,11 @@ pub enum TestOutcome {
     /// `@test.unavailable`: the test's declaration closure reaches a form
     /// this toolchain does not implement, the `@tool.unavailable` at it.
     Unavailable(Diagnostic),
-    /// `@test.exhausted`: the test exceeded its memory budget, the host
-    /// event `@runtime.memoryExhausted`. It is never counted as passed.
-    Exhausted,
+    /// `@test.exhausted`: the test exhausted a budget, its memory
+    /// ([`Limit::Memory`], the host event `@runtime.memoryExhausted`) or its
+    /// work ([`Limit::Reductions`], `@tool.limitExceeded` naming
+    /// `testReductions`). It is never counted as passed.
+    Exhausted(Limit),
 }
 
 impl TestOutcome {
@@ -174,7 +105,7 @@ impl TestOutcome {
             Self::Trap { .. } => "@test.trap",
             Self::Invalid(_) => "@test.invalid",
             Self::Unavailable(_) => "@test.unavailable",
-            Self::Exhausted => "@test.exhausted",
+            Self::Exhausted(_) => "@test.exhausted",
         }
     }
 }
@@ -257,7 +188,7 @@ impl SuiteResult {
     ) -> Self {
         let rank = |outcome: &TestOutcome| match outcome {
             TestOutcome::Trap { .. } => 4,
-            TestOutcome::Exhausted => 3,
+            TestOutcome::Exhausted(_) => 3,
             TestOutcome::Unavailable(_) => 2,
             TestOutcome::AssertionFailed(_) | TestOutcome::Invalid(Some(_)) => 1,
             TestOutcome::Passed | TestOutcome::Invalid(None) => 0,
@@ -280,9 +211,17 @@ pub struct TestRun {
     diagnostics: Vec<Diagnostic>,
     revision: String,
     limits: Vec<String>,
+    approvals: Vec<TestApproval>,
 }
 
 impl TestRun {
+    /// Every approval, with how the run's selection relates to the approved
+    /// one ([`crate::approval::admit_test_run`]).
+    #[must_use]
+    pub fn approvals(&self) -> &[TestApproval] {
+        &self.approvals
+    }
+
     /// The suite result, by the precedence trap, operational exhaustion,
     /// unavailable, test failed, ok.
     #[must_use]
@@ -336,7 +275,7 @@ impl TestRun {
 
     fn record(&self, item: &TestItem) -> String {
         let mut fields = vec![
-            format!("name: {}", canonical_string(&item.selector.to_string())),
+            format!("name: {}", item.selector),
             format!("result: {}", item.outcome.result()),
         ];
         match &item.outcome {
@@ -413,7 +352,9 @@ struct Discovered {
 }
 
 /// Runs the tests of `snapshot` that `selector` selects, every test with no
-/// selector, each under `budget` in a fresh copy of the default host world.
+/// selector, each within [`WORK_BUDGET`] reductions and the memory `budget`
+/// in a fresh copy of the default host world, under the `expectations` of
+/// the command line.
 ///
 /// # Errors
 ///
@@ -423,11 +364,22 @@ pub fn run_tests(
     snapshot: &SourceSnapshot,
     selector: Option<&TestSelector>,
     budget: MemoryBudget,
+    expectations: &Expectations,
 ) -> Result<TestRun, InvalidSelection> {
-    run_tests_in(snapshot, selector, &HostWorld::default(), budget)
+    run_tests_in(
+        snapshot,
+        selector,
+        &HostWorld::default(),
+        Limits {
+            reductions: WORK_BUDGET,
+            memory: budget,
+        },
+        expectations,
+    )
 }
 
-/// [`run_tests`], each test in a fresh copy of `world`.
+/// [`run_tests`], each test within `limits`, the reduction budget and the
+/// memory budget of one item, in a fresh copy of `world`.
 ///
 /// # Errors
 ///
@@ -436,9 +388,26 @@ pub fn run_tests_in(
     snapshot: &SourceSnapshot,
     selector: Option<&TestSelector>,
     world: &HostWorld,
-    budget: MemoryBudget,
+    limits: Limits,
+    expectations: &Expectations,
 ) -> Result<TestRun, InvalidSelection> {
     let revision = workspace_revision(&snapshot.revision_records()).unwrap_or_default();
+    // The approvals are stated once the snapshot is captured, as `check`
+    // states them on the same tree, and the pin is decided on them before
+    // anything else: every return below states them.
+    let (refusal, approvals) =
+        admit_test_run(snapshot, selector, expectations, approval_states(snapshot));
+    if !refusal.is_empty() {
+        // A refused pin is the run's only diagnostic, and no test runs.
+        return Ok(TestRun {
+            result: SuiteResult::Diagnostics,
+            items: Vec::new(),
+            diagnostics: refusal,
+            revision,
+            limits: Vec::new(),
+            approvals,
+        });
+    }
     if !snapshot.limit_faults().is_empty() {
         // A module nested past the source nesting limit stops the run before
         // any test module is read, as a parse error would.
@@ -448,6 +417,7 @@ pub fn run_tests_in(
             diagnostics: snapshot.limit_faults().to_vec(),
             revision,
             limits: snapshot.limits_reached(),
+            approvals,
         });
     }
     let modules = test_modules(snapshot, selector)?;
@@ -470,10 +440,7 @@ pub fn run_tests_in(
                 && let Some(name) = test.name_value()
             {
                 discovered.push(Discovered {
-                    selector: TestSelector {
-                        module: module.path().to_owned(),
-                        name,
-                    },
+                    selector: TestSelector::new(module.path().to_owned(), name),
                 });
             }
         }
@@ -485,6 +452,7 @@ pub fn run_tests_in(
             diagnostics: parse_errors,
             revision,
             limits: snapshot.limits_reached(),
+            approvals,
         });
     }
     if let Some(selector) = selector {
@@ -505,6 +473,7 @@ pub fn run_tests_in(
                 diagnostics: vec![error.diagnostic().clone()],
                 revision,
                 limits: snapshot.limits_reached(),
+                approvals,
             });
         }
     };
@@ -520,8 +489,8 @@ pub fn run_tests_in(
         }
         Err(defect) => (None, vec![*defect]),
     };
-    let mut limits = snapshot.limits_reached();
-    limits.extend(
+    let mut reached = snapshot.limits_reached();
+    reached.extend(
         check
             .iter()
             .flat_map(|check| check.limits_reached().iter())
@@ -529,6 +498,7 @@ pub fn run_tests_in(
     );
     let check = check.filter(|check| !check.has_errors() || check.only_unavailable());
     let invalid = check.is_none();
+    let root = [snapshot.project().root().to_path_buf()];
     let items = discovered
         .into_iter()
         .enumerate()
@@ -541,6 +511,7 @@ pub fn run_tests_in(
                     trace: world_trace(&header),
                 };
             };
+            hook::reach(&root, &Point::Item(&test.selector.to_string()));
             let (outcome, instrumentation, trace) = run_one(
                 check,
                 &test.selector,
@@ -549,7 +520,7 @@ pub fn run_tests_in(
                     world,
                     header: &header,
                 },
-                budget,
+                limits,
             );
             TestItem {
                 selector: test.selector,
@@ -569,7 +540,8 @@ pub fn run_tests_in(
         items,
         diagnostics,
         revision,
-        limits,
+        limits: reached,
+        approvals,
     })
 }
 
@@ -615,7 +587,7 @@ fn test_modules<'s>(
     let Some(selected) = modules
         .iter()
         .copied()
-        .find(|module| module.path() == selector.module)
+        .find(|module| module.path() == selector.module())
     else {
         return Err(InvalidSelection::Unknown(selector.to_string()));
     };
@@ -654,6 +626,21 @@ fn names_module(locator: &str, path: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
 }
 
+/// The state of every approval of `snapshot`, as `check` states it on the
+/// same tree: the one check of every target and `@tests` that decides the
+/// entries' claims, run only when the snapshot holds an approval. It is
+/// apart from the check of the selection, which reads only the selected
+/// test modules (05, "Tests and selection", 2 and 4), so a selected and a
+/// whole-suite run state the same approvals.
+fn approval_states(snapshot: &SourceSnapshot) -> Vec<ApprovalState> {
+    if snapshot.approval_records().is_empty() {
+        return Vec::new();
+    }
+    check_snapshot(snapshot, None, &Expectations::default())
+        .approvals()
+        .to_vec()
+}
+
 /// Checks the selected test modules with their import closure: every
 /// module of `@tests`, or the selector's module. Only the test modules of
 /// `modules` are given to resolution, so a test module the selection does
@@ -667,10 +654,10 @@ fn check_selection(
     selector: Option<&TestSelector>,
     modules: &[&SourceFile],
 ) -> Result<CheckResult, Box<Diagnostic>> {
-    let units = vec![
-        selector
-            .map_or_else(|| TESTS_UNIT.to_owned(), |selected| selected.module.clone()),
-    ];
+    let units = vec![selector.map_or_else(
+        || TESTS_UNIT.to_owned(),
+        |selected| selected.module().to_owned(),
+    )];
     let tests = snapshot
         .units()
         .iter()
@@ -686,7 +673,9 @@ fn check_selection(
         !tests.contains(module.path()) || needed.contains(module.path())
     })
     .map_err(|error| Box::new(error.diagnostic().clone()))?;
-    Ok(check_workspace(&input, &units))
+    Ok(vibra_types::without_facts(|| {
+        check_workspace(&input, &units)
+    }))
 }
 
 /// Runs the checked test `selector`, the `index`-th selected, in a fresh
@@ -696,12 +685,11 @@ fn run_one(
     selector: &TestSelector,
     index: usize,
     world: &World<'_>,
-    budget: MemoryBudget,
+    limits: Limits,
 ) -> (TestOutcome, Option<Instrumentation>, AuditTrace) {
-    let checked = check
-        .tests()
-        .iter()
-        .find(|test| test.module() == selector.module && test.name() == selector.name);
+    let checked = check.tests().iter().find(|test| {
+        test.module() == selector.module() && test.name() == selector.name()
+    });
     let Some(checked) = checked else {
         return (
             TestOutcome::Unavailable(Diagnostic::new(
@@ -731,7 +719,7 @@ fn run_one(
             world_trace(world.header),
         );
     };
-    let (ended, trace) = execute(set, function, index, world, budget);
+    let (ended, trace) = execute(set, function, index, world, limits);
     let (outcome, instrumentation) = outcome(ended);
     (outcome, instrumentation, trace)
 }
@@ -749,7 +737,12 @@ fn outcome(
             };
             (outcome, Some(execution.instrumentation))
         }
-        Err(RuntimeError::MemoryExhausted { .. }) => (TestOutcome::Exhausted, None),
+        Err(RuntimeError::MemoryExhausted { .. }) => {
+            (TestOutcome::Exhausted(Limit::Memory), None)
+        }
+        Err(RuntimeError::ReductionsExhausted { .. }) => {
+            (TestOutcome::Exhausted(Limit::Reductions), None)
+        }
         Err(RuntimeError::Trap { trap, origin, .. }) => {
             (TestOutcome::Trap { trap, origin }, None)
         }
@@ -786,7 +779,7 @@ fn execute(
     function: usize,
     index: usize,
     world: &World<'_>,
-    budget: MemoryBudget,
+    limits: Limits,
 ) -> (
     Result<vibra_interp::TestExecution, RuntimeError>,
     AuditTrace,
@@ -833,7 +826,7 @@ fn execute(
         let host: &mut dyn vibra_ir::authority::HostContext = &mut faulting;
         #[cfg(not(test))]
         let host: &mut dyn vibra_ir::authority::HostContext = &mut context;
-        run_test(&program, root, Some(host), budget)
+        run_test(&program, root, Some(host), limits)
     };
     let mut trace = context.trace().clone();
     trace.bind_driver(world_driver());
@@ -1033,10 +1026,20 @@ mod isolation {
     fn a_defect_trap_after_host_calls_ends_only_its_own_test() -> Result<(), String> {
         let tree = tree(TESTS)?;
         let snapshot = tree.snapshot()?;
-        let control = run_tests(&snapshot, None, MemoryBudget::DEFAULT)
-            .map_err(|error| error.to_string())?;
+        let control = run_tests(
+            &snapshot,
+            None,
+            MemoryBudget::DEFAULT,
+            &crate::approval::Expectations::default(),
+        )
+        .map_err(|error| error.to_string())?;
         FAULT_AT.set(Some((0, 2)));
-        let run = run_tests(&snapshot, None, MemoryBudget::DEFAULT);
+        let run = run_tests(
+            &snapshot,
+            None,
+            MemoryBudget::DEFAULT,
+            &crate::approval::Expectations::default(),
+        );
         FAULT_AT.set(None);
         let run = run.map_err(|error| error.to_string())?;
         let [first, second] = run.items() else {

@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-data-entry-grant"
+rule = "V2-TOOL-query-slot-data-entry"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: an atom value at a dict selects the entry whose key it equals: the grant record"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@"project.vibon".targets.(@app).grants.(@notes.reader)'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

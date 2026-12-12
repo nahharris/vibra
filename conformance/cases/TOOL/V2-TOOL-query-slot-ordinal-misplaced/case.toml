@@ -1,0 +1,13 @@
+id = "V2-TOOL-query-slot-ordinal-misplaced"
+rule = "V2-TOOL-query-slot-ordinal-misplaced"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: an integer part after a part that selected one thing selects nothing"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.double.(0)'
+
+[expect]
+verdict = "refuted"

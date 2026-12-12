@@ -1,0 +1,20 @@
+id = "V2-TOOL-edit-replace-text-two-declarations-syntax"
+rule = "V2-TOOL-edit-replace-text-two-declarations-syntax"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a second declaration is a syntax rejection"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"
+edit = "edit.vibon"
+
+[[expect.diagnostics]]
+code = "@syntax.invalidForm"
+level = "@error"
+source = "<operations>[0].text"
+span = { start = 41, end = 43 }

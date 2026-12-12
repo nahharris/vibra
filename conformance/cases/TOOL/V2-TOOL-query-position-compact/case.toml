@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-position-compact"
+rule = "V2-TOOL-query-position-compact"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#command-payloads: a position is the smallest node at the offset, nodeId <sourceId>#<start>-<end>, with the identity of the declaration it lies in"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/math.vib:84'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

@@ -1,0 +1,1 @@
+{format: @project.v2 package: {name: "tools" version: "1.0.0"} targets: [{name: @workspaceTools kind: @lib root: "src/tools"}] dependencies: [:]}

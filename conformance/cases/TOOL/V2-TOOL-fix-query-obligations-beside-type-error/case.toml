@@ -1,0 +1,15 @@
+id = "V2-TOOL-fix-query-obligations-beside-type-error"
+rule = "V2-TOOL-fix-query-obligations-beside-type-error"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a complete fact stays exact beside an unrelated broken module; the obligation record and the signature record of a sound call beside a type error are those of the tree without it"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:132'
+include = ["signature"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

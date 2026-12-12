@@ -390,6 +390,20 @@ fn write_binders(out: &mut String, binders: &[Binder]) -> Result<(), EncodeError
     Ok(())
 }
 
+/// The canonical bytes of the list of binder records of `binders`, as a
+/// signature record writes its `binders`: the whole record of a declaration
+/// with no type to state, an interface or a variant type, is
+/// `{binders: …}`.
+///
+/// # Errors
+///
+/// As [`encode_open_type`], for a bound's arguments or choices.
+pub fn encode_binders(binders: &[Binder]) -> Result<String, EncodeError> {
+    let mut out = String::new();
+    write_binders(&mut out, binders)?;
+    Ok(out)
+}
+
 impl SignatureRecord {
     /// The canonical bytes of this signature record:
     /// `{binders receiver typeInfo}`, without `receiver` when there is none.

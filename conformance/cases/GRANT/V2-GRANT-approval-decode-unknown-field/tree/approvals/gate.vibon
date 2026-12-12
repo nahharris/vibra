@@ -1,0 +1,28 @@
+{
+  format: @approval.v2
+  target: @gate
+  entry: "sha256:9e05d52fa282bea74d0b45fbe673e577902b492b53604239b7afa085b517c979"
+  claim: "sha256:b70777b9e58935e06bd95715d9bf474151bc5fa340aa074b96bdb60ca1be2cd1"
+  bindings: [
+    {leaf: @args recipe: "sha256:1da163cfe646db833307d96150a8d84b55afedc0fc64b1d877032060500275ff"}
+    {leaf: @logs recipe: "sha256:e4a1fb4c7a5059f08485834fb5f95b17f88106b5bb4063d5f58efb0efe04ee12"}
+    {leaf: @metrics recipe: "sha256:7b83f7d77f6e3d7fa3ca4bd1f1365720bb8d23535c4d8260c19fc875428dec4e"}
+    {leaf: @notes.list recipe: "sha256:bb4d077b1774eb0d8b655dc4f7bd046946d54010616b106f23c688d8cb43c894"}
+    {leaf: @notes.reader recipe: "sha256:aa1988e4844f0aafbc61f10c960db4a2785aa06c314ba861913a1dc8b1eae443"}
+    {leaf: @out recipe: "sha256:c04d73b45a27fb886443acf450affe9dabbb976b10970e5fbcb0728e6d591fcb"}
+    {leaf: @vars recipe: "sha256:0a0edbc478c918789d6929817a615238dc7592db7b033205a7870bd0f44747a5"}
+  ]
+  files: [
+    {sourceId: "gate-pure/project.vibon" digest: "sha256:6fcf306fd8715edbd130a47ddf4cd45ab8af91da1977fbcde13717b2f30eac51"}
+    {sourceId: "gate-pure/src/gatePure/errors.vib" digest: "sha256:ee1952b5755a3bba7de817c66663d0e4b439ecadce65996028e4aead8fd3261e"}
+    {sourceId: "gate-pure/src/gatePure/lines.vib" digest: "sha256:5abf6f983432bd5213008740bffef6a1870148d92528ddd2a96ed5b5dfaa2e84"}
+    {sourceId: "gate-pure/src/gatePure/metric.vib" digest: "sha256:ce998d6a0e875a41e715d9cb03f854cf3aa0d58de7fee93b61b136ec9a7d9cbf"}
+    {sourceId: "gate-pure/src/gatePure/paths.vib" digest: "sha256:212603b61ca3d02142e8eac4765893b34c60a2818b7bdf8559b2e227278572be"}
+    {sourceId: "project.vibon" digest: "sha256:a8847b91629d2def7fa15af6c486064f74e834a25f4a84e37b11c861e0a31596"}
+    {sourceId: "tests/helpers.vib" digest: "sha256:51c4745d41ea71db4c269c8ac41f4ea136ad0d2e8df8af61066a94219b77cfee"}
+    {sourceId: "tests/main.vib" digest: "sha256:a4cf120d5ed6ac775293ac0e28e7032febd808f8f9bbac296419060441fa9a91"}
+  ]
+  selection: [@tests.main."the summary counts each note and the total"]
+  toolchain: "sha256:f0428d14658e9104078436ff31379a1a1e0c27b3d2888e0c0c7f1aae34964680"
+  signer: "x"
+}

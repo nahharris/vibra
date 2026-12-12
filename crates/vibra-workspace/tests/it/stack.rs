@@ -125,10 +125,19 @@ pub(crate) fn run_stage(stage: &str, directory: &Path) {
             let _ = vibra_resolve::resolve(&input);
         }
         "check" => {
-            let _ = vibra_workspace::check_snapshot(snapshot, None);
+            let _ = vibra_workspace::check_snapshot(
+                snapshot,
+                None,
+                &vibra_workspace::Expectations::default(),
+            );
         }
         "test" => {
-            let _ = run_tests(snapshot, None, MemoryBudget::DEFAULT);
+            let _ = run_tests(
+                snapshot,
+                None,
+                MemoryBudget::DEFAULT,
+                &vibra_workspace::Expectations::default(),
+            );
         }
         "run" => {
             let world = HostWorld::default();
@@ -137,10 +146,16 @@ pub(crate) fn run_stage(stage: &str, directory: &Path) {
                 None,
                 Launch::World(&world),
                 MemoryBudget::DEFAULT,
+                &vibra_workspace::Expectations::default(),
             );
         }
         "fmt" => {
-            let _ = plan_format(directory, &capture, "src/app/main.vib");
+            let _ = plan_format(
+                directory,
+                &capture,
+                "src/app/main.vib",
+                &vibra_workspace::Expectations::default(),
+            );
         }
         _ => panic!("no stage {stage}"),
     }

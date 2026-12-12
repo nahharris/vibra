@@ -1,0 +1,12 @@
+id = "V2-TOOL-witness-member-own-group"
+rule = "V2-TOOL-witness-member-own-group"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: the member twice of Box is a group of its own with its own record"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

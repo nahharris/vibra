@@ -1,0 +1,12 @@
+id = "V2-GRANT-approval-two-targets-shared-tests"
+rule = "V2-GRANT-approval-two-targets-shared-tests"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: two binary targets approved over the same test unit, one test byte changed: both approvals are stale with the file as cause"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

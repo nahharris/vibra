@@ -1,0 +1,15 @@
+id = "V2-TOOL-eval-path-dependency-under-dep"
+rule = "V2-TOOL-eval-path-dependency-under-dep"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#transactional-edit-plans: a function of a @path dependency under the workspace's dep/ is evaluated as a local unit's is"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@money.cents.cents'
+arguments = []
+
+[expect]
+verdict = "accepted"
+eval = "eval.vibon"

@@ -1,0 +1,18 @@
+id = "V2-TOOL-atom-word-then-application"
+rule = "V2-TOOL-atom-word-then-application"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "01-source-language.md#atoms: a ( after a word opens no part: @thing(0) is the atom @thing applied, @type.notApplicable at the callee and no syntax diagnostic"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@type.notApplicable"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 15, end = 21 }

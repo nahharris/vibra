@@ -1,0 +1,13 @@
+use @app.display.Display enduse
+
+type Pair of {left: I32 right: I32}
+  visibility @public
+  impl Display
+    fn render
+      takes {value: Self}
+      returns text: Str
+      do
+        return "pair"
+    endfn
+  endimpl
+endtype

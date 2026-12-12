@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-position-identifier"
+rule = "V2-TOOL-query-position-identifier"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: the smallest non-empty node that contains the offset, a leaf inside a token, is an exact expression"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/twice.vib:122'
+include = ["syntax"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

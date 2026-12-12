@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-insert-declaration"
+rule = "V2-TOOL-edit-insert-declaration"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a declaration appended after the last form"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

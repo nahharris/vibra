@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-applications-impl-member"
+rule = "V2-TOOL-query-applications-impl-member"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: applications at a member of an impl block is every application that applies it, equal to calls, since only a contract application carries a dispatch"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.main.Ranked.impl."I32".rank'
+expand = ["calls", "applications"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

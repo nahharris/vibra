@@ -1,0 +1,8 @@
+use @std.fs.FsError enduse
+
+fn keep(FsError)
+  takes {value: FsError}
+  returns same: FsError
+  do
+    return value
+endfn

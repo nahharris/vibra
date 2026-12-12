@@ -1,0 +1,7 @@
+interface Feed(A)
+endinterface
+
+type Source of {x: I32}
+  impl Feed(@"A")
+  endimpl
+endtype

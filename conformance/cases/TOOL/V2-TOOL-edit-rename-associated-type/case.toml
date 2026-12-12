@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-rename-associated-type"
+rule = "V2-TOOL-edit-rename-associated-type"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: an associated type renamed with the choices the impl blocks pair with it, in two modules, its uses inside each impl and its use through a bound"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

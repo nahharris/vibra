@@ -19,13 +19,14 @@ use vibra_schema::{
     CheckPayload, CommandOutcome, ObligationKind, ObligationRecord, Payload,
     SpanDocument, Status,
 };
+use vibra_workspace::approval::pin;
 use vibra_workspace::{
     Discovery, Obligation, WorkspaceCapture, check_snapshot, is_target_atom,
 };
 
 use crate::args::Invocation;
 use crate::refusal;
-use crate::render::{Response, reach, status_for};
+use crate::render::{Response, approval_records, reach, status_for};
 
 /// The result and status of a check.
 ///
@@ -121,6 +122,14 @@ fn records(
         .collect()
 }
 
+/// Captures the workspace of `invocation` as a reading command does: its
+/// packages are held, shared, from before the first read until the capture
+/// is complete, and released then, before anything is checked or run
+/// (`docs/roadmap/v0.0.2/m3/spec-questions.md`, Q56).
+pub(crate) fn capture(invocation: &Invocation) -> WorkspaceCapture {
+    WorkspaceCapture::capture(&invocation.globals.workspace, Discovery::Search)
+}
+
 /// The target the first operand of `invocation` names, if it has one, and
 /// the capture of the workspace.
 ///
@@ -131,41 +140,81 @@ fn records(
 pub(crate) fn captured_target(
     invocation: &Invocation,
 ) -> Result<(Option<String>, WorkspaceCapture), Box<Response>> {
-    let format = invocation.globals.format;
-    let name = invocation.line.name();
-    let target = match invocation.operands.first() {
-        None => None,
-        Some(operand) => match operand.to_str().filter(|text| is_target_atom(text)) {
-            Some(text) => Some(text.to_owned()),
-            None => {
-                return Err(Box::new(refusal(
-                    format,
-                    name,
-                    &format!(
-                        "`{}` is not a target: a target is an atom such as `@app`",
-                        operand.to_string_lossy()
-                    ),
-                )));
-            }
-        },
-    };
-    let capture =
-        WorkspaceCapture::capture(&invocation.globals.workspace, Discovery::Search);
-    if let (Some(target), Some(project)) = (&target, capture.project())
-        && !project
-            .project()
-            .targets()
-            .iter()
-            .any(|declared| declared.name() == target)
-    {
+    let target = target_operand(invocation)?;
+    let capture = capture(invocation);
+    if let Some(reason) = undeclared(target.as_deref(), &capture) {
         return Err(Box::new(refusal(
-            format,
-            name,
-            &format!("`{target}` names no local target"),
+            invocation.globals.format,
+            invocation.line.name(),
+            &reason,
         )));
     }
     Ok((target, capture))
 }
+
+/// What `check`, `test`, and `run` report on `capture` when it took no
+/// snapshot: its faults and every precondition of the line that cannot hold
+/// there, since a pin is never current where no snapshot was taken
+/// ([`pin::preconditions`]), in the envelope's order.
+pub(crate) fn capture_faults(
+    invocation: &Invocation,
+    capture: &WorkspaceCapture,
+) -> Vec<Diagnostic> {
+    let unmet = pin::preconditions(
+        &invocation.expectations(),
+        capture.revision(),
+        capture.snapshot(),
+        &[],
+        None,
+    )
+    .err()
+    .unwrap_or_default();
+    capture.faults_with(unmet)
+}
+
+/// The target the first operand of `invocation` names, if it has one,
+/// decided before anything is read.
+///
+/// # Errors
+///
+/// The refusal of an operand that is not a target atom.
+pub(crate) fn target_operand(
+    invocation: &Invocation,
+) -> Result<Option<String>, Box<Response>> {
+    match invocation.operands.first() {
+        None => Ok(None),
+        Some(operand) => match operand.to_str().filter(|text| is_target_atom(text)) {
+            Some(text) => Ok(Some(text.to_owned())),
+            None => Err(Box::new(refusal(
+                invocation.globals.format,
+                invocation.line.name(),
+                &format!(
+                    "`{}` is not a target: a target is an atom such as `@app`",
+                    operand.to_string_lossy()
+                ),
+            ))),
+        },
+    }
+}
+
+/// Why `target` is refused on `capture`: it names no target the captured
+/// project declares. `None` with no target, no captured project, or a
+/// declared target.
+pub(crate) fn undeclared(
+    target: Option<&str>,
+    capture: &WorkspaceCapture,
+) -> Option<String> {
+    let (target, project) = (target?, capture.project()?);
+    let declared = project
+        .project()
+        .targets()
+        .iter()
+        .any(|declared| declared.name() == target);
+    (!declared).then(|| format!("`{target}` names no local target"))
+}
+
+/// Whether this tool supports the command: the inventory reads it.
+pub const SUPPORTED: bool = true;
 
 /// The response to a well-formed `check` line.
 #[must_use]
@@ -177,17 +226,22 @@ pub fn run(invocation: &Invocation) -> Response {
     let mut response =
         Response::captured(invocation.globals.format, invocation.line.name(), &capture);
     let Some(snapshot) = capture.snapshot() else {
-        checked(&mut response, capture.diagnostics().to_vec(), Vec::new());
+        checked(
+            &mut response,
+            capture_faults(invocation, &capture),
+            Vec::new(),
+        );
         reach(&mut response, capture.limits_reached());
         return response;
     };
-    let check = check_snapshot(snapshot, target.as_deref());
+    let check = check_snapshot(snapshot, target.as_deref(), &invocation.expectations());
     let obligations = check
         .check()
         .map(|result| records(result.obligations(), &response.sources))
         .unwrap_or_default();
     checked(&mut response, check.diagnostics().to_vec(), obligations);
     reach(&mut response, check.limits_reached().to_vec());
+    response.approvals = approval_records(check.approvals());
     if response.result == CommandOutcome::Ok {
         response.notice = Some("check passed".to_owned());
     }

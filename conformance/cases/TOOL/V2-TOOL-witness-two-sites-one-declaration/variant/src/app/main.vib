@@ -1,0 +1,8 @@
+fn main
+  returns r: Bool
+  do
+    let a be Ordered.less(1i64 2i64) endlet
+    let b be Ordered.less(3i32 4i32) endlet
+    let c be Ordered.less(1i32 2i32) endlet
+    return a
+endfn

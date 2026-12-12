@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-effects-enclosing-operation"
+rule = "V2-TOOL-query-effects-enclosing-operation"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#effect-and-authority-projections: an operation's ceiling includes its owner beside the roots its row adds"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:183'
+include = ["effects"]
+[expect]
+verdict = "accepted"
+query = "query.vibon"

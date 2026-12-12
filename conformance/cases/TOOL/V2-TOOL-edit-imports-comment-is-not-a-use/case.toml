@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-imports-comment-is-not-a-use"
+rule = "V2-TOOL-edit-imports-comment-is-not-a-use"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a name in a comment and a string is no use of an import"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

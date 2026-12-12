@@ -1,0 +1,14 @@
+id = "V2-TOOL-eval-arg-wrong-width"
+rule = "V2-TOOL-eval-arg-wrong-width"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: an argument of another width is invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.double'
+arguments = ["arguments/0.vibon"]
+
+[expect]
+verdict = "refuted"

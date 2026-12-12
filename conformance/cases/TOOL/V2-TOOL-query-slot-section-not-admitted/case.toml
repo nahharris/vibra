@@ -1,0 +1,13 @@
+id = "V2-TOOL-query-slot-section-not-admitted"
+rule = "V2-TOOL-query-slot-section-not-admitted"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a fn admits no performs section, so the reserved word selects nothing: invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.double.performs'
+
+[expect]
+verdict = "refuted"

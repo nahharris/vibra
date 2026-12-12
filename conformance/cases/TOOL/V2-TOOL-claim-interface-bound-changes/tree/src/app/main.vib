@@ -1,0 +1,4 @@
+interface Q(T)
+  given {T: Equatable}
+  fn same takes {value: Self other: T} returns r: Bool endfn
+endinterface

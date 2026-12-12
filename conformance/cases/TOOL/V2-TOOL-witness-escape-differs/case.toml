@@ -1,0 +1,12 @@
+id = "V2-TOOL-witness-escape-differs"
+rule = "V2-TOOL-witness-escape-differs"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a string literal of A written plainly against the same literal written with a Unicode escape: the witnesses differ; tree/ and variant/ are the two programs"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

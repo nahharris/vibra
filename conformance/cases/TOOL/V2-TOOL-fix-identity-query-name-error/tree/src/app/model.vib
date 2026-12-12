@@ -1,0 +1,1 @@
+fn ok returns n: I32 do return 1i32 endfn

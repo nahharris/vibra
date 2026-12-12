@@ -1,0 +1,27 @@
+id = "V2-TOOL-lint-unsafe-left"
+rule = "V2-TOOL-lint-unsafe-left"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#command-surface: a duplicate root in @app and a type mismatch in tests/, which offers no fix: lint plans the one edit, and the mismatch stays"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@effect.duplicateRoot"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 193, end = 204 }
+related = [{ source = "src/app/main.vib", span = { start = 181, end = 192 } }]
+fixes = [{ safe = true, expectedRevision = "sha256:b071b1b66393b4933888ff777cda76564c40d640a95973ff8e43a9e6c4d15663" }]
+
+[[expect.diagnostics]]
+code = "@type.mismatch"
+level = "@error"
+source = "tests/wrong.vib"
+span = { start = 42, end = 48 }
+fixes = []

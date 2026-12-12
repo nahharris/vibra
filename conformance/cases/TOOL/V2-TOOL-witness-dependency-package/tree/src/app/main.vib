@@ -1,0 +1,7 @@
+use @money.amount.cents enduse
+
+fn price
+  returns n: I32
+  do
+    return cents(5i32)
+endfn

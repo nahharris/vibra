@@ -1,0 +1,20 @@
+id = "V2-TOOL-edit-plan-remove-every-case-syntax"
+rule = "V2-TOOL-edit-plan-remove-every-case-syntax"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: removing every case with no of composes a type the reader rejects, a syntax rejection of the plan"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"
+edit = "edit.vibon"
+
+[[expect.diagnostics]]
+code = "@syntax.invalidForm"
+level = "@error"
+source = "src/app/model.vib"
+span = { start = 0, end = 39 }

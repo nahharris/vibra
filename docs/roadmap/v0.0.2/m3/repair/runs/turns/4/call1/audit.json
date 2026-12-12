@@ -1,0 +1,157 @@
+{
+  "reason": "",
+  "flag": "--resume",
+  "recordsRemoved": 0,
+  "exit": 0,
+  "seconds": 2.265,
+  "checks": [
+    {
+      "check": "init: model",
+      "holds": true,
+      "seen": "model=claude-sonnet-5-5"
+    },
+    {
+      "check": "init: session_id",
+      "holds": true,
+      "seen": "session_id=eb4e67a1-61e4-4d84-96b2-3b6caf09c252"
+    },
+    {
+      "check": "init: tools empty",
+      "holds": true,
+      "seen": "tools=[]"
+    },
+    {
+      "check": "init: mcp_servers empty",
+      "holds": true,
+      "seen": "mcp_servers=[]"
+    },
+    {
+      "check": "init: slash_commands empty",
+      "holds": true,
+      "seen": "slash_commands=[]"
+    },
+    {
+      "check": "init: skills empty",
+      "holds": true,
+      "seen": "skills=[]"
+    },
+    {
+      "check": "result: subtype success",
+      "holds": true,
+      "seen": "subtype=success"
+    },
+    {
+      "check": "result: is_error false",
+      "holds": true,
+      "seen": "is_error=False"
+    },
+    {
+      "check": "record: api-request-shape entry",
+      "holds": true,
+      "seen": "1 entries"
+    },
+    {
+      "check": "record: no tool",
+      "holds": true,
+      "seen": "tools=0"
+    },
+    {
+      "check": "record: two system texts",
+      "holds": true,
+      "seen": "2 texts"
+    },
+    {
+      "check": "record: the client's one line",
+      "holds": true,
+      "seen": "first text: You are a Claude agent, built on Anthropic's Claude Agent SDK."
+    },
+    {
+      "check": "record: the system prompt byte for byte",
+      "holds": true,
+      "seen": "second text: 23303 bytes, sha256 9fb0207f1bf83d0b13a495f85b00c20de8a370fa3d1df70fb380380e3a0bacfd"
+    },
+    {
+      "check": "working directory: empty",
+      "holds": true,
+      "seen": "0 entries"
+    }
+  ],
+  "model": "claude-sonnet-5-5",
+  "clientVersion": "2.1.318",
+  "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 2234,
+    "cache_read_input_tokens": 16560,
+    "output_tokens": 15,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 2234,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 4,
+        "output_tokens": 15,
+        "cache_read_input_tokens": 16560,
+        "cache_creation_input_tokens": 2234,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2234
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 14,
+      "outputTokens": 320,
+      "thinkingTokens": 228,
+      "cacheReadInputTokens": 35803,
+      "cacheCreationInputTokens": 19169,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 19169,
+      "webSearchRequests": 0,
+      "costUSD": 0.0834843,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "recordUserMessages": 4,
+  "vector": [
+    "claude",
+    "-p",
+    "--model",
+    "claude-sonnet-5-5",
+    "--effort",
+    "medium",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--tools",
+    "",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "{\"mcpServers\":{}}",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--resume",
+    "eb4e67a1-61e4-4d84-96b2-3b6caf09c252",
+    "--system-prompt-file",
+    "<W>\\target\\repair\\run\\system-prompt.txt"
+  ]
+}

@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-calls-choice"
+rule = "V2-TOOL-query-calls-choice"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: at a choice of an impl block, which no application applies, calls and applications are exact empty lists, as at the top-level type Name"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@hello.main.Name.impl."Source".Item'
+expand = ["calls", "applications"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

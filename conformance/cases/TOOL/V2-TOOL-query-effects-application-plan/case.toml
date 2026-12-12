@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-effects-application-plan"
+rule = "V2-TOOL-query-effects-application-plan"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#effect-and-authority-projections: building a plan performs none of its latent row"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:266'
+include = ["effects"]
+[expect]
+verdict = "accepted"
+query = "query.vibon"

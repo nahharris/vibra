@@ -1,0 +1,14 @@
+id = "V2-RUNTIME-run-stale-approval-reported"
+rule = "V2-RUNTIME-run-stale-approval-reported"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: the release program with a stale approval, run with no pin: the run proceeds as it does with no approval, and the approval is stated, not reported"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+hostWorld = "world.vibon"
+
+[expect]
+verdict = "accepted"
+targetRun = "target-run.vibon"

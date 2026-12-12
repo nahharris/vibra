@@ -1,0 +1,1 @@
+[{kind: @insert subject: @"project.vibon".targets text: "{name: @tool kind: @bin root: \"src/tool\" entry: @tool.main.main effects: [] grants: [:]}"}]

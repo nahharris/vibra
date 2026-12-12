@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-project-effects-insert"
+rule = "V2-TOOL-edit-project-effects-insert"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: an admission entry inserted: @admission, and the approval voided"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

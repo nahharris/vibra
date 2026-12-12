@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-rename-fn"
+rule = "V2-TOOL-edit-rename-fn"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#command-surface: a function renamed: its declaration and every use resolution binds to it, in its module, another module, and a test module"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

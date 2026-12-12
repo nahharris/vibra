@@ -1,0 +1,13 @@
+id = "V2-TOOL-atom-word-parts"
+rule = "V2-TOOL-atom-word-parts"
+profile = "readerV2"
+operation = "reader"
+description = "01-source-language.md#atoms: an atom of three word parts is one @atom leaf"
+
+[inputs]
+source = "input.vib"
+
+[expect]
+verdict = "accepted"
+tree = "tree.vibon"
+formatted = "formatted.vib"

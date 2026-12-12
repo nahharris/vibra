@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-ordinal"
+rule = "V2-TOOL-query-slot-ordinal"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: the ordinal (1) selects the candidate at that position in source order, whatever its suffix"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.two.str.(1)'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

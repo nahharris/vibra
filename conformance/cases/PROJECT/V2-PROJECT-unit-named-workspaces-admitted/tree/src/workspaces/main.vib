@@ -1,0 +1,3 @@
+use @workspaceTools.one enduse
+
+fn main returns r: I32 do return one.value() endfn

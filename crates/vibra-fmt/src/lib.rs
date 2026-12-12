@@ -20,6 +20,7 @@
 mod comments;
 mod data;
 mod expr;
+pub mod fragment;
 mod layout;
 mod source;
 

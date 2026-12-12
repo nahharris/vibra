@@ -1,0 +1,11 @@
+interface Printable
+  fn render takes {value: Self} returns text: Str endfn
+endinterface
+
+type User of {name: Str}
+  impl Printable
+    fn render takes {value: Self} returns text: Str do
+      return value.name
+    endfn
+  endimpl
+endtype

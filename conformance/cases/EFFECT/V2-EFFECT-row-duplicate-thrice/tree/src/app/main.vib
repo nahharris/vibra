@@ -1,0 +1,11 @@
+use @std.io.StdoutText enduse
+
+proc first
+  takes {out: StdoutText}
+  returns done: Bool
+  performs {StdoutText StdoutText StdoutText}
+  visibility @public
+  do
+    let _ be await StdoutText.write(out "a") endlet
+    return true
+endproc

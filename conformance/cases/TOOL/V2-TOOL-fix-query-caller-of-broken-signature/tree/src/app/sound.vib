@@ -1,0 +1,8 @@
+fn bad returns r: Nope do
+  return 1i32
+endfn
+
+fn caller returns r: I32 do
+  let k be bad() endlet
+  return 2i32
+endfn

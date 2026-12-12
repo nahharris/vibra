@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-role-by-slot"
+rule = "V2-TOOL-query-role-by-slot"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: an atom in an expression is an atom value, whatever it spells"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:36'
+include = ["context"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

@@ -1,0 +1,14 @@
+id = "V2-TOOL-edit-imports-already-sorted"
+rule = "V2-TOOL-edit-imports-already-sorted"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a sorted block with every import used is an empty plan"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"
+edit = "edit.vibon"

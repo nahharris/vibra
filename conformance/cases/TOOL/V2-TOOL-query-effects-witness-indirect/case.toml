@@ -1,0 +1,16 @@
+id = "V2-TOOL-query-effects-witness-indirect"
+rule = "V2-TOOL-query-effects-witness-indirect"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#effect-and-authority-projections: a hop through a callback calls a function value, whose callee is not statically known"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:237'
+include = ["effects"]
+expand = ["effectWitnesses"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

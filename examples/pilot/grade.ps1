@@ -1291,7 +1291,7 @@ function Get-Grade([string]$TaskName, [string]$ArmName, [byte[]]$Solution, [int]
     foreach ($item in @($test.payload.tests)) {
       foreach ($code in @($item.diagnostics)) { if ($null -ne $code -and -not $codes.Contains($code)) { $codes.Add($code) } }
       if ($item.result -ne '@test.passed') {
-        $name = if ($item.name -match '::"(.*)"$') { $Matches[1] } else { $item.name }
+        $name = if ($item.name -match '\."(.*)"$') { $Matches[1] } else { $item.name }
         $failed.Add("$name ($($item.result))")
       }
     }

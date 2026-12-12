@@ -764,7 +764,7 @@ It is a closed record with these fields, in this order:
 | --- | --- | --- |
 | `binders` | list of binder records | the type parameters in scope: those of each enclosing declaration, outermost first, then the declaration's own, each group in written order; written even when empty |
 | `receiver` | optional `U64` | for a contract member with a [receiver slot](02-type-system.md#interfaces), the zero-based index of that positional parameter; absent otherwise |
-| `typeInfo` | an open type encoding | a callable's type with its row, a type's representation, or a module value's type |
+| `typeInfo` | optional open type encoding | a callable's type with its row, the representation type of a type declared with `of`, or a module value's type; absent for an interface and for a variant type |
 
 A **binder record** is `{name: Str bound: B}`. `bound` is optional and is
 absent for the bound `Any`. A **bound record** `B` is

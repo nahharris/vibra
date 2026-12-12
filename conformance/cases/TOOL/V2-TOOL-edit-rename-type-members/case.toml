@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-rename-type-members"
+rule = "V2-TOOL-edit-rename-type-members"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a type renamed: the nominal identities of the type, its members, and the members of its impl block change"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

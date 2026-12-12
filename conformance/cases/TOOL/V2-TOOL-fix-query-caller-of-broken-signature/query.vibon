@@ -1,0 +1,37 @@
+{
+  subject: "src/app/sound.vib:108"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:d93aa5b972aca9bb29ed20169084816ef10de7116ca23d56f3ef51abb63e12b8" kind: "@fn"}
+  metadata: [
+    "context": [
+      "nodeId": "src/app/sound.vib#108-112"
+      "role": {status: "unavailable" value: @null}
+      "context": {status: "unavailable" value: @null}
+      "identity": {status: "unavailable" value: @null}
+      "visibleLocals": {status: "unavailable" value: @null}
+      "visibleImports": {status: "unavailable" value: @null}
+      "declarationCandidates": {status: "unavailable" value: @null}
+    ]
+    "effects": {
+      enclosing: {status: "unavailable" value: @null}
+      application: {status: "unavailable" value: @null}
+      target: {status: "unavailable" value: @null}
+      authority: {status: "unavailable" value: @null}
+      awaited: {status: "unavailable" value: @null}
+    }
+    "identity": {canonical: "sha256:d93aa5b972aca9bb29ed20169084816ef10de7116ca23d56f3ef51abb63e12b8" kind: "@fn"}
+    "nodeId": "src/app/sound.vib#108-112"
+    "resolvedKind": "position"
+    "signature": {
+      declaration: {status: "unavailable" value: @null}
+      application: {status: "unavailable" value: @null}
+      pattern: {status: "unavailable" value: @null}
+      obligations: {status: "unavailable" value: @null}
+    }
+    "type": {
+      expectedType: {status: "unavailable" value: @null}
+      observedType: {status: "unavailable" value: @null}
+    }
+  ]
+  expansions: [:]
+}

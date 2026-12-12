@@ -1,0 +1,27 @@
+interface Printable
+  fn render takes {value: Self} returns text: Str endfn
+endinterface
+
+type User of {name: Str}
+  visibility @public
+  fn greet
+    takes {user: Self}
+    returns text: Str
+    visibility @public
+    do
+      return Str.concat("hello " user.name)
+  endfn
+  impl Printable
+    fn render takes {value: Self} returns text: Str do
+      return User.greet(value)
+    endfn
+  endimpl
+endtype
+
+fn welcome
+  takes {user: User}
+  returns text: Str
+  visibility @public
+  do
+    return User.greet(user)
+endfn

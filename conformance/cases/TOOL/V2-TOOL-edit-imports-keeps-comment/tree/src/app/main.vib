@@ -1,0 +1,17 @@
+use @std.str enduse
+
+// The money of the app.
+use @app.model enduse
+
+fn origin
+  returns cents: model.Cents
+  do
+    return model.Cents(0i32)
+endfn
+
+fn same
+  takes {text: str.Str}
+  returns copy: str.Str
+  do
+    return text
+endfn

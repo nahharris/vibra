@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-module-directory"
+rule = "V2-TOOL-query-slot-module-directory"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a word selects the directory of modules of that name when one holds a module: a slot with no node"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.text'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

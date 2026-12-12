@@ -1,0 +1,20 @@
+proc one
+  returns n: I32
+  do
+    return 1i32
+endproc
+
+proc two
+  returns n: I32
+  do
+    let again be
+      proc
+        returns n: I32
+        do
+          return await one()
+      endproc
+    endlet
+    let first be await one() endlet
+    let second be await again() endlet
+    return I32.add(first second)
+endproc

@@ -1,0 +1,19 @@
+use @app.source.Source enduse
+
+use @app.square.Square enduse
+
+fn firstOf(T)
+  takes {value: T}
+  returns n: I32
+  given {T: Source(Item: I32)}
+  visibility @public
+  do
+    return Source.first(value)
+endfn
+
+fn total
+  returns n: I32
+  visibility @public
+  do
+    return firstOf(Square(1i32))
+endfn

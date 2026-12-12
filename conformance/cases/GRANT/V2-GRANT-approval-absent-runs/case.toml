@@ -1,0 +1,12 @@
+id = "V2-GRANT-approval-absent-runs"
+rule = "V2-GRANT-approval-absent-runs"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: the release program with no approvals directory is accepted and states no approval"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

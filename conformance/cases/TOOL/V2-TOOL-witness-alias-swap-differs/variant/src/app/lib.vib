@@ -1,0 +1,13 @@
+fn a
+  returns n: I32
+  visibility @public
+  do
+    return 1i32
+endfn
+
+fn b
+  returns n: I32
+  visibility @public
+  do
+    return 2i32
+endfn

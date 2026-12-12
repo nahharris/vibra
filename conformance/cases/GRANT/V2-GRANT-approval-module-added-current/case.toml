@@ -1,0 +1,12 @@
+id = "V2-GRANT-approval-module-added-current"
+rule = "V2-GRANT-approval-module-added-current"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a module added to the code under repair: the approval stays current"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

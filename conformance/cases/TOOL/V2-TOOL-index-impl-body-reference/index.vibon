@@ -1,0 +1,186 @@
+{
+  format: @index.v2
+  revision: "sha256:068ba83f16f7f5ef0766e3841d64530ffdfa89d608dc0f1e9bb89e7af9a1e93f"
+  declarations: [
+    {
+      id: "sha256:38304edee2883acde64ed2e694c58207ea6886ef84a14ba8416c8d3299c2c698"
+      kind: @fn
+      module: @hello.main
+      access: @private
+      source: {sourceId: "src/hello/main.vib" start: 94u64 end: 144u64}
+      text: "fn seven returns n: U8 do return 7u8 endfn"
+      facts: {
+        signature: {
+          binders: []
+          typeInfo: {
+            kind: @fn
+            parameters: []
+            labels: [:]
+            result: @u8
+          }
+        }
+        errors: []
+        applications: []
+        contracts: []
+        claimIdentity: "sha256:4dcbcb6945d8cd981db2880d0a3ff22098c7c9e7085abc2a89d07ace61ebd0ff"
+        witnessIdentity: "sha256:ff6ed8a1f3a20d51a0e8023a902872a9575734686ac1570b0ae60d8f9519035d"
+      }
+    }
+    {
+      id: "sha256:41feaa245bda2bfdfb22c9683000aaeb9063b7641f409a8d08713ac38d89adb5"
+      kind: @module
+      module: @hello.main
+      source: {sourceId: "src/hello/main.vib" start: 0u64 end: 297u64}
+      text: "interface Show fn render takes {value: Self} returns text: U8 endfn endinterface fn seven returns n: U8 do return 7u8 endfn type Name of U8 impl Show fn render takes {value: Self} returns text: U8 do return seven() endfn endimpl endtype"
+    }
+    {
+      id: "sha256:49df941570395f0baf0a7886aa8ced9753861bb85da69879f1afdb24e7063b6d"
+      kind: @fn
+      module: @hello.main
+      owner: "sha256:967f512a8a4efdb34cfd1f015a7adfc140d41f2ef1632800bd5fe62c96b08be8"
+      access: @private
+      source: {sourceId: "src/hello/main.vib" start: 17u64 end: 79u64}
+      text: "fn render takes {value: Self} returns text: U8 endfn"
+      facts: {
+        signature: {
+          binders: []
+          receiver: 0u64
+          typeInfo: {
+            kind: @fn
+            parameters: [
+              {kind: @self}
+            ]
+            labels: [:]
+            result: @u8
+          }
+        }
+        errors: []
+        contracts: []
+        claimIdentity: "sha256:9238926117f88f918ad493636a0c4a86c0587346423b0dbf3fba5762e2689b29"
+        witnessIdentity: "sha256:daeb55ee0a53dbd103fecd542acce90a00caa56542b7294ad0a612683bdb36a7"
+      }
+    }
+    {
+      id: "sha256:967f512a8a4efdb34cfd1f015a7adfc140d41f2ef1632800bd5fe62c96b08be8"
+      kind: @interface
+      module: @hello.main
+      access: @private
+      source: {sourceId: "src/hello/main.vib" start: 0u64 end: 92u64}
+      text: "interface Show fn render takes {value: Self} returns text: U8 endfn endinterface"
+      facts: {errors: [] contracts: [] claimIdentity: "sha256:ba8ebc35796020224fad4d7b6e60d344c6d9f316948ba2051231d61ae476ea88" witnessIdentity: "sha256:b62cd73de16cb7696e0b137f91318386820b1ecb3931d3e7e5eeb365e1738e56"}
+    }
+    {
+      id: "sha256:fbc5d6e64dbb77df1af3bd421d82a50eb7bda1a2503e237343bda6b4063c4a1c"
+      kind: @type
+      module: @hello.main
+      access: @private
+      source: {sourceId: "src/hello/main.vib" start: 146u64 end: 296u64}
+      text: "type Name of U8 impl Show fn render takes {value: Self} returns text: U8 do return seven() endfn endimpl endtype"
+      facts: {
+        signature: {binders: [] typeInfo: @u8}
+        errors: []
+        contracts: []
+        claimIdentity: "sha256:603761d95d0f26bd5b40895e0d6b562b36c2bd04667bd586dc53e02ceed39224"
+        witnessIdentity: "sha256:612ebc34898f44c1ff92995bc08e2a5567fc3203afd7de50c1f942a44e339053"
+      }
+    }
+  ]
+  implementations: [
+    {
+      id: "sha256:4e9169e2e4e2029694109210deca79ef0c6d4b53dc88633babb8a8af4e6bd3c0"
+      implementation: {
+        binders: []
+        contract: {path: @hello.main.Show seed: "sha256:967f512a8a4efdb34cfd1f015a7adfc140d41f2ef1632800bd5fe62c96b08be8" arguments: []}
+        receiver: {
+          kind: @declared
+          path: @hello.main.Name
+          seed: "sha256:fbc5d6e64dbb77df1af3bd421d82a50eb7bda1a2503e237343bda6b4063c4a1c"
+          arguments: []
+        }
+        choices: [:]
+      }
+      source: {sourceId: "src/hello/main.vib" start: 164u64 end: 288u64}
+      text: "impl Show fn render takes {value: Self} returns text: U8 do return seven() endfn endimpl"
+      members: [
+        {
+          id: "sha256:4e9169e2e4e2029694109210deca79ef0c6d4b53dc88633babb8a8af4e6bd3c0.render"
+          member: "sha256:49df941570395f0baf0a7886aa8ced9753861bb85da69879f1afdb24e7063b6d"
+          source: {sourceId: "src/hello/main.vib" start: 178u64 end: 278u64}
+          signature: {
+            binders: []
+            typeInfo: {
+              kind: @fn
+              parameters: [
+                {
+                  kind: @declared
+                  path: @hello.main.Name
+                  seed: "sha256:fbc5d6e64dbb77df1af3bd421d82a50eb7bda1a2503e237343bda6b4063c4a1c"
+                  arguments: []
+                }
+              ]
+              labels: [:]
+              result: @u8
+            }
+          }
+          text: "fn render takes {value: Self} returns text: U8 do return seven() endfn"
+          facts: {
+            applications: [
+              {
+                source: {sourceId: "src/hello/main.vib" start: 261u64 end: 268u64}
+                kind: @function
+                callee: "sha256:38304edee2883acde64ed2e694c58207ea6886ef84a14ba8416c8d3299c2c698"
+                calleeType: {
+                  kind: @fn
+                  parameters: []
+                  labels: [:]
+                  result: @u8
+                }
+                positional: []
+                labels: [:]
+                resultType: @u8
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+  references: [
+    {
+      from: "sha256:49df941570395f0baf0a7886aa8ced9753861bb85da69879f1afdb24e7063b6d"
+      written: "U8"
+      source: {sourceId: "src/hello/main.vib" start: 69u64 end: 71u64}
+      to: "sha256:597d3621e0ce7e478ae1b684ec088f17daf226c81c82a7bb37ffb24faf90182b"
+    }
+    {
+      from: "sha256:38304edee2883acde64ed2e694c58207ea6886ef84a14ba8416c8d3299c2c698"
+      written: "U8"
+      source: {sourceId: "src/hello/main.vib" start: 116u64 end: 118u64}
+      to: "sha256:597d3621e0ce7e478ae1b684ec088f17daf226c81c82a7bb37ffb24faf90182b"
+    }
+    {
+      from: "sha256:fbc5d6e64dbb77df1af3bd421d82a50eb7bda1a2503e237343bda6b4063c4a1c"
+      written: "U8"
+      source: {sourceId: "src/hello/main.vib" start: 159u64 end: 161u64}
+      to: "sha256:597d3621e0ce7e478ae1b684ec088f17daf226c81c82a7bb37ffb24faf90182b"
+    }
+    {
+      from: "sha256:fbc5d6e64dbb77df1af3bd421d82a50eb7bda1a2503e237343bda6b4063c4a1c"
+      written: "Show"
+      source: {sourceId: "src/hello/main.vib" start: 169u64 end: 173u64}
+      to: "sha256:967f512a8a4efdb34cfd1f015a7adfc140d41f2ef1632800bd5fe62c96b08be8"
+    }
+    {
+      from: "sha256:4e9169e2e4e2029694109210deca79ef0c6d4b53dc88633babb8a8af4e6bd3c0.render"
+      written: "U8"
+      source: {sourceId: "src/hello/main.vib" start: 234u64 end: 236u64}
+      to: "sha256:597d3621e0ce7e478ae1b684ec088f17daf226c81c82a7bb37ffb24faf90182b"
+    }
+    {
+      from: "sha256:4e9169e2e4e2029694109210deca79ef0c6d4b53dc88633babb8a8af4e6bd3c0.render"
+      written: "seven"
+      source: {sourceId: "src/hello/main.vib" start: 261u64 end: 266u64}
+      to: "sha256:38304edee2883acde64ed2e694c58207ea6886ef84a14ba8416c8d3299c2c698"
+    }
+  ]
+}

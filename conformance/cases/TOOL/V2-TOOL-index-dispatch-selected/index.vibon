@@ -1,0 +1,437 @@
+{
+  format: @index.v2
+  revision: "sha256:eebc82cfd80bf34c427887e844244308436f8fcdbf575c7e118c4465e717430a"
+  declarations: [
+    {
+      id: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
+      kind: @interface
+      module: @app.main
+      access: @private
+      source: {sourceId: "src/app/main.vib" start: 0u64 end: 339u64}
+      text: "interface Ranked fn rank takes {value: Self} returns r: I32 endfn fn twice takes {value: Self} returns r: I32 do return I32.add(Ranked.rank(value) Ranked.rank(value)) endfn impl I32 fn rank takes {value: Self} returns r: I32 do return value endfn endimpl endinterface"
+      facts: {errors: [] contracts: [] claimIdentity: "sha256:b04bc92a59b6a367cb7cda7db0cf567df25049cafaf286ed98acd7cefb8fcf82" witnessIdentity: "sha256:a2ca64a4ee32090292ef6733f3341d9c9b91ced7a37ec3eb9bcec717d12151bf"}
+    }
+    {
+      id: "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
+      kind: @fn
+      module: @app.main
+      owner: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
+      access: @private
+      source: {sourceId: "src/app/main.vib" start: 19u64 end: 77u64}
+      text: "fn rank takes {value: Self} returns r: I32 endfn"
+      facts: {
+        signature: {
+          binders: []
+          receiver: 0u64
+          typeInfo: {
+            kind: @fn
+            parameters: [
+              {kind: @self}
+            ]
+            labels: [:]
+            result: @i32
+          }
+        }
+        errors: []
+        contracts: []
+        claimIdentity: "sha256:b9abd064044b87c34437be51a94064e8f223a8f3051d014a833bfc32091280ac"
+        witnessIdentity: "sha256:b8a4973eb4de3d0c92b6807b77fc6c6afec0478c95f2cb5db6fe399abc986054"
+      }
+    }
+    {
+      id: "sha256:4e10450a2f20aaa2ae2e9b857b5deb91350796d7021cad36d9836b16d0ab2114"
+      kind: @fn
+      module: @app.main
+      access: @private
+      source: {sourceId: "src/app/main.vib" start: 341u64 end: 407u64}
+      text: "fn direct returns r: I32 do return Ranked.rank(3i32) endfn"
+      facts: {
+        signature: {
+          binders: []
+          typeInfo: {
+            kind: @fn
+            parameters: []
+            labels: [:]
+            result: @i32
+          }
+        }
+        errors: []
+        applications: [
+          {
+            source: {sourceId: "src/app/main.vib" start: 384u64 end: 401u64}
+            kind: @contract
+            positional: [@i32]
+            labels: [:]
+            resultType: @i32
+            dispatch: {contract: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f" member: "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81" receiver: @i32 selection: @static destination: false selected: "sha256:9e1d6e63aebcc6290a38b1705af3926a1afb3472db4000b328ef046d81bfdb0f.rank"}
+          }
+        ]
+        contracts: []
+        claimIdentity: "sha256:f9001564c7cf859943048cb4927fa95d7c3696a9f52442f8412531b731f9ace4"
+        witnessIdentity: "sha256:b8d9e9d9f8ffac33960a12cc4189b3885a0221e3b2cb3191da2194b80e648933"
+      }
+    }
+    {
+      id: "sha256:8065a56aa40d025a5424a97d72a26dc0a7c2ac6d8ae4c8e3b82651ecb5a51ce5"
+      kind: @module
+      module: @app.main
+      source: {sourceId: "src/app/main.vib" start: 0u64 end: 685u64}
+      text: "interface Ranked fn rank takes {value: Self} returns r: I32 endfn fn twice takes {value: Self} returns r: I32 do return I32.add(Ranked.rank(value) Ranked.rank(value)) endfn impl I32 fn rank takes {value: Self} returns r: I32 do return value endfn endimpl endinterface fn direct returns r: I32 do return Ranked.rank(3i32) endfn fn doubled returns r: I32 do return Ranked.twice(3i32) endfn fn bounded(T) takes {value: T} returns r: I32 given {T: Ranked} do return Ranked.rank(value) endfn fn dynamic takes {ranked: Ranked} returns r: I32 do return Ranked.rank(ranked) endfn"
+    }
+    {
+      id: "sha256:d646e6d7462d6aa88ff35e6d8f1c775e16563cbafabc408e45a61a1964e2abd6"
+      kind: @fn
+      module: @app.main
+      access: @private
+      source: {sourceId: "src/app/main.vib" start: 479u64 end: 589u64}
+      text: "fn bounded(T) takes {value: T} returns r: I32 given {T: Ranked} do return Ranked.rank(value) endfn"
+      facts: {
+        signature: {
+          binders: [
+            {
+              name: "T"
+              bound: {
+                contract: {path: @app.main.Ranked seed: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f" arguments: []}
+                choices: [:]
+              }
+            }
+          ]
+          typeInfo: {
+            kind: @fn
+            parameters: [
+              {kind: @binder index: 0u64}
+            ]
+            labels: [:]
+            result: @i32
+          }
+        }
+        errors: []
+        applications: [
+          {
+            source: {sourceId: "src/app/main.vib" start: 565u64 end: 583u64}
+            kind: @contract
+            positional: [
+              {kind: @binder index: 0u64}
+            ]
+            labels: [:]
+            resultType: @i32
+            dispatch: {
+              contract: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
+              member: "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
+              receiver: {kind: @binder index: 0u64}
+              selection: @closed
+              destination: false
+            }
+          }
+        ]
+        contracts: []
+        claimIdentity: "sha256:9c1b5bde5c81f0bc2a87589fc54b723a4467e8c9f36a935aed83fa4b3b8ac641"
+        witnessIdentity: "sha256:b765d9046482de8a1c95287693f26bc4e8fabc594d54ab65eb517ed27d22fcd4"
+      }
+    }
+    {
+      id: "sha256:df6a268606b6ceef577ae173cf62e5b3f528e468addbb0ec174cda290b6996cc"
+      kind: @fn
+      module: @app.main
+      owner: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
+      access: @private
+      source: {sourceId: "src/app/main.vib" start: 80u64 end: 206u64}
+      text: "fn twice takes {value: Self} returns r: I32 do return I32.add(Ranked.rank(value) Ranked.rank(value)) endfn"
+      facts: {
+        signature: {
+          binders: []
+          receiver: 0u64
+          typeInfo: {
+            kind: @fn
+            parameters: [
+              {kind: @self}
+            ]
+            labels: [:]
+            result: @i32
+          }
+        }
+        errors: []
+        applications: [
+          {
+            source: {sourceId: "src/app/main.vib" start: 152u64 end: 198u64}
+            kind: @function
+            callee: "sha256:1714160dc1a70084f5dc1797e900e279b00b2235fe59db3f3ae75fd06d7b46a5"
+            calleeType: {
+              kind: @fn
+              parameters: [@i32 @i32]
+              labels: [:]
+              result: @i32
+            }
+            positional: [@i32 @i32]
+            labels: [:]
+            resultType: @i32
+          }
+          {
+            source: {sourceId: "src/app/main.vib" start: 160u64 end: 178u64}
+            kind: @contract
+            positional: [
+              {kind: @self}
+            ]
+            labels: [:]
+            resultType: @i32
+            dispatch: {
+              contract: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
+              member: "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
+              receiver: {kind: @self}
+              selection: @closed
+              destination: false
+            }
+          }
+          {
+            source: {sourceId: "src/app/main.vib" start: 179u64 end: 197u64}
+            kind: @contract
+            positional: [
+              {kind: @self}
+            ]
+            labels: [:]
+            resultType: @i32
+            dispatch: {
+              contract: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
+              member: "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
+              receiver: {kind: @self}
+              selection: @closed
+              destination: false
+            }
+          }
+        ]
+        contracts: []
+        claimIdentity: "sha256:0138351c5de74885b6c89544eb58d47b1ea7c301577200520e404909b802ec2d"
+        witnessIdentity: "sha256:071696233ecbfa2f3c51abdd0ba7647d1b544455ecf7cba4b0be2c9455545ce8"
+      }
+    }
+    {
+      id: "sha256:ea42ec0bee2a2be7b8591ea962aa868c30095dcd32e8f178e2af77e7c40efd42"
+      kind: @fn
+      module: @app.main
+      access: @private
+      source: {sourceId: "src/app/main.vib" start: 409u64 end: 477u64}
+      text: "fn doubled returns r: I32 do return Ranked.twice(3i32) endfn"
+      facts: {
+        signature: {
+          binders: []
+          typeInfo: {
+            kind: @fn
+            parameters: []
+            labels: [:]
+            result: @i32
+          }
+        }
+        errors: []
+        applications: [
+          {
+            source: {sourceId: "src/app/main.vib" start: 453u64 end: 471u64}
+            kind: @contract
+            positional: [@i32]
+            labels: [:]
+            resultType: @i32
+            dispatch: {contract: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f" member: "sha256:df6a268606b6ceef577ae173cf62e5b3f528e468addbb0ec174cda290b6996cc" receiver: @i32 selection: @default destination: false selected: "sha256:df6a268606b6ceef577ae173cf62e5b3f528e468addbb0ec174cda290b6996cc"}
+          }
+        ]
+        contracts: []
+        claimIdentity: "sha256:1264cbca32ee63be1aa9126e154119dc3d7f56be35b3a054e54f8b7733f6b778"
+        witnessIdentity: "sha256:ff09282519df0664f72585fb9a9794a383b158650900ae633d8e65df59c1ed3b"
+      }
+    }
+    {
+      id: "sha256:fdf3a653dcbc10963eea4b24b8fc3212d9ca9cd7b18d393db691cec39bd5042c"
+      kind: @fn
+      module: @app.main
+      access: @private
+      source: {sourceId: "src/app/main.vib" start: 591u64 end: 685u64}
+      text: "fn dynamic takes {ranked: Ranked} returns r: I32 do return Ranked.rank(ranked) endfn"
+      facts: {
+        signature: {
+          binders: []
+          typeInfo: {
+            kind: @fn
+            parameters: [
+              {
+                kind: @interface
+                path: @app.main.Ranked
+                seed: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
+                arguments: []
+                choices: [:]
+              }
+            ]
+            labels: [:]
+            result: @i32
+          }
+        }
+        errors: []
+        applications: [
+          {
+            source: {sourceId: "src/app/main.vib" start: 660u64 end: 679u64}
+            kind: @contract
+            positional: [
+              {
+                kind: @interface
+                path: @app.main.Ranked
+                seed: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
+                arguments: []
+                choices: [:]
+              }
+            ]
+            labels: [:]
+            resultType: @i32
+            dispatch: {
+              contract: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
+              member: "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
+              receiver: {
+                kind: @interface
+                path: @app.main.Ranked
+                seed: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
+                arguments: []
+                choices: [:]
+              }
+              selection: @dynamic
+              destination: false
+            }
+          }
+        ]
+        contracts: []
+        claimIdentity: "sha256:f693047c68daf505cb28d8e86385ad7055301c68e82563bb7a946b2c730417c9"
+        witnessIdentity: "sha256:77daee5173bde7164b3af970773b90faceec676399009467f7f5ab25854eeaa8"
+      }
+    }
+  ]
+  implementations: [
+    {
+      id: "sha256:9e1d6e63aebcc6290a38b1705af3926a1afb3472db4000b328ef046d81bfdb0f"
+      implementation: {
+        binders: []
+        contract: {path: @app.main.Ranked seed: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f" arguments: []}
+        receiver: @i32
+        choices: [:]
+      }
+      source: {sourceId: "src/app/main.vib" start: 209u64 end: 326u64}
+      text: "impl I32 fn rank takes {value: Self} returns r: I32 do return value endfn endimpl"
+      members: [
+        {
+          id: "sha256:9e1d6e63aebcc6290a38b1705af3926a1afb3472db4000b328ef046d81bfdb0f.rank"
+          member: "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
+          source: {sourceId: "src/app/main.vib" start: 222u64 end: 316u64}
+          signature: {
+            binders: []
+            typeInfo: {
+              kind: @fn
+              parameters: [@i32]
+              labels: [:]
+              result: @i32
+            }
+          }
+          text: "fn rank takes {value: Self} returns r: I32 do return value endfn"
+          facts: {applications: []}
+        }
+      ]
+    }
+  ]
+  references: [
+    {
+      from: "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
+      written: "I32"
+      source: {sourceId: "src/app/main.vib" start: 66u64 end: 69u64}
+      to: "sha256:110d50474103a13a18e57a56f18b42426610f870ab1e06315dd932c30492dcc2"
+    }
+    {
+      from: "sha256:df6a268606b6ceef577ae173cf62e5b3f528e468addbb0ec174cda290b6996cc"
+      written: "I32"
+      source: {sourceId: "src/app/main.vib" start: 128u64 end: 131u64}
+      to: "sha256:110d50474103a13a18e57a56f18b42426610f870ab1e06315dd932c30492dcc2"
+    }
+    {
+      from: "sha256:df6a268606b6ceef577ae173cf62e5b3f528e468addbb0ec174cda290b6996cc"
+      written: "I32.add"
+      source: {sourceId: "src/app/main.vib" start: 152u64 end: 159u64}
+      to: "sha256:1714160dc1a70084f5dc1797e900e279b00b2235fe59db3f3ae75fd06d7b46a5"
+    }
+    {
+      from: "sha256:df6a268606b6ceef577ae173cf62e5b3f528e468addbb0ec174cda290b6996cc"
+      written: "Ranked.rank"
+      source: {sourceId: "src/app/main.vib" start: 160u64 end: 171u64}
+      to: "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
+    }
+    {
+      from: "sha256:df6a268606b6ceef577ae173cf62e5b3f528e468addbb0ec174cda290b6996cc"
+      written: "Ranked.rank"
+      source: {sourceId: "src/app/main.vib" start: 179u64 end: 190u64}
+      to: "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
+    }
+    {
+      from: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
+      written: "I32"
+      source: {sourceId: "src/app/main.vib" start: 214u64 end: 217u64}
+      to: "sha256:110d50474103a13a18e57a56f18b42426610f870ab1e06315dd932c30492dcc2"
+    }
+    {
+      from: "sha256:9e1d6e63aebcc6290a38b1705af3926a1afb3472db4000b328ef046d81bfdb0f.rank"
+      written: "I32"
+      source: {sourceId: "src/app/main.vib" start: 273u64 end: 276u64}
+      to: "sha256:110d50474103a13a18e57a56f18b42426610f870ab1e06315dd932c30492dcc2"
+    }
+    {
+      from: "sha256:4e10450a2f20aaa2ae2e9b857b5deb91350796d7021cad36d9836b16d0ab2114"
+      written: "I32"
+      source: {sourceId: "src/app/main.vib" start: 364u64 end: 367u64}
+      to: "sha256:110d50474103a13a18e57a56f18b42426610f870ab1e06315dd932c30492dcc2"
+    }
+    {
+      from: "sha256:4e10450a2f20aaa2ae2e9b857b5deb91350796d7021cad36d9836b16d0ab2114"
+      written: "Ranked.rank"
+      source: {sourceId: "src/app/main.vib" start: 384u64 end: 395u64}
+      to: "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
+    }
+    {
+      from: "sha256:ea42ec0bee2a2be7b8591ea962aa868c30095dcd32e8f178e2af77e7c40efd42"
+      written: "I32"
+      source: {sourceId: "src/app/main.vib" start: 433u64 end: 436u64}
+      to: "sha256:110d50474103a13a18e57a56f18b42426610f870ab1e06315dd932c30492dcc2"
+    }
+    {
+      from: "sha256:ea42ec0bee2a2be7b8591ea962aa868c30095dcd32e8f178e2af77e7c40efd42"
+      written: "Ranked.twice"
+      source: {sourceId: "src/app/main.vib" start: 453u64 end: 465u64}
+      to: "sha256:df6a268606b6ceef577ae173cf62e5b3f528e468addbb0ec174cda290b6996cc"
+    }
+    {
+      from: "sha256:d646e6d7462d6aa88ff35e6d8f1c775e16563cbafabc408e45a61a1964e2abd6"
+      written: "I32"
+      source: {sourceId: "src/app/main.vib" start: 525u64 end: 528u64}
+      to: "sha256:110d50474103a13a18e57a56f18b42426610f870ab1e06315dd932c30492dcc2"
+    }
+    {
+      from: "sha256:d646e6d7462d6aa88ff35e6d8f1c775e16563cbafabc408e45a61a1964e2abd6"
+      written: "Ranked"
+      source: {sourceId: "src/app/main.vib" start: 541u64 end: 547u64}
+      to: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
+    }
+    {
+      from: "sha256:d646e6d7462d6aa88ff35e6d8f1c775e16563cbafabc408e45a61a1964e2abd6"
+      written: "Ranked.rank"
+      source: {sourceId: "src/app/main.vib" start: 565u64 end: 576u64}
+      to: "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
+    }
+    {
+      from: "sha256:fdf3a653dcbc10963eea4b24b8fc3212d9ca9cd7b18d393db691cec39bd5042c"
+      written: "Ranked"
+      source: {sourceId: "src/app/main.vib" start: 619u64 end: 625u64}
+      to: "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
+    }
+    {
+      from: "sha256:fdf3a653dcbc10963eea4b24b8fc3212d9ca9cd7b18d393db691cec39bd5042c"
+      written: "I32"
+      source: {sourceId: "src/app/main.vib" start: 640u64 end: 643u64}
+      to: "sha256:110d50474103a13a18e57a56f18b42426610f870ab1e06315dd932c30492dcc2"
+    }
+    {
+      from: "sha256:fdf3a653dcbc10963eea4b24b8fc3212d9ca9cd7b18d393db691cec39bd5042c"
+      written: "Ranked.rank"
+      source: {sourceId: "src/app/main.vib" start: 660u64 end: 671u64}
+      to: "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
+    }
+  ]
+}

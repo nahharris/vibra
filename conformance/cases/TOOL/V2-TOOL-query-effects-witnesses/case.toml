@@ -1,0 +1,16 @@
+id = "V2-TOOL-query-effects-witnesses"
+rule = "V2-TOOL-query-effects-witnesses"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#effect-and-authority-projections: the witness of a root is the chain from the body through emit to the callback it awaits"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:419'
+include = ["effects"]
+expand = ["effectWitnesses"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

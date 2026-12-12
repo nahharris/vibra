@@ -1,0 +1,16 @@
+id = "V2-TOOL-atom-tag-operand-unchanged"
+rule = "V2-TOOL-atom-tag-operand-unchanged"
+profile = "readerV2"
+operation = "reader"
+description = "01-source-language.md#declarations: a tag with a string part is outside the closed set of a visibility section, an invalid form over the section"
+
+[inputs]
+source = "input.vib"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@syntax.invalidForm"
+level = "@error"
+span = { start = 13, end = 33 }

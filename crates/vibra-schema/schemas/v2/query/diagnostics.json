@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:query:diagnostics",
+  "description": "The diagnostics member: at a position, the diagnostics whose primary span holds it; for an entity or a slot, those whose primary span lies in its node, each a DiagnosticDocument, as the value of {status, value}; unavailable carries null.",
+  "$defs": {
+    "diagnostics": {
+      "oneOf": [
+        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "value"],
+          "properties": {
+            "status": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/status" },
+            "value": {
+              "type": "array",
+              "items": { "$ref": "urn:vibra:schema:v2:diagnostic" }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

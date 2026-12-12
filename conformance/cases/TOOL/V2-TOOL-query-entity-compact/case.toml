@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-entity-compact"
+rule = "V2-TOOL-query-entity-compact"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a word at a module selects a declaration of that name; every part a word, it is an entity with the identity of its anchor"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.double'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

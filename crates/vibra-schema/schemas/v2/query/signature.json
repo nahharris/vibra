@@ -1,0 +1,199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:query:signature",
+  "description": "The signature member, one shape for every kind of subject: {declaration, application, pattern, obligations}, each {status, value} with the status of its own fact; unavailable carries null. declaration is the signature record of the declaration the payload's identity names, null for none or one with no signature record. At a position, application and pattern are the node's facts and obligations those whose span holds the node; at an entity or a slot, application and pattern are unavailable and obligations are those whose span lies in the subject's.",
+  "$defs": {
+    "signature": { "$ref": "#/$defs/fields" },
+    "signatureRecord": {
+      "description": "The JSON projection of a signature record: its binders with their bounds, its receiver slot when it has one, and its type when it has one: a callable's type with its row, the representation type of a type declared with of, or a module value's type.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["binders"],
+      "properties": {
+        "binders": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "type": "string", "minLength": 1 } }
+          }
+        },
+        "receiver": { "type": "integer", "minimum": 0 },
+        "typeInfo": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/typeDocument" }
+      }
+    },
+    "fields": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["declaration", "application", "pattern", "obligations"],
+      "properties": {
+        "declaration": {
+          "oneOf": [
+            { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "value"],
+              "properties": {
+                "status": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/status" },
+                "value": {
+                  "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/signatureRecord" }]
+                }
+              }
+            }
+          ]
+        },
+        "application": {
+          "oneOf": [
+            { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "value"],
+              "properties": {
+                "status": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/status" },
+                "value": { "$ref": "#/$defs/application" }
+              }
+            }
+          ]
+        },
+        "pattern": {
+          "oneOf": [
+            { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "value"],
+              "properties": {
+                "status": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/status" },
+                "value": { "$ref": "#/$defs/pattern" }
+              }
+            }
+          ]
+        },
+        "obligations": {
+          "oneOf": [
+            { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "value"],
+              "properties": {
+                "status": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/status" },
+                "value": {
+                  "type": "array",
+                  "items": { "$ref": "urn:vibra:schema:v2:check#/$defs/obligationRecord" }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "nullableIdentity": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/identity" }
+      ]
+    },
+    "nullableType": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "urn:vibra:schema:v2:query:type#/$defs/typeDocument" }
+      ]
+    },
+    "application": {
+      "description": "The application fact: {kind, callee, calleeType, positional, labels, resultType, dispatch}, operands in written order; callee is the identity of the one resolved declaration or null; dispatch is {status, value} with its own status.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "callee", "calleeType", "positional", "labels", "resultType", "dispatch"],
+      "properties": {
+        "kind": {
+          "enum": [
+            "@function",
+            "@procPlan",
+            "@constructor",
+            "@contract",
+            "@recordProjection",
+            "@collectionLookup"
+          ]
+        },
+        "callee": { "$ref": "#/$defs/nullableIdentity" },
+        "calleeType": { "$ref": "#/$defs/nullableType" },
+        "positional": {
+          "type": "array",
+          "items": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/typeDocument" }
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/typeDocument" }
+        },
+        "resultType": { "$ref": "#/$defs/nullableType" },
+        "dispatch": {
+          "oneOf": [
+            { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/unavailable" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "value"],
+              "properties": {
+                "status": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/status" },
+                "value": {
+                  "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/dispatch" }]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "dispatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "member", "receiver", "selection", "destination", "selected"],
+      "properties": {
+        "contract": { "type": "string", "minLength": 1 },
+        "member": { "type": "string", "minLength": 1 },
+        "receiver": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/typeDocument" },
+        "selection": { "enum": ["static", "default", "dynamic", "closed"] },
+        "destination": { "type": "boolean" },
+        "selected": { "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1 }] }
+      }
+    },
+    "pattern": {
+      "description": "The pattern fact: {kind, scrutineeType, bindings, constructor}, bindings in order; constructor is the resolved identity or null.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "scrutineeType", "bindings", "constructor"],
+      "properties": {
+        "kind": {
+          "enum": [
+            "@wildcard",
+            "@binding",
+            "@literal",
+            "@constant",
+            "@variant",
+            "@record",
+            "@tuple",
+            "@wrapper",
+            "@list"
+          ]
+        },
+        "scrutineeType": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/typeDocument" },
+        "bindings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["identity", "type"],
+            "properties": {
+              "identity": { "$ref": "urn:vibra:schema:v2:query:compact#/$defs/identity" },
+              "type": { "$ref": "urn:vibra:schema:v2:query:type#/$defs/typeDocument" }
+            }
+          }
+        },
+        "constructor": { "$ref": "#/$defs/nullableIdentity" }
+      }
+    }
+  }
+}

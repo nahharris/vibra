@@ -1,0 +1,7 @@
+use @std.str enduse
+
+fn one
+  returns r: I32
+  do
+    return 1i32
+endfn

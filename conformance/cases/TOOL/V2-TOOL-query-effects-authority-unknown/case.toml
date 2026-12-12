@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-effects-authority-unknown"
+rule = "V2-TOOL-query-effects-authority-unknown"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#effect-and-authority-projections: a grant parameter of a library proc is a grant whose leaf, policy and limits are unknown"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:336'
+include = ["effects"]
+[expect]
+verdict = "accepted"
+query = "query.vibon"

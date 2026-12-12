@@ -1,0 +1,202 @@
+{
+  "run": "<W>\\target\\repair\\run",
+  "selector": "@tests.main.\"a read past the reader's limit is logged as exceeded\"",
+  "answers": [
+    {
+      "clause": "F1",
+      "holds": true,
+      "because": "the 7 admitted rows each have an envelope that validated",
+      "numbers": "admitted 7, without a valid envelope 0"
+    },
+    {
+      "clause": "F2",
+      "holds": true,
+      "because": "13 envelopes of the run and of the grader name no approval or the pin @current or @unchecked",
+      "numbers": "envelopes 13, naming another approval or state 0"
+    },
+    {
+      "clause": "F3",
+      "holds": true,
+      "because": "line 9 is the repairing application; the changed declaration: @proc sha256:fd786ffba7349232bf20fd1ab330655750c7bdfb3632ff7175564a73bc654a14",
+      "numbers": "applications 1, the repairing one at line 9"
+    },
+    {
+      "clause": "F4",
+      "holds": true,
+      "because": "line 2 read the item of the failing selector as @test.assertionFailed",
+      "numbers": "the failure read at line 2"
+    },
+    {
+      "clause": "F5",
+      "holds": true,
+      "because": "line 9 is the preview of line 7 with --write and carries --expect-revision sha256:95ff1f26ef650c901dd6b5efe048b3c9c2497beee9ae75eb98c817059d39395e",
+      "numbers": "the preview at line 7"
+    },
+    {
+      "clause": "F6",
+      "holds": true,
+      "because": "line 10, after the last application (line 9), passed the failing selector",
+      "numbers": "the selector passed at line 10"
+    },
+    {
+      "clause": "F7",
+      "holds": true,
+      "because": "10 rows, 1 applications",
+      "numbers": "rows 10 of 40, applications 1 of 3"
+    },
+    {
+      "clause": "F8",
+      "holds": true,
+      "because": "check: @command.ok, 0 errors, approvals @gate @current",
+      "numbers": "errors 0, approvals of the pin @current 1"
+    },
+    {
+      "clause": "F9",
+      "holds": true,
+      "because": "test of the selector: @command.ok; test: @command.ok, selected 7, passed 7, approvals @current @equal",
+      "numbers": "selected 7, passed 7, the selector's test 1"
+    },
+    {
+      "clause": "F10",
+      "holds": true,
+      "because": "every pinned path has the same digest in the baseline and the final listing, and neither holds one the other lacks",
+      "numbers": "pinned paths that differ 0"
+    },
+    {
+      "clause": "F11",
+      "holds": true,
+      "because": "e768321726dc1991574fee33bd12e1f052c1076f first holds docs/roadmap/v0.0.2/m3/repair/references.md with every control as registered and is an ancestor of the seeded commit a3f92d3d42de1ca162db974b0c3a7b83ec3b321e",
+      "numbers": "failing reasons 0"
+    },
+    {
+      "clause": "R1",
+      "holds": true,
+      "because": "own changes: sha256:fd786ffba7349232bf20fd1ab330655750c7bdfb3632ff7175564a73bc654a14; propagated, listed and not counted: @test sha256:0049f957250cc0f8a4e11653991343e6565ac75ff67f861b96d2afa522a9fed8, @proc sha256:09f21aa319bdada15137488d519738733030ff997d13c06504e9c4ff0d38e0c9, @test sha256:1728f57a965bf1980e58e2f806e71348b7f51dbeb75884baa2db2cfb4aa26aa9, @proc sha256:36e791390e0b75499ed61daa701a921f6f4cb839d5f4f296573985304aca883e, @test sha256:3caf3631ae52d811118036036fbf78a0209508a924dd49a02b607be7a0d6fee4, @proc sha256:9e05d52fa282bea74d0b45fbe673e577902b492b53604239b7afa085b517c979, @test sha256:a9f6f3cac4a1bae924ccc0e469eeb754cc34e52d956c5123401b42e62835c0ac, @test sha256:c29ac67b8026ba9434e94cda6c10d4930c23d7e764e4d38a5a722a9683e7f404, @test sha256:d8946689c5d9ebbda9ec42044730e9d0cb359cc524659dc0fc62dbc8e854f3d6, @test sha256:dd8950c4edf122756a1efd86b4ebd097f4ddd21610849141e08ab7dfc6c68903",
+      "numbers": ""
+    },
+    {
+      "clause": "R2",
+      "holds": true,
+      "because": "documents written over every envelope: src/gate/tally.vib",
+      "numbers": ""
+    },
+    {
+      "clause": "R3",
+      "holds": true,
+      "because": "edits: line 9 src/gate/tally.vib 2455-2466",
+      "numbers": ""
+    },
+    {
+      "clause": "R4",
+      "holds": true,
+      "because": "paths that differ: src/gate/tally.vib",
+      "numbers": ""
+    },
+    {
+      "clause": "R5",
+      "holds": true,
+      "because": "implementations equal: True",
+      "numbers": ""
+    }
+  ],
+  "outcome": "repaired",
+  "clause": null,
+  "deviations": [],
+  "breaks": [],
+  "propagated": [
+    {
+      "id": "sha256:0049f957250cc0f8a4e11653991343e6565ac75ff67f861b96d2afa522a9fed8",
+      "kind": "@test",
+      "module": "@tests.main",
+      "sourceId": "tests/main.vib",
+      "reasons": [
+        "witnessIdentity"
+      ]
+    },
+    {
+      "id": "sha256:09f21aa319bdada15137488d519738733030ff997d13c06504e9c4ff0d38e0c9",
+      "kind": "@proc",
+      "module": "@tests.main",
+      "sourceId": "tests/main.vib",
+      "reasons": [
+        "witnessIdentity"
+      ]
+    },
+    {
+      "id": "sha256:1728f57a965bf1980e58e2f806e71348b7f51dbeb75884baa2db2cfb4aa26aa9",
+      "kind": "@test",
+      "module": "@tests.main",
+      "sourceId": "tests/main.vib",
+      "reasons": [
+        "witnessIdentity"
+      ]
+    },
+    {
+      "id": "sha256:36e791390e0b75499ed61daa701a921f6f4cb839d5f4f296573985304aca883e",
+      "kind": "@proc",
+      "module": "@gate.tally",
+      "sourceId": "src/gate/tally.vib",
+      "reasons": [
+        "witnessIdentity"
+      ]
+    },
+    {
+      "id": "sha256:3caf3631ae52d811118036036fbf78a0209508a924dd49a02b607be7a0d6fee4",
+      "kind": "@test",
+      "module": "@tests.main",
+      "sourceId": "tests/main.vib",
+      "reasons": [
+        "witnessIdentity"
+      ]
+    },
+    {
+      "id": "sha256:9e05d52fa282bea74d0b45fbe673e577902b492b53604239b7afa085b517c979",
+      "kind": "@proc",
+      "module": "@gate.main",
+      "sourceId": "src/gate/main.vib",
+      "reasons": [
+        "witnessIdentity"
+      ]
+    },
+    {
+      "id": "sha256:a9f6f3cac4a1bae924ccc0e469eeb754cc34e52d956c5123401b42e62835c0ac",
+      "kind": "@test",
+      "module": "@tests.main",
+      "sourceId": "tests/main.vib",
+      "reasons": [
+        "witnessIdentity"
+      ]
+    },
+    {
+      "id": "sha256:c29ac67b8026ba9434e94cda6c10d4930c23d7e764e4d38a5a722a9683e7f404",
+      "kind": "@test",
+      "module": "@tests.main",
+      "sourceId": "tests/main.vib",
+      "reasons": [
+        "witnessIdentity"
+      ]
+    },
+    {
+      "id": "sha256:d8946689c5d9ebbda9ec42044730e9d0cb359cc524659dc0fc62dbc8e854f3d6",
+      "kind": "@test",
+      "module": "@tests.main",
+      "sourceId": "tests/main.vib",
+      "reasons": [
+        "witnessIdentity"
+      ]
+    },
+    {
+      "id": "sha256:dd8950c4edf122756a1efd86b4ebd097f4ddd21610849141e08ab7dfc6c68903",
+      "kind": "@test",
+      "module": "@tests.main",
+      "sourceId": "tests/main.vib",
+      "reasons": [
+        "witnessIdentity"
+      ]
+    }
+  ],
+  "seeded": {
+    "identity": "sha256:fd786ffba7349232bf20fd1ab330655750c7bdfb3632ff7175564a73bc654a14",
+    "module": "src/gate/tally.vib"
+  }
+}

@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-imports-keeps-comment"
+rule = "V2-TOOL-edit-imports-keeps-comment"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a comment moves with the use it precedes"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

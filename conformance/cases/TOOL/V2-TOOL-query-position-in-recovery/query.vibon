@@ -1,0 +1,23 @@
+{
+  subject: "src/app/stray.vib:45"
+  resolvedKind: "position"
+  identity: @null
+  metadata: {
+    identity: @null
+    nodeId: "src/app/stray.vib#45-46"
+    resolvedKind: "position"
+    syntax: {
+      category: "recovery"
+      mode: "source"
+      offset: 45u64
+      permittedForms: @null
+      permittedLabels: @null
+      schemaVersion: 2u64
+      sourceId: "src/app/stray.vib"
+      span: {end: 46u64 endPosition: {column: 2u64 line: 4u64} sourceId: "src/app/stray.vib" start: 45u64 startPosition: {column: 1u64 line: 4u64}}
+      status: "recovered"
+      syntaxKind: "@punctuation"
+    }
+  }
+  expansions: [:]
+}

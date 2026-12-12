@@ -17,6 +17,8 @@
 //! not an operation interface, one that resolves to nothing included, is
 //! `@effect.invalidReference` at that entry, and a later repeat of an
 //! interface is `@effect.duplicateRoot` at the repeat, related to the first.
+//! A list is a set, so a repeat leaves it exact: the ceiling of a list whose
+//! only faults are repeats is the set of its entries.
 //!
 //! A reference in data names a declaration by its path: the unit, the
 //! module's parts, and then the declaration, as `docs/spec/04-programs-and-
@@ -299,8 +301,8 @@ impl TargetCheck {
         self.signature.as_ref()
     }
 
-    /// The `effects` list as a row, with where each entry is written, when
-    /// every entry names an operation interface once.
+    /// The `effects` list as a row, with where each entry is first written,
+    /// when every entry names an operation interface.
     #[must_use]
     pub fn ceiling(&self) -> Option<&[(EntityRef, ByteSpan)]> {
         self.ceiling.as_deref()
@@ -705,8 +707,9 @@ fn is_exit_code(program: &Program<'_>, ty: &Type) -> bool {
 }
 
 /// The `effects` list `effects` of the project file `source_id` as a row,
-/// when every entry names an operation interface and none repeats; each
-/// fault is pushed onto `diagnostics`.
+/// when every entry names an operation interface: the set of its entries,
+/// each at its first spelling. Each fault, a repeat included, is pushed onto
+/// `diagnostics`.
 fn ceiling(
     program: &Program<'_>,
     source_id: &str,
@@ -748,7 +751,6 @@ fn ceiling(
                             "the first",
                         ),
                     );
-                    complete = false;
                 } else {
                     roots.push((id.entity().clone(), span));
                 }

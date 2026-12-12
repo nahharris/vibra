@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-imports-pinned-voids"
+rule = "V2-TOOL-edit-imports-pinned-voids"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: the imports of a pinned test module organized: the plan states the approval it voids"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

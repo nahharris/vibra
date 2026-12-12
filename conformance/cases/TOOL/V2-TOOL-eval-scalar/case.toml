@@ -1,0 +1,15 @@
+id = "V2-TOOL-eval-scalar"
+rule = "V2-TOOL-eval-scalar"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a checked pure function is called on one argument and its result is shown"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.double'
+arguments = ["arguments/0.vibon"]
+
+[expect]
+verdict = "accepted"
+eval = "eval.vibon"

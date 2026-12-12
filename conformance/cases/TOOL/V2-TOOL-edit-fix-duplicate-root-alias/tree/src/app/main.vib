@@ -1,0 +1,16 @@
+use @std.fs enduse
+
+use @std.fs.DirReadText enduse
+
+use @std.fs.FsError enduse
+
+use @std.fs.RelativePath enduse
+
+proc read
+  takes {reader: DirReadText}
+  returns text: Result(Str FsError)
+  performs {fs.DirReadText DirReadText}
+  do
+    let Result.ok(value: at) be RelativePath(["a.txt"]) endlet
+    return await DirReadText.read(reader at)
+endproc

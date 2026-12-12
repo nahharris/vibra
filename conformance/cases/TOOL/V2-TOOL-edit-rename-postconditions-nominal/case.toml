@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-rename-postconditions-nominal"
+rule = "V2-TOOL-edit-rename-postconditions-nominal"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a rename records the nominal change of the renamed declaration and the witness change of each caller"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

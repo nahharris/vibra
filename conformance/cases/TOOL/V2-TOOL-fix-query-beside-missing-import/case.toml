@@ -1,0 +1,15 @@
+id = "V2-TOOL-fix-query-beside-missing-import"
+rule = "V2-TOOL-fix-query-beside-missing-import"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a complete fact stays exact beside an unrelated module with a missing import; every member of the sound module is exact"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/sound.vib:58'
+include = ["context", "type", "signature", "effects"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

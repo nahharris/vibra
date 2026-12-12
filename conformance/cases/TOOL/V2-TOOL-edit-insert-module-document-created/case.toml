@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-insert-module-document-created"
+rule = "V2-TOOL-edit-insert-module-document-created"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: an insert into a module whose file does not exist creates it"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

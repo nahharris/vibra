@@ -1,0 +1,12 @@
+id = "V2-TOOL-witness-doc-indentation-differs"
+rule = "V2-TOOL-witness-doc-indentation-differs"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: two doc strings with equal processed text and different indentation give two witnesses; tree/ and variant/ are the two programs"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

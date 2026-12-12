@@ -1,0 +1,13 @@
+id = "V2-TOOL-eval-proc-subject-invalid"
+rule = "V2-TOOL-eval-proc-subject-invalid"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a procedure is no subject"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.work'
+
+[expect]
+verdict = "refuted"

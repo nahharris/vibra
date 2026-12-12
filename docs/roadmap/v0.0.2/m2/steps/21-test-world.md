@@ -151,7 +151,7 @@ the world.
 
 Codes: `@syntax.invalidForm`, `@name.unknownSymbol`,
 `@effect.outsideCeiling`. Schema: `@testRun.v2` items carry
-`@auditTrace.v2` events; `urn:vibra:schema:v2:command-result` `TestItem`
+`@auditTrace.v2` events; `urn:vibra:schema:v2:commandResult` `TestItem`
 unchanged in shape. The manifest gains `@std.test` and the six test-world
 symbols under `host`.
 

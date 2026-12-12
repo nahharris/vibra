@@ -1,0 +1,17 @@
+id = "V2-PROJECT-test-world-operations-charged"
+rule = "V2-PROJECT-test-world-operations-charged"
+profile = "interpreterV2"
+operation = "workspaceTest"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a test that writes one mebibyte of text to the same file 200 times through the test world's writeText grant reaches its work limit, testReductions, by the charge per byte moved after about a hundred writes, and is @test.exhausted with @tool.limitExceeded; each audit event holds the bytes written, so the case expects the verdict and the diagnostic alone (limit profile m1Default)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "unknown"
+
+[[expect.diagnostics]]
+code = "@tool.limitExceeded"
+level = "@error"
+span = { start = 0, end = 0 }

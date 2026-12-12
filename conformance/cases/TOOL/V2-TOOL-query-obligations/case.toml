@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-obligations"
+rule = "V2-TOOL-query-obligations"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a call of a fn with a bare requires holds one obligation record"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:132'
+include = ["signature"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

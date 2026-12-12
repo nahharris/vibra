@@ -1,0 +1,12 @@
+{
+  subject: "@app.source.Source.Item"
+  resolvedKind: "entity"
+  identity: {canonical: "sha256:360da8e14ff37267a31ac70f48af3ee80f5f56cb332380e8a45f5d8a1b2ea2f8" kind: "@associatedType"}
+  metadata: {identity: {canonical: "sha256:360da8e14ff37267a31ac70f48af3ee80f5f56cb332380e8a45f5d8a1b2ea2f8" kind: "@associatedType"} nodeId: "src/app/source.vib#40-57" resolvedKind: "entity"}
+  expansions: {references: [
+    {from: "sha256:47a5116ffb643fb70a356b8373280d5ea47fe0f12164a4d0b89b05af61e17c4d" written: "Item" source: {sourceId: "src/app/measure.vib" start: 131u64 end: 135u64} to: "sha256:360da8e14ff37267a31ac70f48af3ee80f5f56cb332380e8a45f5d8a1b2ea2f8"}
+    {from: "sha256:054d9cea260c2732a474932c156464691849fe780e24fa2fe47cd3a4dddb78aa" written: "Item" source: {sourceId: "src/app/source.vib" start: 111u64 end: 115u64} to: "sha256:360da8e14ff37267a31ac70f48af3ee80f5f56cb332380e8a45f5d8a1b2ea2f8"}
+    {from: "sha256:79c2c829efaf560478d431e6341a6e2a90521b805713e1cb29ebe3628c256d05.first" written: "Item" source: {sourceId: "src/app/square.vib" start: 173u64 end: 177u64} to: "sha256:360da8e14ff37267a31ac70f48af3ee80f5f56cb332380e8a45f5d8a1b2ea2f8"}
+    {from: "sha256:115e07db0236a1186d63de4883a79a5e828ed23ac358fcd3853152194b22ce02.first" written: "Item" source: {sourceId: "src/app/word.vib" start: 171u64 end: 175u64} to: "sha256:360da8e14ff37267a31ac70f48af3ee80f5f56cb332380e8a45f5d8a1b2ea2f8"}
+  ]}
+}

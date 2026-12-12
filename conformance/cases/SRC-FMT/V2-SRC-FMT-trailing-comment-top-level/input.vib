@@ -1,0 +1,2 @@
+fn one returns n: I32 do return 1i32 endfn // tail
+fn two returns n: I32 do return 2i32 endfn

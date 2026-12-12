@@ -1,0 +1,11 @@
+{
+  subject: "@app.two.str.(0)"
+  resolvedKind: "slot"
+  identity: @null
+  metadata: {
+    identity: @null
+    nodeId: "src/app/two.vib#0-30"
+    resolvedKind: "slot"
+  }
+  expansions: [:]
+}

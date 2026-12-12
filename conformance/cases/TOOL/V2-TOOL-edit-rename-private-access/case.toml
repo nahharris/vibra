@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-rename-private-access"
+rule = "V2-TOOL-edit-rename-private-access"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a rename after which a path of another module names a private declaration has the private access among the resulting diagnostics"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

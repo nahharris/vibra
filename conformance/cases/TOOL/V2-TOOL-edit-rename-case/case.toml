@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-rename-case"
+rule = "V2-TOOL-edit-rename-case"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a case renamed: the case, its constructor, and its pattern"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

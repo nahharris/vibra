@@ -1,0 +1,19 @@
+id = "V2-TOOL-lint-pinned-voids"
+rule = "V2-TOOL-lint-pinned-voids"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#command-surface: a missing assert import in a test module the current approval of @gate pins: lint plans the fix and its plan voids that approval"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@module.missingRequiredImport"
+level = "@error"
+source = "tests/helpers.vib"
+span = { start = 158, end = 166 }
+fixes = [{ safe = true, expectedRevision = "sha256:9e4c6f4053af752e0b6dd9cb219d829f0ab7f11a85e10c5fa84813ff4e59a4a1" }]

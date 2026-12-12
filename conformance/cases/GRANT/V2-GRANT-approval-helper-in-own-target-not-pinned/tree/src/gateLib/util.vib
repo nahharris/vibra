@@ -1,0 +1,8 @@
+// A helper in a library target of the project's own package.
+
+fn label
+  returns text: Str
+  visibility @public
+  do
+    return "Notes"
+endfn

@@ -1,0 +1,2 @@
+fn f takes {x: Atom} returns r: I32 do match x case @k.(1) return 1i32 case _ return 20i32 endmatch endfn
+fn main returns r: I32 do return I32.add(f(@k.(1)) f(@k.(2))) endfn

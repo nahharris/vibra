@@ -1,0 +1,15 @@
+id = "V2-TOOL-eval-arg-record"
+rule = "V2-TOOL-eval-arg-record"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a record argument with a wrapper field decodes against its declared type"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.model.idOf'
+arguments = ["arguments/0.vibon"]
+
+[expect]
+verdict = "accepted"
+eval = "eval.vibon"

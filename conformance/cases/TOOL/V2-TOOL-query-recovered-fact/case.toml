@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-recovered-fact"
+rule = "V2-TOOL-query-recovered-fact"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#structural-position-and-semantic-envelope: a fact the checker decided while it recovered is recovered"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = 'src/app/main.vib:115'
+include = ["type"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

@@ -22,6 +22,8 @@ use super::statement::ModuleLet;
 use super::test_decl::Test;
 use super::type_decl::TypeDecl;
 use crate::cst::{CstNode, SyntaxKind};
+use crate::data::{DataValue, ReadPart, read_atom};
+use crate::lexer::{AtomEvent, TokenKind, is_identifier, scan_atom};
 
 /// One top-level form of a module.
 #[derive(Clone, Copy, Debug)]
@@ -76,23 +78,38 @@ impl<'a> Declaration<'a> {
     }
 }
 
-/// An atom as written: `@` and dot-separated parts.
+/// An atom as written: `@` and dot-separated parts, each a word, a string
+/// literal, or one value of the data grammar in parentheses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Atom<'a> {
     text: &'a str,
     span: ByteSpan,
 }
 
+/// One part of an atom. The three kinds are distinct: `@a.b` and `@a."b"`
+/// are two atoms.
+#[derive(Debug)]
+pub enum AtomPart<'a> {
+    /// A word, with its exact case.
+    Word(&'a str),
+    /// A string, decoded.
+    Text(String),
+    /// A value of the data grammar, read as a VIBON document reads it.
+    Value(DataValue),
+}
+
 impl<'a> Atom<'a> {
     /// The view of an atom leaf of the document `text`.
-    pub(crate) fn of(node: &CstNode, text: &'a str) -> Option<Self> {
+    #[must_use]
+    pub fn of(node: &CstNode, text: &'a str) -> Option<Self> {
         (node.kind() == SyntaxKind::Atom).then(|| Self {
             text: node.text(text),
             span: node.span(),
         })
     }
 
-    /// The atom's text, `@` included.
+    /// The atom's text as written, `@` included: for spans and trivia, never
+    /// for its value, which is [`Self::canonical`].
     #[must_use]
     pub const fn text(&self) -> &'a str {
         self.text
@@ -104,13 +121,64 @@ impl<'a> Atom<'a> {
         self.span
     }
 
-    /// The parts, with their exact case.
+    /// The parts, in order; empty when the token is no atom.
     #[must_use]
-    pub fn parts(&self) -> Vec<&'a str> {
-        self.text
-            .strip_prefix('@')
-            .map(|parts| parts.split('.').collect())
+    pub fn parts(&self) -> Vec<AtomPart<'a>> {
+        let text = self.text;
+        read_atom(text)
+            .map(|atom| {
+                atom.parts
+                    .into_iter()
+                    .map(|part| match part {
+                        ReadPart::Word(span) => {
+                            AtomPart::Word(span.text(text).unwrap_or_default())
+                        }
+                        ReadPart::Text(value) => AtomPart::Text(value),
+                        ReadPart::Value(node) => AtomPart::Value(node.into_value()),
+                    })
+                    .collect()
+            })
             .unwrap_or_default()
+    }
+
+    /// The atom's one canonical text, `@` included, which decides its
+    /// equality: each word as itself, each string as its canonical string
+    /// literal, each value as `(`, its canonical VIBON text, and `)`, joined
+    /// by `.` with no space. `None` when the token is no atom. This is the
+    /// one reading of an atom's value: every consumer of the value reads it
+    /// here.
+    #[must_use]
+    pub fn canonical(&self) -> Option<String> {
+        read_atom(self.text).map(|atom| atom.canonical)
+    }
+
+    /// The parts when every part is a word, as an entity path, a unit name,
+    /// and a target name are; `None` when a part is a string or a value, or
+    /// the token is no atom.
+    #[must_use]
+    pub fn words(&self) -> Option<Vec<&'a str>> {
+        let parts = self.text.strip_prefix('@')?.split('.').collect::<Vec<_>>();
+        parts
+            .iter()
+            .all(|part| is_identifier(part))
+            .then_some(parts)
+    }
+
+    /// The comments written inside the atom's value parts, in order, each
+    /// without its trailing whitespace. The formatter writes them before the
+    /// atom, which it prints as its canonical text.
+    #[must_use]
+    pub fn comments(&self) -> Vec<&'a str> {
+        let text = self.text;
+        let mut comments = Vec::new();
+        scan_atom(text, 0, |event| {
+            if let AtomEvent::Token(token, _) = event
+                && token.kind == TokenKind::Comment
+            {
+                comments.push(token.span.text(text).unwrap_or_default().trim_end());
+            }
+        });
+        comments
     }
 }
 
@@ -156,11 +224,7 @@ impl<'a> Use<'a> {
         let locator = construct
             .head()
             .first()
-            .filter(|node| node.kind() == SyntaxKind::Atom)
-            .map(|node| Atom {
-                text: node.text(text),
-                span: node.span(),
-            });
+            .and_then(|node| Atom::of(node, text));
         let alias = construct
             .sections()
             .into_iter()
@@ -194,12 +258,16 @@ impl<'a> Use<'a> {
         self.alias
     }
 
-    /// The local name: the alias, or the locator's last part.
+    /// The local name: the alias, or the locator's last part when every part
+    /// is a word. A locator with a string or a value part names no entity,
+    /// so it derives no name.
     #[must_use]
     pub fn name(&self) -> Option<&'a str> {
-        self.alias
-            .map(|alias| alias.text())
-            .or_else(|| self.locator.and_then(|locator| locator.parts().pop()))
+        self.alias.map(|alias| alias.text()).or_else(|| {
+            self.locator
+                .and_then(|locator| locator.words())
+                .and_then(|mut words| words.pop())
+        })
     }
 }
 

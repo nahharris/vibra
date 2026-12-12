@@ -1,0 +1,1 @@
+fn f labelled {s: Str be "\u{41}"} returns r: Str do return s endfn

@@ -1,0 +1,15 @@
+id = "V2-TOOL-index-impl-signature-reference"
+rule = "V2-TOOL-index-impl-signature-reference"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#index-records: a reference written in the signature of an impl member, Str in its result, has as its from the identity of the member, which the member's entry of its implementation's members states as id: the block's identity, the implementation record's id, a dot, and the member's name"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@workspace'
+include = ["index"]
+
+[expect]
+verdict = "accepted"
+index = "index.vibon"

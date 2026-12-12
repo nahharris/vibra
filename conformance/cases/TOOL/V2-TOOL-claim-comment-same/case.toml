@@ -1,0 +1,12 @@
+id = "V2-TOOL-claim-comment-same"
+rule = "V2-TOOL-claim-comment-same"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a comment inside a header is in no claim (the first tree)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

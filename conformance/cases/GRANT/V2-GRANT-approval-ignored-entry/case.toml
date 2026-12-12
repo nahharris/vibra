@@ -1,0 +1,12 @@
+id = "V2-GRANT-approval-ignored-entry"
+rule = "V2-GRANT-approval-ignored-entry"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: an entry of the approvals directory that begins with a dot or does not end .vibon is ignored"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

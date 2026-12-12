@@ -1,0 +1,7 @@
+use @app.one.first as a enduse
+
+use @app.two.second as b enduse
+
+fn sum returns r: I32 do
+  return I32.sub(a() b())
+endfn

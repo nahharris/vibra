@@ -316,6 +316,7 @@ pub(crate) fn finish_await<'a>(
         super::analysis::Hop {
             span: operand,
             via: super::analysis::Via::Value,
+            receiver: None,
         },
         |operand| super::analysis::hop(checker, operand),
     );

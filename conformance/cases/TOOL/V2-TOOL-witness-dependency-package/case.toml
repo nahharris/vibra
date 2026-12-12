@@ -1,0 +1,12 @@
+id = "V2-TOOL-witness-dependency-package"
+rule = "V2-TOOL-witness-dependency-package"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a call of cents of the path dependency money makes it a dependency of the caller, and a change of its body changes the caller's witness; tree/ and variant/ are the two programs"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

@@ -1,0 +1,1 @@
+vibra edit replace @gate.tally.readNote.do 'let Tally(counts: counts shown: shown logged: logged) be tally endlet\n' --write

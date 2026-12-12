@@ -1,0 +1,14 @@
+id = "V2-TOOL-edit-format-canonical"
+rule = "V2-TOOL-edit-format-canonical"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a module already canonical is an empty plan"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"
+edit = "edit.vibon"

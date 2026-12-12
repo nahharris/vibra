@@ -6,6 +6,9 @@
 
 use crate::inventory::LINES;
 
+/// Whether this tool supports the command: the inventory reads it.
+pub const SUPPORTED: bool = true;
+
 /// The prefix of every command line in the usage text.
 pub const COMMAND_PREFIX: &str = "  vibra [GLOBAL...] ";
 

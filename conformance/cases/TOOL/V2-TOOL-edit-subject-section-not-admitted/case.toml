@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-subject-section-not-admitted"
+rule = "V2-TOOL-edit-subject-section-not-admitted"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a section the construct does not admit is invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

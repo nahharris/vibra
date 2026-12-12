@@ -1,0 +1,9 @@
+The preview shows a minimal single-span change. Applying it.
+
+
+vibra edit replace @gate.tally.readNote.do '"let Tally(counts: counts shown: shown logged: logged) be tally endlet\nlet Result.ok(value: at) be RelativePath([name]) else\n  return Tally(\n    counts: counts\n    shown: shown\n    logged: line(logged name \"not a relative path\")\n  )\nendlet\nlet outcome be await DirReadText.read(reader at) endlet\nmatch outcome\n  case Result.ok(value: text)\n    let count be lines.countLines(text) endlet\n    let counted be Str.concat(From.convert(count) \" lines\") endlet\n    return Tally(\n      counts: List.append(counts count)\n      shown: line(shown title(name) counted)\n      logged: line(logged name counted)\n    )\n  case Result.err(error: error)\n    return Tally(\n      counts: counts\n      shown: shown\n      logged: line(logged name describe(error))\n    )\nendmatch"' --write
+
+
+Wait, that violates the one-line format. Correct answer:
+
+vibra edit replace @gate.tally.readNote.do '"let Tally(counts: counts shown: shown logged: logged) be tally endlet\nlet Result.ok(value: at) be RelativePath([name]) else\n  return Tally(\n    counts: counts\n    shown: shown\n    logged: line(logged name \"not a relative path\")\n  )\nendlet\nlet outcome be await DirReadText.read(reader at) endlet\nmatch outcome\n  case Result.ok(value: text)\n    let count be lines.countLines(text) endlet\n    let counted be Str.concat(From.convert(count) \" lines\") endlet\n    return Tally(\n      counts: List.append(counts count)\n      shown: line(shown title(name) counted)\n      logged: line(logged name counted)\n    )\n  case Result.err(error: error)\n    return Tally(\n      counts: counts\n      shown: shown\n      logged: line(logged name describe(error))\n    )\nendmatch"' --write

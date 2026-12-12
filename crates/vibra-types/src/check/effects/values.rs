@@ -181,6 +181,9 @@ pub(crate) struct Awaits {
     /// Each anonymous `proc` of the body that was checked, in the order its
     /// checking ended.
     pub(crate) anonymous: Vec<Anonymous>,
+    /// Each anonymous `fn` of the body that was checked, `fn` to `endfn`, in
+    /// the order its checking started. Its body is pure: its rows are empty.
+    pub(crate) functions: Vec<ByteSpan>,
     /// The anonymous `proc`s being checked, innermost last.
     open: Vec<Anonymous>,
 }
@@ -223,7 +226,8 @@ pub(crate) fn record(checker: &mut BodyChecker<'_, '_>, awaited: Await) {
 /// An anonymous `proc` whose row resolves is opened, so that its body runs
 /// in a procedure context of its own; one whose row does not has the row's
 /// fault. An anonymous `fn` that writes a row has the reader's
-/// `@syntax.invalidSection` and is read as nothing.
+/// `@syntax.invalidSection` and is read as nothing; any other is recorded,
+/// so that its body has its (empty) effects.
 pub(crate) fn anonymous<'a>(
     checker: &mut BodyChecker<'_, 'a>,
     view: &Callable<'a>,
@@ -237,7 +241,13 @@ pub(crate) fn anonymous<'a>(
     checker.awaits.open.retain(|open| open.depth <= around);
     let written = view.performs();
     if view.kind() == CallableKind::Fn {
-        return written.is_some().then(|| Step::Done(Out::error()));
+        if written.is_some() {
+            return Some(Step::Done(Out::error()));
+        }
+        if !checker.awaits.functions.contains(&span) {
+            checker.awaits.functions.push(span);
+        }
+        return None;
     }
     let program = checker.program();
     let module = checker.module_index();

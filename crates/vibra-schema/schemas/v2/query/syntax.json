@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:query:syntax",
+  "description": "The syntax member: the structural record of a position, sourcePositionQuery version 2; for a subject that is no position, the record whose status is unavailable and whose every other field but its version is null.",
+  "$defs": {
+    "syntax": {
+      "oneOf": [
+        { "$ref": "#/$defs/sourcePositionQuery" },
+        { "$ref": "#/$defs/unavailable" }
+      ]
+    },
+    "unavailable": {
+      "description": "The record of a subject that is no position.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "offset",
+        "sourceId",
+        "span",
+        "mode",
+        "syntaxKind",
+        "category",
+        "status",
+        "permittedForms",
+        "permittedLabels"
+      ],
+      "properties": {
+        "schemaVersion": { "const": 2 },
+        "offset": { "type": "null" },
+        "sourceId": { "type": "null" },
+        "span": { "type": "null" },
+        "mode": { "type": "null" },
+        "syntaxKind": { "type": "null" },
+        "category": { "type": "null" },
+        "status": { "const": "unavailable" },
+        "permittedForms": { "type": "null" },
+        "permittedLabels": { "type": "null" }
+      }
+    },
+    "sourcePositionQuery": {
+      "description": "The smallest node that contains the offset, its grammar category, and the forms and labels its place admits. null means unavailable; an empty array means known to be empty. Structural facts do not imply the source checked.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "offset",
+        "sourceId",
+        "span",
+        "mode",
+        "syntaxKind",
+        "category",
+        "status",
+        "permittedForms",
+        "permittedLabels"
+      ],
+      "properties": {
+        "schemaVersion": { "const": 2 },
+        "offset": { "type": "integer", "minimum": 0 },
+        "sourceId": { "type": "string", "minLength": 1 },
+        "span": { "$ref": "urn:vibra:schema:v2:diagnostic#/$defs/span" },
+        "mode": { "enum": ["source", "data"] },
+        "syntaxKind": {
+          "description": "The @tree.v2 kind atom of the node.",
+          "type": "string",
+          "pattern": "^@[a-z][a-zA-Z0-9]*$"
+        },
+        "category": {
+          "enum": [
+            "module",
+            "declaration",
+            "type",
+            "pattern",
+            "expression",
+            "declarationAttribute",
+            "effectRow",
+            "dataField",
+            "trivia",
+            "recovery"
+          ]
+        },
+        "status": { "enum": ["exact", "recovered"] },
+        "permittedForms": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "array", "items": { "type": "string", "minLength": 1 } }
+          ]
+        },
+        "permittedLabels": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "array",
+              "items": { "type": "string", "pattern": "^@[a-zA-Z][a-zA-Z0-9]*$" }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

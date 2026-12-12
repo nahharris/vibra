@@ -1,0 +1,13 @@
+id = "V2-TOOL-query-slot-word-string-distinct"
+rule = "V2-TOOL-query-slot-word-string-distinct"
+profile = "toolingV2"
+operation = "query"
+description = "01-source-language.md#atoms: a word where the test name is a string selects nothing, as @a.b and @a.\"b\" are different atoms"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@tests.math.doubles'
+
+[expect]
+verdict = "refuted"

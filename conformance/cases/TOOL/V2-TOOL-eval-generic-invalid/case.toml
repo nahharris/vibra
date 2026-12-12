@@ -1,0 +1,14 @@
+id = "V2-TOOL-eval-generic-invalid"
+rule = "V2-TOOL-eval-generic-invalid"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a function with type parameters is no subject"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.first'
+arguments = ["arguments/0.vibon"]
+
+[expect]
+verdict = "refuted"

@@ -322,6 +322,45 @@ pub fn check(
     }
 }
 
+/// The recipe identity of each recipe of the binary target `target`, by its
+/// leaf atom, in dict order, read from the project file alone: `None` for a
+/// recipe whose provider, resource, or policy cannot be read. An approval
+/// compares these (`crate::approval::state`), so a changed binding is known
+/// whatever was checked.
+#[must_use]
+pub fn recipe_identities(target: &Target) -> Vec<(String, Option<String>)> {
+    target
+        .recipes()
+        .iter()
+        .map(|recipe| (recipe.key().to_owned(), identity_of(recipe.binding())))
+        .collect()
+}
+
+/// The recipe identity of one grant binding record, when its provider,
+/// resource, and policy can be read.
+fn identity_of(binding: &TypedNode) -> Option<String> {
+    let provider = Provider::from_atom(binding.get("provider")?.as_atom()?)?;
+    let resource = resource_of(binding.get("resource")?)?;
+    let policy = match binding.get("policy") {
+        None => None,
+        Some(node) => Some(policy_of(node).ok()?),
+    };
+    let after = binding
+        .get("after")
+        .and_then(TypedNode::as_list)
+        .unwrap_or_default()
+        .iter()
+        .map(|before| LeafName::new(before.as_atom().unwrap_or_default()))
+        .collect::<Vec<_>>();
+    Some(recipe_identity(
+        provider,
+        &resource,
+        policy.as_ref(),
+        &limits_of(binding),
+        &after,
+    ))
+}
+
 /// Reports every leaf of the entry with no key, and every key that is no
 /// leaf, at the `grants` field, in the UTF-8 byte order of their names.
 fn check_keys(

@@ -1,0 +1,4 @@
+interface Holder
+  type Item endtype
+  fn size takes {value: Self} returns n: I32 endfn
+endinterface

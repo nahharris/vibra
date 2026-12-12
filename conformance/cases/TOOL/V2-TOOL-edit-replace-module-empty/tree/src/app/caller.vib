@@ -1,0 +1,5 @@
+use @app.util enduse
+
+fn call returns r: I32 do
+  return util.helper()
+endfn

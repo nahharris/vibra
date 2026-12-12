@@ -448,3 +448,60 @@ fn diagnostics_carry_the_source_identity() {
         [Some("sample.vibon")]
     );
 }
+
+/// A recursive schema: a tree whose `children` holds trees, through
+/// [`Slot::Lazy`], whose bare atoms stand in for a leaf record, and whose
+/// `labels` is a record of any field names ([`Slot::Fields`]).
+fn tree_slot() -> Slot {
+    Slot::Variant(VariantSchema::with_atoms(
+        "kind",
+        vec!["@leaf"],
+        vec![(
+            "@node",
+            RecordSchema::new(vec![
+                FieldSchema::required("kind", Slot::AtomOf(vec!["@node"])),
+                FieldSchema::required("children", Slot::list(Slot::Lazy(tree_slot))),
+                FieldSchema::required(
+                    "labels",
+                    Slot::Fields(Box::new(Slot::Lazy(tree_slot))),
+                ),
+            ]),
+        )],
+    ))
+}
+
+fn read_tree(text: &str) -> Decoded {
+    let schema =
+        Schema::new("@tree.v0", vec![FieldSchema::required("root", tree_slot())]);
+    decode(&schema, None, text.as_bytes())
+}
+
+#[test]
+fn a_recursive_schema_reads_nested_values_and_writes_named_fields_in_byte_order() {
+    let decoded = read_tree(
+        "{root: {labels: {zeta: @leaf alpha: {kind: @node labels: {b: @leaf} children: []}} children: [@leaf {children: [@leaf] labels: {} kind: @node}] kind: @node} format: @tree.v0}",
+    );
+    // `{}` is the empty tuple, not a record of no fields.
+    assert_eq!(faults(&decoded).len(), 1, "{:?}", faults(&decoded));
+    let decoded = read_tree(
+        "{root: {labels: {zeta: @leaf alpha: {kind: @node labels: {b: @leaf} children: []}} children: [@leaf {children: [@leaf] labels: {a: @leaf} kind: @node}] kind: @node} format: @tree.v0}",
+    );
+    assert!(decoded.diagnostics().is_empty(), "{:?}", faults(&decoded));
+    assert_eq!(
+        decoded.document().expect("decoded").canonical_bytes(),
+        "{format: @tree.v0 root: {kind: @node children: [@leaf {kind: @node children: [@leaf] labels: {a: @leaf}}] labels: {alpha: {kind: @node children: [] labels: {b: @leaf}} zeta: @leaf}}}"
+    );
+}
+
+#[test]
+fn a_bare_atom_outside_the_variants_atoms_is_refused() {
+    let decoded = read_tree("{format: @tree.v0 root: @other}");
+    assert_eq!(faults(&decoded).len(), 1);
+    assert_eq!(
+        decoded
+            .diagnostics()
+            .first()
+            .map(vibra_diagnostics::Diagnostic::code),
+        Some(DiagnosticCode::DataInvalidShape)
+    );
+}

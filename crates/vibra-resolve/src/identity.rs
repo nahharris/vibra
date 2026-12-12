@@ -11,6 +11,8 @@
 use std::fmt::{self, Write as _};
 
 use sha2::{Digest, Sha256};
+use vibra_syntax::CstNode;
+use vibra_syntax::canonical::canonical_tokens;
 
 /// The domain text that starts every identity's hashed bytes.
 const DOMAIN: &[u8] = b"vibraDeclarationIdentityV2";
@@ -171,22 +173,17 @@ pub fn declaration_identity(
 /// The identity of an `impl` block: the hash of the anchor whose package,
 /// version, and module are its module's, whose owner is the type or
 /// interface it is nested in, whose kind is `@impl`, and whose name is
-/// [`implementation_name`] of its target.
+/// `name`, the [`implementation_name`] of its target.
 #[must_use]
 pub fn implementation_identity(
     package: &str,
     version: &str,
     module: &str,
     owner: &str,
-    target: &str,
+    name: &str,
 ) -> DeclarationId {
     DeclarationId(declaration_identity(
-        package,
-        version,
-        module,
-        owner,
-        "@impl",
-        &implementation_name(target),
+        package, version, module, owner, "@impl", name,
     ))
 }
 
@@ -194,27 +191,20 @@ pub fn implementation_identity(
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DeclarationId(String);
 
-/// The name an `impl` block's anchor gives it: its target's source text
-/// `text` with every run of white space dropped next to `(`, `)`, `{`, `}`,
-/// and `:`, and shortened to one space elsewhere. `Iter( U8 )` and `Iter(U8)`
-/// name one implementation.
+/// The name an `impl` block's anchor gives it: the canonical text of the
+/// tokens of its target type expression, `target` being the nodes of that
+/// expression in the document `text`
+/// ([`vibra_syntax::canonical::type_expr_nodes`]), laid out by the one rule
+/// of [`vibra_syntax::canonical::canonical_tokens`].
+///
+/// It is the one derivation of the block's anchor name, of the key the
+/// checker names the block by, and of its subject key, so `Iter( U8 )`,
+/// `Iter(U8)`, and a target holding a comment name one block,
+/// `Feed(@"\u{41}")` and `Feed(@"A")` name one, and `Feed(@"a  b")` and
+/// `Feed(@"a b")` name two.
 #[must_use]
-pub fn implementation_name(text: &str) -> String {
-    let tight = |c: char| matches!(c, '(' | ')' | '{' | '}' | ':');
-    let mut name = String::with_capacity(text.len());
-    let mut space = false;
-    for c in text.trim().chars() {
-        if c.is_whitespace() {
-            space = true;
-            continue;
-        }
-        if space && !tight(c) && !name.ends_with(tight) && !name.is_empty() {
-            name.push(' ');
-        }
-        space = false;
-        name.push(c);
-    }
-    name
+pub fn implementation_name(text: &str, target: &[&CstNode]) -> String {
+    canonical_tokens(text, target)
 }
 
 impl DeclarationId {

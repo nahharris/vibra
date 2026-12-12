@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-expand-declarations"
+rule = "V2-TOOL-query-expand-declarations"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#index-records: declarations lists every declaration record of the local package, the module with no access and no facts, sorted by id, none of @std"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@workspace'
+expand = ["declarations"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

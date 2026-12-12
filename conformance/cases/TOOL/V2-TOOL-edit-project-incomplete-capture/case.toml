@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-project-incomplete-capture"
+rule = "V2-TOOL-edit-project-incomplete-capture"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a project edit the capture cannot finish is reported incomplete"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

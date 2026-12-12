@@ -1,0 +1,18 @@
+{
+  subject: "src/app/main.vib:262"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:95d998000492a676e1a6e26070694dbee1d1f0f55440f0be3372c29fbbe0867b" kind: "@proc"}
+  metadata: {
+    effects: {
+      enclosing: {status: "exact" value: {identity: {status: "exact" value: {canonical: "sha256:95d998000492a676e1a6e26070694dbee1d1f0f55440f0be3372c29fbbe0867b" kind: "@proc"}} kind: {status: "exact" value: "proc"} ceiling: {status: "exact" value: {roots: [{path: "@std.fs.DirWriteText" seed: "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"}]}} performed: {status: "unavailable" value: @null}}}
+      application: {status: "unavailable" value: @null}
+      target: {status: "exact" value: @null}
+      authority: {status: "exact" value: [{name: "writer" operationInterface: {path: "@std.fs.DirWriteText" seed: "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"} leaf: @null policy: @null limits: @null status: "unavailable"}]}
+      awaited: {status: "unavailable" value: @null}
+    }
+    identity: {canonical: "sha256:95d998000492a676e1a6e26070694dbee1d1f0f55440f0be3372c29fbbe0867b" kind: "@proc"}
+    nodeId: "src/app/main.vib#244-277"
+    resolvedKind: "position"
+  }
+  expansions: {effectWitnesses: {status: "unavailable" value: @null}}
+}

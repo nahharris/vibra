@@ -1,0 +1,19 @@
+id = "V2-TYPE-NAMES-parameter-member"
+rule = "V2-TYPE-NAMES-parameter-member"
+profile = "staticV2"
+operation = "resolve"
+description = "02-type-system.md#dispatch: a member is called through its path, and a type parameter has none, so T.first(value) under given {T: Source} is @name.unknownSymbol at the member name, related to the type parameter, as I32.first is"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@name.unknownSymbol"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 231, end = 236 }
+related = [{ source = "src/app/main.vib", span = { start = 133, end = 134 } }]

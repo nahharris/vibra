@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-import"
+rule = "V2-TOOL-query-slot-import"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a word at a module selects an import of that name: a slot of the whole use form, with no identity"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.str'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

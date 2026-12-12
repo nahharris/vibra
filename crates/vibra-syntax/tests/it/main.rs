@@ -10,13 +10,17 @@
 
 mod support;
 
+mod atom;
 mod callable;
+mod canonical;
 mod data;
 mod examples;
 mod expr;
 mod lexer;
 mod nesting;
+mod position;
 mod schema;
+mod slot;
 mod source;
 mod tree;
 mod types;

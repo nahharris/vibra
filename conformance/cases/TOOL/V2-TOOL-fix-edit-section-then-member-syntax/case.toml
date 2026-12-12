@@ -1,0 +1,20 @@
+id = "V2-TOOL-fix-edit-section-then-member-syntax"
+rule = "V2-TOOL-fix-edit-section-then-member-syntax"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a member after the operand of a section is the token after the node, a syntax rejection located in the text"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"
+edit = "edit.vibon"
+
+[[expect.diagnostics]]
+code = "@syntax.invalidForm"
+level = "@error"
+source = "<operations>[0].text"
+span = { start = 8, end = 10 }

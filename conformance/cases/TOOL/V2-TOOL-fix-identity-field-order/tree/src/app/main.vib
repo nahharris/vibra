@@ -1,0 +1,1 @@
+type User of {name: Str id: I32} visibility @public endtype

@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-expand-references-label"
+rule = "V2-TOOL-query-expand-references-label"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: the references of an associated type list its uses inside the interface and each impl and the label that names it through a bound, each a reference whose to is the associated type"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.source.Source.Item'
+expand = ["references"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

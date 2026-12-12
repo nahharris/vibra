@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-plan-two-inserts-ordered"
+rule = "V2-TOOL-edit-plan-two-inserts-ordered"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: two inserts into one container are composed in list order"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

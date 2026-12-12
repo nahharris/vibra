@@ -1,0 +1,1 @@
+fn g returns r: I32 do return 2i32 endfn

@@ -30,12 +30,199 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 
-use crate::cst::{CstNode, GroupKind, Shaper, SyntaxKind, error_around};
-use crate::lexer::{Token, TokenKind, is_atom, is_identifier};
-use crate::literal::{
-    FloatSuffix, IntegerSuffix, decimal_value, decode_character, decode_string,
-    integer_value, scan_number, split_number,
+use crate::cst::{
+    CstNode, GroupKind, Shaper, SyntaxKind, error_around, match_brackets,
 };
+use crate::lexer::{AtomEvent, Token, TokenKind, is_identifier, scan_atom};
+use crate::literal::{
+    FloatSuffix, IntegerSuffix, canonical_string, decimal_value, decode_character,
+    decode_string, integer_value, scan_number, split_number,
+};
+use crate::schema::write_opaque;
+
+/// One part of an atom, read.
+#[derive(Debug)]
+pub(crate) enum ReadPart {
+    /// A word, by its bytes in the atom's text.
+    Word(ByteSpan),
+    /// A string, decoded.
+    Text(String),
+    /// A value of the data grammar.
+    Value(DataNode),
+}
+
+/// An atom read from its text: its parts and its canonical text.
+#[derive(Debug)]
+pub(crate) struct ReadAtom {
+    /// The parts, in order; a value part's spans are offsets in the atom's
+    /// text.
+    pub(crate) parts: Vec<ReadPart>,
+    /// The one spelling: each word as itself, each string as its canonical
+    /// string literal, each value as `(`, its canonical VIBON text, and `)`,
+    /// joined by `.`, after `@`.
+    pub(crate) canonical: String,
+}
+
+/// An atom being read: its canonical text so far, and its parts when it is
+/// the outermost one.
+struct Reading {
+    start: usize,
+    canonical: String,
+    parts: usize,
+}
+
+/// A value part being read: its tokens, a nested atom as one token, and the
+/// canonical text of each nested atom by its start.
+#[derive(Default)]
+struct PartTokens {
+    tokens: Vec<Token>,
+    nested: BTreeMap<usize, String>,
+}
+
+/// Reads the atom whose text is `atom`, `@` included: its parts and its
+/// canonical text, or `None` when the text is no atom.
+///
+/// A value part holds exactly one value of the data grammar, read by the
+/// grammar's own shaper, that is not a string (a string part is written as a
+/// string literal and never in parentheses), whose canonical text exists: a
+/// number outside the range of its written type, a repeated field, and a
+/// repeated key have none. The value's canonical text is the canonical bytes
+/// of opaque data, the rule of a value no schema describes. Nested atoms are
+/// read by the same loop as the scan reports them, innermost first, so no
+/// host stack grows with the nesting.
+pub(crate) fn read_atom(atom: &str) -> Option<ReadAtom> {
+    let mut readings: Vec<Reading> = Vec::new();
+    let mut open: Vec<PartTokens> = Vec::new();
+    let mut parts = Vec::new();
+    let mut canonical = None;
+    let mut valid = true;
+    let scan = scan_atom(atom, 0, |event| {
+        if !valid {
+            return;
+        }
+        match event {
+            AtomEvent::Start(start) => readings.push(Reading {
+                start,
+                canonical: "@".to_owned(),
+                parts: 0,
+            }),
+            AtomEvent::Word(span, _) => {
+                let word = span.text(atom).unwrap_or_default();
+                if readings.len() == 1 {
+                    parts.push(ReadPart::Word(span));
+                }
+                valid &= push_part(&mut readings, &[word]);
+            }
+            AtomEvent::Text(span, _) => match span.text(atom).and_then(decode_string) {
+                Some(value) => {
+                    let spelled = canonical_string(&value);
+                    if readings.len() == 1 {
+                        parts.push(ReadPart::Text(value));
+                    }
+                    valid &= push_part(&mut readings, &[&spelled]);
+                }
+                None => valid = false,
+            },
+            AtomEvent::Open(_) => open.push(PartTokens::default()),
+            AtomEvent::Token(token, _) => {
+                if let Some(part) = open.last_mut() {
+                    part.tokens.push(token);
+                }
+            }
+            AtomEvent::Close(close) => {
+                let value = open
+                    .pop()
+                    .and_then(|part| part_value(atom, part, close.start()));
+                match value {
+                    Some((node, spelled)) => {
+                        if readings.len() == 1 {
+                            parts.push(ReadPart::Value(node));
+                        }
+                        valid &= push_part(&mut readings, &["(", &spelled, ")"]);
+                    }
+                    None => valid = false,
+                }
+            }
+            AtomEvent::End(end) => {
+                let Some(reading) = readings.pop() else {
+                    valid = false;
+                    return;
+                };
+                match open.last_mut() {
+                    Some(part) => {
+                        part.tokens.push(Token {
+                            kind: TokenKind::Atom,
+                            span: ByteSpan::new(reading.start, end),
+                        });
+                        part.nested.insert(reading.start, reading.canonical);
+                    }
+                    None => canonical = Some(reading.canonical),
+                }
+            }
+        }
+    });
+    if !(valid && scan.well_formed && scan.len == atom.len()) {
+        return None;
+    }
+    Some(ReadAtom {
+        parts,
+        canonical: canonical?,
+    })
+}
+
+/// Appends one part's spelling to the innermost atom being read; `false`
+/// when no atom is.
+fn push_part(readings: &mut [Reading], spelled: &[&str]) -> bool {
+    let Some(reading) = readings.last_mut() else {
+        return false;
+    };
+    if reading.parts > 0 {
+        reading.canonical.push('.');
+    }
+    for piece in spelled {
+        reading.canonical.push_str(piece);
+    }
+    reading.parts += 1;
+    true
+}
+
+/// The value of one value part and its canonical text, when the part holds
+/// exactly one value other than a string and that value has a canonical
+/// text.
+fn part_value(atom: &str, part: PartTokens, end: usize) -> Option<(DataNode, String)> {
+    let mut shaper = DataShaper::inside_atom(atom, part.nested);
+    let mut diagnostics = Vec::new();
+    let items = match_brackets(&part.tokens, end, &mut shaper, &mut diagnostics);
+    let (_, value) = shaper.shape_document(items);
+    diagnostics.extend(shaper.into_diagnostics());
+    let value = value.filter(|_| diagnostics.is_empty())?;
+    if matches!(value.value(), DataValue::String(_)) {
+        return None;
+    }
+    let (mut values, mut keys) = (Vec::new(), Vec::new());
+    let spelled = write_opaque(&value, &mut values, &mut keys)?;
+    (values.is_empty() && keys.is_empty()).then_some((value, spelled))
+}
+
+/// Reports every atom token of `tokens`, a lexing of `text`, that is no
+/// atom: `@syntax.invalidName` over the whole token, its only diagnostic.
+pub(crate) fn report_atoms(
+    text: &str,
+    tokens: &[Token],
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for token in tokens.iter().filter(|token| token.kind == TokenKind::Atom) {
+        if token.span.text(text).and_then(read_atom).is_none() {
+            diagnostics.push(Diagnostic::new(
+                DiagnosticCode::SyntaxInvalidName,
+                token.span,
+                "an atom is `@` and dot-separated parts, each a word (an ASCII \
+                 letter, then ASCII letters and digits), a string literal, or one \
+                 literal value other than a string in parentheses",
+            ));
+        }
+    }
+}
 
 /// An integer literal, with its spelling kept.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,7 +293,8 @@ pub enum DataValue {
     Float(FloatLiteral),
     /// `void`.
     Void,
-    /// An atom, as written, `@` included.
+    /// An atom, as its canonical text, `@` included: two atoms are equal
+    /// exactly when their canonical texts are.
     Atom(String),
     /// A tuple, `{}` included.
     Tuple(Vec<DataNode>),
@@ -191,6 +379,11 @@ impl DataNode {
     #[must_use]
     pub const fn span(&self) -> ByteSpan {
         self.span
+    }
+
+    /// Takes the value out of the node.
+    pub(crate) fn into_value(mut self) -> DataValue {
+        std::mem::replace(&mut self.value, DataValue::Void)
     }
 
     /// Whether two values are equal as decoded values: a string or character
@@ -468,6 +661,10 @@ pub(crate) struct DataShaper<'a> {
     /// Whether repeated dict keys are reported. A schema reader compares keys
     /// itself, as typed values, after it has typed them.
     check_keys: bool,
+    /// Inside a value part of an atom, the canonical text of each atom
+    /// nested in it, by its start, which [`read_atom`] read first; `None`
+    /// in a document, where an atom token is read when it is met.
+    nested: Option<BTreeMap<usize, String>>,
 }
 
 impl<'a> DataShaper<'a> {
@@ -478,6 +675,27 @@ impl<'a> DataShaper<'a> {
             paren_depth: 0,
             interner: Interner::default(),
             check_keys: true,
+            nested: None,
+        }
+    }
+
+    /// The shaper of one value part of the atom `atom`, whose nested atoms
+    /// have the canonical texts `nested`. Keys are compared by the opaque
+    /// writer, by their canonical bytes.
+    fn inside_atom(atom: &'a str, nested: BTreeMap<usize, String>) -> Self {
+        Self {
+            check_keys: false,
+            nested: Some(nested),
+            ..Self::new(atom)
+        }
+    }
+
+    /// The canonical text of an atom token. A nested atom's text is taken,
+    /// since its token is shaped once.
+    fn atom(&mut self, token: Token, text: &str) -> Option<String> {
+        match &mut self.nested {
+            Some(nested) => nested.remove(&token.span.start()),
+            None => read_atom(text).map(|atom| atom.canonical),
         }
     }
 
@@ -509,7 +727,7 @@ impl<'a> DataShaper<'a> {
         Some(Valued { node, number })
     }
 
-    fn token_node(&self, token: Token) -> Option<DataNode> {
+    fn token_node(&mut self, token: Token) -> Option<DataNode> {
         let text = token.span.text(self.text)?;
         let value = match token.kind {
             TokenKind::String => DataValue::String(decode_string(text)?),
@@ -532,7 +750,7 @@ impl<'a> DataShaper<'a> {
                     })
                 }
             }
-            TokenKind::Atom if is_atom(text) => DataValue::Atom(text.to_owned()),
+            TokenKind::Atom => DataValue::Atom(self.atom(token, text)?),
             TokenKind::Identifier if text == "true" => DataValue::Bool(true),
             TokenKind::Identifier if text == "false" => DataValue::Bool(false),
             TokenKind::ReservedWord if text == "void" => DataValue::Void,

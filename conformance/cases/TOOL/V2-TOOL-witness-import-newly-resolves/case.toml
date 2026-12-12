@@ -1,0 +1,12 @@
+id = "V2-TOOL-witness-import-newly-resolves"
+rule = "V2-TOOL-witness-import-newly-resolves"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a call bound by no import, then a use that binds it: the uses of the caller gain the token's target and its witness differs; variant/ is the program without the use and tree/ the one with it"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-plan-representation-switch"
+rule = "V2-TOOL-edit-plan-representation-switch"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a representation switch is the plan that removes every case and replaces .of, valid as a unit"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

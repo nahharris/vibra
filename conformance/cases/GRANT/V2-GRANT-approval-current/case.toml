@@ -1,0 +1,12 @@
+id = "V2-GRANT-approval-current"
+rule = "V2-GRANT-approval-current"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: the release program with the approval written for it is accepted and its approval is stated current"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

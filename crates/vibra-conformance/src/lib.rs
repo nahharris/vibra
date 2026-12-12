@@ -22,18 +22,24 @@
 //! [`ProjectDecodeHandler`], [`SourceGraphHandler`], [`ResolveHandler`], and
 //! [`WorkspaceCheckHandler`] run `projectDecode`, `sourceGraph`, `resolve`,
 //! and `workspaceCheck` under `staticV2`; [`InterpretHandler`],
-//! [`WorkspaceRunHandler`], and [`WorkspaceTestHandler`] run `interpret`,
-//! `workspaceRun`, and `workspaceTest` under `interpreterV2`;
-//! [`FormatHandler`] runs `format` under `toolingV2`. Every other case is
-//! unavailable until the step that makes its observations exist registers a
-//! handler.
+//! [`WorkspaceRunHandler`], [`WorkspaceTestHandler`], and [`EvalHandler`]
+//! run `interpret`, `workspaceRun`, `workspaceTest`, and `eval` under
+//! `interpreterV2`; [`FormatHandler`], [`QueryHandler`], and
+//! [`EditHandler`] run `format`, `query`, and `edit` under `toolingV2`, and
+//! [`projection`] is the VIBON projection the `query` and `edit`
+//! expectations are compared through. Every other case is unavailable until
+//! the step that makes its observations exist registers a handler.
 
 mod corpus;
+pub mod edit;
+mod eval;
 mod format;
 mod interpret;
 mod manifest;
 mod profile;
 mod project;
+pub mod projection;
+mod query;
 mod reader;
 mod resolve;
 mod rules;
@@ -44,6 +50,8 @@ mod workspace_run;
 mod workspace_test;
 
 pub use corpus::{Case, Corpus, CorpusError, corpus_root, workspace_root};
+pub use edit::EditHandler;
+pub use eval::EvalHandler;
 pub use format::FormatHandler;
 pub use interpret::{INTERPRET_BUDGET, InterpretHandler};
 pub use manifest::{
@@ -55,6 +63,7 @@ pub use profile::{
     ProfileHandler, UnknownOperation, UnknownProfile,
 };
 pub use project::{ProjectDecodeHandler, SourceGraphHandler};
+pub use query::QueryHandler;
 pub use reader::ReaderV2Handler;
 pub use resolve::ResolveHandler;
 pub use rules::{

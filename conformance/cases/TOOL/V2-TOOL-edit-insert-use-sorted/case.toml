@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-insert-use-sorted"
+rule = "V2-TOOL-edit-insert-use-sorted"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a use goes into the import block in sorted position"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

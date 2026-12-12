@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-replace-body-postcondition-effects"
+rule = "V2-TOOL-edit-replace-body-postcondition-effects"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: a body that performs more under a ceiling that admits it"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

@@ -1,0 +1,21 @@
+id = "V2-TOOL-atom-trailing-dot-invalid"
+rule = "V2-TOOL-atom-trailing-dot-invalid"
+profile = "readerV2"
+operation = "reader"
+description = "01-source-language.md#atoms: a trailing dot and a leading digit fail the production: @syntax.invalidName over each atom"
+
+[inputs]
+data = ["input.vibon"]
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@syntax.invalidName"
+level = "@error"
+span = { start = 1, end = 4 }
+
+[[expect.diagnostics]]
+code = "@syntax.invalidName"
+level = "@error"
+span = { start = 5, end = 7 }

@@ -166,3 +166,26 @@ fn the_script_agrees_with_the_engine() {
         SCRIPT_REVISION_OF_HELLO
     );
 }
+
+/// The approval hooks of step 02 are silent: `examples/hello` holds no
+/// approval document, so its revision is the pinned one above, and neither
+/// its check nor its test run states an approval.
+#[test]
+fn the_approval_hooks_are_silent() {
+    let snapshot = hello();
+    let expectations = vibra_workspace::Expectations::default();
+    let check = vibra_workspace::check_snapshot(&snapshot, None, &expectations);
+    assert!(check.approvals().is_empty(), "{:?}", check.approvals());
+    let run = vibra_workspace::run_tests(
+        &snapshot,
+        None,
+        vibra_workspace::MemoryBudget::DEFAULT,
+        &expectations,
+    )
+    .expect("a valid selection");
+    assert!(run.approvals().is_empty(), "{:?}", run.approvals());
+    assert_eq!(
+        workspace_revision(&snapshot.revision_records()).expect("a revision"),
+        SCRIPT_REVISION_OF_HELLO
+    );
+}

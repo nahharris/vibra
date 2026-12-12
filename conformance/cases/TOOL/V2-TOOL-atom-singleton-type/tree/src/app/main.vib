@@ -1,0 +1,1 @@
+let a: @tests.main."counts" be @tests.main."counts" endlet

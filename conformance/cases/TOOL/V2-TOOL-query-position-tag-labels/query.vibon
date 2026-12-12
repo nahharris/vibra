@@ -1,0 +1,23 @@
+{
+  subject: "src/app/id.vib:30"
+  resolvedKind: "position"
+  identity: {canonical: "sha256:b33e497988f86be13cc80f7cef542430dc91145da32d05e4994568d3ef458c6e" kind: "@type"}
+  metadata: {
+    identity: {canonical: "sha256:b33e497988f86be13cc80f7cef542430dc91145da32d05e4994568d3ef458c6e" kind: "@type"}
+    nodeId: "src/app/id.vib#28-35"
+    resolvedKind: "position"
+    syntax: {
+      category: "declarationAttribute"
+      mode: "source"
+      offset: 30u64
+      permittedForms: @null
+      permittedLabels: ["@public" "@private"]
+      schemaVersion: 2u64
+      sourceId: "src/app/id.vib"
+      span: {end: 35u64 endPosition: {column: 21u64 line: 2u64} sourceId: "src/app/id.vib" start: 28u64 startPosition: {column: 14u64 line: 2u64}}
+      status: "exact"
+      syntaxKind: "@atom"
+    }
+  }
+  expansions: [:]
+}

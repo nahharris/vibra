@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-impl-member"
+rule = "V2-TOOL-query-slot-impl"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a word after a block selects its member, identified by the block identity, a dot, and the name"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.model.User.impl."Printable".render'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

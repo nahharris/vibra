@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-slot-source"
+rule = "V2-TOOL-query-slot-source"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a section slot reads its operand alone, and the diagnostics inside it"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.double.do'
+include = ["source", "diagnostics"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

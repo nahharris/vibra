@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-insert-file-directory-collision"
+rule = "V2-TOOL-edit-insert-file-directory-collision"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: the staged capture of a new root reports a module file beside a directory of the same name"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "refuted"

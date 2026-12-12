@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:lint",
+  "description": "The lint payload: the verdict of the result the command wrote or previewed, the one plan of every safe fix of the check's diagnostics or null when there is none, and the commit fields of every writer as for an edit: whether every document of the plan is written and the command was not refused, and the revision of the tree a write produced or null, null when that tree has no snapshot; for a command that was not refused and has no document to write, the snapshot's.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["accepted", "plan", "applied", "resultingRevision"],
+  "properties": {
+    "accepted": { "type": "boolean" },
+    "plan": {
+      "oneOf": [{ "type": "null" }, { "$ref": "urn:vibra:schema:v2:editPlan" }]
+    },
+    "applied": { "type": "boolean" },
+    "resultingRevision": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "description": "An applied plan has every document written; a plan that is not applied has a document not written, or was refused, which writes nothing.",
+      "if": { "properties": { "applied": { "const": true } }, "required": ["applied"] },
+      "then": {
+        "properties": {
+          "plan": {
+            "if": { "type": "object" },
+            "then": {
+              "properties": {
+                "documents": {
+                  "items": { "properties": { "written": { "const": true } } }
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "plan": {
+            "if": { "type": "object" },
+            "then": {
+              "properties": {
+                "documents": {
+                  "anyOf": [
+                    { "maxItems": 0 },
+                    {
+                      "contains": { "properties": { "written": { "const": false } } }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

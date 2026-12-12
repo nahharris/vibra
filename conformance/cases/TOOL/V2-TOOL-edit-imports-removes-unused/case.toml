@@ -1,0 +1,13 @@
+id = "V2-TOOL-edit-imports-removes-unused"
+rule = "V2-TOOL-edit-imports-removes-unused"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: an import nothing in the module resolves through is removed with its comment"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

@@ -1,0 +1,12 @@
+id = "V2-TOOL-claim-type-member-body-same"
+rule = "V2-TOOL-claim-type-member-body-same"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a member's body is in no claim (the first tree)"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

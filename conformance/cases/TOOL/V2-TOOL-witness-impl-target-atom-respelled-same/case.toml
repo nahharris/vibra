@@ -1,0 +1,12 @@
+id = "V2-TOOL-witness-impl-target-atom-respelled-same"
+rule = "V2-TOOL-witness-impl-target-atom-respelled-same"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: the selected implementation's target holds an atom the formatter respells: the caller's choices record one identity before and after formatting, and the caller's and the block's witnesses are equal; variant/ is tree/ after fmt"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

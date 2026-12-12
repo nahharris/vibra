@@ -1,0 +1,16 @@
+fn double
+  takes {n: I32}
+  returns r: I32
+  visibility @public
+  do
+    return I32.add(n n)
+endfn
+
+fn quad
+  takes {n: I32}
+  returns r: I32
+  visibility @public
+  do
+    let doubled be double(n) endlet
+    return double(doubled)
+endfn

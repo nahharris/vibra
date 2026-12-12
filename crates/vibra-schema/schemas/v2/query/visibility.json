@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:query:visibility",
+  "description": "The visibility member of an entity: its access and, for a type, the visibility of its representation, which is the declaration's own when it writes no representation section; null for a declaration that is no type. Where the member does not apply, both are null.",
+  "$defs": {
+    "visibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["access", "representation"],
+      "properties": {
+        "access": { "enum": ["@public", "@private", null] },
+        "representation": { "enum": ["@public", "@private", null] }
+      }
+    }
+  }
+}

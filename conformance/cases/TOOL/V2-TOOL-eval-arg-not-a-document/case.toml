@@ -1,0 +1,14 @@
+id = "V2-TOOL-eval-arg-not-a-document"
+rule = "V2-TOOL-eval-arg-not-a-document"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: an argument that is not a value document is invalid input"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.double'
+arguments = ["arguments/0.vibon"]
+
+[expect]
+verdict = "refuted"

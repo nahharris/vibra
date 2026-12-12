@@ -1,0 +1,12 @@
+id = "V2-TOOL-witness-string-line-ending"
+rule = "V2-TOOL-witness-string-line-ending"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#snapshot-claim-and-witness-identity: a line ending inside a string literal is data: LF against CRLF inside it gives two witnesses, while CRLF between the tokens leaves the witness equal; tree/ holds LF everywhere, variant/ CRLF inside the string, and layout/ CRLF between the tokens"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

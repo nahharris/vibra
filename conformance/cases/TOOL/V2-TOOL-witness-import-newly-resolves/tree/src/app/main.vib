@@ -1,0 +1,7 @@
+use @app.lib.helper enduse
+
+fn f
+  returns n: I32
+  do
+    return helper()
+endfn

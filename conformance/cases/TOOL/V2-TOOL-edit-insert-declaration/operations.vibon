@@ -1,0 +1,1 @@
+[{kind: @insert subject: @app.math text: "fn triple takes {n: I32} returns t: I32 do return I32.mul(n 3i32) endfn"}]

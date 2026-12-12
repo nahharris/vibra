@@ -1,0 +1,15 @@
+// A second program of the package, approved on its own.
+
+use @std.io.StdoutText enduse
+
+use @std.process.ExitCode enduse
+
+proc main
+  takes {out: StdoutText}
+  returns code: ExitCode
+  performs {StdoutText}
+  visibility @public
+  do
+    let _ be await StdoutText.write(out "other\n") endlet
+    return ExitCode(0u8)
+endproc

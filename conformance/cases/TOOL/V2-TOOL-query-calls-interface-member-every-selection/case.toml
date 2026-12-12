@@ -1,0 +1,15 @@
+id = "V2-TOOL-query-calls-interface-member-every-selection"
+rule = "V2-TOOL-query-calls-interface-member-every-selection"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: calls at an interface member lists every application through it with its selection stated, the static, closed, and dynamic ones, exact"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.main.Ranked.rank'
+expand = ["calls"]
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"

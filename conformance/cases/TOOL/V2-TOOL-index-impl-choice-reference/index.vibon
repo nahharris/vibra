@@ -1,0 +1,93 @@
+{
+  format: @index.v2
+  revision: "sha256:b102df3ae1aa5610cc208e678aa1b0b343ca23a6629ed4c42f25d9f40040ff67"
+  declarations: [
+    {
+      id: "sha256:41feaa245bda2bfdfb22c9683000aaeb9063b7641f409a8d08713ac38d89adb5"
+      kind: @module
+      module: @hello.main
+      source: {sourceId: "src/hello/main.vib" start: 0u64 end: 127u64}
+      text: "interface Source type Item endtype endinterface type Name of U8 impl Source type Item of U8 endtype endimpl endtype"
+    }
+    {
+      id: "sha256:4caadabe4b5969eb0797008a62b6263cf11ba35dd7e50566d353a14e81eeb454"
+      kind: @associatedType
+      module: @hello.main
+      owner: "sha256:6b27b1c61ddd656c393731130542351f1002e7b3b0bca178dca00c01837ede04"
+      access: @private
+      source: {sourceId: "src/hello/main.vib" start: 19u64 end: 36u64}
+      text: "type Item endtype"
+      facts: {errors: [] contracts: [] claimIdentity: "sha256:83c5906178780eb6d753433dd4926817d5e98fb2940198a0c45b6dc8f00bb289" witnessIdentity: "sha256:c8cd658e585060632b13fe39427b8ff6716b4429ec17246b5c17b2e5b79d39a1"}
+    }
+    {
+      id: "sha256:6b27b1c61ddd656c393731130542351f1002e7b3b0bca178dca00c01837ede04"
+      kind: @interface
+      module: @hello.main
+      access: @private
+      source: {sourceId: "src/hello/main.vib" start: 0u64 end: 49u64}
+      text: "interface Source type Item endtype endinterface"
+      facts: {errors: [] contracts: [] claimIdentity: "sha256:2a6bb69e617795a0f30ff1b9d163004a021621a53b732743832f0460832a48b5" witnessIdentity: "sha256:be520681fccdc609018a30233d266cf71359894849cd045c92ee3e93476c2418"}
+    }
+    {
+      id: "sha256:fbc5d6e64dbb77df1af3bd421d82a50eb7bda1a2503e237343bda6b4063c4a1c"
+      kind: @type
+      module: @hello.main
+      access: @private
+      source: {sourceId: "src/hello/main.vib" start: 51u64 end: 126u64}
+      text: "type Name of U8 impl Source type Item of U8 endtype endimpl endtype"
+      facts: {
+        signature: {binders: [] typeInfo: @u8}
+        errors: []
+        contracts: []
+        claimIdentity: "sha256:ddf3eb6c794d84a6e9e64b3048cacf03e7608b79c318809ba128484b9e42ebdf"
+        witnessIdentity: "sha256:7f199e4a02434ef42ca256125ab1216b1213e4a14dfce4dc7aac058a96ce3449"
+      }
+    }
+  ]
+  implementations: [
+    {
+      id: "sha256:9d26e37673f20c4cd8bb53c696966fd8b53f894cd256e54fa5b897ffbb04d5f1"
+      implementation: {
+        binders: []
+        contract: {path: @hello.main.Source seed: "sha256:6b27b1c61ddd656c393731130542351f1002e7b3b0bca178dca00c01837ede04" arguments: []}
+        receiver: {
+          kind: @declared
+          path: @hello.main.Name
+          seed: "sha256:fbc5d6e64dbb77df1af3bd421d82a50eb7bda1a2503e237343bda6b4063c4a1c"
+          arguments: []
+        }
+        choices: ["Item": @u8]
+      }
+      source: {sourceId: "src/hello/main.vib" start: 69u64 end: 118u64}
+      text: "impl Source type Item of U8 endtype endimpl"
+      members: [
+        {
+          id: "sha256:9d26e37673f20c4cd8bb53c696966fd8b53f894cd256e54fa5b897ffbb04d5f1.Item"
+          member: "sha256:4caadabe4b5969eb0797008a62b6263cf11ba35dd7e50566d353a14e81eeb454"
+          source: {sourceId: "src/hello/main.vib" start: 85u64 end: 108u64}
+          text: "type Item of U8 endtype"
+        }
+      ]
+    }
+  ]
+  references: [
+    {
+      from: "sha256:fbc5d6e64dbb77df1af3bd421d82a50eb7bda1a2503e237343bda6b4063c4a1c"
+      written: "U8"
+      source: {sourceId: "src/hello/main.vib" start: 64u64 end: 66u64}
+      to: "sha256:597d3621e0ce7e478ae1b684ec088f17daf226c81c82a7bb37ffb24faf90182b"
+    }
+    {
+      from: "sha256:fbc5d6e64dbb77df1af3bd421d82a50eb7bda1a2503e237343bda6b4063c4a1c"
+      written: "Source"
+      source: {sourceId: "src/hello/main.vib" start: 74u64 end: 80u64}
+      to: "sha256:6b27b1c61ddd656c393731130542351f1002e7b3b0bca178dca00c01837ede04"
+    }
+    {
+      from: "sha256:9d26e37673f20c4cd8bb53c696966fd8b53f894cd256e54fa5b897ffbb04d5f1.Item"
+      written: "U8"
+      source: {sourceId: "src/hello/main.vib" start: 98u64 end: 100u64}
+      to: "sha256:597d3621e0ce7e478ae1b684ec088f17daf226c81c82a7bb37ffb24faf90182b"
+    }
+  ]
+}

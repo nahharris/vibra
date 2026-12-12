@@ -1,0 +1,11 @@
+{
+  subject: "@app.math.str"
+  resolvedKind: "slot"
+  identity: @null
+  metadata: {
+    identity: @null
+    nodeId: "src/app/math.vib#0-30"
+    resolvedKind: "slot"
+  }
+  expansions: [:]
+}

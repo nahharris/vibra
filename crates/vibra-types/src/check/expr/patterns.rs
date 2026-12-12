@@ -24,18 +24,24 @@ use vibra_syntax::source::{Ident, Pattern, PatternForm};
 
 use super::{BodyChecker, Local};
 use crate::check::declare::{Entity, Program, TypeKind};
+use crate::check::facts::{self, Shape};
 use crate::check::literal::{self, LiteralFault};
 use crate::check::pattern::{Ctor, Literal, Pat, Space, space};
 
 /// A typed pattern.
 #[derive(Debug)]
-pub(super) struct Typed {
+pub(super) struct Typed<'a> {
     /// Its shape for coverage.
     pub(super) cover: Rc<Pat>,
     /// Its lowering, when no fault was found in it.
     pub(super) lowered: Option<IrPattern>,
     /// Its binders, in written order, each with a fresh slot.
     pub(super) bindings: Vec<Local>,
+    /// The span of the name of each binder, in the order of `bindings`.
+    pub(super) binders: Vec<ByteSpan>,
+    /// Each level as it was typed, outermost first, while facts are
+    /// recorded.
+    pub(super) levels: Vec<facts::PatternLevel<'a>>,
 }
 
 /// What one level of a pattern is, once typed.
@@ -95,9 +101,11 @@ impl<'a> BodyChecker<'_, 'a> {
         pattern: Pattern<'a>,
         span: ByteSpan,
         subject: Option<&Type>,
-    ) -> Typed {
+    ) -> Typed<'a> {
         let mut levels: Vec<Level> = Vec::new();
         let mut bindings = Vec::new();
+        let mut binders = Vec::new();
+        let mut seen = Vec::new();
         let mut failed = false;
         let mut pending: Vec<Work<'a>> = vec![(pattern, subject.cloned(), None)];
         while let Some((current, ty, parent)) = pending.pop() {
@@ -114,8 +122,13 @@ impl<'a> BodyChecker<'_, 'a> {
             } else {
                 pattern_span(current, self.text)
             };
-            let (kind, children) = self.level(current, ty, at, &mut bindings);
+            let scrutinee = self.recording.then(|| ty.clone());
+            let (kind, children) =
+                self.level(current, ty, at, (&mut bindings, &mut binders));
             failed |= matches!(kind, Kind::Error);
+            if let Some(scrutinee) = scrutinee {
+                seen.push((current, at, scrutinee, shape(&kind)));
+            }
             levels.push(Level {
                 kind,
                 children: vec![None; children.len()],
@@ -162,6 +175,8 @@ impl<'a> BodyChecker<'_, 'a> {
             cover,
             lowered,
             bindings,
+            binders,
+            levels: seen,
         }
     }
 
@@ -263,7 +278,7 @@ impl<'a> BodyChecker<'_, 'a> {
         pattern: Pattern<'a>,
         ty: Option<Type>,
         span: ByteSpan,
-        bindings: &mut Vec<Local>,
+        bindings: (&mut Vec<Local>, &mut Vec<ByteSpan>),
     ) -> (Kind, Children<'a>) {
         match pattern.form() {
             PatternForm::Discard => (Kind::Discard, Vec::new()),
@@ -410,7 +425,7 @@ impl<'a> BodyChecker<'_, 'a> {
         name: Ident<'a>,
         ty: Option<Type>,
         span: ByteSpan,
-        bindings: &mut Vec<Local>,
+        (bindings, binders): (&mut Vec<Local>, &mut Vec<ByteSpan>),
     ) -> Kind {
         if self.local_index(name.text()).is_none() {
             match self.program.lookup(self.module, name.text()) {
@@ -422,6 +437,7 @@ impl<'a> BodyChecker<'_, 'a> {
             }
         }
         let slot = self.new_slot(ty.as_ref());
+        binders.push(name.span());
         bindings.push(Local {
             name: name.text().to_owned(),
             slot,
@@ -513,13 +529,24 @@ impl<'a> BodyChecker<'_, 'a> {
         if !self.layout.constants_known {
             return self.provisional_constant(index, own, ty, span);
         }
-        let value = self
-            .layout
-            .globals
-            .get(index)
-            .copied()
-            .flatten()
-            .and_then(|global| self.layout.constants.get(&global));
+        let global = self.layout.globals.get(index).copied().flatten();
+        let value = global.and_then(|global| self.layout.constants.get(&global));
+        // A constant that holds a function value has no pattern form, as a
+        // float, `void`, or a dict has none.
+        if value.is_none()
+            && global
+                .is_some_and(|global| self.layout.callable_constants.contains(&global))
+        {
+            self.report(
+                DiagnosticCode::PatternInvalidConstant,
+                span,
+                format!(
+                    "the constant `{}` holds a function, which has no pattern form",
+                    data.name
+                ),
+            );
+            return Kind::Error;
+        }
         let Some(value) = value.cloned() else {
             let related = data.view.name().map_or(span, |name| name.span());
             self.report_related(
@@ -1127,6 +1154,21 @@ fn path_span(segments: &[Ident<'_>], fallback: ByteSpan) -> ByteSpan {
             ByteSpan::new(first.span().start(), last.span().end())
         }
         _ => fallback,
+    }
+}
+
+/// What the checker found the level `kind` to be, as its facts read it.
+fn shape(kind: &Kind) -> Shape {
+    match kind {
+        Kind::Error | Kind::Provisional => Shape::Undecided,
+        Kind::Discard => Shape::Discard,
+        Kind::Bind(_) => Shape::Bind,
+        Kind::Literal(..) => Shape::Literal,
+        Kind::Wrapper | Kind::LibraryWrapper => Shape::Wrapper,
+        Kind::Tuple => Shape::Tuple,
+        Kind::Record { .. } => Shape::Record,
+        Kind::Case { name, .. } => Shape::Case(name.clone()),
+        Kind::List => Shape::List,
     }
 }
 

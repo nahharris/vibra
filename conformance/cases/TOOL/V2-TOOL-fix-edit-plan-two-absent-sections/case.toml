@@ -1,0 +1,13 @@
+id = "V2-TOOL-fix-edit-plan-two-absent-sections"
+rule = "V2-TOOL-fix-edit-plan-two-absent-sections"
+profile = "toolingV2"
+operation = "edit"
+description = "05-tooling.md#transactional-edit-plans: two absent sections of one declaration are two slots, composed in canonical order"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+operations = "operations.vibon"
+
+[expect]
+verdict = "accepted"

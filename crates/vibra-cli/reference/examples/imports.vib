@@ -1,0 +1,10 @@
+use @std.fs.RelativePath enduse
+
+use @std.policy.ScopeError enduse
+
+// Every name outside the prelude is imported, by its full path.
+fn notes
+  returns path: Result(RelativePath ScopeError)
+  do
+    return RelativePath(["notes" "a.txt"])
+endfn

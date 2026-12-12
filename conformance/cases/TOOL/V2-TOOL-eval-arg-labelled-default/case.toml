@@ -1,0 +1,15 @@
+id = "V2-TOOL-eval-arg-labelled-default"
+rule = "V2-TOOL-eval-arg-labelled-default"
+profile = "interpreterV2"
+operation = "eval"
+description = "05-tooling.md#program-arguments-execution-and-evaluation: a labelled parameter takes its default"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@app.math.scaled'
+arguments = ["arguments/0.vibon"]
+
+[expect]
+verdict = "accepted"
+eval = "eval.vibon"

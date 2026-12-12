@@ -1,0 +1,14 @@
+id = "V2-TOOL-query-slot-data-entry-dependency"
+rule = "V2-TOOL-query-slot-data-entry"
+profile = "toolingV2"
+operation = "query"
+description = "05-tooling.md#workspace-queries: a string at a dict keyed by Str selects the entry with that key"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+subject = '@"project.vibon".dependencies."money"'
+
+[expect]
+verdict = "accepted"
+query = "query.vibon"
