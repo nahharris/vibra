@@ -44,6 +44,10 @@ focused conformance case, diagnostics/schema updates, and canonical prose in
 the same change. A feature is not complete when only its parser, checker,
 runtime, CLI, or documentation exists.
 
+When a change affects what Vibra programmers can write or run, update the
+[language manual and feature map](docs/manual/features.md) in the same change.
+Link the supported scope to focused conformance or implementation evidence.
+
 The future repository must provide two independent suites: host-language tests
 for the implementation and Vibra conformance tests for the language. Run both
 before claiming a milestone gate is complete.

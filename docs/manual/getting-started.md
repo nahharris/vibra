@@ -1,0 +1,24 @@
+# Getting started
+
+Build the CLI from the repository checkout with the pinned Rust toolchain, then point it at the hello library. The v0.0.1 release binaries use the earlier syntax.
+
+```powershell
+cargo build --locked -p vibra-cli
+$Vibra = Resolve-Path target/debug/vibra.exe
+& $Vibra --workspace examples/hello check
+& $Vibra --workspace examples/hello test
+```
+
+The commands check the library and its tests, then run the two greeting tests on the interpreter. On Unix, use `target/debug/vibra` in place of the PowerShell invocation. In the following chapters, `vibra` means this binary on your PATH.
+
+## Read the project
+
+- [project.vibon](../../examples/hello/project.vibon) declares package `hello`, a library target rooted at `src/hello`, and no dependencies.
+- [greeting.vib](../../examples/hello/src/hello/greeting.vib) defines a public `Greeting` type with two cases. The public `message` function matches both cases and returns a string.
+- [tests/greeting.vib](../../examples/hello/tests/greeting.vib) imports the library and `@std.assert`, then checks the rendered greeting for each case.
+
+From the project directory, preview canonical formatting with `vibra fmt src/hello/greeting.vib`. Add `--write` to apply it. Try changing one expected greeting in a copy of the project, then run `vibra --format json test` to see how a failure reports expected and actual values. Restore the expectation and run the tests before moving on.
+
+A module lives in one `.vib` file and gets its name from its path. The hello test imports the module with `use @hello.greeting enduse` and calls `greeting.message(...)`. A source file starts with imports or declarations. The project manifest is VIBON data in a separate `.vibon` file.
+
+Continue with [values and control flow](language.md) or [projects and testing](projects.md).

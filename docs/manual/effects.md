@@ -1,0 +1,17 @@
+# Procedures, effects and grants
+
+Use a `proc` for code that can perform operations. Its `performs` section lists the nominal operation interfaces it may use. Applying a procedure creates a plan, typed `Intent(R {Operations})`. A procedure value has type `Proc({Parameters} R {Operations})`. A pure `fn` can construct and pass a plan. A `proc` or `test` can run it with `await`. Awaiting the same plan again runs it again. [Checked await examples](../../crates/vibra-cli/reference/examples/awaits.vib)
+
+When composing procedures, the caller’s ceiling has to admit the effects of the plans it awaits. A callback’s effect row must fit the row promised by its parameter type. Use a narrow row to make a callback’s permitted operations clear at the call site.
+
+## Pass authority explicitly
+
+An operation needs both permission in the effect ceiling and a suitable grant value. A grant such as `DirReadText` is sealed and comes from the runtime or a test world. The procedure `joined` in the inventory example accepts a reader and two paths. It awaits `DirReadText.read(reader first)` and then the second read, using `try` to propagate a filesystem error. The same example’s `later` function returns the plan without executing it. [Inventory example](../../crates/vibra-cli/reference/examples/inventory.vib)
+
+Pass only the authority a helper needs. The gate program passes a write-only logging callback to its tally code. Its metrics directory is an optional writer, so the reporting procedure handles `Option.none()` explicitly. The separate reader grant is limited to permitted text files. Requests outside policy and exhausted grant limits produce typed errors, which the program can handle as values. [Gate entry](../../examples/gate/src/gate/main.vib), [gate policies](../../examples/gate/project.vibon)
+
+## Bind an entry point
+
+A binary target declares an entry, its admission ceiling, and grant recipes in `project.vibon`. The entry accepts bound authority and returns `ExitCode`. Recipes select resources through providers, declare acquisition dependencies in `after`, and can restrict filesystem names, depth, and actions with a policy. The runtime acquires required grants before calling the entry. Failure to acquire a required grant prevents startup. A refused optional grant reaches the entry as `Option.none()`.
+
+The pre-M4 interpreter has adapters for console streams, environment, clock, and random, with the real directory adapter on Windows. Test worlds provide deterministic fixtures for the gate program. Read the scope of the operation and its error type before assuming that a particular adapter provides it in your environment. Grants limit operations through Vibra’s runtime. [Effects and policies](../spec/03-effects.md), [runtime](../spec/06-runtime.md), [M2 evidence](../roadmap/v0.0.2/m2/exit.md)
