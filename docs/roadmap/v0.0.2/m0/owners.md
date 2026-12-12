@@ -13,7 +13,7 @@ carries no detail.
 
 Forms that the release names and no M1, M2, M3, or M4 step can own, forms
 an M3 step owns under a question of the [M3 question list](../m3/spec-questions.md)
-that is still open, and forms an M4 step owns under a question of the
+that is still open, and forms an M4 step owns under a ruling of the
 [M4 question list](../m4/spec-questions.md).
 
 | Form | Finding |
@@ -28,7 +28,7 @@ that is still open, and forms an M4 step owns under a question of the
 | The slot subject grammar | Ruled, [Q48](../m3/spec-questions.md#q48-the-slot-subject-grammar): a subject is an ordinary atom; M3 steps 03, 09, and 17 own it. |
 | The report's `voids` with their causes, `documents[].change` and `written`, and the postcondition kinds `@ceiling`, `@effects`, `@admission`, and `@recipe` | Ruled, [Q49](../m3/spec-questions.md#q49-the-shape-of-the-report); M3 steps 11, 17, and 19 own them. |
 | `vibra mcp` and its permission flags; `build` | Not in this release; v0.0.3 ships `vibra build`. |
-| Every M4 row | Planned against the [M4 question list](../m4/spec-questions.md): the integrator's rulings of Q9 to Q22, and the recommended answers of Q1 to Q8, which are Hannah's and open; a ruling of hers that differs changes the steps the question names. |
+| Every M4 row | Planned against the [M4 question list](../m4/spec-questions.md): Hannah's rulings of Q1 to Q8 and the integrator's of Q9 to Q22. |
 | `@tool.unsupportedTarget`, `@tool.missingLinkTool`, `@tool.linkFailed` as command results | No command of this release builds, so no command prints them and no corpus case can expect one. M4 step 26 produces them as values of `vibra-build` under host tests ([Q18](../m4/spec-questions.md#q18-the-build-diagnostics-without-a-build-command)); the command that reports them is v0.0.3's. |
 | A linked executable on Linux and macOS; every form, intrinsic, host operation, and provider outside the slice on native code | Not in M4. Each is a row of the gap inventory with its v0.0.3 owner (M4 step 33); on Linux and macOS the linking rows print their reason (M4 step 27). |
 | Narrowing a grant on native code | The slice binds a grant and does not narrow one. The policy is the shared broker's and is M2's; the native instruction is a row of the gap inventory (M4 step 33). |

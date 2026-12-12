@@ -5,9 +5,8 @@ interpreter, the execution-IR stepper, and a linked Windows executable. This
 document says what each native crate is and becomes, where each mechanism
 lives, why the three executors agree, how one case reaches the three, what
 the earlier milestones left to this one, and what can go wrong. It is
-written against the rulings of the [questions](spec-questions.md) and the
-recommended answers of those still open, and a row that depends on one
-names it.
+written against the rulings of the [questions](spec-questions.md), and a
+row that depends on one names it.
 
 Three decisions shape everything below.
 

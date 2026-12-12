@@ -115,8 +115,8 @@ observe, compare}`; `vibra_conformance::runner::same_observation`;
 
 ## Diagnostics and schema changes
 
-None. `conformance/native-parity.tsv` is new; chapter 07 names it when Q5
-is ruled.
+None. `conformance/native-parity.tsv` is new; chapter 07 names it by the
+ruling of Q5, which step 01 writes.
 
 ## Validation
 

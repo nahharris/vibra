@@ -39,7 +39,7 @@ The [architecture](architecture.md) says what each native crate is and
 becomes, where each mechanism lives, why the three executors agree, how
 one case reaches the three, and what can go wrong. The
 [questions](spec-questions.md) hold what the chapters leave open, each
-with a recommended answer the plan is written against; eight are Hannah's.
+with the ruling the plan is written against.
 
 Three decisions shape the steps:
 

@@ -4,23 +4,16 @@ Each question is a place where the specification is silent, says two things,
 or decides an observable behaviour of the native slice by a sentence that can
 be read two ways, and each place where the specification, the
 [Nexus plan](../../nexus/plan-v0.0.2.md), pull request 415, and the tree
-differ. A step guide never settles one by choosing. A question is in one of
-two states:
+differ. A step guide never settles one by choosing.
 
-- **Ruled.** Its entry carries a **Ruling** and names who ruled it: Hannah,
-  for language design, the security model, and the shape of a published
-  format or command surface; the integrator, for the rest.
-- **Open.** Its entry carries a **recommended answer** and the alternative in
-  one sentence. The rows under **Depends** are written against the
-  recommendation and name the question, so a different ruling changes exactly
-  those rows.
-
-Q1 to Q8 are Hannah's and open. Q9 to Q22 are ruled by the integrator. The
-[architecture](architecture.md) and the step guides are written against the
-rulings and against the recommended answers of the open questions. Step
-[01](steps/01-spec-batch.md) writes into chapters 04 to 07 the sentence each
-ruled question names under **Text**; a question with no **Text** changes no
-chapter.
+Every question is ruled. Its entry carries a **Ruling** and names who ruled
+it: Hannah, for language design, the security model, and the shape of a
+published format or command surface (Q1 to Q8); the integrator, for the rest
+(Q9 to Q22). The rows under **Depends** name the steps that rest on the
+ruling, and the [architecture](architecture.md) and the step guides are
+written against the rulings. Step [01](steps/01-spec-batch.md) writes into
+chapters 04 to 07 the sentence each question names under **Text**; a
+question with no **Text** changes no chapter.
 
 Chapters: [02 types](../../../spec/02-type-system.md),
 [03 effects](../../../spec/03-effects.md),
@@ -29,13 +22,12 @@ Chapters: [02 types](../../../spec/02-type-system.md),
 [06 runtime](../../../spec/06-runtime.md),
 [07 diagnostics](../../../spec/07-diagnostics-and-conformance.md).
 
-## For Hannah
+## Ruled by Hannah
 
 These eight are language design, the security model, or the shape of a
-published format. They are in order of how much of the plan moves when the
-answer changes. A reply of the form "Q3: yes" accepts the recommendation.
+published format.
 
-| Question | Recommended answer, in one line |
+| Question | Ruling, in one line |
 | --- | --- |
 | [Q1](#q1-what-agree-compares) | The three executors agree when their `@targetRun.v2` documents under one fake world are equal as decoded values, a failure's `message` aside, as chapter 06 already rules; nothing else is excused. |
 | [Q2](#q2-where-a-built-executables-grants-come-from) | Only from the approved recipes the build embedded; no argument, variable, or file selects a recipe, a world, or a limit. |
@@ -65,7 +57,7 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   V2-RUNTIME-run-reads-note: one `@targetRun.v2` record with `result`,
   `applicationCode`, `stdout`, `stderr`, `startup`, `trap`, and
   `auditTrace`.
-- **Recommended answer.** The compared object is the `@targetRun.v2`
+- **Ruling (Hannah).** The compared object is the `@targetRun.v2`
   document of chapter 07, which already holds every part chapter 07 lists
   for a run. Each executor runs the case in its own fresh fake world and
   produces that document; two executors agree when their documents are
@@ -114,7 +106,7 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   of its own (an outcome, an audit list in the retired trace format,
   counters, and a structural dump of the value), and N54 plans an untyped
   dump that the conformance runner types.
-- **Recommended answer.** The harness writes exactly one `@targetRun.v2`
+- **Ruling (Hannah).** The harness writes exactly one `@targetRun.v2`
   document to standard output, the one [Q1](#q1-what-agree-compares)
   compares, encoded by the same writer `vibra run` uses, and nothing else on
   that stream. Its version is the `format` field. The counters of the
@@ -182,7 +174,7 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
 - **Program.** The entry `proc main takes {notes: DirReadText}` of a target
   whose recipe is `{provider: @host.fs.directory resource: {kind:
   @fixedPath path: "notes"}}`.
-- **Recommended answer.** The build embeds, as read-only data of the object,
+- **Ruling (Hannah).** The build embeds, as read-only data of the object,
   one **launch record**: for each leaf its name, its interface, whether it
   is optional, and the canonical bytes of its recipe (the bytes the recipe
   identity of chapter 05 hashes); the entry's row and ceiling; the
@@ -232,7 +224,7 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   admits exactly those two crates, and the runtime archive must link the
   adapter to perform the slice's file operation under the same authority
   code as the interpreter.
-- **Recommended answer.** The sentence names both: the bridge, for the
+- **Ruling (Hannah).** The sentence names both: the bridge, for the
   foreign ABI between generated code and the runtime, and the file-scope
   adapter, for the system calls of the filesystem driver. Each is reviewed
   under the gate's "no access to the native bridge from outside it" and the
@@ -265,7 +257,7 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   the symbols, and a flag that says which variant of the entry's result is
   an error, which the chapter forbids ("An old descriptor's guessed
   error-variant flag MUST NOT decide how `ExitCode` behaves").
-- **Recommended answer.** The descriptor carries each fact, and admission
+- **Ruling (Hannah).** The descriptor carries each fact, and admission
   compares them in one order, stopping at the first mismatch. The order is
   defined once: the list `ADMISSION_FACTS` of
   [step 18](steps/18-descriptor-admission.md), eight facts of the artifact
@@ -320,7 +312,7 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   launcher of the tree writes an atom with retired spellings. A failed
   release "is one line in the tool's log, which is the command's standard
   error": an executable is no command.
-- **Recommended answer.** One line per diagnostic on standard error: the
+- **Ruling (Hannah).** One line per diagnostic on standard error: the
   code, a space, the message, and for a diagnostic with a known location,
   a space and the span as `sourceId:start..end`. Two diagnostics of an
   executable have one: a trap, at its origin, from the origin table; and
@@ -359,7 +351,7 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   policy identities among the inputs, and the record has no field for them.
 - **Document.** Two builds of one closed snapshot, for
   `x86_64-pc-windows-msvc` and for `x86_64-unknown-linux-gnu`.
-- **Recommended answer.** `@buildIdentity.v2` has exactly the fields
+- **Ruling (Hannah).** `@buildIdentity.v2` has exactly the fields
   toolchain, revision, target, sources, dependencies, effects, grants, and
   registry: `triple` leaves it and stays a field of `@build.v2`, beside
   `outputs` and `artifactIdentity`. The two builds above then have one
@@ -380,7 +372,7 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   `@buildIdentity.v2` keeps `triple`, the scope's "portable" is met by
   independence from the host of the build and from the build directory, and
   the `triple` is ruled when v0.0.3 records `@build.v2`.
-- **What each costs M4.** The recommendation: step 01 changes one field
+- **What each costs M4.** The ruling: step 01 changes one field
   list of chapter 04, a published preimage, before any build records it;
   step 08 writes the record without `triple` and holds the row "two
   targets, one semantic identity". The alternative: step 01 writes nothing
@@ -408,7 +400,7 @@ answer changes. A reply of the form "Q3: yes" accepts the recommendation.
   that is the parity inventory, what a feature is, or what makes the record
   complete. Pull request 415 proposes `conformance/native-parity.tsv` with
   one column per executor and platform.
-- **Recommended answer.** Two tables, both checked in and both read by a
+- **Ruling (Hannah).** Two tables, both checked in and both read by a
   test.
 
   The **parity inventory** is `conformance/native-parity.tsv`: one row for
