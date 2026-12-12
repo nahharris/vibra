@@ -59,7 +59,7 @@ this one in the dependency graph; no two of them own one file.
 
 | Id | Name | Kind | Depends on | Can run in parallel with | Crates touched | Files owned | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 01 | [spec-batch](steps/01-spec-batch.md) | infrastructure | — | — | none (`docs/spec`, `docs/roadmap/v0.0.2/m4`) | [list](steps/01-spec-batch.md#files-owned) | planned |
+| 01 | [spec-batch](steps/01-spec-batch.md) | infrastructure | — | — | none (`docs/spec`, `docs/roadmap/v0.0.2/m4`) | [list](steps/01-spec-batch.md#files-owned) | landed |
 | 02 | [exec-vocabulary](steps/02-exec-vocabulary.md) | infrastructure | 01 | 03, 04, 06, 08 | `vibra-exec`, `vibra-lower`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-build`, `vibra-nexus-bridge` (its tests), `vibra-conformance` | [list](steps/02-exec-vocabulary.md#files-owned) | planned |
 | 03 | [launch-seam](steps/03-launch-seam.md) | infrastructure | 01 | 02, 04, 05, 06, 07 | `vibra-ir`, `vibra-host`, `vibra-workspace` | [list](steps/03-launch-seam.md#files-owned) | planned |
 | 04 | [harness-seam](steps/04-harness-seam.md) | infrastructure | 01 | 02, 03, 05, 07 | `vibra-conformance`, `conformance` | [list](steps/04-harness-seam.md#files-owned) | planned |

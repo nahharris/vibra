@@ -62,7 +62,7 @@ Proposed: `vibra_workspace::identity::build::{BuildIdentity, build_identity}`.
 | --- | --- | --- | --- | --- |
 | `ATK-build-identity-path-independent` | negative | one tree captured under two directories of different depth | equal record bytes and equal identity | 06: "No clock, absolute checkout path, address, hash-table iteration order, or thread schedule may change the output." |
 | `ATK-build-identity-platform-independent` | positive | a fixed tree in the test, against a digest written in the test | equal on Windows, Linux, and macOS | 04 Build products |
-| `ATK-build-identity-moves-with-source` | negative | the tree with one byte of a source changed; with a recipe changed; with an operation made reachable | a different identity each time, and the changed field is the one expected | 04: "It has no `outputs` and no identity field, so it depends on no emitted byte." |
+| `ATK-build-identity-moves-with-source` | negative | the tree with one byte of a source changed; with a recipe changed; with an operation made reachable | a different identity each time, and the changed field is the one expected | 04: "It depends on no emitted byte and on no target." |
 | the record's fields | positive | the fixture of step 06's program | exactly the fields of chapter 04, in canonical order | 04 Build products |
 | an unchecked target has none | negative | a target whose check fails | the check's diagnostics, no record | 04 Build products |
 | the symbols are the reachable ones | negative | a ceiling that names an operation no path performs | the operation's symbol is absent | questions, Q22 |

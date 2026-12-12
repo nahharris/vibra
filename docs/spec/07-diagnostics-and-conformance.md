@@ -1136,7 +1136,10 @@ specification, and not one per backend.
 - Each required executor runs it in its own fresh, equivalent world. The
   comparison covers canonical values, exit codes, typed errors, assertion
   outcomes, trap codes and origins, startup results, and the ordered audit
-  events. A mismatch names the executor and the first difference.
+  events. For a `workspaceRun` case the compared observation is the
+  `@targetRun.v2` document, and executors agree when the documents are equal
+  as decoded values, the `message` of a `failure` aside. A mismatch names
+  the executor and the first difference.
 - The executors are the interpreter and native code, with the execution-IR
   stepper used to isolate lowering defects.
 - Every stepper and native case runs with an unbounded scheduler quota and
@@ -1149,7 +1152,10 @@ specification, and not one per backend.
 - Every admitted source form lowers, verifies, and emits completely, or the
   profile fails. A program is never partly executed.
 - The parity inventory lists every executable case once, with its owner. A
-  listed match that fails, fails the gate.
+  listed match that fails, fails the gate. The parity inventory is
+  `conformance/native-parity.tsv`: one row per executable case, one column
+  for the stepper and one per platform, each cell `matched` or `pending`
+  with its owner.
 - A new feature updates the IR instruction, its verification, the runtime,
   lowering, the stepper, the generator, the observations, and the cases
   together.
