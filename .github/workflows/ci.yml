@@ -147,7 +147,7 @@ jobs:
       # less. So `main` runs the stack tests unoptimized too.
       - name: Stack budget in an unoptimized build
         if: github.event_name == 'push' && matrix.package == 'vibra-workspace'
-        run: cargo test --locked --offline -p vibra-workspace --test it -- stack::
+        run: "cargo test --locked --offline -p vibra-workspace --test it -- stack::"
         env:
           CARGO_PROFILE_TEST_OPT_LEVEL: 0  # The conformance corpus is a separate job from the host-language tests, and
   # it runs on the three platforms the toolchain must build on. It does not
