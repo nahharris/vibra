@@ -11,6 +11,7 @@
 
 mod broker;
 mod fs;
+mod launch;
 mod policy;
 mod recipe;
 mod scripted;

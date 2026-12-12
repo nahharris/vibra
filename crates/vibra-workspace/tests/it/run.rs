@@ -165,3 +165,76 @@ fn v2_runtime_run_target_selection() {
     assert_eq!(named.result, CommandResult::Ok);
     assert_eq!(named.trace.target.as_deref(), Some("@b"));
 }
+
+/// Check every Rust source, counting occurrences even within a single file.
+#[test]
+fn atk_observation_single_writer() {
+    use std::fs;
+    use std::path::Path;
+
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("crates");
+    let mut pending = fs::read_dir(crates)
+        .expect("workspace crates")
+        .map(|entry| entry.expect("crate").path().join("src"))
+        .filter(|dir| dir.is_dir())
+        .collect::<Vec<_>>();
+    let mut writers = Vec::new();
+    while let Some(dir) = pending.pop() {
+        for entry in fs::read_dir(dir).expect("source directory") {
+            let path = entry.expect("source file").path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                let source = fs::read_to_string(&path).expect("Rust source");
+                for marker in ["format: @targetRun", "format: {TARGET_RUN_FORMAT}"] {
+                    for _ in source.match_indices(marker) {
+                        writers.push(path.clone());
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(writers, [crates.join("vibra-host/src/launch.rs")]);
+}
+
+#[test]
+fn prepared_target_names_the_project_span_and_runs_the_same_entry() {
+    use vibra_host::world::WorldDriver;
+    use vibra_workspace::run::prepare_target;
+    let document = project("@std.io.StdoutText", &format!("@out: {STDOUT}"));
+    let main = hello("7u8");
+    let tree = TempDir::project("run", &document, &[("src/app/main.vib", &main)]);
+    let snapshot = capture(tree.path()).expect("snapshot");
+    let expected = vibra_workspace::Expectations::default();
+    let prepared = prepare_target(&snapshot, None, &expected).expect("checked target");
+    let start = document.find("@app").expect("target name");
+    assert_eq!(prepared.target_origin.source_id(), "project.vibon");
+    assert_eq!(
+        prepared.target_origin.span(),
+        vibra_diagnostics::ByteSpan::new(start, start + 4)
+    );
+    let world = HostWorld::default();
+    let outcome = prepared.run_with(
+        &mut WorldDriver::new(&world),
+        &mut prepared.interpreter(MemoryBudget::DEFAULT),
+        |driver| {
+            let output = driver.output();
+            (output.stdout.to_vec(), output.stderr.to_vec())
+        },
+    );
+    assert_eq!(outcome.result, CommandResult::ProgramFailed);
+    assert_eq!(outcome.application_code, Some(7));
+    assert_eq!(outcome.stdout, b"hello\n");
+    assert!(outcome.program_result.is_some());
+    let command = run_target(
+        &snapshot,
+        None,
+        Launch::World(&world),
+        MemoryBudget::DEFAULT,
+        &expected,
+    );
+    assert_eq!(outcome, command);
+    assert_eq!(outcome.document(), command.document());
+}
