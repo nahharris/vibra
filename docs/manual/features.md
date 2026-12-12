@@ -1,0 +1,32 @@
+# Feature map
+
+This is a topic-level map of the active repository. A milestone exit is
+evidence for its scoped cases, not a claim that every rule in a linked
+specification chapter is implemented. For the capabilities of a particular
+binary, consult `vibra reference commands` and its checked reference examples.
+
+| Manual topic | Pre-M4 support and limits | Specification | Evidence |
+| --- | --- | --- | --- |
+| [Values, types and control flow](language.md) | Checked and executed on the interpreter. Includes patterns, generics, interfaces, and immutable collections. | [Source language](../spec/01-source-language.md), [type system](../spec/02-type-system.md) | [M1 coverage audit](../roadmap/v0.0.2/m1/exit.md#coverage-audit), [checked examples](../../crates/vibra-cli/reference/examples) |
+| [Contracts and invariants](contracts.md) | Static discharge and rejection for bare guards, explicit consequences for guards with `else`. | [Guards](../spec/02-type-system.md#guards) | [M1 contract evidence](../roadmap/v0.0.2/m1/exit.md#contract-evidence) |
+| [Standard library](standard-library.md) | Pure operations and the implemented M2 interfaces. The manifest lists the available modules. | [Types](../spec/02-type-system.md), [effects](../spec/03-effects.md) | [Manifest](../../stdlib/manifest.vibon), [M1](../roadmap/v0.0.2/m1/exit.md), [M2](../roadmap/v0.0.2/m2/exit.md) |
+| [Procedures, effects and grants](effects.md) | Plans, written ceilings, required and optional grants, typed denials. Real directory support is Windows-only. | [Effects](../spec/03-effects.md), [runtime](../spec/06-runtime.md) | [M2 exit](../roadmap/v0.0.2/m2/exit.md) |
+| [Projects and tests](projects.md) | Library and binary targets, local path dependencies, interpreter execution, pure and fake-world tests. | [Programs and packages](../spec/04-programs-and-packages.md) | [Hello](../../examples/hello), [gate](../../examples/gate), [M2 exit](../roadmap/v0.0.2/m2/exit.md) |
+| [Tooling and repair](tooling.md) | Check, format, lint, test, run, eval, query, reference, approval, and transactional editing. Project subcommands and MCP are unavailable. | [Command surface](../spec/05-tooling.md#command-surface) | [Generated command inventory](../reference/README.md#commands), [M3 exit](../roadmap/v0.0.2/m3/exit.md) |
+| Native executables | First parity slice planned for M4. General native builds and `vibra build` are unavailable. | [Native execution](../spec/06-runtime.md) | [M4 gate](../roadmap/v0.0.2/m4/README.md) |
+| Remote dependencies, networking and concurrency | Outside the pre-M4 implementation. | [Programs and packages](../spec/04-programs-and-packages.md), [effects](../spec/03-effects.md) | [v0.0.2 scope and exclusions](../roadmap/v0.0.2/README.md#scope-and-priorities) |
+
+## Keeping this map current
+
+When a change affects a programmer-facing feature, update its manual topic and
+map entry in the same change. Name the supported scope and limitations, link to
+the relevant specification and focused conformance case or implementation
+evidence, and distinguish a planned gate from one that has exited. Review
+examples against the current toolchain. If no evidence supports a claim, mark
+it unverified rather than calling it implemented. Update the map when support
+is removed or narrowed as well as when it is added.
+
+This is a contributor review rule, not an automatic drift detector. Generated
+references describe their own binary; milestone exit records describe the
+revision and environment they name. Neither alone proves all behavior on every
+platform or future revision.

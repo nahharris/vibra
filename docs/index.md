@@ -3,6 +3,12 @@
 This index covers the active Vibra implementation, its specification, and
 its release roadmaps.
 
+## Writing Vibra
+
+Start with the [language manual](manual/README.md) and its
+[feature map](manual/features.md) for examples, implementation status, and
+links to the specification.
+
 ## Normative specification
 
 Read the chapters in order:
@@ -25,7 +31,7 @@ illustrative.
 
 - [Release roadmap and versioning](roadmap/README.md)
 - [v0.0.1 (shipped, M1–M4)](roadmap/v0.0.1/README.md)
-- [v0.0.2 (planned, the redesigned language, grants, and a repair loop)](roadmap/v0.0.2/README.md)
+- [v0.0.2 (in progress, the redesigned language, grants, and a repair loop)](roadmap/v0.0.2/README.md)
 - [v0.0.3 (planned, Nexus and native builds)](roadmap/v0.0.3/README.md)
 - [v0.0.4 (planned, dependencies and local concurrency)](roadmap/v0.0.4/README.md)
 - [v0.0.5 (planned, services and recovery)](roadmap/v0.0.5/README.md)
@@ -68,8 +74,10 @@ A proposal that changes observable language behavior must:
 1. update the affected specification chapters;
 2. state whether the change alters the specification boundary or a roadmap gate;
 3. add or update conformance cases once the harness exists;
-4. update CLI/MCP schemas when a machine contract changes; and
-5. avoid implementing two accepted spellings or a silent migration bridge.
+4. update CLI/MCP schemas when a machine contract changes;
+5. update the [manual and feature map](manual/features.md#keeping-this-map-current)
+   when programmer-facing support changes; and
+6. avoid implementing two accepted spellings or a silent migration bridge.
 
 The specification remains authoritative when code is incomplete. For
 behavior a release claims to support, divergence from the specification is

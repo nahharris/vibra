@@ -15,6 +15,7 @@ Vibra is in **pre-alpha**. You can write and run small programs, but the
 language and tooling are still evolving and are not ready for production.
 
 [Read the introduction](https://www.harrisonn.dev/series/vibra/introducing-vibra/) ·
+[Read the language manual](docs/manual/README.md) ·
 [Explore the documentation](docs/index.md) ·
 [See the roadmap](docs/roadmap/README.md) ·
 [Releases](https://github.com/nahharris/vibra/releases)
@@ -141,8 +142,8 @@ tests in the reference interpreter, and `vibra fmt PATH` previews the
 canonical format of one file (`--write` applies it). `--format json` gives
 each command's result as one JSON document. `vibra help` lists every command
 and which ones this build supports; the others report that they are
-unavailable. Operations, grants, and `vibra run` arrive with milestone 2 of
-v0.0.2.
+unavailable. For operations, grants, and `vibra run`, see
+[procedures, effects and grants](docs/manual/effects.md).
 ### Skills for coding agents
 
 This repository is a plugin marketplace for Claude Code, Cursor, and Codex.

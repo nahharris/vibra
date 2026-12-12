@@ -1,0 +1,83 @@
+# Values, types and control flow
+
+Vibra code is a sequence of keyword-led forms. A function ends with `endfn`, an `if` with `endif`, and a binding with `endlet`. Whitespace separates operands. Indentation helps readers. Use `//` for line comments, PascalCase for type names, and camelCase for value names. Calls are written `owner.member(a b)`, with parentheses for application. Use named operations such as `U64.add(a b)` and `Equatable.equal(a b)` for arithmetic and comparison.
+
+## Data and construction
+
+| Shape | Type | Example |
+| --- | --- | --- |
+| Scalar | `I32`, `U64`, `Bool`, `Str`, `Void` | `-3i32`, `7u64`, `true`, `"note"`, `void` |
+| Tuple | `{I32 Str}` | `{1i32 "note"}` |
+| Record | `{name: Str count: U64}` | `{name: "note" count: 1u64}` |
+| List | `List(I32)` | `[1i32 2i32]` |
+| Dictionary | `Dict(Str I32)` | `["note": 1i32]` |
+| Optional value | `Option(T)` | `Option.some(value: x)` or `Option.none()` |
+| Fallible result | `Result(T E)` | `Result.ok(value: x)` or `Result.err(error: e)` |
+
+Give empty lists `[]` and dictionaries `[:]` an expected type, for example through a written binding or return type. Apply a list to an index or a dictionary to a key to get an `Option`. Use `value.field` to read an accessible record field. Integer `add`, `sub`, and `mul` saturate at their type bounds. Choose checked arithmetic when the caller needs to handle overflow. Use explicit conversions and provide an expected destination type for `From.convert` or `TryFrom.convert`.
+
+Declare a nominal type with `type`. A wrapper such as `type Celsius of I32 endtype` is built with `Celsius(21i32)`. A named record uses field labels at construction. A variant type uses constructors named after the type and case, such as `Greeting.named(name: "Ada")`. Cases with no fields still use parentheses. Keep representation visibility in mind when publishing types across modules. Recursive declarations must have a finite representation according to the type checker. [Type system](../spec/02-type-system.md)
+
+## Binding and branching
+
+A local `let pattern be expression endlet` evaluates its expression once and introduces immutable names. Write a type after the pattern when the binding needs an expected type. Names may not shadow visible names. A module-level `let` has a written type and a pure initializer. Module values are lazy and their dependencies must be acyclic.
+
+Use positional patterns for tuples, field patterns for records, and named constructor patterns for variants and wrappers. A list pattern matches the stated length. `_` ignores a value. A constant module value can match its value in a pattern. A refutable binding needs an `else` that leaves the enclosing body. See the checked examples for valid bindings and patterns. [Bindings](../../crates/vibra-cli/reference/examples/bindings.vib), [patterns](../../crates/vibra-cli/reference/examples/patterns.vib)
+
+Use `if … then … endif` to guard statements. When an `if` supplies a value, write an `else` and make both branches agree on the type. Conditions are `Bool`. Ordinary calls such as `Bool.and` evaluate their arguments, so use a branch when evaluation itself must be conditional. A `match` takes the first matching arm and must cover all possibilities. A `do … enddo` expression gives a branch room for local bindings before its final value.
+
+A callable returns with `return expression`. A statement expression must produce `Void` or leave the body. Use `let _ be … endlet` for an intentional discard. Use `try` to unwrap success and return early on absence or error when the enclosing result can carry that failure. A result with a different error type is handled by matching and constructing the caller’s error. [Branches](../../crates/vibra-cli/reference/examples/branches.vib), [inventory example](../../crates/vibra-cli/reference/examples/inventory.vib)
+
+This function looks up the first item. On an empty list, `try` returns
+`Option.none()` from the function. Otherwise, the function wraps the
+first item's count in `Option.some`.
+
+```vibra
+type Item of {name: Str count: U64}
+  visibility @public
+endtype
+
+fn firstCount
+  takes {items: List(Item)}
+  returns count: Option(U64)
+  visibility @public
+  do
+    let first be try items(0u64) endlet
+    return Option.some(value: first.count)
+endfn
+```
+
+## Functions, interfaces and iteration
+
+A `fn` is pure. Give its positional parameters in `takes`, optional named parameters and constant defaults in `labelled`, and the result in `returns`. Write `return void` for a `Void` result. A generic function declares type parameters after its name and can constrain them with `given`. The checker infers type arguments at the call. Give the surrounding expression a type when inference needs help.
+
+Named functions can be used as values. An anonymous `fn` can capture names in scope. An interface names operations that different types can implement. A nested `impl` supplies those operations, and a bound lets generic code use them. Use calls on the interface owner, such as `Equatable.equal(a b)`, or dispatch through an interface value where the type permits it. See the standard library for actual interfaces, implementations, and bounds. [Type system](../spec/02-type-system.md), [standard library manifest](../../stdlib/manifest.vibon)
+
+Repeat a pure operation with recursion or `Iter.fold`. A tail-recursive helper carries the next state in its arguments. A fold carries an accumulator and can take an anonymous function. The checked inventory example uses `Iter.fold` to sum item counts, shows a labelled default, and handles an empty list through `try`. [Inventory example](../../crates/vibra-cli/reference/examples/inventory.vib)
+
+A generic function can require an interface. Here `given` lets the body
+call `Equatable.equal` for the inferred type `T`. The call
+`same(7u64 8u64)` returns `false`.
+
+```vibra
+fn same(T)
+  takes {left: T right: T}
+  returns equal: Bool
+  given {T: Equatable}
+  do
+    return Equatable.equal(left right)
+endfn
+```
+
+The receiver dispatch example defines `Printable.render` with a `Self`
+parameter. Both `User` and `Celsius` implement it, so a call to
+`Printable.render(value)` selects the implementation for the input type.
+Interfaces can also declare associated types. The standard library's
+`Iter` declares `Item`, and its `next` returns an optional pair of that
+item and the remaining iterator. The generic constraint
+`given {T: Ordered I: Iter(Item: T)}` in `compareLexicographic` connects
+the iterator's item type to the type whose order the function uses.
+[Receiver dispatch example](../../conformance/cases/TYPE-INTERFACE/V2-TYPE-INTERFACE-receiver-dispatch/main.vib),
+[Iter source](../../stdlib/src/std/iter.vib)
+
+Use `vibra reference card` for the built-in names, standard library modules, grammar, and a checked source tour. Use the standard library manifest and its source for module members. [Generated reference](../reference/README.md)
