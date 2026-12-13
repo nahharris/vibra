@@ -46,13 +46,18 @@ decode}`.
 1. `recipe::decode(bytes)` answers the provider, the resource, the
    policy, the limits, and the order constraints of a leaf from its
    canonical bytes, and rejects bytes that are not canonical. Invariant:
-   `recipe_bytes(decode(b)) == b` for every accepted `b`, and
-   `decode(recipe_bytes(l))` equals `l` in every field but the span.
+   `recipe_bytes(decode(b)) == b` for every accepted `b`. A round trip of
+   the whole launch record preserves every field of a leaf except its
+   project span. Recipe bytes alone contain no leaf name, interface, or
+   optionality.
 2. `launch_data::encode(record)`: a canonical VIBON record with a format
    atom and exactly the fields of the architecture's `LaunchRecord`,
-   leaves in startup order. The target's origin is a span record, the
-   source id of the project file and the start and end of the target's
-   `name` value, written as an origin of the origin table is.
+   with leaves in the entry shape's parameter order. The decoded shape
+   preserves that order for descriptor admission. The decoder derives
+   startup order from the leaf names and `after` lists with
+   `BindingPlan::order`. The target's origin is a span record with the
+   project file's source id and the start and end of the target's `name`
+   value, written as an origin of the origin table is.
 3. `launch_data::decode(bytes)`: reads the record under fixed bounds of
    size and count checked before allocation; rejects an unknown format, a
    missing or extra field, a duplicate leaf, a leaf whose interface the
@@ -80,7 +85,7 @@ decode}`.
 | the envelope is judged before a recipe | negative | a record with an identity changed and, in another leaf, a policy of an unknown format | rejected for the identity; with the identity restored, rejected as a recipe that does not decode, naming the leaf | questions, Q8 |
 | a record rewritten whole decodes | positive | a recipe replaced by another valid recipe together with its recomputed identity | accepted, and the plan is the new recipe's: the check shows that a record is whole, not that it was approved, which nothing inside the file can show | questions, Q2 |
 | the decoded plan starts as the original | positive | `startup::admit` and `start` over the decoded plan under the fixture's world | the startup record of the original | 04 Startup order |
-| bounds before allocation | negative | a record that declares 2^32 leaves in ten bytes | rejected without allocating for them | 06: "Resource bounds are checked before the verifier allocates its own state." |
+| bounds before allocation | negative | the ten bytes `4294967296`, a numeric `leaves: 4294967296u64` in a record, and a list of 1,025 leaves | VIBON lists have no count prefix. Neither number supplies an allocation length. The decoder rejects the list above the 1,024-leaf bound before allocating its nodes | 06: "Resource bounds are checked before the verifier allocates its own state." |
 | no ambient read | negative | a scan of the two modules | no environment, clock, or file call | questions, Q2 |
 
 ## Diagnostics and schema changes

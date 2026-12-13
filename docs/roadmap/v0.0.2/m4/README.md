@@ -71,7 +71,7 @@ this one in the dependency graph; no two of them own one file.
 | 10 | [fix-rebase](steps/10-fix-rebase.md) | evidence | 09 | — | `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`, `vibra-host`, `vibra-workspace`, `vibra-conformance`, `conformance` | [list](steps/10-fix-rebase.md#files-owned) | landed |
 | 11 | [lower-core](steps/11-lower-core.md) | vertical | 10 | 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 23 | `vibra-lower` | [list](steps/11-lower-core.md#files-owned) | planned |
 | 12 | [ir-intrinsics](steps/12-ir-intrinsics.md) | vertical | 10 | 11, 13 | `vibra-exec`, `vibra-nexus`, `vibra-nexus-eval` | [list](steps/12-ir-intrinsics.md#files-owned) | planned |
-| 13 | [launch-data](steps/13-launch-data.md) | vertical | 10 | 11, 12, 14, 15, 16, 17, 19, 21 | `vibra-host` | [list](steps/13-launch-data.md#files-owned) | planned |
+| 13 | [launch-data](steps/13-launch-data.md) | vertical | 10 | 11, 12, 14, 15, 16, 17, 19, 21 | `vibra-host` | [list](steps/13-launch-data.md#files-owned) | landed |
 | 14 | [gen-intrinsics](steps/14-gen-intrinsics.md) | vertical | 12 | 11, 13, 15, 17, 21 | `vibra-codegen`, `vibra-nexus-bridge` | [list](steps/14-gen-intrinsics.md#files-owned) | planned |
 | 15 | [ir-grants](steps/15-ir-grants.md) | vertical | 12 | 11, 13, 14, 19 | `vibra-ir`, `vibra-exec`, `vibra-nexus`, `vibra-nexus-eval` | [list](steps/15-ir-grants.md#files-owned) | planned |
 | 16 | [gen-grants](steps/16-gen-grants.md) | vertical | 14, 15 | 11, 13, 17, 19, 21 | `vibra-codegen`, `vibra-nexus-bridge` | [list](steps/16-gen-grants.md#files-owned) | planned |

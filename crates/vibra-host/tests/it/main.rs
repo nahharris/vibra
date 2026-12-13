@@ -12,6 +12,7 @@
 mod broker;
 mod fs;
 mod launch;
+mod launch_data;
 mod policy;
 mod recipe;
 mod scripted;
