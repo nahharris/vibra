@@ -647,7 +647,8 @@ fn set_readonly_recursive(root: &Path, readonly: bool) -> Result<usize, String> 
         let mut perms = std::fs::metadata(root)
             .map_err(|err| format!("metadata {}: {err}", root.display()))?
             .permissions();
-        perms.set_readonly(false);
+        let mode = std::os::unix::fs::PermissionsExt::mode(&perms) | 0o700;
+        std::os::unix::fs::PermissionsExt::set_mode(&mut perms, mode);
         std::fs::set_permissions(root, perms)
             .map_err(|err| format!("set_permissions {}: {err}", root.display()))?;
     }
