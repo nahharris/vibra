@@ -1,13 +1,14 @@
-//! Declaration identities: the claim and the witness of every declaration
-//! of the local units and of their dependencies. Steps 08 and 13 fill it.
+//! Build identities of checked targets and declaration identities of local
+//! units and their dependencies.
 //!
-//! An identity exists exactly when every field of its record is decided: a
+//! A declaration identity exists exactly when every field of its record is decided: a
 //! field computed from an input the checker recovered from is undecided,
 //! and an error no field is computed from removes nothing
 //! (`docs/spec/05-tooling.md`, "Claim and witness"). Each declaration's
 //! claim and witness are therefore decided apart, beside any error
 //! elsewhere.
 
+pub mod build;
 pub mod claim;
 pub mod witness;
 

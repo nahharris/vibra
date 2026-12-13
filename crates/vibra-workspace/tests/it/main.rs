@@ -12,6 +12,7 @@ mod support;
 
 mod approval;
 mod approve_write;
+mod build_identity;
 mod claim;
 mod coordination;
 mod discovery;
