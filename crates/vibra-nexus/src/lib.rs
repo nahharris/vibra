@@ -29,12 +29,14 @@
 
 pub mod arith;
 mod context;
+mod intrinsic;
 pub mod store;
 
 use vibra_ir::external::host::{HOST_REGISTRY_MINOR, host_row};
 
 pub use arith::IntOp;
 pub use context::{Context, Halt, ScalarOp, Stats, Trap};
+pub use intrinsic::INTRINSICS;
 pub use store::{Cell, Ref, Store, StoreError};
 
 /// The version of the boundary between generated code and this runtime.

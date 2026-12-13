@@ -50,13 +50,61 @@ mod verify;
 
 use std::collections::BTreeSet;
 
-use vibra_ir::external::{CompilerIntrinsic, IntegerType};
+use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
 use vibra_ir::{SourceOrigin, Trap};
 
 pub use kinds::{InstKind, RULES};
 pub use verify::{
     ExpectedClass, ValueClass, Verified, VerifyError, VerifyErrorKind, verified, verify,
 };
+
+/// The rows of the `@compiler` registry whose [`Inst::Intrinsic`] has a rule:
+/// [`verify`] checks the operand count and the cell class of each operand of
+/// one of these rows, and knows the class of its result.
+///
+/// An instruction that names any other row of the registry is checked for the
+/// row's existence, its origin, and the occupancy of its slots only: nothing
+/// is known of its operand count or of a cell class. An executor that has no
+/// implementation of a row rejects a program that holds it before running
+/// any of it.
+pub const INTRINSIC_ROWS: &[CompilerIntrinsic] = &[
+    CompilerIntrinsic::FsValidNames,
+    CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Equal),
+];
+
+/// What [`verify`] requires of an [`Inst::Intrinsic`] over one row of
+/// [`INTRINSIC_ROWS`], and what it knows of the result.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IntrinsicRule {
+    /// The cell class of each operand, in the registry's parameter order. Its
+    /// length is the operand count.
+    pub operands: &'static [ExpectedClass],
+    /// The cell class of the result.
+    pub result: ValueClass,
+}
+
+/// The rule of `row`, and `None` for a row outside [`INTRINSIC_ROWS`].
+///
+/// A `Bool` is an `I32` cell holding `0` or `1`, a `U8` an `I32` cell holding
+/// the value zero-extended, and a `List` a reference.
+#[must_use]
+pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
+    const BYTE: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I32);
+    const BOOL: ValueClass = ValueClass::Scalar(ScalarClass::I32);
+    match row {
+        CompilerIntrinsic::FsValidNames => Some(IntrinsicRule {
+            operands: &[ExpectedClass::Ref],
+            result: BOOL,
+        }),
+        CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Equal) => {
+            Some(IntrinsicRule {
+                operands: &[BYTE, BYTE],
+                result: BOOL,
+            })
+        }
+        _ => None,
+    }
+}
 
 macro_rules! index_type {
     ($(#[$meta:meta])* $name:ident) => {
@@ -339,7 +387,9 @@ pub enum Inst {
         /// Its operands.
         args: Vec<Slot>,
     },
-    /// A row of the closed `@compiler` registry over borrowed operands.
+    /// A row of the closed `@compiler` registry over borrowed operands. A row
+    /// of [`INTRINSIC_ROWS`] takes exactly the operands of its
+    /// [`IntrinsicRule`].
     Intrinsic {
         /// The slot written.
         dst: Slot,

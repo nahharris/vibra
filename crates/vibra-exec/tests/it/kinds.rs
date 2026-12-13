@@ -8,7 +8,7 @@ use vibra_exec::{
     verify,
 };
 use vibra_ir::Trap;
-use vibra_ir::external::IntegerType;
+use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
 
 use super::{block, entry, function, program, ret, scalar};
 
@@ -30,6 +30,7 @@ fn name(kind: &VerifyErrorKind) -> &'static str {
         VerifyErrorKind::UnknownConstant(_) => "UnknownConstant",
         VerifyErrorKind::UnknownGlobal(_) => "UnknownGlobal",
         VerifyErrorKind::UnknownOrigin(_) => "UnknownOrigin",
+        VerifyErrorKind::UnknownIntrinsic(_) => "UnknownIntrinsic",
         VerifyErrorKind::Arity { .. } => "Arity",
         VerifyErrorKind::ClassMismatch { .. } => "ClassMismatch",
         VerifyErrorKind::DirectCallNeedsEnvironment(_) => "DirectCallNeedsEnvironment",
@@ -43,7 +44,7 @@ fn name(kind: &VerifyErrorKind) -> &'static str {
 }
 
 /// Every name [`name`] can answer: one per variant.
-pub(crate) const NAMES: [&str; 20] = [
+pub(crate) const NAMES: [&str; 21] = [
     "NoFunctions",
     "MissingRoot",
     "RootTakesOperands",
@@ -57,6 +58,7 @@ pub(crate) const NAMES: [&str; 20] = [
     "UnknownConstant",
     "UnknownGlobal",
     "UnknownOrigin",
+    "UnknownIntrinsic",
     "Arity",
     "ClassMismatch",
     "DirectCallNeedsEnvironment",
@@ -130,6 +132,24 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
                 trap: Trap::InvalidCheckedProgram,
                 origin: OriginId(1),
             },
+        )],
+    );
+
+    // `u8.neg`: a negation of an unsigned type is no row of the registry.
+    let no_row = CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Neg);
+    let unknown_intrinsic = entry(
+        2,
+        vec![block(
+            vec![
+                scalar(0, 0),
+                Inst::Intrinsic {
+                    dst: Slot(1),
+                    intrinsic: no_row,
+                    args: vec![Slot(0)],
+                    origin: OriginId::NONE,
+                },
+            ],
+            ret(1),
         )],
     );
 
@@ -215,6 +235,7 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
         (unknown_constant, VerifyErrorKind::UnknownConstant(0)),
         (unknown_global, VerifyErrorKind::UnknownGlobal(0)),
         (unknown_origin, VerifyErrorKind::UnknownOrigin(OriginId(1))),
+        (unknown_intrinsic, VerifyErrorKind::UnknownIntrinsic(no_row)),
         (
             arity,
             VerifyErrorKind::Arity {

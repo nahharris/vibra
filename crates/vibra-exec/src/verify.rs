@@ -8,13 +8,14 @@
 //! - **V2** every function has a block, every block is reachable from block
 //!   `0`, and the frame holds the function's entry slots and at most
 //!   [`MAX_SLOTS`] slots;
-//! - **V3** every block, slot, function, constant, module value, and origin an
-//!   instruction or terminator names exists;
+//! - **V3** every block, slot, function, constant, module value, origin, and
+//!   registry row an instruction or terminator names exists;
 //! - **V4** a direct call names a function without an environment and passes
 //!   exactly its parameters; a function value names a function with one; a
-//!   scalar operation passes exactly its operands; and every operand, branch
-//!   or switch selector, object read, indirect callee, and direct call
-//!   argument agrees with the cell class required of it across copies, moves,
+//!   scalar operation passes exactly its operands, and so does an intrinsic
+//!   of a row of [`crate::INTRINSIC_ROWS`]; and every operand, branch or
+//!   switch selector, object read, indirect callee, and direct call argument
+//!   agrees with the cell class required of it across copies, moves,
 //!   transfers, and control-flow joins;
 //! - **V5** no operand list that is consumed names a slot twice; and
 //! - **V6** on every path, a slot is full where it is read and empty where it
@@ -29,9 +30,11 @@
 
 use std::fmt;
 
+use vibra_ir::external::CompilerIntrinsic;
+
 use crate::{
     Block, BlockId, Callee, FuncId, Function, Inst, MAX_SLOTS, OriginId, Program,
-    ScalarClass, Slot, Terminator,
+    ScalarClass, Slot, Terminator, intrinsic_rule,
 };
 
 /// The cell class of a value in execution IR.
@@ -41,6 +44,15 @@ pub enum ValueClass {
     Scalar(ScalarClass),
     /// A reference to an arena object.
     Ref,
+}
+
+impl ValueClass {
+    const fn mask(self) -> ClassMask {
+        match self {
+            Self::Scalar(class) => ClassMask::from_scalar(class),
+            Self::Ref => ClassMask::REF,
+        }
+    }
 }
 
 /// The cell class an instruction or terminator requires of an operand.
@@ -104,6 +116,9 @@ pub enum VerifyErrorKind {
     UnknownGlobal(u32),
     /// V3: an origin ordinal past the origin table.
     UnknownOrigin(OriginId),
+    /// V3: a value that names no row of the `@compiler` registry: a negation
+    /// of an unsigned type, or a conversion of a type to itself.
+    UnknownIntrinsic(CompilerIntrinsic),
     /// V4: an operand count that differs from what the callee takes.
     Arity {
         /// The count the callee or the operation takes.
@@ -151,6 +166,7 @@ impl VerifyErrorKind {
             Self::UnknownConstant(_) => "UnknownConstant",
             Self::UnknownGlobal(_) => "UnknownGlobal",
             Self::UnknownOrigin(_) => "UnknownOrigin",
+            Self::UnknownIntrinsic(_) => "UnknownIntrinsic",
             Self::Arity { .. } => "Arity",
             Self::ClassMismatch { .. } => "ClassMismatch",
             Self::DirectCallNeedsEnvironment(_) => "DirectCallNeedsEnvironment",
@@ -183,8 +199,8 @@ impl std::error::Error for VerifyError {}
 ///
 /// An empty mask (`ANY`) means no concrete class is known yet (such as an
 /// unconstrained parameter, an extracted cell, or the result of an indirect
-/// call or intrinsic). Any bit set in the mask must be permitted wherever the
-/// slot is used with a class constraint.
+/// call or of an intrinsic whose row has no rule). Any bit set in the mask
+/// must be permitted wherever the slot is used with a class constraint.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ClassMask(u8);
 
@@ -637,13 +653,34 @@ impl Checker<'_> {
                 )
             }
             Inst::Intrinsic {
-                dst, args, origin, ..
+                dst,
+                intrinsic,
+                args,
+                origin,
             } => {
-                self.origin(*origin)?;
-                for arg in args {
-                    read(state, *arg)?;
+                if !intrinsic.is_row() {
+                    return Err(VerifyErrorKind::UnknownIntrinsic(*intrinsic));
                 }
-                write(state, *dst, SlotInfo::ANY)
+                self.origin(*origin)?;
+                let Some(rule) = intrinsic_rule(*intrinsic) else {
+                    // A row without a rule: its operands are borrowed and its
+                    // result has no known class.
+                    for arg in args {
+                        read(state, *arg)?;
+                    }
+                    return write(state, *dst, SlotInfo::ANY);
+                };
+                if args.len() != rule.operands.len() {
+                    return Err(VerifyErrorKind::Arity {
+                        expected: rule.operands.len(),
+                        found: args.len(),
+                    });
+                }
+                for (arg, class) in args.iter().zip(rule.operands) {
+                    let info = read(state, *arg)?;
+                    self.require_class(*arg, info, *class)?;
+                }
+                write(state, *dst, SlotInfo::known(rule.result.mask()))
             }
             Inst::Build { dst, cells, .. } => {
                 consume(state, cells)?;

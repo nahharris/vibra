@@ -12,10 +12,12 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use vibra_diagnostics::ByteSpan;
 use vibra_exec::{
-    Block, BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst,
-    ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator, verify,
+    Block, BlockId, Callee, ConstId, Constant, ExpectedClass, FuncId, Function,
+    GlobalId, INTRINSIC_ROWS, Inst, InstKind, ObjectKind, OriginId, Program, RULES,
+    ScalarClass, ScalarOp, Slot, Terminator, ValueClass, VerifyErrorKind,
+    intrinsic_rule, verify,
 };
-use vibra_ir::external::CompilerIntrinsic;
+use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
 use vibra_ir::{SourceOrigin, Trap};
 
 /// The seed every run starts from.
@@ -283,12 +285,85 @@ fn scalar_op(rng: &mut Rng) -> ScalarOp {
     all[rng.below(all.len())]
 }
 
-fn intrinsic(rng: &mut Rng) -> CompilerIntrinsic {
+/// A row of the registry that has no rule: it verifies over any operands.
+fn unruled(rng: &mut Rng) -> CompilerIntrinsic {
     match rng.below(4) {
         0 => CompilerIntrinsic::StrLength,
         1 => CompilerIntrinsic::StrConcat,
         2 => CompilerIntrinsic::CharToU32,
         _ => CompilerIntrinsic::StrEqual,
+    }
+}
+
+/// A row that has a rule: any of `INTRINSIC_ROWS`.
+fn ruled(rng: &mut Rng) -> CompilerIntrinsic {
+    INTRINSIC_ROWS[rng.below(INTRINSIC_ROWS.len())]
+}
+
+/// Any value an intrinsic instruction can hold: a row without a rule, a row
+/// with one, or a value that names no row of the registry.
+fn intrinsic(rng: &mut Rng) -> CompilerIntrinsic {
+    match rng.below(6) {
+        0 | 1 => unruled(rng),
+        2 | 3 => ruled(rng),
+        4 => CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Neg),
+        _ => CompilerIntrinsic::Convert(IntegerType::U8, IntegerType::U8),
+    }
+}
+
+/// A full slot whose class satisfies `class`, writing a value to make one if
+/// none is.
+fn operand(body: &mut Body, rng: &mut Rng, class: ExpectedClass) -> Option<Slot> {
+    match class {
+        ExpectedClass::Scalar(class) => {
+            match body.pick_matching(rng, |held| held.matches_scalar(class)) {
+                Some(slot) => Some(slot),
+                None => body.write_scalar_class(rng, class),
+            }
+        }
+        ExpectedClass::IntScalar => body.some_int(rng),
+        ExpectedClass::Ref => match body.pick_matching(rng, FuzzClass::matches_ref) {
+            Some(slot) => Some(slot),
+            None => {
+                let dst = body.pick(rng, false)?;
+                body.emit(Inst::Build {
+                    dst,
+                    kind: ObjectKind::List,
+                    variant: 0,
+                    cells: Vec::new(),
+                });
+                body.set(dst, Some(FuzzClass::Ref));
+                Some(dst)
+            }
+        },
+    }
+}
+
+/// A row of `INTRINSIC_ROWS` over operands of the classes its rule owes.
+fn ruled_intrinsic(body: &mut Body, context: &Context, rng: &mut Rng) {
+    let row = ruled(rng);
+    let Some(rule) = intrinsic_rule(row) else {
+        return;
+    };
+    let mut args = Vec::new();
+    for class in rule.operands {
+        let Some(slot) = operand(body, rng, *class) else {
+            return;
+        };
+        args.push(slot);
+    }
+    if let Some(dst) = body.pick(rng, false) {
+        body.emit(Inst::Intrinsic {
+            dst,
+            intrinsic: row,
+            args,
+            origin: context.origin(rng),
+        });
+        let class = match rule.result {
+            ValueClass::Scalar(class) => FuzzClass::Scalar(class),
+            ValueClass::Ref => FuzzClass::Ref,
+        };
+        body.set(dst, Some(class));
     }
 }
 
@@ -350,6 +425,7 @@ fn instruction(body: &mut Body, context: &Context, rng: &mut Rng) {
                 body.set(dst, Some(FuzzClass::Scalar(op.result_class())));
             }
         }
+        7 if rng.one_in(2) => ruled_intrinsic(body, context, rng),
         7 => {
             let count = rng.below(3);
             let args: Vec<Slot> =
@@ -357,7 +433,7 @@ fn instruction(body: &mut Body, context: &Context, rng: &mut Rng) {
             if let Some(dst) = body.pick(rng, false) {
                 body.emit(Inst::Intrinsic {
                     dst,
-                    intrinsic: intrinsic(rng),
+                    intrinsic: unruled(rng),
                     args,
                     origin: context.origin(rng),
                 });
@@ -1030,6 +1106,95 @@ fn mutate(program: &mut Program, rng: &mut Rng) {
 fn variant_name(error: &vibra_exec::VerifyError) -> String {
     let text = format!("{:?}", error.kind);
     text.split(['(', ' ']).next().unwrap_or("").to_owned()
+}
+
+/// Where each intrinsic instruction over a row with a rule is: its function,
+/// block, and instruction index.
+fn ruled_sites(program: &Program) -> Vec<(usize, usize, usize)> {
+    let mut sites = Vec::new();
+    for (f, function) in program.functions.iter().enumerate() {
+        for (b, block) in function.blocks.iter().enumerate() {
+            for (i, inst) in block.insts.iter().enumerate() {
+                if let Inst::Intrinsic { intrinsic, .. } = inst
+                    && INTRINSIC_ROWS.contains(intrinsic)
+                {
+                    sites.push((f, b, i));
+                }
+            }
+        }
+    }
+    sites
+}
+
+/// The rule of the intrinsic instruction under the fuzzer: valid programs that
+/// hold a row with a rule, and one field of that instruction changed. The
+/// verifier answers every one, and the changes reach every rejection the
+/// rule can raise.
+#[test]
+fn verify_never_panics_on_a_mutated_intrinsic() {
+    let mut seeds = Rng(SEED ^ 0x1272);
+    let (mut held, mut accepted, mut rejected) = (0_u64, 0_u64, 0_u64);
+    let mut kinds = BTreeSet::new();
+    for _ in 0..MUTATIONS {
+        let seed = seeds.draw();
+        let mut rng = Rng(seed);
+        let original = generate(&mut rng);
+        let sites = ruled_sites(&original);
+        if sites.is_empty() || verify(&original).is_err() {
+            continue;
+        }
+        held += 1;
+        let (f, b, i) = sites[rng.below(sites.len())];
+        let bounds = Bounds {
+            slots: original.functions[f].slots,
+            blocks: count(&original.functions[f].blocks),
+            functions: count(&original.functions),
+            constants: count(&original.constants),
+            globals: count(&original.globals),
+            origins: count(&original.origins),
+        };
+        let mut mutated = original.clone();
+        tweak_inst(
+            &mut mutated.functions[f].blocks[b].insts[i],
+            &mut rng,
+            bounds,
+        );
+        let verdict = catch_unwind(AssertUnwindSafe(|| verify(&mutated)));
+        assert!(
+            verdict.is_ok(),
+            "verify panicked: seed {seed:#x}\n{mutated}"
+        );
+        match verdict.unwrap() {
+            Ok(()) => accepted += 1,
+            Err(error) => {
+                rejected += 1;
+                if matches!(error.kind, VerifyErrorKind::UnknownIntrinsic(row) if row.is_row())
+                {
+                    panic!("seed {seed:#x}: a row of the registry was called unknown");
+                }
+                kinds.insert(variant_name(&error));
+            }
+        }
+    }
+    println!(
+        "{held} valid programs hold a row with a rule; mutated: {accepted} accepted, {rejected} rejected, kinds: {kinds:?}"
+    );
+    assert!(
+        held * 10 >= MUTATIONS,
+        "only {held} of {MUTATIONS} valid programs hold a row with a rule"
+    );
+    assert!(accepted > 0, "no mutation was accepted");
+    let rule = RULES
+        .iter()
+        .find(|(kind, _)| *kind == InstKind::Intrinsic)
+        .map(|(_, rejections)| *rejections)
+        .expect("the intrinsic kind has a row of rules");
+    for rejection in rule {
+        assert!(
+            kinds.contains(*rejection),
+            "no mutation of the instruction was rejected as {rejection}: {kinds:?}"
+        );
+    }
 }
 
 #[test]

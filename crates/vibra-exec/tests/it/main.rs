@@ -22,6 +22,7 @@ use vibra_ir::external::IntegerType;
 
 mod fuzz;
 mod inst_kinds;
+mod intrinsic;
 mod kinds;
 mod text;
 

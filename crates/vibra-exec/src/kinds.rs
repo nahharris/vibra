@@ -9,6 +9,8 @@
 //! test that iterates [`InstKind::ALL`] covers a new kind with no change of
 //! its source.
 
+use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
+
 use crate::{
     Block, BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst,
     ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
@@ -244,25 +246,26 @@ impl InstKind {
                     ret(2),
                 )],
             ),
+            // `u8.equal`, a row of `INTRINSIC_ROWS`, over two bytes.
             Self::Intrinsic => entry(
-                2,
+                3,
                 vec![block(
                     vec![
-                        Inst::Constant {
-                            dst: Slot(0),
-                            constant: ConstId(0),
-                        },
+                        scalar(0, ScalarClass::I32, 7),
+                        scalar(1, ScalarClass::I32, 7),
                         Inst::Intrinsic {
-                            dst: Slot(1),
-                            intrinsic: vibra_ir::external::CompilerIntrinsic::StrLength,
-                            args: vec![Slot(0)],
+                            dst: Slot(2),
+                            intrinsic: CompilerIntrinsic::Integer(
+                                IntegerType::U8,
+                                IntegerOp::Equal,
+                            ),
+                            args: vec![Slot(0), Slot(1)],
                             origin: OriginId::NONE,
                         },
                     ],
-                    ret(1),
+                    ret(2),
                 )],
-            )
-            .with_constants(text()),
+            ),
             Self::Build => entry(
                 2,
                 vec![block(
@@ -497,7 +500,15 @@ pub const RULES: &[(InstKind, &[&str])] = &[
     ),
     (
         InstKind::Intrinsic,
-        &["UnknownOrigin", "UnknownSlot", "ReadOfEmpty", "WriteOfFull"],
+        &[
+            "UnknownIntrinsic",
+            "UnknownOrigin",
+            "Arity",
+            "ClassMismatch",
+            "UnknownSlot",
+            "ReadOfEmpty",
+            "WriteOfFull",
+        ],
     ),
     (
         InstKind::Build,

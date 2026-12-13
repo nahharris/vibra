@@ -327,6 +327,12 @@ fn instruction_cases() -> Vec<Case> {
         args: vec![Slot(arg)],
         origin: OriginId(origin),
     };
+    let valid_names = |dst: u32, args: &[u32]| Inst::Intrinsic {
+        dst: Slot(dst),
+        intrinsic: CompilerIntrinsic::FsValidNames,
+        args: args.iter().copied().map(Slot).collect(),
+        origin: OriginId::NONE,
+    };
     let build = |dst: u32, cells: &[u32]| Inst::Build {
         dst: Slot(dst),
         kind: ObjectKind::Tuple,
@@ -399,6 +405,36 @@ fn instruction_cases() -> Vec<Case> {
         inst_case(1, intrinsic(3, 9, 0), unknown_slot()),
         inst_case(1, intrinsic(3, 2, 0), read_of_empty()),
         inst_case(2, intrinsic(1, 0, 0), write_of_full()),
+        inst_case(
+            1,
+            Inst::Intrinsic {
+                dst: Slot(3),
+                intrinsic: CompilerIntrinsic::Convert(IntegerType::U8, IntegerType::U8),
+                args: vec![Slot(0)],
+                origin: OriginId::NONE,
+            },
+            VerifyErrorKind::UnknownIntrinsic(CompilerIntrinsic::Convert(
+                IntegerType::U8,
+                IntegerType::U8,
+            )),
+        ),
+        inst_case(
+            1,
+            valid_names(3, &[0, 0]),
+            VerifyErrorKind::Arity {
+                expected: 1,
+                found: 2,
+            },
+        ),
+        inst_case(
+            1,
+            valid_names(3, &[0]),
+            VerifyErrorKind::ClassMismatch {
+                slot: Slot(0),
+                expected: ExpectedClass::Ref,
+                found: ValueClass::Scalar(ScalarClass::I64),
+            },
+        ),
         inst_case(
             1,
             build(3, &[0, 0]),

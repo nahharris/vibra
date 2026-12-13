@@ -16,7 +16,6 @@ use vibra_diagnostics::ByteSpan;
 use vibra_exec::{
     Block, BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst,
     InstKind, ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
-    verify,
 };
 use vibra_ir::authority::{
     GrantToken, HostCompletion, HostContext, HostFault, HostRequest, Issued,
@@ -29,6 +28,9 @@ use vibra_nexus::{
     UNBOUNDED, admit, run,
 };
 use vibra_nexus_eval::{EvalError, Evaluator, STEPPED};
+
+mod intrinsic;
+mod methods;
 
 const MIB: u64 = 1024 * 1024;
 /// The limit the conformance runner gives every instance.
@@ -517,21 +519,6 @@ fn an_incompatible_runtime_identity_and_an_unknown_symbol_are_refused() {
         admit(&unknown),
         Err(AdmitError::UnknownSymbol("net.connect".to_owned()))
     );
-}
-
-/// 06 Native execution: "An executor that does not support an admitted
-/// operation MUST reject the program before running any of it." A verified
-/// program with an intrinsic instruction is refused by the kind's name.
-#[test]
-fn a_kind_outside_the_stepped_list_is_rejected_by_name() {
-    let program = InstKind::Intrinsic.example();
-    assert_eq!(verify(&program), Ok(()));
-    assert!(program.kinds().contains(&InstKind::Intrinsic));
-    assert!(!STEPPED.contains(&InstKind::Intrinsic));
-    assert!(matches!(
-        Evaluator::new(&program),
-        Err(EvalError::Unsupported("Intrinsic"))
-    ));
 }
 
 /// Every kind is stepped or refused by its name: the stepper accepts the
