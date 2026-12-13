@@ -1,13 +1,14 @@
-//! The kinds of a program: every instruction and terminator has one, every
-//! kind has an example that verifies and holds it, and every rejection of
-//! `vibra_exec::RULES` has a rejected program in this suite.
+//! The kinds of a program: every instruction and terminator has one, an entry
+//! with parameters is one more, every kind has an example that verifies and
+//! holds it, and every rejection of `vibra_exec::RULES` has a rejected
+//! program in this suite.
 
 use std::collections::BTreeSet;
 
 use vibra_exec::{
-    Block, BlockId, Callee, ConstId, Constant, ExpectedClass, FuncId, Function,
-    GlobalId, Inst, InstKind, IntOp, ObjectKind, OriginId, Program, RULES, ScalarClass,
-    ScalarOp, Slot, Terminator, ValueClass, VerifyErrorKind, verify,
+    Block, BlockId, Callee, ConstId, Constant, EntryParam, ExpectedClass, FuncId,
+    Function, GlobalId, Inst, InstKind, IntOp, ObjectKind, OriginId, Program, RULES,
+    ScalarClass, ScalarOp, Slot, Terminator, ValueClass, VerifyErrorKind, verify,
 };
 use vibra_ir::Trap;
 use vibra_ir::external::{CompilerIntrinsic, IntegerType};
@@ -103,7 +104,9 @@ fn every_instruction_and_terminator_has_one_kind() {
     assert_eq!(terminators.len(), 8, "the terminators: {terminators:?}");
     declared.extend(terminators);
     // One kind per variant, under the variant's own name, in declaration
-    // order: the instructions, then the terminators.
+    // order: the instructions, then the terminators. After them comes the one
+    // kind that is a property of a program: an entry with parameters.
+    declared.push("EntryParams".to_owned());
     assert_eq!(names(InstKind::ALL), declared);
     assert_eq!(variants(KINDS_SOURCE, "InstKind"), declared);
     assert_eq!(listed(KINDS_SOURCE), declared);
@@ -122,7 +125,7 @@ fn the_host_transfer_and_the_union_kind_are_not_declared() {
     assert!(InstKind::ALL.iter().all(|kind| kind.name() != "Host"));
     assert_eq!(
         variants(IR_SOURCE, "ObjectKind"),
-        ["Tuple", "List", "Record", "Enum", "Wrapper"]
+        ["Tuple", "List", "Record", "Enum", "Wrapper", "Grant"]
     );
     // No example prints a line of either: the text form has no word for them.
     for kind in InstKind::ALL {
@@ -195,13 +198,20 @@ fn a_program_holds_the_kinds_of_its_instructions_and_terminators() {
     assert!(program.host_symbols().is_empty());
 }
 
-/// One rejection of one kind's rule: a program whose block 0 ends in the
-/// faulty instruction or terminator, and what the verifier answers.
+/// One rejection of one kind's rule: a program that holds the kind, what the
+/// verifier answers, and the function and block it answers it at. For an
+/// instruction or a terminator that is block 0 of `main`, which ends in the
+/// faulty one.
 struct Case {
     kind: InstKind,
     rejection: VerifyErrorKind,
     program: Program,
+    at: (Option<FuncId>, Option<BlockId>),
 }
+
+/// Block 0 of `main`.
+const FIRST_BLOCK: (Option<FuncId>, Option<BlockId>) =
+    (Some(FuncId(0)), Some(BlockId(0)));
 
 /// A frame of four slots. Slot 2 is never written and slot 9 is outside the
 /// frame, so a read of either is the fault of the instruction that names it.
@@ -261,6 +271,7 @@ fn inst_case_with(
             block(setup, Terminator::Jump(BlockId(1))),
             block(Vec::new(), trap()),
         ]),
+        at: FIRST_BLOCK,
     }
 }
 
@@ -284,6 +295,7 @@ fn term_case_with(
         kind,
         rejection,
         program: shell(vec![block(setup, faulty), block(Vec::new(), trap())]),
+        at: FIRST_BLOCK,
     }
 }
 
@@ -434,6 +446,16 @@ fn instruction_cases() -> Vec<Case> {
                 expected: ExpectedClass::Ref,
                 found: ValueClass::Scalar(ScalarClass::I64),
             },
+        ),
+        inst_case(
+            0,
+            Inst::Build {
+                dst: Slot(3),
+                kind: ObjectKind::Grant,
+                variant: 0,
+                cells: Vec::new(),
+            },
+            VerifyErrorKind::SealedKindBuilt(ObjectKind::Grant),
         ),
         inst_case(
             1,
@@ -632,6 +654,57 @@ fn terminator_cases() -> Vec<Case> {
     ]
 }
 
+/// The rejections of an entry with parameters: a program whose entry takes
+/// one parameter and carries two, rejected before any function is read, and
+/// one whose entry adds a number to its parameter, which holds a reference.
+fn entry_param_cases() -> Vec<Case> {
+    let leaf = |name: &str| EntryParam {
+        leaf: name.to_owned(),
+        optional: None,
+    };
+    let entry = |blocks: Vec<Block>, params: Vec<EntryParam>| {
+        Program::new(vec![Function::new("main", 1, false, 3, blocks)], FuncId(0))
+            .with_entry_params(params)
+    };
+    vec![
+        Case {
+            kind: InstKind::EntryParams,
+            rejection: VerifyErrorKind::EntryParamCount {
+                expected: 1,
+                found: 2,
+            },
+            program: entry(
+                vec![block(Vec::new(), ret(0))],
+                vec![leaf("@dir"), leaf("@log")],
+            ),
+            at: (None, None),
+        },
+        Case {
+            kind: InstKind::EntryParams,
+            rejection: VerifyErrorKind::ClassMismatch {
+                slot: Slot(0),
+                expected: ExpectedClass::Scalar(ScalarClass::I64),
+                found: ValueClass::Ref,
+            },
+            program: entry(
+                vec![block(
+                    vec![
+                        scalar(1, 1),
+                        Inst::Op {
+                            dst: Slot(2),
+                            op: ScalarOp::I64Add,
+                            args: vec![Slot(0), Slot(1)],
+                        },
+                    ],
+                    ret(2),
+                )],
+                vec![leaf("@dir")],
+            ),
+            at: FIRST_BLOCK,
+        },
+    ]
+}
+
 #[test]
 fn the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule() {
     // One row per kind, and every name is a rejection the verifier has.
@@ -652,19 +725,27 @@ fn the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule()
         }
     }
 
-    // Each case is rejected in block 0 of `main`, for exactly its rejection,
-    // and the faulty instruction or terminator is the last of that block.
+    // Each case is rejected where it says, for exactly its rejection. A case
+    // of an instruction or a terminator is rejected in block 0 of `main`, and
+    // the faulty instruction or terminator is the last of that block.
     let mut covered = BTreeSet::new();
-    for case in instruction_cases().into_iter().chain(terminator_cases()) {
+    let cases = instruction_cases()
+        .into_iter()
+        .chain(terminator_cases())
+        .chain(entry_param_cases());
+    for case in cases {
         let Case {
             kind,
             rejection,
             program,
+            at,
         } = case;
         let error = verify(&program).expect_err("the case is invalid");
         assert_eq!(error.kind, rejection, "{kind:?}:\n{program}");
-        assert_eq!(error.function, Some(FuncId(0)), "{kind:?}:\n{program}");
-        assert_eq!(error.block, Some(BlockId(0)), "{kind:?}:\n{program}");
+        assert_eq!((error.function, error.block), at, "{kind:?}:\n{program}");
+        if kind != InstKind::EntryParams {
+            assert_eq!(at, FIRST_BLOCK, "{kind:?}:\n{program}");
+        }
         assert!(program.kinds().contains(&kind));
         assert!(
             listed.contains(&(kind, rejection.name())),

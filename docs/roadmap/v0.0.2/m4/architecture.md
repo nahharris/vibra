@@ -134,7 +134,8 @@ pub trait Entry {
 
 `Run`, the entry of the stepper and of generated code, has `Other =
 Infallible`: by its type a linked executable has the three endings and no
-fourth. A run that completes with a value that is no `U8` scalar is the
+fourth. The entry returns `ExitCode` as any function does: a wrapper object
+whose one cell is a `U8`. A run that completes with any other value is the
 trap `@runtime.invalidCheckedProgram` with no origin, on `Run` as on the
 interpreter's entry: the checker gave the entry its result type, so such a
 value is a defect of the toolchain. The interpreter's entry has two endings
@@ -319,14 +320,31 @@ that started it; the Host transfer reads the three from its frame.
 In `vibra-nexus::entry`:
 
 ```rust
+/// The runtime's form of `vibra_exec::EntryParam`, with the same two fields:
+/// `vibra-nexus` does not depend on the execution IR, and the evaluator and
+/// the bridge convert.
+pub struct EntryParam { pub leaf: String, pub optional: Option<(u32, u32)> }
 /// The run of a verified program's entry: an `Entry` for any `Code`.
 pub struct Run<'c> {
     pub code: &'c dyn Code,
+    /// The entry function, and the slots of its frame.
+    pub entry: u32,
+    pub slots: u32,
     pub quota: u64,
     pub limit: u64,
     pub globals: u32,
     pub params: &'c [EntryParam],
     pub origins: &'c [SourceOrigin],
+}
+impl Run<'_> {
+    /// The run in a context the caller made, which then holds what the run
+    /// left: its trap record, its counters, and a result that is no
+    /// `ExitCode`.
+    pub fn enter_in(
+        &self,
+        ctx: &mut Context<'_>,
+        bindings: &[(String, Option<GrantToken>)],
+    ) -> Entered;
 }
 impl Entry for Run<'_> { /* … */ }
 ```
@@ -335,7 +353,8 @@ impl Entry for Run<'_> { /* … */ }
 grant as a sealed object, builds `Option` values through the recorded
 indices, enters the entry's frame with the given ordinal, calls
 `vibra_nexus::run` with the quota until the run no longer yields, and maps
-the outcome: a completed run to `Entered::Returned` of the result's `U8`, a
+the outcome: a completed run to `Entered::Returned` of the `U8` in the
+`ExitCode` wrapper the entry returned, which `Run` releases, a
 trap to its code and the span record of its origin ordinal, exhaustion to
 `MemoryExhausted`. The stepper passes an `Evaluator` as the code; the
 launcher passes the generated functions.

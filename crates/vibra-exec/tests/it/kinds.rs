@@ -3,9 +3,9 @@
 use std::collections::BTreeSet;
 
 use vibra_exec::{
-    BlockId, Callee, ConstId, ExpectedClass, FuncId, GlobalId, Inst, IntOp, OriginId,
-    Program, ScalarClass, ScalarOp, Slot, Terminator, ValueClass, VerifyErrorKind,
-    verify,
+    BlockId, Callee, ConstId, ExpectedClass, FuncId, GlobalId, Inst, IntOp, ObjectKind,
+    OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator, ValueClass,
+    VerifyErrorKind, verify,
 };
 use vibra_ir::Trap;
 use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
@@ -20,6 +20,7 @@ fn name(kind: &VerifyErrorKind) -> &'static str {
         VerifyErrorKind::NoFunctions => "NoFunctions",
         VerifyErrorKind::MissingRoot(_) => "MissingRoot",
         VerifyErrorKind::RootTakesOperands(_) => "RootTakesOperands",
+        VerifyErrorKind::EntryParamCount { .. } => "EntryParamCount",
         VerifyErrorKind::NoBlocks => "NoBlocks",
         VerifyErrorKind::FrameTooSmall => "FrameTooSmall",
         VerifyErrorKind::FrameTooLarge => "FrameTooLarge",
@@ -37,6 +38,7 @@ fn name(kind: &VerifyErrorKind) -> &'static str {
         VerifyErrorKind::FunctionValueWithoutEnvironment(_) => {
             "FunctionValueWithoutEnvironment"
         }
+        VerifyErrorKind::SealedKindBuilt(_) => "SealedKindBuilt",
         VerifyErrorKind::ConsumedTwice(_) => "ConsumedTwice",
         VerifyErrorKind::ReadOfEmpty(_) => "ReadOfEmpty",
         VerifyErrorKind::WriteOfFull(_) => "WriteOfFull",
@@ -44,10 +46,11 @@ fn name(kind: &VerifyErrorKind) -> &'static str {
 }
 
 /// Every name [`name`] can answer: one per variant.
-pub(crate) const NAMES: [&str; 21] = [
+pub(crate) const NAMES: [&str; 23] = [
     "NoFunctions",
     "MissingRoot",
     "RootTakesOperands",
+    "EntryParamCount",
     "NoBlocks",
     "FrameTooSmall",
     "FrameTooLarge",
@@ -63,6 +66,7 @@ pub(crate) const NAMES: [&str; 21] = [
     "ClassMismatch",
     "DirectCallNeedsEnvironment",
     "FunctionValueWithoutEnvironment",
+    "SealedKindBuilt",
     "ConsumedTwice",
     "ReadOfEmpty",
     "WriteOfFull",
@@ -82,8 +86,26 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
     let mut missing_root = one_slot();
     missing_root.entry = FuncId(9);
 
+    // An entry that is entered through a function value.
     let root_takes_operands =
+        program(vec![function(0, true, 1, vec![block(Vec::new(), ret(0))])]);
+
+    // An entry of one parameter in a program that carries none for it.
+    let entry_param_count =
         program(vec![function(1, false, 1, vec![block(Vec::new(), ret(0))])]);
+
+    let sealed_kind_built = entry(
+        1,
+        vec![block(
+            vec![Inst::Build {
+                dst: Slot(0),
+                kind: ObjectKind::Grant,
+                variant: 0,
+                cells: Vec::new(),
+            }],
+            ret(0),
+        )],
+    );
 
     let frame_too_small = program(vec![
         function(0, false, 1, vec![block(vec![scalar(0, 0)], ret(0))]),
@@ -213,6 +235,13 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
             root_takes_operands,
             VerifyErrorKind::RootTakesOperands(FuncId(0)),
         ),
+        (
+            entry_param_count,
+            VerifyErrorKind::EntryParamCount {
+                expected: 1,
+                found: 0,
+            },
+        ),
         (entry(0, Vec::new()), VerifyErrorKind::NoBlocks),
         (frame_too_small, VerifyErrorKind::FrameTooSmall),
         (
@@ -276,6 +305,10 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
         (
             function_value_without_environment,
             VerifyErrorKind::FunctionValueWithoutEnvironment(FuncId(1)),
+        ),
+        (
+            sealed_kind_built,
+            VerifyErrorKind::SealedKindBuilt(ObjectKind::Grant),
         ),
         (consumed_twice, VerifyErrorKind::ConsumedTwice(Slot(0))),
         (

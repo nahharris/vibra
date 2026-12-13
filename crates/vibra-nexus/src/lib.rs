@@ -13,10 +13,13 @@
 //!   [`Step`]. The reference stepper of `vibra-nexus-eval` implements it over
 //!   execution IR, and generated machine code implements it through the
 //!   bridge; both drive the same transfers of [`Context`], so a frame is
-//!   pushed, replaced, and popped by one implementation; and
+//!   pushed, replaced, and popped by one implementation;
 //! - [`run`] is the dispatcher: it steps until the program completes, stops,
 //!   or uses up its quota, and a later [`run`] continues exactly where a yield
-//!   left off.
+//!   left off; and
+//! - [`entry::Run`] is the run of a program's entry over any [`Code`]: it
+//!   fills the entry's parameters with the grants startup bound and maps the
+//!   end of the program to an ending of `vibra_ir::authority::Entered`.
 //!
 //! Frames never live on the native stack: a non-tail call pushes a runtime
 //! frame and returns to the dispatcher, a tail transfer replaces the current
@@ -29,6 +32,7 @@
 
 pub mod arith;
 mod context;
+pub mod entry;
 mod intrinsic;
 pub mod store;
 

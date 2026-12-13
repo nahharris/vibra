@@ -3,8 +3,10 @@
 //! The rules are numbered so a failing program, a test, and the design
 //! (`docs/roadmap/nexus/design.md`, "Verification rules") name the same thing:
 //!
-//! - **V1** the program has a function, and the entry and every module-value
-//!   initializer name a function with no parameter and no environment;
+//! - **V1** the program has a function; the entry names a function with no
+//!   environment and one parameter for each entry parameter of the program;
+//!   and every module-value initializer names a function with no parameter
+//!   and no environment;
 //! - **V2** every function has a block, every block is reachable from block
 //!   `0`, and the frame holds the function's entry slots and at most
 //!   [`MAX_SLOTS`] slots;
@@ -13,9 +15,10 @@
 //! - **V4** a direct call names a function without an environment and passes
 //!   exactly its parameters; a function value names a function with one; a
 //!   scalar operation passes exactly its operands, and so does an intrinsic
-//!   of a row of [`crate::INTRINSIC_ROWS`]; and every operand, branch or
-//!   switch selector, object read, indirect callee, and direct call argument
-//!   agrees with the cell class required of it across copies, moves,
+//!   of a row of [`crate::INTRINSIC_ROWS`]; no build names a sealed kind;
+//!   every parameter of the entry holds a reference; and every operand,
+//!   branch or switch selector, object read, indirect callee, and direct call
+//!   argument agrees with the cell class required of it across copies, moves,
 //!   transfers, and control-flow joins;
 //! - **V5** no operand list that is consumed names a slot twice; and
 //! - **V6** on every path, a slot is full where it is read and empty where it
@@ -33,8 +36,8 @@ use std::fmt;
 use vibra_ir::external::CompilerIntrinsic;
 
 use crate::{
-    Block, BlockId, Callee, FuncId, Function, Inst, MAX_SLOTS, OriginId, Program,
-    ScalarClass, Slot, Terminator, intrinsic_rule,
+    Block, BlockId, Callee, FuncId, Function, Inst, MAX_SLOTS, ObjectKind, OriginId,
+    Program, ScalarClass, Slot, Terminator, intrinsic_rule,
 };
 
 /// The cell class of a value in execution IR.
@@ -94,8 +97,17 @@ pub enum VerifyErrorKind {
     NoFunctions,
     /// V1: the entry or an initializer names no function.
     MissingRoot(FuncId),
-    /// V1: the entry or an initializer takes a parameter or an environment.
+    /// V1: the entry takes an environment, or an initializer takes a
+    /// parameter or an environment.
     RootTakesOperands(FuncId),
+    /// V1: the entry function's parameter count differs from the number of
+    /// entry parameters the program carries.
+    EntryParamCount {
+        /// The parameters the entry function takes.
+        expected: usize,
+        /// The entry parameters the program carries.
+        found: usize,
+    },
     /// V2: the function has no block.
     NoBlocks,
     /// V2: the frame is smaller than the parameters and the environment.
@@ -139,6 +151,8 @@ pub enum VerifyErrorKind {
     DirectCallNeedsEnvironment(FuncId),
     /// V4: a function value over a function that takes no environment.
     FunctionValueWithoutEnvironment(FuncId),
+    /// V4: a build of a sealed kind, which only the runtime makes.
+    SealedKindBuilt(ObjectKind),
     /// V5: a consumed operand list names a slot twice.
     ConsumedTwice(Slot),
     /// V6: a read of a slot that is not full on every path.
@@ -156,6 +170,7 @@ impl VerifyErrorKind {
             Self::NoFunctions => "NoFunctions",
             Self::MissingRoot(_) => "MissingRoot",
             Self::RootTakesOperands(_) => "RootTakesOperands",
+            Self::EntryParamCount { .. } => "EntryParamCount",
             Self::NoBlocks => "NoBlocks",
             Self::FrameTooSmall => "FrameTooSmall",
             Self::FrameTooLarge => "FrameTooLarge",
@@ -173,6 +188,7 @@ impl VerifyErrorKind {
             Self::FunctionValueWithoutEnvironment(_) => {
                 "FunctionValueWithoutEnvironment"
             }
+            Self::SealedKindBuilt(_) => "SealedKindBuilt",
             Self::ConsumedTwice(_) => "ConsumedTwice",
             Self::ReadOfEmpty(_) => "ReadOfEmpty",
             Self::WriteOfFull(_) => "WriteOfFull",
@@ -279,9 +295,10 @@ impl SlotInfo {
         Self { mask, param: None }
     }
 
-    const fn parameter(index: u32) -> Self {
+    /// The parameter `index` of a function, of which `mask` is known.
+    const fn parameter(index: u32, mask: ClassMask) -> Self {
         Self {
-            mask: ClassMask::ANY,
+            mask,
             param: Some(index),
         }
     }
@@ -355,7 +372,20 @@ pub fn verify(program: &Program) -> Result<(), VerifyError> {
     if program.functions.is_empty() {
         return Err(root(VerifyErrorKind::NoFunctions));
     }
-    for id in std::iter::once(program.entry).chain(program.globals.iter().copied()) {
+    let entry = program
+        .function(program.entry)
+        .ok_or_else(|| root(VerifyErrorKind::MissingRoot(program.entry)))?;
+    if entry.env {
+        return Err(root(VerifyErrorKind::RootTakesOperands(program.entry)));
+    }
+    let entry_params = usize::try_from(entry.params).unwrap_or(usize::MAX);
+    if entry_params != program.entry_params.len() {
+        return Err(root(VerifyErrorKind::EntryParamCount {
+            expected: entry_params,
+            found: program.entry_params.len(),
+        }));
+    }
+    for id in program.globals.iter().copied() {
         let function = program
             .function(id)
             .ok_or_else(|| root(VerifyErrorKind::MissingRoot(id)))?;
@@ -462,10 +492,18 @@ impl Checker<'_> {
         };
         let slots = usize::try_from(self.function.slots).unwrap_or(usize::MAX);
         let params = usize::try_from(self.function.params).unwrap_or(usize::MAX);
+        // A parameter of the program's entry is a grant or an `Option` of
+        // one, a reference either way; of any other function's parameter
+        // nothing is known but what its callers pass.
+        let filled = if self.id == self.program.entry {
+            ClassMask::REF
+        } else {
+            ClassMask::ANY
+        };
         let mut entry = vec![State::Empty; slots];
         for (index, state) in entry.iter_mut().take(params).enumerate() {
             let param = u32::try_from(index).unwrap_or(u32::MAX);
-            *state = State::Full(SlotInfo::parameter(param));
+            *state = State::Full(SlotInfo::parameter(param, filled));
         }
         if self.function.env
             && let Some(env_slot) = entry.get_mut(params)
@@ -682,7 +720,12 @@ impl Checker<'_> {
                 }
                 write(state, *dst, SlotInfo::known(rule.result.mask()))
             }
-            Inst::Build { dst, cells, .. } => {
+            Inst::Build {
+                dst, kind, cells, ..
+            } => {
+                if kind.is_sealed() {
+                    return Err(VerifyErrorKind::SealedKindBuilt(*kind));
+                }
                 consume(state, cells)?;
                 write(state, *dst, SlotInfo::known(ClassMask::REF))
             }

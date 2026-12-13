@@ -1,6 +1,7 @@
-//! The kinds of a [`Program`]: one name for each instruction and each
-//! terminator, the list of all of them, one small verified program per kind,
-//! and the rejections of each kind's verification rule.
+//! The kinds of a [`Program`]: one name for each instruction, each
+//! terminator, and each property of a program an executor must support, the
+//! list of all of them, one small verified program per kind, and the
+//! rejections of each kind's verification rule.
 //!
 //! An executor declares the kinds it supports as a list of [`InstKind`] and
 //! compares it with [`Program::kinds`] before it runs or emits anything, so a
@@ -12,11 +13,12 @@
 use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
 
 use crate::{
-    Block, BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst,
-    ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
+    Block, BlockId, Callee, ConstId, Constant, EntryParam, FuncId, Function, GlobalId,
+    Inst, ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
 };
 
-/// A kind of instruction or terminator.
+/// A kind of instruction or terminator, or a property of a program that an
+/// executor must support to run it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum InstKind {
@@ -58,6 +60,8 @@ pub enum InstKind {
     Return,
     /// [`Terminator::Trap`].
     Trap,
+    /// An entry with parameters: a non-empty [`Program::entry_params`].
+    EntryParams,
 }
 
 impl Inst {
@@ -127,8 +131,8 @@ fn identity() -> Function {
 }
 
 impl InstKind {
-    /// Every kind, in declaration order: the instructions, then the
-    /// terminators.
+    /// Every kind, in declaration order: the instructions, the terminators,
+    /// then the properties of a program.
     pub const ALL: &'static [Self] = &[
         Self::Scalar,
         Self::Constant,
@@ -149,6 +153,7 @@ impl InstKind {
         Self::Global,
         Self::Return,
         Self::Trap,
+        Self::EntryParams,
     ];
 
     /// The kind's name, as an executor that does not support it reports it:
@@ -175,6 +180,7 @@ impl InstKind {
             Self::Global => "Global",
             Self::Return => "Return",
             Self::Trap => "Trap",
+            Self::EntryParams => "EntryParams",
         }
     }
 
@@ -465,14 +471,30 @@ impl InstKind {
                     },
                 )],
             ),
+            // An entry with one required leaf, which it returns.
+            Self::EntryParams => Program::new(
+                vec![Function::new(
+                    "main",
+                    1,
+                    false,
+                    1,
+                    vec![block(Vec::new(), ret(0))],
+                )],
+                FuncId(0),
+            )
+            .with_entry_params(vec![EntryParam {
+                leaf: "@dir".to_owned(),
+                optional: None,
+            }]),
         }
     }
 }
 
 /// For each kind, the rejections of its verification rule: the names
 /// ([`crate::VerifyErrorKind::name`]) of the violations [`crate::verify`]
-/// reports at an instruction or a terminator of that kind. The verifier's
-/// suite holds a rejected program for each name of each row.
+/// reports at an instruction or a terminator of that kind, or of a program
+/// that holds that property. The verifier's suite holds a rejected program
+/// for each name of each row.
 pub const RULES: &[(InstKind, &[&str])] = &[
     (InstKind::Scalar, &["UnknownSlot", "WriteOfFull"]),
     (
@@ -512,7 +534,13 @@ pub const RULES: &[(InstKind, &[&str])] = &[
     ),
     (
         InstKind::Build,
-        &["ConsumedTwice", "UnknownSlot", "ReadOfEmpty", "WriteOfFull"],
+        &[
+            "SealedKindBuilt",
+            "ConsumedTwice",
+            "UnknownSlot",
+            "ReadOfEmpty",
+            "WriteOfFull",
+        ],
     ),
     (
         InstKind::Cell,
@@ -589,4 +617,5 @@ pub const RULES: &[(InstKind, &[&str])] = &[
     ),
     (InstKind::Return, &["UnknownSlot", "ReadOfEmpty"]),
     (InstKind::Trap, &["UnknownOrigin"]),
+    (InstKind::EntryParams, &["EntryParamCount", "ClassMismatch"]),
 ];

@@ -14,9 +14,19 @@
 //! A frame is `[parameters][environment][everything else]` in the context's
 //! cell stack. Its `resume` field names the block that continues it, so a
 //! frame is all the state a suspended activation has.
+//!
+//! A grant is held as a token in the context's own table, outside the store.
+//! [`Context::install_grant`] adds a token and answers a sealed object that
+//! names its index, the only form a program holds a grant in, and
+//! [`Context::token_of`] is the one way back from such an object to its
+//! token. A program moves, copies, passes, returns, and releases the object
+//! as any reference; it can neither build one nor read one. A build of the
+//! sealed kind and a read of a sealed object's cell are defects of the
+//! program, [`vibra_ir::Trap::InvalidCheckedProgram`]; a value that is read
+//! as a grant and is none is [`vibra_ir::Trap::InvalidHostValue`].
 
 use vibra_ir::arena::{STRIDE_CELLS, kind};
-use vibra_ir::authority::HostContext;
+use vibra_ir::authority::{GrantToken, HostContext};
 use vibra_ir::external::IntegerType;
 
 use crate::arith::{self, IntOp};
@@ -124,6 +134,8 @@ pub struct Context<'h> {
     frames: Vec<Frame>,
     cells: Vec<Cell>,
     globals: Vec<Global>,
+    /// The tokens installed for this run, by the index a sealed object names.
+    grants: Vec<GrantToken>,
     result: Cell,
     trap: Option<Trap>,
     /// The authority a host operation of this context passes. Nothing reads
@@ -157,6 +169,7 @@ impl<'h> Context<'h> {
             frames: Vec::new(),
             cells: Vec::new(),
             globals: vec![Global::Unread; globals],
+            grants: Vec::new(),
             result: Cell::EMPTY,
             trap: None,
             _host: host,
@@ -193,6 +206,11 @@ impl<'h> Context<'h> {
     #[must_use]
     pub const fn result(&self) -> Cell {
         self.result
+    }
+
+    /// Takes the entry's result out of the context, which then holds none.
+    pub(crate) const fn take_result(&mut self) -> Cell {
+        std::mem::replace(&mut self.result, Cell::EMPTY)
     }
 
     /// The trap that stopped the program, if one did.
@@ -715,13 +733,61 @@ impl<'h> Context<'h> {
         self.set_slot(dst, cell)
     }
 
+    /// Adds `token` to the tokens of this run and answers a reference to the
+    /// sealed object that names it. The caller owns the reference.
+    ///
+    /// The token stays in the context: the object holds the index of the
+    /// token in the context's table and no byte of the token.
+    ///
+    /// # Errors
+    ///
+    /// The host event when the limit or the host does not admit the object or
+    /// the table's next entry.
+    pub fn install_grant(&mut self, token: GrantToken) -> Done<Cell> {
+        let Ok(index) = u32::try_from(self.grants.len()) else {
+            return Err(Halt::Exhausted);
+        };
+        if self.grants.try_reserve(1).is_err() {
+            return Err(Halt::Exhausted);
+        }
+        let sealed = self.store.seal_grant(index);
+        let value = self.check(sealed)?;
+        self.grants.push(token);
+        Ok(Cell::reference(value))
+    }
+
+    /// The token the borrowed sealed object in `grant` names.
+    ///
+    /// This is where a value becomes a grant at the host boundary, so a value
+    /// that is none is an invalid host value and no defect of the program's
+    /// shape.
+    ///
+    /// # Errors
+    ///
+    /// The trap [`vibra_ir::Trap::InvalidHostValue`], with no origin, for a
+    /// cell that holds no reference, for an object that is not sealed,
+    /// whatever its cells hold, and for an index outside the tokens of this
+    /// run.
+    pub fn token_of(&mut self, grant: Cell) -> Done<GrantToken> {
+        let token = grant
+            .as_ref()
+            .and_then(|value| self.store.grant_index(value).ok())
+            .and_then(|index| usize::try_from(index).ok())
+            .and_then(|index| self.grants.get(index));
+        match token {
+            Some(token) => Ok(*token),
+            None => Err(self.trap(vibra_ir::Trap::InvalidHostValue, 0)),
+        }
+    }
+
     /// Assembles an object of arena kind `kind` from the consumed `cells` and
     /// writes a reference to it to `dst`.
     ///
     /// # Errors
     ///
-    /// The host event when the limit does not admit the object, and a trap for
-    /// slots the frame does not hold.
+    /// The host event when the limit does not admit the object, a trap for
+    /// slots the frame does not hold, and the trap of a toolchain defect for
+    /// the sealed kind `GRANT`, which only [`Context::install_grant`] makes.
     pub fn build(
         &mut self,
         dst: u32,
@@ -748,7 +814,8 @@ impl<'h> Context<'h> {
     ///
     /// # Errors
     ///
-    /// A trap for a slot that holds no object, or an index outside it.
+    /// A trap for a slot that holds no object, an index outside it, or a
+    /// sealed object, which has no cell a program reads.
     pub fn cell(&mut self, dst: u32, object: u32, index: u32) -> Done<()> {
         let object = self.slot(object)?;
         let store = &mut self.store;

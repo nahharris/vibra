@@ -17,9 +17,10 @@
 //! - [`verify`] proves the structural and ownership rules below, so neither
 //!   the reference stepper nor a code generator has to defend against a
 //!   malformed program; and
-//! - [`InstKind`] names every kind of instruction and terminator, so an
-//!   executor can say which kinds it supports and reject a program that holds
-//!   any other before it runs or emits anything.
+//! - [`InstKind`] names every kind of instruction and terminator, and every
+//!   property of a program an executor must support, so an executor can say
+//!   which kinds it supports and reject a program that holds any other before
+//!   it runs or emits anything.
 //!
 //! # Ownership of slots
 //!
@@ -197,6 +198,18 @@ pub enum ObjectKind {
     Enum,
     /// A wrapper-type value: one cell.
     Wrapper,
+    /// A sealed grant, which only the runtime makes: [`verify`] rejects an
+    /// [`Inst::Build`] that names it.
+    Grant,
+}
+
+impl ObjectKind {
+    /// Whether only the runtime makes an object of this kind, so that no
+    /// [`Inst::Build`] may name it.
+    #[must_use]
+    pub const fn is_sealed(self) -> bool {
+        matches!(self, Self::Grant)
+    }
 }
 
 /// An operation over two integers of one type. A shift takes a `u32` amount as
@@ -572,14 +585,32 @@ impl Function {
     }
 }
 
+/// One parameter of the entry: the grant leaf whose binding fills it.
+///
+/// The parameter's slot holds a reference: the sealed grant of a required
+/// leaf, and for an optional leaf an `Option` built by the launcher, `some`
+/// over the sealed grant or `none`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EntryParam {
+    /// The leaf's name, as the binding plan spells it.
+    pub leaf: String,
+    /// For an optional leaf, the variant indices of `some` and of `none`, in
+    /// that order, in the checked `Option`. `None` for a required leaf.
+    pub optional: Option<(u32, u32)>,
+}
+
 /// A complete program in execution IR.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Program {
     /// Every function.
     pub functions: Vec<Function>,
-    /// The entry: a function with no parameter and no environment.
+    /// The entry: a function with no environment, whose parameters are
+    /// [`Program::entry_params`].
     pub entry: FuncId,
+    /// The entry's parameters, one for each parameter of the entry function,
+    /// in order.
+    pub entry_params: Vec<EntryParam>,
     /// The initializer of each module value: a function with no parameter and
     /// no environment that returns the value.
     pub globals: Vec<FuncId>,
@@ -590,17 +621,25 @@ pub struct Program {
 }
 
 impl Program {
-    /// The program of `functions` that starts in `entry`, with no module
-    /// value, no constant, and no origin.
+    /// The program of `functions` that starts in `entry`, with no entry
+    /// parameter, no module value, no constant, and no origin.
     #[must_use]
     pub const fn new(functions: Vec<Function>, entry: FuncId) -> Self {
         Self {
             functions,
             entry,
+            entry_params: Vec::new(),
             globals: Vec::new(),
             constants: Vec::new(),
             origins: Vec::new(),
         }
+    }
+
+    /// This program with `params` as the parameters of its entry.
+    #[must_use]
+    pub fn with_entry_params(mut self, params: Vec<EntryParam>) -> Self {
+        self.entry_params = params;
+        self
     }
 
     /// This program with `globals` as the initializers of its module values.
@@ -638,9 +677,12 @@ impl Program {
     }
 
     /// The kinds the program holds: the kind of each instruction and of each
-    /// terminator of every function, in the order of [`InstKind::ALL`].
+    /// terminator of every function, and [`InstKind::EntryParams`] when the
+    /// entry has parameters, in the order of [`InstKind::ALL`].
     #[must_use]
     pub fn kinds(&self) -> BTreeSet<InstKind> {
+        let entry_params =
+            (!self.entry_params.is_empty()).then_some(InstKind::EntryParams);
         self.functions
             .iter()
             .flat_map(|function| &function.blocks)
@@ -651,6 +693,7 @@ impl Program {
                     .map(Inst::kind)
                     .chain(std::iter::once(block.term.kind()))
             })
+            .chain(entry_params)
             .collect()
     }
 

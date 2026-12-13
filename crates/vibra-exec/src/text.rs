@@ -9,17 +9,23 @@
 //!
 //! ```text
 //! program entry=f0 globals=[f1]
+//!   params
+//!     p0 "@dir" required
+//!     p1 "@log" optional some=1 none=0
 //!   constants
 //!     c0 str "hi"
 //!   origins
 //!     o1 "a.vib" 0..4
-//! fn f0 "main" params=0 env=false slots=2
+//! fn f0 "main" params=2 env=false slots=4
 //!   b0:
-//!     s0 = scalar i64 7
-//!     s1 = const c0
-//!     return s1
+//!     s2 = scalar I64 7
+//!     s3 = const c0
+//!     return s3
 //! ```
 //!
+//! The `params` section lists the entry's parameters, `p<n>` being the
+//! parameter in slot `n` of the entry; a program whose entry has none prints
+//! no such section.
 //! Slots print as `s<n>`, blocks as `b<n>`, functions as `f<n>`, constants as
 //! `c<n>`, module values as `g<n>`, and origin ordinals as `o<n>`, where `o0`
 //! is "no origin". An indirect callee prints as `*s<n>`.
@@ -33,6 +39,16 @@ impl Display for Program {
         write!(f, "program entry=f{} globals=", self.entry.0)?;
         list(f, self.globals.iter().map(|id| format!("f{}", id.0)))?;
         writeln!(f)?;
+        if !self.entry_params.is_empty() {
+            writeln!(f, "  params")?;
+        }
+        for (index, param) in self.entry_params.iter().enumerate() {
+            write!(f, "    p{index} {:?} ", param.leaf)?;
+            match param.optional {
+                Some((some, none)) => writeln!(f, "optional some={some} none={none}")?,
+                None => writeln!(f, "required")?,
+            }
+        }
         writeln!(f, "  constants")?;
         for (index, constant) in self.constants.iter().enumerate() {
             match constant {

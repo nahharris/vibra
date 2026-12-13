@@ -100,7 +100,12 @@ fn audit(source: &str) -> Vec<String> {
         }
         seen_arms.extend(arms);
     }
-    let stepped: Vec<&str> = STEPPED.iter().map(|kind| kind.name()).collect();
+    // The parameters of the entry are no instruction: no arm steps them.
+    let stepped: Vec<&str> = STEPPED
+        .iter()
+        .filter(|kind| **kind != InstKind::EntryParams)
+        .map(|kind| kind.name())
+        .collect();
     if seen_arms != stepped {
         found.push(format!(
             "the arms are {seen_arms:?} and `STEPPED` is {stepped:?}"
@@ -141,8 +146,10 @@ fn the_table_has_one_row_for_each_stepped_kind() {
     for (kind, methods) in METHODS {
         let distinct: BTreeSet<&str> = methods.iter().copied().collect();
         assert_eq!(distinct.len(), methods.len(), "{kind:?}");
-        // Only a jump is no call of the context.
-        assert_eq!(methods.is_empty(), *kind == InstKind::Jump, "{kind:?}");
+        // Only a jump and the parameters of the entry, which have no arm,
+        // are no call of the context.
+        let no_call = matches!(kind, InstKind::Jump | InstKind::EntryParams);
+        assert_eq!(methods.is_empty(), no_call, "{kind:?}");
     }
     let intrinsic = METHODS
         .iter()

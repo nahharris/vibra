@@ -81,4 +81,8 @@ pub mod kind {
     pub const WRAPPER: u8 = 8;
     /// A function value.
     pub const FUNCTION: u8 = 9;
+    /// A sealed grant: one cell, the index of the grant in the token table of
+    /// the context that owns the arena. The object names a token and never
+    /// holds one.
+    pub const GRANT: u8 = 10;
 }

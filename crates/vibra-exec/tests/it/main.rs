@@ -21,6 +21,7 @@ use vibra_ir::Trap;
 use vibra_ir::external::IntegerType;
 
 mod fuzz;
+mod grants;
 mod inst_kinds;
 mod intrinsic;
 mod kinds;
@@ -108,17 +109,28 @@ fn verified_wraps_exactly_the_programs_that_verify() {
 }
 
 #[test]
-fn v1_roots_exist_and_take_no_operands() {
+fn v1_roots_exist_and_take_only_the_entry_parameters() {
     assert_eq!(rejected(&program(Vec::new())), VerifyErrorKind::NoFunctions);
 
     let mut missing = entry(1, vec![block(vec![scalar(0, 0)], ret(0))]);
     missing.entry = FuncId(9);
     assert_eq!(rejected(&missing), VerifyErrorKind::MissingRoot(FuncId(9)));
 
+    // An entry takes no environment: nothing builds a function value of it.
+    let closure = program(vec![function(0, true, 1, vec![block(Vec::new(), ret(0))])]);
+    assert_eq!(
+        rejected(&closure),
+        VerifyErrorKind::RootTakesOperands(FuncId(0))
+    );
+
+    // An entry of one parameter in a program that carries no entry parameter.
     let takes = program(vec![function(1, false, 1, vec![block(Vec::new(), ret(0))])]);
     assert_eq!(
         rejected(&takes),
-        VerifyErrorKind::RootTakesOperands(FuncId(0))
+        VerifyErrorKind::EntryParamCount {
+            expected: 1,
+            found: 0
+        }
     );
 
     let mut initializer = entry(1, vec![block(vec![scalar(0, 0)], ret(0))]);
@@ -126,6 +138,18 @@ fn v1_roots_exist_and_take_no_operands() {
     assert_eq!(
         rejected(&initializer),
         VerifyErrorKind::MissingRoot(FuncId(4))
+    );
+
+    // An initializer takes no parameter, whatever the entry takes.
+    let takes_one = || function(1, false, 1, vec![block(Vec::new(), ret(0))]);
+    let parameterised = program(vec![
+        function(0, false, 1, vec![block(vec![scalar(0, 0)], ret(0))]),
+        takes_one(),
+    ])
+    .with_globals(vec![FuncId(1)]);
+    assert_eq!(
+        rejected(&parameterised),
+        VerifyErrorKind::RootTakesOperands(FuncId(1))
     );
 }
 

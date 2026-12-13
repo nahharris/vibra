@@ -17,6 +17,10 @@
 //! [`Code::step`] runs the top frame from its resume block to its next
 //! checkpoint. It is a test instrument of the toolchain and no command of the
 //! CLI reaches it.
+//!
+//! A program whose entry has parameters is run by [`Evaluator::entry`], the
+//! [`Run`] that fills them with the grants startup bound. No arm steps a
+//! parameter, and no instruction makes a grant.
 
 use vibra_exec::{
     BlockId, Callee, Constant, FuncId, Function, Inst, InstKind, IntOp as ExecInt,
@@ -25,12 +29,17 @@ use vibra_exec::{
 };
 use vibra_ir::Trap;
 use vibra_ir::arena::{class, kind};
+use vibra_nexus::entry::{EntryParam, Run};
 use vibra_nexus::{
     ABI_VERSION, Code, Context, Halt, INTRINSICS, IntOp, Requirements, ScalarOp, Step,
 };
 
 /// The kinds the stepper executes. [`Evaluator::new`] rejects a program that
 /// holds any other kind, by the kind's name, before it runs anything.
+///
+/// `EntryParams` is the kind of a program whose entry has parameters. It is
+/// no instruction: [`Evaluator::entry`] fills the parameters before the first
+/// step.
 pub const STEPPED: &[InstKind] = &[
     InstKind::Scalar,
     InstKind::Constant,
@@ -51,12 +60,13 @@ pub const STEPPED: &[InstKind] = &[
     InstKind::Global,
     InstKind::Return,
     InstKind::Trap,
+    InstKind::EntryParams,
 ];
 
 /// The methods of [`Context`] the arm of each kind of [`STEPPED`] calls, by
 /// name, in the order of [`STEPPED`]. A kind whose arm chooses between two
-/// methods lists both, and `Jump`, which only names the next block, lists
-/// none.
+/// methods lists both. `Jump`, which only names the next block, lists none,
+/// and so does `EntryParams`, which has no arm.
 ///
 /// An arm reaches the context only through `via!`, which names the arm's kind
 /// and the method and compiles only when this table lists the method under
@@ -83,6 +93,7 @@ pub const METHODS: &[(InstKind, &[&str])] = &[
     (InstKind::Global, &["global"]),
     (InstKind::Return, &["ret"]),
     (InstKind::Trap, &["trap"]),
+    (InstKind::EntryParams, &[]),
 ];
 
 const fn same(left: &[u8], right: &[u8]) -> bool {
@@ -258,7 +269,45 @@ impl<'p> Evaluator<'p> {
         self.program.program().globals.len()
     }
 
-    /// Pushes the entry frame.
+    /// The parameters of the program's entry, in the form [`Run`] takes them.
+    #[must_use]
+    pub fn entry_params(&self) -> Vec<EntryParam> {
+        self.program
+            .program()
+            .entry_params
+            .iter()
+            .map(|param| EntryParam {
+                leaf: param.leaf.clone(),
+                optional: param.optional,
+            })
+            .collect()
+    }
+
+    /// The run of the program's entry over this stepper: `params` are
+    /// [`Evaluator::entry_params`], `quota` the checkpoints of one call of the
+    /// dispatcher, and `limit` the bytes the run's context admits.
+    #[must_use]
+    pub fn entry<'c>(
+        &'c self,
+        params: &'c [EntryParam],
+        quota: u64,
+        limit: u64,
+    ) -> Run<'c> {
+        let program = self.program.program();
+        let entry = program.entry;
+        Run {
+            code: self,
+            entry: entry.0,
+            slots: program.function(entry).map_or(0, |entry| entry.slots),
+            quota,
+            limit,
+            globals: u32::try_from(program.globals.len()).unwrap_or(u32::MAX),
+            params,
+            origins: &program.origins,
+        }
+    }
+
+    /// Pushes the entry frame and fills none of its parameters.
     ///
     /// # Errors
     ///
@@ -348,6 +397,8 @@ impl<'p> Evaluator<'p> {
                     ObjectKind::Record => kind::RECORD,
                     ObjectKind::Enum => kind::VARIANT,
                     ObjectKind::Wrapper => kind::WRAPPER,
+                    // The sealed kind, which verification rejects: no
+                    // instruction makes a grant.
                     _ => return Err(defect(ctx)),
                 };
                 via!(ctx, Build, build(dst.0, kind, *variant, &slots(cells)))

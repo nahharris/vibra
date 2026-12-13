@@ -2,8 +2,8 @@
 
 use vibra_diagnostics::ByteSpan;
 use vibra_exec::{
-    Block, BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst,
-    ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
+    Block, BlockId, Callee, ConstId, Constant, EntryParam, FuncId, Function, GlobalId,
+    Inst, ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
 };
 use vibra_ir::external::CompilerIntrinsic;
 use vibra_ir::{SourceOrigin, Trap};
@@ -135,6 +135,16 @@ fn everything() -> Program {
         }],
     );
     Program::new(vec![main, closure], FuncId(0))
+        .with_entry_params(vec![
+            EntryParam {
+                leaf: "@dir".to_owned(),
+                optional: None,
+            },
+            EntryParam {
+                leaf: "@log".to_owned(),
+                optional: Some((1, 0)),
+            },
+        ])
         .with_globals(vec![FuncId(0)])
         .with_constants(vec![
             Constant::Str("hi\n".to_owned()),
@@ -148,6 +158,9 @@ fn everything() -> Program {
 }
 
 const EXPECTED: &str = r#"program entry=f0 globals=[f0]
+  params
+    p0 "@dir" required
+    p1 "@log" optional some=1 none=0
   constants
     c0 str "hi\n"
     c1 bytes [1, 255]
@@ -211,6 +224,25 @@ fn changes() -> Vec<(&'static str, Change)> {
         ("entry", |p| p.entry = FuncId(1)),
         ("globals", |p| p.globals.push(FuncId(1))),
         ("global target", |p| p.globals = vec![FuncId(1)]),
+        ("entry param leaf", |p| {
+            p.entry_params[0].leaf = "@log".to_owned();
+        }),
+        ("entry param becomes optional", |p| {
+            p.entry_params[0].optional = Some((1, 0));
+        }),
+        ("entry param becomes required", |p| {
+            p.entry_params[1].optional = None;
+        }),
+        ("entry param some", |p| {
+            p.entry_params[1].optional = Some((2, 0));
+        }),
+        ("entry param none", |p| {
+            p.entry_params[1].optional = Some((1, 2));
+        }),
+        ("entry param count", |p| {
+            p.entry_params.pop();
+        }),
+        ("entry params", |p| p.entry_params.clear()),
         ("constant text", |p| {
             p.constants[0] = Constant::Str("hi".to_owned());
         }),
@@ -435,6 +467,21 @@ fn every_scalar_operation_prints_its_own_line() {
             );
         }
     }
+}
+
+#[test]
+fn an_entry_without_parameters_prints_no_params_section() {
+    let mut program = everything();
+    program.entry_params.clear();
+    let text = program.to_string();
+    assert_eq!(
+        text,
+        EXPECTED.replace(
+            "  params\n    p0 \"@dir\" required\n    p1 \"@log\" optional some=1 none=0\n",
+            ""
+        )
+    );
+    assert!(text.starts_with("program entry=f0 globals=[f0]\n  constants\n"));
 }
 
 #[test]

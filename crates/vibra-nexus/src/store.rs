@@ -17,9 +17,14 @@
 //! Every byte of a live block, and every byte a context charges for its
 //! frames, counts against one limit. Reaching it is [`StoreError::Exhausted`],
 //! the host event of memory exhaustion, never a trap.
+//!
+//! A value of kind `GRANT` is sealed: the context makes it when it installs a
+//! grant, and the store's public operations neither allocate one, nor write a
+//! cell of one, nor read one. Its one cell is an index into the context's
+//! token table, so no byte of a token is in the store.
 
 use vibra_ir::arena::{
-    STRIDE_BYTES, STRIDE_CELLS, STRIDE_CHARS, cells_offset, class, header,
+    STRIDE_BYTES, STRIDE_CELLS, STRIDE_CHARS, cells_offset, class, header, kind,
 };
 
 /// The first offset a block may have. Offset `0` is never a value.
@@ -239,7 +244,8 @@ impl Store {
     /// # Errors
     ///
     /// [`StoreError::Exhausted`] when the limit or the host does not admit the
-    /// block, and [`StoreError::Fault`] for a stride that is no layout.
+    /// block, and [`StoreError::Fault`] for a stride that is no layout and for
+    /// the sealed kind, which no build makes.
     pub fn alloc(
         &mut self,
         kind: u8,
@@ -247,6 +253,45 @@ impl Store {
         len: u32,
         variant: u32,
     ) -> Done<Ref> {
+        if kind == kind::GRANT {
+            return Err(StoreError::Fault);
+        }
+        self.allocate(kind, stride, len, variant)
+    }
+
+    /// Every byte the store has handed out, live or free.
+    #[cfg(test)]
+    pub(crate) fn arena_bytes(&self) -> &[u8] {
+        let end = usize::try_from(self.bump).unwrap_or(usize::MAX);
+        self.memory.get(..end).unwrap_or(&self.memory)
+    }
+
+    /// Allocates the sealed object that names entry `index` of the token
+    /// table of the context that owns this store.
+    pub(crate) fn seal_grant(&mut self, index: u32) -> Done<Ref> {
+        let value = self.allocate(kind::GRANT, STRIDE_CELLS, 1, 0)?;
+        self.write_cell(value, 1, 0, Cell::i64(u64::from(index)))?;
+        Ok(value)
+    }
+
+    /// The entry of the token table a sealed object names.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Fault`] for a value that is no sealed grant, whatever
+    /// its cells hold.
+    pub(crate) fn grant_index(&self, value: Ref) -> Done<u32> {
+        if self.kind(value)? != kind::GRANT || self.layout(value, STRIDE_CELLS)? != 1 {
+            return Err(StoreError::Fault);
+        }
+        let index = self.read_cell(value, 1, 0)?;
+        if index.class != class::I64 {
+            return Err(StoreError::Fault);
+        }
+        u32::try_from(index.bits).map_err(|_| StoreError::Fault)
+    }
+
+    fn allocate(&mut self, kind: u8, stride: u32, len: u32, variant: u32) -> Done<Ref> {
         let payload = match stride {
             STRIDE_CELLS => {
                 u64::from(len.div_ceil(8)) * 8
@@ -453,15 +498,23 @@ impl Store {
         })
     }
 
+    /// The component count of a cells-layout value that is not sealed.
+    fn open_cells(&self, value: Ref) -> Done<u32> {
+        if self.kind(value)? == kind::GRANT {
+            return Err(StoreError::Fault);
+        }
+        self.layout(value, STRIDE_CELLS)
+    }
+
     /// One cell of a cells-layout value, borrowed: the caller takes its own
     /// reference with [`Store::dup_cell`] if it keeps it.
     ///
     /// # Errors
     ///
-    /// [`StoreError::Fault`] for a value of another layout or an index outside
-    /// it.
+    /// [`StoreError::Fault`] for a value of another layout, an index outside
+    /// it, and a sealed value, which has no cell to read.
     pub fn cell(&self, value: Ref, index: u32) -> Done<Cell> {
-        let len = self.layout(value, STRIDE_CELLS)?;
+        let len = self.open_cells(value)?;
         self.read_cell(value, len, index)
     }
 
@@ -470,9 +523,13 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// As [`Store::cell`].
+    /// As [`Store::cell`]: a sealed value is never written.
     pub fn set_cell(&mut self, value: Ref, index: u32, cell: Cell) -> Done<()> {
-        let len = self.layout(value, STRIDE_CELLS)?;
+        let len = self.open_cells(value)?;
+        self.write_cell(value, len, index, cell)
+    }
+
+    fn write_cell(&mut self, value: Ref, len: u32, index: u32, cell: Cell) -> Done<()> {
         if index >= len {
             return Err(StoreError::Fault);
         }
@@ -548,7 +605,6 @@ impl Store {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 mod tests {
-    use vibra_ir::arena::kind;
     use vibra_ir::external::CompilerIntrinsic;
     use vibra_native::arena::{Fault, call};
 
