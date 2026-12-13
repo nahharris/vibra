@@ -1,5 +1,5 @@
-//! A checked program is refused by the lowering, by the name of its first
-//! form, before anything is written.
+//! The build reports the lowering's refusal of an unsupported `I32` literal
+//! before writing either the work directory or the executable.
 
 use vibra_build::{BuildError, Target, build_executable};
 use vibra_ir::{CheckedModuleSet, CheckedProgram, ModuleSetParts, Type};
@@ -29,7 +29,7 @@ fn the_lowerings_refusal_is_the_builds_and_nothing_is_written() {
         assert!(
             matches!(
                 &error,
-                BuildError::Lower(LowerError::NotLowered(name)) if *name == form::LITERAL
+                BuildError::Lower(LowerError::NotLowered(name)) if *name == form::OTHER_LITERAL
             ),
             "{error}"
         );

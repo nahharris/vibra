@@ -42,8 +42,8 @@ executor until the lowering, instruction, and launcher steps land.
 | `vibra-actors` | kept, untouched | The actor kernel, with no dependency | Nothing: actors are the concurrency release's |
 
 A construct the old lowering admitted and the slice does not is named in
-the gap inventory, never dropped: indirect calls and closures, module
-values, the unchecked integer operations, `if`, and every form of the old
+the gap inventory, never dropped: indirect calls and closures,
+the unchecked integer operations, `if`, and every form of the old
 `form::ALL` that the new IR still has. The old suite's tests listed in the
 [remainder](../../nexus/x2-01-remainder.md) have no home in the tree; each
 row of that list that names a behaviour of the slice is a row of a step
@@ -61,7 +61,8 @@ list.
 
 | Checked form | Lowered as |
 | --- | --- |
-| a literal of `Bool`, `U8`, `Str`, `Void` | a scalar or a constant reference |
+| a checked literal of `Bool`, `U8`, `Str`, `Void` | a scalar or a constant reference |
+| a read of a module value, including the prelude's `true` and `false` | a Global transfer runs the initializer function once on the first read |
 | a variable, `let`, a sequence, `return` | slots, moves, and a Return transfer |
 | `let … else` and a pattern of one case or one wrapper | a variant test, a branch, cell reads |
 | a one-arm `match` whose pattern cannot fail (such as an irrefutable destructuring `let` over one wrapper or one case); a `match` of two or more arms stays refused under its own name | cell reads and slot bindings |

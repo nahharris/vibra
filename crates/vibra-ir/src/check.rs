@@ -980,11 +980,7 @@ impl Checker<'_> {
                 CallTarget::Contract(call) => {
                     let callee = self.contract_callee(call)?;
                     if let Some(facts) = sink.facts() {
-                        facts.calls.extend(contract_targets(
-                            &self.tables,
-                            &call.interface,
-                            &call.member,
-                        ));
+                        facts.calls.extend(contract_targets(&self.tables, call));
                     }
                     callee
                 }

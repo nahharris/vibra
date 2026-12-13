@@ -21,9 +21,10 @@ use crate::external::CompilerIntrinsic;
 use crate::external::host::{HostOp, TestWorldOp};
 use crate::instantiation::{check_built_dicts, check_instantiations};
 use crate::{
-    Constant, ExitGuard, FnType, Guard, Implementation, InterfaceDefinition, IrError,
-    Library, LibraryTypes, Node, OpenScope, Row, SignatureRecord, SourceOrigin,
-    Substitution, Type, TypeBody, TypeDefinition, TypeId,
+    Constant, ContractCall, ExitGuard, FnType, Guard, Implementation,
+    InterfaceDefinition, IrError, Library, LibraryTypes, Node, OpenScope, Row,
+    SignatureRecord, SourceOrigin, Substitution, Type, TypeBody, TypeDefinition,
+    TypeId, select_implementation,
 };
 
 /// A module value: an immutable, typed, lazily initialized `let`.
@@ -183,9 +184,10 @@ pub enum Callable {
 pub struct Facts {
     /// The module values it reads.
     pub reads: BTreeSet<usize>,
-    /// The functions it enters directly: direct calls, every implementation
-    /// and default a contract call may select, the invariant predicates of
-    /// its constructions, and the `Ordered.compare` members a dict uses.
+    /// The functions it enters directly. A static contract call contributes
+    /// only its selected member. Other contract calls contribute every
+    /// implementation and default the member may select. Also includes
+    /// direct calls, invariant predicates and a dict's `Ordered.compare` members.
     pub calls: BTreeSet<usize>,
     /// The callables it creates as values, each with its type.
     pub values: Vec<(Callable, Type)>,
@@ -366,8 +368,45 @@ pub(crate) struct Gathered {
     pub(crate) closures: Vec<(Type, Facts)>,
 }
 
-/// The functions a contract call of `member` on `interface` may select.
+/// A closed dispatch key selects one implementation. An interface value
+/// carries its evidence at runtime. Structural conformance without a named
+/// implementation can involve several component implementations.
+fn static_target(tables: &Tables<'_>, call: &ContractCall) -> Option<usize> {
+    if call.receiver.is_interface_value()
+        || call.receiver.is_open()
+        || call.arguments.iter().any(Type::is_open)
+    {
+        return None;
+    }
+    let (implementation, _) = select_implementation(
+        tables.implementations,
+        &call.receiver,
+        &call.interface,
+        &call.arguments,
+        |_, _, _| None,
+    )
+    .ok()??;
+    implementation.member(&call.member).or_else(|| {
+        tables
+            .interfaces
+            .get(&call.interface)?
+            .member(&call.member)?
+            .default
+    })
+}
+
 pub(crate) fn contract_targets(
+    tables: &Tables<'_>,
+    call: &ContractCall,
+) -> BTreeSet<usize> {
+    match static_target(tables, call) {
+        Some(target) => BTreeSet::from([target]),
+        None => all_member_targets(tables, &call.interface, &call.member),
+    }
+}
+
+/// Dynamic calls and implicit dictionary comparisons have no single target.
+fn all_member_targets(
     tables: &Tables<'_>,
     interface: &TypeId,
     member: &str,
@@ -393,7 +432,7 @@ pub(crate) fn ordered_targets(tables: &Tables<'_>) -> BTreeSet<usize> {
     tables
         .library
         .get(Library::Ordered)
-        .map(|ordered| contract_targets(tables, ordered, "compare"))
+        .map(|ordered| all_member_targets(tables, ordered, "compare"))
         .unwrap_or_default()
 }
 
@@ -1030,6 +1069,13 @@ impl CheckedModuleSet {
     #[must_use]
     pub fn implementations(&self) -> &[Implementation] {
         &self.implementations
+    }
+
+    /// The function selected by a checked contract call when dispatch is
+    /// static, including an inherited default.
+    #[must_use]
+    pub fn static_contract_target(&self, call: &ContractCall) -> Option<usize> {
+        static_target(&self.tables(), call)
     }
 
     /// The static dependency edges of every body.

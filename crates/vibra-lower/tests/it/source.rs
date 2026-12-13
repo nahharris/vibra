@@ -1,0 +1,616 @@
+//! Differential checks over the same in-memory project and source bytes.
+
+use std::path::Path;
+use vibra_exec::{Program, Terminator, verified};
+use vibra_ir::authority::{
+    GrantToken, HostCompletion, HostContext, HostFault, HostRequest, Issued,
+    NarrowRequest, Narrowed, Receipt,
+};
+use vibra_ir::external::host::TestWorldOp;
+use vibra_ir::{CheckedProgram, Type, Value, arena::kind, value_document};
+use vibra_lower::{form, lower};
+use vibra_nexus::{Cell, Context, Outcome, UNBOUNDED, run};
+use vibra_nexus_eval::Evaluator;
+use vibra_workspace::{
+    Discovery, Expectations, RealTree, WorkspaceCapture, check_snapshot,
+    edit::staged::StagedTree,
+    eval::{EVAL_LIMITS, EvalOutcome, EvalRequest, eval},
+};
+
+const PROJECT: &str = r#"{format: @project.v2 package: {name: "core" version: "0.1.0"}
+targets: [{name: @app kind: @lib root: "src/app"}] dependencies: [:]}"#;
+const LIMIT: u64 = 256 * 1024 * 1024;
+
+fn checked(source: &str) -> (WorkspaceCapture, CheckedProgram) {
+    let root = &Path::new(env!("CARGO_MANIFEST_DIR"))
+        .canonicalize()
+        .unwrap();
+    let real = RealTree::new();
+    let mut staged = StagedTree::new(&real);
+    staged.write(root.join("project.vibon"), PROJECT.as_bytes().to_vec());
+    staged.write(root.join("src/app/core.vib"), source.as_bytes().to_vec());
+    let capture = WorkspaceCapture::capture_in(&staged, root, Discovery::Exact);
+    let snapshot = capture
+        .snapshot()
+        .unwrap_or_else(|| panic!("{:?}", capture.diagnostics()));
+    let check = check_snapshot(snapshot, None, &Expectations::default());
+    assert!(!check.has_errors(), "{source}\n{:?}", check.diagnostics());
+    let result = check.check().unwrap();
+    let set = result.module_set().unwrap();
+    let entry = result
+        .functions()
+        .iter()
+        .find(|(name, _)| name == "app.core.sample")
+        .unwrap()
+        .1;
+    let program = CheckedProgram::for_entry(set.clone(), entry).unwrap();
+    (capture, program)
+}
+
+struct Refusing;
+impl HostContext for Refusing {
+    fn host(&mut self, _: HostRequest<'_>) -> Result<HostCompletion, HostFault> {
+        panic!("unexpected submission")
+    }
+    fn commit(&mut self, _: Receipt) -> Result<(), HostFault> {
+        panic!("unexpected commit")
+    }
+    fn narrow(&mut self, _: NarrowRequest<'_>) -> Result<Narrowed, HostFault> {
+        panic!("unexpected narrowing")
+    }
+    fn test_world(
+        &mut self,
+        _: TestWorldOp,
+        _: GrantToken,
+        _: &[Value],
+        _: u64,
+    ) -> Result<Issued, HostFault> {
+        panic!("unexpected test world")
+    }
+}
+
+/// Inspect the actual cells, including the layout of every returned object.
+fn compare(ctx: &mut Context<'_>, expected: &Value) {
+    let mut pending = vec![(ctx.result(), expected)];
+    while let Some((cell, value)) = pending.pop() {
+        match value {
+            Value::U8(n) => assert_eq!(cell, Cell::i32(u32::from(*n))),
+            Value::Void => assert_eq!(cell, Cell::i32(0)),
+            Value::Str(text) => {
+                assert_eq!(&ctx.store().text(cell.as_ref().unwrap()).unwrap(), text)
+            }
+            Value::Variant { case, .. } if case == "true" || case == "false" => {
+                assert_eq!(cell, Cell::i32(u32::from(case == "true")))
+            }
+            Value::Wrapper(inner) => {
+                let object = cell.as_ref().unwrap();
+                assert_eq!(ctx.store().kind(object).unwrap(), kind::WRAPPER);
+                pending.push((ctx.store().cell(object, 0).unwrap(), inner));
+            }
+            Value::List(items) => {
+                let object = cell.as_ref().unwrap();
+                assert_eq!(ctx.store().kind(object).unwrap(), kind::LIST);
+                assert_eq!(ctx.store().len(object).unwrap() as usize, items.len());
+                for (i, item) in items.iter().enumerate() {
+                    pending.push((ctx.store().cell(object, i as u32).unwrap(), item));
+                }
+            }
+            Value::Variant { case, fields } => {
+                let object = cell.as_ref().unwrap();
+                assert_eq!(ctx.store().kind(object).unwrap(), kind::VARIANT);
+                let index = match case.as_str() {
+                    "none" => 0,
+                    "some" => 1,
+                    _ => panic!("{case}"),
+                };
+                assert_eq!(ctx.store().variant(object).unwrap(), index);
+                assert_eq!(ctx.store().len(object).unwrap() as usize, fields.len());
+                for (i, (_, field)) in fields.iter().enumerate() {
+                    pending.push((ctx.store().cell(object, i as u32).unwrap(), field));
+                }
+            }
+            _ => panic!("no comparison for {value:?}"),
+        }
+    }
+}
+
+fn agrees(source: &str, expected: Value) -> Program {
+    let (capture, checked) = checked(source);
+    let program = lower(&checked).unwrap_or_else(|error| panic!("{source}\n{error}"));
+    let code = Evaluator::from_verified(verified(&program).unwrap()).unwrap();
+    let set = checked.module_set();
+    let Type::Fn(sig) = set.functions()[checked.entry()].signature.type_info() else {
+        panic!()
+    };
+    let outcome = eval(
+        &capture,
+        &EvalRequest {
+            subject: "@app.core.sample",
+            arguments: &[],
+            expectations: &Expectations::default(),
+        },
+        EVAL_LIMITS,
+    )
+    .outcome;
+    let EvalOutcome::Value { value, .. } = outcome else {
+        panic!("{source}\n{outcome:?}")
+    };
+    assert_eq!(
+        value,
+        value_document(&expected, &sig.result, set.types()).unwrap(),
+        "{source}"
+    );
+    for quota in [1, UNBOUNDED] {
+        let mut host = Refusing;
+        let mut ctx = Context::new(LIMIT, code.globals(), &mut host);
+        code.start(&mut ctx).unwrap();
+        loop {
+            match run(&mut ctx, &code, quota) {
+                Outcome::Completed => break,
+                Outcome::Yielded => {}
+                other => panic!("{source}\n{other:?}"),
+            }
+        }
+        compare(&mut ctx, &expected);
+        let result = ctx.result();
+        ctx.store().drop_cell(result).unwrap();
+        assert_eq!(ctx.live_size(), 0, "{source}");
+    }
+    let count = program
+        .functions
+        .iter()
+        .flat_map(|f| &f.blocks)
+        .map(|b| b.insts.len() + 1)
+        .sum::<usize>();
+    assert_eq!(count, program.origins.len());
+    let module = capture.snapshot().unwrap().modules().next().unwrap();
+    for origin in &program.origins {
+        let text = if origin.source_id() == module.source_id() {
+            source
+        } else {
+            vibra_workspace::library_source(origin.source_id()).unwrap()
+        };
+        assert!(!origin.span().text(text).unwrap().is_empty());
+    }
+    program
+}
+
+#[test]
+fn values_alone_and_nested() {
+    for (ty, expr, expected) in [
+        ("Bool", "Bool.true()", Value::bool(true)),
+        ("Bool", "Bool.false()", Value::bool(false)),
+        ("U8", "255u8", Value::U8(255)),
+        ("Void", "void", Value::Void),
+        ("Str", "\"héllo\"", Value::Str("héllo".into())),
+        (
+            "ExitCode",
+            "ExitCode(37u8)",
+            Value::Wrapper(Box::new(Value::U8(37))),
+        ),
+        (
+            "Option(U8)",
+            "Option.some(value: 7u8)",
+            Value::Variant {
+                case: "some".into(),
+                fields: vec![("value".into(), Value::U8(7))],
+            },
+        ),
+        (
+            "Option(U8)",
+            "Option.none()",
+            Value::Variant {
+                case: "none".into(),
+                fields: vec![],
+            },
+        ),
+        (
+            "List(Str)",
+            "[\"a\" \"b\"]",
+            Value::List(vec![Value::Str("a".into()), Value::Str("b".into())]),
+        ),
+    ] {
+        let imports = if ty == "ExitCode" {
+            "use @std.process.ExitCode enduse"
+        } else {
+            ""
+        };
+        let source =
+            format!("{imports}\nfn sample returns r: {ty} do return {expr} endfn");
+        agrees(&source, expected.clone());
+        let source = format!("{imports}\nfn hold takes {{x: {ty}}} returns r: List({ty}) do return [x x] endfn
+            fn sample returns r: List({ty}) do let x: {ty} be {expr} endlet return hold(x) endfn");
+        agrees(&source, Value::List(vec![expected.clone(), expected]));
+        let negative = source.replace(
+            "do return [x x]",
+            "do if Bool.true() then void endif return [x x]",
+        );
+        assert_eq!(super::refusal(&checked(&negative).1), form::IF);
+    }
+}
+
+#[test]
+fn tail_transfer_has_constant_space() {
+    let (_, checked) = checked(
+        "fn spin takes {x: U8} returns r: U8 do return spin(x) endfn
+        fn sample returns r: U8 do return spin(1u8) endfn",
+    );
+    let program = lower(&checked).unwrap();
+    for function in &program.functions {
+        assert!(matches!(
+            function.blocks[0].term,
+            Terminator::TailCall { .. }
+        ));
+    }
+    let code = Evaluator::new(&program).unwrap();
+    let mut host = Refusing;
+    let mut ctx = Context::new(LIMIT, 0, &mut host);
+    code.start(&mut ctx).unwrap();
+    assert_eq!(run(&mut ctx, &code, 1), Outcome::Yielded);
+    let live = ctx.live_size();
+    let mut ctx = Context::new(LIMIT, 0, &mut host);
+    code.start(&mut ctx).unwrap();
+    assert_eq!(run(&mut ctx, &code, 100_000), Outcome::Yielded);
+    assert_eq!(ctx.depth(), 1);
+    assert_eq!(ctx.stats().max_depth, 1);
+    assert_eq!(ctx.stats().tail_transfers, 100_000);
+    assert!(
+        program.functions[ctx.function().unwrap() as usize]
+            .name
+            .ends_with(".spin")
+    );
+    assert_eq!(ctx.live_size(), live);
+}
+
+#[test]
+fn multi_arm_match_in_callee_is_refused() {
+    let (_, checked) = checked("fn select takes {x: Bool} returns r: U8 do return match x case true 1u8 case false 2u8 endmatch endfn
+        fn sample returns r: U8 do return select(Bool.true()) endfn");
+    assert_eq!(super::refusal(&checked), form::MATCH);
+}
+
+const CORE: &str = "
+interface Read
+  fn get takes {x: Self} returns result: U8 endfn
+endinterface
+type Box of U8
+  impl Read
+    fn get takes {x: Self} returns result: U8 do
+      let Box(n) be x endlet
+      return n
+    endfn
+  endimpl
+endtype
+type Tag case one {item: U8} endtype
+fn id takes {n: U8} returns r: U8 do return n endfn
+fn maybe takes {n: U8} returns r: Option(U8) do return Option.some(value: n) endfn
+fn absent returns r: Option(U8) do return Option.none() endfn
+fn leaf returns r: U8 do return 19u8 endfn";
+
+fn both(source: &str, expected: Value) -> Program {
+    let positive = format!("{CORE}\n{source}");
+    let program = agrees(&positive, expected);
+    let negative = positive.replacen(
+        "return 19u8",
+        "return if Bool.true() then 19u8 else 20u8 endif",
+        1,
+    );
+    assert_eq!(
+        super::refusal(&checked(&negative).1),
+        form::IF,
+        "{negative}"
+    );
+    program
+}
+
+/// Each pair is its own checked program, with its own negative twin.
+#[test]
+fn forms_in_each_position() {
+    let positions = [
+        "$",
+        "do void $ enddo",
+        "do let localN be $ endlet localN enddo",
+        "do let _ be $ endlet 19u8 enddo",
+        "do let Box(wrappedN) be Box($) endlet wrappedN enddo",
+        "do let Tag.one(item: taggedN) be Tag.one(item: $) endlet taggedN enddo",
+        "do let Option.some(value: foundN) be maybe($) else return [] endlet foundN enddo",
+        "do let _ be [$] endlet 19u8 enddo",
+        "id($)",
+        "Read.get(Box($))",
+        "match Box($) case Box(boundN) boundN endmatch",
+    ];
+    for outer in positions {
+        let argument = outer.replace('N', "Outer").replace('$', "answer");
+        both(
+            &format!(
+                "let answer: U8 be leaf() endlet
+                fn sample returns r: List(U8) do return [{argument}] endfn"
+            ),
+            Value::List(vec![Value::U8(19)]),
+        );
+        for inner in positions {
+            let expr = inner.replace('N', "Inner").replace('$', "leaf()");
+            let argument = outer.replace('N', "Outer").replace('$', &expr);
+            both(
+                &format!("fn sample returns r: List(U8) do return [{argument}] endfn"),
+                Value::List(vec![Value::U8(19)]),
+            );
+        }
+    }
+}
+
+#[test]
+fn call_positions_and_fallback() {
+    for (body, forms, expected) in [
+        ("return id(leaf())", "CT", 19),
+        ("let n be id(leaf()) endlet return n", "CC", 19),
+        (
+            "let Option.some(value: n) be maybe(leaf()) else return 3u8 endlet return n",
+            "CC",
+            19,
+        ),
+        (
+            "let Option.some(value: n) be absent() else return id(leaf()) endlet return n",
+            "CCT",
+            19,
+        ),
+        ("return Read.get(Box(leaf()))", "CT", 19),
+        (
+            "return match Box(leaf()) case Box(n) id(n) endmatch",
+            "CT",
+            19,
+        ),
+        (
+            "let Option.some(value: _) be absent() else return leaf() endlet return 0u8",
+            "CT",
+            19,
+        ),
+    ] {
+        let program = both(
+            &format!("fn sample returns r: U8 do {body} endfn"),
+            Value::U8(expected),
+        );
+        let transfers = program.functions[0]
+            .blocks
+            .iter()
+            .filter_map(|b| match b.term {
+                Terminator::Call { .. } => Some('C'),
+                Terminator::TailCall { .. } => Some('T'),
+                _ => None,
+            })
+            .collect::<String>();
+        assert_eq!(transfers, forms, "{body}");
+    }
+}
+
+#[test]
+fn checked_boolean_literals_and_prelude_values() {
+    use crate::{
+        fixtures::{bool_type, node},
+        programs::{main_function, parts, program},
+    };
+    use vibra_ir::{Constant, Expr};
+    for b in [false, true] {
+        let literal = node(Expr::Literal(
+            Constant::new(bool_type(), Value::bool(b)).unwrap(),
+        ));
+        let input = program(parts(), main_function(bool_type(), literal, 0));
+        let output = lower(&input).unwrap();
+        let code = Evaluator::new(&output).unwrap();
+        for quota in [1, UNBOUNDED] {
+            let mut host = Refusing;
+            let mut ctx = Context::new(LIMIT, 0, &mut host);
+            code.start(&mut ctx).unwrap();
+            assert_eq!(run(&mut ctx, &code, quota), Outcome::Completed);
+            compare(&mut ctx, &Value::bool(b));
+        }
+        agrees(
+            &format!("fn sample returns r: Bool do return {b} endfn"),
+            Value::bool(b),
+        );
+    }
+    agrees(
+        "fn sample returns r: List(Bool) do return [true false] endfn",
+        Value::List(vec![Value::bool(true), Value::bool(false)]),
+    );
+}
+
+#[test]
+fn two_reads_enter_one_initializer() {
+    use vibra_nexus::{Code, Step};
+    struct Count<'a> {
+        code: Evaluator<'a>,
+        initializer: u32,
+        entries: std::cell::Cell<u32>,
+    }
+    impl Code for Count<'_> {
+        fn step(&self, ctx: &mut Context<'_>) -> Step {
+            if ctx.function().unwrap() == self.initializer && ctx.resume().unwrap() == 0
+            {
+                self.entries.set(self.entries.get() + 1);
+            }
+            self.code.step(ctx)
+        }
+    }
+    let program = both(
+        "let unused: U8 be 0u8 endlet
+        let answer: U8 be leaf() endlet
+        fn sample returns r: List(U8) do return [answer answer] endfn",
+        Value::List(vec![Value::U8(19), Value::U8(19)]),
+    );
+    let [initializer] = program.globals.as_slice() else {
+        panic!()
+    };
+    assert!(
+        program.functions[initializer.index()]
+            .name
+            .ends_with(".answer")
+    );
+    for quota in [1, UNBOUNDED] {
+        let code = Count {
+            code: Evaluator::new(&program).unwrap(),
+            initializer: initializer.0,
+            entries: std::cell::Cell::new(0),
+        };
+        let mut host = Refusing;
+        let mut ctx = Context::new(LIMIT, code.code.globals(), &mut host);
+        code.code.start(&mut ctx).unwrap();
+        loop {
+            match run(&mut ctx, &code, quota) {
+                Outcome::Completed => break,
+                Outcome::Yielded => {}
+                other => panic!("{other:?}"),
+            }
+        }
+        assert_eq!(code.entries.get(), 1);
+    }
+}
+
+#[test]
+fn case_and_label_order_and_checked_origins() {
+    use vibra_exec::{Inst, ObjectKind};
+    let source = "
+type Choice case zero case pair {z: U8 a: U8} endtype
+fn pick labelled {z: U8 be 0u8 a: U8 be 0u8} returns r: U8 do return z endfn
+fn sample returns r: U8 do
+    let Choice.pair(a: first z: last) be Choice.pair(a: 7u8 z: leaf()) else return 0u8 endlet
+    return pick(z: last a: first)
+endfn";
+    let program = both(source, Value::U8(19));
+    let entry = &program.functions[0];
+    assert!(matches!(
+        entry.blocks[0].insts[0],
+        Inst::Scalar { bits: 7, .. }
+    ));
+    assert!(matches!(entry.blocks[0].term, Terminator::Call { .. }));
+    assert!(matches!(
+        entry.blocks[1].insts[0],
+        Inst::Build {
+            kind: ObjectKind::Enum,
+            variant: 1,
+            ..
+        }
+    ));
+    let full = format!("{CORE}\n{source}");
+    let (_, input) = checked(&full);
+    let vibra_ir::FunctionBody::Expr(root) =
+        &input.module_set().functions()[input.entry()].body
+    else {
+        panic!()
+    };
+    let vibra_ir::Expr::LetElse { value: subject, .. } = &root.expr else {
+        panic!()
+    };
+    let vibra_ir::Expr::Construct {
+        construction: vibra_ir::Construction::Case { fields, .. },
+        ..
+    } = &subject.expr
+    else {
+        panic!()
+    };
+    assert_eq!(program.origins[0], fields[0].1.origin);
+    assert_eq!(program.origins[1], fields[1].1.origin);
+    assert_eq!(program.origins[2], subject.origin);
+    assert_eq!(program.origins[3], root.origin);
+}
+
+#[test]
+fn nested_case_tests_share_a_fallback() {
+    for (expr, expected) in [
+        ("Option.none()", 3),
+        ("Option.some(value: Option.none())", 3),
+        ("Option.some(value: Option.some(value: 29u8))", 29),
+    ] {
+        agrees(&format!("fn get returns r: Option(Option(U8)) do return {expr} endfn
+            fn sample returns r: U8 do
+                let Option.some(value: Option.some(value: n)) be get() else return 3u8 endlet
+                return n endfn"), Value::U8(expected));
+    }
+}
+
+#[test]
+fn static_contract_reaches_only_u8_equality() {
+    use vibra_ir::Body;
+    let (_, program) =
+        checked("fn sample returns r: Bool do return Equatable.equal(0u8 0u8) endfn");
+    let functions = program.module_set().functions();
+    let index = |name| functions.iter().position(|f| f.name == name).unwrap();
+    let reached = program.reachable();
+    assert!(!reached.contains(&Body::Function(index("std.bool.Bool.Equatable.equal"))));
+    assert_eq!(
+        reached,
+        [
+            Body::Function(program.entry()),
+            Body::Function(index("std.builtin.U8.Equatable.equal"))
+        ]
+    );
+    assert_eq!(super::refusal(&program), form::BODY_INTRINSIC);
+}
+
+#[test]
+fn dynamic_contract_reaches_implementations_and_default() {
+    use vibra_ir::Body;
+    let declarations = "
+        interface Read
+          fn get takes {x: Self} returns r: U8 endfn
+          fn extra takes {x: Self} returns r: U8 do return 0u8 endfn
+        endinterface
+        type Box of U8 impl Read
+          fn get takes {x: Self} returns r: U8 do return 1u8 endfn
+        endimpl endtype
+        type Other of U8 impl Read
+          fn get takes {x: Self} returns r: U8 do return 2u8 endfn
+        endimpl endtype";
+    for header in [
+        "fn readValue(T) takes {x: T} returns r: U8 given {T: Read}",
+        "fn readValue takes {x: Read} returns r: U8",
+    ] {
+        let (_, program) = checked(&format!(
+            "{declarations}
+            {header} do let _ be Read.extra(x) endlet return Read.get(x) endfn
+            fn sample returns r: U8 do return readValue(Box(1u8)) endfn"
+        ));
+        let reached = program.reachable();
+        let set = program.module_set();
+        let read = set
+            .interfaces()
+            .values()
+            .find(|i| i.id().path() == "app.core.Read")
+            .unwrap();
+        let targets = set
+            .implementations()
+            .iter()
+            .filter(|i| i.contract().interface == *read.id())
+            .filter_map(|i| i.member("get"))
+            .chain(read.member("extra").unwrap().default)
+            .collect::<Vec<_>>();
+        assert_eq!(targets.len(), 3);
+        for target in targets {
+            assert!(reached.contains(&Body::Function(target)), "{header}");
+        }
+    }
+    let source = format!(
+        "{declarations}
+        fn sample returns r: U8 do return Read.extra(Box(1u8)) endfn"
+    );
+    let program = agrees(&source, Value::U8(0));
+    assert_eq!(program.functions.len(), 2);
+}
+
+#[test]
+fn refuses_unsupported_subforms() {
+    for (source, reason) in [
+        ("fn sample returns r: I32 do return 0i32 endfn", form::OTHER_LITERAL),
+        ("fn sample returns r: U8 do let [n] be [1u8] else return 3u8 endlet return n endfn", form::OTHER_PATTERN),
+        ("proc sample returns r: U8 do return 1u8 endproc", form::PROCEDURE_BODY),
+        ("proc work returns r: U8 do return 1u8 endproc fn sample returns r: U8 do let p be work() endlet return 1u8 endfn", form::PROCEDURE_CALL),
+        ("type Good of U8 where fn takes {n: U8} returns b: Bool do return Bool.true() endfn else 0u8 endtype
+          fn sample returns r: Result(Good U8) do return Good(1u8) endfn", form::INVARIANT),
+        ("fn pick labelled {a: U8 be 7u8} returns r: U8 do return a endfn fn sample returns r: U8 do return pick() endfn", form::DEFAULT),
+        ("fn generic(T) takes {x: T} returns r: U8 given {T: Read} do return Read.get(x) endfn
+          fn sample returns r: U8 do return generic(Box(4u8)) endfn", form::DYNAMIC_CONTRACT),
+    ] {
+        let (_, program) = checked(&format!("{CORE}\n{source}"));
+        assert_eq!(super::refusal(&program), reason, "{source}");
+    }
+}

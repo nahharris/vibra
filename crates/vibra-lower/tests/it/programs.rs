@@ -1,4 +1,4 @@
-//! Hand-built checked programs: for each name of `form::ALL` a program can
+//! Hand-built checked programs: for each name of the form partition a program can
 //! reach first, one whose first form is that one.
 
 use std::sync::Arc;

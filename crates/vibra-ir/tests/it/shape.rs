@@ -453,6 +453,19 @@ fn a_contract_call_selects_the_implementation_and_its_choices() {
 }
 
 #[test]
+fn static_contract_flow_only_enters_the_selected_member() {
+    let parts = ModuleSetParts {
+        implementations: vec![iter_for(0, Type::I32, 0), iter_for(0, Type::U8, 1)],
+        ..parts(
+            vec![global("first", next_type(), next_of_list(Type::I32))],
+            vec![list_next(Type::I32, 0), list_next(Type::U8, 0)],
+        )
+    };
+    let set = CheckedModuleSet::try_new(parts).unwrap();
+    assert_eq!(set.flow().globals[0].calls, [0].into_iter().collect());
+}
+
+#[test]
 fn a_contract_call_with_other_choices_is_rejected() {
     let parts = ModuleSetParts {
         implementations: vec![iter_for(1, Type::Binder(0), 0)],

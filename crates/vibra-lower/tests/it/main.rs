@@ -1,8 +1,4 @@
-//! The host tests of `vibra-lower`: no checked program lowers, and each is
-//! refused by the name of the first form the walk meets.
-//!
-//! Every checked program here is built by hand with `vibra-ir`, as that
-//! crate's own tests build theirs; none comes from the checker.
+//! Whole-program admission, checked sources, verification and execution.
 
 #![allow(
     clippy::expect_used,
@@ -19,6 +15,7 @@ mod fixtures;
 
 mod closed;
 mod programs;
+mod source;
 
 use std::collections::BTreeSet;
 
@@ -71,17 +68,19 @@ const NEVER_FIRST: [(&str, &str); 9] = [
     ),
 ];
 
-/// 06 Native execution: "An executor that does not support an admitted
-/// operation MUST reject the program before running any of it." No form is
-/// lowered, so a program is refused by the first form it reaches, and no
-/// `Program` comes back.
+/// Every program whose first form we can construct. If that form is
+/// admitted, check the exact later refusal (these fixtures use I32).
 #[test]
-fn nothing_lowers() {
+fn first_forms_and_refusals() {
     let programs = programs::first_forms();
     for (name, program) in &programs {
         assert_eq!(
             lower(program),
-            Err(LowerError::NotLowered(name)),
+            Err(LowerError::NotLowered(if form::SLICE.contains(name) {
+                form::OTHER_LITERAL
+            } else {
+                name
+            })),
             "the program whose first form is {name}"
         );
     }
@@ -93,17 +92,34 @@ fn nothing_lowers() {
         first.len() + never.len(),
         "a name has two programs, or a program and a reason to have none"
     );
-    assert_eq!(covered, form::ALL.iter().copied().collect::<BTreeSet<_>>());
+    assert_eq!(
+        covered,
+        form::SLICE
+            .iter()
+            .chain(form::REFUSED)
+            .copied()
+            .filter(|name| !SUBFORMS.contains(name))
+            .collect::<BTreeSet<_>>()
+    );
 }
 
-/// A program whose first reachable form is a literal is refused for the
+const SUBFORMS: [&str; 6] = [
+    form::OTHER_LITERAL,
+    form::OTHER_PATTERN,
+    form::INVARIANT,
+    form::DYNAMIC_CONTRACT,
+    form::PROCEDURE_CALL,
+    form::PROCEDURE_BODY,
+];
+
+/// A program whose first reachable form is an I32 literal is refused for the
 /// literal, and for nothing after it.
 #[test]
 fn the_refusal_is_the_first_form() {
     let literal_then_match = node(Expr::Sequence(vec![int(1), a_match()]));
     assert_eq!(
         refusal(&program(parts(), main_function(Type::I32, int(1), 0))),
-        form::LITERAL
+        form::OTHER_LITERAL
     );
     // The sequence is met before the literal it holds, and the literal
     // before the `match` after it.
@@ -112,7 +128,7 @@ fn the_refusal_is_the_first_form() {
             parts(),
             main_function(Type::I32, literal_then_match, 0)
         )),
-        form::SEQUENCE
+        form::OTHER_LITERAL
     );
 }
 
@@ -166,7 +182,7 @@ fn unreachable_forms_do_not_refuse() {
         parts
     };
     let literal_entry = program(beside(), main_function(Type::I32, int(1), 0));
-    assert_eq!(refusal(&literal_entry), form::LITERAL);
+    assert_eq!(refusal(&literal_entry), form::OTHER_LITERAL);
 
     let set = literal_entry.module_set().clone();
     let match_entry = CheckedProgram::for_entry(set, 0).unwrap();
@@ -193,6 +209,8 @@ fn slice_irrefutable_let_is_a_one_arm_match_distinguished_from_multi_arm_match()
         &vibra_workspace::Expectations::default(),
     )
     .expect("slice target prepares");
+    assert!(form::SLICE.contains(&form::GLOBAL));
+    assert_eq!(refusal(&prepared.program), form::ENTRY_WITH_PARAMETERS);
     let is_code = prepared
         .program
         .module_set()
@@ -240,8 +258,39 @@ fn slice_irrefutable_let_is_a_one_arm_match_distinguished_from_multi_arm_match()
             0,
         ),
     );
-    assert_eq!(refusal(&one_arm), form::MATCH_ONE_ARM);
+    assert!(form::SLICE.contains(&form::MATCH_ONE_ARM));
+    assert_eq!(refusal(&one_arm), form::OTHER_LITERAL);
     assert_eq!(refusal(&two_arm), form::MATCH);
     assert_eq!(refusal(&refutable_one_arm), form::MATCH);
     assert_ne!(refusal(&one_arm), refusal(&two_arm));
+}
+
+/// ATK-native-lower-iterative
+#[test]
+fn atk_native_lower_iterative() {
+    use fixtures::void;
+    let mut deep = void();
+    for _ in 0..vibra_workspace::source_nesting_limit() {
+        deep = node(Expr::Let {
+            slot: None,
+            value: Box::new(void()),
+            body: Box::new(deep),
+        });
+    }
+    let long = node(Expr::Sequence((0..100_000).map(|_| void()).collect()));
+    for body in [deep, long] {
+        let checked = program(parts(), main_function(Type::Void, body, 0));
+        std::thread::scope(|scope| {
+            std::thread::Builder::new()
+                .stack_size(256 * 1024)
+                .spawn_scoped(scope, || {
+                    let output = lower(&checked).unwrap();
+                    vibra_exec::verified(&output).unwrap();
+                    assert_eq!(output.functions[0].slots, 1);
+                })
+                .unwrap()
+                .join()
+                .unwrap();
+        });
+    }
 }

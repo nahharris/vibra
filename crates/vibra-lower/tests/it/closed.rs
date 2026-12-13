@@ -51,15 +51,29 @@ fn declared(expr: &str, module_set: &str) -> Vec<String> {
     names.extend(variants(module_set, "FunctionBody"));
     names.push(form::ENTRY_WITH_PARAMETERS.to_owned());
     names.push(form::MATCH_ONE_ARM.to_owned());
+    names.extend(super::SUBFORMS.map(str::to_owned));
     names
 }
 
-/// The declared names `form::ALL` lacks.
+fn listed() -> Vec<&'static str> {
+    form::SLICE.iter().chain(form::REFUSED).copied().collect()
+}
+
+fn partition(declared: &[String], names: &[&str]) -> bool {
+    let mut expected = declared.iter().map(String::as_str).collect::<Vec<_>>();
+    expected.sort_unstable();
+    let mut actual = names.to_vec();
+    actual.sort_unstable();
+    actual.dedup();
+    actual.len() == names.len() && actual == expected
+}
+
+/// The declared names the partition lacks.
 fn unnamed(declared: &[String]) -> Vec<&str> {
     declared
         .iter()
         .map(String::as_str)
-        .filter(|name| !form::ALL.contains(name))
+        .filter(|name| !listed().contains(name))
         .collect()
 }
 
@@ -84,7 +98,15 @@ fn the_list_is_closed() {
         );
     }
     let declared = declared(EXPR_SOURCE, MODULE_SET_SOURCE);
-    assert_eq!(declared, form::ALL);
+    assert!(partition(&declared, &listed()));
+    for list in [form::SLICE, form::REFUSED] {
+        let ordered = declared
+            .iter()
+            .map(String::as_str)
+            .filter(|n| list.contains(n))
+            .collect::<Vec<_>>();
+        assert_eq!(ordered, list);
+    }
     assert_eq!(unnamed(&declared), Vec::<&str>::new());
 }
 
@@ -104,7 +126,23 @@ fn a_variant_without_a_name_is_reported() {
         } else {
             declared(&grown, MODULE_SET_SOURCE)
         };
-        assert_ne!(declared, form::ALL, "`{name}` with a variant more");
+        assert!(
+            !partition(&declared, &listed()),
+            "`{name}` with a variant more"
+        );
         assert_eq!(unnamed(&declared), [format!("{name}::Extra")]);
+    }
+}
+
+/// ATK-native-form-list-closed
+#[test]
+fn atk_native_form_list_closed() {
+    let expected = declared(EXPR_SOURCE, MODULE_SET_SOURCE);
+    let names = listed();
+    assert!(partition(&expected, &names));
+    for index in 0..names.len() {
+        let mut missing = names.clone();
+        missing.remove(index);
+        assert!(!partition(&expected, &missing), "omitted {}", names[index]);
     }
 }

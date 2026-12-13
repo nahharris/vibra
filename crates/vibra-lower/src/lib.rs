@@ -1,12 +1,8 @@
 //! Lowers a checked program to the execution IR of `vibra-exec`.
 //!
-//! No form of the checked IR is lowered: [`lower`] walks the program and
-//! answers [`LowerError::NotLowered`] with the name of the first form it
-//! meets, and never a partial program. The names are the closed list
-//! [`form::ALL`]: one for each variant of `vibra_ir::Expr`,
-//! `vibra_ir::Construction`, `vibra_ir::CallTarget`, and
-//! `vibra_ir::FunctionBody`, and one each for a one-arm irrefutable `match`,
-//! an entry guard, an exit guard, and an entry that takes parameters.
+//! [`lower`] checks all reachable bodies against [`form::SLICE`] before
+//! allocating any execution function. It refuses the first form in
+//! [`form::REFUSED`], including unsupported subforms of a variant.
 //!
 //! # The order of the walk
 //!
@@ -19,7 +15,7 @@
 //!   order the bodies were walked and, within one body, module values before
 //!   functions before callable values, each by ascending index. A body that
 //!   nothing walked reaches is never looked at.
-//! - **A function.** That the entry takes parameters; the defaults of its
+//! - **A function.** Entry parameters, procedure body, then the defaults of its
 //!   labelled parameters; its entry guard, then the guard's predicate and
 //!   consequence; its exit guard, likewise; then its body.
 //! - **A body.** A row of a registry is its own form. A source body is walked
@@ -30,9 +26,14 @@
 //!   defaults, guards, and body.
 //!
 //! Nothing here recurses on the nesting of a body: the nodes still to walk
-//! are a stack of the walk, and the bodies still to walk are a queue.
+//! are a stack of the walk, and both passes share one ordered body list.
+//!
+//! Core instructions and terminators have no origin operand. The origin
+//! table records their checked nodes in function and block order, one
+//! per instruction followed by one for the terminator of that block.
 
-use std::collections::VecDeque;
+mod emit;
+mod layout;
 use std::fmt;
 
 use vibra_exec::Program;
@@ -41,115 +42,124 @@ use vibra_ir::{
     Construction, ExitGuard, Expr, FunctionBody, Guard, MatchArm, Node, Pattern, Type,
 };
 
-/// Defines the names of [`form`] and the list of all of them together, so the
-/// list cannot omit one.
+/// Each name belongs to exactly one side of the partition.
 macro_rules! forms {
-    ($($(#[$meta:meta])* $name:ident = $text:literal;)*) => {
-        /// The names of the forms [`lower`] refuses, as [`LowerError::NotLowered`]
-        /// carries them. The lowering names a form only through these
-        /// constants, so [`form::ALL`] is every name it can return, and a
-        /// consumer that maps a name to the work that will lower it can be
-        /// checked against the list.
-        ///
-        /// A variant of the checked IR is named by its path, such as
-        /// `Expr::Literal`. The list is in the order the checked IR declares
-        /// what it names.
+    ($($list:ident { $($(#[$meta:meta])* $name:ident = $text:literal;)* })*) => {
+        /// The closed vocabulary of the pre-pass. A variant with a narrower
+        /// supported domain has an additional name for the excluded subform.
         pub mod form {
-            $($(#[$meta])* pub const $name: &str = $text;)*
-
-            /// Every name of this module, in declaration order.
-            pub const ALL: &[&str] = &[$($name),*];
+            $(
+                $($(#[$meta])* pub const $name: &str = $text;)*
+                #[doc = concat!("The ", stringify!($list), " forms in declaration order.")]
+                pub const $list: &[&str] = &[$($name),*];
+            )*
         }
     };
 }
 
 forms! {
-    /// A constant.
-    LITERAL = "Expr::Literal";
-    /// An application of a `@compiler` row.
-    INTRINSIC = "Expr::Intrinsic";
-    /// Statements run first to last.
-    SEQUENCE = "Expr::Sequence";
-    /// A read of a slot of the activation.
-    VARIABLE = "Expr::Variable";
-    /// A read of a module value.
-    GLOBAL = "Expr::Global";
-    /// A module function as a value.
-    FUNCTION = "Expr::Function";
-    /// An anonymous callable and the values it captures.
-    CLOSURE = "Expr::Closure";
-    /// A read of the environment of the closure being run.
-    CAPTURED = "Expr::Captured";
-    /// A `let`.
-    LET = "Expr::Let";
-    /// A refutable `let … else`.
-    LET_ELSE = "Expr::LetElse";
-    /// A `match` of two or more arms, or one whose pattern can fail.
-    MATCH = "Expr::Match";
-    /// An `if`.
-    IF = "Expr::If";
-    /// A construction.
-    CONSTRUCT = "Expr::Construct";
-    /// A field read of a record.
-    FIELD = "Expr::Field";
-    /// A lookup by application.
-    LOOKUP = "Expr::Lookup";
-    /// A call that is not in tail position.
-    CALL = "Expr::Call";
-    /// A call in tail position.
-    TAIL_CALL = "Expr::TailCall";
-    /// An `await`.
-    AWAIT = "Expr::Await";
-    /// A `return`.
-    RETURN = "Expr::Return";
-    /// A `try`.
-    TRY = "Expr::Try";
-    /// A value widened to an interface value type.
-    WIDEN_TO_INTERFACE = "Expr::WidenToInterface";
-    /// An atom-singleton value widened to `Atom`.
-    WIDEN_ATOM = "Expr::WidenAtom";
-    /// The callee's default for a labelled argument not written.
-    DEFAULT = "Expr::Default";
-    /// The construction of a tuple.
-    CONSTRUCTION_TUPLE = "Construction::Tuple";
-    /// The construction of a record.
-    CONSTRUCTION_RECORD = "Construction::Record";
-    /// The construction of a wrapper.
-    CONSTRUCTION_WRAPPER = "Construction::Wrapper";
-    /// The construction of a case of a variant type.
-    CONSTRUCTION_CASE = "Construction::Case";
-    /// The construction of a list.
-    CONSTRUCTION_LIST = "Construction::List";
-    /// The construction of a dict.
-    CONSTRUCTION_DICT = "Construction::Dict";
-    /// A call of a module function.
-    CALL_TARGET_DIRECT = "CallTarget::Direct";
-    /// A call of a callable value.
-    CALL_TARGET_VALUE = "CallTarget::Value";
-    /// A call of a member of an interface.
-    CALL_TARGET_CONTRACT = "CallTarget::Contract";
-    /// `requires C else V`.
-    ENTRY_GUARD = "entry guard";
-    /// `ensures C else V`.
-    EXIT_GUARD = "exit guard";
-    /// A function whose body is a checked expression.
-    BODY_EXPR = "FunctionBody::Expr";
-    /// A function bound to a row of the `@compiler` registry.
-    BODY_INTRINSIC = "FunctionBody::Intrinsic";
-    /// A member bound to a row of the host registry.
-    BODY_HOST = "FunctionBody::Host";
-    /// An entry that takes a parameter.
-    ENTRY_WITH_PARAMETERS = "entry with parameters";
-    /// A `match` of one arm whose pattern cannot fail (the checked IR form of
-    /// an irrefutable destructuring `let`).
-    MATCH_ONE_ARM = "one-arm irrefutable match";
+    SLICE {
+        /// A constant.
+        LITERAL = "Expr::Literal";
+        /// Statements run first to last.
+        SEQUENCE = "Expr::Sequence";
+        /// A read of a slot of the activation.
+        VARIABLE = "Expr::Variable";
+        /// A read of a module value.
+        GLOBAL = "Expr::Global";
+        /// A `let`.
+        LET = "Expr::Let";
+        /// A refutable `let … else`.
+        LET_ELSE = "Expr::LetElse";
+        /// A construction.
+        CONSTRUCT = "Expr::Construct";
+        /// A call that is not in tail position.
+        CALL = "Expr::Call";
+        /// A call in tail position.
+        TAIL_CALL = "Expr::TailCall";
+        /// A `return`.
+        RETURN = "Expr::Return";
+        /// The construction of a wrapper.
+        CONSTRUCTION_WRAPPER = "Construction::Wrapper";
+        /// The construction of a case of a variant type.
+        CONSTRUCTION_CASE = "Construction::Case";
+        /// The construction of a list.
+        CONSTRUCTION_LIST = "Construction::List";
+        /// A call of a module function.
+        CALL_TARGET_DIRECT = "CallTarget::Direct";
+        /// A call of a member of an interface.
+        CALL_TARGET_CONTRACT = "CallTarget::Contract";
+        /// A function whose body is a checked expression.
+        BODY_EXPR = "FunctionBody::Expr";
+        /// A `match` of one arm whose pattern cannot fail (the checked IR form of
+        /// an irrefutable destructuring `let`).
+        MATCH_ONE_ARM = "one-arm irrefutable match";
+    }
+    REFUSED {
+        /// An application of a `@compiler` row.
+        INTRINSIC = "Expr::Intrinsic";
+        /// A module function as a value.
+        FUNCTION = "Expr::Function";
+        /// An anonymous callable and the values it captures.
+        CLOSURE = "Expr::Closure";
+        /// A read of the environment of the closure being run.
+        CAPTURED = "Expr::Captured";
+        /// A `match` of two or more arms, or one whose pattern can fail.
+        MATCH = "Expr::Match";
+        /// An `if`.
+        IF = "Expr::If";
+        /// A field read of a record.
+        FIELD = "Expr::Field";
+        /// A lookup by application.
+        LOOKUP = "Expr::Lookup";
+        /// An `await`.
+        AWAIT = "Expr::Await";
+        /// A `try`.
+        TRY = "Expr::Try";
+        /// A value widened to an interface value type.
+        WIDEN_TO_INTERFACE = "Expr::WidenToInterface";
+        /// An atom-singleton value widened to `Atom`.
+        WIDEN_ATOM = "Expr::WidenAtom";
+        /// The callee's default for a labelled argument not written.
+        DEFAULT = "Expr::Default";
+        /// The construction of a tuple.
+        CONSTRUCTION_TUPLE = "Construction::Tuple";
+        /// The construction of a record.
+        CONSTRUCTION_RECORD = "Construction::Record";
+        /// The construction of a dict.
+        CONSTRUCTION_DICT = "Construction::Dict";
+        /// A call of a callable value.
+        CALL_TARGET_VALUE = "CallTarget::Value";
+        /// `requires C else V`.
+        ENTRY_GUARD = "entry guard";
+        /// `ensures C else V`.
+        EXIT_GUARD = "exit guard";
+        /// A function bound to a row of the `@compiler` registry.
+        BODY_INTRINSIC = "FunctionBody::Intrinsic";
+        /// A member bound to a row of the host registry.
+        BODY_HOST = "FunctionBody::Host";
+        /// An entry that takes a parameter.
+        ENTRY_WITH_PARAMETERS = "entry with parameters";
+        /// A constant other than a Bool, U8, Str or Void.
+        OTHER_LITERAL = "other literal";
+        /// A pattern outside the case and wrapper fragment.
+        OTHER_PATTERN = "other pattern";
+        /// A construction of a type with an invariant.
+        INVARIANT = "construction with invariant";
+        /// A contract call that cannot name a single member statically.
+        DYNAMIC_CONTRACT = "non-static contract call";
+        /// Building a plan by application.
+        PROCEDURE_CALL = "procedure call";
+        /// Executing a procedure.
+        PROCEDURE_BODY = "procedure body";
+    }
 }
 
 /// Why a checked program was not lowered.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LowerError {
     /// The program reaches a form that is not lowered. The text names it: a
-    /// name of [`form::ALL`].
+    /// name of [`form::REFUSED`].
     NotLowered(&'static str),
     /// The program is not what the checker produces; the text names how.
     Malformed(&'static str),
@@ -173,12 +183,28 @@ impl std::error::Error for LowerError {}
 /// # Errors
 ///
 /// [`LowerError::NotLowered`] with the first form the walk of the module
-/// documentation meets. Every function has a form, so that is every program.
+/// documentation meets outside the slice, or [`LowerError::Malformed`] if an
+/// invariant of checked IR is violated.
 pub fn lower(program: &CheckedProgram) -> Result<Program, LowerError> {
-    match Walk::new(program).next() {
-        Some(form) => Err(LowerError::NotLowered(form)),
-        None => Err(LowerError::Malformed("the entry is no function of the set")),
+    lower_counted(program, || {})
+}
+
+fn lower_counted(
+    program: &CheckedProgram,
+    allocated: impl FnMut(),
+) -> Result<Program, LowerError> {
+    let bodies = program.reachable();
+    preflight(program, &bodies)?;
+    emit::program(program.module_set(), &bodies, allocated)
+}
+
+fn preflight(program: &CheckedProgram, bodies: &[Body]) -> Result<(), LowerError> {
+    if let Some(name) =
+        Walk::new(program, bodies).find(|name| form::REFUSED.contains(name))
+    {
+        return Err(LowerError::NotLowered(name));
     }
+    Ok(())
 }
 
 /// What the walk has still to answer or to open, in order.
@@ -194,17 +220,17 @@ struct Walk<'p> {
     set: &'p CheckedModuleSet,
     entry: usize,
     /// The bodies still to walk, first first: what the entry reaches.
-    bodies: VecDeque<Body>,
+    bodies: std::slice::Iter<'p, Body>,
     /// The items of the bodies walked so far, next last.
     items: Vec<Item<'p>>,
 }
 
 impl<'p> Walk<'p> {
-    fn new(program: &'p CheckedProgram) -> Self {
+    fn new(program: &'p CheckedProgram, bodies: &'p [Body]) -> Self {
         Self {
             set: program.module_set(),
             entry: program.entry(),
-            bodies: program.reachable().into(),
+            bodies: bodies.iter(),
             items: Vec::new(),
         }
     }
@@ -238,7 +264,12 @@ impl<'p> Walk<'p> {
         let mut items = Vec::new();
         let form = |name| Item::Form(name);
         match &node.expr {
-            Expr::Literal(_) => items.push(form(form::LITERAL)),
+            Expr::Literal(constant) => {
+                items.push(form(form::LITERAL));
+                if layout::literal(self.set, constant).is_none() {
+                    items.push(form(form::OTHER_LITERAL));
+                }
+            }
             Expr::Intrinsic {
                 intrinsic: _,
                 type_arguments: _,
@@ -269,12 +300,15 @@ impl<'p> Walk<'p> {
                 items.extend([Item::Node(value), Item::Node(body)]);
             }
             Expr::LetElse {
-                pattern: _,
+                pattern,
                 value,
                 fallback,
                 body,
             } => {
                 items.push(form(form::LET_ELSE));
+                if !layout::supported_pattern(self.set, value, pattern) {
+                    items.push(form(form::OTHER_PATTERN));
+                }
                 items.extend([
                     Item::Node(value),
                     Item::Node(fallback),
@@ -292,6 +326,12 @@ impl<'p> Walk<'p> {
                     form::MATCH
                 };
                 items.push(form(kind));
+                if let [arm] = arms.as_slice()
+                    && kind == form::MATCH_ONE_ARM
+                    && !layout::supported_pattern(self.set, subject, &arm.pattern)
+                {
+                    items.push(form(form::OTHER_PATTERN));
+                }
                 items.push(Item::Node(subject));
                 items.extend(arms.iter().map(|arm| Item::Node(&arm.body)));
             }
@@ -305,9 +345,17 @@ impl<'p> Walk<'p> {
                 items.extend(else_branch.as_deref().map(Item::Node));
             }
             Expr::Construct {
-                value_type: _,
+                value_type,
                 construction,
-            } => construction_items(construction, &mut items),
+            } => {
+                construction_items(construction, &mut items);
+                if layout::definition(self.set, value_type)
+                    .and_then(|d| d.invariant())
+                    .is_some()
+                {
+                    items.insert(2, form(form::INVARIANT));
+                }
+            }
             Expr::Field { record, field: _ } => {
                 items.extend([form(form::FIELD), Item::Node(record)]);
             }
@@ -316,14 +364,14 @@ impl<'p> Walk<'p> {
                 items.extend([Item::Node(collection), Item::Node(key)]);
             }
             Expr::Call { target, arguments } => {
-                call_items(form::CALL, target, &mut items);
+                call_items(self.set, form::CALL, target, &mut items);
                 items.extend(arguments.positional.iter().map(Item::Node));
                 items.extend(
                     arguments.labelled.iter().map(|(_, node)| Item::Node(node)),
                 );
             }
             Expr::TailCall { target, arguments } => {
-                call_items(form::TAIL_CALL, target, &mut items);
+                call_items(self.set, form::TAIL_CALL, target, &mut items);
                 items.extend(arguments.positional.iter().map(Item::Node));
                 items.extend(
                     arguments.labelled.iter().map(|(_, node)| Item::Node(node)),
@@ -362,7 +410,7 @@ impl Iterator for Walk<'_> {
                 Some(Item::Form(form)) => return Some(form),
                 Some(Item::Node(node)) => self.open(node),
                 None => {
-                    let body = self.bodies.pop_front()?;
+                    let body = *self.bodies.next()?;
                     self.enter(body);
                 }
             }
@@ -424,6 +472,9 @@ fn function_items<'p>(
     } = function;
     if entry && takes_parameters(signature.type_info()) {
         items.push(Item::Form(form::ENTRY_WITH_PARAMETERS));
+    }
+    if matches!(signature.type_info(), Type::Proc(_)) {
+        items.push(Item::Form(form::PROCEDURE_BODY));
     }
     items.extend(defaults.iter().map(|(_, node)| Item::Node(node)));
     guard_items(entry_guard.as_ref(), exit_guard.as_ref(), items);
@@ -518,6 +569,7 @@ fn construction_items<'p>(construction: &'p Construction, items: &mut Vec<Item<'
 /// The items of a call's target: the target's form, the form of the call
 /// itself, `call`, and the callee of a call of a value.
 fn call_items<'p>(
+    set: &CheckedModuleSet,
     call: &'static str,
     target: &'p CallTarget,
     items: &mut Vec<Item<'p>>,
@@ -534,6 +586,13 @@ fn call_items<'p>(
         ]),
         CallTarget::Contract(_) => {
             items.extend([Item::Form(form::CALL_TARGET_CONTRACT), Item::Form(call)]);
+        }
+    }
+    if !matches!(target, CallTarget::Value(_)) {
+        match layout::callee(set, target) {
+            Some((_, Type::Proc(_))) => items.push(Item::Form(form::PROCEDURE_CALL)),
+            None => items.push(Item::Form(form::DYNAMIC_CONTRACT)),
+            _ => {}
         }
     }
 }
@@ -580,7 +639,7 @@ mod tests {
         assert!(!code.contains("NotLowered(\""), "a literal form name");
         assert!(!code.contains("Form(\""), "a literal form name");
         let mut seen = std::collections::BTreeSet::new();
-        for name in form::ALL {
+        for name in form::SLICE.iter().chain(form::REFUSED) {
             assert!(seen.insert(*name), "{name} is listed twice");
         }
     }
@@ -631,7 +690,7 @@ mod tests {
         })
         .unwrap();
         let program = CheckedProgram::for_entry(set, 0).unwrap();
-        let forms: Vec<&str> = Walk::new(&program).collect();
+        let forms: Vec<&str> = Walk::new(&program, &program.reachable()).collect();
         assert_eq!(
             forms,
             [
@@ -647,9 +706,11 @@ mod tests {
                 // The module value it reads, then the functions it enters, by
                 // index.
                 form::LITERAL,
+                form::OTHER_LITERAL,
                 form::VARIABLE,
                 form::BODY_EXPR,
                 form::LITERAL,
+                form::OTHER_LITERAL,
                 form::BODY_EXPR,
             ]
         );
@@ -742,7 +803,7 @@ mod tests {
         })
         .unwrap();
         let program = CheckedProgram::for_entry(set, 1).unwrap();
-        let forms: Vec<&str> = Walk::new(&program).collect();
+        let forms: Vec<&str> = Walk::new(&program, &program.reachable()).collect();
         assert_eq!(
             forms,
             [
@@ -750,7 +811,9 @@ mod tests {
                 form::CONSTRUCTION_TUPLE,
                 form::CONSTRUCT,
                 form::LITERAL,
+                form::OTHER_LITERAL,
                 form::LITERAL,
+                form::OTHER_LITERAL,
                 form::LET,
                 // The call of the closure: its target, the call, then the
                 // closure with its capture, its default, and its body.
@@ -758,13 +821,17 @@ mod tests {
                 form::CALL,
                 form::CLOSURE,
                 form::LITERAL,
+                form::OTHER_LITERAL,
                 form::LITERAL,
+                form::OTHER_LITERAL,
                 form::CAPTURED,
                 form::LITERAL,
+                form::OTHER_LITERAL,
                 form::DEFAULT,
                 form::CALL_TARGET_DIRECT,
                 form::TAIL_CALL,
                 form::LITERAL,
+                form::OTHER_LITERAL,
                 form::BODY_EXPR,
                 // The function the entry enters.
                 form::BODY_INTRINSIC,
@@ -783,4 +850,51 @@ mod tests {
             "{items:?}"
         );
     }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[test]
+fn atk_native_refused_before_lowering() {
+    use fixtures::{
+        call, function, library_definitions, library_without, node, signature, void,
+    };
+    use vibra_ir::{Library, ModuleSetParts};
+    let make = |name, body| function(name, signature(vec![], Type::Void), body, 0);
+    let third = node(Expr::Match {
+        subject: Box::new(void()),
+        arms: vec![
+            MatchArm {
+                pattern: Pattern::Discard,
+                body: void()
+            };
+            2
+        ],
+        value_type: Type::Void,
+    });
+    let set = CheckedModuleSet::try_new(ModuleSetParts {
+        library: library_without(&[
+            Library::Iter,
+            Library::Equatable,
+            Library::Ordered,
+            Library::Encodable,
+        ]),
+        types: library_definitions(),
+        functions: vec![
+            make("main", call(1, vec![])),
+            make("middle", call(2, vec![])),
+            make("last", third),
+        ],
+        ..ModuleSetParts::default()
+    })
+    .unwrap();
+    let program = CheckedProgram::for_entry(set, 0).unwrap();
+    assert_eq!(
+        program.reachable(),
+        [Body::Function(0), Body::Function(1), Body::Function(2)]
+    );
+    let mut count = 0;
+    let result = lower_counted(&program, || count += 1);
+    assert_eq!(count, 0);
+    assert_eq!(result, Err(LowerError::NotLowered(form::MATCH)));
 }

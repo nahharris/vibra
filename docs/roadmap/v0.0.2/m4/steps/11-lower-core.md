@@ -50,7 +50,10 @@ Crates: `vibra-lower`.
    used after a move is copied by the ownership rule the verifier checks.
    Invariant: host stack use does not depend on a body's nesting or
    length.
-3. Forms: a literal of `Bool`, `U8`, `Str`, `Void`; a variable; `let`; a
+3. The lowering admits a checked literal of `Bool`, `U8`, `Str`, or `Void`.
+   A read of a module value, including the prelude's `true` and `false`,
+   lowers to Global. The initializer is a function of the program and runs
+   once on the first read. The other forms are a variable; `let`; a
    sequence; `return`; a direct call of a `fn`, as Call, and in tail
    position as TailCall; a construction of a wrapper without an invariant,
    of a case, of a list; `let … else` and a pattern of one case or one
@@ -86,7 +89,7 @@ Crates: `vibra-lower`.
 | `ATK-native-form-list-closed` | negative | `SLICE` and `REFUSED` against the variants of the checked IR's enums; then with one variant's name removed from a copy of the list | a partition of every variant; the copy fails | 07: "Every admitted source form lowers, verifies, and emits completely, or the profile fails. A program is never partly executed." |
 | `ATK-native-refused-before-lowering` | negative | a program whose third reachable function holds a two-arm `match` (`form::MATCH`); the lowering instrumented to count allocated functions | the refusal names `form::MATCH`; the count is zero | 06: "An executor that does not support an admitted operation MUST reject the program before running any of it." |
 | `ATK-native-lower-iterative` | negative | a body nested to the source nesting limit; a sequence of 100,000 statements; both on a thread with a 256 KiB stack | both lower and verify | standing rule: no recursion on the host stack in proportion to the program |
-| each form, stepped | positive | one program per form and per position | the interpreter's value at both quotas | 07 Differential execution |
+| each form, stepped | positive | one program per form and per position, including reads of `true` and `false` and two reads of a source module value | the interpreter's value at both quotas and one initializer entry for the two reads | 07 Differential execution |
 | a tail call is a TailCall | positive | `fn spin` whose body is `return spin(x)`, called by the entry and stepped under a quota of 100,000 | the block ends in a TailCall; the run yields with one frame of `spin` held, 100,000 tail transfers counted, and no growth of live bytes | 06 Tail calls |
 | origins are the checked nodes' | positive | each lowered instruction's origin | a span of the source, never empty | 06 Traps |
 
