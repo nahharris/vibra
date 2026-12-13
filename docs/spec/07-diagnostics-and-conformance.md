@@ -1129,8 +1129,9 @@ evaluation.
 
 ### Differential execution
 
-An executable case is an accepted `interpret`, `workspaceRun`, or
-`workspaceTest` case. It has one expected result, written from the
+An executable case is an `interpret`, `workspaceRun`, or `workspaceTest`
+case whose program the check accepts, however its run ends. It has one
+expected result, written from the
 specification, and not one per backend.
 
 - Each required executor runs it in its own fresh, equivalent world. The

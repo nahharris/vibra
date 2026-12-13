@@ -9,7 +9,7 @@ differ. A step guide never settles one by choosing.
 Every question is ruled. Its entry carries a **Ruling** and names who ruled
 it: Hannah, for language design, the security model, and the shape of a
 published format or command surface (Q1 to Q8); the integrator, for the rest
-(Q9 to Q22). The rows under **Depends** name the steps that rest on the
+(Q9 to Q23). The rows under **Depends** name the steps that rest on the
 ruling, and the [architecture](architecture.md) and the step guides are
 written against the rulings. Step [01](steps/01-spec-batch.md) writes into
 chapters 04 to 07 the sentence each question names under **Text**; a
@@ -404,8 +404,7 @@ published format.
   test.
 
   The **parity inventory** is `conformance/native-parity.tsv`: one row for
-  each accepted `interpret`, `workspaceRun`, and `workspaceTest` case of
-  the corpus, with the columns `case`, `stepper`, `windows`, `linux`, and
+  each executable case of the corpus ([Q23](#q23-which-cases-are-executable)), with the columns `case`, `stepper`, `windows`, `linux`, and
   `macos`. A cell is `matched` or `pending`, and `pending` is followed by
   the milestone that owns the gap, such as `pending v0.0.3-m1`. It is
   complete when its rows are exactly the executable cases of the corpus; a
@@ -433,6 +432,39 @@ published format.
   with its owner."
 - **Depends.** Steps [04](steps/04-harness-seam.md),
   [33](steps/33-gap-inventory.md), [38](steps/38-m4-exit.md).
+
+### Q23. Which cases are executable
+
+- **Anchor.** [07 Differential execution](../../../spec/07-diagnostics-and-conformance.md#differential-execution);
+  [07 Case operations and inputs](../../../spec/07-diagnostics-and-conformance.md#case-operations-and-inputs);
+  [05 Versioned envelope and results](../../../spec/05-tooling.md#versioned-envelope-and-results).
+- **Question.** "An executable case is an accepted `interpret`,
+  `workspaceRun`, or `workspaceTest` case." The verdict of a run case is
+  the status of its command, and a run that returns a non-zero `ExitCode`,
+  fails startup, or ends in a host event is `unknown`. Read as the case's
+  verdict, "accepted" leaves out every such run, yet the same section
+  compares "exit codes, typed errors, … trap codes and origins, startup
+  results". Five of the nine cases of the slice return a non-zero code or
+  fail startup; step 06 gives each a row of the parity inventory and steps
+  30 and 31 mark them matched.
+- **Ruling (integrator, put to Hannah).** "Accepted" is the verdict of the
+  check, as chapter 07 defines it ("The observed verdict of a check is
+  `accepted` with no error"), not of the run. An executable case is an
+  `interpret`, `workspaceRun`, or `workspaceTest` case whose program the
+  check accepts; how its run ends does not matter. The parity inventory
+  decides it from the case itself, never from a list kept by hand.
+- **Theory.** Differential testing compares executions; its domain is the
+  set of programs that execute, which is the set the checker admits. A
+  predicate on the outcome would remove from the comparison exactly the
+  endings an executor is most likely to get wrong.
+- **Alternative.** Keep the case's verdict: the inventory holds successful
+  runs only, and the slice's failing cases are compared outside it.
+- **Text.** 07 Differential execution: "An executable case is an
+  `interpret`, `workspaceRun`, or `workspaceTest` case whose program the
+  check accepts, however its run ends."
+- **Depends.** Steps [04](steps/04-harness-seam.md),
+  [06](steps/06-slice-fixture.md), [30](steps/30-stepper-executor.md),
+  [31](steps/31-native-executor.md), [33](steps/33-gap-inventory.md).
 
 ### Q22. The symbols a build records
 

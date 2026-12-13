@@ -72,8 +72,7 @@ observe, compare}`; `vibra_conformance::runner::same_observation`;
    then `case`, `stepper`, `windows`, `linux`, `macos`, tab-separated, each
    cell `matched` or `pending <owner>`), rejecting a duplicate case, an
    unknown cell, and a `pending` without an owner. The file is written
-   with one row per accepted `interpret`, `workspaceRun`, and
-   `workspaceTest` case, every cell `pending v0.0.3-m1` for the stepper and
+   with one row per executable case (questions, Q23), every cell `pending v0.0.3-m1` for the stepper and
    Windows and `pending v0.0.3-m2` for Linux and macOS.
 4. The runner prints, after its profile lines, one line per executor of
    `nativeV1` with the counts of matched, pending, and failed rows, and
