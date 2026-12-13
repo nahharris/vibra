@@ -11,9 +11,15 @@ publish.workspace = true
 [dependencies]
 serde.workspace = true
 toml.workspace = true
+vibra-build.workspace = true
 vibra-diagnostics.workspace = true
+vibra-exec.workspace = true
 vibra-fmt.workspace = true
+vibra-host.workspace = true
 vibra-interp.workspace = true
+vibra-lower.workspace = true
+vibra-nexus.workspace = true
+vibra-nexus-eval.workspace = true
 vibra-resolve.workspace = true
 vibra-syntax.workspace = true
 vibra-types.workspace = true

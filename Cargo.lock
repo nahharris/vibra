@@ -1121,8 +1121,10 @@ dependencies = [
  "vibra-codegen",
  "vibra-diagnostics",
  "vibra-exec",
+ "vibra-host",
  "vibra-ir",
  "vibra-lower",
+ "vibra-workspace",
 ]
 
 [[package]]
@@ -1158,10 +1160,16 @@ version = "0.0.1"
 dependencies = [
  "serde",
  "toml",
+ "vibra-build",
  "vibra-diagnostics",
+ "vibra-exec",
  "vibra-fmt",
+ "vibra-host",
  "vibra-interp",
  "vibra-ir",
+ "vibra-lower",
+ "vibra-nexus",
+ "vibra-nexus-eval",
  "vibra-resolve",
  "vibra-syntax",
  "vibra-types",
@@ -1170,10 +1178,6 @@ dependencies = [
 
 [[package]]
 name = "vibra-diagnostics"
-version = "0.0.1"
-
-[[package]]
-name = "vibra-diagnostics-v1"
 version = "0.0.1"
 
 [[package]]
@@ -1215,16 +1219,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "vibra-host-v1"
-version = "0.0.1"
-dependencies = [
- "getrandom",
- "vibra-diagnostics-v1",
- "vibra-ir-v1",
- "vibra-syntax-v1",
-]
-
-[[package]]
 name = "vibra-interp"
 version = "0.0.1"
 dependencies = [
@@ -1240,19 +1234,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "vibra-ir-v1"
-version = "0.0.1"
-dependencies = [
- "vibra-diagnostics-v1",
-]
-
-[[package]]
 name = "vibra-lower"
 version = "0.0.1"
 dependencies = [
  "vibra-diagnostics",
  "vibra-exec",
+ "vibra-host",
  "vibra-ir",
+ "vibra-nexus",
+ "vibra-nexus-eval",
+ "vibra-workspace",
 ]
 
 [[package]]
@@ -1260,13 +1251,6 @@ name = "vibra-native"
 version = "0.0.1"
 dependencies = [
  "vibra-ir",
-]
-
-[[package]]
-name = "vibra-native-v1"
-version = "0.0.1"
-dependencies = [
- "vibra-ir-v1",
 ]
 
 [[package]]
@@ -1283,6 +1267,7 @@ version = "0.0.1"
 dependencies = [
  "vibra-diagnostics",
  "vibra-exec",
+ "vibra-host",
  "vibra-ir",
  "vibra-nexus",
  "vibra-nexus-bridge",
@@ -1295,6 +1280,7 @@ version = "0.0.1"
 dependencies = [
  "vibra-diagnostics",
  "vibra-exec",
+ "vibra-host",
  "vibra-ir",
  "vibra-nexus",
 ]
@@ -1323,13 +1309,6 @@ name = "vibra-syntax"
 version = "0.0.1"
 dependencies = [
  "vibra-diagnostics",
-]
-
-[[package]]
-name = "vibra-syntax-v1"
-version = "0.0.1"
-dependencies = [
- "vibra-diagnostics-v1",
 ]
 
 [[package]]

@@ -4,9 +4,8 @@
 //! suites": no crate that checks, lowers, or executes a program uses the ambient
 //! filesystem, environment, clock, or random source. The few tooling crates that
 //! read a project, a command line, or a corpus are named below, and the provider
-//! crates `vibra-host` and `vibra-host-v1` are where the ambient reads of a
-//! running program live, so that every one of them passes through the host
-//! provider and a registry row. Inside `vibra-host` they live in one place,
+//! crate `vibra-host` is where the ambient reads of a running program live, so
+//! that every one of them passes through the host provider and a registry row. Inside `vibra-host` they live in one place,
 //! the system drivers under `src/system/`: the broker, the host world, the
 //! trace, and startup reach the process only through a driver.
 
@@ -20,9 +19,9 @@ use scan::{AMBIENT_PATTERNS, ambient_references, references};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-/// The crates that read ambient state on behalf of a running program: the
+/// The crate that reads ambient state on behalf of a running program: the
 /// system provider.
-const PROVIDER_CRATES: &[&str] = &["vibra-host", "vibra-host-v1"];
+const PROVIDER_CRATES: &[&str] = &["vibra-host"];
 
 /// The tooling crates that may read ambient state, each for the reason given.
 /// They check, lower, or execute nothing by themselves: they hand explicit
@@ -50,7 +49,7 @@ const TOOLING_EXCEPTIONS: &[(&str, &str)] = &[
     ),
     (
         "vibra-nexus-bridge",
-        "its launcher `main` reads the process arguments and standard streams of the executable, and its harness profile reads standard input, then hands them to the host provider",
+        "its launcher `main` in `entry.rs` writes admission diagnostics to standard error (`std::io::stderr()`) and reads nothing else of the process",
     ),
 ];
 
@@ -172,17 +171,16 @@ fn the_tooling_exceptions_and_the_provider_crate_exist_and_the_provider_does_rea
     }
     for provider_crate in PROVIDER_CRATES {
         assert!(crates.contains(*provider_crate));
-    }
-    for provider_crate in ["vibra-host-v1"] {
         // The audit is not vacuous: the provider is where the reads are.
         let provider = scan(&root, provider_crate);
         for api in [
-            "std::fs",
             "std::env",
             "SystemTime",
             "Instant::now",
             "getrandom",
             "io::stdin(",
+            "io::stdout(",
+            "io::stderr(",
         ] {
             assert!(
                 provider.iter().any(|line| line.contains(api)),
@@ -291,9 +289,11 @@ fn the_emitter_the_checker_and_the_interpreter_are_scanned() {
         "vibra-interp",
         "vibra-native",
         "vibra-schema",
-        "vibra-syntax-v1",
-        "vibra-ir-v1",
-        "vibra-native-v1",
+        "vibra-exec",
+        "vibra-lower",
+        "vibra-nexus",
+        "vibra-nexus-eval",
+        "vibra-codegen",
     ] {
         assert!(
             scanned_crates.contains(scanned),

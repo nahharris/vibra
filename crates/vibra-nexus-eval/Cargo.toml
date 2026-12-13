@@ -15,6 +15,7 @@ vibra-nexus.workspace = true
 
 [dev-dependencies]
 vibra-diagnostics.workspace = true
+vibra-host.workspace = true
 
 [lints]
 workspace = true

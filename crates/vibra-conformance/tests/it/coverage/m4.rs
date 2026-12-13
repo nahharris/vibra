@@ -24,6 +24,14 @@ const M4_ARCHITECTURE: &str = "docs/roadmap/v0.0.2/m4/architecture.md";
 /// host-only.
 const HOST_CODES: &[(&str, &str, &str, &str)] = &[
     (
+        "@runtime.invalidCheckedProgram",
+        "crates/vibra-nexus-bridge/tests",
+        "RuntimeInvalidCheckedProgram",
+        "06 Traps: a defect of the checked program or the toolchain, never a \
+         program outcome; checked source cannot produce one, so only host \
+         tests produce it",
+    ),
+    (
         "@runtime.invalidHostValue",
         "atk_forged_token",
         "assert!(invalid(",

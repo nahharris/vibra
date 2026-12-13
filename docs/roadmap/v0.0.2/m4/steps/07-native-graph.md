@@ -66,10 +66,17 @@ Crates: `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`,
 3. The architecture table and its lists follow the manifests. The test of
    the bridge's dependencies states the three crates and the modules of
    `vibra-ir` the bridge may name (`arena`, `authority`, `trap`, `origin`,
-   `external::host`).
-4. Add the test of the single authority path: of the native crates only
-   the bridge names `vibra-host`, and no native crate holds an
-   implementation of `HostContext` outside a test.
+   `external::host`, and the one name `external::IntegerType`).
+4. Add the test of the single authority path: `vibra-nexus` names
+   `vibra-host` in no section; among the native crates other than the build
+   driver `vibra-build` (`vibra-exec`, `vibra-lower`, `vibra-nexus`,
+   `vibra-nexus-eval`, `vibra-codegen`, `vibra-nexus-bridge`),
+   `vibra-nexus-bridge` alone names `vibra-host` in `[dependencies]` or
+   `[build-dependencies]`; `vibra-build` names `vibra-host` in
+   `[dependencies]`; the `[dev-dependencies]` edges to `vibra-host` among
+   native crates are exactly those of `vibra-lower` and
+   `vibra-nexus-eval`; and no native crate, `vibra-build` included, holds
+   an implementation of `HostContext` outside a test.
 
 No file outside "Files owned" stops compiling when these tasks are done:
 step 05 left no source or test file naming a deleted crate, so deleting
@@ -80,7 +87,7 @@ no file yet.
 
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
-| `ATK-native-authority-single-path` | negative | the manifests and sources of the native crates; then a copy of the table with `vibra-host` added to the runtime's row | the bridge alone names `vibra-host`; no `impl HostContext` outside tests; the copy fails against the manifests | architecture, row I11 |
+| `ATK-native-authority-single-path` | negative | the manifests and sources of the native crates; then a copy of the table with `vibra-host` added to the runtime's row | `vibra-nexus` names `vibra-host` in no section; among the native crates other than `vibra-build`, `vibra-nexus-bridge` alone names `vibra-host` in `[dependencies]` or `[build-dependencies]`; `vibra-build` names `vibra-host` in `[dependencies]`; only `vibra-lower` and `vibra-nexus-eval` name `vibra-host` in `[dev-dependencies]`; no native crate holds an `impl HostContext` outside tests; the copy fails against the manifests | architecture, row I11 |
 | the table equals the manifests | positive | every manifest, every section | equal both ways | execution model |
 | the old crates are gone | negative | a scan of manifests, sources, and the lock file for `-v1` | none outside `archive/` | M1 architecture, decision 5 |
 | the graph is acyclic | positive | `cargo metadata` | resolves; no native crate is reached from `vibra-workspace` or `vibra-cli` | standing rule: no dependency cycles |
