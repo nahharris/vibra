@@ -18,9 +18,12 @@ use vibra_exec::{
     InstKind, ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
     verify,
 };
-use vibra_host_v1::{AuditEvent, HostWorld, WorldProvider};
-use vibra_ir::SourceOrigin;
-use vibra_ir_v1::boundary::TrapCode;
+use vibra_ir::authority::{
+    GrantToken, HostCompletion, HostContext, HostFault, HostRequest, Issued,
+    NarrowRequest, Narrowed, Receipt,
+};
+use vibra_ir::external::host::TestWorldOp;
+use vibra_ir::{SourceOrigin, Value};
 use vibra_nexus::{
     ABI_VERSION, AdmitError, Cell, Context, Outcome, Requirements, Stats, Trap,
     UNBOUNDED, admit, run,
@@ -255,9 +258,50 @@ fn module_value() -> Program {
         .with_constants(vec![Constant::Str("init\n".to_owned())])
 }
 
+/// A host that grants nothing: it counts each request and answers it with a
+/// fault.
+#[derive(Default)]
+struct Refusing {
+    requests: u32,
+}
+
+impl Refusing {
+    fn fault<T>(&mut self) -> Result<T, HostFault> {
+        self.requests += 1;
+        Err(HostFault::InvalidHostValue(
+            "the proof cases have no host".to_owned(),
+        ))
+    }
+}
+
+impl HostContext for Refusing {
+    fn host(&mut self, _: HostRequest<'_>) -> Result<HostCompletion, HostFault> {
+        self.fault()
+    }
+
+    fn commit(&mut self, _: Receipt) -> Result<(), HostFault> {
+        self.fault()
+    }
+
+    fn narrow(&mut self, _: NarrowRequest<'_>) -> Result<Narrowed, HostFault> {
+        self.fault()
+    }
+
+    fn test_world(
+        &mut self,
+        _: TestWorldOp,
+        _: GrantToken,
+        _: &[Value],
+        _: u64,
+    ) -> Result<Issued, HostFault> {
+        self.fault()
+    }
+}
+
 struct Ran {
     outcome: Outcome,
-    audit: Vec<AuditEvent>,
+    /// How many requests the run made of its host.
+    requests: u32,
     result: Cell,
     stats: Stats,
     live: u64,
@@ -267,7 +311,7 @@ struct Ran {
 fn execute(program: &Program, limit: u64, quota: u64) -> Ran {
     let code = Evaluator::new(program).expect("valid execution IR");
     admit(&code.requirements()).expect("an admissible program");
-    let mut host = WorldProvider::new(&HostWorld::default());
+    let mut host = Refusing::default();
     let mut ctx = Context::new(limit, code.globals(), &mut host);
     code.start(&mut ctx).expect("room for the entry frame");
     let outcome = loop {
@@ -276,12 +320,13 @@ fn execute(program: &Program, limit: u64, quota: u64) -> Ran {
             other => break other,
         }
     };
+    let (result, stats, live) = (ctx.result(), ctx.stats(), ctx.live_size());
     Ran {
         outcome,
-        audit: ctx.audit().to_vec(),
-        result: ctx.result(),
-        stats: ctx.stats(),
-        live: ctx.live_size(),
+        requests: host.requests,
+        result,
+        stats,
+        live,
     }
 }
 
@@ -291,11 +336,11 @@ fn the_demo_tail_calls_indirectly_and_traps_with_its_origin() {
     assert_eq!(
         ran.outcome,
         Outcome::Trapped(Trap {
-            code: TrapCode::InvalidHostValue,
+            trap: vibra_ir::Trap::InvalidHostValue,
             origin: 2
         })
     );
-    assert!(ran.audit.is_empty());
+    assert_eq!(ran.requests, 0);
     assert_eq!(ran.stats.tail_transfers, 1000);
     assert_eq!(ran.stats.yields, 0);
 }
@@ -307,7 +352,7 @@ fn yielding_at_every_checkpoint_changes_no_observation() {
         for quota in [1, 2, 7] {
             let sliced = execute(&demo(1000, trap), LIMIT, quota);
             assert_eq!(sliced.outcome, whole.outcome, "quota {quota}");
-            assert_eq!(sliced.audit, whole.audit, "quota {quota}");
+            assert_eq!(sliced.requests, whole.requests, "quota {quota}");
             assert_eq!(sliced.result, whole.result, "quota {quota}");
             assert!(sliced.stats.yields >= 1000 / quota, "quota {quota}");
         }
@@ -351,7 +396,7 @@ fn non_tail_recursion_is_bounded_by_memory_and_uses_no_native_stack() {
 fn exhausting_the_limit_is_the_host_event_and_a_larger_limit_recovers() {
     let small = execute(&deep(100_000), 64 * 1024, UNBOUNDED);
     assert_eq!(small.outcome, Outcome::MemoryExhausted);
-    assert!(small.audit.is_empty());
+    assert_eq!(small.requests, 0);
     let sliced = execute(&deep(100_000), 64 * 1024, 3);
     assert_eq!(sliced.outcome, Outcome::MemoryExhausted);
     assert_eq!(
@@ -366,7 +411,7 @@ fn a_module_value_is_initialized_once_however_often_it_is_read() {
         let ran = execute(&module_value(), LIMIT, quota);
         assert_eq!(ran.outcome, Outcome::Completed);
         assert_eq!(ran.result, Cell::i64(7));
-        assert!(ran.audit.is_empty(), "quota {quota}");
+        assert_eq!(ran.requests, 0, "quota {quota}");
         // A 24-byte header and five 4-byte scalars, in a 64-byte block.
         assert_eq!(ran.live, 64, "only the module state's `str` is held");
     }
@@ -386,11 +431,11 @@ fn a_function_value_called_with_another_arity_is_a_toolchain_defect() {
     assert_eq!(
         ran.outcome,
         Outcome::Trapped(Trap {
-            code: TrapCode::InvalidCheckedProgram,
+            trap: vibra_ir::Trap::InvalidCheckedProgram,
             origin: 0
         })
     );
-    assert!(ran.audit.is_empty());
+    assert_eq!(ran.requests, 0);
 }
 
 #[test]
@@ -420,6 +465,19 @@ fn an_incompatible_runtime_identity_and_an_unknown_symbol_are_refused() {
         Err(AdmitError::Abi {
             runtime: ABI_VERSION,
             program: ABI_VERSION + 1
+        })
+    );
+    // The ABI before this one is refused like any other that is not the
+    // runtime's.
+    let previous_abi = Requirements {
+        abi: ABI_VERSION - 1,
+        ..required.clone()
+    };
+    assert_eq!(
+        admit(&previous_abi),
+        Err(AdmitError::Abi {
+            runtime: ABI_VERSION,
+            program: ABI_VERSION - 1
         })
     );
     let later_registry = Requirements {
@@ -480,17 +538,12 @@ fn every_kind_is_stepped_or_rejected_by_name() {
 }
 
 /// 06 Traps: "every executor MUST agree on them." A program that ends in
-/// each trap of the execution IR stops with the runtime's trap of that name
-/// and the origin the program gave.
+/// each trap of the execution IR stops with that trap and the origin the
+/// program gave.
 #[test]
-fn each_trap_is_the_runtime_trap_of_its_name() {
-    for (trap, code) in [
-        (
-            vibra_ir::Trap::InvalidCheckedProgram,
-            TrapCode::InvalidCheckedProgram,
-        ),
-        (vibra_ir::Trap::InvalidHostValue, TrapCode::InvalidHostValue),
-    ] {
+fn each_trap_stops_the_run_with_that_trap_and_its_origin() {
+    assert_eq!(vibra_ir::Trap::ALL.len(), 2);
+    for trap in vibra_ir::Trap::ALL {
         let end = Terminator::Trap {
             trap,
             origin: OriginId(1),
@@ -499,7 +552,74 @@ fn each_trap_is_the_runtime_trap_of_its_name() {
         let program =
             Program::new(vec![main], FuncId(0)).with_origins(vec![origin(10)]);
         let ran = execute(&program, LIMIT, UNBOUNDED);
-        assert_eq!(ran.outcome, Outcome::Trapped(Trap { code, origin: 1 }));
+        assert_eq!(ran.outcome, Outcome::Trapped(Trap { trap, origin: 1 }));
+        assert_eq!(ran.requests, 0);
+    }
+}
+
+/// Every hand-built program of this suite, none of which has a host
+/// operation, gives one result whether it runs whole or yields at every
+/// checkpoint, and asks its host for nothing.
+#[test]
+fn the_proof_cases_give_the_same_results_at_a_quota_of_one_and_unbounded() {
+    /// A program, its ending, the result and the live size of a completed
+    /// run, and a count of transfers the program is known to make.
+    struct Case {
+        name: &'static str,
+        program: Program,
+        outcome: Outcome,
+        completed: Option<(u64, u64)>,
+        transfers: u64,
+    }
+    let cases = [
+        Case {
+            name: "the demo",
+            program: demo(1000, false),
+            outcome: Outcome::Completed,
+            completed: Some((0, 0)),
+            transfers: 1000,
+        },
+        Case {
+            name: "the trapping demo",
+            program: demo(1000, true),
+            outcome: Outcome::Trapped(Trap {
+                trap: vibra_ir::Trap::InvalidHostValue,
+                origin: 2,
+            }),
+            completed: None,
+            transfers: 1000,
+        },
+        Case {
+            name: "the recursion",
+            program: deep(1000),
+            outcome: Outcome::Completed,
+            completed: Some((1000, 0)),
+            transfers: 1000,
+        },
+        Case {
+            name: "the module value",
+            program: module_value(),
+            outcome: Outcome::Completed,
+            completed: Some((7, 64)),
+            transfers: 1,
+        },
+    ];
+    for case in cases {
+        let name = case.name;
+        let whole = execute(&case.program, LIMIT, UNBOUNDED);
+        let sliced = execute(&case.program, LIMIT, 1);
+        for (ran, quota) in [(&whole, "unbounded"), (&sliced, "one")] {
+            assert_eq!(ran.outcome, case.outcome, "{name}, quota {quota}");
+            if let Some((result, live)) = case.completed {
+                assert_eq!(ran.result, Cell::i64(result), "{name}, quota {quota}");
+                assert_eq!(ran.live, live, "{name}, quota {quota}");
+            }
+            assert_eq!(ran.requests, 0, "{name}, quota {quota}");
+        }
+        assert_eq!(whole.stats.yields, 0, "{name}");
+        assert!(sliced.stats.yields >= case.transfers, "{name}");
+        assert_eq!(sliced.result, whole.result, "{name}");
+        assert_eq!(sliced.live, whole.live, "{name}");
     }
 }
 

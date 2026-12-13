@@ -7,12 +7,11 @@ use vibra_exec::{
     Block, BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst,
     ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
 };
-use vibra_host_v1::{HostWorld, WorldProvider};
 use vibra_ir::{SourceOrigin, Trap};
 use vibra_nexus::{Context, Outcome, admit, run};
 use vibra_nexus_eval::Evaluator;
 
-use crate::fixture::Ran;
+use crate::fixture::{Ran, Refusing};
 
 fn scalar(dst: u32, bits: u64) -> Inst {
     Inst::Scalar {
@@ -246,7 +245,7 @@ pub fn module_value() -> Program {
 pub fn execute(program: &Program, limit: u64, quota: u64) -> Ran {
     let code = Evaluator::new(program).expect("valid execution IR");
     admit(&code.requirements()).expect("an admissible program");
-    let mut host = WorldProvider::new(&HostWorld::default());
+    let mut host = Refusing::default();
     let mut ctx = Context::new(limit, code.globals(), &mut host);
     code.start(&mut ctx).expect("room for the entry frame");
     let outcome = loop {
@@ -255,11 +254,12 @@ pub fn execute(program: &Program, limit: u64, quota: u64) -> Ran {
             other => break other,
         }
     };
+    let (result, stats, live) = (ctx.result(), ctx.stats(), ctx.live_size());
     Ran {
         outcome,
-        audit: ctx.audit().to_vec(),
-        result: ctx.result(),
-        stats: ctx.stats(),
-        live: ctx.live_size(),
+        requests: host.requests,
+        result,
+        stats,
+        live,
     }
 }

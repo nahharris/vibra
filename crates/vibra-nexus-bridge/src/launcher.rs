@@ -1,5 +1,5 @@
-//! The launcher: admits a program, runs it on a host provider, and maps the
-//! outcome to the exit code of the tooling chapter.
+//! The launcher: admits a program, runs it with the host context its caller
+//! gives, and maps the outcome to the exit code of the tooling chapter.
 //!
 //! `docs/spec/05-tooling.md`, "The process exit mapping" (the paragraph that
 //! starts "The process exit mapping is fixed"), fixes `0` for `@command.ok`,
@@ -8,11 +8,9 @@
 //! before it) is `program-failed`, "neither a trap nor a diagnostic", and
 //! memory exhaustion "stays the host event, `@command.operational-failure`".
 
-use std::ffi::OsString;
 use std::io::Write;
 
-use vibra_host_v1::{AuditEvent, HostProvider, SystemProvider};
-use vibra_ir_v1::boundary::TrapCode;
+use vibra_ir::authority::HostContext;
 use vibra_nexus::{Context, Outcome, Trap, UNBOUNDED, run};
 
 use crate::abi::VibraProgram;
@@ -27,13 +25,14 @@ pub const EXIT_HOST_EVENT: i32 = 3;
 pub const EXIT_TRAP: i32 = 5;
 /// Exit code of an entry that returned `err` (`@command.program-failed`).
 pub const EXIT_PROGRAM_FAILED: i32 = 6;
-/// Exit code of a program the runtime refuses at admission.
-///
-/// PROVISIONAL: pending the maintainer's ruling on the admission-refusal exit code
-/// The draft runtime chapter names the diagnostic `@runtime.incompatible-artifact`
-/// and no exit code; this is the code the tooling chapter assigns to an
-/// operational failure.
+/// Exit code of a program the runtime refuses at admission: the code the
+/// tooling chapter assigns to an operational failure.
 pub const EXIT_ADMISSION_REFUSED: i32 = EXIT_HOST_EVENT;
+
+/// The diagnostic of a program the runtime refuses at admission
+/// (`docs/spec/07-diagnostics-and-conformance.md`: "an artifact whose ABI,
+/// registry, or identities the runtime cannot admit").
+const INCOMPATIBLE_ARTIFACT: &str = "@tool.incompatibleArtifact";
 
 /// The memory a native program's context may hold: the budget the `vibra`
 /// binary gives the interpreter (`MEMORY_BUDGET` of `vibra-cli`). The limit belongs to
@@ -49,7 +48,7 @@ pub enum Finished {
     ProgramFailed,
     /// A trap stopped the program.
     Trapped(Trap),
-    /// The host event `@runtime.memory-exhausted`.
+    /// The host event of memory exhaustion.
     MemoryExhausted,
     /// Admission refused the program; nothing ran.
     Refused(Refusal),
@@ -74,8 +73,6 @@ impl Finished {
 pub struct Execution {
     /// How it ended.
     pub finished: Finished,
-    /// The audit trace, empty when the program was refused.
-    pub audit: Vec<AuditEvent>,
     /// The bytes of values and frames live at the end.
     pub live_size: u64,
     /// The source span of a trap's origin, as `source:start..end`.
@@ -84,8 +81,8 @@ pub struct Execution {
     pub result_observed: bool,
 }
 
-/// Admits `program` and runs it on `host` under `limit` bytes, continuing after
-/// every yield of `quota`.
+/// Admits `program` and runs it with the host context `host` under `limit`
+/// bytes, continuing after every yield of `quota`.
 ///
 /// # Safety
 ///
@@ -93,7 +90,7 @@ pub struct Execution {
 /// step functions it names must honor the contract of the routines.
 pub unsafe fn execute(
     program: &VibraProgram,
-    host: &mut dyn HostProvider,
+    host: &mut dyn HostContext,
     limit: u64,
     quota: u64,
 ) -> Execution {
@@ -108,7 +105,6 @@ pub unsafe fn execute(
 pub(crate) fn refused(refusal: Refusal) -> Execution {
     Execution {
         finished: Finished::Refused(refusal),
-        audit: Vec::new(),
         live_size: 0,
         trap_origin: None,
         result_observed: false,
@@ -121,7 +117,7 @@ pub(crate) fn refused(refusal: Refusal) -> Execution {
 /// live size is taken after it.
 pub(crate) fn run_admitted<T>(
     admitted: Admitted,
-    host: &mut dyn HostProvider,
+    host: &mut dyn HostContext,
     limit: u64,
     quota: u64,
     observe: impl FnOnce(&mut Context<'_>, &Finished) -> T,
@@ -163,7 +159,6 @@ pub(crate) fn run_admitted<T>(
             finished,
             Finished::Completed | Finished::ProgramFailed
         ),
-        audit: ctx.audit().to_vec(),
         live_size: ctx.live_size(),
         trap_origin,
         finished,
@@ -177,19 +172,12 @@ fn describe_origin(admitted: &Admitted, ordinal: u32) -> Option<String> {
         .map(|origin| format!("{}:{}..{}", origin.source, origin.start, origin.end))
 }
 
-/// The registered atom of a trap code.
-#[must_use]
-pub const fn trap_atom(code: TrapCode) -> &'static str {
-    match code {
-        TrapCode::InvalidCheckedProgram => "@runtime.invalid-checked-program",
-        TrapCode::UnobservableFunction => "@runtime.unobservable-function",
-        TrapCode::InvalidHostValue => "@runtime.invalid-host-value",
-        TrapCode::DivisionByZero => "@runtime.division-by-zero",
-    }
-}
-
 /// Writes what human `run` writes to standard error for this outcome, as far
-/// as the runtime can observe it: the diagnostic code line.
+/// as the runtime can observe it: the diagnostic code line. A trap is written
+/// as its own atom, with its origin when it has one, and a refusal as the
+/// diagnostic of an incompatible artifact with its reason. Memory exhaustion
+/// writes nothing: its code is not this crate's to spell, and the exit code
+/// alone reports it.
 ///
 /// For `program-failed` human `run` writes the canonical encoding of the
 /// entry's `err` value. Observing that value in a native program needs the
@@ -201,46 +189,30 @@ pub const fn trap_atom(code: TrapCode) -> &'static str {
 /// The error of `stderr`.
 pub fn report(execution: &Execution, stderr: &mut dyn Write) -> std::io::Result<()> {
     match &execution.finished {
-        Finished::Completed => Ok(()),
+        Finished::Completed | Finished::MemoryExhausted => Ok(()),
         Finished::ProgramFailed => writeln!(stderr, "@command.program-failed"),
-        Finished::Trapped(trap) => match &execution.trap_origin {
-            Some(origin) => {
-                writeln!(stderr, "{} at {origin}", trap_atom(trap.code))
+        Finished::Trapped(trap) => {
+            let atom = trap.trap.atom();
+            match &execution.trap_origin {
+                Some(origin) => writeln!(stderr, "{atom} at {origin}"),
+                None => writeln!(stderr, "{atom}"),
             }
-            None => writeln!(stderr, "{}", trap_atom(trap.code)),
-        },
-        Finished::MemoryExhausted => writeln!(stderr, "@runtime.memory-exhausted"),
+        }
         Finished::Refused(refusal) => {
-            writeln!(stderr, "@runtime.incompatible-artifact: {refusal}")
+            writeln!(stderr, "{INCOMPATIBLE_ARTIFACT}: {refusal}")
         }
     }
 }
 
-/// The `system` profile: the system provider over the process `arguments`, the
-/// real standard streams, no quota. Returns the process exit code.
-///
-/// # Safety
-///
-/// As [`execute`].
-pub unsafe fn launch_system(
-    program: &VibraProgram,
-    arguments: Vec<OsString>,
-    stderr: &mut dyn Write,
-) -> i32 {
-    let mut host = SystemProvider::with_arguments(arguments);
-    // SAFETY: forwarded; the caller's contract is that of `execute`.
-    unsafe { launch(program, &mut host, SYSTEM_MEMORY_LIMIT, stderr) }
-}
-
-/// Runs `program` unbounded on `host`, reports to `stderr`, and returns the
-/// exit code. [`launch_system`] is this over the system provider.
+/// Runs `program` unbounded with the host context `host`, reports to `stderr`,
+/// and returns the exit code.
 ///
 /// # Safety
 ///
 /// As [`execute`].
 pub unsafe fn launch(
     program: &VibraProgram,
-    host: &mut dyn HostProvider,
+    host: &mut dyn HostContext,
     limit: u64,
     stderr: &mut dyn Write,
 ) -> i32 {
@@ -249,4 +221,24 @@ pub unsafe fn launch(
     // A closed standard error cannot change how the program ended.
     let _ = report(&execution, stderr);
     execution.finished.exit_code()
+}
+
+/// What a caller with no host context to give does with `program`: admits the
+/// descriptor, reports a refusal to `stderr`, and returns
+/// [`EXIT_ADMISSION_REFUSED`] whether or not the descriptor was admitted. No
+/// step function is called and no context is made.
+///
+/// # Safety
+///
+/// As [`admit`].
+pub unsafe fn launch_without_host(
+    program: &VibraProgram,
+    stderr: &mut dyn Write,
+) -> i32 {
+    // SAFETY: forwarded; the caller's contract is that of `admit`.
+    if let Err(refusal) = unsafe { admit(program) } {
+        // A closed standard error cannot change the answer.
+        let _ = report(&refused(refusal), stderr);
+    }
+    EXIT_ADMISSION_REFUSED
 }

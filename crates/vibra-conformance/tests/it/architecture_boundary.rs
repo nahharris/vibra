@@ -120,27 +120,26 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
             "vibra-syntax",
         ],
     ),
-    // The five crates below are the contracts the native track is still
-    // compiled against. Package X2-01 of the Nexus plan moves the native track
-    // to `vibra-ir`, `vibra-native`, and `vibra-host` and deletes them
-    // (`the_only_v1_crates_are_the_native_tracks_contracts`).
+    // The five crates below depend only on each other, and no other crate
+    // depends on one of them
+    // (`the_v1_crates_are_a_closed_set_that_no_other_crate_depends_on`): the
+    // native track is compiled against `vibra-ir` and `vibra-native`
+    // (`the_native_track_names_no_v1_crate`).
     //
-    // The diagnostic model of the native track's source origins.
+    // The diagnostic model of the source origins of `vibra-ir-v1`.
     ("vibra-diagnostics-v1", &[]),
     // The data grammar the host provider decodes its two documents with.
     ("vibra-syntax-v1", &["vibra-diagnostics-v1"]),
-    // The checked IR the native track lowers, with its closed registries.
+    // A checked IR with its closed registries.
     ("vibra-ir-v1", &["vibra-diagnostics-v1"]),
-    // The toolchain-owned native code, written once against a value-access
-    // interface that Nexus implements. It reaches no code generator: it reads
-    // the closed table of native rows and the shape of an arena object
-    // recorded in `vibra-ir-v1`.
+    // Native code written once against a value-access interface. It reaches
+    // no code generator: it reads the closed table of native rows and the
+    // shape of an arena object recorded in `vibra-ir-v1`.
     ("vibra-native-v1", &["vibra-ir-v1"]),
-    // The host provider: the provider trait, the system provider, the in-memory
+    // A host provider: the provider trait, the system provider, the in-memory
     // host world, and the audit event. It reads the closed host registry of
     // `vibra-ir-v1`, and the reader's VIBON data for the two documents it owns,
     // the world and the event. It reaches no code generator and no checker.
-    // Nexus calls it.
     (
         "vibra-host-v1",
         &["vibra-diagnostics-v1", "vibra-ir-v1", "vibra-syntax-v1"],
@@ -160,63 +159,51 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
         "vibra-lower",
         &["vibra-diagnostics", "vibra-exec", "vibra-ir"],
     ),
-    // Nexus owns execution state and reaches the host provider. It does not
-    // depend on the execution IR or on a code generator: whatever executes a
-    // program's blocks drives it through its transfers (N5).
-    (
-        "vibra-nexus",
-        &["vibra-host-v1", "vibra-ir-v1", "vibra-native-v1"],
-    ),
+    // Nexus owns execution state: the store, laid out by the arena of
+    // `vibra-ir` and read and written through `vibra-native`, and the context,
+    // which holds the host context its caller gives it. It depends on no host
+    // crate, on no execution IR, and on no code generator: whatever executes
+    // a program's blocks drives it through its transfers (N5).
+    ("vibra-nexus", &["vibra-ir", "vibra-native"]),
     // The reference stepper joins the two: verified execution IR, run on
-    // Nexus with no generated code (N6). It names `vibra-ir` for the traps and
-    // integer types of the execution IR, and `vibra-ir-v1` for what Nexus
-    // takes: its trap codes, numeric types, and arena kinds. It is a test
-    // instrument, and its tests supply a host world and spans.
+    // Nexus with no generated code (N6). It names `vibra-ir` for what the
+    // execution IR and Nexus share: the traps, the integer types, and the
+    // arena kinds. It is a test instrument, and its tests build spans.
     (
         "vibra-nexus-eval",
-        &[
-            "vibra-diagnostics",
-            "vibra-exec",
-            "vibra-host-v1",
-            "vibra-ir",
-            "vibra-ir-v1",
-            "vibra-nexus",
-        ],
+        &["vibra-diagnostics", "vibra-exec", "vibra-ir", "vibra-nexus"],
     ),
     // The bridge joins generated code to Nexus: the C ABI, the launcher, and the
-    // static archive, and the only crate with `unsafe` (N10). Its normal
-    // dependencies are exactly `vibra-host-v1`, `vibra-ir-v1`, and `vibra-nexus`
+    // static archive, and one of the two crates with `unsafe` (N10). Its normal
+    // dependencies are exactly `vibra-ir` and `vibra-nexus`
     // (`the_bridge_carries_no_compiler_ir`): the archive linked into user
-    // programs carries no compiler IR. Its tests drive hand-written step
-    // functions against the reference stepper, which needs the execution IR
-    // and the stepper, and the origins and traps of `vibra-ir` with spans for
-    // the programs the stepper runs.
+    // programs carries the runtime and the vocabulary of `vibra-ir`, and no
+    // compiler crate. Its tests drive hand-written step functions against the
+    // reference stepper, which needs the execution IR and the stepper, with
+    // spans for the programs the stepper runs and the registry's codes of
+    // `vibra-diagnostics` for the lines the launcher writes.
     (
         "vibra-nexus-bridge",
         &[
             "vibra-diagnostics",
             "vibra-exec",
-            "vibra-host-v1",
             "vibra-ir",
-            "vibra-ir-v1",
             "vibra-nexus",
             "vibra-nexus-eval",
         ],
     ),
     // The code generator: verified execution IR in, a native object out. It
     // is written against the bridge's contract (the ABI constants, the
-    // descriptor types, and the routine table) and is the only crate that
-    // names Cranelift (N12). It names `vibra-ir` for the traps and integer
-    // types of the execution IR, and `vibra-ir-v1` for one thing: the number
-    // the runtime gives a trap. Its tests build spans for the origin table and
-    // read the stepper's list of kinds.
+    // descriptor types, the routine table, and the number of a trap) and is
+    // the only crate that names Cranelift (N12). It names `vibra-ir` for the
+    // traps and integer types of the execution IR. Its tests build spans for
+    // the origin table and read the stepper's list of kinds.
     (
         "vibra-codegen",
         &[
             "vibra-diagnostics",
             "vibra-exec",
             "vibra-ir",
-            "vibra-ir-v1",
             "vibra-nexus-bridge",
             "vibra-nexus-eval",
         ],
@@ -382,9 +369,8 @@ fn workspace_matches_the_declared_architecture() {
     );
 }
 
-/// The `-v1` crates that stay after the cutover: the contracts the native
-/// track is compiled against until package X2-01 of the Nexus plan moves it
-/// to the new `vibra-ir`, `vibra-native`, and `vibra-host`.
+/// The `-v1` crates of the workspace. Each depends only on others of the
+/// set, and no crate outside the set depends on one of them.
 const NATIVE_TRACK_V1_CRATES: &[&str] = &[
     "vibra-diagnostics-v1",
     "vibra-host-v1",
@@ -393,8 +379,8 @@ const NATIVE_TRACK_V1_CRATES: &[&str] = &[
     "vibra-syntax-v1",
 ];
 
-/// The crates of the native track, the only crates outside that set that
-/// may depend on one of them.
+/// The crates of the native track. None names a `-v1` crate: not in its
+/// manifest, and not in a source file or a test file.
 const NATIVE_TRACK_CRATES: &[&str] = &[
     "vibra-build",
     "vibra-codegen",
@@ -406,34 +392,77 @@ const NATIVE_TRACK_CRATES: &[&str] = &[
 ];
 
 #[test]
-fn the_only_v1_crates_are_the_native_tracks_contracts() {
+fn the_v1_crates_are_a_closed_set_that_no_other_crate_depends_on() {
     let graph = workspace_graph(&workspace_root());
     let v1 = graph
         .keys()
         .filter(|name| name.ends_with("-v1"))
         .map(String::as_str)
         .collect::<BTreeSet<_>>();
-    assert_eq!(
-        v1,
-        NATIVE_TRACK_V1_CRATES
-            .iter()
-            .copied()
-            .collect::<BTreeSet<_>>(),
-        "the workspace keeps only the `-v1` crates the native track builds on"
-    );
-    let permitted = NATIVE_TRACK_V1_CRATES
+    let listed = NATIVE_TRACK_V1_CRATES
         .iter()
-        .chain(NATIVE_TRACK_CRATES)
         .copied()
         .collect::<BTreeSet<_>>();
+    assert_eq!(
+        v1, listed,
+        "the workspace has exactly the listed `-v1` crates"
+    );
     for (name, edges) in &graph {
         if edges.iter().any(|edge| edge.ends_with("-v1")) {
             assert!(
-                permitted.contains(name.as_str()),
-                "`{name}` depends on a `-v1` crate; only the native track may"
+                listed.contains(name.as_str()),
+                "`{name}` depends on a `-v1` crate; only a `-v1` crate may"
             );
         }
     }
+}
+
+/// How `text` names a `-v1` crate: by its package name, or by the name Rust
+/// code gives the crate.
+fn v1_crates_named(text: &str) -> Vec<&'static str> {
+    NATIVE_TRACK_V1_CRATES
+        .iter()
+        .copied()
+        .filter(|name| text.contains(name) || text.contains(&name.replace('-', "_")))
+        .collect()
+}
+
+#[test]
+fn the_native_track_names_no_v1_crate() {
+    let root = workspace_root();
+    let mut found = Vec::new();
+    for crate_name in NATIVE_TRACK_CRATES {
+        let crate_dir = root.join("crates").join(crate_name);
+        // The manifest, and every Rust file of the crate: its sources and
+        // its tests, comments and strings included.
+        let mut files = vec![crate_dir.join("Cargo.toml")];
+        rust_sources(&crate_dir, &mut files);
+        assert!(files.len() > 1, "{crate_name} has no sources");
+        for path in files {
+            let text = std::fs::read_to_string(&path).expect("a readable file");
+            for name in v1_crates_named(&text) {
+                found.push(format!("{} names `{name}`", path.display()));
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "the native track is compiled against no `-v1` crate:\n{}",
+        found.join("\n")
+    );
+}
+
+#[test]
+fn a_v1_crate_is_found_by_either_of_its_names() {
+    assert_eq!(
+        v1_crates_named("vibra-ir-v1.workspace = true"),
+        ["vibra-ir-v1"]
+    );
+    assert_eq!(
+        v1_crates_named("use vibra_host_v1::HostProvider;"),
+        ["vibra-host-v1"]
+    );
+    assert!(v1_crates_named("use vibra_ir::Trap; // vibra-native").is_empty());
 }
 
 #[test]
@@ -662,34 +691,10 @@ fn all_dependencies(manifest: &toml::Table) -> BTreeSet<String> {
     found
 }
 
-/// The v1 toolchain-owned native code crate, which Nexus calls.
-const NATIVE_CRATE: &str = "vibra-native-v1";
-
-#[test]
-fn only_nexus_runs_the_v1_native_code() {
-    let graph = workspace_graph(&workspace_root());
-    let dependents = graph
-        .iter()
-        .filter(|(_, edges)| edges.contains(NATIVE_CRATE))
-        .map(|(name, _)| name.as_str())
-        .collect::<BTreeSet<_>>();
-    assert_eq!(
-        dependents,
-        // Nexus hands the native code a view of its value store (N7).
-        BTreeSet::from(["vibra-nexus"]),
-        "Nexus calls the v1 native code, and nothing else does"
-    );
-    let own = graph.get(NATIVE_CRATE).expect("the native crate exists");
-    assert_eq!(
-        own,
-        &BTreeSet::from(["vibra-ir-v1".to_owned()]),
-        "the native code depends on the closed tables of `vibra-ir-v1` and on nothing else"
-    );
-}
-
-/// The v1 host provider crate. Only the native track may call it. The
-/// language phases never do: a host operation is bound only by the registry
-/// symbol and signature that the checked IR records.
+/// The v1 host provider crate. No crate calls it: the native track holds the
+/// host context its caller gives it, and the language phases bind a host
+/// operation only by the registry symbol and signature that the checked IR
+/// records.
 const HOST_CRATE: &str = "vibra-host-v1";
 
 #[test]
@@ -700,18 +705,11 @@ fn only_the_native_track_depends_on_the_v1_host_provider() {
         .filter(|(_, edges)| edges.contains(HOST_CRATE))
         .map(|(name, _)| name.as_str())
         .collect::<BTreeSet<_>>();
-    let permitted = BTreeSet::from([
-        // Nexus performs a native program's host operations, and the
-        // reference stepper's tests hand it a host world.
-        "vibra-nexus",
-        // The launcher's `system` profile builds the system provider, and
-        // its `harness` profile a world provider.
-        "vibra-nexus-bridge",
-        "vibra-nexus-eval",
-    ]);
+    // The native track names no host crate, so the set it may contribute is
+    // empty.
     assert!(
-        dependents.is_subset(&permitted),
-        "{dependents:?} depend on `{HOST_CRATE}`; only {permitted:?} may"
+        dependents.is_empty(),
+        "{dependents:?} depend on `{HOST_CRATE}`; no crate may"
     );
     let own = graph.get(HOST_CRATE).expect("the host crate exists");
     assert_eq!(
@@ -1194,12 +1192,8 @@ fn the_bridge_carries_no_compiler_ir() {
     };
     assert_eq!(
         section("dependencies"),
-        BTreeSet::from([
-            "vibra-host-v1".to_owned(),
-            "vibra-ir-v1".to_owned(),
-            "vibra-nexus".to_owned()
-        ]),
-        "the archive's dependencies are the runtime, the host provider, and the closed registries"
+        BTreeSet::from(["vibra-ir".to_owned(), "vibra-nexus".to_owned()]),
+        "the archive's dependencies are the runtime and the vocabulary of `vibra-ir`"
     );
     assert!(section("build-dependencies").is_empty());
     assert!(
@@ -1208,11 +1202,10 @@ fn the_bridge_carries_no_compiler_ir() {
             BRIDGE_CRATE.to_owned(),
             "vibra-diagnostics".to_owned(),
             "vibra-exec".to_owned(),
-            "vibra-ir".to_owned(),
             "vibra-nexus-eval".to_owned()
         ])),
-        "tests may use the stepper, the execution IR, and the origins, traps, \
-         and spans its programs take"
+        "tests may use the stepper, the execution IR, and the spans and \
+         diagnostic codes its programs and expectations take"
     );
     let compiler = [
         "vibra-exec",

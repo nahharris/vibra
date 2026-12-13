@@ -8,7 +8,8 @@
 
 use std::fmt;
 
-use vibra_ir_v1::external::NumericType;
+use vibra_ir::Trap;
+use vibra_ir::external::IntegerType;
 use vibra_nexus::{IntOp, ScalarOp};
 
 /// The version of the boundary between generated code and the runtime. It is
@@ -68,8 +69,8 @@ pub const OP_INT_SUB: u32 = 5;
 /// `nexus_op` integer operation: the product, saturated.
 pub const OP_INT_MUL: u32 = 6;
 /// `nexus_op` integer operation: the quotient truncated toward zero, saturated.
-/// A zero divisor is a defect of the program; the generator branches to a trap
-/// before it divides.
+/// A zero divisor is a defect of the program; the lowering branches around the
+/// division.
 pub const OP_INT_DIV: u32 = 7;
 /// `nexus_op` integer operation: the remainder with the dividend's sign. A zero
 /// divisor is a defect of the program.
@@ -105,10 +106,10 @@ pub const INT_TYPE_U32: u32 = 6;
 pub const INT_TYPE_U64: u32 = 7;
 
 /// The code of integer operation `operation` (`OP_INT_*`) at integer type
-/// `numeric` (`INT_TYPE_*`).
+/// `integer` (`INT_TYPE_*`).
 #[must_use]
-pub const fn int_op_code(operation: u32, numeric: u32) -> u32 {
-    operation | (numeric.wrapping_add(1) << OP_INT_TYPE_SHIFT)
+pub const fn int_op_code(operation: u32, integer: u32) -> u32 {
+    operation | (integer.wrapping_add(1) << OP_INT_TYPE_SHIFT)
 }
 
 /// The `nexus_op` code of `op`: the one mapping from the runtime's operation to
@@ -122,7 +123,7 @@ pub const fn encode_scalar_op(op: ScalarOp) -> u32 {
         ScalarOp::I64Sub => OP_I64_SUB,
         ScalarOp::I64Eq => OP_I64_EQ,
         ScalarOp::I64LtS => OP_I64_LT_S,
-        ScalarOp::Int(operation, numeric) => int_op_code(
+        ScalarOp::Int(operation, integer) => int_op_code(
             match operation {
                 IntOp::Add => OP_INT_ADD,
                 IntOp::Sub => OP_INT_SUB,
@@ -134,26 +135,19 @@ pub const fn encode_scalar_op(op: ScalarOp) -> u32 {
                 IntOp::Equal => OP_INT_EQUAL,
                 IntOp::Less => OP_INT_LESS,
             },
-            match numeric {
-                NumericType::I8 => INT_TYPE_I8,
-                NumericType::I16 => INT_TYPE_I16,
-                NumericType::I32 => INT_TYPE_I32,
-                NumericType::I64 => INT_TYPE_I64,
-                NumericType::U8 => INT_TYPE_U8,
-                NumericType::U16 => INT_TYPE_U16,
-                NumericType::U32 => INT_TYPE_U32,
-                // A float type has no integer operation: the verifier refuses
-                // it, and its code is a code no runtime answers.
-                NumericType::U64 => INT_TYPE_U64,
-                NumericType::F32 | NumericType::F64 => INT_TYPE_NONE,
+            match integer {
+                IntegerType::I8 => INT_TYPE_I8,
+                IntegerType::I16 => INT_TYPE_I16,
+                IntegerType::I32 => INT_TYPE_I32,
+                IntegerType::I64 => INT_TYPE_I64,
+                IntegerType::U8 => INT_TYPE_U8,
+                IntegerType::U16 => INT_TYPE_U16,
+                IntegerType::U32 => INT_TYPE_U32,
+                IntegerType::U64 => INT_TYPE_U64,
             },
         ),
     }
 }
-
-/// The type field of the code of an integer operation at a floating-point type,
-/// which [`decode_scalar_op`] refuses.
-const INT_TYPE_NONE: u32 = 8;
 
 /// The operation a `nexus_op` code names, or `None` for a code no operation has.
 #[must_use]
@@ -177,32 +171,57 @@ pub fn decode_scalar_op(code: u32) -> Option<ScalarOp> {
         OP_INT_LESS => IntOp::Less,
         _ => return None,
     };
-    let numeric = match (code >> OP_INT_TYPE_SHIFT).checked_sub(1)? {
-        INT_TYPE_I8 => NumericType::I8,
-        INT_TYPE_I16 => NumericType::I16,
-        INT_TYPE_I32 => NumericType::I32,
-        INT_TYPE_I64 => NumericType::I64,
-        INT_TYPE_U8 => NumericType::U8,
-        INT_TYPE_U16 => NumericType::U16,
-        INT_TYPE_U32 => NumericType::U32,
-        INT_TYPE_U64 => NumericType::U64,
+    let integer = match (code >> OP_INT_TYPE_SHIFT).checked_sub(1)? {
+        INT_TYPE_I8 => IntegerType::I8,
+        INT_TYPE_I16 => IntegerType::I16,
+        INT_TYPE_I32 => IntegerType::I32,
+        INT_TYPE_I64 => IntegerType::I64,
+        INT_TYPE_U8 => IntegerType::U8,
+        INT_TYPE_U16 => IntegerType::U16,
+        INT_TYPE_U32 => IntegerType::U32,
+        INT_TYPE_U64 => IntegerType::U64,
         _ => return None,
     };
-    Some(ScalarOp::Int(operation, numeric))
+    Some(ScalarOp::Int(operation, integer))
 }
 
 /// `nexus_build` kind: tuple.
 pub const KIND_TUPLE: u32 = 0;
-/// `nexus_build` kind: array.
-pub const KIND_ARRAY: u32 = 1;
+/// `nexus_build` kind: list.
+pub const KIND_LIST: u32 = 1;
 /// `nexus_build` kind: record.
 pub const KIND_RECORD: u32 = 2;
-/// `nexus_build` kind: enum (no cell for a `void` payload).
-pub const KIND_ENUM: u32 = 3;
+/// `nexus_build` kind: variant (no cell for a `void` payload).
+pub const KIND_VARIANT: u32 = 3;
 /// `nexus_build` kind: wrapper.
 pub const KIND_WRAPPER: u32 = 4;
-/// `nexus_build` kind: union (the variant is the member index).
-pub const KIND_UNION: u32 = 5;
+
+/// `nexus_trap` number: the trap of a program the toolchain should have
+/// refused.
+pub const TRAP_INVALID_CHECKED_PROGRAM: u32 = 1;
+/// `nexus_trap` number: the trap of a host value the broker cannot accept.
+pub const TRAP_INVALID_HOST_VALUE: u32 = 2;
+
+/// The `nexus_trap` number of `trap`: the one place a trap is given a number,
+/// with no wildcard, so a new trap does not compile until it has one. The
+/// generator passes this number and [`trap_of_number`] reads it back.
+#[must_use]
+pub const fn trap_number(trap: Trap) -> u32 {
+    match trap {
+        Trap::InvalidCheckedProgram => TRAP_INVALID_CHECKED_PROGRAM,
+        Trap::InvalidHostValue => TRAP_INVALID_HOST_VALUE,
+    }
+}
+
+/// The trap a `nexus_trap` number names, or `None` for a number no trap has.
+#[must_use]
+pub const fn trap_of_number(number: u32) -> Option<Trap> {
+    match number {
+        TRAP_INVALID_CHECKED_PROGRAM => Some(Trap::InvalidCheckedProgram),
+        TRAP_INVALID_HOST_VALUE => Some(Trap::InvalidHostValue),
+        _ => None,
+    }
+}
 
 /// Constant kind in [`VibraConstant`]: a `str`, UTF-8.
 pub const CONSTANT_STR: u32 = 0;
@@ -338,7 +357,6 @@ pub struct VibraProgram {
     /// The constants.
     pub constants: VibraTable<VibraConstant>,
     /// The host registry symbols the program names, each a UTF-8 string.
-    /// `nexus_host` names one by its index.
     pub symbols: VibraTable<VibraTable<u8>>,
     /// The origin table.
     pub origins: VibraTable<VibraOrigin>,

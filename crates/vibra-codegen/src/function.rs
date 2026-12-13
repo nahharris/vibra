@@ -21,29 +21,17 @@ use vibra_exec::{
 };
 use vibra_ir::Trap;
 use vibra_ir::external::IntegerType;
-use vibra_ir_v1::boundary::TrapCode;
 use vibra_nexus_bridge::{
     CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, INT_TYPE_I8, INT_TYPE_I16,
     INT_TYPE_I32, INT_TYPE_I64, INT_TYPE_U8, INT_TYPE_U16, INT_TYPE_U32, INT_TYPE_U64,
-    KIND_ARRAY, KIND_ENUM, KIND_RECORD, KIND_TUPLE, KIND_WRAPPER, MAX_SWITCH_TARGETS,
+    KIND_LIST, KIND_RECORD, KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER, MAX_SWITCH_TARGETS,
     OP_I64_ADD, OP_I64_EQ, OP_I64_LT_S, OP_I64_SUB, OP_INT_ADD, OP_INT_DIV,
     OP_INT_EQUAL, OP_INT_LESS, OP_INT_MUL, OP_INT_REM, OP_INT_SHIFT_LEFT,
-    OP_INT_SHIFT_RIGHT, OP_INT_SUB, STATUS_PROCEED, int_op_code,
+    OP_INT_SHIFT_RIGHT, OP_INT_SUB, STATUS_PROCEED, int_op_code, trap_number,
 };
 
 use crate::error::EmitError;
 use crate::services::Services;
-
-/// The number `nexus_trap` takes for `trap`: the code the runtime's trap of
-/// the same name has on the wire, which the bridge reads back with
-/// `TrapCode::from_code`.
-fn trap_number(trap: Trap) -> Result<u32, EmitError> {
-    let code = match trap {
-        Trap::InvalidCheckedProgram => TrapCode::InvalidCheckedProgram.code(),
-        Trap::InvalidHostValue => TrapCode::InvalidHostValue.code(),
-    };
-    u32::try_from(code).map_err(|_| EmitError::TooLarge("a trap code"))
-}
 
 /// The `nexus_op` code of `op`: the generator's one mapping, with no wildcard.
 /// The generator's tests hold it to the bridge's decoding.
@@ -154,7 +142,7 @@ pub(crate) fn translate(
     translator.builder.ins().br_table(target, jump_table);
 
     translator.builder.switch_to_block(invalid);
-    let code = trap_number(Trap::InvalidCheckedProgram)?;
+    let code = trap_number(Trap::InvalidCheckedProgram);
     let code = translator.imm32(code);
     let origin = translator.imm32(0);
     let trapped = translator.call("nexus_trap", &[ctx, code, origin])?;
@@ -355,9 +343,9 @@ impl Translator<'_, '_, '_> {
             } => {
                 let kind = match kind {
                     ObjectKind::Tuple => KIND_TUPLE,
-                    ObjectKind::List => KIND_ARRAY,
+                    ObjectKind::List => KIND_LIST,
                     ObjectKind::Record => KIND_RECORD,
-                    ObjectKind::Enum => KIND_ENUM,
+                    ObjectKind::Enum => KIND_VARIANT,
                     ObjectKind::Wrapper => KIND_WRAPPER,
                     _ => return Err(EmitError::Unsupported("an object kind")),
                 };
@@ -530,7 +518,7 @@ impl Translator<'_, '_, '_> {
                 self.finishing("nexus_ret", &[ctx, value])
             }
             Terminator::Trap { trap, origin } => {
-                let code = trap_number(*trap)?;
+                let code = trap_number(*trap);
                 let (code, origin) = (self.imm32(code), self.imm32(origin.0));
                 self.finishing("nexus_trap", &[ctx, code, origin])
             }

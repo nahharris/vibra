@@ -1,6 +1,6 @@
 [package]
 name = "vibra-nexus"
-description = "Nexus, the Vibra native runtime: execution contexts, the value store, runtime frames, checkpoints, traps, and host dispatch."
+description = "Nexus, the Vibra native runtime: execution contexts, the value store, runtime frames, checkpoints, and traps."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,9 +9,8 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-vibra-host-v1.workspace = true
-vibra-ir-v1.workspace = true
-vibra-native-v1.workspace = true
+vibra-ir.workspace = true
+vibra-native.workspace = true
 
 [lints]
 workspace = true

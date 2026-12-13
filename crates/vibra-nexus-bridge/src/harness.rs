@@ -1,18 +1,17 @@
 //! The `harness` launcher profile (decision N18), compiled only with the cargo
 //! feature `harness`.
 //!
-//! It takes a `@host-world.v1` document and a quota, runs the program, and
+//! It takes the host context of its caller and a quota, runs the program, and
 //! writes one observation document. The document is internal to the
 //! conformance runner and unversioned. The shipped archive does not contain
-//! this module, so a shipped launcher has no way to select a host world.
+//! this module.
 //!
 //! # The observation document
 //!
 //! ```text
 //! (record outcome: @completed|@program-failed|@trapped|@memory-exhausted|@refused
 //!         result: @void-or-ok|@err|@none
-//!         trap: @runtime.<code>|@none  origin: <ordinal>
-//!         audit: (record format: @audit-trace.v1 events: (array ...))
+//!         trap: <the trap's atom>|@none  origin: <ordinal>
 //!         counters: (record yields: <n> peak-frames: <n> tail-transfers: <n>
 //!                           peak-live: <n> live: <n>)|@none
 //!         value: <node>|@none)
@@ -37,10 +36,10 @@
 //! ```text
 //! (record node: @scalar class: @i32|@i64|@f32|@f64 bits: "<u64 decimal>")
 //! (record node: @str value: "<text>")      ; the text is the canonical string
-//! (record node: @atom value: "<text>")     ; of `vibra_ir_v1::canonical_string`
+//! (record node: @atom value: "<text>")     ; literal of the value encoding
 //! (record node: @bytes hex: "<lowercase hex>")
 //! (record node: @function)                 ; opaque: nothing of it is read
-//! (record node: @object kind: @tuple|@array|@dict|@record|@enum|@wrapper|@union
+//! (record node: @object kind: @tuple|@list|@dict|@record|@variant|@wrapper
 //!         variant: <u32> cells: (array <node>...))
 //! (record node: @unknown kind: <u8>)       ; a kind this dumper does not know
 //! (record node: @fault)                    ; a handle or layout the store refuses
@@ -48,7 +47,7 @@
 //! ```
 //!
 //! The dump names a scalar's class and bits, never a type: a `bool` is an
-//! `@object` of kind `@enum` and a `u8` is an `@i32` scalar, and it is the
+//! `@object` of kind `@variant` and a `u8` is an `@i32` scalar, and it is the
 //! reader of the conformance runner that gives them their meaning. Shared
 //! structure is dumped once for each place it is reached.
 //!
@@ -61,19 +60,15 @@
 use std::fmt::Write as _;
 use std::io::Write;
 
-use vibra_host_v1::{HostWorld, WorldProvider, trace_to_vibon};
-use vibra_ir_v1::arena::{class, kind};
-use vibra_ir_v1::canonical_string;
+use vibra_ir::arena::{class, kind};
+use vibra_ir::authority::HostContext;
 use vibra_nexus::{Cell, Context, Store};
 
 use crate::abi::VibraProgram;
 use crate::admission::admit;
 use crate::launcher::{
-    Execution, Finished, SYSTEM_MEMORY_LIMIT, refused, run_admitted, trap_atom,
+    Execution, Finished, SYSTEM_MEMORY_LIMIT, refused, run_admitted,
 };
-
-/// Exit code of a harness launch whose input was not a host world.
-pub const EXIT_INVALID_INPUT: i32 = 2;
 
 /// The deepest level of a dump: the root is level 0. This is the depth the
 /// conformance reader follows.
@@ -87,6 +82,31 @@ pub const MAX_PAYLOAD: usize = 1 << 20;
 const TRUNCATED: &str = "(record node: @truncated)";
 /// The node that stands for what the store does not admit.
 const FAULT: &str = "(record node: @fault)";
+
+/// The canonical string literal of `text`
+/// (`docs/spec/04-programs-and-packages.md`, "Canonical value encoding"): the
+/// quotes, the escapes `\\`, `\"`, `\n`, `\r`, and `\t`, and `\u{H}` with the
+/// fewest upper-case hexadecimal digits for any other scalar below U+0020 and
+/// for U+007F.
+fn canonical_string(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for character in text.chars() {
+        match character {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            control if u32::from(control) < 0x20 || control == '\u{7F}' => {
+                let _ = write!(out, "\\u{{{:X}}}", u32::from(control));
+            }
+            other => out.push(other),
+        }
+    }
+    out.push('"');
+    out
+}
 
 /// The counters of one run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -236,13 +256,12 @@ impl Dumper<'_> {
                 self.out.push_str("\")");
             }
             kind::FUNCTION => self.out.push_str("(record node: @function)"),
-            kind::TUPLE
-            | kind::ARRAY
-            | kind::DICT
-            | kind::RECORD
-            | kind::ENUM
-            | kind::WRAPPER
-            | kind::UNION => self.object(value, code, depth),
+            kind::TUPLE => self.object(value, "tuple", depth),
+            kind::LIST => self.object(value, "list", depth),
+            kind::DICT => self.object(value, "dict", depth),
+            kind::RECORD => self.object(value, "record", depth),
+            kind::VARIANT => self.object(value, "variant", depth),
+            kind::WRAPPER => self.object(value, "wrapper", depth),
             other => {
                 let _ = write!(self.out, "(record node: @unknown kind: {other})");
             }
@@ -264,20 +283,12 @@ impl Dumper<'_> {
         }
     }
 
-    fn object(&mut self, value: vibra_nexus::Ref, code: u8, depth: usize) {
+    /// Writes the object `value`, whose kind is spelled `name`.
+    fn object(&mut self, value: vibra_nexus::Ref, name: &str, depth: usize) {
         let (Ok(len), Ok(variant)) = (self.store.len(value), self.store.variant(value))
         else {
             self.out.push_str(FAULT);
             return;
-        };
-        let name = match code {
-            kind::TUPLE => "tuple",
-            kind::ARRAY => "array",
-            kind::DICT => "dict",
-            kind::RECORD => "record",
-            kind::ENUM => "enum",
-            kind::WRAPPER => "wrapper",
-            _ => "union",
         };
         let _ = write!(
             self.out,
@@ -305,12 +316,9 @@ pub fn observation(execution: &Execution, observed: Option<&Observed>) -> String
     let (outcome, result, trap, origin) = match &execution.finished {
         Finished::Completed => ("completed", "void-or-ok", "@none".to_owned(), 0),
         Finished::ProgramFailed => ("program-failed", "err", "@none".to_owned(), 0),
-        Finished::Trapped(trap) => (
-            "trapped",
-            "none",
-            trap_atom(trap.code).to_owned(),
-            trap.origin,
-        ),
+        Finished::Trapped(trap) => {
+            ("trapped", "none", trap.trap.atom().to_owned(), trap.origin)
+        }
         Finished::MemoryExhausted => {
             ("memory-exhausted", "none", "@none".to_owned(), 0)
         }
@@ -334,39 +342,28 @@ pub fn observation(execution: &Execution, observed: Option<&Observed>) -> String
         .and_then(|observed| observed.value.as_deref())
         .unwrap_or("@none");
     format!(
-        "(record outcome: @{outcome} result: @{result} trap: {trap} origin: {origin} audit: {} counters: {counters} value: {value})",
-        trace_to_vibon(&execution.audit)
+        "(record outcome: @{outcome} result: @{result} trap: {trap} origin: {origin} counters: {counters} value: {value})"
     )
 }
 
-/// Runs `program` in the host world `world_text` under `quota`, writes the
-/// observation document to `out`, and returns the process exit code: `0` when
-/// the document was written, whatever the program did.
+/// Runs `program` with the host context `host` under `quota`, writes the
+/// observation document to `out`, and returns the process exit code: `0`,
+/// whatever the program did.
 ///
 /// # Safety
 ///
 /// As [`crate::execute`].
 pub unsafe fn launch_harness(
     program: &VibraProgram,
-    world_text: &str,
+    host: &mut dyn HostContext,
     quota: u64,
     out: &mut dyn Write,
-    diagnostics: &mut dyn Write,
 ) -> i32 {
-    let world = match HostWorld::decode("host-world.vibon", world_text) {
-        Ok(world) => world,
-        Err(errors) => {
-            let _ =
-                writeln!(diagnostics, "invalid host world: {} error(s)", errors.len());
-            return EXIT_INVALID_INPUT;
-        }
-    };
-    let mut host = WorldProvider::new(&world);
     // SAFETY: forwarded; the caller's contract is that of `admit`.
     let (execution, observed) = match unsafe { admit(program) } {
         Ok(admitted) => {
             let (execution, observed) =
-                run_admitted(admitted, &mut host, SYSTEM_MEMORY_LIMIT, quota, observe);
+                run_admitted(admitted, host, SYSTEM_MEMORY_LIMIT, quota, observe);
             (execution, Some(observed))
         }
         Err(refusal) => (refused(refusal), None),

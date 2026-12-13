@@ -7,7 +7,6 @@
 
 use std::fmt;
 
-use vibra_ir_v1::external::host::{HostRow, host_row};
 use vibra_nexus::{
     AdmitError, MAX_FRAME_SLOTS, Requirements, admit as admit_requirements,
 };
@@ -112,8 +111,7 @@ impl fmt::Display for Malformed {
     }
 }
 
-/// Why the runtime refuses a program: it reports
-/// `@runtime.incompatible-artifact` and runs nothing.
+/// Why the runtime refuses a program, none of which then runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refusal {
     /// A version, registry, or symbol requirement the runtime does not meet.
@@ -189,7 +187,6 @@ pub struct Admitted {
     pub(crate) entry_outcome: u32,
     pub(crate) globals: Vec<u32>,
     pub(crate) constants: Vec<ConstantData>,
-    pub(crate) rows: Vec<&'static HostRow>,
     pub(crate) origins: Vec<Origin>,
 }
 
@@ -380,16 +377,9 @@ pub unsafe fn admit(program: &VibraProgram) -> Result<Admitted, Refusal> {
     admit_requirements(&Requirements {
         abi: program.abi,
         registry_minor: program.registry_minor,
-        host_symbols: names.clone(),
+        host_symbols: names,
     })
     .map_err(Refusal::Requirement)?;
-    let rows = names
-        .iter()
-        .map(|name| host_row(name))
-        .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| {
-            Refusal::Requirement(AdmitError::UnknownSymbol("(unresolved)".to_owned()))
-        })?;
 
     // SAFETY: the caller's contract covers every table of the descriptor.
     let origins = unsafe { read(&program.origins, "origin", MAX_TABLE_LEN) }?;
@@ -413,7 +403,6 @@ pub unsafe fn admit(program: &VibraProgram) -> Result<Admitted, Refusal> {
         entry_outcome: program.entry_outcome,
         globals: globals.to_vec(),
         constants: data,
-        rows,
         origins: table,
     })
 }

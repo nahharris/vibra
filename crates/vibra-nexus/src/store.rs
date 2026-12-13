@@ -2,10 +2,11 @@
 //!
 //! `docs/spec/06-runtime.md`, "The value arena" and "Reclamation". The store is
 //! one growable block of bytes that the context owns. A value is a block of it
-//! with the header and payload layouts recorded in `vibra_ir_v1::arena`, the
-//! layout the toolchain-owned native code already reads, and a [`Ref`] is the
-//! block's offset: a handle that means nothing outside its context, never a
-//! pointer. Nothing moves, so a handle is stable for the life of its value.
+//! with the header, strides, classes, and kinds of `vibra_ir::arena`, the one
+//! layout the toolchain-owned native code of `vibra-native` reads and writes
+//! through [`Store::native_memory`], and a [`Ref`] is the block's offset: a
+//! handle that means nothing outside its context, never a pointer. Nothing
+//! moves, so a handle is stable for the life of its value.
 //!
 //! Reclamation is precise reference counting. Values cannot form cycles (the
 //! runtime chapter gives the argument), so a count that reaches zero frees the
@@ -15,9 +16,9 @@
 //!
 //! Every byte of a live block, and every byte a context charges for its
 //! frames, counts against one limit. Reaching it is [`StoreError::Exhausted`],
-//! the host event `@runtime.memory-exhausted`, never a trap.
+//! the host event of memory exhaustion, never a trap.
 
-use vibra_ir_v1::arena::{
+use vibra_ir::arena::{
     STRIDE_BYTES, STRIDE_CELLS, STRIDE_CHARS, cells_offset, class, header,
 };
 
@@ -59,7 +60,7 @@ impl Ref {
 /// One cell: what a frame slot or a component of an object holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cell {
-    /// The class byte of `vibra_ir_v1::arena::class`.
+    /// The class byte of `vibra_ir::arena::class`.
     pub class: u8,
     /// The scalar's bits, or a handle in the low 32 bits.
     pub bits: u64,
@@ -154,12 +155,12 @@ impl Store {
         self.peak
     }
 
-    /// A view of the store's bytes for `vibra_native_v1::arena`, the native code
-    /// that implements `vibra_native_v1::Source` and `vibra_native_v1::Sink` over
-    /// arena objects. A [`Ref::offset`] names an object in it. The store
-    /// shares the layout with that code through `vibra_ir_v1::arena` alone.
-    pub fn native_memory(&mut self) -> vibra_native_v1::arena::Memory<'_> {
-        vibra_native_v1::arena::memory(&mut self.memory)
+    /// The store's bytes as the arena of `vibra_native::arena`, the native
+    /// code that implements `vibra_native::Source` and `vibra_native::Sink`
+    /// over arena objects. A [`Ref::offset`] names an object in it. The store
+    /// shares the layout with that code through `vibra_ir::arena` alone.
+    pub fn native_memory(&mut self) -> vibra_native::arena::Memory<'_> {
+        vibra_native::arena::memory(&mut self.memory)
     }
 
     /// Counts `bytes` held outside the store, such as a frame, against the
@@ -431,7 +432,7 @@ impl Store {
         self.load32(Self::field(value, header::LEN))
     }
 
-    /// The variant index of an enum or the member index of a union.
+    /// The variant word of a value: the case index of a variant.
     ///
     /// # Errors
     ///
@@ -485,7 +486,7 @@ impl Store {
         )
     }
 
-    /// A new chars-layout value of `kind` (a `str` or an atom) holding `text`.
+    /// A new chars-layout value of `kind` (a `Str` or an atom) holding `text`.
     ///
     /// # Errors
     ///
@@ -547,7 +548,9 @@ impl Store {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 mod tests {
-    use vibra_ir_v1::arena::kind;
+    use vibra_ir::arena::kind;
+    use vibra_ir::external::CompilerIntrinsic;
+    use vibra_native::arena::{Fault, call};
 
     use super::*;
 
@@ -788,7 +791,7 @@ mod tests {
         const WIDTH: u32 = 100_000;
         on_a_small_stack(|| {
             let mut store = Store::new(64 * MIB);
-            let root = store.alloc(kind::ARRAY, STRIDE_CELLS, WIDTH, 0).unwrap();
+            let root = store.alloc(kind::LIST, STRIDE_CELLS, WIDTH, 0).unwrap();
             for index in 0..WIDTH {
                 let leaf = store.alloc(kind::BYTES, STRIDE_BYTES, 0, 0).unwrap();
                 store.set_cell(root, index, Cell::reference(leaf)).unwrap();
@@ -962,9 +965,6 @@ mod tests {
 
     #[test]
     fn the_native_arena_reads_a_store_value() {
-        use vibra_ir_v1::external::CompilerIntrinsic;
-        use vibra_native_v1::arena::{Fault, call};
-
         let row = |intrinsic: CompilerIntrinsic| intrinsic.native_import().unwrap();
         let text = "héllo, wörld";
         let mut store = Store::new(MIB);
@@ -1007,5 +1007,173 @@ mod tests {
         assert_eq!(store.text(value).unwrap(), text, "the store reads it too");
         let after = store.live_size();
         assert!(after > live, "only the destination was added");
+    }
+
+    /// The bytes a value with `payload` bytes after its header makes live:
+    /// the smallest power-of-two block from 32 bytes that holds both.
+    fn block(payload: u64) -> u64 {
+        (u64::from(header::SIZE) + payload)
+            .next_power_of_two()
+            .max(32)
+    }
+
+    /// A cells-layout value of kind `code` with the variant word `variant`,
+    /// holding `cells`, whose references it takes over.
+    fn object(store: &mut Store, code: u8, variant: u32, cells: &[Cell]) -> Ref {
+        let len = u32::try_from(cells.len()).unwrap();
+        let value = store.alloc(code, STRIDE_CELLS, len, variant).unwrap();
+        for (index, cell) in (0..len).zip(cells) {
+            store.set_cell(value, index, *cell).unwrap();
+        }
+        value
+    }
+
+    fn cells_of(store: &Store, value: Ref) -> Vec<Cell> {
+        (0..store.len(value).unwrap())
+            .map(|index| store.cell(value, index).unwrap())
+            .collect()
+    }
+
+    /// The list the building row `intrinsic` makes of `operand`, by the
+    /// protocol of a native row: measured with a destination of `0`, then
+    /// filled into a list the store allocated to that length.
+    fn native_list(
+        store: &mut Store,
+        intrinsic: CompilerIntrinsic,
+        operand: Ref,
+    ) -> Ref {
+        let row = intrinsic.native_import().unwrap();
+        let operand = i64::from(operand.offset());
+        let measured = call(&row, store.native_memory(), &[operand, 0]).unwrap();
+        let list = store
+            .alloc(
+                kind::LIST,
+                STRIDE_CELLS,
+                u32::try_from(measured).unwrap(),
+                0,
+            )
+            .unwrap();
+        let filled = call(
+            &row,
+            store.native_memory(),
+            &[operand, i64::from(list.offset())],
+        );
+        assert_eq!(filled, Ok(measured), "the row fills what it measured");
+        list
+    }
+
+    #[test]
+    fn every_object_kind_is_built_and_read_back_through_the_native_arena() {
+        // The kinds of "The value arena" (`vibra_ir::arena::kind`), each built
+        // by the store and read back by a row of `vibra-native` over the same
+        // bytes. The native rows read the chars layout, the bytes layout, and
+        // the cells of a `List` or a `Dict`; an object of any other kind they
+        // refuse, and the store reads its cells itself.
+        let mut store = Store::new(MIB);
+        let mut peak = 0;
+        let mut held = |store: &Store, expected: u64| {
+            assert_eq!(store.live_size(), expected);
+            peak = peak.max(expected);
+        };
+        let text = "h\u{e9}llo";
+        let scalars = text
+            .chars()
+            .map(|scalar| Cell::i32(u32::from(scalar)))
+            .collect::<Vec<_>>();
+        // A list of `n` cells: `n` class bytes padded to 8, then `n` cells.
+        let list_block = |n: u64| block(n.div_ceil(8) * 8 + n * 8);
+
+        for code in [kind::STR, kind::ATOM] {
+            let value = store.new_text(code, text).unwrap();
+            held(&store, block(5 * 4));
+            let chars = native_list(&mut store, CompilerIntrinsic::StrToChars, value);
+            held(&store, block(5 * 4) + list_block(5));
+            assert_eq!(store.kind(value), Ok(code));
+            assert_eq!(cells_of(&store, chars), scalars, "kind {code}");
+            assert_eq!(store.text(value).unwrap(), text);
+            store.release(chars).unwrap();
+            store.release(value).unwrap();
+            held(&store, 0);
+        }
+
+        let bytes = [0_u8, 255, 7];
+        let value = store.new_bytes(kind::BYTES, &bytes).unwrap();
+        held(&store, block(3));
+        let list = native_list(&mut store, CompilerIntrinsic::BytesToList, value);
+        held(&store, block(3) + list_block(3));
+        assert_eq!(store.kind(value), Ok(kind::BYTES));
+        assert_eq!(
+            cells_of(&store, list),
+            bytes.map(|byte| Cell::i32(u32::from(byte)))
+        );
+        store.release(list).unwrap();
+        store.release(value).unwrap();
+        held(&store, 0);
+
+        // One cell of each class, the reference to a value of its own.
+        let cells = |store: &mut Store| {
+            let child = store.new_text(kind::STR, "x").unwrap();
+            [
+                Cell::i32(7),
+                Cell::i64(u64::MAX),
+                Cell {
+                    class: class::F32,
+                    bits: u64::from(1.5_f32.to_bits()),
+                },
+                Cell {
+                    class: class::F64,
+                    bits: 2.5_f64.to_bits(),
+                },
+                Cell::reference(child),
+            ]
+        };
+        let child_block = block(4);
+
+        for code in [kind::LIST, kind::DICT] {
+            let built = cells(&mut store);
+            let value = object(&mut store, code, 0, &built);
+            held(&store, child_block + list_block(5));
+            let copy = native_list(&mut store, CompilerIntrinsic::DictEntries, value);
+            held(&store, child_block + 2 * list_block(5));
+            assert_eq!(store.kind(value), Ok(code));
+            assert_eq!(cells_of(&store, copy), built, "kind {code}");
+            assert_eq!(cells_of(&store, value), built, "kind {code}");
+            // The copy took its own reference to the child: the child lives
+            // until both are released.
+            store.release(value).unwrap();
+            held(&store, child_block + list_block(5));
+            store.release(copy).unwrap();
+            held(&store, 0);
+        }
+
+        let entries = CompilerIntrinsic::DictEntries.native_import().unwrap();
+        for code in [
+            kind::TUPLE,
+            kind::RECORD,
+            kind::VARIANT,
+            kind::WRAPPER,
+            kind::FUNCTION,
+        ] {
+            let built = cells(&mut store);
+            let value = object(&mut store, code, 3, &built);
+            held(&store, child_block + list_block(5));
+            assert_eq!(store.kind(value), Ok(code));
+            assert_eq!(store.variant(value), Ok(3));
+            assert_eq!(cells_of(&store, value), built, "kind {code}");
+            assert_eq!(
+                call(
+                    &entries,
+                    store.native_memory(),
+                    &[i64::from(value.offset()), 0]
+                ),
+                Err(Fault::WrongObject),
+                "kind {code}: no native row takes it, and none misreads it"
+            );
+            store.release(value).unwrap();
+            held(&store, 0);
+        }
+
+        assert_eq!(store.peak_size(), peak);
+        assert_eq!(peak, child_block + 2 * list_block(5));
     }
 }

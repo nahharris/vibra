@@ -1,12 +1,18 @@
-//! The exported surface: symbol hygiene, the descriptor's layout, and the
-//! launcher profiles.
+//! The exported surface: symbol hygiene, the descriptor's layout, the launcher
+//! profiles, and what the sources of the native crates may not hold.
 
 use std::mem::{offset_of, size_of};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use vibra_diagnostics::DiagnosticCode;
+use vibra_ir::Trap;
+use vibra_nexus::{Outcome, UNBOUNDED};
 use vibra_nexus_bridge::{
-    ROUTINES, VibraConstant, VibraFunction, VibraOrigin, VibraProgram, VibraTable,
+    EXIT_TRAP, ROUTINES, SYSTEM_MEMORY_LIMIT, VibraConstant, VibraFunction,
+    VibraOrigin, VibraProgram, VibraTable, launch,
 };
+
+use crate::fixture::{self, Fixture, LIMIT, Refusing, run_bridge};
 
 fn sources() -> Vec<(PathBuf, String)> {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -19,6 +25,46 @@ fn sources() -> Vec<(PathBuf, String)> {
             (path, text)
         })
         .collect()
+}
+
+/// Every Rust source below the `src` of the workspace crate `name`, with its
+/// text.
+fn crate_sources(name: &str) -> Vec<(PathBuf, String)> {
+    fn walk(dir: &Path, found: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path, found);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                found.push(path);
+            }
+        }
+    }
+    let crates = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    let mut found = Vec::new();
+    walk(&crates.join(name).join("src"), &mut found);
+    assert!(!found.is_empty(), "{name} has no sources");
+    found.sort();
+    found
+        .into_iter()
+        .map(|path| {
+            let text = std::fs::read_to_string(&path).unwrap();
+            (path, text)
+        })
+        .collect()
+}
+
+/// The lines of `source` that are not comments, each without its trailing
+/// comment, with their numbers.
+fn code_lines(source: &str) -> impl Iterator<Item = (usize, &str)> {
+    source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| !line.trim_start().starts_with("//"))
+        .map(|(index, line)| (index + 1, line.split("//").next().unwrap_or(line)))
 }
 
 /// The names of the items the sources export with `no_mangle`.
@@ -165,36 +211,243 @@ fn the_harness_profile_is_compiled_only_with_its_feature() {
 
 #[cfg(feature = "harness")]
 #[test]
-fn the_harness_writes_one_observation_document_in_a_host_world() {
+fn the_harness_writes_one_observation_document() {
     use vibra_nexus_bridge::harness::launch_harness;
 
     let fixture = crate::fixture::demo(5, true);
     let descriptor = fixture.descriptor();
     for quota in [u64::MAX, 1] {
         let mut out = Vec::new();
-        let mut diagnostics = Vec::new();
+        let mut host = Refusing::default();
         // SAFETY: the fixture owns every table the descriptor addresses.
-        let code = unsafe {
-            launch_harness(
-                &descriptor,
-                "(record format: @host-world.v1)",
-                quota,
-                &mut out,
-                &mut diagnostics,
-            )
-        };
-        assert_eq!(code, 0, "{}", String::from_utf8_lossy(&diagnostics));
+        let code = unsafe { launch_harness(&descriptor, &mut host, quota, &mut out) };
+        assert_eq!(code, 0);
+        assert_eq!(host.requests, 0);
         let text = String::from_utf8(out).unwrap();
-        assert!(text.starts_with("(record outcome: @trapped result: @none trap: @runtime.division-by-zero origin: 2 audit: (record format: @audit-trace.v1"), "{text}");
+        assert!(
+            text.starts_with(
+                "(record outcome: @trapped result: @none trap: @runtime.invalidHostValue origin: 2 counters: (record yields: "
+            ),
+            "{text}"
+        );
         assert_eq!(text.lines().count(), 1);
     }
-    let mut out = Vec::new();
-    let mut diagnostics = Vec::new();
-    // SAFETY: as above.
-    let code =
-        unsafe { launch_harness(&descriptor, "(((", 1, &mut out, &mut diagnostics) };
-    assert_eq!(code, 2);
-    assert!(out.is_empty());
+}
+
+/// 06 Traps: "The observation holds the exact trap code and the source origin
+/// record, or no origin when none is known, and every executor MUST agree on
+/// them." Native code has the two defect traps and no other: what the
+/// runtime records and what the launcher and the harness write for a trap is
+/// one of the two codes of the registry, and no source of the native crates
+/// spells a runtime atom of its own.
+#[test]
+fn atk_native_trap_codes_closed() {
+    // The two codes of the registry, as the runtime chapter spells them.
+    let registry = [
+        (
+            Trap::InvalidCheckedProgram,
+            DiagnosticCode::RuntimeInvalidCheckedProgram,
+            "@runtime.invalidCheckedProgram",
+        ),
+        (
+            Trap::InvalidHostValue,
+            DiagnosticCode::RuntimeInvalidHostValue,
+            "@runtime.invalidHostValue",
+        ),
+    ];
+    assert_eq!(Trap::ALL, registry.map(|(trap, _, _)| trap));
+    for (trap, code, atom) in registry {
+        assert_eq!(code.as_atom(), atom);
+
+        // The runtime records the trap the program named, whose atom is the
+        // registry's.
+        let ran = run_bridge(&fixture::entry_trap(trap), LIMIT, UNBOUNDED);
+        let Outcome::Trapped(recorded) = ran.outcome else {
+            panic!("expected a trap, got {:?}", ran.outcome);
+        };
+        assert_eq!((recorded.trap, recorded.origin), (trap, 1));
+        assert_eq!(recorded.trap.atom(), atom);
+
+        // The launcher writes that atom, with the origin when there is one.
+        // A fixture sets the thread's inputs of its step functions, so each
+        // is built just before its launch.
+        type Build = fn(Trap) -> Fixture;
+        let launches: [(Build, String); 2] = [
+            (
+                fixture::entry_trap,
+                format!("{atom} at app/main.vib:3..9\n"),
+            ),
+            (fixture::entry_trap_without_origin, format!("{atom}\n")),
+        ];
+        for (build, line) in launches {
+            let fixture = build(trap);
+            let descriptor = fixture.descriptor();
+            let mut stderr = Vec::new();
+            // SAFETY: the fixture owns every table the descriptor addresses.
+            let status = unsafe {
+                launch(
+                    &descriptor,
+                    &mut Refusing::default(),
+                    SYSTEM_MEMORY_LIMIT,
+                    &mut stderr,
+                )
+            };
+            assert_eq!(status, EXIT_TRAP);
+            assert_eq!(String::from_utf8(stderr).unwrap(), line);
+        }
+
+        // The harness writes it in its observation.
+        #[cfg(feature = "harness")]
+        {
+            let fixture = fixture::entry_trap(trap);
+            let descriptor = fixture.descriptor();
+            let mut out = Vec::new();
+            // SAFETY: as above.
+            unsafe {
+                vibra_nexus_bridge::harness::launch_harness(
+                    &descriptor,
+                    &mut Refusing::default(),
+                    UNBOUNDED,
+                    &mut out,
+                )
+            };
+            let text = String::from_utf8(out).unwrap();
+            assert!(
+                text.starts_with(&format!(
+                    "(record outcome: @trapped result: @none trap: {atom} origin: 1 "
+                )),
+                "{text}"
+            );
+        }
+    }
+
+    // The trap type of `vibra-ir` is the one place a runtime atom is written:
+    // no source of the runtime, the stepper, the bridge and its launcher, the
+    // generator, or the build driver spells one.
+    for name in [
+        "vibra-nexus",
+        "vibra-nexus-eval",
+        "vibra-nexus-bridge",
+        "vibra-codegen",
+        "vibra-build",
+    ] {
+        for (path, source) in crate_sources(name) {
+            for (index, line) in source.lines().enumerate() {
+                assert!(
+                    !line.contains("@runtime."),
+                    "{}:{} spells a runtime atom; a trap's atom is `vibra_ir::Trap::atom`",
+                    path.display(),
+                    index + 1
+                );
+            }
+        }
+    }
+}
+
+/// No routine and no method of the context performs a host operation: the
+/// routine list names none, and neither the runtime nor the bridge calls a
+/// method of `HostContext`.
+#[test]
+fn a_host_request_cannot_be_made() {
+    let names = ROUTINES
+        .iter()
+        .map(|routine| routine.name)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        names,
+        [
+            "nexus_call",
+            "nexus_call_value",
+            "nexus_tail_call",
+            "nexus_tail_call_value",
+            "nexus_ret",
+            "nexus_global",
+            "nexus_trap",
+            "nexus_scalar",
+            "nexus_constant",
+            "nexus_copy",
+            "nexus_move",
+            "nexus_drop",
+            "nexus_op",
+            "nexus_build",
+            "nexus_cell",
+            "nexus_variant",
+            "nexus_function",
+            "nexus_branch",
+            "nexus_switch",
+        ]
+    );
+    for routine in ROUTINES {
+        assert!(
+            !routine.name.contains("host") && !routine.signature.contains("symbol"),
+            "{} is a host routine",
+            routine.name
+        );
+    }
+
+    // A call of a method of `HostContext` is a host request.
+    const METHODS: [&str; 4] = [".host(", ".commit(", ".narrow(", ".test_world("];
+    for name in ["vibra-nexus", "vibra-nexus-bridge"] {
+        for (path, source) in crate_sources(name) {
+            for (number, code) in code_lines(&source) {
+                for method in METHODS {
+                    assert!(
+                        !code.contains(method),
+                        "{}:{number} calls `{method}`",
+                        path.display()
+                    );
+                }
+            }
+        }
+    }
+
+    // The context holds its `HostContext` and no method of it reads it: the
+    // field is named where it is declared and where `new` stores it.
+    let context = crate_sources("vibra-nexus")
+        .into_iter()
+        .find(|(path, _)| path.file_name().is_some_and(|name| name == "context.rs"))
+        .expect("the context's source");
+    let held = code_lines(&context.1)
+        .filter(|(_, code)| code.contains("_host"))
+        .map(|(_, code)| code.trim().to_owned())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        held,
+        ["_host: &'h mut dyn HostContext,", "_host: host,"],
+        "the context reads its host"
+    );
+    assert!(
+        code_lines(&context.1).all(|(_, code)| !code.contains("fn host(")),
+        "the context has a host method"
+    );
+}
+
+/// Row I11: the bridge passes the `HostContext` of its caller and is no
+/// authority of its own. Its source, tests aside, holds no implementation of
+/// the trait.
+#[test]
+fn the_bridge_holds_no_authority() {
+    for (path, source) in crate_sources("vibra-nexus-bridge") {
+        let mentions = code_lines(&source)
+            .filter(|(_, code)| code.contains("HostContext"))
+            .collect::<Vec<_>>();
+        for (number, code) in mentions {
+            // The trait is named to be imported and to type the context a
+            // caller gives, never to be implemented.
+            let code = code.trim();
+            assert!(
+                code == "use vibra_ir::authority::HostContext;"
+                    || code == "host: &mut dyn HostContext,",
+                "{}:{number} names `HostContext` otherwise: `{code}`",
+                path.display()
+            );
+        }
+        assert!(
+            code_lines(&source).all(|(_, code)| !code.contains("HostContext for")),
+            "{} implements `HostContext`",
+            path.display()
+        );
+    }
 }
 
 /// The patterns of the workspace's ambient-read scan
@@ -226,16 +479,18 @@ const AMBIENT_PATTERNS: &[&str] = &[
     "eprint!(",
 ];
 
-/// The crate is exempt from the workspace scan as a whole, because only its
-/// launcher entry reads the process. These files must stay clean of it.
+/// The crate is exempt from the workspace scan as a whole, because its
+/// launcher entry writes to the standard error of the process. These files
+/// must stay clean of it.
 #[test]
-fn only_the_launcher_entry_and_the_harness_read_the_process() {
+fn only_the_launcher_entry_reads_the_process() {
     for file in [
         "routines.rs",
         "admission.rs",
         "generated.rs",
         "abi.rs",
         "launcher.rs",
+        "harness.rs",
         "lib.rs",
     ] {
         let (_, source) = sources()
@@ -250,7 +505,7 @@ fn only_the_launcher_entry_and_the_harness_read_the_process() {
             for pattern in AMBIENT_PATTERNS {
                 assert!(
                     !code.contains(pattern),
-                    "{file}:{} names `{pattern}`; only entry.rs and harness.rs may read the process",
+                    "{file}:{} names `{pattern}`; only entry.rs may read the process",
                     index + 1
                 );
             }

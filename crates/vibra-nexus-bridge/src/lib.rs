@@ -1,6 +1,6 @@
 //! The bridge between generated machine code and Nexus: the C ABI, the
-//! launcher, and the static archive. **The only crate of the workspace that
-//! contains `unsafe`** (decision N10); `crates/vibra-conformance`'s
+//! launcher, and the static archive. **One of the two crates of the workspace
+//! that contain `unsafe`**, with `vibra-fs-scope`; `crates/vibra-conformance`'s
 //! `architecture_boundary` tests enforce that, and that this crate's lint
 //! tables are the workspace's with `unsafe_code` allowed and every `unsafe`
 //! block required to carry a `// SAFETY:` comment.
@@ -11,10 +11,14 @@
 //!
 //! # How a program runs
 //!
-//! The archive contains `main` (the launcher). `main` reads the data symbol
-//! [`PROGRAM_SYMBOL`] (`vibra_program`), a [`VibraProgram`], and
-//! [`admit`]s the whole descriptor: nothing of the program runs, and no host
-//! operation is performed, unless it is admitted. The dispatcher
+//! The archive contains `main`, the launcher's process entry. `main` reads the
+//! data symbol [`PROGRAM_SYMBOL`] (`vibra_program`), a [`VibraProgram`], and
+//! [`admit`]s the whole descriptor. It has no host context to give a program,
+//! so it runs none of it and answers [`EXIT_ADMISSION_REFUSED`]
+//! ([`launch_without_host`]).
+//!
+//! [`launch`] runs a program for a caller that gives the host context. Nothing
+//! of the program runs unless it is admitted. The dispatcher
 //! [`vibra_nexus::run`], the same one that drives the reference stepper, then
 //! calls the step function of the function on top of the context's frames:
 //!
@@ -23,8 +27,8 @@
 //! ```
 //!
 //! A step runs the function from block `resume_block` up to and including its
-//! next checkpoint (call, tail call, return, host operation, or the first read
-//! of a module value), and returns a status: [`STATUS_CONTINUE`] `0` (the
+//! next checkpoint (call, tail call, return, or the first read of a module
+//! value), and returns a status: [`STATUS_CONTINUE`] `0` (the
 //! context has a frame to continue), [`STATUS_DONE`] `1` (the entry returned),
 //! [`STATUS_TRAP`] `2` (a trap is recorded), [`STATUS_EXHAUSTED`] `3` (the host
 //! event), and `4`, [`STATUS_WAIT`], reserved for v0.0.4 and never answered
@@ -59,7 +63,7 @@
 //! | 16 | 16 | `functions` | `VibraFunction[len @ ptr]`, at least one, at most 2^24 |
 //! | 32 | 16 | `globals` | `u32[len @ ptr]`: for module value *i*, the index of its initializer function (no operand, no environment) |
 //! | 48 | 16 | `constants` | `VibraConstant[len @ ptr]` |
-//! | 64 | 16 | `symbols` | `VibraTable<u8>[len @ ptr]`: host registry symbols, each a UTF-8 string, all rows of the runtime's registry; `nexus_host` names one by index |
+//! | 64 | 16 | `symbols` | `VibraTable<u8>[len @ ptr]`: host registry symbols, each a UTF-8 string, all rows of the runtime's registry |
 //! | 80 | 16 | `origins` | `VibraOrigin[len @ ptr]`: ordinal *n* is entry *n - 1*, ordinal 0 is no origin |
 //!
 //! `VibraFunction`, 24 bytes, alignment 8: offset 0, 8 bytes, `step` (a
@@ -81,8 +85,9 @@
 //!
 //! # Admission
 //!
-//! [`admit`] refuses, with `@runtime.incompatible-artifact` and before any code
-//! runs, a descriptor whose `abi` is not [`ABI_VERSION`], whose
+//! [`admit`] refuses, before any code runs and as the diagnostic
+//! `@tool.incompatibleArtifact`, a descriptor whose `abi` is not
+//! [`ABI_VERSION`], whose
 //! `registry_minor` exceeds the runtime's, or that names a symbol that is not a
 //! registry row, and also one that is malformed ([`Malformed`]): a nonzero
 //! reserved field of a constant, a function with no blocks, a null or empty function table, a table that is null,
@@ -102,24 +107,25 @@
 //! Provisional choices pending the maintainer's rulings:
 //!
 //! - the exit code of an admission refusal ([EXIT_ADMISSION_REFUSED], the
-//!   operational-failure code `3`; the draft names only the diagnostic
-//!   `@runtime.incompatible-artifact`);
-//! - the memory limit of the `system` profile ([SYSTEM_MEMORY_LIMIT],
+//!   operational-failure code `3`);
+//! - the memory limit the harness gives a context ([SYSTEM_MEMORY_LIMIT],
 //!   256 MiB, the budget `vibra run` gives the interpreter);
 //! - the text written to standard error for a trap (`<atom> at
 //!   <source>:<start>..<end>`, or the bare atom) and for a refusal
-//!   (`@runtime.incompatible-artifact: <reason>`); and
+//!   (`@tool.incompatibleArtifact: <reason>`), and that memory exhaustion
+//!   writes none; and
 //! - `program-failed` writes only the code line `@command.program-failed`,
 //!   because the canonical encoding of the `err` value needs the observation
 //!   of package X3-18, which does not exist yet.
 //!
 //! # The harness profile
 //!
-//! With the cargo feature `harness` the launcher takes a host world and a quota
-//! and writes one observation document instead of using the process: see the
-//! documentation of the `harness` module for the document and the grammar of the
-//! dump of the entry's result. The document carries the outcome, the audit
-//! trace, the context's counters (yields, peak frames, tail transfers, peak and
+//! With the cargo feature `harness` the crate has `harness::launch_harness`,
+//! which runs a program with its caller's host context under a quota and
+//! writes one observation document: see the documentation of the `harness`
+//! module for the document and the grammar of the dump of the entry's result.
+//! The document carries the outcome, the context's counters (yields, peak
+//! frames, tail transfers, peak and
 //! final live size), and the result as a structural dump that names no type: the
 //! bridge reads the value store through the `vibra_nexus` read API and never
 //! learns the type system, and the conformance runner applies the entry's
@@ -159,14 +165,15 @@ pub mod harness;
 pub use abi::{
     ABI_VERSION, CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, CONSTANT_ATOM,
     CONSTANT_BYTES, CONSTANT_STR, INT_TYPE_I8, INT_TYPE_I16, INT_TYPE_I32,
-    INT_TYPE_I64, INT_TYPE_U8, INT_TYPE_U16, INT_TYPE_U32, INT_TYPE_U64, KIND_ARRAY,
-    KIND_ENUM, KIND_RECORD, KIND_TUPLE, KIND_UNION, KIND_WRAPPER, NexusContext,
-    OP_I64_ADD, OP_I64_EQ, OP_I64_LT_S, OP_I64_SUB, OP_INT_ADD, OP_INT_DIV,
-    OP_INT_EQUAL, OP_INT_LESS, OP_INT_MUL, OP_INT_REM, OP_INT_SHIFT_LEFT,
-    OP_INT_SHIFT_RIGHT, OP_INT_SUB, OP_INT_TYPE_SHIFT, PROGRAM_SYMBOL, STATUS_CONTINUE,
-    STATUS_DONE, STATUS_EXHAUSTED, STATUS_PROCEED, STATUS_TRAP, STATUS_WAIT,
-    VibraConstant, VibraFunction, VibraOrigin, VibraProgram, VibraStep, VibraTable,
-    decode_scalar_op, encode_scalar_op, int_op_code,
+    INT_TYPE_I64, INT_TYPE_U8, INT_TYPE_U16, INT_TYPE_U32, INT_TYPE_U64, KIND_LIST,
+    KIND_RECORD, KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER, NexusContext, OP_I64_ADD,
+    OP_I64_EQ, OP_I64_LT_S, OP_I64_SUB, OP_INT_ADD, OP_INT_DIV, OP_INT_EQUAL,
+    OP_INT_LESS, OP_INT_MUL, OP_INT_REM, OP_INT_SHIFT_LEFT, OP_INT_SHIFT_RIGHT,
+    OP_INT_SUB, OP_INT_TYPE_SHIFT, PROGRAM_SYMBOL, STATUS_CONTINUE, STATUS_DONE,
+    STATUS_EXHAUSTED, STATUS_PROCEED, STATUS_TRAP, STATUS_WAIT,
+    TRAP_INVALID_CHECKED_PROGRAM, TRAP_INVALID_HOST_VALUE, VibraConstant,
+    VibraFunction, VibraOrigin, VibraProgram, VibraStep, VibraTable, decode_scalar_op,
+    encode_scalar_op, int_op_code, trap_number, trap_of_number,
 };
 pub use admission::{
     Admitted, MAX_DATA_LEN, MAX_TABLE_LEN, Malformed, Origin, Refusal, admit,
@@ -175,13 +182,13 @@ pub use generated::Generated;
 pub use launcher::{
     EXIT_ADMISSION_REFUSED, EXIT_COMPLETED, EXIT_HOST_EVENT, EXIT_PROGRAM_FAILED,
     EXIT_TRAP, Execution, Finished, SYSTEM_MEMORY_LIMIT, execute, launch,
-    launch_system, report, trap_atom,
+    launch_without_host, report,
 };
 pub use routines::{
     MAX_SWITCH_TARGETS, nexus_branch, nexus_build, nexus_call, nexus_call_value,
     nexus_cell, nexus_constant, nexus_copy, nexus_drop, nexus_function, nexus_global,
-    nexus_host, nexus_move, nexus_op, nexus_ret, nexus_scalar, nexus_switch,
-    nexus_tail_call, nexus_tail_call_value, nexus_trap, nexus_variant,
+    nexus_move, nexus_op, nexus_ret, nexus_scalar, nexus_switch, nexus_tail_call,
+    nexus_tail_call_value, nexus_trap, nexus_variant,
 };
 pub use vibra_nexus::MAX_FRAME_SLOTS;
 
@@ -218,10 +225,6 @@ pub const ROUTINES: &[Routine] = &[
     Routine {
         name: "nexus_ret",
         signature: "uint32_t nexus_ret(NexusContext *, uint32_t slot)",
-    },
-    Routine {
-        name: "nexus_host",
-        signature: "uint32_t nexus_host(NexusContext *, uint32_t symbol, const uint32_t *args, uint32_t argc, uint32_t dst, uint32_t resume, uint32_t origin)",
     },
     Routine {
         name: "nexus_global",

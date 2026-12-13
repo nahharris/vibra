@@ -2,7 +2,7 @@
 //! dispatcher [`vibra_nexus::run`] drives generated code exactly as it drives
 //! the reference stepper.
 
-use vibra_ir_v1::boundary::TrapCode;
+use vibra_ir::Trap;
 use vibra_nexus::{Code, Context, Halt, Step};
 
 use crate::abi::{
@@ -63,7 +63,7 @@ impl Code for Generated {
             .filter(|info| resume < info.blocks)
             .map(|info| info.step);
         let Some(step) = step else {
-            ctx.trap(TrapCode::InvalidCheckedProgram, 0);
+            ctx.trap(Trap::InvalidCheckedProgram, 0);
             return Step::Trap;
         };
         let mut session = Session {
@@ -85,7 +85,7 @@ impl Code for Generated {
             // `STATUS_WAIT` is reserved for v0.0.4, and no other value is a
             // status: a step that answers one is a defect of the generator.
             _ => {
-                session.ctx.trap(TrapCode::InvalidCheckedProgram, 0);
+                session.ctx.trap(Trap::InvalidCheckedProgram, 0);
                 Step::Trap
             }
         }

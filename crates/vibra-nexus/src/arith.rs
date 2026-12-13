@@ -1,8 +1,8 @@
 //! The integer operations of the unchecked family, written once.
 //!
-//! `docs/spec/06-runtime.md`, "M3 compiler intrinsic registry", defines the
-//! unchecked integer operations: a result past the type saturates at its
-//! nearest bound, so overflow never wraps. This module is the only place the
+//! `docs/spec/06-runtime.md`, "Integer operations", defines the plain integer
+//! operations: a result past the type saturates at its nearest bound, so
+//! overflow never wraps. This module is the only place the
 //! runtime computes them. The reference stepper and generated code both reach it
 //! through [`crate::Context::scalar_op`], so the two cannot disagree.
 //!
@@ -23,15 +23,14 @@
 //! # What has no answer
 //!
 //! [`apply`] answers `None` for an input a verified program built by the
-//! lowering never gives it: a floating-point type, an operand whose class is
-//! not the type's class, an operand outside the type, and a zero divisor. The
-//! lowering tests a divisor before it divides and traps with
-//! `@runtime.division-by-zero` itself, so a zero divisor here is a defect of the
-//! program, and [`crate::Context::scalar_op`] records
-//! `@runtime.invalid-checked-program` for every `None`.
+//! lowering never gives it: an operand whose class is not the type's class, an
+//! operand outside the type, and a zero divisor. The lowering tests a divisor
+//! and branches around the division, so a zero divisor here is a defect of the
+//! program, and [`crate::Context::scalar_op`] records the trap of a toolchain
+//! defect for every `None`.
 
-use vibra_ir_v1::arena::class;
-use vibra_ir_v1::external::NumericType;
+use vibra_ir::arena::class;
+use vibra_ir::external::IntegerType;
 
 use crate::store::Cell;
 
@@ -51,9 +50,9 @@ pub enum IntOp {
     /// `rem`: the remainder with the dividend's sign, so the signed minimum and
     /// `-1` give `0`.
     Rem,
-    /// `shift-left`: `left * 2^amount` saturated, for every amount.
+    /// `shiftLeft`: `left * 2^amount` saturated, for every amount.
     ShiftLeft,
-    /// `shift-right`: `floor(left / 2^amount)`, for every amount.
+    /// `shiftRight`: `floor(left / 2^amount)`, for every amount.
     ShiftRight,
     /// Equality, an `I32` `0` or `1`.
     Equal,
@@ -83,26 +82,11 @@ impl IntOp {
     }
 }
 
-/// The integer types, in the order of the wire encoding.
-pub const INTEGER_TYPES: [NumericType; 8] = [
-    NumericType::I8,
-    NumericType::I16,
-    NumericType::I32,
-    NumericType::I64,
-    NumericType::U8,
-    NumericType::U16,
-    NumericType::U32,
-    NumericType::U64,
-];
-
-/// The exact integer a cell holds as a value of `numeric`, or `None` when the
+/// The exact integer a cell holds as a value of `integer`, or `None` when the
 /// cell is not a canonical value of the type.
-fn decode(cell: Cell, numeric: NumericType) -> Option<i128> {
-    if !numeric.is_integer() {
-        return None;
-    }
-    let signed = numeric.is_signed();
-    let value = if numeric.bits() == 64 {
+fn decode(cell: Cell, integer: IntegerType) -> Option<i128> {
+    let signed = integer.is_signed();
+    let value = if integer.bits() == 64 {
         if cell.class != class::I64 {
             return None;
         }
@@ -122,13 +106,13 @@ fn decode(cell: Cell, numeric: NumericType) -> Option<i128> {
             i128::from(bits)
         }
     };
-    let (low, high) = numeric.range();
+    let (low, high) = integer.range();
     (low..=high).contains(&value).then_some(value)
 }
 
-/// The cell for `value`, which lies in the range of `numeric`.
-fn encode(numeric: NumericType, value: i128) -> Option<Cell> {
-    if numeric.bits() == 64 {
+/// The cell for `value`, which lies in the range of `integer`.
+fn encode(integer: IntegerType, value: i128) -> Option<Cell> {
+    if integer.bits() == 64 {
         let bits = u64::try_from(value & i128::from(u64::MAX)).ok()?;
         Some(Cell::i64(bits))
     } else {
@@ -137,18 +121,18 @@ fn encode(numeric: NumericType, value: i128) -> Option<Cell> {
     }
 }
 
-/// Applies `op` at `numeric` to the cells `left` and `right`.
+/// Applies `op` at `integer` to the cells `left` and `right`.
 ///
 /// `None` for an input a verified program never gives: see the module
 /// documentation. The result of every operation is a cell of the type, except
 /// that [`IntOp::Equal`] and [`IntOp::Less`] answer an `I32` `0` or `1`.
 #[must_use]
-pub fn apply(op: IntOp, numeric: NumericType, left: Cell, right: Cell) -> Option<Cell> {
-    let (low, high) = numeric.range();
-    let left = decode(left, numeric)?;
+pub fn apply(op: IntOp, integer: IntegerType, left: Cell, right: Cell) -> Option<Cell> {
+    let (low, high) = integer.range();
+    let left = decode(left, integer)?;
     let saturated = |exact: i128| exact.clamp(low, high);
     let result = if op.takes_amount() {
-        let amount = decode(right, NumericType::U32)?;
+        let amount = decode(right, IntegerType::U32)?;
         match op {
             IntOp::ShiftLeft => {
                 if left == 0 {
@@ -165,7 +149,7 @@ pub fn apply(op: IntOp, numeric: NumericType, left: Cell, right: Cell) -> Option
             _ => left >> u32::try_from(amount.min(127)).ok()?,
         }
     } else {
-        let right = decode(right, numeric)?;
+        let right = decode(right, integer)?;
         match op {
             IntOp::Add => saturated(left + right),
             IntOp::Sub => saturated(left - right),
@@ -178,7 +162,7 @@ pub fn apply(op: IntOp, numeric: NumericType, left: Cell, right: Cell) -> Option
             _ => return Some(Cell::i32(u32::from(left < right))),
         }
     };
-    encode(numeric, result)
+    encode(integer, result)
 }
 
 #[cfg(test)]
@@ -189,8 +173,10 @@ pub fn apply(op: IntOp, numeric: NumericType, left: Cell, right: Cell) -> Option
     clippy::expect_used
 )]
 mod tests {
-    use vibra_ir_v1::Value;
-    use vibra_ir_v1::external::{CompilerIntrinsic, IntegerOp, Outcome};
+    use std::collections::HashSet;
+
+    use vibra_ir::Value;
+    use vibra_ir::external::{CompilerIntrinsic, IntegerOp, Outcome};
 
     use super::*;
 
@@ -210,93 +196,124 @@ mod tests {
         }
     }
 
-    fn operation(op: IntegerOp) -> Option<IntOp> {
-        Some(match op {
-            IntegerOp::Add => IntOp::Add,
-            IntegerOp::Sub => IntOp::Sub,
-            IntegerOp::Mul => IntOp::Mul,
-            IntegerOp::Div => IntOp::Div,
-            IntegerOp::Rem => IntOp::Rem,
-            IntegerOp::ShiftLeft => IntOp::ShiftLeft,
-            IntegerOp::ShiftRight => IntOp::ShiftRight,
-            IntegerOp::Equal => IntOp::Equal,
-            _ => return None,
-        })
+    /// The zero of `integer`, in the cell of its class.
+    fn zero(integer: IntegerType) -> Cell {
+        if integer.bits() == 64 {
+            Cell::i64(0)
+        } else {
+            Cell::i32(0)
+        }
     }
 
-    /// The shared sample vectors of `vibra_ir_v1::external::vectors`, which the
-    /// interpreter is held to, run through the Nexus
-    /// operation. `neg` and `compare` are not operations of their own here: the
-    /// lowering writes `neg` as `0 - x` and `compare` as `less` and `equal`, so
-    /// they are checked by the same vectors through those operations.
+    /// The sample vectors of `vibra_ir::external`, which every executor is
+    /// held to, run through the Nexus operation.
+    ///
+    /// `neg` and `compare` are not operations of their own here: the lowering
+    /// writes `neg` as `0 - x` and `compare` as `less` and `equal`, so they are
+    /// checked by the same vectors through those operations. The registry has
+    /// no plain division, so `div` and `rem` are held to its checked rows:
+    /// where `divChecked` or `remChecked` answers a value the operation
+    /// answers that value, and where the row answers `divisionByZero` the
+    /// operation has no answer.
     #[test]
-    fn every_vector_of_the_unchecked_integer_family_matches() {
-        let mut points = 0_usize;
+    fn every_vector_of_the_plain_integer_operations_matches() {
+        let mut covered = HashSet::new();
         for intrinsic in CompilerIntrinsic::all() {
-            let CompilerIntrinsic::Integer(numeric, op) = intrinsic else {
+            let CompilerIntrinsic::Integer(integer, op) = intrinsic else {
                 continue;
             };
-            if matches!(
+            // The rows whose samples are run below; the operands of every
+            // other row are not all integers.
+            if !matches!(
                 op,
-                IntegerOp::AddChecked
-                    | IntegerOp::SubChecked
-                    | IntegerOp::MulChecked
+                IntegerOp::Add
+                    | IntegerOp::Sub
+                    | IntegerOp::Mul
+                    | IntegerOp::Neg
+                    | IntegerOp::ShiftLeft
+                    | IntegerOp::ShiftRight
+                    | IntegerOp::Equal
+                    | IntegerOp::Compare
                     | IntegerOp::DivChecked
                     | IntegerOp::RemChecked
-                    | IntegerOp::NegChecked
-                    | IntegerOp::ShiftLeftChecked
-                    | IntegerOp::ShiftRightChecked
-                    | IntegerOp::ToStr
-                    | IntegerOp::Parse
             ) {
                 continue;
             }
             for vector in intrinsic.vectors() {
                 let operands = vector.operands.iter().map(cell).collect::<Vec<_>>();
-                let zero = cell(&match numeric {
-                    NumericType::I8 => Value::I8(0),
-                    NumericType::I16 => Value::I16(0),
-                    NumericType::I32 => Value::I32(0),
-                    NumericType::I64 => Value::I64(0),
-                    NumericType::U8 => Value::U8(0),
-                    NumericType::U16 => Value::U16(0),
-                    NumericType::U32 => Value::U32(0),
-                    _ => Value::U64(0),
-                });
-                match (op, &vector.outcome) {
-                    (IntegerOp::Neg, Outcome::Value(want)) => {
-                        let got = apply(IntOp::Sub, numeric, zero, operands[0]);
+                let binary = |op: IntOp| apply(op, integer, operands[0], operands[1]);
+                let ran = match (op, &vector.outcome) {
+                    (IntegerOp::Add, Outcome::Value(want)) => {
+                        assert_eq!(binary(IntOp::Add), Some(cell(want)), "{vector:?}");
+                        IntOp::Add
+                    }
+                    (IntegerOp::Sub, Outcome::Value(want)) => {
+                        assert_eq!(binary(IntOp::Sub), Some(cell(want)), "{vector:?}");
+                        IntOp::Sub
+                    }
+                    (IntegerOp::Mul, Outcome::Value(want)) => {
+                        assert_eq!(binary(IntOp::Mul), Some(cell(want)), "{vector:?}");
+                        IntOp::Mul
+                    }
+                    (IntegerOp::ShiftLeft, Outcome::Value(want)) => {
+                        let got = binary(IntOp::ShiftLeft);
                         assert_eq!(got, Some(cell(want)), "{vector:?}");
+                        IntOp::ShiftLeft
+                    }
+                    (IntegerOp::ShiftRight, Outcome::Value(want)) => {
+                        let got = binary(IntOp::ShiftRight);
+                        assert_eq!(got, Some(cell(want)), "{vector:?}");
+                        IntOp::ShiftRight
+                    }
+                    (IntegerOp::Neg, Outcome::Value(want)) => {
+                        let got =
+                            apply(IntOp::Sub, integer, zero(integer), operands[0]);
+                        assert_eq!(got, Some(cell(want)), "{vector:?}");
+                        IntOp::Sub
+                    }
+                    (IntegerOp::Equal, Outcome::Value(want)) => {
+                        let want = Cell::i32(u32::from(*want == Value::bool(true)));
+                        assert_eq!(binary(IntOp::Equal), Some(want), "{vector:?}");
+                        IntOp::Equal
                     }
                     (IntegerOp::Compare, Outcome::Order(order)) => {
-                        let less =
-                            apply(IntOp::Less, numeric, operands[0], operands[1]);
-                        let equal =
-                            apply(IntOp::Equal, numeric, operands[0], operands[1]);
-                        let got = match (less, equal) {
+                        let got = match (binary(IntOp::Less), binary(IntOp::Equal)) {
                             (Some(less), _) if less.bits == 1 => "less",
                             (_, Some(equal)) if equal.bits == 1 => "equal",
                             _ => "greater",
                         };
                         assert_eq!(got, *order, "{vector:?}");
+                        IntOp::Less
                     }
-                    (_, Outcome::Value(want)) => {
-                        let Some(op) = operation(op) else {
-                            continue;
-                        };
-                        let got = apply(op, numeric, operands[0], operands[1]);
-                        let want = match want {
-                            Value::Bool(flag) => Cell::i32(u32::from(*flag)),
-                            other => cell(other),
-                        };
-                        assert_eq!(got, Some(want), "{vector:?}");
+                    (IntegerOp::DivChecked, Outcome::Ok(want)) => {
+                        assert_eq!(binary(IntOp::Div), Some(cell(want)), "{vector:?}");
+                        IntOp::Div
+                    }
+                    (IntegerOp::RemChecked, Outcome::Ok(want)) => {
+                        assert_eq!(binary(IntOp::Rem), Some(cell(want)), "{vector:?}");
+                        IntOp::Rem
+                    }
+                    (IntegerOp::DivChecked, Outcome::Err("divisionByZero")) => {
+                        assert_eq!(binary(IntOp::Div), None, "{vector:?}");
+                        IntOp::Div
+                    }
+                    (IntegerOp::RemChecked, Outcome::Err("divisionByZero")) => {
+                        assert_eq!(binary(IntOp::Rem), None, "{vector:?}");
+                        IntOp::Rem
                     }
                     _ => continue,
-                }
-                points += 1;
+                };
+                covered.insert((ran, integer));
             }
         }
-        assert!(points > 10_000, "{points}");
+        for integer in IntegerType::ALL {
+            for op in IntOp::ALL {
+                assert!(
+                    covered.contains(&(op, integer)),
+                    "no vector ran {op:?} at {integer:?}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -304,31 +321,29 @@ mod tests {
         let one = Cell::i32(1);
         // A zero divisor, in a division and a remainder.
         let zero = Cell::i32(0);
-        assert_eq!(apply(IntOp::Div, NumericType::I32, one, zero), None);
-        assert_eq!(apply(IntOp::Rem, NumericType::U8, one, zero), None);
+        assert_eq!(apply(IntOp::Div, IntegerType::I32, one, zero), None);
+        assert_eq!(apply(IntOp::Rem, IntegerType::U8, one, zero), None);
         // The wrong class: a 32-bit cell for a 64-bit type and the reverse.
-        assert_eq!(apply(IntOp::Add, NumericType::U64, one, one), None);
+        assert_eq!(apply(IntOp::Add, IntegerType::U64, one, one), None);
         assert_eq!(
-            apply(IntOp::Add, NumericType::U32, Cell::i64(1), Cell::i64(1)),
+            apply(IntOp::Add, IntegerType::U32, Cell::i64(1), Cell::i64(1)),
             None
         );
         // A value outside the type: 300 is not a `u8`, and a `u8` is not
         // sign-extended.
         assert_eq!(
-            apply(IntOp::Add, NumericType::U8, Cell::i32(300), one),
+            apply(IntOp::Add, IntegerType::U8, Cell::i32(300), one),
             None
         );
         assert_eq!(
-            apply(IntOp::Add, NumericType::I8, Cell::i32(200), one),
+            apply(IntOp::Add, IntegerType::I8, Cell::i32(200), one),
             None
         );
-        // A float type.
-        assert_eq!(apply(IntOp::Add, NumericType::F32, one, one), None);
         // A shift amount that is not a `u32` cell.
         assert_eq!(
             apply(
                 IntOp::ShiftLeft,
-                NumericType::U64,
+                IntegerType::U64,
                 Cell::i64(1),
                 Cell::i64(1)
             ),
@@ -343,18 +358,18 @@ mod tests {
         // remainder is 0.
         let minimum = signed(i64::MIN);
         assert_eq!(
-            apply(IntOp::Div, NumericType::I64, minimum, signed(-1)),
+            apply(IntOp::Div, IntegerType::I64, minimum, signed(-1)),
             Some(signed(i64::MAX))
         );
         assert_eq!(
-            apply(IntOp::Rem, NumericType::I64, minimum, signed(-1)),
+            apply(IntOp::Rem, IntegerType::I64, minimum, signed(-1)),
             Some(signed(0))
         );
         // A product past 128 bits still saturates by its sign.
         assert_eq!(
             apply(
                 IntOp::Mul,
-                NumericType::U64,
+                IntegerType::U64,
                 Cell::i64(u64::MAX),
                 Cell::i64(u64::MAX)
             ),
@@ -365,7 +380,7 @@ mod tests {
         assert_eq!(
             apply(
                 IntOp::ShiftLeft,
-                NumericType::U64,
+                IntegerType::U64,
                 Cell::i64(u64::MAX),
                 Cell::i32(63)
             ),
@@ -374,7 +389,7 @@ mod tests {
         assert_eq!(
             apply(
                 IntOp::ShiftLeft,
-                NumericType::I8,
+                IntegerType::I8,
                 Cell::i32(0),
                 Cell::i32(u32::MAX)
             ),

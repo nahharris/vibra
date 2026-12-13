@@ -11,9 +11,6 @@ publish.workspace = true
 [dependencies]
 vibra-exec.workspace = true
 vibra-ir.workspace = true
-# For `boundary::TrapCode` alone: the number a trap has for `nexus_trap`, which
-# the bridge reads back as that type.
-vibra-ir-v1.workspace = true
 vibra-nexus-bridge.workspace = true
 # The one crate of the workspace that names Cranelift (decision N12). All four
 # are pinned to one version, so the lock file holds one Cranelift.

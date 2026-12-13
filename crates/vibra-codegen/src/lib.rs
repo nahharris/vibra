@@ -30,8 +30,8 @@
 //! other kind is an [`EmitError`] that names the kind, with no part of the
 //! program emitted.
 //!
-//! A trap reaches `nexus_trap` as the number the runtime's trap of the same
-//! name has, which is the one use this crate has of `vibra-ir-v1`.
+//! A trap reaches `nexus_trap` as the number the bridge's `trap_number` gives
+//! it: the bridge defines the number of a trap, and this crate writes none.
 //!
 //! This crate links nothing and runs nothing.
 

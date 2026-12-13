@@ -24,10 +24,7 @@ use vibra_exec::{
     VerifyError, verify,
 };
 use vibra_ir::Trap;
-use vibra_ir::external::IntegerType;
-use vibra_ir_v1::arena::{class, kind};
-use vibra_ir_v1::boundary::TrapCode;
-use vibra_ir_v1::external::NumericType;
+use vibra_ir::arena::{class, kind};
 use vibra_nexus::{
     ABI_VERSION, Code, Context, Halt, IntOp, Requirements, ScalarOp, Step,
 };
@@ -55,28 +52,6 @@ pub const STEPPED: &[InstKind] = &[
     InstKind::Trap,
 ];
 
-/// The runtime's trap for a trap of the execution IR.
-const fn runtime_trap(trap: Trap) -> TrapCode {
-    match trap {
-        Trap::InvalidCheckedProgram => TrapCode::InvalidCheckedProgram,
-        Trap::InvalidHostValue => TrapCode::InvalidHostValue,
-    }
-}
-
-/// The runtime's name for an integer type of the execution IR.
-const fn numeric_type(integer: IntegerType) -> NumericType {
-    match integer {
-        IntegerType::I8 => NumericType::I8,
-        IntegerType::I16 => NumericType::I16,
-        IntegerType::I32 => NumericType::I32,
-        IntegerType::I64 => NumericType::I64,
-        IntegerType::U8 => NumericType::U8,
-        IntegerType::U16 => NumericType::U16,
-        IntegerType::U32 => NumericType::U32,
-        IntegerType::U64 => NumericType::U64,
-    }
-}
-
 /// The runtime operation that executes an execution IR scalar operation: the
 /// stepper's one mapping, with no wildcard, so a new `vibra_exec::ScalarOp` does
 /// not compile until it is mapped. The generator's tests hold the bridge's
@@ -101,7 +76,7 @@ pub const fn runtime_op(op: ExecOp) -> ScalarOp {
                 ExecInt::Equal => IntOp::Equal,
                 ExecInt::Less => IntOp::Less,
             },
-            numeric_type(integer),
+            integer,
         ),
     }
 }
@@ -188,7 +163,7 @@ impl<'p> Evaluator<'p> {
     fn function(&self, ctx: &mut Context<'_>, id: FuncId) -> Done<&'p Function> {
         self.program
             .function(id)
-            .ok_or_else(|| ctx.trap(TrapCode::InvalidCheckedProgram, 0))
+            .ok_or_else(|| ctx.trap(Trap::InvalidCheckedProgram, 0))
     }
 
     fn run(&self, ctx: &mut Context<'_>) -> Done<Step> {
@@ -197,7 +172,7 @@ impl<'p> Evaluator<'p> {
         let mut block = BlockId(ctx.resume()?);
         loop {
             let Some(body) = function.blocks.get(block.index()) else {
-                return Err(ctx.trap(TrapCode::InvalidCheckedProgram, 0));
+                return Err(ctx.trap(Trap::InvalidCheckedProgram, 0));
             };
             for inst in &body.insts {
                 self.inst(ctx, inst)?;
@@ -229,7 +204,7 @@ impl<'p> Evaluator<'p> {
                         ctx.constant_text(dst.0, kind::ATOM, text)
                     }
                     Some(Constant::Bytes(bytes)) => ctx.constant_bytes(dst.0, bytes),
-                    None => Err(ctx.trap(TrapCode::InvalidCheckedProgram, 0)),
+                    None => Err(ctx.trap(Trap::InvalidCheckedProgram, 0)),
                 }
             }
             Inst::Copy { dst, src } => ctx.copy(dst.0, src.0),
@@ -238,7 +213,7 @@ impl<'p> Evaluator<'p> {
             Inst::Op { dst, op, args } => {
                 let op = runtime_op(*op);
                 let (Some(left), Some(right)) = (args.first(), args.get(1)) else {
-                    return Err(ctx.trap(TrapCode::InvalidCheckedProgram, 0));
+                    return Err(ctx.trap(Trap::InvalidCheckedProgram, 0));
                 };
                 ctx.scalar_op(dst.0, op, left.0, right.0)
             }
@@ -250,11 +225,11 @@ impl<'p> Evaluator<'p> {
             } => {
                 let kind = match kind {
                     ObjectKind::Tuple => kind::TUPLE,
-                    ObjectKind::List => kind::ARRAY,
+                    ObjectKind::List => kind::LIST,
                     ObjectKind::Record => kind::RECORD,
-                    ObjectKind::Enum => kind::ENUM,
+                    ObjectKind::Enum => kind::VARIANT,
                     ObjectKind::Wrapper => kind::WRAPPER,
-                    _ => return Err(ctx.trap(TrapCode::InvalidCheckedProgram, 0)),
+                    _ => return Err(ctx.trap(Trap::InvalidCheckedProgram, 0)),
                 };
                 ctx.build(dst.0, kind, *variant, &slots(cells))
             }
@@ -275,7 +250,7 @@ impl<'p> Evaluator<'p> {
                 )
             }
             // A kind outside `STEPPED`, which `Evaluator::new` rejects.
-            _ => Err(ctx.trap(TrapCode::InvalidCheckedProgram, 0)),
+            _ => Err(ctx.trap(Trap::InvalidCheckedProgram, 0)),
         }
     }
 
@@ -312,7 +287,7 @@ impl<'p> Evaluator<'p> {
                     Callee::Indirect(slot) => {
                         ctx.call_value(slot.0, &args, dst.0, resume.0)?;
                     }
-                    _ => return Err(ctx.trap(TrapCode::InvalidCheckedProgram, 0)),
+                    _ => return Err(ctx.trap(Trap::InvalidCheckedProgram, 0)),
                 }
                 Next::Checkpoint(Step::Continue)
             }
@@ -324,7 +299,7 @@ impl<'p> Evaluator<'p> {
                         ctx.tail_call(id.0, frame, &args)?;
                     }
                     Callee::Indirect(slot) => ctx.tail_call_value(slot.0, &args)?,
-                    _ => return Err(ctx.trap(TrapCode::InvalidCheckedProgram, 0)),
+                    _ => return Err(ctx.trap(Trap::InvalidCheckedProgram, 0)),
                 }
                 Next::Checkpoint(Step::Continue)
             }
@@ -334,7 +309,7 @@ impl<'p> Evaluator<'p> {
                 resume,
             } => {
                 let Some(initializer) = self.program.globals.get(global.index()) else {
-                    return Err(ctx.trap(TrapCode::InvalidCheckedProgram, 0));
+                    return Err(ctx.trap(Trap::InvalidCheckedProgram, 0));
                 };
                 let frame = self.function(ctx, *initializer)?.slots;
                 if ctx.global(global.0, initializer.0, frame, dst.0, resume.0)? {
@@ -349,10 +324,10 @@ impl<'p> Evaluator<'p> {
                 Step::Continue
             }),
             Terminator::Trap { trap, origin } => {
-                return Err(ctx.trap(runtime_trap(*trap), origin.0));
+                return Err(ctx.trap(*trap, origin.0));
             }
             // A kind outside `STEPPED`, which `Evaluator::new` rejects.
-            _ => return Err(ctx.trap(TrapCode::InvalidCheckedProgram, 0)),
+            _ => return Err(ctx.trap(Trap::InvalidCheckedProgram, 0)),
         })
     }
 }

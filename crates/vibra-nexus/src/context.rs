@@ -1,25 +1,25 @@
 //! One execution context: the runtime frames and the transfers between them.
 //!
 //! Every way control moves between activations is a method here, written
-//! once: [`Context::call`], [`Context::tail_call`], [`Context::ret`],
-//! [`Context::global`], and [`Context::host`]. Whatever executes the program's
-//! blocks (the reference stepper, or generated code through the bridge) only
-//! decides *which* transfer happens next. That is what keeps the frame
-//! discipline, the exactly-once rule of a host call, and the memory accounting
-//! identical however the code runs.
+//! once: [`Context::call`], [`Context::tail_call`], [`Context::ret`], and
+//! [`Context::global`]. Whatever executes the program's blocks (the reference
+//! stepper, or generated code through the bridge) only decides *which*
+//! transfer happens next. That is what keeps the frame discipline and the
+//! memory accounting identical however the code runs.
+//!
+//! A context holds the [`HostContext`] it was made on, the one authority a
+//! host operation passes. No transfer performs a host operation: the execution
+//! IR has none.
 //!
 //! A frame is `[parameters][environment][everything else]` in the context's
 //! cell stack. Its `resume` field names the block that continues it, so a
 //! frame is all the state a suspended activation has.
 
-use vibra_host_v1::{AuditEvent, HostCall, HostProvider, build_reply, perform};
-use vibra_ir_v1::arena::{STRIDE_CELLS, kind};
-use vibra_ir_v1::boundary::TrapCode;
-use vibra_ir_v1::external::NumericType;
-use vibra_ir_v1::external::host::HostRow;
+use vibra_ir::arena::{STRIDE_CELLS, kind};
+use vibra_ir::authority::HostContext;
+use vibra_ir::external::IntegerType;
 
-use crate::arith::{self, INTEGER_TYPES, IntOp};
-use crate::host::Values;
+use crate::arith::{self, IntOp};
 use crate::store::{Cell, Store, StoreError};
 
 /// The bytes one frame and one of its slots count against the memory limit.
@@ -50,7 +50,7 @@ pub enum ScalarOp {
     /// Signed 64-bit less-than, answering an `I32` `0` or `1`.
     I64LtS,
     /// An operation of the unchecked integer family at an integer type.
-    Int(IntOp, NumericType),
+    Int(IntOp, IntegerType),
 }
 
 impl ScalarOp {
@@ -59,20 +59,21 @@ impl ScalarOp {
     #[must_use]
     pub fn all() -> Vec<Self> {
         let mut all = vec![Self::I64Add, Self::I64Sub, Self::I64Eq, Self::I64LtS];
-        for numeric in INTEGER_TYPES {
+        for integer in IntegerType::ALL {
             for op in IntOp::ALL {
-                all.push(Self::Int(op, numeric));
+                all.push(Self::Int(op, integer));
             }
         }
         all
     }
 }
 
-/// A recorded trap: its code and the ordinal of its origin, `0` for none.
+/// A recorded trap: which of the two defect traps it is, and the ordinal of its
+/// origin, `0` for none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Trap {
-    /// The registered trap code.
-    pub code: TrapCode,
+    /// The defect trap.
+    pub trap: vibra_ir::Trap,
     /// The origin ordinal in the program's origin table, `0` for no origin.
     pub origin: u32,
 }
@@ -125,8 +126,9 @@ pub struct Context<'h> {
     globals: Vec<Global>,
     result: Cell,
     trap: Option<Trap>,
-    host: &'h mut dyn HostProvider,
-    audit: Vec<AuditEvent>,
+    /// The authority a host operation of this context passes. Nothing reads
+    /// it: no transfer of the context performs a host operation.
+    _host: &'h mut dyn HostContext,
     /// Quota charged by the step in progress, beyond the checkpoint itself.
     charge: u64,
     stats: Stats,
@@ -147,9 +149,9 @@ type Done<T> = Result<T, Halt>;
 
 impl<'h> Context<'h> {
     /// A fresh context that admits `limit` bytes of values and frames, has
-    /// `globals` module values, none of them read, and performs its host
-    /// operations on `host`.
-    pub fn new(limit: u64, globals: usize, host: &'h mut dyn HostProvider) -> Self {
+    /// `globals` module values, none of them read, and holds `host`, the one
+    /// authority of its host operations.
+    pub fn new(limit: u64, globals: usize, host: &'h mut dyn HostContext) -> Self {
         Self {
             store: Store::new(limit),
             frames: Vec::new(),
@@ -157,8 +159,7 @@ impl<'h> Context<'h> {
             globals: vec![Global::Unread; globals],
             result: Cell::EMPTY,
             trap: None,
-            host,
-            audit: Vec::new(),
+            _host: host,
             charge: 0,
             stats: Stats::default(),
         }
@@ -185,12 +186,6 @@ impl<'h> Context<'h> {
     #[must_use]
     pub const fn depth(&self) -> usize {
         self.frames.len()
-    }
-
-    /// The events of the host calls that completed, in call order.
-    #[must_use]
-    pub fn audit(&self) -> &[AuditEvent] {
-        &self.audit
     }
 
     /// The entry's result, once a step answered [`crate::Step::Done`]. The
@@ -227,9 +222,9 @@ impl<'h> Context<'h> {
     }
 
     /// Records a trap and answers the halt that reports it.
-    pub const fn trap(&mut self, code: TrapCode, origin: u32) -> Halt {
+    pub const fn trap(&mut self, trap: vibra_ir::Trap, origin: u32) -> Halt {
         if self.trap.is_none() {
-            self.trap = Some(Trap { code, origin });
+            self.trap = Some(Trap { trap, origin });
         }
         Halt::Trap
     }
@@ -243,12 +238,13 @@ impl<'h> Context<'h> {
     pub fn check<T>(&mut self, value: Result<T, StoreError>) -> Done<T> {
         value.map_err(|error| match error {
             StoreError::Exhausted => Halt::Exhausted,
-            StoreError::Fault => self.trap(TrapCode::InvalidCheckedProgram, 0),
+            StoreError::Fault => self.defect(),
         })
     }
 
-    fn defect(&mut self) -> Halt {
-        self.trap(TrapCode::InvalidCheckedProgram, 0)
+    /// Records the trap of a toolchain defect, with no origin.
+    const fn defect(&mut self) -> Halt {
+        self.trap(vibra_ir::Trap::InvalidCheckedProgram, 0)
     }
 
     fn top(&mut self) -> Done<Frame> {
@@ -431,9 +427,8 @@ impl<'h> Context<'h> {
     ///
     /// # Errors
     ///
-    /// As [`Context::call`], and the trap `@runtime.invalid-checked-program`
-    /// for a callee that is no function value or takes another number of
-    /// operands.
+    /// As [`Context::call`], and the trap of a toolchain defect for a callee
+    /// that is no function value or takes another number of operands.
     pub fn call_value(
         &mut self,
         callee: u32,
@@ -588,8 +583,8 @@ impl<'h> Context<'h> {
     /// # Errors
     ///
     /// The host event when the limit does not admit the frame, and the trap
-    /// `@runtime.invalid-checked-program` for a module value that is read
-    /// while it is being initialized, which the checker rules out.
+    /// of a toolchain defect for a module value that is read while it is being
+    /// initialized, which the checker rules out.
     pub fn global(
         &mut self,
         global: u32,
@@ -618,48 +613,6 @@ impl<'h> Context<'h> {
         }
     }
 
-    /// Performs one host operation on the context's provider, exactly once:
-    /// reads the borrowed `args`, runs the operation, writes its
-    /// `(result t e)` value to `dst`, appends its audit event, and sets the
-    /// frame to continue at `resume`.
-    ///
-    /// A call that ends in a trap or in the host event appends no event, as
-    /// "The audit trace" requires.
-    ///
-    /// # Errors
-    ///
-    /// The host event when the provider or the store cannot hold the answer,
-    /// and the trap `@runtime.invalid-checked-program` at `origin` for
-    /// operands that are not what the row takes.
-    pub fn host(
-        &mut self,
-        row: &'static HostRow,
-        args: &[u32],
-        dst: u32,
-        resume: u32,
-        origin: u32,
-    ) -> Done<()> {
-        let operands = args
-            .iter()
-            .map(|slot| self.slot(*slot))
-            .collect::<Done<Vec<_>>>()?;
-        let mut values = Values::new(&mut self.store);
-        let Ok(call) = HostCall::read(row.symbol, &operands, &mut values) else {
-            return Err(self.trap(TrapCode::InvalidCheckedProgram, origin));
-        };
-        let Ok(reply) = perform(&call, self.host) else {
-            return Err(Halt::Exhausted);
-        };
-        let answer = build_reply(&reply, &mut values);
-        if let Some(error) = values.failure() {
-            return self.check(Err(error));
-        }
-        self.set_slot(dst, answer)?;
-        self.set_resume(resume)?;
-        self.audit.push(AuditEvent::completed(&call, &reply));
-        Ok(())
-    }
-
     /// Writes a scalar of arena class `class` to `dst`.
     ///
     /// # Errors
@@ -681,7 +634,7 @@ impl<'h> Context<'h> {
         self.set_slot(dst, Cell::reference(value))
     }
 
-    /// Builds a `bytes` object and writes a reference to it to `dst`.
+    /// Builds a `Bytes` object and writes a reference to it to `dst`.
     ///
     /// # Errors
     ///
@@ -731,12 +684,10 @@ impl<'h> Context<'h> {
     ///
     /// # Errors
     ///
-    /// A trap for a slot outside the frame, and
-    /// `@runtime.invalid-checked-program` for an integer operation the
-    /// lowering never emits: an operand that is not a canonical value of the
-    /// type, a floating-point type, and a zero divisor. The lowering tests a
-    /// divisor and traps with `@runtime.division-by-zero` before it divides, so
-    /// this operation does not trap on a divisor itself.
+    /// A trap for a slot outside the frame, and the trap of a toolchain defect
+    /// for an integer operation the lowering never emits: an operand that is
+    /// not a canonical value of the type, and a zero divisor. The lowering
+    /// tests a divisor and branches around the division.
     pub fn scalar_op(
         &mut self,
         dst: u32,
@@ -754,8 +705,8 @@ impl<'h> Context<'h> {
             ScalarOp::I64LtS => {
                 Cell::i32(u32::from(signed(left.bits) < signed(right.bits)))
             }
-            ScalarOp::Int(int, numeric) => {
-                match arith::apply(int, numeric, left, right) {
+            ScalarOp::Int(int, integer) => {
+                match arith::apply(int, integer, left, right) {
                     Some(cell) => cell,
                     None => return Err(self.defect()),
                 }
@@ -810,8 +761,8 @@ impl<'h> Context<'h> {
         self.set_slot(dst, cell)
     }
 
-    /// Writes the variant (or member) index of the borrowed object in `object`
-    /// to `dst` as an `I32`.
+    /// Writes the variant word of the borrowed object in `object` to `dst`
+    /// as an `I32`.
     ///
     /// # Errors
     ///
@@ -872,16 +823,16 @@ impl<'h> Context<'h> {
         Ok(*target.unwrap_or(&default))
     }
 
-    /// Whether the entry's result, once the program is done, is the enum
-    /// value whose variant index is `err_variant`. Only the compiler knows
-    /// whether the entry returns a `result` and which variant is its `err`,
-    /// so the caller says: the context guesses nothing.
+    /// Whether the entry's result, once the program is done, is the variant
+    /// value whose case index is `err_variant`. Only the compiler knows
+    /// whether the entry returns a `Result` and which case is its `err`, so
+    /// the caller says: the context guesses nothing.
     #[must_use]
     pub fn result_is_variant(&self, err_variant: u32) -> bool {
         let Some(value) = self.result.as_ref() else {
             return false;
         };
-        self.store.kind(value) == Ok(kind::ENUM)
+        self.store.kind(value) == Ok(kind::VARIANT)
             && self.store.variant(value) == Ok(err_variant)
     }
 }

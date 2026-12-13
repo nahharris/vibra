@@ -11,14 +11,10 @@ publish.workspace = true
 [dependencies]
 vibra-exec.workspace = true
 vibra-ir.workspace = true
-# The runtime takes the arena kinds, the trap codes, and the numeric types of
-# this crate, so the stepper names them to call it.
-vibra-ir-v1.workspace = true
 vibra-nexus.workspace = true
 
 [dev-dependencies]
 vibra-diagnostics.workspace = true
-vibra-host-v1.workspace = true
 
 [lints]
 workspace = true

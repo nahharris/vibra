@@ -2,11 +2,12 @@
 //! before object emission. Nothing runs: these are properties of the text.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use vibra_codegen::emit_with_listing;
 use vibra_exec::{Callee, Function, Inst, Terminator, verified};
 use vibra_ir::Trap;
-use vibra_ir_v1::boundary::TrapCode;
+use vibra_nexus_bridge::trap_of_number;
 
 use crate::programs;
 use crate::{TARGETS, inputs};
@@ -301,30 +302,83 @@ fn the_demo_main_is_the_fixture_main() {
 
 #[test]
 fn a_trap_keeps_its_number() {
-    // The runtime's trap of each trap a program names, and the number the
-    // runtime gives it.
-    let traps = [
-        (
-            Trap::InvalidCheckedProgram,
-            TrapCode::InvalidCheckedProgram,
-            1,
-        ),
-        (Trap::InvalidHostValue, TrapCode::InvalidHostValue, 3),
-    ];
-    assert_eq!(traps.map(|(trap, ..)| trap), Trap::ALL);
-    for (trap, runtime, number) in traps {
+    // The trap the bridge reads back from the number a call passes.
+    let read = |passed: i32| u32::try_from(passed).ok().and_then(trap_of_number);
+    for trap in Trap::ALL {
         let program = programs::trapping(trap);
         let proof = verified(&program).expect("verified");
         for target in TARGETS {
             let (_, listing) =
                 emit_with_listing(proof, &target, &inputs(&program)).expect("listing");
-            // The trap of an unknown block, then the program's, at its origin.
+            // The trap of an unknown block, a defect of the toolchain with no
+            // origin, then the program's, at its origin.
             let calls = trap_calls(&listing.functions[0], &listing.routines);
             assert_eq!(calls.len(), 2, "{trap:?}: {calls:?}");
+            let (passed, origin) = calls[0];
+            assert_eq!(
+                (read(passed), origin),
+                (Some(Trap::InvalidCheckedProgram), 0),
+                "{trap:?}"
+            );
             let (passed, origin) = calls[1];
-            assert_eq!(origin, 1, "{trap:?}");
-            assert_eq!(passed, number, "{trap:?}");
-            assert_eq!(TrapCode::from_code(passed), Some(runtime), "{trap:?}");
+            assert_eq!((read(passed), origin), (Some(trap), 1), "{trap:?}");
         }
     }
+}
+
+/// The number of a trap is written in the bridge and nowhere in the
+/// generator: each call of `nexus_trap` the generator emits takes its number
+/// from the bridge's `trap_number`, and the generator's source neither
+/// defines a number nor names one of the bridge's two.
+#[test]
+fn the_generator_holds_no_trap_number() {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut emitted = 0;
+    let mut imported = false;
+    for entry in std::fs::read_dir(&directory).expect("the generator's sources") {
+        let path = entry.expect("a source").path();
+        if path.extension().is_none_or(|extension| extension != "rs") {
+            continue;
+        }
+        let source = std::fs::read_to_string(&path).expect("readable source");
+        // The lines that are code, each without its trailing comment.
+        let code = source
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .map(|line| line.split("//").next().unwrap_or(line).trim())
+            .collect::<Vec<_>>();
+        for (index, line) in code.iter().enumerate() {
+            let place = format!("{}: `{line}`", path.display());
+            for forbidden in ["TRAP_INVALID", "fn trap_number", "trap_of_number"] {
+                assert!(!line.contains(forbidden), "{place} names `{forbidden}`");
+            }
+            imported |= line.contains("trap_number,");
+            if !line.contains("\"nexus_trap\"") {
+                continue;
+            }
+            // The call passes the context, the number, and the origin, and
+            // the number is what the bridge's function answered.
+            emitted += 1;
+            assert!(line.contains("&[ctx, code, origin]"), "{place}");
+            let before = &code[index.saturating_sub(3)..index];
+            assert!(
+                before
+                    .iter()
+                    .any(|line| line.starts_with("let code = trap_number(")),
+                "{place} does not take its number from `trap_number`: {before:?}"
+            );
+        }
+        let uses = code
+            .iter()
+            .filter(|line| line.contains("trap_number("))
+            .count();
+        let sites = code
+            .iter()
+            .filter(|line| line.contains("\"nexus_trap\""))
+            .count();
+        assert_eq!(uses, sites, "{}", path.display());
+    }
+    // The trap of an unknown block and the trap a program names.
+    assert_eq!(emitted, 2);
+    assert!(imported, "`trap_number` is the bridge's");
 }

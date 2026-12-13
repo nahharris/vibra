@@ -3,14 +3,18 @@
 
 use std::cell::Cell as Counter;
 
-use vibra_host_v1::{AuditEvent, HostWorld, WorldProvider};
-use vibra_ir_v1::boundary::TrapCode;
+use vibra_ir::authority::{
+    GrantToken, HostCompletion, HostContext, HostFault, HostRequest, Issued,
+    NarrowRequest, Narrowed, Receipt,
+};
+use vibra_ir::external::host::TestWorldOp;
+use vibra_ir::{Trap, Value};
 use vibra_nexus::{Cell, Context, Outcome, Stats, run};
 use vibra_nexus_bridge as bridge;
 use vibra_nexus_bridge::{
-    CLASS_I64, CONSTANT_STR, Generated, KIND_ENUM, KIND_TUPLE, OP_I64_ADD, OP_I64_EQ,
-    OP_I64_SUB, VibraConstant, VibraFunction, VibraOrigin, VibraProgram, VibraStep,
-    VibraTable, admit,
+    CLASS_I64, CONSTANT_STR, Generated, KIND_TUPLE, KIND_VARIANT, OP_I64_ADD,
+    OP_I64_EQ, OP_I64_SUB, VibraConstant, VibraFunction, VibraOrigin, VibraProgram,
+    VibraStep, VibraTable, admit,
 };
 
 use crate::sys::{self, Ctx, block, ok, status};
@@ -21,8 +25,13 @@ pub const LIMIT: u64 = 64 * MIB;
 thread_local! {
     /// How many rounds the next `main` step of the demo starts with.
     pub static ROUNDS: Counter<u64> = const { Counter::new(0) };
-    /// The trap the demo ends in, when it ends in one.
-    pub static TRAP: Counter<Option<TrapCode>> = const { Counter::new(None) };
+    /// Whether the demo ends in its trap.
+    pub static TRAPS: Counter<bool> = const { Counter::new(false) };
+    /// The trap the entry of `entry_trap` ends in.
+    pub static ENTRY_TRAP: Counter<Trap> =
+        const { Counter::new(Trap::InvalidCheckedProgram) };
+    /// The origin ordinal that entry gives its trap.
+    pub static ENTRY_ORIGIN: Counter<u32> = const { Counter::new(0) };
     /// The variant the entry of `entry_enum` returns.
     pub static VARIANT: Counter<u32> = const { Counter::new(0) };
     /// How many step functions were called.
@@ -116,11 +125,52 @@ impl Fixture {
     }
 }
 
+/// A host that grants nothing: it counts each request and answers it with a
+/// fault.
+#[derive(Debug, Default)]
+pub struct Refusing {
+    pub requests: u32,
+}
+
+impl Refusing {
+    fn fault<T>(&mut self) -> Result<T, HostFault> {
+        self.requests += 1;
+        Err(HostFault::InvalidHostValue(
+            "the bridge's tests have no host".to_owned(),
+        ))
+    }
+}
+
+impl HostContext for Refusing {
+    fn host(&mut self, _: HostRequest<'_>) -> Result<HostCompletion, HostFault> {
+        self.fault()
+    }
+
+    fn commit(&mut self, _: Receipt) -> Result<(), HostFault> {
+        self.fault()
+    }
+
+    fn narrow(&mut self, _: NarrowRequest<'_>) -> Result<Narrowed, HostFault> {
+        self.fault()
+    }
+
+    fn test_world(
+        &mut self,
+        _: TestWorldOp,
+        _: GrantToken,
+        _: &[Value],
+        _: u64,
+    ) -> Result<Issued, HostFault> {
+        self.fault()
+    }
+}
+
 /// What a run observed.
 #[derive(Debug, PartialEq)]
 pub struct Ran {
     pub outcome: Outcome,
-    pub audit: Vec<AuditEvent>,
+    /// How many requests the run made of its host.
+    pub requests: u32,
     pub result: Cell,
     pub stats: Stats,
     pub live: u64,
@@ -134,7 +184,7 @@ pub fn run_bridge(fixture: &Fixture, limit: u64, quota: u64) -> Ran {
     // outlives the call and is not mutated.
     let admitted = unsafe { admit(&descriptor) }.expect("an admissible program");
     let code = Generated::new(admitted);
-    let mut host = WorldProvider::new(&HostWorld::default());
+    let mut host = Refusing::default();
     let mut ctx = Context::new(limit, code.globals(), &mut host);
     code.start(&mut ctx).expect("room for the entry frame");
     let outcome = loop {
@@ -143,12 +193,13 @@ pub fn run_bridge(fixture: &Fixture, limit: u64, quota: u64) -> Ran {
             other => break other,
         }
     };
+    let (result, stats, live) = (ctx.result(), ctx.stats(), ctx.live_size());
     Ran {
         outcome,
-        audit: ctx.audit().to_vec(),
-        result: ctx.result(),
-        stats: ctx.stats(),
-        live: ctx.live_size(),
+        requests: host.requests,
+        result,
+        stats,
+        live,
     }
 }
 
@@ -165,9 +216,9 @@ extern "C" fn demo_main(ctx: Ctx, resume: u32) -> u32 {
             return Ok(sys::call_value(ctx, 0, &[1], 2, 1));
         }
         ok(sys::drop_slot(ctx, 0))?;
-        if let Some(trap) = TRAP.with(Counter::get) {
-            let code = u32::try_from(trap.code()).unwrap();
-            return Ok(sys::trap(ctx, code, 2));
+        if TRAPS.with(Counter::get) {
+            let number = bridge::trap_number(Trap::InvalidHostValue);
+            return Ok(sys::trap(ctx, number, 2));
         }
         Ok(sys::ret(ctx, 2))
     };
@@ -209,15 +260,10 @@ extern "C" fn odd(ctx: Ctx, resume: u32) -> u32 {
 }
 
 /// The M1 demo: `rounds` indirect tail transfers between two functions, then
-/// a division-by-zero trap with origin ordinal 2 or a return.
+/// the trap of an invalid host value with origin ordinal 2, or a return.
 pub fn demo(rounds: u64, trap: bool) -> Fixture {
-    demo_ending(rounds, trap.then_some(TrapCode::DivisionByZero))
-}
-
-/// The demo, ending in `trap` with origin ordinal 2, or in a return.
-pub fn demo_ending(rounds: u64, trap: Option<TrapCode>) -> Fixture {
     ROUNDS.with(|cell| cell.set(rounds));
-    TRAP.with(|cell| cell.set(trap));
+    TRAPS.with(|cell| cell.set(trap));
     let mut fixture = Fixture::new(vec![
         function(demo_main, 4, 0, false),
         function(even, 7, 1, true),
@@ -351,7 +397,7 @@ pub fn module_value() -> Fixture {
 extern "C" fn returns_ok(ctx: Ctx, _resume: u32) -> u32 {
     counted();
     status((|| {
-        ok(sys::build(ctx, 0, KIND_ENUM, 0, &[]))?;
+        ok(sys::build(ctx, 0, KIND_VARIANT, 0, &[]))?;
         Ok(sys::ret(ctx, 0))
     })())
 }
@@ -360,7 +406,7 @@ extern "C" fn returns_err(ctx: Ctx, _resume: u32) -> u32 {
     counted();
     status((|| {
         ok(sys::scalar(ctx, 0, bridge::CLASS_I32, 0))?;
-        ok(sys::build(ctx, 1, KIND_ENUM, 1, &[0]))?;
+        ok(sys::build(ctx, 1, KIND_VARIANT, 1, &[0]))?;
         Ok(sys::ret(ctx, 1))
     })())
 }
@@ -369,8 +415,8 @@ extern "C" fn traps(ctx: Ctx, _resume: u32) -> u32 {
     counted();
     sys::trap(
         ctx,
-        u32::try_from(TrapCode::DivisionByZero.code()).unwrap(),
-        1,
+        bridge::trap_number(ENTRY_TRAP.with(Counter::get)),
+        ENTRY_ORIGIN.with(Counter::get),
     )
 }
 
@@ -394,7 +440,7 @@ extern "C" fn returns_enum(ctx: Ctx, _resume: u32) -> u32 {
         ok(sys::build(
             ctx,
             0,
-            KIND_ENUM,
+            KIND_VARIANT,
             VARIANT.with(Counter::get),
             &[],
         ))?;
@@ -411,9 +457,18 @@ pub fn entry_enum(variant: u32, entry_outcome: u32) -> Fixture {
     fixture
 }
 
-/// An entry that traps at origin 1.
-pub fn entry_trap() -> Fixture {
+/// An entry that ends in `trap` at origin 1.
+pub fn entry_trap(trap: Trap) -> Fixture {
+    ENTRY_TRAP.with(|cell| cell.set(trap));
+    ENTRY_ORIGIN.with(|cell| cell.set(1));
     let mut fixture = Fixture::new(vec![function(traps, 1, 0, false)]);
     fixture.origins = vec![origin("app/main.vib", 3, 9)];
+    fixture
+}
+
+/// An entry that ends in `trap` and gives it no origin.
+pub fn entry_trap_without_origin(trap: Trap) -> Fixture {
+    let fixture = entry_trap(trap);
+    ENTRY_ORIGIN.with(|cell| cell.set(0));
     fixture
 }

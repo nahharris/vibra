@@ -2,12 +2,13 @@
 //! (feature `harness`). The grammar is the module documentation of
 //! `vibra_nexus_bridge::harness`.
 
-use vibra_host_v1::{HostWorld, WorldProvider};
-use vibra_ir_v1::arena::{STRIDE_CELLS, class, kind};
+use vibra_ir::arena::{STRIDE_CELLS, class, kind};
 use vibra_nexus::{Cell, Context, Store};
 use vibra_nexus_bridge::harness::{
     MAX_DEPTH, MAX_NODES, MAX_PAYLOAD, dump_value, launch_harness,
 };
+
+use crate::fixture::Refusing;
 
 const LIMIT: u64 = 512 * 1024 * 1024;
 
@@ -29,8 +30,7 @@ fn object(store: &mut Store, kind: u8, variant: u32, cells: &[Cell]) -> Cell {
 }
 
 fn with_context<T>(body: impl FnOnce(&mut Context<'_>) -> T) -> T {
-    let world = HostWorld::default();
-    let mut host = WorldProvider::new(&world);
+    let mut host = Refusing::default();
     let mut ctx = Context::new(LIMIT, 0, &mut host);
     body(&mut ctx)
 }
@@ -71,6 +71,18 @@ fn the_dump_of_each_value_kind_is_stable() {
             dump(store, text),
             "(record node: @str value: \"a\\\"b\\\\c\\n\u{e9}\")"
         );
+        // 04 Canonical value encoding: "`\u{H}` with the fewest upper-case
+        // hexadecimal digits for any other scalar below U+0020 and for
+        // U+007F".
+        let control = Cell::reference(
+            store
+                .new_text(kind::STR, "\u{1}\u{1f}\u{7f}\t\r\u{80}")
+                .unwrap(),
+        );
+        assert_eq!(
+            dump(store, control),
+            "(record node: @str value: \"\\u{1}\\u{1F}\\u{7F}\\t\\r\u{80}\")"
+        );
         let atom = Cell::reference(store.new_text(kind::ATOM, "@ok").unwrap());
         assert_eq!(dump(store, atom), r#"(record node: @atom value: "@ok")"#);
         let bytes =
@@ -94,12 +106,11 @@ fn the_dump_of_each_value_kind_is_stable() {
             |bits| format!(r#"(record node: @scalar class: @i32 bits: "{bits}")"#);
         for (code, name, variant) in [
             (kind::TUPLE, "tuple", 0),
-            (kind::ARRAY, "array", 0),
+            (kind::LIST, "list", 0),
             (kind::DICT, "dict", 0),
             (kind::RECORD, "record", 0),
-            (kind::ENUM, "enum", 2),
+            (kind::VARIANT, "variant", 2),
             (kind::WRAPPER, "wrapper", 0),
-            (kind::UNION, "union", 1),
         ] {
             let value = object(store, code, variant, &[Cell::i32(1), Cell::i32(2)]);
             assert_eq!(
@@ -111,10 +122,10 @@ fn the_dump_of_each_value_kind_is_stable() {
                 )
             );
         }
-        let empty = object(store, kind::ENUM, 1, &[]);
+        let empty = object(store, kind::VARIANT, 1, &[]);
         assert_eq!(
             dump(store, empty),
-            "(record node: @object kind: @enum variant: 1 cells: (array))"
+            "(record node: @object kind: @variant variant: 1 cells: (array))"
         );
 
         // Nesting: the reference is followed, and shared structure is written
@@ -133,8 +144,7 @@ fn the_dump_of_each_value_kind_is_stable() {
         // What the dumper does not know and what the store refuses: a handle of
         // another store, and a cell of no class.
         let foreign = {
-            let world = HostWorld::default();
-            let mut host = WorldProvider::new(&world);
+            let mut host = Refusing::default();
             let mut other = Context::new(LIMIT, 0, &mut host);
             let mut last = None;
             for _ in 0..400 {
@@ -174,9 +184,9 @@ fn a_dump_past_the_bound_is_truncated_not_failed() {
         assert_eq!(dump.matches("@truncated").count(), 0);
         assert_eq!(dump.matches("@scalar").count(), 1);
 
-        // Width: an array of more cells than the node bound.
+        // Width: a list of more cells than the node bound.
         let cells = vec![Cell::i32(0); MAX_NODES + 10];
-        let wide = object(store, kind::ARRAY, 0, &cells);
+        let wide = object(store, kind::LIST, 0, &cells);
         let dump = dump_value(store, wide);
         assert_eq!(dump.matches("@scalar").count(), MAX_NODES - 1);
         assert_eq!(dump.matches("@truncated").count(), 1);
@@ -230,7 +240,7 @@ fn dumping_leaves_the_store_balanced() {
         let store = ctx.store();
         let text = Cell::reference(store.new_text(kind::STR, "held").unwrap());
         let inner = object(store, kind::RECORD, 0, &[text, Cell::i64(3)]);
-        let outer = object(store, kind::ARRAY, 0, &[inner, Cell::i32(1)]);
+        let outer = object(store, kind::LIST, 0, &[inner, Cell::i32(1)]);
         let held = ctx.live_size();
         assert!(held > before);
         let peak = ctx.peak_size();
@@ -255,13 +265,7 @@ fn the_document_carries_the_value_and_the_counters() {
     let descriptor = fixture.descriptor();
     // SAFETY: the fixture owns every table the descriptor addresses.
     let code = unsafe {
-        launch_harness(
-            &descriptor,
-            "(record format: @host-world.v1)",
-            u64::MAX,
-            &mut out,
-            &mut Vec::new(),
-        )
+        launch_harness(&descriptor, &mut Refusing::default(), u64::MAX, &mut out)
     };
     assert_eq!(code, 0);
     let text = String::from_utf8(out).unwrap();
@@ -273,25 +277,17 @@ fn the_document_carries_the_value_and_the_counters() {
     );
     assert!(
         text.ends_with(
-            " value: (record node: @object kind: @enum variant: 1 cells: (array)))\n"
+            " value: (record node: @object kind: @variant variant: 1 cells: (array)))\n"
         ),
         "{text}"
     );
 
     // A trap has counters and no value; a refusal has neither.
-    let fixture = fixture::entry_trap();
+    let fixture = fixture::entry_trap(vibra_ir::Trap::InvalidCheckedProgram);
     let descriptor = fixture.descriptor();
     let mut out = Vec::new();
     // SAFETY: as above.
-    unsafe {
-        launch_harness(
-            &descriptor,
-            "(record format: @host-world.v1)",
-            1,
-            &mut out,
-            &mut Vec::new(),
-        )
-    };
+    unsafe { launch_harness(&descriptor, &mut Refusing::default(), 1, &mut out) };
     let text = String::from_utf8(out).unwrap();
     assert!(
         text.ends_with(" value: @none)\n") && text.contains("counters: (record "),

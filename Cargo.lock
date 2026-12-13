@@ -1148,7 +1148,6 @@ dependencies = [
  "vibra-diagnostics",
  "vibra-exec",
  "vibra-ir",
- "vibra-ir-v1",
  "vibra-nexus-bridge",
  "vibra-nexus-eval",
 ]
@@ -1274,9 +1273,8 @@ dependencies = [
 name = "vibra-nexus"
 version = "0.0.1"
 dependencies = [
- "vibra-host-v1",
- "vibra-ir-v1",
- "vibra-native-v1",
+ "vibra-ir",
+ "vibra-native",
 ]
 
 [[package]]
@@ -1285,9 +1283,7 @@ version = "0.0.1"
 dependencies = [
  "vibra-diagnostics",
  "vibra-exec",
- "vibra-host-v1",
  "vibra-ir",
- "vibra-ir-v1",
  "vibra-nexus",
  "vibra-nexus-bridge",
  "vibra-nexus-eval",
@@ -1299,9 +1295,7 @@ version = "0.0.1"
 dependencies = [
  "vibra-diagnostics",
  "vibra-exec",
- "vibra-host-v1",
  "vibra-ir",
- "vibra-ir-v1",
  "vibra-nexus",
 ]
 

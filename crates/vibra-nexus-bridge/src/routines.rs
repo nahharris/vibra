@@ -15,24 +15,23 @@
 //!   may not exceed the frame of the running function.
 //! - A block (`resume`, or the block a branch or switch answers) at or past
 //!   the running function's `blocks` is a defect, like the following.
-//! - A slot, function, constant, symbol, or origin outside its range is a
-//!   defect of the toolchain: the routine records
-//!   `@runtime.invalid-checked-program` and answers [`STATUS_TRAP`]. The
-//!   verifier rules such calls out; the routines are nevertheless memory-safe
-//!   when the rule is broken.
+//! - A slot, function, constant, or origin outside its range is a defect of
+//!   the toolchain: the routine records the trap of an invalid checked program
+//!   and answers [`STATUS_TRAP`]. The verifier rules such calls out; the
+//!   routines are nevertheless memory-safe when the rule is broken.
 //! - No routine panics or unwinds. A routine answers `STATUS_CONTINUE` when it
 //!   completed, [`STATUS_TRAP`] when a trap was recorded, and
 //!   [`STATUS_EXHAUSTED`] at the host event. Exceptions are documented on the
 //!   routine.
 
-use vibra_ir_v1::arena::kind;
-use vibra_ir_v1::boundary::TrapCode;
+use vibra_ir::Trap;
+use vibra_ir::arena::{class, kind};
 use vibra_nexus::{Context, Halt};
 
 use crate::abi::{
-    CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, KIND_ARRAY, KIND_ENUM, KIND_RECORD,
-    KIND_TUPLE, KIND_UNION, KIND_WRAPPER, NexusContext, STATUS_CONTINUE, STATUS_DONE,
-    STATUS_EXHAUSTED, STATUS_PROCEED, STATUS_TRAP, decode_scalar_op,
+    CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, KIND_LIST, KIND_RECORD, KIND_TUPLE,
+    KIND_VARIANT, KIND_WRAPPER, NexusContext, STATUS_CONTINUE, STATUS_DONE,
+    STATUS_EXHAUSTED, STATUS_PROCEED, STATUS_TRAP, decode_scalar_op, trap_of_number,
 };
 use crate::admission::{Admitted, ConstantData, FunctionInfo};
 
@@ -57,7 +56,7 @@ const fn halt_status(halt: Halt) -> u32 {
 
 impl Session<'_, '_> {
     fn defect(&mut self) -> Halt {
-        self.ctx.trap(TrapCode::InvalidCheckedProgram, 0)
+        self.ctx.trap(Trap::InvalidCheckedProgram, 0)
     }
 
     fn function(&mut self, function: u32) -> Done<FunctionInfo> {
@@ -173,9 +172,8 @@ fn selector(
     (u64::from(status) << 32) | u64::from(block)
 }
 
-fn scalar_class(class: u32) -> Option<u8> {
-    use vibra_ir_v1::arena::class;
-    match class {
+const fn scalar_class(code: u32) -> Option<u8> {
+    match code {
         CLASS_I32 => Some(class::I32),
         CLASS_I64 => Some(class::I64),
         CLASS_F32 => Some(class::F32),
@@ -187,11 +185,10 @@ fn scalar_class(class: u32) -> Option<u8> {
 const fn object_kind(code: u32) -> Option<u8> {
     match code {
         KIND_TUPLE => Some(kind::TUPLE),
-        KIND_ARRAY => Some(kind::ARRAY),
+        KIND_LIST => Some(kind::LIST),
         KIND_RECORD => Some(kind::RECORD),
-        KIND_ENUM => Some(kind::ENUM),
+        KIND_VARIANT => Some(kind::VARIANT),
         KIND_WRAPPER => Some(kind::WRAPPER),
-        KIND_UNION => Some(kind::UNION),
         _ => None,
     }
 }
@@ -306,35 +303,6 @@ pub unsafe extern "C" fn nexus_ret(ctx: *mut NexusContext, slot: u32) -> u32 {
     })
 }
 
-/// One host operation, performed exactly once: `symbol` indexes the program's
-/// symbol table, `origin` is an origin ordinal (`0` for none). A checkpoint.
-///
-/// # Safety
-///
-/// The contract of the module.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn nexus_host(
-    ctx: *mut NexusContext,
-    symbol: u32,
-    args: *const u32,
-    argc: u32,
-    dst: u32,
-    resume: u32,
-    origin: u32,
-) -> u32 {
-    routine(ctx, |session| {
-        let args = session.operands(args, argc)?;
-        let origin = session.origin(origin)?;
-        let resume = session.block(resume)?;
-        let index = usize::try_from(symbol).unwrap_or(usize::MAX);
-        let Some(row) = session.code.rows.get(index).copied() else {
-            return Err(session.defect());
-        };
-        session.ctx.host(row, args, dst, resume, origin)?;
-        Ok(STATUS_CONTINUE)
-    })
-}
-
 /// Reads module value `global` into `dst`. Answers `STATUS_CONTINUE` when the
 /// first read pushed the initializer (a checkpoint: return from the step), and
 /// `STATUS_PROCEED` when the value was ready and is now in `dst` (carry on at
@@ -370,8 +338,9 @@ pub unsafe extern "C" fn nexus_global(
     })
 }
 
-/// Records the trap `code` (a `TrapCode::code()`) at origin ordinal `origin`.
-/// Always answers `STATUS_TRAP`; an unknown code is a defect instead.
+/// Records the trap `code` names (a [`crate::trap_number`]) at origin ordinal
+/// `origin`. Always answers `STATUS_TRAP`; a number no trap has is a defect
+/// instead.
 ///
 /// # Safety
 ///
@@ -383,10 +352,9 @@ pub unsafe extern "C" fn nexus_trap(
     origin: u32,
 ) -> u32 {
     routine(ctx, |session| {
-        let code = i32::try_from(code).ok().and_then(TrapCode::from_code);
         let origin = session.origin(origin)?;
-        Err(match code {
-            Some(code) => session.ctx.trap(code, origin),
+        Err(match trap_of_number(code) {
+            Some(trap) => session.ctx.trap(trap, origin),
             None => session.defect(),
         })
     })
@@ -550,8 +518,8 @@ pub unsafe extern "C" fn nexus_cell(
     })
 }
 
-/// Writes the variant (or member) index of the borrowed object in `object` to
-/// `dst` as an `I32`.
+/// Writes the variant index of the borrowed object in `object` to `dst` as an
+/// `I32`.
 ///
 /// # Safety
 ///

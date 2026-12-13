@@ -48,20 +48,6 @@ pub fn ret(ctx: Ctx, slot: u32) -> u32 {
     unsafe { bridge::nexus_ret(ctx, slot) }
 }
 
-pub fn host(
-    ctx: Ctx,
-    symbol: u32,
-    args: &[u32],
-    dst: u32,
-    resume: u32,
-    origin: u32,
-) -> u32 {
-    // SAFETY: `ctx` is the running step's handle; `args` outlives the call.
-    unsafe {
-        bridge::nexus_host(ctx, symbol, ptr(args), count(args), dst, resume, origin)
-    }
-}
-
 pub fn global(ctx: Ctx, global: u32, dst: u32, resume: u32) -> u32 {
     // SAFETY: `ctx` is the running step's handle.
     unsafe { bridge::nexus_global(ctx, global, dst, resume) }
