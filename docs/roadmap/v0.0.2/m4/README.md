@@ -67,7 +67,7 @@ this one in the dependency graph; no two of them own one file.
 | 06 | [slice-fixture](steps/06-slice-fixture.md) | vertical | 04 | 02, 03, 05, 07 | `conformance`, `vibra-workspace` (two tests) | [list](steps/06-slice-fixture.md#files-owned) | landed |
 | 07 | [native-graph](steps/07-native-graph.md) | infrastructure | 05 | 03, 04, 06, 08 | `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`, `vibra-conformance`, `vibra-ir-v1`, `vibra-host-v1`, `vibra-native-v1`, `vibra-diagnostics-v1`, `vibra-syntax-v1` | [list](steps/07-native-graph.md#files-owned) | landed |
 | 08 | [build-identity](steps/08-build-identity.md) | vertical | 03, 06 | 02, 05, 07 | `vibra-workspace` | [list](steps/08-build-identity.md#files-owned) | landed |
-| 09 | [review-rebase](steps/09-review-rebase.md) | evidence | 06, 07, 08 | — | none | [list](steps/09-review-rebase.md#files-owned) | planned |
+| 09 | [review-rebase](steps/09-review-rebase.md) | evidence | 06, 07, 08 | — | none | [list](steps/09-review-rebase.md#files-owned) | landed |
 | 10 | [fix-rebase](steps/10-fix-rebase.md) | evidence | 09 | — | `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`, `vibra-host`, `vibra-workspace`, `vibra-conformance`, `conformance` | [list](steps/10-fix-rebase.md#files-owned) | planned |
 | 11 | [lower-core](steps/11-lower-core.md) | vertical | 10 | 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 23 | `vibra-lower` | [list](steps/11-lower-core.md#files-owned) | planned |
 | 12 | [ir-intrinsics](steps/12-ir-intrinsics.md) | vertical | 10 | 11, 13 | `vibra-exec`, `vibra-nexus`, `vibra-nexus-eval` | [list](steps/12-ir-intrinsics.md#files-owned) | planned |

@@ -9,7 +9,7 @@ differ. A step guide never settles one by choosing.
 Every question is ruled. Its entry carries a **Ruling** and names who ruled
 it: Hannah, for language design, the security model, and the shape of a
 published format or command surface (Q1 to Q8); the integrator, for the rest
-(Q9 to Q24). The rows under **Depends** name the steps that rest on the
+(Q9 to Q26). The rows under **Depends** name the steps that rest on the
 ruling, and the [architecture](architecture.md) and the step guides are
 written against the rulings. Step [01](steps/01-spec-batch.md) writes into
 chapters 04 to 07 the sentence each question names under **Text**; a
@@ -497,6 +497,63 @@ published format.
   dependency's directory."
 - **Depends.** Steps [08](steps/08-build-identity.md),
   [26](steps/26-build-pipeline.md).
+
+### Q25. Whether a startup read is a symbol of the build
+
+- **Anchor.** [06 Registry versioning](../../../spec/06-runtime.md#registry-versioning);
+  [04 Build products](../../../spec/04-programs-and-packages.md#build-products);
+  [Q22](#q22-the-symbols-a-build-records).
+- **Question.** "A build records the exact symbols it requires", and "a
+  runtime supports major M, minor N only if it implements every required
+  row". Q22 takes the symbols from the members reachable from the entry.
+  A grant recipe can make startup perform a host operation that no body
+  reaches: the fixture's `@notes` recipe reads the arguments, so every run
+  has a `@startup` host event of `env.readArgs`, and the recorded symbols
+  are `fs.readText` alone.
+- **Ruling (integrator, put to Hannah).** The symbols are the host
+  operations of the members reachable from the entry, together with the
+  host operations the startup plan performs, sorted by their bytes. The
+  derived minor is the greatest `since` among all of them.
+- **Theory.** Admission is sound when every row the process can ask of the
+  runtime is among the rows it checked. Startup is part of the process, and
+  its operations are fixed by the validated recipes, so the set is still a
+  function of the snapshot and the target.
+- **Alternative.** A startup read belongs to the runtime and is no symbol:
+  a row added for a recipe would then never raise the minor, and an
+  executable would pass admission on a runtime that lacks it.
+- **Text.** 06 Registry versioning: "The symbols a build requires are the
+  host operations of the members reachable from its entry and those its
+  startup plan performs."
+- **Depends.** Steps [08](steps/08-build-identity.md),
+  [10](steps/10-fix-rebase.md), [26](steps/26-build-pipeline.md).
+
+### Q26. The sources a build lists
+
+- **Anchor.** [04 Build products](../../../spec/04-programs-and-packages.md#build-products).
+- **Question.** `sources` is "every source the target and its dependencies
+  contributed". For a dependency every module of its library is listed,
+  imported or not. For a library of the same package the chapter does not
+  say whether an unimported module contributed: the import closure, every
+  module of each library the target names, and every source of the
+  snapshot all fit the sentence.
+- **Ruling (integrator, put to Hannah).** A unit contributes whole. The
+  sources are every module of the target, of each library of its package
+  that the target's modules import, taken transitively, and of each
+  dependency. The set of units is the one the check resolved; the identity
+  parses nothing.
+- **Theory.** One rule for every unit: Q24 already hashes a dependency as
+  the whole library the snapshot captured, and a unit's name means one
+  thing wherever it is imported. The check resolves names across a whole
+  library, so an unimported module of an imported library can already stop
+  the build; a source that can stop the build contributed to it.
+- **Alternative.** The import closure of modules: a second walk beside the
+  check's, and a different rule for a library of the package than for a
+  dependency.
+- **Text.** 04 Build products, after the field table: "A unit contributes
+  every module it holds: the target, each library of its package that its
+  modules import, directly or through another, and each dependency."
+- **Depends.** Steps [08](steps/08-build-identity.md),
+  [10](steps/10-fix-rebase.md), [26](steps/26-build-pipeline.md).
 
 ### Q22. The symbols a build records
 
