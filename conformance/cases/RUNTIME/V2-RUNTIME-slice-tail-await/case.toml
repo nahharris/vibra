@@ -1,0 +1,14 @@
+id = "V2-RUNTIME-slice-tail-await"
+rule = "V2-RUNTIME-slice-tail-await"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "06-runtime.md#audit-trace: a tail await inside an awaited procedure records the parent of the body that awaited; the reads are invocations 5 and 7 under the plans 4 and 6"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+hostWorld = "world.vibon"
+
+[expect]
+verdict = "accepted"
+targetRun = "target-run.vibon"

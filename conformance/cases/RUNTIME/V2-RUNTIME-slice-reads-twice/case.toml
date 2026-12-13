@@ -1,0 +1,14 @@
+id = "V2-RUNTIME-slice-reads-twice"
+rule = "V2-RUNTIME-slice-reads-twice"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "06-runtime.md#audit-trace: one plan awaited twice is two invocations; the startup read is invocation 1, the entry 2, the awaited plans 3 and 5, and their reads 4 and 6"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+hostWorld = "world.vibon"
+
+[expect]
+verdict = "accepted"
+targetRun = "target-run.vibon"

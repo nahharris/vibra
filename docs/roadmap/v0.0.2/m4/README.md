@@ -64,7 +64,7 @@ this one in the dependency graph; no two of them own one file.
 | 03 | [launch-seam](steps/03-launch-seam.md) | infrastructure | 01 | 02, 04, 05, 06, 07 | `vibra-ir`, `vibra-host`, `vibra-workspace` | [list](steps/03-launch-seam.md#files-owned) | landed |
 | 04 | [harness-seam](steps/04-harness-seam.md) | infrastructure | 01 | 02, 03, 05, 07 | `vibra-conformance`, `conformance` | [list](steps/04-harness-seam.md#files-owned) | landed |
 | 05 | [nexus-rebase](steps/05-nexus-rebase.md) | infrastructure | 02 | 03, 04, 06, 08 | `vibra-nexus`, `vibra-nexus-eval`, `vibra-nexus-bridge`, `vibra-codegen`, `vibra-build`, `vibra-conformance` | [list](steps/05-nexus-rebase.md#files-owned) | planned |
-| 06 | [slice-fixture](steps/06-slice-fixture.md) | vertical | 04 | 02, 03, 05, 07 | `conformance`, `vibra-workspace` (two tests) | [list](steps/06-slice-fixture.md#files-owned) | planned |
+| 06 | [slice-fixture](steps/06-slice-fixture.md) | vertical | 04 | 02, 03, 05, 07 | `conformance`, `vibra-workspace` (two tests) | [list](steps/06-slice-fixture.md#files-owned) | landed |
 | 07 | [native-graph](steps/07-native-graph.md) | infrastructure | 05 | 03, 04, 06, 08 | `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`, `vibra-conformance`, `vibra-ir-v1`, `vibra-host-v1`, `vibra-native-v1`, `vibra-diagnostics-v1`, `vibra-syntax-v1` | [list](steps/07-native-graph.md#files-owned) | planned |
 | 08 | [build-identity](steps/08-build-identity.md) | vertical | 03, 06 | 02, 05, 07 | `vibra-workspace` | [list](steps/08-build-identity.md#files-owned) | planned |
 | 09 | [review-rebase](steps/09-review-rebase.md) | evidence | 06, 07, 08 | — | none | [list](steps/09-review-rebase.md#files-owned) | planned |

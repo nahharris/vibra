@@ -42,6 +42,7 @@ mod recursion;
 mod resolve;
 mod revision;
 mod sequences;
+mod slice_fields;
 mod slot;
 mod snapshot;
 mod stack;

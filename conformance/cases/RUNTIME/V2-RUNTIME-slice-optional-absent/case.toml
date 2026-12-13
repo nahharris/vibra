@@ -1,0 +1,14 @@
+id = "V2-RUNTIME-slice-optional-absent"
+rule = "V2-RUNTIME-slice-optional-absent"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "04-programs-and-packages.md#startup-order: a refused optional directory leaf is bound to Option.none() and the sequence continues; the entry returns 4 and reads no file"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+hostWorld = "world.vibon"
+
+[expect]
+verdict = "unknown"
+targetRun = "target-run.vibon"

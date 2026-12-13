@@ -1,0 +1,14 @@
+id = "V2-RUNTIME-slice-exit-guard-replaces"
+rule = "V2-RUNTIME-slice-exit-guard-replaces"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "02-type-system.md#guards-with-else: a candidate that fails an ensures with else is replaced by the consequence, 9, after both reads; the consequence is not checked again"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+hostWorld = "world.vibon"
+
+[expect]
+verdict = "unknown"
+targetRun = "target-run.vibon"

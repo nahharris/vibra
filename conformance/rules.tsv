@@ -1708,3 +1708,12 @@ V2-TOOL-edit-path-dependency-under-dep-undeclared-subject	active	05-tooling.md#t
 V2-TOOL-edit-format-path-dependency-under-dep-undeclared	active	05-tooling.md#transactional-edit-plans
 V2-TOOL-edit-path-dependency-under-dep-voids	active	05-tooling.md#transactional-edit-plans
 V2-TOOL-query-position-path-dependency-under-dep	active	05-tooling.md#transactional-edit-plans
+V2-RUNTIME-slice-reads-twice	active	06-runtime.md#audit-trace
+V2-RUNTIME-slice-tail-await	active	06-runtime.md#audit-trace
+V2-RUNTIME-slice-guard-refuses	active	02-type-system.md#guards-with-else
+V2-RUNTIME-slice-exit-guard-replaces	active	02-type-system.md#guards-with-else
+V2-RUNTIME-slice-file-missing	active	06-runtime.md#host-calls
+V2-RUNTIME-slice-invalid-path	active	06-runtime.md#compiler-intrinsic-registry
+V2-RUNTIME-slice-required-refused	active	06-runtime.md#entry-outcome
+V2-RUNTIME-slice-optional-absent	active	04-programs-and-packages.md#startup-order
+V2-RUNTIME-slice-limit-exact	active	06-runtime.md#host-calls

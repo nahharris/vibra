@@ -1,0 +1,6 @@
+{
+  format: @hostWorld.v2
+  directories: ["/notes"]
+  files: ["/notes/a.txt": "hello"]
+  args: ["/notes"]
+}
