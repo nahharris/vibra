@@ -1011,6 +1011,12 @@ It has no `outputs` and no identity field. It depends on no emitted byte
 and on no target. The toolchain forms it from the same validated inputs as
 the build record and never stores it.
 
+The content hash of a `@git` dependency is that of its vendored tree. The
+content hash of a local dependency is the [content hash](#content-hash) of
+the files the snapshot captured for it, its project file and the modules of
+its library target, each at its path relative to the dependency's
+directory.
+
 The example shows the shape. Its identities and digests are placeholders,
 except `revision`, which is the workspace revision test vector of the
 [tooling chapter](05-tooling.md#snapshot-claim-and-witness-identity).

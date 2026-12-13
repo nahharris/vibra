@@ -9,7 +9,7 @@ differ. A step guide never settles one by choosing.
 Every question is ruled. Its entry carries a **Ruling** and names who ruled
 it: Hannah, for language design, the security model, and the shape of a
 published format or command surface (Q1 to Q8); the integrator, for the rest
-(Q9 to Q23). The rows under **Depends** name the steps that rest on the
+(Q9 to Q24). The rows under **Depends** name the steps that rest on the
 ruling, and the [architecture](architecture.md) and the step guides are
 written against the rulings. Step [01](steps/01-spec-batch.md) writes into
 chapters 04 to 07 the sentence each question names under **Text**; a
@@ -465,6 +465,38 @@ published format.
 - **Depends.** Steps [04](steps/04-harness-seam.md),
   [06](steps/06-slice-fixture.md), [30](steps/30-stepper-executor.md),
   [31](steps/31-native-executor.md), [33](steps/33-gap-inventory.md).
+
+### Q24. The content hash of a local dependency
+
+- **Anchor.** [04 Build products](../../../spec/04-programs-and-packages.md#build-products);
+  [04 Dependencies and lock](../../../spec/04-programs-and-packages.md#dependencies-and-lock);
+  [04 Content hash](../../../spec/04-programs-and-packages.md#content-hash).
+- **Question.** A build records "every dependency, with its content hash".
+  The content hash is defined on a file tree, and the chapter names the
+  tree only for a Git dependency ("the vendored tree"). "Local dependencies
+  are not copied and are fingerprinted in every snapshot", yet no sentence
+  says which files of a local dependency are its tree: what the snapshot
+  captured, or every regular file under its directory.
+- **Ruling (integrator, put to Hannah).** The tree of a local dependency is
+  what the snapshot captured for it: its `project.vibon` and the modules of
+  the library target the key binds, each at its path relative to the
+  dependency's directory, hashed as the chapter frames a content hash. A
+  Git dependency keeps the hash of its vendored tree.
+- **Theory.** The identity is a function of the closed snapshot (step 08:
+  "formed from a closed snapshot and the target's name alone"); a file the
+  snapshot does not hold cannot reach the checked program, so it must not
+  reach the identity either, and reading it would need the file system the
+  identity is defined not to read.
+- **Alternative.** Every regular file under the dependency's directory, as
+  for a vendored tree: a README would then move the identity, and forming
+  it would read the file system.
+- **Text.** 04 Build products: "The content hash of a `@git` dependency is
+  that of its vendored tree. The content hash of a local dependency is the
+  content hash of the files the snapshot captured for it, its project file
+  and the modules of its library target, each at its path relative to the
+  dependency's directory."
+- **Depends.** Steps [08](steps/08-build-identity.md),
+  [26](steps/26-build-pipeline.md).
 
 ### Q22. The symbols a build records
 
