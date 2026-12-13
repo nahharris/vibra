@@ -2,47 +2,35 @@
 //! stepper and the bridge on the same program and requires the same
 //! observation, unbounded and with small quotas.
 
-use vibra_host_v1::AuditEvent;
 use vibra_ir_v1::boundary::TrapCode;
 use vibra_nexus::{Cell, Outcome, Trap, UNBOUNDED};
 
 use crate::fixture::{self, LIMIT, MIB, run_bridge};
 use crate::stepper;
 
-fn stdout_event(text: &str) -> String {
-    format!(
-        "(record kind: @host op: \"io.stdout-text\" args: (array \"{text}\") result: \
-         (record kind: @enum type: @std.result.result variant: @ok))"
-    )
-}
-
 #[test]
 fn the_bridge_drives_the_demo() {
     for trap in [true, false] {
         for quota in [UNBOUNDED, 1, 2, 7] {
+            // The stepper's demo ends in the trap its program names; the
+            // hand-written one passes the runtime's number for the same trap.
+            let ending = trap.then_some(TrapCode::InvalidHostValue);
             let expected = stepper::execute(&stepper::demo(1000, trap), LIMIT, quota);
-            let ran = run_bridge(&fixture::demo(1000, trap), LIMIT, quota);
+            let ran = run_bridge(&fixture::demo_ending(1000, ending), LIMIT, quota);
             assert_eq!(ran, expected, "trap {trap}, quota {quota}");
             assert_eq!(ran.stats.tail_transfers, 1000);
             if trap {
                 assert_eq!(
                     ran.outcome,
                     Outcome::Trapped(Trap {
-                        code: TrapCode::DivisionByZero,
+                        code: TrapCode::InvalidHostValue,
                         origin: 2
                     })
                 );
             } else {
                 assert_eq!(ran.outcome, Outcome::Completed);
             }
-            assert_eq!(
-                ran.audit
-                    .iter()
-                    .map(AuditEvent::to_vibon)
-                    .collect::<Vec<_>>(),
-                [stdout_event("done\\n")],
-                "the host operation runs exactly once"
-            );
+            assert!(ran.audit.is_empty(), "the demo performs no host operation");
             if quota == 1 {
                 assert!(ran.stats.yields >= 1000);
             }
@@ -117,14 +105,7 @@ fn a_module_value_is_initialized_once_however_often_it_is_read() {
         );
         assert_eq!(ran.outcome, Outcome::Completed);
         assert_eq!(ran.result, Cell::i64(7));
-        assert_eq!(
-            ran.audit
-                .iter()
-                .map(AuditEvent::to_vibon)
-                .collect::<Vec<_>>(),
-            [stdout_event("init\\n")],
-            "quota {quota}"
-        );
+        assert!(ran.audit.is_empty(), "quota {quota}");
         assert_eq!(ran.live, 64, "only the module state's `str` is held");
     }
 }

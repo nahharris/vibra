@@ -38,8 +38,7 @@ pub use link::{
     LinkCommand, SYSTEM_LIBRARIES, link_command, link_environment, run_link,
 };
 pub use pipeline::{
-    BuildOptions, Built, OBJECT_FILE, build_executable, build_program, entry_outcome,
-    inputs_for, link_object,
+    BuildOptions, Built, OBJECT_FILE, build_executable, build_program, link_object,
 };
 pub use sources::{Sources, parse_installation_path, parse_kits_root};
 pub use toolchain::Toolchain;

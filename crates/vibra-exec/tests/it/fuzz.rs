@@ -10,15 +10,13 @@
 use std::collections::BTreeSet;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use vibra_diagnostics_v1::ByteSpan;
+use vibra_diagnostics::ByteSpan;
 use vibra_exec::{
-    Block, BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst, IntOp,
+    Block, BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst,
     ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator, verify,
 };
-use vibra_ir_v1::SourceOrigin;
-use vibra_ir_v1::boundary::TrapCode;
-use vibra_ir_v1::external::host::{HOST_ROWS, HostRow, host_row};
-use vibra_ir_v1::external::{CompilerIntrinsic, NumericType};
+use vibra_ir::external::CompilerIntrinsic;
+use vibra_ir::{SourceOrigin, Trap};
 
 /// The seed every run starts from.
 const SEED: u64 = 0x5EED_0000_F0E1;
@@ -193,27 +191,17 @@ fn scalar_class(rng: &mut Rng) -> ScalarClass {
 }
 
 fn object_kind(rng: &mut Rng) -> ObjectKind {
-    match rng.below(6) {
+    match rng.below(5) {
         0 => ObjectKind::Tuple,
-        1 => ObjectKind::Array,
+        1 => ObjectKind::List,
         2 => ObjectKind::Record,
         3 => ObjectKind::Enum,
-        4 => ObjectKind::Wrapper,
-        _ => ObjectKind::Union,
+        _ => ObjectKind::Wrapper,
     }
 }
 
-/// A scalar operation: any of `ScalarOp::all()`, and with `wild` also an
-/// integer operation at a floating-point type, which no program may name.
-fn scalar_op(rng: &mut Rng, wild: bool) -> ScalarOp {
-    if wild && rng.one_in(4) {
-        let numeric = if rng.one_in(2) {
-            NumericType::F32
-        } else {
-            NumericType::F64
-        };
-        return ScalarOp::Int(IntOp::ALL[rng.below(IntOp::ALL.len())], numeric);
-    }
+/// A scalar operation: any of `ScalarOp::all()`.
+fn scalar_op(rng: &mut Rng) -> ScalarOp {
     let all = ScalarOp::all();
     all[rng.below(all.len())]
 }
@@ -229,16 +217,6 @@ fn intrinsic(rng: &mut Rng) -> CompilerIntrinsic {
 
 fn origin(source: &str, start: usize, end: usize) -> SourceOrigin {
     SourceOrigin::new(source, ByteSpan::new(start, end))
-}
-
-fn host_symbols() -> Vec<&'static str> {
-    HOST_ROWS.iter().map(|row| row.symbol).collect()
-}
-
-fn host(rng: &mut Rng) -> &'static HostRow {
-    let symbols = host_symbols();
-    let symbol = rng.pick(&symbols).unwrap_or("io.stdout-text");
-    host_row(symbol).unwrap()
 }
 
 /// One instruction that is valid in the current state, if one can be made.
@@ -283,7 +261,7 @@ fn instruction(body: &mut Body, context: &Context, rng: &mut Rng) {
             {
                 body.emit(Inst::Op {
                     dst,
-                    op: scalar_op(rng, false),
+                    op: scalar_op(rng),
                     args: vec![a, b],
                 });
                 body.set(dst, true);
@@ -370,28 +348,7 @@ fn segment(body: &mut Body, context: &Context, rng: &mut Rng) {
     match rng.below(10) {
         0 | 1 => diamond(body, rng),
         2 | 3 => call(body, context, rng),
-        4 => {
-            let row = host(rng);
-            let args: Vec<Slot> = (0..row.parameters.len())
-                .filter_map(|_| body.some_full(rng))
-                .collect();
-            if args.len() != row.parameters.len() {
-                return;
-            }
-            if let Some(dst) = body.pick(rng, false) {
-                let resume = body.here().saturating_add(1);
-                let origin = context.origin(rng);
-                body.close(Terminator::Host {
-                    row,
-                    args,
-                    dst,
-                    resume: BlockId(resume),
-                    origin,
-                });
-                body.set(dst, true);
-            }
-        }
-        5 if context.globals > 0 => {
+        4 | 5 if context.globals > 0 => {
             if let Some(dst) = body.pick(rng, false) {
                 let resume = body.here().saturating_add(1);
                 body.close(Terminator::Global {
@@ -515,12 +472,12 @@ fn finish(body: &mut Body, context: &Context, rng: &mut Rng) {
     match rng.below(6) {
         0 => {
             let origin = context.origin(rng);
-            let code = if rng.one_in(2) {
-                TrapCode::DivisionByZero
+            let trap = if rng.one_in(2) {
+                Trap::InvalidCheckedProgram
             } else {
-                TrapCode::InvalidHostValue
+                Trap::InvalidHostValue
             };
-            body.close(Terminator::Trap { code, origin });
+            body.close(Terminator::Trap { trap, origin });
         }
         1 => {
             if let Some(callee) = rng.pick(&context.without_env()) {
@@ -565,13 +522,7 @@ fn function(context: &Context, index: usize, rng: &mut Rng) -> Function {
         segment(&mut body, context, rng);
     }
     finish(&mut body, context, rng);
-    Function {
-        name: format!("f{index}"),
-        params,
-        env,
-        slots,
-        blocks: body.blocks,
-    }
+    Function::new(format!("f{index}"), params, env, slots, body.blocks)
 }
 
 /// A random program, and mostly a valid one.
@@ -619,13 +570,10 @@ fn generate(rng: &mut Rng) -> Program {
     let functions = (0..count)
         .map(|index| function(&context, index, rng))
         .collect();
-    Program {
-        functions,
-        entry: FuncId(0),
-        globals,
-        constants,
-        origins,
-    }
+    Program::new(functions, FuncId(0))
+        .with_globals(globals)
+        .with_constants(constants)
+        .with_origins(origins)
 }
 
 /// The bounds a mutation draws names from.
@@ -709,7 +657,7 @@ fn tweak_inst(inst: &mut Inst, rng: &mut Rng, b: Bounds) {
         Inst::Drop { slot } => replace_slot(slot, rng, b),
         Inst::Op { dst, op, args } => match field {
             0 => replace_slot(dst, rng, b),
-            1 => *op = scalar_op(rng, true),
+            1 => *op = scalar_op(rng),
             _ => tweak_slots(args, rng, b),
         },
         Inst::Intrinsic {
@@ -757,6 +705,9 @@ fn tweak_inst(inst: &mut Inst, rng: &mut Rng, b: Bounds) {
             1 => *function = FuncId(rng.wild(b.functions)),
             _ => tweak_slots(captures, rng, b),
         },
+        // The enum is open to later instructions; the generator builds none
+        // this function does not name.
+        _ => {}
     }
 }
 
@@ -809,19 +760,6 @@ fn tweak_term(term: &mut Terminator, rng: &mut Rng, b: Bounds) {
                 tweak_slots(args, rng, b);
             }
         }
-        Terminator::Host {
-            row,
-            args,
-            dst,
-            resume,
-            origin,
-        } => match field {
-            0 => *row = host(rng),
-            1 => tweak_slots(args, rng, b),
-            2 => replace_slot(dst, rng, b),
-            3 => replace_block(resume, rng, b),
-            _ => replace_origin(origin, rng, b),
-        },
         Terminator::Global {
             global,
             dst,
@@ -832,13 +770,19 @@ fn tweak_term(term: &mut Terminator, rng: &mut Rng, b: Bounds) {
             _ => replace_block(resume, rng, b),
         },
         Terminator::Return { value } => replace_slot(value, rng, b),
-        Terminator::Trap { code, origin } => {
+        Terminator::Trap { trap, origin } => {
             if field < 2 {
-                *code = TrapCode::InvalidCheckedProgram;
+                *trap = match trap {
+                    Trap::InvalidCheckedProgram => Trap::InvalidHostValue,
+                    Trap::InvalidHostValue => Trap::InvalidCheckedProgram,
+                };
             } else {
                 replace_origin(origin, rng, b);
             }
         }
+        // The enum is open to later terminators; the generator builds none
+        // this function does not name.
+        _ => {}
     }
 }
 

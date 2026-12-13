@@ -20,19 +20,18 @@ use vibra_nexus_bridge::{
 use crate::error::EmitError;
 use crate::services::backend;
 
-/// What the caller computes from the checked program, because the execution IR
-/// alone does not determine it. The build driver (a later package) derives
-/// both from the checked program; the generator writes them verbatim.
+/// What the caller states, because the execution IR alone does not determine
+/// it. The generator writes it verbatim.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Inputs {
-    /// What the launcher may conclude from the entry's result: `0` when the
-    /// entry's result is not a `result`, and `n > 0` when it is one whose `err`
-    /// variant has index `n - 1` (`VibraProgram::entry_outcome`).
-    pub entry_outcome: u32,
     /// The registry minor the program needs (`Program::registry_minor`, or
     /// more): `VibraProgram::registry_minor`.
     pub registry_minor: u32,
 }
+
+/// `VibraProgram::entry_outcome` of every emitted program: the launcher
+/// concludes nothing from the entry's result.
+const ENTRY_OUTCOME: u32 = 0;
 
 /// A relocation target inside a blob.
 #[derive(Clone, Copy)]
@@ -182,10 +181,7 @@ pub(crate) fn define_program(
         inputs.registry_minor,
     )?;
     descriptor.u32_at(offset_of!(VibraProgram, entry), program.entry.0)?;
-    descriptor.u32_at(
-        offset_of!(VibraProgram, entry_outcome),
-        inputs.entry_outcome,
-    )?;
+    descriptor.u32_at(offset_of!(VibraProgram, entry_outcome), ENTRY_OUTCOME)?;
     descriptor.table(
         offset_of!(VibraProgram, functions),
         functions,

@@ -5,12 +5,15 @@ use std::collections::BTreeMap;
 
 use vibra_codegen::emit_with_listing;
 use vibra_exec::{Callee, Function, Inst, Terminator, verified};
+use vibra_ir::Trap;
+use vibra_ir_v1::boundary::TrapCode;
 
 use crate::programs;
 use crate::{TARGETS, inputs};
 
 /// The routine an instruction is, in the order the stepper's `Context` call
-/// for it is made. Written out here, not derived from the generator.
+/// for it is made. Written out here, not derived from the generator. A kind
+/// the generator does not emit has no routine here.
 pub fn inst_routine(inst: &Inst) -> &'static str {
     match inst {
         Inst::Scalar { .. } => "nexus_scalar",
@@ -19,11 +22,11 @@ pub fn inst_routine(inst: &Inst) -> &'static str {
         Inst::Move { .. } => "nexus_move",
         Inst::Drop { .. } => "nexus_drop",
         Inst::Op { .. } => "nexus_op",
-        Inst::Intrinsic { .. } => "nexus_intrinsic",
         Inst::Build { .. } => "nexus_build",
         Inst::Cell { .. } => "nexus_cell",
         Inst::Variant { .. } => "nexus_variant",
         Inst::Function { .. } => "nexus_function",
+        other => panic!("{} has no routine written out", other.kind().name()),
     }
 }
 
@@ -49,10 +52,10 @@ pub fn terminator_routine(term: &Terminator) -> Option<&'static str> {
             callee: Callee::Indirect(_),
             ..
         } => "nexus_tail_call_value",
-        Terminator::Host { .. } => "nexus_host",
         Terminator::Global { .. } => "nexus_global",
         Terminator::Return { .. } => "nexus_ret",
         Terminator::Trap { .. } => "nexus_trap",
+        other => panic!("{} has no routine written out", other.kind().name()),
     })
 }
 
@@ -111,6 +114,49 @@ fn calls_in_order(
                     .get(callee)
                     .unwrap_or_else(|| panic!("`{line}` is no routine call")),
             )
+        })
+        .collect()
+}
+
+/// The 32-bit constants of the text, by the value each defines.
+fn constants(text: &str) -> BTreeMap<&str, i32> {
+    text.lines()
+        .map(str::trim)
+        .filter_map(|line| {
+            let (value, number) = line.split_once(" = iconst.i32 ")?;
+            Some((value, number.trim().parse().ok()?))
+        })
+        .collect()
+}
+
+/// What each call of `nexus_trap` in the text passes after the context: the
+/// trap's number, then the origin.
+fn trap_calls(text: &str, routines: &BTreeMap<u32, &'static str>) -> Vec<(i32, i32)> {
+    let named = declarations(text, routines);
+    let constants = constants(text);
+    text.lines()
+        .map(str::trim)
+        .filter_map(|line| {
+            let (_, call) = line.split_once(" = call ")?;
+            let (callee, rest) = call.split_once('(')?;
+            if named.get(callee) != Some(&"nexus_trap") {
+                return None;
+            }
+            // The printer may follow the call with a comment.
+            let (arguments, _) = rest.split_once(')')?;
+            let passed: Vec<i32> = arguments
+                .split(", ")
+                .skip(1)
+                .map(|value| {
+                    *constants
+                        .get(value)
+                        .unwrap_or_else(|| panic!("`{value}` is no constant: {line}"))
+                })
+                .collect();
+            match passed.as_slice() {
+                [number, origin] => Some((*number, *origin)),
+                _ => panic!("`{line}` does not pass a number and an origin"),
+            }
         })
         .collect()
 }
@@ -232,8 +278,8 @@ fn the_demo_main_is_the_fixture_main() {
     // The hand-written fixture of the bridge (`tests/it/fixture.rs`,
     // `demo_main`) runs these routines in this order for `main` of the demo:
     // block 0 builds the function value, writes the rounds, calls through the
-    // value; block 1 drops it, builds the constant, performs the host
-    // operation; the last block returns. The generated function does the same.
+    // value; block 1 drops it and jumps; the last block returns. The generated
+    // function does the same.
     let program = programs::demo(1000, false);
     let proof = verified(&program).expect("verified");
     let (_, listing) =
@@ -248,11 +294,37 @@ fn the_demo_main_is_the_fixture_main() {
             "nexus_scalar",
             "nexus_call_value",
             "nexus_drop",
-            "nexus_constant",
-            "nexus_host",
-            "nexus_drop",
-            "nexus_drop",
             "nexus_ret",
         ]
     );
+}
+
+#[test]
+fn a_trap_keeps_its_number() {
+    // The runtime's trap of each trap a program names, and the number the
+    // runtime gives it.
+    let traps = [
+        (
+            Trap::InvalidCheckedProgram,
+            TrapCode::InvalidCheckedProgram,
+            1,
+        ),
+        (Trap::InvalidHostValue, TrapCode::InvalidHostValue, 3),
+    ];
+    assert_eq!(traps.map(|(trap, ..)| trap), Trap::ALL);
+    for (trap, runtime, number) in traps {
+        let program = programs::trapping(trap);
+        let proof = verified(&program).expect("verified");
+        for target in TARGETS {
+            let (_, listing) =
+                emit_with_listing(proof, &target, &inputs(&program)).expect("listing");
+            // The trap of an unknown block, then the program's, at its origin.
+            let calls = trap_calls(&listing.functions[0], &listing.routines);
+            assert_eq!(calls.len(), 2, "{trap:?}: {calls:?}");
+            let (passed, origin) = calls[1];
+            assert_eq!(origin, 1, "{trap:?}");
+            assert_eq!(passed, number, "{trap:?}");
+            assert_eq!(TrapCode::from_code(passed), Some(runtime), "{trap:?}");
+        }
+    }
 }

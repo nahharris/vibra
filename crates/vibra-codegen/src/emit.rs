@@ -1,12 +1,12 @@
 //! Emission: the whole object, or an [`EmitError`].
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use cranelift_codegen::ir::{AbiParam, types};
 use cranelift_frontend::FunctionBuilderContext;
 use cranelift_module::{FuncId, Linkage, Module};
 use cranelift_object::{ObjectBuilder, ObjectModule};
-use vibra_exec::{Inst, Program, Terminator, Verified};
+use vibra_exec::{InstKind, Program, Verified};
 
 use crate::descriptor::{Inputs, define_program};
 use crate::error::EmitError;
@@ -55,8 +55,8 @@ pub struct Listing {
 ///
 /// # Errors
 ///
-/// [`EmitError`] for a program using something the generator does not
-/// implement, a target it does not know, or a size the descriptor cannot
+/// [`EmitError`] for a program that holds a kind outside [`GENERATED`], a
+/// target the generator does not know, or a size the descriptor cannot
 /// state. No object is produced in that case.
 pub fn emit(
     program: Verified<'_>,
@@ -84,36 +84,40 @@ pub fn emit_with_listing(
     })
 }
 
-/// The registry symbols of the program's host calls, each once, in the order
-/// of their first use over the functions and blocks.
-fn host_symbols(program: &Program) -> Vec<&'static str> {
-    let mut seen = BTreeSet::new();
-    let mut symbols = Vec::new();
-    for function in &program.functions {
-        for block in &function.blocks {
-            if let Terminator::Host { row, .. } = &block.term
-                && seen.insert(row.symbol)
-            {
-                symbols.push(row.symbol);
-            }
-        }
-    }
-    symbols
-}
+/// The kinds the generator emits. [`emit`] refuses a program that holds any
+/// other kind, by the kind's name, before it generates anything.
+pub const GENERATED: &[InstKind] = &[
+    InstKind::Scalar,
+    InstKind::Constant,
+    InstKind::Copy,
+    InstKind::Move,
+    InstKind::Drop,
+    InstKind::Op,
+    InstKind::Build,
+    InstKind::Cell,
+    InstKind::Variant,
+    InstKind::Function,
+    InstKind::Jump,
+    InstKind::Branch,
+    InstKind::Switch,
+    InstKind::Call,
+    InstKind::TailCall,
+    InstKind::Global,
+    InstKind::Return,
+    InstKind::Trap,
+];
 
-/// Refuses, before anything is generated, a program that has an instruction
-/// the generator does not implement: an object is never a part of a program.
+/// Refuses, before anything is generated, a program that holds a kind
+/// outside [`GENERATED`]: an object is never a part of a program.
 fn refuse_unsupported(program: &Program) -> Result<(), EmitError> {
-    let intrinsic = program
-        .functions
-        .iter()
-        .flat_map(|function| &function.blocks)
-        .flat_map(|block| &block.insts)
-        .any(|inst| matches!(inst, Inst::Intrinsic { .. }));
-    if intrinsic {
-        return Err(EmitError::Unsupported("an intrinsic"));
+    match program
+        .kinds()
+        .into_iter()
+        .find(|kind| !GENERATED.contains(kind))
+    {
+        Some(kind) => Err(EmitError::Unsupported(kind.name())),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 fn build(
@@ -124,7 +128,7 @@ fn build(
 ) -> Result<(Object, Option<Listing>), EmitError> {
     let program = verified.program();
     refuse_unsupported(program)?;
-    let symbols = host_symbols(program);
+    let symbols: Vec<&'static str> = program.host_symbols().into_iter().collect();
 
     let isa = target.isa()?;
     let builder =
@@ -159,7 +163,6 @@ fn build(
         context.func.signature = step.clone();
         translate(
             &mut services,
-            &symbols,
             function,
             &mut context.func,
             &mut builder_context,

@@ -11,9 +11,9 @@
 //! - **V3** every block, slot, function, constant, module value, and origin an
 //!   instruction or terminator names exists;
 //! - **V4** a direct call names a function without an environment and passes
-//!   exactly its parameters; a function value names a function with one; a
-//!   scalar operation and a host call pass exactly their operands, and an
-//!   integer operation names an integer type;
+//!   exactly its parameters; a function value names a function with one; and
+//!   a scalar operation passes exactly its operands. An integer operation
+//!   names an integer type by its own type, so no rule checks it;
 //! - **V5** no operand list that is consumed names a slot twice; and
 //! - **V6** on every path, a slot is full where it is read and empty where it
 //!   is written.
@@ -24,11 +24,9 @@
 
 use std::fmt;
 
-use vibra_ir_v1::external::NumericType;
-
 use crate::{
-    Block, BlockId, Callee, FuncId, Function, Inst, MAX_SLOTS, OriginId, Program,
-    ScalarOp, Slot, Terminator,
+    Block, BlockId, Callee, FuncId, Function, Inst, MAX_SLOTS, OriginId, Program, Slot,
+    Terminator,
 };
 
 /// Why a program was rejected, and where.
@@ -73,13 +71,11 @@ pub enum VerifyErrorKind {
     UnknownOrigin(OriginId),
     /// V4: an operand count that differs from what the callee takes.
     Arity {
-        /// The count the callee, operation, or row takes.
+        /// The count the callee or the operation takes.
         expected: usize,
         /// The count passed.
         found: usize,
     },
-    /// V4: an integer operation at a type that is not an integer type.
-    NotAnIntegerType(NumericType),
     /// V4: a direct call of a function that takes an environment.
     DirectCallNeedsEnvironment(FuncId),
     /// V4: a function value over a function that takes no environment.
@@ -90,6 +86,37 @@ pub enum VerifyErrorKind {
     ReadOfEmpty(Slot),
     /// V6: a write of a slot that is not empty on every path.
     WriteOfFull(Slot),
+}
+
+impl VerifyErrorKind {
+    /// The violation's name, as [`crate::RULES`] lists it: the name of the
+    /// variant.
+    #[must_use]
+    pub const fn name(&self) -> &'static str {
+        match self {
+            Self::NoFunctions => "NoFunctions",
+            Self::MissingRoot(_) => "MissingRoot",
+            Self::RootTakesOperands(_) => "RootTakesOperands",
+            Self::NoBlocks => "NoBlocks",
+            Self::FrameTooSmall => "FrameTooSmall",
+            Self::FrameTooLarge => "FrameTooLarge",
+            Self::UnreachableBlock => "UnreachableBlock",
+            Self::UnknownBlock(_) => "UnknownBlock",
+            Self::UnknownSlot(_) => "UnknownSlot",
+            Self::UnknownFunction(_) => "UnknownFunction",
+            Self::UnknownConstant(_) => "UnknownConstant",
+            Self::UnknownGlobal(_) => "UnknownGlobal",
+            Self::UnknownOrigin(_) => "UnknownOrigin",
+            Self::Arity { .. } => "Arity",
+            Self::DirectCallNeedsEnvironment(_) => "DirectCallNeedsEnvironment",
+            Self::FunctionValueWithoutEnvironment(_) => {
+                "FunctionValueWithoutEnvironment"
+            }
+            Self::ConsumedTwice(_) => "ConsumedTwice",
+            Self::ReadOfEmpty(_) => "ReadOfEmpty",
+            Self::WriteOfFull(_) => "WriteOfFull",
+        }
+    }
 }
 
 impl fmt::Display for VerifyError {
@@ -306,26 +333,6 @@ impl Checker<'_> {
             Terminator::TailCall { callee, args } => {
                 self.callee(state, *callee, args)?;
             }
-            Terminator::Host {
-                row,
-                args,
-                dst,
-                resume,
-                origin,
-            } => {
-                self.origin(*origin)?;
-                if args.len() != row.parameters.len() {
-                    return Err(VerifyErrorKind::Arity {
-                        expected: row.parameters.len(),
-                        found: args.len(),
-                    });
-                }
-                for arg in args {
-                    read(state, *arg)?;
-                }
-                write(state, *dst)?;
-                out.push((*resume, state.to_vec()));
-            }
             Terminator::Global {
                 global,
                 dst,
@@ -370,11 +377,6 @@ impl Checker<'_> {
                 Ok(())
             }
             Inst::Op { dst, op, args } => {
-                if let ScalarOp::Int(_, numeric) = op
-                    && !numeric.is_integer()
-                {
-                    return Err(VerifyErrorKind::NotAnIntegerType(*numeric));
-                }
                 if args.len() != op.arity() {
                     return Err(VerifyErrorKind::Arity {
                         expected: op.arity(),

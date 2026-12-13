@@ -1,0 +1,563 @@
+//! The kinds of a [`Program`]: one name for each instruction and each
+//! terminator, the list of all of them, one small verified program per kind,
+//! and the rejections of each kind's verification rule.
+//!
+//! An executor declares the kinds it supports as a list of [`InstKind`] and
+//! compares it with [`Program::kinds`] before it runs or emits anything, so a
+//! kind it does not support is rejected by name. [`InstKind::example`] is a
+//! `match` with no wildcard: a kind cannot be added without its program, and a
+//! test that iterates [`InstKind::ALL`] covers a new kind with no change of
+//! its source.
+
+use crate::{
+    Block, BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst,
+    ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
+};
+
+/// A kind of instruction or terminator.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
+pub enum InstKind {
+    /// [`Inst::Scalar`].
+    Scalar,
+    /// [`Inst::Constant`].
+    Constant,
+    /// [`Inst::Copy`].
+    Copy,
+    /// [`Inst::Move`].
+    Move,
+    /// [`Inst::Drop`].
+    Drop,
+    /// [`Inst::Op`].
+    Op,
+    /// [`Inst::Intrinsic`].
+    Intrinsic,
+    /// [`Inst::Build`].
+    Build,
+    /// [`Inst::Cell`].
+    Cell,
+    /// [`Inst::Variant`].
+    Variant,
+    /// [`Inst::Function`].
+    Function,
+    /// [`Terminator::Jump`].
+    Jump,
+    /// [`Terminator::Branch`].
+    Branch,
+    /// [`Terminator::Switch`].
+    Switch,
+    /// [`Terminator::Call`].
+    Call,
+    /// [`Terminator::TailCall`].
+    TailCall,
+    /// [`Terminator::Global`].
+    Global,
+    /// [`Terminator::Return`].
+    Return,
+    /// [`Terminator::Trap`].
+    Trap,
+}
+
+impl Inst {
+    /// The instruction's kind.
+    #[must_use]
+    pub const fn kind(&self) -> InstKind {
+        match self {
+            Self::Scalar { .. } => InstKind::Scalar,
+            Self::Constant { .. } => InstKind::Constant,
+            Self::Copy { .. } => InstKind::Copy,
+            Self::Move { .. } => InstKind::Move,
+            Self::Drop { .. } => InstKind::Drop,
+            Self::Op { .. } => InstKind::Op,
+            Self::Intrinsic { .. } => InstKind::Intrinsic,
+            Self::Build { .. } => InstKind::Build,
+            Self::Cell { .. } => InstKind::Cell,
+            Self::Variant { .. } => InstKind::Variant,
+            Self::Function { .. } => InstKind::Function,
+        }
+    }
+}
+
+impl Terminator {
+    /// The terminator's kind.
+    #[must_use]
+    pub const fn kind(&self) -> InstKind {
+        match self {
+            Self::Jump(_) => InstKind::Jump,
+            Self::Branch { .. } => InstKind::Branch,
+            Self::Switch { .. } => InstKind::Switch,
+            Self::Call { .. } => InstKind::Call,
+            Self::TailCall { .. } => InstKind::TailCall,
+            Self::Global { .. } => InstKind::Global,
+            Self::Return { .. } => InstKind::Return,
+            Self::Trap { .. } => InstKind::Trap,
+        }
+    }
+}
+
+fn scalar(dst: u32, class: ScalarClass, bits: u64) -> Inst {
+    Inst::Scalar {
+        dst: Slot(dst),
+        class,
+        bits,
+    }
+}
+
+fn block(insts: Vec<Inst>, term: Terminator) -> Block {
+    Block { insts, term }
+}
+
+fn ret(slot: u32) -> Terminator {
+    Terminator::Return { value: Slot(slot) }
+}
+
+/// A program of one entry function, `main`, with `slots` slots.
+fn entry(slots: u32, blocks: Vec<Block>) -> Program {
+    Program::new(
+        vec![Function::new("main", 0, false, slots, blocks)],
+        FuncId(0),
+    )
+}
+
+/// A function of one operand that returns it.
+fn identity() -> Function {
+    Function::new("identity", 1, false, 1, vec![block(Vec::new(), ret(0))])
+}
+
+impl InstKind {
+    /// Every kind, in declaration order: the instructions, then the
+    /// terminators.
+    pub const ALL: &'static [Self] = &[
+        Self::Scalar,
+        Self::Constant,
+        Self::Copy,
+        Self::Move,
+        Self::Drop,
+        Self::Op,
+        Self::Intrinsic,
+        Self::Build,
+        Self::Cell,
+        Self::Variant,
+        Self::Function,
+        Self::Jump,
+        Self::Branch,
+        Self::Switch,
+        Self::Call,
+        Self::TailCall,
+        Self::Global,
+        Self::Return,
+        Self::Trap,
+    ];
+
+    /// The kind's name, as an executor that does not support it reports it:
+    /// the name of the variant.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Scalar => "Scalar",
+            Self::Constant => "Constant",
+            Self::Copy => "Copy",
+            Self::Move => "Move",
+            Self::Drop => "Drop",
+            Self::Op => "Op",
+            Self::Intrinsic => "Intrinsic",
+            Self::Build => "Build",
+            Self::Cell => "Cell",
+            Self::Variant => "Variant",
+            Self::Function => "Function",
+            Self::Jump => "Jump",
+            Self::Branch => "Branch",
+            Self::Switch => "Switch",
+            Self::Call => "Call",
+            Self::TailCall => "TailCall",
+            Self::Global => "Global",
+            Self::Return => "Return",
+            Self::Trap => "Trap",
+        }
+    }
+
+    /// A small program that passes [`crate::verify`] and holds this kind.
+    #[must_use]
+    pub fn example(self) -> Program {
+        let i64_scalar = |dst: u32| scalar(dst, ScalarClass::I64, 7);
+        let text = || vec![Constant::Str("x".to_owned())];
+        match self {
+            Self::Scalar | Self::Return => {
+                entry(1, vec![block(vec![i64_scalar(0)], ret(0))])
+            }
+            Self::Constant => entry(
+                1,
+                vec![block(
+                    vec![Inst::Constant {
+                        dst: Slot(0),
+                        constant: ConstId(0),
+                    }],
+                    ret(0),
+                )],
+            )
+            .with_constants(text()),
+            Self::Copy => entry(
+                2,
+                vec![block(
+                    vec![
+                        i64_scalar(0),
+                        Inst::Copy {
+                            dst: Slot(1),
+                            src: Slot(0),
+                        },
+                    ],
+                    ret(1),
+                )],
+            ),
+            Self::Move => entry(
+                2,
+                vec![block(
+                    vec![
+                        i64_scalar(0),
+                        Inst::Move {
+                            dst: Slot(1),
+                            src: Slot(0),
+                        },
+                    ],
+                    ret(1),
+                )],
+            ),
+            Self::Drop => entry(
+                2,
+                vec![block(
+                    vec![i64_scalar(0), i64_scalar(1), Inst::Drop { slot: Slot(1) }],
+                    ret(0),
+                )],
+            ),
+            Self::Op => entry(
+                3,
+                vec![block(
+                    vec![
+                        i64_scalar(0),
+                        i64_scalar(1),
+                        Inst::Op {
+                            dst: Slot(2),
+                            op: ScalarOp::I64Add,
+                            args: vec![Slot(0), Slot(1)],
+                        },
+                    ],
+                    ret(2),
+                )],
+            ),
+            Self::Intrinsic => entry(
+                2,
+                vec![block(
+                    vec![
+                        Inst::Constant {
+                            dst: Slot(0),
+                            constant: ConstId(0),
+                        },
+                        Inst::Intrinsic {
+                            dst: Slot(1),
+                            intrinsic: vibra_ir::external::CompilerIntrinsic::StrLength,
+                            args: vec![Slot(0)],
+                            origin: OriginId::NONE,
+                        },
+                    ],
+                    ret(1),
+                )],
+            )
+            .with_constants(text()),
+            Self::Build => entry(
+                2,
+                vec![block(
+                    vec![
+                        i64_scalar(0),
+                        Inst::Build {
+                            dst: Slot(1),
+                            kind: ObjectKind::Tuple,
+                            variant: 0,
+                            cells: vec![Slot(0)],
+                        },
+                    ],
+                    ret(1),
+                )],
+            ),
+            Self::Cell => entry(
+                3,
+                vec![block(
+                    vec![
+                        i64_scalar(0),
+                        Inst::Build {
+                            dst: Slot(1),
+                            kind: ObjectKind::Tuple,
+                            variant: 0,
+                            cells: vec![Slot(0)],
+                        },
+                        Inst::Cell {
+                            dst: Slot(2),
+                            object: Slot(1),
+                            index: 0,
+                        },
+                    ],
+                    ret(2),
+                )],
+            ),
+            Self::Variant => entry(
+                2,
+                vec![block(
+                    vec![
+                        Inst::Build {
+                            dst: Slot(0),
+                            kind: ObjectKind::Enum,
+                            variant: 1,
+                            cells: Vec::new(),
+                        },
+                        Inst::Variant {
+                            dst: Slot(1),
+                            object: Slot(0),
+                        },
+                    ],
+                    ret(1),
+                )],
+            ),
+            Self::Function => Program::new(
+                vec![
+                    Function::new(
+                        "main",
+                        0,
+                        false,
+                        1,
+                        vec![block(
+                            vec![Inst::Function {
+                                dst: Slot(0),
+                                function: FuncId(1),
+                                captures: Vec::new(),
+                            }],
+                            ret(0),
+                        )],
+                    ),
+                    Function::new(
+                        "closure",
+                        0,
+                        true,
+                        1,
+                        vec![block(Vec::new(), ret(0))],
+                    ),
+                ],
+                FuncId(0),
+            ),
+            Self::Jump => entry(
+                1,
+                vec![
+                    block(vec![i64_scalar(0)], Terminator::Jump(BlockId(1))),
+                    block(Vec::new(), ret(0)),
+                ],
+            ),
+            Self::Branch => entry(
+                1,
+                vec![
+                    block(
+                        vec![scalar(0, ScalarClass::I32, 1)],
+                        Terminator::Branch {
+                            cond: Slot(0),
+                            then_block: BlockId(1),
+                            else_block: BlockId(2),
+                        },
+                    ),
+                    block(Vec::new(), ret(0)),
+                    block(Vec::new(), ret(0)),
+                ],
+            ),
+            Self::Switch => entry(
+                1,
+                vec![
+                    block(
+                        vec![scalar(0, ScalarClass::I32, 0)],
+                        Terminator::Switch {
+                            value: Slot(0),
+                            targets: vec![BlockId(1)],
+                            default: BlockId(2),
+                        },
+                    ),
+                    block(Vec::new(), ret(0)),
+                    block(Vec::new(), ret(0)),
+                ],
+            ),
+            Self::Call => Program::new(
+                vec![
+                    Function::new(
+                        "main",
+                        0,
+                        false,
+                        2,
+                        vec![
+                            block(
+                                vec![i64_scalar(0)],
+                                Terminator::Call {
+                                    callee: Callee::Direct(FuncId(1)),
+                                    args: vec![Slot(0)],
+                                    dst: Slot(1),
+                                    resume: BlockId(1),
+                                },
+                            ),
+                            block(Vec::new(), ret(1)),
+                        ],
+                    ),
+                    identity(),
+                ],
+                FuncId(0),
+            ),
+            Self::TailCall => Program::new(
+                vec![
+                    Function::new(
+                        "main",
+                        0,
+                        false,
+                        1,
+                        vec![block(
+                            vec![i64_scalar(0)],
+                            Terminator::TailCall {
+                                callee: Callee::Direct(FuncId(1)),
+                                args: vec![Slot(0)],
+                            },
+                        )],
+                    ),
+                    identity(),
+                ],
+                FuncId(0),
+            ),
+            Self::Global => Program::new(
+                vec![
+                    Function::new(
+                        "main",
+                        0,
+                        false,
+                        1,
+                        vec![
+                            block(
+                                Vec::new(),
+                                Terminator::Global {
+                                    global: GlobalId(0),
+                                    dst: Slot(0),
+                                    resume: BlockId(1),
+                                },
+                            ),
+                            block(Vec::new(), ret(0)),
+                        ],
+                    ),
+                    Function::new(
+                        "initializer",
+                        0,
+                        false,
+                        1,
+                        vec![block(vec![i64_scalar(0)], ret(0))],
+                    ),
+                ],
+                FuncId(0),
+            )
+            .with_globals(vec![FuncId(1)]),
+            Self::Trap => entry(
+                0,
+                vec![block(
+                    Vec::new(),
+                    Terminator::Trap {
+                        trap: vibra_ir::Trap::InvalidCheckedProgram,
+                        origin: OriginId::NONE,
+                    },
+                )],
+            ),
+        }
+    }
+}
+
+/// For each kind, the rejections of its verification rule: the names
+/// ([`crate::VerifyErrorKind::name`]) of the violations [`crate::verify`]
+/// reports at an instruction or a terminator of that kind. The verifier's
+/// suite holds a rejected program for each name of each row.
+pub const RULES: &[(InstKind, &[&str])] = &[
+    (InstKind::Scalar, &["UnknownSlot", "WriteOfFull"]),
+    (
+        InstKind::Constant,
+        &["UnknownConstant", "UnknownSlot", "WriteOfFull"],
+    ),
+    (
+        InstKind::Copy,
+        &["UnknownSlot", "ReadOfEmpty", "WriteOfFull"],
+    ),
+    (
+        InstKind::Move,
+        &["UnknownSlot", "ReadOfEmpty", "WriteOfFull"],
+    ),
+    (InstKind::Drop, &["UnknownSlot"]),
+    (
+        InstKind::Op,
+        &["Arity", "UnknownSlot", "ReadOfEmpty", "WriteOfFull"],
+    ),
+    (
+        InstKind::Intrinsic,
+        &["UnknownOrigin", "UnknownSlot", "ReadOfEmpty", "WriteOfFull"],
+    ),
+    (
+        InstKind::Build,
+        &["ConsumedTwice", "UnknownSlot", "ReadOfEmpty", "WriteOfFull"],
+    ),
+    (
+        InstKind::Cell,
+        &["UnknownSlot", "ReadOfEmpty", "WriteOfFull"],
+    ),
+    (
+        InstKind::Variant,
+        &["UnknownSlot", "ReadOfEmpty", "WriteOfFull"],
+    ),
+    (
+        InstKind::Function,
+        &[
+            "UnknownFunction",
+            "FunctionValueWithoutEnvironment",
+            "ConsumedTwice",
+            "UnknownSlot",
+            "ReadOfEmpty",
+            "WriteOfFull",
+        ],
+    ),
+    (InstKind::Jump, &["UnknownBlock"]),
+    (
+        InstKind::Branch,
+        &["UnknownSlot", "ReadOfEmpty", "UnknownBlock"],
+    ),
+    (
+        InstKind::Switch,
+        &["UnknownSlot", "ReadOfEmpty", "UnknownBlock"],
+    ),
+    (
+        InstKind::Call,
+        &[
+            "UnknownFunction",
+            "DirectCallNeedsEnvironment",
+            "Arity",
+            "ConsumedTwice",
+            "UnknownSlot",
+            "ReadOfEmpty",
+            "WriteOfFull",
+            "UnknownBlock",
+        ],
+    ),
+    (
+        InstKind::TailCall,
+        &[
+            "UnknownFunction",
+            "DirectCallNeedsEnvironment",
+            "Arity",
+            "ConsumedTwice",
+            "UnknownSlot",
+            "ReadOfEmpty",
+        ],
+    ),
+    (
+        InstKind::Global,
+        &[
+            "UnknownGlobal",
+            "UnknownSlot",
+            "WriteOfFull",
+            "UnknownBlock",
+        ],
+    ),
+    (InstKind::Return, &["UnknownSlot", "ReadOfEmpty"]),
+    (InstKind::Trap, &["UnknownOrigin"]),
+];

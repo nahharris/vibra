@@ -21,8 +21,8 @@ pub const LIMIT: u64 = 64 * MIB;
 thread_local! {
     /// How many rounds the next `main` step of the demo starts with.
     pub static ROUNDS: Counter<u64> = const { Counter::new(0) };
-    /// Whether the demo ends in a trap.
-    pub static TRAP: Counter<bool> = const { Counter::new(false) };
+    /// The trap the demo ends in, when it ends in one.
+    pub static TRAP: Counter<Option<TrapCode>> = const { Counter::new(None) };
     /// The variant the entry of `entry_enum` returns.
     pub static VARIANT: Counter<u32> = const { Counter::new(0) };
     /// How many step functions were called.
@@ -155,31 +155,21 @@ pub fn run_bridge(fixture: &Fixture, limit: u64, quota: u64) -> Ran {
 // -- the demo ------------------------------------------------------------------
 
 /// `main`: builds the function value of `even`, calls it with the rounds, then
-/// performs one stdout host operation, then traps or returns the loop's result.
+/// drops the function value and traps or returns the loop's result.
 extern "C" fn demo_main(ctx: Ctx, resume: u32) -> u32 {
     counted();
     let body = || -> Result<u32, u32> {
-        match resume {
-            0 => {
-                ok(sys::function(ctx, 0, 1, &[]))?;
-                ok(sys::scalar(ctx, 1, CLASS_I64, ROUNDS.with(Counter::get)))?;
-                Ok(sys::call_value(ctx, 0, &[1], 2, 1))
-            }
-            1 => {
-                ok(sys::drop_slot(ctx, 0))?;
-                ok(sys::constant(ctx, 3, 0))?;
-                Ok(sys::host(ctx, 0, &[3], 1, 2, 1))
-            }
-            _ => {
-                if TRAP.with(Counter::get) {
-                    let code = u32::try_from(TrapCode::DivisionByZero.code()).unwrap();
-                    return Ok(sys::trap(ctx, code, 2));
-                }
-                ok(sys::drop_slot(ctx, 1))?;
-                ok(sys::drop_slot(ctx, 3))?;
-                Ok(sys::ret(ctx, 2))
-            }
+        if resume == 0 {
+            ok(sys::function(ctx, 0, 1, &[]))?;
+            ok(sys::scalar(ctx, 1, CLASS_I64, ROUNDS.with(Counter::get)))?;
+            return Ok(sys::call_value(ctx, 0, &[1], 2, 1));
         }
+        ok(sys::drop_slot(ctx, 0))?;
+        if let Some(trap) = TRAP.with(Counter::get) {
+            let code = u32::try_from(trap.code()).unwrap();
+            return Ok(sys::trap(ctx, code, 2));
+        }
+        Ok(sys::ret(ctx, 2))
     };
     status(body())
 }
@@ -218,18 +208,21 @@ extern "C" fn odd(ctx: Ctx, resume: u32) -> u32 {
     hop(ctx, resume, 1)
 }
 
-/// The M1 demo: `rounds` indirect tail transfers between two functions, one
-/// audited stdout operation, then a trap with origin ordinal 2 or a return.
+/// The M1 demo: `rounds` indirect tail transfers between two functions, then
+/// a division-by-zero trap with origin ordinal 2 or a return.
 pub fn demo(rounds: u64, trap: bool) -> Fixture {
+    demo_ending(rounds, trap.then_some(TrapCode::DivisionByZero))
+}
+
+/// The demo, ending in `trap` with origin ordinal 2, or in a return.
+pub fn demo_ending(rounds: u64, trap: Option<TrapCode>) -> Fixture {
     ROUNDS.with(|cell| cell.set(rounds));
     TRAP.with(|cell| cell.set(trap));
     let mut fixture = Fixture::new(vec![
         function(demo_main, 4, 0, false),
         function(even, 7, 1, true),
         function(odd, 7, 1, true),
-    ])
-    .symbols(&["io.stdout-text"]);
-    fixture.constants = vec![text(CONSTANT_STR, "done\n")];
+    ]);
     fixture.origins = vec![
         origin("app/main.vib", 10, 11),
         origin("app/main.vib", 20, 21),
@@ -334,26 +327,20 @@ extern "C" fn module_main(ctx: Ctx, resume: u32) -> u32 {
     status(body())
 }
 
-extern "C" fn module_initializer(ctx: Ctx, resume: u32) -> u32 {
+extern "C" fn module_initializer(ctx: Ctx, _resume: u32) -> u32 {
     counted();
-    let body = || -> Result<u32, u32> {
-        if resume == 0 {
-            ok(sys::constant(ctx, 0, 0))?;
-            return Ok(sys::host(ctx, 0, &[0], 1, 1, 0));
-        }
-        ok(sys::drop_slot(ctx, 1))?;
+    status((|| {
+        ok(sys::constant(ctx, 0, 0))?;
         Ok(sys::ret(ctx, 0))
-    };
-    status(body())
+    })())
 }
 
-/// A module value whose initializer performs a host operation, read twice.
+/// A module value whose initializer builds a `str`, read twice.
 pub fn module_value() -> Fixture {
     let mut fixture = Fixture::new(vec![
         function(module_main, 4, 0, false),
         function(module_initializer, 2, 0, false),
-    ])
-    .symbols(&["io.stdout-text"]);
+    ]);
     fixture.globals = vec![1];
     fixture.constants = vec![text(CONSTANT_STR, "init\n")];
     fixture

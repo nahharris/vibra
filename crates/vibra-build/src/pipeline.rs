@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use vibra_codegen::{Inputs, Target, emit};
 use vibra_exec::{Program, verified};
-use vibra_ir_v1::{CheckedProgram, Type, TypeBody, vocabulary};
+use vibra_ir::CheckedProgram;
 
 use crate::error::BuildError;
 use crate::link::{LinkCommand, link_command, link_environment, run_link};
@@ -41,59 +41,15 @@ pub struct Built {
     pub object: PathBuf,
     /// The link command that produced the executable.
     pub command: LinkCommand,
-    /// The two numbers the generator was given.
+    /// What the generator was given besides the program and the target.
     pub inputs: Inputs,
     /// What the linker printed; empty when it printed nothing.
     pub link_output: String,
 }
 
-/// The two numbers the code generator cannot take from the execution IR,
-/// computed from the checked program.
-///
-/// - `registry_minor` is the lowered program's own
-///   ([`Program::registry_minor`]).
-/// - `entry_outcome` is `0` when the entry's result type is not an enum with a
-///   variant named `err`, and `1 + index` of that variant otherwise, the same
-///   rule by which the stepper and the interpreter classify an entry's value
-///   as a program failure (`ObservedValue::is_err_variant`: the variant is
-///   called `err`, whatever its content).
-#[must_use]
-pub fn inputs_for(checked: &CheckedProgram, lowered: &Program) -> Inputs {
-    Inputs {
-        entry_outcome: entry_outcome(checked),
-        registry_minor: lowered.registry_minor(),
-    }
-}
-
-/// The `entry_outcome` of the entry of `checked`: see [`inputs_for`].
-#[must_use]
-pub fn entry_outcome(checked: &CheckedProgram) -> u32 {
-    let result = checked.entry().signature().result();
-    let body = match &result {
-        Type::Enum(variants) => Some(TypeBody::Enum(variants.clone())),
-        Type::Declared(id) => checked
-            .types()
-            .iter()
-            .find(|definition| definition.id() == id)
-            .and_then(|definition| definition.instantiate(&[])),
-        Type::Applied(id, arguments) => checked
-            .types()
-            .iter()
-            .find(|definition| definition.id() == id)
-            .and_then(|definition| definition.instantiate(arguments)),
-        _ => None,
-    };
-    let Some(TypeBody::Enum(variants)) = body else {
-        return 0;
-    };
-    variants
-        .iter()
-        .position(|(name, _)| name == vocabulary::ERR)
-        .and_then(|index| u32::try_from(index + 1).ok())
-        .unwrap_or(0)
-}
-
-/// Lowers, verifies, generates, and links `checked`.
+/// Lowers, verifies, generates, and links `checked`. The generator's
+/// `registry_minor` is the lowered program's own
+/// ([`Program::registry_minor`]).
 ///
 /// # Errors
 ///
@@ -107,12 +63,14 @@ pub fn build_executable(
 ) -> Result<Built, BuildError> {
     require_supported(options.target)?;
     let lowered = vibra_lower::lower(checked).map_err(BuildError::Lower)?;
-    let inputs = inputs_for(checked, &lowered);
+    let inputs = Inputs {
+        registry_minor: lowered.registry_minor(),
+    };
     build_program(&lowered, inputs, options)
 }
 
 /// As [`build_executable`], from lowered execution IR and the generator's
-/// inputs. [`build_executable`] is the lowering and [`inputs_for`] before this.
+/// inputs. [`build_executable`] is the lowering before this.
 ///
 /// # Errors
 ///

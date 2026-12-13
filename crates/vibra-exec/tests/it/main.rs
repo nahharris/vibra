@@ -1,5 +1,6 @@
 //! The `vibra-exec` integration tests: one accepted program and one rejected
-//! program for each verification rule of `vibra_exec::verify`.
+//! program for each verification rule of `vibra_exec::verify`, and the kinds
+//! of a program with their examples and rules.
 //!
 //! Run them with `cargo test --locked -p vibra-exec --test it`.
 
@@ -16,10 +17,10 @@ use vibra_exec::{
     OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator, VerifyErrorKind,
     verify,
 };
-use vibra_ir_v1::boundary::TrapCode;
-use vibra_ir_v1::external::host::host_row;
+use vibra_ir::Trap;
 
 mod fuzz;
+mod inst_kinds;
 mod kinds;
 mod text;
 
@@ -32,13 +33,7 @@ fn scalar(dst: u32, bits: u64) -> Inst {
 }
 
 fn function(params: u32, env: bool, slots: u32, blocks: Vec<Block>) -> Function {
-    Function {
-        name: "f".to_owned(),
-        params,
-        env,
-        slots,
-        blocks,
-    }
+    Function::new("f", params, env, slots, blocks)
 }
 
 fn block(insts: Vec<Inst>, term: Terminator) -> Block {
@@ -50,13 +45,7 @@ fn ret(slot: u32) -> Terminator {
 }
 
 fn program(functions: Vec<Function>) -> Program {
-    Program {
-        functions,
-        entry: FuncId(0),
-        globals: Vec::new(),
-        constants: Vec::new(),
-        origins: Vec::new(),
-    }
+    Program::new(functions, FuncId(0))
 }
 
 /// A program of one entry function with `slots` slots and these blocks.
@@ -225,7 +214,7 @@ fn v3_every_name_exists() {
         vec![block(
             Vec::new(),
             Terminator::Trap {
-                code: TrapCode::DivisionByZero,
+                trap: Trap::InvalidCheckedProgram,
                 origin: OriginId(1),
             },
         )],
@@ -312,8 +301,7 @@ fn v4_operand_counts_and_environments_agree() {
         }
     );
 
-    // An integer operation passes exactly two operands at every integer type,
-    // and names an integer type.
+    // An integer operation passes exactly two operands at every integer type.
     for numeric in vibra_exec::INTEGER_TYPES {
         for int in vibra_exec::IntOp::ALL {
             let build = |args: Vec<Slot>| {
@@ -350,30 +338,6 @@ fn v4_operand_counts_and_environments_agree() {
             );
         }
     }
-
-    let host = entry(
-        1,
-        vec![
-            block(
-                Vec::new(),
-                Terminator::Host {
-                    row: host_row("io.stdout-text").unwrap(),
-                    args: Vec::new(),
-                    dst: Slot(0),
-                    resume: BlockId(1),
-                    origin: OriginId::NONE,
-                },
-            ),
-            block(Vec::new(), ret(0)),
-        ],
-    );
-    assert_eq!(
-        rejected(&host),
-        VerifyErrorKind::Arity {
-            expected: 1,
-            found: 0
-        }
-    );
 }
 
 #[test]

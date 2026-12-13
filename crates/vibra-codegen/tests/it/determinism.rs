@@ -91,15 +91,9 @@ fn the_inputs_reach_the_object_and_only_they_and_the_program_and_target_do() {
     };
     let reference = object(base, &Target::WINDOWS_X64);
     assert_eq!(reference, object(base, &Target::WINDOWS_X64));
-    let outcome = Inputs {
-        entry_outcome: base.entry_outcome + 1,
-        ..base
-    };
     let minor = Inputs {
         registry_minor: base.registry_minor + 1,
-        ..base
     };
-    assert_ne!(reference, object(outcome, &Target::WINDOWS_X64));
     assert_ne!(reference, object(minor, &Target::WINDOWS_X64));
     assert_ne!(reference, object(base, &Target::LINUX_X64));
 }

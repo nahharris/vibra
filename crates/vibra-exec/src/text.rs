@@ -170,25 +170,14 @@ fn term_text(f: &mut Formatter<'_>, term: &Terminator) -> fmt::Result {
             write!(f, "tailcall {} ", callee_text(*callee))?;
             slots(f, args)
         }
-        Terminator::Host {
-            row,
-            args,
-            dst,
-            resume,
-            origin,
-        } => {
-            write!(f, "{} = host {:?} ", slot(*dst), row.symbol)?;
-            slots(f, args)?;
-            write!(f, " -> b{} {}", resume.0, origin_text(*origin))
-        }
         Terminator::Global {
             global,
             dst,
             resume,
         } => write!(f, "{} = global g{} -> b{}", slot(*dst), global.0, resume.0),
         Terminator::Return { value } => write!(f, "return {}", slot(*value)),
-        Terminator::Trap { code, origin } => {
-            write!(f, "trap {code:?} {}", origin_text(*origin))
+        Terminator::Trap { trap, origin } => {
+            write!(f, "trap {trap:?} {}", origin_text(*origin))
         }
     }
 }

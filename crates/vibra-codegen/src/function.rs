@@ -19,23 +19,34 @@ use vibra_exec::{
     Block, BlockId, Callee, Function, Inst, IntOp, ObjectKind, ScalarClass, ScalarOp,
     Slot, Terminator,
 };
+use vibra_ir::Trap;
+use vibra_ir::external::IntegerType;
 use vibra_ir_v1::boundary::TrapCode;
-use vibra_ir_v1::external::NumericType;
 use vibra_nexus_bridge::{
     CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, INT_TYPE_I8, INT_TYPE_I16,
     INT_TYPE_I32, INT_TYPE_I64, INT_TYPE_U8, INT_TYPE_U16, INT_TYPE_U32, INT_TYPE_U64,
-    KIND_ARRAY, KIND_ENUM, KIND_RECORD, KIND_TUPLE, KIND_UNION, KIND_WRAPPER,
-    MAX_SWITCH_TARGETS, OP_I64_ADD, OP_I64_EQ, OP_I64_LT_S, OP_I64_SUB, OP_INT_ADD,
-    OP_INT_DIV, OP_INT_EQUAL, OP_INT_LESS, OP_INT_MUL, OP_INT_REM, OP_INT_SHIFT_LEFT,
+    KIND_ARRAY, KIND_ENUM, KIND_RECORD, KIND_TUPLE, KIND_WRAPPER, MAX_SWITCH_TARGETS,
+    OP_I64_ADD, OP_I64_EQ, OP_I64_LT_S, OP_I64_SUB, OP_INT_ADD, OP_INT_DIV,
+    OP_INT_EQUAL, OP_INT_LESS, OP_INT_MUL, OP_INT_REM, OP_INT_SHIFT_LEFT,
     OP_INT_SHIFT_RIGHT, OP_INT_SUB, STATUS_PROCEED, int_op_code,
 };
 
 use crate::error::EmitError;
 use crate::services::Services;
 
+/// The number `nexus_trap` takes for `trap`: the code the runtime's trap of
+/// the same name has on the wire, which the bridge reads back with
+/// `TrapCode::from_code`.
+fn trap_number(trap: Trap) -> Result<u32, EmitError> {
+    let code = match trap {
+        Trap::InvalidCheckedProgram => TrapCode::InvalidCheckedProgram.code(),
+        Trap::InvalidHostValue => TrapCode::InvalidHostValue.code(),
+    };
+    u32::try_from(code).map_err(|_| EmitError::TooLarge("a trap code"))
+}
+
 /// The `nexus_op` code of `op`: the generator's one mapping, with no wildcard.
-/// The generator's tests hold it to the bridge's decoding. A floating-point type has no integer operation, so
-/// its code names no operation (the verifier refuses the program first).
+/// The generator's tests hold it to the bridge's decoding.
 #[must_use]
 pub const fn op_code(op: ScalarOp) -> u32 {
     match op {
@@ -43,7 +54,7 @@ pub const fn op_code(op: ScalarOp) -> u32 {
         ScalarOp::I64Sub => OP_I64_SUB,
         ScalarOp::I64Eq => OP_I64_EQ,
         ScalarOp::I64LtS => OP_I64_LT_S,
-        ScalarOp::Int(operation, numeric) => int_op_code(
+        ScalarOp::Int(operation, integer) => int_op_code(
             match operation {
                 IntOp::Add => OP_INT_ADD,
                 IntOp::Sub => OP_INT_SUB,
@@ -55,17 +66,15 @@ pub const fn op_code(op: ScalarOp) -> u32 {
                 IntOp::Equal => OP_INT_EQUAL,
                 IntOp::Less => OP_INT_LESS,
             },
-            match numeric {
-                NumericType::I8 => INT_TYPE_I8,
-                NumericType::I16 => INT_TYPE_I16,
-                NumericType::I32 => INT_TYPE_I32,
-                NumericType::I64 => INT_TYPE_I64,
-                NumericType::U8 => INT_TYPE_U8,
-                NumericType::U16 => INT_TYPE_U16,
-                NumericType::U32 => INT_TYPE_U32,
-                NumericType::U64 => INT_TYPE_U64,
-                // Unreachable for a verified program.
-                NumericType::F32 | NumericType::F64 => u32::MAX,
+            match integer {
+                IntegerType::I8 => INT_TYPE_I8,
+                IntegerType::I16 => INT_TYPE_I16,
+                IntegerType::I32 => INT_TYPE_I32,
+                IntegerType::I64 => INT_TYPE_I64,
+                IntegerType::U8 => INT_TYPE_U8,
+                IntegerType::U16 => INT_TYPE_U16,
+                IntegerType::U32 => INT_TYPE_U32,
+                IntegerType::U64 => INT_TYPE_U64,
             },
         ),
     }
@@ -78,10 +87,8 @@ const NO_ARGS: [BlockArg; 0] = [];
 pub(crate) type Callees = BTreeMap<u32, &'static str>;
 
 /// Translates `function` into `func`, whose signature is the step signature.
-/// `symbols` is the program's required host symbols, in first-use order.
 pub(crate) fn translate(
     services: &mut Services<'_>,
-    symbols: &[&'static str],
     function: &Function,
     func: &mut ir::Function,
     builder_context: &mut FunctionBuilderContext,
@@ -115,8 +122,6 @@ pub(crate) fn translate(
     let mut translator = Translator {
         builder,
         services,
-        symbols,
-        function,
         pointer,
         ctx,
         dispatch,
@@ -149,8 +154,7 @@ pub(crate) fn translate(
     translator.builder.ins().br_table(target, jump_table);
 
     translator.builder.switch_to_block(invalid);
-    let code = u32::try_from(TrapCode::InvalidCheckedProgram.code())
-        .map_err(|_| EmitError::TooLarge("a trap code"))?;
+    let code = trap_number(Trap::InvalidCheckedProgram)?;
     let code = translator.imm32(code);
     let origin = translator.imm32(0);
     let trapped = translator.call("nexus_trap", &[ctx, code, origin])?;
@@ -170,8 +174,6 @@ pub(crate) fn translate(
 struct Translator<'a, 'm, 'f> {
     builder: FunctionBuilder<'f>,
     services: &'a mut Services<'m>,
-    symbols: &'a [&'static str],
-    function: &'a Function,
     pointer: Type,
     ctx: Value,
     dispatch: Label,
@@ -345,7 +347,6 @@ impl Translator<'_, '_, '_> {
                 let (left, right) = (self.imm32(left.0), self.imm32(right.0));
                 self.checked("nexus_op", &[ctx, dst, op, left, right])
             }
-            Inst::Intrinsic { .. } => Err(EmitError::Unsupported("an intrinsic")),
             Inst::Build {
                 dst,
                 kind,
@@ -354,11 +355,11 @@ impl Translator<'_, '_, '_> {
             } => {
                 let kind = match kind {
                     ObjectKind::Tuple => KIND_TUPLE,
-                    ObjectKind::Array => KIND_ARRAY,
+                    ObjectKind::List => KIND_ARRAY,
                     ObjectKind::Record => KIND_RECORD,
                     ObjectKind::Enum => KIND_ENUM,
                     ObjectKind::Wrapper => KIND_WRAPPER,
-                    ObjectKind::Union => KIND_UNION,
+                    _ => return Err(EmitError::Unsupported("an object kind")),
                 };
                 let (cells, length) = self.list(&slots(cells))?;
                 let (dst, kind, variant) =
@@ -383,6 +384,9 @@ impl Translator<'_, '_, '_> {
                 let (dst, function) = (self.imm32(dst.0), self.imm32(function.0));
                 self.checked("nexus_function", &[ctx, dst, function, captures, length])
             }
+            // A kind outside `GENERATED`, which emission refuses before it
+            // translates anything.
+            other => Err(EmitError::Unsupported(other.kind().name())),
         }
     }
 
@@ -469,6 +473,7 @@ impl Translator<'_, '_, '_> {
                             &[ctx, slot, list, length, dst, resume],
                         )
                     }
+                    _ => Err(EmitError::Unsupported("a callee")),
                 }
             }
             Terminator::TailCall { callee, args } => {
@@ -488,48 +493,8 @@ impl Translator<'_, '_, '_> {
                             &[ctx, slot, list, length],
                         )
                     }
+                    _ => Err(EmitError::Unsupported("a callee")),
                 }
-            }
-            Terminator::Host {
-                row,
-                args,
-                dst,
-                resume,
-                origin,
-            } => {
-                let operands = slots(args);
-                if usize::try_from(self.function.slots)
-                    .map_or(true, |frame| operands.len() > frame)
-                {
-                    // The runtime bounds an operand list by the frame. The
-                    // stepper does not, and verification allows a borrowed
-                    // slot to repeat, so such a list has no native form.
-                    return Err(EmitError::Unsupported(
-                        "a host call with more operands than the frame has slots",
-                    ));
-                }
-                let symbol = self
-                    .symbols
-                    .iter()
-                    .position(|symbol| *symbol == row.symbol)
-                    .and_then(|position| u32::try_from(position).ok())
-                    .ok_or_else(|| {
-                        EmitError::Contract(format!(
-                            "the host symbol `{}` has no table entry",
-                            row.symbol
-                        ))
-                    })?;
-                let (list, length) = self.list(&operands)?;
-                let symbol = self.imm32(symbol);
-                let (dst, resume, origin) = (
-                    self.imm32(dst.0),
-                    self.imm32(resume.0),
-                    self.imm32(origin.0),
-                );
-                self.finishing(
-                    "nexus_host",
-                    &[ctx, symbol, list, length, dst, resume, origin],
-                )
             }
             Terminator::Global {
                 global,
@@ -564,12 +529,14 @@ impl Translator<'_, '_, '_> {
                 let value = self.imm32(value.0);
                 self.finishing("nexus_ret", &[ctx, value])
             }
-            Terminator::Trap { code, origin } => {
-                let code = u32::try_from(code.code())
-                    .map_err(|_| EmitError::TooLarge("a trap code"))?;
+            Terminator::Trap { trap, origin } => {
+                let code = trap_number(*trap)?;
                 let (code, origin) = (self.imm32(code), self.imm32(origin.0));
                 self.finishing("nexus_trap", &[ctx, code, origin])
             }
+            // A kind outside `GENERATED`, which emission refuses before it
+            // translates anything.
+            other => Err(EmitError::Unsupported(other.kind().name())),
         }
     }
 }

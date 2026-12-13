@@ -11,12 +11,15 @@
 //!   stop at the end of any block and continue later from the frame alone;
 //! - a block ends in exactly one [`Terminator`]. The terminators that hand
 //!   control to the runtime ([`Terminator::Call`], [`Terminator::TailCall`],
-//!   [`Terminator::Host`], [`Terminator::Global`], and [`Terminator::Return`])
-//!   are the **checkpoints**: the only places where execution may yield, and
-//!   the only places a frame is pushed, replaced, or popped; and
+//!   [`Terminator::Global`], and [`Terminator::Return`]) are the
+//!   **checkpoints**: the only places where execution may yield, and the only
+//!   places a frame is pushed, replaced, or popped;
 //! - [`verify`] proves the structural and ownership rules below, so neither
 //!   the reference stepper nor a code generator has to defend against a
-//!   malformed program.
+//!   malformed program; and
+//! - [`InstKind`] names every kind of instruction and terminator, so an
+//!   executor can say which kinds it supports and reject a program that holds
+//!   any other before it runs or emits anything.
 //!
 //! # Ownership of slots
 //!
@@ -29,19 +32,28 @@
 //! empty, which is how a lowering reconciles the two arms of a branch. A frame
 //! that ends, by a return or a tail transfer, releases whatever it still owns.
 //!
+//! # Growing the IR
+//!
+//! [`Inst`], [`Terminator`], [`Callee`], [`ObjectKind`], and [`InstKind`] are
+//! `#[non_exhaustive]`, and a [`Program`] and a [`Function`] are built through
+//! their constructors, so a variant or a field added here breaks no other
+//! crate's build. A crate that matches on one of the enums has an arm for
+//! what it does not name, and reaches that arm for no program it accepted:
+//! it compares [`Program::kinds`] with its own list of kinds first.
+//!
 //! This crate knows no value layout, no runtime, and no target. It depends on
-//! `vibra-ir-v1` for source origins and the closed registries only.
+//! `vibra-ir` for source origins, the traps, and the closed registries only.
 
+mod kinds;
 mod text;
 mod verify;
 
 use std::collections::BTreeSet;
 
-use vibra_ir_v1::SourceOrigin;
-use vibra_ir_v1::boundary::TrapCode;
-use vibra_ir_v1::external::host::{HostRow, derived_registry_minor};
-use vibra_ir_v1::external::{CompilerIntrinsic, NumericType};
+use vibra_ir::external::{CompilerIntrinsic, IntegerType};
+use vibra_ir::{SourceOrigin, Trap};
 
+pub use kinds::{InstKind, RULES};
 pub use verify::{Verified, VerifyError, VerifyErrorKind, verified, verify};
 
 macro_rules! index_type {
@@ -123,19 +135,18 @@ pub enum Constant {
 
 /// The kinds of object [`Inst::Build`] assembles from cells.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum ObjectKind {
     /// A tuple.
     Tuple,
-    /// An array.
-    Array,
+    /// A list.
+    List,
     /// A record, its fields in the order the layout fixes.
     Record,
     /// An enum value: no cell for a `void` payload, one otherwise.
     Enum,
     /// A wrapper-type value: one cell.
     Wrapper,
-    /// A union value: one cell and the member index as its variant.
-    Union,
 }
 
 /// An operation over two integers of one type. A shift takes a `u32` amount as
@@ -179,17 +190,9 @@ impl IntOp {
     ];
 }
 
-/// The integer types an [`IntOp`] may name, in the order of the wire encoding.
-pub const INTEGER_TYPES: [NumericType; 8] = [
-    NumericType::I8,
-    NumericType::I16,
-    NumericType::I32,
-    NumericType::I64,
-    NumericType::U8,
-    NumericType::U16,
-    NumericType::U32,
-    NumericType::U64,
-];
+/// The integer types an [`IntOp`] may name, in the order of the wire encoding:
+/// the integer types of the `@compiler` registry.
+pub const INTEGER_TYPES: [IntegerType; 8] = IntegerType::ALL;
 
 /// A machine-level operation over scalar cells. Each is total over the values
 /// of its operand types: none traps, none allocates, and none is a registry
@@ -208,9 +211,9 @@ pub const INTEGER_TYPES: [NumericType; 8] = [
 /// followed by explicit normalization, needs an extra instruction after every
 /// narrow result, and a program that leaves it out is valid and wrong.
 ///
-/// A zero divisor has no answer, so the lowering tests a divisor and ends the
-/// block in a [`Terminator::Trap`] before it divides. The runtime treats a
-/// division it is asked to do by zero as an invalid program.
+/// A zero divisor has no answer, so the lowering tests a divisor and branches
+/// around the division. The runtime treats a division it is asked to do by
+/// zero as an invalid program.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ScalarOp {
     /// Wrapping 64-bit addition.
@@ -222,7 +225,7 @@ pub enum ScalarOp {
     /// Signed 64-bit less-than, answering an `I32` `0` or `1`.
     I64LtS,
     /// An operation of the unchecked integer family at an integer type.
-    Int(IntOp, NumericType),
+    Int(IntOp, IntegerType),
 }
 
 impl ScalarOp {
@@ -248,6 +251,7 @@ impl ScalarOp {
 
 /// One instruction. It never transfers control and never yields.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Inst {
     /// Writes a scalar.
     Scalar {
@@ -310,8 +314,7 @@ pub enum Inst {
         dst: Slot,
         /// The object's kind.
         kind: ObjectKind,
-        /// The variant index of an enum or the member index of a union, and
-        /// `0` for every other kind.
+        /// The variant index of an enum, and `0` for every other kind.
         variant: u32,
         /// The cells, in order.
         cells: Vec<Slot>,
@@ -325,7 +328,7 @@ pub enum Inst {
         /// The cell's position.
         index: u32,
     },
-    /// Writes the variant or member index of a borrowed object as an `I32`.
+    /// Writes the variant index of a borrowed object as an `I32`.
     Variant {
         /// The slot written.
         dst: Slot,
@@ -345,6 +348,7 @@ pub enum Inst {
 
 /// What a call invokes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Callee {
     /// A function known at lowering time. It takes no environment.
     Direct(FuncId),
@@ -354,6 +358,7 @@ pub enum Callee {
 
 /// How a block ends.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Terminator {
     /// Continues at another block of this function.
     Jump(BlockId),
@@ -394,20 +399,6 @@ pub enum Terminator {
         /// The consumed operands, in parameter order.
         args: Vec<Slot>,
     },
-    /// One host operation of the closed registry, performed exactly once, and
-    /// then `resume`. A checkpoint.
-    Host {
-        /// The registry row.
-        row: &'static HostRow,
-        /// The borrowed operands, in the row's parameter order.
-        args: Vec<Slot>,
-        /// The slot the `(result t e)` value is written to.
-        dst: Slot,
-        /// The block that continues.
-        resume: BlockId,
-        /// The origin of the call.
-        origin: OriginId,
-    },
     /// Reads a module value, evaluating its initializer first if this is the
     /// first read of the execution. A checkpoint when it evaluates.
     Global {
@@ -423,10 +414,10 @@ pub enum Terminator {
         /// The returned value.
         value: Slot,
     },
-    /// Stops execution with a registered trap.
+    /// Stops execution with one of the two defect traps.
     Trap {
-        /// The trap code.
-        code: TrapCode,
+        /// The trap.
+        trap: Trap,
         /// Its origin.
         origin: OriginId,
     },
@@ -447,6 +438,7 @@ pub struct Block {
 /// `0..params` are the operands, slot `params` is the function value itself
 /// when `env` is set, and the rest are the lowering's bindings and temporaries.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Function {
     /// A name for diagnostics of the toolchain itself. It is not an identity.
     pub name: String,
@@ -462,6 +454,25 @@ pub struct Function {
 }
 
 impl Function {
+    /// The function `name` of `params` operands and `blocks`, whose frame has
+    /// `slots` slots and which takes an environment when `env` is set.
+    #[must_use]
+    pub fn new(
+        name: impl Into<String>,
+        params: u32,
+        env: bool,
+        slots: u32,
+        blocks: Vec<Block>,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            params,
+            env,
+            slots,
+            blocks,
+        }
+    }
+
     /// The slots a caller fills: the parameters and the environment.
     #[must_use]
     pub const fn entry_slots(&self) -> u32 {
@@ -471,6 +482,7 @@ impl Function {
 
 /// A complete program in execution IR.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Program {
     /// Every function.
     pub functions: Vec<Function>,
@@ -486,6 +498,40 @@ pub struct Program {
 }
 
 impl Program {
+    /// The program of `functions` that starts in `entry`, with no module
+    /// value, no constant, and no origin.
+    #[must_use]
+    pub const fn new(functions: Vec<Function>, entry: FuncId) -> Self {
+        Self {
+            functions,
+            entry,
+            globals: Vec::new(),
+            constants: Vec::new(),
+            origins: Vec::new(),
+        }
+    }
+
+    /// This program with `globals` as the initializers of its module values.
+    #[must_use]
+    pub fn with_globals(mut self, globals: Vec<FuncId>) -> Self {
+        self.globals = globals;
+        self
+    }
+
+    /// This program with `constants` as its constants.
+    #[must_use]
+    pub fn with_constants(mut self, constants: Vec<Constant>) -> Self {
+        self.constants = constants;
+        self
+    }
+
+    /// This program with `origins` as its origin table.
+    #[must_use]
+    pub fn with_origins(mut self, origins: Vec<SourceOrigin>) -> Self {
+        self.origins = origins;
+        self
+    }
+
     /// The function an ID names.
     #[must_use]
     pub fn function(&self, id: FuncId) -> Option<&Function> {
@@ -499,24 +545,35 @@ impl Program {
         self.origins.get(index)
     }
 
-    /// The registry symbols the program's host calls name, sorted.
+    /// The kinds the program holds: the kind of each instruction and of each
+    /// terminator of every function, in the order of [`InstKind::ALL`].
     #[must_use]
-    pub fn host_symbols(&self) -> BTreeSet<&'static str> {
+    pub fn kinds(&self) -> BTreeSet<InstKind> {
         self.functions
             .iter()
             .flat_map(|function| &function.blocks)
-            .filter_map(|block| match &block.term {
-                Terminator::Host { row, .. } => Some(row.symbol),
-                _ => None,
+            .flat_map(|block| {
+                block
+                    .insts
+                    .iter()
+                    .map(Inst::kind)
+                    .chain(std::iter::once(block.term.kind()))
             })
             .collect()
     }
 
-    /// The derived registry minor of the runtime chapter's "Registry
-    /// versioning": the greatest `since` among the required symbols.
+    /// The registry symbols the program's host calls name, sorted. No
+    /// instruction or terminator names a host operation, so there is none.
     #[must_use]
-    pub fn registry_minor(&self) -> u32 {
-        // Every symbol comes from a registry row, so the minor always exists.
-        derived_registry_minor(self.host_symbols()).unwrap_or(0)
+    pub const fn host_symbols(&self) -> BTreeSet<&'static str> {
+        BTreeSet::new()
+    }
+
+    /// The derived registry minor of the runtime chapter's "Registry
+    /// versioning": the greatest `since` among the required symbols, and `0`
+    /// for a program that requires none.
+    #[must_use]
+    pub const fn registry_minor(&self) -> u32 {
+        0
     }
 }

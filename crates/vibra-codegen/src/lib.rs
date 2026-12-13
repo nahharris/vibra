@@ -14,7 +14,7 @@
 //!   call, and a status other than `STATUS_CONTINUE` ends the step with it. A
 //!   `Jump` is a jump; `Branch` and `Switch` call `nexus_branch` and
 //!   `nexus_switch` and continue at the block they answer; `Call`,
-//!   `TailCall`, `Host`, `Return`, and `Trap` call their routine and return its
+//!   `TailCall`, `Return`, and `Trap` call their routine and return its
 //!   status; `Global` carries on at its resume block when the routine answers
 //!   `STATUS_PROCEED` and returns the status otherwise;
 //! - no generated function calls another one, and none touches memory through
@@ -25,11 +25,13 @@
 //!   points to.
 //!
 //! Emission is deterministic: the bytes depend on the program, the [`Target`],
-//! and the [`Inputs`], and on nothing else. It is all or nothing: a program
-//! with something the generator does not implement is an [`EmitError`], and no
-//! part of it is emitted. It implements every instruction and terminator the
-//! reference stepper executes, and refuses `Inst::Intrinsic` as the stepper
-//! does.
+//! and the [`Inputs`], and on nothing else. It is all or nothing: the
+//! generator emits the kinds of [`GENERATED`], and a program that holds any
+//! other kind is an [`EmitError`] that names the kind, with no part of the
+//! program emitted.
+//!
+//! A trap reaches `nexus_trap` as the number the runtime's trap of the same
+//! name has, which is the one use this crate has of `vibra-ir-v1`.
 //!
 //! This crate links nothing and runs nothing.
 
@@ -41,7 +43,7 @@ mod services;
 mod target;
 
 pub use descriptor::Inputs;
-pub use emit::{Listing, Object, emit, emit_with_listing};
+pub use emit::{GENERATED, Listing, Object, emit, emit_with_listing};
 pub use error::EmitError;
 pub use function::op_code;
 pub use target::{SUPPORTED_TRIPLES, Target};

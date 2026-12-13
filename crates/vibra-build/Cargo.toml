@@ -11,8 +11,12 @@ publish.workspace = true
 [dependencies]
 vibra-codegen.workspace = true
 vibra-exec.workspace = true
-vibra-ir-v1.workspace = true
+vibra-ir.workspace = true
 vibra-lower.workspace = true
+
+[dev-dependencies]
+# The tests build a checked program by hand, whose origins take a span.
+vibra-diagnostics.workspace = true
 
 [lints]
 workspace = true

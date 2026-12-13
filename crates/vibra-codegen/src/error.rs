@@ -8,8 +8,8 @@ use std::fmt;
 pub enum EmitError {
     /// The target triple is not one this generator emits for.
     UnsupportedTarget(String),
-    /// The program uses something the generator does not implement, named. The
-    /// stepper rejects the same programs (`vibra_nexus_eval::EvalError`).
+    /// The program holds something the generator does not emit, named: for a
+    /// kind outside `GENERATED`, by `vibra_exec::InstKind::name`.
     Unsupported(&'static str),
     /// A count or a size of the program does not fit what the descriptor can
     /// state, named.

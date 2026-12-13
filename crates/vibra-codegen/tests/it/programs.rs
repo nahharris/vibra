@@ -1,15 +1,13 @@
 //! Programs the tests emit: the foundation's proof cases, and one program that
 //! uses every instruction and terminator that has a native form.
 
-use vibra_diagnostics_v1::ByteSpan;
+use vibra_diagnostics::ByteSpan;
 use vibra_exec::{
     Block, BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst,
     ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
 };
-use vibra_ir_v1::SourceOrigin;
-use vibra_ir_v1::boundary::TrapCode;
-use vibra_ir_v1::external::CompilerIntrinsic;
-use vibra_ir_v1::external::host::host_row;
+use vibra_ir::external::CompilerIntrinsic;
+use vibra_ir::{SourceOrigin, Trap};
 
 pub fn scalar(dst: u32, bits: u64) -> Inst {
     Inst::Scalar {
@@ -62,29 +60,7 @@ pub fn function(
     slots: u32,
     blocks: Vec<Block>,
 ) -> Function {
-    Function {
-        name: name.to_owned(),
-        params,
-        env,
-        slots,
-        blocks,
-    }
-}
-
-pub fn host(
-    symbol: &str,
-    args: &[u32],
-    dst: u32,
-    resume: u32,
-    origin: u32,
-) -> Terminator {
-    Terminator::Host {
-        row: host_row(symbol).expect("a registry row"),
-        args: args.iter().copied().map(Slot).collect(),
-        dst: Slot(dst),
-        resume: BlockId(resume),
-        origin: OriginId(origin),
-    }
+    Function::new(name, params, env, slots, blocks)
 }
 
 pub fn origin(source: &str, start: usize, end: usize) -> SourceOrigin {
@@ -92,13 +68,7 @@ pub fn origin(source: &str, start: usize, end: usize) -> SourceOrigin {
 }
 
 pub fn program(functions: Vec<Function>) -> Program {
-    Program {
-        functions,
-        entry: FuncId(0),
-        globals: Vec::new(),
-        constants: Vec::new(),
-        origins: Vec::new(),
-    }
+    Program::new(functions, FuncId(0))
 }
 
 fn hop(name: &str, other: u32) -> Function {
@@ -137,18 +107,18 @@ fn hop(name: &str, other: u32) -> Function {
 }
 
 /// The M1 demo of the foundation: an indirect tail transfer between two
-/// functions `rounds` times, one stdout operation, then a trap or a return.
+/// functions `rounds` times, then a trap or a return.
 pub fn demo(rounds: u64, trap: bool) -> Program {
     let end = if trap {
         block(
             Vec::new(),
             Terminator::Trap {
-                code: TrapCode::DivisionByZero,
+                trap: Trap::InvalidHostValue,
                 origin: OriginId(2),
             },
         )
     } else {
-        block(vec![drop(1), drop(3)], ret(2))
+        block(Vec::new(), ret(2))
     };
     let main = function(
         "main",
@@ -172,23 +142,14 @@ pub fn demo(rounds: u64, trap: bool) -> Program {
                     resume: BlockId(1),
                 },
             ),
-            block(
-                vec![drop(0), constant(3, 0)],
-                host("io.stdout-text", &[3], 1, 2, 1),
-            ),
+            block(vec![drop(0)], Terminator::Jump(BlockId(2))),
             end,
         ],
     );
-    Program {
-        functions: vec![main, hop("even", 2), hop("odd", 1)],
-        entry: FuncId(0),
-        globals: Vec::new(),
-        constants: vec![Constant::Str("done\n".to_owned())],
-        origins: vec![
-            origin("app/main.vib", 10, 11),
-            origin("app/main.vib", 20, 21),
-        ],
-    }
+    program(vec![main, hop("even", 2), hop("odd", 1)]).with_origins(vec![
+        origin("app/main.vib", 10, 11),
+        origin("app/main.vib", 20, 21),
+    ])
 }
 
 /// Non-tail recursion through a direct call.
@@ -241,7 +202,25 @@ pub fn deep(n: u64) -> Program {
     program(vec![main, count])
 }
 
-/// A module value read twice, whose initializer performs a host operation.
+/// A program whose entry ends at once in `trap`, at the program's one origin.
+pub fn trapping(trap: Trap) -> Program {
+    program(vec![function(
+        "main",
+        0,
+        false,
+        0,
+        vec![block(
+            Vec::new(),
+            Terminator::Trap {
+                trap,
+                origin: OriginId(1),
+            },
+        )],
+    )])
+    .with_origins(vec![origin("app/main.vib", 4, 9)])
+}
+
+/// A module value read twice, whose initializer builds a `str`.
 pub fn module_value() -> Program {
     let read = |dst: u32, resume: u32| Terminator::Global {
         global: GlobalId(0),
@@ -267,22 +246,15 @@ pub fn module_value() -> Program {
         0,
         false,
         2,
-        vec![
-            block(vec![constant(0, 0)], host("io.stdout-text", &[0], 1, 1, 0)),
-            block(vec![drop(1)], ret(0)),
-        ],
+        vec![block(vec![constant(0, 0)], ret(0))],
     );
-    Program {
-        functions: vec![main, initializer],
-        entry: FuncId(0),
-        globals: vec![FuncId(1)],
-        constants: vec![Constant::Str("init\n".to_owned())],
-        origins: Vec::new(),
-    }
+    program(vec![main, initializer])
+        .with_globals(vec![FuncId(1)])
+        .with_constants(vec![Constant::Str("init\n".to_owned())])
 }
 
 /// A program with every instruction and terminator that has a native form,
-/// three kinds of constant, two host rows, two sources, and a `Switch`.
+/// three kinds of constant, two sources, and a `Switch`.
 pub fn everything() -> Program {
     let class = |dst: u32, class: ScalarClass, bits: u64| Inst::Scalar {
         dst: Slot(dst),
@@ -338,10 +310,9 @@ pub fn everything() -> Program {
                         dst: Slot(16),
                         object: Slot(15),
                     },
-                    build(17, ObjectKind::Array, 0, &[9]),
+                    build(17, ObjectKind::List, 0, &[9]),
                     build(18, ObjectKind::Record, 0, &[10]),
                     build(19, ObjectKind::Wrapper, 0, &[11]),
-                    build(20, ObjectKind::Union, 2, &[12]),
                     Inst::Function {
                         dst: Slot(21),
                         function: FuncId(2),
@@ -388,24 +359,20 @@ pub fn everything() -> Program {
                 },
             ),
             // 6
-            block(Vec::new(), host("io.stdout-text", &[4], 23, 7, 1)),
+            block(Vec::new(), switch(16, &[7, 8, 10], 9)),
             // 7
-            block(Vec::new(), host("io.stdin-text", &[], 2, 8, 2)),
-            // 8
-            block(Vec::new(), switch(16, &[9, 10, 12], 11)),
-            // 9
             block(Vec::new(), tail_direct(4)),
-            // 10
+            // 8
             block(Vec::new(), ret(22)),
-            // 11
+            // 9
             block(
                 Vec::new(),
                 Terminator::Trap {
-                    code: TrapCode::DivisionByZero,
+                    trap: Trap::InvalidHostValue,
                     origin: OriginId(2),
                 },
             ),
-            // 12
+            // 10
             block(
                 Vec::new(),
                 Terminator::TailCall {
@@ -431,17 +398,17 @@ pub fn everything() -> Program {
         1,
         vec![block(vec![class(0, ScalarClass::I32, 0)], ret(0))],
     );
-    Program {
-        functions: vec![main, identity, closure, initializer, leaf],
-        entry: FuncId(0),
-        globals: vec![FuncId(3)],
-        constants: vec![
+    program(vec![main, identity, closure, initializer, leaf])
+        .with_globals(vec![FuncId(3)])
+        .with_constants(vec![
             Constant::Str("hello \u{e9}".to_owned()),
             Constant::Bytes(vec![0, 255, 1]),
             Constant::Atom("ok".to_owned()),
-        ],
-        origins: vec![origin("app/main.vib", 0, 5), origin("lib/util.vib", 7, 9)],
-    }
+        ])
+        .with_origins(vec![
+            origin("app/main.vib", 0, 5),
+            origin("lib/util.vib", 7, 9),
+        ])
 }
 
 /// The programs the determinism and object-shape tests use.
@@ -457,7 +424,7 @@ pub fn all() -> Vec<(&'static str, Program)> {
 
 /// A program with an intrinsic, which the generator refuses.
 pub fn with_intrinsic() -> Program {
-    let mut program = program(vec![function(
+    program(vec![function(
         "main",
         0,
         false,
@@ -474,7 +441,6 @@ pub fn with_intrinsic() -> Program {
             ],
             ret(1),
         )],
-    )]);
-    program.constants = vec![Constant::Str("x".to_owned())];
-    program
+    )])
+    .with_constants(vec![Constant::Str("x".to_owned())])
 }

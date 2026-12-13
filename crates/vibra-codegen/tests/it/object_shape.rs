@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::mem::{offset_of, size_of};
 
 use object::{BinaryFormat, Object, ObjectSection, ObjectSymbol, RelocationTarget};
-use vibra_exec::{Constant, MAX_SLOTS, Program, Terminator, verified};
+use vibra_exec::{Constant, MAX_SLOTS, Program, verified};
 use vibra_nexus_bridge::{
     ABI_VERSION, CONSTANT_ATOM, CONSTANT_BYTES, CONSTANT_STR, MAX_FRAME_SLOTS,
     PROGRAM_SYMBOL, ROUTINES, VibraConstant, VibraFunction, VibraOrigin, VibraProgram,
@@ -18,22 +18,6 @@ use crate::{TARGETS, emitted, inputs};
 
 fn routine_names() -> BTreeSet<&'static str> {
     ROUTINES.iter().map(|routine| routine.name).collect()
-}
-
-/// The registry symbols a program's host calls name, each once, in first-use
-/// order.
-fn host_symbols(program: &Program) -> Vec<&'static str> {
-    let mut symbols: Vec<&'static str> = Vec::new();
-    for function in &program.functions {
-        for block in &function.blocks {
-            if let Terminator::Host { row, .. } = &block.term
-                && !symbols.contains(&row.symbol)
-            {
-                symbols.push(row.symbol);
-            }
-        }
-    }
-    symbols
 }
 
 #[test]
@@ -256,9 +240,10 @@ fn check_descriptor(label: &str, program: &Program, bytes: &[u8]) {
         program.entry.0,
         "{label}"
     );
+    // The launcher concludes nothing from the entry's result.
     assert_eq!(
         image.u32(at(offset_of!(VibraProgram, entry_outcome))),
-        given.entry_outcome,
+        0,
         "{label}"
     );
 
@@ -346,23 +331,9 @@ fn check_descriptor(label: &str, program: &Program, bytes: &[u8]) {
         assert_eq!(bytes, expected, "{label}: constant {index}");
     }
 
-    // The host symbols.
+    // The host symbols: no kind names a host operation, so there is none.
     let (symbols, count) = image.table(at(offset_of!(VibraProgram, symbols)));
-    let expected = host_symbols(program);
-    assert_eq!(count, expected.len(), "{label}");
-    for (index, symbol) in expected.iter().enumerate() {
-        let place = symbols.expect("a table");
-        let row = (
-            place.0,
-            place.1
-                + u64::try_from(index * size_of::<VibraTable<u8>>()).expect("small"),
-        );
-        assert_eq!(
-            text(&image, image.table(row)),
-            *symbol,
-            "{label}: symbol {index}"
-        );
-    }
+    assert_eq!((symbols, count), (None, 0), "{label}");
 
     // The origins.
     let (origins, count) = image.table(at(offset_of!(VibraProgram, origins)));
@@ -411,19 +382,6 @@ fn the_descriptor_bytes_decode_to_the_program() {
                 object.as_bytes(),
             );
         }
-    }
-}
-
-#[test]
-fn the_host_symbols_are_deduplicated_in_first_use_order() {
-    let program = programs::everything();
-    // `main` names stdout, then stdin; no later function repeats either.
-    assert_eq!(host_symbols(&program), ["io.stdout-text", "io.stdin-text"]);
-    let repeated = programs::demo(2, false);
-    assert_eq!(host_symbols(&repeated), ["io.stdout-text"]);
-    for target in TARGETS {
-        let object = emitted(&program, &target);
-        check_descriptor("everything", &program, object.as_bytes());
     }
 }
 

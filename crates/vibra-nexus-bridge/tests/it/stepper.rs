@@ -8,9 +8,7 @@ use vibra_exec::{
     ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
 };
 use vibra_host_v1::{HostWorld, WorldProvider};
-use vibra_ir_v1::SourceOrigin;
-use vibra_ir_v1::boundary::TrapCode;
-use vibra_ir_v1::external::host::host_row;
+use vibra_ir::{SourceOrigin, Trap};
 use vibra_nexus::{Context, Outcome, admit, run};
 use vibra_nexus_eval::Evaluator;
 
@@ -51,29 +49,13 @@ fn function(
     slots: u32,
     blocks: Vec<Block>,
 ) -> Function {
-    Function {
-        name: name.to_owned(),
-        params,
-        env,
-        slots,
-        blocks,
-    }
-}
-
-fn stdout(arg: u32, dst: u32, resume: u32, origin: u32) -> Terminator {
-    Terminator::Host {
-        row: host_row("io.stdout-text").unwrap(),
-        args: vec![Slot(arg)],
-        dst: Slot(dst),
-        resume: BlockId(resume),
-        origin: OriginId(origin),
-    }
+    Function::new(name, params, env, slots, blocks)
 }
 
 fn origin(start: usize) -> SourceOrigin {
     SourceOrigin::new(
         "app/main.vib",
-        vibra_diagnostics_v1::ByteSpan::new(start, start + 1),
+        vibra_diagnostics::ByteSpan::new(start, start + 1),
     )
 }
 
@@ -117,12 +99,12 @@ pub fn demo(rounds: u64, trap: bool) -> Program {
         block(
             Vec::new(),
             Terminator::Trap {
-                code: TrapCode::DivisionByZero,
+                trap: Trap::InvalidHostValue,
                 origin: OriginId(2),
             },
         )
     } else {
-        block(vec![drop(1), drop(3)], ret(2))
+        block(Vec::new(), ret(2))
     };
     let main = function(
         "main",
@@ -146,26 +128,12 @@ pub fn demo(rounds: u64, trap: bool) -> Program {
                     resume: BlockId(1),
                 },
             ),
-            block(
-                vec![
-                    drop(0),
-                    Inst::Constant {
-                        dst: Slot(3),
-                        constant: ConstId(0),
-                    },
-                ],
-                stdout(3, 1, 2, 1),
-            ),
+            block(vec![drop(0)], Terminator::Jump(BlockId(2))),
             end,
         ],
     );
-    Program {
-        functions: vec![main, hop("even", 2), hop("odd", 1)],
-        entry: FuncId(0),
-        globals: Vec::new(),
-        constants: vec![Constant::Str("done\n".to_owned())],
-        origins: vec![origin(10), origin(20)],
-    }
+    Program::new(vec![main, hop("even", 2), hop("odd", 1)], FuncId(0))
+        .with_origins(vec![origin(10), origin(20)])
 }
 
 pub fn demo_with_arity_defect() -> Program {
@@ -225,13 +193,7 @@ pub fn deep(n: u64) -> Program {
             block(vec![op(5, ScalarOp::I64Add, 4, 3)], ret(5)),
         ],
     );
-    Program {
-        functions: vec![main, count],
-        entry: FuncId(0),
-        globals: Vec::new(),
-        constants: Vec::new(),
-        origins: Vec::new(),
-    }
+    Program::new(vec![main, count], FuncId(0))
 }
 
 pub fn module_value() -> Program {
@@ -267,24 +229,17 @@ pub fn module_value() -> Program {
         0,
         false,
         2,
-        vec![
-            block(
-                vec![Inst::Constant {
-                    dst: Slot(0),
-                    constant: ConstId(0),
-                }],
-                stdout(0, 1, 1, 0),
-            ),
-            block(vec![drop(1)], ret(0)),
-        ],
+        vec![block(
+            vec![Inst::Constant {
+                dst: Slot(0),
+                constant: ConstId(0),
+            }],
+            ret(0),
+        )],
     );
-    Program {
-        functions: vec![main, initializer],
-        entry: FuncId(0),
-        globals: vec![FuncId(1)],
-        constants: vec![Constant::Str("init\n".to_owned())],
-        origins: Vec::new(),
-    }
+    Program::new(vec![main, initializer], FuncId(0))
+        .with_globals(vec![FuncId(1)])
+        .with_constants(vec![Constant::Str("init\n".to_owned())])
 }
 
 /// Runs `program` on the stepper to its end, continuing after every yield.

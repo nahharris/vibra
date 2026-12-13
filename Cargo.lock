@@ -1119,8 +1119,9 @@ name = "vibra-build"
 version = "0.0.1"
 dependencies = [
  "vibra-codegen",
+ "vibra-diagnostics",
  "vibra-exec",
- "vibra-ir-v1",
+ "vibra-ir",
  "vibra-lower",
 ]
 
@@ -1144,10 +1145,12 @@ dependencies = [
  "cranelift-module",
  "cranelift-object",
  "object",
- "vibra-diagnostics-v1",
+ "vibra-diagnostics",
  "vibra-exec",
+ "vibra-ir",
  "vibra-ir-v1",
  "vibra-nexus-bridge",
+ "vibra-nexus-eval",
 ]
 
 [[package]]
@@ -1178,8 +1181,8 @@ version = "0.0.1"
 name = "vibra-exec"
 version = "0.0.1"
 dependencies = [
- "vibra-diagnostics-v1",
- "vibra-ir-v1",
+ "vibra-diagnostics",
+ "vibra-ir",
 ]
 
 [[package]]
@@ -1248,8 +1251,9 @@ dependencies = [
 name = "vibra-lower"
 version = "0.0.1"
 dependencies = [
+ "vibra-diagnostics",
  "vibra-exec",
- "vibra-ir-v1",
+ "vibra-ir",
 ]
 
 [[package]]
@@ -1279,9 +1283,10 @@ dependencies = [
 name = "vibra-nexus-bridge"
 version = "0.0.1"
 dependencies = [
- "vibra-diagnostics-v1",
+ "vibra-diagnostics",
  "vibra-exec",
  "vibra-host-v1",
+ "vibra-ir",
  "vibra-ir-v1",
  "vibra-nexus",
  "vibra-nexus-bridge",
@@ -1292,9 +1297,10 @@ dependencies = [
 name = "vibra-nexus-eval"
 version = "0.0.1"
 dependencies = [
- "vibra-diagnostics-v1",
+ "vibra-diagnostics",
  "vibra-exec",
  "vibra-host-v1",
+ "vibra-ir",
  "vibra-ir-v1",
  "vibra-nexus",
 ]

@@ -151,11 +151,15 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
     // The execution IR sits downstream of checked IR and knows no runtime, no
     // value layout, and no target (docs/roadmap/nexus/decisions.md, N4). Its
     // tests build source origins, which need a span.
-    ("vibra-exec", &["vibra-diagnostics-v1", "vibra-ir-v1"]),
+    ("vibra-exec", &["vibra-diagnostics", "vibra-ir"]),
     // The lowering is the one crate that knows both the checked IR and the
     // execution IR (docs/roadmap/nexus/design.md, section 1). It reaches no
-    // runtime and no checker; its differential tests live in the harness.
-    ("vibra-lower", &["vibra-exec", "vibra-ir-v1"]),
+    // runtime and no checker; its tests build checked programs by hand, whose
+    // origins need a span.
+    (
+        "vibra-lower",
+        &["vibra-diagnostics", "vibra-exec", "vibra-ir"],
+    ),
     // Nexus owns execution state and reaches the host provider. It does not
     // depend on the execution IR or on a code generator: whatever executes a
     // program's blocks drives it through its transfers (N5).
@@ -164,14 +168,17 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
         &["vibra-host-v1", "vibra-ir-v1", "vibra-native-v1"],
     ),
     // The reference stepper joins the two: verified execution IR, run on
-    // Nexus with no generated code (N6). It is a test instrument, and its
-    // tests supply a host world and spans.
+    // Nexus with no generated code (N6). It names `vibra-ir` for the traps and
+    // integer types of the execution IR, and `vibra-ir-v1` for what Nexus
+    // takes: its trap codes, numeric types, and arena kinds. It is a test
+    // instrument, and its tests supply a host world and spans.
     (
         "vibra-nexus-eval",
         &[
-            "vibra-diagnostics-v1",
+            "vibra-diagnostics",
             "vibra-exec",
             "vibra-host-v1",
+            "vibra-ir",
             "vibra-ir-v1",
             "vibra-nexus",
         ],
@@ -182,13 +189,15 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
     // (`the_bridge_carries_no_compiler_ir`): the archive linked into user
     // programs carries no compiler IR. Its tests drive hand-written step
     // functions against the reference stepper, which needs the execution IR
-    // and the stepper, and spans for the origin table.
+    // and the stepper, and the origins and traps of `vibra-ir` with spans for
+    // the programs the stepper runs.
     (
         "vibra-nexus-bridge",
         &[
-            "vibra-diagnostics-v1",
+            "vibra-diagnostics",
             "vibra-exec",
             "vibra-host-v1",
+            "vibra-ir",
             "vibra-ir-v1",
             "vibra-nexus",
             "vibra-nexus-eval",
@@ -197,25 +206,36 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
     // The code generator: verified execution IR in, a native object out. It
     // is written against the bridge's contract (the ABI constants, the
     // descriptor types, and the routine table) and is the only crate that
-    // names Cranelift (N12). Its tests build spans for the origin table.
+    // names Cranelift (N12). It names `vibra-ir` for the traps and integer
+    // types of the execution IR, and `vibra-ir-v1` for one thing: the number
+    // the runtime gives a trap. Its tests build spans for the origin table and
+    // read the stepper's list of kinds.
     (
         "vibra-codegen",
         &[
-            "vibra-diagnostics-v1",
+            "vibra-diagnostics",
             "vibra-exec",
+            "vibra-ir",
             "vibra-ir-v1",
             "vibra-nexus-bridge",
+            "vibra-nexus-eval",
         ],
     ),
     // The build driver: toolchain discovery and the link driver (X3-07). It
     // lowers, verifies, generates, and links, so it names the lowering, the
-    // execution IR, the generator, and the checked IR for the entry's result
-    // type. It is not a semantic crate: it reads the environment, starts the
-    // linker, and writes files, in one module (`system`). No command depends on
-    // it yet.
+    // execution IR, the generator, and the checked IR it is given. It is not
+    // a semantic crate: it reads the environment, starts the linker, and
+    // writes files, in one module (`system`). No command depends on it yet.
+    // Its tests build a checked program by hand, whose origins need a span.
     (
         "vibra-build",
-        &["vibra-codegen", "vibra-exec", "vibra-ir-v1", "vibra-lower"],
+        &[
+            "vibra-codegen",
+            "vibra-diagnostics",
+            "vibra-exec",
+            "vibra-ir",
+            "vibra-lower",
+        ],
     ),
     // The file-scope adapter, on Windows, Linux, and macOS. It knows no
     // language: it opens files below a held directory handle. Only
@@ -623,8 +643,8 @@ const SEMANTIC_CRATES: &[&str] = &[
     "vibra-actors",
     "vibra-lower",
     // It maps the execution IR to machine code from explicit inputs (the
-    // verified program, a target, and two numbers) and writes no file: the
-    // caller receives the object's bytes.
+    // verified program, a target, and the registry's minor version) and
+    // writes no file: the caller receives the object's bytes.
     "vibra-codegen",
     "vibra-nexus",
     "vibra-nexus-bridge",
@@ -1186,11 +1206,13 @@ fn the_bridge_carries_no_compiler_ir() {
         section("dev-dependencies").is_subset(&BTreeSet::from([
             // Itself, for the library feature its tests link under.
             BRIDGE_CRATE.to_owned(),
-            "vibra-diagnostics-v1".to_owned(),
+            "vibra-diagnostics".to_owned(),
             "vibra-exec".to_owned(),
+            "vibra-ir".to_owned(),
             "vibra-nexus-eval".to_owned()
         ])),
-        "tests may use the stepper, the execution IR, and spans"
+        "tests may use the stepper, the execution IR, and the origins, traps, \
+         and spans its programs take"
     );
     let compiler = [
         "vibra-exec",

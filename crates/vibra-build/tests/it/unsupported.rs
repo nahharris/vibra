@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use vibra_build::{BuildError, BuildOptions, Inputs, Target, Toolchain, build_program};
 use vibra_exec::{FuncId, Program};
 
-fn options(target: Target) -> BuildOptions {
+pub(crate) fn options(target: Target) -> BuildOptions {
     BuildOptions {
         target,
         toolchain: Toolchain {
@@ -21,19 +21,10 @@ fn options(target: Target) -> BuildOptions {
 }
 
 fn empty() -> Program {
-    Program {
-        functions: Vec::new(),
-        entry: FuncId(0),
-        globals: Vec::new(),
-        constants: Vec::new(),
-        origins: Vec::new(),
-    }
+    Program::new(Vec::new(), FuncId(0))
 }
 
-const INPUTS: Inputs = Inputs {
-    entry_outcome: 0,
-    registry_minor: 0,
-};
+const INPUTS: Inputs = Inputs { registry_minor: 0 };
 
 #[test]
 fn the_linux_target_is_unsupported_and_nothing_is_written() {
