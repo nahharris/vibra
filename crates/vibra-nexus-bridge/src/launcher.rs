@@ -10,8 +10,9 @@
 
 use std::io::Write;
 
+use vibra_ir::authority::Entered;
 use vibra_ir::authority::HostContext;
-use vibra_nexus::{Context, Outcome, Trap, UNBOUNDED, run};
+use vibra_nexus::{Context, Trap, UNBOUNDED};
 
 use crate::abi::VibraProgram;
 use crate::admission::{Admitted, Refusal, admit};
@@ -42,9 +43,9 @@ pub const SYSTEM_MEMORY_LIMIT: u64 = 256 * 1024 * 1024;
 /// How a launch ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Finished {
-    /// The entry returned `void` or `ok`.
+    /// The entry returned the `ExitCode` zero, `void`, or `ok`.
     Completed,
-    /// The entry returned `err`.
+    /// The entry returned a non-zero `ExitCode`, or `err`.
     ProgramFailed,
     /// A trap stopped the program.
     Trapped(Trap),
@@ -124,31 +125,14 @@ pub(crate) fn run_admitted<T>(
 ) -> (Execution, T) {
     let generated = Generated::new(admitted);
     let mut ctx = Context::new(limit, generated.globals(), host);
-    let finished = if generated.start(&mut ctx).is_err() {
-        Finished::MemoryExhausted
-    } else {
-        loop {
-            match run(&mut ctx, &generated, quota) {
-                Outcome::Yielded => {}
-                Outcome::Completed => {
-                    let failed = generated
-                        .admitted()
-                        .entry_err_variant()
-                        .is_some_and(|variant| ctx.result_is_variant(variant));
-                    break if failed {
-                        Finished::ProgramFailed
-                    } else {
-                        Finished::Completed
-                    };
-                }
-                Outcome::Trapped(trap) => break Finished::Trapped(trap),
-                Outcome::MemoryExhausted => break Finished::MemoryExhausted,
-                // `Outcome` is `non_exhaustive`: an outcome this launcher does
-                // not know is a host-side failure.
-                _ => break Finished::MemoryExhausted,
-            }
-        }
-    };
+    // The launcher binds no grant, so it names no parameter and no binding:
+    // admission refused a descriptor whose entry takes one. It gives no
+    // origin table either: it describes a trap's origin from the ordinal the
+    // context recorded.
+    let entered = generated
+        .entry(&[], &[], quota, limit)
+        .enter_in(&mut ctx, &[]);
+    let finished = finished(generated.admitted(), &ctx, &entered);
     let trap_origin = match &finished {
         Finished::Trapped(trap) => describe_origin(generated.admitted(), trap.origin),
         _ => None,
@@ -164,6 +148,39 @@ pub(crate) fn run_admitted<T>(
         finished,
     };
     (execution, observed)
+}
+
+/// How the run that answered `entered` and left `ctx` ended.
+///
+/// A returned `ExitCode` is an application code: zero completed, and any
+/// other is the program's failure. An entry that returned another value is
+/// the defect of the run with no trap recorded and no frame left; its value
+/// is still the context's result, and the descriptor's `entry_outcome` says
+/// whether it is an `err`.
+fn finished(admitted: &Admitted, ctx: &Context<'_>, entered: &Entered) -> Finished {
+    match entered {
+        Entered::Returned(0) => Finished::Completed,
+        Entered::Returned(_) => Finished::ProgramFailed,
+        Entered::MemoryExhausted => Finished::MemoryExhausted,
+        Entered::Trap { trap, .. } => match ctx.trap_record() {
+            Some(recorded) => Finished::Trapped(recorded),
+            None if ctx.depth() == 0 => {
+                let failed = admitted
+                    .entry_err_variant()
+                    .is_some_and(|variant| ctx.result_is_variant(variant));
+                if failed {
+                    Finished::ProgramFailed
+                } else {
+                    Finished::Completed
+                }
+            }
+            // A step that stopped the program and recorded no trap.
+            None => Finished::Trapped(Trap {
+                trap: *trap,
+                origin: 0,
+            }),
+        },
+    }
 }
 
 fn describe_origin(admitted: &Admitted, ordinal: u32) -> Option<String> {

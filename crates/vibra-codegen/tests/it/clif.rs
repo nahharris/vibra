@@ -380,6 +380,9 @@ fn the_generated_ir_matches_the_fixture_shape() {
         ("module-value", programs::module_value()),
         ("everything", programs::everything()),
         ("compiler-rows", programs::compiler_rows()),
+        ("entry-required", programs::entry_required()),
+        ("entry-optional", programs::entry_optional()),
+        ("entry-two", programs::entry_two()),
     ];
     for (name, program) in &programs {
         let proof = verified(program).expect("verified");
@@ -425,6 +428,84 @@ fn the_demo_main_is_the_fixture_main() {
             "nexus_ret",
         ]
     );
+}
+
+/// 06 Native execution: "Generated code names slots and calls runtime
+/// routines." A parameter of the entry is a slot: the step function of an
+/// entry with two parameters calls the routines of its instructions and no
+/// other, its row of the descriptor declares the frame that holds the two
+/// slots, and the object is the same whatever the leaves are.
+#[test]
+fn the_emitted_entry_holds_its_parameters_as_slots_and_calls_no_routine_for_them() {
+    use std::mem::{offset_of, size_of};
+
+    use vibra_exec::InstKind;
+    use vibra_nexus_bridge::{PROGRAM_SYMBOL, VibraFunction, VibraProgram};
+
+    use crate::image::{self, Image};
+
+    let program = programs::entry_two();
+    assert!(program.kinds().contains(&InstKind::EntryParams));
+    assert_eq!(program.entry_params.len(), 2);
+    let entry = &program.functions[0];
+    assert_eq!((entry.params, entry.slots), (2, 4));
+    let proof = verified(&program).expect("verified");
+    // The same program with other leaves, and other variants of the `Option`.
+    let renamed = programs::entry_of_two_leaves("@other", ("@elsewhere", 5, 9));
+    assert_ne!(renamed.entry_params, program.entry_params);
+    let renamed_proof = verified(&renamed).expect("verified");
+    for target in TARGETS {
+        let (object, listing) =
+            emit_with_listing(proof, &target, &inputs(&program)).expect("listing");
+        assert_eq!(listing.functions.len(), 1);
+        let text = &listing.functions[0];
+        let named = declarations(text, &listing.routines);
+        // The trap of an unknown block, then the entry's one block: the two
+        // releases, the scalar, the build, and the return.
+        assert_eq!(
+            calls_in_order(text, &named),
+            [
+                "nexus_trap",
+                "nexus_drop",
+                "nexus_drop",
+                "nexus_scalar",
+                "nexus_build",
+                "nexus_ret",
+            ],
+            "{}",
+            target.triple()
+        );
+        check_function("the entry", entry, text, &listing.routines);
+
+        // The entry's row of the descriptor: the frame of four slots, of
+        // which the first two are the parameters.
+        let file = image::parse(object.as_bytes());
+        let image = Image::new(&file);
+        let base = image::symbol_place(&file, PROGRAM_SYMBOL).expect("the descriptor");
+        let at = |offset: usize| (base.0, base.1 + u64::try_from(offset).unwrap());
+        assert_eq!(image.u32(at(offset_of!(VibraProgram, entry))), 0);
+        let (functions, count) = image.table(at(offset_of!(VibraProgram, functions)));
+        assert_eq!(count, 1);
+        let row = functions.expect("a function table");
+        let field = |offset: usize| (row.0, row.1 + u64::try_from(offset).unwrap());
+        assert_eq!(size_of::<VibraFunction>(), 24);
+        assert_eq!(image.u32(field(offset_of!(VibraFunction, slots))), 4);
+        assert_eq!(image.u32(field(offset_of!(VibraFunction, params))), 2);
+
+        // Nothing of a leaf is in the object: no name, and no byte that
+        // depends on one.
+        for leaf in ["@dir", "@log"] {
+            let bytes = leaf.as_bytes();
+            assert!(
+                !object.as_bytes().windows(bytes.len()).any(|at| at == bytes),
+                "the object names `{leaf}`"
+            );
+        }
+        let other = emit_with_listing(renamed_proof, &target, &inputs(&renamed))
+            .expect("listing")
+            .0;
+        assert_eq!(other, object, "{}", target.triple());
+    }
 }
 
 #[test]

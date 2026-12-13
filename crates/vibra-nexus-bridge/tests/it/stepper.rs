@@ -1,18 +1,29 @@
 //! The same programs as execution IR, run by the reference stepper: the
 //! expectation the bridge must reproduce. These are the programs of
 //! `crates/vibra-nexus-eval/tests/it/main.rs`, and `docs/roadmap/nexus/validation.md`
-//! maps their tests to the exit clauses.
+//! maps their tests to the exit clauses. The programs whose entry has
+//! parameters are those of `crates/vibra-nexus-eval/tests/it/grants.rs`.
+//!
+//! The stepper and the step functions of `fixture` are both entered by
+//! `vibra_nexus::entry::Run`, through `fixture::run_entry`.
 
 use vibra_exec::{
-    Block, BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst,
-    ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
+    Block, BlockId, Callee, ConstId, Constant, EntryParam, FuncId, Function, GlobalId,
+    Inst, ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
 };
+use vibra_ir::authority::{Entered, GrantToken};
 use vibra_ir::external::CompilerIntrinsic;
 use vibra_ir::{SourceOrigin, Trap};
-use vibra_nexus::{Cell, Context, Outcome, UNBOUNDED, admit, run};
+use vibra_nexus::{Cell, Halt, Outcome, UNBOUNDED, admit};
+use vibra_nexus_bridge::{
+    CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, EXIT_ADMISSION_REFUSED, Finished,
+    KIND_LIST, KIND_RECORD, KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER, Malformed, Refusal,
+};
 use vibra_nexus_eval::Evaluator;
 
-use crate::fixture::{self, LIMIT, Ran, Refusing, run_bridge};
+use crate::fixture::{
+    self, Binding, End, Fixture, Hold, LIMIT, Left, Ran, Refusing, run_bridge,
+};
 
 fn scalar(dst: u32, bits: u64) -> Inst {
     Inst::Scalar {
@@ -242,27 +253,10 @@ pub fn module_value() -> Program {
         .with_constants(vec![Constant::Str("init\n".to_owned())])
 }
 
-/// Runs `program` on the stepper to its end, continuing after every yield.
+/// Runs `program`, whose entry has no parameter, on the stepper to its end,
+/// continuing after every yield.
 pub fn execute(program: &Program, limit: u64, quota: u64) -> Ran {
-    let code = Evaluator::new(program).expect("valid execution IR");
-    admit(&code.requirements()).expect("an admissible program");
-    let mut host = Refusing::default();
-    let mut ctx = Context::new(limit, code.globals(), &mut host);
-    code.start(&mut ctx).expect("room for the entry frame");
-    let outcome = loop {
-        match run(&mut ctx, &code, quota) {
-            Outcome::Yielded => {}
-            other => break other,
-        }
-    };
-    let (result, stats, live) = (ctx.result(), ctx.stats(), ctx.live_size());
-    Ran {
-        outcome,
-        requests: host.requests,
-        result,
-        stats,
-        live,
-    }
+    enter_stepper(program, &[], limit, quota).ran
 }
 
 // -- the compiler rows ---------------------------------------------------------
@@ -477,4 +471,660 @@ fn a_long_row_charges_the_same_quota_through_the_routine() {
             assert_eq!(ran.live, 0, "{names:?}, quota {quota}");
         }
     }
+}
+
+// -- the entry through `Run` ---------------------------------------------------
+
+/// The two quotas every case runs at: a yield at every checkpoint, and none.
+const QUOTAS: [u64; 2] = [1, UNBOUNDED];
+
+const DIR: GrantToken = GrantToken::new(41, 3, 1);
+const LOG: GrantToken = GrantToken::new(41, 8, 5);
+
+fn bound(leaf: &str, token: GrantToken) -> Binding {
+    (leaf.to_owned(), Some(token))
+}
+
+fn absent(leaf: &str) -> Binding {
+    (leaf.to_owned(), None)
+}
+
+fn required(leaf: &str) -> EntryParam {
+    EntryParam {
+        leaf: leaf.to_owned(),
+        optional: None,
+    }
+}
+
+fn optional(leaf: &str, some: u32, none: u32) -> EntryParam {
+    EntryParam {
+        leaf: leaf.to_owned(),
+        optional: Some((some, none)),
+    }
+}
+
+/// The scalar class a code of the routines names.
+fn class_of(code: u32) -> ScalarClass {
+    match code {
+        CLASS_I32 => ScalarClass::I32,
+        CLASS_I64 => ScalarClass::I64,
+        CLASS_F32 => ScalarClass::F32,
+        CLASS_F64 => ScalarClass::F64,
+        other => panic!("{other} is no class code"),
+    }
+}
+
+/// The object kind a code of the routines names.
+fn kind_of(code: u32) -> ObjectKind {
+    match code {
+        KIND_TUPLE => ObjectKind::Tuple,
+        KIND_LIST => ObjectKind::List,
+        KIND_RECORD => ObjectKind::Record,
+        KIND_VARIANT => ObjectKind::Enum,
+        KIND_WRAPPER => ObjectKind::Wrapper,
+        other => panic!("{other} is no kind code"),
+    }
+}
+
+/// An `I32` scalar, the class of a `U8`.
+fn code(dst: u32, bits: u64) -> Inst {
+    Inst::Scalar {
+        dst: Slot(dst),
+        class: ScalarClass::I32,
+        bits,
+    }
+}
+
+fn build(dst: u32, kind: ObjectKind, cells: &[u32]) -> Inst {
+    Inst::Build {
+        dst: Slot(dst),
+        kind,
+        variant: 0,
+        cells: cells.iter().copied().map(Slot).collect(),
+    }
+}
+
+/// An `ExitCode` in `dst`: the wrapper of the code in `src`, which it consumes.
+fn wrap(dst: u32, src: u32) -> Inst {
+    build(dst, ObjectKind::Wrapper, &[src])
+}
+
+fn cell(dst: u32, object: u32) -> Inst {
+    Inst::Cell {
+        dst: Slot(dst),
+        object: Slot(object),
+        index: 0,
+    }
+}
+
+fn call(function: u32, args: &[u32], dst: u32, resume: u32) -> Terminator {
+    Terminator::Call {
+        callee: Callee::Direct(FuncId(function)),
+        args: args.iter().copied().map(Slot).collect(),
+        dst: Slot(dst),
+        resume: BlockId(resume),
+    }
+}
+
+fn tail_call(function: u32, args: &[u32]) -> Terminator {
+    Terminator::TailCall {
+        callee: Callee::Direct(FuncId(function)),
+        args: args.iter().copied().map(Slot).collect(),
+    }
+}
+
+/// An entry with no parameter that calls a function and returns what it
+/// answers; `end` says what that function does.
+pub fn ending(end: End) -> Program {
+    let value = |class: u32, bits: u64| Inst::Scalar {
+        dst: Slot(0),
+        class: class_of(class),
+        bits,
+    };
+    let (insts, term) = match end {
+        End::Returns(class, bits) => (vec![value(class, bits)], ret(0)),
+        End::Wraps(class, bits) => (vec![value(class, bits), wrap(1, 0)], ret(1)),
+        End::WrapsReference => (
+            vec![code(0, 7), build(1, ObjectKind::Tuple, &[0]), wrap(2, 1)],
+            ret(2),
+        ),
+        End::Builds(kind) => (vec![code(0, 7), build(1, kind_of(kind), &[0])], ret(1)),
+        End::Traps(trap, origin) => (
+            Vec::new(),
+            Terminator::Trap {
+                trap,
+                origin: OriginId(origin),
+            },
+        ),
+    };
+    let main = function(
+        "main",
+        0,
+        false,
+        1,
+        vec![
+            block(Vec::new(), call(1, &[], 0, 1)),
+            block(Vec::new(), ret(0)),
+        ],
+    );
+    let end = function("end", 0, false, 3, vec![block(insts, term)]);
+    Program::new(vec![main, end], FuncId(0)).with_origins(vec![origin(10), origin(20)])
+}
+
+/// An entry of one optional leaf that returns the `ExitCode` 1 in the branch
+/// of `some`, 2 in the branch of `none`, and 3 for any other variant.
+pub fn chooses(some: u32, none: u32) -> Program {
+    let targets = (0..=some.max(none))
+        .map(|variant| {
+            BlockId(if variant == some {
+                1
+            } else if variant == none {
+                2
+            } else {
+                3
+            })
+        })
+        .collect();
+    let answer = |bits: u64| block(vec![code(2, bits), wrap(3, 2)], ret(3));
+    let main = function(
+        "main",
+        1,
+        false,
+        4,
+        vec![
+            block(
+                vec![Inst::Variant {
+                    dst: Slot(1),
+                    object: Slot(0),
+                }],
+                Terminator::Switch {
+                    value: Slot(1),
+                    targets,
+                    default: BlockId(3),
+                },
+            ),
+            answer(1),
+            answer(2),
+            answer(3),
+        ],
+    );
+    Program::new(vec![main], FuncId(0))
+        .with_entry_params(vec![optional("@log", some, none)])
+}
+
+/// An entry of one optional leaf that returns the payload of its parameter.
+pub fn payload(some: u32, none: u32) -> Program {
+    let main = function("main", 1, false, 2, vec![block(vec![cell(1, 0)], ret(1))]);
+    Program::new(vec![main], FuncId(0))
+        .with_entry_params(vec![optional("@log", some, none)])
+}
+
+/// An entry of one required leaf; `hold` says what it does with the grant.
+pub fn holds(hold: Hold) -> Program {
+    let pass = || function("pass", 1, false, 1, vec![block(Vec::new(), ret(0))]);
+    let hands_on = || {
+        function(
+            "handsOn",
+            1,
+            false,
+            1,
+            vec![block(Vec::new(), tail_call(2, &[0]))],
+        )
+    };
+    let after = || vec![block(Vec::new(), ret(1))];
+    let (slots, insts, term, more, functions) = match hold {
+        Hold::Returned => (1, Vec::new(), ret(0), Vec::new(), Vec::new()),
+        Hold::Moved => {
+            let moved = Inst::Move {
+                dst: Slot(1),
+                src: Slot(0),
+            };
+            (2, vec![moved], ret(1), Vec::new(), Vec::new())
+        }
+        Hold::Copied => {
+            let copied = Inst::Copy {
+                dst: Slot(1),
+                src: Slot(0),
+            };
+            (2, vec![copied, drop(0)], ret(1), Vec::new(), Vec::new())
+        }
+        Hold::Called => (2, Vec::new(), call(1, &[0], 1, 1), after(), vec![pass()]),
+        Hold::TailCalled => {
+            (1, Vec::new(), tail_call(1, &[0]), Vec::new(), vec![pass()])
+        }
+        Hold::CalledThenTailCalled => (
+            2,
+            Vec::new(),
+            call(1, &[0], 1, 1),
+            after(),
+            vec![hands_on(), pass()],
+        ),
+        Hold::InTuple => (
+            3,
+            vec![build(1, ObjectKind::Tuple, &[0]), cell(2, 1), drop(1)],
+            ret(2),
+            Vec::new(),
+            Vec::new(),
+        ),
+        Hold::Released => (
+            3,
+            vec![drop(0), code(1, 4), wrap(2, 1)],
+            ret(2),
+            Vec::new(),
+            Vec::new(),
+        ),
+        Hold::ReadAsTuple => (2, vec![cell(1, 0)], ret(1), Vec::new(), Vec::new()),
+        Hold::Trapped => (
+            1,
+            Vec::new(),
+            Terminator::Trap {
+                trap: Trap::InvalidCheckedProgram,
+                origin: OriginId(1),
+            },
+            Vec::new(),
+            Vec::new(),
+        ),
+    };
+    let mut blocks = vec![block(insts, term)];
+    blocks.extend(more);
+    let mut all = vec![function("main", 1, false, slots, blocks)];
+    all.extend(functions);
+    Program::new(all, FuncId(0))
+        .with_entry_params(vec![required("@dir")])
+        .with_origins(vec![origin(10)])
+}
+
+/// An entry of two leaves, the second optional, that returns the parameter
+/// `kept`, 0 or 1, and releases the other.
+pub fn two(kept: u32) -> Program {
+    let main = function(
+        "main",
+        2,
+        false,
+        2,
+        vec![block(vec![drop(1 - kept)], ret(kept))],
+    );
+    Program::new(vec![main], FuncId(0))
+        .with_entry_params(vec![required("@dir"), optional("@log", 1, 0)])
+}
+
+/// Enters `program` on the stepper through `Run`, with `bindings`.
+pub fn enter_stepper(
+    program: &Program,
+    bindings: &[Binding],
+    limit: u64,
+    quota: u64,
+) -> Left {
+    let code = Evaluator::new(program).expect("valid execution IR");
+    admit(&code.requirements()).expect("an admissible program");
+    let params = code.entry_params();
+    let run = code.entry(&params, quota, limit);
+    fixture::run_entry(&run, code.globals(), bindings)
+}
+
+/// Enters `program` on the stepper and the step functions `generated` builds
+/// on the bridge, each through `Run` with `bindings`, at a quota of one and
+/// unbounded. The two observations are equal at each quota: the `Entered`
+/// value, the result, its token, the counters, and the bytes left live. A
+/// quota changes the count of yields and nothing else. Answers what the
+/// unbounded run left.
+fn both_ways(
+    name: &str,
+    program: &Program,
+    generated: impl Fn() -> Fixture,
+    bindings: &[Binding],
+    limit: u64,
+) -> Left {
+    let params = Evaluator::new(program)
+        .expect("valid execution IR")
+        .entry_params();
+    let [sliced, whole] = QUOTAS.map(|quota| {
+        let stepped = enter_stepper(program, bindings, limit, quota);
+        let ran = fixture::enter_bridge(
+            &generated(),
+            &params,
+            &program.origins,
+            bindings,
+            limit,
+            quota,
+        );
+        assert_eq!(
+            ran, stepped,
+            "{name}, quota {quota}: generated code and the stepper differ"
+        );
+        assert_eq!(ran.ran.requests, 0, "{name}: entering asks nothing");
+        ran
+    });
+    assert_eq!(sliced.entered, whole.entered, "{name}: the quota's ending");
+    assert_eq!(sliced.token, whole.token, "{name}: the quota's result");
+    assert_eq!(sliced.ran.result, whole.ran.result, "{name}");
+    assert_eq!(sliced.ran.live, whole.ran.live, "{name}");
+    assert_eq!(
+        (sliced.ran.stats.max_depth, sliced.ran.stats.tail_transfers),
+        (whole.ran.stats.max_depth, whole.ran.stats.tail_transfers),
+        "{name}: the quota's counters"
+    );
+    assert_eq!(whole.ran.stats.yields, 0, "{name}: no quota, no yield");
+    whole
+}
+
+/// The defect of a toolchain, with no origin.
+const DEFECT: (Trap, Option<SourceOrigin>) = (Trap::InvalidCheckedProgram, None);
+
+/// The code an entry returned, or the trap and the origin it stopped with.
+type Ending = Result<u8, (Trap, Option<SourceOrigin>)>;
+
+/// The ending of a run that did not reach its limit, and `None` for one that
+/// did.
+fn ended(entered: &Entered) -> Option<Ending> {
+    match entered {
+        Entered::Returned(code) => Some(Ok(*code)),
+        Entered::Trap { trap, origin, .. } => Some(Err((*trap, origin.clone()))),
+        Entered::MemoryExhausted => None,
+    }
+}
+
+/// 06 Native execution: "The stepper and generated code share these
+/// transfers." Every ending of a run, on step functions written by hand and
+/// on the stepper: an entry that returns an `ExitCode` is `Returned` of its
+/// code and leaves nothing live; one that returns anything else is the defect
+/// of an invalid checked program with no origin (06 Entry outcome: the
+/// entry's "result is `ExitCode`, a wrapper over `U8`"); a trap keeps its
+/// code and the origin record its ordinal names; and a run past its limit is
+/// memory exhaustion.
+#[test]
+fn a_run_ends_the_same_on_generated_code_and_on_the_stepper() {
+    let host_value = Trap::InvalidHostValue;
+    let checked = Trap::InvalidCheckedProgram;
+    let cases: [(&str, End, Ending); 15] = [
+        ("the code 0", End::Wraps(CLASS_I32, 0), Ok(0)),
+        ("the code 7", End::Wraps(CLASS_I32, 7), Ok(7)),
+        (
+            "the code 7, built as a wrapper",
+            End::Builds(KIND_WRAPPER),
+            Ok(7),
+        ),
+        ("the code 255", End::Wraps(CLASS_I32, 255), Ok(255)),
+        ("a bare 7", End::Returns(CLASS_I32, 7), Err(DEFECT)),
+        ("a bare 0", End::Returns(CLASS_I32, 0), Err(DEFECT)),
+        ("a wrapper of 256", End::Wraps(CLASS_I32, 256), Err(DEFECT)),
+        (
+            "a wrapper of the greatest 32-bit scalar",
+            End::Wraps(CLASS_I32, u64::from(u32::MAX)),
+            Err(DEFECT),
+        ),
+        (
+            "a wrapper of a 64-bit 7",
+            End::Wraps(CLASS_I64, 7),
+            Err(DEFECT),
+        ),
+        (
+            "a wrapper of a float",
+            End::Wraps(CLASS_F64, 0),
+            Err(DEFECT),
+        ),
+        ("a wrapper of a reference", End::WrapsReference, Err(DEFECT)),
+        ("a tuple of 7", End::Builds(KIND_TUPLE), Err(DEFECT)),
+        (
+            "a trap at the second origin",
+            End::Traps(host_value, 2),
+            Err((host_value, Some(origin(20)))),
+        ),
+        (
+            "a trap at the first origin",
+            End::Traps(checked, 1),
+            Err((checked, Some(origin(10)))),
+        ),
+        (
+            "a trap with no origin",
+            End::Traps(host_value, 0),
+            Err((host_value, None)),
+        ),
+    ];
+    for (name, end, expected) in cases {
+        let before = fixture::steps();
+        let left = both_ways(name, &ending(end), || fixture::ending(end), &[], LIMIT);
+        // Two steps of the entry and one of the function it calls, or the one
+        // step that traps after the entry's first, at each of the two quotas.
+        let steps = if matches!(end, End::Traps(..)) { 4 } else { 6 };
+        assert_eq!(fixture::steps() - before, steps, "{name}");
+        if expected.is_ok() {
+            assert_eq!(left.ran.live, 0, "{name}: the run released the wrapper");
+        }
+        assert_eq!(ended(&left.entered), Some(expected), "{name}");
+    }
+    let exhausted = both_ways(
+        "a recursion past the limit",
+        &deep(100_000),
+        || fixture::deep(100_000),
+        &[],
+        64 * 1024,
+    );
+    assert_eq!(exhausted.entered, Entered::MemoryExhausted);
+}
+
+/// An optional leaf is `some` of its grant when it is bound and `none` when
+/// it is absent, through the variant indices given beside the program,
+/// whatever they are.
+#[test]
+fn an_optional_leaf_is_some_or_none_both_ways() {
+    for (some, none) in [(1, 0), (0, 1), (2, 7)] {
+        let at = format!("some {some}, none {none}");
+        let chosen = |bindings: &[Binding]| {
+            both_ways(
+                &at,
+                &chooses(some, none),
+                || fixture::chooses(some, none),
+                bindings,
+                LIMIT,
+            )
+        };
+        let read = |bindings: &[Binding]| {
+            both_ways(&at, &payload(some, none), fixture::payload, bindings, LIMIT)
+        };
+        let taken = chosen(&[bound("@log", LOG)]);
+        assert_eq!(taken.entered, Entered::Returned(1), "a bound leaf: {at}");
+        assert_eq!(taken.ran.live, 0, "{at}");
+        let left_out = chosen(&[absent("@log")]);
+        assert_eq!(
+            left_out.entered,
+            Entered::Returned(2),
+            "an absent leaf: {at}"
+        );
+        assert_eq!(left_out.ran.live, 0, "{at}");
+        // The payload of `some` is the grant startup bound.
+        assert_eq!(read(&[bound("@log", LOG)]).token, Ok(LOG), "{at}");
+        // `none` has no payload to read.
+        let nothing = read(&[absent("@log")]);
+        assert_eq!(nothing.trap(), Some(DEFECT), "{at}");
+        assert_eq!(nothing.token, Err(Halt::Trap), "{at}");
+    }
+}
+
+/// A grant that a program returns, moves, copies, passes to a call and to a
+/// tail call, and holds in an object is the grant it was given: the entry
+/// returns it, which is no `ExitCode`, and the context answers the installed
+/// token for the result.
+#[test]
+fn a_grant_survives_every_transfer_both_ways() {
+    for hold in [
+        Hold::Returned,
+        Hold::Moved,
+        Hold::Copied,
+        Hold::Called,
+        Hold::TailCalled,
+        Hold::CalledThenTailCalled,
+        Hold::InTuple,
+    ] {
+        let name = format!("{hold:?}");
+        let left = both_ways(
+            &name,
+            &holds(hold),
+            || fixture::holds(hold),
+            &[bound("@dir", DIR)],
+            LIMIT,
+        );
+        assert_eq!(left.trap(), Some(DEFECT), "{name}: no `ExitCode`");
+        assert_eq!(left.token, Ok(DIR), "{name}");
+        let tail_transfers = match hold {
+            Hold::TailCalled | Hold::CalledThenTailCalled => 1,
+            _ => 0,
+        };
+        assert_eq!(left.ran.stats.tail_transfers, tail_transfers, "{name}");
+    }
+}
+
+/// A released grant leaves nothing live, and the run goes on to its code.
+#[test]
+fn a_released_grant_leaves_nothing_live_both_ways() {
+    let left = both_ways(
+        "released",
+        &holds(Hold::Released),
+        || fixture::holds(Hold::Released),
+        &[bound("@dir", DIR)],
+        LIMIT,
+    );
+    assert_eq!(left.entered, Entered::Returned(4));
+    assert_eq!(left.ran.live, 0);
+}
+
+/// The entry's parameters at each count: none, one, and two, each parameter
+/// the grant of its own leaf whatever the order of the bindings.
+#[test]
+fn each_parameter_is_the_grant_of_its_own_leaf_both_ways() {
+    // No parameter: bindings name no leaf of the program and are not read.
+    let five = End::Wraps(CLASS_I32, 5);
+    for bindings in [Vec::new(), vec![bound("@dir", DIR)]] {
+        let left = both_ways(
+            "no parameter",
+            &ending(five),
+            || fixture::ending(five),
+            &bindings,
+            LIMIT,
+        );
+        assert_eq!(left.entered, Entered::Returned(5));
+    }
+    // One required leaf.
+    let one = both_ways(
+        "one parameter",
+        &holds(Hold::Returned),
+        || fixture::holds(Hold::Returned),
+        &[bound("@dir", DIR)],
+        LIMIT,
+    );
+    assert_eq!(one.token, Ok(DIR));
+    // Two: the program returns one and releases the other.
+    let kept = |kept: u32, bindings: &[Binding]| {
+        both_ways(
+            "two parameters",
+            &two(kept),
+            || fixture::two(kept),
+            bindings,
+            LIMIT,
+        )
+    };
+    let orders = [
+        [bound("@dir", DIR), bound("@log", LOG)],
+        [bound("@log", LOG), bound("@dir", DIR)],
+    ];
+    for bindings in orders {
+        assert_eq!(kept(0, &bindings).token, Ok(DIR), "the first is `@dir`");
+        // The second is `some` of the grant of `@log`: an object, no grant.
+        let second = kept(1, &bindings);
+        assert_eq!(second.trap(), Some(DEFECT));
+        assert_eq!(second.token, Err(Halt::Trap), "an `Option` is no grant");
+    }
+    // One required and one optional leaf, the optional absent.
+    let both = [bound("@dir", DIR), absent("@log")];
+    assert_eq!(kept(0, &both).token, Ok(DIR));
+}
+
+/// A required leaf with no binding is the trap of an invalid host value with
+/// no origin, and no step function is called: the entry here would trap with
+/// another code and an origin at its first step.
+#[test]
+fn a_required_leaf_with_no_binding_stops_both_before_any_step() {
+    let enter = |bindings: &[Binding]| {
+        both_ways(
+            "a required leaf",
+            &holds(Hold::Trapped),
+            || fixture::holds(Hold::Trapped),
+            bindings,
+            LIMIT,
+        )
+    };
+    let unbound = Some((Trap::InvalidHostValue, None));
+    let before = fixture::steps();
+    assert_eq!(enter(&[]).trap(), unbound, "no binding");
+    assert_eq!(enter(&[absent("@dir")]).trap(), unbound, "bound to absence");
+    assert_eq!(
+        enter(&[bound("@log", LOG)]).trap(),
+        unbound,
+        "only another leaf is bound"
+    );
+    assert_eq!(fixture::steps(), before, "no step function was called");
+    let stepped = Some((Trap::InvalidCheckedProgram, Some(origin(10))));
+    assert_eq!(enter(&[bound("@dir", DIR)]).trap(), stepped, "bound");
+    assert_eq!(fixture::steps(), before + 2, "one step at each quota");
+}
+
+/// A program that reads a cell of its grant, as of a tuple, stops with the
+/// defect of an invalid checked program, on both.
+#[test]
+fn a_grant_read_as_a_tuple_is_the_same_defect_both_ways() {
+    let left = both_ways(
+        "read as a tuple",
+        &holds(Hold::ReadAsTuple),
+        || fixture::holds(Hold::ReadAsTuple),
+        &[bound("@dir", DIR)],
+        LIMIT,
+    );
+    assert_eq!(left.trap(), Some(DEFECT));
+    assert_eq!(left.token, Err(Halt::Trap));
+}
+
+/// 06 Entry outcome: "The entry of a binary target is a `proc` whose
+/// parameters are grants". The launcher binds no grant, so a descriptor whose
+/// entry declares a parameter is refused by the name of that fact, before any
+/// step and before any request of the host.
+#[test]
+fn the_launcher_refuses_an_entry_that_declares_a_parameter() {
+    let fixture = fixture::entry_declaring_a_parameter();
+    let descriptor = fixture.descriptor();
+    let before = fixture::steps();
+    let mut host = Refusing::default();
+    // SAFETY: the fixture owns every table the descriptor addresses.
+    let execution = unsafe {
+        vibra_nexus_bridge::execute(&descriptor, &mut host, LIMIT, UNBOUNDED)
+    };
+    let refusal = Refusal::Malformed(Malformed::EntryTakesOperands);
+    assert_eq!(execution.finished, Finished::Refused(refusal.clone()));
+    assert_eq!(execution.live_size, 0);
+    let mut stderr = Vec::new();
+    // SAFETY: as above.
+    let status = unsafe {
+        vibra_nexus_bridge::launch(&descriptor, &mut host, LIMIT, &mut stderr)
+    };
+    assert_eq!(status, EXIT_ADMISSION_REFUSED);
+    let line = String::from_utf8(stderr).unwrap();
+    let code = vibra_diagnostics::DiagnosticCode::ToolIncompatibleArtifact;
+    assert_eq!(line, format!("{}: {refusal}\n", code.as_atom()));
+    assert!(line.contains("the entry takes operands"), "{line}");
+    assert_eq!(fixture::steps(), before, "no step function was called");
+    assert_eq!(host.requests, 0, "no request was made of the host");
+    // The same row with no parameter is admitted and runs: the refusal is
+    // of the parameter.
+    let mut admitted = fixture::entry_declaring_a_parameter();
+    admitted.functions[0].params = 0;
+    let descriptor = admitted.descriptor();
+    // SAFETY: as above.
+    let execution = unsafe {
+        vibra_nexus_bridge::execute(&descriptor, &mut host, LIMIT, UNBOUNDED)
+    };
+    assert!(
+        !matches!(execution.finished, Finished::Refused(_)),
+        "{:?}",
+        execution.finished
+    );
+    assert_eq!(fixture::steps(), before + 1);
 }

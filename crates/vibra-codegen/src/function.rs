@@ -73,8 +73,9 @@ pub const fn op_code(op: ScalarOp) -> u32 {
 
 /// The routines of the bridge the arm of each kind of [`crate::GENERATED`]
 /// calls, by name, in the order of that list. A kind whose arm chooses between
-/// two routines lists both, and `Jump`, which is a jump inside the step
-/// function, lists none.
+/// two routines lists both. `Jump`, which is a jump inside the step function,
+/// lists none, and so does `EntryParams`, which has no arm: the parameters of
+/// the entry are slots of its frame, and no code is emitted for them.
 ///
 /// An arm names a routine only through `routine!`, which names the arm's kind
 /// and compiles only when this table lists the routine under the kind. Each
@@ -105,6 +106,7 @@ pub const CALLS: &[(InstKind, &[&str])] = &[
     (InstKind::Global, &["nexus_global"]),
     (InstKind::Return, &["nexus_ret"]),
     (InstKind::Trap, &["nexus_trap"]),
+    (InstKind::EntryParams, &[]),
 ];
 
 const fn same(left: &[u8], right: &[u8]) -> bool {

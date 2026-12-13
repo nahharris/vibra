@@ -543,6 +543,103 @@ fn the_bridge_holds_no_authority() {
     }
 }
 
+/// The code lines of `source` that call what pushes the frame of an entry,
+/// with their numbers: `enter`, the one transfer of the context that does, by
+/// method or by path, and `start`, the name a code gives a method that calls
+/// it.
+fn entry_pushes(source: &str) -> Vec<(usize, String)> {
+    let calls = ["enter", "start"]
+        .iter()
+        .flat_map(|name| [format!(".{name}("), format!("::{name}(")])
+        .collect::<Vec<_>>();
+    code_lines(source)
+        .filter(|(_, code)| calls.iter().any(|call| code.contains(call.as_str())))
+        .map(|(number, code)| (number, code.trim().to_owned()))
+        .collect()
+}
+
+/// Architecture, row I1: "The stepper and generated code perform each
+/// instruction through one context method". The entry is entered through one
+/// too: nothing of the bridge, its launcher, its harness, or its tests pushes
+/// the frame of an entry. `vibra_nexus::entry::Run` does, in one line, for
+/// generated code and for the stepper alike.
+#[test]
+fn one_entry_path() {
+    // The scan sees a push, by method, by path, and through a `start`. The
+    // lines are assembled here so that this file holds none.
+    let push = |receiver: &str, name: &str, rest: &str| {
+        format!("    {receiver}{name}{rest}\n")
+    };
+    let pushing = [
+        push("ctx.", "enter", "(self.entry, self.slots)?;"),
+        push("Context::", "enter", "(&mut ctx, 0, 4)?;"),
+        push("code.", "start", "(&mut ctx).expect(\"room\");"),
+        push("Evaluator::", "start", "(&code, &mut ctx)?;"),
+    ];
+    for line in &pushing {
+        assert_eq!(entry_pushes(line).len(), 1, "the scan misses `{line}`");
+    }
+    // It does not take the run of an entry, or a comment, for a push.
+    let quiet = [
+        push("run.", "enter_in", "(&mut ctx, bindings)"),
+        push("code.", "entry", "(&[], &[], quota, limit)"),
+        push("// ctx.", "enter", "(0, 4)"),
+    ];
+    for line in &quiet {
+        assert!(entry_pushes(line).is_empty(), "the scan flags `{line}`");
+    }
+
+    // The bridge: its source, and the tests that stand in for its callers.
+    let tests = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("it");
+    let mut scanned = crate_sources("vibra-nexus-bridge");
+    for entry in std::fs::read_dir(tests).unwrap() {
+        let path = entry.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        scanned.push((path, text));
+    }
+    let names = scanned
+        .iter()
+        .map(|(path, _)| path.file_name().unwrap().to_str().unwrap().to_owned())
+        .collect::<Vec<_>>();
+    for file in [
+        "generated.rs",
+        "launcher.rs",
+        "harness.rs",
+        "fixture.rs",
+        "stepper.rs",
+        "misuse.rs",
+    ] {
+        assert!(
+            names.iter().any(|name| name == file),
+            "{file} is not scanned"
+        );
+    }
+    for (path, source) in &scanned {
+        let found = entry_pushes(source);
+        assert!(
+            found.is_empty(),
+            "{} pushes the frame of an entry, which only `vibra_nexus::entry::Run` does: {found:?}",
+            path.display()
+        );
+    }
+
+    // The one push is `Run`'s: the scan finds it there, once, outside the
+    // tests of that module.
+    let (_, run) = crate_sources("vibra-nexus")
+        .into_iter()
+        .find(|(path, _)| path.file_name().is_some_and(|name| name == "entry.rs"))
+        .expect("the source of `Run`");
+    let code = run.split("#[cfg(test)]").next().unwrap();
+    let pushes = entry_pushes(code);
+    assert_eq!(pushes.len(), 1, "{pushes:?}");
+    assert!(
+        pushes[0].1.starts_with(push("ctx.", "enter", "(").trim()),
+        "{pushes:?}"
+    );
+}
+
 /// The patterns of the workspace's ambient-read scan
 /// (`crates/vibra-conformance/tests/it/ambient_reads.rs`), restated.
 const AMBIENT_PATTERNS: &[&str] = &[

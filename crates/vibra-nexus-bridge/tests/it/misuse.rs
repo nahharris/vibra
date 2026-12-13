@@ -9,7 +9,8 @@
 
 use std::cell::Cell as Counter;
 
-use vibra_nexus::{Cell, Context, Outcome, Trap, UNBOUNDED, run};
+use vibra_nexus::entry::Run;
+use vibra_nexus::{Cell, Code, Context, Outcome, Step, Trap, UNBOUNDED};
 use vibra_nexus_bridge::{
     CLASS_I32, CONSTANT_ATOM, CONSTANT_BYTES, CONSTANT_STR, Generated, KIND_LIST,
     KIND_RECORD, KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER, STATUS_CONTINUE,
@@ -17,8 +18,36 @@ use vibra_nexus_bridge::{
     admit, int_op_code, trap_number, trap_of_number,
 };
 
-use crate::fixture::{Fixture, LIMIT, Refusing, function, text};
+use crate::fixture::{Fixture, LIMIT, Refusing, function, outcome, text};
 use crate::sys::{self, Ctx};
+
+/// A code that shows a test the context before each of its steps, with the
+/// number of steps taken so far. `Run` owns a run from the entry's frame to
+/// its ending, so this is how a test reads the context in between.
+struct BeforeEachStep<'c, F: Fn(usize, &mut Context<'_>)> {
+    code: &'c dyn Code,
+    taken: Counter<usize>,
+    before: F,
+}
+
+impl<'c, F: Fn(usize, &mut Context<'_>)> BeforeEachStep<'c, F> {
+    const fn new(code: &'c dyn Code, before: F) -> Self {
+        Self {
+            code,
+            taken: Counter::new(0),
+            before,
+        }
+    }
+}
+
+impl<F: Fn(usize, &mut Context<'_>)> Code for BeforeEachStep<'_, F> {
+    fn step(&self, ctx: &mut Context<'_>) -> Step {
+        let taken = self.taken.get();
+        self.taken.set(taken + 1);
+        (self.before)(taken, ctx);
+        self.code.step(ctx)
+    }
+}
 
 thread_local! {
     static STATE: Counter<u64> = const { Counter::new(0x9E37_79B9_7F4A_7C15) };
@@ -172,15 +201,10 @@ fn random_misuse_never_panics_and_leaves_the_context_consistent() {
         let mut host = Refusing::default();
         let limit = 16 * 1024 + u64::from(below(64 * 1024));
         let mut ctx = Context::new(limit, code.globals(), &mut host);
-        if code.start(&mut ctx).is_err() {
-            continue;
-        }
-        let outcome = loop {
-            match run(&mut ctx, &code, UNBOUNDED) {
-                Outcome::Yielded => {}
-                other => break other,
-            }
-        };
+        let entered = code
+            .entry(&[], &[], UNBOUNDED, limit)
+            .enter_in(&mut ctx, &[]);
+        let outcome = outcome(&entered, &ctx);
         outcomes.insert(format!("{outcome:?}").split('(').next().unwrap().to_owned());
         assert!(ctx.live_size() <= ctx.peak_size());
         assert!(ctx.peak_size() <= limit, "the limit holds");
@@ -306,12 +330,26 @@ fn built(kind: u32) -> (Outcome, u32, u64) {
     let code = Generated::new(admitted);
     let mut host = Refusing::default();
     let mut ctx = Context::new(LIMIT, code.globals(), &mut host);
-    code.start(&mut ctx).expect("room for the entry frame");
-    let frame = ctx.peak_size();
-    assert_eq!(frame, ctx.live_size(), "only the entry frame is held");
-    let outcome = run(&mut ctx, &code, UNBOUNDED);
+    // What the context holds before the first step: the frame `Run` pushed.
+    let frame = Counter::new(None);
+    let measured = BeforeEachStep::new(&code, |taken, ctx: &mut Context<'_>| {
+        if taken == 0 {
+            frame.set(Some((ctx.peak_size(), ctx.live_size())));
+        }
+    });
+    let run = Run {
+        code: &measured,
+        ..code.entry(&[], &[], UNBOUNDED, LIMIT)
+    };
+    let entered = run.enter_in(&mut ctx, &[]);
+    let (frame, live) = frame.get().expect("a first step");
+    assert_eq!(frame, live, "only the entry frame is held");
     let rise = ctx.peak_size() - frame;
-    (outcome, BUILD_STATUS.with(Counter::get), rise)
+    (
+        outcome(&entered, &ctx),
+        BUILD_STATUS.with(Counter::get),
+        rise,
+    )
 }
 
 /// The union kind is no kind of the arena: a program that names the code it
@@ -530,12 +568,21 @@ fn probed(probe: Probe) -> Probed {
     let code = Generated::new(admitted);
     let mut host = Refusing::default();
     let mut ctx = Context::new(LIMIT, code.globals(), &mut host);
-    code.start(&mut ctx).expect("room for the entry frame");
-    // A quota of one yields after each step: the step that fills the frame,
-    // then the callee's.
-    assert_eq!(run(&mut ctx, &code, 1), Outcome::Yielded);
-    assert_eq!(run(&mut ctx, &code, 1), Outcome::Yielded);
-    let before = held(&mut ctx);
+    // Two steps come before the call: the step that fills the frame, then
+    // the callee's. The context is read before the third.
+    let read = std::cell::RefCell::new(None);
+    let reading = BeforeEachStep::new(&code, |taken, ctx: &mut Context<'_>| {
+        if taken == 2 {
+            assert_eq!(ctx.stats().yields, 2, "a quota of one yields after a step");
+            read.replace(Some(held(ctx)));
+        }
+    });
+    let run = Run {
+        code: &reading,
+        ..code.entry(&[], &[], 1, LIMIT)
+    };
+    let entered = run.enter_in(&mut ctx, &[]);
+    let before = read.take().expect("a third step");
     assert_eq!(
         before.slots[..4],
         [Cell::i32(7), Cell::i32(7), before.slots[2], Cell::i32(9)]
@@ -545,12 +592,7 @@ fn probed(probe: Probe) -> Probed {
         (before.names.as_slice(), before.name.as_str()),
         (&["a".to_owned()][..], "a")
     );
-    let outcome = loop {
-        match run(&mut ctx, &code, 1) {
-            Outcome::Yielded => {}
-            other => break other,
-        }
-    };
+    let outcome = outcome(&entered, &ctx);
     let after = matches!(outcome, Outcome::Trapped(_)).then(|| held(&mut ctx));
     let result = ctx.result();
     drop(ctx);

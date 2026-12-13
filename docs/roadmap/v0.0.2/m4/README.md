@@ -74,7 +74,7 @@ this one in the dependency graph; no two of them own one file.
 | 13 | [launch-data](steps/13-launch-data.md) | vertical | 10 | 11, 12, 14, 15, 16, 17, 19, 21 | `vibra-host` | [list](steps/13-launch-data.md#files-owned) | landed |
 | 14 | [gen-intrinsics](steps/14-gen-intrinsics.md) | vertical | 12 | 11, 13, 15, 17, 21 | `vibra-codegen`, `vibra-nexus-bridge` | [list](steps/14-gen-intrinsics.md#files-owned) | landed |
 | 15 | [ir-grants](steps/15-ir-grants.md) | vertical | 12 | 11, 13, 14, 19 | `vibra-ir`, `vibra-exec`, `vibra-nexus`, `vibra-nexus-eval` | [list](steps/15-ir-grants.md#files-owned) | landed |
-| 16 | [gen-grants](steps/16-gen-grants.md) | vertical | 14, 15 | 11, 13, 17, 19, 21 | `vibra-codegen`, `vibra-nexus-bridge` | [list](steps/16-gen-grants.md#files-owned) | planned |
+| 16 | [gen-grants](steps/16-gen-grants.md) | vertical | 14, 15 | 11, 13, 17, 19, 21 | `vibra-codegen`, `vibra-nexus-bridge` | [list](steps/16-gen-grants.md#files-owned) | landed |
 | 17 | [ir-plans](steps/17-ir-plans.md) | vertical | 15 | 11, 13, 14, 16, 18, 19, 23 | `vibra-ir`, `vibra-exec`, `vibra-nexus`, `vibra-nexus-eval` | [list](steps/17-ir-plans.md#files-owned) | planned |
 | 18 | [descriptor-admission](steps/18-descriptor-admission.md) | vertical | 13, 16 | 11, 17, 19, 21 | `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build` | [list](steps/18-descriptor-admission.md#files-owned) | planned |
 | 19 | [lower-guards](steps/19-lower-guards.md) | vertical | 11, 14 | 13, 15, 16, 17, 18, 20, 21, 22, 23 | `vibra-lower` | [list](steps/19-lower-guards.md#files-owned) | planned |

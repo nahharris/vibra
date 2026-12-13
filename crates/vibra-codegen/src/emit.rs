@@ -90,6 +90,11 @@ pub fn emit_with_listing(
 
 /// The kinds the generator emits. [`emit`] refuses a program that holds any
 /// other kind, by the kind's name, before it generates anything.
+///
+/// `EntryParams` is the kind of a program whose entry has parameters. It is
+/// no instruction, and nothing is emitted for it: a parameter is one of the
+/// first slots of the frame the entry's function declares, which the run of
+/// the entry fills before the first step.
 pub const GENERATED: &[InstKind] = &[
     InstKind::Scalar,
     InstKind::Constant,
@@ -110,6 +115,7 @@ pub const GENERATED: &[InstKind] = &[
     InstKind::Global,
     InstKind::Return,
     InstKind::Trap,
+    InstKind::EntryParams,
 ];
 
 /// Refuses, before anything is generated, a program that holds a kind

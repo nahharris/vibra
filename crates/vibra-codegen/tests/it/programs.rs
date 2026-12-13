@@ -1,10 +1,11 @@
-//! Programs the tests emit: the foundation's proof cases, and one program that
-//! uses every instruction and terminator that has a native form.
+//! Programs the tests emit: the foundation's proof cases, one program that
+//! uses every instruction and terminator that has a native form, and entries
+//! with parameters.
 
 use vibra_diagnostics::ByteSpan;
 use vibra_exec::{
-    Block, BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst,
-    ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
+    Block, BlockId, Callee, ConstId, Constant, EntryParam, FuncId, Function, GlobalId,
+    Inst, ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
 };
 use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
 use vibra_ir::{SourceOrigin, Trap};
@@ -463,6 +464,111 @@ pub fn compiler_rows() -> Program {
     program(vec![main, unit]).with_constants(vec![Constant::Str("main.vib".to_owned())])
 }
 
+fn required(leaf: &str) -> EntryParam {
+    EntryParam {
+        leaf: leaf.to_owned(),
+        optional: None,
+    }
+}
+
+fn optional(leaf: &str, some: u32, none: u32) -> EntryParam {
+    EntryParam {
+        leaf: leaf.to_owned(),
+        optional: Some((some, none)),
+    }
+}
+
+/// An `ExitCode` of `code` in `dst`, through the slot before it: the wrapper
+/// of a `U8`.
+fn exit_code(dst: u32, code: u64) -> [Inst; 2] {
+    let byte = Inst::Scalar {
+        dst: Slot(dst - 1),
+        class: ScalarClass::I32,
+        bits: code,
+    };
+    [byte, build(dst, ObjectKind::Wrapper, 0, &[dst - 1])]
+}
+
+/// An entry of one required leaf: it passes its grant to a call that returns
+/// it, releases it, and returns the `ExitCode` 4.
+pub fn entry_required() -> Program {
+    let [byte, wrapper] = exit_code(3, 4);
+    let main = function(
+        "main",
+        1,
+        false,
+        4,
+        vec![
+            block(
+                Vec::new(),
+                Terminator::Call {
+                    callee: Callee::Direct(FuncId(1)),
+                    args: vec![Slot(0)],
+                    dst: Slot(1),
+                    resume: BlockId(1),
+                },
+            ),
+            block(vec![drop(1), byte, wrapper], ret(3)),
+        ],
+    );
+    let pass = function("pass", 1, false, 1, vec![block(Vec::new(), ret(0))]);
+    program(vec![main, pass]).with_entry_params(vec![required("@dir")])
+}
+
+/// An entry of one optional leaf, whose `Option` has `some` as variant 1 and
+/// `none` as variant 0: it returns the `ExitCode` 1 in the branch of `some`
+/// and 2 in the branch of `none`.
+pub fn entry_optional() -> Program {
+    let answer = |code: u64| {
+        let [byte, wrapper] = exit_code(3, code);
+        block(vec![byte, wrapper], ret(3))
+    };
+    let main = function(
+        "main",
+        1,
+        false,
+        4,
+        vec![
+            block(
+                vec![Inst::Variant {
+                    dst: Slot(1),
+                    object: Slot(0),
+                }],
+                Terminator::Switch {
+                    value: Slot(1),
+                    targets: vec![BlockId(2), BlockId(1)],
+                    default: BlockId(2),
+                },
+            ),
+            answer(1),
+            answer(2),
+        ],
+    );
+    program(vec![main]).with_entry_params(vec![optional("@log", 1, 0)])
+}
+
+/// An entry of two leaves, `first` and `second`, the second optional: it
+/// releases both and returns the `ExitCode` 0. Its frame has four slots, of
+/// which the first two are the parameters.
+pub fn entry_of_two_leaves(first: &str, second: (&str, u32, u32)) -> Program {
+    let [byte, wrapper] = exit_code(3, 0);
+    let main = function(
+        "main",
+        2,
+        false,
+        4,
+        vec![block(vec![drop(1), drop(0), byte, wrapper], ret(3))],
+    );
+    let (leaf, some, none) = second;
+    program(vec![main])
+        .with_entry_params(vec![required(first), optional(leaf, some, none)])
+}
+
+/// The entry of two leaves the suite emits.
+pub fn entry_two() -> Program {
+    entry_of_two_leaves("@dir", ("@log", 1, 0))
+}
+
 /// The programs the determinism and object-shape tests use.
 pub fn all() -> Vec<(&'static str, Program)> {
     vec![
@@ -472,6 +578,9 @@ pub fn all() -> Vec<(&'static str, Program)> {
         ("module-value", module_value()),
         ("everything", everything()),
         ("compiler-rows", compiler_rows()),
+        ("entry-required", entry_required()),
+        ("entry-optional", entry_optional()),
+        ("entry-two", entry_two()),
     ]
 }
 

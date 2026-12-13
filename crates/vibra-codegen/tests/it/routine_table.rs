@@ -136,6 +136,7 @@ fn atk_native_routine_table() {
         ["tail_call", "tail_call_value"]
     );
     assert_eq!(through(InstKind::Jump), [""; 0]);
+    assert_eq!(through(InstKind::EntryParams), [""; 0]);
 
     // The protection: a copy of the bridge's list in which one routine names
     // another method.
@@ -261,6 +262,47 @@ fn the_table_has_one_row_for_each_generated_kind() {
     let routines: BTreeSet<&str> =
         ROUTINES.iter().map(|routine| routine.name).collect();
     assert_eq!(distinct, routines);
+    // The two kinds that are no call: a jump inside the step function, and
+    // the parameters of the entry, which the run of the entry fills.
+    let silent: Vec<InstKind> = CALLS
+        .iter()
+        .filter(|(_, names)| names.is_empty())
+        .map(|(kind, _)| *kind)
+        .collect();
+    assert_eq!(silent, [InstKind::Jump, InstKind::EntryParams]);
+}
+
+/// The generator's source names the parameters of the entry in its table and
+/// nowhere else: no arm, and no other code, emits anything for them.
+#[test]
+fn nothing_is_emitted_for_the_parameters_of_the_entry() {
+    let named: Vec<&str> = SOURCE
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .filter(|line| line.contains("EntryParams") || line.contains("entry_params"))
+        .map(str::trim)
+        .collect();
+    assert_eq!(named, ["(InstKind::EntryParams, &[]),"]);
+    for (name, source) in [
+        ("emit.rs", include_str!("../../src/emit.rs")),
+        ("descriptor.rs", include_str!("../../src/descriptor.rs")),
+        ("services.rs", include_str!("../../src/services.rs")),
+    ] {
+        let named: Vec<&str> = source
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .filter(|line| {
+                line.contains("EntryParams") || line.contains("entry_params")
+            })
+            .map(str::trim)
+            .collect();
+        let expected: &[&str] = if name == "emit.rs" {
+            &["InstKind::EntryParams,"]
+        } else {
+            &[]
+        };
+        assert_eq!(named, expected, "{name}");
+    }
 }
 
 // -- the arms, read from the generator's source ---------------------------------
@@ -358,7 +400,12 @@ fn audit(source: &str) -> Vec<String> {
         }
         seen_arms.extend(arms);
     }
-    let generated: Vec<&str> = GENERATED.iter().map(|kind| kind.name()).collect();
+    // The parameters of the entry are no instruction: no arm emits them.
+    let generated: Vec<&str> = GENERATED
+        .iter()
+        .filter(|kind| **kind != InstKind::EntryParams)
+        .map(|kind| kind.name())
+        .collect();
     if seen_arms != generated {
         found.push(format!(
             "the arms are {seen_arms:?} and `GENERATED` is {generated:?}"

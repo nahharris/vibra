@@ -18,6 +18,10 @@
 //!   status; `Global` carries on at its resume block when the routine answers
 //!   `STATUS_PROCEED` and returns the status otherwise. [`CALLS`] names the
 //!   routines of each kind;
+//! - nothing for the parameters of the entry: they are the first slots of the
+//!   frame the entry's function declares, and `vibra_nexus::entry::Run`, which
+//!   enters generated code as it enters the stepper, fills them before the
+//!   first step;
 //! - no generated function calls another one, and none touches memory through
 //!   the context pointer: the only calls are to the routines, and operand
 //!   lists are `u32` slot indices in read-only data;
