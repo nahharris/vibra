@@ -22,12 +22,15 @@
 //!
 //! # What has no answer
 //!
-//! [`apply`] answers `None` for an input a verified program built by the
-//! lowering never gives it: an operand whose class is not the type's class, an
-//! operand outside the type, and a zero divisor. The lowering tests a divisor
-//! and branches around the division, so a zero divisor here is a defect of the
-//! program, and [`crate::Context::scalar_op`] records the trap of a toolchain
-//! defect for every `None`.
+//! [`apply`] answers `None` when an operand precondition fails: an operand
+//! whose class is not the type's class, an operand outside the type's range,
+//! or a zero divisor. A caller must ensure a non-zero divisor before invoking
+//! internal [`IntOp::Div`] or [`IntOp::Rem`], so a zero divisor here is a
+//! defect of the program, and [`crate::Context::scalar_op`] records the trap
+//! of a toolchain defect for every `None`. Internal [`IntOp::Div`] saturates
+//! the signed minimum divided by `-1` to the signed maximum; the source-level
+//! checked operation `divChecked` reports `overflow` (06 Integer operations)
+//! and is distinct from this internal scalar operation.
 
 use vibra_ir::arena::class;
 use vibra_ir::external::IntegerType;
@@ -205,19 +208,56 @@ mod tests {
         }
     }
 
+    /// Minimum number of exercised sample vectors required beside full pair
+    /// coverage, guarding against shrinking the vector suite to one point per
+    /// pair.
+    const MIN_EXERCISED_VECTORS: usize = 10_000;
+
+    /// Verifies that the vector run covered all 72 `(op, integer)` pairs,
+    /// exercised more than [`MIN_EXERCISED_VECTORS`] vectors, and checked the
+    /// signed minimum / `-1` overflow vector for every signed width.
+    fn check_vector_coverage(
+        exercised: usize,
+        covered: &HashSet<(IntOp, IntegerType)>,
+        signed_min_overflows: &HashSet<IntegerType>,
+    ) -> Result<(), String> {
+        if exercised <= MIN_EXERCISED_VECTORS {
+            return Err(format!(
+                "exercised only {exercised} vectors; expected more than {MIN_EXERCISED_VECTORS}"
+            ));
+        }
+        for integer in IntegerType::ALL {
+            for op in IntOp::ALL {
+                if !covered.contains(&(op, integer)) {
+                    return Err(format!("no vector ran {op:?} at {integer:?}"));
+                }
+            }
+            if integer.is_signed() && !signed_min_overflows.contains(&integer) {
+                return Err(format!(
+                    "no signed minimum / -1 overflow vector ran for {integer:?}"
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// The sample vectors of `vibra_ir::external`, which every executor is
     /// held to, run through the Nexus operation.
     ///
-    /// `neg` and `compare` are not operations of their own here: the lowering
-    /// writes `neg` as `0 - x` and `compare` as `less` and `equal`, so they are
-    /// checked by the same vectors through those operations. The registry has
-    /// no plain division, so `div` and `rem` are held to its checked rows:
-    /// where `divChecked` or `remChecked` answers a value the operation
-    /// answers that value, and where the row answers `divisionByZero` the
-    /// operation has no answer.
+    /// `neg` and `compare` are not operations of their own here: `neg` is
+    /// checked as `0 - x` and `compare` as `less` and `equal`, so they are
+    /// covered by the same vectors through those operations. The registry has
+    /// no plain division, so internal `div` and `rem` are held to its checked
+    /// rows: where `divChecked` or `remChecked` answers a value the operation
+    /// answers that value, where the row answers `divisionByZero` the
+    /// operation has no answer, and where `divChecked` answers `overflow` for
+    /// a signed width's minimum divided by `-1` (06 Integer operations)
+    /// internal saturating `IntOp::Div` answers the signed maximum.
     #[test]
     fn every_vector_of_the_plain_integer_operations_matches() {
         let mut covered = HashSet::new();
+        let mut exercised: usize = 0;
+        let mut signed_min_overflows = HashSet::new();
         for intrinsic in CompilerIntrinsic::all() {
             let CompilerIntrinsic::Integer(integer, op) = intrinsic else {
                 continue;
@@ -301,19 +341,64 @@ mod tests {
                         assert_eq!(binary(IntOp::Rem), None, "{vector:?}");
                         IntOp::Rem
                     }
-                    _ => continue,
+                    (IntegerOp::DivChecked, Outcome::Err("overflow")) => {
+                        // 06 Integer operations: `divChecked` reports `overflow`
+                        // for the signed minimum divided by `-1`; Nexus's
+                        // internal saturating `IntOp::Div` clamps to the signed
+                        // maximum.
+                        let (_, high) = integer.range();
+                        assert!(integer.is_signed(), "unsigned overflow: {vector:?}");
+                        assert_eq!(
+                            binary(IntOp::Div),
+                            encode(integer, high),
+                            "{vector:?}"
+                        );
+                        assert!(
+                            signed_min_overflows.insert(integer),
+                            "duplicate overflow vector for {integer:?}"
+                        );
+                        IntOp::Div
+                    }
+                    other => {
+                        panic!("unaccounted integer vector: {other:?} ({vector:?})")
+                    }
                 };
                 covered.insert((ran, integer));
+                exercised += 1;
             }
         }
+        if let Err(reason) =
+            check_vector_coverage(exercised, &covered, &signed_min_overflows)
+        {
+            panic!("{reason}");
+        }
+    }
+
+    #[test]
+    fn shrinking_to_one_vector_per_pair_fails_the_size_safeguard() {
+        let mut all_pairs = HashSet::new();
         for integer in IntegerType::ALL {
             for op in IntOp::ALL {
-                assert!(
-                    covered.contains(&(op, integer)),
-                    "no vector ran {op:?} at {integer:?}"
-                );
+                all_pairs.insert((op, integer));
             }
         }
+        let signed = HashSet::from([
+            IntegerType::I8,
+            IntegerType::I16,
+            IntegerType::I32,
+            IntegerType::I64,
+        ]);
+        let err = check_vector_coverage(all_pairs.len(), &all_pairs, &signed)
+            .expect_err("72 vectors must not pass the size safeguard");
+        assert!(err.contains("72"), "{err}");
+
+        // Missing any signed width's minimum / -1 overflow vector fails too.
+        let mut missing_i8 = signed;
+        missing_i8.remove(&IntegerType::I8);
+        let err =
+            check_vector_coverage(MIN_EXERCISED_VECTORS + 1, &all_pairs, &missing_i8)
+                .expect_err("missing I8 min/-1 must fail");
+        assert!(err.contains("I8"), "{err}");
     }
 
     #[test]
@@ -353,18 +438,31 @@ mod tests {
 
     #[test]
     fn the_exceptional_inputs_follow_the_specification() {
-        let signed = |value: i64| Cell::i64(value.cast_unsigned());
-        // The signed minimum divided by -1 saturates at the maximum, and its
-        // remainder is 0.
-        let minimum = signed(i64::MIN);
-        assert_eq!(
-            apply(IntOp::Div, IntegerType::I64, minimum, signed(-1)),
-            Some(signed(i64::MAX))
-        );
-        assert_eq!(
-            apply(IntOp::Rem, IntegerType::I64, minimum, signed(-1)),
-            Some(signed(0))
-        );
+        // For every signed width, internal saturating `IntOp::Div` clamps the
+        // signed minimum divided by `-1` to the signed maximum, and `IntOp::Rem`
+        // answers `0` (distinct from `divChecked`, which reports `overflow` per
+        // 06 Integer operations).
+        for integer in [
+            IntegerType::I8,
+            IntegerType::I16,
+            IntegerType::I32,
+            IntegerType::I64,
+        ] {
+            let (low, high) = integer.range();
+            let minimum = encode(integer, low).unwrap();
+            let minus_one = encode(integer, -1).unwrap();
+            let maximum = encode(integer, high).unwrap();
+            assert_eq!(
+                apply(IntOp::Div, integer, minimum, minus_one),
+                Some(maximum),
+                "{integer:?} min / -1"
+            );
+            assert_eq!(
+                apply(IntOp::Rem, integer, minimum, minus_one),
+                Some(zero(integer)),
+                "{integer:?} min % -1"
+            );
+        }
         // A product past 128 bits still saturates by its sign.
         assert_eq!(
             apply(

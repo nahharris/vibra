@@ -54,7 +54,9 @@ use vibra_ir::external::{CompilerIntrinsic, IntegerType};
 use vibra_ir::{SourceOrigin, Trap};
 
 pub use kinds::{InstKind, RULES};
-pub use verify::{Verified, VerifyError, VerifyErrorKind, verified, verify};
+pub use verify::{
+    ExpectedClass, ValueClass, Verified, VerifyError, VerifyErrorKind, verified, verify,
+};
 
 macro_rules! index_type {
     ($(#[$meta:meta])* $name:ident) => {
@@ -233,6 +235,46 @@ impl ScalarOp {
     #[must_use]
     pub const fn arity(self) -> usize {
         2
+    }
+
+    /// The scalar class each operand position requires.
+    #[must_use]
+    pub const fn operand_classes(self) -> [ScalarClass; 2] {
+        match self {
+            Self::I64Add | Self::I64Sub | Self::I64Eq | Self::I64LtS => {
+                [ScalarClass::I64, ScalarClass::I64]
+            }
+            Self::Int(op, integer) => {
+                let value = if integer.bits() == 64 {
+                    ScalarClass::I64
+                } else {
+                    ScalarClass::I32
+                };
+                let right = match op {
+                    IntOp::ShiftLeft | IntOp::ShiftRight => ScalarClass::I32,
+                    _ => value,
+                };
+                [value, right]
+            }
+        }
+    }
+
+    /// The scalar class the operation writes to its destination slot.
+    #[must_use]
+    pub const fn result_class(self) -> ScalarClass {
+        match self {
+            Self::I64Add | Self::I64Sub => ScalarClass::I64,
+            Self::I64Eq | Self::I64LtS | Self::Int(IntOp::Equal | IntOp::Less, _) => {
+                ScalarClass::I32
+            }
+            Self::Int(_, integer) => {
+                if integer.bits() == 64 {
+                    ScalarClass::I64
+                } else {
+                    ScalarClass::I32
+                }
+            }
+        }
     }
 
     /// Every operation, in a fixed order: the four 64-bit operations, then each

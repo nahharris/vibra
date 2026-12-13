@@ -50,8 +50,9 @@ Crates: `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`,
 
 ## Ordered tasks
 
-1. Delete the five crates and their workspace entries. Invariant: no file
-   of the tree names one of them, the archive directory aside.
+1. Delete the five crates and their workspace entries. Invariant: no
+   manifest, lock file, or source file of the workspace names one of them,
+   the archive directory aside.
 2. Set the edges of the architecture's graph: the bridge gains
    `vibra-host`; `vibra-build` gains `vibra-host` and `vibra-workspace`;
    `vibra-conformance` gains `vibra-build`, `vibra-lower`, `vibra-exec`,

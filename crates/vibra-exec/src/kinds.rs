@@ -487,7 +487,13 @@ pub const RULES: &[(InstKind, &[&str])] = &[
     (InstKind::Drop, &["UnknownSlot"]),
     (
         InstKind::Op,
-        &["Arity", "UnknownSlot", "ReadOfEmpty", "WriteOfFull"],
+        &[
+            "Arity",
+            "ClassMismatch",
+            "UnknownSlot",
+            "ReadOfEmpty",
+            "WriteOfFull",
+        ],
     ),
     (
         InstKind::Intrinsic,
@@ -499,11 +505,11 @@ pub const RULES: &[(InstKind, &[&str])] = &[
     ),
     (
         InstKind::Cell,
-        &["UnknownSlot", "ReadOfEmpty", "WriteOfFull"],
+        &["ClassMismatch", "UnknownSlot", "ReadOfEmpty", "WriteOfFull"],
     ),
     (
         InstKind::Variant,
-        &["UnknownSlot", "ReadOfEmpty", "WriteOfFull"],
+        &["ClassMismatch", "UnknownSlot", "ReadOfEmpty", "WriteOfFull"],
     ),
     (
         InstKind::Function,
@@ -519,11 +525,21 @@ pub const RULES: &[(InstKind, &[&str])] = &[
     (InstKind::Jump, &["UnknownBlock"]),
     (
         InstKind::Branch,
-        &["UnknownSlot", "ReadOfEmpty", "UnknownBlock"],
+        &[
+            "ClassMismatch",
+            "UnknownSlot",
+            "ReadOfEmpty",
+            "UnknownBlock",
+        ],
     ),
     (
         InstKind::Switch,
-        &["UnknownSlot", "ReadOfEmpty", "UnknownBlock"],
+        &[
+            "ClassMismatch",
+            "UnknownSlot",
+            "ReadOfEmpty",
+            "UnknownBlock",
+        ],
     ),
     (
         InstKind::Call,
@@ -531,6 +547,7 @@ pub const RULES: &[(InstKind, &[&str])] = &[
             "UnknownFunction",
             "DirectCallNeedsEnvironment",
             "Arity",
+            "ClassMismatch",
             "ConsumedTwice",
             "UnknownSlot",
             "ReadOfEmpty",
@@ -544,6 +561,7 @@ pub const RULES: &[(InstKind, &[&str])] = &[
             "UnknownFunction",
             "DirectCallNeedsEnvironment",
             "Arity",
+            "ClassMismatch",
             "ConsumedTwice",
             "UnknownSlot",
             "ReadOfEmpty",

@@ -116,8 +116,29 @@ fn the_refusal_is_the_first_form() {
     );
 }
 
-/// `match 0 { _ => 1 }`.
+/// `match 0 { 0 => 1, _ => 2 }`.
 fn a_match() -> vibra_ir::Node {
+    node(Expr::Match {
+        subject: Box::new(int(0)),
+        arms: vec![
+            MatchArm {
+                pattern: Pattern::Literal(
+                    vibra_ir::Constant::new(Type::I32, vibra_ir::Value::I32(0))
+                        .unwrap(),
+                ),
+                body: int(1),
+            },
+            MatchArm {
+                pattern: Pattern::Discard,
+                body: int(2),
+            },
+        ],
+        value_type: Type::I32,
+    })
+}
+
+/// `match 0 { _ => 1 }`.
+fn a_one_arm_match() -> vibra_ir::Node {
     node(Expr::Match {
         subject: Box::new(int(0)),
         arms: vec![MatchArm {
@@ -150,4 +171,77 @@ fn unreachable_forms_do_not_refuse() {
     let set = literal_entry.module_set().clone();
     let match_entry = CheckedProgram::for_entry(set, 0).unwrap();
     assert_eq!(refusal(&match_entry), form::MATCH);
+}
+
+#[test]
+fn slice_irrefutable_let_is_a_one_arm_match_distinguished_from_multi_arm_match() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../conformance/cases/RUNTIME/V2-RUNTIME-slice-reads-twice/tree");
+    let captured = vibra_workspace::SourceSnapshot::capture(
+        &vibra_workspace::RealTree::new(),
+        &root,
+        vibra_workspace::Discovery::Exact,
+        vibra_workspace::Mode::Shared,
+    );
+    if let Some(hold) = captured.hold {
+        hold.release();
+    }
+    let snapshot = captured.snapshot.expect("slice tree captures");
+    let prepared = vibra_workspace::run::prepare_target(
+        &snapshot,
+        None,
+        &vibra_workspace::Expectations::default(),
+    )
+    .expect("slice target prepares");
+    let is_code = prepared
+        .program
+        .module_set()
+        .functions()
+        .iter()
+        .find(|func| func.name.ends_with(".isCode"))
+        .expect("slice program contains isCode");
+    let vibra_ir::FunctionBody::Expr(body) = &is_code.body else {
+        panic!("isCode has a source body");
+    };
+    let Expr::Match { arms, .. } = &body.expr else {
+        panic!(
+            "expected one-arm Expr::Match in isCode, got {:?}",
+            body.expr
+        );
+    };
+    assert_eq!(
+        arms.len(),
+        1,
+        "let ExitCode(value) be code lowers to 1-arm Match"
+    );
+    assert!(
+        matches!(arms[0].pattern, Pattern::Wrapper(_)),
+        "expected Wrapper pattern in isCode, got {:?}",
+        arms[0].pattern
+    );
+
+    let one_arm = program(parts(), main_function(Type::I32, a_one_arm_match(), 0));
+    let two_arm = program(parts(), main_function(Type::I32, a_match(), 0));
+    let refutable_one_arm = program(
+        parts(),
+        main_function(
+            Type::I32,
+            node(Expr::Match {
+                subject: Box::new(int(0)),
+                arms: vec![MatchArm {
+                    pattern: Pattern::Literal(
+                        vibra_ir::Constant::new(Type::I32, vibra_ir::Value::I32(0))
+                            .unwrap(),
+                    ),
+                    body: int(1),
+                }],
+                value_type: Type::I32,
+            }),
+            0,
+        ),
+    );
+    assert_eq!(refusal(&one_arm), form::MATCH_ONE_ARM);
+    assert_eq!(refusal(&two_arm), form::MATCH);
+    assert_eq!(refusal(&refutable_one_arm), form::MATCH);
+    assert_ne!(refusal(&one_arm), refusal(&two_arm));
 }

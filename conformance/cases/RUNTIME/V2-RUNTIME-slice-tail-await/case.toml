@@ -2,7 +2,7 @@ id = "V2-RUNTIME-slice-tail-await"
 rule = "V2-RUNTIME-slice-tail-await"
 profile = "interpreterV2"
 operation = "workspaceRun"
-description = "06-runtime.md#audit-trace: a tail await inside an awaited procedure records the parent of the body that awaited; the reads are invocations 5 and 7 under the plans 4 and 6"
+description = "06-runtime.md#audit-trace: a tail await of a host member inside an awaited procedure records the awaiting body's ordinal as parent before replacing the activation; the reads are invocations 5 and 8 with parents 4 and 7 (readDirect), not 3 and 6 (readOnce)"
 
 [inputs]
 tree = "tree"

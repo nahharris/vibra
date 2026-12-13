@@ -1330,7 +1330,9 @@ The host registry is major 2 and starts at 2.0.
   that is incompatible with the old one. An implementation MUST NOT
   silently reinterpret an old import or descriptor.
 - A build records the exact symbols it requires and the derived registry
-  minor: the greatest `since` among them, or zero for none.
+  minor: the greatest `since` among them, or zero for none. The symbols a
+  build requires are the host operations of the members reachable from its
+  entry and those its startup plan performs.
 - A runtime supports major M, minor N only if it implements every required
   row with the same meaning. A higher required minor, or a different major,
   MUST fail admission before any startup or program action.

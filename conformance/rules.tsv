@@ -699,6 +699,7 @@ V2-CONTRACT-where-not-predicate	active	02-type-system.md#predicates
 V2-CONTRACT-where-on-variant	active	07-diagnostics-and-conformance.md#contract-effect-and-authority-diagnostics
 V2-CONTRACT-where-pattern-infallible	active	02-type-system.md#guards-with-else
 V2-CONTRACT-constant-construction-ok	active	02-type-system.md#guards-with-else
+V2-CONTRACT-constant-construction-ok-let-else	active	02-type-system.md#guards-with-else
 V2-CONTRACT-constant-construction-err	active	02-type-system.md#guards-with-else
 V2-CONTRACT-constant-construction-err-matched	active	02-type-system.md#guards-with-else
 V2-CONTRACT-nonconstant-construction	active	02-type-system.md#guards-with-else

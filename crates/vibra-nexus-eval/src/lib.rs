@@ -20,8 +20,8 @@
 
 use vibra_exec::{
     BlockId, Callee, Constant, FuncId, Function, Inst, InstKind, IntOp as ExecInt,
-    ObjectKind, Program, ScalarClass, ScalarOp as ExecOp, Slot, Terminator,
-    VerifyError, verify,
+    ObjectKind, Program, ScalarClass, ScalarOp as ExecOp, Slot, Terminator, Verified,
+    VerifyError, verified,
 };
 use vibra_ir::Trap;
 use vibra_ir::arena::{class, kind};
@@ -101,7 +101,7 @@ impl From<VerifyError> for EvalError {
 /// A verified program, ready to step.
 #[derive(Clone, Copy, Debug)]
 pub struct Evaluator<'p> {
-    program: &'p Program,
+    program: Verified<'p>,
 }
 
 type Done<T> = Result<T, Halt>;
@@ -122,8 +122,18 @@ impl<'p> Evaluator<'p> {
     /// [`EvalError`] for a program that is invalid or that the stepper cannot
     /// execute in full.
     pub fn new(program: &'p Program) -> Result<Self, EvalError> {
-        verify(program)?;
+        Self::from_verified(verified(program)?)
+    }
+
+    /// Prepares an already [`Verified`] program to execute.
+    ///
+    /// # Errors
+    ///
+    /// [`EvalError::Unsupported`] when the program holds a kind outside
+    /// [`STEPPED`].
+    pub fn from_verified(program: Verified<'p>) -> Result<Self, EvalError> {
         match program
+            .program()
             .kinds()
             .into_iter()
             .find(|kind| !STEPPED.contains(kind))
@@ -136,17 +146,18 @@ impl<'p> Evaluator<'p> {
     /// What the program requires of a runtime, for [`vibra_nexus::admit`].
     #[must_use]
     pub fn requirements(&self) -> Requirements<'static> {
+        let program = self.program.program();
         Requirements {
             abi: ABI_VERSION,
-            registry_minor: self.program.registry_minor(),
-            host_symbols: self.program.host_symbols().into_iter().collect(),
+            registry_minor: program.registry_minor(),
+            host_symbols: program.host_symbols().into_iter().collect(),
         }
     }
 
     /// The number of module values a context for this program holds.
     #[must_use]
     pub const fn globals(&self) -> usize {
-        self.program.globals.len()
+        self.program.program().globals.len()
     }
 
     /// Pushes the entry frame.
@@ -155,13 +166,15 @@ impl<'p> Evaluator<'p> {
     ///
     /// The host event when the context's limit does not admit the frame.
     pub fn start(&self, ctx: &mut Context<'_>) -> Result<(), Halt> {
-        let entry = self.program.entry;
-        let slots = self.program.function(entry).map_or(0, |entry| entry.slots);
+        let program = self.program.program();
+        let entry = program.entry;
+        let slots = program.function(entry).map_or(0, |entry| entry.slots);
         ctx.enter(entry.0, slots)
     }
 
     fn function(&self, ctx: &mut Context<'_>, id: FuncId) -> Done<&'p Function> {
         self.program
+            .program()
             .function(id)
             .ok_or_else(|| ctx.trap(Trap::InvalidCheckedProgram, 0))
     }
@@ -196,7 +209,7 @@ impl<'p> Evaluator<'p> {
                 ctx.scalar(dst.0, class, *bits)
             }
             Inst::Constant { dst, constant } => {
-                match self.program.constants.get(constant.index()) {
+                match self.program.program().constants.get(constant.index()) {
                     Some(Constant::Str(text)) => {
                         ctx.constant_text(dst.0, kind::STR, text)
                     }
@@ -308,7 +321,9 @@ impl<'p> Evaluator<'p> {
                 dst,
                 resume,
             } => {
-                let Some(initializer) = self.program.globals.get(global.index()) else {
+                let Some(initializer) =
+                    self.program.program().globals.get(global.index())
+                else {
                     return Err(ctx.trap(Trap::InvalidCheckedProgram, 0));
                 };
                 let frame = self.function(ctx, *initializer)?.slots;

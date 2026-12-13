@@ -3,10 +3,12 @@
 use std::collections::BTreeSet;
 
 use vibra_exec::{
-    BlockId, Callee, ConstId, FuncId, GlobalId, Inst, OriginId, Program, Slot,
-    Terminator, VerifyErrorKind, verify,
+    BlockId, Callee, ConstId, ExpectedClass, FuncId, GlobalId, Inst, IntOp, OriginId,
+    Program, ScalarClass, ScalarOp, Slot, Terminator, ValueClass, VerifyErrorKind,
+    verify,
 };
 use vibra_ir::Trap;
+use vibra_ir::external::IntegerType;
 
 use super::{block, entry, function, program, ret, scalar};
 
@@ -29,6 +31,7 @@ fn name(kind: &VerifyErrorKind) -> &'static str {
         VerifyErrorKind::UnknownGlobal(_) => "UnknownGlobal",
         VerifyErrorKind::UnknownOrigin(_) => "UnknownOrigin",
         VerifyErrorKind::Arity { .. } => "Arity",
+        VerifyErrorKind::ClassMismatch { .. } => "ClassMismatch",
         VerifyErrorKind::DirectCallNeedsEnvironment(_) => "DirectCallNeedsEnvironment",
         VerifyErrorKind::FunctionValueWithoutEnvironment(_) => {
             "FunctionValueWithoutEnvironment"
@@ -40,7 +43,7 @@ fn name(kind: &VerifyErrorKind) -> &'static str {
 }
 
 /// Every name [`name`] can answer: one per variant.
-pub(crate) const NAMES: [&str; 19] = [
+pub(crate) const NAMES: [&str; 20] = [
     "NoFunctions",
     "MissingRoot",
     "RootTakesOperands",
@@ -55,6 +58,7 @@ pub(crate) const NAMES: [&str; 19] = [
     "UnknownGlobal",
     "UnknownOrigin",
     "Arity",
+    "ClassMismatch",
     "DirectCallNeedsEnvironment",
     "FunctionValueWithoutEnvironment",
     "ConsumedTwice",
@@ -216,6 +220,32 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
             VerifyErrorKind::Arity {
                 expected: 1,
                 found: 2,
+            },
+        ),
+        (
+            entry(
+                3,
+                vec![block(
+                    vec![
+                        Inst::Scalar {
+                            dst: Slot(0),
+                            class: ScalarClass::I32,
+                            bits: 7,
+                        },
+                        scalar(1, 7),
+                        Inst::Op {
+                            dst: Slot(2),
+                            op: ScalarOp::Int(IntOp::Add, IntegerType::I64),
+                            args: vec![Slot(0), Slot(1)],
+                        },
+                    ],
+                    ret(2),
+                )],
+            ),
+            VerifyErrorKind::ClassMismatch {
+                slot: Slot(0),
+                expected: ExpectedClass::Scalar(ScalarClass::I64),
+                found: ValueClass::Scalar(ScalarClass::I32),
             },
         ),
         (

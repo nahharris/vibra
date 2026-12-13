@@ -11,23 +11,58 @@
 //! - **V3** every block, slot, function, constant, module value, and origin an
 //!   instruction or terminator names exists;
 //! - **V4** a direct call names a function without an environment and passes
-//!   exactly its parameters; a function value names a function with one; and
-//!   a scalar operation passes exactly its operands. An integer operation
-//!   names an integer type by its own type, so no rule checks it;
+//!   exactly its parameters; a function value names a function with one; a
+//!   scalar operation passes exactly its operands; and every operand, branch
+//!   or switch selector, object read, indirect callee, and direct call
+//!   argument agrees with the cell class required of it across copies, moves,
+//!   transfers, and control-flow joins;
 //! - **V5** no operand list that is consumed names a slot twice; and
 //! - **V6** on every path, a slot is full where it is read and empty where it
 //!   is written.
 //!
-//! V6 is a forward data-flow analysis over three states. Where two paths
-//! disagree about a slot, the slot is *unknown* at the join: it may be neither
-//! read nor written until an [`Inst::Drop`] empties it.
+//! V4 and V6 run together as a forward data-flow analysis over slot occupancy
+//! and observed cell classes. Where two paths disagree about occupancy, the
+//! slot is *unknown* at the join: it may be neither read nor written until an
+//! [`Inst::Drop`] empties it. Where two paths both leave a slot full, their
+//! observed classes union at the join, so a class mismatch along any reaching
+//! path is rejected.
 
 use std::fmt;
 
 use crate::{
-    Block, BlockId, Callee, FuncId, Function, Inst, MAX_SLOTS, OriginId, Program, Slot,
-    Terminator,
+    Block, BlockId, Callee, FuncId, Function, Inst, MAX_SLOTS, OriginId, Program,
+    ScalarClass, Slot, Terminator,
 };
+
+/// The cell class of a value in execution IR.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ValueClass {
+    /// A scalar cell of one width class.
+    Scalar(ScalarClass),
+    /// A reference to an arena object.
+    Ref,
+}
+
+/// The cell class an instruction or terminator requires of an operand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ExpectedClass {
+    /// One exact scalar class.
+    Scalar(ScalarClass),
+    /// An integer scalar (`I32` or `I64`), as required by `Branch` and `Switch`.
+    IntScalar,
+    /// A reference to an arena object.
+    Ref,
+}
+
+impl ExpectedClass {
+    const fn mask(self) -> ClassMask {
+        match self {
+            Self::Scalar(class) => ClassMask::from_scalar(class),
+            Self::IntScalar => ClassMask::INT_SCALAR,
+            Self::Ref => ClassMask::REF,
+        }
+    }
+}
 
 /// Why a program was rejected, and where.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -76,6 +111,15 @@ pub enum VerifyErrorKind {
         /// The count passed.
         found: usize,
     },
+    /// V4: an operand's cell class does not match what the operation requires.
+    ClassMismatch {
+        /// The slot holding the incompatible value.
+        slot: Slot,
+        /// The class required at this operand position.
+        expected: ExpectedClass,
+        /// A concrete class observed to reach the slot that violates `expected`.
+        found: ValueClass,
+    },
     /// V4: a direct call of a function that takes an environment.
     DirectCallNeedsEnvironment(FuncId),
     /// V4: a function value over a function that takes no environment.
@@ -108,6 +152,7 @@ impl VerifyErrorKind {
             Self::UnknownGlobal(_) => "UnknownGlobal",
             Self::UnknownOrigin(_) => "UnknownOrigin",
             Self::Arity { .. } => "Arity",
+            Self::ClassMismatch { .. } => "ClassMismatch",
             Self::DirectCallNeedsEnvironment(_) => "DirectCallNeedsEnvironment",
             Self::FunctionValueWithoutEnvironment(_) => {
                 "FunctionValueWithoutEnvironment"
@@ -134,12 +179,150 @@ impl fmt::Display for VerifyError {
 
 impl std::error::Error for VerifyError {}
 
+/// A bitmask of concrete [`ValueClass`]es observed to reach a full slot.
+///
+/// An empty mask (`ANY`) means no concrete class is known yet (such as an
+/// unconstrained parameter, an extracted cell, or the result of an indirect
+/// call or intrinsic). Any bit set in the mask must be permitted wherever the
+/// slot is used with a class constraint.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ClassMask(u8);
+
+impl ClassMask {
+    const ANY: Self = Self(0);
+    const I32: Self = Self(1 << 0);
+    const I64: Self = Self(1 << 1);
+    const F32: Self = Self(1 << 2);
+    const F64: Self = Self(1 << 3);
+    const REF: Self = Self(1 << 4);
+    const INT_SCALAR: Self = Self(Self::I32.0 | Self::I64.0);
+    const ALL: Self =
+        Self(Self::I32.0 | Self::I64.0 | Self::F32.0 | Self::F64.0 | Self::REF.0);
+
+    const fn from_scalar(class: ScalarClass) -> Self {
+        match class {
+            ScalarClass::I32 => Self::I32,
+            ScalarClass::I64 => Self::I64,
+            ScalarClass::F32 => Self::F32,
+            ScalarClass::F64 => Self::F64,
+        }
+    }
+
+    const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    const fn intersect(self, other: Self) -> Self {
+        Self(self.0 & other.0)
+    }
+
+    const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    /// The first concrete class in `self`, in fixed declaration order.
+    const fn first_class(self) -> Option<ValueClass> {
+        if (self.0 & Self::I32.0) != 0 {
+            Some(ValueClass::Scalar(ScalarClass::I32))
+        } else if (self.0 & Self::I64.0) != 0 {
+            Some(ValueClass::Scalar(ScalarClass::I64))
+        } else if (self.0 & Self::F32.0) != 0 {
+            Some(ValueClass::Scalar(ScalarClass::F32))
+        } else if (self.0 & Self::F64.0) != 0 {
+            Some(ValueClass::Scalar(ScalarClass::F64))
+        } else if (self.0 & Self::REF.0) != 0 {
+            Some(ValueClass::Ref)
+        } else {
+            None
+        }
+    }
+
+    /// The first class in `self` that is disallowed by `allowed`, if any.
+    const fn first_disallowed(self, allowed: Self) -> Option<ValueClass> {
+        Self(self.0 & !allowed.0).first_class()
+    }
+}
+
+/// What is known about a full slot at one program point.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct SlotInfo {
+    /// Concrete classes observed to reach this slot.
+    mask: ClassMask,
+    /// The function parameter this value came from directly (through copies
+    /// and moves), when every reaching path agrees on the same parameter.
+    param: Option<u32>,
+}
+
+impl SlotInfo {
+    const ANY: Self = Self {
+        mask: ClassMask::ANY,
+        param: None,
+    };
+
+    const fn known(mask: ClassMask) -> Self {
+        Self { mask, param: None }
+    }
+
+    const fn parameter(index: u32) -> Self {
+        Self {
+            mask: ClassMask::ANY,
+            param: Some(index),
+        }
+    }
+
+    const fn join(self, other: Self) -> Self {
+        let param = match (self.param, other.param) {
+            (Some(a), Some(b)) if a == b => Some(a),
+            _ => None,
+        };
+        Self {
+            mask: self.mask.union(other.mask),
+            param,
+        }
+    }
+}
+
 /// The state of one slot at one program point.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum State {
     Empty,
-    Full,
+    Full(SlotInfo),
     Unknown,
+}
+
+impl State {
+    const fn join(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Empty, Self::Empty) => Self::Empty,
+            (Self::Full(a), Self::Full(b)) => Self::Full(a.join(b)),
+            _ => Self::Unknown,
+        }
+    }
+}
+
+/// Inter-procedural class summary of one function, monotonically refined until
+/// a fixed point.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct FunctionSummary {
+    /// For each parameter, the classes still permitted by every class-checking
+    /// use of that parameter inside the function.
+    param_allowed: Vec<ClassMask>,
+    /// The tightest [`ExpectedClass`] recorded for each constrained parameter.
+    param_expected: Vec<Option<ExpectedClass>>,
+    /// Concrete classes returned by the function independent of polymorphic
+    /// parameter pass-through.
+    return_mask: ClassMask,
+}
+
+impl FunctionSummary {
+    fn new(function: &Function) -> Self {
+        let count = usize::try_from(function.params).unwrap_or(0);
+        Self {
+            param_allowed: vec![ClassMask::ALL; count],
+            param_expected: vec![None; count],
+            return_mask: ClassMask::ANY,
+        }
+    }
 }
 
 /// Verifies `program` against V1 to V6.
@@ -164,21 +347,59 @@ pub fn verify(program: &Program) -> Result<(), VerifyError> {
             return Err(root(VerifyErrorKind::RootTakesOperands(id)));
         }
     }
+    // Check frame bounds before allocating per-parameter summaries so V2 stays
+    // bounded on untrusted inputs.
     for (index, function) in program.functions.iter().enumerate() {
         let id = FuncId(u32::try_from(index).unwrap_or(u32::MAX));
-        Checker {
-            program,
-            function,
-            id,
+        let at = |kind| VerifyError {
+            function: Some(id),
+            block: None,
+            kind,
+        };
+        if function.blocks.is_empty() {
+            return Err(at(VerifyErrorKind::NoBlocks));
         }
-        .check()?;
+        if function.slots < function.entry_slots() {
+            return Err(at(VerifyErrorKind::FrameTooSmall));
+        }
+        if function.slots > MAX_SLOTS {
+            return Err(at(VerifyErrorKind::FrameTooLarge));
+        }
     }
-    Ok(())
+
+    let mut summaries: Vec<FunctionSummary> =
+        program.functions.iter().map(FunctionSummary::new).collect();
+    loop {
+        let mut changed = false;
+        for (index, function) in program.functions.iter().enumerate() {
+            let id = FuncId(u32::try_from(index).unwrap_or(u32::MAX));
+            let Some(mut next_summary) = summaries.get(index).cloned() else {
+                continue;
+            };
+            Checker {
+                program,
+                function,
+                id,
+                summaries: &summaries,
+                own_summary: &mut next_summary,
+            }
+            .check()?;
+            if let Some(slot) = summaries.get_mut(index)
+                && *slot != next_summary
+            {
+                *slot = next_summary;
+                changed = true;
+            }
+        }
+        if !changed {
+            return Ok(());
+        }
+    }
 }
 
 /// A [`Program`] that passed [`verify`]. The only way to build one is
-/// [`verified`], so a consumer that takes `Verified` (the code generator) is
-/// handed a checked program by the compiler, not by convention.
+/// [`verified`], so a consumer that takes `Verified` (the code generator and
+/// the stepper) is handed a checked program by the compiler, not by convention.
 ///
 /// It borrows the program, so the program cannot change while the proof is
 /// held.
@@ -207,36 +428,33 @@ struct Checker<'p> {
     program: &'p Program,
     function: &'p Function,
     id: FuncId,
+    summaries: &'p [FunctionSummary],
+    own_summary: &'p mut FunctionSummary,
 }
 
-type Check = Result<(), VerifyErrorKind>;
+type Check<T = ()> = Result<T, VerifyErrorKind>;
 
 impl Checker<'_> {
-    fn check(&self) -> Result<(), VerifyError> {
+    fn check(&mut self) -> Result<(), VerifyError> {
+        let func_id = self.id;
         let at = |block: Option<BlockId>| {
             move |kind| VerifyError {
-                function: Some(self.id),
+                function: Some(func_id),
                 block,
                 kind,
             }
         };
-        if self.function.blocks.is_empty() {
-            return Err(at(None)(VerifyErrorKind::NoBlocks));
-        }
-        if self.function.slots < self.function.entry_slots() {
-            return Err(at(None)(VerifyErrorKind::FrameTooSmall));
-        }
-        // Before any per-slot state exists: the verifier must be total in
-        // bounded memory on a program it does not trust.
-        if self.function.slots > MAX_SLOTS {
-            return Err(at(None)(VerifyErrorKind::FrameTooLarge));
-        }
         let slots = usize::try_from(self.function.slots).unwrap_or(usize::MAX);
-        let entry_slots =
-            usize::try_from(self.function.entry_slots()).unwrap_or(usize::MAX);
+        let params = usize::try_from(self.function.params).unwrap_or(usize::MAX);
         let mut entry = vec![State::Empty; slots];
-        for state in entry.iter_mut().take(entry_slots) {
-            *state = State::Full;
+        for (index, state) in entry.iter_mut().take(params).enumerate() {
+            let param = u32::try_from(index).unwrap_or(u32::MAX);
+            *state = State::Full(SlotInfo::parameter(param));
+        }
+        if self.function.env
+            && let Some(env_slot) = entry.get_mut(params)
+        {
+            *env_slot = State::Full(SlotInfo::known(ClassMask::REF));
         }
         // The state on entry to each block, once some path has reached it.
         let mut reached: Vec<Option<Vec<State>>> =
@@ -265,8 +483,9 @@ impl Checker<'_> {
                     Some(known) => {
                         let mut changed = false;
                         for (old, new) in known.iter_mut().zip(&state) {
-                            if *old != *new && *old != State::Unknown {
-                                *old = State::Unknown;
+                            let joined = old.join(*new);
+                            if joined != *old {
+                                *old = joined;
                                 changed = true;
                             }
                         }
@@ -291,7 +510,7 @@ impl Checker<'_> {
     /// Checks one block from `state` and answers the state it hands to each
     /// successor.
     fn block(
-        &self,
+        &mut self,
         block: &Block,
         state: &mut [State],
     ) -> Result<Vec<(BlockId, Vec<State>)>, VerifyErrorKind> {
@@ -306,7 +525,8 @@ impl Checker<'_> {
                 then_block,
                 else_block,
             } => {
-                read(state, *cond)?;
+                let info = read(state, *cond)?;
+                self.require_class(*cond, info, ExpectedClass::IntScalar)?;
                 out.push((*then_block, state.to_vec()));
                 out.push((*else_block, state.to_vec()));
             }
@@ -315,7 +535,8 @@ impl Checker<'_> {
                 targets,
                 default,
             } => {
-                read(state, *value)?;
+                let info = read(state, *value)?;
+                self.require_class(*value, info, ExpectedClass::IntScalar)?;
                 for target in targets.iter().chain(std::iter::once(default)) {
                     out.push((*target, state.to_vec()));
                 }
@@ -327,7 +548,14 @@ impl Checker<'_> {
                 resume,
             } => {
                 self.callee(state, *callee, args)?;
-                write(state, *dst)?;
+                let returned = match callee {
+                    Callee::Direct(id) => self
+                        .summaries
+                        .get(id.index())
+                        .map_or(ClassMask::ANY, |summary| summary.return_mask),
+                    Callee::Indirect(_) => ClassMask::ANY,
+                };
+                write(state, *dst, SlotInfo::known(returned))?;
                 out.push((*resume, state.to_vec()));
             }
             Terminator::TailCall { callee, args } => {
@@ -338,13 +566,24 @@ impl Checker<'_> {
                 dst,
                 resume,
             } => {
-                if self.program.globals.get(global.index()).is_none() {
+                let Some(init) = self.program.globals.get(global.index()).copied()
+                else {
                     return Err(VerifyErrorKind::UnknownGlobal(global.0));
-                }
-                write(state, *dst)?;
+                };
+                let returned = self
+                    .summaries
+                    .get(init.index())
+                    .map_or(ClassMask::ANY, |summary| summary.return_mask);
+                write(state, *dst, SlotInfo::known(returned))?;
                 out.push((*resume, state.to_vec()));
             }
-            Terminator::Return { value } => consume(state, &[*value])?,
+            Terminator::Return { value } => {
+                let consumed = consume(state, &[*value])?;
+                if let Some(info) = consumed.first() {
+                    self.own_summary.return_mask =
+                        self.own_summary.return_mask.union(info.mask);
+                }
+            }
             Terminator::Trap { origin, .. } => self.origin(*origin)?,
         }
         for (target, _) in &out {
@@ -355,22 +594,25 @@ impl Checker<'_> {
         Ok(out)
     }
 
-    fn inst(&self, inst: &Inst, state: &mut [State]) -> Check {
+    fn inst(&mut self, inst: &Inst, state: &mut [State]) -> Check {
         match inst {
-            Inst::Scalar { dst, .. } => write(state, *dst),
+            Inst::Scalar { dst, class, .. } => {
+                write(state, *dst, SlotInfo::known(ClassMask::from_scalar(*class)))
+            }
             Inst::Constant { dst, constant } => {
                 if self.program.constants.get(constant.index()).is_none() {
                     return Err(VerifyErrorKind::UnknownConstant(constant.0));
                 }
-                write(state, *dst)
+                write(state, *dst, SlotInfo::known(ClassMask::REF))
             }
             Inst::Copy { dst, src } => {
-                read(state, *src)?;
-                write(state, *dst)
+                let info = read(state, *src)?;
+                write(state, *dst, info)
             }
             Inst::Move { dst, src } => {
-                consume(state, &[*src])?;
-                write(state, *dst)
+                let consumed = consume(state, &[*src])?;
+                let info = consumed.first().copied().unwrap_or(SlotInfo::ANY);
+                write(state, *dst, info)
             }
             Inst::Drop { slot } => {
                 *slot_state(state, *slot)? = State::Empty;
@@ -383,10 +625,16 @@ impl Checker<'_> {
                         found: args.len(),
                     });
                 }
-                for arg in args {
-                    read(state, *arg)?;
+                let expected = op.operand_classes();
+                for (arg, class) in args.iter().zip(expected) {
+                    let info = read(state, *arg)?;
+                    self.require_class(*arg, info, ExpectedClass::Scalar(class))?;
                 }
-                write(state, *dst)
+                write(
+                    state,
+                    *dst,
+                    SlotInfo::known(ClassMask::from_scalar(op.result_class())),
+                )
             }
             Inst::Intrinsic {
                 dst, args, origin, ..
@@ -395,15 +643,21 @@ impl Checker<'_> {
                 for arg in args {
                     read(state, *arg)?;
                 }
-                write(state, *dst)
+                write(state, *dst, SlotInfo::ANY)
             }
             Inst::Build { dst, cells, .. } => {
                 consume(state, cells)?;
-                write(state, *dst)
+                write(state, *dst, SlotInfo::known(ClassMask::REF))
             }
-            Inst::Cell { dst, object, .. } | Inst::Variant { dst, object } => {
-                read(state, *object)?;
-                write(state, *dst)
+            Inst::Cell { dst, object, .. } => {
+                let info = read(state, *object)?;
+                self.require_class(*object, info, ExpectedClass::Ref)?;
+                write(state, *dst, SlotInfo::ANY)
+            }
+            Inst::Variant { dst, object } => {
+                let info = read(state, *object)?;
+                self.require_class(*object, info, ExpectedClass::Ref)?;
+                write(state, *dst, SlotInfo::known(ClassMask::I32))
             }
             Inst::Function {
                 dst,
@@ -420,12 +674,12 @@ impl Checker<'_> {
                     ));
                 }
                 consume(state, captures)?;
-                write(state, *dst)
+                write(state, *dst, SlotInfo::known(ClassMask::REF))
             }
         }
     }
 
-    fn callee(&self, state: &mut [State], callee: Callee, args: &[Slot]) -> Check {
+    fn callee(&mut self, state: &mut [State], callee: Callee, args: &[Slot]) -> Check {
         match callee {
             Callee::Direct(id) => {
                 let function = self
@@ -442,6 +696,17 @@ impl Checker<'_> {
                         found: args.len(),
                     });
                 }
+                let consumed = consume(state, args)?;
+                if let Some(summary) = self.summaries.get(id.index()) {
+                    for ((slot, info), expected_param) in
+                        args.iter().zip(&consumed).zip(&summary.param_expected)
+                    {
+                        if let Some(expected_class) = *expected_param {
+                            self.require_class(*slot, *info, expected_class)?;
+                        }
+                    }
+                }
+                Ok(())
             }
             // The arity of a function value is known only when it is called,
             // and the runtime checks it there.
@@ -449,10 +714,49 @@ impl Checker<'_> {
                 if args.contains(&slot) {
                     return Err(VerifyErrorKind::ConsumedTwice(slot));
                 }
-                read(state, slot)?;
+                let info = read(state, slot)?;
+                self.require_class(slot, info, ExpectedClass::Ref)?;
+                consume(state, args)?;
+                Ok(())
             }
         }
-        consume(state, args)
+    }
+
+    fn require_class(
+        &mut self,
+        slot: Slot,
+        info: SlotInfo,
+        expected: ExpectedClass,
+    ) -> Check {
+        let allowed = expected.mask();
+        if let Some(found) = info.mask.first_disallowed(allowed) {
+            return Err(VerifyErrorKind::ClassMismatch {
+                slot,
+                expected,
+                found,
+            });
+        }
+        if let Some(param) = info.param
+            && let Ok(index) = usize::try_from(param)
+            && let Some(current) = self.own_summary.param_allowed.get_mut(index)
+        {
+            let narrowed = current.intersect(allowed);
+            if narrowed.is_empty() {
+                let found = current
+                    .first_class()
+                    .unwrap_or(ValueClass::Scalar(ScalarClass::I32));
+                return Err(VerifyErrorKind::ClassMismatch {
+                    slot,
+                    expected,
+                    found,
+                });
+            }
+            *current = narrowed;
+            if let Some(recorded) = self.own_summary.param_expected.get_mut(index) {
+                *recorded = Some(tighter_expected(*recorded, expected));
+            }
+        }
+        Ok(())
     }
 
     fn origin(&self, origin: OriginId) -> Check {
@@ -464,39 +768,53 @@ impl Checker<'_> {
     }
 }
 
+const fn tighter_expected(
+    existing: Option<ExpectedClass>,
+    incoming: ExpectedClass,
+) -> ExpectedClass {
+    match (existing, incoming) {
+        (Some(ExpectedClass::Scalar(class)), ExpectedClass::IntScalar) => {
+            ExpectedClass::Scalar(class)
+        }
+        _ => incoming,
+    }
+}
+
 fn slot_state(state: &mut [State], slot: Slot) -> Result<&mut State, VerifyErrorKind> {
     state
         .get_mut(slot.index())
         .ok_or(VerifyErrorKind::UnknownSlot(slot))
 }
 
-fn read(state: &mut [State], slot: Slot) -> Check {
+fn read(state: &mut [State], slot: Slot) -> Check<SlotInfo> {
     match *slot_state(state, slot)? {
-        State::Full => Ok(()),
+        State::Full(info) => Ok(info),
         State::Empty | State::Unknown => Err(VerifyErrorKind::ReadOfEmpty(slot)),
     }
 }
 
-fn write(state: &mut [State], slot: Slot) -> Check {
+fn write(state: &mut [State], slot: Slot, info: SlotInfo) -> Check {
     let state = slot_state(state, slot)?;
     match *state {
         State::Empty => {
-            *state = State::Full;
+            *state = State::Full(info);
             Ok(())
         }
-        State::Full | State::Unknown => Err(VerifyErrorKind::WriteOfFull(slot)),
+        State::Full(_) | State::Unknown => Err(VerifyErrorKind::WriteOfFull(slot)),
     }
 }
 
-fn consume(state: &mut [State], slots: &[Slot]) -> Check {
+fn consume(state: &mut [State], slots: &[Slot]) -> Check<Vec<SlotInfo>> {
     for (position, slot) in slots.iter().enumerate() {
         if slots.iter().take(position).any(|earlier| earlier == slot) {
             return Err(VerifyErrorKind::ConsumedTwice(*slot));
         }
     }
+    let mut out = Vec::with_capacity(slots.len());
     for slot in slots {
-        read(state, *slot)?;
+        let info = read(state, *slot)?;
         *slot_state(state, *slot)? = State::Empty;
+        out.push(info);
     }
-    Ok(())
+    Ok(out)
 }

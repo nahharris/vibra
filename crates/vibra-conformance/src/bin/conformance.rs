@@ -49,6 +49,9 @@ fn run() -> Result<(), String> {
         println!("{profile} conformance: {counts}");
     }
     for executor in &executors {
+        for failure in &executor.failures {
+            println!("DIFF FAIL {failure}");
+        }
         println!("{executor}");
     }
     println!("conformance total: {}", report.total());

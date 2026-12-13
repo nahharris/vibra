@@ -44,15 +44,13 @@ use std::sync::Arc;
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 use vibra_host::driver::Driver;
 use vibra_host::launch::{self, Ending, Launched, Observation};
-pub use vibra_host::launch::{CommandResult, TARGET_RUN_FORMAT, TrapRecord};
+pub use vibra_host::launch::{CommandResult, TrapRecord};
 use vibra_host::recipe::{BindingPlan, LeafName};
-use vibra_host::startup::{AdmissionRefusal, EntryLeaf, EntryShape, StartupRecord};
+use vibra_host::startup::{EntryLeaf, EntryShape, StartupRecord};
 use vibra_host::system::{
     Output, OutputSink, SystemDriver, SystemInputs, WriteFailure,
 };
-use vibra_host::trace::{
-    AuditTrace, Event, FailureCode, NO_REDACTION, StdlibIdentity, TraceHeader,
-};
+use vibra_host::trace::{AuditTrace, NO_REDACTION, StdlibIdentity, TraceHeader};
 use vibra_host::world::{HostWorld, WorldDriver};
 use vibra_interp::{EntryArgument, Execution, MemoryBudget, RuntimeError, run_entry};
 use vibra_ir::authority::{Entered, Entry, GrantToken, HostContext, HostFault};
@@ -166,12 +164,14 @@ pub fn run_target(
     match prepare_target(snapshot, target, expectations) {
         Err(ended) => *ended,
         Ok(prepared) => match launch {
-            Launch::World(world) => {
-                prepared.interpret(&mut WorldDriver::new(world), budget, |driver| {
+            Launch::World(world) => prepared.run_with(
+                &mut WorldDriver::new(world),
+                &mut prepared.interpreter(budget),
+                |driver| {
                     let output = driver.output();
                     (output.stdout.to_vec(), output.stderr.to_vec())
-                })
-            }
+                },
+            ),
             Launch::System { arguments, capture } => {
                 let mut inputs = SystemInputs::process(arguments);
                 let captured = capture.then(|| {
@@ -180,12 +180,16 @@ pub fn run_target(
                     inputs.stderr = Output::Replaced(Box::new(streams.1.clone()));
                     streams
                 });
-                prepared.interpret(&mut SystemDriver::new(inputs), budget, |_| {
-                    captured.map_or_else(
-                        || (Vec::new(), Vec::new()),
-                        |(stdout, stderr)| (stdout.bytes(), stderr.bytes()),
-                    )
-                })
+                prepared.run_with(
+                    &mut SystemDriver::new(inputs),
+                    &mut prepared.interpreter(budget),
+                    |_| {
+                        captured.map_or_else(
+                            || (Vec::new(), Vec::new()),
+                            |(stdout, stderr)| (stdout.bytes(), stderr.bytes()),
+                        )
+                    },
+                )
             }
         },
     }
@@ -206,7 +210,9 @@ pub fn run_target_on<D: Driver>(
 ) -> RunOutcome {
     match prepare_target(snapshot, target, expectations) {
         Err(ended) => *ended,
-        Ok(prepared) => prepared.interpret(driver, budget, output),
+        Ok(prepared) => {
+            prepared.run_with(driver, &mut prepared.interpreter(budget), output)
+        }
     }
 }
 
@@ -308,6 +314,11 @@ pub struct PreparedTarget {
     pub program: CheckedProgram,
     diagnostics: Vec<Diagnostic>,
     approvals: Vec<ApprovalState>,
+    /// The exact diagnostic of the ending of the run in progress, when its
+    /// executor knows more than the shared ending holds. [Self::run_with]
+    /// empties it before a launch and takes it after, so every run of the
+    /// interpreter reports it, watched or not.
+    detail: RefCell<Option<Diagnostic>>,
 }
 
 /// Selects and checks the binary target and prepares its entry for launch.
@@ -445,19 +456,24 @@ pub fn prepare_target(
         program,
         diagnostics,
         approvals,
+        detail: RefCell::new(None),
     })
 }
 
-/// The interpreter's two tool-specific endings.
+/// An ending that is an executor's own and none of the program's: the two
+/// things a tool can say of it, each with the executor's diagnostic. Every
+/// executor [`PreparedTarget::run_with`] runs states its own ending as one
+/// of them; an executor with none has `Infallible`.
 #[derive(Debug)]
-pub enum InterpreterFailure {
-    /// This interpreter cannot run the program.
+pub enum ToolEnding {
+    /// The executor cannot run the program: `@command.unavailable`.
     Unavailable(Box<Diagnostic>),
-    /// A reduction limit or an unrepresentable value.
+    /// A limit of the tool stopped the run, or the run made a value the
+    /// tool cannot carry: `@command.operationalFailure`.
     Operational(Box<Diagnostic>),
 }
 
-impl From<Infallible> for InterpreterFailure {
+impl From<Infallible> for ToolEnding {
     fn from(never: Infallible) -> Self {
         match never {}
     }
@@ -468,12 +484,10 @@ impl From<Infallible> for InterpreterFailure {
 pub struct Interpreter<'a> {
     target: &'a PreparedTarget,
     budget: MemoryBudget,
-    // The exact budget or fixture diagnostic is outside the shared observation.
-    diagnostic: Option<Diagnostic>,
 }
 
 impl Entry for Interpreter<'_> {
-    type Other = InterpreterFailure;
+    type Other = ToolEnding;
 
     fn enter(
         &mut self,
@@ -481,7 +495,6 @@ impl Entry for Interpreter<'_> {
         first_invocation: u64,
         host: &mut dyn HostContext,
     ) -> Result<Entered, Self::Other> {
-        self.diagnostic = None;
         let bound = bindings
             .iter()
             .map(|(leaf, token)| (leaf.as_str(), *token))
@@ -508,20 +521,14 @@ impl Entry for Interpreter<'_> {
 }
 
 impl Interpreter<'_> {
-    // The reference interpreter knows the exact budget and fixture diagnostic.
-    fn complete(self, outcome: &mut RunOutcome) {
-        if let (Some(detail), Some(ending)) = (
-            self.diagnostic,
-            outcome.diagnostics.get_mut(self.target.diagnostics.len()),
-        ) {
-            *ending = detail;
-        }
-    }
-
+    /// The ending of a run of the entry. The interpreter knows the exact
+    /// budget and the fixture that conflicts, which the shared ending does
+    /// not hold: it leaves that diagnostic with the target as the detail of
+    /// the run.
     fn finish(
-        &mut self,
+        &self,
         result: Result<Execution, RuntimeError>,
-    ) -> Result<Entered, InterpreterFailure> {
+    ) -> Result<Entered, ToolEnding> {
         match result {
             Ok(execution) => match exit_code(&execution) {
                 Some(code) => Ok(Entered::Returned(code)),
@@ -543,13 +550,13 @@ impl Interpreter<'_> {
                     message,
                 }),
                 RuntimeError::MemoryExhausted { .. } => {
-                    self.diagnostic = Some(error.diagnostic());
+                    self.target.detail.replace(Some(error.diagnostic()));
                     Ok(Entered::MemoryExhausted)
                 }
                 RuntimeError::ConflictingFixture { ref origin, .. } => {
                     let diagnostic = error.diagnostic();
                     let message = diagnostic.message().to_owned();
-                    self.diagnostic = Some(diagnostic);
+                    self.target.detail.replace(Some(diagnostic));
                     let origin = origin.clone();
                     Ok(Entered::Trap {
                         trap: Trap::InvalidHostValue,
@@ -557,13 +564,13 @@ impl Interpreter<'_> {
                         message,
                     })
                 }
-                RuntimeError::Unavailable { .. } => Err(
-                    InterpreterFailure::Unavailable(Box::new(error.diagnostic())),
-                ),
+                RuntimeError::Unavailable { .. } => {
+                    Err(ToolEnding::Unavailable(Box::new(error.diagnostic())))
+                }
                 RuntimeError::ReductionsExhausted { .. }
-                | RuntimeError::UnsupportedValue { .. } => Err(
-                    InterpreterFailure::Operational(Box::new(error.diagnostic())),
-                ),
+                | RuntimeError::UnsupportedValue { .. } => {
+                    Err(ToolEnding::Operational(Box::new(error.diagnostic())))
+                }
             },
         }
     }
@@ -588,20 +595,7 @@ impl PreparedTarget {
         Interpreter {
             target: self,
             budget,
-            diagnostic: None,
         }
-    }
-
-    fn interpret<D: Driver>(
-        &self,
-        driver: &mut D,
-        budget: MemoryBudget,
-        output: impl FnOnce(&D) -> (Vec<u8>, Vec<u8>),
-    ) -> RunOutcome {
-        let mut interpreter = self.interpreter(budget);
-        let mut outcome = self.run_with(driver, &mut interpreter, output);
-        interpreter.complete(&mut outcome);
-        outcome
     }
 
     /// Runs the checked target. Read both streams only after release.
@@ -613,51 +607,27 @@ impl PreparedTarget {
         output: impl FnOnce(&D) -> (Vec<u8>, Vec<u8>),
     ) -> RunOutcome
     where
-        E::Other: Into<InterpreterFailure>,
+        E::Other: Into<ToolEnding>,
     {
-        let inputs = launch::Launch {
+        let inputs = launch::LaunchInputs {
             plan: self.plan(),
             shape: &self.shape,
             ceiling: &self.ceiling(),
             header: self.header.clone(),
         };
+        self.detail.replace(None);
         let launched = launch::launch(&inputs, driver, entry);
-        self.outcome(launched, output(driver))
+        let detail = self.detail.take();
+        self.outcome(launched, detail, output(driver))
     }
 
-    /// The diagnostic of the leaf that stopped startup, at its recipe.
-    fn startup_failure(&self, record: &StartupRecord) -> Option<Diagnostic> {
-        let failure = record.failure.as_ref()?;
-        let code = match failure.code {
-            FailureCode::RequiredUnavailable => {
-                DiagnosticCode::GrantRequiredUnavailable
-            }
-            FailureCode::AcquisitionFailed => DiagnosticCode::GrantAcquisitionFailed,
-        };
-        let reason = record
-            .events
-            .iter()
-            .find_map(|event| match event {
-                Event::Startup(event) if event.binding == failure.binding => event
-                    .failure
-                    .as_ref()
-                    .map(|failure| failure.message.clone()),
-                _ => None,
-            })
-            .unwrap_or_default();
-        Some(
-            Diagnostic::new(
-                code,
-                failure.span,
-                format!("the leaf `{}` stopped startup: {reason}", failure.binding),
-            )
-            .with_source_id(self.target_origin.source_id()),
-        )
-    }
-
-    fn outcome<O: Into<InterpreterFailure>>(
+    /// The outcome of a finished launch. detail is the executor's exact
+    /// diagnostic of a shared ending, which stands in the place of the one
+    /// the seam makes for it.
+    fn outcome<O: Into<ToolEnding>>(
         &self,
         launched: Launched<O>,
+        detail: Option<Diagnostic>,
         (stdout, stderr): (Vec<u8>, Vec<u8>),
     ) -> RunOutcome {
         let Launched {
@@ -677,19 +647,24 @@ impl PreparedTarget {
         };
         let (result, application_code, trap) = match shared {
             Ok(ending) => {
-                diagnostics.extend(self.diagnostic(
-                    &ending,
-                    &startup,
-                    &mut limits_reached,
-                ));
+                if matches!(
+                    ending,
+                    Ending::StartupFault(HostFault::MemoryExhausted)
+                        | Ending::Entered(Entered::MemoryExhausted)
+                ) {
+                    limits_reached.push("memory".to_owned());
+                }
+                diagnostics.extend(detail.or_else(|| {
+                    launch::diagnostic(&ending, &startup, &self.target_origin)
+                }));
                 launch::observed(&ending)
             }
             Err(other) => {
                 let (result, diagnostic) = match other {
-                    InterpreterFailure::Unavailable(diagnostic) => {
+                    ToolEnding::Unavailable(diagnostic) => {
                         (CommandResult::Unavailable, diagnostic)
                     }
-                    InterpreterFailure::Operational(diagnostic) => {
+                    ToolEnding::Operational(diagnostic) => {
                         (CommandResult::OperationalFailure, diagnostic)
                     }
                 };
@@ -727,67 +702,6 @@ impl PreparedTarget {
         )
         .encode(set.types())
         .ok()
-    }
-
-    fn diagnostic(
-        &self,
-        ending: &Ending<Infallible>,
-        startup: &StartupRecord,
-        limits: &mut Vec<String>,
-    ) -> Option<Diagnostic> {
-        let at_start = ByteSpan::empty_at(0);
-        let at_target = |code, message| {
-            Diagnostic::new(code, self.target_origin.span(), message)
-                .with_source_id(self.target_origin.source_id())
-        };
-        Some(match ending {
-            Ending::Refused(AdmissionRefusal::Unavailable(providers)) => {
-                let providers = providers
-                    .iter()
-                    .map(|provider| provider.atom())
-                    .collect::<Vec<_>>();
-                at_target(
-                    DiagnosticCode::ToolUnavailable,
-                    format!("no driver is available for {}", providers.join(", ")),
-                )
-            }
-            Ending::Refused(refusal) => at_target(
-                refusal.code(),
-                format!("admission refused the checked target: {refusal:?}"),
-            ),
-            Ending::StartupFault(HostFault::MemoryExhausted)
-            | Ending::Entered(Entered::MemoryExhausted) => {
-                limits.push("memory".to_owned());
-                let message = if matches!(ending, Ending::StartupFault(_)) {
-                    "startup exhausted the memory of the broker"
-                } else {
-                    "the entry exhausted its memory"
-                };
-                Diagnostic::new(
-                    DiagnosticCode::RuntimeMemoryExhausted,
-                    at_start,
-                    message,
-                )
-            }
-            Ending::StartupFault(fault) => Diagnostic::new(
-                DiagnosticCode::RuntimeInvalidHostValue,
-                at_start,
-                format!("a fault ended startup: {fault:?}"),
-            ),
-            Ending::StartupFailed => return self.startup_failure(startup),
-            Ending::Entered(Entered::Returned(_)) => return None,
-            Ending::Entered(Entered::Trap {
-                trap,
-                origin,
-                message,
-            }) => RuntimeError::Trap {
-                trap: *trap,
-                origin: origin.clone(),
-                message: message.clone(),
-            }
-            .diagnostic(),
-            Ending::Other(never) => match *never {},
-        })
     }
 }
 
@@ -888,6 +802,7 @@ mod tests {
         ResourceId,
     };
     use vibra_host::recipe::Provider;
+    use vibra_host::startup::AdmissionRefusal;
     use vibra_host::trace::Event;
     use vibra_host::world::{HostWorld, WorldDriver};
     use vibra_interp::MemoryBudget;
@@ -909,6 +824,8 @@ mod tests {
         /// The call, counted from 1, at which the driver reports memory
         /// exhaustion.
         exhausted: Option<usize>,
+        /// The provider whose resource the driver refuses to acquire.
+        refused: Option<Provider>,
     }
 
     impl Driver for Counting {
@@ -917,6 +834,9 @@ mod tests {
         }
 
         fn acquire(&mut self, provider: Provider, resource: &Resolved) -> Acquire {
+            if self.refused == Some(provider) {
+                return Acquire::Refused;
+            }
             let acquired = self.inner.acquire(provider, resource);
             if let Acquire::Acquired(id) = &acquired {
                 self.acquired.push(*id);
@@ -1017,11 +937,16 @@ mod tests {
             fault,
             fail_release,
             exhausted,
+            refused: None,
         };
-        let outcome = prepared.interpret(&mut driver, budget, |driver| {
-            let output = driver.inner.output();
-            (output.stdout.to_vec(), output.stderr.to_vec())
-        });
+        let outcome = prepared.run_with(
+            &mut driver,
+            &mut prepared.interpreter(budget),
+            |driver| {
+                let output = driver.inner.output();
+                (output.stdout.to_vec(), output.stderr.to_vec())
+            },
+        );
         (outcome, driver)
     }
 
@@ -1170,7 +1095,7 @@ mod tests {
     #[test]
     fn each_present_ending_keeps_its_document() {
         use super::*;
-        use vibra_host::trace;
+        use vibra_host::trace::{self, FailureCode, StartupFailure, StartupStatus};
 
         let text = source("");
         let tree =
@@ -1181,7 +1106,7 @@ mod tests {
         let prepared =
             prepare_target(&snapshot, None, &Expectations::default()).expect("target");
         let empty = || empty_trace(&revision, Some("@hello"));
-        let map = |ending: Ending<InterpreterFailure>| {
+        let map = |ending: Ending<ToolEnding>| {
             prepared.outcome(
                 Launched {
                     ending,
@@ -1189,17 +1114,39 @@ mod tests {
                     trace: empty(),
                     log: vec![],
                 },
+                prepared.detail.take(),
                 (vec![], vec![]),
             )
         };
         let execute = |result| {
-            let mut interpreter = prepared.interpreter(MemoryBudget::DEFAULT);
-            let mut outcome = map(match interpreter.finish(result) {
+            let interpreter = prepared.interpreter(MemoryBudget::DEFAULT);
+            map(match interpreter.finish(result) {
                 Ok(entered) => Ending::Entered(entered),
                 Err(other) => Ending::Other(other),
-            });
-            interpreter.complete(&mut outcome);
-            outcome
+            })
+        };
+        // The result of the entry, by hand from 06 "Canonical value encoding":
+        // the complete observation of a wrapper, at the entry's checked
+        // result type, whose identity is the checked program's.
+        let set = prepared.program.module_set();
+        let Some(function) = set.functions().get(prepared.program.entry()) else {
+            panic!("the entry is a function of the set");
+        };
+        let Type::Proc(signature) = function.signature.type_info() else {
+            panic!("the entry is a procedure");
+        };
+        let Type::Declared(exit_code, _) = &signature.result else {
+            panic!("the entry returns a declared type");
+        };
+        assert_eq!(exit_code.path(), "std.process.ExitCode");
+        let exit_type = format!(
+            "{{kind: @declared path: @std.process.ExitCode seed: \"{}\" arguments: []}}",
+            exit_code.seed()
+        );
+        let returned = |code: u8| {
+            format!(
+                "{{format: @value.v2 typeInfo: {exit_type} value: {{kind: @wrapper typeInfo: {exit_type} value: {code}u8}}}}"
+            )
         };
         let assert_row = |outcome: RunOutcome,
                           result: &str,
@@ -1209,6 +1156,12 @@ mod tests {
                           limits: &[&str]| {
             assert_eq!(outcome.diagnostics, diagnostics);
             assert_eq!(outcome.limits_reached, limits);
+            // The document below pins the code; the result is that code's.
+            assert_eq!(
+                outcome.program_result,
+                outcome.application_code.map(returned),
+                "{result}"
+            );
             assert_eq!(outcome.trace, empty());
             assert_eq!(
                 outcome.document(),
@@ -1417,6 +1370,147 @@ mod tests {
             vec![error],
             &[],
         );
+        // A leaf stopped startup: the driver refuses the required `@out`
+        // after `@err` is acquired. 04 "Startup order": a refused required
+        // leaf stops startup with `@grant.requiredUnavailable`, and the
+        // entry is not run; 06 "Entry outcome": what was acquired is
+        // released. The diagnostic is at the leaf's recipe.
+        let mut refusing = Counting {
+            inner: WorldDriver::new(&HostWorld::default()),
+            acquired: Vec::new(),
+            released: Vec::new(),
+            calls: 0,
+            fault: None,
+            fail_release: None,
+            exhausted: None,
+            refused: Some(Provider::IoStdout),
+        };
+        let stopped = prepared.run_with(
+            &mut refusing,
+            &mut prepared.interpreter(MemoryBudget::DEFAULT),
+            |driver| {
+                let output = driver.inner.output();
+                (output.stdout.to_vec(), output.stderr.to_vec())
+            },
+        );
+        let recipe =
+            "{provider: @host.io.stdout resource: {kind: @processStream} after: []}";
+        let at = PROJECT.find(recipe).expect("the recipe of `@out`");
+        assert_eq!(
+            stopped.diagnostics,
+            [Diagnostic::new(
+                DiagnosticCode::GrantRequiredUnavailable,
+                ByteSpan::new(at, at + recipe.len()),
+                "the leaf `@out` stopped startup: the issuer refused the resource",
+            )
+            .with_source_id("project.vibon")]
+        );
+        assert_eq!(stopped.result, CommandResult::OperationalFailure);
+        assert_eq!(
+            (
+                stopped.application_code,
+                &stopped.program_result,
+                &stopped.trap
+            ),
+            (None, &None, &None)
+        );
+        assert!(stopped.limits_reached.is_empty());
+        assert_eq!((refusing.calls, refusing.acquired.len()), (0, 1));
+        assert_eq!(refusing.released, refusing.acquired);
+        let events = stopped
+            .trace
+            .events
+            .iter()
+            .map(|event| match event {
+                Event::Startup(event) => (
+                    event.binding.to_string(),
+                    event.status,
+                    event.grant.is_some(),
+                    event.failure.clone(),
+                ),
+                other => panic!("an event that is no startup event: {other:?}"),
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            events,
+            [
+                ("@err".to_owned(), StartupStatus::Acquired, true, None),
+                (
+                    "@out".to_owned(),
+                    StartupStatus::Refused,
+                    false,
+                    Some(StartupFailure {
+                        code: FailureCode::RequiredUnavailable,
+                        message: "the issuer refused the resource".to_owned(),
+                    })
+                ),
+            ]
+        );
+        assert_eq!(stopped.startup.events, stopped.trace.events);
+        assert_eq!(
+            stopped.document(),
+            format!(
+                "{{format: {} result: @command.operationalFailure stdout: {{kind: @bytes values: []}} stderr: {{kind: @bytes values: []}} startup: [{{binding: @err status: @released}} {{binding: @out status: @refused failure: @grant.requiredUnavailable}}] auditTrace: {}}}",
+                "@targetRun.v2",
+                trace::encode(&stopped.trace)
+            )
+        );
+    }
+
+    /// The diagnostic `vibra run` reports for a shared ending is the one of
+    /// the seam, at the target's origin.
+    #[test]
+    fn the_diagnostic_of_a_shared_ending_is_the_seams() {
+        use super::*;
+
+        let text = source("");
+        let tree =
+            Tree::new(&[("project.vibon", PROJECT), (MAIN, &text)]).expect("tree");
+        let snapshot = tree.snapshot().expect("snapshot");
+        let revision =
+            workspace_revision(&snapshot.revision_records()).expect("revision");
+        let prepared =
+            prepare_target(&snapshot, None, &Expectations::default()).expect("target");
+        let endings: Vec<Ending<Infallible>> = vec![
+            Ending::Refused(AdmissionRefusal::Unavailable(vec![Provider::IoStdout])),
+            Ending::Refused(AdmissionRefusal::OutsideCeiling(vec![])),
+            Ending::StartupFault(HostFault::MemoryExhausted),
+            Ending::StartupFault(HostFault::InvalidHostValue("driver".into())),
+            Ending::StartupFailed,
+            Ending::Entered(Entered::Returned(3)),
+            Ending::Entered(Entered::Trap {
+                trap: Trap::InvalidHostValue,
+                origin: Some(SourceOrigin::new(MAIN, ByteSpan::new(2, 5))),
+                message: "bad reply".into(),
+            }),
+            Ending::Entered(Entered::MemoryExhausted),
+        ];
+        for ending in endings {
+            let record = StartupRecord::not_started();
+            let expected =
+                launch::diagnostic(&ending, &record, &prepared.target_origin);
+            let lifted: Ending<ToolEnding> = match ending {
+                Ending::Refused(refusal) => Ending::Refused(refusal),
+                Ending::StartupFault(fault) => Ending::StartupFault(fault),
+                Ending::StartupFailed => Ending::StartupFailed,
+                Ending::Entered(entered) => Ending::Entered(entered),
+                Ending::Other(never) => match never {},
+            };
+            let outcome = prepared.outcome(
+                Launched {
+                    ending: lifted,
+                    record,
+                    trace: empty_trace(&revision, Some("@hello")),
+                    log: vec![],
+                },
+                None,
+                (vec![], vec![]),
+            );
+            assert_eq!(
+                outcome.diagnostics,
+                expected.into_iter().collect::<Vec<_>>()
+            );
+        }
     }
 
     #[test]

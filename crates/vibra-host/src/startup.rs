@@ -21,9 +21,16 @@
 //! 4. Every provider has a driver ([`Driver::identity`] is `Some`), else
 //!    the target is `@tool.unavailable`.
 //!
+//! # The sequence
+//!
+//! `start`, `release`, and `Started` belong to the one launch sequence,
+//! [`crate::launch::launch`], and are private to this crate: no other crate
+//! can start or release. The `testing` feature opens them to the crate's own
+//! tests.
+//!
 //! # Start
 //!
-//! [`start`] processes the leaves in [`BindingPlan::order`]. For each leaf
+//! `start` processes the leaves in [`BindingPlan::order`]. For each leaf
 //! it resolves the resource (a process read through the `source` grant for
 //! an `@argumentPath` or a `@variablePath`), asks the driver to acquire it,
 //! and classifies the answer by the issuer's row: acquired, refused, or
@@ -39,7 +46,7 @@
 //! exactly as an `await` does. A refusal the issuer's row does not list is a
 //! failure, and a read counts against the `source` grant's limits.
 //!
-//! An acquired resource is put on the teardown list of [`Started`] by the
+//! An acquired resource is put on the teardown list of `Started` by the
 //! statement after the driver returns it, before the grant is issued and
 //! before anything else that can fail; the list's capacity for every leaf is
 //! reserved before the first leaf. A fault of the broker (a defect of a
@@ -48,12 +55,12 @@
 //!
 //! # Release
 //!
-//! [`release`] releases the teardown list in reverse, each resource through
+//! `release` releases the teardown list in reverse, each resource through
 //! `Context::release`, which makes every grant on it unusable before it
 //! calls the driver. Each acquired binding's status becomes `released`, and a
 //! release the driver reports as failed is a [`ReleaseFailure`], one line of
 //! the tool's log, which changes neither the binding nor the result.
-//! Dropping a [`Started`] releases the same way, so every exit path, an
+//! Dropping a `Started` releases the same way, so every exit path, an
 //! unwinding one included, releases; a failure there has no log to go to.
 //! Release appends no event.
 
@@ -74,6 +81,11 @@ use crate::recipe::{
 use crate::trace::{
     Event, FailureCode, GrantOrigin, GrantProjection, StartupFailure, StartupStatus,
 };
+
+#[cfg(feature = "testing")]
+pub use self::sequence::{Started, release, start};
+#[cfg(not(feature = "testing"))]
+pub(crate) use self::sequence::{release, start};
 
 /// One grant leaf of the checked entry: what conformance compares a recipe
 /// with.
@@ -171,7 +183,7 @@ impl AdmissionRefusal {
     }
 }
 
-/// An admitted plan: the only input of [`start`]. It holds the driver
+/// An admitted plan: the only input of a startup. It holds the driver
 /// identity of every provider the plan names.
 #[derive(Clone, Debug)]
 pub struct Admission<'p> {
@@ -342,7 +354,7 @@ impl RecordStatus {
 /// The status of one processed leaf in the record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum BindingStatus {
-    /// The leaf holds a grant. Only until [`release`]: every acquired
+    /// The leaf holds a grant. Only until the release: every acquired
     /// binding of a finished command is `released`.
     Acquired,
     /// `refused`.
@@ -467,7 +479,7 @@ impl std::fmt::Display for ReleaseFailure {
     }
 }
 
-/// What [`release`] returns.
+/// What the release of a startup returns.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Released {
     /// The startup record, each acquired binding `released`.
@@ -475,32 +487,6 @@ pub struct Released {
     /// Each release the driver reported as failed, in release order: one
     /// line each of the tool's log.
     pub failures: Vec<ReleaseFailure>,
-}
-
-/// A startup that ran: its record, the entry's bindings, the ordinal of the
-/// entry's invocation, and the teardown list. Dropping it releases every
-/// acquired resource; [`release`] does so and reports it.
-#[derive(Debug)]
-pub struct Started<'c, 'd> {
-    /// The startup record.
-    pub record: StartupRecord,
-    /// Each leaf and what it is bound to, in the order of their names;
-    /// `None` when startup failed, so no entry argument was built.
-    pub bindings: Option<Vec<(LeafName, Option<GrantToken>)>>,
-    /// One more than the number of startup reads: the ordinal of the
-    /// launcher's run of the entry.
-    pub next_invocation: u64,
-    /// The fault that ended startup, when one did: a defect of a driver,
-    /// `@runtime.invalidHostValue`, or memory exhaustion.
-    pub fault: Option<HostFault>,
-    teardown: Teardown<'c, 'd>,
-}
-
-impl<'d> Started<'_, 'd> {
-    /// The context the grants live in, to run the entry.
-    pub fn context(&mut self) -> &mut Context<'d> {
-        &mut *self.teardown.context
-    }
 }
 
 /// The outcome of one attempt.
@@ -603,14 +589,15 @@ struct Run<'a, 'c, 'd> {
 impl Run<'_, '_, '_> {
     /// Reads the path of `leaf` through its `source` grant.
     fn read(&mut self, leaf: &Leaf) -> Result<Read, HostFault> {
-        let (op, index, name, source) = match &leaf.resource {
-            Resource::ArgumentPath { index, source } => {
-                (HostOp::EnvReadArgs, Some(*index), None, source)
-            }
-            Resource::VariablePath { name, source } => {
-                (HostOp::EnvReadVar, None, Some(name.as_str()), source)
-            }
-            _ => return Err(invalid("the resource is not read from the process")),
+        let (Some(op), Some(source)) =
+            (leaf.resource.startup_read(), leaf.resource.source())
+        else {
+            return Err(invalid("the resource is not read from the process"));
+        };
+        let (index, name) = match &leaf.resource {
+            Resource::ArgumentPath { index, .. } => (Some(*index), None),
+            Resource::VariablePath { name, .. } => (None, Some(name.as_str())),
+            _ => (None, None),
         };
         let token = match self.bound.get(source) {
             Some(Some(token)) => *token,
@@ -797,91 +784,136 @@ impl Run<'_, '_, '_> {
     }
 }
 
-/// Runs startup for `admission` on `context`: acquires every leaf in the one
-/// startup order, until one stops it or a fault ends it.
-pub fn start<'c, 'd>(
-    admission: Admission<'_>,
-    context: &'c mut Context<'d>,
-) -> Started<'c, 'd> {
-    let first = context.trace().events.len();
-    let mut run = Run {
-        admission: &admission,
-        teardown: Teardown {
-            context,
-            held: Vec::new(),
-        },
-        record: StartupRecord {
-            status: RecordStatus::Acquired,
-            bindings: Vec::new(),
-            events: Vec::new(),
-            failure: None,
-        },
-        bound: BTreeMap::new(),
-        reads: 0,
-    };
-    let outcome = run.all();
-    let Run {
-        teardown,
-        mut record,
-        bound,
-        reads,
-        ..
-    } = run;
-    let fault = match outcome {
-        Ok(()) => None,
-        Err(Stop::Leaf) => {
-            record.status = RecordStatus::Failed;
-            None
-        }
-        Err(Stop::Fault(fault)) => {
-            record.status = RecordStatus::Failed;
-            record.failure = None;
-            Some(fault)
-        }
-    };
-    record.events = teardown
-        .context
-        .trace()
-        .events
-        .get(first..)
-        .unwrap_or_default()
-        .to_vec();
-    let bindings =
-        (record.status == RecordStatus::Acquired).then(|| bound.into_iter().collect());
-    Started {
-        record,
-        bindings,
-        next_invocation: reads.saturating_add(1),
-        fault,
-        teardown,
-    }
-}
+/// The start and the release of a startup, and the startup between them.
+/// [`crate::launch::launch`] is their one caller; the crate's own tests
+/// reach them under the `testing` feature.
+#[cfg_attr(
+    not(feature = "testing"),
+    expect(unreachable_pub, reason = "public under the `testing` feature only")
+)]
+mod sequence {
+    use std::collections::BTreeMap;
 
-/// Releases every resource startup acquired, in reverse acquisition order,
-/// and returns the record with each acquired binding `released`, and each
-/// release the driver reported as failed. Each release makes every grant on
-/// the resource unusable before the driver is called; a failed release
-/// changes neither the binding nor what the run did. It appends no event.
-#[must_use]
-pub fn release(started: Started<'_, '_>) -> Released {
-    let Started {
-        mut record,
-        mut teardown,
-        ..
-    } = started;
-    let mut failures = Vec::new();
-    while let Some(held) = teardown.held.pop() {
-        if let Err(reason) = teardown.context.release(held.resource) {
-            failures.push(ReleaseFailure {
-                binding: held.leaf,
-                reason,
-            });
-        }
-        if let Some(binding) = record.bindings.get_mut(held.binding) {
-            binding.status = BindingStatus::Released;
+    use vibra_ir::authority::{GrantToken, HostFault};
+
+    use super::{
+        Admission, BindingStatus, RecordStatus, ReleaseFailure, Released, Run,
+        StartupRecord, Stop, Teardown,
+    };
+    use crate::broker::Context;
+    use crate::recipe::LeafName;
+    /// A startup that ran: its record, the entry's bindings, the ordinal of the
+    /// entry's invocation, and the teardown list. Dropping it releases every
+    /// acquired resource; [`release`] does so and reports it.
+    #[derive(Debug)]
+    pub struct Started<'c, 'd> {
+        /// The startup record.
+        pub record: StartupRecord,
+        /// Each leaf and what it is bound to, in the order of their names;
+        /// `None` when startup failed, so no entry argument was built.
+        pub bindings: Option<Vec<(LeafName, Option<GrantToken>)>>,
+        /// One more than the number of startup reads: the ordinal of the
+        /// launcher's run of the entry.
+        pub next_invocation: u64,
+        /// The fault that ended startup, when one did: a defect of a driver,
+        /// `@runtime.invalidHostValue`, or memory exhaustion.
+        pub fault: Option<HostFault>,
+        teardown: Teardown<'c, 'd>,
+    }
+
+    impl<'d> Started<'_, 'd> {
+        /// The context the grants live in, to run the entry.
+        pub fn context(&mut self) -> &mut Context<'d> {
+            &mut *self.teardown.context
         }
     }
-    Released { record, failures }
+
+    /// Runs startup for `admission` on `context`: acquires every leaf in the one
+    /// startup order, until one stops it or a fault ends it.
+    pub fn start<'c, 'd>(
+        admission: Admission<'_>,
+        context: &'c mut Context<'d>,
+    ) -> Started<'c, 'd> {
+        let first = context.trace().events.len();
+        let mut run = Run {
+            admission: &admission,
+            teardown: Teardown {
+                context,
+                held: Vec::new(),
+            },
+            record: StartupRecord {
+                status: RecordStatus::Acquired,
+                bindings: Vec::new(),
+                events: Vec::new(),
+                failure: None,
+            },
+            bound: BTreeMap::new(),
+            reads: 0,
+        };
+        let outcome = run.all();
+        let Run {
+            teardown,
+            mut record,
+            bound,
+            reads,
+            ..
+        } = run;
+        let fault = match outcome {
+            Ok(()) => None,
+            Err(Stop::Leaf) => {
+                record.status = RecordStatus::Failed;
+                None
+            }
+            Err(Stop::Fault(fault)) => {
+                record.status = RecordStatus::Failed;
+                record.failure = None;
+                Some(fault)
+            }
+        };
+        record.events = teardown
+            .context
+            .trace()
+            .events
+            .get(first..)
+            .unwrap_or_default()
+            .to_vec();
+        let bindings = (record.status == RecordStatus::Acquired)
+            .then(|| bound.into_iter().collect());
+        Started {
+            record,
+            bindings,
+            next_invocation: reads.saturating_add(1),
+            fault,
+            teardown,
+        }
+    }
+
+    /// Releases every resource startup acquired, in reverse acquisition order,
+    /// and returns the record with each acquired binding `released`, and each
+    /// release the driver reported as failed. Each release makes every grant on
+    /// the resource unusable before the driver is called; a failed release
+    /// changes neither the binding nor what the run did. It appends no event.
+    #[must_use]
+    pub fn release(started: Started<'_, '_>) -> Released {
+        let Started {
+            mut record,
+            mut teardown,
+            ..
+        } = started;
+        let mut failures = Vec::new();
+        while let Some(held) = teardown.held.pop() {
+            if let Err(reason) = teardown.context.release(held.resource) {
+                failures.push(ReleaseFailure {
+                    binding: held.leaf,
+                    reason,
+                });
+            }
+            if let Some(binding) = record.bindings.get_mut(held.binding) {
+                binding.status = BindingStatus::Released;
+            }
+        }
+        Released { record, failures }
+    }
 }
 
 /// A test hook that sees each startup read's resolution when it is stored,

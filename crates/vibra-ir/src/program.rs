@@ -2,7 +2,7 @@
 //! initializer cycle (`docs/spec/06-runtime.md`, "Module-value
 //! initialization").
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;
 
 use crate::module_set::may_match;
@@ -15,15 +15,18 @@ pub struct CheckedProgram {
     entry: usize,
 }
 
-/// A body whose facts the analysis follows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Owner {
+/// A body of a module set, whose facts its flow holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Body {
+    /// The initializer of the module value at this index.
     Global(usize),
+    /// The function at this index: its body and its guards.
     Function(usize),
+    /// The closure of this number in the module set's flow.
     Closure(usize),
 }
 
-impl From<Callable> for Owner {
+impl From<Callable> for Body {
     fn from(callable: Callable) -> Self {
         match callable {
             Callable::Function(index) => Self::Function(index),
@@ -32,12 +35,12 @@ impl From<Callable> for Owner {
     }
 }
 
-fn facts_of(module_set: &CheckedModuleSet, owner: Owner) -> Option<&Facts> {
+fn facts_of(module_set: &CheckedModuleSet, body: Body) -> Option<&Facts> {
     let flow = module_set.flow();
-    match owner {
-        Owner::Global(index) => flow.globals.get(index),
-        Owner::Function(index) => flow.functions.get(index),
-        Owner::Closure(index) => flow.closures.get(index).map(|(_, facts)| facts),
+    match body {
+        Body::Global(index) => flow.globals.get(index),
+        Body::Function(index) => flow.functions.get(index),
+        Body::Closure(index) => flow.closures.get(index).map(|(_, facts)| facts),
     }
 }
 
@@ -47,7 +50,7 @@ fn facts_of(module_set: &CheckedModuleSet, owner: Owner) -> Option<&Facts> {
 /// include a read of it.
 fn reaches_itself(module_set: &CheckedModuleSet, root: usize) -> bool {
     let mut visited = BTreeSet::new();
-    let mut pending = vec![Owner::Global(root)];
+    let mut pending = vec![Body::Global(root)];
     let mut escaped: Vec<(Callable, Type)> = Vec::new();
     let mut indirect: Vec<Type> = Vec::new();
     loop {
@@ -61,13 +64,13 @@ fn reaches_itself(module_set: &CheckedModuleSet, root: usize) -> bool {
             if facts.reads.contains(&root) {
                 return true;
             }
-            pending.extend(facts.reads.iter().map(|read| Owner::Global(*read)));
-            pending.extend(facts.calls.iter().map(|call| Owner::Function(*call)));
+            pending.extend(facts.reads.iter().map(|read| Body::Global(*read)));
+            pending.extend(facts.calls.iter().map(|call| Body::Function(*call)));
             escaped.extend(facts.values.iter().cloned());
             indirect.extend(facts.indirect.iter().cloned());
         }
         for (callable, created) in &escaped {
-            let owner = Owner::from(*callable);
+            let owner = Body::from(*callable);
             if !visited.contains(&owner)
                 && indirect.iter().any(|callee| may_match(created, callee))
             {
@@ -169,5 +172,44 @@ impl CheckedProgram {
     #[must_use]
     pub const fn entry(&self) -> usize {
         self.entry
+    }
+
+    /// The bodies the entry reaches, each once: the entry function first;
+    /// then, body by body in the order of this list, the module values a
+    /// body reads, the functions it enters, and the callables it creates as
+    /// values, functions before closures, each by ascending index.
+    ///
+    /// What a body reaches is what the flow records of it ([`Facts`]). A
+    /// callable created as a value is reached whether or not anything calls
+    /// it, so the list holds every body a run can enter. A body that nothing
+    /// listed reaches is not listed.
+    #[must_use]
+    pub fn reachable(&self) -> Vec<Body> {
+        let mut reached = Vec::new();
+        let mut listed = BTreeSet::new();
+        let mut pending = VecDeque::from([Body::Function(self.entry)]);
+        while let Some(body) = pending.pop_front() {
+            if !listed.insert(body) {
+                continue;
+            }
+            reached.push(body);
+            let Some(facts) = facts_of(&self.module_set, body) else {
+                continue;
+            };
+            // Every field is named: a fact added to the flow is decided here.
+            let Facts {
+                reads,
+                calls,
+                values,
+                indirect: _,
+                awaited: _,
+            } = facts;
+            pending.extend(reads.iter().map(|index| Body::Global(*index)));
+            pending.extend(calls.iter().map(|index| Body::Function(*index)));
+            let created: BTreeSet<Callable> =
+                values.iter().map(|(callable, _)| *callable).collect();
+            pending.extend(created.into_iter().map(Body::from));
+        }
+        reached
     }
 }

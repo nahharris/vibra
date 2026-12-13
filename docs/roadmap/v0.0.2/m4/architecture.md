@@ -24,25 +24,22 @@ Three decisions shape everything below.
 
 ## 1. The native crates
 
-On this branch every native crate is compiled against the five `-v1`
-crates (`vibra-ir-v1`, `vibra-host-v1`, `vibra-native-v1`,
-`vibra-diagnostics-v1`, `vibra-syntax-v1`), which hold the checked IR, the
-host provider, and the registries of the language before its redesign. No
-command and no test reaches a native crate from the checked IR of
-`vibra-ir`: on this branch's checked IR each of them does nothing.
+Every native crate compiles against `vibra-ir`, `vibra-native`,
+`vibra-host`, and `vibra-diagnostics`, with the dependency graph of
+section 2. No form of `vibra-ir` lowers yet, and no command runs a native
+executor until the lowering, instruction, and launcher steps land.
 
 | Crate | Status | What it does today | What the slice needs |
 | --- | --- | --- | --- |
-| `vibra-lower` | changed, body rewritten | Lowers the old checked program: literals, sequences, variables, `let`, `if`, direct and indirect calls, closures, module values, unchecked integer operations, host calls without a grant, `return`. Refuses twenty forms by name (`form::ALL`). The entry has no parameter | `lower(&vibra_ir::CheckedProgram)`: the slice's forms of section 2, every other form of the checked IR refused by name before any instruction exists, the closed list bound to the IR's own variants; work lists, no recursion on nesting |
-| `vibra-exec` | changed | The execution IR (functions, blocks, slots, eleven instructions, nine terminators), its text form, and the verifier, over the old origins, trap codes, host rows, and intrinsics | The vocabulary of `vibra-ir` (origins, the two traps, `HostOp`, the intrinsic rows); `ObjectKind::Array` becomes `List` and `Union` leaves; the plan instruction and a callee that is a plan; an entry with parameters and the grant class; the grant and the reply shape on `Host` |
-| `vibra-nexus` | changed | The context (frames on a cell stack, the five transfers, module values), the store over the old arena, integer arithmetic, the dispatcher and its quota, admission of the ABI and registry. `Context::host` calls the old provider, which has ambient authority | The arena of `vibra-native`; `Context` holds `&mut dyn HostContext`; the host transfer in the order host, accept, advance, commit; grants as sealed objects; plans and invocation ordinals in frames; the entry run as an `Entry` |
-| `vibra-nexus-eval` | kept, extended | The stepper: `Evaluator` over a verified program, implementing `Code`; rejects an intrinsic instruction and maps every other instruction to a context method | An arm for each new instruction, in the step that defines it |
-| `vibra-codegen` | changed | Cranelift for x86-64: one native function per IR function with the step signature, every instruction one call of a bridge routine, the descriptor as read-only data. Deterministic. Rejects what it does not emit | An arm for each new instruction; the descriptor with the launch record, the entry shape, the origin table's digest, and the target constants, without the error-variant flag |
-| `vibra-nexus-bridge` | changed | The C ABI (twenty `nexus_*` routines in `ROUTINES`), the descriptor type, admission of a descriptor, the launcher (`system`, on the old ambient provider; `harness`, on the old world, writing an unversioned record), the static archive | A routine for each new instruction; admission of every fact of [Q8](spec-questions.md#q8-what-admission-checks-and-where-the-facts-are-carried); the launcher on the launch sequence of `vibra-host`, with the statuses of [Q9](spec-questions.md#q9-the-exit-status-of-each-ending); the harness writing `@targetRun.v2` |
-| `vibra-build` | changed | Discovers the MSVC linker and the Windows SDK without `PATH`, writes the object, runs the link command. `build_executable` takes the old checked program. No test links | `build_target` from a prepared target of a closed snapshot; the four refusals as diagnostics; a test that links and runs |
-| `vibra-native` | kept | The shared native algorithms over the arena layout of `vibra-ir` (arena, numbers, UTF-8). Already on the new IR. Used by nothing native | The store of `vibra-nexus` is built on its arena; the slice's intrinsic rows call it |
+| `vibra-lower` | changed, body rewritten | `lower(&vibra_ir::CheckedProgram)` walks reachable bodies with work lists and refuses every form by name (`form::ALL`), distinguishing one-arm irrefutable `match` from multi-arm `match` | `lower(&vibra_ir::CheckedProgram)`: the slice's forms of section 2, every other form of the checked IR refused by name before any instruction exists, the closed list bound to the IR's own variants; work lists, no recursion on nesting |
+| `vibra-exec` | changed | The execution IR (functions, blocks, slots, eleven instructions, eight terminators), its print-only text form, `InstKind`/`RULES`, and the verifier checking arities, cell classes, and ownership over `vibra-ir` origins, traps, and intrinsics (`List`, no `Union`, no `Host`) | The plan instruction and a callee that is a plan; an entry with parameters and the grant class; the grant and the reply shape on `Host`; verified intrinsic rules |
+| `vibra-nexus` | changed | The context (frames on a cell stack, the transfers, module values, `&mut dyn HostContext`), the store on `vibra-native`'s arena, integer arithmetic, the dispatcher and its quota, admission of the ABI and registry major 2, the two defect traps | The host transfer in the order host, accept, advance, commit; grants as sealed objects; plans and invocation ordinals in frames; the entry run as an `Entry` |
+| `vibra-nexus-eval` | kept, extended | The stepper: `Evaluator` holding `Verified`, implementing `Code`; rejects any kind outside `STEPPED` by name and maps every other instruction to a context method | An arm for each new instruction, in the step that defines it |
+| `vibra-codegen` | changed | Cranelift for x86-64: one native function per IR function with the step signature, every instruction one call of a bridge routine, the descriptor as read-only data. Deterministic. Rejects any kind outside `GENERATED` by name | An arm for each new instruction; the descriptor with the launch record, the entry shape, the origin table's digest, and the target constants, without the error-variant flag |
+| `vibra-nexus-bridge` | changed | The C ABI (`ROUTINES`), the descriptor type, admission of a descriptor, the launcher taking `&mut dyn HostContext` from callers, the static archive | A routine for each new instruction; admission of every fact of [Q8](spec-questions.md#q8-what-admission-checks-and-where-the-facts-are-carried); the launcher on the launch sequence of `vibra-host`, with the statuses of [Q9](spec-questions.md#q9-the-exit-status-of-each-ending); the harness writing `@targetRun.v2` |
+| `vibra-build` | changed | Discovers the MSVC linker and the Windows SDK without `PATH`, writes the object, runs the link command. `build_executable` takes `&vibra_ir::CheckedProgram`. No test links | `build_target` from a prepared target of a closed snapshot; the four refusals as diagnostics; a test that links and runs |
+| `vibra-native` | kept | The shared native algorithms over the arena layout of `vibra-ir` (arena, numbers, UTF-8). Backs `vibra-nexus::store` | The slice's intrinsic rows call it |
 | `vibra-actors` | kept, untouched | The actor kernel, with no dependency | Nothing: actors are the concurrency release's |
-| `vibra-ir-v1`, `vibra-host-v1`, `vibra-native-v1`, `vibra-diagnostics-v1`, `vibra-syntax-v1` | removed | The contracts the native track is compiled against | Deleted when the last edge to them is cut (step 07) |
 
 A construct the old lowering admitted and the slice does not is named in
 the gap inventory, never dropped: indirect calls and closures, module
@@ -67,6 +64,7 @@ list.
 | a literal of `Bool`, `U8`, `Str`, `Void` | a scalar or a constant reference |
 | a variable, `let`, a sequence, `return` | slots, moves, and a Return transfer |
 | `let … else` and a pattern of one case or one wrapper | a variant test, a branch, cell reads |
+| a one-arm `match` whose pattern cannot fail (such as an irrefutable destructuring `let` over one wrapper or one case); a `match` of two or more arms stays refused under its own name | cell reads and slot bindings |
 | construction of a wrapper, a case, a list | a build instruction; a wrapper whose type has an invariant with a consequence builds its `Result` after the predicate |
 | a direct call of a `fn` | a Call or TailCall transfer |
 | a contract call whose implementation is known statically | a direct call of that member: a source body, an intrinsic body, or a host body |
@@ -93,7 +91,7 @@ list.
 | plans | `vibra-exec` (the plan instruction, `Callee::Plan`), `vibra-nexus` (the intent kind, ordinals in frames) | a plan is immutable; an `await` allocates the next ordinal |
 | grants | `vibra-nexus` (a sealed object naming an entry of the context's token table) | no instruction builds one; the launcher installs them |
 | host calls | `vibra-nexus::Context::host` over `HostContext` | arguments are read from the arena into `HostArgument`; the reply is written through the terminator's reply shape |
-| launch sequence | `vibra-host::launch` (new) | admit, start, enter, release; the one writer of `@targetRun.v2`, with the result and trap types it writes; the wrapper that records dispatches |
+| launch sequence | `vibra-host::launch` (new) | admit, start, enter, release; the one writer of `@targetRun.v2`, with the result and trap types it writes, and its one reader; the wrapper that records dispatches |
 | launch record | `vibra-host::launch_data` (new), `vibra-host::recipe` | the canonical bytes an executable embeds, with their decoder |
 | launcher and profiles | `vibra-nexus-bridge` (`launcher.rs`, `harness.rs`, `entry.rs`) | `system` on the system driver; `harness` on the world driver |
 | audit trace | `vibra-host::trace`, unchanged | written by the broker from requests and replies, never from an executor's values |
@@ -142,12 +140,14 @@ interpreter's entry: the checker gave the entry its result type, so such a
 value is a defect of the toolchain. The interpreter's entry has two endings
 of its own, which stay in
 `vibra-workspace`: the program is unavailable on it, and a tool limit
-stopped it (its reduction budget, or a value it cannot carry).
+stopped it (its reduction budget, or a value it cannot carry). They are the
+two cases of `vibra_workspace::run::ToolEnding`, as which `run_with` takes
+the own ending of any executor.
 
 In `vibra-host::launch`:
 
 ```rust
-pub struct Launch<'p> {
+pub struct LaunchInputs<'p> {
     pub plan: &'p BindingPlan,
     pub shape: &'p EntryShape,
     pub ceiling: &'p Row,
@@ -167,7 +167,7 @@ pub struct Launched<O> {
     pub log: Vec<String>,
 }
 pub fn launch<D: Driver, E: Entry>(
-    launch: &Launch<'_>,
+    inputs: &LaunchInputs<'_>,
     driver: &mut D,
     entry: &mut E,
 ) -> Launched<E::Other>;
@@ -188,9 +188,19 @@ pub struct Observation<'a> {
 }
 /// The one writer of `@targetRun.v2`.
 pub fn document(observation: &Observation<'_>) -> String;
+/// The one reader of `@targetRun.v2`: its fields under their closed schema,
+/// its trace by `trace::decode`.
+pub fn decode_target_run(source_id: Option<&str>, bytes: &[u8])
+    -> Result<DecodedTargetRun, String>;
 /// The result, code, and trap record of a shared ending.
 pub fn observed(ending: &Ending<Infallible>)
     -> (CommandResult, Option<u8>, Option<TrapRecord>);
+/// The diagnostic of a shared ending: its code, its location, its message.
+pub fn diagnostic(
+    ending: &Ending<Infallible>,
+    startup: &StartupRecord,
+    target: &SourceOrigin,
+) -> Option<Diagnostic>;
 
 /// One call of `HostContext::host` by an entry.
 pub struct Dispatch { pub op: HostOp, pub invocation: u64, pub room: u64 }
@@ -214,6 +224,15 @@ names them: `vibra-host` already depends on `vibra-ir`, `vibra-syntax`, and
 `vibra-diagnostics`, which is all the two types and the span record need,
 and `vibra-workspace`, which already depends on `vibra-host`, re-exports
 them from `run`, so no crate that names them today changes an import.
+
+`diagnostic` is the one place that decides the code and the location of a
+shared ending: `@tool.unavailable` or the refusal's code at the target's
+name in the project file; `@grant.requiredUnavailable` or
+`@grant.acquisitionFailed` at the recipe of the leaf that stopped startup;
+`@runtime.memoryExhausted`, and `@runtime.invalidHostValue` for another
+fault of startup, at `0..0` with no source; a trap's code at its origin. A
+return has none. `PreparedTarget` calls it for `vibra run`, and the
+launcher calls it for the diagnostic of an exit, so the two cannot differ.
 
 `Watched` hands the entry it wraps a `HostContext` that records one
 `Dispatch` and forwards every member to the broker's. It holds no
@@ -331,7 +350,12 @@ lives there: it builds the entry's arguments from the signature and calls
 `ExitCode` (`@runtime.invalidCheckedProgram`, no origin), and for a
 conflicting fixture (`@runtime.invalidHostValue`, with its origin), each as
 `vibra run` reports it today; the diagnostics of an ending, the program's
-result, and the limits reached stay fields of `RunOutcome`, filled there.
+result, and the limits reached stay fields of `RunOutcome`, filled there,
+the diagnostic of a shared ending from `vibra_host::launch::diagnostic`.
+Where the interpreter knows more than a shared ending holds (the budget
+that was exhausted, the fixture that conflicts), it leaves its exact
+diagnostic with the `PreparedTarget`, and `run_with` reports that one in
+the place of the seam's, for the interpreter run plain or watched alike.
 
 ### How an instruction lands
 
@@ -460,24 +484,24 @@ in brackets is the step whose guide holds the row.
 | # | Invariant | Enforced by | Re-validated by | Rows | It fails only if |
 | --- | --- | --- | --- | --- | --- |
 | I1 | The stepper and generated code perform each instruction through one context method | the bridge routines and the stepper's arms call the same methods of `Context` | a table over the instruction list naming the method of each | `ATK-native-routine-table` [14] | a routine and the stepper's arm call different methods and the table's test is wrong |
-| I2 | Only a verified program is stepped or emitted | the type `Verified` is the only input of `Evaluator::new` and `emit` | accepted and rejected programs for every new rule | `ATK-native-verify-intrinsic` [12], `ATK-native-verify-grant` [15], `ATK-native-verify-plan` [17], `ATK-native-verify-host` [21] | the verifier accepts an ill-formed program of a shape no rejected test has |
+| I2 | Only a verified program is stepped or emitted | the type `Verified` is the only input of `emit` and `Evaluator::from_verified`, and the field `Evaluator` holds (`Evaluator::new` verifies through `verified` before constructing one) | accepted and rejected programs for every new rule | `ATK-native-verify-intrinsic` [12], `ATK-native-verify-grant` [15], `ATK-native-verify-plan` [17], `ATK-native-verify-host` [21] | the verifier accepts an ill-formed program of a shape no rejected test has |
 | I3 | A program outside the slice is refused whole, by name, before any instruction exists | the lowering's pre-pass over the reachable functions | the closed list is compared with the checked IR's own variants | `ATK-native-form-list-closed` [11], `ATK-native-refused-before-lowering` [11] | a new IR variant is added with a wildcard arm in both the lowering and the list's test |
-| I4 | At a gate every instruction has a rule, a stepper arm, and generated code | each half-step's tests | one test reads the instruction list and finds each part | `ATK-native-instruction-parts` [22] | an instruction is emitted through an arm the test does not reach |
+| I4 | At the first gate after the step that makes a kind emittable (and at every gate thereafter), that kind has a verification rule, a stepper arm, and generated code | each half-step's tests; before a kind becomes emittable, every executor rejects it by name | one test reads the instruction list and finds each part | `ATK-native-instruction-parts` [22] | an instruction is emitted through an arm the test does not reach |
 | I5 | No stage uses host stack in proportion to the program | work lists in the lowering, the verifier, and the generator; frames in the context | a body at the source nesting limit and a sequence of 100,000 statements, on a thread with a 256 KiB stack | `ATK-native-lower-iterative` [11] | a recursion is introduced on a path the two inputs do not take |
 | I6 | A `requires C else V` evaluates `C` once, on false evaluates `V` once, skips the body and the `ensures`, and never traps | the lowering's entry-guard blocks | the three executors on a false guard; the lowered function read for a trap terminator | `V2-RUNTIME-slice-guard-refuses` [06], `ATK-native-guard-no-trap` [19] | the lowering and the interpreter both evaluate the consequence wrongly in the same way |
 | I7 | A bare guard leaves no code: the checked IR has no node for one, and the checker accepts none that is unproved | the type of a checked function, which holds only guards with a consequence; the checker's `@contract.unproved`; the lowering reads a checked function by naming every field | the whole lowered program, caller included, of a source whose bare guard is discharged equals that of the guard-free source; the corpus case of an unproved bare `requires`; a field added to the checked function stops the lowering's build | `ATK-native-bare-guard-no-code` [19], `V2-CONTRACT-bare-requires-unproved` (M2) | the checked IR records a bare guard somewhere other than a field of the function |
 | I8 | An `ensures C else V` binds the candidate, evaluates `C` once, on false returns `V` once and is not entered again | the lowering's exit block | the three executors where the consequence differs from the candidate | `V2-RUNTIME-slice-exit-guard-replaces` [06], `ATK-native-exit-guard-once` [19] | a second exit path bypasses the exit block and no case returns through it |
 | I9 | Building a plan runs nothing; each `await` is a new invocation; a plan is never changed | the plan instruction allocates and does nothing else; an `await` is a Call transfer | two awaits of one plan give two events; the plan's bytes are equal before and after | `V2-RUNTIME-slice-reads-twice` [06], `ATK-native-plan-build-inert` [17], `ATK-native-plan-immutable` [17] | the context mutates a plan through a path the byte comparison does not cover |
-| I10 | Ordinals and parents are those of the interpreter, a tail `await` included, from the first ordinal the launch sequence gives the entry | the Call and TailCall transfers allocate the ordinal and read the parent before the frame changes; `Run` numbers from the ordinal it is given | the trace of the three executors, whose entry is invocation 2 after a startup read; a tail `await` beside a plain one; `Run` started at 1 and at 5 | `ATK-native-tail-await-parent` [17], `ATK-native-entry-ordinal-given` [17], `V2-RUNTIME-slice-tail-await` [06], `V2-RUNTIME-slice-reads-twice` [06] | evaluation order differs on a form outside the slice's cases |
+| I10 | Ordinals and parents are those of the interpreter, a tail `await` included, from the first ordinal the launch sequence gives the entry | the Call and TailCall transfers allocate the ordinal and read the parent before the frame changes; `Run` numbers from the ordinal it is given | the trace of the three executors, whose entry is invocation 2 after a startup read; a tail `await` of a host member inside an awaited procedure (`readDirect` awaited by `readOnce`) so the host event's `parent` directly observes the tail-awaiting body's ordinal beside a plain `await`; `Run` started at 1 and at 5 | `ATK-native-tail-await-parent` [17], `ATK-native-entry-ordinal-given` [17], `V2-RUNTIME-slice-tail-await` [06], `V2-RUNTIME-slice-reads-twice` [06] | evaluation order differs on a form outside the slice's cases |
 | I11 | Every host operation of native code passes the one broker | `vibra-nexus` holds `&mut dyn HostContext` and depends on no host crate; the bridge reaches the system only through `vibra-host` | the architecture table; a scan of the bridge's source for ambient reads | `ATK-native-authority-single-path` [07], `ATK-native-bridge-no-ambient` [23] | a new dependency edge is added together with its row of the architecture table |
 | I12 | A host call is dispatched, its reply accepted, its continuation advanced, and only then committed; a failure before the commit appends no event | `Context::host` | a reply too large for the room; a trap after the commit keeps the event | `ATK-native-commit-after-advance` [21], `ATK-native-reply-too-large-no-event` [21] | the order is changed in the context and in both tests' expectations |
 | I13 | At most one dispatch carries an invocation ordinal, at any quota | a step is entered at a block's start and the Host transfer ends its block | `Watched` records every dispatch of the entry on the three executors, the generated code's inside the harness executable, and the lists are compared as pairs of operation and ordinal; a limit of exactly the program's host awaits, on the system executable too | `ATK-native-submit-once-quota-one` [32], `V2-RUNTIME-slice-limit-exact` [06], `ATK-native-yield-every-checkpoint` [32] | a second dispatch bypasses the `HostContext` the entry was given, which I11 forbids |
 | I14 | A grant in native memory cannot be made from other values, and a stale one is a defect trap | the verifier's class rule; the sealed kind, which no instruction builds | a program that builds the kind is rejected; a released token traps | `ATK-native-grant-forged` [15], `ATK-native-grant-stale` [21] | the verifier and the store both treat the sealed kind as an ordinary object |
 | I15 | The launch record decodes to the plan it was encoded from, and a record that is corrupt or edited in part is refused; the check is of integrity, not of approval | `launch_data::decode` recomputes every recipe identity | encode then decode over every provider and policy shape; one changed byte | `ATK-native-recipe-roundtrip` [13], `ATK-native-launch-record-tampered` [13] | the encoder and the decoder share a mistake that preserves the identity's bytes |
-| I16 | Startup order, statuses, and reverse release on every ending are those of `vibra run` | `vibra_host::launch`, the one sequence | the M2 run cases through the moved sequence; a refused required leaf and an absent optional one on the three executors; release on a trap and on exhaustion in the launcher | `ATK-launch-sequence-single` [03], `V2-RUNTIME-slice-required-refused` [06], `V2-RUNTIME-slice-optional-absent` [06], `ATK-native-release-every-ending` [23] | a caller starts or releases outside the sequence |
+| I16 | Startup order, statuses, and reverse release on every ending are those of `vibra run` | `vibra_host::launch`, the one sequence; `start`, `release`, and `Started` are private to `vibra-host` outside its `testing` feature | the M2 run cases through the moved sequence; a scan of the source of every other crate for the three names, as paths, as imported names, and behind an alias of the module; a refused required leaf and an absent optional one on the three executors; release on a trap and on exhaustion in the launcher | `ATK-launch-sequence-single` [03], `V2-RUNTIME-slice-required-refused` [06], `V2-RUNTIME-slice-optional-absent` [06], `ATK-native-release-every-ending` [23] | a crate enables the `testing` feature of `vibra-host` and starts or releases under a spelling the scan does not read |
 | I17 | Admission decides before any startup event, acquisition, or step, and names the first mismatch in one order: the eight facts of `ADMISSION_FACTS`, before any driver is built, then the driver requirements, which the launch sequence's admission decides for every executor | `admission::admit` iterates the list; `vibra_host::launch::launch` admits the plan | one row per element of the list; two facts changed at once name the earlier; a refused descriptor leaves the driver unbuilt; a provider with no driver is `@tool.unavailable` on the executable as on the interpreter | `ATK-native-admission-table` [18], `ATK-native-admission-before-startup` [23] | a fact is added to the descriptor and not to the list |
 | I18 | A system executable takes no recipe, world, quota, or limit from its environment | the system archive holds no harness code and reads arguments only for an arguments leaf | the linked executable run with the harness's arguments, input, and variables | `ATK-native-system-ignores-environment` [27], `ATK-native-profile-separate` [23] | a read of the environment is added outside the launcher's one module |
-| I19 | Every `@targetRun.v2` document, of any executor and of an ending that never reached a launch, is written by one writer | `vibra_host::launch::document` | every M2 run case through the moved writer, the two that end before a launch included; a scan for a second writer; the differential comparison | `ATK-observation-single-writer` [03], `ATK-differential-first-difference` [04] | a second writer is added under a text the scan does not look for |
+| I19 | Every `@targetRun.v2` document, of any executor and of an ending that never reached a launch, is written by one writer and read by one reader | `vibra_host::launch::document` and, beside it, `vibra_host::launch::decode_target_run`; the format atom is a constant private to their module | every M2 run case through the moved writer, the two that end before a launch included; a scan of every crate's source, outside comments and unit tests, for the atom and for the constant's name, which finds the definition, the writer, and the reader's schema; the differential comparison | `ATK-observation-single-writer` [03], `ATK-differential-first-difference` [04] | a second writer builds the atom from parts, so that no line of code holds it whole |
 | I20 | No expectation is produced from an executor's output: a field is derived by hand from a chapter sentence or computed by a named function over the case's inputs | the differential driver has no write path to a case | a scan of its source and a run over a read-only copy of the corpus; the computed fields of the slice recomputed | `ATK-differential-no-regeneration` [04], `ATK-slice-computed-fields` [06] | a hand-derived field is edited to match an executor and the gate's reader accepts its sentence |
 | I21 | An observation is the same at a quota of one and unbounded | the dispatcher | each slice case at both quotas on the stepper and on the executable | `ATK-stepper-quota-invariance` [30], `ATK-native-quota-invariance` [31] | a boundary changes an observation only on a path no slice case takes |
 | I22 | An origin leaves the process only as a span record | `Run` maps an ordinal through the origin table | a trap with an origin on the three executors; a scan of the document for a bare ordinal | `ATK-native-trap-origin` [30], `ATK-native-origin-record` [23] | the table is built in a different order from the ordinals |
@@ -485,7 +509,7 @@ in brackets is the step whose guide holds the row.
 | I24 | Native code has the two defect traps and no other | the trap type of `vibra-ir` | the runtime's trap atoms are compared with the registry | `ATK-native-trap-codes-closed` [05] | a trap is reported as a string outside the type |
 | I25 | The build identity is a function of the closed snapshot and the target's name | `identity::build` reads the snapshot only | the same snapshot under two paths; a fixed digest equal on the three platforms; a changed source moves it and a changed triple does not | `ATK-build-identity-path-independent` [08], `ATK-build-identity-platform-independent` [08], `ATK-build-identity-moves-with-source` [08] | an input outside the snapshot is read through a helper the rows do not exercise |
 | I26 | The object of a build is byte-identical for identical inputs | the generator's determinism | two builds in two work directories | `ATK-native-object-deterministic` [26] | a map's iteration order reaches the object on a program larger than the fixture |
-| I27 | The symbols of the build identity, of the lowered program, and of the descriptor are one set | the pipeline compares the three | a program whose ceiling names an operation no path performs | `ATK-native-symbols-equal` [26] | reachability is computed by two different functions that agree on the fixture |
+| I27 | The symbols of the build identity and of the descriptor are one set: those of the lowered program together with the host operations the startup plan performs ([Q25](spec-questions.md#q25-whether-a-startup-read-is-a-symbol-of-the-build)) | the pipeline compares the three; what an entry reaches is one function, `CheckedProgram::reachable` of `vibra-ir`, which the lowering and the build identity both call; what startup performs is one function, `BindingPlan::startup_operations` of `vibra-host`, over the table startup itself reads | a program whose ceiling names an operation no path performs; a program whose startup performs an operation no body reaches | `ATK-native-symbols-equal` [26] | the lowering lists an operation of a body the one function did not give it, or drops one, on a program the comparison never sees |
 | I28 | Each inventory is exactly the code's enumeration | the tests that read both | a case added without a row; a list element without a row; a `matched` cell that does not match | `ATK-parity-inventory-complete` [04], `ATK-parity-matched-must-match` [31], `ATK-native-gaps-complete` [33] | an enumeration is copied into the test instead of read from the code |
 | I29 | A row that needs Windows fails on Windows without its tool and prints its reason elsewhere | the capability function of the link test | the function with the tool hidden | `ATK-native-not-run-reason` [27] | a test decides its platform by a condition of its own |
 | I30 | Generated code names only the routines of the bridge's list | the generator imports from `ROUTINES` | the object's undefined symbols are read and compared | `ATK-native-imports-closed` [14] | the object parser misses a relocation kind |
@@ -608,4 +632,4 @@ Ranked by what they cost if they happen late.
 | 8 | A boundary between two steps hides a duplicate dispatch that the trace does not show | the invocation limit of the fixture is exact, and `Watched` records every dispatch at the boundary on the three executors | steps 06 and 32 |
 | 9 | The Windows runner lacks a tool, and the row is skipped without notice | on Windows the row fails; the reason line exists only off Windows | step 27's row with the tool hidden |
 | 10 | The plan's lanes collide in a shared file, or a runtime half breaks a crate the generator lane owns | steps 02 and 05 own the manifests they retype and step 07 sets every other edge; each lane owns its files, the bridge's `lib.rs` being the launcher's from step 14 on; a runtime half only adds; the plan check finds a shared file | the plan check of the README; the runtime halves' validation builds the generator's crates |
-| 11 | The slice's predicate needs more of the language than the slice holds | the fixture's guards use a `Bool` parameter and `u8.equal`; step 06 writes the fixture and reports every form it uses before step 11 fixes the list | step 06's report |
+| 11 | The slice's predicate needs more of the language than the slice holds | the fixture's guards use a `Bool` parameter, `u8.equal`, direct calls of a source `fn` (`isCode`), guards on `fn`s (`passed`, `finished`), and one-arm irrefutable `match` for destructuring `let` (`let ExitCode(value) be code endlet`); every form is in the slice table above | step 06's report and step 11's closed form list |

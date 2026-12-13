@@ -41,7 +41,8 @@ fn variants(source: &str, name: &str) -> Vec<String> {
 
 /// The names the declarations of the checked IR give, in their order: the
 /// variants of `Expr`, of `Construction`, of `CallTarget`, the two guards,
-/// the variants of `FunctionBody`, and the entry that takes parameters.
+/// the variants of `FunctionBody`, the entry that takes parameters, and the
+/// one-arm irrefutable `match`.
 fn declared(expr: &str, module_set: &str) -> Vec<String> {
     let mut names = variants(expr, "Expr");
     names.extend(variants(expr, "Construction"));
@@ -49,6 +50,7 @@ fn declared(expr: &str, module_set: &str) -> Vec<String> {
     names.extend([form::ENTRY_GUARD, form::EXIT_GUARD].map(str::to_owned));
     names.extend(variants(module_set, "FunctionBody"));
     names.push(form::ENTRY_WITH_PARAMETERS.to_owned());
+    names.push(form::MATCH_ONE_ARM.to_owned());
     names
 }
 

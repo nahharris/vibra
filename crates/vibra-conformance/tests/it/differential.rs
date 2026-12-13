@@ -6,12 +6,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use vibra_conformance::differential::{
-    Executor, ExecutorStatus, Observed, Quota, compare, compare_for, executor_reports,
-    observe,
+    Executor, ExecutorStatus, Observation, Observed, Quota, compare, compare_for,
+    compare_observation, executor_reports, executor_reports_with, observe,
 };
 use vibra_conformance::parity::{
-    self, Cell, CompletenessGap, Inventory, PARITY_HEADER, is_executable_case,
-    parity_path,
+    self, Cell, Column, CompletenessGap, ExecutableIndex, Inventory, PARITY_HEADER,
+    is_executable_case, parity_path, pending_owner,
 };
 use vibra_conformance::runner::same_observation;
 use vibra_conformance::{
@@ -29,9 +29,10 @@ use crate::support::{rules, scratch_directory, workspace_root, write};
 #[test]
 fn atk_parity_inventory_complete() {
     let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let index = ExecutableIndex::from_corpus(&corpus);
     let path = parity_path();
     let inventory = parity::read(&path).expect("parity inventory reads");
-    let gaps = inventory.completeness_gaps(&corpus);
+    let gaps = inventory.completeness_gaps_with(&index);
     assert!(
         gaps.is_empty(),
         "checked-in parity inventory has {} gaps:\n{}",
@@ -78,7 +79,7 @@ fn atk_parity_inventory_complete() {
         .collect();
     let parsed = Inventory::parse(&without_nonzero.join("\n"))
         .expect("inventory without nonzero parses");
-    let gaps = parsed.completeness_gaps(&corpus);
+    let gaps = parsed.completeness_gaps_with(&index);
     assert_eq!(
         gaps,
         vec![CompletenessGap::MissingExecutable {
@@ -93,7 +94,7 @@ fn atk_parity_inventory_complete() {
     without_one.extend_from_slice(&lines[2..]);
     let parsed = Inventory::parse(&without_one.join("\n"))
         .expect("inventory without one parses");
-    let gaps = parsed.completeness_gaps(&corpus);
+    let gaps = parsed.completeness_gaps_with(&index);
     assert_eq!(
         gaps,
         vec![CompletenessGap::MissingExecutable {
@@ -107,7 +108,7 @@ fn atk_parity_inventory_complete() {
         "{raw}{gone_case}\tpending v0.0.3-m1\tpending v0.0.3-m1\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
     );
     let parsed = Inventory::parse(&with_gone).expect("inventory with gone parses");
-    let gaps = parsed.completeness_gaps(&corpus);
+    let gaps = parsed.completeness_gaps_with(&index);
     assert_eq!(
         gaps,
         vec![CompletenessGap::UnknownCase {
@@ -139,7 +140,7 @@ fn atk_parity_inventory_complete() {
         );
         let parsed = Inventory::parse(&with_non_exec)
             .expect("inventory with non-executable case parses");
-        let gaps = parsed.completeness_gaps(&corpus);
+        let gaps = parsed.completeness_gaps_with(&index);
         assert_eq!(
             gaps,
             vec![CompletenessGap::NonExecutableCase {
@@ -192,10 +193,154 @@ fn atk_parity_inventory_complete() {
             owner: "v0.0.3-m2".to_owned()
         }
     );
+
+    // N-04: the nine M4 slice cases are owned by `v0.0.2-m4` on stepper and
+    // Windows, and `v0.0.3-m2` on Linux and macOS, bound to `pending_owner`.
+    let slice_rows: Vec<_> = inventory
+        .rows()
+        .filter(|row| row.case.starts_with("V2-RUNTIME-slice-"))
+        .collect();
+    assert_eq!(
+        slice_rows.len(),
+        9,
+        "nine M4 slice rows in native-parity.tsv"
+    );
+    for row in slice_rows {
+        for &column in Column::ALL {
+            assert_eq!(
+                row.cell(column),
+                &Cell::Pending {
+                    owner: pending_owner(&row.case, column).to_owned(),
+                },
+                "{}: {column} owner",
+                row.case
+            );
+        }
+        assert_eq!(row.stepper.owner(), Some("v0.0.2-m4"));
+        assert_eq!(row.windows.owner(), Some("v0.0.2-m4"));
+        assert_eq!(row.linux.owner(), Some("v0.0.3-m2"));
+        assert_eq!(row.macos.owner(), Some("v0.0.3-m2"));
+    }
+
+    // Negative: changing a slice case's stepper owner to `v0.0.3-m1` is
+    // reported as `CompletenessGap::WrongOwner`.
+    let wrong_owner_text = raw.replacen(
+        "V2-RUNTIME-slice-reads-twice\tpending v0.0.2-m4",
+        "V2-RUNTIME-slice-reads-twice\tpending v0.0.3-m1",
+        1,
+    );
+    assert_ne!(wrong_owner_text, raw);
+    let parsed = Inventory::parse(&wrong_owner_text).expect("parses");
+    assert_eq!(
+        parsed.completeness_gaps_with(&index),
+        vec![CompletenessGap::WrongOwner {
+            case_id: "V2-RUNTIME-slice-reads-twice".to_owned(),
+            column: Column::Stepper,
+            expected: "v0.0.2-m4",
+            actual: "v0.0.3-m1".to_owned(),
+        }]
+    );
 }
 
-/// Sample `@targetRun.v2`-shaped document with two host events and a failure
-/// record, used by the comparison and first-difference tests.
+/// A-19: `is_executable_case` is decided from the check, never from the
+/// expected result or snapshot.
+#[test]
+fn executable_case_membership_is_independent_of_expected_result() {
+    let base = scratch_directory("a19-check-independence");
+    let run_id = "V2-RUNTIME-slice-reads-twice";
+    let test_id = "V2-PROJECT-test-world-operations-charged";
+    let bad_interp_id = "V2-RUNTIME-a19-bad-interpret";
+    write(
+        &base,
+        "rules.tsv",
+        &rules(&[
+            (run_id, "active"),
+            (test_id, "active"),
+            (bad_interp_id, "active"),
+        ]),
+    );
+
+    // Copy `V2-RUNTIME-slice-reads-twice` and change ONLY its expected
+    // `result` from `@command.ok` to `@command.diagnostics` while keeping the
+    // checked source unchanged.
+    let run_dst = base.join("cases/RUNTIME").join(run_id);
+    copy_dir(&corpus_root().join("RUNTIME").join(run_id), &run_dst);
+    let target_run_path = run_dst.join("target-run.vibon");
+    let target_run =
+        std::fs::read_to_string(&target_run_path).expect("target-run reads");
+    let altered =
+        target_run.replacen("result: @command.ok", "result: @command.diagnostics", 1);
+    assert_ne!(altered, target_run);
+    std::fs::write(&target_run_path, altered).expect("write altered target-run");
+
+    // Copy a workspaceTest case and add a stale `testRun` declaring
+    // `@command.diagnostics` while keeping the checked source unchanged.
+    let test_dst = base.join("cases/PROJECT").join(test_id);
+    copy_dir(&corpus_root().join("PROJECT").join(test_id), &test_dst);
+    let test_toml_path = test_dst.join("case.toml");
+    let test_toml = std::fs::read_to_string(&test_toml_path).expect("case.toml reads");
+    let altered_toml =
+        test_toml.replacen("[expect]\n", "[expect]\ntestRun = \"stale.vibon\"\n", 1);
+    assert_ne!(altered_toml, test_toml);
+    std::fs::write(&test_toml_path, altered_toml).expect("write altered case.toml");
+    std::fs::write(
+        test_dst.join("stale.vibon"),
+        "{format: @testRun.v2 result: @command.diagnostics tests: []}",
+    )
+    .expect("write stale testRun");
+
+    // An `interpret` case whose source fails typechecking must NOT be
+    // executable even if its manifest declares `expect.result`.
+    write(
+        &base,
+        &format!("cases/RUNTIME/{bad_interp_id}/case.toml"),
+        &format!(
+            "id = \"{bad_interp_id}\"\n\
+             rule = \"{bad_interp_id}\"\n\
+             profile = \"interpreterV2\"\n\
+             operation = \"interpret\"\n\
+             description = \"rejected source with stale result expectation\"\n\
+             \n\
+             [inputs]\n\
+             source = \"main.vib\"\n\
+             \n\
+             [expect]\n\
+             verdict = \"accepted\"\n\
+             result = \"result.vibon\"\n"
+        ),
+    );
+    write(
+        &base,
+        &format!("cases/RUNTIME/{bad_interp_id}/main.vib"),
+        "fn main returns I32 do return \"not an integer\" endfn\n",
+    );
+    write(
+        &base,
+        &format!("cases/RUNTIME/{bad_interp_id}/result.vibon"),
+        "{format: @value.v2 value: 0i32}\n",
+    );
+
+    let corpus = Corpus::discover(base.join("cases")).expect("scratch corpus loads");
+    for case in corpus.cases() {
+        let id = case.manifest().id.as_str();
+        if id == bad_interp_id {
+            assert!(
+                !is_executable_case(case),
+                "rejected interpret case `{id}` must not be executable even with expect.result"
+            );
+        } else {
+            assert!(
+                is_executable_case(case),
+                "case `{id}` has an accepted program and must remain executable \
+                 regardless of its expected snapshot"
+            );
+        }
+    }
+}
+
+/// Schema-valid `@targetRun.v2` document with two host events (`env.readArgs`
+/// and `fs.readText`) and a `@startup` failure record, used by the comparison
+/// and first-difference tests.
 const SAMPLE_TARGET_RUN: &str = "\
 {
   format: @targetRun.v2
@@ -206,57 +351,67 @@ const SAMPLE_TARGET_RUN: &str = "\
   startup: [{binding: @args status: @released} {binding: @notes status: @released}]
   auditTrace: {
     format: @auditTrace.v2
-    revision: \"sha256:0000000000000000000000000000000000000000000000000000000000000000\"
+    revision: \"sha256:c86c419bdca686122cc0d3c201c731bf31418b53d98ec7f25718d9f1a97f9a73\"
     target: @app
     drivers: [{provider: @hostWorld.v2 version: \"0.0.2\"}]
-    policies: [\"a\": {kind: @fs} \"b\": {kind: @env}]
+    policies: [
+      \"sha256:7c5a3b882cc9519c712c1bc358509980e5278c00c8e146869f454cbaf61d2b2f\": {format: @scopePolicy.v1 family: @filesystem expression: {kind: @fileRule root: @notes prefix: [] depth: @tree actions: [@read] names: {kind: @suffix value: \".txt\"}}}
+    ]
     redaction: @none
     events: [
-      {kind: @host invocation: 1u64 op: \"env.readArgs\"}
-      {kind: @host invocation: 2u64 op: \"fs.readText\"}
-      {kind: @startup binding: @notes status: @refused failure: {code: @grant.requiredUnavailable message: \"expected text\"}}
+      {kind: @startup binding: @args provider: @host.env.args status: @acquired grant: {issuedBy: {kind: @binding leaf: @args} policy: \"\" rights: [{path: @std.env.EnvReadArgs seed: \"sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225\"}] root: 1u64}}
+      {kind: @host invocation: 1u64 phase: @startup op: \"env.readArgs\" driver: {provider: @hostWorld.v2 version: \"0.0.2\"} grant: {issuedBy: {kind: @binding leaf: @args} policy: \"\" rights: [{path: @std.env.EnvReadArgs seed: \"sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225\"}] root: 1u64} args: [] result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: \"sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761\" arguments: [{kind: @list arguments: [{kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []}]} {kind: @declared path: @std.env.EnvError seed: \"sha256:084f02af7bed4bd7416097401e712b15c2a20f8b881e306a6ca34fb7ce5b233a\" arguments: []}]} variant: @ok payload: {value: {kind: @list values: [\"/notes\"]}}}}
+      {kind: @host invocation: 4u64 parent: 3u64 phase: @entry op: \"fs.readText\" driver: {provider: @hostWorld.v2 version: \"0.0.2\"} origin: {sourceId: \"src/app/main.vib\" start: 837u64 end: 869u64} grant: {issuedBy: {kind: @binding leaf: @notes} policy: \"sha256:7c5a3b882cc9519c712c1bc358509980e5278c00c8e146869f454cbaf61d2b2f\" rights: [{path: @std.fs.DirReadText seed: \"sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1\"}] root: 2u64} args: [{kind: @wrapper typeInfo: {kind: @declared path: @std.fs.RelativePath seed: \"sha256:bbbe2bb2ef56a95ab0c02d2ae05ee06e2d32c6aed9156b63cfc8eca39071b734\" arguments: []} value: {kind: @list values: [\"a.txt\"]}}] result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: \"sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761\" arguments: [{kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []} {kind: @declared path: @std.fs.FsError seed: \"sha256:3e8b6b5b4fbe27aed319b3a7f6a80a87a36fc79b644bc3c2f737c21e5f5bda41\" arguments: []}]} variant: @ok payload: {value: \"hello\"}}}
+      {kind: @startup binding: @notes provider: @host.fs.directory status: @refused failure: {code: @grant.requiredUnavailable message: \"expected text\"}}
     ]
   }
 }
 ";
 
+const SAMPLE_READ_EVENT: &str = "{kind: @host invocation: 4u64 parent: 3u64 phase: @entry op: \"fs.readText\" driver: {provider: @hostWorld.v2 version: \"0.0.2\"} origin: {sourceId: \"src/app/main.vib\" start: 837u64 end: 869u64} grant: {issuedBy: {kind: @binding leaf: @notes} policy: \"sha256:7c5a3b882cc9519c712c1bc358509980e5278c00c8e146869f454cbaf61d2b2f\" rights: [{path: @std.fs.DirReadText seed: \"sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1\"}] root: 2u64} args: [{kind: @wrapper typeInfo: {kind: @declared path: @std.fs.RelativePath seed: \"sha256:bbbe2bb2ef56a95ab0c02d2ae05ee06e2d32c6aed9156b63cfc8eca39071b734\" arguments: []} value: {kind: @list values: [\"a.txt\"]}}] result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: \"sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761\" arguments: [{kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []} {kind: @declared path: @std.fs.FsError seed: \"sha256:3e8b6b5b4fbe27aed319b3a7f6a80a87a36fc79b644bc3c2f737c21e5f5bda41\" arguments: []}]} variant: @ok payload: {value: \"hello\"}}}";
+
+const SAMPLE_STDOUT_EVENT: &str = "{kind: @host invocation: 4u64 parent: 3u64 phase: @entry op: \"io.stdoutText\" driver: {provider: @hostWorld.v2 version: \"0.0.2\"} origin: {sourceId: \"src/app/main.vib\" start: 837u64 end: 869u64} grant: {issuedBy: {kind: @binding leaf: @out} policy: \"\" rights: [{path: @std.io.StdoutText seed: \"sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11\"}] root: 3u64} args: [\"hello\"] result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: \"sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761\" arguments: [@void {kind: @declared path: @std.io.IoError seed: \"sha256:689c34661aa1cd1407260035a1176aa73fe1b050e15c0a0c58bcc84a14cdd79c\" arguments: []}]} variant: @ok payload: {value: void}}}";
+
+const SAMPLE_ARGS_EVENT: &str = "{kind: @host invocation: 1u64 phase: @startup op: \"env.readArgs\" driver: {provider: @hostWorld.v2 version: \"0.0.2\"} grant: {issuedBy: {kind: @binding leaf: @args} policy: \"\" rights: [{path: @std.env.EnvReadArgs seed: \"sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225\"}] root: 1u64} args: [] result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: \"sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761\" arguments: [{kind: @list arguments: [{kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []}]} {kind: @declared path: @std.env.EnvError seed: \"sha256:084f02af7bed4bd7416097401e712b15c2a20f8b881e306a6ca34fb7ce5b233a\" arguments: []}]} variant: @ok payload: {value: {kind: @list values: [\"/notes\"]}}}}";
+
 /// `ATK-differential-first-difference`: changing an event's `op`, removing a
 /// field, swapping two events, adding an extra event, changing a scalar, or
-/// changing a failure's `code` each reports the executor, the quota, and the
-/// exact path of the first difference.
+/// changing a failure's outcome/code each reports the executor, the quota, and
+/// the exact path of the first difference.
 #[test]
 fn atk_differential_first_difference() {
-    // 1. One event's `op` changed.
+    // 1. One event's `op` changed (same invocation/parent/phase).
     let op_changed =
-        SAMPLE_TARGET_RUN.replacen("op: \"fs.readText\"", "op: \"fs.writeText\"", 1);
+        SAMPLE_TARGET_RUN.replacen(SAMPLE_READ_EVENT, SAMPLE_STDOUT_EVENT, 1);
+    assert_ne!(op_changed, SAMPLE_TARGET_RUN);
     let mismatch = compare_for(
         Executor::Stepper,
         Quota::One,
         SAMPLE_TARGET_RUN,
         &op_changed,
     )
-    .expect("valid VIBON")
+    .expect("valid @targetRun.v2")
     .expect("op change differs");
     assert_eq!(mismatch.executor, Executor::Stepper);
     assert_eq!(mismatch.quota, Quota::One);
-    assert_eq!(mismatch.difference.path, "auditTrace.events[1].op");
+    assert_eq!(mismatch.difference.path, "auditTrace.events[2].op");
     assert_eq!(
         mismatch.difference.expected.as_deref(),
         Some("\"fs.readText\"")
     );
     assert_eq!(
         mismatch.difference.observed.as_deref(),
-        Some("\"fs.writeText\"")
+        Some("\"io.stdoutText\"")
     );
     let rendered = mismatch.to_string();
     assert!(
         rendered.contains("stepper")
             && rendered.contains("one")
-            && rendered.contains("auditTrace.events[1].op"),
+            && rendered.contains("auditTrace.events[2].op"),
         "{rendered}"
     );
 
-    // 2. One field removed.
+    // 2. One optional field removed.
     let field_removed = SAMPLE_TARGET_RUN.replacen("  applicationCode: 0u8\n", "", 1);
     let mismatch = compare_for(
         Executor::Native,
@@ -264,7 +419,7 @@ fn atk_differential_first_difference() {
         SAMPLE_TARGET_RUN,
         &field_removed,
     )
-    .expect("valid VIBON")
+    .expect("valid @targetRun.v2")
     .expect("missing field differs");
     assert_eq!(mismatch.executor, Executor::Native);
     assert_eq!(mismatch.quota, Quota::Unbounded);
@@ -281,28 +436,29 @@ fn atk_differential_first_difference() {
 
     // 3. Two events swapped.
     let events_swapped = SAMPLE_TARGET_RUN.replacen(
-        "      {kind: @host invocation: 1u64 op: \"env.readArgs\"}\n      {kind: @host invocation: 2u64 op: \"fs.readText\"}",
-        "      {kind: @host invocation: 2u64 op: \"fs.readText\"}\n      {kind: @host invocation: 1u64 op: \"env.readArgs\"}",
+        &format!("      {SAMPLE_ARGS_EVENT}\n      {SAMPLE_READ_EVENT}"),
+        &format!("      {SAMPLE_READ_EVENT}\n      {SAMPLE_ARGS_EVENT}"),
         1,
     );
+    assert_ne!(events_swapped, SAMPLE_TARGET_RUN);
     let mismatch = compare_for(
         Executor::Stepper,
         Quota::Unbounded,
         SAMPLE_TARGET_RUN,
         &events_swapped,
     )
-    .expect("valid VIBON")
+    .expect("valid @targetRun.v2")
     .expect("swapped events differ");
     assert_eq!(mismatch.executor, Executor::Stepper);
     assert_eq!(mismatch.quota, Quota::Unbounded);
-    assert_eq!(mismatch.difference.path, "auditTrace.events[0].invocation");
+    assert_eq!(mismatch.difference.path, "auditTrace.events[1].invocation");
     assert_eq!(mismatch.difference.expected.as_deref(), Some("1u64"));
-    assert_eq!(mismatch.difference.observed.as_deref(), Some("2u64"));
+    assert_eq!(mismatch.difference.observed.as_deref(), Some("4u64"));
 
     // 4. An extra event.
     let extra_event = SAMPLE_TARGET_RUN.replacen(
         "    ]\n  }\n}",
-        "      {kind: @host invocation: 3u64 op: \"fs.readText\"}\n    ]\n  }\n}",
+        &format!("      {SAMPLE_STDOUT_EVENT}\n    ]\n  }}\n}}"),
         1,
     );
     let mismatch = compare_for(
@@ -311,16 +467,16 @@ fn atk_differential_first_difference() {
         SAMPLE_TARGET_RUN,
         &extra_event,
     )
-    .expect("valid VIBON")
+    .expect("valid @targetRun.v2")
     .expect("extra event differs");
-    assert_eq!(mismatch.difference.path, "auditTrace.events[3]");
+    assert_eq!(mismatch.difference.path, "auditTrace.events[4]");
     assert_eq!(mismatch.difference.expected, None);
     assert!(
         mismatch
             .difference
             .observed
             .as_deref()
-            .is_some_and(|text| text.contains("invocation: 3u64")),
+            .is_some_and(|text| text.contains("io.stdoutText")),
         "{:?}",
         mismatch.difference
     );
@@ -337,7 +493,7 @@ fn atk_differential_first_difference() {
         SAMPLE_TARGET_RUN,
         &scalar_changed,
     )
-    .expect("valid VIBON")
+    .expect("valid @targetRun.v2")
     .expect("scalar differs");
     assert_eq!(mismatch.difference.path, "result");
     assert_eq!(mismatch.difference.expected.as_deref(), Some("@command.ok"));
@@ -346,31 +502,113 @@ fn atk_differential_first_difference() {
         Some("@command.programFailed")
     );
 
-    // 6. A failure with another `code`.
+    // 6. A startup failure with another outcome/code.
     let code_changed = SAMPLE_TARGET_RUN.replacen(
-        "code: @grant.requiredUnavailable",
-        "code: @grant.acquisitionFailed",
+        "status: @refused failure: {code: @grant.requiredUnavailable",
+        "status: @failed failure: {code: @grant.acquisitionFailed",
         1,
     );
+    assert_ne!(code_changed, SAMPLE_TARGET_RUN);
     let mismatch = compare_for(
         Executor::Stepper,
         Quota::One,
         SAMPLE_TARGET_RUN,
         &code_changed,
     )
-    .expect("valid VIBON")
-    .expect("failure code differs");
+    .expect("valid @targetRun.v2")
+    .expect("failure outcome differs");
+    assert_eq!(mismatch.difference.path, "auditTrace.events[3].status");
+    assert_eq!(mismatch.difference.expected.as_deref(), Some("@refused"));
+    assert_eq!(mismatch.difference.observed.as_deref(), Some("@failed"));
+}
+
+/// A-03: `@targetRun.v2` observations are decoded and validated under the
+/// schema before comparison: unsuffixed integers of the exact schema width
+/// compare equal to their suffixed forms, a non-string startup failure message
+/// or wrong integer suffix is rejected as invalid, and only the text of a
+/// valid startup failure is ignored.
+#[test]
+fn observation_comparison_decodes_under_target_run_schema() {
+    let reads_twice = std::fs::read_to_string(
+        corpus_root().join("RUNTIME/V2-RUNTIME-slice-reads-twice/target-run.vibon"),
+    )
+    .expect("reads-twice expectation reads");
+
+    // Unsuffixed integers of the schema width decode to the same value.
+    let unsuffixed_invocation =
+        reads_twice.replacen("invocation: 1u64", "invocation: 1", 1);
+    assert_ne!(unsuffixed_invocation, reads_twice);
     assert_eq!(
-        mismatch.difference.path,
-        "auditTrace.events[2].failure.code"
+        same_observation(None, reads_twice.as_bytes(), &unsuffixed_invocation),
+        Ok(true),
+        "invocation: 1 and invocation: 1u64 are the same decoded U64"
     );
     assert_eq!(
-        mismatch.difference.expected.as_deref(),
-        Some("@grant.requiredUnavailable")
+        compare(&reads_twice, &unsuffixed_invocation),
+        Ok(None),
+        "compare must agree that invocation: 1 equals invocation: 1u64"
     );
+
+    let unsuffixed_root = reads_twice.replacen("root: 1u64", "root: 1", 1);
+    assert_ne!(unsuffixed_root, reads_twice);
     assert_eq!(
-        mismatch.difference.observed.as_deref(),
-        Some("@grant.acquisitionFailed")
+        same_observation(None, reads_twice.as_bytes(), &unsuffixed_root),
+        Ok(true),
+        "root: 1 and root: 1u64 are the same decoded U64"
+    );
+    assert_eq!(compare(&reads_twice, &unsuffixed_root), Ok(None));
+
+    let unsuffixed_code =
+        reads_twice.replacen("applicationCode: 0u8", "applicationCode: 0", 1);
+    assert_ne!(unsuffixed_code, reads_twice);
+    assert_eq!(
+        same_observation(None, reads_twice.as_bytes(), &unsuffixed_code),
+        Ok(true),
+        "applicationCode: 0 and applicationCode: 0u8 are the same decoded U8"
+    );
+    assert_eq!(compare(&reads_twice, &unsuffixed_code), Ok(None));
+
+    // Wrong integer suffix is rejected under the schema.
+    let wrong_suffix = reads_twice.replacen("invocation: 1u64", "invocation: 1i64", 1);
+    assert!(
+        same_observation(None, reads_twice.as_bytes(), &wrong_suffix).is_err(),
+        "wrong integer suffix 1i64 must be rejected"
+    );
+    assert!(compare(&reads_twice, &wrong_suffix).is_err());
+
+    // Required-refused: a valid startup failure with a different string
+    // message compares equal, while a non-string `message` (`7u8`) is rejected.
+    let required_refused = std::fs::read_to_string(
+        corpus_root()
+            .join("RUNTIME/V2-RUNTIME-slice-required-refused/target-run.vibon"),
+    )
+    .expect("required-refused expectation reads");
+    let other_message = required_refused.replacen(
+        "message: \"the world holds no directory /missing\"",
+        "message: \"another human text\"",
+        1,
+    );
+    assert_ne!(other_message, required_refused);
+    assert_eq!(
+        same_observation(None, required_refused.as_bytes(), &other_message),
+        Ok(true)
+    );
+    assert_eq!(compare(&required_refused, &other_message), Ok(None));
+
+    let non_string_message = required_refused.replacen(
+        "message: \"the world holds no directory /missing\"",
+        "message: 7u8",
+        1,
+    );
+    assert_ne!(non_string_message, required_refused);
+    assert!(
+        same_observation(None, required_refused.as_bytes(), &non_string_message)
+            .is_err(),
+        "non-string startup failure message `7u8` must be rejected"
+    );
+    assert!(
+        compare(&required_refused, &non_string_message).is_err(),
+        "compare must reject non-string startup failure message `7u8`"
     );
 }
 
@@ -379,7 +617,7 @@ struct ReadOnlyGuard(PathBuf);
 
 impl Drop for ReadOnlyGuard {
     fn drop(&mut self) {
-        set_readonly_recursive(&self.0, false);
+        let _ = set_readonly_recursive(&self.0, false);
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
@@ -397,20 +635,64 @@ fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
-fn set_readonly_recursive(root: &Path, readonly: bool) {
-    let Ok(entries) = std::fs::read_dir(root) else {
-        return;
-    };
-    for entry in entries.flatten() {
+/// Recursively sets or clears the read-only permission bit on every file (and,
+/// on Unix, every directory) under `root`, failing on any I/O or permission
+/// error and verifying the resulting state of each file.
+fn set_readonly_recursive(root: &Path, readonly: bool) -> Result<usize, String> {
+    if !root.exists() {
+        return Err(format!("path does not exist: {}", root.display()));
+    }
+    #[cfg(unix)]
+    if !readonly && root.is_dir() {
+        let mut perms = std::fs::metadata(root)
+            .map_err(|err| format!("metadata {}: {err}", root.display()))?
+            .permissions();
+        perms.set_readonly(false);
+        std::fs::set_permissions(root, perms)
+            .map_err(|err| format!("set_permissions {}: {err}", root.display()))?;
+    }
+
+    let entries = std::fs::read_dir(root)
+        .map_err(|err| format!("read_dir {}: {err}", root.display()))?;
+    let mut files = 0usize;
+    for entry in entries {
+        let entry = entry
+            .map_err(|err| format!("dir entry under {}: {err}", root.display()))?;
         let path = entry.path();
         if path.is_dir() {
-            set_readonly_recursive(&path, readonly);
-        } else if let Ok(metadata) = std::fs::metadata(&path) {
+            files += set_readonly_recursive(&path, readonly)?;
+        } else {
+            let metadata = std::fs::metadata(&path)
+                .map_err(|err| format!("metadata {}: {err}", path.display()))?;
             let mut perms = metadata.permissions();
             perms.set_readonly(readonly);
-            let _ = std::fs::set_permissions(&path, perms);
+            std::fs::set_permissions(&path, perms)
+                .map_err(|err| format!("set_permissions {}: {err}", path.display()))?;
+            let verified = std::fs::metadata(&path)
+                .map_err(|err| format!("verify metadata {}: {err}", path.display()))?
+                .permissions()
+                .readonly();
+            if verified != readonly {
+                return Err(format!(
+                    "permission change did not take effect on {}: expected readonly={readonly}, got {verified}",
+                    path.display()
+                ));
+            }
+            files += 1;
         }
     }
+
+    #[cfg(unix)]
+    if readonly && root.is_dir() {
+        let mut perms = std::fs::metadata(root)
+            .map_err(|err| format!("metadata {}: {err}", root.display()))?
+            .permissions();
+        perms.set_readonly(true);
+        std::fs::set_permissions(root, perms)
+            .map_err(|err| format!("set_permissions {}: {err}", root.display()))?;
+    }
+
+    Ok(files)
 }
 
 fn snapshot_tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
@@ -434,71 +716,178 @@ fn snapshot_tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
     files
 }
 
-/// `ATK-differential-no-regeneration`: running the differential driver over a
-/// read-only copy of corpus cases succeeds without modifying any byte, and a
-/// scan of `differential.rs` and `parity.rs` finds no file-writing operation.
+/// `ATK-differential-no-regeneration`: running the parity inventory check and
+/// the differential driver over a complete read-only copy of the corpus
+/// (covering `interpret`, `workspaceRun`, and `workspaceTest`) succeeds
+/// without adding, removing, or modifying any byte, permission failures are
+/// never ignored, and a static scan of `differential.rs`, `parity.rs`, and
+/// `observation.rs` finds no file-writing operation.
 #[test]
 fn atk_differential_no_regeneration() {
     let base = scratch_directory("ro-corpus");
     let _guard = ReadOnlyGuard(base.clone());
 
-    let selected = [
-        ("RUNTIME", "V2-RUNTIME-run-reads-note"),
-        ("RUNTIME", "V2-RUNTIME-run-required-refused"),
-        ("RUNTIME", "V2-RUNTIME-run-hello"),
-    ];
-    let rule_rows: Vec<(&str, &str)> =
-        selected.iter().map(|(_, id)| (*id, "active")).collect();
-    write(&base, "rules.tsv", &rules(&rule_rows));
-    for (prefix, id) in selected {
-        let src = corpus_root().join(prefix).join(id);
-        let dst = base.join("cases").join(prefix).join(id);
-        copy_dir(&src, &dst);
-    }
+    // Permission/IO errors are reported rather than ignored.
+    assert!(
+        set_readonly_recursive(&base.join("does-not-exist"), true).is_err(),
+        "set_readonly_recursive must fail on a missing path"
+    );
+
+    let conformance_root = workspace_root().join("conformance");
+    std::fs::copy(conformance_root.join("rules.tsv"), base.join("rules.tsv"))
+        .expect("copy rules.tsv");
+    std::fs::copy(
+        conformance_root.join("native-parity.tsv"),
+        base.join("native-parity.tsv"),
+    )
+    .expect("copy native-parity.tsv");
+    copy_dir(&corpus_root(), &base.join("cases"));
 
     let before = snapshot_tree(&base);
-    set_readonly_recursive(&base, true);
+    assert!(!before.is_empty(), "copied corpus is non-empty");
+    let locked_files =
+        set_readonly_recursive(&base, true).expect("mark copied corpus read-only");
+    assert_eq!(
+        locked_files,
+        before.len(),
+        "every copied file was marked read-only"
+    );
 
+    let original_corpus =
+        Corpus::discover(corpus_root()).expect("original corpus loads");
     let corpus = Corpus::discover(base.join("cases")).expect("read-only corpus loads");
-    assert_eq!(corpus.len(), selected.len());
-    for case in corpus.cases() {
-        let expected_path = case
-            .manifest()
-            .expectations
-            .target_run
-            .as_deref()
-            .expect("targetRun expectation");
-        let expected = case.read_file(expected_path).expect("read expectation");
-        for &executor in Executor::ALL {
-            for &quota in executor.quotas() {
-                let observed = observe(case, executor, quota).expect("observe runs");
-                match executor {
-                    Executor::Interpreter => {
-                        let Observed::Document(document) = observed else {
-                            panic!("expected document, got {observed:?}");
+    assert_eq!(
+        corpus.len(),
+        original_corpus.len(),
+        "read-only copy holds the complete corpus"
+    );
+
+    let inventory = parity::read(base.join("native-parity.tsv"))
+        .expect("read-only inventory loads");
+    let index = ExecutableIndex::from_corpus(&corpus);
+    let gaps = inventory.completeness_gaps_with(&index);
+    assert!(
+        gaps.is_empty(),
+        "parity inventory on read-only copy has gaps: {gaps:?}"
+    );
+
+    // Run every executable case across all three eligible operation shapes
+    // (`interpret`, `workspaceRun`, `workspaceTest`) in parallel.
+    let executable_cases: Vec<&Case> = index.executable_cases().collect();
+    assert_eq!(
+        executable_cases.len(),
+        inventory.len(),
+        "every executable case is run on the read-only copy"
+    );
+
+    let mut by_op: BTreeMap<ConformanceOperation, usize> = BTreeMap::new();
+    for case in &executable_cases {
+        *by_op.entry(case.manifest().operation).or_default() += 1;
+    }
+    for operation in [
+        ConformanceOperation::Interpret,
+        ConformanceOperation::WorkspaceRun,
+        ConformanceOperation::WorkspaceTest,
+    ] {
+        assert!(
+            by_op.get(&operation).copied().unwrap_or(0) > 0,
+            "read-only differential run must cover `{operation}`"
+        );
+    }
+
+    const WORKER_STACK_BYTES: usize = 64 * 1024 * 1024;
+    let workers = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZero::get)
+        .min(executable_cases.len().max(1));
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let errors: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            let cases = &executable_cases;
+            let next = &next;
+            let errors = &errors;
+            let _ = std::thread::Builder::new()
+                .stack_size(WORKER_STACK_BYTES)
+                .spawn_scoped(scope, move || {
+                    loop {
+                        let position =
+                            next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(&case) = cases.get(position) else {
+                            break;
                         };
-                        assert_eq!(
-                            compare(&expected, &document).expect("compare succeeds"),
-                            None,
-                            "case `{}` disagreed on read-only corpus",
-                            case.manifest().id
-                        );
+                        let id = &case.manifest().id;
+                        match observe(case, Executor::Interpreter, Quota::Unbounded) {
+                            Ok(Observed::Observation(observation)) => {
+                                match compare_observation(
+                                    case,
+                                    Executor::Interpreter,
+                                    Quota::Unbounded,
+                                    &observation,
+                                ) {
+                                    Ok(None) => {}
+                                    Ok(Some(mismatch)) => {
+                                        errors
+                                            .lock()
+                                            .expect("lock")
+                                            .push(format!("{id}: {mismatch}"));
+                                    }
+                                    Err(err) => {
+                                        errors.lock().expect("lock").push(format!(
+                                            "{id}: compare error: {err}"
+                                        ));
+                                    }
+                                }
+                            }
+                            other => {
+                                errors.lock().expect("lock").push(format!(
+                                    "{id}: unexpected observe: {other:?}"
+                                ));
+                            }
+                        }
                     }
-                    Executor::Stepper | Executor::Native => {
-                        assert!(
-                            matches!(observed, Observed::Missing(ref reason) if !reason.is_empty()),
-                            "expected Missing, got {observed:?}"
-                        );
-                    }
-                }
+                });
+        }
+    });
+    let errors = errors.into_inner().expect("errors");
+    assert!(
+        errors.is_empty(),
+        "read-only differential run had {} failures:\n{}",
+        errors.len(),
+        errors.join("\n")
+    );
+
+    // Non-interpreter executors report Missing on every operation shape.
+    for operation in [
+        ConformanceOperation::Interpret,
+        ConformanceOperation::WorkspaceRun,
+        ConformanceOperation::WorkspaceTest,
+    ] {
+        let probe = executable_cases
+            .iter()
+            .copied()
+            .find(|case| case.manifest().operation == operation)
+            .expect("probe case for operation");
+        for executor in [Executor::Stepper, Executor::Native] {
+            for &quota in executor.quotas() {
+                let observed = observe(probe, executor, quota).expect("observe runs");
+                assert!(
+                    matches!(observed, Observed::Missing(ref reason) if !reason.is_empty()),
+                    "expected Missing for {executor} at {quota} on {operation}, got {observed:?}"
+                );
             }
         }
     }
 
     let after = snapshot_tree(&base);
+    assert_eq!(
+        before.len(),
+        after.len(),
+        "read-only corpus file count changed"
+    );
     assert_eq!(before, after, "read-only corpus was modified");
 
-    // Static scan of `differential.rs` and `parity.rs` for any file write.
+    // Static scan of `differential.rs`, `parity.rs`, and `observation.rs` for
+    // any file write.
     let forbidden = [
         "fs::write",
         "File::create",
@@ -517,6 +906,7 @@ fn atk_differential_no_regeneration() {
     for relative in [
         "crates/vibra-conformance/src/differential.rs",
         "crates/vibra-conformance/src/parity.rs",
+        "crates/vibra-conformance/src/observation.rs",
     ] {
         let source = std::fs::read_to_string(workspace_root().join(relative))
             .expect("source reads");
@@ -561,17 +951,21 @@ fn the_interpreter_column_agrees_on_every_workspace_run_case() {
             .as_deref()
             .expect("workspaceRun declares targetRun expectation");
         let expected = case.read_file(expected_path).expect("read expectation");
-        let Observed::Document(observed) =
+        let Observed::Observation(observation) =
             observe(case, Executor::Interpreter, Quota::Unbounded)
                 .expect("interpreter observes workspaceRun")
         else {
             panic!(
-                "expected Document for workspaceRun case `{}`",
+                "expected Observation for workspaceRun case `{}`",
                 case.manifest().id
             );
         };
+        let observed = observation
+            .document
+            .as_deref()
+            .expect("workspaceRun produced targetRun document");
         let difference =
-            compare(&expected, &observed).expect("documents are valid VIBON");
+            compare(&expected, observed).expect("documents are valid VIBON");
         assert_eq!(
             difference,
             None,
@@ -604,30 +998,35 @@ impl ProfileHandler for FixedTargetRun {
 /// runner's `targetRun` arm, and `differential::compare` answer alike.
 #[test]
 fn one_comparison_agrees_between_runner_and_differential_compare() {
-    let reordered_layout = "\
-// different layout, field order, and dict entry order
-{
-  auditTrace: {
+    let reordered_layout = format!(
+        "\
+// different layout, field order, and unsuffixed integers
+{{
+  auditTrace: {{
     events: [
-      {op: \"env.readArgs\" kind: @host invocation: 1u64}
-      {op: \"fs.readText\" invocation: 2u64 kind: @host}
-      {failure: {message: \"expected text\" code: @grant.requiredUnavailable} status: @refused binding: @notes kind: @startup}
+      {{status: @acquired provider: @host.env.args binding: @args kind: @startup grant: {{root: 1 rights: [{{seed: \"sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225\" path: @std.env.EnvReadArgs}}] policy: \"\" issuedBy: {{leaf: @args kind: @binding}}}}}}
+      {SAMPLE_ARGS_EVENT}
+      {SAMPLE_READ_EVENT}
+      {{failure: {{message: \"expected text\" code: @grant.requiredUnavailable}} status: @refused provider: @host.fs.directory binding: @notes kind: @startup}}
     ]
     redaction: @none
-    policies: [\"b\": {kind: @env} \"a\": {kind: @fs}]
-    drivers: [{version: \"0.0.2\" provider: @hostWorld.v2}]
+    policies: [
+      \"sha256:7c5a3b882cc9519c712c1bc358509980e5278c00c8e146869f454cbaf61d2b2f\": {{expression: {{names: {{value: \".txt\" kind: @suffix}} actions: [@read] depth: @tree prefix: [] root: @notes kind: @fileRule}} family: @filesystem format: @scopePolicy.v1}}
+    ]
+    drivers: [{{version: \"0.0.2\" provider: @hostWorld.v2}}]
     target: @app
-    revision: \"sha256:0000000000000000000000000000000000000000000000000000000000000000\"
+    revision: \"sha256:c86c419bdca686122cc0d3c201c731bf31418b53d98ec7f25718d9f1a97f9a73\"
     format: @auditTrace.v2
-  }
-  startup: [{status: @released binding: @args} {status: @released binding: @notes}]
-  stderr: {values: [] kind: @bytes}
-  stdout: {values: [] kind: @bytes}
-  applicationCode: 0u8
+  }}
+  startup: [{{status: @released binding: @args}} {{status: @released binding: @notes}}]
+  stderr: {{values: [] kind: @bytes}}
+  stdout: {{values: [] kind: @bytes}}
+  applicationCode: 0
   result: @command.ok
   format: @targetRun.v2
-}
-";
+}}
+"
+    );
     let different_failure_message = SAMPLE_TARGET_RUN.replacen(
         "message: \"expected text\"",
         "message: \"a completely different human message\"",
@@ -636,44 +1035,71 @@ fn one_comparison_agrees_between_runner_and_differential_compare() {
     let differing_scalar =
         SAMPLE_TARGET_RUN.replacen("applicationCode: 0u8", "applicationCode: 7u8", 1);
     let missing_field = SAMPLE_TARGET_RUN.replacen("  applicationCode: 0u8\n", "", 1);
-    let extra_field = SAMPLE_TARGET_RUN.replacen(
+    let extra_optional_field = SAMPLE_TARGET_RUN.replacen(
         "  applicationCode: 0u8\n",
-        "  applicationCode: 0u8\n  extraField: true\n",
+        "  applicationCode: 0u8\n  trap: {trapCode: @runtime.invalidHostValue}\n",
         1,
     );
     let extra_event = SAMPLE_TARGET_RUN.replacen(
         "    ]\n  }\n}",
-        "      {kind: @host invocation: 3u64 op: \"fs.readText\"}\n    ]\n  }\n}",
+        &format!("      {SAMPLE_STDOUT_EVENT}\n    ]\n  }}\n}}"),
         1,
     );
     let swapped_events = SAMPLE_TARGET_RUN.replacen(
-        "      {kind: @host invocation: 1u64 op: \"env.readArgs\"}\n      {kind: @host invocation: 2u64 op: \"fs.readText\"}",
-        "      {kind: @host invocation: 2u64 op: \"fs.readText\"}\n      {kind: @host invocation: 1u64 op: \"env.readArgs\"}",
+        &format!("      {SAMPLE_ARGS_EVENT}\n      {SAMPLE_READ_EVENT}"),
+        &format!("      {SAMPLE_READ_EVENT}\n      {SAMPLE_ARGS_EVENT}"),
         1,
     );
     let failure_other_code = SAMPLE_TARGET_RUN.replacen(
-        "code: @grant.requiredUnavailable",
-        "code: @grant.acquisitionFailed",
+        "status: @refused failure: {code: @grant.requiredUnavailable",
+        "status: @failed failure: {code: @grant.acquisitionFailed",
         1,
     );
-    let dict_differs =
-        SAMPLE_TARGET_RUN.replacen("\"b\": {kind: @env}", "\"b\": {kind: @clock}", 1);
+    let stdout_differs = SAMPLE_TARGET_RUN.replacen(
+        "stdout: {kind: @bytes values: []}",
+        "stdout: {kind: @bytes values: [104u8]}",
+        1,
+    );
 
     let pairs: &[(&str, &str, bool)] = &[
         ("equal documents", SAMPLE_TARGET_RUN, true),
-        ("two layouts of one value", reordered_layout, true),
+        (
+            "two layouts and unsuffixed integers of one value",
+            &reordered_layout,
+            true,
+        ),
         (
             "two failures differing only in message",
             &different_failure_message,
             true,
         ),
         ("differing scalar", &differing_scalar, false),
-        ("missing field", &missing_field, false),
-        ("extra field", &extra_field, false),
+        ("missing optional field", &missing_field, false),
+        ("extra optional field", &extra_optional_field, false),
         ("extra event", &extra_event, false),
         ("different order of events", &swapped_events, false),
-        ("failure with another code", &failure_other_code, false),
-        ("dict entry differs", &dict_differs, false),
+        (
+            "failure with another status and code",
+            &failure_other_code,
+            false,
+        ),
+        ("stdout bytes differ", &stdout_differs, false),
+    ];
+
+    // Schema-invalid documents must be rejected by all three paths.
+    let unknown_field = SAMPLE_TARGET_RUN.replacen(
+        "  applicationCode: 0u8\n",
+        "  applicationCode: 0u8\n  extraField: true\n",
+        1,
+    );
+    let non_string_failure_message =
+        SAMPLE_TARGET_RUN.replacen("message: \"expected text\"", "message: 7u8", 1);
+    let invalid_pairs: &[(&str, &str)] = &[
+        ("unknown closed-record field", &unknown_field),
+        (
+            "non-string startup failure message",
+            &non_string_failure_message,
+        ),
     ];
 
     // Build a one-case synthetic corpus with SAMPLE_TARGET_RUN as its
@@ -714,8 +1140,9 @@ fn one_comparison_agrees_between_runner_and_differential_compare() {
 
     for &(label, observed, should_match) in pairs {
         let same = same_observation(None, SAMPLE_TARGET_RUN.as_bytes(), observed)
-            .expect("same_observation parses");
-        let diff = compare(SAMPLE_TARGET_RUN, observed).expect("compare parses");
+            .unwrap_or_else(|err| panic!("{label}: same_observation failed: {err}"));
+        let diff = compare(SAMPLE_TARGET_RUN, observed)
+            .unwrap_or_else(|err| panic!("{label}: compare failed: {err}"));
         let dispatcher = ProfileDispatcher::new().with_handler(
             ConformanceProfile::InterpreterV2,
             FixedTargetRun(observed.to_owned()),
@@ -728,6 +1155,27 @@ fn one_comparison_agrees_between_runner_and_differential_compare() {
         assert_eq!(
             runner_passed, same,
             "{label}: runner arm vs same_observation"
+        );
+    }
+
+    for &(label, invalid) in invalid_pairs {
+        assert!(
+            same_observation(None, SAMPLE_TARGET_RUN.as_bytes(), invalid).is_err(),
+            "{label}: same_observation must reject invalid schema"
+        );
+        assert!(
+            compare(SAMPLE_TARGET_RUN, invalid).is_err(),
+            "{label}: compare must reject invalid schema"
+        );
+        let dispatcher = ProfileDispatcher::new().with_handler(
+            ConformanceProfile::InterpreterV2,
+            FixedTargetRun(invalid.to_owned()),
+        );
+        let report = ConformanceRunner::new(dispatcher).run(&corpus);
+        assert!(
+            matches!(report.cases()[0].status, CaseStatus::Failed { .. }),
+            "{label}: runner arm must fail on invalid schema: {:?}",
+            report.cases()[0].status
         );
     }
 }
@@ -867,4 +1315,246 @@ fn the_runner_executor_lines_follow_executor_all() {
             "expected line starting with `{prefix}`, got `{line}`"
         );
     }
+}
+
+/// A-04: executable cases whose expectations declare a host event or
+/// diagnostics without a snapshot document (`V2-RUNTIME-memory-exhausted` and
+/// `V2-PROJECT-test-world-operations-charged`) are observed cleanly by
+/// `observe` and compared against every declared expectation.
+#[test]
+fn observe_handles_executable_cases_without_document() {
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    for id in [
+        "V2-RUNTIME-memory-exhausted",
+        "V2-PROJECT-test-world-operations-charged",
+    ] {
+        let case = corpus
+            .cases()
+            .iter()
+            .find(|case| case.manifest().id == id)
+            .unwrap_or_else(|| panic!("corpus has `{id}`"));
+        assert!(is_executable_case(case), "`{id}` is executable");
+        let Observed::Observation(observation) =
+            observe(case, Executor::Interpreter, Quota::Unbounded).unwrap_or_else(
+                |err| panic!("`{id}` must observe without error: {err}"),
+            )
+        else {
+            panic!("`{id}` must produce Observed::Observation on the interpreter");
+        };
+        assert_eq!(
+            compare_observation(
+                case,
+                Executor::Interpreter,
+                Quota::Unbounded,
+                &observation,
+            )
+            .expect("comparison succeeds"),
+            None,
+            "`{id}` must match every declared expectation"
+        );
+
+        // Negative: a wrong verdict is reported at `verdict`.
+        let mut wrong_verdict = (*observation).clone();
+        wrong_verdict.verdict = Verdict::Accepted;
+        let mismatch = compare_observation(
+            case,
+            Executor::Interpreter,
+            Quota::Unbounded,
+            &wrong_verdict,
+        )
+        .expect("comparison succeeds")
+        .expect("verdict mismatch reported");
+        assert_eq!(mismatch.difference.path, "verdict");
+
+        // Negative: dropping diagnostics is reported at `diagnostics.len`.
+        let mut no_diags = (*observation).clone();
+        no_diags.diagnostics.clear();
+        let mismatch = compare_observation(
+            case,
+            Executor::Interpreter,
+            Quota::Unbounded,
+            &no_diags,
+        )
+        .expect("comparison succeeds")
+        .expect("diagnostic count mismatch reported");
+        assert_eq!(mismatch.difference.path, "diagnostics.len");
+    }
+
+    // Negative on V2-RUNTIME-memory-exhausted: dropping `host_event` is
+    // reported at `hostEvent`.
+    let exhausted = corpus
+        .cases()
+        .iter()
+        .find(|case| case.manifest().id == "V2-RUNTIME-memory-exhausted")
+        .expect("corpus has V2-RUNTIME-memory-exhausted");
+    let Observed::Observation(mut obs) =
+        observe(exhausted, Executor::Interpreter, Quota::Unbounded).expect("observes")
+    else {
+        panic!("expected observation");
+    };
+    obs.host_event = None;
+    let mismatch =
+        compare_observation(exhausted, Executor::Interpreter, Quota::Unbounded, &obs)
+            .expect("comparison succeeds")
+            .expect("hostEvent mismatch reported");
+    assert_eq!(mismatch.difference.path, "hostEvent");
+}
+
+/// A-05: the conformance runner binary and `executor_reports_with` propagate
+/// the case identity, executor, quota, and first differing path on a mismatch,
+/// as well as observation errors.
+#[test]
+fn runner_command_reports_mismatch_path_and_observation_error() {
+    // 1. Document mismatch via the `vibra-conformance` CLI binary.
+    let base = scratch_directory("a05-mismatch");
+    let id = "V2-RUNTIME-slice-reads-twice";
+    write(&base, "rules.tsv", &rules(&[(id, "active")]));
+    write(
+        &base,
+        "native-parity.tsv",
+        &format!(
+            "{PARITY_HEADER}\n{id}\tpending v0.0.2-m4\tpending v0.0.2-m4\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
+        ),
+    );
+    let dst = base.join("cases/RUNTIME").join(id);
+    copy_dir(&corpus_root().join("RUNTIME").join(id), &dst);
+    let expected_path = dst.join("target-run.vibon");
+    let original = std::fs::read_to_string(&expected_path).expect("target-run reads");
+    let changed = original.replacen("value: \"hello\"", "value: \"goodbye\"", 1);
+    assert_ne!(changed, original);
+    std::fs::write(&expected_path, changed).expect("write mutated target-run");
+
+    let output = Command::new(env!("CARGO_BIN_EXE_vibra-conformance"))
+        .args(["--root".as_ref(), base.join("cases").as_os_str()])
+        .output()
+        .expect("runner executes");
+    assert_ne!(
+        output.status.code(),
+        Some(0),
+        "mismatch must fail the runner"
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("DIFF FAIL")
+            && stdout.contains(id)
+            && stdout.contains("interpreter")
+            && stdout.contains("unbounded")
+            && stdout.contains("auditTrace.events[3].result.payload.value"),
+        "runner output must name case, executor, quota, and first difference:\n{stdout}"
+    );
+
+    // 2. Observation error via the `vibra-conformance` CLI binary (corrupted
+    // `world.vibon` causes a handler observation failure).
+    let err_base = scratch_directory("a05-obs-error");
+    write(&err_base, "rules.tsv", &rules(&[(id, "active")]));
+    write(
+        &err_base,
+        "native-parity.tsv",
+        &format!(
+            "{PARITY_HEADER}\n{id}\tpending v0.0.2-m4\tpending v0.0.2-m4\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
+        ),
+    );
+    let err_dst = err_base.join("cases/RUNTIME").join(id);
+    copy_dir(&corpus_root().join("RUNTIME").join(id), &err_dst);
+    std::fs::write(err_dst.join("world.vibon"), "not valid vibon {{{")
+        .expect("corrupt world.vibon");
+
+    let err_output = Command::new(env!("CARGO_BIN_EXE_vibra-conformance"))
+        .args(["--root".as_ref(), err_base.join("cases").as_os_str()])
+        .output()
+        .expect("runner executes");
+    assert_ne!(
+        err_output.status.code(),
+        Some(0),
+        "observation error must fail the runner"
+    );
+    let err_stdout = String::from_utf8_lossy(&err_output.stdout);
+    assert!(
+        err_stdout.contains("DIFF FAIL")
+            && err_stdout.contains(id)
+            && err_stdout.contains("interpreter")
+            && err_stdout.contains("unbounded")
+            && err_stdout.contains("handler failed"),
+        "runner output must report observation error with case, executor, and quota:\n{err_stdout}"
+    );
+
+    // 3. Non-interpreter executor mismatch (at `Quota::One`) and observation
+    // error propagate case, executor, quota, and first difference through
+    // `ExecutorReport::failures`.
+    let clean_base = scratch_directory("a05-stepper-report");
+    write(&clean_base, "rules.tsv", &rules(&[(id, "active")]));
+    copy_dir(
+        &corpus_root().join("RUNTIME").join(id),
+        &clean_base.join("cases/RUNTIME").join(id),
+    );
+    let corpus = Corpus::discover(clean_base.join("cases")).expect("corpus loads");
+    let run_report = ConformanceRunner::new(standard_dispatcher()).run(&corpus);
+    let matched_inventory = Inventory::parse(&format!(
+        "{PARITY_HEADER}\n{id}\tmatched\tpending v0.0.2-m4\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
+    ))
+    .expect("inventory parses");
+
+    // 3a. Stepper matches at Unbounded but disagrees at Quota::One.
+    let bad_doc = original.replacen("applicationCode: 0u8", "applicationCode: 9u8", 1);
+    let summaries = executor_reports_with(
+        &corpus,
+        &run_report,
+        &matched_inventory,
+        |_, exec, q| match exec {
+            Executor::Stepper => Ok(Observed::Observation(Box::new(Observation {
+                verdict: Verdict::Accepted,
+                host_event: None,
+                diagnostics: Vec::new(),
+                document: Some(match q {
+                    Quota::Unbounded => original.clone(),
+                    Quota::One => bad_doc.clone(),
+                }),
+            }))),
+            Executor::Native => Ok(Observed::Missing("not available".to_owned())),
+            Executor::Interpreter => unreachable!("interpreter uses RunReport"),
+        },
+    );
+    let stepper = &summaries[1];
+    assert!(stepper.has_failures());
+    assert_eq!(stepper.failures.len(), 1);
+    let failure = &stepper.failures[0];
+    assert_eq!(failure.case_id, id);
+    assert_eq!(failure.executor, Executor::Stepper);
+    assert_eq!(failure.quota, Quota::One);
+    assert_eq!(
+        failure.difference.as_ref().map(|d| d.path.as_str()),
+        Some("applicationCode")
+    );
+    let rendered = failure.to_string();
+    assert!(
+        rendered.contains(id)
+            && rendered.contains("stepper")
+            && rendered.contains("one")
+            && rendered.contains("applicationCode"),
+        "{rendered}"
+    );
+
+    // 3b. Stepper returns a `HandlerError` observation failure.
+    let err_summaries = executor_reports_with(
+        &corpus,
+        &run_report,
+        &matched_inventory,
+        |_, exec, _| match exec {
+            Executor::Stepper => Err(HandlerError::new("synthetic stepper error")),
+            Executor::Native => Ok(Observed::Missing("not available".to_owned())),
+            Executor::Interpreter => unreachable!("interpreter uses RunReport"),
+        },
+    );
+    let stepper_err = &err_summaries[1];
+    assert!(stepper_err.has_failures());
+    assert_eq!(stepper_err.failures.len(), 1);
+    let obs_failure = &stepper_err.failures[0];
+    assert_eq!(obs_failure.case_id, id);
+    assert_eq!(obs_failure.executor, Executor::Stepper);
+    assert_eq!(obs_failure.difference, None);
+    assert!(
+        obs_failure.reason.contains("synthetic stepper error"),
+        "{}",
+        obs_failure.reason
+    );
 }

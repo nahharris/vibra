@@ -7,7 +7,7 @@
   startup: [{binding: @args status: @released} {binding: @notes status: @released}]
   auditTrace: {
     format: @auditTrace.v2
-    revision: "sha256:8ced62bd79e47a9b7a77266b3503cfe69013b4e33d962eda17fd1ff9e6101e17"
+    revision: "sha256:d387f1b810159854a5cca825379fea93c77cc7de67668d735b7ed93a910cdc7d"
     target: @app
     drivers: [{provider: @hostWorld.v2 version: "0.0.2"}]
     policies: [
@@ -46,19 +46,19 @@
         phase: @entry
         op: "fs.readText"
         driver: {provider: @hostWorld.v2 version: "0.0.2"}
-        origin: {sourceId: "src/app/main.vib" start: 837u64 end: 869u64}
+        origin: {sourceId: "src/app/main.vib" start: 808u64 end: 840u64}
         grant: {issuedBy: {kind: @binding leaf: @notes} policy: "sha256:7c5a3b882cc9519c712c1bc358509980e5278c00c8e146869f454cbaf61d2b2f" rights: [{path: @std.fs.DirReadText seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"}] root: 2u64}
         args: [{kind: @wrapper typeInfo: {kind: @declared path: @std.fs.RelativePath seed: "sha256:bbbe2bb2ef56a95ab0c02d2ae05ee06e2d32c6aed9156b63cfc8eca39071b734" arguments: []} value: {kind: @list values: ["a.txt"]}}]
         result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: "sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761" arguments: [{kind: @declared path: @std.str.Str seed: "sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a" arguments: []} {kind: @declared path: @std.fs.FsError seed: "sha256:3e8b6b5b4fbe27aed319b3a7f6a80a87a36fc79b644bc3c2f737c21e5f5bda41" arguments: []}]} variant: @ok payload: {value: "hello"}}
       }
       {
         kind: @host
-        invocation: 7u64
-        parent: 6u64
+        invocation: 8u64
+        parent: 7u64
         phase: @entry
         op: "fs.readText"
         driver: {provider: @hostWorld.v2 version: "0.0.2"}
-        origin: {sourceId: "src/app/main.vib" start: 837u64 end: 869u64}
+        origin: {sourceId: "src/app/main.vib" start: 808u64 end: 840u64}
         grant: {issuedBy: {kind: @binding leaf: @notes} policy: "sha256:7c5a3b882cc9519c712c1bc358509980e5278c00c8e146869f454cbaf61d2b2f" rights: [{path: @std.fs.DirReadText seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"}] root: 2u64}
         args: [{kind: @wrapper typeInfo: {kind: @declared path: @std.fs.RelativePath seed: "sha256:bbbe2bb2ef56a95ab0c02d2ae05ee06e2d32c6aed9156b63cfc8eca39071b734" arguments: []} value: {kind: @list values: ["a.txt"]}}]
         result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: "sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761" arguments: [{kind: @declared path: @std.str.Str seed: "sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a" arguments: []} {kind: @declared path: @std.fs.FsError seed: "sha256:3e8b6b5b4fbe27aed319b3a7f6a80a87a36fc79b644bc3c2f737c21e5f5bda41" arguments: []}]} variant: @ok payload: {value: "hello"}}

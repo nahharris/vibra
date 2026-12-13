@@ -11,8 +11,6 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use vibra_syntax::DataValue;
-
 use crate::corpus::{Case, Corpus, workspace_root};
 use crate::manifest::Verdict;
 use crate::profile::ConformanceOperation;
@@ -23,6 +21,76 @@ pub const PARITY_FILE_NAME: &str = "native-parity.tsv";
 /// The header line of the parity inventory.
 pub const PARITY_HEADER: &str = "case\tstepper\twindows\tlinux\tmacos";
 
+/// The case identity prefix of the v0.0.2 M4 native slice cases.
+pub const SLICE_CASE_PREFIX: &str = "V2-RUNTIME-slice-";
+
+/// The milestone that owns matching the M4 slice cases on the stepper and
+/// Windows.
+pub const M4_SLICE_OWNER: &str = "v0.0.2-m4";
+
+/// The milestone that owns matching non-slice executable cases on the stepper
+/// and Windows.
+pub const NATIVE_WINDOWS_OWNER: &str = "v0.0.3-m1";
+
+/// The milestone that owns matching executable cases on Linux and macOS.
+pub const NATIVE_POSIX_OWNER: &str = "v0.0.3-m2";
+
+/// The four target columns of `conformance/native-parity.tsv`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Column {
+    /// The execution-IR stepper.
+    Stepper,
+    /// A linked native executable on Windows.
+    Windows,
+    /// A linked native executable on Linux.
+    Linux,
+    /// A linked native executable on macOS.
+    Macos,
+}
+
+impl Column {
+    /// Every column, in inventory order.
+    pub const ALL: &'static [Self] =
+        &[Self::Stepper, Self::Windows, Self::Linux, Self::Macos];
+
+    /// The column header spelling.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Stepper => "stepper",
+            Self::Windows => "windows",
+            Self::Linux => "linux",
+            Self::Macos => "macos",
+        }
+    }
+}
+
+impl fmt::Display for Column {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
+/// The milestone that owns a `pending` cell for `case_id` in `column`.
+///
+/// The M4 slice cases (`V2-RUNTIME-slice-*`) are owned by `v0.0.2-m4` on
+/// `stepper` and `windows`; every other executable case is owned by
+/// `v0.0.3-m1` on `stepper` and `windows`; `linux` and `macos` are owned by
+/// `v0.0.3-m2`.
+#[must_use]
+pub fn pending_owner(case_id: &str, column: Column) -> &'static str {
+    match column {
+        Column::Stepper | Column::Windows => {
+            if case_id.starts_with(SLICE_CASE_PREFIX) {
+                M4_SLICE_OWNER
+            } else {
+                NATIVE_WINDOWS_OWNER
+            }
+        }
+        Column::Linux | Column::Macos => NATIVE_POSIX_OWNER,
+    }
+}
+
 /// The workspace's parity inventory path: `conformance/native-parity.tsv`.
 #[must_use]
 pub fn parity_path() -> PathBuf {
@@ -32,65 +100,17 @@ pub fn parity_path() -> PathBuf {
 /// Whether `case` is an executable case of the corpus: an `interpret`,
 /// `workspaceRun`, or `workspaceTest` case whose program the check accepts,
 /// however its run ends.
+///
+/// Membership is derived strictly from the check, never from the case's
+/// expected verdict or snapshot.
 #[must_use]
 pub fn is_executable_case(case: &Case) -> bool {
-    let manifest = case.manifest();
-    let expect = &manifest.expectations;
-    match manifest.operation {
-        ConformanceOperation::Interpret => {
-            if expect.result.is_some() || expect.host_event.is_some() {
-                true
-            } else {
-                interpret_check_accepts(case)
-            }
-        }
-        ConformanceOperation::WorkspaceRun => {
-            match expectation_result_atom(case, expect.target_run.as_deref()).as_deref()
-            {
-                Some(
-                    "@command.ok"
-                    | "@command.programFailed"
-                    | "@command.operationalFailure"
-                    | "@command.trap",
-                ) => true,
-                Some("@command.diagnostics" | "@command.invalidInput") => false,
-                _ => workspace_run_check_accepts(case),
-            }
-        }
-        ConformanceOperation::WorkspaceTest => {
-            match expectation_result_atom(case, expect.test_run.as_deref()).as_deref() {
-                Some(
-                    "@command.ok"
-                    | "@command.testFailed"
-                    | "@command.operationalFailure"
-                    | "@command.trap",
-                ) => true,
-                Some("@command.diagnostics" | "@command.unavailable") => false,
-                _ => workspace_test_check_accepts(case),
-            }
-        }
+    match case.manifest().operation {
+        ConformanceOperation::Interpret => interpret_check_accepts(case),
+        ConformanceOperation::WorkspaceRun => workspace_run_check_accepts(case),
+        ConformanceOperation::WorkspaceTest => workspace_test_check_accepts(case),
         _ => false,
     }
-}
-
-/// Reads the top-level `result` atom from an expected VIBON observation
-/// document when the case declares one and it parses as a record.
-fn expectation_result_atom(case: &Case, snapshot_path: Option<&str>) -> Option<String> {
-    let path = snapshot_path?;
-    let text = case.read_file(path).ok()?;
-    let document = vibra_syntax::parse_data(Some(path), text.as_bytes());
-    let DataValue::Record(fields) = document.value()?.value() else {
-        return None;
-    };
-    fields.iter().find_map(|field| {
-        if field.name() == "result"
-            && let DataValue::Atom(atom) = field.value().value()
-        {
-            Some(atom.clone())
-        } else {
-            None
-        }
-    })
 }
 
 fn interpret_check_accepts(case: &Case) -> bool {
@@ -182,6 +202,17 @@ pub struct Row {
 }
 
 impl Row {
+    /// The cell for `column`.
+    #[must_use]
+    pub const fn cell(&self, column: Column) -> &Cell {
+        match column {
+            Column::Stepper => &self.stepper,
+            Column::Windows => &self.windows,
+            Column::Linux => &self.linux,
+            Column::Macos => &self.macos,
+        }
+    }
+
     /// The native platform cell for the host operating system, when the host
     /// is one of the three published platforms.
     #[must_use]
@@ -261,6 +292,17 @@ pub enum CompletenessGap {
         /// The case's expected verdict.
         verdict: Verdict,
     },
+    /// A pending cell names an owner other than [`pending_owner`].
+    WrongOwner {
+        /// The case identity.
+        case_id: String,
+        /// The column whose owner differs.
+        column: Column,
+        /// The derived owner for `(case_id, column)`.
+        expected: &'static str,
+        /// The owner written in the inventory.
+        actual: String,
+    },
 }
 
 impl CompletenessGap {
@@ -270,7 +312,8 @@ impl CompletenessGap {
         match self {
             Self::MissingExecutable { case_id }
             | Self::UnknownCase { case_id }
-            | Self::NonExecutableCase { case_id, .. } => case_id,
+            | Self::NonExecutableCase { case_id, .. }
+            | Self::WrongOwner { case_id, .. } => case_id,
         }
     }
 }
@@ -299,7 +342,88 @@ impl fmt::Display for CompletenessGap {
                 "{PARITY_FILE_NAME} lists non-executable case `{case_id}` \
                  (operation `{operation}`, verdict `{verdict}`)"
             ),
+            Self::WrongOwner {
+                case_id,
+                column,
+                expected,
+                actual,
+            } => write!(
+                formatter,
+                "{PARITY_FILE_NAME} row `{case_id}` column `{column}` has \
+                 owner `{actual}`, expected `{expected}`"
+            ),
         }
+    }
+}
+
+/// Precomputed check-based executability for every case of a [`Corpus`].
+#[derive(Debug)]
+pub struct ExecutableIndex<'c> {
+    by_id: BTreeMap<&'c str, (&'c Case, bool)>,
+}
+
+impl<'c> ExecutableIndex<'c> {
+    /// Checks every candidate case of `corpus` in parallel and indexes each
+    /// case's executability.
+    #[must_use]
+    pub fn from_corpus(corpus: &'c Corpus) -> Self {
+        const WORKER_STACK_BYTES: usize = 64 * 1024 * 1024;
+        let cases = corpus.cases();
+        let workers = std::thread::available_parallelism()
+            .map_or(1, std::num::NonZero::get)
+            .min(cases.len().max(1));
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let flags: Vec<std::sync::atomic::AtomicBool> = cases
+            .iter()
+            .map(|_| std::sync::atomic::AtomicBool::new(false))
+            .collect();
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                let work = || {
+                    loop {
+                        let position =
+                            next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let (Some(case), Some(slot)) =
+                            (cases.get(position), flags.get(position))
+                        else {
+                            break;
+                        };
+                        if is_executable_case(case) {
+                            slot.store(true, std::sync::atomic::Ordering::Relaxed);
+                        }
+                    }
+                };
+                let _ = std::thread::Builder::new()
+                    .stack_size(WORKER_STACK_BYTES)
+                    .spawn_scoped(scope, work);
+            }
+        });
+        let by_id = cases
+            .iter()
+            .zip(flags)
+            .map(|(case, flag)| {
+                (
+                    case.manifest().id.as_str(),
+                    (case, flag.load(std::sync::atomic::Ordering::Relaxed)),
+                )
+            })
+            .collect();
+        Self { by_id }
+    }
+
+    /// Whether `case_id` is executable in the indexed corpus.
+    #[must_use]
+    pub fn is_executable(&self, case_id: &str) -> bool {
+        self.by_id
+            .get(case_id)
+            .is_some_and(|&(_, executable)| executable)
+    }
+
+    /// Every executable case in corpus order.
+    pub fn executable_cases(&self) -> impl Iterator<Item = &'c Case> + '_ {
+        self.by_id
+            .values()
+            .filter_map(|&(case, executable)| executable.then_some(case))
     }
 }
 
@@ -416,24 +540,31 @@ impl Inventory {
     /// cases of `corpus`.
     ///
     /// The inventory is complete when the returned list is empty: every
-    /// executable case in `corpus` appears once, and no gone or
-    /// non-executable case is listed.
+    /// executable case in `corpus` appears once, no gone or non-executable
+    /// case is listed, and every pending cell names [`pending_owner`].
     #[must_use]
     pub fn completeness_gaps(&self, corpus: &Corpus) -> Vec<CompletenessGap> {
-        let mut by_id = BTreeMap::new();
+        let index = ExecutableIndex::from_corpus(corpus);
+        self.completeness_gaps_with(&index)
+    }
+
+    /// Reports every discrepancy between this inventory and a precomputed
+    /// [`ExecutableIndex`].
+    #[must_use]
+    pub fn completeness_gaps_with(
+        &self,
+        index: &ExecutableIndex<'_>,
+    ) -> Vec<CompletenessGap> {
         let mut gaps = Vec::new();
-        for case in corpus.cases() {
-            let id = case.manifest().id.as_str();
-            let executable = is_executable_case(case);
-            by_id.insert(id, (case, executable));
+        for (&id, &(_, executable)) in &index.by_id {
             if executable && !self.rows.contains_key(id) {
                 gaps.push(CompletenessGap::MissingExecutable {
                     case_id: id.to_owned(),
                 });
             }
         }
-        for case_id in self.rows.keys() {
-            match by_id.get(case_id.as_str()) {
+        for (case_id, row) in &self.rows {
+            match index.by_id.get(case_id.as_str()) {
                 None => gaps.push(CompletenessGap::UnknownCase {
                     case_id: case_id.clone(),
                 }),
@@ -445,7 +576,21 @@ impl Inventory {
                         verdict: manifest.expectations.verdict,
                     });
                 }
-                Some(&(_, true)) => {}
+                Some(&(_, true)) => {
+                    for &column in Column::ALL {
+                        if let Cell::Pending { owner } = row.cell(column) {
+                            let expected = pending_owner(case_id, column);
+                            if owner != expected {
+                                gaps.push(CompletenessGap::WrongOwner {
+                                    case_id: case_id.clone(),
+                                    column,
+                                    expected,
+                                    actual: owner.clone(),
+                                });
+                            }
+                        }
+                    }
+                }
             }
         }
         gaps

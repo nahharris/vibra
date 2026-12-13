@@ -336,10 +336,18 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
                 Type::I32,
                 node(Expr::Match {
                     subject: Box::new(int(0)),
-                    arms: vec![MatchArm {
-                        pattern: Pattern::Discard,
-                        body: int(1),
-                    }],
+                    arms: vec![
+                        MatchArm {
+                            pattern: Pattern::Literal(
+                                Constant::new(Type::I32, Value::I32(0)).unwrap(),
+                            ),
+                            body: int(1),
+                        },
+                        MatchArm {
+                            pattern: Pattern::Discard,
+                            body: int(2),
+                        },
+                    ],
                     value_type: Type::I32,
                 }),
             ),
@@ -546,5 +554,19 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
                 function("main", signature(vec![grant], Type::Void), void(), 1),
             )
         }),
+        (
+            form::MATCH_ONE_ARM,
+            of(
+                Type::I32,
+                node(Expr::Match {
+                    subject: Box::new(int(0)),
+                    arms: vec![MatchArm {
+                        pattern: Pattern::Discard,
+                        body: int(1),
+                    }],
+                    value_type: Type::I32,
+                }),
+            ),
+        ),
     ]
 }

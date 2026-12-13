@@ -84,7 +84,18 @@ Crates: `conformance`, `vibra-workspace` (two tests).
    | every `seed`, in a `typeInfo` and in a grant's `rights` | computed: `StdlibIdentity::seed` |
    | every policy hash: a key of `policies`, a grant's `policy` | computed: `vibra_host::policy::hash` of the recipe's policy |
 
-   A failure's `message` is not compared and is written for a person.
+   Two fields have no single chapter sentence fixing one exact text alone:
+
+   - `auditTrace.redaction` is written `@none`: chapter 06 specifies "`@none`,
+     or the redaction profile applied", and no redaction profile exists in
+     this release, so `@none` is the only value produced.
+   - `failure.message` on a refused startup event (in
+     `V2-RUNTIME-slice-required-refused`) is written as a human-readable
+     string: chapter 06 places `message` outside the contract ("text for a
+     person, not part of the contract, and conformance compares the record
+     by its fields and its `code` only"), so the field must be a string and
+     its wording is free and projected away by comparison.
+
    Invariant: no field is copied from a run of the program; the report
    gives, per case and per hand-derived field, the sentence that fixes it.
 3. `slice_fields.rs`: for each of the nine cases, decode the expectation
@@ -125,7 +136,7 @@ Crates: `conformance`, `vibra-workspace` (two tests).
 | Rule | Positions, each with a positive and a negative row |
 | --- | --- |
 | a guard with a consequence | the entry guard true and false; the exit guard true and false |
-| a plan awaited twice | two awaits in sequence; the second in tail position; against: a plan built and never awaited gives no event |
+| a plan awaited twice | two awaits in sequence; a tail `await` of a host member inside an awaited procedure; the unawaited-plan position (building a plan and leaving it unawaited) is owned by step 17 (`ATK-native-plan-build-inert`) and step 24 rather than these nine cases |
 | startup | two leaves bound in order, the second from the first's startup read; an absent optional leaf; against: a required leaf refused after the first was acquired |
 | ordinals | the startup read is invocation 1 and the entry 2; against: an expectation that numbers the entry 1 fails on the interpreter |
 | a typed failure | a missing file; an invalid path, which makes no request |
@@ -135,10 +146,10 @@ Crates: `conformance`, `vibra-workspace` (two tests).
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
 | `V2-RUNTIME-slice-reads-twice` | positive | the program; a world with the file | `ok`, code 0; two acquisitions and the startup read, invocation 1; the entry is invocation 2; each awaited plan takes the next ordinal and its read the one after, with that plan's invocation as parent: two read events, at ordinals 4 and 6, with parents 3 and 5 | 06: "The startup reads of the recipes come first, in processing order, each an invocation with no parent; the launcher's run of the entry's plan is the next invocation" |
-| `V2-RUNTIME-slice-tail-await` | positive | the second await as `return await plan` inside a procedure that is itself awaited | the trace's parents are those of the awaiting bodies | 06 Audit trace |
-| `V2-RUNTIME-slice-guard-refuses` | negative | `wanted` false at both awaits | the code is the consequence's, 7; the startup read and no read of the file; no trap | 02 Guards with `else` |
+| `V2-RUNTIME-slice-tail-await` | positive | `readOnce` awaits `readDirect`, whose body tail-awaits `DirReadText.read(notes at)` directly (`return await DirReadText.read(notes at)`), while `main` awaits the `readOnce` plan twice | each host read event carries the ordinal of the `readDirect` body that performed the tail `await` as its `parent` (invocations 5 and 8 with parents 4 and 7), rather than `readOnce`'s ordinal (3 and 6) | 06 Audit trace |
+| `V2-RUNTIME-slice-guard-refuses` | negative | `wanted` false on the plan; the first `await` returns consequence `7` and `main` returns it before reaching the second `await` | the code is the consequence's, 7; the startup read and no read of the file; no trap | 02 Guards with `else` |
 | `V2-RUNTIME-slice-exit-guard-replaces` | negative | an `ensures … else ExitCode(9u8)` that the candidate fails | code 9; the reads happened; the consequence is not checked again | 02 Guards with `else` |
-| `V2-RUNTIME-slice-file-missing` | negative | a world without the file | the typed error reaches `main`, which returns its code; one event with the error | 06 Host calls |
+| `V2-RUNTIME-slice-file-missing` | negative | a world without the file | `readOnce` handles `Result.err(error: FsError.notFound())` and returns `ExitCode(3u8)` to `main`; one host event records the `notFound` error | 06 Host calls |
 | `V2-RUNTIME-slice-invalid-path` | negative | a path with the name `..` | the construction's failure is returned as a code; no request for the file, no event of the entry | 06 Compiler intrinsic registry |
 | `V2-RUNTIME-slice-required-refused` | negative | a world whose arguments name a directory it does not hold | failed startup; the startup read happened; the entry does not run; the record names the directory leaf with its failure, and the arguments leaf as released | 06: "After startup the launcher builds the entry's plan and runs it under the same contract and authority rules as any procedure." |
 | `V2-RUNTIME-slice-optional-absent` | positive | the directory leaf optional, absent in the world | the entry receives `none` and returns its code; no read of the file | 04 Startup order |

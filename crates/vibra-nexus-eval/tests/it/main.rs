@@ -446,6 +446,27 @@ fn invalid_execution_ir_is_rejected_before_it_runs() {
         Evaluator::new(&program),
         Err(EvalError::Invalid(_))
     ));
+
+    // A scalar class mismatch is rejected by verification before stepping.
+    let mut mismatched = InstKind::Op.example();
+    if let Inst::Scalar { class, .. } = &mut mismatched.functions[0].blocks[0].insts[0]
+    {
+        *class = ScalarClass::I32;
+    }
+    if let Inst::Op { op, .. } = &mut mismatched.functions[0].blocks[0].insts[2] {
+        *op =
+            ScalarOp::Int(vibra_exec::IntOp::Add, vibra_ir::external::IntegerType::I64);
+    }
+    assert!(matches!(
+        Evaluator::new(&mismatched),
+        Err(EvalError::Invalid(err))
+            if matches!(err.kind, vibra_exec::VerifyErrorKind::ClassMismatch { .. })
+    ));
+
+    // `from_verified` accepts a verified program directly.
+    let ok = demo(1, false);
+    let proof = vibra_exec::verified(&ok).expect("demo verifies");
+    assert!(Evaluator::from_verified(proof).is_ok());
 }
 
 #[test]

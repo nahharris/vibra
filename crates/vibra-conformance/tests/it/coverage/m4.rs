@@ -214,3 +214,56 @@ fn m4_audit_reports_gaps() {
         arch_findings.gaps
     );
 }
+
+/// Deliberately unannotated helper for the A-06 negative test below: it has no
+/// `#[test]` attribute, so it must never satisfy `ATK-m4-unannotated-helper`.
+#[allow(dead_code)]
+fn atk_m4_unannotated_helper() {}
+
+/// A-06: an ordinary function without `#[test]` must not satisfy an `ATK-` row
+/// in either the owner table or the authority argument.
+#[test]
+fn m4_audit_rejects_unannotated_atk_helper() {
+    let world = World::get();
+    let audit = Audit {
+        world,
+        milestone: &M4,
+    };
+    let landed = landed_now();
+
+    let helper_id = "ATK-m4-unannotated-helper";
+    let anchor = "| The parity inventory and the gap inventory |";
+    let extra_row = format!(
+        "| Unannotated helper row | M4 01 | the host test `{helper_id}` | none | none |\n{anchor}"
+    );
+    let altered_owners = world.owners().replacen(anchor, &extra_row, 1);
+    let owner_gaps = audit.rows_for(
+        &OwnerTable::parse(&altered_owners, world.registry()),
+        Some(&landed),
+    );
+    assert!(
+        owner_gaps.gaps.iter().any(|gap| gap.contains(helper_id)),
+        "unannotated helper `atk_m4_unannotated_helper` must not satisfy `{helper_id}`: {:?}",
+        owner_gaps.gaps
+    );
+
+    let arch_path = crate::support::workspace_root().join(M4_ARCHITECTURE);
+    let arch_text = std::fs::read_to_string(&arch_path)
+        .expect("M4 architecture reads")
+        .replace("\r\n", "\n");
+    let arch_anchor = "| I31 |";
+    let altered_arch = arch_text.replacen(
+        arch_anchor,
+        &format!(
+            "| I32 | Unannotated helper invariant | none | none | `{helper_id}` [01] | never |\n{arch_anchor}"
+        ),
+        1,
+    );
+    let mut arch_findings = Findings::default();
+    audit.authority_in(&altered_arch, 32, &mut arch_findings, Some(&landed));
+    assert!(
+        arch_findings.gaps.iter().any(|gap| gap.contains(helper_id)),
+        "unannotated helper must not satisfy authority invariant `{helper_id}`: {:?}",
+        arch_findings.gaps
+    );
+}

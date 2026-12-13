@@ -6,10 +6,10 @@ be read two ways, and each place where the specification, the
 [Nexus plan](../../nexus/plan-v0.0.2.md), pull request 415, and the tree
 differ. A step guide never settles one by choosing.
 
-Every question is ruled. Its entry carries a **Ruling** and names who ruled
-it: Hannah, for language design, the security model, and the shape of a
+Every question is ruled but [Q26](#q26-the-sources-a-build-lists), which
+is open for Hannah. An entry carries a **Ruling** and names who ruled it: Hannah, for language design, the security model, and the shape of a
 published format or command surface (Q1 to Q8); the integrator, for the rest
-(Q9 to Q26). The rows under **Depends** name the steps that rest on the
+(Q9 to Q25). The rows under **Depends** name the steps that rest on the
 ruling, and the [architecture](architecture.md) and the step guides are
 written against the rulings. Step [01](steps/01-spec-batch.md) writes into
 chapters 04 to 07 the sentence each question names under **Text**; a
@@ -536,25 +536,34 @@ published format.
   say whether an unimported module contributed: the import closure, every
   module of each library the target names, and every source of the
   snapshot all fit the sentence.
-- **Ruling (integrator, put to Hannah).** A unit contributes whole. The
-  sources are every module of the target, of each library of its package
-  that the target's modules import, taken transitively, and of each
-  dependency. The set of units is the one the check resolved; the identity
-  parses nothing.
-- **Theory.** One rule for every unit: Q24 already hashes a dependency as
-  the whole library the snapshot captured, and a unit's name means one
-  thing wherever it is imported. The check resolves names across a whole
-  library, so an unimported module of an imported library can already stop
-  the build; a source that can stop the build contributed to it.
-- **Alternative.** The import closure of modules: a second walk beside the
-  check's, and a different rule for a library of the package than for a
-  dependency.
-- **Text.** 04 Build products, after the field table: "A unit contributes
+- **Ruling.** Open, for Hannah. Until it is ruled the identity lists the
+  import closure of modules for a library of the package and every module
+  of a dependency, as step 08 built it, and step 26 does not record
+  `sources` in a published artifact before the ruling.
+- **What the tree does.** The check closes over modules, not units: it
+  marks the modules of the target and every module they import,
+  transitively, and checks those. Names are resolved across every module
+  of the snapshot, so a name error in an unimported module stops the
+  target, and a type error there does not. The checked data keeps no
+  import edge, of modules or of units; the identity finds its list by
+  parsing the snapshot's sources again.
+- **Choice A (the integrator's recommendation).** A unit contributes
+  whole: the sources are every module of the target, of each library of
+  its package that its modules import, directly or through another, and
+  of each dependency. One rule for every unit, the one Q24 already uses
+  for a dependency. The check result keeps the unit edges of the
+  resolution it computes, and the identity reads them and parses nothing.
+  Text, 04 Build products, after the field table: "A unit contributes
   every module it holds: the target, each library of its package that its
   modules import, directly or through another, and each dependency."
+- **Choice B.** The import closure of modules, which is what the check
+  type-checks. The check result keeps the module edges, the identity
+  reads them, and a dependency lists only its imported modules too, so
+  that one rule holds; Q24's content hash still covers the whole library.
+  Text: "A source contributed when it is a module of the target or one a
+  contributing module imports."
 - **Depends.** Steps [08](steps/08-build-identity.md),
-  [10](steps/10-fix-rebase.md), [26](steps/26-build-pipeline.md).
-
+  [26](steps/26-build-pipeline.md).
 ### Q22. The symbols a build records
 
 - **Anchor.** [06 Registry versioning](../../../spec/06-runtime.md#registry-versioning);
@@ -567,10 +576,13 @@ published format.
   reaches.
 - **Ruling (integrator).** The symbols of the build identity are the host
   operations of the members reachable from the entry in the checked
-  program, by the flow facts the checked module set already holds, sorted
-  by their bytes. The lowered program's own list is re-validated against
-  it: the two sets are equal, or the build fails as a defect of the
-  toolchain. The descriptor carries the same list.
+  program, by the flow facts the checked module set already holds,
+  together with the host operations the startup plan performs
+  ([Q25](#q25-whether-a-startup-read-is-a-symbol-of-the-build)), sorted by
+  their bytes. The lowered program's own list is re-validated against the
+  operations of the reachable members: the two sets are equal, or the
+  build fails as a defect of the toolchain. The descriptor carries the same
+  list as the identity.
 - **Theory.** The identity is defined on the semantic object (the checked
   program), and the artifact is validated against it, not the reverse.
 - **Depends.** Steps [08](steps/08-build-identity.md),
@@ -774,9 +786,13 @@ published format.
   then its code generation and bridge routine. Between the two the
   generator rejects the instruction by name, as "It MUST reject an
   unsupported instruction and MUST NOT emit partial code" requires, and no
-  lowering step may emit an instruction before both halves have landed. At
-  each review gate and at the exit every instruction has all four parts,
-  which one test reads from the instruction list. Between the halves the
+  lowering step may emit an instruction before both halves have landed. A
+  kind is owed its verification rule, stepper arm, and generated code at the
+  first gate after the step that makes it emittable (so the reserved
+  `Intrinsic` placeholder becomes emittable in step 14 and is owed all four
+  parts at gate 28, not at gate 09), and at the exit every instruction has
+  all four parts, which one test reads from the instruction list. Between
+  the halves the
   generator's crates build unchanged: a runtime half changes the signature
   of no public item of `vibra-nexus` or `vibra-exec` that `vibra-codegen`
   or `vibra-nexus-bridge` names. It adds items, and variants of enums

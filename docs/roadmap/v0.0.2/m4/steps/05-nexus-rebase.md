@@ -103,7 +103,7 @@ alone and is untouched.
 | `ATK-native-trap-codes-closed` | negative | the atoms the runtime, the bridge, and the launcher can print for a trap, against the two codes of the registry; a scan of the three crates for a string beginning `@runtime.` | exactly the two; the scan finds none outside `vibra-ir` | 06: "The observation holds the exact trap code and the source origin record, or no origin when none is known, and every executor MUST agree on them." |
 | a trap's number has one definition | negative | the two functions of the bridge's `abi` over `Trap::ALL` and over every number from 0 to 8; a scan of the generator for a literal trap number | each trap's number reads back as that trap; every other number is the defect; the generator holds no such literal | 06: "An unknown engine trap is reported as this one" |
 | the foundation's proof cases | positive | the hand-built programs of the stepper's and the bridge's suites that use no host operation | the same results, at a quota of one and unbounded | 06: "The stepper and generated code share these transfers." |
-| the store on the shared layout | positive | each object kind built and read back through `vibra-native` | equal cells; live and peak bytes as before | 06 Value arena |
+| the store on the shared layout | positive | `Str`, `Atom`, `Bytes`, `List`, and `Dict` built and read back through `vibra-native` rows; `Tuple`, `Record`, `Variant`, `Wrapper`, and `Function` read through store cells with a negative `vibra-native` check | equal cells; live and peak bytes as before | 06 Value arena |
 | the union kind is refused | negative | a build of the removed kind through the bridge | the defect trap, no allocation | M0 native contract, section 4 |
 | a host request cannot be made | negative | the routine list and the context's methods | no routine and no method performs a host operation | architecture, section 1 |
 | the bridge holds no authority | negative | a scan of the bridge's source, tests aside, for an implementation of `HostContext` | none | architecture, row I11 |
@@ -111,7 +111,10 @@ alone and is untouched.
 
 ## Diagnostics and schema changes
 
-None. The runtime's trap atoms become the two codes of the registry.
+The runtime's trap atoms become the two codes of the registry
+(`@runtime.invalidCheckedProgram` and `@runtime.invalidHostValue`); the
+launcher's exit statuses and Q6 diagnostic lines move in step 23. No
+schema changes.
 
 ## Validation
 

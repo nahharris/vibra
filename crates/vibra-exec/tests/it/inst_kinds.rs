@@ -5,12 +5,12 @@
 use std::collections::BTreeSet;
 
 use vibra_exec::{
-    Block, BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst,
-    InstKind, ObjectKind, OriginId, Program, RULES, ScalarOp, Slot, Terminator,
-    VerifyErrorKind, verify,
+    Block, BlockId, Callee, ConstId, Constant, ExpectedClass, FuncId, Function,
+    GlobalId, Inst, InstKind, IntOp, ObjectKind, OriginId, Program, RULES, ScalarClass,
+    ScalarOp, Slot, Terminator, ValueClass, VerifyErrorKind, verify,
 };
 use vibra_ir::Trap;
-use vibra_ir::external::CompilerIntrinsic;
+use vibra_ir::external::{CompilerIntrinsic, IntegerType};
 
 use super::{block, ret, scalar};
 
@@ -239,14 +239,26 @@ fn trap() -> Terminator {
 
 /// The first `full` slots written, then `faulty` as the last instruction.
 fn inst_case(full: u32, faulty: Inst, rejection: VerifyErrorKind) -> Case {
+    inst_case_with(
+        (0..full).map(|slot| scalar(slot, 0)).collect(),
+        faulty,
+        rejection,
+    )
+}
+
+/// `setup` instructions followed by `faulty` as the last instruction.
+fn inst_case_with(
+    mut setup: Vec<Inst>,
+    faulty: Inst,
+    rejection: VerifyErrorKind,
+) -> Case {
     let kind = faulty.kind();
-    let mut insts: Vec<Inst> = (0..full).map(|slot| scalar(slot, 0)).collect();
-    insts.push(faulty);
+    setup.push(faulty);
     Case {
         kind,
         rejection,
         program: shell(vec![
-            block(insts, Terminator::Jump(BlockId(1))),
+            block(setup, Terminator::Jump(BlockId(1))),
             block(Vec::new(), trap()),
         ]),
     }
@@ -254,14 +266,24 @@ fn inst_case(full: u32, faulty: Inst, rejection: VerifyErrorKind) -> Case {
 
 /// The first `full` slots written, then `faulty` as the terminator.
 fn term_case(full: u32, faulty: Terminator, rejection: VerifyErrorKind) -> Case {
+    term_case_with(
+        (0..full).map(|slot| scalar(slot, 0)).collect(),
+        faulty,
+        rejection,
+    )
+}
+
+/// `setup` instructions followed by `faulty` as the terminator.
+fn term_case_with(
+    setup: Vec<Inst>,
+    faulty: Terminator,
+    rejection: VerifyErrorKind,
+) -> Case {
     let kind = faulty.kind();
     Case {
         kind,
         rejection,
-        program: shell(vec![
-            block((0..full).map(|slot| scalar(slot, 0)).collect(), faulty),
-            block(Vec::new(), trap()),
-        ]),
+        program: shell(vec![block(setup, faulty), block(Vec::new(), trap())]),
     }
 }
 
@@ -346,6 +368,26 @@ fn instruction_cases() -> Vec<Case> {
                 found: 1,
             },
         ),
+        inst_case_with(
+            vec![
+                Inst::Scalar {
+                    dst: Slot(0),
+                    class: ScalarClass::I32,
+                    bits: 7,
+                },
+                scalar(1, 7),
+            ],
+            Inst::Op {
+                dst: Slot(3),
+                op: ScalarOp::Int(IntOp::Add, IntegerType::I64),
+                args: vec![Slot(0), Slot(1)],
+            },
+            VerifyErrorKind::ClassMismatch {
+                slot: Slot(0),
+                expected: ExpectedClass::Scalar(ScalarClass::I64),
+                found: ValueClass::Scalar(ScalarClass::I32),
+            },
+        ),
         inst_case(1, op(3, &[0, 9]), unknown_slot()),
         inst_case(1, op(3, &[0, 2]), read_of_empty()),
         inst_case(2, op(1, &[0, 0]), write_of_full()),
@@ -365,12 +407,38 @@ fn instruction_cases() -> Vec<Case> {
         inst_case(1, build(3, &[9]), unknown_slot()),
         inst_case(1, build(3, &[2]), read_of_empty()),
         inst_case(2, build(1, &[0]), write_of_full()),
+        inst_case(
+            1,
+            cell(3, 0),
+            VerifyErrorKind::ClassMismatch {
+                slot: Slot(0),
+                expected: ExpectedClass::Ref,
+                found: ValueClass::Scalar(ScalarClass::I64),
+            },
+        ),
         inst_case(1, cell(3, 9), unknown_slot()),
         inst_case(1, cell(3, 2), read_of_empty()),
-        inst_case(2, cell(1, 0), write_of_full()),
+        inst_case_with(
+            vec![build(0, &[]), scalar(1, 0)],
+            cell(1, 0),
+            write_of_full(),
+        ),
+        inst_case(
+            1,
+            variant(3, 0),
+            VerifyErrorKind::ClassMismatch {
+                slot: Slot(0),
+                expected: ExpectedClass::Ref,
+                found: ValueClass::Scalar(ScalarClass::I64),
+            },
+        ),
         inst_case(1, variant(3, 9), unknown_slot()),
         inst_case(1, variant(3, 2), read_of_empty()),
-        inst_case(2, variant(1, 0), write_of_full()),
+        inst_case_with(
+            vec![build(0, &[]), scalar(1, 0)],
+            variant(1, 0),
+            write_of_full(),
+        ),
         inst_case(
             0,
             function(3, 9, &[]),
@@ -425,9 +493,33 @@ fn terminator_cases() -> Vec<Case> {
     };
     vec![
         term_case(0, Terminator::Jump(BlockId(9)), unknown_block()),
+        term_case_with(
+            vec![Inst::Constant {
+                dst: Slot(0),
+                constant: ConstId(0),
+            }],
+            branch(0, 1),
+            VerifyErrorKind::ClassMismatch {
+                slot: Slot(0),
+                expected: ExpectedClass::IntScalar,
+                found: ValueClass::Ref,
+            },
+        ),
         term_case(0, branch(9, 1), unknown_slot()),
         term_case(0, branch(2, 1), read_of_empty()),
         term_case(1, branch(0, 9), unknown_block()),
+        term_case_with(
+            vec![Inst::Constant {
+                dst: Slot(0),
+                constant: ConstId(0),
+            }],
+            switch(0, 1),
+            VerifyErrorKind::ClassMismatch {
+                slot: Slot(0),
+                expected: ExpectedClass::IntScalar,
+                found: ValueClass::Ref,
+            },
+        ),
         term_case(0, switch(9, 1), unknown_slot()),
         term_case(0, switch(2, 1), read_of_empty()),
         term_case(1, switch(0, 9), unknown_block()),
@@ -442,6 +534,15 @@ fn terminator_cases() -> Vec<Case> {
             VerifyErrorKind::DirectCallNeedsEnvironment(FuncId(2)),
         ),
         term_case(2, call(direct(1), &[0, 1], 3, 1), arity.clone()),
+        term_case(
+            1,
+            call(Callee::Indirect(Slot(0)), &[], 3, 1),
+            VerifyErrorKind::ClassMismatch {
+                slot: Slot(0),
+                expected: ExpectedClass::Ref,
+                found: ValueClass::Scalar(ScalarClass::I64),
+            },
+        ),
         term_case(
             1,
             call(Callee::Indirect(Slot(0)), &[0], 3, 1),
@@ -462,6 +563,15 @@ fn terminator_cases() -> Vec<Case> {
             VerifyErrorKind::DirectCallNeedsEnvironment(FuncId(2)),
         ),
         term_case(2, tail(direct(1), &[0, 1]), arity),
+        term_case(
+            1,
+            tail(Callee::Indirect(Slot(0)), &[]),
+            VerifyErrorKind::ClassMismatch {
+                slot: Slot(0),
+                expected: ExpectedClass::Ref,
+                found: ValueClass::Scalar(ScalarClass::I64),
+            },
+        ),
         term_case(
             1,
             tail(Callee::Indirect(Slot(0)), &[0]),

@@ -107,9 +107,31 @@ impl Context {
     }
 }
 
+/// The class the generator's model tracks for a full slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FuzzClass {
+    Scalar(ScalarClass),
+    Ref,
+    Any,
+}
+
+impl FuzzClass {
+    fn matches_scalar(self, class: ScalarClass) -> bool {
+        matches!(self, Self::Scalar(c) if c == class)
+    }
+
+    fn matches_int(self) -> bool {
+        matches!(self, Self::Scalar(ScalarClass::I32 | ScalarClass::I64))
+    }
+
+    fn matches_ref(self) -> bool {
+        matches!(self, Self::Ref)
+    }
+}
+
 /// One function body under construction, with a model of its frame.
 struct Body {
-    full: Vec<bool>,
+    full: Vec<Option<FuzzClass>>,
     insts: Vec<Inst>,
     blocks: Vec<Block>,
 }
@@ -119,19 +141,40 @@ impl Body {
         self.full
             .iter()
             .enumerate()
-            .filter(|(_, state)| **state == full)
+            .filter(|(_, state)| state.is_some() == full)
             .map(|(index, _)| Slot(u32::try_from(index).unwrap_or(u32::MAX)))
             .collect()
     }
 
-    fn set(&mut self, slot: Slot, full: bool) {
+    fn slots_matching(&self, predicate: impl Fn(FuzzClass) -> bool) -> Vec<Slot> {
+        self.full
+            .iter()
+            .enumerate()
+            .filter(|(_, state)| state.is_some_and(&predicate))
+            .map(|(index, _)| Slot(u32::try_from(index).unwrap_or(u32::MAX)))
+            .collect()
+    }
+
+    fn class_of(&self, slot: Slot) -> Option<FuzzClass> {
+        self.full.get(slot.index()).copied().flatten()
+    }
+
+    fn set(&mut self, slot: Slot, class: Option<FuzzClass>) {
         if let Some(state) = self.full.get_mut(slot.index()) {
-            *state = full;
+            *state = class;
         }
     }
 
     fn pick(&self, rng: &mut Rng, full: bool) -> Option<Slot> {
         rng.pick(&self.slots(full))
+    }
+
+    fn pick_matching(
+        &self,
+        rng: &mut Rng,
+        predicate: impl Fn(FuzzClass) -> bool,
+    ) -> Option<Slot> {
+        rng.pick(&self.slots_matching(predicate))
     }
 
     /// Up to `count` distinct full slots.
@@ -145,20 +188,46 @@ impl Body {
         out
     }
 
+    /// Up to `count` distinct full slots matching `predicate`.
+    fn distinct_matching(
+        &self,
+        rng: &mut Rng,
+        count: usize,
+        predicate: impl Fn(FuzzClass) -> bool,
+    ) -> Vec<Slot> {
+        let mut pool = self.slots_matching(predicate);
+        let mut out = Vec::new();
+        while out.len() < count && !pool.is_empty() {
+            let at = rng.below(pool.len());
+            out.push(pool.swap_remove(at));
+        }
+        out
+    }
+
     fn emit(&mut self, inst: Inst) {
         self.insts.push(inst);
     }
 
-    /// Writes a scalar into an empty slot, if there is one.
-    fn write_scalar(&mut self, rng: &mut Rng) -> Option<Slot> {
+    /// Writes a scalar of `class` into an empty slot, if there is one.
+    fn write_scalar_class(
+        &mut self,
+        rng: &mut Rng,
+        class: ScalarClass,
+    ) -> Option<Slot> {
         let dst = self.pick(rng, false)?;
         self.emit(Inst::Scalar {
             dst,
-            class: scalar_class(rng),
+            class,
             bits: rng.draw(),
         });
-        self.set(dst, true);
+        self.set(dst, Some(FuzzClass::Scalar(class)));
         Some(dst)
+    }
+
+    /// Writes a scalar into an empty slot, if there is one.
+    fn write_scalar(&mut self, rng: &mut Rng) -> Option<Slot> {
+        let class = scalar_class(rng);
+        self.write_scalar_class(rng, class)
     }
 
     /// A full slot, writing a scalar to make one if none is.
@@ -166,6 +235,14 @@ impl Body {
         match self.pick(rng, true) {
             Some(slot) => Some(slot),
             None => self.write_scalar(rng),
+        }
+    }
+
+    /// A full integer scalar slot, writing an `I32` scalar if none is.
+    fn some_int(&mut self, rng: &mut Rng) -> Option<Slot> {
+        match self.pick_matching(rng, FuzzClass::matches_int) {
+            Some(slot) => Some(slot),
+            None => self.write_scalar_class(rng, ScalarClass::I32),
         }
     }
 
@@ -229,42 +306,48 @@ fn instruction(body: &mut Body, context: &Context, rng: &mut Rng) {
             if let Some(dst) = body.pick(rng, false) {
                 let constant = ConstId(rng.below32(context.constants));
                 body.emit(Inst::Constant { dst, constant });
-                body.set(dst, true);
+                body.set(dst, Some(FuzzClass::Ref));
             }
         }
         3 => {
             if let Some(src) = body.pick(rng, true)
                 && let Some(dst) = body.pick(rng, false)
             {
+                let class = body.class_of(src);
                 body.emit(Inst::Copy { dst, src });
-                body.set(dst, true);
+                body.set(dst, class);
             }
         }
         4 => {
             if let Some(src) = body.pick(rng, true)
                 && let Some(dst) = body.pick(rng, false)
             {
+                let class = body.class_of(src);
                 body.emit(Inst::Move { dst, src });
-                body.set(src, false);
-                body.set(dst, true);
+                body.set(src, None);
+                body.set(dst, class);
             }
         }
         5 => {
             let slot = Slot(rng.below32(u32::try_from(body.full.len()).unwrap_or(0)));
             body.emit(Inst::Drop { slot });
-            body.set(slot, false);
+            body.set(slot, None);
         }
         6 => {
-            if let Some(a) = body.pick(rng, true)
-                && let Some(b) = body.pick(rng, true)
+            let op = scalar_op(rng);
+            let [left_class, right_class] = op.operand_classes();
+            if let Some(a) =
+                body.pick_matching(rng, |class| class.matches_scalar(left_class))
+                && let Some(b) =
+                    body.pick_matching(rng, |class| class.matches_scalar(right_class))
                 && let Some(dst) = body.pick(rng, false)
             {
                 body.emit(Inst::Op {
                     dst,
-                    op: scalar_op(rng),
+                    op,
                     args: vec![a, b],
                 });
-                body.set(dst, true);
+                body.set(dst, Some(FuzzClass::Scalar(op.result_class())));
             }
         }
         7 => {
@@ -278,14 +361,18 @@ fn instruction(body: &mut Body, context: &Context, rng: &mut Rng) {
                     args,
                     origin: context.origin(rng),
                 });
-                body.set(dst, true);
+                body.set(dst, Some(FuzzClass::Any));
             }
         }
         8 => {
             let wanted = rng.below(4);
             let cells = body.distinct(rng, wanted);
+            let saved: Vec<(Slot, Option<FuzzClass>)> = cells
+                .iter()
+                .map(|slot| (*slot, body.class_of(*slot)))
+                .collect();
             for cell in &cells {
-                body.set(*cell, false);
+                body.set(*cell, None);
             }
             if let Some(dst) = body.pick(rng, false) {
                 body.emit(Inst::Build {
@@ -294,16 +381,16 @@ fn instruction(body: &mut Body, context: &Context, rng: &mut Rng) {
                     variant: rng.below32(3),
                     cells,
                 });
-                body.set(dst, true);
+                body.set(dst, Some(FuzzClass::Ref));
             } else {
                 // Nothing was emitted, so the cells are still full.
-                for cell in &cells {
-                    body.set(*cell, true);
+                for (cell, class) in saved {
+                    body.set(cell, class);
                 }
             }
         }
         9 => {
-            if let Some(object) = body.pick(rng, true)
+            if let Some(object) = body.pick_matching(rng, FuzzClass::matches_ref)
                 && let Some(dst) = body.pick(rng, false)
             {
                 if rng.one_in(2) {
@@ -312,10 +399,11 @@ fn instruction(body: &mut Body, context: &Context, rng: &mut Rng) {
                         object,
                         index: rng.below32(3),
                     });
+                    body.set(dst, Some(FuzzClass::Any));
                 } else {
                     body.emit(Inst::Variant { dst, object });
+                    body.set(dst, Some(FuzzClass::Scalar(ScalarClass::I32)));
                 }
-                body.set(dst, true);
             }
         }
         _ => {
@@ -324,8 +412,12 @@ fn instruction(body: &mut Body, context: &Context, rng: &mut Rng) {
             };
             let wanted = rng.below(3);
             let captures = body.distinct(rng, wanted);
+            let saved: Vec<(Slot, Option<FuzzClass>)> = captures
+                .iter()
+                .map(|slot| (*slot, body.class_of(*slot)))
+                .collect();
             for capture in &captures {
-                body.set(*capture, false);
+                body.set(*capture, None);
             }
             if let Some(dst) = body.pick(rng, false) {
                 body.emit(Inst::Function {
@@ -333,10 +425,10 @@ fn instruction(body: &mut Body, context: &Context, rng: &mut Rng) {
                     function: FuncId(function),
                     captures,
                 });
-                body.set(dst, true);
+                body.set(dst, Some(FuzzClass::Ref));
             } else {
-                for capture in &captures {
-                    body.set(*capture, true);
+                for (capture, class) in saved {
+                    body.set(capture, class);
                 }
             }
         }
@@ -356,7 +448,7 @@ fn segment(body: &mut Body, context: &Context, rng: &mut Rng) {
                     dst,
                     resume: BlockId(resume),
                 });
-                body.set(dst, true);
+                body.set(dst, Some(FuzzClass::Any));
             }
         }
         _ => {
@@ -370,7 +462,7 @@ fn segment(body: &mut Body, context: &Context, rng: &mut Rng) {
 /// A branch or a switch to two arms that join. An arm may leave a slot full
 /// that the other leaves empty; the join then drops it.
 fn diamond(body: &mut Body, rng: &mut Rng) {
-    let Some(cond) = body.some_full(rng) else {
+    let Some(cond) = body.some_int(rng) else {
         return;
     };
     let leaked = if rng.one_in(2) {
@@ -414,19 +506,24 @@ fn call(body: &mut Body, context: &Context, rng: &mut Rng) {
     let resume = BlockId(body.here().saturating_add(1));
     if rng.one_in(4) {
         // An indirect call: the callee's arity is the runtime's to check.
-        let Some(held) = body.some_full(rng) else {
+        let Some(held) = body.pick_matching(rng, FuzzClass::matches_ref) else {
             return;
         };
-        body.set(held, false);
+        let held_class = body.class_of(held);
+        body.set(held, None);
         let wanted = rng.below(3);
         let args = body.distinct(rng, wanted);
-        body.set(held, true);
+        body.set(held, held_class);
+        let saved: Vec<(Slot, Option<FuzzClass>)> = args
+            .iter()
+            .map(|slot| (*slot, body.class_of(*slot)))
+            .collect();
         for arg in &args {
-            body.set(*arg, false);
+            body.set(*arg, None);
         }
         let Some(dst) = body.pick(rng, false) else {
-            for arg in &args {
-                body.set(*arg, true);
+            for (arg, class) in saved {
+                body.set(arg, class);
             }
             return;
         };
@@ -436,25 +533,34 @@ fn call(body: &mut Body, context: &Context, rng: &mut Rng) {
             dst,
             resume,
         });
-        body.set(dst, true);
+        body.set(dst, Some(FuzzClass::Any));
         return;
     }
     let Some(callee) = rng.pick(&context.without_env()) else {
         return;
     };
     let wanted = usize::try_from(context.params(callee)).unwrap_or(usize::MAX);
-    while body.slots(true).len() < wanted {
-        if body.write_scalar(rng).is_none() {
+    while body
+        .slots_matching(|class| class.matches_scalar(ScalarClass::I64))
+        .len()
+        < wanted
+    {
+        if body.write_scalar_class(rng, ScalarClass::I64).is_none() {
             return;
         }
     }
-    let args = body.distinct(rng, wanted);
+    let args = body
+        .distinct_matching(rng, wanted, |class| class.matches_scalar(ScalarClass::I64));
+    let saved: Vec<(Slot, Option<FuzzClass>)> = args
+        .iter()
+        .map(|slot| (*slot, body.class_of(*slot)))
+        .collect();
     for arg in &args {
-        body.set(*arg, false);
+        body.set(*arg, None);
     }
     let Some(dst) = body.pick(rng, false) else {
-        for arg in &args {
-            body.set(*arg, true);
+        for (arg, class) in saved {
+            body.set(arg, class);
         }
         return;
     };
@@ -464,7 +570,7 @@ fn call(body: &mut Body, context: &Context, rng: &mut Rng) {
         dst,
         resume,
     });
-    body.set(dst, true);
+    body.set(dst, Some(FuzzClass::Any));
 }
 
 /// Ends the function.
@@ -483,12 +589,18 @@ fn finish(body: &mut Body, context: &Context, rng: &mut Rng) {
             if let Some(callee) = rng.pick(&context.without_env()) {
                 let wanted =
                     usize::try_from(context.params(callee)).unwrap_or(usize::MAX);
-                while body.slots(true).len() < wanted {
-                    if body.write_scalar(rng).is_none() {
+                while body
+                    .slots_matching(|class| class.matches_scalar(ScalarClass::I64))
+                    .len()
+                    < wanted
+                {
+                    if body.write_scalar_class(rng, ScalarClass::I64).is_none() {
                         break;
                     }
                 }
-                let args = body.distinct(rng, wanted);
+                let args = body.distinct_matching(rng, wanted, |class| {
+                    class.matches_scalar(ScalarClass::I64)
+                });
                 if args.len() == wanted {
                     body.close(Terminator::TailCall {
                         callee: Callee::Direct(FuncId(callee)),
@@ -512,7 +624,17 @@ fn function(context: &Context, index: usize, rng: &mut Rng) -> Function {
     let (params, env) = context.signatures.get(index).copied().unwrap_or((0, false));
     let entry_slots = params + u32::from(env);
     let slots = entry_slots + 3 + rng.below32(4);
-    let full = (0..slots).map(|slot| slot < entry_slots).collect();
+    let full = (0..slots)
+        .map(|slot| {
+            if slot < params {
+                Some(FuzzClass::Scalar(ScalarClass::I64))
+            } else if env && slot == params {
+                Some(FuzzClass::Ref)
+            } else {
+                None
+            }
+        })
+        .collect();
     let mut body = Body {
         full,
         insts: Vec::new(),

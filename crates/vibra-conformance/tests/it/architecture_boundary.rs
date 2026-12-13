@@ -139,7 +139,9 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
     // execution IR (docs/roadmap/nexus/design.md, section 1). Its normal
     // dependencies reach no runtime and no checker; its tests check a source
     // through `vibra-workspace`, step the lowered program on `vibra-nexus` and
-    // `vibra-nexus-eval`, and run host tests on `vibra-host`.
+    // `vibra-nexus-eval`, run host tests on `vibra-host`, and build hand-made
+    // IR fixtures from `vibra-ir/tests/it/fixtures.rs`, whose origins take a
+    // `vibra-diagnostics` span.
     (
         "vibra-lower",
         &[
@@ -266,20 +268,61 @@ fn crate_manifests(root: &Path) -> Vec<(PathBuf, toml::Table)> {
     manifests
 }
 
-/// The Vibra crates named in any dependency section of `manifest`.
-fn vibra_dependencies(manifest: &toml::Table) -> BTreeSet<String> {
-    let mut edges = BTreeSet::new();
-    for section in DEPENDENCY_SECTIONS {
-        let Some(table) = manifest.get(*section).and_then(toml::Value::as_table) else {
-            continue;
-        };
-        for dependency in table.keys() {
-            if dependency.starts_with("vibra-") {
-                edges.insert(dependency.clone());
+/// Every `(resolved_package_name, dependency_value)` entry in `sections` of
+/// `manifest`, including target-specific `[target.<cfg>.<section>]` tables.
+///
+/// When a dependency entry declares `package = "..."`, its resolved name is
+/// that package name rather than the Cargo alias key.
+fn section_dependency_entries<'a>(
+    manifest: &'a toml::Table,
+    sections: &[&str],
+) -> Vec<(String, &'a toml::Value)> {
+    let mut entries = Vec::new();
+    let mut collect_table = |table: &'a toml::Table| {
+        for (key, value) in table {
+            let package = value
+                .as_table()
+                .and_then(|entry| entry.get("package"))
+                .and_then(toml::Value::as_str)
+                .unwrap_or(key.as_str());
+            entries.push((package.to_owned(), value));
+        }
+    };
+    for section in sections {
+        if let Some(table) = manifest.get(*section).and_then(toml::Value::as_table) {
+            collect_table(table);
+        }
+    }
+    if let Some(targets) = manifest.get("target").and_then(toml::Value::as_table) {
+        for target_table in targets.values().filter_map(toml::Value::as_table) {
+            for section in sections {
+                if let Some(table) =
+                    target_table.get(*section).and_then(toml::Value::as_table)
+                {
+                    collect_table(table);
+                }
             }
         }
     }
-    edges
+    entries
+}
+
+/// Resolved package names declared in `sections` of `manifest`, including
+/// target-specific `[target.<cfg>.<section>]` tables and renamed packages.
+fn section_dependencies(manifest: &toml::Table, sections: &[&str]) -> BTreeSet<String> {
+    section_dependency_entries(manifest, sections)
+        .into_iter()
+        .map(|(package, _)| package)
+        .collect()
+}
+
+/// The Vibra crates named in any dependency section of `manifest`, including
+/// target-specific sections and renamed packages.
+fn vibra_dependencies(manifest: &toml::Table) -> BTreeSet<String> {
+    section_dependencies(manifest, DEPENDENCY_SECTIONS)
+        .into_iter()
+        .filter(|dependency| dependency.starts_with("vibra-"))
+        .collect()
 }
 
 fn workspace_graph(root: &Path) -> BTreeMap<String, BTreeSet<String>> {
@@ -563,14 +606,115 @@ fn the_dependency_graph_is_acyclic_and_cli_and_workspace_reach_no_native_crate()
     }
 }
 
-/// Whether `source` contains an `impl ... HostContext for ...` outside
-/// comments, string literals, and `#[cfg(test)]` modules.
+/// Splits already comment- and string-stripped Rust code into identifier and
+/// punctuation tokens (`::` is kept as one token).
+fn scan_tokens(code: &str) -> Vec<&str> {
+    let bytes = code.as_bytes();
+    let mut tokens = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        let ch = bytes[at] as char;
+        if ch.is_whitespace() {
+            at += 1;
+        } else if ch.is_ascii_alphanumeric() || ch == '_' {
+            let start = at;
+            while at < bytes.len() {
+                let c = bytes[at] as char;
+                if c.is_ascii_alphanumeric() || c == '_' {
+                    at += 1;
+                } else {
+                    break;
+                }
+            }
+            tokens.push(&code[start..at]);
+        } else if ch == ':' && bytes.get(at + 1) == Some(&b':') {
+            tokens.push(&code[at..at + 2]);
+            at += 2;
+        } else {
+            tokens.push(&code[at..at + 1]);
+            at += 1;
+        }
+    }
+    tokens
+}
+
+/// Aliases of `vibra_ir`, `vibra_host`, or `HostContext` in `source` (comments
+/// and strings excluded).
+///
+/// Covers direct `as` aliases (`use vibra_ir as ir`, `extern crate vibra_host
+/// as h`, `use ...::HostContext as HC`), grouped self aliases
+/// (`use vibra_ir::{self as ir}`, `use vibra_host::{self as h}`), and trait
+/// alias items (`trait HC = HostContext;`).
+fn forbidden_native_aliases(source: &str) -> Vec<String> {
+    let code = code_only(source);
+    let tokens = scan_tokens(&code);
+    let mut found = Vec::new();
+    for index in 0..tokens.len() {
+        let token = tokens[index];
+        // Direct `as` alias: `vibra_ir as ...`, `vibra_host as ...`,
+        // `HostContext as ...`.
+        if matches!(token, "vibra_ir" | "vibra_host" | "HostContext")
+            && tokens.get(index + 1) == Some(&"as")
+        {
+            found.push(format!("alias of `{token}`"));
+        }
+        // Grouped self alias: `vibra_ir::{... self as ...}` or
+        // `vibra_host::{... self as ...}`.
+        if matches!(token, "vibra_ir" | "vibra_host")
+            && tokens.get(index + 1) == Some(&"::")
+            && tokens.get(index + 2) == Some(&"{")
+        {
+            let mut depth = 0usize;
+            let mut cursor = index + 2;
+            while cursor < tokens.len() {
+                match tokens[cursor] {
+                    "{" => depth += 1,
+                    "}" => {
+                        depth = depth.saturating_sub(1);
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    "self" if depth == 1 && tokens.get(cursor + 1) == Some(&"as") => {
+                        found.push(format!("grouped self alias of `{token}`"));
+                    }
+                    _ => {}
+                }
+                cursor += 1;
+            }
+        }
+        // Trait alias item: `trait <Name> = ... HostContext ...;`.
+        if token == "trait" && tokens.get(index + 2) == Some(&"=") {
+            let mut cursor = index + 3;
+            while cursor < tokens.len()
+                && tokens[cursor] != ";"
+                && tokens[cursor] != "{"
+            {
+                if tokens[cursor] == "HostContext" {
+                    found.push("trait alias of `HostContext`".to_owned());
+                    break;
+                }
+                cursor += 1;
+            }
+        }
+    }
+    found
+}
+
+/// Whether `source` contains an `impl ... HostContext for ...` or an alias of
+/// `HostContext` outside comments, string literals, and `#[cfg(test)]` modules.
 fn has_host_context_impl_outside_tests(source: &str) -> bool {
     let non_test = outside_test_modules(source)
         .into_iter()
         .map(|(_, line)| line)
         .collect::<Vec<_>>()
         .join("\n");
+    if forbidden_native_aliases(&non_test)
+        .iter()
+        .any(|entry| entry.contains("HostContext"))
+    {
+        return true;
+    }
     let code = code_only(&non_test);
     let is_ident = |c: char| c.is_alphanumeric() || c == '_';
     for (start, _) in code.match_indices("impl") {
@@ -629,6 +773,126 @@ fn a_host_context_impl_outside_tests_is_reported() {
     }
 }
 
+/// Regression tests for A-07: target-specific dependency sections, renamed
+/// packages, crate aliases, and trait aliases must not bypass the boundary
+/// scans.
+#[test]
+fn disguised_dependency_and_alias_violations_are_reported() {
+    // 1. Target-specific dependency section (dependencies, dev-dependencies,
+    // and build-dependencies).
+    let target_manifest: toml::Table = "\
+        [package]\n\
+        name = \"vibra-nexus\"\n\
+        [target.'cfg(windows)'.dependencies]\n\
+        vibra-host.workspace = true\n\
+        [target.'cfg(unix)'.dev-dependencies]\n\
+        vibra-exec.workspace = true\n"
+        .parse()
+        .expect("valid TOML");
+    assert!(
+        vibra_dependencies(&target_manifest).contains("vibra-host"),
+        "target-specific dependency on `vibra-host` must be resolved"
+    );
+    assert!(
+        vibra_dependencies(&target_manifest).contains("vibra-exec"),
+        "target-specific dev-dependency on `vibra-exec` must be resolved"
+    );
+    assert!(
+        section_dependencies(&target_manifest, &["dependencies", "build-dependencies"])
+            .contains("vibra-host"),
+        "section_dependencies must inspect `[target.<cfg>.dependencies]`"
+    );
+    assert!(
+        all_dependencies(&target_manifest).contains("vibra-host"),
+        "all_dependencies must include target-specific dependencies"
+    );
+
+    // 2. Renamed package (both top-level and inside a target-specific section).
+    let renamed_manifest: toml::Table = "\
+        [package]\n\
+        name = \"vibra-nexus\"\n\
+        [dependencies]\n\
+        broker = { package = \"vibra-host\", path = \"../vibra-host\" }\n\
+        [target.'cfg(windows)'.build-dependencies]\n\
+        ir_alias = { package = \"vibra-ir\", path = \"../vibra-ir\" }\n"
+        .parse()
+        .expect("valid TOML");
+    assert!(
+        vibra_dependencies(&renamed_manifest).contains("vibra-host"),
+        "renamed dependency `package = \"vibra-host\"` must be resolved"
+    );
+    assert!(
+        vibra_dependencies(&renamed_manifest).contains("vibra-ir"),
+        "renamed target-specific dependency `package = \"vibra-ir\"` must be resolved"
+    );
+    assert!(
+        section_dependencies(&renamed_manifest, &["dependencies"])
+            .contains("vibra-host"),
+        "section_dependencies must resolve renamed package names"
+    );
+    assert!(
+        all_dependencies(&renamed_manifest).contains("vibra-host"),
+        "all_dependencies must resolve renamed package names"
+    );
+
+    // 3. Crate aliases of `vibra_ir` and `vibra_host` (direct, extern crate,
+    // and grouped `self as`).
+    for alias in [
+        "use vibra_ir as ir;\nuse ir::CheckedProgram;",
+        "use vibra_ir::{self as ir, Trap};",
+        "extern crate vibra_ir as ir;",
+    ] {
+        assert!(
+            !bridge_disallowed_vibra_ir_paths(alias).is_empty(),
+            "crate alias `{alias}` must be rejected by bridge scan"
+        );
+        assert!(
+            !forbidden_native_aliases(alias).is_empty(),
+            "crate alias `{alias}` must be rejected in native crates"
+        );
+    }
+    for host_alias in [
+        "use vibra_host as h;",
+        "use vibra_host::{self as h, trace};",
+        "extern crate vibra_host as h;",
+    ] {
+        assert!(
+            !forbidden_native_aliases(host_alias).is_empty(),
+            "host crate alias `{host_alias}` must be rejected in native crates"
+        );
+    }
+
+    // 4. Trait aliases of `HostContext`.
+    for trait_alias in [
+        "use vibra_ir::authority::HostContext as HC;\nimpl HC for Refusing {}",
+        "use vibra_ir::authority::{HostContext as HC, HostRequest};",
+        "trait HC = HostContext;",
+    ] {
+        assert!(
+            has_host_context_impl_outside_tests(trait_alias),
+            "trait alias `{trait_alias}` must be rejected outside tests"
+        );
+        assert!(
+            !forbidden_native_aliases(trait_alias).is_empty(),
+            "trait alias `{trait_alias}` must be reported by alias scan"
+        );
+    }
+
+    // Harmless non-aliases are not rejected.
+    for harmless in [
+        "use vibra_ir::authority::HostContext;",
+        "fn run(h: &mut dyn HostContext) { let _ = h as &dyn HostContext; }",
+        "// use vibra_ir as ir; use HostContext as HC;",
+        "let s = \"use vibra_host as h;\";",
+        "#[cfg(test)]\nmod tests {\n    use vibra_ir::authority::HostContext as HC;\n    impl HC for Fake {}\n}\n",
+    ] {
+        assert!(
+            !has_host_context_impl_outside_tests(harmless),
+            "`{harmless}` must not trigger HostContext check"
+        );
+    }
+}
+
 /// Row `ATK-native-authority-single-path` (architecture, row I11): every host
 /// operation of native code passes the one broker.
 #[test]
@@ -637,8 +901,10 @@ fn atk_native_authority_single_path() {
     let graph = workspace_graph(&root);
 
     // No native crate, `vibra-build` included, holds an implementation of
-    // `HostContext` outside a test.
+    // `HostContext` or an alias of `vibra_ir`, `vibra_host`, or `HostContext`
+    // outside a test.
     let mut impls = Vec::new();
+    let mut aliases = Vec::new();
     for crate_name in NATIVE_TRACK_CRATES {
         let mut sources = Vec::new();
         rust_sources(
@@ -651,12 +917,26 @@ fn atk_native_authority_single_path() {
             if has_host_context_impl_outside_tests(&source) {
                 impls.push(path.display().to_string());
             }
+            let non_test = outside_test_modules(&source)
+                .into_iter()
+                .map(|(_, line)| line)
+                .collect::<Vec<_>>()
+                .join("\n");
+            for alias in forbidden_native_aliases(&non_test) {
+                aliases.push(format!("{}: {alias}", path.display()));
+            }
         }
     }
     assert!(
         impls.is_empty(),
         "a native crate implements `HostContext` outside tests:\n{}",
         impls.join("\n")
+    );
+    assert!(
+        aliases.is_empty(),
+        "a native crate aliases `vibra_ir`, `vibra_host`, or `HostContext` \
+         outside tests:\n{}",
+        aliases.join("\n")
     );
 
     // `vibra-nexus` names `vibra-host` in no section, and a copy of the table
@@ -685,14 +965,7 @@ fn atk_native_authority_single_path() {
     let section_names = |crate_name: &str, sections: &[&str]| -> BTreeSet<String> {
         let manifest =
             read_manifest(&root.join("crates").join(crate_name).join("Cargo.toml"));
-        let mut found = BTreeSet::new();
-        for section in sections {
-            if let Some(table) = manifest.get(*section).and_then(toml::Value::as_table)
-            {
-                found.extend(table.keys().cloned());
-            }
-        }
-        found
+        section_dependencies(&manifest, sections)
     };
 
     // Among the native crates other than the build driver `vibra-build`, only
@@ -886,23 +1159,19 @@ fn a_missing_crate_is_reported() {
 #[test]
 fn no_crate_depends_on_the_archived_tree() {
     for (manifest_path, manifest) in crate_manifests(&workspace_root()) {
-        for section in DEPENDENCY_SECTIONS {
-            let Some(table) = manifest.get(*section).and_then(toml::Value::as_table)
-            else {
-                continue;
-            };
-            for (dependency, value) in table {
-                let path = value
-                    .get("path")
-                    .and_then(toml::Value::as_str)
-                    .unwrap_or_default();
-                assert!(
-                    !path.contains("archive"),
-                    "{} depends on `{dependency}` at `{path}`; `archive/pre-v1` is \
-                     evidence, never a build input",
-                    manifest_path.display()
-                );
-            }
+        for (dependency, value) in
+            section_dependency_entries(&manifest, DEPENDENCY_SECTIONS)
+        {
+            let path = value
+                .get("path")
+                .and_then(toml::Value::as_str)
+                .unwrap_or_default();
+            assert!(
+                !path.contains("archive"),
+                "{} depends on `{dependency}` at `{path}`; `archive/pre-v1` is \
+                 evidence, never a build input",
+                manifest_path.display()
+            );
         }
     }
 }
@@ -949,15 +1218,10 @@ const SEMANTIC_CRATES: &[&str] = &[
     "vibra-nexus-eval",
 ];
 
-/// Every dependency, of any package, named in any dependency section.
+/// Every dependency, of any package, named in any dependency section,
+/// including target-specific sections and renamed packages.
 fn all_dependencies(manifest: &toml::Table) -> BTreeSet<String> {
-    let mut found = BTreeSet::new();
-    for section in DEPENDENCY_SECTIONS {
-        if let Some(table) = manifest.get(*section).and_then(toml::Value::as_table) {
-            found.extend(table.keys().cloned());
-        }
-    }
-    found
+    section_dependencies(manifest, DEPENDENCY_SECTIONS)
 }
 
 /// Filesystem entry points a semantic crate must not name.
@@ -1531,11 +1795,17 @@ fn bridge_disallowed_vibra_ir_paths(source: &str) -> Vec<String> {
         }
         expand_use_tree(&rest[..end], &[], &mut paths);
     }
-    paths
+    let mut disallowed: Vec<String> = paths
         .into_iter()
         .filter(|segments| !bridge_allows_vibra_ir_path(segments))
         .map(|segments| format!("vibra_ir::{}", segments.join("::")))
-        .collect()
+        .collect();
+    for alias in forbidden_native_aliases(source) {
+        if alias.contains("vibra_ir") {
+            disallowed.push(alias);
+        }
+    }
+    disallowed
 }
 
 #[test]
@@ -1583,13 +1853,8 @@ fn the_bridge_carries_no_compiler_ir() {
     let root = workspace_root();
     let manifest =
         read_manifest(&root.join("crates").join(BRIDGE_CRATE).join("Cargo.toml"));
-    let section = |name: &str| -> BTreeSet<String> {
-        manifest
-            .get(name)
-            .and_then(toml::Value::as_table)
-            .map(|table| table.keys().cloned().collect())
-            .unwrap_or_default()
-    };
+    let section =
+        |name: &str| -> BTreeSet<String> { section_dependencies(&manifest, &[name]) };
     assert_eq!(
         section("dependencies"),
         BTreeSet::from([

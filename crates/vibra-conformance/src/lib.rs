@@ -37,6 +37,7 @@ mod eval;
 mod format;
 mod interpret;
 mod manifest;
+mod observation;
 pub mod parity;
 mod profile;
 mod project;

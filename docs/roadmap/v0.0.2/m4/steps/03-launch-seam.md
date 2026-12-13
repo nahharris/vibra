@@ -40,7 +40,7 @@ Crates: `vibra-ir`, `vibra-host`, `vibra-workspace`.
 | `crates/vibra-workspace/tests/it/dual_run.rs:1` | `//!` | a regression of the move |
 
 Proposed: `vibra_ir::authority::{Entry, Entered}`;
-`vibra_host::launch::{Launch, Ending, Launched, launch, CommandResult,
+`vibra_host::launch::{LaunchInputs, Ending, Launched, launch, CommandResult,
 TrapRecord, Observation, document, observed, Dispatch, Watched}`;
 `vibra_workspace::run::{prepare_target, PreparedTarget}` with
 `PreparedTarget::run_with(driver, entry, output)`.

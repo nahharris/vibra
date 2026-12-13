@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use sha2::{Digest, Sha256};
 use vibra_host::recipe::{BindingPlan, recipe_bytes};
 use vibra_host::trace::TraceHeader;
-use vibra_ir::external::host::{HOST_REGISTRY_MAJOR, host_row};
-use vibra_ir::{Callable, CheckedProgram, FunctionBody, HostBinding, Row};
+use vibra_ir::external::host::{HOST_REGISTRY_MAJOR, HostOp, host_row};
+use vibra_ir::{Body, CheckedProgram, FunctionBody, HostBinding, Row};
 use vibra_syntax::{canonical_string, parse_source, source};
 
 use crate::approval::digest;
@@ -41,53 +41,41 @@ pub struct BuildIdentity {
     pub semantic_identity: String,
 }
 
-/// Host operation symbols required by the checked entry, in byte order.
-/// Follow the module set's flow edges, including those of guards, module
-/// initializers and callables created as values. A startup read or a ceiling
-/// alone creates no such edge.
+/// Host operation symbols of the members the checked entry reaches, in byte
+/// order. What the entry reaches is [`CheckedProgram::reachable`], which the
+/// lowering walks too: the bodies of guards, module initializers and
+/// callables created as values among them. A ceiling alone reaches nothing,
+/// and neither does a startup read: [`required_symbols`] adds those.
 #[must_use]
 pub fn reachable_symbols(program: &CheckedProgram) -> Vec<&'static str> {
-    #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-    enum Body {
-        Global(usize),
-        Callable(Callable),
-    }
+    let functions = program.module_set().functions();
+    let symbols = program
+        .reachable()
+        .into_iter()
+        .filter_map(|body| match body {
+            Body::Function(index) => match &functions.get(index)?.body {
+                FunctionBody::Host(HostBinding::Operation(op)) => Some(op.symbol()),
+                _ => None,
+            },
+            Body::Global(_) | Body::Closure(_) => None,
+        })
+        .collect::<BTreeSet<_>>();
+    symbols.into_iter().collect()
+}
 
-    let set = program.module_set();
-    let flow = set.flow();
-    let mut pending = vec![Body::Callable(Callable::Function(program.entry()))];
-    let mut seen = BTreeSet::new();
-    let mut symbols = BTreeSet::new();
-    while let Some(body) = pending.pop() {
-        if !seen.insert(body) {
-            continue;
-        }
-        let facts = match body {
-            Body::Global(index) => flow.globals.get(index),
-            Body::Callable(Callable::Closure(index)) => {
-                flow.closures.get(index).map(|(_, facts)| facts)
-            }
-            Body::Callable(Callable::Function(index)) => {
-                if let Some(FunctionBody::Host(HostBinding::Operation(op))) =
-                    set.functions().get(index).map(|function| &function.body)
-                {
-                    symbols.insert(op.symbol());
-                }
-                flow.functions.get(index)
-            }
-        };
-        if let Some(facts) = facts {
-            pending.extend(facts.reads.iter().copied().map(Body::Global));
-            pending.extend(
-                facts
-                    .calls
-                    .iter()
-                    .map(|&i| Body::Callable(Callable::Function(i))),
-            );
-            pending
-                .extend(facts.values.iter().map(|&(value, _)| Body::Callable(value)));
-        }
-    }
+/// The symbols a build requires (chapter 06, "Registry versioning"): the
+/// host operations of the members reachable from its entry and those its
+/// startup plan performs, in byte order.
+#[must_use]
+pub fn required_symbols(
+    program: &CheckedProgram,
+    plan: &BindingPlan,
+) -> Vec<&'static str> {
+    let startup = plan.startup_operations().into_iter().map(HostOp::symbol);
+    let symbols = reachable_symbols(program)
+        .into_iter()
+        .chain(startup)
+        .collect::<BTreeSet<_>>();
     symbols.into_iter().collect()
 }
 
@@ -271,7 +259,7 @@ pub fn build_identity(
         .collect::<Vec<_>>()
         .join(" ");
     let grants = grants(prepared.plan);
-    let symbols = reachable_symbols(prepared.program);
+    let symbols = required_symbols(prepared.program, prepared.plan);
     let minor = symbols
         .iter()
         .filter_map(|symbol| host_row(symbol))

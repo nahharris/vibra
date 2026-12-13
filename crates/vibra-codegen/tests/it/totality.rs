@@ -4,7 +4,9 @@
 //! emits the example the execution IR gives for each.
 
 use vibra_codegen::{EmitError, GENERATED, emit};
-use vibra_exec::{ConstId, Constant, Inst, InstKind, ScalarOp, Slot, verified};
+use vibra_exec::{
+    ConstId, Constant, Inst, InstKind, ScalarClass, ScalarOp, Slot, verified,
+};
 use vibra_nexus_eval::STEPPED;
 
 use crate::programs::{block, function, program, ret, scalar};
@@ -88,7 +90,19 @@ fn every_scalar_operation_the_stepper_runs_is_generated() {
     let all = ScalarOp::all();
     assert_eq!(all.len(), 4 + 9 * 8);
     let mut codes = std::collections::BTreeSet::new();
-    let mut insts = vec![scalar(0, 1)];
+    let mut insts = vec![
+        Inst::Scalar {
+            dst: Slot(0),
+            class: ScalarClass::I32,
+            bits: 1,
+        },
+        scalar(1, 1),
+    ];
+    let slot_for = |class: ScalarClass| match class {
+        ScalarClass::I32 => Slot(0),
+        ScalarClass::I64 => Slot(1),
+        ScalarClass::F32 | ScalarClass::F64 => unreachable!("integer ops only"),
+    };
     for (index, op) in all.iter().enumerate() {
         let code = vibra_codegen::op_code(*op);
         assert!(codes.insert(code), "{op:?} shares a code");
@@ -100,13 +114,14 @@ fn every_scalar_operation_the_stepper_runs_is_generated() {
             Some(format!("{op:?}")),
             "{code:#x}"
         );
+        let [left, right] = op.operand_classes();
         insts.push(Inst::Op {
-            dst: Slot(u32::try_from(index).unwrap() + 1),
+            dst: Slot(u32::try_from(index).unwrap() + 2),
             op: *op,
-            args: vec![Slot(0), Slot(0)],
+            args: vec![slot_for(left), slot_for(right)],
         });
     }
-    let slots = u32::try_from(all.len()).unwrap() + 1;
+    let slots = u32::try_from(all.len()).unwrap() + 2;
     let small = program(vec![function(
         "main",
         0,

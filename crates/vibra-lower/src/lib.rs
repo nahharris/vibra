@@ -5,20 +5,19 @@
 //! meets, and never a partial program. The names are the closed list
 //! [`form::ALL`]: one for each variant of `vibra_ir::Expr`,
 //! `vibra_ir::Construction`, `vibra_ir::CallTarget`, and
-//! `vibra_ir::FunctionBody`, and one each for an entry guard, an exit guard,
-//! and an entry that takes parameters.
+//! `vibra_ir::FunctionBody`, and one each for a one-arm irrefutable `match`,
+//! an entry guard, an exit guard, and an entry that takes parameters.
 //!
 //! # The order of the walk
 //!
 //! The walk is fixed, so the form a program is refused for is a function of
 //! the program alone:
 //!
-//! - **Bodies.** The entry function first; then each function, module value,
-//!   and closure a walked body reaches, in the order the bodies were walked
-//!   and, within one body, module values before functions before callable
-//!   values, each by ascending index. What a body reaches is what the checked
-//!   IR records of it (`vibra_ir::Facts`): the module values it reads, the
-//!   functions it enters, and the callables it creates as values. A body that
+//! - **Bodies.** The bodies the entry reaches, in the order of
+//!   `vibra_ir::CheckedProgram::reachable`: the entry function first; then
+//!   each function, module value, and closure a walked body reaches, in the
+//!   order the bodies were walked and, within one body, module values before
+//!   functions before callable values, each by ascending index. A body that
 //!   nothing walked reaches is never looked at.
 //! - **A function.** That the entry takes parameters; the defaults of its
 //!   labelled parameters; its entry guard, then the guard's predicate and
@@ -33,13 +32,13 @@
 //! Nothing here recurses on the nesting of a body: the nodes still to walk
 //! are a stack of the walk, and the bodies still to walk are a queue.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::VecDeque;
 use std::fmt;
 
 use vibra_exec::Program;
 use vibra_ir::{
-    CallTarget, Callable, CheckedFunction, CheckedModuleSet, CheckedProgram,
-    ClosureBody, Construction, ExitGuard, Expr, Facts, FunctionBody, Guard, Node, Type,
+    Body, CallTarget, CheckedFunction, CheckedModuleSet, CheckedProgram, ClosureBody,
+    Construction, ExitGuard, Expr, FunctionBody, Guard, MatchArm, Node, Pattern, Type,
 };
 
 /// Defines the names of [`form`] and the list of all of them together, so the
@@ -85,7 +84,7 @@ forms! {
     LET = "Expr::Let";
     /// A refutable `let … else`.
     LET_ELSE = "Expr::LetElse";
-    /// A `match`.
+    /// A `match` of two or more arms, or one whose pattern can fail.
     MATCH = "Expr::Match";
     /// An `if`.
     IF = "Expr::If";
@@ -141,6 +140,9 @@ forms! {
     BODY_HOST = "FunctionBody::Host";
     /// An entry that takes a parameter.
     ENTRY_WITH_PARAMETERS = "entry with parameters";
+    /// A `match` of one arm whose pattern cannot fail (the checked IR form of
+    /// an irrefutable destructuring `let`).
+    MATCH_ONE_ARM = "one-arm irrefutable match";
 }
 
 /// Why a checked program was not lowered.
@@ -179,16 +181,6 @@ pub fn lower(program: &CheckedProgram) -> Result<Program, LowerError> {
     }
 }
 
-/// A body the walk follows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Owner {
-    Function(usize),
-    Global(usize),
-    /// A closure, by its number in the module set's flow. Its nodes are
-    /// walked where it is created; this follows what its body reaches.
-    Closure(usize),
-}
-
 /// What the walk has still to answer or to open, in order.
 #[derive(Clone, Copy, Debug)]
 enum Item<'p> {
@@ -201,9 +193,8 @@ enum Item<'p> {
 struct Walk<'p> {
     set: &'p CheckedModuleSet,
     entry: usize,
-    /// The bodies still to walk, first first.
-    owners: VecDeque<Owner>,
-    walked: BTreeSet<Owner>,
+    /// The bodies still to walk, first first: what the entry reaches.
+    bodies: VecDeque<Body>,
     /// The items of the bodies walked so far, next last.
     items: Vec<Item<'p>>,
 }
@@ -213,8 +204,7 @@ impl<'p> Walk<'p> {
         Self {
             set: program.module_set(),
             entry: program.entry(),
-            owners: VecDeque::from([Owner::Function(program.entry())]),
-            walked: BTreeSet::new(),
+            bodies: program.reachable().into(),
             items: Vec::new(),
         }
     }
@@ -224,51 +214,23 @@ impl<'p> Walk<'p> {
         self.items.extend(items.into_iter().rev());
     }
 
-    fn enter(&mut self, owner: Owner) {
-        let flow = self.set.flow();
+    fn enter(&mut self, body: Body) {
         let mut items = Vec::new();
-        let facts = match owner {
-            Owner::Function(index) => {
+        match body {
+            Body::Function(index) => {
                 if let Some(function) = self.set.functions().get(index) {
                     function_items(function, index == self.entry, &mut items);
                 }
-                flow.functions.get(index)
             }
-            Owner::Global(index) => {
+            Body::Global(index) => {
                 if let Some(global) = self.set.globals().get(index) {
                     items.push(Item::Node(&global.initializer));
                 }
-                flow.globals.get(index)
             }
-            Owner::Closure(index) => flow.closures.get(index).map(|(_, facts)| facts),
-        };
-        if let Some(facts) = facts {
-            self.reach(facts);
+            // A closure's nodes are walked where it is created.
+            Body::Closure(_) => {}
         }
         self.first(items);
-    }
-
-    /// Queues the bodies `facts` names.
-    fn reach(&mut self, facts: &Facts) {
-        let Facts {
-            reads,
-            calls,
-            values,
-            indirect: _,
-            awaited: _,
-        } = facts;
-        self.owners
-            .extend(reads.iter().map(|index| Owner::Global(*index)));
-        self.owners
-            .extend(calls.iter().map(|index| Owner::Function(*index)));
-        let created: BTreeSet<Owner> = values
-            .iter()
-            .map(|(callable, _)| match callable {
-                Callable::Function(index) => Owner::Function(*index),
-                Callable::Closure(index) => Owner::Closure(*index),
-            })
-            .collect();
-        self.owners.extend(created);
     }
 
     /// Replaces `node` by its forms and its operands.
@@ -324,7 +286,12 @@ impl<'p> Walk<'p> {
                 arms,
                 value_type: _,
             } => {
-                items.push(form(form::MATCH));
+                let kind = if is_one_arm_irrefutable(arms) {
+                    form::MATCH_ONE_ARM
+                } else {
+                    form::MATCH
+                };
+                items.push(form(kind));
                 items.push(Item::Node(subject));
                 items.extend(arms.iter().map(|arm| Item::Node(&arm.body)));
             }
@@ -395,14 +362,34 @@ impl Iterator for Walk<'_> {
                 Some(Item::Form(form)) => return Some(form),
                 Some(Item::Node(node)) => self.open(node),
                 None => {
-                    let owner = self.owners.pop_front()?;
-                    if self.walked.insert(owner) {
-                        self.enter(owner);
-                    }
+                    let body = self.bodies.pop_front()?;
+                    self.enter(body);
                 }
             }
         }
     }
+}
+
+/// Whether `arms` is a single-arm `match` whose pattern cannot fail (no
+/// literal or list sub-pattern; in checked IR a single-arm case pattern only
+/// passes the checker when that case is guaranteed to match).
+fn is_one_arm_irrefutable(arms: &[MatchArm]) -> bool {
+    let [arm] = arms else {
+        return false;
+    };
+    let mut pending = vec![&arm.pattern];
+    while let Some(pattern) = pending.pop() {
+        match pattern {
+            Pattern::Discard | Pattern::Bind(_) => {}
+            Pattern::Wrapper(inner) => pending.push(inner),
+            Pattern::Tuple(elements) => pending.extend(elements),
+            Pattern::Record(fields) | Pattern::Case { fields, .. } => {
+                pending.extend(fields.iter().map(|(_, sub)| sub));
+            }
+            Pattern::Literal(_) | Pattern::List(_) => return false,
+        }
+    }
+    true
 }
 
 /// Whether the callable type `ty` takes an operand.
@@ -667,6 +654,7 @@ mod tests {
             ]
         );
         assert!(!forms.contains(&form::MATCH));
+        assert!(!forms.contains(&form::MATCH_ONE_ARM));
     }
 
     /// The forms no program has first are met where the module documentation

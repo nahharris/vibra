@@ -252,6 +252,92 @@ fn mutually_recursive_functions_are_not_a_cycle() {
     assert!(CheckedProgram::for_entry(set, 2).is_ok());
 }
 
+/// What an entry reaches is one function. The entry first; then, body by
+/// body in the order they were reached, the
+/// module values a body reads, the functions it enters, and the callables it
+/// creates as values, functions before closures, each by ascending index. A
+/// body is listed once, and one that nothing listed reaches is not listed.
+#[test]
+fn the_bodies_an_entry_reaches_are_listed_once_in_one_order() {
+    use vibra_ir::Body;
+
+    let number = || signature(Vec::new(), Type::I32);
+    let thunk = Type::function(FnType::new(Vec::new(), Type::I32));
+    let closure = node(Expr::Closure {
+        closure: Arc::new(ClosureBody {
+            value_type: thunk,
+            slot_count: 0,
+            captures: Vec::new(),
+            defaults: Vec::new(),
+            body: call(5, Vec::new()),
+            entry_guard: None,
+            exit_guard: None,
+        }),
+        captures: Vec::new(),
+    });
+    let valued = node(Expr::Function {
+        function: 4,
+        type_arguments: Vec::new(),
+    });
+    // `main` enters `three` then `one`, reads `one` then `zero`, and creates
+    // the closure then `valued`, in that order of its text: the list is in
+    // none of these orders but in the one above.
+    let main = [
+        call(3, Vec::new()),
+        call(1, Vec::new()),
+        node(Expr::Global(1)),
+        node(Expr::Global(0)),
+        closure,
+        valued,
+    ]
+    .into_iter()
+    .rev()
+    .fold(void(), |body, value| {
+        node(Expr::Let {
+            slot: None,
+            value: Box::new(value),
+            body: Box::new(body),
+        })
+    });
+    let set = build(
+        vec![
+            global("zero", Type::I32, int(0)),
+            global("one", Type::I32, call(2, Vec::new())),
+            global("unread", Type::I32, call(6, Vec::new())),
+        ],
+        vec![
+            function("main", signature(Vec::new(), Type::Void), main, 0),
+            function("one", number(), int(1), 0),
+            function("fromOne", number(), call(1, Vec::new()), 0),
+            function("three", number(), node(Expr::Global(0)), 0),
+            function("valued", number(), int(4), 0),
+            function("inClosure", number(), int(5), 0),
+            function("unreached", number(), call(7, Vec::new()), 0),
+            function("alsoUnreached", number(), int(7), 0),
+        ],
+    )
+    .unwrap();
+    let program = CheckedProgram::for_entry(set, 0).unwrap();
+    assert_eq!(
+        program.reachable(),
+        [
+            // The entry.
+            Body::Function(0),
+            // What `main` reaches: values, functions, callables as values.
+            Body::Global(0),
+            Body::Global(1),
+            Body::Function(1),
+            Body::Function(3),
+            Body::Function(4),
+            Body::Closure(0),
+            // What `one`, the module value, reaches: `fromOne`.
+            Body::Function(2),
+            // What the closure reaches.
+            Body::Function(5),
+        ]
+    );
+}
+
 #[test]
 fn an_entry_that_takes_inputs_or_does_not_exist_is_rejected() {
     let set = build(Vec::new(), vec![identity()]).unwrap();

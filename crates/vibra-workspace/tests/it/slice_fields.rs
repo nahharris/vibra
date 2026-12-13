@@ -15,6 +15,7 @@
 //! and one policy hash are therefore also computed from the preimages the
 //! chapters define, with `sha2` and nothing of `vibra-host`.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -139,9 +140,9 @@ fn library() -> StdlibIdentity {
     }
 }
 
-/// The hash of the policy the directory leaf's recipe holds in `project`,
-/// as `vibra_host::policy::hash` gives it.
-fn recipe_policy_hash(project: &Document) -> String {
+/// Every leaf's policy hash from `project`, as `vibra_host::policy::hash`
+/// gives it (`None` when the leaf's recipe carries no policy).
+fn recipe_leaf_policies(project: &Document) -> BTreeMap<String, Option<String>> {
     let targets = list(required(root(project), "targets"));
     let [target] = targets else {
         panic!("the fixture's project has one target");
@@ -149,14 +150,18 @@ fn recipe_policy_hash(project: &Document) -> String {
     let DataValue::Dict(grants) = required(target, "grants").value() else {
         panic!("`grants` is a dict");
     };
-    let recipe = grants
-        .iter()
-        .find(|entry| atom(entry.key()) == Some(DIRECTORY_LEAF))
-        .expect("the recipe of the directory leaf")
-        .value();
-    let decoded = policy::decode_value(required(recipe, "policy"))
-        .unwrap_or_else(|error| panic!("the recipe's policy decodes: {error:?}"));
-    policy::hash(&decoded)
+    let mut policies = BTreeMap::new();
+    for entry in grants {
+        let leaf = atom(entry.key()).expect("a leaf atom").to_owned();
+        let hash = field(entry.value(), "policy").map(|policy_node| {
+            let decoded = policy::decode_value(policy_node).unwrap_or_else(|error| {
+                panic!("the recipe's policy for `{leaf}` decodes: {error:?}")
+            });
+            policy::hash(&decoded)
+        });
+        policies.insert(leaf, hash);
+    }
+    policies
 }
 
 /// The three computed kinds of one case, from its inputs alone.
@@ -164,17 +169,25 @@ struct Computed {
     revision: String,
     library: StdlibIdentity,
     policy: String,
+    leaf_policies: BTreeMap<String, Option<String>>,
 }
 
 fn computed(case: &str) -> Computed {
     let directory = case_directory(case);
     let snapshot = capture(&directory.join("tree"))
         .unwrap_or_else(|diagnostics| panic!("{case} captures: {diagnostics:?}"));
+    let project = data(&directory.join("tree/project.vibon"));
+    let leaf_policies = recipe_leaf_policies(&project);
+    let policy = leaf_policies
+        .get(DIRECTORY_LEAF)
+        .and_then(|hash| hash.clone())
+        .expect("the directory leaf's recipe carries a policy");
     Computed {
         revision: workspace_revision(&snapshot.revision_records())
             .expect("the revision of the case's tree"),
         library: library(),
-        policy: recipe_policy_hash(&data(&directory.join("tree/project.vibon"))),
+        policy,
+        leaf_policies,
     }
 }
 
@@ -185,85 +198,185 @@ enum Kind {
     /// The `seed` beside a `path`: the declaration the path names, of the
     /// kind its record implies.
     Seed { path: String, kind: &'static str },
-    /// A key of `policies`, or a grant's `policy`.
-    Policy,
+    /// A key of `policies`, or a grant's `policy` when the leaf carries one.
+    Policy(String),
+    /// A grant's `policy` for a provider without a policy (`""`).
+    EmptyPolicy,
 }
 
-/// One computed field of an expectation: where it is, and what it holds.
+/// One owed computed field of an expectation: where it is, what it is
+/// computed from, and what the expectation holds (`None` when absent).
 struct Occurrence {
     field: String,
     kind: Kind,
-    value: String,
+    value: Option<String>,
 }
 
-/// Every computed field of `document`, a `@targetRun.v2` expectation, in
-/// document order.
-fn occurrences(document: &DataNode) -> Vec<Occurrence> {
+/// Every owed computed field of `document`, a `@targetRun.v2` expectation,
+/// enumerated from `computed` (the case's inputs) and the document's event
+/// shapes.
+fn occurrences(document: &DataNode, computed: &Computed) -> Vec<Occurrence> {
     let trace = required(document, "auditTrace");
     let mut found = vec![Occurrence {
         field: "auditTrace.revision".to_owned(),
         kind: Kind::Revision,
-        value: string(required(trace, "revision"))
-            .expect("a string")
-            .to_owned(),
+        value: field(trace, "revision").and_then(string).map(str::to_owned),
     }];
-    walk(trace, "auditTrace", &mut found);
+
+    // Owed policy dictionary entries: every distinct policy hash belonging to
+    // a leaf that startup acquired (`status: @released`).
+    let mut owed_policies: Vec<String> = Vec::new();
+    for record in list(required(document, "startup")) {
+        if atom(required(record, "status")) == Some("@released")
+            && let Some(leaf) = atom(required(record, "binding"))
+            && let Some(Some(hash)) = computed.leaf_policies.get(leaf)
+            && !owed_policies.contains(hash)
+        {
+            owed_policies.push(hash.clone());
+        }
+    }
+
+    let DataValue::Dict(policy_entries) = required(trace, "policies").value() else {
+        panic!("`auditTrace.policies` is a dict");
+    };
+    let mut seen_policy_keys = Vec::new();
+    for (index, entry) in policy_entries.iter().enumerate() {
+        let key = string(entry.key()).map(str::to_owned);
+        if let Some(hash) = &key {
+            seen_policy_keys.push(hash.clone());
+        }
+        let kind = match owed_policies.get(index) {
+            Some(expected_hash) => Kind::Policy(expected_hash.clone()),
+            None => Kind::EmptyPolicy,
+        };
+        found.push(Occurrence {
+            field: format!("auditTrace.policies[{index}].key"),
+            kind,
+            value: key,
+        });
+    }
+    for owed in &owed_policies {
+        if policy_entries.is_empty() || !seen_policy_keys.contains(owed) {
+            // Only add a missing-entry occurrence if the dict had fewer
+            // entries than owed policies (a wrong key in place was already
+            // recorded at `auditTrace.policies[{index}].key`).
+            if policy_entries.len() < owed_policies.len() {
+                found.push(Occurrence {
+                    field: "auditTrace.policies".to_owned(),
+                    kind: Kind::Policy(owed.clone()),
+                    value: None,
+                });
+            }
+        }
+    }
+
+    // Event shapes: every `@startup` event with `status: @acquired` owes a
+    // grant projection; every `@host` event owes a grant projection and
+    // seeds on every declared `typeInfo` in `args` and `result`.
+    for (index, event) in list(required(trace, "events")).iter().enumerate() {
+        let at = format!("auditTrace.events[{index}]");
+        match atom(required(event, "kind")) {
+            Some("@startup") => {
+                if atom(required(event, "status")) == Some("@acquired") {
+                    let grant = required(event, "grant");
+                    collect_grant(grant, &format!("{at}.grant"), computed, &mut found);
+                }
+            }
+            Some("@host") => {
+                let grant = required(event, "grant");
+                collect_grant(grant, &format!("{at}.grant"), computed, &mut found);
+                if let Some(args) = field(event, "args") {
+                    walk_declared_seeds(args, &format!("{at}.args"), &mut found);
+                }
+                if let Some(result) = field(event, "result") {
+                    walk_declared_seeds(result, &format!("{at}.result"), &mut found);
+                }
+            }
+            _ => {}
+        }
+    }
     found
 }
 
-fn walk(node: &DataNode, at: &str, found: &mut Vec<Occurrence>) {
+/// Collects owed policy and interface seed fields from a grant projection.
+fn collect_grant(
+    grant: &DataNode,
+    at: &str,
+    computed: &Computed,
+    found: &mut Vec<Occurrence>,
+) {
+    let issued_by = required(grant, "issuedBy");
+    let leaf = atom(required(issued_by, "leaf"))
+        .unwrap_or_else(|| panic!("{at}.issuedBy.leaf is an atom"));
+    let expected_policy = computed
+        .leaf_policies
+        .get(leaf)
+        .unwrap_or_else(|| panic!("{at}: leaf `{leaf}` is not in project.vibon"));
+    let kind = match expected_policy {
+        Some(hash) => Kind::Policy(hash.clone()),
+        None => Kind::EmptyPolicy,
+    };
+    found.push(Occurrence {
+        field: format!("{at}.policy"),
+        kind,
+        value: field(grant, "policy").and_then(string).map(str::to_owned),
+    });
+
+    let rights = list(required(grant, "rights"));
+    assert!(!rights.is_empty(), "{at}.rights must not be empty");
+    for (index, right) in rights.iter().enumerate() {
+        let right_at = format!("{at}.rights[{index}]");
+        let path = atom(required(right, "path"))
+            .unwrap_or_else(|| panic!("{right_at}.path is an atom"))
+            .to_owned();
+        found.push(Occurrence {
+            field: format!("{right_at}.seed"),
+            kind: Kind::Seed {
+                path,
+                kind: "@interface",
+            },
+            value: field(right, "seed").and_then(string).map(str::to_owned),
+        });
+    }
+}
+
+/// Walks a canonical value tree and collects an owed `@type` seed for every
+/// declared type record (`{kind: @declared path: ...}`).
+fn walk_declared_seeds(node: &DataNode, at: &str, found: &mut Vec<Occurrence>) {
     match node.value() {
         DataValue::Record(fields) => {
-            if let (Some(path), Some(seed)) = (field(node, "path"), field(node, "seed"))
+            if field(node, "kind").and_then(atom) == Some("@declared")
+                && let Some(path) = field(node, "path").and_then(atom)
             {
-                // A type record names a declared type; an entity reference
-                // record, which has no `kind`, is the operation interface
-                // of a grant's `rights`.
-                let kind = match field(node, "kind").map(atom) {
-                    Some(Some("@declared")) => "@type",
-                    None => "@interface",
-                    other => panic!("{at}: a seed in a record of kind {other:?}"),
-                };
                 found.push(Occurrence {
                     field: format!("{at}.seed"),
                     kind: Kind::Seed {
-                        path: atom(path).expect("an atom path").to_owned(),
-                        kind,
+                        path: path.to_owned(),
+                        kind: "@type",
                     },
-                    value: string(seed).expect("a string").to_owned(),
+                    value: field(node, "seed").and_then(string).map(str::to_owned),
                 });
             }
             for field in fields {
-                let below = format!("{at}.{}", field.name());
-                // The empty string is a provider without a policy.
-                match (field.name(), string(field.value())) {
-                    ("policy", Some(hash)) if !hash.is_empty() => {
-                        found.push(Occurrence {
-                            field: below.clone(),
-                            kind: Kind::Policy,
-                            value: hash.to_owned(),
-                        });
-                    }
-                    _ => {}
-                }
-                walk(field.value(), &below, found);
+                walk_declared_seeds(
+                    field.value(),
+                    &format!("{at}.{}", field.name()),
+                    found,
+                );
             }
         }
         DataValue::List(elements) | DataValue::Tuple(elements) => {
             for (index, element) in elements.iter().enumerate() {
-                walk(element, &format!("{at}[{index}]"), found);
+                walk_declared_seeds(element, &format!("{at}[{index}]"), found);
             }
         }
         DataValue::Dict(entries) => {
             for (index, entry) in entries.iter().enumerate() {
-                if at == "auditTrace.policies" {
-                    found.push(Occurrence {
-                        field: format!("{at}[{index}].key"),
-                        kind: Kind::Policy,
-                        value: string(entry.key()).expect("a string key").to_owned(),
-                    });
-                }
-                walk(entry.value(), &format!("{at}[{index}].value"), found);
+                walk_declared_seeds(
+                    entry.value(),
+                    &format!("{at}[{index}].value"),
+                    found,
+                );
             }
         }
         _ => {}
@@ -275,7 +388,8 @@ fn walk(node: &DataNode, at: &str, found: &mut Vec<Occurrence>) {
 fn recomputed(kind: &Kind, computed: &Computed) -> (String, &'static str) {
     match kind {
         Kind::Revision => (computed.revision.clone(), "workspace_revision"),
-        Kind::Policy => (computed.policy.clone(), "vibra_host::policy::hash"),
+        Kind::Policy(hash) => (hash.clone(), "vibra_host::policy::hash"),
+        Kind::EmptyPolicy => (String::new(), "provider without a policy"),
         Kind::Seed { path, kind } => {
             let (module, name) = path.rsplit_once('.').expect("a module and a name");
             (
@@ -286,20 +400,25 @@ fn recomputed(kind: &Kind, computed: &Computed) -> (String, &'static str) {
     }
 }
 
-/// Each computed field of `document` that differs from its function's
-/// value, as its field, what the expectation holds, and what the function
-/// gives.
+/// Each owed computed field of `document` that is missing or differs from its
+/// function's value, as its field, what the expectation holds, and what the
+/// function gives.
 fn differences(document: &DataNode, computed: &Computed) -> Vec<String> {
-    occurrences(document)
+    occurrences(document, computed)
         .into_iter()
         .filter_map(|occurrence| {
             let (expected, function) = recomputed(&occurrence.kind, computed);
-            (occurrence.value != expected).then(|| {
-                format!(
-                    "{}: the expectation holds {}, {function} gives {expected}",
-                    occurrence.field, occurrence.value
-                )
-            })
+            match occurrence.value {
+                None => Some(format!(
+                    "{}: the expectation omits the field, {function} gives {expected}",
+                    occurrence.field
+                )),
+                Some(actual) if actual != expected => Some(format!(
+                    "{}: the expectation holds {actual}, {function} gives {expected}",
+                    occurrence.field
+                )),
+                Some(_) => None,
+            }
         })
         .collect()
 }
@@ -415,7 +534,7 @@ fn atk_slice_computed_fields() {
         // And they equal the expectation's, wherever it holds them: in the
         // projection of the directory leaf's grant, which a run has exactly
         // when the leaf was acquired.
-        let found = occurrences(document);
+        let found = occurrences(document, &computed);
         let seeds = found
             .iter()
             .filter(|occurrence| {
@@ -424,7 +543,7 @@ fn atk_slice_computed_fields() {
             .collect::<Vec<_>>();
         let hashes = found
             .iter()
-            .filter(|occurrence| matches!(occurrence.kind, Kind::Policy))
+            .filter(|occurrence| matches!(occurrence.kind, Kind::Policy(_)))
             .collect::<Vec<_>>();
         assert_eq!(
             !seeds.is_empty(),
@@ -437,10 +556,20 @@ fn atk_slice_computed_fields() {
             "{case}: the policy hash is written exactly when the leaf was acquired"
         );
         for occurrence in seeds {
-            assert_eq!(occurrence.value, seed, "{case}: {}", occurrence.field);
+            assert_eq!(
+                occurrence.value.as_deref(),
+                Some(seed.as_str()),
+                "{case}: {}",
+                occurrence.field
+            );
         }
         for occurrence in hashes {
-            assert_eq!(occurrence.value, hash, "{case}: {}", occurrence.field);
+            assert_eq!(
+                occurrence.value.as_deref(),
+                Some(hash.as_str()),
+                "{case}: {}",
+                occurrence.field
+            );
         }
     }
 
@@ -472,6 +601,71 @@ fn atk_slice_computed_fields() {
             "{difference}"
         );
     }
+
+    // A-08: blanking a policy hash where the leaf's recipe carries a policy
+    // (event 2's `@notes` grant) must be reported at that field, even when
+    // other occurrences remain intact.
+    let blank_policy = text.replacen(
+        &format!("policy: \"{}\"", computed.policy),
+        "policy: \"\"",
+        1,
+    );
+    assert_ne!(blank_policy, text, "event 2 carries the policy hash");
+    let blank_policy_doc = parsed(blank_policy.as_bytes(), "blanked policy copy");
+    let blank_diffs = differences(root(&blank_policy_doc), &computed);
+    let [blank_diff] = blank_diffs.as_slice() else {
+        panic!("one difference for blanked policy: {blank_diffs:#?}");
+    };
+    assert!(
+        blank_diff.starts_with("auditTrace.events[2].grant.policy: "),
+        "{blank_diff}"
+    );
+
+    // A-08: omitting a repeated seed on an entity reference or declared type
+    // must be reported at that field, even when other occurrences remain.
+    let target_seed = format!(" seed: \"{seed}\"");
+    let first_seed_pos = text.find(&target_seed).expect("first DirReadText seed");
+    let second_seed_pos = text[first_seed_pos + target_seed.len()..]
+        .find(&target_seed)
+        .expect("second DirReadText seed")
+        + first_seed_pos
+        + target_seed.len();
+    let mut missing_grant_seed = text.clone();
+    missing_grant_seed
+        .replace_range(second_seed_pos..second_seed_pos + target_seed.len(), "");
+    let missing_grant_seed_doc =
+        parsed(missing_grant_seed.as_bytes(), "missing repeated grant seed");
+    let grant_seed_diffs = differences(root(&missing_grant_seed_doc), &computed);
+    let [grant_seed_diff] = grant_seed_diffs.as_slice() else {
+        panic!("one difference for missing repeated grant seed: {grant_seed_diffs:#?}");
+    };
+    assert!(
+        grant_seed_diff.starts_with("auditTrace.events[3].grant.rights[0].seed: "),
+        "{grant_seed_diff}"
+    );
+
+    let str_seed = computed.library.seed("@std.str", "@type", "Str");
+    let target_type_seed = format!(" seed: \"{str_seed}\"");
+    let first_str_pos = text.find(&target_type_seed).expect("first Str seed");
+    let second_str_pos = text[first_str_pos + target_type_seed.len()..]
+        .find(&target_type_seed)
+        .expect("second Str seed")
+        + first_str_pos
+        + target_type_seed.len();
+    let mut missing_type_seed = text.clone();
+    missing_type_seed
+        .replace_range(second_str_pos..second_str_pos + target_type_seed.len(), "");
+    let missing_type_seed_doc =
+        parsed(missing_type_seed.as_bytes(), "missing repeated type seed");
+    let type_seed_diffs = differences(root(&missing_type_seed_doc), &computed);
+    let [type_seed_diff] = type_seed_diffs.as_slice() else {
+        panic!("one difference for missing repeated type seed: {type_seed_diffs:#?}");
+    };
+    assert!(
+        type_seed_diff
+            .starts_with("auditTrace.events[3].result.typeInfo.arguments[0].seed: "),
+        "{type_seed_diff}"
+    );
 }
 
 /// 06 "Activations and memory": "A comparison MUST state the limits

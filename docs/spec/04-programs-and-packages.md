@@ -1008,8 +1008,8 @@ has `format: @buildIdentity.v2` and then exactly the fields `toolchain`,
 `revision`, `target`, `sources`, `dependencies`, `effects`, `grants`, and
 `registry`, each with the type, order, and sorting it has in `@build.v2`.
 It has no `outputs` and no identity field. It depends on no emitted byte
-and on no target. The toolchain forms it from the same validated inputs as
-the build record and never stores it.
+and on no platform triple. The toolchain forms it from the same validated
+inputs as the build record and never stores it.
 
 The content hash of a `@git` dependency is that of its vendored tree. The
 content hash of a local dependency is the [content hash](#content-hash) of

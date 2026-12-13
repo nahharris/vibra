@@ -10,7 +10,9 @@ Crates: `vibra-build`.
 
 ## Prerequisites
 
-- Read: [questions](../spec-questions.md) Q15, Q17, Q18, Q19, Q22;
+- Read: [questions](../spec-questions.md) Q15, Q17, Q18, Q19, Q22, Q25, and
+  Q26, which must be ruled before this step starts: the step applies its
+  ruling to `sources` (gate 1, finding F-06) before it records the field;
   [architecture](../architecture.md) section 2 and rows I26, I27;
   [04 Build products](../../../../spec/04-programs-and-packages.md#build-products);
   [06 Determinism](../../../../spec/06-runtime.md#determinism-and-observability);
@@ -45,9 +47,11 @@ Proposed: `vibra_build::build_target`, `vibra_build::build_object`;
    from the prepared target's plan, entry shape, ceiling, and header,
    and the span of the target's `name` value in the project file, the
    one `vibra run` reports a missing driver at;
-   compare three lists of host symbols and fail on any difference: the
-   reachable operations of the build identity (step 08), those of the
-   lowered program, and those the descriptor will require; emit.
+   compare the host symbols and fail on any difference: the operations of
+   the lowered program equal the reachable operations of step 08
+   (`reachable_symbols`), and the list the descriptor will require equals
+   the build identity's (`required_symbols`), which adds the operations
+   the startup plan performs (questions, Q22 and Q25); emit.
    Invariant: the function reads the prepared target and the target
    triple, and writes nothing.
 2. `build_target(prepared, options)`: `build_object`, the object written
@@ -74,7 +78,7 @@ Proposed: `vibra_build::build_target`, `vibra_build::build_object`;
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
 | `ATK-native-object-deterministic` | negative | the fixture built twice, from two captures of the tree under different paths and into two work directories; then with a map's iteration order made observable in a copy of the origin table's builder | byte-equal objects; the copy differs and the row fails | 06: "compilation MUST produce byte-identical objects, artifacts, and canonical build data, before signing." |
-| `ATK-native-symbols-equal` | negative | a target whose ceiling names an operation no path performs; then the comparison with one list replaced by the ceiling's | the three lists are equal and omit it; the replaced list fails the build | questions, Q22 |
+| `ATK-native-symbols-equal` | negative | a target whose ceiling names an operation no path performs; then the comparison with one list replaced by the ceiling's | the lowered program's list equals the reachable operations and omits it, and the descriptor's equals the identity's, which adds only what startup performs; the replaced list fails the build | questions, Q22 and Q25 |
 | the fixture's object is admitted | positive | the object's descriptor read back through admission | admitted; the decoded plan equals the prepared target's, and the decoded target origin is the span of the target's `name` in the fixture's project file | 06 Native execution |
 | each failure has its code | negative | each negative position of the failures | the four codes, each with the target and toolchain and no location; no output file | 07: "Native build failures name the exact target and toolchain. They are tool outcomes, not exit codes of the program." |
 | a refusal emits nothing | negative | a program with one refused form | `@tool.unavailable`; no object, no partial file | 06: "It MUST reject an unsupported instruction and MUST NOT emit partial code." |
