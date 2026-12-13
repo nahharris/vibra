@@ -11,6 +11,10 @@ pub enum EmitError {
     /// The program holds something the generator does not emit, named: for a
     /// kind outside `GENERATED`, by `vibra_exec::InstKind::name`.
     Unsupported(&'static str),
+    /// The program holds an intrinsic instruction whose row is outside
+    /// `vibra_nexus_bridge::INTRINSICS`, the rows `nexus_intrinsic` runs. The
+    /// row is named by its wire symbol, such as `str.length`.
+    UnsupportedIntrinsic(String),
     /// A count or a size of the program does not fit what the descriptor can
     /// state, named.
     TooLarge(&'static str),
@@ -30,6 +34,12 @@ impl fmt::Display for EmitError {
             }
             Self::Unsupported(what) => {
                 write!(formatter, "the code generator does not support {what}")
+            }
+            Self::UnsupportedIntrinsic(symbol) => {
+                write!(
+                    formatter,
+                    "the code generator does not support the compiler row `{symbol}`"
+                )
             }
             Self::TooLarge(what) => {
                 write!(formatter, "{what} is too large for the program descriptor")

@@ -124,6 +124,98 @@ fn the_routine_table_is_the_set_of_exported_symbols() {
     assert_eq!(unique, table, "no routine is listed twice");
 }
 
+/// The methods of the context each exported routine of `source` calls on its
+/// session, in the order it first calls them, by routine.
+fn routine_methods(source: &str) -> Vec<(String, Vec<String>)> {
+    let code = code_lines(source)
+        .map(|(_, code)| code)
+        .collect::<Vec<_>>()
+        .join("\n");
+    code.split("#[unsafe(no_mangle)]")
+        .skip(1)
+        .map(|item| {
+            let name = item
+                .split("fn ")
+                .nth(1)
+                .and_then(|rest| rest.split('(').next())
+                .expect("a function after no_mangle");
+            // The item ends at the first brace that closes at the margin.
+            let body = item.split("\n}").next().unwrap_or(item);
+            (name.trim().to_owned(), context_calls(body, "session.ctx."))
+        })
+        .collect()
+}
+
+/// The methods called on `receiver` in `code`, each once, in the order of
+/// their first call. A call may be broken over lines.
+fn context_calls(code: &str, receiver: &str) -> Vec<String> {
+    let dense = code.split_whitespace().collect::<String>();
+    let mut methods = Vec::<String>::new();
+    for call in dense.split(receiver).skip(1) {
+        let method = call
+            .split(|c: char| !c.is_alphanumeric() && c != '_')
+            .next()
+            .unwrap_or_default()
+            .to_owned();
+        if !methods.contains(&method) {
+            methods.push(method);
+        }
+    }
+    methods
+}
+
+/// Each routine performs its instruction or transfer through the methods of
+/// the context its entry of `ROUTINES` names, and through no other: the list
+/// the generator's routine table is compared with is the truth of the source.
+#[test]
+fn each_routine_calls_the_methods_its_entry_names() {
+    let (_, source) = sources()
+        .into_iter()
+        .find(|(path, _)| path.file_name().is_some_and(|name| name == "routines.rs"))
+        .expect("the routines' source");
+    let listed = |routines: &[vibra_nexus_bridge::Routine]| {
+        routines
+            .iter()
+            .map(|routine| {
+                let methods = routine.methods.iter().map(|method| (*method).to_owned());
+                (routine.name.to_owned(), methods.collect::<Vec<_>>())
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(routine_methods(&source), listed(ROUTINES));
+    for routine in ROUTINES {
+        assert!(!routine.methods.is_empty(), "{}", routine.name);
+    }
+
+    // Outside the routines, the session reaches the context only to check an
+    // argument: it reads the running function and a slot, and records the
+    // defect.
+    let helpers = code_lines(&source)
+        .map(|(_, code)| code)
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert_eq!(
+        context_calls(&helpers, "self.ctx."),
+        ["trap", "function", "slot"]
+    );
+
+    // The comparison sees a routine that calls another method than its entry
+    // names, and an entry that names another method than its routine calls.
+    let altered = source.replace(
+        "session.ctx.copy(dst, src)?;",
+        "session.ctx.move_slot(dst, src)?;",
+    );
+    assert_ne!(altered, source);
+    assert_ne!(routine_methods(&altered), listed(ROUTINES));
+    let mut renamed = ROUTINES.to_vec();
+    let copy = renamed
+        .iter_mut()
+        .find(|routine| routine.name == "nexus_copy")
+        .expect("the routine");
+    copy.methods = &["move_slot"];
+    assert_ne!(routine_methods(&source), listed(&renamed));
+}
+
 #[test]
 fn nothing_but_the_routines_and_main_is_exported() {
     for (path, source) in sources() {
@@ -369,6 +461,7 @@ fn a_host_request_cannot_be_made() {
             "nexus_move",
             "nexus_drop",
             "nexus_op",
+            "nexus_intrinsic",
             "nexus_build",
             "nexus_cell",
             "nexus_variant",

@@ -7,6 +7,7 @@ use vibra_codegen::{EmitError, GENERATED, emit};
 use vibra_exec::{
     ConstId, Constant, Inst, InstKind, ScalarClass, ScalarOp, Slot, verified,
 };
+use vibra_ir::external::CompilerIntrinsic;
 use vibra_nexus_eval::STEPPED;
 
 use crate::programs::{block, function, program, ret, scalar};
@@ -53,10 +54,14 @@ fn the_kind_lists_nest() {
     }
 }
 
+/// 06 Native execution: "An executor that does not support an admitted
+/// operation MUST reject the program before running any of it." A row the
+/// bridge does not run is refused by its wire symbol, wherever the instruction
+/// is.
 #[test]
-fn an_intrinsic_anywhere_refuses_the_whole_program() {
-    // The intrinsic is in the last function; the first ones are fine. No
-    // object is produced, so nothing is emitted in part.
+fn a_row_the_bridge_lacks_anywhere_refuses_the_whole_program() {
+    // The intrinsic is in the last function, which nothing calls; the first
+    // ones are fine. No object is produced, so nothing is emitted in part.
     let mut mixed = crate::programs::everything();
     mixed
         .functions
@@ -72,12 +77,60 @@ fn an_intrinsic_anywhere_refuses_the_whole_program() {
         *constant = ConstId(3);
     }
     assert!(mixed.kinds().contains(&InstKind::Intrinsic));
+    assert!(GENERATED.contains(&InstKind::Intrinsic));
+    assert!(!vibra_nexus_bridge::INTRINSICS.contains(&CompilerIntrinsic::StrLength));
     let proof = verified(&mixed).expect("verified");
     for target in TARGETS {
         assert_eq!(
             emit(proof, &target, &inputs(&mixed)).err(),
-            Some(EmitError::Unsupported("Intrinsic"))
+            Some(EmitError::UnsupportedIntrinsic("str.length".to_owned()))
         );
+    }
+    assert_eq!(
+        EmitError::UnsupportedIntrinsic("str.length".to_owned()).to_string(),
+        "the code generator does not support the compiler row `str.length`"
+    );
+}
+
+/// Every row of the registry is generated or refused by its own name: the
+/// rows the bridge runs emit, and a program that holds any other row is no
+/// object.
+#[test]
+fn every_row_is_generated_or_refused_by_name() {
+    let rows = CompilerIntrinsic::all();
+    let mut refused = 0;
+    for row in &rows {
+        if vibra_nexus_bridge::INTRINSICS.contains(row) {
+            continue;
+        }
+        // A row without a rule borrows its operands, whatever they are.
+        let asking = program(vec![function(
+            "main",
+            0,
+            false,
+            2,
+            vec![block(
+                vec![scalar(0, 1), crate::programs::intrinsic(1, *row, &[0])],
+                ret(1),
+            )],
+        )]);
+        let proof = verified(&asking).expect("a registered row verifies");
+        for target in TARGETS {
+            assert_eq!(
+                emit(proof, &target, &inputs(&asking)).err(),
+                Some(EmitError::UnsupportedIntrinsic(row.symbol())),
+                "{}",
+                row.symbol()
+            );
+        }
+        refused += 1;
+    }
+    assert_eq!(refused, rows.len() - 2);
+    let both = crate::programs::compiler_rows();
+    let proof = verified(&both).expect("verified");
+    for target in TARGETS {
+        let result = emit(proof, &target, &inputs(&both));
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 }
 

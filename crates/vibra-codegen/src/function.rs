@@ -5,6 +5,9 @@
 //! for each instruction, a status check after every call, and the terminators
 //! the bridge documents. Nothing is cached in a register across a routine call
 //! and the context pointer is only ever passed back to a routine.
+//!
+//! [`CALLS`] is the table of the routines each kind is emitted as, and an arm
+//! names a routine only through `routine!`, under its own kind.
 
 use std::collections::BTreeMap;
 
@@ -16,17 +19,17 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::Module;
 use vibra_exec::{
-    Block, BlockId, Callee, Function, Inst, IntOp, ObjectKind, ScalarClass, ScalarOp,
-    Slot, Terminator,
+    Block, BlockId, Callee, Function, Inst, InstKind, IntOp, ObjectKind, ScalarClass,
+    ScalarOp, Slot, Terminator,
 };
 use vibra_ir::Trap;
-use vibra_ir::external::IntegerType;
+use vibra_ir::external::{CompilerIntrinsic, IntegerType};
 use vibra_nexus_bridge::{
     CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, INT_TYPE_I8, INT_TYPE_I16,
     INT_TYPE_I32, INT_TYPE_I64, INT_TYPE_U8, INT_TYPE_U16, INT_TYPE_U32, INT_TYPE_U64,
-    KIND_LIST, KIND_RECORD, KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER, MAX_SWITCH_TARGETS,
-    OP_I64_ADD, OP_I64_EQ, OP_I64_LT_S, OP_I64_SUB, OP_INT_ADD, OP_INT_DIV,
-    OP_INT_EQUAL, OP_INT_LESS, OP_INT_MUL, OP_INT_REM, OP_INT_SHIFT_LEFT,
+    INTRINSICS, KIND_LIST, KIND_RECORD, KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER,
+    MAX_SWITCH_TARGETS, OP_I64_ADD, OP_I64_EQ, OP_I64_LT_S, OP_I64_SUB, OP_INT_ADD,
+    OP_INT_DIV, OP_INT_EQUAL, OP_INT_LESS, OP_INT_MUL, OP_INT_REM, OP_INT_SHIFT_LEFT,
     OP_INT_SHIFT_RIGHT, OP_INT_SUB, STATUS_PROCEED, int_op_code, trap_number,
 };
 
@@ -68,20 +71,110 @@ pub const fn op_code(op: ScalarOp) -> u32 {
     }
 }
 
+/// The routines of the bridge the arm of each kind of [`crate::GENERATED`]
+/// calls, by name, in the order of that list. A kind whose arm chooses between
+/// two routines lists both, and `Jump`, which is a jump inside the step
+/// function, lists none.
+///
+/// An arm names a routine only through `routine!`, which names the arm's kind
+/// and compiles only when this table lists the routine under the kind. Each
+/// routine of the bridge's `ROUTINES` names the methods of the context it
+/// performs its instruction through, so this table gives the methods generated
+/// code performs each kind through; the generator's tests hold them to the
+/// methods the stepper's arm of the same kind calls.
+pub const CALLS: &[(InstKind, &[&str])] = &[
+    (InstKind::Scalar, &["nexus_scalar"]),
+    (InstKind::Constant, &["nexus_constant"]),
+    (InstKind::Copy, &["nexus_copy"]),
+    (InstKind::Move, &["nexus_move"]),
+    (InstKind::Drop, &["nexus_drop"]),
+    (InstKind::Op, &["nexus_op"]),
+    (InstKind::Intrinsic, &["nexus_intrinsic"]),
+    (InstKind::Build, &["nexus_build"]),
+    (InstKind::Cell, &["nexus_cell"]),
+    (InstKind::Variant, &["nexus_variant"]),
+    (InstKind::Function, &["nexus_function"]),
+    (InstKind::Jump, &[]),
+    (InstKind::Branch, &["nexus_branch"]),
+    (InstKind::Switch, &["nexus_switch"]),
+    (InstKind::Call, &["nexus_call", "nexus_call_value"]),
+    (
+        InstKind::TailCall,
+        &["nexus_tail_call", "nexus_tail_call_value"],
+    ),
+    (InstKind::Global, &["nexus_global"]),
+    (InstKind::Return, &["nexus_ret"]),
+    (InstKind::Trap, &["nexus_trap"]),
+];
+
+const fn same(left: &[u8], right: &[u8]) -> bool {
+    match (left, right) {
+        ([], []) => true,
+        ([first, left @ ..], [second, right @ ..]) => {
+            *first == *second && same(left, right)
+        }
+        _ => false,
+    }
+}
+
+/// Whether [`CALLS`] lists `routine` under `kind`.
+const fn lists(kind: InstKind, routine: &str) -> bool {
+    let mut rows = CALLS;
+    while let [(listed, routines), rest @ ..] = rows {
+        if same(listed.name().as_bytes(), kind.name().as_bytes()) {
+            let mut routines: &[&str] = routines;
+            while let [first, others @ ..] = routines {
+                if same(first.as_bytes(), routine.as_bytes()) {
+                    return true;
+                }
+                routines = others;
+            }
+        }
+        rows = rest;
+    }
+    false
+}
+
+/// The name of a routine, from the arm of a kind. It compiles only when
+/// [`CALLS`] lists the routine under the kind.
+macro_rules! routine {
+    ($kind:ident, $name:literal) => {{
+        const {
+            assert!(
+                lists(InstKind::$kind, $name),
+                "`CALLS` does not list this routine under this kind"
+            );
+        }
+        $name
+    }};
+}
+
+/// The number `nexus_intrinsic` takes for `row`: its position in the bridge's
+/// list of the rows the context executes, and `None` for a row outside it.
+pub(crate) fn row_number(row: CompilerIntrinsic) -> Option<u32> {
+    let position = INTRINSICS.iter().position(|listed| *listed == row)?;
+    u32::try_from(position).ok()
+}
+
 const NO_ARGS: [BlockArg; 0] = [];
 
 /// The routines a function called, by the id of their declaration, for the
 /// tests that read the Cranelift IR.
 pub(crate) type Callees = BTreeMap<u32, &'static str>;
 
+/// The operand list each global value of a function addresses, by the number
+/// of the global value, for the tests that read the Cranelift IR.
+pub(crate) type Operands = BTreeMap<u32, Vec<u32>>;
+
 /// Translates `function` into `func`, whose signature is the step signature.
+/// Answers the operand lists the function addresses.
 pub(crate) fn translate(
     services: &mut Services<'_>,
     function: &Function,
     func: &mut ir::Function,
     builder_context: &mut FunctionBuilderContext,
     callees: &mut Callees,
-) -> Result<(), EmitError> {
+) -> Result<Operands, EmitError> {
     let frontend = services.module.isa().frontend_config();
     let pointer = services.module.isa().pointer_type();
     let mut builder = FunctionBuilder::new(func, builder_context);
@@ -117,6 +210,7 @@ pub(crate) fn translate(
         blocks,
         refs: BTreeMap::new(),
         callees,
+        operands: Operands::new(),
     };
 
     // The entry hands `resume` to the one switch of the function.
@@ -143,9 +237,9 @@ pub(crate) fn translate(
 
     translator.builder.switch_to_block(invalid);
     let code = trap_number(Trap::InvalidCheckedProgram);
-    let code = translator.imm32(code);
-    let origin = translator.imm32(0);
-    let trapped = translator.call("nexus_trap", &[ctx, code, origin])?;
+    let (code, origin) = (translator.imm32(code), translator.imm32(0));
+    let trapped =
+        translator.call(routine!(Trap, "nexus_trap"), &[ctx, code, origin])?;
     translator.builder.ins().return_(&[trapped]);
 
     translator.builder.switch_to_block(exit);
@@ -156,7 +250,7 @@ pub(crate) fn translate(
     }
     translator.builder.seal_all_blocks();
     translator.builder.finalize(frontend);
-    Ok(())
+    Ok(translator.operands)
 }
 
 struct Translator<'a, 'm, 'f> {
@@ -169,6 +263,7 @@ struct Translator<'a, 'm, 'f> {
     blocks: Vec<Label>,
     refs: BTreeMap<&'static str, FuncRef>,
     callees: &'a mut Callees,
+    operands: Operands,
 }
 
 /// A `u32` as the sign-extended immediate Cranelift expects for an `i32`.
@@ -214,6 +309,7 @@ impl Translator<'_, '_, '_> {
             .services
             .module
             .declare_data_in_func(id, self.builder.func);
+        self.operands.insert(global.as_u32(), values.to_vec());
         let address = self.builder.ins().symbol_value(self.pointer, global);
         Ok((address, length))
     }
@@ -304,23 +400,26 @@ impl Translator<'_, '_, '_> {
                 };
                 let (dst, class) = (self.imm32(dst.0), self.imm32(class));
                 let bits = self.imm64(*bits);
-                self.checked("nexus_scalar", &[ctx, dst, class, bits])
+                self.checked(routine!(Scalar, "nexus_scalar"), &[ctx, dst, class, bits])
             }
             Inst::Constant { dst, constant } => {
                 let (dst, constant) = (self.imm32(dst.0), self.imm32(constant.0));
-                self.checked("nexus_constant", &[ctx, dst, constant])
+                self.checked(
+                    routine!(Constant, "nexus_constant"),
+                    &[ctx, dst, constant],
+                )
             }
             Inst::Copy { dst, src } => {
                 let (dst, src) = (self.imm32(dst.0), self.imm32(src.0));
-                self.checked("nexus_copy", &[ctx, dst, src])
+                self.checked(routine!(Copy, "nexus_copy"), &[ctx, dst, src])
             }
             Inst::Move { dst, src } => {
                 let (dst, src) = (self.imm32(dst.0), self.imm32(src.0));
-                self.checked("nexus_move", &[ctx, dst, src])
+                self.checked(routine!(Move, "nexus_move"), &[ctx, dst, src])
             }
             Inst::Drop { slot } => {
                 let slot = self.imm32(slot.0);
-                self.checked("nexus_drop", &[ctx, slot])
+                self.checked(routine!(Drop, "nexus_drop"), &[ctx, slot])
             }
             Inst::Op { dst, op, args } => {
                 let op = op_code(*op);
@@ -333,7 +432,25 @@ impl Translator<'_, '_, '_> {
                 let dst = self.imm32(dst.0);
                 let op = self.imm32(op);
                 let (left, right) = (self.imm32(left.0), self.imm32(right.0));
-                self.checked("nexus_op", &[ctx, dst, op, left, right])
+                self.checked(routine!(Op, "nexus_op"), &[ctx, dst, op, left, right])
+            }
+            // The origin of the instruction is not passed: the context's
+            // method takes none, as in the stepper's arm.
+            Inst::Intrinsic {
+                dst,
+                intrinsic,
+                args,
+                ..
+            } => {
+                let Some(row) = row_number(*intrinsic) else {
+                    return Err(EmitError::UnsupportedIntrinsic(intrinsic.symbol()));
+                };
+                let (operands, length) = self.list(&slots(args))?;
+                let (row, dst) = (self.imm32(row), self.imm32(dst.0));
+                self.checked(
+                    routine!(Intrinsic, "nexus_intrinsic"),
+                    &[ctx, row, operands, length, dst],
+                )
             }
             Inst::Build {
                 dst,
@@ -352,16 +469,19 @@ impl Translator<'_, '_, '_> {
                 let (cells, length) = self.list(&slots(cells))?;
                 let (dst, kind, variant) =
                     (self.imm32(dst.0), self.imm32(kind), self.imm32(*variant));
-                self.checked("nexus_build", &[ctx, dst, kind, variant, cells, length])
+                self.checked(
+                    routine!(Build, "nexus_build"),
+                    &[ctx, dst, kind, variant, cells, length],
+                )
             }
             Inst::Cell { dst, object, index } => {
                 let (dst, object) = (self.imm32(dst.0), self.imm32(object.0));
                 let index = self.imm32(*index);
-                self.checked("nexus_cell", &[ctx, dst, object, index])
+                self.checked(routine!(Cell, "nexus_cell"), &[ctx, dst, object, index])
             }
             Inst::Variant { dst, object } => {
                 let (dst, object) = (self.imm32(dst.0), self.imm32(object.0));
-                self.checked("nexus_variant", &[ctx, dst, object])
+                self.checked(routine!(Variant, "nexus_variant"), &[ctx, dst, object])
             }
             Inst::Function {
                 dst,
@@ -370,7 +490,10 @@ impl Translator<'_, '_, '_> {
             } => {
                 let (captures, length) = self.list(&slots(captures))?;
                 let (dst, function) = (self.imm32(dst.0), self.imm32(function.0));
-                self.checked("nexus_function", &[ctx, dst, function, captures, length])
+                self.checked(
+                    routine!(Function, "nexus_function"),
+                    &[ctx, dst, function, captures, length],
+                )
             }
             // A kind outside `GENERATED`, which emission refuses before it
             // translates anything.
@@ -416,8 +539,10 @@ impl Translator<'_, '_, '_> {
                 let cond = self.imm32(cond.0);
                 let (then_block, else_block) =
                     (self.imm32(then_block.0), self.imm32(else_block.0));
-                let selector =
-                    self.call("nexus_branch", &[ctx, cond, then_block, else_block])?;
+                let selector = self.call(
+                    routine!(Branch, "nexus_branch"),
+                    &[ctx, cond, then_block, else_block],
+                )?;
                 self.selected(selector)
             }
             Terminator::Switch {
@@ -434,8 +559,10 @@ impl Translator<'_, '_, '_> {
                 let (targets, length) = self.list(&blocks)?;
                 let value = self.imm32(value.0);
                 let default = self.imm32(default.0);
-                let selector =
-                    self.call("nexus_switch", &[ctx, value, targets, length, default])?;
+                let selector = self.call(
+                    routine!(Switch, "nexus_switch"),
+                    &[ctx, value, targets, length, default],
+                )?;
                 self.selected(selector)
             }
             Terminator::Call {
@@ -450,14 +577,14 @@ impl Translator<'_, '_, '_> {
                     Callee::Direct(function) => {
                         let function = self.imm32(function.0);
                         self.finishing(
-                            "nexus_call",
+                            routine!(Call, "nexus_call"),
                             &[ctx, function, list, length, dst, resume],
                         )
                     }
                     Callee::Indirect(slot) => {
                         let slot = self.imm32(slot.0);
                         self.finishing(
-                            "nexus_call_value",
+                            routine!(Call, "nexus_call_value"),
                             &[ctx, slot, list, length, dst, resume],
                         )
                     }
@@ -470,14 +597,14 @@ impl Translator<'_, '_, '_> {
                     Callee::Direct(function) => {
                         let function = self.imm32(function.0);
                         self.finishing(
-                            "nexus_tail_call",
+                            routine!(TailCall, "nexus_tail_call"),
                             &[ctx, function, list, length],
                         )
                     }
                     Callee::Indirect(slot) => {
                         let slot = self.imm32(slot.0);
                         self.finishing(
-                            "nexus_tail_call_value",
+                            routine!(TailCall, "nexus_tail_call_value"),
                             &[ctx, slot, list, length],
                         )
                     }
@@ -495,7 +622,10 @@ impl Translator<'_, '_, '_> {
                     self.imm32(dst.0),
                     self.imm32(resume.0),
                 );
-                let status = self.call("nexus_global", &[ctx, global, dst, resume])?;
+                let status = self.call(
+                    routine!(Global, "nexus_global"),
+                    &[ctx, global, dst, resume],
+                )?;
                 // `STATUS_PROCEED`: the value is ready, carry on at `resume`.
                 // Anything else, `STATUS_CONTINUE` included, is the step's
                 // answer: the initializer's frame was pushed, or a trap.
@@ -515,12 +645,12 @@ impl Translator<'_, '_, '_> {
             }
             Terminator::Return { value } => {
                 let value = self.imm32(value.0);
-                self.finishing("nexus_ret", &[ctx, value])
+                self.finishing(routine!(Return, "nexus_ret"), &[ctx, value])
             }
             Terminator::Trap { trap, origin } => {
                 let code = trap_number(*trap);
                 let (code, origin) = (self.imm32(code), self.imm32(origin.0));
-                self.finishing("nexus_trap", &[ctx, code, origin])
+                self.finishing(routine!(Trap, "nexus_trap"), &[ctx, code, origin])
             }
             // A kind outside `GENERATED`, which emission refuses before it
             // translates anything.

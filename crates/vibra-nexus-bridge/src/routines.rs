@@ -23,10 +23,22 @@
 //!   completed, [`STATUS_TRAP`] when a trap was recorded, and
 //!   [`STATUS_EXHAUSTED`] at the host event. Exceptions are documented on the
 //!   routine.
+//!
+//! # The list
+//!
+//! [`ROUTINES`] names every routine with its C signature and the methods of
+//! [`Context`] it performs its instruction or transfer through. The code
+//! generator imports from that list and from nowhere else, and its tests hold
+//! the methods of each routine to the methods the stepper's arm of the same
+//! kind calls.
 
 use vibra_ir::Trap;
 use vibra_ir::arena::{class, kind};
-use vibra_nexus::{Context, Halt};
+/// The rows of the `@compiler` registry [`nexus_intrinsic`] runs, which are the
+/// rows the context executes. A row crosses the boundary as its position in
+/// this list, so the list is part of the ABI: a row is added at its end.
+pub use vibra_nexus::INTRINSICS;
+use vibra_nexus::{Cell, Context, Halt};
 
 use crate::abi::{
     CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, KIND_LIST, KIND_RECORD, KIND_TUPLE,
@@ -39,6 +51,127 @@ type Done<T> = Result<T, Halt>;
 
 /// The most targets a `nexus_switch` may name.
 pub const MAX_SWITCH_TARGETS: u32 = 1 << 20;
+
+/// An exported routine: the code generator's import list, one entry at a time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Routine {
+    /// The symbol.
+    pub name: &'static str,
+    /// The C prototype, with `NexusContext *` the handle.
+    pub signature: &'static str,
+    /// The methods of [`Context`] the routine performs its instruction or
+    /// transfer through, by name. A routine that chooses between two methods
+    /// lists both. The checks a routine makes of its own arguments are not
+    /// listed: they perform nothing.
+    pub methods: &'static [&'static str],
+}
+
+/// Every routine this crate exports. The single source of truth for the code
+/// generator; a test compares it with the `#[unsafe(no_mangle)]` items of the
+/// sources, and the methods of each entry with the methods the routine's body
+/// calls. The launcher's `main` is not a routine.
+pub const ROUTINES: &[Routine] = &[
+    Routine {
+        name: "nexus_call",
+        signature: "uint32_t nexus_call(NexusContext *, uint32_t function, const uint32_t *args, uint32_t argc, uint32_t dst, uint32_t resume)",
+        methods: &["call"],
+    },
+    Routine {
+        name: "nexus_call_value",
+        signature: "uint32_t nexus_call_value(NexusContext *, uint32_t callee, const uint32_t *args, uint32_t argc, uint32_t dst, uint32_t resume)",
+        methods: &["call_value"],
+    },
+    Routine {
+        name: "nexus_tail_call",
+        signature: "uint32_t nexus_tail_call(NexusContext *, uint32_t function, const uint32_t *args, uint32_t argc)",
+        methods: &["tail_call"],
+    },
+    Routine {
+        name: "nexus_tail_call_value",
+        signature: "uint32_t nexus_tail_call_value(NexusContext *, uint32_t callee, const uint32_t *args, uint32_t argc)",
+        methods: &["tail_call_value"],
+    },
+    Routine {
+        name: "nexus_ret",
+        signature: "uint32_t nexus_ret(NexusContext *, uint32_t slot)",
+        methods: &["ret"],
+    },
+    Routine {
+        name: "nexus_global",
+        signature: "uint32_t nexus_global(NexusContext *, uint32_t global, uint32_t dst, uint32_t resume)",
+        methods: &["global"],
+    },
+    Routine {
+        name: "nexus_trap",
+        signature: "uint32_t nexus_trap(NexusContext *, uint32_t code, uint32_t origin)",
+        methods: &["trap"],
+    },
+    Routine {
+        name: "nexus_scalar",
+        signature: "uint32_t nexus_scalar(NexusContext *, uint32_t dst, uint32_t class, uint64_t bits)",
+        methods: &["scalar"],
+    },
+    Routine {
+        name: "nexus_constant",
+        signature: "uint32_t nexus_constant(NexusContext *, uint32_t dst, uint32_t constant)",
+        methods: &["constant_text", "constant_bytes"],
+    },
+    Routine {
+        name: "nexus_copy",
+        signature: "uint32_t nexus_copy(NexusContext *, uint32_t dst, uint32_t src)",
+        methods: &["copy"],
+    },
+    Routine {
+        name: "nexus_move",
+        signature: "uint32_t nexus_move(NexusContext *, uint32_t dst, uint32_t src)",
+        methods: &["move_slot"],
+    },
+    Routine {
+        name: "nexus_drop",
+        signature: "uint32_t nexus_drop(NexusContext *, uint32_t slot)",
+        methods: &["drop_slot"],
+    },
+    Routine {
+        name: "nexus_op",
+        signature: "uint32_t nexus_op(NexusContext *, uint32_t dst, uint32_t op, uint32_t left, uint32_t right)",
+        methods: &["scalar_op"],
+    },
+    Routine {
+        name: "nexus_intrinsic",
+        signature: "uint32_t nexus_intrinsic(NexusContext *, uint32_t row, const uint32_t *operands, uint32_t count, uint32_t dst)",
+        methods: &["intrinsic"],
+    },
+    Routine {
+        name: "nexus_build",
+        signature: "uint32_t nexus_build(NexusContext *, uint32_t dst, uint32_t kind, uint32_t variant, const uint32_t *cells, uint32_t count)",
+        methods: &["build"],
+    },
+    Routine {
+        name: "nexus_cell",
+        signature: "uint32_t nexus_cell(NexusContext *, uint32_t dst, uint32_t object, uint32_t index)",
+        methods: &["cell"],
+    },
+    Routine {
+        name: "nexus_variant",
+        signature: "uint32_t nexus_variant(NexusContext *, uint32_t dst, uint32_t object)",
+        methods: &["variant_of"],
+    },
+    Routine {
+        name: "nexus_function",
+        signature: "uint32_t nexus_function(NexusContext *, uint32_t dst, uint32_t function, const uint32_t *captures, uint32_t count)",
+        methods: &["make_function"],
+    },
+    Routine {
+        name: "nexus_branch",
+        signature: "uint64_t nexus_branch(NexusContext *, uint32_t cond, uint32_t then_block, uint32_t else_block)",
+        methods: &["branch"],
+    },
+    Routine {
+        name: "nexus_switch",
+        signature: "uint64_t nexus_switch(NexusContext *, uint32_t value, const uint32_t *targets, uint32_t count, uint32_t default_block)",
+        methods: &["switch"],
+    },
+];
 
 /// What a routine can reach: the context and the admitted program. It lives on
 /// the dispatcher's stack for one step, and `*mut NexusContext` is its address.
@@ -87,6 +220,16 @@ impl Session<'_, '_> {
     fn block(&mut self, block: u32) -> Done<u32> {
         if block < self.running()?.blocks {
             Ok(block)
+        } else {
+            Err(self.defect())
+        }
+    }
+
+    /// A slot of the running frame that holds nothing. An empty slot and the
+    /// 32-bit zero are one cell, so a slot that holds that zero is one.
+    fn empty(&mut self, slot: u32) -> Done<u32> {
+        if self.ctx.slot(slot)? == Cell::EMPTY {
+            Ok(slot)
         } else {
             Err(self.defect())
         }
@@ -470,6 +613,35 @@ pub unsafe extern "C" fn nexus_op(
             return Err(session.defect());
         };
         session.ctx.scalar_op(dst, op, left, right)?;
+        Ok(STATUS_CONTINUE)
+    })
+}
+
+/// Runs a row of the `@compiler` registry over the borrowed operand list and
+/// writes its result to the empty slot `dst`. `row` is the position of the row
+/// in [`INTRINSICS`]. A number past that list, an operand count that is not
+/// the row's, an operand that is no value of the row's parameter, and a `dst`
+/// that holds anything but the 32-bit zero an empty slot holds are defects.
+///
+/// # Safety
+///
+/// The contract of the module.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nexus_intrinsic(
+    ctx: *mut NexusContext,
+    row: u32,
+    operands: *const u32,
+    count: u32,
+    dst: u32,
+) -> u32 {
+    routine(ctx, |session| {
+        let operands = session.operands(operands, count)?;
+        let index = usize::try_from(row).unwrap_or(usize::MAX);
+        let Some(row) = INTRINSICS.get(index).copied() else {
+            return Err(session.defect());
+        };
+        let dst = session.empty(dst)?;
+        session.ctx.intrinsic(row, operands, dst)?;
         Ok(STATUS_CONTINUE)
     })
 }

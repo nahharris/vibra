@@ -6,7 +6,7 @@ use vibra_exec::{
     Block, BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst,
     ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
 };
-use vibra_ir::external::CompilerIntrinsic;
+use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
 use vibra_ir::{SourceOrigin, Trap};
 
 pub fn scalar(dst: u32, bits: u64) -> Inst {
@@ -411,6 +411,58 @@ pub fn everything() -> Program {
         ])
 }
 
+/// The two rows of the `@compiler` registry the bridge runs.
+pub const VALID_NAMES: CompilerIntrinsic = CompilerIntrinsic::FsValidNames;
+pub const U8_EQUAL: CompilerIntrinsic =
+    CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Equal);
+
+pub fn intrinsic(dst: u32, row: CompilerIntrinsic, args: &[u32]) -> Inst {
+    Inst::Intrinsic {
+        dst: Slot(dst),
+        intrinsic: row,
+        args: args.iter().copied().map(Slot).collect(),
+        origin: OriginId::NONE,
+    }
+}
+
+/// Both rows the bridge runs, with an intrinsic instruction at each position
+/// of a block: alone between the call that resumes at its block and the call
+/// that ends it (block 1), first (block 2), and last (block 3).
+pub fn compiler_rows() -> Program {
+    let byte = |dst: u32, bits: u64| Inst::Scalar {
+        dst: Slot(dst),
+        class: ScalarClass::I32,
+        bits,
+    };
+    let call = |dst: u32, resume: u32| Terminator::Call {
+        callee: Callee::Direct(FuncId(1)),
+        args: Vec::new(),
+        dst: Slot(dst),
+        resume: BlockId(resume),
+    };
+    let main = function(
+        "main",
+        0,
+        false,
+        10,
+        vec![
+            block(vec![byte(0, 7), byte(1, 7)], call(2, 1)),
+            block(vec![intrinsic(3, U8_EQUAL, &[0, 1])], call(4, 2)),
+            block(
+                vec![
+                    intrinsic(5, U8_EQUAL, &[1, 0]),
+                    constant(6, 0),
+                    build(7, ObjectKind::List, 0, &[6]),
+                ],
+                Terminator::Jump(BlockId(3)),
+            ),
+            block(vec![scalar(8, 0), intrinsic(9, VALID_NAMES, &[7])], ret(9)),
+        ],
+    );
+    let unit = function("unit", 0, false, 1, vec![block(vec![scalar(0, 0)], ret(0))]);
+    program(vec![main, unit]).with_constants(vec![Constant::Str("main.vib".to_owned())])
+}
+
 /// The programs the determinism and object-shape tests use.
 pub fn all() -> Vec<(&'static str, Program)> {
     vec![
@@ -419,10 +471,12 @@ pub fn all() -> Vec<(&'static str, Program)> {
         ("deep", deep(100)),
         ("module-value", module_value()),
         ("everything", everything()),
+        ("compiler-rows", compiler_rows()),
     ]
 }
 
-/// A program with an intrinsic, which the generator refuses.
+/// A program with an intrinsic whose row the bridge does not run, which the
+/// generator refuses.
 pub fn with_intrinsic() -> Program {
     program(vec![function(
         "main",
@@ -432,12 +486,7 @@ pub fn with_intrinsic() -> Program {
         vec![block(
             vec![
                 constant(0, 0),
-                Inst::Intrinsic {
-                    dst: Slot(1),
-                    intrinsic: CompilerIntrinsic::StrLength,
-                    args: vec![Slot(0)],
-                    origin: OriginId::NONE,
-                },
+                intrinsic(1, CompilerIntrinsic::StrLength, &[0]),
             ],
             ret(1),
         )],

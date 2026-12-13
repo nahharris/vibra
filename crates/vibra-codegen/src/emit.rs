@@ -6,11 +6,11 @@ use cranelift_codegen::ir::{AbiParam, types};
 use cranelift_frontend::FunctionBuilderContext;
 use cranelift_module::{FuncId, Linkage, Module};
 use cranelift_object::{ObjectBuilder, ObjectModule};
-use vibra_exec::{InstKind, Program, Verified};
+use vibra_exec::{Inst, InstKind, Program, Verified};
 
 use crate::descriptor::{Inputs, define_program};
 use crate::error::EmitError;
-use crate::function::{Callees, translate};
+use crate::function::{Callees, row_number, translate};
 use crate::services::{Imports, Lists, Services, backend};
 use crate::target::Target;
 
@@ -44,6 +44,9 @@ pub struct Listing {
     pub functions: Vec<String>,
     /// The routine each external declaration (`u0:<id>`) calls.
     pub routines: BTreeMap<u32, &'static str>,
+    /// The operand list each global value (`gv<n>`) of each step function
+    /// addresses, by position of the function.
+    pub lists: Vec<BTreeMap<u32, Vec<u32>>>,
 }
 
 /// Emits `program` for `target`.
@@ -55,9 +58,10 @@ pub struct Listing {
 ///
 /// # Errors
 ///
-/// [`EmitError`] for a program that holds a kind outside [`GENERATED`], a
-/// target the generator does not know, or a size the descriptor cannot
-/// state. No object is produced in that case.
+/// [`EmitError`] for a program that holds a kind outside [`GENERATED`] or an
+/// intrinsic instruction whose row the bridge does not run, a target the
+/// generator does not know, or a size the descriptor cannot state. No object
+/// is produced in that case.
 pub fn emit(
     program: Verified<'_>,
     target: &Target,
@@ -93,6 +97,7 @@ pub const GENERATED: &[InstKind] = &[
     InstKind::Move,
     InstKind::Drop,
     InstKind::Op,
+    InstKind::Intrinsic,
     InstKind::Build,
     InstKind::Cell,
     InstKind::Variant,
@@ -108,14 +113,30 @@ pub const GENERATED: &[InstKind] = &[
 ];
 
 /// Refuses, before anything is generated, a program that holds a kind
-/// outside [`GENERATED`]: an object is never a part of a program.
+/// outside [`GENERATED`], or an intrinsic instruction, reachable or not, whose
+/// row is outside the bridge's `INTRINSICS`: an object is never a part of a
+/// program.
 fn refuse_unsupported(program: &Program) -> Result<(), EmitError> {
-    match program
+    if let Some(kind) = program
         .kinds()
         .into_iter()
         .find(|kind| !GENERATED.contains(kind))
     {
-        Some(kind) => Err(EmitError::Unsupported(kind.name())),
+        return Err(EmitError::Unsupported(kind.name()));
+    }
+    let unsupported = program
+        .functions
+        .iter()
+        .flat_map(|function| &function.blocks)
+        .flat_map(|block| &block.insts)
+        .find_map(|inst| match inst {
+            Inst::Intrinsic { intrinsic, .. } if row_number(*intrinsic).is_none() => {
+                Some(*intrinsic)
+            }
+            _ => None,
+        });
+    match unsupported {
+        Some(row) => Err(EmitError::UnsupportedIntrinsic(row.symbol())),
         None => Ok(()),
     }
 }
@@ -158,10 +179,11 @@ fn build(
     let mut builder_context = FunctionBuilderContext::new();
     let mut callees = Callees::new();
     let mut texts = Vec::new();
+    let mut lists = Vec::new();
     for (function, id) in program.functions.iter().zip(&steps) {
         let mut context = services.module.make_context();
         context.func.signature = step.clone();
-        translate(
+        let operands = translate(
             &mut services,
             function,
             &mut context.func,
@@ -170,6 +192,7 @@ fn build(
         )?;
         if keep_listing {
             texts.push(context.func.display().to_string());
+            lists.push(operands);
         }
         services
             .module
@@ -185,6 +208,7 @@ fn build(
     let listing = keep_listing.then_some(Listing {
         functions: texts,
         routines: callees,
+        lists,
     });
     Ok((Object { bytes }, listing))
 }

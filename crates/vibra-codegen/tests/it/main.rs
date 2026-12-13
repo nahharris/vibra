@@ -1,6 +1,7 @@
 //! Tests of the code generator: determinism, the symbols and relocations of
 //! the object, the descriptor decoded back to the program, the shape of the
-//! Cranelift IR, and totality over the kinds of the execution IR.
+//! Cranelift IR, the routine table against the stepper's, and totality over
+//! the kinds of the execution IR.
 //!
 //! No generated code is executed here: running it needs a linker and is the
 //! work of the package after this one. Run these tests with
@@ -23,6 +24,7 @@ mod determinism;
 mod image;
 mod object_shape;
 mod programs;
+mod routine_table;
 mod totality;
 
 /// Both targets the generator emits for.

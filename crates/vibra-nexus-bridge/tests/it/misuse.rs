@@ -9,7 +9,7 @@
 
 use std::cell::Cell as Counter;
 
-use vibra_nexus::{Context, Outcome, Trap, UNBOUNDED, run};
+use vibra_nexus::{Cell, Context, Outcome, Trap, UNBOUNDED, run};
 use vibra_nexus_bridge::{
     CLASS_I32, CONSTANT_ATOM, CONSTANT_BYTES, CONSTANT_STR, Generated, KIND_LIST,
     KIND_RECORD, KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER, STATUS_CONTINUE,
@@ -96,7 +96,7 @@ extern "C" fn fuzz_step(ctx: Ctx, _resume: u32) -> u32 {
     };
     for _ in 0..8 {
         let count = below(12);
-        match below(20) {
+        match below(21) {
             0 => note(sys::call(ctx, below(6), list(count), slot(), block())),
             1 => note(sys::call_value(ctx, slot(), list(count), slot(), block())),
             2 => note(sys::tail_call(ctx, below(6), list(count))),
@@ -116,6 +116,7 @@ extern "C" fn fuzz_step(ctx: Ctx, _resume: u32) -> u32 {
             16 => note(sys::function(ctx, slot(), below(6), list(count))),
             17 => note_packed(sys::branch(ctx, slot(), block(), block())),
             18 => note_packed(sys::switch(ctx, slot(), list(count), block())),
+            19 => note(sys::intrinsic(ctx, below(4), list(count), slot())),
             _ => note(sys::ret(std::ptr::null_mut(), 0)),
         }
     }
@@ -378,4 +379,339 @@ fn a_traps_number_has_one_definition() {
         assert_eq!(ran.outcome, expected, "number {number}");
     }
     assert_eq!(trap_of_number(u32::MAX), None);
+}
+
+// -- the compiler rows ---------------------------------------------------------
+
+/// One call of `nexus_intrinsic`: the row's number, the operand list (none is
+/// a null pointer) and the count passed with it, and the destination.
+#[derive(Clone, Copy, Debug)]
+struct Probe {
+    row: u32,
+    operands: Option<&'static [u32]>,
+    count: u32,
+    dst: u32,
+}
+
+/// A probe over the whole of `operands`.
+fn probe(row: u32, operands: &'static [u32], dst: u32) -> Probe {
+    Probe {
+        row,
+        operands: Some(operands),
+        count: u32::try_from(operands.len()).unwrap(),
+        dst,
+    }
+}
+
+thread_local! {
+    /// The call the second step of `probe_step` makes.
+    static PROBE: Counter<Probe> = const {
+        Counter::new(Probe { row: 0, operands: None, count: 0, dst: 0 })
+    };
+    /// What `nexus_intrinsic` answered the last `probe_step`.
+    static PROBE_STATUS: Counter<u32> = const { Counter::new(u32::MAX) };
+}
+
+/// The frame `probe_step` prepares.
+const PROBE_SLOTS: u32 = 8;
+/// Two equal bytes, and a third that differs.
+const BYTE: u32 = 0;
+const SAME_BYTE: u32 = 1;
+const OTHER_BYTE: u32 = 3;
+/// A `List(Str)` of one name.
+const NAMES: u32 = 2;
+/// A `str`.
+const NAME: u32 = 4;
+/// A slot that holds nothing, and a second.
+const FREE: u32 = 5;
+const ALSO_FREE: u32 = 6;
+/// A 64-bit cell: the answer of the call between the two steps.
+const WIDE: u32 = 7;
+
+/// A step that fills its frame, calls a function so that a quota of one
+/// yields with the frame filled, and then makes the call of `PROBE` and
+/// returns what the row wrote.
+extern "C" fn probe_step(ctx: Ctx, resume: u32) -> u32 {
+    crate::fixture::counted();
+    sys::status((|| {
+        if resume == 0 {
+            sys::ok(sys::scalar(ctx, BYTE, CLASS_I32, 7))?;
+            sys::ok(sys::scalar(ctx, SAME_BYTE, CLASS_I32, 7))?;
+            sys::ok(sys::scalar(ctx, OTHER_BYTE, CLASS_I32, 9))?;
+            sys::ok(sys::constant(ctx, NAME, 0))?;
+            sys::ok(sys::build(ctx, NAMES, KIND_LIST, 0, &[NAME]))?;
+            sys::ok(sys::constant(ctx, NAME, 0))?;
+            return Ok(sys::call(ctx, 1, &[], WIDE, 1));
+        }
+        let Probe {
+            row,
+            operands,
+            count,
+            dst,
+        } = PROBE.with(Counter::get);
+        let answered = sys::intrinsic_raw(ctx, row, operands, count, dst);
+        PROBE_STATUS.with(|cell| cell.set(answered));
+        sys::ok(answered)?;
+        Ok(sys::ret(ctx, dst))
+    })())
+}
+
+/// A callee that returns a 64-bit zero.
+extern "C" fn wide_step(ctx: Ctx, _resume: u32) -> u32 {
+    crate::fixture::counted();
+    sys::status((|| {
+        sys::ok(sys::scalar(ctx, 0, vibra_nexus_bridge::CLASS_I64, 0))?;
+        Ok(sys::ret(ctx, 0))
+    })())
+}
+
+/// What a context holds: its live bytes, its frames, every slot of the running
+/// frame, and the text its two objects reach.
+#[derive(Debug, PartialEq)]
+struct Held {
+    live: u64,
+    depth: usize,
+    slots: Vec<Cell>,
+    names: Vec<String>,
+    name: String,
+}
+
+fn held(ctx: &mut Context<'_>) -> Held {
+    let slots = (0..PROBE_SLOTS)
+        .map(|slot| ctx.slot(slot).expect("a slot of the frame"))
+        .collect::<Vec<_>>();
+    let reference = |slot: u32| {
+        let index = usize::try_from(slot).unwrap();
+        slots[index].as_ref().expect("a reference")
+    };
+    let (list, name) = (reference(NAMES), reference(NAME));
+    let store = ctx.store();
+    let names = (0..store.len(list).expect("a list"))
+        .map(|index| {
+            let element = store.cell(list, index).expect("an element");
+            store
+                .text(element.as_ref().expect("a reference"))
+                .expect("a `str`")
+        })
+        .collect();
+    Held {
+        live: ctx.live_size(),
+        depth: ctx.depth(),
+        slots,
+        names,
+        name: ctx.store().text(name).expect("a `str`"),
+    }
+}
+
+/// What one probe observed: the status the routine answered, how the run
+/// ended and with what, and what the context held before the call and after
+/// it.
+struct Probed {
+    status: u32,
+    outcome: Outcome,
+    result: Cell,
+    before: Held,
+    after: Option<Held>,
+}
+
+/// Runs `probe_step` with `probe`. The context is read at the yield before
+/// the call and, when the call ended the run in a trap, again after it.
+fn probed(probe: Probe) -> Probed {
+    PROBE.with(|cell| cell.set(probe));
+    PROBE_STATUS.with(|cell| cell.set(u32::MAX));
+    let mut fixture = Fixture::new(vec![
+        function(probe_step, PROBE_SLOTS, 0, false),
+        function(wide_step, 1, 0, false),
+    ]);
+    fixture.constants = vec![text(CONSTANT_STR, "a")];
+    let descriptor = fixture.descriptor();
+    // SAFETY: the fixture owns every table the descriptor addresses.
+    let admitted = unsafe { admit(&descriptor) }.expect("an admissible program");
+    let code = Generated::new(admitted);
+    let mut host = Refusing::default();
+    let mut ctx = Context::new(LIMIT, code.globals(), &mut host);
+    code.start(&mut ctx).expect("room for the entry frame");
+    // A quota of one yields after each step: the step that fills the frame,
+    // then the callee's.
+    assert_eq!(run(&mut ctx, &code, 1), Outcome::Yielded);
+    assert_eq!(run(&mut ctx, &code, 1), Outcome::Yielded);
+    let before = held(&mut ctx);
+    assert_eq!(
+        before.slots[..4],
+        [Cell::i32(7), Cell::i32(7), before.slots[2], Cell::i32(9)]
+    );
+    assert_eq!(before.slots[5..], [Cell::EMPTY, Cell::EMPTY, Cell::i64(0)]);
+    assert_eq!(
+        (before.names.as_slice(), before.name.as_str()),
+        (&["a".to_owned()][..], "a")
+    );
+    let outcome = loop {
+        match run(&mut ctx, &code, 1) {
+            Outcome::Yielded => {}
+            other => break other,
+        }
+    };
+    let after = matches!(outcome, Outcome::Trapped(_)).then(|| held(&mut ctx));
+    let result = ctx.result();
+    drop(ctx);
+    assert_eq!(host.requests, 0, "a compiler row asks nothing of the host");
+    Probed {
+        status: PROBE_STATUS.with(Counter::get),
+        outcome,
+        result,
+        before,
+        after,
+    }
+}
+
+/// The number of a row the bridge runs.
+fn row(symbol: &str) -> u32 {
+    crate::fixture::row(symbol)
+}
+
+/// The positions of the routine with valid operands: each row answers into an
+/// empty slot. `a` is a valid name by `docs/spec/03-effects.md`, "Filesystem
+/// policies"; a `Bool` is a 32-bit cell of `1` for `true` and `0` for `false`.
+#[test]
+fn each_row_answers_over_valid_operands() {
+    let (valid_names, u8_equal) = (row("fs.validNames"), row("u8.equal"));
+    for (what, call, answer) in [
+        ("a valid name", probe(valid_names, &[NAMES], FREE), 1),
+        ("equal bytes", probe(u8_equal, &[BYTE, SAME_BYTE], FREE), 1),
+        (
+            "a byte and itself",
+            probe(u8_equal, &[BYTE, BYTE], ALSO_FREE),
+            1,
+        ),
+        (
+            "unequal bytes",
+            probe(u8_equal, &[BYTE, OTHER_BYTE], FREE),
+            0,
+        ),
+    ] {
+        let ran = probed(call);
+        assert_eq!(ran.status, STATUS_CONTINUE, "{what}");
+        assert_eq!(ran.outcome, Outcome::Completed, "{what}");
+        assert_eq!(ran.result, Cell::i32(answer), "{what}");
+    }
+}
+
+/// Every call the verifier and the generator rule out is the trap of a
+/// toolchain defect, and the context holds after it what it held before: the
+/// same live bytes, the same frames, the same cell in every slot, and the
+/// same text behind each reference.
+#[test]
+fn a_misused_row_is_a_defect_that_leaves_the_store_unchanged() {
+    let (valid_names, u8_equal) = (row("fs.validNames"), row("u8.equal"));
+    let rows = u32::try_from(vibra_nexus_bridge::INTRINSICS.len()).unwrap();
+    assert_eq!((valid_names, u8_equal, rows), (0, 1, 2));
+    let null = |row: u32, count: u32| Probe {
+        row,
+        operands: None,
+        count,
+        dst: FREE,
+    };
+    let counted = |row: u32, operands: &'static [u32], count: u32| Probe {
+        row,
+        operands: Some(operands),
+        count,
+        dst: FREE,
+    };
+    let cases = [
+        // A row the context lacks: the first number past the list, and the
+        // last number there is, with the operands of each row.
+        ("an unknown row", probe(rows, &[NAMES], FREE)),
+        ("an unknown row", probe(rows, &[BYTE, SAME_BYTE], FREE)),
+        ("the last row number", probe(u32::MAX, &[NAMES], FREE)),
+        (
+            "the last row number",
+            probe(u32::MAX, &[BYTE, SAME_BYTE], FREE),
+        ),
+        // A null operand pointer, with the row's count.
+        ("a null list of one", null(valid_names, 1)),
+        ("a null list of two", null(u8_equal, 2)),
+        // A count of zero, with a list and without one.
+        ("no operand", counted(valid_names, &[NAMES], 0)),
+        ("no operand", counted(u8_equal, &[BYTE, SAME_BYTE], 0)),
+        ("no operand and no list", null(valid_names, 0)),
+        ("no operand and no list", null(u8_equal, 0)),
+        // One operand too many, and one too few.
+        ("a second list", probe(valid_names, &[NAMES, NAMES], FREE)),
+        (
+            "a third byte",
+            probe(u8_equal, &[BYTE, SAME_BYTE, OTHER_BYTE], FREE),
+        ),
+        ("one byte", probe(u8_equal, &[BYTE], FREE)),
+        ("one byte of two", counted(u8_equal, &[BYTE, SAME_BYTE], 1)),
+        // More operands than the frame has slots, in a list that long.
+        (
+            "a count past the frame",
+            probe(valid_names, &[NAMES; 9], FREE),
+        ),
+        ("a count past the frame", probe(u8_equal, &[BYTE; 16], FREE)),
+        // A full destination: a scalar, a reference, and the row's operand.
+        // An empty slot holds the 32-bit zero, so every scalar here is another
+        // cell than that one.
+        (
+            "a destination that holds a byte",
+            probe(valid_names, &[NAMES], BYTE),
+        ),
+        (
+            "a destination that holds a `str`",
+            probe(valid_names, &[NAMES], NAME),
+        ),
+        (
+            "a destination that is the operand",
+            probe(valid_names, &[NAMES], NAMES),
+        ),
+        (
+            "a destination that holds a byte",
+            probe(u8_equal, &[BYTE, SAME_BYTE], OTHER_BYTE),
+        ),
+        (
+            "a destination that holds a list",
+            probe(u8_equal, &[BYTE, SAME_BYTE], NAMES),
+        ),
+        (
+            "a destination that is the operand",
+            probe(u8_equal, &[BYTE, SAME_BYTE], BYTE),
+        ),
+        (
+            "a destination that holds 64 bits",
+            probe(u8_equal, &[BYTE, SAME_BYTE], WIDE),
+        ),
+        // A slot outside the frame.
+        (
+            "a destination past the frame",
+            probe(valid_names, &[NAMES], PROBE_SLOTS),
+        ),
+        (
+            "a destination past the frame",
+            probe(u8_equal, &[BYTE, SAME_BYTE], u32::MAX),
+        ),
+        (
+            "an operand past the frame",
+            probe(valid_names, &[PROBE_SLOTS], FREE),
+        ),
+        (
+            "an operand past the frame",
+            probe(u8_equal, &[BYTE, u32::MAX], FREE),
+        ),
+        // An operand that is no value of the row's parameter.
+        ("a byte for the list", probe(valid_names, &[BYTE], FREE)),
+        ("a `str` for the list", probe(valid_names, &[NAME], FREE)),
+        (
+            "an empty slot for the list",
+            probe(valid_names, &[ALSO_FREE], FREE),
+        ),
+        ("a list for a byte", probe(u8_equal, &[BYTE, NAMES], FREE)),
+        ("64 bits for a byte", probe(u8_equal, &[WIDE, BYTE], FREE)),
+    ];
+    for (what, call) in cases {
+        let ran = probed(call);
+        assert_eq!(ran.status, STATUS_TRAP, "{what}: {call:?}");
+        assert_eq!(ran.outcome, DEFECT, "{what}: {call:?}");
+        assert_eq!(ran.after.as_ref(), Some(&ran.before), "{what}: {call:?}");
+        assert_eq!(ran.result, Cell::EMPTY, "{what}: {call:?}");
+    }
 }

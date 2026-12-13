@@ -7,6 +7,7 @@ use std::path::Path;
 use vibra_codegen::emit_with_listing;
 use vibra_exec::{Callee, Function, Inst, Terminator, verified};
 use vibra_ir::Trap;
+use vibra_ir::external::CompilerIntrinsic;
 use vibra_nexus_bridge::trap_of_number;
 
 use crate::programs;
@@ -23,6 +24,7 @@ pub fn inst_routine(inst: &Inst) -> &'static str {
         Inst::Move { .. } => "nexus_move",
         Inst::Drop { .. } => "nexus_drop",
         Inst::Op { .. } => "nexus_op",
+        Inst::Intrinsic { .. } => "nexus_intrinsic",
         Inst::Build { .. } => "nexus_build",
         Inst::Cell { .. } => "nexus_cell",
         Inst::Variant { .. } => "nexus_variant",
@@ -162,6 +164,130 @@ fn trap_calls(text: &str, routines: &BTreeMap<u32, &'static str>) -> Vec<(i32, i
         .collect()
 }
 
+/// One call of `nexus_intrinsic`: the row's number, the operand list its
+/// pointer addresses, the count, and the destination.
+type RowCall = (i32, Vec<u32>, i32, i32);
+
+/// What each call of `nexus_intrinsic` in the text passes after the context.
+/// `lists` is the operand list each global value of the function addresses.
+fn intrinsic_calls(
+    text: &str,
+    routines: &BTreeMap<u32, &'static str>,
+    lists: &BTreeMap<u32, Vec<u32>>,
+) -> Vec<RowCall> {
+    let named = declarations(text, routines);
+    let constants = constants(text);
+    // The global value each `symbol_value` reads the address of.
+    let addresses: BTreeMap<&str, u32> = text
+        .lines()
+        .map(str::trim)
+        .filter_map(|line| {
+            let (value, global) = line.split_once(" = symbol_value.i64 gv")?;
+            Some((value, global.trim().parse().ok()?))
+        })
+        .collect();
+    let constant = |value: &str, line: &str| {
+        *constants
+            .get(value)
+            .unwrap_or_else(|| panic!("`{value}` is no constant: {line}"))
+    };
+    text.lines()
+        .map(str::trim)
+        .filter_map(|line| {
+            let (_, call) = line.split_once(" = call ")?;
+            let (callee, rest) = call.split_once('(')?;
+            if named.get(callee) != Some(&"nexus_intrinsic") {
+                return None;
+            }
+            let (arguments, _) = rest.split_once(')')?;
+            let passed: Vec<&str> = arguments.split(", ").collect();
+            let [_ctx, row, operands, count, dst] = passed.as_slice() else {
+                panic!("`{line}` does not pass a row, a list, a count, and a slot");
+            };
+            let global = addresses
+                .get(operands)
+                .unwrap_or_else(|| panic!("`{operands}` is no address: {line}"));
+            let list = lists
+                .get(global)
+                .unwrap_or_else(|| panic!("`gv{global}` is no operand list: {line}"));
+            Some((
+                constant(row, line),
+                list.clone(),
+                constant(count, line),
+                constant(dst, line),
+            ))
+        })
+        .collect()
+}
+
+/// The number `nexus_intrinsic` takes for `row`: its position in the bridge's
+/// list.
+fn row_number(row: CompilerIntrinsic) -> i32 {
+    let position = vibra_nexus_bridge::INTRINSICS
+        .iter()
+        .position(|listed| *listed == row)
+        .expect("a row the bridge runs");
+    i32::try_from(position).expect("a small list")
+}
+
+/// An intrinsic instruction is one call of `nexus_intrinsic`, wherever it is
+/// in its block: it passes the number of its row, its operand slots in order
+/// as a list in read-only data with their count, and its destination.
+#[test]
+fn an_intrinsic_is_one_call_with_its_row_and_its_slots() {
+    let (valid_names, u8_equal) = (
+        row_number(programs::VALID_NAMES),
+        row_number(programs::U8_EQUAL),
+    );
+    // `fs.validNames` is the first row of the bridge's list and `u8.equal`
+    // the second.
+    assert_eq!((valid_names, u8_equal), (0, 1));
+    let program = programs::compiler_rows();
+    let proof = verified(&program).expect("verified");
+    for target in TARGETS {
+        let (object, listing) =
+            emit_with_listing(proof, &target, &inputs(&program)).expect("listing");
+        assert_eq!(listing.lists.len(), program.functions.len());
+        let main = intrinsic_calls(
+            &listing.functions[0],
+            &listing.routines,
+            &listing.lists[0],
+        );
+        // Block 1: alone between two calls. Block 2: first. Block 3: last.
+        assert_eq!(
+            main,
+            [
+                (u8_equal, vec![0, 1], 2, 3),
+                (u8_equal, vec![1, 0], 2, 5),
+                (valid_names, vec![7], 1, 9),
+            ],
+            "{}",
+            target.triple()
+        );
+        let unit = intrinsic_calls(
+            &listing.functions[1],
+            &listing.routines,
+            &listing.lists[1],
+        );
+        assert_eq!(unit, [], "{}", target.triple());
+
+        // The lists are read-only data of the object, one for each distinct
+        // list in the order of first use: the operands of the three rows,
+        // with the cell of the `Build` between the second and the third.
+        let file = crate::image::parse(object.as_bytes());
+        let image = crate::image::Image::new(&file);
+        for (index, slots) in [&[0_u32, 1][..], &[1, 0], &[6], &[7]].iter().enumerate()
+        {
+            let name = format!("vibra_list_{index}");
+            let place = crate::image::symbol_place(&file, &name).expect("a list");
+            let bytes: Vec<u8> =
+                slots.iter().flat_map(|slot| slot.to_le_bytes()).collect();
+            assert_eq!(image.bytes(place, bytes.len()), bytes, "{name}");
+        }
+        assert_eq!(crate::image::symbol_place(&file, "vibra_list_4"), None);
+    }
+}
+
 /// The text of each CLIF block of a function.
 fn clif_blocks(text: &str) -> Vec<Vec<&str>> {
     let mut blocks: Vec<Vec<&str>> = Vec::new();
@@ -253,6 +379,7 @@ fn the_generated_ir_matches_the_fixture_shape() {
         ("deep", programs::deep(10)),
         ("module-value", programs::module_value()),
         ("everything", programs::everything()),
+        ("compiler-rows", programs::compiler_rows()),
     ];
     for (name, program) in &programs {
         let proof = verified(program).expect("verified");
@@ -326,6 +453,10 @@ fn a_trap_keeps_its_number() {
     }
 }
 
+/// A call site of `nexus_trap` in the generator's source: the generator names
+/// a routine through `routine!`, under the kind of the arm.
+const TRAP_SITE: &str = "routine!(Trap, \"nexus_trap\")";
+
 /// The number of a trap is written in the bridge and nowhere in the
 /// generator: each call of `nexus_trap` the generator emits takes its number
 /// from the bridge's `trap_number`, and the generator's source neither
@@ -334,6 +465,7 @@ fn a_trap_keeps_its_number() {
 fn the_generator_holds_no_trap_number() {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut emitted = 0;
+    let mut tabled = 0;
     let mut imported = false;
     for entry in std::fs::read_dir(&directory).expect("the generator's sources") {
         let path = entry.expect("a source").path();
@@ -353,7 +485,7 @@ fn the_generator_holds_no_trap_number() {
                 assert!(!line.contains(forbidden), "{place} names `{forbidden}`");
             }
             imported |= line.contains("trap_number,");
-            if !line.contains("\"nexus_trap\"") {
+            if !line.contains(TRAP_SITE) {
                 continue;
             }
             // The call passes the context, the number, and the origin, and
@@ -372,13 +504,23 @@ fn the_generator_holds_no_trap_number() {
             .iter()
             .filter(|line| line.contains("trap_number("))
             .count();
-        let sites = code
+        let sites = code.iter().filter(|line| line.contains(TRAP_SITE)).count();
+        assert_eq!(uses, sites, "{}", path.display());
+        // And the routine is named nowhere else, but in the table of the
+        // routines of each kind.
+        let named = code
             .iter()
             .filter(|line| line.contains("\"nexus_trap\""))
             .count();
-        assert_eq!(uses, sites, "{}", path.display());
+        let listed = code
+            .iter()
+            .filter(|line| line.contains("(InstKind::Trap, &[\"nexus_trap\"]),"))
+            .count();
+        assert_eq!(named, sites + listed, "{}", path.display());
+        tabled += listed;
     }
     // The trap of an unknown block and the trap a program names.
     assert_eq!(emitted, 2);
+    assert_eq!(tabled, 1, "the table lists the routine once");
     assert!(imported, "`trap_number` is the bridge's");
 }

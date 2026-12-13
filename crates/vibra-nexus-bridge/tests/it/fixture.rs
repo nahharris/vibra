@@ -12,9 +12,9 @@ use vibra_ir::{Trap, Value};
 use vibra_nexus::{Cell, Context, Outcome, Stats, run};
 use vibra_nexus_bridge as bridge;
 use vibra_nexus_bridge::{
-    CLASS_I64, CONSTANT_STR, Generated, KIND_TUPLE, KIND_VARIANT, OP_I64_ADD,
-    OP_I64_EQ, OP_I64_SUB, VibraConstant, VibraFunction, VibraOrigin, VibraProgram,
-    VibraStep, VibraTable, admit,
+    CLASS_I64, CONSTANT_STR, Generated, KIND_LIST, KIND_TUPLE, KIND_VARIANT,
+    OP_I64_ADD, OP_I64_EQ, OP_I64_SUB, VibraConstant, VibraFunction, VibraOrigin,
+    VibraProgram, VibraStep, VibraTable, admit,
 };
 
 use crate::sys::{self, Ctx, block, ok, status};
@@ -471,4 +471,115 @@ pub fn entry_trap_without_origin(trap: Trap) -> Fixture {
     let fixture = entry_trap(trap);
     ENTRY_ORIGIN.with(|cell| cell.set(0));
     fixture
+}
+
+// -- the compiler rows ---------------------------------------------------------
+
+thread_local! {
+    /// How many names the next step of a `fs.validNames` fixture asks about:
+    /// the constants of the fixture, in order.
+    pub static NAMES: Counter<u32> = const { Counter::new(0) };
+    /// The two cells the next step of `u8_equal` compares.
+    pub static BYTES: Counter<(u64, u64)> = const { Counter::new((0, 0)) };
+}
+
+/// The number `nexus_intrinsic` takes for the row whose wire symbol is
+/// `symbol`: its position in the list of the rows the bridge runs.
+pub fn row(symbol: &str) -> u32 {
+    let position = bridge::INTRINSICS
+        .iter()
+        .position(|row| row.symbol() == symbol)
+        .expect("a row the bridge runs");
+    u32::try_from(position).unwrap()
+}
+
+/// Builds the `List(Str)` of the fixture's names in slot `NAMES`, through one
+/// slot for each name, and asks `fs.validNames` of it into the slot after,
+/// which it answers.
+fn ask_valid_names(ctx: Ctx) -> Result<u32, u32> {
+    let names = NAMES.with(Counter::get);
+    let cells = (0..names).collect::<Vec<u32>>();
+    for slot in &cells {
+        ok(sys::constant(ctx, *slot, *slot))?;
+    }
+    ok(sys::build(ctx, names, KIND_LIST, 0, &cells))?;
+    ok(sys::intrinsic(
+        ctx,
+        row("fs.validNames"),
+        &[names],
+        names + 1,
+    ))?;
+    Ok(names + 1)
+}
+
+extern "C" fn valid_names_main(ctx: Ctx, _resume: u32) -> u32 {
+    counted();
+    status((|| {
+        let answer = ask_valid_names(ctx)?;
+        Ok(sys::ret(ctx, answer))
+    })())
+}
+
+fn names_fixture(names: &[&'static str], functions: Vec<VibraFunction>) -> Fixture {
+    NAMES.with(|cell| cell.set(u32::try_from(names.len()).unwrap()));
+    let mut fixture = Fixture::new(functions);
+    fixture.constants = names.iter().map(|name| text(CONSTANT_STR, name)).collect();
+    fixture
+}
+
+/// An entry that returns the answer of `fs.validNames` over `names`.
+pub fn valid_names(names: &[&'static str]) -> Fixture {
+    let slots = u32::try_from(names.len()).unwrap() + 2;
+    names_fixture(names, vec![function(valid_names_main, slots, 0, false)])
+}
+
+extern "C" fn valid_names_then_call_main(ctx: Ctx, resume: u32) -> u32 {
+    counted();
+    let names = NAMES.with(Counter::get);
+    status((|| {
+        if resume == 0 {
+            ask_valid_names(ctx)?;
+            return Ok(sys::call(ctx, 1, &[], names + 2, 1));
+        }
+        Ok(sys::ret(ctx, names + 1))
+    })())
+}
+
+extern "C" fn unit(ctx: Ctx, _resume: u32) -> u32 {
+    counted();
+    status((|| {
+        ok(sys::scalar(ctx, 0, CLASS_I64, 0))?;
+        Ok(sys::ret(ctx, 0))
+    })())
+}
+
+/// An entry that asks `fs.validNames` of `names`, calls a function that
+/// returns at once, and returns the answer: two checkpoints before the last
+/// step, the first of them after the row.
+pub fn valid_names_before_a_call(names: &[&'static str]) -> Fixture {
+    let slots = u32::try_from(names.len()).unwrap() + 3;
+    names_fixture(
+        names,
+        vec![
+            function(valid_names_then_call_main, slots, 0, false),
+            function(unit, 1, 0, false),
+        ],
+    )
+}
+
+extern "C" fn u8_equal_main(ctx: Ctx, _resume: u32) -> u32 {
+    counted();
+    let (left, right) = BYTES.with(Counter::get);
+    status((|| {
+        ok(sys::scalar(ctx, 0, bridge::CLASS_I32, left))?;
+        ok(sys::scalar(ctx, 1, bridge::CLASS_I32, right))?;
+        ok(sys::intrinsic(ctx, row("u8.equal"), &[0, 1], 2))?;
+        Ok(sys::ret(ctx, 2))
+    })())
+}
+
+/// An entry that returns the answer of `u8.equal` over two 32-bit cells.
+pub fn u8_equal(left: u64, right: u64) -> Fixture {
+    BYTES.with(|cell| cell.set((left, right)));
+    Fixture::new(vec![function(u8_equal_main, 3, 0, false)])
 }

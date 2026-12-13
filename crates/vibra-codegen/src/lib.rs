@@ -16,7 +16,8 @@
 //!   `nexus_switch` and continue at the block they answer; `Call`,
 //!   `TailCall`, `Return`, and `Trap` call their routine and return its
 //!   status; `Global` carries on at its resume block when the routine answers
-//!   `STATUS_PROCEED` and returns the status otherwise;
+//!   `STATUS_PROCEED` and returns the status otherwise. [`CALLS`] names the
+//!   routines of each kind;
 //! - no generated function calls another one, and none touches memory through
 //!   the context pointer: the only calls are to the routines, and operand
 //!   lists are `u32` slot indices in read-only data;
@@ -28,7 +29,9 @@
 //! and the [`Inputs`], and on nothing else. It is all or nothing: the
 //! generator emits the kinds of [`GENERATED`], and a program that holds any
 //! other kind is an [`EmitError`] that names the kind, with no part of the
-//! program emitted.
+//! program emitted. An intrinsic instruction reaches `nexus_intrinsic` with
+//! the position of its row in the bridge's `INTRINSICS`, and a program that
+//! holds a row outside that list is an [`EmitError`] that names the row.
 //!
 //! A trap reaches `nexus_trap` as the number the bridge's `trap_number` gives
 //! it: the bridge defines the number of a trap, and this crate writes none.
@@ -45,5 +48,5 @@ mod target;
 pub use descriptor::Inputs;
 pub use emit::{GENERATED, Listing, Object, emit, emit_with_listing};
 pub use error::EmitError;
-pub use function::op_code;
+pub use function::{CALLS, op_code};
 pub use target::{SUPPORTED_TRIPLES, Target};

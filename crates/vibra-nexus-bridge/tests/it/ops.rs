@@ -1,5 +1,6 @@
 //! The wire encoding of `nexus_op`: one mapping from the runtime's operations to
-//! codes and back, held to every operation and to every code.
+//! codes and back, held to every operation and to every code. And the wire
+//! number of a row of `nexus_intrinsic`.
 
 use std::collections::BTreeMap;
 
@@ -65,4 +66,19 @@ fn every_code_that_decodes_is_the_code_of_its_operation() {
         }
     }
     assert_eq!(decode_scalar_op(u32::MAX), None);
+}
+
+/// A compiler row crosses to `nexus_intrinsic` as its position in the bridge's
+/// list, which is the list of the rows the context executes: `fs.validNames`
+/// is row 0 and `u8.equal` row 1, and a later row takes the next number.
+#[test]
+fn a_row_number_is_the_position_of_the_row_the_context_executes() {
+    assert_eq!(vibra_nexus_bridge::INTRINSICS, vibra_nexus::INTRINSICS);
+    let symbols = vibra_nexus_bridge::INTRINSICS
+        .iter()
+        .map(|row| row.symbol())
+        .collect::<Vec<_>>();
+    assert_eq!(symbols, ["fs.validNames", "u8.equal"]);
+    assert_eq!(crate::fixture::row("fs.validNames"), 0);
+    assert_eq!(crate::fixture::row("u8.equal"), 1);
 }

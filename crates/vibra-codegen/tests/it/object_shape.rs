@@ -67,6 +67,101 @@ fn the_object_defines_exactly_the_expected_symbols() {
     }
 }
 
+/// The undefined symbols of the object in `bytes`, and those of them that are
+/// no routine of the bridge's list.
+fn imports(bytes: &[u8]) -> (BTreeSet<String>, BTreeSet<String>) {
+    let routines = routine_names();
+    let undefined = image::undefined(&image::parse(bytes));
+    let foreign = undefined
+        .iter()
+        .filter(|symbol| !routines.contains(symbol.as_str()))
+        .cloned()
+        .collect();
+    (undefined, foreign)
+}
+
+/// An object for `triple` that imports the functions `names` and defines
+/// nothing, written with the object writer the generator uses.
+fn object_importing(triple: &str, names: &[&str]) -> Vec<u8> {
+    use cranelift_codegen::{isa, settings};
+    use cranelift_module::{Linkage, Module, default_libcall_names};
+    use cranelift_object::{ObjectBuilder, ObjectModule};
+
+    let flags = settings::Flags::new(settings::builder());
+    let isa = isa::lookup_by_name(triple)
+        .expect("a triple Cranelift knows")
+        .finish(flags)
+        .expect("a target");
+    let builder =
+        ObjectBuilder::new(isa, "imports", default_libcall_names()).expect("a writer");
+    let mut module = ObjectModule::new(builder);
+    let signature = module.make_signature();
+    for name in names {
+        module
+            .declare_function(name, Linkage::Import, &signature)
+            .expect("an import");
+    }
+    module.finish().emit().expect("an object")
+}
+
+/// 06 Native execution: "Generated code names slots and calls runtime
+/// routines." Row I30: the undefined symbols of the object of every program
+/// of the suite are routines of the bridge's list, and an object with one
+/// more undefined symbol is seen.
+#[test]
+fn atk_native_imports_closed() {
+    // The programs of the suite, and the example the execution IR gives for
+    // each kind the generator emits.
+    let mut suite = programs::all()
+        .into_iter()
+        .map(|(name, program)| (name.to_owned(), program))
+        .collect::<Vec<_>>();
+    for kind in vibra_codegen::GENERATED {
+        suite.push((format!("the example of {}", kind.name()), kind.example()));
+    }
+    let mut imported = BTreeSet::new();
+    for (name, program) in &suite {
+        for target in TARGETS {
+            let object = emitted(program, &target);
+            let (undefined, foreign) = imports(object.as_bytes());
+            let context = format!("{name} for {}", target.triple());
+            assert_eq!(foreign, BTreeSet::new(), "{context}");
+            // The reading sees imports: every step calls the trap of a block
+            // it has no code for.
+            assert!(undefined.contains("nexus_trap"), "{context}");
+            imported.extend(undefined);
+        }
+    }
+    // Together the suite imports every routine of the list.
+    let routines = routine_names()
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<BTreeSet<_>>();
+    assert_eq!(imported, routines);
+
+    // The protection: an object the test writes, with a routine and one more
+    // undefined symbol.
+    for target in TARGETS {
+        let closed = object_importing(target.triple(), &["nexus_ret"]);
+        let (undefined, foreign) = imports(&closed);
+        assert_eq!(undefined, BTreeSet::from(["nexus_ret".to_owned()]));
+        assert_eq!(foreign, BTreeSet::new(), "{}", target.triple());
+
+        let open = object_importing(target.triple(), &["nexus_ret", "nexus_extra"]);
+        let (undefined, foreign) = imports(&open);
+        assert_eq!(
+            undefined,
+            BTreeSet::from(["nexus_extra".to_owned(), "nexus_ret".to_owned()])
+        );
+        assert_eq!(
+            foreign,
+            BTreeSet::from(["nexus_extra".to_owned()]),
+            "{}",
+            target.triple()
+        );
+    }
+}
+
 /// The routines the instructions and terminators of `program` need, and the
 /// trap every step uses for a block it has no code for.
 fn needed_routines(program: &Program) -> BTreeSet<&'static str> {

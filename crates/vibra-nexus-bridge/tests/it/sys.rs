@@ -88,6 +88,35 @@ pub fn op(ctx: Ctx, dst: u32, op: u32, left: u32, right: u32) -> u32 {
     unsafe { bridge::nexus_op(ctx, dst, op, left, right) }
 }
 
+pub fn intrinsic(ctx: Ctx, row: u32, operands: &[u32], dst: u32) -> u32 {
+    // SAFETY: `ctx` is the running step's handle; `operands` outlives the call.
+    unsafe { bridge::nexus_intrinsic(ctx, row, ptr(operands), count(operands), dst) }
+}
+
+/// `nexus_intrinsic` with the operand pointer and the count given apart, for
+/// the calls no operand list makes: a null pointer with a count, and a count
+/// that is not the list's length. `operands` is null or addresses at least
+/// `count` slot indices.
+pub fn intrinsic_raw(
+    ctx: Ctx,
+    row: u32,
+    operands: Option<&[u32]>,
+    count: u32,
+    dst: u32,
+) -> u32 {
+    let pointer = match operands {
+        Some(list) => {
+            assert!(usize::try_from(count).is_ok_and(|count| count <= list.len()));
+            list.as_ptr()
+        }
+        None => std::ptr::null(),
+    };
+    // SAFETY: `ctx` is the running step's handle. The pointer addresses
+    // `count` readable `u32` that outlive the call, or is null, and the
+    // routine refuses a null pointer before it reads through it.
+    unsafe { bridge::nexus_intrinsic(ctx, row, pointer, count, dst) }
+}
+
 pub fn build(ctx: Ctx, dst: u32, kind: u32, variant: u32, cells: &[u32]) -> u32 {
     // SAFETY: `ctx` is the running step's handle; `cells` outlives the call.
     unsafe { bridge::nexus_build(ctx, dst, kind, variant, ptr(cells), count(cells)) }
