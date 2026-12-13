@@ -551,6 +551,14 @@ fn call_items<'p>(
     }
 }
 
+// The hand-built IR the tests of `vibra-ir` build on, under the lints of
+// that crate's test target. Declared at the crate root: a path under an
+// inline module resolves through a directory named after the module.
+#[cfg(test)]
+#[allow(dead_code, clippy::expect_used, clippy::unwrap_used)]
+#[path = "../../vibra-ir/tests/it/fixtures.rs"]
+mod fixtures;
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -567,13 +575,10 @@ mod tests {
 
     use super::{Item, Walk, form, function_items};
 
-    // The hand-built IR the tests of `vibra-ir` build on, under the lints of
-    // that crate's test target.
-    #[allow(dead_code, clippy::expect_used)]
-    #[path = "../../../vibra-ir/tests/it/fixtures.rs"]
-    mod fixtures;
-
-    use fixtures::{call, function, global, int, library_definitions, node, signature};
+    use super::fixtures;
+    use super::fixtures::{
+        call, function, global, int, library_definitions, node, signature,
+    };
 
     fn int_function(name: &str, body: vibra_ir::Node) -> vibra_ir::CheckedFunction {
         function(name, signature(Vec::new(), Type::I32), body, 0)
