@@ -8,6 +8,8 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use vibra_conformance::differential::{self, ExecutorReport};
+use vibra_conformance::parity::{self, Inventory, PARITY_FILE_NAME, ParityError};
 use vibra_conformance::{CaseStatus, ConformanceRunner, Corpus, standard_dispatcher};
 
 fn main() -> ExitCode {
@@ -26,7 +28,9 @@ fn run() -> Result<(), String> {
     if corpus.is_empty() {
         return Err("corpus is empty".to_owned());
     }
+    let inventory = read_inventory(corpus.root())?;
     let report = ConformanceRunner::new(standard_dispatcher()).run(&corpus);
+    let executors = differential::executor_reports(&corpus, &report, &inventory);
     for case in report.cases() {
         match &case.status {
             CaseStatus::Passed => println!("PASS {}", case.case_id),
@@ -44,11 +48,35 @@ fn run() -> Result<(), String> {
     for (profile, counts) in report.profile_counts() {
         println!("{profile} conformance: {counts}");
     }
+    for executor in &executors {
+        println!("{executor}");
+    }
     println!("conformance total: {}", report.total());
-    if report.is_success() {
+    let executor_failed = executors.iter().any(ExecutorReport::has_failures);
+    if report.is_success() && !executor_failed {
         Ok(())
+    } else if executor_failed {
+        Err("one or more differential executor matches failed".to_owned())
     } else {
         Err("one or more cases did not pass".to_owned())
+    }
+}
+
+/// Reads `native-parity.tsv` from the parent of `corpus_root` when present; a
+/// synthetic corpus without the file uses an empty inventory.
+fn read_inventory(corpus_root: &std::path::Path) -> Result<Inventory, String> {
+    let Some(conformance_root) = corpus_root.parent() else {
+        return Ok(Inventory::default());
+    };
+    let path = conformance_root.join(PARITY_FILE_NAME);
+    match parity::read(&path) {
+        Ok(inventory) => Ok(inventory),
+        Err(ParityError::Io { source, .. })
+            if source.kind() == std::io::ErrorKind::NotFound =>
+        {
+            Ok(Inventory::default())
+        }
+        Err(error) => Err(error.to_string()),
     }
 }
 

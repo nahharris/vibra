@@ -15,6 +15,7 @@ mod architecture_boundary;
 mod coverage;
 mod deep_nesting;
 mod diagnostic_registry;
+mod differential;
 mod effect_rows;
 mod encoding_readback;
 mod engine_reads;

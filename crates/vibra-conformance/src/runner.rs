@@ -409,11 +409,7 @@ fn matches(
         };
         let same = match key {
             "formatted" => actual.as_bytes() == snapshot.as_slice(),
-            "targetRun" => same_document(
-                path,
-                &without_failure_messages(&snapshot),
-                &String::from_utf8_lossy(&without_failure_messages(actual.as_bytes())),
-            )?,
+            "targetRun" => same_observation(Some(path), &snapshot, actual)?,
             _ => same_document(path, &snapshot, actual)?,
         };
         if !same {
@@ -421,6 +417,31 @@ fn matches(
         }
     }
     Ok(())
+}
+
+/// Whether two `@targetRun.v2` observation documents are equal as decoded
+/// values once the `message` of each `failure` record is projected away.
+///
+/// Chapter 06 places a failure's `message` outside the contract: conformance
+/// compares the record by its fields and its `code` only. The corpus runner
+/// and the differential harness both call this function, so there is one
+/// comparison.
+///
+/// # Errors
+///
+/// Returns an error message when either document is not valid VIBON.
+pub fn same_observation(
+    path: Option<&str>,
+    expected: &[u8],
+    observed: &str,
+) -> Result<bool, String> {
+    let expected = without_failure_messages(expected);
+    let observed = without_failure_messages(observed.as_bytes());
+    same_document(
+        path.unwrap_or("<expected>"),
+        &expected,
+        &String::from_utf8_lossy(&observed),
+    )
 }
 
 /// Whether a VIBON snapshot and an observation are one decoded value.
@@ -454,7 +475,7 @@ fn same_document(path: &str, snapshot: &[u8], actual: &str) -> Result<bool, Stri
 /// written as `""`: a startup failure is compared by its code and its
 /// fields, and its message is text for a person, as a diagnostic's is. A
 /// document that does not decode is returned as it is.
-fn without_failure_messages(document: &[u8]) -> Vec<u8> {
+pub(crate) fn without_failure_messages(document: &[u8]) -> Vec<u8> {
     let parsed = vibra_syntax::parse_data(None, document);
     let Some(root) = parsed.value() else {
         return document.to_vec();
@@ -493,6 +514,9 @@ fn without_failure_messages(document: &[u8]) -> Vec<u8> {
     let mut written = Vec::with_capacity(document.len());
     let mut at = 0;
     for span in messages {
+        if span.start() < at {
+            continue;
+        }
         written.extend_from_slice(document.get(at..span.start()).unwrap_or_default());
         written.extend_from_slice(b"\"\"");
         at = span.end();
