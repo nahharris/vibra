@@ -92,9 +92,9 @@ pub fn emit_with_listing(
 /// other kind, by the kind's name, before it generates anything.
 ///
 /// `EntryParams` is the kind of a program whose entry has parameters. It is
-/// no instruction, and nothing is emitted for it: a parameter is one of the
-/// first slots of the frame the entry's function declares, which the run of
-/// the entry fills before the first step.
+/// no instruction, and no code is emitted for it: a parameter is a row of the
+/// descriptor and one of the first slots of the frame the entry's function
+/// declares, which the run of the entry fills before the first step.
 pub const GENERATED: &[InstKind] = &[
     InstKind::Scalar,
     InstKind::Constant,
@@ -208,7 +208,7 @@ fn build(
     }
     drop(services);
 
-    define_program(&mut module, program, *inputs, &steps, &symbols)?;
+    define_program(&mut module, program, target, inputs, &steps, &symbols)?;
 
     let bytes = module.finish().emit().map_err(backend)?;
     let listing = keep_listing.then_some(Listing {

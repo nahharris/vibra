@@ -273,9 +273,10 @@ fn the_table_has_one_row_for_each_generated_kind() {
 }
 
 /// The generator's source names the parameters of the entry in its table and
-/// nowhere else: no arm, and no other code, emits anything for them.
+/// in the rows of the descriptor, which are data, and nowhere else: no arm,
+/// and no other source, emits code for them.
 #[test]
-fn nothing_is_emitted_for_the_parameters_of_the_entry() {
+fn no_code_is_emitted_for_the_parameters_of_the_entry() {
     let named: Vec<&str> = SOURCE
         .lines()
         .filter(|line| !line.trim_start().starts_with("//"))
@@ -296,12 +297,30 @@ fn nothing_is_emitted_for_the_parameters_of_the_entry() {
             })
             .map(str::trim)
             .collect();
-        let expected: &[&str] = if name == "emit.rs" {
-            &["InstKind::EntryParams,"]
-        } else {
-            &[]
+        let expected: &[&str] = match name {
+            "emit.rs" => &["InstKind::EntryParams,"],
+            "descriptor.rs" => &[
+                // The bound of the table, and its length.
+                "program.entry_params.len(),",
+                "program.entry_params.len(),",
+                // Its rows.
+                "if program.entry_params.is_empty() {",
+                "let mut blob = Blob::zeroed(row * program.entry_params.len(), 8);",
+                "for (position, param) in program.entry_params.iter().enumerate() {",
+            ],
+            _ => &[],
         };
         assert_eq!(named, expected, "{name}");
+    }
+    // The descriptor is data: its source calls no routine and builds no code.
+    let descriptor = include_str!("../../src/descriptor.rs");
+    for code in [
+        "routine!",
+        "FunctionBuilder",
+        "translate",
+        "define_function(",
+    ] {
+        assert!(!descriptor.contains(code), "descriptor.rs has `{code}`");
     }
 }
 

@@ -319,21 +319,61 @@ pub struct VibraConstant {
     pub data: VibraTable<u8>,
 }
 
-/// One entry of the origin table: ordinal `n` is entry `n - 1`. 24 bytes,
-/// 8-aligned.
+/// One parameter of the entry. 32 bytes, 8-aligned.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
-pub struct VibraOrigin {
-    /// The source's identity, UTF-8, not NUL-terminated.
-    pub source: VibraTable<u8>,
-    /// The first byte of the span.
-    pub start: u32,
-    /// One past the last byte of the span, at least `start`.
-    pub end: u32,
+pub struct VibraParam {
+    /// The grant leaf the parameter is bound to, `@` included, UTF-8.
+    pub leaf: VibraTable<u8>,
+    /// `1` for an optional leaf, whose parameter is an `Option`, and `0` for
+    /// a required one.
+    pub optional: u32,
+    /// The variant index of `some` in the `Option` of an optional leaf. Zero
+    /// for a required one.
+    pub some: u32,
+    /// The variant index of `none` in the `Option` of an optional leaf. Zero
+    /// for a required one.
+    pub none: u32,
+    /// Zero.
+    pub reserved: u32,
 }
 
+/// The name of the CPU baseline of every x86-64 target: the instructions the
+/// architecture guarantees, and no feature a machine has beside them.
+pub const X86_64_BASELINE: &str = "x86-64";
+
+/// The triple this archive was built for.
+pub const ARCHIVE_TRIPLE: &str = if cfg!(all(
+    target_arch = "x86_64",
+    target_os = "windows",
+    target_env = "msvc"
+)) {
+    "x86_64-pc-windows-msvc"
+} else if cfg!(all(
+    target_arch = "x86_64",
+    target_os = "linux",
+    target_env = "gnu"
+)) {
+    "x86_64-unknown-linux-gnu"
+} else if cfg!(all(target_arch = "x86_64", target_os = "macos")) {
+    "x86_64-apple-darwin"
+} else if cfg!(all(target_arch = "aarch64", target_os = "macos")) {
+    "aarch64-apple-darwin"
+} else {
+    "a triple the runtime has no name for"
+};
+
+/// The CPU baseline this archive was built for.
+pub const ARCHIVE_BASELINE: &str = if cfg!(target_arch = "x86_64") {
+    X86_64_BASELINE
+} else if cfg!(target_arch = "aarch64") {
+    "aarch64"
+} else {
+    "a baseline the runtime has no name for"
+};
+
 /// The descriptor of a native program: the one thing the launcher reads, found
-/// under the symbol [`PROGRAM_SYMBOL`]. 96 bytes, 8-aligned, on a 64-bit
+/// under the symbol [`PROGRAM_SYMBOL`]. 192 bytes, 8-aligned, on a 64-bit
 /// target.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -341,15 +381,16 @@ pub struct VibraProgram {
     /// The [`ABI_VERSION`] the program was generated for. Checked first: a
     /// program of another version is refused before any other field is read.
     pub abi: u32,
+    /// The major of the host registry the program was generated for.
+    pub registry_major: u32,
     /// The derived registry minor the program needs.
     pub registry_minor: u32,
     /// The index of the entry function.
     pub entry: u32,
-    /// What the launcher may conclude from the entry's result: `0` when the
-    /// entry's result is not a `result` (the launcher never reports
-    /// `program-failed`), and `n > 0` when the entry returns a `result`
-    /// whose `err` variant index is `n - 1`.
-    pub entry_outcome: u32,
+    /// The number of functions, which is the length of `functions`.
+    pub function_count: u64,
+    /// The number of resume blocks of all the functions together.
+    pub block_count: u64,
     /// The functions, at least one.
     pub functions: VibraTable<VibraFunction>,
     /// For each module value, the index of its initializer function.
@@ -358,8 +399,20 @@ pub struct VibraProgram {
     pub constants: VibraTable<VibraConstant>,
     /// The host registry symbols the program names, each a UTF-8 string.
     pub symbols: VibraTable<VibraTable<u8>>,
-    /// The origin table.
-    pub origins: VibraTable<VibraOrigin>,
+    /// The triple the program was generated for, UTF-8.
+    pub triple: VibraTable<u8>,
+    /// The CPU baseline the program was generated for, UTF-8.
+    pub baseline: VibraTable<u8>,
+    /// The identity of the source-origin mapping, UTF-8: `sha256:` and the
+    /// SHA-256 of the bytes of `origins`.
+    pub origins_digest: VibraTable<u8>,
+    /// The origin table, as `vibra_host::launch_data::encode_origins` writes
+    /// it: ordinal `n` is row `n - 1`.
+    pub origins: VibraTable<u8>,
+    /// The launch record, as `vibra_host::launch_data::encode` writes it.
+    pub launch_record: VibraTable<u8>,
+    /// The entry's parameters, in order.
+    pub params: VibraTable<VibraParam>,
 }
 
 // The descriptor is laid out for 64-bit targets: pointers are 8 bytes.
@@ -367,6 +420,6 @@ const _: () = assert!(size_of::<usize>() == 8);
 const _: () = assert!(size_of::<VibraTable<u8>>() == 16);
 const _: () = assert!(size_of::<VibraFunction>() == 24);
 const _: () = assert!(size_of::<VibraConstant>() == 24);
-const _: () = assert!(size_of::<VibraOrigin>() == 24);
-const _: () = assert!(size_of::<VibraProgram>() == 96);
+const _: () = assert!(size_of::<VibraParam>() == 32);
+const _: () = assert!(size_of::<VibraProgram>() == 192);
 const _: () = assert!(align_of::<VibraProgram>() == 8);

@@ -1,0 +1,384 @@
+//! The descriptor of an emitted object, read back whole and admitted by the
+//! runtime's one admission.
+
+use std::mem::{offset_of, size_of};
+
+use vibra_codegen::{EmitError, Inputs, Target, emit};
+use vibra_exec::{EntryParam, Program, verified};
+use vibra_nexus_bridge::{
+    ARCHIVE_BASELINE, ARCHIVE_TRIPLE, Admitted, Fact, NexusContext, OwnedProgram,
+    PROGRAM_SYMBOL, STATUS_WAIT, VibraConstant, VibraFunction, VibraParam,
+    VibraProgram, VibraTable, launch_data,
+};
+
+use crate::image::{self, Image, Place};
+use crate::programs;
+use crate::{ARGS, NOTES, TARGETS, emitted, inputs, record};
+
+/// `place`, `offset` bytes on.
+fn on(place: Place, offset: usize) -> Place {
+    (place.0, place.1 + u64::try_from(offset).expect("small"))
+}
+
+/// The bytes the byte table at `place` addresses.
+fn content(image: &Image, place: Place) -> Vec<u8> {
+    let (at, len) = image.table(place);
+    at.map_or_else(Vec::new, |at| image.bytes(at, len).to_vec())
+}
+
+/// The places of the rows of the table at `place`, each of `size` bytes.
+fn rows(image: &Image, place: Place, size: usize) -> Vec<Place> {
+    let (at, len) = image.table(place);
+    (0..len)
+        .map(|index| on(at.expect("a table with rows"), index * size))
+        .collect()
+}
+
+/// Stands for a step the object has.
+extern "C" fn present(_ctx: *mut NexusContext, _resume: u32) -> u32 {
+    STATUS_WAIT
+}
+
+/// The descriptor of the object in `bytes`: every field the runtime reads, as
+/// the object states it.
+pub fn read_descriptor(bytes: &[u8]) -> OwnedProgram {
+    let file = image::parse(bytes);
+    let image = Image::new(&file);
+    let base = image::symbol_place(&file, PROGRAM_SYMBOL).expect("the descriptor");
+    let word = |offset: usize| image.u32(on(base, offset));
+    let wide = |offset: usize| image.u64(on(base, offset));
+    let data = |offset: usize| content(&image, on(base, offset));
+    let table = |offset: usize, size: usize| rows(&image, on(base, offset), size);
+    OwnedProgram {
+        head: VibraProgram {
+            abi: word(offset_of!(VibraProgram, abi)),
+            registry_major: word(offset_of!(VibraProgram, registry_major)),
+            registry_minor: word(offset_of!(VibraProgram, registry_minor)),
+            entry: word(offset_of!(VibraProgram, entry)),
+            function_count: wide(offset_of!(VibraProgram, function_count)),
+            block_count: wide(offset_of!(VibraProgram, block_count)),
+            functions: VibraTable::EMPTY,
+            globals: VibraTable::EMPTY,
+            constants: VibraTable::EMPTY,
+            symbols: VibraTable::EMPTY,
+            triple: VibraTable::EMPTY,
+            baseline: VibraTable::EMPTY,
+            origins_digest: VibraTable::EMPTY,
+            origins: VibraTable::EMPTY,
+            launch_record: VibraTable::EMPTY,
+            params: VibraTable::EMPTY,
+        },
+        functions: table(
+            offset_of!(VibraProgram, functions),
+            size_of::<VibraFunction>(),
+        )
+        .into_iter()
+        .map(|row| VibraFunction {
+            step: image
+                .pointer(on(row, offset_of!(VibraFunction, step)))
+                .and(Some(present)),
+            slots: image.u32(on(row, offset_of!(VibraFunction, slots))),
+            params: image.u32(on(row, offset_of!(VibraFunction, params))),
+            env: image.u32(on(row, offset_of!(VibraFunction, env))),
+            blocks: image.u32(on(row, offset_of!(VibraFunction, blocks))),
+        })
+        .collect(),
+        globals: table(offset_of!(VibraProgram, globals), size_of::<u32>())
+            .into_iter()
+            .map(|row| image.u32(row))
+            .collect(),
+        constants: table(
+            offset_of!(VibraProgram, constants),
+            size_of::<VibraConstant>(),
+        )
+        .into_iter()
+        .map(|row| {
+            let constant = VibraConstant {
+                kind: image.u32(on(row, offset_of!(VibraConstant, kind))),
+                reserved: image.u32(on(row, offset_of!(VibraConstant, reserved))),
+                data: VibraTable::EMPTY,
+            };
+            (
+                constant,
+                content(&image, on(row, offset_of!(VibraConstant, data))),
+            )
+        })
+        .collect(),
+        symbols: table(
+            offset_of!(VibraProgram, symbols),
+            size_of::<VibraTable<u8>>(),
+        )
+        .into_iter()
+        .map(|row| content(&image, row))
+        .collect(),
+        triple: data(offset_of!(VibraProgram, triple)),
+        baseline: data(offset_of!(VibraProgram, baseline)),
+        origins_digest: data(offset_of!(VibraProgram, origins_digest)),
+        origins: data(offset_of!(VibraProgram, origins)),
+        launch_record: data(offset_of!(VibraProgram, launch_record)),
+        params: table(offset_of!(VibraProgram, params), size_of::<VibraParam>())
+            .into_iter()
+            .map(|row| {
+                let param = VibraParam {
+                    leaf: VibraTable::EMPTY,
+                    optional: image.u32(on(row, offset_of!(VibraParam, optional))),
+                    some: image.u32(on(row, offset_of!(VibraParam, some))),
+                    none: image.u32(on(row, offset_of!(VibraParam, none))),
+                    reserved: image.u32(on(row, offset_of!(VibraParam, reserved))),
+                };
+                (
+                    param,
+                    content(&image, on(row, offset_of!(VibraParam, leaf))),
+                )
+            })
+            .collect(),
+    }
+}
+
+/// The descriptor of `bytes`, emitted for `target`, as the runtime of this
+/// host reads it. The archive of the target itself admits what was emitted
+/// for it. Any other refuses it at the target, after every fact before that
+/// one held, and the test goes on with the archive's own names there.
+fn for_this_host(bytes: &[u8], target: &Target) -> OwnedProgram {
+    let mut descriptor = read_descriptor(bytes);
+    assert_eq!(descriptor.triple, target.triple().as_bytes());
+    assert_eq!(descriptor.baseline, b"x86-64");
+    if target.triple() != ARCHIVE_TRIPLE {
+        let refusal = descriptor.admit().expect_err("another target");
+        assert_eq!(refusal.fact(), Fact::Target, "{refusal}");
+        descriptor.triple = ARCHIVE_TRIPLE.as_bytes().to_vec();
+        descriptor.baseline = ARCHIVE_BASELINE.as_bytes().to_vec();
+    }
+    descriptor
+}
+
+/// Holds what was admitted to what was encoded: the plan, the shape, the
+/// origins, and the entry's parameters.
+fn check(label: &str, program: &Program, given: &Inputs, admitted: &Admitted) {
+    let (saved, plan, shape) =
+        launch_data::decode(&given.launch_record).expect("a launch record");
+    assert_eq!(admitted.plan(), &plan, "{label}");
+    assert_eq!(admitted.shape(), &shape, "{label}");
+    assert_eq!(admitted.launch_record(), &saved, "{label}");
+    assert_eq!(admitted.origins(), program.origins, "{label}");
+    assert_eq!(admitted.globals(), program.globals.len(), "{label}");
+
+    let leaves = program
+        .entry_params
+        .iter()
+        .map(|param| (param.leaf.as_str(), param.optional.is_some()))
+        .collect::<Vec<_>>();
+    let shape = admitted
+        .shape()
+        .leaves
+        .iter()
+        .map(|leaf| (leaf.name.as_str(), leaf.optional))
+        .collect::<Vec<_>>();
+    assert_eq!(shape, leaves, "{label}");
+    let plan = admitted
+        .plan()
+        .leaves
+        .iter()
+        .map(|leaf| (leaf.name.as_str(), leaf.optional))
+        .collect::<Vec<_>>();
+    assert_eq!(plan, leaves, "{label}");
+    let params = admitted
+        .entry_params()
+        .iter()
+        .map(|param| (param.leaf.as_str(), param.optional))
+        .collect::<Vec<_>>();
+    let stated = program
+        .entry_params
+        .iter()
+        .map(|param| (param.leaf.as_str(), param.optional))
+        .collect::<Vec<_>>();
+    assert_eq!(params, stated, "{label}");
+}
+
+/// Questions, Q8: the generator's object is what admission takes. The program
+/// of every row of the suite is admitted with the launch record of its own
+/// leaves, which are none for most, and a program with leaves is refused with
+/// a record of none.
+#[test]
+fn the_emitted_descriptor_is_admitted() {
+    let mut without_leaves = 0;
+    let mut with_leaves = 0;
+    for (name, program) in programs::all() {
+        for target in TARGETS {
+            let label = format!("{name} for {}", target.triple());
+            let given = inputs(&program);
+            let object = emitted(&program, &target);
+            let descriptor = for_this_host(object.as_bytes(), &target);
+            let admitted = descriptor
+                .admit()
+                .unwrap_or_else(|refusal| panic!("{label}: {refusal}"));
+            check(&label, &program, &given, &admitted);
+
+            if program.entry_params.is_empty() {
+                assert_eq!(given.launch_record, record(&[]), "{label}");
+                without_leaves += 1;
+                continue;
+            }
+            with_leaves += 1;
+            let none = Inputs {
+                launch_record: record(&[]),
+                ..given
+            };
+            let proof = verified(&program).expect("verified");
+            let object = emit(proof, &target, &none).expect("an object");
+            let refusal = for_this_host(object.as_bytes(), &target)
+                .admit()
+                .expect_err("a leaf the record lacks");
+            assert_eq!(refusal.fact(), Fact::EntryShape, "{label}: {refusal}");
+        }
+    }
+    assert!(without_leaves > 0 && with_leaves > 0);
+}
+
+/// The two leaves of the slice, whose second recipe has a policy and is bound
+/// after the first: the decoded plan holds each recipe under its identity.
+#[test]
+fn the_leaves_of_the_slice_are_admitted_with_their_recipes() {
+    let program = programs::entry_of_two_leaves("@args", ("@notes", 1, 0));
+    for target in TARGETS {
+        let given = Inputs {
+            launch_record: record(&[
+                ("@args", "@std.env.EnvReadArgs", false, ARGS),
+                ("@notes", "@std.fs.DirReadText", true, NOTES),
+            ]),
+            ..inputs(&program)
+        };
+        let proof = verified(&program).expect("verified");
+        let object = emit(proof, &target, &given).expect("an object");
+        let admitted = for_this_host(object.as_bytes(), &target)
+            .admit()
+            .unwrap_or_else(|refusal| panic!("{}: {refusal}", target.triple()));
+        check("the slice", &program, &given, &admitted);
+        let [args, notes] = admitted.plan().leaves.as_slice() else {
+            panic!("two leaves");
+        };
+        assert_eq!(args.provider.atom(), "@host.env.args");
+        assert_eq!(args.recipe_identity, ARGS.1);
+        assert!(args.policy.is_none() && args.after.is_empty());
+        assert_eq!(notes.provider.atom(), "@host.fs.directory");
+        assert_eq!(notes.recipe_identity, NOTES.1);
+        assert!(notes.policy.is_some());
+        assert_eq!(notes.after, std::slice::from_ref(&args.name));
+    }
+}
+
+/// The generator copies what it is given: bytes that are no record, no origin
+/// table, and no digest reach the descriptor as they are, and admission
+/// refuses them.
+#[test]
+fn the_generator_copies_the_inputs_and_reads_none_of_them() {
+    let program = programs::demo(5, false);
+    let proof = verified(&program).expect("verified");
+    for target in TARGETS {
+        let given = Inputs {
+            registry_minor: 77,
+            launch_record: vec![0, 255, b'{'],
+            origins: vec![254, 0],
+            origins_digest: "no digest".to_owned(),
+        };
+        let object = emit(proof, &target, &given).expect("an object");
+        let descriptor = read_descriptor(object.as_bytes());
+        assert_eq!(descriptor.head.registry_minor, 77);
+        assert_eq!(descriptor.launch_record, given.launch_record);
+        assert_eq!(descriptor.origins, given.origins);
+        assert_eq!(
+            descriptor.origins_digest,
+            given.origins_digest.clone().into_bytes()
+        );
+
+        let whole = inputs(&program);
+        for (fact, broken) in [
+            (
+                Fact::Registry,
+                Inputs {
+                    registry_minor: given.registry_minor,
+                    ..whole.clone()
+                },
+            ),
+            (
+                Fact::Origins,
+                Inputs {
+                    origins: given.origins.clone(),
+                    ..whole.clone()
+                },
+            ),
+            (
+                Fact::Origins,
+                Inputs {
+                    origins_digest: given.origins_digest.clone(),
+                    ..whole.clone()
+                },
+            ),
+            (
+                Fact::LaunchRecord,
+                Inputs {
+                    launch_record: given.launch_record.clone(),
+                    ..whole.clone()
+                },
+            ),
+            // What a build gives when it has no target to record.
+            (
+                Fact::LaunchRecord,
+                Inputs {
+                    launch_record: Vec::new(),
+                    ..whole.clone()
+                },
+            ),
+        ] {
+            let object = emit(proof, &target, &broken).expect("an object");
+            let mut descriptor = read_descriptor(object.as_bytes());
+            descriptor.triple = ARCHIVE_TRIPLE.as_bytes().to_vec();
+            descriptor.baseline = ARCHIVE_BASELINE.as_bytes().to_vec();
+            let refusal = descriptor.admit().expect_err("a broken input");
+            assert_eq!(refusal.fact(), fact, "{refusal}");
+        }
+    }
+}
+
+/// An input or an entry no decoder of the runtime would take is refused by
+/// the generator, and one at the bound is emitted.
+#[test]
+fn a_size_over_the_bound_of_its_decoder_is_not_emitted() {
+    let program = programs::demo(5, false);
+    let proof = verified(&program).expect("verified");
+    let given = |record: usize, origins: usize| Inputs {
+        launch_record: vec![b' '; record],
+        origins: vec![b' '; origins],
+        ..inputs(&program)
+    };
+    let target = &TARGETS[0];
+    let (record, origins) =
+        (launch_data::MAX_RECORD_BYTES, launch_data::MAX_ORIGIN_BYTES);
+    assert!(emit(proof, target, &given(record, origins)).is_ok());
+    assert_eq!(
+        emit(proof, target, &given(record + 1, origins)),
+        Err(EmitError::TooLarge("the launch record"))
+    );
+    assert_eq!(
+        emit(proof, target, &given(record, origins + 1)),
+        Err(EmitError::TooLarge("the origin table"))
+    );
+
+    let entry = |count: usize| {
+        let leaves = (0..count)
+            .map(|index| EntryParam {
+                leaf: format!("@leaf{index}"),
+                optional: None,
+            })
+            .collect::<Vec<_>>();
+        programs::entry_that_returns(leaves)
+    };
+    let most = entry(launch_data::MAX_LEAVES);
+    let emitted = emit(verified(&most).expect("verified"), target, &inputs(&most));
+    assert!(emitted.is_ok());
+    let over = entry(launch_data::MAX_LEAVES + 1);
+    assert_eq!(
+        emit(verified(&over).expect("verified"), target, &inputs(&over)),
+        Err(EmitError::TooLarge("the parameter table of the entry"))
+    );
+}

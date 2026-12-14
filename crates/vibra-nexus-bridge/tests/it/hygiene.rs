@@ -8,8 +8,8 @@ use vibra_diagnostics::DiagnosticCode;
 use vibra_ir::Trap;
 use vibra_nexus::{Outcome, UNBOUNDED};
 use vibra_nexus_bridge::{
-    EXIT_TRAP, ROUTINES, SYSTEM_MEMORY_LIMIT, VibraConstant, VibraFunction,
-    VibraOrigin, VibraProgram, VibraTable, launch,
+    EXIT_TRAP, ROUTINES, SYSTEM_MEMORY_LIMIT, VibraConstant, VibraFunction, VibraParam,
+    VibraProgram, VibraTable, launch,
 };
 
 use crate::fixture::{self, Fixture, LIMIT, Refusing, run_bridge};
@@ -237,17 +237,23 @@ fn the_descriptor_has_the_documented_layout() {
     assert_eq!(size_of::<VibraTable<u8>>(), 16);
     assert_eq!(offset_of!(VibraTable<u8>, len), 8);
 
-    assert_eq!(size_of::<VibraProgram>(), 96);
+    assert_eq!(size_of::<VibraProgram>(), 192);
     assert_eq!(offset_of!(VibraProgram, abi), 0);
-    assert_eq!(offset_of!(VibraProgram, registry_minor), 4);
-    assert_eq!(offset_of!(VibraProgram, entry), 8);
-    assert_eq!(offset_of!(VibraProgram, entry_outcome), 12);
-    assert_eq!(offset_of!(VibraProgram, functions), 16);
-    assert_eq!(offset_of!(VibraProgram, globals), 32);
-    assert_eq!(offset_of!(VibraProgram, constants), 48);
-    assert_eq!(offset_of!(VibraProgram, symbols), 64);
-    assert_eq!(offset_of!(VibraProgram, origins), 80);
-
+    assert_eq!(offset_of!(VibraProgram, registry_major), 4);
+    assert_eq!(offset_of!(VibraProgram, registry_minor), 8);
+    assert_eq!(offset_of!(VibraProgram, entry), 12);
+    assert_eq!(offset_of!(VibraProgram, function_count), 16);
+    assert_eq!(offset_of!(VibraProgram, block_count), 24);
+    assert_eq!(offset_of!(VibraProgram, functions), 32);
+    assert_eq!(offset_of!(VibraProgram, globals), 48);
+    assert_eq!(offset_of!(VibraProgram, constants), 64);
+    assert_eq!(offset_of!(VibraProgram, symbols), 80);
+    assert_eq!(offset_of!(VibraProgram, triple), 96);
+    assert_eq!(offset_of!(VibraProgram, baseline), 112);
+    assert_eq!(offset_of!(VibraProgram, origins_digest), 128);
+    assert_eq!(offset_of!(VibraProgram, origins), 144);
+    assert_eq!(offset_of!(VibraProgram, launch_record), 160);
+    assert_eq!(offset_of!(VibraProgram, params), 176);
     assert_eq!(size_of::<VibraFunction>(), 24);
     assert_eq!(offset_of!(VibraFunction, step), 0);
     assert_eq!(offset_of!(VibraFunction, slots), 8);
@@ -260,10 +266,54 @@ fn the_descriptor_has_the_documented_layout() {
     assert_eq!(offset_of!(VibraConstant, reserved), 4);
     assert_eq!(offset_of!(VibraConstant, data), 8);
 
-    assert_eq!(size_of::<VibraOrigin>(), 24);
-    assert_eq!(offset_of!(VibraOrigin, source), 0);
-    assert_eq!(offset_of!(VibraOrigin, start), 16);
-    assert_eq!(offset_of!(VibraOrigin, end), 20);
+    assert_eq!(size_of::<VibraParam>(), 32);
+    assert_eq!(offset_of!(VibraParam, leaf), 0);
+    assert_eq!(offset_of!(VibraParam, optional), 16);
+    assert_eq!(offset_of!(VibraParam, some), 20);
+    assert_eq!(offset_of!(VibraParam, none), 24);
+    assert_eq!(offset_of!(VibraParam, reserved), 28);
+}
+
+/// Every Rust file below `dir`, with its text.
+fn rust_files(dir: &Path, found: &mut Vec<(PathBuf, String)>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            rust_files(&path, found);
+        } else if path.extension().is_some_and(|extension| extension == "rs") {
+            let text = std::fs::read_to_string(&path).unwrap();
+            found.push((path, text));
+        }
+    }
+}
+
+/// 06: "An old descriptor's guessed error-variant flag MUST NOT decide how
+/// `ExitCode` behaves." The generator and the bridge hold no such flag, in
+/// their sources or in their tests.
+#[test]
+fn no_error_variant_flag_is_left() {
+    // Assembled here, so that this file holds none of them.
+    let names = [
+        ["entry", "outcome"],
+        ["entry_err", "variant"],
+        ["result_is", "variant"],
+    ]
+    .map(|parts| parts.join("_"));
+    let flagged = |text: &str| names.iter().any(|name| text.contains(name));
+    for name in &names {
+        assert!(flagged(&format!("    pub {name}: u32,")), "{name}");
+    }
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    for name in ["vibra-codegen", "vibra-nexus-bridge"] {
+        for part in ["src", "tests"] {
+            let mut files = Vec::new();
+            rust_files(&crates.join(name).join(part), &mut files);
+            assert!(files.len() > 5, "{name}/{part} is not scanned");
+            for (path, text) in files {
+                assert!(!flagged(&text), "{} names the flag", path.display());
+            }
+        }
+    }
 }
 
 #[test]
@@ -582,7 +632,7 @@ fn one_entry_path() {
     // It does not take the run of an entry, or a comment, for a push.
     let quiet = [
         push("run.", "enter_in", "(&mut ctx, bindings)"),
-        push("code.", "entry", "(&[], &[], quota, limit)"),
+        push("code.", "entry", "(quota, limit)"),
         push("// ctx.", "enter", "(0, 4)"),
     ];
     for line in &quiet {

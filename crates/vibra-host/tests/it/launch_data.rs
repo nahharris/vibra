@@ -4,8 +4,9 @@ use vibra_diagnostics::ByteSpan;
 use vibra_host::broker::Context;
 use vibra_host::launch::LaunchInputs;
 use vibra_host::launch_data::{
-    LaunchRecord, MAX_LEAVES, MAX_RECORD_BYTES, RecordError, RecordedLeaf, decode,
-    encode,
+    LaunchRecord, MAX_LEAVES, MAX_ORIGIN_BYTES, MAX_ORIGINS, MAX_RECORD_BYTES,
+    RecordError, RecordedLeaf, decode, decode_origins, encode, encode_origins,
+    origins_digest,
 };
 use vibra_host::policy::Policy;
 use vibra_host::recipe::{
@@ -775,6 +776,124 @@ fn bounds_before_allocation() {
         decode(deeper.as_bytes()).unwrap_err(),
         RecordError::Field("nesting")
     );
+}
+
+fn row(source: &str, start: usize, end: usize) -> SourceOrigin {
+    SourceOrigin::new(source, ByteSpan::new(start, end))
+}
+
+#[test]
+fn an_origin_table_round_trips_in_the_order_of_its_rows() {
+    let one = vec![row("src/app/main.vib", 3, 9)];
+    let many = vec![
+        row("src/app/main.vib", 20, 21),
+        row("src/a\"b\\c.vib", 0, 0),
+        row("src/app/main.vib", 3, 9),
+        row("src/app/main.vib", 3, 9),
+        row("src/é.vib", 1, 1 << 40),
+    ];
+    let mut reversed = many.clone();
+    reversed.reverse();
+    for table in [vec![], one.clone(), many.clone(), reversed.clone()] {
+        let bytes = encode_origins(&table);
+        assert_eq!(decode_origins(bytes.as_bytes()), Ok(table), "{bytes}");
+    }
+    assert_ne!(encode_origins(&many), encode_origins(&reversed));
+    // The row is the span record `targetOrigin` holds.
+    assert_eq!(encode_origins(&[]), "{format: @originTable.v1 origins: []}");
+    assert_eq!(
+        encode_origins(&one),
+        "{format: @originTable.v1 origins: [{sourceId: \"src/app/main.vib\" start: 3u64 end: 9u64}]}"
+    );
+    let saved = encode(&saved_slice());
+    let table = encode_origins(&[origin()]);
+    let span = &table[table.find('[').unwrap() + 1..table.find(']').unwrap()];
+    assert!(saved.contains(&format!("targetOrigin: {span} ")), "{span}");
+}
+
+#[test]
+fn origin_bytes_that_are_not_the_canonical_table_are_refused() {
+    let bytes = encode_origins(&[row("a.vib", 3, 9), row("b.vib", 4, 5)]);
+    for length in 0..bytes.len() {
+        assert!(
+            decode_origins(&bytes.as_bytes()[..length]).is_err(),
+            "the first {length} bytes"
+        );
+    }
+    for bad in [
+        format!("{bytes} "),
+        format!("{bytes}{bytes}"),
+        bytes.replacen("format: ", "format:  ", 1),
+        bytes.replace("@originTable.v1", "@originTable.v2"),
+        bytes.replace("@originTable.v1", "@launchRecord.v1"),
+        bytes.replace("origins:", "rows:"),
+        bytes.replace("origins:", "extra: true origins:"),
+        bytes.replace("3u64", "3"),
+        bytes.replace("3u64", "03u64"),
+        bytes.replace("3u64", "10u64"),
+        bytes.replace("3u64", "18446744073709551616u64"),
+        bytes.replace("start: 3u64 end: 9u64", "end: 9u64 start: 3u64"),
+        bytes.replace("start: 3u64 ", ""),
+        bytes.replace("start: 3u64", "start: 3u64 start: 3u64"),
+        bytes.replace("\"a.vib\"", "\"\""),
+        bytes.replace("\"a.vib\"", "\"\\u{61}.vib\""),
+        bytes.replace("\"a.vib\"", "@a.vib"),
+        bytes.replace("} {", "}  {"),
+        bytes.replace("} {", "}{"),
+    ] {
+        assert_ne!(bad, bytes);
+        assert!(decode_origins(bad.as_bytes()).is_err(), "{bad}");
+    }
+    let mut not_utf8 = bytes.clone().into_bytes();
+    let at = bytes.find("a.vib").unwrap();
+    not_utf8[at] = 0xFF;
+    assert!(decode_origins(&not_utf8).is_err());
+    assert_eq!(
+        decode_origins(bytes.replace("3u64", "[3u64]").as_bytes()),
+        Err(RecordError::Field("nesting"))
+    );
+}
+
+#[test]
+fn the_bounds_of_an_origin_table_are_checked_before_its_rows() {
+    let full = vec![row("a", 0, 0); MAX_ORIGINS];
+    assert_eq!(
+        decode_origins(encode_origins(&full).as_bytes())
+            .unwrap()
+            .len(),
+        MAX_ORIGINS
+    );
+    let over = vec![row("a", 0, 0); MAX_ORIGINS + 1];
+    assert_eq!(
+        decode_origins(encode_origins(&over).as_bytes()),
+        Err(RecordError::Field("list length"))
+    );
+    let empty = encode_origins(&[row("", 0, 0)]).len();
+    let widest = row(&"x".repeat(MAX_ORIGIN_BYTES - empty), 0, 0);
+    let bytes = encode_origins(std::slice::from_ref(&widest));
+    assert_eq!(bytes.len(), MAX_ORIGIN_BYTES);
+    assert_eq!(decode_origins(bytes.as_bytes()), Ok(vec![widest]));
+    assert_eq!(
+        decode_origins(bytes.replacen('x', "xx", 1).as_bytes()),
+        Err(RecordError::Field("size"))
+    );
+}
+
+#[test]
+fn the_origins_digest_is_the_sha256_of_the_bytes_alone() {
+    // FIPS 180-4's examples: the digest has no tag and no prefix.
+    for (bytes, digest) in [
+        (
+            "",
+            "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        ),
+        (
+            "abc",
+            "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        ),
+    ] {
+        assert_eq!(origins_digest(bytes.as_bytes()), digest);
+    }
 }
 
 #[test]

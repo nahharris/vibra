@@ -4,8 +4,8 @@
 //! [`vibra_nexus::entry::Run`], enters it as it enters the stepper's: nothing
 //! here pushes the entry's frame.
 
-use vibra_ir::{SourceOrigin, Trap};
-use vibra_nexus::entry::{EntryParam, Run};
+use vibra_ir::Trap;
+use vibra_nexus::entry::Run;
 use vibra_nexus::{Code, Context, Step};
 
 use crate::abi::{
@@ -43,18 +43,11 @@ impl Generated {
     /// checkpoints of one call of the dispatcher, and `limit` the bytes the
     /// run's context admits.
     ///
-    /// The descriptor does not carry the shape of its entry, so the caller
-    /// gives it: `params` are the entry's parameters, which the run fills as
-    /// the first slots of the entry's frame, and `origins` the origin table
-    /// the run resolves a trap's ordinal in.
+    /// The entry's parameters, which the run fills as the first slots of the
+    /// entry's frame, and the origin table, in which it resolves a trap's
+    /// ordinal, are those the descriptor carried.
     #[must_use]
-    pub fn entry<'c>(
-        &'c self,
-        params: &'c [EntryParam],
-        origins: &'c [SourceOrigin],
-        quota: u64,
-        limit: u64,
-    ) -> Run<'c> {
+    pub fn entry(&self, quota: u64, limit: u64) -> Run<'_> {
         let entry = self.admitted.entry;
         let slots = usize::try_from(entry)
             .ok()
@@ -67,8 +60,8 @@ impl Generated {
             quota,
             limit,
             globals: u32::try_from(self.globals()).unwrap_or(u32::MAX),
-            params,
-            origins,
+            params: self.admitted.entry_params(),
+            origins: self.admitted.origins(),
         }
     }
 }

@@ -4,12 +4,16 @@
 //! `docs/spec/05-tooling.md`, "The process exit mapping" (the paragraph that
 //! starts "The process exit mapping is fixed"), fixes `0` for `@command.ok`,
 //! `3` for `@command.operational-failure`, `5` for `@command.trap`, and `6`
-//! for `@command.program-failed`. "An entry that returns `err`" (the paragraph
-//! before it) is `program-failed`, "neither a trap nor a diagnostic", and
-//! memory exhaustion "stays the host event, `@command.operational-failure`".
+//! for `@command.program-failed`. The entry's result is an `ExitCode`
+//! (`docs/spec/06-runtime.md`, "Entry outcome"): zero completed, any other
+//! code is `program-failed`, and a result that is no `ExitCode` is the defect
+//! trap of [`vibra_nexus::entry::Run`]. Memory exhaustion "stays the host
+//! event, `@command.operational-failure`".
 
 use std::io::Write;
+use std::ops::Range;
 
+use vibra_ir::SourceOrigin;
 use vibra_ir::authority::Entered;
 use vibra_ir::authority::HostContext;
 use vibra_nexus::{Context, Trap, UNBOUNDED};
@@ -24,7 +28,8 @@ pub const EXIT_COMPLETED: i32 = 0;
 pub const EXIT_HOST_EVENT: i32 = 3;
 /// Exit code of a trap (`@command.trap`).
 pub const EXIT_TRAP: i32 = 5;
-/// Exit code of an entry that returned `err` (`@command.program-failed`).
+/// Exit code of an entry that returned a non-zero code
+/// (`@command.program-failed`).
 pub const EXIT_PROGRAM_FAILED: i32 = 6;
 /// Exit code of a program the runtime refuses at admission: the code the
 /// tooling chapter assigns to an operational failure.
@@ -43,9 +48,9 @@ pub const SYSTEM_MEMORY_LIMIT: u64 = 256 * 1024 * 1024;
 /// How a launch ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Finished {
-    /// The entry returned the `ExitCode` zero, `void`, or `ok`.
+    /// The entry returned the `ExitCode` zero.
     Completed,
-    /// The entry returned a non-zero `ExitCode`, or `err`.
+    /// The entry returned a non-zero `ExitCode`.
     ProgramFailed,
     /// A trap stopped the program.
     Trapped(Trap),
@@ -125,17 +130,14 @@ pub(crate) fn run_admitted<T>(
 ) -> (Execution, T) {
     let generated = Generated::new(admitted);
     let mut ctx = Context::new(limit, generated.globals(), host);
-    // The launcher binds no grant, so it names no parameter and no binding:
-    // admission refused a descriptor whose entry takes one. It gives no
-    // origin table either: it describes a trap's origin from the ordinal the
-    // context recorded.
-    let entered = generated
-        .entry(&[], &[], quota, limit)
-        .enter_in(&mut ctx, &[]);
-    let finished = finished(generated.admitted(), &ctx, &entered);
-    let trap_origin = match &finished {
-        Finished::Trapped(trap) => describe_origin(generated.admitted(), trap.origin),
-        _ => None,
+    // The launcher performs no startup, so it has no binding to give: an
+    // entry with a grant leaf ends before its first step, in the trap of an
+    // invalid host value.
+    let entered = generated.entry(quota, limit).enter_in(&mut ctx, &[]);
+    let finished = finished(&ctx, &entered);
+    let trap_origin = match &entered {
+        Entered::Trap { origin, .. } => origin.as_ref().map(describe_origin),
+        Entered::Returned(_) | Entered::MemoryExhausted => None,
     };
     let observed = observe(&mut ctx, &finished);
     let execution = Execution {
@@ -150,56 +152,36 @@ pub(crate) fn run_admitted<T>(
     (execution, observed)
 }
 
-/// How the run that answered `entered` and left `ctx` ended.
-///
-/// A returned `ExitCode` is an application code: zero completed, and any
-/// other is the program's failure. An entry that returned another value is
-/// the defect of the run with no trap recorded and no frame left; its value
-/// is still the context's result, and the descriptor's `entry_outcome` says
-/// whether it is an `err`.
-fn finished(admitted: &Admitted, ctx: &Context<'_>, entered: &Entered) -> Finished {
+/// How the run that answered `entered` and left `ctx` ended. A trap keeps the
+/// ordinal the context recorded, and has none when the run recorded no trap:
+/// the defect of a result that is no `ExitCode`, or a leaf with no binding.
+fn finished(ctx: &Context<'_>, entered: &Entered) -> Finished {
     match entered {
         Entered::Returned(0) => Finished::Completed,
         Entered::Returned(_) => Finished::ProgramFailed,
         Entered::MemoryExhausted => Finished::MemoryExhausted,
-        Entered::Trap { trap, .. } => match ctx.trap_record() {
-            Some(recorded) => Finished::Trapped(recorded),
-            None if ctx.depth() == 0 => {
-                let failed = admitted
-                    .entry_err_variant()
-                    .is_some_and(|variant| ctx.result_is_variant(variant));
-                if failed {
-                    Finished::ProgramFailed
-                } else {
-                    Finished::Completed
-                }
-            }
-            // A step that stopped the program and recorded no trap.
-            None => Finished::Trapped(Trap {
+        Entered::Trap { trap, .. } => {
+            Finished::Trapped(ctx.trap_record().unwrap_or(Trap {
                 trap: *trap,
                 origin: 0,
-            }),
-        },
+            }))
+        }
     }
 }
 
-fn describe_origin(admitted: &Admitted, ordinal: u32) -> Option<String> {
-    admitted
-        .origin(ordinal)
-        .map(|origin| format!("{}:{}..{}", origin.source, origin.start, origin.end))
+fn describe_origin(origin: &SourceOrigin) -> String {
+    let Range { start, end } = origin.span().into();
+    format!("{}:{start}..{end}", origin.source_id())
 }
 
-/// Writes what human `run` writes to standard error for this outcome, as far
-/// as the runtime can observe it: the diagnostic code line. A trap is written
-/// as its own atom, with its origin when it has one, and a refusal as the
-/// diagnostic of an incompatible artifact with its reason. Memory exhaustion
-/// writes nothing: its code is not this crate's to spell, and the exit code
-/// alone reports it.
+/// Writes the line of this outcome to standard error: the diagnostic code. A
+/// trap is written as its own atom, with its origin when it has one, and a
+/// refusal as the diagnostic of an incompatible artifact with its reason.
+/// Memory exhaustion writes nothing: its code is not this crate's to spell,
+/// and the exit code alone reports it.
 ///
-/// For `program-failed` human `run` writes the canonical encoding of the
-/// entry's `err` value. Observing that value in a native program needs the
-/// observation walker of package X3-18, which does not exist yet, so only the
-/// code line is written.
+/// For `program-failed` only the code line is written: the entry's code is the
+/// program's own, and is no diagnostic.
 ///
 /// # Errors
 ///

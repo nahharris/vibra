@@ -13,11 +13,13 @@ use vibra_syntax::{
 };
 
 use crate::launch::LaunchInputs;
+use crate::policy::sha256;
 use crate::recipe::{self, BindingPlan, Leaf, LeafName};
 use crate::startup::{EntryLeaf, EntryShape};
 use crate::trace::{INTERFACE_KIND, StdlibIdentity, TraceHeader};
 
 const FORMAT: &str = "@launchRecord.v1";
+const ORIGINS_FORMAT: &str = "@originTable.v1";
 
 /// The target, identities and authority descriptions needed before startup.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -188,6 +190,39 @@ const ENVELOPE_DEPTH: usize = 3;
 const RECIPE_DEPTH: usize = 2 + 2 * crate::policy::MAX_DEPTH;
 const MAX_STRUCTURE: usize = 131_072;
 
+/// Maximum size of an encoded origin table.
+pub const MAX_ORIGIN_BYTES: usize = 1 << 24;
+/// Maximum number of rows of an origin table.
+pub const MAX_ORIGINS: usize = 1 << 16;
+
+/// What [`preflight`] lets a document hold.
+struct Bounds {
+    /// Nested compounds.
+    depth: usize,
+    /// Records of one list of an envelope; a recipe's lists have the
+    /// bounds of the policy they belong to.
+    records: Option<usize>,
+    /// Structural bytes and token starts.
+    structure: usize,
+}
+
+const ENVELOPE: Bounds = Bounds {
+    depth: ENVELOPE_DEPTH,
+    records: Some(MAX_LEAVES),
+    structure: MAX_STRUCTURE,
+};
+const RECIPE: Bounds = Bounds {
+    depth: RECIPE_DEPTH,
+    records: None,
+    structure: MAX_STRUCTURE,
+};
+// A canonical row has thirteen structural bytes, its separator included.
+const ORIGINS: Bounds = Bounds {
+    depth: ENVELOPE_DEPTH,
+    records: Some(MAX_ORIGINS),
+    structure: 16 * (MAX_ORIGINS + 1),
+};
+
 /// Admission distinguishes the launch envelope from a recipe that cannot
 /// be interpreted under the broker's binding policy requirements.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -207,10 +242,10 @@ use RecordError::Field;
 // document: two outer records and up to two compounds per policy level.
 // Count structural bytes too, so malformed input cannot use the entire byte
 // budget for individual tokens. Quoted data never contributes to the counts.
-fn preflight(bytes: &[u8], max_depth: usize) -> Result<(), RecordError> {
+fn preflight(bytes: &[u8], bounds: &Bounds) -> Result<(), RecordError> {
     let mut depth = 0usize;
     let mut records = 0;
-    let mut budget = MAX_STRUCTURE;
+    let mut budget = bounds.structure;
     let mut quoted = false;
     let mut iter = bytes.iter().copied();
     while let Some(byte) = iter.next() {
@@ -228,15 +263,15 @@ fn preflight(bytes: &[u8], max_depth: usize) -> Result<(), RecordError> {
             b'"' => quoted = true,
             b'[' | b'{' => {
                 depth += 1;
-                if depth > max_depth {
+                if depth > bounds.depth {
                     return Err(Field("nesting"));
                 }
-                if max_depth == ENVELOPE_DEPTH {
+                if let Some(limit) = bounds.records {
                     if byte == b'[' {
                         records = 0;
                     } else if depth == ENVELOPE_DEPTH {
                         records += 1;
-                        if records > MAX_LEAVES {
+                        if records > limit {
                             return Err(Field("list length"));
                         }
                     }
@@ -255,6 +290,15 @@ fn preflight(bytes: &[u8], max_depth: usize) -> Result<(), RecordError> {
     Ok(())
 }
 
+fn origin_slot() -> Slot {
+    let field = FieldSchema::required;
+    Slot::Record(RecordSchema::new(vec![
+        field("sourceId", Slot::Str(None)),
+        field("start", Slot::Integer(IntegerSuffix::U64)),
+        field("end", Slot::Integer(IntegerSuffix::U64)),
+    ]))
+}
+
 fn schema() -> Schema {
     let field = FieldSchema::required;
     let record = |fields| Slot::Record(RecordSchema::new(fields));
@@ -266,14 +310,7 @@ fn schema() -> Schema {
         FORMAT,
         vec![
             field("target", Slot::Atom(None)),
-            field(
-                "targetOrigin",
-                record(vec![
-                    field("sourceId", Slot::Str(None)),
-                    field("start", Slot::Integer(IntegerSuffix::U64)),
-                    field("end", Slot::Integer(IntegerSuffix::U64)),
-                ]),
-            ),
+            field("targetOrigin", origin_slot()),
             field("revision", Slot::Str(None)),
             field(
                 "library",
@@ -313,7 +350,11 @@ fn list<'a>(
         .ok_or(Field(field))
 }
 
-fn read_origin(node: &TypedNode) -> Result<SourceOrigin, RecordError> {
+/// Reads the span record `node`, which the field `place` holds.
+fn read_origin(
+    node: &TypedNode,
+    place: &'static str,
+) -> Result<SourceOrigin, RecordError> {
     let offset = |field| {
         node.get(field)
             .and_then(TypedNode::as_integer)
@@ -324,7 +365,7 @@ fn read_origin(node: &TypedNode) -> Result<SourceOrigin, RecordError> {
     let start = offset("start")?;
     let end = offset("end")?;
     if source.is_empty() || end < start {
-        return Err(Field("targetOrigin"));
+        return Err(Field(place));
     }
     Ok(SourceOrigin::new(source, ByteSpan::new(start, end)))
 }
@@ -388,7 +429,7 @@ fn envelope(bytes: &[u8]) -> Result<LaunchRecord, RecordError> {
     if bytes.len() > MAX_RECORD_BYTES {
         return Err(Field("size"));
     }
-    preflight(bytes, ENVELOPE_DEPTH)?;
+    preflight(bytes, &ENVELOPE)?;
     let (document, diagnostics) =
         vibra_syntax::decode(&schema(), None, bytes).into_parts();
     let document = document
@@ -416,6 +457,7 @@ fn envelope(bytes: &[u8]) -> Result<LaunchRecord, RecordError> {
         target: target.into(),
         target_origin: read_origin(
             root.get("targetOrigin").ok_or(Field("targetOrigin"))?,
+            "targetOrigin",
         )?,
         revision: revision.into(),
         row: read_row(list(root, "row")?, &library)?,
@@ -453,7 +495,7 @@ pub fn decode(
     for leaf in &record.leaves {
         let invalid = || RecordError::Recipe(leaf.name.clone());
         let bytes = leaf.recipe.as_bytes();
-        preflight(bytes, RECIPE_DEPTH).map_err(|_| invalid())?;
+        preflight(bytes, &RECIPE).map_err(|_| invalid())?;
         let parts = recipe::decode(bytes).map_err(|_| invalid())?;
         plan.leaves.push(Leaf {
             name: leaf.name.clone(),
@@ -481,4 +523,58 @@ pub fn decode(
     }
     plan.leaves = order.into_iter().cloned().collect();
     Ok((record, plan, shape))
+}
+
+/// Writes an origin table: one span record per row, in the table's order,
+/// because an instruction names a row by its position.
+#[must_use]
+pub fn encode_origins(origins: &[SourceOrigin]) -> String {
+    let mut out = format!("{{format: {ORIGINS_FORMAT} origins: [");
+    for (index, origin) in origins.iter().enumerate() {
+        if index != 0 {
+            out.push(' ');
+        }
+        out.push_str(&span_record(origin.source_id(), origin.span()));
+    }
+    out.push_str("]}");
+    out
+}
+
+/// Reads the bytes [`encode_origins`] writes, and no others. A table has at
+/// most [`MAX_ORIGIN_BYTES`] bytes and [`MAX_ORIGINS`] rows, both checked
+/// before any row is read.
+///
+/// # Errors
+///
+/// The field or the bound that rejects the bytes. A row whose source id is
+/// empty, or whose span ends before it starts, is no origin.
+pub fn decode_origins(bytes: &[u8]) -> Result<Vec<SourceOrigin>, RecordError> {
+    if bytes.len() > MAX_ORIGIN_BYTES {
+        return Err(Field("size"));
+    }
+    preflight(bytes, &ORIGINS)?;
+    let schema = Schema::new(
+        ORIGINS_FORMAT,
+        vec![FieldSchema::required("origins", Slot::list(origin_slot()))],
+    );
+    let (document, diagnostics) =
+        vibra_syntax::decode(&schema, None, bytes).into_parts();
+    let document = document
+        .filter(|_| diagnostics.is_empty())
+        .ok_or(Field("record"))?;
+    let origins = list(document.root(), "origins")?
+        .iter()
+        .map(|row| read_origin(row, "origins"))
+        .collect::<Result<Vec<_>, _>>()?;
+    if encode_origins(&origins).as_bytes() != bytes {
+        return Err(Field("canonical spelling"));
+    }
+    Ok(origins)
+}
+
+/// The identity of the source-origin mapping: `sha256:` and the SHA-256 of
+/// the origin table's bytes, as they are.
+#[must_use]
+pub fn origins_digest(bytes: &[u8]) -> String {
+    sha256(bytes)
 }

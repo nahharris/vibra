@@ -492,19 +492,32 @@ fn the_emitted_entry_holds_its_parameters_as_slots_and_calls_no_routine_for_them
         assert_eq!(image.u32(field(offset_of!(VibraFunction, slots))), 4);
         assert_eq!(image.u32(field(offset_of!(VibraFunction, params))), 2);
 
-        // Nothing of a leaf is in the object: no name, and no byte that
-        // depends on one.
+        // Nothing of a leaf is in the code: no name, and no byte that depends
+        // on one. The descriptor is where a leaf is named.
+        let code = image::code(&file);
+        assert!(!code.is_empty());
         for leaf in ["@dir", "@log"] {
-            let bytes = leaf.as_bytes();
-            assert!(
-                !object.as_bytes().windows(bytes.len()).any(|at| at == bytes),
-                "the object names `{leaf}`"
-            );
+            let holds = |bytes: &[u8]| {
+                bytes
+                    .windows(leaf.len())
+                    .any(|window| window == leaf.as_bytes())
+            };
+            for (bytes, _) in &code {
+                assert!(!holds(bytes), "the code names `{leaf}`");
+            }
+            assert!(holds(object.as_bytes()), "the descriptor lacks `{leaf}`");
         }
-        let other = emit_with_listing(renamed_proof, &target, &inputs(&renamed))
-            .expect("listing")
-            .0;
-        assert_eq!(other, object, "{}", target.triple());
+        let (other, other_listing) =
+            emit_with_listing(renamed_proof, &target, &inputs(&renamed))
+                .expect("listing");
+        assert_eq!(other_listing, listing, "{}", target.triple());
+        assert_eq!(
+            image::code(&image::parse(other.as_bytes())),
+            code,
+            "{}",
+            target.triple()
+        );
+        assert_ne!(other, object, "{}", target.triple());
     }
 }
 

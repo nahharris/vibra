@@ -179,11 +179,10 @@ fn program() -> Fixture {
         text(CONSTANT_BYTES, "bytes"),
         text(CONSTANT_ATOM, "atom"),
     ];
-    fixture.origins = vec![
+    fixture.origins(&[
         crate::fixture::origin("a.vib", 0, 1),
         crate::fixture::origin("a.vib", 1, 2),
-    ];
-    fixture
+    ])
 }
 
 #[test]
@@ -201,9 +200,7 @@ fn random_misuse_never_panics_and_leaves_the_context_consistent() {
         let mut host = Refusing::default();
         let limit = 16 * 1024 + u64::from(below(64 * 1024));
         let mut ctx = Context::new(limit, code.globals(), &mut host);
-        let entered = code
-            .entry(&[], &[], UNBOUNDED, limit)
-            .enter_in(&mut ctx, &[]);
+        let entered = code.entry(UNBOUNDED, limit).enter_in(&mut ctx, &[]);
         let outcome = outcome(&entered, &ctx);
         outcomes.insert(format!("{outcome:?}").split('(').next().unwrap().to_owned());
         assert!(ctx.live_size() <= ctx.peak_size());
@@ -339,7 +336,7 @@ fn built(kind: u32) -> (Outcome, u32, u64) {
     });
     let run = Run {
         code: &measured,
-        ..code.entry(&[], &[], UNBOUNDED, LIMIT)
+        ..code.entry(UNBOUNDED, LIMIT)
     };
     let entered = run.enter_in(&mut ctx, &[]);
     let (frame, live) = frame.get().expect("a first step");
@@ -409,8 +406,8 @@ fn a_traps_number_has_one_definition() {
         // Through the routine: the trap the number names at the origin the
         // step gave, or the defect, which has none.
         TRAP_NUMBER.with(|cell| cell.set(number));
-        let mut fixture = Fixture::new(vec![function(trap_step, 1, 0, false)]);
-        fixture.origins = vec![crate::fixture::origin("a.vib", 0, 1)];
+        let fixture = Fixture::new(vec![function(trap_step, 1, 0, false)])
+            .origins(&[crate::fixture::origin("a.vib", 0, 1)]);
         let ran = crate::fixture::run_bridge(&fixture, LIMIT, UNBOUNDED);
         let expected =
             named.map_or(DEFECT, |trap| Outcome::Trapped(Trap { trap, origin: 1 }));
@@ -579,7 +576,7 @@ fn probed(probe: Probe) -> Probed {
     });
     let run = Run {
         code: &reading,
-        ..code.entry(&[], &[], 1, LIMIT)
+        ..code.entry(1, LIMIT)
     };
     let entered = run.enter_in(&mut ctx, &[]);
     let before = read.take().expect("a third step");

@@ -7,19 +7,23 @@
 
 use std::cell::Cell as Counter;
 
+use vibra_diagnostics::ByteSpan;
+use vibra_host::launch_data::{self, LaunchRecord, RecordedLeaf};
+use vibra_host::recipe::{self, LeafName, Limits, Provider, Resource};
+use vibra_host::trace::StdlibIdentity;
 use vibra_ir::authority::{
     Entered, GrantToken, HostCompletion, HostContext, HostFault, HostRequest, Issued,
     NarrowRequest, Narrowed, Receipt,
 };
-use vibra_ir::external::host::TestWorldOp;
-use vibra_ir::{SourceOrigin, Trap, Value};
+use vibra_ir::external::host::{HOST_REGISTRY_MAJOR, HostInterface, TestWorldOp};
+use vibra_ir::{Row, SourceOrigin, Trap, Value};
 use vibra_nexus::entry::{EntryParam, Run};
 use vibra_nexus::{Cell, Context, Halt, Outcome, Stats};
 use vibra_nexus_bridge as bridge;
 use vibra_nexus_bridge::{
     CLASS_I64, CONSTANT_STR, Generated, KIND_LIST, KIND_TUPLE, KIND_VARIANT,
     KIND_WRAPPER, OP_I64_ADD, OP_I64_EQ, OP_I64_SUB, VibraConstant, VibraFunction,
-    VibraOrigin, VibraProgram, VibraStep, VibraTable, admit,
+    VibraParam, VibraProgram, VibraStep, VibraTable, admit,
 };
 
 use crate::sys::{self, Ctx, block, ok, status};
@@ -55,14 +59,26 @@ pub fn steps() -> u64 {
 /// A descriptor and the memory it points to.
 pub struct Fixture {
     pub abi: u32,
+    pub registry_major: u32,
     pub registry_minor: u32,
     pub entry: u32,
-    pub entry_outcome: u32,
+    /// The function count the descriptor states, `None` for the true one.
+    pub function_count: Option<u64>,
+    /// The block count the descriptor states, `None` for the true one.
+    pub block_count: Option<u64>,
     pub functions: Vec<VibraFunction>,
     pub globals: Vec<u32>,
     pub constants: Vec<VibraConstant>,
     pub symbols: Vec<VibraTable<u8>>,
-    pub origins: Vec<VibraOrigin>,
+    pub triple: String,
+    pub baseline: String,
+    pub origins_digest: String,
+    pub origins: Vec<u8>,
+    pub launch_record: Vec<u8>,
+    pub params: Vec<VibraParam>,
+    /// The entry's parameters as they were given: `params` addresses their
+    /// names.
+    leaves: Vec<EntryParam>,
 }
 
 pub fn function(step: VibraStep, slots: u32, params: u32, env: bool) -> VibraFunction {
@@ -83,27 +99,67 @@ pub fn text(kind: u32, text: &'static str) -> VibraConstant {
     }
 }
 
-pub fn origin(source: &'static str, start: u32, end: u32) -> VibraOrigin {
-    VibraOrigin {
-        source: VibraTable::new(source.as_bytes()),
-        start,
-        end,
+pub fn origin(source: &str, start: usize, end: usize) -> SourceOrigin {
+    SourceOrigin::new(source, ByteSpan::new(start, end))
+}
+
+/// A leaf of a launch record whose recipe is the process arguments.
+pub fn recorded_leaf(name: &str, optional: bool) -> RecordedLeaf {
+    let recipe = recipe::recipe_bytes(
+        Provider::EnvArgs,
+        &Resource::ProcessArguments,
+        None,
+        &Limits::default(),
+        &[],
+    );
+    RecordedLeaf {
+        name: LeafName::new(name),
+        interface: HostInterface::EnvReadArgs,
+        optional,
+        recipe_identity: recipe::identity_of_bytes(recipe.as_bytes()),
+        recipe,
+    }
+}
+
+/// The launch record of a target `@app` whose entry has `leaves`.
+pub fn record(leaves: Vec<RecordedLeaf>) -> LaunchRecord {
+    LaunchRecord {
+        target: "@app".to_owned(),
+        target_origin: origin("project.vibon", 80, 84),
+        revision: format!("sha256:{}", "0".repeat(64)),
+        library: StdlibIdentity {
+            package: "std".to_owned(),
+            version: "0.0.2".to_owned(),
+        },
+        row: Row::new([]).unwrap(),
+        ceiling: Row::new([]).unwrap(),
+        leaves,
     }
 }
 
 impl Fixture {
+    /// A program of `functions` whose entry, function 0, has no parameter.
     pub fn new(functions: Vec<VibraFunction>) -> Self {
         Self {
             abi: bridge::ABI_VERSION,
+            registry_major: HOST_REGISTRY_MAJOR,
             registry_minor: 0,
             entry: 0,
-            entry_outcome: 0,
+            function_count: None,
+            block_count: None,
             functions,
             globals: Vec::new(),
             constants: Vec::new(),
             symbols: Vec::new(),
+            triple: bridge::ARCHIVE_TRIPLE.to_owned(),
+            baseline: bridge::ARCHIVE_BASELINE.to_owned(),
+            origins_digest: String::new(),
             origins: Vec::new(),
+            launch_record: launch_data::encode(&record(Vec::new())).into_bytes(),
+            params: Vec::new(),
+            leaves: Vec::new(),
         }
+        .origins(&[])
     }
 
     pub fn symbols(mut self, symbols: &[&'static str]) -> Self {
@@ -114,18 +170,68 @@ impl Fixture {
         self
     }
 
+    /// The origin table `origins`, with its digest.
+    pub fn origins(mut self, origins: &[SourceOrigin]) -> Self {
+        self.origins = launch_data::encode_origins(origins).into_bytes();
+        self.origins_digest = launch_data::origins_digest(&self.origins);
+        self
+    }
+
+    /// The parameter table `leaves`, as the generator writes it.
+    pub fn params(mut self, leaves: &[EntryParam]) -> Self {
+        self.leaves = leaves.to_vec();
+        self.params = self
+            .leaves
+            .iter()
+            .map(|param| {
+                let (some, none) = param.optional.unwrap_or_default();
+                VibraParam {
+                    leaf: VibraTable::new(param.leaf.as_bytes()),
+                    optional: u32::from(param.optional.is_some()),
+                    some,
+                    none,
+                    reserved: 0,
+                }
+            })
+            .collect();
+        self
+    }
+
+    /// An entry of `leaves`: the parameter table and the launch record. The
+    /// entry's row declares its count itself.
+    pub fn leaves(mut self, leaves: &[EntryParam]) -> Self {
+        let recorded = leaves
+            .iter()
+            .map(|param| recorded_leaf(&param.leaf, param.optional.is_some()))
+            .collect();
+        self.launch_record = launch_data::encode(&record(recorded)).into_bytes();
+        self.params(leaves)
+    }
+
     /// The descriptor, borrowing the fixture's tables.
     pub fn descriptor(&self) -> VibraProgram {
+        let blocks = self
+            .functions
+            .iter()
+            .map(|function| u64::from(function.blocks))
+            .sum();
         VibraProgram {
             abi: self.abi,
+            registry_major: self.registry_major,
             registry_minor: self.registry_minor,
             entry: self.entry,
-            entry_outcome: self.entry_outcome,
+            function_count: self.function_count.unwrap_or(self.functions.len() as u64),
+            block_count: self.block_count.unwrap_or(blocks),
             functions: VibraTable::new(&self.functions),
             globals: VibraTable::new(&self.globals),
             constants: VibraTable::new(&self.constants),
             symbols: VibraTable::new(&self.symbols),
+            triple: VibraTable::new(self.triple.as_bytes()),
+            baseline: VibraTable::new(self.baseline.as_bytes()),
+            origins_digest: VibraTable::new(self.origins_digest.as_bytes()),
             origins: VibraTable::new(&self.origins),
+            launch_record: VibraTable::new(&self.launch_record),
+            params: VibraTable::new(&self.params),
         }
     }
 }
@@ -251,13 +357,10 @@ pub fn run_entry(run: &Run<'_>, globals: usize, bindings: &[Binding]) -> Left {
     }
 }
 
-/// Admits the fixture and enters it through `Run`, as [`run_entry`] does. The
-/// descriptor carries no shape of its entry, so `params` and `origins` are
-/// given beside it.
+/// Admits the fixture and enters it through `Run`, as [`run_entry`] does: the
+/// entry's parameters and the origin table are those the descriptor carried.
 pub fn enter_bridge(
     fixture: &Fixture,
-    params: &[EntryParam],
-    origins: &[SourceOrigin],
     bindings: &[Binding],
     limit: u64,
     quota: u64,
@@ -267,14 +370,14 @@ pub fn enter_bridge(
     // outlives the call and is not mutated.
     let admitted = unsafe { admit(&descriptor) }.expect("an admissible program");
     let code = Generated::new(admitted);
-    let run = code.entry(params, origins, quota, limit);
+    let run = code.entry(quota, limit);
     run_entry(&run, code.globals(), bindings)
 }
 
 /// Runs the fixture, whose entry has no parameter, through admission and
 /// `Run`, continuing after every yield.
 pub fn run_bridge(fixture: &Fixture, limit: u64, quota: u64) -> Ran {
-    enter_bridge(fixture, &[], &[], &[], limit, quota).ran
+    enter_bridge(fixture, &[], limit, quota).ran
 }
 
 // -- the demo ------------------------------------------------------------------
@@ -338,16 +441,15 @@ extern "C" fn odd(ctx: Ctx, resume: u32) -> u32 {
 pub fn demo(rounds: u64, trap: bool) -> Fixture {
     ROUNDS.with(|cell| cell.set(rounds));
     TRAPS.with(|cell| cell.set(trap));
-    let mut fixture = Fixture::new(vec![
+    Fixture::new(vec![
         function(demo_main, 4, 0, false),
         function(even, 7, 1, true),
         function(odd, 7, 1, true),
-    ]);
-    fixture.origins = vec![
+    ])
+    .origins(&[
         origin("app/main.vib", 10, 11),
         origin("app/main.vib", 20, 21),
-    ];
-    fixture
+    ])
 }
 
 /// The demo with `even` taking two operands while `main` passes one.
@@ -468,19 +570,17 @@ pub fn module_value() -> Fixture {
 
 // -- entries for the exit codes ------------------------------------------------
 
-extern "C" fn returns_ok(ctx: Ctx, _resume: u32) -> u32 {
-    counted();
-    status((|| {
-        ok(sys::build(ctx, 0, KIND_VARIANT, 0, &[]))?;
-        Ok(sys::ret(ctx, 0))
-    })())
+thread_local! {
+    /// The code the entry of `entry_code` returns.
+    pub static CODE: Counter<u32> = const { Counter::new(0) };
 }
 
-extern "C" fn returns_err(ctx: Ctx, _resume: u32) -> u32 {
+extern "C" fn returns_code(ctx: Ctx, _resume: u32) -> u32 {
     counted();
     status((|| {
-        ok(sys::scalar(ctx, 0, bridge::CLASS_I32, 0))?;
-        ok(sys::build(ctx, 1, KIND_VARIANT, 1, &[0]))?;
+        let code = u64::from(CODE.with(Counter::get));
+        ok(sys::scalar(ctx, 0, bridge::CLASS_I32, code))?;
+        ok(sys::build(ctx, 1, KIND_WRAPPER, 0, &[0]))?;
         Ok(sys::ret(ctx, 1))
     })())
 }
@@ -494,18 +594,10 @@ extern "C" fn traps(ctx: Ctx, _resume: u32) -> u32 {
     )
 }
 
-/// An entry that returns `ok` of a `result` whose `err` is variant 1.
-pub fn entry_ok() -> Fixture {
-    let mut fixture = Fixture::new(vec![function(returns_ok, 2, 0, false)]);
-    fixture.entry_outcome = 2;
-    fixture
-}
-
-/// An entry that returns `err` of a `result` whose `err` is variant 1.
-pub fn entry_err() -> Fixture {
-    let mut fixture = Fixture::new(vec![function(returns_err, 2, 0, false)]);
-    fixture.entry_outcome = 2;
-    fixture
+/// An entry that returns the `ExitCode` `code`.
+pub fn entry_code(code: u8) -> Fixture {
+    CODE.with(|cell| cell.set(u32::from(code)));
+    Fixture::new(vec![function(returns_code, 2, 0, false)])
 }
 
 extern "C" fn returns_enum(ctx: Ctx, _resume: u32) -> u32 {
@@ -522,22 +614,22 @@ extern "C" fn returns_enum(ctx: Ctx, _resume: u32) -> u32 {
     })())
 }
 
-/// An entry that returns a payload-free enum of `variant` (a `bool`-shaped
-/// value for variant 1), whose `entry_outcome` the program declares.
-pub fn entry_enum(variant: u32, entry_outcome: u32) -> Fixture {
+/// An entry that returns a payload-free enum of `variant` (a `Bool`-shaped
+/// value for variant 1), which is no `ExitCode`.
+pub fn entry_enum(variant: u32) -> Fixture {
     VARIANT.with(|cell| cell.set(variant));
-    let mut fixture = Fixture::new(vec![function(returns_enum, 1, 0, false)]);
-    fixture.entry_outcome = entry_outcome;
-    fixture
+    Fixture::new(vec![function(returns_enum, 1, 0, false)])
 }
 
 /// An entry that ends in `trap` at origin 1.
 pub fn entry_trap(trap: Trap) -> Fixture {
     ENTRY_TRAP.with(|cell| cell.set(trap));
     ENTRY_ORIGIN.with(|cell| cell.set(1));
-    let mut fixture = Fixture::new(vec![function(traps, 1, 0, false)]);
-    fixture.origins = vec![origin("app/main.vib", 3, 9)];
-    fixture
+    Fixture::new(vec![function(traps, 1, 0, false)]).origins(&[origin(
+        "app/main.vib",
+        3,
+        9,
+    )])
 }
 
 /// An entry that ends in `trap` and gives it no origin.
@@ -760,23 +852,30 @@ extern "C" fn ending_end(ctx: Ctx, _resume: u32) -> u32 {
 /// records.
 pub fn ending(end: End) -> Fixture {
     END.with(|cell| cell.set(end));
-    let mut fixture = Fixture::new(vec![
+    Fixture::new(vec![
         function(ending_main, 1, 0, false),
         function(ending_end, 3, 0, false),
-    ]);
-    fixture.origins = vec![
+    ])
+    .origins(&[
         origin("app/main.vib", 10, 11),
         origin("app/main.vib", 20, 21),
-    ];
-    fixture
+    ])
 }
 
-/// The descriptor row of an entry that `Run` gives parameters. Admission
-/// admits no entry that declares operands, and the descriptor has no shape of
-/// the entry to say they are leaves, so the row declares none: the parameters
-/// are the first slots of the frame `Run` pushes.
-fn entry_with_leaves(step: VibraStep, slots: u32) -> VibraFunction {
-    function(step, slots, 0, false)
+/// A required leaf of an entry.
+pub fn required(leaf: &str) -> EntryParam {
+    EntryParam {
+        leaf: leaf.to_owned(),
+        optional: None,
+    }
+}
+
+/// An optional leaf of an entry, with the variant indices of its `Option`.
+pub fn optional(leaf: &str, some: u32, none: u32) -> EntryParam {
+    EntryParam {
+        leaf: leaf.to_owned(),
+        optional: Some((some, none)),
+    }
 }
 
 extern "C" fn chooses_main(ctx: Ctx, _resume: u32) -> u32 {
@@ -806,7 +905,8 @@ extern "C" fn chooses_main(ctx: Ctx, _resume: u32) -> u32 {
 /// of `some`, 2 in the branch of `none`, and 3 for any other variant.
 pub fn chooses(some: u32, none: u32) -> Fixture {
     OPTION.with(|cell| cell.set((some, none)));
-    Fixture::new(vec![entry_with_leaves(chooses_main, 4)])
+    Fixture::new(vec![function(chooses_main, 4, 1, false)])
+        .leaves(&[optional("@log", some, none)])
 }
 
 extern "C" fn payload_main(ctx: Ctx, _resume: u32) -> u32 {
@@ -818,8 +918,9 @@ extern "C" fn payload_main(ctx: Ctx, _resume: u32) -> u32 {
 }
 
 /// An entry of one optional leaf that returns the payload of its parameter.
-pub fn payload() -> Fixture {
-    Fixture::new(vec![entry_with_leaves(payload_main, 2)])
+pub fn payload(some: u32, none: u32) -> Fixture {
+    Fixture::new(vec![function(payload_main, 2, 1, false)])
+        .leaves(&[optional("@log", some, none)])
 }
 
 extern "C" fn holds_main(ctx: Ctx, resume: u32) -> u32 {
@@ -888,7 +989,7 @@ pub fn holds(hold: Hold) -> Fixture {
         | Hold::ReadAsTuple => 2,
         Hold::InTuple | Hold::Released => 3,
     };
-    let mut functions = vec![entry_with_leaves(holds_main, slots)];
+    let mut functions = vec![function(holds_main, slots, 1, false)];
     if hold == Hold::CalledThenTailCalled {
         functions.push(function(hands_on, 1, 1, false));
     }
@@ -898,9 +999,9 @@ pub fn holds(hold: Hold) -> Fixture {
     ) {
         functions.push(function(pass, 1, 1, false));
     }
-    let mut fixture = Fixture::new(functions);
-    fixture.origins = vec![origin("app/main.vib", 10, 11)];
-    fixture
+    Fixture::new(functions)
+        .leaves(&[required("@dir")])
+        .origins(&[origin("app/main.vib", 10, 11)])
 }
 
 extern "C" fn two_main(ctx: Ctx, _resume: u32) -> u32 {
@@ -912,11 +1013,12 @@ extern "C" fn two_main(ctx: Ctx, _resume: u32) -> u32 {
     })())
 }
 
-/// An entry of two leaves that returns the parameter `kept`, 0 or 1, and
-/// releases the other.
+/// An entry of two leaves, the second optional, that returns the parameter
+/// `kept`, 0 or 1, and releases the other.
 pub fn two(kept: u32) -> Fixture {
     KEPT.with(|cell| cell.set(kept));
-    Fixture::new(vec![entry_with_leaves(two_main, 2)])
+    Fixture::new(vec![function(two_main, 2, 2, false)])
+        .leaves(&[required("@dir"), optional("@log", 1, 0)])
 }
 
 extern "C" fn returns_first(ctx: Ctx, _resume: u32) -> u32 {
@@ -924,8 +1026,8 @@ extern "C" fn returns_first(ctx: Ctx, _resume: u32) -> u32 {
     sys::ret(ctx, 0)
 }
 
-/// An entry whose descriptor row declares one parameter, as the generator
-/// writes the row of an entry of one leaf.
+/// An entry whose descriptor row declares one parameter, in a descriptor that
+/// carries no leaf for it.
 pub fn entry_declaring_a_parameter() -> Fixture {
     Fixture::new(vec![function(returns_first, 1, 1, false)])
 }

@@ -51,20 +51,27 @@
 //! refused. `T[len @ ptr]` is a [`VibraTable`]: `ptr` (8 bytes) then `len`
 //! (8 bytes, a count of elements); `ptr` may be null only when `len` is zero.
 //!
-//! `VibraProgram`, 96 bytes, alignment 8, found under the symbol
+//! `VibraProgram`, 192 bytes, alignment 8, found under the symbol
 //! `vibra_program`:
 //!
 //! | Offset | Size | Field | Meaning |
 //! | --- | --- | --- | --- |
 //! | 0 | 4 | `abi` | must equal [`ABI_VERSION`]; checked before anything else is read |
-//! | 4 | 4 | `registry_minor` | at most the runtime's registry minor |
-//! | 8 | 4 | `entry` | function index of the entry; it takes no operand and no environment |
-//! | 12 | 4 | `entry_outcome` | `0`: the entry's result is not a `result`, and the launcher never reports `program-failed`; `n > 0`: the entry returns a `result` whose `err` variant index is `n - 1` |
-//! | 16 | 16 | `functions` | `VibraFunction[len @ ptr]`, at least one, at most 2^24 |
-//! | 32 | 16 | `globals` | `u32[len @ ptr]`: for module value *i*, the index of its initializer function (no operand, no environment) |
-//! | 48 | 16 | `constants` | `VibraConstant[len @ ptr]` |
-//! | 64 | 16 | `symbols` | `VibraTable<u8>[len @ ptr]`: host registry symbols, each a UTF-8 string, all rows of the runtime's registry |
-//! | 80 | 16 | `origins` | `VibraOrigin[len @ ptr]`: ordinal *n* is entry *n - 1*, ordinal 0 is no origin |
+//! | 4 | 4 | `registry_major` | the runtime's registry major |
+//! | 8 | 4 | `registry_minor` | at most the runtime's registry minor |
+//! | 12 | 4 | `entry` | function index of the entry; its operands are the rows of `params`, and it takes no environment |
+//! | 16 | 8 | `function_count` | the length of `functions` |
+//! | 24 | 8 | `block_count` | the sum of the `blocks` of every function |
+//! | 32 | 16 | `functions` | `VibraFunction[len @ ptr]`, at least one, at most 2^24 |
+//! | 48 | 16 | `globals` | `u32[len @ ptr]`: for module value *i*, the index of its initializer function (no operand, no environment) |
+//! | 64 | 16 | `constants` | `VibraConstant[len @ ptr]` |
+//! | 80 | 16 | `symbols` | `VibraTable<u8>[len @ ptr]`: host registry symbols, each a UTF-8 string, all rows of the runtime's registry |
+//! | 96 | 16 | `triple` | `u8[len @ ptr]`, UTF-8: the target triple, [`ARCHIVE_TRIPLE`] |
+//! | 112 | 16 | `baseline` | `u8[len @ ptr]`, UTF-8: the CPU baseline, [`ARCHIVE_BASELINE`] |
+//! | 128 | 16 | `origins_digest` | `u8[len @ ptr]`, UTF-8: `sha256:` and the SHA-256 of the bytes of `origins` |
+//! | 144 | 16 | `origins` | `u8[len @ ptr]`: the origin table, as [`launch_data::encode_origins`] writes it; ordinal *n* is row *n - 1*, ordinal 0 is no origin |
+//! | 160 | 16 | `launch_record` | `u8[len @ ptr]`: the launch record, as [`launch_data::encode`] writes it |
+//! | 176 | 16 | `params` | `VibraParam[len @ ptr]`: the entry's parameters, in order |
 //!
 //! `VibraFunction`, 24 bytes, alignment 8: offset 0, 8 bytes, `step` (a
 //! non-null [`VibraStep`]); 8, 4, `slots` (at most [`MAX_FRAME_SLOTS`], 65 536);
@@ -76,8 +83,10 @@
 //! ([`CONSTANT_STR`] 0, [`CONSTANT_BYTES`] 1, [`CONSTANT_ATOM`] 2); 4, 4,
 //! `reserved`; 8, 16, `data` (`u8[len @ ptr]`, UTF-8 for `str` and atom).
 //!
-//! `VibraOrigin`, 24 bytes, alignment 8: offset 0, 16, `source`
-//! (`u8[len @ ptr]`, UTF-8); 16, 4, `start`; 20, 4, `end` (`end >= start`).
+//! `VibraParam`, 32 bytes, alignment 8: offset 0, 16, `leaf` (`u8[len @ ptr]`,
+//! UTF-8, the grant leaf with its `@`); 16, 4, `optional` (`0` or `1`); 20, 4,
+//! `some` and 24, 4, `none` (the two variant indices of an optional leaf's
+//! `Option`, which differ; zero for a required leaf); 28, 4, `reserved`.
 //!
 //! A frame is `[parameters][environment][everything else]`; slot indices are
 //! within `slots`. Operand lists cross as a pointer to `u32` slot indices and a
@@ -85,17 +94,26 @@
 //!
 //! # Admission
 //!
-//! [`admit`] refuses, before any code runs and as the diagnostic
-//! `@tool.incompatibleArtifact`, a descriptor whose `abi` is not
-//! [`ABI_VERSION`], whose
-//! `registry_minor` exceeds the runtime's, or that names a symbol that is not a
-//! registry row, and also one that is malformed ([`Malformed`]): a nonzero
-//! reserved field of a constant, a function with no blocks, a null or empty function table, a table that is null,
-//! misaligned, or longer than [`MAX_TABLE_LEN`], a function without a step, an
-//! `env` other than `0` or `1`, a frame larger than [`MAX_FRAME_SLOTS`] or too
-//! small for its operands, an entry or initializer that is out of range or
-//! takes operands, a constant of an undefined kind or that is not UTF-8, and
-//! an origin that ends before it starts.
+//! [`admit`] checks the facts of [`ADMISSION_FACTS`] in their order and stops
+//! at the first that does not hold. A [`Refusal`] is the diagnostic
+//! `@tool.incompatibleArtifact`: it names the fact, the value found, and the
+//! value wanted, and it is made before any driver is built and before any code
+//! runs. Nothing is read through an address of the descriptor before the
+//! length beside it is checked.
+//!
+//! | Fact | Holds when |
+//! | --- | --- |
+//! | [`Fact::Abi`] | `abi` is [`ABI_VERSION`] |
+//! | [`Fact::Registry`] | `registry_major` is the runtime's, `registry_minor` is not above it, and every symbol is a registry row |
+//! | [`Fact::Counts`] | the two counts are those of the tables, and the function, module value, and constant tables are well formed: a step and at least one block for each function, an `env` of `0` or `1`, a frame that holds the operands and at most [`MAX_FRAME_SLOTS`] slots, an entry and initializers that are functions, initializers that take no operand, and constants of a defined kind |
+//! | [`Fact::Target`] | `triple` and `baseline` are those the archive was built for |
+//! | [`Fact::Origins`] | `origins_digest` is the digest of `origins`, which decodes |
+//! | [`Fact::LaunchRecord`] | `launch_record` decodes, and each recipe identity is that of its recipe |
+//! | [`Fact::Policy`] | each recipe decodes, with the policy it holds |
+//! | [`Fact::EntryShape`] | the entry function takes one operand for each row of `params` and no environment, and the rows are the leaves of the launch record, in order, by name and by optionality |
+//!
+//! Whether a driver exists for what the launch record asks is none of these
+//! facts: the launch sequence asks the driver.
 //!
 //! A block named to a routine (`resume`, a branch or switch target) must be
 //! below the `blocks` of the running function, and the dispatcher checks the
@@ -112,11 +130,9 @@
 //!   256 MiB, the budget `vibra run` gives the interpreter);
 //! - the text written to standard error for a trap (`<atom> at
 //!   <source>:<start>..<end>`, or the bare atom) and for a refusal
-//!   (`@tool.incompatibleArtifact: <reason>`), and that memory exhaustion
-//!   writes none; and
-//! - `program-failed` writes only the code line `@command.program-failed`,
-//!   because the canonical encoding of the `err` value needs the observation
-//!   of package X3-18, which does not exist yet.
+//!   (`@tool.incompatibleArtifact: <fact>: <what>: found <value>, wanted
+//!   <value>`), and that memory exhaustion writes none; and
+//! - `program-failed` writes only the code line `@command.program-failed`.
 //!
 //! # The harness profile
 //!
@@ -157,6 +173,10 @@ mod admission;
 pub mod entry;
 mod generated;
 mod launcher;
+// For readers of emitted objects, which are crates that link the bridge as a
+// library; the runtime archive holds none of it.
+#[cfg(feature = "library")]
+mod owned;
 mod routines;
 
 #[cfg(feature = "harness")]
@@ -168,5 +188,10 @@ pub use abi::*;
 pub use admission::*;
 pub use generated::*;
 pub use launcher::*;
+#[cfg(feature = "library")]
+pub use owned::*;
 pub use routines::*;
+/// The formats of the launch record and of the origin table, whose bytes the
+/// descriptor carries.
+pub use vibra_host::launch_data;
 pub use vibra_nexus::MAX_FRAME_SLOTS;

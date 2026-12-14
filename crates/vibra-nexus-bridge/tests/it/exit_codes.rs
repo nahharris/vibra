@@ -25,20 +25,22 @@ fn launched(fixture: &Fixture, limit: u64) -> (i32, String, u32) {
 
 #[test]
 fn a_program_that_completes_exits_0() {
-    let (code, stderr, _) = launched(&fixture::entry_ok(), SYSTEM_MEMORY_LIMIT);
+    let (code, stderr, _) = launched(&fixture::entry_code(0), SYSTEM_MEMORY_LIMIT);
     assert_eq!((code, stderr.as_str()), (0, ""));
     assert_eq!(EXIT_COMPLETED, 0);
 }
 
 #[test]
-fn an_entry_that_returns_err_exits_6_and_writes_the_code_line() {
-    let (code, stderr, requests) = launched(&fixture::entry_err(), SYSTEM_MEMORY_LIMIT);
-    assert_eq!(code, 6);
+fn an_entry_that_returns_a_code_other_than_0_exits_6_and_writes_the_code_line() {
+    for returned in [1, 6, 255] {
+        let (code, stderr, requests) =
+            launched(&fixture::entry_code(returned), SYSTEM_MEMORY_LIMIT);
+        assert_eq!(code, 6, "the code {returned}");
+        // Only the diagnostic code line: the entry's code is no diagnostic.
+        assert_eq!(stderr, "@command.program-failed\n");
+        assert_eq!(requests, 0);
+    }
     assert_eq!(EXIT_PROGRAM_FAILED, 6);
-    // Only the diagnostic code line: the canonical encoding of the `err`
-    // value needs the observation walker of package X3-18.
-    assert_eq!(stderr, "@command.program-failed\n");
-    assert_eq!(requests, 0);
 }
 
 #[test]
@@ -94,21 +96,18 @@ fn every_outcome_maps_to_its_code() {
     assert_eq!(Finished::ProgramFailed.exit_code(), 6);
 }
 
+/// 06 Entry outcome: the entry's "result is `ExitCode`". A value of a variant,
+/// as a `Bool` and the `err` of a `Result` are, is none: whatever its variant,
+/// the launch ends in the defect of an invalid checked program with no origin,
+/// and is neither a completion nor a program failure.
 #[test]
-fn a_bool_shaped_entry_is_never_a_program_failure_unless_the_program_says_so() {
-    // `true` is a variant value of variant 1, as `err` of a `result` is.
-    let (code, stderr, _) = launched(&fixture::entry_enum(1, 0), SYSTEM_MEMORY_LIMIT);
-    assert_eq!((code, stderr.as_str()), (0, ""));
-    // The same value, when the entry is declared to return a `result` whose
-    // `err` is variant 1, is a program failure.
-    let (code, stderr, _) = launched(&fixture::entry_enum(1, 2), SYSTEM_MEMORY_LIMIT);
-    assert_eq!((code, stderr.as_str()), (6, "@command.program-failed\n"));
-    // Variant 0 of that `result` is `ok`.
-    let (code, stderr, _) = launched(&fixture::entry_enum(0, 2), SYSTEM_MEMORY_LIMIT);
-    assert_eq!((code, stderr.as_str()), (0, ""));
-    // The `err` variant index is the declared one, not a fixed one.
-    let (code, _, _) = launched(&fixture::entry_enum(1, 1), SYSTEM_MEMORY_LIMIT);
-    assert_eq!(code, 0, "entry_outcome 1 names variant 0 as `err`");
-    let (code, _, _) = launched(&fixture::entry_enum(0, 1), SYSTEM_MEMORY_LIMIT);
-    assert_eq!(code, 6);
+fn no_variant_of_a_result_decides_how_an_entry_ended() {
+    let defect = DiagnosticCode::RuntimeInvalidCheckedProgram;
+    for variant in [0, 1, 2] {
+        let (code, stderr, requests) =
+            launched(&fixture::entry_enum(variant), SYSTEM_MEMORY_LIMIT);
+        assert_eq!(code, 5, "variant {variant}");
+        assert_eq!(stderr, format!("{}\n", defect.as_atom()));
+        assert_eq!(requests, 0);
+    }
 }

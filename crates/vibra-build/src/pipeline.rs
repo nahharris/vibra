@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use vibra_codegen::{Inputs, Target, emit};
 use vibra_exec::{Program, verified};
+use vibra_host::launch_data::{encode_origins, origins_digest};
 use vibra_ir::CheckedProgram;
 
 use crate::error::BuildError;
@@ -49,7 +50,8 @@ pub struct Built {
 
 /// Lowers, verifies, generates, and links `checked`. The generator's
 /// `registry_minor` is the lowered program's own
-/// ([`Program::registry_minor`]).
+/// ([`Program::registry_minor`]). The executable has no launch record, so the
+/// runtime refuses it at admission.
 ///
 /// # Errors
 ///
@@ -63,10 +65,21 @@ pub fn build_executable(
 ) -> Result<Built, BuildError> {
     require_supported(options.target)?;
     let lowered = vibra_lower::lower(checked).map_err(BuildError::Lower)?;
-    let inputs = Inputs {
-        registry_minor: lowered.registry_minor(),
-    };
-    build_program(&lowered, inputs, options)
+    build_program(&lowered, inputs(&lowered), options)
+}
+
+/// What the generator is given besides `program`. A checked program names no
+/// target, so there is no launch record to write: the record is zero bytes,
+/// which is no record, and the runtime refuses the object at that fact of its
+/// admission. The origin table is the empty one, with its digest.
+fn inputs(program: &Program) -> Inputs {
+    let origins = encode_origins(&[]).into_bytes();
+    Inputs {
+        registry_minor: program.registry_minor(),
+        launch_record: Vec::new(),
+        origins_digest: origins_digest(&origins),
+        origins,
+    }
 }
 
 /// As [`build_executable`], from lowered execution IR and the generator's
@@ -148,5 +161,29 @@ fn require_supported(target: Target) -> Result<(), BuildError> {
             host: system::host_os(),
             target: target.triple(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used)]
+
+    use vibra_exec::FuncId;
+    use vibra_host::launch_data::{RecordError, decode, decode_origins};
+
+    use super::*;
+
+    /// The record of a build is no record the runtime decodes, and that is the
+    /// envelope's fault and no recipe's. Its origin table is the empty one,
+    /// under its own digest.
+    #[test]
+    fn a_build_gives_no_launch_record_and_the_empty_origin_table() {
+        let given = inputs(&Program::new(Vec::new(), FuncId(0)));
+        assert!(given.launch_record.is_empty());
+        let error = decode(&given.launch_record).expect_err("no record");
+        assert!(matches!(error, RecordError::Field(_)), "{error:?}");
+        let origins = decode_origins(&given.origins).expect("an origin table");
+        assert!(origins.is_empty());
+        assert_eq!(given.origins_digest, origins_digest(&given.origins));
     }
 }

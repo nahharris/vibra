@@ -261,7 +261,9 @@ fn the_document_carries_the_value_and_the_counters() {
     use crate::fixture;
 
     let mut out = Vec::new();
-    let fixture = fixture::entry_enum(1, 0);
+    // A result that is no `ExitCode` is the defect trap with no origin, and
+    // the context still holds the value.
+    let fixture = fixture::entry_enum(1);
     let descriptor = fixture.descriptor();
     // SAFETY: the fixture owns every table the descriptor addresses.
     let code = unsafe {
@@ -275,6 +277,13 @@ fn the_document_carries_the_value_and_the_counters() {
         ),
         "{text}"
     );
+    let defect = vibra_ir::Trap::InvalidCheckedProgram.atom();
+    assert!(
+        text.starts_with(&format!(
+            "(record outcome: @trapped result: @none trap: {defect} origin: 0 "
+        )),
+        "{text}"
+    );
     assert!(
         text.ends_with(
             " value: (record node: @object kind: @variant variant: 1 cells: (array)))\n"
@@ -282,7 +291,25 @@ fn the_document_carries_the_value_and_the_counters() {
         "{text}"
     );
 
-    // A trap has counters and no value; a refusal has neither.
+    // The run releases the `ExitCode` it reads: the document says how the
+    // entry ended, and holds no value.
+    for (code, ending) in [
+        (0, "(record outcome: @completed result: @void-or-ok "),
+        (7, "(record outcome: @program-failed result: @err "),
+    ] {
+        let fixture = fixture::entry_code(code);
+        let descriptor = fixture.descriptor();
+        let mut out = Vec::new();
+        // SAFETY: as above.
+        unsafe { launch_harness(&descriptor, &mut Refusing::default(), 1, &mut out) };
+        let text = String::from_utf8(out).unwrap();
+        assert!(
+            text.starts_with(ending) && text.ends_with(" live: 0) value: @none)\n"),
+            "{text}"
+        );
+    }
+
+    // A trap the program raised has counters and no value.
     let fixture = fixture::entry_trap(vibra_ir::Trap::InvalidCheckedProgram);
     let descriptor = fixture.descriptor();
     let mut out = Vec::new();

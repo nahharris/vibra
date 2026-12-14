@@ -84,18 +84,38 @@ fn the_inputs_reach_the_object_and_only_they_and_the_program_and_target_do() {
     let program = programs::demo(5, false);
     let proof = verified(&program).expect("verified");
     let base = inputs(&program);
-    let object = |inputs: Inputs, target: &Target| {
-        emit(proof, target, &inputs)
-            .expect("an object")
-            .into_bytes()
+    let object = |inputs: &Inputs, target: &Target| {
+        emit(proof, target, inputs).expect("an object").into_bytes()
     };
-    let reference = object(base, &Target::WINDOWS_X64);
-    assert_eq!(reference, object(base, &Target::WINDOWS_X64));
-    let minor = Inputs {
-        registry_minor: base.registry_minor + 1,
-    };
-    assert_ne!(reference, object(minor, &Target::WINDOWS_X64));
-    assert_ne!(reference, object(base, &Target::LINUX_X64));
+    let reference = object(&base, &Target::WINDOWS_X64);
+    assert_eq!(reference, object(&base.clone(), &Target::WINDOWS_X64));
+    let longer = |bytes: &[u8]| [bytes, b" "].concat();
+    let changed = [
+        Inputs {
+            registry_minor: base.registry_minor + 1,
+            ..base.clone()
+        },
+        Inputs {
+            launch_record: longer(&base.launch_record),
+            ..base.clone()
+        },
+        Inputs {
+            origins: longer(&base.origins),
+            ..base.clone()
+        },
+        Inputs {
+            origins_digest: format!("{} ", base.origins_digest),
+            ..base.clone()
+        },
+    ];
+    for inputs in &changed {
+        assert_ne!(
+            reference,
+            object(inputs, &Target::WINDOWS_X64),
+            "{inputs:?}"
+        );
+    }
+    assert_ne!(reference, object(&base, &Target::LINUX_X64));
 }
 
 #[test]

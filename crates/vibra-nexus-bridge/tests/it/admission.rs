@@ -1,14 +1,25 @@
 //! Admission: a descriptor that fails is refused before any code runs or any
 //! request is made of the host.
 
+use std::collections::BTreeSet;
+
 use vibra_diagnostics::DiagnosticCode;
-use vibra_nexus::{AdmitError, UNBOUNDED};
+use vibra_host::launch_data::{self, RecordedLeaf};
+use vibra_host::recipe::{self, LeafName, PROVIDERS};
+use vibra_ir::external::host::{HostInterface, host_row};
+use vibra_nexus::UNBOUNDED;
+use vibra_nexus::entry::EntryParam;
 use vibra_nexus_bridge::{
-    CONSTANT_STR, EXIT_ADMISSION_REFUSED, Finished, Malformed, Refusal, VibraConstant,
-    VibraOrigin, VibraTable, execute, launch, launch_without_host,
+    ADMISSION_FACTS, ARCHIVE_BASELINE, ARCHIVE_TRIPLE, Admitted, CONSTANT_BYTES,
+    CONSTANT_STR, EXIT_ADMISSION_REFUSED, Fact, Finished, MAX_DATA_LEN, MAX_TABLE_LEN,
+    Mismatch, Refusal, VibraConstant, VibraProgram, VibraTable, admit, execute, launch,
+    launch_without_host,
 };
 
-use crate::fixture::{self, Fixture, LIMIT, Refusing, steps};
+use crate::fixture::{
+    self, Fixture, Hold, LIMIT, Refusing, optional, origin, record, recorded_leaf,
+    required, steps,
+};
 
 /// A program that runs when it is admitted: the demo.
 fn demo() -> Fixture {
@@ -61,25 +72,18 @@ fn a_program_built_for_another_abi_is_refused_by_the_launcher() {
     program.functions = vec![];
     assert_eq!(
         refused(&program),
-        Refusal::Requirement(AdmitError::Abi {
-            runtime: vibra_nexus::ABI_VERSION,
-            program: vibra_nexus::ABI_VERSION + 1,
-        })
+        Refusal::Abi(Mismatch::new("the version", 4, 3))
     );
 }
 
-/// The ABI before this one: its object kinds and its routine list are not
-/// this runtime's.
-const PREVIOUS_ABI: u32 = 0;
+/// The ABI before this one: its descriptor has another layout.
+const PREVIOUS_ABI: u32 = 2;
 
 /// A descriptor of the previous ABI is refused before any code runs, whether
 /// or not the rest of it would pass.
 #[test]
 fn the_previous_abi_is_refused_before_any_code_runs() {
-    let refusal = Refusal::Requirement(AdmitError::Abi {
-        runtime: vibra_nexus::ABI_VERSION,
-        program: PREVIOUS_ABI,
-    });
+    let refusal = Refusal::Abi(Mismatch::new("the version", 2, 3));
     // A whole program, which would run if it were admitted.
     let mut program = demo();
     program.abi = PREVIOUS_ABI;
@@ -91,24 +95,25 @@ fn the_previous_abi_is_refused_before_any_code_runs() {
 
 #[test]
 fn a_program_naming_an_unknown_symbol_is_refused_by_the_launcher() {
+    let unknown = |symbol: &str| {
+        Refusal::Registry(Mismatch::new(
+            "a required host symbol",
+            format!("`{symbol}`"),
+            "a symbol of the registry",
+        ))
+    };
     let program = demo().symbols(&["io.stdoutText", "net.connect"]);
-    assert_eq!(
-        refused(&program),
-        Refusal::Requirement(AdmitError::UnknownSymbol("net.connect".to_owned()))
-    );
+    assert_eq!(refused(&program), unknown("net.connect"));
     // A symbol is a row of major 2 of the registry, by its spelling there.
     let program = demo().symbols(&["io.stdout-text"]);
-    assert_eq!(
-        refused(&program),
-        Refusal::Requirement(AdmitError::UnknownSymbol("io.stdout-text".to_owned()))
-    );
+    assert_eq!(refused(&program), unknown("io.stdout-text"));
 }
 
 /// A program that names rows of the registry is admitted, and the process
 /// entry, which has no host context to give it, runs none of it.
 #[test]
 fn the_process_entry_runs_nothing_of_an_admitted_program() {
-    let program = demo().symbols(&["io.stdoutText", "io.stdinText"]);
+    let program = fixture::entry_code(0).symbols(&["io.stdoutText", "io.stdinText"]);
     let descriptor = program.descriptor();
     let mut stderr = Vec::new();
     // SAFETY: the fixture owns every table the descriptor addresses.
@@ -130,16 +135,17 @@ fn the_process_entry_runs_nothing_of_an_admitted_program() {
 fn a_registry_minor_above_the_runtimes_is_refused_by_the_launcher() {
     let mut program = demo();
     program.registry_minor = 99;
-    assert!(matches!(
+    assert_eq!(
         refused(&program),
-        Refusal::Requirement(AdmitError::RegistryMinor { program: 99, .. })
-    ));
+        Refusal::Registry(Mismatch::new("the registry minor", 99, "at most 0"))
+    );
 }
 
-fn malformed(fixture: &Fixture) -> Malformed {
+/// The mismatch of a program whose tables are not well formed.
+fn malformed(fixture: &Fixture) -> Mismatch {
     match refused(fixture) {
-        Refusal::Malformed(malformed) => malformed,
-        other => panic!("expected a malformed descriptor, got {other:?}"),
+        Refusal::Counts(mismatch) => mismatch,
+        other => panic!("expected a malformed table, got {other:?}"),
     }
 }
 
@@ -147,66 +153,113 @@ fn malformed(fixture: &Fixture) -> Malformed {
 fn an_entry_out_of_range_is_refused() {
     let mut program = demo();
     program.entry = 3;
-    assert_eq!(malformed(&program), Malformed::EntryOutOfRange);
+    assert_eq!(
+        malformed(&program),
+        Mismatch::new("the entry", "function 3", "a function below 3")
+    );
 }
 
+/// An entry that takes an operand no leaf of the launch record fills, and one
+/// that takes an environment, are no entry of the descriptor's shape.
 #[test]
 fn an_entry_taking_operands_is_refused() {
     let mut program = demo();
     program.entry = 1;
-    assert_eq!(malformed(&program), Malformed::EntryTakesOperands);
+    assert_eq!(
+        refused(&program),
+        Refusal::EntryShape(Mismatch::new(
+            "the entry",
+            "a function that takes an environment",
+            "a function that takes its leaves alone",
+        ))
+    );
+    program.functions[1].env = 0;
+    assert_eq!(
+        refused(&program),
+        Refusal::EntryShape(Mismatch::new("the parameter count of the entry", 1, 0))
+    );
 }
 
 #[test]
 fn an_initializer_out_of_range_or_taking_operands_is_refused() {
     let mut program = fixture::module_value();
     program.globals = vec![9];
-    assert_eq!(malformed(&program), Malformed::InitializerOutOfRange(0));
+    let what = "the initializer of module value 0";
+    assert_eq!(
+        malformed(&program),
+        Mismatch::new(what, "function 9", "a function below 2")
+    );
     let mut program = demo();
     program.globals = vec![1];
-    assert_eq!(malformed(&program), Malformed::InitializerTakesOperands(0));
+    let takes = Mismatch::new(
+        what,
+        "a function that takes operands",
+        "a function that takes none",
+    );
+    assert_eq!(malformed(&program), takes);
+    program.functions[1].params = 0;
+    assert_eq!(malformed(&program), takes, "an environment is an operand");
 }
 
 #[test]
 fn an_oversized_frame_is_refused() {
+    let what = "the frame of function 1";
     let mut program = demo();
     program.functions[1].slots = vibra_nexus::MAX_FRAME_SLOTS + 1;
-    assert_eq!(malformed(&program), Malformed::FrameTooLarge(1));
+    assert_eq!(
+        malformed(&program),
+        Mismatch::new(what, "65537 slots", "at most 65536")
+    );
     let mut program = demo();
     program.functions[1].slots = 1;
-    assert_eq!(malformed(&program), Malformed::FrameTooSmall(1));
+    assert_eq!(
+        malformed(&program),
+        Mismatch::new(what, "1 slots", "at least 2")
+    );
 }
 
 #[test]
 fn a_null_or_empty_function_table_is_refused() {
     let program = demo();
     let mut descriptor = program.descriptor();
+    let what = "the function table";
     descriptor.functions = VibraTable::EMPTY;
+    descriptor.function_count = 0;
     assert_eq!(
         refused_descriptor(&descriptor),
-        Malformed::NoFunctions.into()
+        Refusal::Counts(Mismatch::new(what, "0 elements", "a function"))
     );
     descriptor.functions = VibraTable {
         ptr: std::ptr::null(),
         len: 3,
     };
+    descriptor.function_count = 3;
     assert_eq!(
         refused_descriptor(&descriptor),
-        Malformed::NullTable("function").into()
+        Refusal::Counts(Mismatch::new(
+            what,
+            "a null address of 3 elements",
+            "an address"
+        ))
     );
     descriptor.functions.len = u64::MAX;
+    descriptor.function_count = u64::MAX;
     assert_eq!(
         refused_descriptor(&descriptor),
-        Malformed::TableTooLong("function").into()
+        Refusal::Counts(Mismatch::new(
+            what,
+            "18446744073709551615 elements",
+            "at most 16777216"
+        ))
     );
 }
 
 /// As [`refused`], for a descriptor edited after it was built.
-fn refused_descriptor(descriptor: &vibra_nexus_bridge::VibraProgram) -> Refusal {
+fn refused_descriptor(descriptor: &VibraProgram) -> Refusal {
     let mut host = Refusing::default();
-    // SAFETY: the descriptors this test passes address only tables whose
-    // length is zero or whose address is null, which admission refuses
-    // before it reads them; the others are the demo fixture's.
+    // SAFETY: the descriptors these tests pass address the tables of a
+    // fixture that outlives the call, or tables admission refuses by their
+    // length or their address before it reads them.
     let execution = unsafe { execute(descriptor, &mut host, LIMIT, UNBOUNDED) };
     assert_eq!(steps(), 0);
     assert_eq!(host.requests, 0);
@@ -220,43 +273,959 @@ fn refused_descriptor(descriptor: &vibra_nexus_bridge::VibraProgram) -> Refusal 
 fn a_function_without_a_step_or_with_a_bad_environment_flag_is_refused() {
     let mut program = demo();
     program.functions[2].step = None;
-    assert_eq!(malformed(&program), Malformed::NullStep(2));
+    assert_eq!(
+        malformed(&program),
+        Mismatch::new("the step of function 2", "a null address", "an address")
+    );
     let mut program = demo();
     program.functions[2].env = 2;
-    assert_eq!(malformed(&program), Malformed::BadEnvFlag(2));
+    assert_eq!(
+        malformed(&program),
+        Mismatch::new("the environment flag of function 2", 2, "0 or 1")
+    );
     let mut program = demo();
     program.functions[2].blocks = 0;
-    assert_eq!(malformed(&program), Malformed::NoBlocks(2));
+    assert_eq!(
+        malformed(&program),
+        Mismatch::new("the blocks of function 2", 0, "at least 1")
+    );
 }
+
+static NOT_UTF8: [u8; 2] = [0xFF, 0xFE];
 
 #[test]
 fn constants_symbols_and_origins_are_validated() {
-    let mut program = demo();
-    program.constants = vec![VibraConstant {
-        kind: 9,
-        reserved: 0,
-        data: VibraTable::EMPTY,
-    }];
-    assert_eq!(malformed(&program), Malformed::BadConstantKind(0));
+    let constant = |kind: u32, reserved: u32, data: VibraTable<u8>| {
+        let mut program = demo();
+        program.constants = vec![VibraConstant {
+            kind,
+            reserved,
+            data,
+        }];
+        malformed(&program)
+    };
+    assert_eq!(
+        constant(9, 0, VibraTable::EMPTY),
+        Mismatch::new(
+            "the kind of constant 0",
+            9,
+            "the kind of a string, an atom, or bytes"
+        )
+    );
+    assert_eq!(
+        constant(CONSTANT_BYTES, 7, VibraTable::EMPTY),
+        Mismatch::new("the reserved field of constant 0", 7, 0)
+    );
+    let not_utf8 =
+        |what: &str| Mismatch::new(what, "bytes that are not UTF-8", "UTF-8 text");
+    assert_eq!(
+        constant(CONSTANT_STR, 0, VibraTable::new(&NOT_UTF8)),
+        not_utf8("the data of constant 0")
+    );
 
-    static NOT_UTF8: [u8; 2] = [0xFF, 0xFE];
-    let mut program = demo();
-    program.constants = vec![VibraConstant {
-        kind: CONSTANT_STR,
-        reserved: 0,
-        data: VibraTable::new(&NOT_UTF8),
-    }];
-    assert_eq!(malformed(&program), Malformed::NotUtf8("a str constant"));
-
-    let mut program = demo();
-    program.origins = vec![VibraOrigin {
-        end: 1,
-        start: 2,
-        ..fixture::origin("app/main.vib", 0, 0)
-    }];
-    assert_eq!(malformed(&program), Malformed::BadOrigin(1));
+    // An origin that ends before it starts.
+    let mut program = demo().origins(&[origin("app/main.vib", 2, 2)]);
+    let table = String::from_utf8(program.origins.clone()).unwrap();
+    program.origins = table.replace("end: 2u64", "end: 1u64").into_bytes();
+    program.origins_digest = launch_data::origins_digest(&program.origins);
+    let backwards = Refusal::Origins(Mismatch::new(
+        "the origin table",
+        "bytes whose origins is rejected",
+        "a canonical origin table",
+    ));
+    assert_eq!(refused(&program), backwards);
 
     let mut program = demo();
     program.symbols = vec![VibraTable::new(&NOT_UTF8)];
-    assert_eq!(malformed(&program), Malformed::NotUtf8("a host symbol"));
+    assert_eq!(
+        refused(&program),
+        Refusal::Registry(not_utf8("host symbol 0"))
+    );
+}
+
+// -- the facts -----------------------------------------------------------------
+
+/// The facts admission checks, in their order, by the names a refusal gives
+/// them.
+const FACTS: [(&str, Fact); 8] = [
+    ("runtime ABI", Fact::Abi),
+    ("registry", Fact::Registry),
+    ("function and block counts", Fact::Counts),
+    ("target and CPU profile", Fact::Target),
+    ("source-origin mapping", Fact::Origins),
+    ("launch record", Fact::LaunchRecord),
+    ("binding policy requirements", Fact::Policy),
+    ("entry's shape", Fact::EntryShape),
+];
+
+/// The facts of [`FACTS`] that no element of `list` is.
+fn without_a_row(list: &[Fact]) -> Vec<&'static str> {
+    FACTS
+        .iter()
+        .filter(|(_, fact)| !list.contains(fact))
+        .map(|(name, _)| *name)
+        .collect()
+}
+
+/// A program with something of every fact: it names symbols, and it has a
+/// constant, origins, and two leaves, the second optional.
+fn whole() -> Fixture {
+    let mut fixture = fixture::two(0)
+        .symbols(&["env.readArgs", "io.stdoutText"])
+        .origins(&[origin("app/main.vib", 3, 9), origin("app/main.vib", 20, 21)]);
+    fixture.constants = vec![fixture::text(CONSTANT_STR, "text")];
+    fixture
+}
+
+/// The leaf `@notes` bound by `recipe`, whose identity is the recipe's own.
+fn notes(recipe: &str) -> RecordedLeaf {
+    RecordedLeaf {
+        name: LeafName::new("@notes"),
+        interface: HostInterface::DirReadText,
+        optional: false,
+        recipe: recipe.to_owned(),
+        recipe_identity: recipe::identity_of_bytes(recipe.as_bytes()),
+    }
+}
+
+/// A recipe the broker decodes, with a policy.
+const NOTES: &str = "{provider: @host.fs.directory resource: {kind: @fixedPath path: \"/notes\"} policy: {format: @scopePolicy.v1 family: @filesystem expression: {kind: @fileRule root: @notes prefix: [] depth: @tree actions: [@read] names: {kind: @suffix value: \".txt\"}}} after: []}";
+
+/// The bytes of a launch record whose one leaf is bound by `recipe`.
+fn record_of(recipe: &str) -> Vec<u8> {
+    launch_data::encode(&record(vec![notes(recipe)])).into_bytes()
+}
+
+/// The bytes of the launch record of [`whole`], with `recipe` as the recipe
+/// of its first leaf.
+fn whole_record(recipe: &str) -> Vec<u8> {
+    let first = RecordedLeaf {
+        name: LeafName::new("@dir"),
+        ..notes(recipe)
+    };
+    let saved = record(vec![first, recorded_leaf("@log", true)]);
+    launch_data::encode(&saved).into_bytes()
+}
+
+/// One way to break one fact.
+type Break = (&'static str, fn(&mut Fixture));
+
+/// The ways to break `fact` in [`whole`], each of which leaves the facts
+/// before it as they were.
+fn breaks(fact: Fact) -> Vec<Break> {
+    match fact {
+        Fact::Abi => vec![
+            ("the next version", |it| it.abi += 1),
+            ("the previous version", |it| it.abi = PREVIOUS_ABI),
+            ("no version", |it| it.abi = 0),
+        ],
+        Fact::Registry => vec![
+            ("the next major", |it| it.registry_major += 1),
+            ("the previous major", |it| it.registry_major -= 1),
+            ("a later minor", |it| it.registry_minor += 1),
+            ("an unknown symbol", |it| {
+                it.symbols[1] = VibraTable::new(b"net.connect");
+            }),
+            ("a symbol that is no text", |it| {
+                it.symbols[0] = VibraTable::new(&NOT_UTF8);
+            }),
+        ],
+        Fact::Counts => vec![
+            ("a function too many", |it| it.function_count = Some(2)),
+            ("a function too few", |it| it.function_count = Some(0)),
+            ("a block too many", |it| it.block_count = Some(9)),
+            ("a block too few", |it| it.block_count = Some(7)),
+        ],
+        Fact::Target => vec![
+            ("another triple", |it| {
+                it.triple = "riscv64gc-unknown-none-elf".to_owned();
+            }),
+            ("no triple", |it| it.triple.clear()),
+            ("another baseline", |it| it.baseline.push_str("-v4")),
+            ("no baseline", |it| it.baseline.clear()),
+        ],
+        Fact::Origins => vec![
+            ("another digest", |it| {
+                it.origins_digest = launch_data::origins_digest(b"another table");
+            }),
+            ("no digest", |it| it.origins_digest.clear()),
+            ("another table", |it| {
+                let table = [origin("app/main.vib", 3, 8)];
+                it.origins = launch_data::encode_origins(&table).into_bytes();
+            }),
+            ("bytes of their digest that do not decode", |it| {
+                it.origins.push(b' ');
+                it.origins_digest = launch_data::origins_digest(&it.origins);
+            }),
+            ("no bytes, of their digest", |it| {
+                it.origins.clear();
+                it.origins_digest = launch_data::origins_digest(&[]);
+            }),
+        ],
+        Fact::LaunchRecord => vec![
+            ("bytes that are not canonical", |it| {
+                it.launch_record.push(b' ');
+            }),
+            ("no bytes", |it| it.launch_record.clear()),
+            ("a record cut short", |it| {
+                it.launch_record.pop();
+            }),
+            ("a recipe of another identity", |it| {
+                let mut leaf = recorded_leaf("@dir", false);
+                leaf.recipe_identity = notes(NOTES).recipe_identity;
+                let saved = record(vec![leaf, recorded_leaf("@log", true)]);
+                it.launch_record = launch_data::encode(&saved).into_bytes();
+            }),
+        ],
+        Fact::Policy => vec![
+            ("a policy of an unknown format", |it| {
+                it.launch_record =
+                    whole_record(&NOTES.replace("@scopePolicy.v1", "@scopePolicy.v2"));
+            }),
+            ("a provider the registry lacks", |it| {
+                it.launch_record = whole_record(
+                    &NOTES.replace("@host.fs.directory", "@host.fs.elsewhere"),
+                );
+            }),
+        ],
+        Fact::EntryShape => vec![
+            ("a leaf renamed", |it| {
+                it.params[0].leaf = VibraTable::new(b"@other");
+            }),
+            ("a required leaf made optional", |it| {
+                it.params[0].optional = 1;
+                it.params[0].some = 1;
+            }),
+            ("an optional leaf made required", |it| {
+                it.params[1].optional = 0;
+                it.params[1].some = 0;
+            }),
+            ("a leaf missing", |it| {
+                it.params.pop();
+                it.functions[0].params = 1;
+            }),
+            ("an extra leaf", |it| {
+                let mut row = it.params[0];
+                row.leaf = VibraTable::new(b"@more");
+                it.params.push(row);
+                it.functions[0].params = 3;
+                it.functions[0].slots = 3;
+            }),
+            ("the leaves in another order", |it| it.params.reverse()),
+            ("an operand too few for the leaves", |it| {
+                it.functions[0].params = 1;
+            }),
+        ],
+    }
+}
+
+/// `ATK-native-admission-table`. 06 Native execution: "Before startup or any
+/// program action, the runtime MUST check the runtime ABI; the registry major,
+/// minor, and required symbols; the function and block counts; the entry's
+/// shape; the identity of the source-origin mapping; the target and CPU
+/// profile; and the driver and binding policy requirements." Each fact broken
+/// alone is refused by its name.
+#[test]
+fn atk_native_admission_table() {
+    admitted(&whole());
+    // The record the binding policy rows change is admitted as it is: those
+    // rows break that fact alone.
+    let mut bound = whole();
+    bound.launch_record = whole_record(NOTES);
+    admitted(&bound);
+    assert_eq!(ADMISSION_FACTS, FACTS.map(|(_, fact)| fact));
+    assert_eq!(without_a_row(&ADMISSION_FACTS), Vec::<&str>::new());
+    // A list that lacks an element leaves a fact with no row.
+    for (index, (name, _)) in FACTS.iter().enumerate() {
+        let mut copy = ADMISSION_FACTS.to_vec();
+        copy.remove(index);
+        assert_eq!(without_a_row(&copy), [*name]);
+    }
+    for (name, fact) in FACTS {
+        let ways = breaks(fact);
+        assert!(!ways.is_empty(), "{name}");
+        for (how, change) in ways {
+            let mut fixture = whole();
+            change(&mut fixture);
+            let refusal = refused(&fixture);
+            assert_eq!(refusal.fact(), fact, "{name}, {how}: {refusal}");
+            let Mismatch {
+                what,
+                found,
+                wanted,
+            } = refusal.mismatch();
+            assert_ne!(found, wanted, "{name}, {how}");
+            assert_eq!(
+                refusal.to_string(),
+                format!("{name}: {what}: found {found}, wanted {wanted}"),
+                "{how}"
+            );
+        }
+    }
+}
+
+/// Admission "compares them in one order, stopping at the first mismatch":
+/// two facts broken at once are refused as the earlier of the two, for every
+/// pair and every way to break each.
+#[test]
+fn the_first_mismatch_is_the_earlier_fact() {
+    for (index, (earlier, first)) in FACTS.into_iter().enumerate() {
+        for (later, second) in FACTS.into_iter().skip(index + 1) {
+            for (_, change_second) in breaks(second) {
+                for (how, change_first) in breaks(first) {
+                    let mut fixture = whole();
+                    change_second(&mut fixture);
+                    change_first(&mut fixture);
+                    assert_eq!(
+                        refused(&fixture).fact(),
+                        first,
+                        "{earlier} ({how}) and {later}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// The values a refusal shows are the descriptor's and the runtime's.
+#[test]
+fn a_refusal_shows_the_value_found_and_the_value_wanted() {
+    let shown = |change: fn(&mut Fixture)| {
+        let mut fixture = whole();
+        change(&mut fixture);
+        refused(&fixture)
+    };
+    assert_eq!(
+        shown(|it| it.registry_major = 1),
+        Refusal::Registry(Mismatch::new("the registry major", 1, 2))
+    );
+    assert_eq!(
+        shown(|it| it.function_count = Some(2)),
+        Refusal::Counts(Mismatch::new("the function count", 2, 1))
+    );
+    assert_eq!(
+        shown(|it| it.block_count = Some(9)),
+        Refusal::Counts(Mismatch::new("the block count", 9, 8))
+    );
+    assert_eq!(
+        shown(|it| it.triple = "sparc-sun-solaris".to_owned()),
+        Refusal::Target(Mismatch::new(
+            "the target triple",
+            "sparc-sun-solaris",
+            ARCHIVE_TRIPLE
+        ))
+    );
+    assert_eq!(
+        shown(|it| it.baseline = "x86-64-v4".to_owned()),
+        Refusal::Target(Mismatch::new(
+            "the CPU baseline",
+            "x86-64-v4",
+            ARCHIVE_BASELINE
+        ))
+    );
+    // The SHA-256 of no bytes, from FIPS 180-4.
+    let none =
+        "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    let table = launch_data::encode_origins(&[
+        origin("app/main.vib", 3, 9),
+        origin("app/main.vib", 20, 21),
+    ]);
+    assert_eq!(
+        shown(|it| it.origins_digest = launch_data::origins_digest(&[])),
+        Refusal::Origins(Mismatch::new(
+            "the digest of the origin table",
+            none,
+            launch_data::origins_digest(table.as_bytes()),
+        ))
+    );
+}
+
+/// A policy of an unknown format and a provider the registry lacks are refused
+/// as the binding policy requirements, before a driver exists: [`refused`]
+/// holds that no step ran and that the host was asked nothing, and the source
+/// of admission names no provider and no driver type.
+#[test]
+fn a_recipe_the_broker_cannot_decode_is_refused_before_any_driver() {
+    let with = |recipe: &str| {
+        let mut fixture = fixture::holds(Hold::Released).leaves(&[required("@notes")]);
+        fixture.launch_record = record_of(recipe);
+        fixture
+    };
+    admitted(&with(NOTES));
+    for bad in [
+        NOTES.replace("@scopePolicy.v1", "@scopePolicy.v2"),
+        NOTES.replace("@host.fs.directory", "@host.fs.elsewhere"),
+    ] {
+        assert_ne!(bad, NOTES);
+        assert_eq!(
+            refused(&with(&bad)),
+            Refusal::Policy(Mismatch::new(
+                "the recipe of `@notes`",
+                "a recipe that does not decode",
+                "a recipe of the registry with a policy the broker decodes",
+            )),
+            "{bad}"
+        );
+    }
+    let source = include_str!("../../src/admission.rs");
+    for row in PROVIDERS {
+        let atom = row.provider.atom();
+        assert!(!source.contains(atom), "admission names `{atom}`");
+    }
+    for name in ["Provider", "Driver", "@host."] {
+        assert!(!source.contains(name), "admission names `{name}`");
+    }
+}
+
+/// Every position of the entry's shape: a descriptor of no leaf, of one
+/// required leaf, and of one optional leaf is admitted with the parameters it
+/// carries, and refused when a leaf is renamed, changes its optionality, is
+/// missing, or is one too many.
+#[test]
+fn the_entry_has_the_leaves_of_its_launch_record() {
+    let shapes: [Vec<EntryParam>; 3] = [
+        Vec::new(),
+        vec![required("@dir")],
+        vec![optional("@dir", 1, 0)],
+    ];
+    let program = |declared: &[EntryParam], recorded: &[EntryParam]| {
+        let mut fixture = fixture::entry_code(0).leaves(recorded).params(declared);
+        fixture.functions[0].params = u32::try_from(declared.len()).unwrap();
+        fixture
+    };
+    let describe = |leaf: Option<&EntryParam>| match leaf {
+        None => "no leaf".to_owned(),
+        Some(EntryParam {
+            leaf,
+            optional: None,
+        }) => format!("the required leaf `{leaf}`"),
+        Some(EntryParam { leaf, .. }) => format!("the optional leaf `{leaf}`"),
+    };
+    let refuses = |declared: &[EntryParam], recorded: &[EntryParam], at: usize| {
+        assert_eq!(
+            refused(&program(declared, recorded)),
+            Refusal::EntryShape(Mismatch::new(
+                format!("parameter {at} of the entry"),
+                describe(declared.get(at)),
+                describe(recorded.get(at)),
+            )),
+            "{declared:?} against {recorded:?}"
+        );
+    };
+    for shape in &shapes {
+        let taken = admitted(&program(shape, shape));
+        assert_eq!(taken.entry_params(), shape.as_slice());
+        let decoded = taken
+            .shape()
+            .leaves
+            .iter()
+            .map(|leaf| (leaf.name.as_str(), leaf.optional))
+            .collect::<Vec<_>>();
+        let given = shape
+            .iter()
+            .map(|param| (param.leaf.as_str(), param.optional.is_some()))
+            .collect::<Vec<_>>();
+        assert_eq!(decoded, given);
+
+        let mut more = shape.clone();
+        more.push(required("@more"));
+        refuses(&more, shape, shape.len());
+        refuses(shape, &more, shape.len());
+        if let Some(first) = shape.first() {
+            let renamed = [EntryParam {
+                leaf: "@other".to_owned(),
+                ..first.clone()
+            }];
+            let turned = [EntryParam {
+                optional: first.optional.map_or(Some((1, 0)), |_| None),
+                ..first.clone()
+            }];
+            refuses(&renamed, shape, 0);
+            refuses(&turned, shape, 0);
+            refuses(&[], shape, 0);
+        }
+    }
+}
+
+/// A row of the parameter table that is neither a required leaf nor an
+/// optional one is refused as the entry's shape.
+#[test]
+fn a_parameter_row_is_required_or_optional_and_nothing_else() {
+    for (what, optional, some, none, reserved) in [
+        ("a required leaf with `some`", 0, 1, 0, 0),
+        ("a required leaf with `none`", 0, 0, 1, 0),
+        ("an `Option` of one variant", 1, 1, 1, 0),
+        ("no optionality", 2, 1, 0, 0),
+        ("a reserved field", 1, 1, 0, 1),
+    ] {
+        let mut fixture = whole();
+        let row = &mut fixture.params[0];
+        row.optional = optional;
+        row.some = some;
+        row.none = none;
+        row.reserved = reserved;
+        let Refusal::EntryShape(mismatch) = refused(&fixture) else {
+            panic!("{what}");
+        };
+        assert_eq!(
+            mismatch.found,
+            format!(
+                "optional {optional}, some {some}, none {none}, reserved {reserved}"
+            ),
+            "{what}"
+        );
+    }
+    let mut fixture = whole();
+    fixture.params[1].leaf = VibraTable::new(&NOT_UTF8);
+    assert_eq!(refused(&fixture).fact(), Fact::EntryShape);
+}
+
+/// The admitted program of a fixture.
+fn admitted(fixture: &Fixture) -> Admitted {
+    // SAFETY: the fixture owns every table the descriptor addresses.
+    unsafe { admit(&fixture.descriptor()) }.expect("an admissible program")
+}
+
+/// What an admitted program owns is what the record and the tables encode,
+/// after the descriptor and its tables are gone.
+#[test]
+fn an_admitted_program_owns_what_its_descriptor_carried() {
+    let owned = {
+        let fixture = whole();
+        admitted(&fixture)
+    };
+    let saved = record(vec![
+        recorded_leaf("@dir", false),
+        recorded_leaf("@log", true),
+    ]);
+    let bytes = launch_data::encode(&saved);
+    let (_, plan, shape) = launch_data::decode(bytes.as_bytes()).unwrap();
+    assert_eq!(plan.leaves.len(), 2);
+    assert_eq!(owned.plan(), &plan);
+    assert_eq!(owned.shape(), &shape);
+    let decoded = owned.launch_record();
+    assert_eq!(decoded, &saved);
+    assert_eq!(decoded.ceiling, saved.ceiling);
+    assert_eq!(decoded.header(), saved.header());
+    assert_eq!(decoded.target_origin, origin("project.vibon", 80, 84));
+    assert_eq!(
+        owned.origins(),
+        [origin("app/main.vib", 3, 9), origin("app/main.vib", 20, 21)]
+    );
+    assert_eq!(
+        owned.entry_params(),
+        [required("@dir"), optional("@log", 1, 0)]
+    );
+}
+
+/// A descriptor of the layout before this one, 96 bytes: the version, the
+/// minor, the entry, the word that named a variant, and five tables. Bytes
+/// that are no descriptor's follow it.
+#[repr(C, align(8))]
+struct OldDescriptor {
+    words: [u32; 4],
+    tables: [VibraTable<u8>; 5],
+    after: [u64; 12],
+}
+
+/// 06 Native execution: "An old descriptor's guessed error-variant flag MUST
+/// NOT decide how `ExitCode` behaves." A descriptor of the old layout is
+/// refused by its version, whatever its flag, and no table of it is read: the
+/// addresses here are no memory of the process.
+#[test]
+fn a_descriptor_of_the_old_layout_is_refused_by_its_version() {
+    let nowhere = VibraTable {
+        ptr: std::ptr::dangling::<u8>(),
+        len: 8,
+    };
+    for flag in [0, 1, 2] {
+        let old = OldDescriptor {
+            words: [PREVIOUS_ABI, 0, 0, flag],
+            tables: [nowhere; 5],
+            after: [u64::MAX; 12],
+        };
+        assert_eq!(size_of_val(&old), size_of::<VibraProgram>());
+        // SAFETY: `old` is as large and as aligned as a descriptor and
+        // outlives the reference, and every bit pattern is one of a
+        // descriptor's fields: integers, and addresses of any value.
+        let descriptor = unsafe { &*std::ptr::from_ref(&old).cast::<VibraProgram>() };
+        assert_eq!(
+            refused_descriptor(descriptor),
+            Refusal::Abi(Mismatch::new("the version", 2, 3)),
+            "the flag {flag}"
+        );
+    }
+}
+
+// -- lengths before addresses --------------------------------------------------
+
+/// A table a read of any element of which would leave the process's memory.
+fn nowhere<T>(len: u64) -> VibraTable<T> {
+    VibraTable {
+        ptr: std::ptr::dangling(),
+        len,
+    }
+}
+
+/// A table of one element and no address.
+fn null<T>() -> VibraTable<T> {
+    VibraTable {
+        ptr: std::ptr::null(),
+        len: 1,
+    }
+}
+
+/// No address of the descriptor is read before the length beside it is
+/// checked: each table, in turn, has a length over its bound and an address
+/// that is no memory of the process, and then a length and no address.
+#[test]
+fn a_length_is_checked_before_its_address_is_read() {
+    type Change = fn(&mut VibraProgram);
+    /// The bound of each table of rows and of each string.
+    const ROWS: u64 = MAX_TABLE_LEN;
+    const TEXT: u64 = MAX_DATA_LEN;
+    /// The bounds of the decoders.
+    const ORIGINS: u64 = 1 << 24;
+    const RECORD: u64 = 1 << 20;
+    const LEAVES: u64 = 1024;
+    let positions: [(Fact, u64, Change, Change); 10] = [
+        (
+            Fact::Registry,
+            ROWS,
+            |it| it.symbols = nowhere(ROWS + 1),
+            |it| it.symbols = null(),
+        ),
+        (
+            Fact::Counts,
+            ROWS,
+            |it| {
+                it.functions = nowhere(ROWS + 1);
+                it.function_count = ROWS + 1;
+            },
+            |it| it.functions = null(),
+        ),
+        (
+            Fact::Counts,
+            ROWS,
+            |it| it.globals = nowhere(ROWS + 1),
+            |it| it.globals = null(),
+        ),
+        (
+            Fact::Counts,
+            ROWS,
+            |it| it.constants = nowhere(ROWS + 1),
+            |it| it.constants = null(),
+        ),
+        (
+            Fact::Target,
+            TEXT,
+            |it| it.triple = nowhere(TEXT + 1),
+            |it| it.triple = null(),
+        ),
+        (
+            Fact::Target,
+            TEXT,
+            |it| it.baseline = nowhere(TEXT + 1),
+            |it| it.baseline = null(),
+        ),
+        (
+            Fact::Origins,
+            TEXT,
+            |it| it.origins_digest = nowhere(TEXT + 1),
+            |it| it.origins_digest = null(),
+        ),
+        (
+            Fact::Origins,
+            ORIGINS,
+            |it| it.origins = nowhere(ORIGINS + 1),
+            |it| it.origins = null(),
+        ),
+        (
+            Fact::LaunchRecord,
+            RECORD,
+            |it| it.launch_record = nowhere(RECORD + 1),
+            |it| it.launch_record = null(),
+        ),
+        (
+            Fact::EntryShape,
+            LEAVES,
+            |it| it.params = nowhere(LEAVES + 1),
+            |it| it.params = null(),
+        ),
+    ];
+    let fixture = whole();
+    for (position, (fact, bound, over, without)) in positions.into_iter().enumerate() {
+        let mut descriptor = fixture.descriptor();
+        over(&mut descriptor);
+        let refusal = refused_descriptor(&descriptor);
+        assert_eq!(refusal.fact(), fact, "{position}: {refusal}");
+        let Mismatch { found, wanted, .. } = refusal.mismatch();
+        assert_eq!(*found, format!("{} elements", bound + 1), "{position}");
+        assert_eq!(*wanted, format!("at most {bound}"), "{position}");
+
+        let mut descriptor = fixture.descriptor();
+        without(&mut descriptor);
+        let refusal = refused_descriptor(&descriptor);
+        assert_eq!(refusal.fact(), fact, "{position}: {refusal}");
+        let found = &refusal.mismatch().found;
+        assert_eq!(found, "a null address of 1 elements", "{position}");
+    }
+
+    // The strings the rows of a table address.
+    let mut strings = whole();
+    strings.symbols[0] = nowhere(u64::MAX);
+    assert_eq!(refused(&strings).fact(), Fact::Registry);
+    let mut strings = whole();
+    strings.constants[0].data = nowhere(u64::MAX);
+    assert_eq!(refused(&strings).fact(), Fact::Counts);
+    let mut strings = whole();
+    strings.params[0].leaf = nowhere(u64::MAX);
+    assert_eq!(refused(&strings).fact(), Fact::EntryShape);
+
+    // A count that exceeds its table is refused before the table is read.
+    let mut counts = fixture.descriptor();
+    counts.functions.ptr = std::ptr::dangling();
+    counts.function_count += 1;
+    assert_eq!(
+        refused_descriptor(&counts),
+        Refusal::Counts(Mismatch::new("the function count", 2, 1))
+    );
+
+    // An address that is not aligned for its rows.
+    let mut crooked = fixture.descriptor();
+    crooked.functions.ptr = crooked.functions.ptr.wrapping_byte_add(4);
+    assert_eq!(
+        refused_descriptor(&crooked),
+        Refusal::Counts(Mismatch::new(
+            "the function table",
+            "a misaligned address",
+            "an aligned address"
+        ))
+    );
+}
+
+// -- the fuzz ------------------------------------------------------------------
+
+/// A generator of reproducible numbers (xorshift64*).
+struct Random(u64);
+
+impl Random {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    }
+
+    /// A number below `bound`.
+    fn below(&mut self, bound: usize) -> usize {
+        usize::try_from(self.next() % u64::try_from(bound).unwrap()).unwrap()
+    }
+
+    /// Mostly one of the small values a descriptor holds, sometimes a bound
+    /// or any value at all.
+    fn word(&mut self) -> u32 {
+        match self.below(4) {
+            0 => u32::try_from(self.next() >> 32).unwrap(),
+            1 => [65_536, 65_537, u32::MAX][self.below(3)],
+            _ => u32::try_from(self.below(10)).unwrap(),
+        }
+    }
+
+    /// Changes one byte of `bytes`, mostly to one a document spells.
+    fn change(&mut self, bytes: &mut [u8]) {
+        const SPELLED: &[u8] = b" 0123456789abcdefuv@.:{}[]\"";
+        let at = self.below(bytes.len());
+        bytes[at] = if self.below(4) == 0 {
+            u8::try_from(self.below(256)).unwrap()
+        } else {
+            SPELLED[self.below(SPELLED.len())]
+        };
+    }
+
+    /// Changes one byte of an ASCII text to another visible one.
+    fn change_text(&mut self, text: &mut String) {
+        let mut bytes = std::mem::take(text).into_bytes();
+        let at = self.below(bytes.len());
+        bytes[at] = b'!' + u8::try_from(self.below(90)).unwrap();
+        *text = String::from_utf8(bytes).unwrap();
+    }
+}
+
+/// An admitted program of three functions: the entry of two leaves, the
+/// initializer of a module value, and one with an environment.
+fn fuzzed() -> Fixture {
+    let mut fixture = whole();
+    let main = fixture.functions[0];
+    let mut initializer = main;
+    initializer.params = 0;
+    let mut closure = initializer;
+    closure.env = 1;
+    fixture.functions = vec![main, initializer, closure];
+    fixture.globals = vec![1];
+    fixture
+}
+
+/// Changes one field of `fixture`, or one of a row, to a random value.
+fn mutate(fixture: &mut Fixture, random: &mut Random) {
+    const SYMBOLS: [&[u8]; 4] = [b"io.stdinText", b"fs.readText", b"io.stdin", b""];
+    const LEAVES: [&[u8]; 4] = [b"@dir", b"@log", b"@di", b""];
+    let word = random.word();
+    match random.below(24) {
+        0 => fixture.abi = word,
+        1 => fixture.registry_major = word,
+        2 => fixture.registry_minor = word,
+        3 => fixture.entry = word,
+        4 => fixture.function_count = Some(u64::from(word)),
+        5 => fixture.block_count = Some(u64::from(word)),
+        6 => random.change_text(&mut fixture.triple),
+        7 => random.change_text(&mut fixture.baseline),
+        8 => random.change_text(&mut fixture.origins_digest),
+        9 => random.change(&mut fixture.origins),
+        10..=12 => random.change(&mut fixture.launch_record),
+        13 => {
+            fixture.symbols[random.below(2)] =
+                VibraTable::new(SYMBOLS[random.below(4)]);
+        }
+        14 => fixture.globals[0] = word,
+        15 => fixture.constants[0].kind = word,
+        16 => fixture.constants[0].reserved = word,
+        17 => {
+            fixture.params[random.below(2)].leaf =
+                VibraTable::new(LEAVES[random.below(4)]);
+        }
+        18 => {
+            let row = &mut fixture.params[random.below(2)];
+            let fields = [
+                &mut row.optional,
+                &mut row.some,
+                &mut row.none,
+                &mut row.reserved,
+            ];
+            *fields.into_iter().nth(random.below(4)).unwrap() = word;
+        }
+        field => {
+            let row = &mut fixture.functions[random.below(3)];
+            match field {
+                19 => row.step = None,
+                20 => row.slots = word,
+                21 => row.params = word,
+                22 => row.env = word,
+                _ => row.blocks = word,
+            }
+        }
+    }
+}
+
+/// The text of a string of a live fixture.
+fn text_of(table: &VibraTable<u8>) -> &str {
+    let len = usize::try_from(table.len).unwrap();
+    // SAFETY: the strings of these fixtures are live for the whole test: they
+    // are static or owned by the fixture.
+    let bytes = unsafe { std::slice::from_raw_parts(table.ptr, len) };
+    std::str::from_utf8(bytes).unwrap()
+}
+
+/// Whether every fact holds of `fixture`, stated over its fields.
+fn every_fact_holds(fixture: &Fixture) -> bool {
+    let row = |index: u32| {
+        let index = usize::try_from(index).ok()?;
+        fixture.functions.get(index)
+    };
+    let registry = fixture.registry_major == 2
+        && fixture.registry_minor == 0
+        && fixture
+            .symbols
+            .iter()
+            .all(|name| host_row(text_of(name)).is_some());
+    let blocks: u64 = fixture
+        .functions
+        .iter()
+        .map(|row| u64::from(row.blocks))
+        .sum();
+    let functions = fixture.functions.iter().all(|row| {
+        row.step.is_some()
+            && row.env <= 1
+            && row.blocks >= 1
+            && row.slots <= 65_536
+            && u64::from(row.params) + u64::from(row.env) <= u64::from(row.slots)
+    });
+    let counts = fixture.function_count.is_none_or(|count| count == 3)
+        && fixture.block_count.is_none_or(|count| count == blocks)
+        && functions
+        && row(fixture.globals[0]).is_some_and(|row| row.params == 0 && row.env == 0)
+        && fixture.constants[0].kind <= 2
+        && fixture.constants[0].reserved == 0;
+    let target =
+        fixture.triple == ARCHIVE_TRIPLE && fixture.baseline == ARCHIVE_BASELINE;
+    let origins = launch_data::origins_digest(&fixture.origins)
+        == fixture.origins_digest
+        && launch_data::decode_origins(&fixture.origins).is_ok();
+    let Ok((_, _, shape)) = launch_data::decode(&fixture.launch_record) else {
+        return false;
+    };
+    let rows = fixture.params.iter().all(|row| {
+        row.reserved == 0
+            && match row.optional {
+                0 => row.some == 0 && row.none == 0,
+                1 => row.some != row.none,
+                _ => false,
+            }
+    });
+    let leaves = fixture
+        .params
+        .iter()
+        .map(|row| (text_of(&row.leaf), row.optional == 1));
+    let recorded = shape
+        .leaves
+        .iter()
+        .map(|leaf| (leaf.name.as_str(), leaf.optional));
+    let entry = row(fixture.entry).is_some_and(|row| row.params == 2 && row.env == 0);
+    fixture.abi == 3
+        && registry
+        && counts
+        && target
+        && origins
+        && rows
+        && leaves.eq(recorded)
+        && entry
+}
+
+/// 07 Required implementation suites: admission is fuzzed. One random field
+/// of an admitted descriptor is changed: the program is admitted exactly when
+/// every fact still holds, and admission never panics.
+#[test]
+fn a_changed_descriptor_is_admitted_only_when_every_fact_holds() {
+    admitted(&fuzzed());
+    assert!(every_fact_holds(&fuzzed()));
+    let mut random = Random(0x9E37_79B9_7F4A_7C15);
+    let mut taken = 0_u32;
+    let mut facts = BTreeSet::new();
+    for trial in 0..20_000 {
+        let mut fixture = fuzzed();
+        mutate(&mut fixture, &mut random);
+        // SAFETY: the fixture owns every table the descriptor addresses.
+        let answer = unsafe { admit(&fixture.descriptor()) };
+        assert_eq!(
+            answer.is_ok(),
+            every_fact_holds(&fixture),
+            "trial {trial}: {:?}",
+            answer.err()
+        );
+        match answer {
+            Ok(_) => taken += 1,
+            Err(refusal) => {
+                facts.insert(refusal.fact());
+            }
+        }
+    }
+    assert!((500..19_500).contains(&taken), "{taken} were admitted");
+    // A recipe that does not decode under an identity that holds takes two
+    // changes, so one change never breaks the binding policy requirements
+    // alone.
+    let reached = ADMISSION_FACTS
+        .into_iter()
+        .filter(|fact| *fact != Fact::Policy)
+        .collect::<BTreeSet<_>>();
+    assert_eq!(facts, reached);
 }

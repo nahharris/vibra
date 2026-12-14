@@ -17,7 +17,7 @@ use vibra_ir::{SourceOrigin, Trap};
 use vibra_nexus::{Cell, Halt, Outcome, UNBOUNDED, admit};
 use vibra_nexus_bridge::{
     CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, EXIT_ADMISSION_REFUSED, Finished,
-    KIND_LIST, KIND_RECORD, KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER, Malformed, Refusal,
+    KIND_LIST, KIND_RECORD, KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER, Mismatch, Refusal,
 };
 use vibra_nexus_eval::Evaluator;
 
@@ -780,14 +780,15 @@ fn both_ways(
         .entry_params();
     let [sliced, whole] = QUOTAS.map(|quota| {
         let stepped = enter_stepper(program, bindings, limit, quota);
-        let ran = fixture::enter_bridge(
-            &generated(),
-            &params,
-            &program.origins,
-            bindings,
-            limit,
-            quota,
-        );
+        let generated = generated();
+        // The descriptor carries the parameters and the origin table of the
+        // program the stepper runs.
+        // SAFETY: the fixture owns every table the descriptor addresses.
+        let admitted = unsafe { vibra_nexus_bridge::admit(&generated.descriptor()) }
+            .expect("an admissible program");
+        assert_eq!(admitted.entry_params(), params, "{name}");
+        assert_eq!(admitted.origins(), program.origins, "{name}");
+        let ran = fixture::enter_bridge(&generated, bindings, limit, quota);
         assert_eq!(
             ran, stepped,
             "{name}, quota {quota}: generated code and the stepper differ"
@@ -920,7 +921,13 @@ fn an_optional_leaf_is_some_or_none_both_ways() {
             )
         };
         let read = |bindings: &[Binding]| {
-            both_ways(&at, &payload(some, none), fixture::payload, bindings, LIMIT)
+            both_ways(
+                &at,
+                &payload(some, none),
+                || fixture::payload(some, none),
+                bindings,
+                LIMIT,
+            )
         };
         let taken = chosen(&[bound("@log", LOG)]);
         assert_eq!(taken.entered, Entered::Returned(1), "a bound leaf: {at}");
@@ -1084,8 +1091,8 @@ fn a_grant_read_as_a_tuple_is_the_same_defect_both_ways() {
 }
 
 /// 06 Entry outcome: "The entry of a binary target is a `proc` whose
-/// parameters are grants". The launcher binds no grant, so a descriptor whose
-/// entry declares a parameter is refused by the name of that fact, before any
+/// parameters are grants". A descriptor whose entry declares a parameter and
+/// that carries no leaf for it is refused by the name of that fact, before any
 /// step and before any request of the host.
 #[test]
 fn the_launcher_refuses_an_entry_that_declares_a_parameter() {
@@ -1097,7 +1104,8 @@ fn the_launcher_refuses_an_entry_that_declares_a_parameter() {
     let execution = unsafe {
         vibra_nexus_bridge::execute(&descriptor, &mut host, LIMIT, UNBOUNDED)
     };
-    let refusal = Refusal::Malformed(Malformed::EntryTakesOperands);
+    let refusal =
+        Refusal::EntryShape(Mismatch::new("the parameter count of the entry", 1, 0));
     assert_eq!(execution.finished, Finished::Refused(refusal.clone()));
     assert_eq!(execution.live_size, 0);
     let mut stderr = Vec::new();
@@ -1109,7 +1117,12 @@ fn the_launcher_refuses_an_entry_that_declares_a_parameter() {
     let line = String::from_utf8(stderr).unwrap();
     let code = vibra_diagnostics::DiagnosticCode::ToolIncompatibleArtifact;
     assert_eq!(line, format!("{}: {refusal}\n", code.as_atom()));
-    assert!(line.contains("the entry takes operands"), "{line}");
+    assert!(
+        line.contains(
+            "entry's shape: the parameter count of the entry: found 1, wanted 0"
+        ),
+        "{line}"
+    );
     assert_eq!(fixture::steps(), before, "no step function was called");
     assert_eq!(host.requests, 0, "no request was made of the host");
     // The same row with no parameter is admitted and runs: the refusal is
@@ -1127,4 +1140,27 @@ fn the_launcher_refuses_an_entry_that_declares_a_parameter() {
         execution.finished
     );
     assert_eq!(fixture::steps(), before + 1);
+}
+
+/// 06 Startup: an entry with a required leaf whose descriptor carries it is
+/// admitted. The launcher binds no grant, so the run ends in the trap of an
+/// invalid host value before the first step.
+#[test]
+fn the_launcher_steps_nothing_of_an_admitted_entry_with_an_unbound_leaf() {
+    let fixture = fixture::holds(Hold::Released);
+    let descriptor = fixture.descriptor();
+    let before = fixture::steps();
+    let mut host = Refusing::default();
+    // SAFETY: the fixture owns every table the descriptor addresses.
+    let execution = unsafe {
+        vibra_nexus_bridge::execute(&descriptor, &mut host, LIMIT, UNBOUNDED)
+    };
+    let trap = vibra_nexus::Trap {
+        trap: Trap::InvalidHostValue,
+        origin: 0,
+    };
+    assert_eq!(execution.finished, Finished::Trapped(trap));
+    assert_eq!(execution.trap_origin, None);
+    assert_eq!(fixture::steps(), before, "no step function was called");
+    assert_eq!(host.requests, 0, "no request was made of the host");
 }

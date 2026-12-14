@@ -1080,17 +1080,4 @@ impl<'h> Context<'h> {
             .and_then(|index| targets.get(index));
         Ok(*target.unwrap_or(&default))
     }
-
-    /// Whether the entry's result, once the program is done, is the variant
-    /// value whose case index is `err_variant`. Only the compiler knows
-    /// whether the entry returns a `Result` and which case is its `err`, so
-    /// the caller says: the context guesses nothing.
-    #[must_use]
-    pub fn result_is_variant(&self, err_variant: u32) -> bool {
-        let Some(value) = self.result.as_ref() else {
-            return false;
-        };
-        self.store.kind(value) == Ok(kind::VARIANT)
-            && self.store.variant(value) == Ok(err_variant)
-    }
 }

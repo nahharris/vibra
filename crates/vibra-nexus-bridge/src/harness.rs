@@ -17,13 +17,15 @@
 //!         value: <node>|@none)
 //! ```
 //!
-//! `result` says only whether the entry returned `err`. `value` is the entry's
-//! result exactly as the context's store holds it, described without types, and
-//! is present when the run completed or ended in `program-failed`. `counters`
-//! is present when a context ran: the number of times the dispatcher yielded
-//! (with quota 1, one for each checkpoint but the last), the most frames held
-//! at once, the tail transfers performed, the most bytes of values and frames
-//! ever live, and the bytes live at the end (the result is still held then).
+//! `result` is `@err` for an entry that returned a non-zero `ExitCode`.
+//! `value` is the entry's result exactly as the context's store holds it,
+//! described without types. The run releases the `ExitCode` it reads, so a
+//! value is present only when the entry returned something else, which is the
+//! defect trap with no origin. `counters` is present when a context ran: the
+//! number of times the dispatcher yielded (with quota 1, one for each
+//! checkpoint but the last), the most frames held at once, the tail transfers
+//! performed, the most bytes of values and frames ever live, and the bytes
+//! live at the end (a `value` is still held then).
 //! The context does not tell what its module values keep, so that counter is
 //! absent.
 //!
@@ -128,7 +130,7 @@ pub struct Counters {
 pub struct Observed {
     /// The counters of the run.
     pub counters: Counters,
-    /// The dump of the entry's result, for a run that returned one.
+    /// The dump of the result the context still holds, when it holds one.
     pub value: Option<String>,
 }
 
@@ -150,8 +152,11 @@ pub fn counters(ctx: &Context<'_>) -> Counters {
 /// live size is the same before and after.
 pub fn observe(ctx: &mut Context<'_>, finished: &Finished) -> Observed {
     let result = ctx.result();
-    let value = matches!(finished, Finished::Completed | Finished::ProgramFailed)
-        .then(|| dump_value(ctx.store(), result));
+    // The entry returned, and the run took no `ExitCode` from its result.
+    let kept = matches!(finished, Finished::Trapped(_))
+        && ctx.trap_record().is_none()
+        && ctx.depth() == 0;
+    let value = kept.then(|| dump_value(ctx.store(), result));
     Observed {
         counters: counters(ctx),
         value,

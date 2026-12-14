@@ -5,13 +5,15 @@ use std::collections::BTreeSet;
 use std::mem::{offset_of, size_of};
 
 use object::{BinaryFormat, Object, ObjectSection, ObjectSymbol, RelocationTarget};
+use vibra_codegen::Target;
 use vibra_exec::{Constant, MAX_SLOTS, Program, verified};
 use vibra_nexus_bridge::{
     ABI_VERSION, CONSTANT_ATOM, CONSTANT_BYTES, CONSTANT_STR, MAX_FRAME_SLOTS,
-    PROGRAM_SYMBOL, ROUTINES, VibraConstant, VibraFunction, VibraOrigin, VibraProgram,
-    VibraTable,
+    PROGRAM_SYMBOL, ROUTINES, VibraConstant, VibraFunction, VibraParam, VibraProgram,
+    VibraTable, launch_data,
 };
 
+use crate::admitted::read_descriptor;
 use crate::image::{self, Image, Place};
 use crate::programs::{self, block, function, program, ret, scalar};
 use crate::{TARGETS, emitted, inputs};
@@ -279,10 +281,10 @@ fn the_object_is_in_the_format_of_its_target() {
 
 #[test]
 fn the_descriptor_layout_is_the_bridges() {
-    assert_eq!(size_of::<VibraProgram>(), 96);
+    assert_eq!(size_of::<VibraProgram>(), 192);
     assert_eq!(size_of::<VibraFunction>(), 24);
     assert_eq!(size_of::<VibraConstant>(), 24);
-    assert_eq!(size_of::<VibraOrigin>(), 24);
+    assert_eq!(size_of::<VibraParam>(), 32);
     assert_eq!(size_of::<VibraTable<u8>>(), 16);
     let program = programs::demo(1, false);
     for target in TARGETS {
@@ -291,16 +293,7 @@ fn the_descriptor_layout_is_the_bridges() {
         let place = image::symbol_place(&file, PROGRAM_SYMBOL).expect("placed");
         assert_eq!(place.1 % 8, 0, "the descriptor is 8-aligned");
         let image = Image::new(&file);
-        assert_eq!(image.bytes(place, size_of::<VibraProgram>()).len(), 96);
-    }
-}
-
-fn text(image: &Image, table: (Option<Place>, usize)) -> String {
-    match table {
-        (Some(place), len) => {
-            String::from_utf8(image.bytes(place, len).to_vec()).expect("UTF-8")
-        }
-        (None, _) => String::new(),
+        assert_eq!(image.bytes(place, size_of::<VibraProgram>()).len(), 192);
     }
 }
 
@@ -312,8 +305,8 @@ fn data(image: &Image, table: (Option<Place>, usize)) -> Vec<u8> {
 }
 
 /// Reads every field of the descriptor in `bytes` and compares it with
-/// `program`.
-fn check_descriptor(label: &str, program: &Program, bytes: &[u8]) {
+/// `program`, its inputs, and `target`.
+fn check_descriptor(label: &str, program: &Program, target: &Target, bytes: &[u8]) {
     let file = image::parse(bytes);
     let image = Image::new(&file);
     let base = image::symbol_place(&file, PROGRAM_SYMBOL).expect("the descriptor");
@@ -335,12 +328,29 @@ fn check_descriptor(label: &str, program: &Program, bytes: &[u8]) {
         program.entry.0,
         "{label}"
     );
-    // The launcher concludes nothing from the entry's result.
     assert_eq!(
-        image.u32(at(offset_of!(VibraProgram, entry_outcome))),
-        0,
+        image.u32(at(offset_of!(VibraProgram, registry_major))),
+        2,
         "{label}"
     );
+    let blocks: usize = program
+        .functions
+        .iter()
+        .map(|function| function.blocks.len())
+        .sum();
+    for (offset, count) in [
+        (
+            offset_of!(VibraProgram, function_count),
+            program.functions.len(),
+        ),
+        (offset_of!(VibraProgram, block_count), blocks),
+    ] {
+        assert_eq!(
+            image.u64(at(offset)),
+            u64::try_from(count).expect("small"),
+            "{label}"
+        );
+    }
 
     // The functions.
     let (functions, count) = image.table(at(offset_of!(VibraProgram, functions)));
@@ -430,38 +440,50 @@ fn check_descriptor(label: &str, program: &Program, bytes: &[u8]) {
     let (symbols, count) = image.table(at(offset_of!(VibraProgram, symbols)));
     assert_eq!((symbols, count), (None, 0), "{label}");
 
-    // The origins.
-    let (origins, count) = image.table(at(offset_of!(VibraProgram, origins)));
-    assert_eq!(count, program.origins.len(), "{label}");
-    for (index, source) in program.origins.iter().enumerate() {
-        let place = origins.expect("a table");
-        let row = (
-            place.0,
-            place.1 + u64::try_from(index * size_of::<VibraOrigin>()).expect("small"),
-        );
-        let field =
-            |offset: usize| (row.0, row.1 + u64::try_from(offset).expect("small"));
-        assert_eq!(
-            text(&image, image.table(field(offset_of!(VibraOrigin, source)))),
-            source.source_id(),
-            "{label}: origin {index}"
-        );
-        assert_eq!(
-            usize::try_from(image.u32(field(offset_of!(VibraOrigin, start))))
-                .expect("small"),
-            source.span().start()
-        );
-        assert_eq!(
-            usize::try_from(image.u32(field(offset_of!(VibraOrigin, end))))
-                .expect("small"),
-            source.span().end()
-        );
-    }
-
-    // The reserved bytes of the descriptor are zero: the descriptor's four
-    // scalar fields and five tables account for all 96 bytes.
+    // The target, the origins with their digest, and the launch record.
+    let descriptor = read_descriptor(bytes);
+    assert_eq!(descriptor.triple, target.triple().as_bytes(), "{label}");
+    assert_eq!(descriptor.baseline, b"x86-64", "{label}");
+    assert_eq!(descriptor.origins, given.origins, "{label}");
     assert_eq!(
-        offset_of!(VibraProgram, origins) + size_of::<VibraTable<VibraOrigin>>(),
+        launch_data::decode_origins(&descriptor.origins).expect("an origin table"),
+        program.origins,
+        "{label}"
+    );
+    assert_eq!(
+        descriptor.origins_digest,
+        given.origins_digest.as_bytes(),
+        "{label}"
+    );
+    assert_eq!(descriptor.launch_record, given.launch_record, "{label}");
+
+    // The parameters of the entry.
+    let params = descriptor
+        .params
+        .iter()
+        .map(|(row, leaf)| {
+            let leaf = String::from_utf8(leaf.clone()).expect("UTF-8");
+            (leaf, [row.optional, row.some, row.none, row.reserved])
+        })
+        .collect::<Vec<_>>();
+    let stated = program
+        .entry_params
+        .iter()
+        .map(|param| {
+            let row = match param.optional {
+                Some((some, none)) => [1, some, none, 0],
+                None => [0; 4],
+            };
+            (param.leaf.clone(), row)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(params, stated, "{label}");
+
+    // The descriptor has no reserved bytes: its four narrow and two wide
+    // scalar fields and its ten tables account for all 192.
+    assert_eq!(4 * 4 + 2 * 8 + 10 * 16, size_of::<VibraProgram>());
+    assert_eq!(
+        offset_of!(VibraProgram, params) + size_of::<VibraTable<VibraParam>>(),
         size_of::<VibraProgram>()
     );
 }
@@ -474,6 +496,7 @@ fn the_descriptor_bytes_decode_to_the_program() {
             check_descriptor(
                 &format!("{name} for {}", target.triple()),
                 &program,
+                &target,
                 object.as_bytes(),
             );
         }
@@ -492,7 +515,7 @@ fn a_frame_at_the_bound_is_emitted_and_a_frame_over_it_never_reaches_the_generat
     )]);
     for target in TARGETS {
         let object = emitted(&at_bound, &target);
-        check_descriptor("at the bound", &at_bound, object.as_bytes());
+        check_descriptor("at the bound", &at_bound, &target, object.as_bytes());
     }
     let over = program(vec![function(
         "main",

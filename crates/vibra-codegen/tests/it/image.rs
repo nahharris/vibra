@@ -84,6 +84,32 @@ pub fn code_sections<'d, 'f>(
         .filter(|section| section.kind() == SectionKind::Text)
 }
 
+/// A relocation: its offset, the name of the symbol it is to, and its addend.
+pub type Relocation = (u64, String, i64);
+
+/// The code of the object: the bytes of each section that holds any, and the
+/// relocations in it.
+pub fn code(file: &object::File<'_>) -> Vec<(Vec<u8>, Vec<Relocation>)> {
+    code_sections(file)
+        .map(|section| {
+            let relocations = section
+                .relocations()
+                .map(|(offset, relocation)| {
+                    let name = match relocation.target() {
+                        RelocationTarget::Symbol(index) => {
+                            let symbol = file.symbol_by_index(index).expect("a symbol");
+                            symbol.name().expect("a name").to_owned()
+                        }
+                        other => format!("{other:?}"),
+                    };
+                    (offset, name, relocation.addend())
+                })
+                .collect();
+            (section.data().expect("data").to_vec(), relocations)
+        })
+        .collect()
+}
+
 impl Image {
     pub fn new(file: &object::File<'_>) -> Self {
         let mut sections = HashMap::new();

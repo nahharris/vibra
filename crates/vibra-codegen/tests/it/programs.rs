@@ -564,6 +564,17 @@ pub fn entry_of_two_leaves(first: &str, second: (&str, u32, u32)) -> Program {
         .with_entry_params(vec![required(first), optional(leaf, some, none)])
 }
 
+/// An entry of the parameters `leaves`: it releases each and returns the
+/// `ExitCode` 0.
+pub fn entry_that_returns(leaves: Vec<EntryParam>) -> Program {
+    let params = u32::try_from(leaves.len()).expect("small");
+    let mut insts = (0..params).map(drop).collect::<Vec<_>>();
+    insts.extend(exit_code(params + 1, 0));
+    let body = vec![block(insts, ret(params + 1))];
+    program(vec![function("main", params, false, params + 2, body)])
+        .with_entry_params(leaves)
+}
+
 /// The entry of two leaves the suite emits.
 pub fn entry_two() -> Program {
     entry_of_two_leaves("@dir", ("@log", 1, 0))

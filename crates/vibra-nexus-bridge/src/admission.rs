@@ -1,152 +1,192 @@
-//! Admission of a [`VibraProgram`]: the whole descriptor is validated, and
-//! copied into owned, safe data, before any step function is called.
+//! Admission of a [`VibraProgram`]: every fact of the descriptor is checked,
+//! in the order of [`ADMISSION_FACTS`], and what the runtime needs of it is
+//! copied into owned, safe data, before any driver is built and before any
+//! step function is called.
 //!
 //! After [`admit`] returns, the runtime holds no pointer into the descriptor:
 //! the tables are copied, and the only raw pointers that are read later are the
 //! operand lists generated code passes to the routines.
+//!
+//! Whether the profile has a driver for what the launch record asks is no fact
+//! of this list. The launch sequence asks the driver, as it does for every
+//! executor.
 
 use std::fmt;
 
+use vibra_host::launch_data::{
+    self, LaunchRecord, MAX_LEAVES, MAX_ORIGIN_BYTES, MAX_RECORD_BYTES, RecordError,
+};
+use vibra_host::recipe::{BindingPlan, LeafName};
+use vibra_host::startup::EntryShape;
+use vibra_ir::SourceOrigin;
+use vibra_ir::external::host::HOST_REGISTRY_MAJOR;
+use vibra_nexus::entry::EntryParam;
 use vibra_nexus::{
     AdmitError, MAX_FRAME_SLOTS, Requirements, admit as admit_requirements,
 };
 
 use crate::abi::{
-    CONSTANT_ATOM, CONSTANT_BYTES, CONSTANT_STR, VibraProgram, VibraStep, VibraTable,
+    ARCHIVE_BASELINE, ARCHIVE_TRIPLE, CONSTANT_ATOM, CONSTANT_BYTES, CONSTANT_STR,
+    VibraConstant, VibraFunction, VibraParam, VibraProgram, VibraStep, VibraTable,
 };
 
-/// The most functions, module values, constants, symbols, or origins a
-/// descriptor may declare.
+/// The most functions, module values, constants, or symbols a descriptor may
+/// declare.
 pub const MAX_TABLE_LEN: u64 = 1 << 24;
 /// The most bytes one string or byte constant of a descriptor may have.
 pub const MAX_DATA_LEN: u64 = 1 << 30;
 
-/// What is wrong with a descriptor that is not a mismatch of versions.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Malformed {
-    /// A reserved field is not zero.
-    Reserved,
-    /// The function table is null or empty.
-    NoFunctions,
-    /// A table is longer than the runtime admits.
-    TableTooLong(&'static str),
-    /// A table with elements has a null address.
-    NullTable(&'static str),
-    /// A table address is not aligned for its elements.
-    Misaligned(&'static str),
-    /// A function has no step function.
-    NullStep(u32),
-    /// A function's frame is larger than [`MAX_FRAME_SLOTS`].
-    FrameTooLarge(u32),
-    /// A function's frame cannot hold its parameters and environment.
-    FrameTooSmall(u32),
-    /// A function has no blocks.
-    NoBlocks(u32),
-    /// A function's environment flag is neither `0` nor `1`.
-    BadEnvFlag(u32),
-    /// The entry is not a function of the program.
-    EntryOutOfRange,
-    /// The entry takes operands or an environment.
-    EntryTakesOperands,
-    /// A module value's initializer is not a function of the program.
-    InitializerOutOfRange(u32),
-    /// A module value's initializer takes operands or an environment.
-    InitializerTakesOperands(u32),
-    /// A constant has a kind the ABI does not define.
-    BadConstantKind(u32),
-    /// A string that must be UTF-8 is not.
-    NotUtf8(&'static str),
-    /// An origin ends before it starts.
-    BadOrigin(u32),
+/// One fact of a descriptor that admission checks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Fact {
+    /// The version is the archive's.
+    Abi,
+    /// The host registry has the major, the minor, and each required symbol.
+    Registry,
+    /// The function and block counts are those of the tables, and the tables
+    /// they count are well formed.
+    Counts,
+    /// The triple and the CPU baseline are the archive's.
+    Target,
+    /// The digest is that of the origin table, and the table decodes.
+    Origins,
+    /// The launch record decodes, and each recipe identity recomputes.
+    LaunchRecord,
+    /// Each recipe decodes, its policy with it.
+    Policy,
+    /// The entry's parameters are the leaves of the launch record.
+    EntryShape,
 }
 
-impl fmt::Display for Malformed {
+/// The order of admission: [`admit`] checks these facts, one after the other,
+/// and stops at the first that does not hold. Each needs only what the facts
+/// before it established.
+pub const ADMISSION_FACTS: [Fact; 8] = [
+    Fact::Abi,
+    Fact::Registry,
+    Fact::Counts,
+    Fact::Target,
+    Fact::Origins,
+    Fact::LaunchRecord,
+    Fact::Policy,
+    Fact::EntryShape,
+];
+
+impl fmt::Display for Fact {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Reserved => write!(formatter, "a reserved field is not zero"),
-            Self::NoFunctions => write!(formatter, "the program has no functions"),
-            Self::TableTooLong(table) => {
-                write!(formatter, "the {table} table is too long")
-            }
-            Self::NullTable(table) => write!(formatter, "the {table} table is null"),
-            Self::Misaligned(table) => {
-                write!(formatter, "the {table} table is misaligned")
-            }
-            Self::NullStep(function) => {
-                write!(formatter, "function {function} has no step function")
-            }
-            Self::FrameTooLarge(function) => {
-                write!(formatter, "the frame of function {function} is too large")
-            }
-            Self::FrameTooSmall(function) => write!(
-                formatter,
-                "the frame of function {function} cannot hold its operands"
-            ),
-            Self::NoBlocks(function) => {
-                write!(formatter, "function {function} has no blocks")
-            }
-            Self::BadEnvFlag(function) => {
-                write!(formatter, "function {function} has a bad environment flag")
-            }
-            Self::EntryOutOfRange => write!(formatter, "the entry is not a function"),
-            Self::EntryTakesOperands => {
-                write!(formatter, "the entry takes operands or an environment")
-            }
-            Self::InitializerOutOfRange(global) => write!(
-                formatter,
-                "the initializer of module value {global} is not a function"
-            ),
-            Self::InitializerTakesOperands(global) => write!(
-                formatter,
-                "the initializer of module value {global} takes operands"
-            ),
-            Self::BadConstantKind(constant) => {
-                write!(formatter, "constant {constant} has an undefined kind")
-            }
-            Self::NotUtf8(what) => write!(formatter, "{what} is not UTF-8"),
-            Self::BadOrigin(origin) => {
-                write!(formatter, "origin {origin} ends before it starts")
-            }
+        formatter.write_str(match self {
+            Self::Abi => "runtime ABI",
+            Self::Registry => "registry",
+            Self::Counts => "function and block counts",
+            Self::Target => "target and CPU profile",
+            Self::Origins => "source-origin mapping",
+            Self::LaunchRecord => "launch record",
+            Self::Policy => "binding policy requirements",
+            Self::EntryShape => "entry's shape",
+        })
+    }
+}
+
+/// What a descriptor has where the runtime wants something else.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mismatch {
+    /// What was read.
+    pub what: String,
+    /// The value found.
+    pub found: String,
+    /// The value wanted.
+    pub wanted: String,
+}
+
+impl Mismatch {
+    /// The mismatch of `what`, which is `found` and not `wanted`.
+    #[must_use]
+    pub fn new(
+        what: impl Into<String>,
+        found: impl fmt::Display,
+        wanted: impl fmt::Display,
+    ) -> Self {
+        Self {
+            what: what.into(),
+            found: found.to_string(),
+            wanted: wanted.to_string(),
         }
     }
 }
 
-/// Why the runtime refuses a program, none of which then runs.
+/// Holds `found` and `wanted` equal.
+fn same<T: PartialEq + fmt::Display>(
+    what: &str,
+    found: T,
+    wanted: T,
+) -> Result<(), Mismatch> {
+    if found == wanted {
+        Ok(())
+    } else {
+        Err(Mismatch::new(what, found, wanted))
+    }
+}
+
+/// Why the runtime refuses a program, none of which then runs: the first fact
+/// of [`ADMISSION_FACTS`] that does not hold, and the value that breaks it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    /// A version, registry, or symbol requirement the runtime does not meet.
-    Requirement(AdmitError),
-    /// A descriptor that is not well formed.
-    Malformed(Malformed),
+    /// [`Fact::Abi`] does not hold.
+    Abi(Mismatch),
+    /// [`Fact::Registry`] does not hold.
+    Registry(Mismatch),
+    /// [`Fact::Counts`] does not hold.
+    Counts(Mismatch),
+    /// [`Fact::Target`] does not hold.
+    Target(Mismatch),
+    /// [`Fact::Origins`] does not hold.
+    Origins(Mismatch),
+    /// [`Fact::LaunchRecord`] does not hold.
+    LaunchRecord(Mismatch),
+    /// [`Fact::Policy`] does not hold.
+    Policy(Mismatch),
+    /// [`Fact::EntryShape`] does not hold.
+    EntryShape(Mismatch),
+}
+
+impl Refusal {
+    const fn parts(&self) -> (Fact, &Mismatch) {
+        match self {
+            Self::Abi(mismatch) => (Fact::Abi, mismatch),
+            Self::Registry(mismatch) => (Fact::Registry, mismatch),
+            Self::Counts(mismatch) => (Fact::Counts, mismatch),
+            Self::Target(mismatch) => (Fact::Target, mismatch),
+            Self::Origins(mismatch) => (Fact::Origins, mismatch),
+            Self::LaunchRecord(mismatch) => (Fact::LaunchRecord, mismatch),
+            Self::Policy(mismatch) => (Fact::Policy, mismatch),
+            Self::EntryShape(mismatch) => (Fact::EntryShape, mismatch),
+        }
+    }
+
+    /// The fact that does not hold.
+    #[must_use]
+    pub const fn fact(&self) -> Fact {
+        self.parts().0
+    }
+
+    /// The value found and the value wanted.
+    #[must_use]
+    pub const fn mismatch(&self) -> &Mismatch {
+        self.parts().1
+    }
 }
 
 impl fmt::Display for Refusal {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Requirement(AdmitError::Abi { runtime, program }) => write!(
-                formatter,
-                "the program needs runtime ABI {program}, this runtime implements {runtime}"
-            ),
-            Self::Requirement(AdmitError::RegistryMinor { runtime, program }) => {
-                write!(
-                    formatter,
-                    "the program needs registry minor {program}, this runtime implements {runtime}"
-                )
-            }
-            Self::Requirement(AdmitError::UnknownSymbol(symbol)) => {
-                write!(
-                    formatter,
-                    "the program names the unknown host symbol `{symbol}`"
-                )
-            }
-            Self::Malformed(malformed) => malformed.fmt(formatter),
-        }
-    }
-}
-
-impl From<Malformed> for Refusal {
-    fn from(malformed: Malformed) -> Self {
-        Self::Malformed(malformed)
+        let (
+            fact,
+            Mismatch {
+                what,
+                found,
+                wanted,
+            },
+        ) = self.parts();
+        write!(formatter, "{fact}: {what}: found {found}, wanted {wanted}")
     }
 }
 
@@ -168,35 +208,25 @@ pub(crate) enum ConstantData {
     Bytes(Vec<u8>),
 }
 
-/// A source span of an admitted program.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Origin {
-    /// The source's identity.
-    pub source: String,
-    /// The first byte of the span.
-    pub start: u32,
-    /// One past the last byte.
-    pub end: u32,
-}
-
 /// A program that passed admission, as safe owned data.
 #[derive(Debug)]
 pub struct Admitted {
     pub(crate) functions: Vec<FunctionInfo>,
     pub(crate) entry: u32,
-    pub(crate) entry_outcome: u32,
     pub(crate) globals: Vec<u32>,
     pub(crate) constants: Vec<ConstantData>,
-    pub(crate) origins: Vec<Origin>,
+    pub(crate) origins: Vec<SourceOrigin>,
+    params: Vec<EntryParam>,
+    record: LaunchRecord,
+    plan: BindingPlan,
+    shape: EntryShape,
 }
 
 impl Admitted {
-    /// The origin of an ordinal, `None` for `0` and for an ordinal past the
-    /// table.
+    /// The origin table: ordinal `n` names row `n - 1`.
     #[must_use]
-    pub fn origin(&self, ordinal: u32) -> Option<&Origin> {
-        let index = usize::try_from(ordinal).ok()?.checked_sub(1)?;
-        self.origins.get(index)
+    pub fn origins(&self) -> &[SourceOrigin] {
+        &self.origins
     }
 
     /// The number of module values of the program.
@@ -205,15 +235,35 @@ impl Admitted {
         self.globals.len()
     }
 
-    /// The variant index of `err` when the entry returns a `result`, and
-    /// `None` when the program says its entry's result is not one.
+    /// The entry's parameters, in order: the leaves of [`Self::shape`], each
+    /// with the variant indices of its `Option` when it is optional.
     #[must_use]
-    pub const fn entry_err_variant(&self) -> Option<u32> {
-        self.entry_outcome.checked_sub(1)
+    pub fn entry_params(&self) -> &[EntryParam] {
+        &self.params
+    }
+
+    /// The binding plan, in startup order.
+    #[must_use]
+    pub const fn plan(&self) -> &BindingPlan {
+        &self.plan
+    }
+
+    /// The entry's row and its leaves, in parameter order.
+    #[must_use]
+    pub const fn shape(&self) -> &EntryShape {
+        &self.shape
+    }
+
+    /// The launch record: the target and where it is named, the identities of
+    /// its trace header, and its static admission ceiling.
+    #[must_use]
+    pub const fn launch_record(&self) -> &LaunchRecord {
+        &self.record
     }
 }
 
-/// Reads a table as a slice.
+/// Reads a table as a slice. Its length is checked before its address is
+/// looked at.
 ///
 /// # Safety
 ///
@@ -221,23 +271,27 @@ impl Admitted {
 /// valid for reads for `'a` and are not mutated during it.
 unsafe fn read<'a, T>(
     table: &VibraTable<T>,
-    name: &'static str,
+    what: &str,
     limit: u64,
-) -> Result<&'a [T], Malformed> {
-    if table.len > limit {
-        return Err(Malformed::TableTooLong(name));
-    }
-    let Ok(len) = usize::try_from(table.len) else {
-        return Err(Malformed::TableTooLong(name));
-    };
+) -> Result<&'a [T], Mismatch> {
+    let count = format_args!("{} elements", table.len);
+    let len = usize::try_from(table.len)
+        .ok()
+        .filter(|_| table.len <= limit)
+        .ok_or_else(|| Mismatch::new(what, count, format_args!("at most {limit}")))?;
     if len == 0 {
         return Ok(&[]);
     }
     if table.ptr.is_null() {
-        return Err(Malformed::NullTable(name));
+        let found = format_args!("a null address of {count}");
+        return Err(Mismatch::new(what, found, "an address"));
     }
     if !table.ptr.is_aligned() {
-        return Err(Malformed::Misaligned(name));
+        return Err(Mismatch::new(
+            what,
+            "a misaligned address",
+            "an aligned address",
+        ));
     }
     // SAFETY: the pointer is non-null and aligned, and the length is at most
     // `limit`, which keeps the byte size below `isize::MAX`. That the memory
@@ -253,21 +307,455 @@ unsafe fn read<'a, T>(
 /// As [`read`].
 unsafe fn read_text<'a>(
     table: &VibraTable<u8>,
-    name: &'static str,
-) -> Result<&'a str, Malformed> {
+    what: &str,
+) -> Result<&'a str, Mismatch> {
     // SAFETY: forwarded; the caller's contract is that of `read`.
-    let bytes = unsafe { read(table, name, MAX_DATA_LEN) }?;
-    std::str::from_utf8(bytes).map_err(|_| Malformed::NotUtf8(name))
+    let bytes = unsafe { read(table, what, MAX_DATA_LEN) }?;
+    std::str::from_utf8(bytes)
+        .map_err(|_| Mismatch::new(what, "bytes that are not UTF-8", "UTF-8 text"))
 }
 
-/// Validates the whole descriptor and copies it.
+/// The bound `limit` of a decoder as the length of a table.
+const fn bound(limit: usize) -> u64 {
+    limit as u64
+}
+
+/// What the facts checked so far established.
+#[derive(Default)]
+struct Established {
+    functions: Vec<FunctionInfo>,
+    globals: Vec<u32>,
+    constants: Vec<ConstantData>,
+    origins: Vec<SourceOrigin>,
+    launch: Option<(LaunchRecord, BindingPlan, EntryShape)>,
+    /// The leaf whose recipe did not decode, in a record that is otherwise
+    /// whole.
+    undecoded: Option<LeafName>,
+    params: Vec<EntryParam>,
+}
+
+impl Established {
+    fn function(&self, index: u32) -> Option<&FunctionInfo> {
+        self.functions.get(usize::try_from(index).ok()?)
+    }
+
+    /// Checks `fact` of `program` and keeps what it read.
+    ///
+    /// # Safety
+    ///
+    /// As [`admit`].
+    unsafe fn check(
+        &mut self,
+        fact: Fact,
+        program: &VibraProgram,
+    ) -> Result<(), Refusal> {
+        // SAFETY: forwarded to each check; the caller's contract covers every
+        // table of the descriptor.
+        unsafe {
+            match fact {
+                Fact::Abi => abi(program).map_err(Refusal::Abi),
+                Fact::Registry => registry(program).map_err(Refusal::Registry),
+                Fact::Counts => self.counts(program).map_err(Refusal::Counts),
+                Fact::Target => target(program).map_err(Refusal::Target),
+                Fact::Origins => self.origins(program).map_err(Refusal::Origins),
+                Fact::LaunchRecord => {
+                    self.launch_record(program).map_err(Refusal::LaunchRecord)
+                }
+                Fact::Policy => self.policy().map_err(Refusal::Policy),
+                Fact::EntryShape => {
+                    self.entry_shape(program).map_err(Refusal::EntryShape)
+                }
+            }
+        }
+    }
+
+    /// # Safety
+    ///
+    /// As [`admit`].
+    unsafe fn counts(&mut self, program: &VibraProgram) -> Result<(), Mismatch> {
+        same(
+            "the function count",
+            program.function_count,
+            program.functions.len,
+        )?;
+        if program.functions.len == 0 {
+            return Err(Mismatch::new(
+                "the function table",
+                "0 elements",
+                "a function",
+            ));
+        }
+        // SAFETY: the caller's contract covers every table of the descriptor.
+        let functions =
+            unsafe { read(&program.functions, "the function table", MAX_TABLE_LEN) }?;
+        let mut blocks = 0_u64;
+        for (index, row) in functions.iter().enumerate() {
+            blocks = blocks.saturating_add(u64::from(row.blocks));
+            self.functions.push(function(index, row)?);
+        }
+        same("the block count", program.block_count, blocks)?;
+        if self.function(program.entry).is_none() {
+            return Err(Mismatch::new(
+                "the entry",
+                format_args!("function {}", program.entry),
+                format_args!("a function below {}", functions.len()),
+            ));
+        }
+
+        // SAFETY: the caller's contract covers every table of the descriptor.
+        let globals =
+            unsafe { read(&program.globals, "the module value table", MAX_TABLE_LEN) }?;
+        for (global, initializer) in globals.iter().enumerate() {
+            let what = format!("the initializer of module value {global}");
+            match self.function(*initializer) {
+                None => {
+                    return Err(Mismatch::new(
+                        what,
+                        format_args!("function {initializer}"),
+                        format_args!("a function below {}", functions.len()),
+                    ));
+                }
+                Some(info) if info.params != 0 || info.env => {
+                    return Err(Mismatch::new(
+                        what,
+                        "a function that takes operands",
+                        "a function that takes none",
+                    ));
+                }
+                Some(_) => {}
+            }
+        }
+        self.globals = globals.to_vec();
+
+        // SAFETY: the caller's contract covers every table of the descriptor.
+        let constants =
+            unsafe { read(&program.constants, "the constant table", MAX_TABLE_LEN) }?;
+        for (index, row) in constants.iter().enumerate() {
+            // SAFETY: the caller's contract covers every string and every byte
+            // constant.
+            self.constants.push(unsafe { constant(index, row) }?);
+        }
+        Ok(())
+    }
+
+    /// # Safety
+    ///
+    /// As [`admit`].
+    unsafe fn origins(&mut self, program: &VibraProgram) -> Result<(), Mismatch> {
+        // SAFETY: the caller's contract covers every string.
+        let digest = unsafe { read_text(&program.origins_digest, "the digest") }?;
+        let what = "the origin table";
+        // SAFETY: the caller's contract covers every table of the descriptor.
+        let bytes = unsafe { read(&program.origins, what, bound(MAX_ORIGIN_BYTES)) }?;
+        let computed = launch_data::origins_digest(bytes);
+        same("the digest of the origin table", digest, computed.as_str())?;
+        self.origins = launch_data::decode_origins(bytes)
+            .map_err(|error| undecodable(what, &error, "a canonical origin table"))?;
+        Ok(())
+    }
+
+    /// Decodes the whole record. An undecodable recipe is kept for the fact
+    /// after this one: the decoder answers it only of a record whose envelope
+    /// and recipe identities hold.
+    ///
+    /// # Safety
+    ///
+    /// As [`admit`].
+    unsafe fn launch_record(&mut self, program: &VibraProgram) -> Result<(), Mismatch> {
+        let what = "the launch record";
+        // SAFETY: the caller's contract covers every table of the descriptor.
+        let bytes =
+            unsafe { read(&program.launch_record, what, bound(MAX_RECORD_BYTES)) }?;
+        match launch_data::decode(bytes) {
+            Ok(launch) => self.launch = Some(launch),
+            Err(RecordError::Recipe(leaf)) => self.undecoded = Some(leaf),
+            Err(error) => {
+                return Err(undecodable(what, &error, "a canonical launch record"));
+            }
+        }
+        Ok(())
+    }
+
+    fn policy(&self) -> Result<(), Mismatch> {
+        match &self.undecoded {
+            None => Ok(()),
+            Some(leaf) => Err(Mismatch::new(
+                format!("the recipe of `{leaf}`"),
+                "a recipe that does not decode",
+                "a recipe of the registry with a policy the broker decodes",
+            )),
+        }
+    }
+
+    /// # Safety
+    ///
+    /// As [`admit`].
+    unsafe fn entry_shape(&mut self, program: &VibraProgram) -> Result<(), Mismatch> {
+        let what = "the entry's parameter table";
+        // SAFETY: the caller's contract covers every table of the descriptor.
+        let rows = unsafe { read(&program.params, what, bound(MAX_LEAVES)) }?;
+        for (index, row) in rows.iter().enumerate() {
+            // SAFETY: the caller's contract covers every string.
+            self.params.push(unsafe { parameter(index, row) }?);
+        }
+        let leaves = self
+            .launch
+            .as_ref()
+            .map_or(&[][..], |(_, _, shape)| &shape.leaves);
+        for index in 0..rows.len().max(leaves.len()) {
+            let found = self
+                .params
+                .get(index)
+                .map(|param| (param.leaf.as_str(), param.optional.is_some()));
+            let wanted = leaves
+                .get(index)
+                .map(|leaf| (leaf.name.as_str(), leaf.optional));
+            if found != wanted {
+                return Err(Mismatch::new(
+                    format!("parameter {index} of the entry"),
+                    describe(found),
+                    describe(wanted),
+                ));
+            }
+        }
+        if let Some(entry) = self.function(program.entry) {
+            if entry.env {
+                return Err(Mismatch::new(
+                    "the entry",
+                    "a function that takes an environment",
+                    "a function that takes its leaves alone",
+                ));
+            }
+            same(
+                "the parameter count of the entry",
+                u64::from(entry.params),
+                program.params.len,
+            )?;
+        }
+        Ok(())
+    }
+
+    /// The program every fact was established of.
+    fn admitted(self, entry: u32) -> Result<Admitted, Refusal> {
+        let (record, plan, shape) = self.launch.ok_or_else(|| {
+            Refusal::LaunchRecord(Mismatch::new(
+                "the launch record",
+                "no record",
+                "a canonical launch record",
+            ))
+        })?;
+        Ok(Admitted {
+            functions: self.functions,
+            entry,
+            globals: self.globals,
+            constants: self.constants,
+            origins: self.origins,
+            params: self.params,
+            record,
+            plan,
+            shape,
+        })
+    }
+}
+
+/// What a decoder rejected.
+fn undecodable(what: &str, error: &RecordError, wanted: &str) -> Mismatch {
+    let found = match error {
+        RecordError::Field(field) => format!("bytes whose {field} is rejected"),
+        RecordError::Leaf(leaf, field) => {
+            format!("a leaf `{leaf}` whose {field} is rejected")
+        }
+        RecordError::Recipe(leaf) => {
+            format!("a leaf `{leaf}` whose recipe does not decode")
+        }
+    };
+    Mismatch::new(what, found, wanted)
+}
+
+/// A leaf, by its name and its optionality.
+fn describe(leaf: Option<(&str, bool)>) -> String {
+    match leaf {
+        None => "no leaf".to_owned(),
+        Some((name, true)) => format!("the optional leaf `{name}`"),
+        Some((name, false)) => format!("the required leaf `{name}`"),
+    }
+}
+
+fn abi(program: &VibraProgram) -> Result<(), Mismatch> {
+    admit_requirements(&Requirements {
+        abi: program.abi,
+        registry_minor: 0,
+        host_symbols: Vec::new(),
+    })
+    .map_err(requirement)
+}
+
+/// # Safety
+///
+/// As [`admit`].
+unsafe fn registry(program: &VibraProgram) -> Result<(), Mismatch> {
+    same(
+        "the registry major",
+        program.registry_major,
+        HOST_REGISTRY_MAJOR,
+    )?;
+    // SAFETY: the caller's contract covers every table of the descriptor.
+    let symbols = unsafe { read(&program.symbols, "the symbol table", MAX_TABLE_LEN) }?;
+    let mut host_symbols = Vec::with_capacity(symbols.len());
+    for (index, symbol) in symbols.iter().enumerate() {
+        // SAFETY: the caller's contract covers every string.
+        let name = unsafe { read_text(symbol, &format!("host symbol {index}")) }?;
+        host_symbols.push(name);
+    }
+    admit_requirements(&Requirements {
+        abi: program.abi,
+        registry_minor: program.registry_minor,
+        host_symbols,
+    })
+    .map_err(requirement)
+}
+
+/// The requirement the runtime does not meet.
+fn requirement(error: AdmitError) -> Mismatch {
+    match error {
+        AdmitError::Abi { runtime, program } => {
+            Mismatch::new("the version", program, runtime)
+        }
+        AdmitError::RegistryMinor { runtime, program } => Mismatch::new(
+            "the registry minor",
+            program,
+            format_args!("at most {runtime}"),
+        ),
+        AdmitError::UnknownSymbol(symbol) => Mismatch::new(
+            "a required host symbol",
+            format_args!("`{symbol}`"),
+            "a symbol of the registry",
+        ),
+    }
+}
+
+/// # Safety
+///
+/// As [`admit`].
+unsafe fn target(program: &VibraProgram) -> Result<(), Mismatch> {
+    // SAFETY: the caller's contract covers every string.
+    let triple = unsafe { read_text(&program.triple, "the target triple") }?;
+    same("the target triple", triple, ARCHIVE_TRIPLE)?;
+    // SAFETY: the caller's contract covers every string.
+    let baseline = unsafe { read_text(&program.baseline, "the CPU baseline") }?;
+    same("the CPU baseline", baseline, ARCHIVE_BASELINE)
+}
+
+/// The function at `index` of the function table.
+fn function(index: usize, row: &VibraFunction) -> Result<FunctionInfo, Mismatch> {
+    let step = row.step.ok_or_else(|| {
+        Mismatch::new(
+            format!("the step of function {index}"),
+            "a null address",
+            "an address",
+        )
+    })?;
+    if row.env > 1 {
+        let what = format!("the environment flag of function {index}");
+        return Err(Mismatch::new(what, row.env, "0 or 1"));
+    }
+    if row.blocks == 0 {
+        let what = format!("the blocks of function {index}");
+        return Err(Mismatch::new(what, 0, "at least 1"));
+    }
+    let what = format!("the frame of function {index}");
+    let found = format_args!("{} slots", row.slots);
+    if row.slots > MAX_FRAME_SLOTS {
+        let wanted = format_args!("at most {MAX_FRAME_SLOTS}");
+        return Err(Mismatch::new(what, found, wanted));
+    }
+    let operands = u64::from(row.params) + u64::from(row.env);
+    if operands > u64::from(row.slots) {
+        let wanted = format_args!("at least {operands}");
+        return Err(Mismatch::new(what, found, wanted));
+    }
+    Ok(FunctionInfo {
+        step,
+        slots: row.slots,
+        params: row.params,
+        env: row.env == 1,
+        blocks: row.blocks,
+    })
+}
+
+/// The constant at `index` of the constant table.
+///
+/// # Safety
+///
+/// As [`read`], for the data of the constant.
+unsafe fn constant(
+    index: usize,
+    row: &VibraConstant,
+) -> Result<ConstantData, Mismatch> {
+    if row.reserved != 0 {
+        let what = format!("the reserved field of constant {index}");
+        return Err(Mismatch::new(what, row.reserved, 0));
+    }
+    let what = format!("the data of constant {index}");
+    // SAFETY: forwarded; the caller's contract is that of `read`.
+    unsafe {
+        match row.kind {
+            CONSTANT_STR => {
+                Ok(ConstantData::Str(read_text(&row.data, &what)?.to_owned()))
+            }
+            CONSTANT_ATOM => {
+                Ok(ConstantData::Atom(read_text(&row.data, &what)?.to_owned()))
+            }
+            CONSTANT_BYTES => Ok(ConstantData::Bytes(
+                read(&row.data, &what, MAX_DATA_LEN)?.to_vec(),
+            )),
+            kind => Err(Mismatch::new(
+                format!("the kind of constant {index}"),
+                kind,
+                "the kind of a string, an atom, or bytes",
+            )),
+        }
+    }
+}
+
+/// The entry's parameter at `index` of the parameter table.
+///
+/// # Safety
+///
+/// As [`read`], for the name of the leaf.
+unsafe fn parameter(index: usize, row: &VibraParam) -> Result<EntryParam, Mismatch> {
+    // SAFETY: forwarded; the caller's contract is that of `read`.
+    let leaf =
+        unsafe { read_text(&row.leaf, &format!("the leaf of parameter {index}")) }?;
+    let optional = match (row.optional, row.some, row.none, row.reserved) {
+        (0, 0, 0, 0) => None,
+        (1, some, none, 0) if some != none => Some((some, none)),
+        (optional, some, none, reserved) => {
+            return Err(Mismatch::new(
+                format!("parameter {index} of the entry"),
+                format_args!(
+                    "optional {optional}, some {some}, none {none}, reserved {reserved}"
+                ),
+                "a required leaf with no variant, or an optional one with two",
+            ));
+        }
+    };
+    Ok(EntryParam {
+        leaf: leaf.to_owned(),
+        optional,
+    })
+}
+
+/// Checks each fact of [`ADMISSION_FACTS`] in order, and copies what the
+/// runtime needs of the descriptor.
 ///
 /// The version is checked first, and nothing else is read from a program of
-/// another version: its layout may differ.
+/// another version: its layout may differ. No address of the descriptor is
+/// read before its length is checked.
 ///
 /// # Errors
 ///
-/// The first thing the runtime does not admit.
+/// The first fact that does not hold.
 ///
 /// # Safety
 ///
@@ -278,131 +766,10 @@ unsafe fn read_text<'a>(
 /// The step functions are not called here, and are not required to be sound
 /// until they are.
 pub unsafe fn admit(program: &VibraProgram) -> Result<Admitted, Refusal> {
-    admit_requirements(&Requirements {
-        abi: program.abi,
-        registry_minor: 0,
-        host_symbols: Vec::new(),
-    })
-    .map_err(Refusal::Requirement)?;
-    // SAFETY: the caller's contract covers every table of the descriptor.
-    let functions = unsafe { read(&program.functions, "function", MAX_TABLE_LEN) }?;
-    if functions.is_empty() {
-        return Err(Malformed::NoFunctions.into());
+    let mut established = Established::default();
+    for fact in ADMISSION_FACTS {
+        // SAFETY: forwarded; the caller's contract is this function's.
+        unsafe { established.check(fact, program) }?;
     }
-    let mut infos = Vec::with_capacity(functions.len());
-    for (index, function) in (0_u32..).zip(functions) {
-        let Some(step) = function.step else {
-            return Err(Malformed::NullStep(index).into());
-        };
-        if function.env > 1 {
-            return Err(Malformed::BadEnvFlag(index).into());
-        }
-        if function.blocks == 0 {
-            return Err(Malformed::NoBlocks(index).into());
-        }
-        if function.slots > MAX_FRAME_SLOTS {
-            return Err(Malformed::FrameTooLarge(index).into());
-        }
-        if u64::from(function.params) + u64::from(function.env)
-            > u64::from(function.slots)
-        {
-            return Err(Malformed::FrameTooSmall(index).into());
-        }
-        infos.push(FunctionInfo {
-            step,
-            slots: function.slots,
-            params: function.params,
-            env: function.env == 1,
-            blocks: function.blocks,
-        });
-    }
-    let takes_nothing = |function: u32| {
-        infos
-            .get(usize::try_from(function).unwrap_or(usize::MAX))
-            .map(|info| info.params == 0 && !info.env)
-    };
-    match takes_nothing(program.entry) {
-        None => return Err(Malformed::EntryOutOfRange.into()),
-        Some(false) => return Err(Malformed::EntryTakesOperands.into()),
-        Some(true) => {}
-    }
-
-    // SAFETY: the caller's contract covers every table of the descriptor.
-    let globals = unsafe { read(&program.globals, "module value", MAX_TABLE_LEN) }?;
-    for (global, initializer) in (0_u32..).zip(globals) {
-        match takes_nothing(*initializer) {
-            None => return Err(Malformed::InitializerOutOfRange(global).into()),
-            Some(false) => {
-                return Err(Malformed::InitializerTakesOperands(global).into());
-            }
-            Some(true) => {}
-        }
-    }
-
-    // SAFETY: the caller's contract covers every table of the descriptor.
-    let constants = unsafe { read(&program.constants, "constant", MAX_TABLE_LEN) }?;
-    let mut data = Vec::with_capacity(constants.len());
-    for (index, constant) in (0_u32..).zip(constants) {
-        if constant.reserved != 0 {
-            return Err(Malformed::Reserved.into());
-        }
-        data.push(match constant.kind {
-            CONSTANT_STR => {
-                // SAFETY: the caller's contract covers every string.
-                let text = unsafe { read_text(&constant.data, "a str constant") }?;
-                ConstantData::Str(text.to_owned())
-            }
-            CONSTANT_ATOM => {
-                // SAFETY: the caller's contract covers every string.
-                let text = unsafe { read_text(&constant.data, "an atom constant") }?;
-                ConstantData::Atom(text.to_owned())
-            }
-            CONSTANT_BYTES => {
-                // SAFETY: the caller's contract covers every byte constant.
-                let bytes =
-                    unsafe { read(&constant.data, "a bytes constant", MAX_DATA_LEN) }?;
-                ConstantData::Bytes(bytes.to_vec())
-            }
-            _ => return Err(Malformed::BadConstantKind(index).into()),
-        });
-    }
-
-    // SAFETY: the caller's contract covers every table of the descriptor.
-    let symbols = unsafe { read(&program.symbols, "symbol", MAX_TABLE_LEN) }?;
-    let mut names = Vec::with_capacity(symbols.len());
-    for symbol in symbols {
-        // SAFETY: the caller's contract covers every string.
-        names.push(unsafe { read_text(symbol, "a host symbol") }?);
-    }
-    admit_requirements(&Requirements {
-        abi: program.abi,
-        registry_minor: program.registry_minor,
-        host_symbols: names,
-    })
-    .map_err(Refusal::Requirement)?;
-
-    // SAFETY: the caller's contract covers every table of the descriptor.
-    let origins = unsafe { read(&program.origins, "origin", MAX_TABLE_LEN) }?;
-    let mut table = Vec::with_capacity(origins.len());
-    for (index, origin) in (0_u32..).zip(origins) {
-        if origin.end < origin.start {
-            return Err(Malformed::BadOrigin(index + 1).into());
-        }
-        // SAFETY: the caller's contract covers every string.
-        let source = unsafe { read_text(&origin.source, "an origin source") }?;
-        table.push(Origin {
-            source: source.to_owned(),
-            start: origin.start,
-            end: origin.end,
-        });
-    }
-
-    Ok(Admitted {
-        functions: infos,
-        entry: program.entry,
-        entry_outcome: program.entry_outcome,
-        globals: globals.to_vec(),
-        constants: data,
-        origins: table,
-    })
+    established.admitted(program.entry)
 }

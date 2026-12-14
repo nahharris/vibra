@@ -24,7 +24,12 @@ fn empty() -> Program {
     Program::new(Vec::new(), FuncId(0))
 }
 
-const INPUTS: Inputs = Inputs { registry_minor: 0 };
+const INPUTS: Inputs = Inputs {
+    registry_minor: 0,
+    launch_record: Vec::new(),
+    origins: Vec::new(),
+    origins_digest: String::new(),
+};
 
 #[test]
 fn the_linux_target_is_unsupported_and_nothing_is_written() {
