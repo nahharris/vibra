@@ -196,30 +196,32 @@ fn file_failure_creating_the_work_directory() {
     file_failure(&error, "create the directory");
 }
 
+#[cfg(not(windows))]
 #[test]
 fn file_failure_removing_the_previous_executable() {
     if let Err(reason) = native_target() {
         not_run(reason);
-        return;
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        let tree = Tree::new("blocked-output");
-        let options = over_a_stale_output(&tree, WINDOWS);
-        let _held = std::fs::OpenOptions::new()
-            .read(true)
-            .share_mode(1)
-            .open(&options.output)
-            .unwrap();
-        let error = build_target(&slice_case("V2-RUNTIME-slice-reads-twice"), &options)
-            .unwrap_err();
-        assert_eq!(entries(&tree), ["app.exe"]);
-        assert_eq!(std::fs::read(&options.output).unwrap(), b"an earlier build");
-        file_failure(&error, "remove the file");
     }
 }
 
+#[cfg(windows)]
+#[test]
+fn file_failure_removing_the_previous_executable() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let tree = Tree::new("blocked-output");
+    let options = over_a_stale_output(&tree, WINDOWS);
+    let _held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(&options.output)
+        .unwrap();
+    let error = build_target(&slice_case("V2-RUNTIME-slice-reads-twice"), &options)
+        .unwrap_err();
+    assert_eq!(entries(&tree), ["app.exe"]);
+    assert_eq!(std::fs::read(&options.output).unwrap(), b"an earlier build");
+    file_failure(&error, "remove the file");
+}
 #[test]
 fn a_triple_that_is_not_built_is_an_unsupported_target() {
     let prepared = slice_case("V2-RUNTIME-slice-reads-twice");
