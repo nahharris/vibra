@@ -44,7 +44,7 @@ impl Sources {
         if !system::host_is_windows() {
             return Err(BuildError::Unsupported {
                 host: system::host_os(),
-                target: vibra_codegen::Target::WINDOWS_X64.triple(),
+                target: vibra_codegen::Target::WINDOWS_X64.triple().to_owned(),
             });
         }
         let program_files_x86 = system::env_value("ProgramFiles(x86)")

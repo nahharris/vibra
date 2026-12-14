@@ -183,7 +183,7 @@ pub fn link_environment(work_dir: &Path) -> Vec<(OsString, OsString)> {
 /// # Errors
 ///
 /// [`BuildError::LinkFailed`] when the process did not start or did not exit
-/// with zero. The output path is not touched here; [`crate::build_program`]
+/// with zero. The output path is not touched here; [`crate::link_object`]
 /// removes it on failure.
 pub fn run_link(
     command: &LinkCommand,

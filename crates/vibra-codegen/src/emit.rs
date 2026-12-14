@@ -158,7 +158,6 @@ fn build(
 ) -> Result<(Object, Option<Listing>), EmitError> {
     let program = verified.program();
     refuse_unsupported(program)?;
-    let symbols: Vec<&'static str> = program.host_symbols().into_iter().collect();
 
     let isa = target.isa()?;
     let builder =
@@ -212,7 +211,7 @@ fn build(
     }
     drop(services);
 
-    define_program(&mut module, program, target, inputs, &steps, &symbols)?;
+    define_program(&mut module, program, target, inputs, &steps)?;
 
     let bytes = module.finish().emit().map_err(backend)?;
     let listing = keep_listing.then_some(Listing {

@@ -216,7 +216,7 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
     // through `vibra-host`, lowers, verifies, generates, and links. It is not
     // a semantic crate: it reads the environment, starts the linker, and
     // writes files, in one module (`system`). No command depends on it yet.
-    // Its tests build a checked program by hand, whose origins need a span.
+    // Only its tests name the bridge, to admit the descriptor of an object.
     (
         "vibra-build",
         &[
@@ -226,6 +226,7 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
             "vibra-host",
             "vibra-ir",
             "vibra-lower",
+            "vibra-nexus-bridge",
             "vibra-workspace",
         ],
     ),

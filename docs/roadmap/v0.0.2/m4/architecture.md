@@ -445,7 +445,7 @@ vibra-nexus-eval    -> vibra-exec, vibra-ir, vibra-nexus
 vibra-nexus-bridge  -> vibra-nexus, vibra-ir, vibra-host
 vibra-codegen       -> vibra-exec, vibra-ir, vibra-nexus-bridge
 vibra-build         -> vibra-codegen, vibra-exec, vibra-lower, vibra-ir,
-                       vibra-host, vibra-workspace
+                       vibra-host, vibra-workspace, vibra-diagnostics
 vibra-conformance   -> (its M3 edges), vibra-build, vibra-lower,
                        vibra-exec, vibra-nexus, vibra-nexus-eval, vibra-host
 ```

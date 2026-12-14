@@ -1,5 +1,6 @@
-//! Executables: hand-built programs emitted, linked against the runtime
-//! archive of each profile, and run as processes.
+//! Executables: the fixture built by the pipeline, and hand-built programs
+//! emitted, linked against the runtime archive of each profile, and run as
+//! processes.
 //!
 //! On a host with no native target each test prints the reason and passes. On
 //! Windows nothing is skipped: a missing archive or a missing tool fails the
@@ -10,13 +11,14 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use vibra_build::{
-    ArchiveProfile, BuildOptions, Inputs, Toolchain, archive, build_program,
-    native_target,
+    ArchiveProfile, BuildOptions, OBJECT_FILE, Target, Toolchain, archive,
+    build_object, build_target, link_object, native_target,
 };
+use vibra_codegen::{Inputs, emit};
 use vibra_diagnostics::{ByteSpan, DiagnosticCode};
 use vibra_exec::{
     Block, FuncId, Function, Inst, ObjectKind, OriginId, Program, ScalarClass, Slot,
-    Terminator,
+    Terminator, verified,
 };
 use vibra_host::launch::{DecodedTargetRun, decode_target_run};
 use vibra_host::launch_data::{LaunchRecord, encode, encode_origins, origins_digest};
@@ -24,6 +26,7 @@ use vibra_host::trace::StdlibIdentity;
 use vibra_ir::{Row, SourceOrigin, Trap};
 
 use crate::discovery::Tree;
+use crate::targets::slice_case;
 
 /// What provides the MSVC linker and the Windows SDK on a machine that has
 /// neither.
@@ -90,10 +93,10 @@ fn launch_record() -> LaunchRecord {
     }
 }
 
-/// Emits `program` and links it against the archive of `profile` in `tree`.
-/// Answers no path, after printing the reason, on a host with no native
-/// target.
-fn linked(tree: &Tree, profile: ArchiveProfile, program: &Program) -> Option<PathBuf> {
+/// The host's target, and the options that link for it against the archive of
+/// `profile` in `tree`. Answers nothing, after printing the reason, on a host
+/// with no native target.
+fn native(tree: &Tree, profile: ArchiveProfile) -> Option<(Target, BuildOptions)> {
     let target = match native_target() {
         Ok(target) => target,
         Err(reason) => {
@@ -108,22 +111,31 @@ fn linked(tree: &Tree, profile: ArchiveProfile, program: &Program) -> Option<Pat
         let code = DiagnosticCode::ToolMissingLinkTool.as_atom();
         panic!("{code} {error}\ninstall the tools with\n  {TOOLS_COMMAND}")
     });
-    let origins = encode_origins(&program.origins).into_bytes();
-    let inputs = Inputs {
-        registry_minor: program.registry_minor(),
-        launch_record: encode(&launch_record()).into_bytes(),
-        origins_digest: origins_digest(&origins),
-        origins,
-    };
     let name = format!("{profile:?}");
     let options = BuildOptions {
-        target,
+        triple: target.triple().to_owned(),
         toolchain,
         archive,
         work_dir: tree.path(&format!("{name}-work")),
         output: tree.path(&format!("{name}.exe")),
     };
-    let built = build_program(program, inputs, &options).unwrap();
+    Some((target, options))
+}
+
+/// Emits `program` and links it against the archive of `profile` in `tree`.
+/// Answers no path on a host with no native target.
+fn linked(tree: &Tree, profile: ArchiveProfile, program: &Program) -> Option<PathBuf> {
+    let (target, options) = native(tree, profile)?;
+    let origins = encode_origins(&program.origins).into_bytes();
+    let inputs = Inputs {
+        registry_minor: program.registry_minor(),
+        symbols: program.host_symbols().into_iter().collect(),
+        launch_record: encode(&launch_record()).into_bytes(),
+        origins_digest: origins_digest(&origins),
+        origins,
+    };
+    let object = emit(verified(program).unwrap(), &target, &inputs).unwrap();
+    let built = link_object(&object, &options).unwrap();
     assert_eq!(built.executable, options.output);
     Some(built.executable)
 }
@@ -171,6 +183,38 @@ fn run(executable: &Path, arguments: &[&str], input: &[u8]) -> Ran {
 fn decoded(stdout: &str) -> DecodedTargetRun {
     assert_eq!(stdout.lines().count(), 1, "{stdout}");
     decode_target_run(None, stdout.trim_end().as_bytes()).unwrap()
+}
+
+/// The fixture through the whole pipeline. The build writes the object and the
+/// linker's files in the work directory, and the executable, and no more.
+#[test]
+fn the_build_links() {
+    let tree = Tree::new("fixture");
+    let Some((target, options)) = native(&tree, ArchiveProfile::Harness) else {
+        return;
+    };
+    let prepared = slice_case("V2-RUNTIME-slice-reads-twice");
+    let built = build_target(&prepared, &options).unwrap();
+    assert_eq!(built.executable, options.output);
+    let executable = std::fs::read(&built.executable).unwrap();
+    assert!(executable.starts_with(b"MZ"));
+    assert_eq!(built.object, options.work_dir.join(OBJECT_FILE));
+    let object = std::fs::read(&built.object).unwrap();
+    let emitted = build_object(&prepared, target.triple()).unwrap();
+    assert!(object == emitted.as_bytes(), "the object is the pipeline's");
+    let mut written = std::fs::read_dir(tree.path(""))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect::<Vec<_>>();
+    written.sort();
+    let mut expected = [options.work_dir, options.output];
+    expected.sort();
+    assert_eq!(written, expected);
+    println!(
+        "object: {} bytes, executable: {} bytes",
+        object.len(),
+        executable.len()
+    );
 }
 
 /// 06 Native execution: "Generated objects link with a static runtime archive

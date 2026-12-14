@@ -1,6 +1,6 @@
-//! Tests of the build driver: discovery, the link command, the lowering's
-//! refusal, the unsupported-host answer, and, in `linked`, executables that
-//! are linked and run.
+//! Tests of the build driver: discovery, the link command, the object of a
+//! prepared target, the diagnostic of each failure, the unsupported-host
+//! answer, and, in `linked`, executables that are linked and run.
 //!
 //! Run them with `cargo test --locked --offline -p vibra-build --all-targets`.
 //! On Windows `linked` needs the two runtime archives, which it fails without,
@@ -14,13 +14,15 @@
     missing_docs
 )]
 
-// The hand-built IR the tests of `vibra-ir` build on.
+// Prepared targets, shared with the tests of `vibra-lower`.
 #[allow(dead_code)]
-#[path = "../../../vibra-ir/tests/it/fixtures.rs"]
-mod fixtures;
+#[path = "../../../vibra-lower/tests/support/targets.rs"]
+mod targets;
 
 mod command;
 mod discovery;
+mod image;
 mod linked;
+mod object;
 mod refusal;
 mod unsupported;

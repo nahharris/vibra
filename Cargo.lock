@@ -1124,6 +1124,7 @@ dependencies = [
  "vibra-host",
  "vibra-ir",
  "vibra-lower",
+ "vibra-nexus-bridge",
  "vibra-workspace",
 ]
 

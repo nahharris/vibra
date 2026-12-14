@@ -85,6 +85,7 @@ pub fn inputs(program: &Program) -> Inputs {
     let origins = launch_data::encode_origins(&program.origins).into_bytes();
     Inputs {
         registry_minor: program.registry_minor(),
+        symbols: program.host_symbols().into_iter().collect(),
         launch_record: record(&leaves),
         origins_digest: launch_data::origins_digest(&origins),
         origins,

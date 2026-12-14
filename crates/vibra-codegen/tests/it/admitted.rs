@@ -277,6 +277,7 @@ fn the_generator_copies_the_inputs_and_reads_none_of_them() {
     for target in TARGETS {
         let given = Inputs {
             registry_minor: 77,
+            symbols: vec!["env.readArgs", "no symbol"],
             launch_record: vec![0, 255, b'{'],
             origins: vec![254, 0],
             origins_digest: "no digest".to_owned(),
@@ -284,6 +285,7 @@ fn the_generator_copies_the_inputs_and_reads_none_of_them() {
         let object = emit(proof, &target, &given).expect("an object");
         let descriptor = read_descriptor(object.as_bytes());
         assert_eq!(descriptor.head.registry_minor, 77);
+        assert_eq!(descriptor.symbols, [&b"env.readArgs"[..], b"no symbol"]);
         assert_eq!(descriptor.launch_record, given.launch_record);
         assert_eq!(descriptor.origins, given.origins);
         assert_eq!(
@@ -297,6 +299,13 @@ fn the_generator_copies_the_inputs_and_reads_none_of_them() {
                 Fact::Registry,
                 Inputs {
                     registry_minor: given.registry_minor,
+                    ..whole.clone()
+                },
+            ),
+            (
+                Fact::Registry,
+                Inputs {
+                    symbols: given.symbols.clone(),
                     ..whole.clone()
                 },
             ),

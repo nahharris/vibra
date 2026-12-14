@@ -96,6 +96,10 @@ fn the_inputs_reach_the_object_and_only_they_and_the_program_and_target_do() {
             ..base.clone()
         },
         Inputs {
+            symbols: vec!["env.readArgs"],
+            ..base.clone()
+        },
+        Inputs {
             launch_record: longer(&base.launch_record),
             ..base.clone()
         },

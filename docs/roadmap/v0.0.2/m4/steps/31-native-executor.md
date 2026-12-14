@@ -19,7 +19,7 @@ Crates: `vibra-conformance`, `conformance`.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `crates/vibra-build/src/pipeline.rs:104` | `pub fn build_executable(` | `build_target` (step 26) is its successor |
+| `crates/vibra-build/src/pipeline.rs` | `pub fn build_target(` | builds the executable of a prepared target |
 | `crates/vibra-build/src/pipeline.rs:19` | `pub struct BuildOptions {` | the harness archive and a work directory per case |
 | `crates/vibra-nexus-bridge/src/harness.rs:349` | `pub unsafe fn launch_harness(` | the profile the executable runs |
 | `crates/vibra-conformance/src/runner.rs:104` | `pub fn profile_counts(&self) -> Vec<(ConformanceProfile, ProfileCounts)> {` | the counts beside the executor lines |

@@ -1,30 +1,36 @@
-//! The build pipeline: a checked program in, an executable out.
+//! The build pipeline: a prepared target in, an executable out.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use vibra_codegen::{Inputs, Target, emit};
-use vibra_exec::{Program, verified};
-use vibra_host::launch_data::{encode_origins, origins_digest};
-use vibra_ir::CheckedProgram;
+use vibra_codegen::{EmitError, Inputs, Object, Target, emit};
+use vibra_exec::verified;
+use vibra_host::launch::LaunchInputs;
+use vibra_host::launch_data::{
+    LaunchRecord, MAX_ORIGINS, encode, encode_origins, origins_digest,
+};
+use vibra_ir::SourceOrigin;
+use vibra_ir::external::host::{HostOp, host_row};
+use vibra_lower::lower_with_leaves;
+use vibra_workspace::identity::build::{reachable_symbols, required_symbols};
+use vibra_workspace::run::PreparedTarget;
 
 use crate::error::BuildError;
 use crate::link::{LinkCommand, link_command, link_environment, run_link};
 use crate::system;
-use crate::toolchain::Toolchain;
+use crate::toolchain::{Toolchain, native_target};
 
 /// The file name of the object inside the work directory.
 pub const OBJECT_FILE: &str = "vibra-program.obj";
 
-/// What a build needs besides the program. Every path is the caller's.
+/// What a build needs besides the prepared target. Every path is the caller's.
 #[derive(Clone, Debug)]
 pub struct BuildOptions {
-    /// The target. Only [`Target::WINDOWS_X64`] can be linked, and only on a
-    /// Windows host.
-    pub target: Target,
+    /// The platform triple. Only the one [`native_target`] answers can be
+    /// linked.
+    pub triple: String,
     /// The linker and libraries, from [`Toolchain::discover`].
     pub toolchain: Toolchain,
-    /// The runtime archive (`vibra_nexus_bridge.lib`). How a compiler finds it
-    /// is not this crate's concern.
+    /// The runtime archive, such as the one [`crate::archive`] finds.
     pub archive: PathBuf,
     /// A directory the build may create and write into: the object file and the
     /// linker's temporary files go here and nowhere else.
@@ -42,125 +48,196 @@ pub struct Built {
     pub object: PathBuf,
     /// The link command that produced the executable.
     pub command: LinkCommand,
-    /// What the generator was given besides the program and the target.
-    pub inputs: Inputs,
     /// What the linker printed; empty when it printed nothing.
     pub link_output: String,
 }
 
-/// Lowers, verifies, generates, and links `checked`. The generator's
-/// `registry_minor` is the lowered program's own
-/// ([`Program::registry_minor`]). The executable has no launch record, so the
-/// runtime refuses it at admission.
+/// Builds the executable of `prepared`: [`build_object`], then [`link_object`].
+/// Nothing but the work directory and the output is written, and nothing at all
+/// before the object is whole.
 ///
 /// # Errors
 ///
-/// [`BuildError`]: the host or target is unsupported, the lowering, the
-/// verifier, or the generator refused the program, a file could not be
-/// written, or the linker failed. No executable remains at the output path
-/// after an error.
-pub fn build_executable(
-    checked: &CheckedProgram,
+/// [`BuildError`]: those of [`build_object`], a triple this host links nothing
+/// for, and those of [`link_object`]. No file remains at the output path after
+/// an error, an earlier build's included.
+pub fn build_target(
+    prepared: &PreparedTarget,
     options: &BuildOptions,
 ) -> Result<Built, BuildError> {
-    require_supported(options.target)?;
-    let lowered = vibra_lower::lower(checked).map_err(BuildError::Lower)?;
-    build_program(&lowered, inputs(&lowered), options)
+    system::remove_file(&options.output)?;
+    let object = build_object(prepared, &options.triple)?;
+    if native_target().map(|target| target.triple()) != Ok(options.triple.as_str()) {
+        return Err(unsupported(&options.triple));
+    }
+    link_object(&object, options)
 }
 
-/// What the generator is given besides `program`. A checked program names no
-/// target, so there is no launch record to write: the record is zero bytes,
-/// which is no record, and the runtime refuses the object at that fact of its
-/// admission. The origin table is the empty one, with its digest.
-fn inputs(program: &Program) -> Inputs {
-    let origins = encode_origins(&[]).into_bytes();
-    Inputs {
-        registry_minor: program.registry_minor(),
-        launch_record: Vec::new(),
+/// The object of `prepared` for `triple`: the checked program lowered with the
+/// names of the entry's leaves, verified, and emitted with the target's launch
+/// record and the lowered program's origin table. It is a function of the two
+/// arguments, and writes nothing.
+///
+/// # Errors
+///
+/// [`BuildError::Unsupported`] for a triple the generator does not emit for;
+/// the refusal of the lowering, the verifier, or the generator; and
+/// [`BuildError::LaunchRecord`] or [`BuildError::Symbols`] when the parts of the
+/// prepared target disagree with each other or with the lowered program.
+pub fn build_object(
+    prepared: &PreparedTarget,
+    triple: &str,
+) -> Result<Object, BuildError> {
+    let target = Target::new(triple).map_err(|_| unsupported(triple))?;
+    let leaves = prepared
+        .shape
+        .leaves
+        .iter()
+        .map(|leaf| leaf.name.as_str())
+        .collect::<Vec<_>>();
+    let program =
+        lower_with_leaves(&prepared.program, &leaves).map_err(BuildError::Lower)?;
+    let proof = verified(&program).map_err(BuildError::Verify)?;
+
+    let lowered = program.host_symbols();
+    let startup = prepared.plan().startup_operations();
+    let mut descriptor = lowered.clone();
+    descriptor.extend(startup.into_iter().map(HostOp::symbol));
+    let lowered = lowered.into_iter().collect::<Vec<_>>();
+    let descriptor = descriptor.into_iter().collect::<Vec<_>>();
+    check_symbols(prepared, &lowered, &descriptor)?;
+
+    let record = LaunchRecord::from_inputs(
+        &LaunchInputs {
+            plan: prepared.plan(),
+            shape: &prepared.shape,
+            ceiling: &prepared.ceiling(),
+            header: prepared.header.clone(),
+        },
+        prepared.target_origin.clone(),
+    )
+    .map_err(BuildError::LaunchRecord)?;
+    let origins = origin_table(&program.origins)?;
+    let inputs = Inputs {
+        registry_minor: registry_minor(&descriptor),
+        symbols: descriptor,
+        launch_record: encode(&record).into_bytes(),
         origins_digest: origins_digest(&origins),
         origins,
-    }
+    };
+    emit(proof, &target, &inputs).map_err(BuildError::Emit)
 }
 
-/// As [`build_executable`], from lowered execution IR and the generator's
-/// inputs. [`build_executable`] is the lowering before this.
+/// Holds the host symbols of the lowered program to the operations the checked
+/// program reaches, and those the descriptor requires to the ones the build
+/// identity records, which adds what startup performs.
+fn check_symbols(
+    prepared: &PreparedTarget,
+    lowered: &[&'static str],
+    descriptor: &[&'static str],
+) -> Result<(), BuildError> {
+    let program = &prepared.program;
+    for (list, found, expected) in [
+        ("the lowered program", lowered, reachable_symbols(program)),
+        (
+            "the descriptor",
+            descriptor,
+            required_symbols(program, prepared.plan()),
+        ),
+    ] {
+        if found != expected {
+            return Err(BuildError::Symbols {
+                list,
+                found: found.to_vec(),
+                expected,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// The derived registry minor: the greatest `since` among `symbols`, or zero
+/// for none (`docs/spec/06-runtime.md`, "Registry versioning").
+fn registry_minor(symbols: &[&str]) -> u32 {
+    symbols
+        .iter()
+        .filter_map(|symbol| host_row(symbol))
+        .map(|row| row.since)
+        .max()
+        .unwrap_or(0)
+}
+
+/// The bytes of the origin table, or the refusal of one with more rows than the
+/// runtime reads. The generator bounds its bytes.
+fn origin_table(origins: &[SourceOrigin]) -> Result<Vec<u8>, BuildError> {
+    if origins.len() > MAX_ORIGINS {
+        return Err(BuildError::Emit(EmitError::TooLarge("the origin table")));
+    }
+    Ok(encode_origins(origins).into_bytes())
+}
+
+/// Writes `object` to the work directory and links it with the archive into the
+/// output. A file at the output path is removed first, so that a stale one is
+/// never mistaken for a new one.
 ///
 /// # Errors
 ///
-/// As [`build_executable`], except for the lowering.
-pub fn build_program(
-    program: &Program,
-    inputs: Inputs,
+/// [`BuildError::LinkFailed`] when there is no archive or the linker fails, and
+/// [`BuildError::Io`] when a file cannot be written or removed. No file remains
+/// at the output path after an error.
+pub fn link_object(
+    object: &Object,
     options: &BuildOptions,
 ) -> Result<Built, BuildError> {
-    require_supported(options.target)?;
-    // `link.exe` does not report a missing library given by a `\\?\` path: it
-    // drops it, and the link fails later with unresolved symbols. The archive
-    // is the driver's input, so it is checked here, where the cause is known.
-    if !system::is_file(&options.archive) {
-        return Err(BuildError::Io {
-            action: "find the runtime archive",
-            path: options.archive.clone(),
-            message: "no such file".to_owned(),
-        });
-    }
-    let proof = verified(program).map_err(BuildError::Verify)?;
-    let object = emit(proof, &options.target, &inputs).map_err(BuildError::Emit)?;
-    system::create_dir_all(&options.work_dir)?;
-    if let Some(parent) = options
-        .output
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-    {
-        system::create_dir_all(parent)?;
-    }
-    let object_path = options.work_dir.join(OBJECT_FILE);
-    system::write_file(&object_path, object.as_bytes())?;
-    let command = link_command(
-        &options.toolchain,
-        &object_path,
-        &options.archive,
-        &options.output,
-    );
-    let link_output = link_object(&command, &options.work_dir, &options.output)?;
-    Ok(Built {
-        executable: options.output.clone(),
-        object: object_path,
-        command,
-        inputs,
-        link_output,
-    })
-}
-
-/// Runs `command` in the linker environment of `work_dir`, after removing any
-/// file at `output`, and removes `output` again if the link fails: a failed
-/// link leaves no executable, and a stale one is never mistaken for a new one.
-///
-/// # Errors
-///
-/// [`BuildError::LinkFailed`], or [`BuildError::Io`] when `output` cannot be
-/// removed.
-pub fn link_object(
-    command: &LinkCommand,
-    work_dir: &Path,
-    output: &Path,
-) -> Result<String, BuildError> {
-    system::remove_file(output)?;
-    let result = run_link(command, &link_environment(work_dir));
+    system::remove_file(&options.output)?;
+    let result = write_and_link(object, options);
     if result.is_err() {
-        system::remove_file(output)?;
+        system::remove_file(&options.output)?;
     }
     result
 }
 
-fn require_supported(target: Target) -> Result<(), BuildError> {
-    if target == Target::WINDOWS_X64 && system::host_is_windows() {
-        Ok(())
-    } else {
-        Err(BuildError::Unsupported {
-            host: system::host_os(),
-            target: target.triple(),
-        })
+fn write_and_link(
+    object: &Object,
+    options: &BuildOptions,
+) -> Result<Built, BuildError> {
+    let BuildOptions {
+        toolchain,
+        archive,
+        work_dir,
+        output,
+        ..
+    } = options;
+    system::create_dir_all(work_dir)?;
+    if let Some(parent) = output.parent().filter(|p| !p.as_os_str().is_empty()) {
+        system::create_dir_all(parent)?;
+    }
+    let object_path = work_dir.join(OBJECT_FILE);
+    system::write_file(&object_path, object.as_bytes())?;
+    let command = link_command(toolchain, &object_path, archive, output);
+    // `link.exe` does not report a missing library given by a `\\?\` path: it
+    // drops it and fails later with unresolved symbols. So the archive is
+    // looked for here, where the cause is known.
+    if !system::is_file(archive) {
+        return Err(BuildError::LinkFailed {
+            command,
+            status: None,
+            output: format!("there is no runtime archive at `{}`", archive.display()),
+        });
+    }
+    let link_output = run_link(&command, &link_environment(work_dir))?;
+    Ok(Built {
+        executable: output.clone(),
+        object: object_path,
+        command,
+        link_output,
+    })
+}
+
+fn unsupported(triple: &str) -> BuildError {
+    BuildError::Unsupported {
+        host: system::host_os(),
+        target: triple.to_owned(),
     }
 }
 
@@ -168,22 +245,80 @@ fn require_supported(target: Target) -> Result<(), BuildError> {
 mod tests {
     #![allow(clippy::expect_used)]
 
-    use vibra_exec::FuncId;
-    use vibra_host::launch_data::{RecordError, decode, decode_origins};
+    use vibra_diagnostics::ByteSpan;
+    use vibra_ir::external::host::HostInterface;
 
     use super::*;
+    use crate::targets::{directories, project, slice_case, target};
 
-    /// The record of a build is no record the runtime decodes, and that is the
-    /// envelope's fault and no recipe's. Its origin table is the empty one,
-    /// under its own digest.
+    /// The symbols of the operations on every root the target's ceiling names,
+    /// in byte order.
+    fn ceiling_symbols(prepared: &PreparedTarget) -> Vec<&'static str> {
+        let ceiling = prepared.ceiling();
+        let mut symbols = ceiling
+            .roots()
+            .iter()
+            .filter_map(|root| {
+                HostInterface::by_owner_path(&format!("@{}", root.path()))
+            })
+            .map(|interface| interface.operation().symbol())
+            .collect::<Vec<_>>();
+        symbols.sort_unstable();
+        symbols
+    }
+
+    /// `ATK-native-symbols-equal`: the ceiling names the read of the directory,
+    /// and no path performs it. Startup reads the arguments. Either list
+    /// replaced by the ceiling's fails the build.
     #[test]
-    fn a_build_gives_no_launch_record_and_the_empty_origin_table() {
-        let given = inputs(&Program::new(Vec::new(), FuncId(0)));
-        assert!(given.launch_record.is_empty());
-        let error = decode(&given.launch_record).expect_err("no record");
-        assert!(matches!(error, RecordError::Field(_)), "{error:?}");
-        let origins = decode_origins(&given.origins).expect("an origin table");
-        assert!(origins.is_empty());
-        assert_eq!(given.origins_digest, origins_digest(&given.origins));
+    fn a_list_of_the_ceilings_symbols_fails_the_build() {
+        let unread = target(
+            &project(
+                "@std.env.EnvReadArgs @std.fs.DirReadText",
+                &directories(&["notes"], ""),
+            ),
+            "use @std.env.EnvReadArgs enduse
+            use @std.fs.DirReadText enduse
+            use @std.process.ExitCode enduse
+            proc main takes {args: EnvReadArgs notes: DirReadText}
+              returns code: ExitCode do return ExitCode(0u8) endproc",
+        );
+        let ceiling = ceiling_symbols(&unread);
+        assert_eq!(ceiling, ["env.readArgs", "fs.readText"]);
+        let startup = ["env.readArgs"];
+        check_symbols(&unread, &[], &startup).expect("the lists of the program");
+        for (lowered, descriptor, at_fault) in [
+            (&ceiling[..], &startup[..], "the lowered program"),
+            (&[], &ceiling, "the descriptor"),
+            (&[], &[], "the descriptor"),
+        ] {
+            let error =
+                check_symbols(&unread, lowered, descriptor).expect_err(at_fault);
+            assert!(
+                matches!(error, BuildError::Symbols { list, .. } if list == at_fault),
+                "{error}"
+            );
+        }
+    }
+
+    /// The fixture reads a file, and its startup the arguments.
+    #[test]
+    fn the_descriptors_list_adds_what_startup_performs() {
+        let fixture = slice_case("V2-RUNTIME-slice-reads-twice");
+        let (reached, both) = (["fs.readText"], ["env.readArgs", "fs.readText"]);
+        check_symbols(&fixture, &reached, &both).expect("the two lists");
+        assert!(check_symbols(&fixture, &both, &both).is_err());
+        assert!(check_symbols(&fixture, &reached, &reached).is_err());
+    }
+
+    /// The runtime reads at most `MAX_ORIGINS` rows.
+    #[test]
+    fn an_origin_table_the_runtime_does_not_read_is_refused() {
+        let origins = |rows| vec![SourceOrigin::new("a", ByteSpan::new(0, 1)); rows];
+        assert!(origin_table(&origins(MAX_ORIGINS)).is_ok());
+        assert!(matches!(
+            origin_table(&origins(MAX_ORIGINS + 1)),
+            Err(BuildError::Emit(EmitError::TooLarge("the origin table")))
+        ));
     }
 }

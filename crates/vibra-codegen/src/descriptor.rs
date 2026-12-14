@@ -30,6 +30,10 @@ pub struct Inputs {
     /// The registry minor the program needs (`Program::registry_minor`, or
     /// more): `VibraProgram::registry_minor`.
     pub registry_minor: u32,
+    /// The host symbols the runtime must have, in byte order: those of the
+    /// program's own transfers (`Program::host_symbols`) and those its
+    /// startup performs.
+    pub symbols: Vec<&'static str>,
     /// The launch record, as `launch_data::encode` writes it.
     pub launch_record: Vec<u8>,
     /// The origin table, as `launch_data::encode_origins` writes it.
@@ -170,20 +174,18 @@ fn index(position: usize) -> Result<u32, EmitError> {
 }
 
 /// Defines the descriptor and everything it points to. `steps` is the step
-/// function of each execution-IR function, by position, and `symbols` the
-/// required host symbols in first-use order.
+/// function of each execution-IR function, by position.
 pub(crate) fn define_program(
     module: &mut ObjectModule,
     program: &Program,
     target: &Target,
     inputs: &Inputs,
     steps: &[FuncId],
-    symbols: &[&'static str],
 ) -> Result<(), EmitError> {
     limit(program.functions.len(), "the function table")?;
     limit(program.globals.len(), "the module value table")?;
     limit(program.constants.len(), "the constant table")?;
-    limit(symbols.len(), "the symbol table")?;
+    limit(inputs.symbols.len(), "the symbol table")?;
     decodable(inputs.origins.len(), MAX_ORIGIN_BYTES, "the origin table")?;
     decodable(
         inputs.launch_record.len(),
@@ -206,7 +208,7 @@ pub(crate) fn define_program(
     let functions = functions(module, program, steps)?;
     let globals = globals(module, program)?;
     let constants = constants(module, program)?;
-    let symbol_table = symbol_table(module, symbols)?;
+    let symbol_table = symbol_table(module, &inputs.symbols)?;
     let params = params(module, program)?;
 
     let mut descriptor = Blob::zeroed(size_of::<VibraProgram>(), 8);
@@ -244,7 +246,7 @@ pub(crate) fn define_program(
     descriptor.table(
         offset_of!(VibraProgram, symbols),
         symbol_table,
-        symbols.len(),
+        inputs.symbols.len(),
     )?;
     for (at, name, content) in [
         (
