@@ -156,6 +156,11 @@ impl Store {
         self.live
     }
 
+    /// Bytes still available for a host reply, after frames and values.
+    pub(crate) const fn room(&self) -> u64 {
+        self.limit - self.live
+    }
+
     /// The most bytes [`Store::live_size`] has been since the store was made.
     /// It is monotone: releasing a value does not lower it.
     #[must_use]

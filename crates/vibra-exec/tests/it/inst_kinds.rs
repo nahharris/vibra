@@ -11,6 +11,7 @@ use vibra_exec::{
     ScalarClass, ScalarOp, Slot, Terminator, ValueClass, VerifyErrorKind, verify,
 };
 use vibra_ir::Trap;
+use vibra_ir::external::host::HostOp;
 use vibra_ir::external::{CompilerIntrinsic, IntegerType};
 
 use super::{block, ret, scalar};
@@ -101,7 +102,7 @@ fn every_instruction_and_terminator_has_one_kind() {
     let mut declared = variants(IR_SOURCE, "Inst");
     assert_eq!(declared.len(), 12, "the instructions: {declared:?}");
     let terminators = variants(IR_SOURCE, "Terminator");
-    assert_eq!(terminators.len(), 8, "the terminators: {terminators:?}");
+    assert_eq!(terminators.len(), 9, "the terminators: {terminators:?}");
     declared.extend(terminators);
     // One kind per variant, under the variant's own name, in declaration
     // order, then the entry parameters and a plan callee under either call.
@@ -119,22 +120,30 @@ fn every_instruction_and_terminator_has_one_kind() {
 }
 
 #[test]
-fn the_host_transfer_and_the_union_kind_are_not_declared() {
+fn only_the_granted_host_form_is_declared_and_there_is_no_union() {
     let terminators = variants(IR_SOURCE, "Terminator");
-    assert!(
-        !terminators.iter().any(|name| name == "Host"),
-        "{terminators:?}"
+    assert_eq!(terminators.iter().filter(|name| *name == "Host").count(), 1);
+    assert_eq!(
+        InstKind::ALL
+            .iter()
+            .filter(|kind| kind.name() == "Host")
+            .count(),
+        1
     );
-    assert!(InstKind::ALL.iter().all(|kind| kind.name() != "Host"));
     assert_eq!(
         variants(IR_SOURCE, "ObjectKind"),
         ["Tuple", "List", "Record", "Enum", "Wrapper", "Grant"]
     );
-    // No example prints a line of either: the text form has no word for them.
     for kind in InstKind::ALL {
         let text = kind.example().to_string();
+        assert_eq!(text.contains(" host "), *kind == InstKind::Host);
         for line in text.lines().map(str::trim) {
-            assert!(!line.contains(" host "), "{kind:?}: {line}");
+            if line.contains(" host ") {
+                assert!(
+                    line.contains(" host \"fs.readText\" grant=s0 [s1] "),
+                    "{line}"
+                );
+            }
             assert!(!line.contains("build Union"), "{kind:?}: {line}");
             assert!(!line.contains("build Array"), "{kind:?}: {line}");
         }
@@ -941,6 +950,153 @@ fn atk_native_verify_plan() {
     assert!(tail.kinds().contains(&InstKind::Await));
 }
 
+fn host_cases() -> Vec<Case> {
+    use VerifyErrorKind as Error;
+    let mut cases = Vec::new();
+    let mut reject = |rejection, change: fn(&mut Block)| {
+        let mut program = InstKind::Host.example();
+        change(&mut program.functions[0].blocks[0]);
+        cases.push(Case {
+            kind: InstKind::Host,
+            rejection,
+            program,
+            at: FIRST_BLOCK,
+        });
+    };
+    reject(Error::ReadOfEmpty(Slot(0)), |b| {
+        b.insts.push(Inst::Drop { slot: Slot(0) })
+    });
+    reject(Error::ReadOfEmpty(Slot(1)), |b| {
+        b.insts.push(Inst::Drop { slot: Slot(1) })
+    });
+    reject(unknown_slot(), |b| {
+        if let Terminator::Host { grant, .. } = &mut b.term {
+            *grant = Slot(9);
+        }
+    });
+    reject(
+        Error::Arity {
+            expected: 1,
+            found: 0,
+        },
+        |b| {
+            if let Terminator::Host { args, .. } = &mut b.term {
+                args.clear();
+            }
+        },
+    );
+    reject(Error::WriteOfFull(Slot(2)), |b| b.insts.push(scalar(2, 3)));
+    reject(unknown_block(), |b| {
+        if let Terminator::Host { resume, .. } = &mut b.term {
+            *resume = BlockId(9);
+        }
+    });
+    let shape_error = || Error::InvalidReplyShape(HostOp::FsReadText);
+    reject(shape_error(), |b| {
+        if let Terminator::Host { shape, .. } = &mut b.term {
+            shape.cases.pop();
+        }
+    });
+    reject(shape_error(), |b| {
+        if let Terminator::Host { shape, .. } = &mut b.term {
+            shape.cases[1].0 = "notFound";
+        }
+    });
+    reject(shape_error(), |b| {
+        if let Terminator::Host { shape, .. } = &mut b.term {
+            shape.cases[1].0 = "closed";
+        }
+    });
+    reject(shape_error(), |b| {
+        if let Terminator::Host { shape, .. } = &mut b.term {
+            shape.cases[1].1 = 0;
+        }
+    });
+    reject(shape_error(), |b| {
+        if let Terminator::Host { shape, .. } = &mut b.term {
+            shape.cases[0].1 = u32::MAX;
+        }
+    });
+    reject(shape_error(), |b| {
+        if let Terminator::Host { shape, .. } = &mut b.term {
+            shape.ok = shape.err;
+        }
+    });
+    reject(shape_error(), |b| {
+        if let Terminator::Host { shape, .. } = &mut b.term {
+            shape.err = 2;
+        }
+    });
+    for unsupported in [
+        HostOp::FsMetadataStat,
+        HostOp::TimeNowWall,
+        HostOp::TimeNowMonotonic,
+    ] {
+        let mut program = InstKind::Host.example();
+        let Terminator::Host {
+            op, args, shape, ..
+        } = &mut program.functions[0].blocks[0].term
+        else {
+            panic!("the example reads a file")
+        };
+        *op = unsupported;
+        args.truncate(unsupported.row().parameters.len());
+        shape.cases = unsupported
+            .row()
+            .error
+            .cases()
+            .into_iter()
+            .zip(0..)
+            .collect();
+        cases.push(Case {
+            kind: InstKind::Host,
+            rejection: Error::UnsupportedHostRow(unsupported),
+            program,
+            at: FIRST_BLOCK,
+        });
+    }
+    for slot in [0, 1] {
+        let mut program = InstKind::Host.example();
+        let b = &mut program.functions[0].blocks[0];
+        b.insts
+            .extend([Inst::Drop { slot: Slot(slot) }, scalar(slot, 0)]);
+        cases.push(Case {
+            kind: InstKind::Host,
+            rejection: Error::ClassMismatch {
+                slot: Slot(slot),
+                expected: ExpectedClass::Ref,
+                found: ValueClass::Scalar(ScalarClass::I64),
+            },
+            program,
+            at: FIRST_BLOCK,
+        });
+    }
+    cases
+}
+
+#[test]
+fn atk_native_verify_host() {
+    let mut accepted = InstKind::Host.example();
+    // Both inputs remain full across the checkpoint.
+    accepted.functions[0].slots += 2;
+    accepted.functions[0].blocks[1].insts.extend([
+        Inst::Copy {
+            dst: Slot(3),
+            src: Slot(0),
+        },
+        Inst::Copy {
+            dst: Slot(4),
+            src: Slot(1),
+        },
+    ]);
+    assert_eq!(verify(&accepted), Ok(()));
+    assert_eq!(accepted.host_symbols(), BTreeSet::from(["fs.readText"]));
+    assert!(accepted.to_string().contains("ok=0 err=1 [notFound=0, "));
+    for case in host_cases() {
+        assert_eq!(verify(&case.program).unwrap_err().kind, case.rejection);
+    }
+}
+
 #[test]
 fn the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule() {
     // One row per kind, and every name is a rejection the verifier has.
@@ -969,7 +1125,8 @@ fn the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule()
         .into_iter()
         .chain(terminator_cases())
         .chain(entry_param_cases())
-        .chain(plan_cases());
+        .chain(plan_cases())
+        .chain(host_cases());
     for case in cases {
         let Case {
             kind,

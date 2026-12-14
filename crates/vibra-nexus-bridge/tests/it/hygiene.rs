@@ -486,11 +486,9 @@ fn atk_native_trap_codes_closed() {
     }
 }
 
-/// No routine and no method of the context performs a host operation: the
-/// routine list names none, and neither the runtime nor the bridge calls a
-/// method of `HostContext`.
+/// Only `Context::host` dispatches and commits. The bridge has no host routine.
 #[test]
-fn a_host_request_cannot_be_made() {
+fn a_host_request_is_made_in_one_place() {
     let names = ROUTINES
         .iter()
         .map(|routine| routine.name)
@@ -528,40 +526,45 @@ fn a_host_request_cannot_be_made() {
         );
     }
 
-    // A call of a method of `HostContext` is a host request.
     const METHODS: [&str; 4] = [".host(", ".commit(", ".narrow(", ".test_world("];
+    let mut calls = Vec::new();
+    let mut held = Vec::new();
+    let mut definitions = 0;
     for name in ["vibra-nexus", "vibra-nexus-bridge"] {
         for (path, source) in crate_sources(name) {
+            let context = name == "vibra-nexus" && path.ends_with("context.rs");
+            let mut inside = false;
             for (number, code) in code_lines(&source) {
+                if context && code.contains("fn host(") {
+                    assert!(code.starts_with("    pub fn host("));
+                    definitions += 1;
+                    inside = true;
+                }
+                // The closing brace of the method is at the same indentation
+                // as its signature. Nested blocks close farther in.
+                if inside && code.trim_end() == "    }" {
+                    inside = false;
+                }
+                if name == "vibra-nexus" && !inside && code.contains("broker") {
+                    assert!(context, "{}:{number} accesses the host", path.display());
+                    held.push(code.trim().to_owned());
+                }
                 for method in METHODS {
-                    assert!(
-                        !code.contains(method),
-                        "{}:{number} calls `{method}`",
-                        path.display()
-                    );
+                    for _ in code.match_indices(method) {
+                        assert!(inside, "{}:{number} calls `{method}`", path.display());
+                        calls.push(method);
+                    }
                 }
             }
+            assert!(!inside, "no end of Context::host");
         }
     }
-
-    // The context holds its `HostContext` and no method of it reads it: the
-    // field is named where it is declared and where `new` stores it.
-    let context = crate_sources("vibra-nexus")
-        .into_iter()
-        .find(|(path, _)| path.file_name().is_some_and(|name| name == "context.rs"))
-        .expect("the context's source");
-    let held = code_lines(&context.1)
-        .filter(|(_, code)| code.contains("_host"))
-        .map(|(_, code)| code.trim().to_owned())
-        .collect::<Vec<_>>();
+    assert_eq!(definitions, 1);
+    assert_eq!(calls, [".host(", ".commit("]);
     assert_eq!(
         held,
-        ["_host: &'h mut dyn HostContext,", "_host: host,"],
-        "the context reads its host"
-    );
-    assert!(
-        code_lines(&context.1).all(|(_, code)| !code.contains("fn host(")),
-        "the context has a host method"
+        ["broker: &'h mut dyn HostContext,", "broker: host,"],
+        "the context accesses its host outside the transfer"
     );
 }
 

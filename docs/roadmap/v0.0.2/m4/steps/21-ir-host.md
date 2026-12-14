@@ -49,7 +49,9 @@ Proposed: `Terminator::Host { op, grant, args, shape, dst, resume }`;
 
 1. `vibra-exec`: the terminator and `ReplyShape`: the variant indices of
    `ok` and `err` in the result type, and one index per case name of the
-   operation's registered error type. Rules: the operation is registered;
+   operation's registered error type. `HostOp` admits only registered
+   operations. Rules: the operation belongs to `HOST_ROWS`, the public
+   list in `vibra-exec` whose arguments and replies the runtime covers;
    the grant operand has the reference class and is not consumed; the
    argument count and classes are the operation's; the shape names every
    case of the error type exactly once and no other; the destination is
@@ -87,7 +89,7 @@ validation block builds and tests those two crates unchanged.
 
 | Rule | Positions, each with a positive and a negative row |
 | --- | --- |
-| the rule | a read with its shape; against: an unregistered operation, a consumed grant, a scalar grant, an argument missing, a shape missing a case, a shape with a case twice, a full destination, a resume block out of range |
+| the rule | a read with its shape; against: each operation outside `vibra_exec::HOST_ROWS` (checked against the argument reader and reply writer over `HostOp::ALL`), a consumed grant, a scalar grant, an argument missing, a shape missing a case, a shape with a case twice, a full destination, a resume block out of range |
 | the protocol | a success; a typed error; against: a reply larger than the room, a stale grant, a wrong-typed reply, a fault of the driver, a trap raised by the next instruction after the commit |
 
 ## Test matrix

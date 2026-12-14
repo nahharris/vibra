@@ -11,7 +11,7 @@
 //!   stop at the end of any block and continue later from the frame alone;
 //! - a block ends in exactly one [`Terminator`]. The terminators that hand
 //!   control to the runtime ([`Terminator::Call`], [`Terminator::TailCall`],
-//!   [`Terminator::Global`], and [`Terminator::Return`]) are the
+//!   [`Terminator::Host`], [`Terminator::Global`], and [`Terminator::Return`]) are the
 //!   **checkpoints**: the only places where execution may yield, and the only
 //!   places a frame is pushed, replaced, or popped;
 //! - [`verify`] proves the structural and ownership rules below, so neither
@@ -52,6 +52,7 @@ mod verify;
 
 use std::collections::BTreeSet;
 
+use vibra_ir::external::host::HostOp;
 use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
 use vibra_ir::{SourceOrigin, Trap};
 
@@ -478,6 +479,36 @@ pub enum Callee {
     },
 }
 
+/// The registered operations whose arguments and replies the native runtime
+/// can represent. Verification rejects every other operation.
+pub const HOST_ROWS: &[HostOp] = &[
+    HostOp::IoStdinText,
+    HostOp::IoStdinBytes,
+    HostOp::IoStdoutText,
+    HostOp::IoStdoutBytes,
+    HostOp::IoStderrText,
+    HostOp::IoStderrBytes,
+    HostOp::FsReadFile,
+    HostOp::FsReadText,
+    HostOp::FsReadEntries,
+    HostOp::FsWriteFile,
+    HostOp::FsWriteText,
+    HostOp::EnvReadVar,
+    HostOp::EnvReadArgs,
+    HostOp::RandomGenerateBytes,
+];
+
+/// Variant indices as declared by the checked result and error types.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReplyShape {
+    /// The index of `Result.ok`.
+    pub ok: u32,
+    /// The index of `Result.err`.
+    pub err: u32,
+    /// Each case of the operation's error type and its declared index.
+    pub cases: Vec<(&'static str, u32)>,
+}
+
 /// How a block ends.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -520,6 +551,22 @@ pub enum Terminator {
         callee: Callee,
         /// The consumed operands, in parameter order.
         args: Vec<Slot>,
+    },
+    /// Borrows a grant and the other operands for one synchronous host
+    /// operation. A checkpoint after the reply and its event are accepted.
+    Host {
+        /// The registered operation.
+        op: HostOp,
+        /// The receiver's slot.
+        grant: Slot,
+        /// Parameters after the grant, in registry order.
+        args: Vec<Slot>,
+        /// The variant indices for the reply.
+        shape: ReplyShape,
+        /// The empty slot that receives the result.
+        dst: Slot,
+        /// The block that continues with the result.
+        resume: BlockId,
     },
     /// Reads a module value, evaluating its initializer first if this is the
     /// first read of the execution. A checkpoint when it evaluates.
@@ -716,11 +763,17 @@ impl Program {
             .collect()
     }
 
-    /// The registry symbols the program's host calls name, sorted. No
-    /// instruction or terminator names a host operation, so there is none.
+    /// The registry symbols named by the program's host transfers, sorted.
     #[must_use]
-    pub const fn host_symbols(&self) -> BTreeSet<&'static str> {
-        BTreeSet::new()
+    pub fn host_symbols(&self) -> BTreeSet<&'static str> {
+        self.functions
+            .iter()
+            .flat_map(|function| &function.blocks)
+            .filter_map(|block| match &block.term {
+                Terminator::Host { op, .. } => Some(op.symbol()),
+                _ => None,
+            })
+            .collect()
     }
 
     /// The derived registry minor of the runtime chapter's "Registry

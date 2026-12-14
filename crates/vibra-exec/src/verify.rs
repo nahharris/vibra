@@ -36,10 +36,11 @@
 use std::fmt;
 
 use vibra_ir::external::CompilerIntrinsic;
+use vibra_ir::external::host::{HostOp, HostType};
 
 use crate::{
-    Block, BlockId, Callee, FuncId, Function, Inst, MAX_SLOTS, ObjectKind, OriginId,
-    Program, ScalarClass, Slot, Terminator, intrinsic_rule,
+    Block, BlockId, Callee, FuncId, Function, HOST_ROWS, Inst, MAX_SLOTS, ObjectKind,
+    OriginId, Program, ReplyShape, ScalarClass, Slot, Terminator, intrinsic_rule,
 };
 
 /// The cell class of a value in execution IR.
@@ -136,6 +137,11 @@ pub enum VerifyErrorKind {
     /// V3: a value that names no row of the `@compiler` registry: a negation
     /// of an unsigned type, or a conversion of a type to itself.
     UnknownIntrinsic(CompilerIntrinsic),
+    /// V3: an operation outside [`HOST_ROWS`].
+    UnsupportedHostRow(HostOp),
+    /// V4: the result or its error cases do not have a one-to-one
+    /// assignment of declared indices.
+    InvalidReplyShape(HostOp),
     /// V4: an operand count that differs from what the callee takes.
     Arity {
         /// The count the callee or the operation takes.
@@ -187,6 +193,8 @@ impl VerifyErrorKind {
             Self::UnknownGlobal(_) => "UnknownGlobal",
             Self::UnknownOrigin(_) => "UnknownOrigin",
             Self::UnknownIntrinsic(_) => "UnknownIntrinsic",
+            Self::UnsupportedHostRow(_) => "UnsupportedHostRow",
+            Self::InvalidReplyShape(_) => "InvalidReplyShape",
             Self::Arity { .. } => "Arity",
             Self::ClassMismatch { .. } => "ClassMismatch",
             Self::DirectCallNeedsEnvironment(_) => "DirectCallNeedsEnvironment",
@@ -624,6 +632,18 @@ impl Checker<'_> {
             Terminator::TailCall { callee, args } => {
                 self.callee(state, *callee, args)?;
             }
+            Terminator::Host {
+                op,
+                grant,
+                args,
+                shape,
+                dst,
+                resume,
+            } => {
+                self.host(state, *op, *grant, args, shape)?;
+                write(state, *dst, SlotInfo::known(ClassMask::OBJECT))?;
+                out.push((*resume, state.to_vec()));
+            }
             Terminator::Global {
                 global,
                 dst,
@@ -655,6 +675,49 @@ impl Checker<'_> {
             }
         }
         Ok(out)
+    }
+
+    fn host(
+        &mut self,
+        state: &mut [State],
+        op: HostOp,
+        grant: Slot,
+        args: &[Slot],
+        shape: &ReplyShape,
+    ) -> Check {
+        if !HOST_ROWS.contains(&op) {
+            return Err(VerifyErrorKind::UnsupportedHostRow(op));
+        }
+        let row = op.row();
+        self.require_class(grant, read(state, grant)?, ExpectedClass::Ref)?;
+        if args.len() != row.parameters.len() {
+            return Err(VerifyErrorKind::Arity {
+                expected: row.parameters.len(),
+                found: args.len(),
+            });
+        }
+        for (&arg, param) in args.iter().zip(row.parameters) {
+            let class = match param.ty {
+                HostType::U64 => ExpectedClass::Scalar(ScalarClass::I64),
+                HostType::Str | HostType::Bytes | HostType::RelativePath => {
+                    ExpectedClass::Ref
+                }
+                _ => return Err(VerifyErrorKind::UnsupportedHostRow(op)),
+            };
+            self.require_class(arg, read(state, arg)?, class)?;
+        }
+        // Bound both scans by the registry, even for a malformed shape.
+        let cases = row.error.cases();
+        if !matches!((shape.ok, shape.err), (0, 1) | (1, 0))
+            || shape.cases.len() != cases.len()
+            || !cases.iter().zip(0..).all(|(name, index)| {
+                shape.cases.iter().any(|(case, _)| case == name)
+                    && shape.cases.iter().any(|(_, position)| *position == index)
+            })
+        {
+            return Err(VerifyErrorKind::InvalidReplyShape(op));
+        }
+        Ok(())
     }
 
     fn inst(&mut self, inst: &Inst, state: &mut [State]) -> Check {

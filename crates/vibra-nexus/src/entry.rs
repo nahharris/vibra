@@ -139,6 +139,7 @@ impl Run<'_> {
         first_invocation: u64,
     ) -> Result<(), Unfilled> {
         ctx.record_startup_reads(first_invocation)?;
+        ctx.set_origins(self.origins)?;
         ctx.enter(self.entry, self.slots)?;
         for (slot, param) in (0_u32..).zip(self.params) {
             let bound = bindings

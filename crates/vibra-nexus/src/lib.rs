@@ -34,6 +34,7 @@ pub mod arith;
 mod context;
 pub mod entry;
 mod intrinsic;
+pub mod reply;
 pub mod store;
 
 use vibra_ir::external::host::{HOST_REGISTRY_MINOR, host_row};

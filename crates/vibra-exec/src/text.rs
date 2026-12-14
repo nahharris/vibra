@@ -194,6 +194,32 @@ fn term_text(f: &mut Formatter<'_>, term: &Terminator) -> fmt::Result {
             write!(f, "tailcall {} ", callee_text(*callee))?;
             slots(f, args)
         }
+        Terminator::Host {
+            op,
+            grant,
+            args,
+            shape,
+            dst,
+            resume,
+        } => {
+            write!(
+                f,
+                "{} = host {:?} grant={} ",
+                slot(*dst),
+                op.symbol(),
+                slot(*grant)
+            )?;
+            slots(f, args)?;
+            write!(f, " ok={} err={} ", shape.ok, shape.err)?;
+            list(
+                f,
+                shape
+                    .cases
+                    .iter()
+                    .map(|(name, index)| format!("{name}={index}")),
+            )?;
+            write!(f, " -> b{}", resume.0)
+        }
         Terminator::Global {
             global,
             dst,

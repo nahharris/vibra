@@ -8,6 +8,7 @@ use vibra_exec::{
     VerifyErrorKind, verify,
 };
 use vibra_ir::Trap;
+use vibra_ir::external::host::HostOp;
 use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
 
 use super::{block, entry, function, program, ret, scalar};
@@ -32,6 +33,8 @@ fn name(kind: &VerifyErrorKind) -> &'static str {
         VerifyErrorKind::UnknownGlobal(_) => "UnknownGlobal",
         VerifyErrorKind::UnknownOrigin(_) => "UnknownOrigin",
         VerifyErrorKind::UnknownIntrinsic(_) => "UnknownIntrinsic",
+        VerifyErrorKind::UnsupportedHostRow(_) => "UnsupportedHostRow",
+        VerifyErrorKind::InvalidReplyShape(_) => "InvalidReplyShape",
         VerifyErrorKind::Arity { .. } => "Arity",
         VerifyErrorKind::ClassMismatch { .. } => "ClassMismatch",
         VerifyErrorKind::DirectCallNeedsEnvironment(_) => "DirectCallNeedsEnvironment",
@@ -46,7 +49,7 @@ fn name(kind: &VerifyErrorKind) -> &'static str {
 }
 
 /// Every name [`name`] can answer: one per variant.
-pub(crate) const NAMES: [&str; 23] = [
+pub(crate) const NAMES: [&str; 25] = [
     "NoFunctions",
     "MissingRoot",
     "RootTakesOperands",
@@ -62,6 +65,8 @@ pub(crate) const NAMES: [&str; 23] = [
     "UnknownGlobal",
     "UnknownOrigin",
     "UnknownIntrinsic",
+    "UnsupportedHostRow",
+    "InvalidReplyShape",
     "Arity",
     "ClassMismatch",
     "DirectCallNeedsEnvironment",
@@ -175,6 +180,16 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
         )],
     );
 
+    let mut unsupported = vibra_exec::InstKind::Host.example();
+    if let Terminator::Host { op, .. } = &mut unsupported.functions[0].blocks[0].term {
+        *op = HostOp::FsMetadataStat;
+    }
+    let mut invalid_shape = vibra_exec::InstKind::Host.example();
+    if let Terminator::Host { shape, .. } =
+        &mut invalid_shape.functions[0].blocks[0].term
+    {
+        shape.cases.clear();
+    }
     let takes_one = || function(1, false, 1, vec![block(Vec::new(), ret(0))]);
     let arity = program(vec![
         function(
@@ -265,6 +280,14 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
         (unknown_global, VerifyErrorKind::UnknownGlobal(0)),
         (unknown_origin, VerifyErrorKind::UnknownOrigin(OriginId(1))),
         (unknown_intrinsic, VerifyErrorKind::UnknownIntrinsic(no_row)),
+        (
+            unsupported,
+            VerifyErrorKind::UnsupportedHostRow(HostOp::FsMetadataStat),
+        ),
+        (
+            invalid_shape,
+            VerifyErrorKind::InvalidReplyShape(HostOp::FsReadText),
+        ),
         (
             arity,
             VerifyErrorKind::Arity {

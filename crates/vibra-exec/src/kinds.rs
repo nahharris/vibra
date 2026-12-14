@@ -10,11 +10,13 @@
 //! test that iterates [`InstKind::ALL`] covers a new kind with no change of
 //! its source.
 
+use vibra_ir::external::host::HostOp;
 use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
 
 use crate::{
     Block, BlockId, Callee, ConstId, Constant, EntryParam, FuncId, Function, GlobalId,
-    Inst, ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
+    Inst, ObjectKind, OriginId, Program, ReplyShape, ScalarClass, ScalarOp, Slot,
+    Terminator,
 };
 
 /// A kind of instruction or terminator, or a property of a program that an
@@ -56,6 +58,8 @@ pub enum InstKind {
     Call,
     /// [`Terminator::TailCall`].
     TailCall,
+    /// [`Terminator::Host`].
+    Host,
     /// [`Terminator::Global`].
     Global,
     /// [`Terminator::Return`].
@@ -114,6 +118,7 @@ impl Terminator {
             Self::Switch { .. } => InstKind::Switch,
             Self::Call { .. } => InstKind::Call,
             Self::TailCall { .. } => InstKind::TailCall,
+            Self::Host { .. } => InstKind::Host,
             Self::Global { .. } => InstKind::Global,
             Self::Return { .. } => InstKind::Return,
             Self::Trap { .. } => InstKind::Trap,
@@ -171,6 +176,7 @@ impl InstKind {
         Self::Switch,
         Self::Call,
         Self::TailCall,
+        Self::Host,
         Self::Global,
         Self::Return,
         Self::Trap,
@@ -200,6 +206,7 @@ impl InstKind {
             Self::Switch => "Switch",
             Self::Call => "Call",
             Self::TailCall => "TailCall",
+            Self::Host => "Host",
             Self::Global => "Global",
             Self::Return => "Return",
             Self::Trap => "Trap",
@@ -508,6 +515,54 @@ impl InstKind {
                 ],
                 FuncId(0),
             ),
+            Self::Host => {
+                let op = HostOp::FsReadText;
+                let path = vec![
+                    Inst::Constant {
+                        dst: Slot(1),
+                        constant: ConstId(0),
+                    },
+                    Inst::Build {
+                        dst: Slot(1),
+                        kind: ObjectKind::List,
+                        variant: 0,
+                        cells: vec![Slot(1)],
+                    },
+                    Inst::Build {
+                        dst: Slot(1),
+                        kind: ObjectKind::Wrapper,
+                        variant: 0,
+                        cells: vec![Slot(1)],
+                    },
+                ];
+                let read = Terminator::Host {
+                    op,
+                    grant: Slot(0),
+                    args: vec![Slot(1)],
+                    shape: ReplyShape {
+                        ok: 0,
+                        err: 1,
+                        cases: op.row().error.cases().into_iter().zip(0..).collect(),
+                    },
+                    dst: Slot(2),
+                    resume: BlockId(1),
+                };
+                Program::new(
+                    vec![Function::new(
+                        "main",
+                        1,
+                        false,
+                        3,
+                        vec![block(path, read), block(Vec::new(), ret(2))],
+                    )],
+                    FuncId(0),
+                )
+                .with_constants(text())
+                .with_entry_params(vec![EntryParam {
+                    leaf: "@dir".to_owned(),
+                    optional: None,
+                }])
+            }
             Self::Global => Program::new(
                 vec![
                     Function::new(
@@ -694,6 +749,19 @@ pub const RULES: &[(InstKind, &[&str])] = &[
             "ConsumedTwice",
             "UnknownSlot",
             "ReadOfEmpty",
+        ],
+    ),
+    (
+        InstKind::Host,
+        &[
+            "UnsupportedHostRow",
+            "InvalidReplyShape",
+            "Arity",
+            "ClassMismatch",
+            "UnknownSlot",
+            "ReadOfEmpty",
+            "WriteOfFull",
+            "UnknownBlock",
         ],
     ),
     (

@@ -22,6 +22,7 @@ mod engine_reads;
 mod engine_writes;
 mod facts_cost;
 mod host_testing_feature;
+mod host_transfer;
 mod index_integrity;
 mod interpret;
 mod manifest;

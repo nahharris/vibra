@@ -78,7 +78,7 @@ impl Context<'_> {
 }
 
 /// The strings of the `List(Str)` in `list`, in order.
-fn names_of(store: &Store, list: Cell) -> Result<Vec<String>, StoreError> {
+pub(crate) fn names_of(store: &Store, list: Cell) -> Result<Vec<String>, StoreError> {
     let list = list.as_ref().ok_or(StoreError::Fault)?;
     if store.kind(list)? != kind::LIST {
         return Err(StoreError::Fault);

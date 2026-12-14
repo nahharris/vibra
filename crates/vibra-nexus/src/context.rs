@@ -9,8 +9,8 @@
 //! memory accounting identical however the code runs.
 //!
 //! A context holds the [`HostContext`] it was made on, the one authority a
-//! host operation passes. No transfer performs a host operation: the execution
-//! IR has none.
+//! host operation passes. [`Context::host`] accepts the reply and advances
+//! the frame before it commits the pending audit event.
 //!
 //! A frame is `[parameters][environment][everything else]` in the context's
 //! cell stack. Its `resume` field names the block that continues it, so a
@@ -26,11 +26,14 @@
 //! program, [`vibra_ir::Trap::InvalidCheckedProgram`]; a value that is read
 //! as a grant and is none is [`vibra_ir::Trap::InvalidHostValue`].
 
+use vibra_ir::SourceOrigin;
 use vibra_ir::arena::{STRIDE_CELLS, kind};
-use vibra_ir::authority::{GrantToken, HostContext};
+use vibra_ir::authority::{GrantToken, HostContext, HostFault, HostRequest};
 use vibra_ir::external::IntegerType;
+use vibra_ir::external::host::HostOp;
 
 use crate::arith::{self, IntOp};
+use crate::reply::{self, ReplyShape};
 use crate::store::{Cell, FUNCTION_HEADER, Store, StoreError};
 
 /// The bytes one frame and one of its slots count against the memory limit.
@@ -156,9 +159,12 @@ pub struct Context<'h> {
     grants: Vec<GrantToken>,
     result: Cell,
     trap: Option<Trap>,
-    /// The authority a host operation of this context passes. Nothing reads
-    /// it: no transfer of the context performs a host operation.
-    _host: &'h mut dyn HostContext,
+    /// The authority a host operation of this context passes.
+    broker: &'h mut dyn HostContext,
+    /// An await's ordinal names the source span sent to the broker.
+    origins: Vec<SourceOrigin>,
+    #[cfg(test)]
+    pub(crate) resume_probe: Option<&'h std::cell::Cell<u32>>,
     /// Quota charged by the step in progress, beyond the checkpoint itself.
     charge: u64,
     stats: Stats,
@@ -191,10 +197,27 @@ impl<'h> Context<'h> {
             grants: Vec::new(),
             result: Cell::EMPTY,
             trap: None,
-            _host: host,
+            broker: host,
+            origins: Vec::new(),
+            #[cfg(test)]
+            resume_probe: None,
             charge: 0,
             stats: Stats::default(),
         }
+    }
+
+    /// Installs the source spans of a run, in origin ordinal order.
+    ///
+    /// # Errors
+    ///
+    /// Exhaustion if the host cannot hold the table.
+    pub fn set_origins(&mut self, origins: &[SourceOrigin]) -> Done<()> {
+        self.origins.clear();
+        self.origins
+            .try_reserve(origins.len())
+            .map_err(|_| Halt::Exhausted)?;
+        self.origins.extend_from_slice(origins);
+        Ok(())
     }
 
     /// The value store, for the instructions that build and read values.
@@ -336,6 +359,10 @@ impl<'h> Context<'h> {
         match self.frames.last_mut() {
             Some(frame) => {
                 frame.resume = block;
+                #[cfg(test)]
+                if let Some(probe) = self.resume_probe {
+                    probe.set(frame.resume);
+                }
                 Ok(())
             }
             None => Err(self.defect()),
@@ -955,7 +982,7 @@ impl<'h> Context<'h> {
     ///
     /// # Errors
     ///
-    /// The trap [`vibra_ir::Trap::InvalidHostValue`], with no origin, for a
+    /// The trap [`vibra_ir::Trap::InvalidHostValue`] at the current await for a
     /// cell that holds no reference, for an object that is not sealed,
     /// whatever its cells hold, and for an index outside the tokens of this
     /// run.
@@ -967,7 +994,94 @@ impl<'h> Context<'h> {
             .and_then(|index| self.grants.get(index));
         match token {
             Some(token) => Ok(*token),
-            None => Err(self.trap(vibra_ir::Trap::InvalidHostValue, 0)),
+            None => {
+                let origin = self
+                    .frames
+                    .last()
+                    .map_or(0, |frame| frame.invocation.origin);
+                Err(self.trap(vibra_ir::Trap::InvalidHostValue, origin))
+            }
+        }
+    }
+
+    /// Performs one synchronous operation on borrowed slots. The complete
+    /// reply must fit before the frame advances. There is no checkpoint
+    /// between dispatch and commit.
+    ///
+    /// # Errors
+    ///
+    /// Exhaustion, an invalid program operand, or an invalid grant, reply
+    /// or receipt. A failure to accept a reply leaves its event uncommitted.
+    pub fn host(
+        &mut self,
+        op: HostOp,
+        grant: u32,
+        args: &[u32],
+        shape: ReplyShape<'_>,
+        dst: u32,
+        resume: u32,
+    ) -> Done<()> {
+        let invocation = self.invocation()?;
+        let receiver = self.slot(grant)?;
+        let token = self.token_of(receiver)?;
+        self.cell_index(dst)?;
+        let row = op.row();
+        if args.len() != row.parameters.len() {
+            return Err(self.defect());
+        }
+        let mut held = Vec::with_capacity(args.len());
+        for (param, &slot) in row.parameters.iter().zip(args) {
+            let cell = self.slot(slot)?;
+            let operand = reply::Operand::read(&self.store, param.ty, cell);
+            held.push(self.check(operand)?);
+        }
+        let arguments: Vec<_> = held.iter().map(reply::Operand::borrow).collect();
+        let origin = if invocation.origin == 0 {
+            None
+        } else {
+            let index =
+                usize::try_from(invocation.origin - 1).map_err(|_| self.defect())?;
+            let Some(span) = self.origins.get(index) else {
+                return Err(self.defect());
+            };
+            Some(span)
+        };
+        let request = HostRequest {
+            op,
+            grant: token,
+            arguments: &arguments,
+            invocation: invocation.ordinal,
+            parent: invocation.parent,
+            origin,
+            room: self.store.room(),
+        };
+        let completion = self
+            .broker
+            .host(request)
+            .map_err(|fault| self.host_fault(fault, invocation.origin))?;
+        let result = reply::accept(&mut self.store, &row, shape, completion.reply)
+            .map_err(|error| match error {
+                StoreError::Exhausted => Halt::Exhausted,
+                StoreError::Fault => {
+                    self.trap(vibra_ir::Trap::InvalidHostValue, invocation.origin)
+                }
+            })?;
+        self.set_slot(dst, result)?;
+        self.set_resume(resume)?;
+        if let Some(receipt) = completion.receipt {
+            self.broker
+                .commit(receipt)
+                .map_err(|fault| self.host_fault(fault, invocation.origin))?;
+        }
+        Ok(())
+    }
+
+    fn host_fault(&mut self, fault: HostFault, origin: u32) -> Halt {
+        match fault {
+            HostFault::MemoryExhausted => Halt::Exhausted,
+            HostFault::InvalidHostValue(_) | HostFault::ConflictingFixture(_) => {
+                self.trap(vibra_ir::Trap::InvalidHostValue, origin)
+            }
         }
     }
 

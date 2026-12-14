@@ -30,6 +30,7 @@ use vibra_exec::{
 use vibra_ir::Trap;
 use vibra_ir::arena::{class, kind};
 use vibra_nexus::entry::{EntryParam, Run};
+use vibra_nexus::reply::ReplyShape;
 use vibra_nexus::{
     ABI_VERSION, Code, Context, Halt, INTRINSICS, IntOp, Requirements, ScalarOp, Step,
 };
@@ -58,6 +59,7 @@ pub const STEPPED: &[InstKind] = &[
     InstKind::Switch,
     InstKind::Call,
     InstKind::TailCall,
+    InstKind::Host,
     InstKind::Global,
     InstKind::Return,
     InstKind::Trap,
@@ -93,6 +95,7 @@ pub const METHODS: &[(InstKind, &[&str])] = &[
     (InstKind::Switch, &["switch"]),
     (InstKind::Call, &["call", "call_value"]),
     (InstKind::TailCall, &["tail_call", "tail_call_value"]),
+    (InstKind::Host, &["host"]),
     (InstKind::Global, &["global"]),
     (InstKind::Return, &["ret"]),
     (InstKind::Trap, &["trap"]),
@@ -320,6 +323,7 @@ impl<'p> Evaluator<'p> {
         let program = self.program.program();
         let entry = program.entry;
         let slots = program.function(entry).map_or(0, |entry| entry.slots);
+        ctx.set_origins(&program.origins)?;
         ctx.enter(entry.0, slots)
     }
 
@@ -506,6 +510,26 @@ impl<'p> Evaluator<'p> {
                     }
                     _ => return Err(defect(ctx)),
                 }
+                Next::Checkpoint(Step::Continue)
+            }
+            Terminator::Host {
+                op,
+                grant,
+                args,
+                shape,
+                dst,
+                resume,
+            } => {
+                let shape = ReplyShape {
+                    ok: shape.ok,
+                    err: shape.err,
+                    cases: &shape.cases,
+                };
+                via!(
+                    ctx,
+                    Host,
+                    host(*op, grant.0, &slots(args), shape, dst.0, resume.0)
+                )?;
                 Next::Checkpoint(Step::Continue)
             }
             Terminator::Global {
