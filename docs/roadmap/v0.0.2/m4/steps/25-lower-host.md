@@ -49,7 +49,10 @@ Crates: `vibra-lower`.
    no index is a literal of the lowering.
 2. The entry's parameters lower to `entry_params`: for each, the leaf's
    name as the binding plan spells it and, for an optional leaf, the
-   indices of the `Option`'s two cases. The entry's own guards are those
+   indices of the `Option`'s two cases. A checked program holds the types
+   of the parameters and not their names, so `lower_with_leaves` takes the
+   names from the holder of the entry shape. A parameter that is a record of
+   leaves is refused by name. The entry's own guards are those
    of step 19. Invariant: the order and names equal the entry shape the
    launch record carries, which admission compares.
 3. An operation outside those step 21's reader covers stays in `REFUSED`
@@ -60,7 +63,7 @@ Crates: `vibra-lower`.
 | Rule | Positions, each with a positive and a negative row |
 | --- | --- |
 | a host member | the read, called once and awaited twice through a plan; against: an operation the reader does not cover, an error type lacking a registered case |
-| the entry | no leaf, one required, one optional, two; against: a parameter that is not a leaf, which the checker rejects first |
+| the entry | no leaf, one required, one optional, two; against: a parameter that is not a leaf: the checker rejects a value of any other type, and the lowering refuses a record of leaves |
 
 ## Test matrix
 

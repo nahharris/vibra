@@ -83,7 +83,7 @@ this one in the dependency graph; no two of them own one file.
 | 22 | [gen-host](steps/22-gen-host.md) | vertical | 20, 21 | 11, 19, 23, 24 | `vibra-codegen`, `vibra-nexus-bridge` | [list](steps/22-gen-host.md#files-owned) | landed |
 | 23 | [launcher](steps/23-launcher.md) | vertical | 18 | 11, 17, 19, 20, 21, 22, 24, 25 | `vibra-nexus-bridge`, `vibra-build` | [list](steps/23-launcher.md#files-owned) | landed |
 | 24 | [lower-plans](steps/24-lower-plans.md) | vertical | 19, 20 | 21, 22, 23 | `vibra-lower` | [list](steps/24-lower-plans.md#files-owned) | landed |
-| 25 | [lower-host](steps/25-lower-host.md) | vertical | 22, 24 | 23 | `vibra-lower` | [list](steps/25-lower-host.md#files-owned) | planned |
+| 25 | [lower-host](steps/25-lower-host.md) | vertical | 22, 24 | 23 | `vibra-lower` | [list](steps/25-lower-host.md#files-owned) | landed |
 | 26 | [build-pipeline](steps/26-build-pipeline.md) | vertical | 08, 23, 25 | — | `vibra-build` | [list](steps/26-build-pipeline.md#files-owned) | planned |
 | 27 | [archive-link](steps/27-archive-link.md) | vertical | 26 | — | `vibra-build` | [list](steps/27-archive-link.md#files-owned) | planned |
 | 28 | [review-semantics](steps/28-review-semantics.md) | evidence | 25, 27 | — | none | [list](steps/28-review-semantics.md#files-owned) | planned |

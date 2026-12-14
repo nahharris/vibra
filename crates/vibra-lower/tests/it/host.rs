@@ -1,0 +1,465 @@
+//! Host-bound members and an entry that takes grant leaves.
+
+use std::collections::BTreeSet;
+
+use vibra_diagnostics::{Diagnostic, DiagnosticCode};
+use vibra_exec::{EntryParam, HOST_ROWS, Program, ReplyShape, Terminator, verified};
+use vibra_host::startup::EntryShape;
+use vibra_ir::external::CompilerIntrinsic;
+use vibra_ir::external::host::{HostOp, TestWorldOp};
+use vibra_ir::{
+    Case, CheckedProgram, HostBinding, Library, Type, TypeBody, TypeDefinition,
+};
+use vibra_lower::{LowerError, form, lower, lower_with_leaves};
+use vibra_workspace::identity::build::reachable_symbols;
+use vibra_workspace::run::PreparedTarget;
+
+use crate::support::checked_test_with;
+use crate::targets::{
+    SLICE_CASES, UNCOVERED, directories, leaves, prepared, project, slice_case, target,
+    with_cases,
+};
+
+const USES: &str = "
+use @std.env.EnvReadArgs enduse
+use @std.fs.DirReadText enduse
+use @std.fs.FsError enduse
+use @std.fs.RelativePath enduse
+use @std.process.ExitCode enduse
+";
+
+const EFFECTS: &str = "@std.env.EnvReadArgs @std.fs.DirReadText";
+
+/// Reads `a.txt` of `@notes` once, by the one call `read`.
+fn reading(read: &str) -> PreparedTarget {
+    target(
+        &project(EFFECTS, &directories(&["notes"], "")),
+        &format!(
+            "{USES}
+            proc main takes {{args: EnvReadArgs notes: DirReadText}}
+              returns code: ExitCode performs {{DirReadText}}
+              do
+                let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+                {read}
+                return ExitCode(0u8)
+              endproc"
+        ),
+    )
+}
+
+#[track_caller]
+fn lowered(target: &PreparedTarget) -> Program {
+    let program = lower_with_leaves(&target.program, &leaves(target))
+        .unwrap_or_else(|error| panic!("{error}"));
+    verified(&program).unwrap_or_else(|error| panic!("{error}\n{program}"));
+    program
+}
+
+/// The shapes of the transfers of `program`, with the operation of each.
+fn shapes(program: &Program) -> Vec<(HostOp, &ReplyShape)> {
+    program
+        .functions
+        .iter()
+        .flat_map(|function| &function.blocks)
+        .filter_map(|block| match &block.term {
+            Terminator::Host { op, shape, .. } => Some((*op, shape)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The definition of the declared type at `path`.
+fn definition<'a>(program: &'a CheckedProgram, path: &str) -> &'a TypeDefinition {
+    program
+        .module_set()
+        .types()
+        .types()
+        .values()
+        .find(|definition| definition.id().path() == path)
+        .unwrap()
+}
+
+/// The name of the case at `index` of the variant type at `path`.
+fn case_name<'a>(program: &'a CheckedProgram, path: &str, index: u32) -> &'a str {
+    let TypeBody::Variant(cases) = definition(program, path).body() else {
+        panic!("{path} is no variant type")
+    };
+    &cases[index as usize].name
+}
+
+#[test]
+fn the_fixture_lowers_whole() {
+    let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../conformance/cases/RUNTIME");
+    let cases = std::fs::read_dir(corpus)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.starts_with("V2-RUNTIME-slice-"))
+        .collect::<BTreeSet<_>>();
+    assert_eq!(cases, SLICE_CASES.map(str::to_owned).into());
+    for name in SLICE_CASES {
+        let target = slice_case(name);
+        let program = lowered(&target);
+        assert_eq!(
+            program.functions.len(),
+            target.program.reachable().len(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn the_symbols_are_the_reachable_operations() {
+    for name in SLICE_CASES {
+        let target = slice_case(name);
+        let symbols = lowered(&target).host_symbols();
+        assert_eq!(
+            symbols.into_iter().collect::<Vec<_>>(),
+            reachable_symbols(&target.program),
+            "{name}"
+        );
+    }
+    // The ceiling and the leaf name the read, and no path performs it.
+    let unread = reading("");
+    assert!(lowered(&unread).host_symbols().is_empty());
+    assert!(reachable_symbols(&unread.program).is_empty());
+}
+
+/// 06 Host calls: one member, one transfer. A plan awaited twice enters the
+/// same function twice.
+#[test]
+fn a_host_member_is_one_transfer_on_its_receiver() {
+    for read in [
+        "let _ be await DirReadText.read(notes at) endlet",
+        "let plan be DirReadText.read(notes at) endlet
+         let _ be await plan endlet
+         let _ be await plan endlet",
+    ] {
+        let program = lowered(&reading(read));
+        let members = program
+            .functions
+            .iter()
+            .filter(|function| {
+                function
+                    .blocks
+                    .iter()
+                    .any(|block| matches!(block.term, Terminator::Host { .. }))
+            })
+            .collect::<Vec<_>>();
+        let [member] = members.as_slice() else {
+            panic!("{program}")
+        };
+        assert_eq!(member.name, "std.fs.DirReadText.read");
+        assert_eq!(member.params, 2);
+        let [call, resumed] = member.blocks.as_slice() else {
+            panic!("{program}")
+        };
+        assert!(call.insts.is_empty() && resumed.insts.is_empty());
+        let Terminator::Host {
+            op,
+            grant,
+            args,
+            dst,
+            resume,
+            ..
+        } = &call.term
+        else {
+            panic!("{program}")
+        };
+        assert_eq!(*op, HostOp::FsReadText);
+        assert_eq!((grant.0, args.as_slice()), (0, &[vibra_exec::Slot(1)][..]));
+        assert_eq!(resume.0, 1);
+        assert_eq!(resumed.term, Terminator::Return { value: *dst });
+    }
+}
+
+/// The indices of a shape are those of the checked error type: the same
+/// program over `FsError` as the library declares it, and over a copy whose
+/// cases stand in the reverse order.
+#[test]
+fn the_shape_follows_the_checked_type() {
+    let target = reading("let _ be await DirReadText.read(notes at) endlet");
+    let reversed = with_cases(&target.program, "std.fs.FsError", |cases| {
+        cases.reverse();
+    })
+    .unwrap();
+    let mut indices = Vec::new();
+    for program in [&target.program, &reversed] {
+        let lowered = lower_with_leaves(program, &leaves(&target)).unwrap();
+        verified(&lowered).unwrap();
+        let shapes = shapes(&lowered);
+        let [(HostOp::FsReadText, shape)] = shapes.as_slice() else {
+            panic!("{lowered}")
+        };
+        assert_eq!(case_name(program, "std.result.Result", shape.ok), "ok");
+        assert_eq!(case_name(program, "std.result.Result", shape.err), "err");
+        let named = shape.cases.iter().map(|(name, _)| *name);
+        assert!(named.eq(HostOp::FsReadText.row().error.cases()));
+        for (name, index) in &shape.cases {
+            assert_eq!(case_name(program, "std.fs.FsError", *index), *name);
+        }
+        indices.push(shape.cases.iter().map(|(_, i)| *i).collect::<Vec<_>>());
+    }
+    indices[1].reverse();
+    assert_eq!(indices[0], indices[1]);
+}
+
+/// An error type that is not the registry's: a registered case is absent,
+/// one more is declared, or one carries a field.
+#[test]
+fn an_error_type_without_the_registered_cases_is_refused() {
+    let target = reading("let _ be await DirReadText.read(notes at) endlet");
+    let refused =
+        LowerError::UnsupportedHost(HostBinding::Operation(HostOp::FsReadText));
+    let edits: [fn(&mut Vec<Case>); 3] = [
+        |cases| cases.retain(|case| case.name != "denied"),
+        |cases| cases.push(Case::new("extra", Vec::new())),
+        |cases| cases[0].fields.push(("at".to_owned(), Type::U8)),
+    ];
+    for edit in edits {
+        let program = with_cases(&target.program, "std.fs.FsError", edit).unwrap();
+        assert_eq!(
+            lower_with_leaves(&program, &leaves(&target)),
+            Err(refused.clone())
+        );
+    }
+    assert!(refused.to_string().ends_with("fs.readText"));
+}
+
+#[test]
+fn an_uncovered_operation_is_refused_under_its_symbol() {
+    let missing = HostOp::ALL
+        .into_iter()
+        .filter(|op| !HOST_ROWS.contains(op))
+        .map(HostOp::symbol)
+        .collect::<BTreeSet<_>>();
+    assert_eq!(missing, UNCOVERED.iter().map(|case| case.symbol).collect());
+    for case in &UNCOVERED {
+        let target = case.target();
+        let error = lower_with_leaves(&target.program, &leaves(&target)).unwrap_err();
+        let LowerError::UnsupportedHost(HostBinding::Operation(op)) = error else {
+            panic!("{}: {error}", case.symbol)
+        };
+        assert_eq!(op.symbol(), case.symbol);
+    }
+}
+
+/// A member of `TestWorld` and a narrowing are the implementation of a grant
+/// too, so each is refused for its own row.
+#[test]
+fn a_test_world_member_and_a_narrowing_are_refused_under_their_symbols() {
+    let test = checked_test_with(
+        "fn unused returns r: Void do return void endfn",
+        "use @std.assert enduse
+        use @std.test.TestWorld enduse
+        test \"sample\" takes {world: TestWorld} performs {TestWorld}
+          do let _ be await TestWorld.clocks(world) endlet endtest",
+    );
+    assert_eq!(
+        lower_with_leaves(&test, &["@world"]),
+        Err(LowerError::UnsupportedHost(HostBinding::TestWorld(
+            TestWorldOp::Clocks
+        )))
+    );
+    let narrowed = reading("let _ be DirReadText.sub(notes at) endlet");
+    assert_eq!(
+        lower_with_leaves(&narrowed.program, &leaves(&narrowed)),
+        Err(LowerError::UnsupportedIntrinsic(
+            CompilerIntrinsic::GrantSub
+        ))
+    );
+}
+
+/// 03 Operation interfaces: a type of the package implements `DirReadText`,
+/// so an interface value may hold it, and a call on one is dispatched by what
+/// it holds. Without the `impl` the same calls lower.
+#[test]
+fn a_call_a_model_could_receive_is_refused() {
+    let source = |model: &str| {
+        format!(
+            "{USES}
+            type Model of U8 {model} endtype
+            proc main takes {{args: EnvReadArgs notes: DirReadText}}
+              returns code: ExitCode performs {{DirReadText}}
+              do
+                let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+                let _ be await DirReadText.read(notes at) endlet
+                return ExitCode(0u8)
+              endproc"
+        )
+    };
+    let project = project(EFFECTS, &directories(&["notes"], ""));
+    lowered(&target(&project, &source("")));
+    let modelled = target(
+        &project,
+        &source(
+            "impl DirReadText
+              proc read
+                takes {grant: Self at: RelativePath}
+                returns outcome: Result(Str FsError)
+                do return Result.err(error: FsError.notFound()) endproc
+              fn restrict
+                takes {grant: Self policy: FsPolicy}
+                returns narrowed: Result(Self ScopeError)
+                do return Result.ok(value: grant) endfn
+              fn sub
+                takes {grant: Self prefix: RelativePath}
+                returns narrowed: Result(Self ScopeError)
+                do return Result.ok(value: grant) endfn
+              fn limit
+                takes {grant: Self limits: GrantLimits}
+                returns narrowed: Self
+                do return grant endfn
+            endimpl",
+        )
+        .replacen(
+            USES,
+            &format!(
+                "{USES}
+                use @std.fs.FsPolicy enduse
+                use @std.policy.GrantLimits enduse
+                use @std.policy.ScopeError enduse"
+            ),
+            1,
+        ),
+    );
+    assert_eq!(
+        lower_with_leaves(&modelled.program, &leaves(&modelled)),
+        Err(LowerError::NotLowered(form::DYNAMIC_CONTRACT))
+    );
+}
+
+/// A target whose entry takes `parameters` and returns at once.
+fn entry(parameters: &str, effects: &str, grants: &str) -> PreparedTarget {
+    let takes = if parameters.is_empty() {
+        String::new()
+    } else {
+        format!("takes {{{parameters}}}")
+    };
+    target(
+        &project(effects, grants),
+        &format!(
+            "{USES}
+            proc main {takes} returns code: ExitCode
+              do return ExitCode(0u8) endproc"
+        ),
+    )
+}
+
+/// `params` against `shape`, name by name; an optional leaf has the indices
+/// of `some` and `none` in the checked `Option`.
+fn assert_shape(program: &CheckedProgram, params: &[EntryParam], shape: &EntryShape) {
+    assert_eq!(params.len(), shape.leaves.len());
+    let option = program.module_set().library().get(Library::Option).unwrap();
+    for (param, leaf) in params.iter().zip(&shape.leaves) {
+        assert_eq!(param.leaf, leaf.name.as_str());
+        assert_eq!(param.optional.is_some(), leaf.optional, "{}", param.leaf);
+        if let Some((some, none)) = param.optional {
+            assert_eq!(case_name(program, option.path(), some), "some");
+            assert_eq!(case_name(program, option.path(), none), "none");
+        }
+    }
+}
+
+#[test]
+fn the_entry_parameters_equal_the_shape() {
+    let args = "@std.env.EnvReadArgs";
+    for (parameters, effects, grants, expected) in [
+        ("", "", "[:]".to_owned(), vec![]),
+        (
+            "args: EnvReadArgs",
+            args,
+            directories(&[], ""),
+            vec![("@args", false)],
+        ),
+        (
+            "args: Option(EnvReadArgs)",
+            args,
+            directories(&[], ""),
+            vec![("@args", true)],
+        ),
+        (
+            "args: EnvReadArgs notes: Option(DirReadText)",
+            args,
+            directories(&["notes"], ""),
+            vec![("@args", false), ("@notes", true)],
+        ),
+        // The order is the entry's, not that of the names.
+        (
+            "notes: Option(DirReadText) args: EnvReadArgs",
+            args,
+            directories(&["notes"], ""),
+            vec![("@notes", true), ("@args", false)],
+        ),
+    ] {
+        let target = entry(parameters, effects, &grants);
+        let program = lowered(&target);
+        let found = program
+            .entry_params
+            .iter()
+            .map(|param| (param.leaf.as_str(), param.optional.is_some()))
+            .collect::<Vec<_>>();
+        assert_eq!(found, expected, "{parameters}");
+        assert_shape(&target.program, &program.entry_params, &target.shape);
+    }
+    for name in SLICE_CASES {
+        let target = slice_case(name);
+        let program = lowered(&target);
+        assert_shape(&target.program, &program.entry_params, &target.shape);
+    }
+}
+
+/// The names come from the caller, one for each parameter.
+#[test]
+fn another_number_of_leaves_is_an_error() {
+    let target = entry(
+        "args: EnvReadArgs notes: Option(DirReadText)",
+        "@std.env.EnvReadArgs",
+        &directories(&["notes"], ""),
+    );
+    for names in [&[][..], &["@args"], &["@args", "@notes", "@more"]] {
+        assert_eq!(
+            lower_with_leaves(&target.program, names),
+            Err(LowerError::LeafCount {
+                parameters: 2,
+                leaves: names.len()
+            })
+        );
+    }
+    assert_eq!(
+        lower(&target.program),
+        lower_with_leaves(&target.program, &[])
+    );
+}
+
+/// 04 Targets: "every parameter type is a grant shape". A parameter that is
+/// none has no checked program. A record of leaves has one, and one parameter
+/// that two leaves fill is outside the slice.
+#[test]
+fn an_entry_parameter_that_is_no_leaf_is_refused() {
+    let main = |parameters: &str| {
+        format!(
+            "{USES}
+            proc main takes {{{parameters}}} returns code: ExitCode
+              do return ExitCode(0u8) endproc"
+        )
+    };
+    let ended = prepared(&project("", "[:]"), &main("n: U8")).unwrap_err();
+    let codes = ended
+        .diagnostics
+        .iter()
+        .map(Diagnostic::code)
+        .collect::<Vec<_>>();
+    assert_eq!(codes, [DiagnosticCode::ProjectInvalidEntrySignature]);
+
+    let recipes = directories(&["notes"], "").replace("@notes", "@held.notes");
+    let held = target(
+        &project("@std.env.EnvReadArgs", &recipes),
+        &main("args: EnvReadArgs held: {notes: DirReadText}"),
+    );
+    assert_eq!(leaves(&held), ["@args", "@held.notes"]);
+    assert_eq!(
+        lower_with_leaves(&held.program, &leaves(&held)),
+        Err(LowerError::NotLowered(form::ENTRY_RECORD))
+    );
+}

@@ -15,12 +15,17 @@ mod fixtures;
 
 mod closed;
 mod guards;
+mod host;
 mod plans;
 mod programs;
 mod source;
 // Checked sources and the positions of a plan, shared with `vibra-conformance`.
 #[path = "../support/plans.rs"]
 mod support;
+// Prepared targets, shared with the unit tests and `vibra-conformance`.
+#[allow(dead_code)]
+#[path = "../support/targets.rs"]
+mod targets;
 
 use std::collections::BTreeSet;
 
@@ -118,7 +123,7 @@ fn first_forms_and_refusals() {
     );
 }
 
-const SUBFORMS: [&str; 7] = [
+const SUBFORMS: [&str; 9] = [
     form::OTHER_LITERAL,
     form::OTHER_PATTERN,
     form::INVARIANT,
@@ -126,6 +131,8 @@ const SUBFORMS: [&str; 7] = [
     form::PROCEDURE_CALL,
     form::PROCEDURE_BODY,
     form::OTHER_INTRINSIC,
+    form::OTHER_HOST,
+    form::ENTRY_RECORD,
 ];
 
 /// A program whose first reachable form is an I32 literal is refused for the
@@ -207,26 +214,10 @@ fn unreachable_forms_do_not_refuse() {
 
 #[test]
 fn slice_irrefutable_let_is_a_one_arm_match_distinguished_from_multi_arm_match() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../conformance/cases/RUNTIME/V2-RUNTIME-slice-reads-twice/tree");
-    let captured = vibra_workspace::SourceSnapshot::capture(
-        &vibra_workspace::RealTree::new(),
-        &root,
-        vibra_workspace::Discovery::Exact,
-        vibra_workspace::Mode::Shared,
-    );
-    if let Some(hold) = captured.hold {
-        hold.release();
-    }
-    let snapshot = captured.snapshot.expect("slice tree captures");
-    let prepared = vibra_workspace::run::prepare_target(
-        &snapshot,
-        None,
-        &vibra_workspace::Expectations::default(),
-    )
-    .expect("slice target prepares");
+    let prepared = targets::slice_case("V2-RUNTIME-slice-reads-twice");
     assert!(form::SLICE.contains(&form::GLOBAL));
-    assert_eq!(refusal(&prepared.program), form::ENTRY_WITH_PARAMETERS);
+    let leaves = targets::leaves(&prepared);
+    vibra_lower::lower_with_leaves(&prepared.program, &leaves).unwrap();
     let is_code = prepared
         .program
         .module_set()

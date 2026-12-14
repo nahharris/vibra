@@ -1,10 +1,12 @@
 //! Decisions shared by admission and emission. All names and indices come
 //! from the checked module set, including those of the standard library.
 
-use vibra_exec::ObjectKind;
+use vibra_exec::{HOST_ROWS, ObjectKind, ReplyShape};
+use vibra_ir::external::host::HostOp;
 use vibra_ir::{
-    CallTarget, Case, CheckedModuleSet, Constant, Expr, IntentType, Library,
-    NamedTypes, Node, Pattern, Substitution, Type, TypeBody, TypeDefinition, Value,
+    CallTarget, Case, CheckedModuleSet, Constant, Expr, HostBinding, IntentType,
+    Library, NamedTypes, Node, Pattern, Substitution, Type, TypeBody, TypeDefinition,
+    Value,
 };
 
 pub(super) enum Literal<'a> {
@@ -192,6 +194,77 @@ pub(super) fn inputs(callable: &Type) -> Option<Inputs<'_>> {
         parameters: parameters.len(),
         labels,
     })
+}
+
+/// The operation of the host row `row` and the shape of its reply in the
+/// result of `member`, the checked type of the member bound to it. `None` for
+/// a row the runtime does not cover, or when the checked error type does not
+/// have exactly the cases the registry gives the operation.
+pub(super) fn host(
+    set: &CheckedModuleSet,
+    row: HostBinding,
+    member: &Type,
+) -> Option<(HostOp, ReplyShape)> {
+    let HostBinding::Operation(op) = row else {
+        return None;
+    };
+    let Type::Proc(signature) = member else {
+        return None;
+    };
+    if !HOST_ROWS.contains(&op) {
+        return None;
+    }
+    let result = &signature.result;
+    let [_, error] = set.library().arguments_of(Library::Result, result)? else {
+        return None;
+    };
+    let TypeBody::Variant(declared) = definition(set, error)?.body() else {
+        return None;
+    };
+    let cases = op
+        .row()
+        .error
+        .cases()
+        .into_iter()
+        .map(|name| {
+            let (index, case) = case(set, error, name)?;
+            case.fields.is_empty().then_some((name, index))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let shape = ReplyShape {
+        ok: case(set, result, "ok")?.0,
+        err: case(set, result, "err")?.0,
+        cases,
+    };
+    (shape.cases.len() == declared.len()).then_some((op, shape))
+}
+
+/// For each parameter of the entry type `callable`, the indices of `some` and
+/// `none` when its leaf is optional. `None` when a parameter is no leaf: a
+/// record of leaves is one parameter that several of them fill.
+pub(super) fn entry_leaves(
+    set: &CheckedModuleSet,
+    callable: &Type,
+) -> Option<Vec<Option<(u32, u32)>>> {
+    let parameters = match callable {
+        Type::Fn(signature) => &signature.parameters,
+        Type::Proc(signature) => &signature.parameters,
+        _ => return None,
+    };
+    parameters
+        .iter()
+        .map(|ty| {
+            if matches!(ty, Type::Interface(..)) {
+                return Some(None);
+            }
+            let [Type::Interface(..)] =
+                set.library().arguments_of(Library::Option, ty)?
+            else {
+                return None;
+            };
+            Some(Some((case(set, ty, "some")?.0, case(set, ty, "none")?.0)))
+        })
+        .collect()
 }
 
 /// Follow only the expression that supplies the subject's value. Unsupported

@@ -4,6 +4,10 @@
 //! allocating any execution function. It refuses the first form in
 //! [`form::REFUSED`], including unsupported subforms of a variant.
 //!
+//! A checked program holds the types of the entry's parameters and not the
+//! names of the grant leaves that fill them. [`lower_with_leaves`] takes the
+//! names from whoever holds the checked entry's shape.
+//!
 //! # The order of the walk
 //!
 //! The walk is fixed, so the form a program is refused for is a function of
@@ -18,8 +22,9 @@
 //! - **A function.** Entry parameters, procedure body, then the defaults of its
 //!   labelled parameters; its entry guard, then the guard's predicate and
 //!   consequence; its exit guard, likewise; then its body.
-//! - **A body.** A row of a registry is its own form. A source body is walked
-//!   node by node, and names its own form after them.
+//! - **A body.** A binding to a registry names its form, then the row it is
+//!   bound to. A source body is walked node by node, and names its own form
+//!   after them.
 //! - **A node.** The variant a construction or a call target holds, then the
 //!   node's own variant, then its operands in the order the checked IR
 //!   declares them. A closure's captures come before the closure's own
@@ -37,11 +42,12 @@ mod emit;
 mod layout;
 use std::fmt;
 
-use vibra_exec::{INTRINSIC_ROWS, Program};
+use vibra_exec::{EntryParam, INTRINSIC_ROWS, Program};
 use vibra_ir::external::CompilerIntrinsic;
 use vibra_ir::{
     Body, CallTarget, CheckedFunction, CheckedModuleSet, CheckedProgram, ClosureBody,
-    Construction, ExitGuard, Expr, FunctionBody, Guard, MatchArm, Node, Pattern, Type,
+    Construction, ExitGuard, Expr, FunctionBody, Guard, HostBinding, MatchArm, Node,
+    Pattern, Type,
 };
 
 /// Each name belongs to exactly one side of the partition.
@@ -103,6 +109,10 @@ forms! {
         BODY_EXPR = "FunctionBody::Expr";
         /// A function bound to a supported row of the `@compiler` registry.
         BODY_INTRINSIC = "FunctionBody::Intrinsic";
+        /// A member bound to a supported row of the host registry.
+        BODY_HOST = "FunctionBody::Host";
+        /// An entry that takes grant leaves.
+        ENTRY_WITH_PARAMETERS = "entry with parameters";
         /// A `match` of one arm whose pattern cannot fail (the checked IR form of
         /// an irrefutable destructuring `let`).
         MATCH_ONE_ARM = "one-arm irrefutable match";
@@ -144,10 +154,6 @@ forms! {
         CONSTRUCTION_DICT = "Construction::Dict";
         /// A call of a callable value.
         CALL_TARGET_VALUE = "CallTarget::Value";
-        /// A member bound to a row of the host registry.
-        BODY_HOST = "FunctionBody::Host";
-        /// An entry that takes a parameter.
-        ENTRY_WITH_PARAMETERS = "entry with parameters";
         /// A constant other than a Bool, U8, Str or Void.
         OTHER_LITERAL = "other literal";
         /// A pattern outside the case and wrapper fragment.
@@ -156,6 +162,11 @@ forms! {
         DYNAMIC_CONTRACT = "non-static contract call";
         /// An intrinsic application or body outside the execution rows.
         OTHER_INTRINSIC = "unsupported intrinsic";
+        /// A host member outside the execution rows, or whose checked error type
+        /// does not have the cases the registry gives the row.
+        OTHER_HOST = "unsupported host operation";
+        /// An entry parameter that is a record of grant leaves.
+        ENTRY_RECORD = "entry parameter that is a record";
     }
 }
 
@@ -167,6 +178,15 @@ pub enum LowerError {
     NotLowered(&'static str),
     /// The specific registry row refused as [`form::OTHER_INTRINSIC`].
     UnsupportedIntrinsic(CompilerIntrinsic),
+    /// The specific registry row refused as [`form::OTHER_HOST`].
+    UnsupportedHost(HostBinding),
+    /// The caller named another number of leaves than the entry takes.
+    LeafCount {
+        /// The parameters of the entry.
+        parameters: usize,
+        /// The names given.
+        leaves: usize,
+    },
     /// The program is not what the checker produces; the text names how.
     Malformed(&'static str),
 }
@@ -183,6 +203,18 @@ impl fmt::Display for LowerError {
                     row.symbol()
                 )
             }
+            Self::UnsupportedHost(row) => {
+                write!(
+                    formatter,
+                    "not lowered: {} {}",
+                    form::OTHER_HOST,
+                    row.symbol()
+                )
+            }
+            Self::LeafCount { parameters, leaves } => write!(
+                formatter,
+                "the entry takes {parameters} grant leaves and {leaves} were named"
+            ),
             Self::Malformed(what) => {
                 write!(formatter, "malformed checked program: {what}")
             }
@@ -192,24 +224,71 @@ impl fmt::Display for LowerError {
 
 impl std::error::Error for LowerError {}
 
-/// Lowers `program` to execution IR.
+/// Lowers `program`, whose entry takes no parameter, to execution IR.
 ///
 /// # Errors
 ///
-/// [`LowerError::NotLowered`] with the first form the walk of the module
-/// documentation meets outside the slice, or [`LowerError::Malformed`] if an
-/// invariant of checked IR is violated.
+/// Those of [`lower_with_leaves`] for no leaf.
 pub fn lower(program: &CheckedProgram) -> Result<Program, LowerError> {
-    lower_counted(program, || {})
+    lower_with_leaves(program, &[])
+}
+
+/// Lowers `program` to execution IR. `leaves` names the grant leaf of each
+/// parameter of the entry, in order, as the binding plan spells it.
+///
+/// # Errors
+///
+/// A refusal, for the first form the walk of the module documentation meets
+/// outside the slice: [`LowerError::UnsupportedIntrinsic`] and
+/// [`LowerError::UnsupportedHost`] for a row of a registry, and
+/// [`LowerError::NotLowered`] for every other form.
+/// [`LowerError::LeafCount`] when `leaves` does not name each parameter, and
+/// [`LowerError::Malformed`] if an invariant of checked IR is violated.
+pub fn lower_with_leaves(
+    program: &CheckedProgram,
+    leaves: &[&str],
+) -> Result<Program, LowerError> {
+    lower_counted(program, leaves, || {})
 }
 
 fn lower_counted(
     program: &CheckedProgram,
+    leaves: &[&str],
     allocated: impl FnMut(),
 ) -> Result<Program, LowerError> {
     let bodies = program.reachable();
     preflight(program, &bodies)?;
-    emit::program(program.module_set(), &bodies, allocated)
+    let params = entry_params(program, leaves)?;
+    let lowered = emit::program(program.module_set(), &bodies, allocated)?;
+    Ok(lowered.with_entry_params(params))
+}
+
+/// The parameters of the entry, each with its leaf's name.
+fn entry_params(
+    program: &CheckedProgram,
+    leaves: &[&str],
+) -> Result<Vec<EntryParam>, LowerError> {
+    let set = program.module_set();
+    let entry = set
+        .functions()
+        .get(program.entry())
+        .ok_or(LowerError::Malformed("unknown entry"))?;
+    let taken = layout::entry_leaves(set, entry.signature.type_info())
+        .ok_or(LowerError::Malformed("an entry parameter is no leaf"))?;
+    if taken.len() != leaves.len() {
+        return Err(LowerError::LeafCount {
+            parameters: taken.len(),
+            leaves: leaves.len(),
+        });
+    }
+    Ok(leaves
+        .iter()
+        .zip(taken)
+        .map(|(leaf, optional)| EntryParam {
+            leaf: (*leaf).to_owned(),
+            optional,
+        })
+        .collect())
 }
 
 fn preflight(program: &CheckedProgram, bodies: &[Body]) -> Result<(), LowerError> {
@@ -227,6 +306,8 @@ fn preflight(program: &CheckedProgram, bodies: &[Body]) -> Result<(), LowerError
 enum Item<'p> {
     Form(&'static str),
     Row(CompilerIntrinsic),
+    /// A host row and the type of the member bound to it.
+    Host(HostBinding, &'p Type),
     Node(&'p Node),
 }
 
@@ -261,7 +342,7 @@ impl<'p> Walk<'p> {
         match body {
             Body::Function(index) => {
                 if let Some(function) = self.set.functions().get(index) {
-                    function_items(function, index == self.entry, &mut items);
+                    function_items(self.set, function, index == self.entry, &mut items);
                 }
             }
             Body::Global(index) => {
@@ -435,6 +516,11 @@ impl Iterator for Walk<'_> {
                         return Some(Err(LowerError::UnsupportedIntrinsic(row)));
                     }
                 }
+                Some(Item::Host(row, member)) => {
+                    if layout::host(self.set, row, member).is_none() {
+                        return Some(Err(LowerError::UnsupportedHost(row)));
+                    }
+                }
                 Some(Item::Node(node)) => self.open(node),
                 None => {
                     let body = *self.bodies.next()?;
@@ -482,6 +568,7 @@ fn takes_parameters(ty: &Type) -> bool {
 
 /// The items of `function`, which is the entry when `entry` is set.
 fn function_items<'p>(
+    set: &CheckedModuleSet,
     function: &'p CheckedFunction,
     entry: bool,
     items: &mut Vec<Item<'p>>,
@@ -499,6 +586,9 @@ fn function_items<'p>(
     } = function;
     if entry && takes_parameters(signature.type_info()) {
         items.push(Item::Form(form::ENTRY_WITH_PARAMETERS));
+        if layout::entry_leaves(set, signature.type_info()).is_none() {
+            items.push(Item::Form(form::ENTRY_RECORD));
+        }
     }
     if matches!(signature.type_info(), Type::Proc(_)) {
         items.push(Item::Form(form::PROCEDURE_BODY));
@@ -513,7 +603,10 @@ fn function_items<'p>(
             intrinsic,
             type_arguments: _,
         } => items.extend([Item::Form(form::BODY_INTRINSIC), Item::Row(*intrinsic)]),
-        FunctionBody::Host(_) => items.push(Item::Form(form::BODY_HOST)),
+        FunctionBody::Host(row) => items.extend([
+            Item::Form(form::BODY_HOST),
+            Item::Host(*row, signature.type_info()),
+        ]),
     }
 }
 
@@ -631,6 +724,30 @@ fn call_items<'p>(
 #[allow(dead_code, clippy::expect_used, clippy::unwrap_used)]
 #[path = "../../vibra-ir/tests/it/fixtures.rs"]
 mod fixtures;
+
+// Prepared targets, shared with the integration tests.
+#[cfg(test)]
+#[allow(dead_code, clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+#[path = "../tests/support/targets.rs"]
+mod targets;
+
+/// No registered operation outside the execution rows leaves a function
+/// behind, and a covered one does.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[test]
+fn an_uncovered_operation_is_refused_before_emission() {
+    for case in &targets::UNCOVERED {
+        let target = case.target();
+        let mut count = 0;
+        let error =
+            lower_counted(&target.program, &targets::leaves(&target), || count += 1)
+                .unwrap_err();
+        assert_eq!(count, 0);
+        assert!(matches!(error, LowerError::UnsupportedHost(_)), "{error}");
+        assert!(error.to_string().ends_with(case.symbol), "{error}");
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -875,15 +992,21 @@ mod tests {
             ]
         );
 
-        // A member bound to a row of the host registry is its own form. It
-        // is reached only through its interface, so it is read here as the
-        // walk reads any function.
+        // A member bound to a row of the host registry names its form, then the
+        // row. It is reached only through its interface, so it is read here as
+        // the walk reads any function.
         let mut host = function("read", signature(Vec::new(), Type::Void), int(0), 0);
         host.body = FunctionBody::Host(HostBinding::Operation(HostOp::FsReadText));
         let mut items = Vec::new();
-        function_items(&host, false, &mut items);
+        function_items(program.module_set(), &host, false, &mut items);
         assert!(
-            matches!(items.as_slice(), [Item::Form(form::BODY_HOST)]),
+            matches!(
+                items.as_slice(),
+                [
+                    Item::Form(form::BODY_HOST),
+                    Item::Host(HostBinding::Operation(HostOp::FsReadText), _)
+                ]
+            ),
             "{items:?}"
         );
     }
@@ -924,7 +1047,7 @@ mod tests {
         .unwrap();
         let program = CheckedProgram::for_entry(set, 0).unwrap();
         let mut count = 0;
-        let error = super::lower_counted(&program, || count += 1).unwrap_err();
+        let error = super::lower_counted(&program, &[], || count += 1).unwrap_err();
         assert_eq!(count, 0);
         assert_eq!(error, super::LowerError::UnsupportedIntrinsic(row));
         assert!(error.to_string().ends_with(&row.symbol()));
@@ -973,7 +1096,7 @@ fn atk_native_refused_before_lowering() {
         [Body::Function(0), Body::Function(1), Body::Function(2)]
     );
     let mut count = 0;
-    let result = lower_counted(&program, || count += 1);
+    let result = lower_counted(&program, &[], || count += 1);
     assert_eq!(count, 0);
     assert_eq!(result, Err(LowerError::NotLowered(form::MATCH)));
 }
@@ -1039,7 +1162,7 @@ fn a_plan_in_a_record_is_refused_before_lowering() {
         .unwrap();
         let program = CheckedProgram::for_entry(set, 1).unwrap();
         let mut count = 0;
-        let result = lower_counted(&program, || count += 1);
+        let result = lower_counted(&program, &[], || count += 1);
         assert_eq!(count, functions);
         assert_eq!(result.err(), expected);
     }

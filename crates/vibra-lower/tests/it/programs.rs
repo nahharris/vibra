@@ -557,7 +557,7 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
             parts.interfaces.push(grant_interface());
             program(
                 parts,
-                function("main", signature(vec![grant], Type::Void), void(), 1),
+                function("main", signature(vec![grant], Type::I32), int(1), 1),
             )
         }),
         (

@@ -41,7 +41,8 @@ Proposed: `vibra_build::build_target`, `vibra_build::build_object`;
 
 ## Ordered tasks
 
-1. `build_object(prepared, target)`: lower the checked program; verify;
+1. `build_object(prepared, target)`: lower the checked program with the
+   names of the entry shape's leaves (`lower_with_leaves`); verify;
    compute the origin table and its digest; encode the launch record
    from the prepared target's plan, entry shape, ceiling, and header,
    and the span of the target's `name` value in the project file, the

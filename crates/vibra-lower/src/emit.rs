@@ -5,12 +5,12 @@
 use std::collections::BTreeMap;
 use vibra_exec::{
     Block, BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst, IntOp,
-    ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
+    ObjectKind, OriginId, Program, ReplyShape, ScalarClass, ScalarOp, Slot, Terminator,
 };
 use vibra_ir::{
     Body, CheckedModuleSet, Construction, Expr, FunctionBody, Guard, Node, Pattern,
     SourceOrigin, Type,
-    external::{CompilerIntrinsic, IntegerType},
+    external::{CompilerIntrinsic, IntegerType, host::HostOp},
 };
 
 use super::{
@@ -96,6 +96,7 @@ struct Frame<'a> {
 enum Input<'a> {
     Source(&'a Node),
     Registry(CompilerIntrinsic, &'a SourceOrigin),
+    Host(HostOp, ReplyShape, &'a SourceOrigin),
 }
 
 enum Task<'a> {
@@ -156,8 +157,11 @@ impl Frame<'_> {
                     FunctionBody::Intrinsic { intrinsic, .. } => {
                         Input::Registry(*intrinsic, &function.origin)
                     }
-                    FunctionBody::Host(_) => {
-                        return Err(Malformed("unexpected host body"));
+                    FunctionBody::Host(row) => {
+                        let (op, shape) =
+                            layout::host(set, *row, function.signature.type_info())
+                                .ok_or(Malformed("unsupported host body"))?;
+                        Input::Host(op, shape, &function.origin)
                     }
                 };
                 (
@@ -206,6 +210,24 @@ impl Frame<'_> {
             }
             Input::Registry(row, origin) => {
                 frame.intrinsic(origin, dst, row, (0..params).map(Slot).collect());
+                frame.return_value(origin, dst)?;
+            }
+            Input::Host(op, shape, origin) => {
+                let mut operands = (0..params).map(Slot);
+                let grant = operands.next().ok_or(Malformed("missing receiver"))?;
+                let resume = frame.block()?;
+                frame.end(
+                    origin,
+                    Terminator::Host {
+                        op,
+                        grant,
+                        args: operands.collect(),
+                        shape,
+                        dst,
+                        resume,
+                    },
+                )?;
+                frame.current = Some(resume);
                 frame.return_value(origin, dst)?;
             }
         }

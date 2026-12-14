@@ -66,7 +66,14 @@ pub(super) fn checked(source: &str) -> (WorkspaceCapture, CheckedProgram) {
 /// of the module `source`, which is public.
 #[allow(dead_code)]
 pub(super) fn checked_test(source: &str) -> CheckedProgram {
-    let capture = captured(source, Some(TEST));
+    checked_test_with(source, TEST)
+}
+
+/// The program whose entry is the body of the one test of `test`, beside the
+/// module `source`.
+#[allow(dead_code)]
+pub(super) fn checked_test_with(source: &str, test: &str) -> CheckedProgram {
+    let capture = captured(source, Some(test));
     let snapshot = capture
         .snapshot()
         .unwrap_or_else(|| panic!("{:?}", capture.diagnostics()));

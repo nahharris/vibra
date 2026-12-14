@@ -369,14 +369,15 @@ pub(crate) struct Gathered {
 }
 
 /// A closed dispatch key selects one implementation. An interface value
-/// carries its evidence at runtime. Structural conformance without a named
-/// implementation can involve several component implementations.
+/// carries its evidence at runtime, unless the only value it can hold is a
+/// sealed grant. Structural conformance without a named implementation can
+/// involve several component implementations.
 fn static_target(tables: &Tables<'_>, call: &ContractCall) -> Option<usize> {
-    if call.receiver.is_interface_value()
-        || call.receiver.is_open()
-        || call.arguments.iter().any(Type::is_open)
-    {
+    if call.receiver.is_open() || call.arguments.iter().any(Type::is_open) {
         return None;
+    }
+    if call.receiver.is_interface_value() {
+        return sealed_target(tables, call);
     }
     let (implementation, _) = select_implementation(
         tables.implementations,
@@ -393,6 +394,28 @@ fn static_target(tables: &Tables<'_>, call: &ContractCall) -> Option<usize> {
             .member(&call.member)?
             .default
     })
+}
+
+/// The host-bound member a call on an interface value enters when no type of
+/// the set implements the interface. A host-bound member is the
+/// implementation of sealed grants, so a grant is then the only value the
+/// receiver can be. One implementation is enough to leave the choice to the
+/// value: a package's in-memory model of an interface is held as that
+/// interface too (`docs/spec/03-effects.md`, "Operation interfaces").
+fn sealed_target(tables: &Tables<'_>, call: &ContractCall) -> Option<usize> {
+    let implemented = tables
+        .implementations
+        .iter()
+        .any(|implementation| implementation.contract().interface == call.interface);
+    if implemented {
+        return None;
+    }
+    let default = tables
+        .interfaces
+        .get(&call.interface)?
+        .member(&call.member)?
+        .default;
+    default.filter(|_| host_bound(tables, default))
 }
 
 pub(crate) fn contract_targets(
