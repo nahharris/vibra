@@ -107,6 +107,7 @@ pub const GENERATED: &[InstKind] = &[
     InstKind::Cell,
     InstKind::Variant,
     InstKind::Function,
+    InstKind::Plan,
     InstKind::Jump,
     InstKind::Branch,
     InstKind::Switch,
@@ -116,6 +117,7 @@ pub const GENERATED: &[InstKind] = &[
     InstKind::Return,
     InstKind::Trap,
     InstKind::EntryParams,
+    InstKind::Await,
 ];
 
 /// Refuses, before anything is generated, a program that holds a kind

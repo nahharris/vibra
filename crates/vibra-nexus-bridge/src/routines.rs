@@ -92,6 +92,16 @@ pub const ROUTINES: &[Routine] = &[
         methods: &["tail_call_value"],
     },
     Routine {
+        name: "nexus_await",
+        signature: "uint32_t nexus_await(NexusContext *, uint32_t plan, uint32_t origin, uint32_t dst, uint32_t resume)",
+        methods: &["await_plan"],
+    },
+    Routine {
+        name: "nexus_tail_await",
+        signature: "uint32_t nexus_tail_await(NexusContext *, uint32_t plan, uint32_t origin)",
+        methods: &["tail_await"],
+    },
+    Routine {
         name: "nexus_ret",
         signature: "uint32_t nexus_ret(NexusContext *, uint32_t slot)",
         methods: &["ret"],
@@ -162,6 +172,11 @@ pub const ROUTINES: &[Routine] = &[
         methods: &["make_function"],
     },
     Routine {
+        name: "nexus_plan",
+        signature: "uint32_t nexus_plan(NexusContext *, uint32_t dst, uint32_t function, const uint32_t *captures, uint32_t count)",
+        methods: &["plan"],
+    },
+    Routine {
         name: "nexus_branch",
         signature: "uint64_t nexus_branch(NexusContext *, uint32_t cond, uint32_t then_block, uint32_t else_block)",
         methods: &["branch"],
@@ -200,8 +215,8 @@ impl Session<'_, '_> {
         }
     }
 
-    /// A function a direct transfer may name: no environment, and exactly
-    /// `count` parameters.
+    /// A function a direct transfer or a plan may name: no environment, and
+    /// exactly `count` parameters.
     fn direct(&mut self, function: u32, count: usize) -> Done<FunctionInfo> {
         let info = self.function(function)?;
         if info.env || usize::try_from(info.params).ok() != Some(count) {
@@ -424,6 +439,52 @@ pub unsafe extern "C" fn nexus_tail_call_value(
     routine(ctx, |session| {
         let args = session.operands(args, argc)?;
         session.ctx.tail_call_value(callee, args)?;
+        Ok(STATUS_CONTINUE)
+    })
+}
+
+/// An `await` of the plan in the borrowed slot `plan`, at origin ordinal
+/// `origin`: a new invocation of the plan's function over copies of its
+/// captures, after which the caller continues at block `resume` with the result
+/// in the empty slot `dst`. A checkpoint: answer `STATUS_CONTINUE` and return
+/// from the step. A `plan` that holds no plan and a `dst` that is full are
+/// defects at `origin`.
+///
+/// # Safety
+///
+/// The contract of the module.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nexus_await(
+    ctx: *mut NexusContext,
+    plan: u32,
+    origin: u32,
+    dst: u32,
+    resume: u32,
+) -> u32 {
+    routine(ctx, |session| {
+        let origin = session.origin(origin)?;
+        let resume = session.block(resume)?;
+        session.ctx.await_plan(plan, origin, dst, resume)?;
+        Ok(STATUS_CONTINUE)
+    })
+}
+
+/// An `await` in tail position: the new invocation of the plan in the borrowed
+/// slot `plan` replaces the running frame. A checkpoint. A `plan` that holds no
+/// plan is a defect at `origin`.
+///
+/// # Safety
+///
+/// The contract of the module.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nexus_tail_await(
+    ctx: *mut NexusContext,
+    plan: u32,
+    origin: u32,
+) -> u32 {
+    routine(ctx, |session| {
+        let origin = session.origin(origin)?;
+        session.ctx.tail_await(plan, origin)?;
         Ok(STATUS_CONTINUE)
     })
 }
@@ -731,6 +792,30 @@ pub unsafe extern "C" fn nexus_function(
         session
             .ctx
             .make_function(dst, function, info.slots, info.params, captures)?;
+        Ok(STATUS_CONTINUE)
+    })
+}
+
+/// Builds a plan over `function`, holding the consumed capture list, and writes
+/// it to the empty slot `dst`. No frame is pushed: the function runs at an
+/// `await`. `function` must take `count` parameters and no environment, and a
+/// capture list that names a slot twice or names `dst` is a defect.
+///
+/// # Safety
+///
+/// The contract of the module.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nexus_plan(
+    ctx: *mut NexusContext,
+    dst: u32,
+    function: u32,
+    captures: *const u32,
+    count: u32,
+) -> u32 {
+    routine(ctx, |session| {
+        let captures = session.operands(captures, count)?;
+        let info = session.direct(function, captures.len())?;
+        session.ctx.plan(dst, function, info.slots, captures)?;
         Ok(STATUS_CONTINUE)
     })
 }

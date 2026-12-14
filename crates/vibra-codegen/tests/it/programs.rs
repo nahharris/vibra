@@ -580,6 +580,109 @@ pub fn entry_two() -> Program {
     entry_of_two_leaves("@dir", ("@log", 1, 0))
 }
 
+fn plan(dst: u32, function: u32, captures: &[u32]) -> Inst {
+    Inst::Plan {
+        dst: Slot(dst),
+        function: FuncId(function),
+        captures: captures.iter().copied().map(Slot).collect(),
+    }
+}
+
+/// An `await` of the plan in `plan` at `origin`: in tail position, or with the
+/// slot of its result and the block that goes on.
+fn awaiting(plan: u32, origin: u32, next: Option<(u32, u32)>) -> Terminator {
+    let callee = Callee::Plan {
+        plan: Slot(plan),
+        origin: OriginId(origin),
+    };
+    let args = Vec::new();
+    match next {
+        Some((dst, resume)) => Terminator::Call {
+            callee,
+            args,
+            dst: Slot(dst),
+            resume: BlockId(resume),
+        },
+        None => Terminator::TailCall { callee, args },
+    }
+}
+
+/// Plans at each position: built over no capture and over two, and released
+/// without an `await`; awaited once, then again after a call of a function;
+/// captured by a plan that awaits it in tail position; and awaited in tail
+/// position by the entry. Each `await` of the entry but the last is in the
+/// middle of a body: instructions come before it and after it.
+pub fn plans() -> Program {
+    let main = function(
+        "main",
+        0,
+        false,
+        6,
+        vec![
+            block(
+                vec![
+                    Inst::Scalar {
+                        dst: Slot(0),
+                        class: ScalarClass::I32,
+                        bits: 7,
+                    },
+                    constant(1, 0),
+                    plan(2, 1, &[0, 1]),
+                    plan(3, 4, &[]),
+                    drop(3),
+                ],
+                awaiting(2, 1, Some((4, 1))),
+            ),
+            block(
+                vec![drop(4)],
+                Terminator::Call {
+                    callee: Callee::Direct(FuncId(3)),
+                    args: Vec::new(),
+                    dst: Slot(5),
+                    resume: BlockId(2),
+                },
+            ),
+            block(vec![drop(5)], awaiting(2, 2, Some((4, 3)))),
+            block(
+                vec![drop(4), plan(3, 2, &[2])],
+                awaiting(3, 1, Some((5, 4))),
+            ),
+            block(
+                vec![drop(5), drop(3), plan(3, 4, &[])],
+                awaiting(3, 2, None),
+            ),
+        ],
+    );
+    let leaf = function(
+        "leaf",
+        2,
+        false,
+        3,
+        vec![block(vec![build(2, ObjectKind::Wrapper, 0, &[0])], ret(2))],
+    );
+    let outer = function(
+        "outer",
+        1,
+        false,
+        1,
+        vec![block(Vec::new(), awaiting(0, 2, None))],
+    );
+    let unit = function("unit", 0, false, 1, vec![block(vec![scalar(0, 0)], ret(0))]);
+    let last = function(
+        "last",
+        0,
+        false,
+        2,
+        vec![block(exit_code(1, 4).to_vec(), ret(1))],
+    );
+    program(vec![main, leaf, outer, unit, last])
+        .with_constants(vec![Constant::Str("held".to_owned())])
+        .with_origins(vec![
+            origin("app/main.vib", 10, 11),
+            origin("app/main.vib", 20, 21),
+        ])
+}
+
 /// The programs the determinism and object-shape tests use.
 pub fn all() -> Vec<(&'static str, Program)> {
     vec![
@@ -592,6 +695,7 @@ pub fn all() -> Vec<(&'static str, Program)> {
         ("entry-required", entry_required()),
         ("entry-optional", entry_optional()),
         ("entry-two", entry_two()),
+        ("plans", plans()),
     ]
 }
 

@@ -72,18 +72,18 @@ fn a_program_built_for_another_abi_is_refused_by_the_launcher() {
     program.functions = vec![];
     assert_eq!(
         refused(&program),
-        Refusal::Abi(Mismatch::new("the version", 4, 3))
+        Refusal::Abi(Mismatch::new("the version", 5, 4))
     );
 }
 
-/// The ABI before this one: its descriptor has another layout.
-const PREVIOUS_ABI: u32 = 2;
+/// The ABI before this one: its list of routines is shorter.
+const PREVIOUS_ABI: u32 = 3;
 
 /// A descriptor of the previous ABI is refused before any code runs, whether
 /// or not the rest of it would pass.
 #[test]
 fn the_previous_abi_is_refused_before_any_code_runs() {
-    let refusal = Refusal::Abi(Mismatch::new("the version", 2, 3));
+    let refusal = Refusal::Abi(Mismatch::new("the version", 3, 4));
     // A whole program, which would run if it were admitted.
     let mut program = demo();
     program.abi = PREVIOUS_ABI;
@@ -840,7 +840,7 @@ fn a_descriptor_of_the_old_layout_is_refused_by_its_version() {
     };
     for flag in [0, 1, 2] {
         let old = OldDescriptor {
-            words: [PREVIOUS_ABI, 0, 0, flag],
+            words: [2, 0, 0, flag],
             tables: [nowhere; 5],
             after: [u64::MAX; 12],
         };
@@ -851,7 +851,7 @@ fn a_descriptor_of_the_old_layout_is_refused_by_its_version() {
         let descriptor = unsafe { &*std::ptr::from_ref(&old).cast::<VibraProgram>() };
         assert_eq!(
             refused_descriptor(descriptor),
-            Refusal::Abi(Mismatch::new("the version", 2, 3)),
+            Refusal::Abi(Mismatch::new("the version", 2, 4)),
             "the flag {flag}"
         );
     }
@@ -1181,7 +1181,7 @@ fn every_fact_holds(fixture: &Fixture) -> bool {
         .iter()
         .map(|leaf| (leaf.name.as_str(), leaf.optional));
     let entry = row(fixture.entry).is_some_and(|row| row.params == 2 && row.env == 0);
-    fixture.abi == 3
+    fixture.abi == 4
         && registry
         && counts
         && target

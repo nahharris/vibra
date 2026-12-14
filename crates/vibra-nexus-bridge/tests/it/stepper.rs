@@ -1164,3 +1164,405 @@ fn the_launcher_steps_nothing_of_an_admitted_entry_with_an_unbound_leaf() {
     assert_eq!(fixture::steps(), before, "no step function was called");
     assert_eq!(host.requests, 0, "no request was made of the host");
 }
+
+// -- plans ---------------------------------------------------------------------
+//
+// The programs of `crates/vibra-nexus-eval/tests/it/plans.rs` and of its
+// support module, as execution IR and as the step functions of `fixture`.
+
+use crate::fixture::{Planned, Visit};
+use vibra_nexus::Invocation;
+
+fn plan(dst: u32, function: u32, captures: &[u32]) -> Inst {
+    Inst::Plan {
+        dst: Slot(dst),
+        function: FuncId(function),
+        captures: captures.iter().copied().map(Slot).collect(),
+    }
+}
+
+fn await_plan(plan: u32, origin: u32, dst: u32, resume: u32) -> Terminator {
+    Terminator::Call {
+        callee: Callee::Plan {
+            plan: Slot(plan),
+            origin: OriginId(origin),
+        },
+        args: Vec::new(),
+        dst: Slot(dst),
+        resume: BlockId(resume),
+    }
+}
+
+fn tail_await(plan: u32, origin: u32) -> Terminator {
+    Terminator::TailCall {
+        callee: Callee::Plan {
+            plan: Slot(plan),
+            origin: OriginId(origin),
+        },
+        args: Vec::new(),
+    }
+}
+
+fn held_text(dst: u32) -> Inst {
+    Inst::Constant {
+        dst: Slot(dst),
+        constant: ConstId(0),
+    }
+}
+
+/// The blocks of the entry of [`plans`].
+fn plans_main(planned: Planned) -> Vec<Block> {
+    let captured = || vec![code(0, 7), held_text(1), plan(2, fixture::LEAF, &[0, 1])];
+    let last = || block(Vec::new(), ret(0));
+    let once = |term| vec![block(captured(), term), last()];
+    match planned {
+        Planned::Dropped => vec![block(
+            vec![
+                plan(0, fixture::TRAPS_0, &[]),
+                drop(0),
+                code(0, 9),
+                held_text(1),
+                plan(2, fixture::TRAPS_2, &[0, 1]),
+                drop(2),
+                code(0, 7),
+                wrap(1, 0),
+            ],
+            ret(1),
+        )],
+        Planned::Rebuilt => vec![block(
+            vec![scalar(0, fixture::REBUILT)],
+            tail_call(fixture::REPEAT, &[0]),
+        )],
+        Planned::Empty => vec![
+            block(
+                vec![plan(2, fixture::EMPTY_LEAF, &[])],
+                await_plan(2, 1, 0, 1),
+            ),
+            last(),
+        ],
+        Planned::Once => once(await_plan(2, 1, 0, 1)),
+        Planned::Tail => vec![block(captured(), tail_await(2, 1))],
+        Planned::Twice => vec![
+            block(captured(), await_plan(2, 1, 0, 1)),
+            block(vec![drop(0)], await_plan(2, 2, 0, 2)),
+            last(),
+        ],
+        Planned::Nested | Planned::NestedTail => {
+            let mut insts = captured();
+            insts.push(plan(3, fixture::OUTER, &[2]));
+            vec![block(insts, await_plan(3, 1, 0, 1)), last()]
+        }
+        Planned::Between => vec![
+            block(captured(), await_plan(2, 1, 0, 1)),
+            block(Vec::new(), call(fixture::PASS, &[0], 0, 2)),
+            block(vec![drop(0)], await_plan(2, 2, 0, 3)),
+            last(),
+        ],
+    }
+}
+
+/// A function that returns the `ExitCode` 7.
+fn empty_leaf() -> Function {
+    let body = block(vec![code(0, 7), wrap(1, 0)], ret(1));
+    function("emptyLeaf", 0, false, 2, vec![body])
+}
+
+/// An entry that does what `planned` says.
+fn plans(planned: Planned) -> Program {
+    let outer = if planned == Planned::NestedTail {
+        vec![block(Vec::new(), tail_await(0, 2))]
+    } else {
+        vec![
+            block(Vec::new(), await_plan(0, 2, 1, 1)),
+            block(Vec::new(), ret(1)),
+        ]
+    };
+    let traps = |name: &str, params: u32| {
+        let term = Terminator::Trap {
+            trap: Trap::InvalidCheckedProgram,
+            origin: OriginId::NONE,
+        };
+        function(name, params, false, params, vec![block(Vec::new(), term)])
+    };
+    let repeat = vec![
+        block(
+            vec![plan(1, fixture::TRAPS_0, &[])],
+            Terminator::Branch {
+                cond: Slot(0),
+                then_block: BlockId(1),
+                else_block: BlockId(2),
+            },
+        ),
+        block(
+            vec![scalar(2, 1), op(3, ScalarOp::I64Sub, 0, 2)],
+            tail_call(fixture::REPEAT, &[3]),
+        ),
+        block(vec![code(2, 7), wrap(3, 2)], ret(3)),
+    ];
+    Program::new(
+        vec![
+            function("main", 0, false, 4, plans_main(planned)),
+            function("leaf", 2, false, 3, vec![block(vec![wrap(2, 0)], ret(2))]),
+            function("outer", 1, false, 2, outer),
+            function("pass", 1, false, 1, vec![block(Vec::new(), ret(0))]),
+            empty_leaf(),
+            traps("traps0", 0),
+            traps("traps2", 2),
+            function("repeat", 1, false, 5, repeat),
+        ],
+        FuncId(0),
+    )
+    .with_constants(vec![Constant::Str("held".to_owned())])
+    .with_origins(vec![origin(10), origin(20)])
+}
+
+/// `links` awaits, each in the body the one before it started, and each in
+/// tail position or none.
+fn chain(links: u64, tail: bool) -> Program {
+    let awaits = || {
+        if tail {
+            tail_await(5, 1)
+        } else {
+            await_plan(5, 1, 6, 1)
+        }
+    };
+    let mut main = vec![block(
+        vec![scalar(4, links - 1), plan(5, 1, &[4])],
+        awaits(),
+    )];
+    // A block an `await` goes on at exists only where one does: every block of
+    // a program is reachable.
+    let after = if tail { 0 } else { 1 };
+    if !tail {
+        main.push(block(Vec::new(), ret(6)));
+    }
+    let mut link = vec![block(
+        vec![scalar(1, 0), op(2, ScalarOp::I64Eq, 0, 1)],
+        Terminator::Branch {
+            cond: Slot(2),
+            then_block: BlockId(1 + after),
+            else_block: BlockId(2 + after),
+        },
+    )];
+    if !tail {
+        link.push(block(Vec::new(), ret(6)));
+    }
+    link.push(block(vec![code(6, 7), wrap(7, 6)], ret(7)));
+    link.push(block(
+        vec![
+            scalar(3, 1),
+            op(4, ScalarOp::I64Sub, 0, 3),
+            plan(5, 1, &[4]),
+        ],
+        awaits(),
+    ));
+    Program::new(
+        vec![
+            function("main", 0, false, 8, main),
+            function("link", 1, false, 8, link),
+        ],
+        FuncId(0),
+    )
+    .with_origins(vec![origin(10), origin(20)])
+}
+
+/// An entry that awaits what it reads from a wrapper, a plan or a tuple.
+fn awaits_a_cell(valid: bool, tail: bool) -> Program {
+    let value = if valid {
+        plan(0, 1, &[])
+    } else {
+        build(0, ObjectKind::Tuple, &[])
+    };
+    let insts = vec![value, wrap(1, 0), cell(2, 1)];
+    let blocks = if tail {
+        vec![block(insts, tail_await(2, 1))]
+    } else {
+        vec![
+            block(insts, await_plan(2, 1, 0, 1)),
+            block(Vec::new(), ret(0)),
+        ]
+    };
+    Program::new(
+        vec![function("main", 0, false, 3, blocks), empty_leaf()],
+        FuncId(0),
+    )
+    .with_origins(vec![origin(10), origin(20)])
+}
+
+/// [`both_ways`], and the frame of each step of the two runs at each quota:
+/// the function, the block it resumes at, its invocation, and the depth. They
+/// are one sequence, which is answered.
+fn watched_ways(
+    name: &str,
+    program: &Program,
+    generated: impl Fn() -> Fixture,
+    limit: u64,
+) -> (Left, Vec<Visit>) {
+    let left = both_ways(name, program, &generated, &[], limit);
+    let code = Evaluator::new(program).expect("valid execution IR");
+    let [sliced, whole] = QUOTAS.map(|quota| {
+        let run = code.entry(&[], quota, limit);
+        let (stepped, expected) = fixture::watch_entry(&run, code.globals());
+        let (ran, visits) = fixture::watch_bridge(&generated(), limit, quota);
+        assert_eq!(ran, stepped, "{name}, quota {quota}");
+        assert_eq!(visits.len(), expected.len(), "{name}, quota {quota}");
+        for (step, pair) in visits.iter().zip(&expected).enumerate() {
+            assert_eq!(pair.0, pair.1, "{name}, quota {quota}, step {step}");
+        }
+        visits
+    });
+    assert!(sliced == whole, "{name}: the quota's steps");
+    (left, whole)
+}
+
+/// The activations among `visits`, each where its function starts: the
+/// function, its invocation's ordinal, parent, and origin, and the depth.
+fn activations(visits: &[Visit]) -> Vec<(u32, u64, Option<u64>, u32, usize)> {
+    visits
+        .iter()
+        .filter(|visit| visit.resume == 0)
+        .map(|visit| {
+            let Invocation {
+                ordinal,
+                parent,
+                origin,
+            } = visit.invocation;
+            (visit.function, ordinal, parent, origin, visit.depth)
+        })
+        .collect()
+}
+
+/// 06 Native execution: "The stepper and generated code share these
+/// transfers." Each position of a plan, built and awaited, on step functions
+/// written by hand and on the stepper. The ordinals and the parents are those
+/// of questions Q14: building runs nothing, each `await` takes the next
+/// ordinal, and its parent is the invocation whose body performed it, in tail
+/// position too. A function called between two awaits is part of its caller's
+/// invocation.
+#[test]
+fn a_plan_runs_the_same_on_generated_code_and_on_the_stepper() {
+    use fixture::{EMPTY_LEAF, LEAF, OUTER, PASS, REPEAT};
+    let entry = (0, 1, None, 0, 1);
+    let first = (LEAF, 2, Some(1), 1, 2);
+    for planned in fixture::PLANNED {
+        let name = format!("{planned:?}");
+        let (left, visits) =
+            watched_ways(&name, &plans(planned), || fixture::plans(planned), LIMIT);
+        assert_eq!(left.entered, Entered::Returned(7), "{name}");
+        assert_eq!(left.ran.live, 0, "{name}: a finished run holds nothing");
+        let expected = match planned {
+            Planned::Dropped => vec![entry],
+            Planned::Rebuilt => {
+                let calls = usize::try_from(fixture::REBUILT).unwrap() + 1;
+                let mut all = vec![entry];
+                all.extend(vec![(REPEAT, 1, None, 0, 1); calls]);
+                all
+            }
+            Planned::Empty => vec![entry, (EMPTY_LEAF, 2, Some(1), 1, 2)],
+            Planned::Once => vec![entry, first],
+            Planned::Tail => vec![entry, (LEAF, 2, Some(1), 1, 1)],
+            Planned::Twice => vec![entry, first, (LEAF, 3, Some(1), 2, 2)],
+            Planned::Between => vec![
+                entry,
+                first,
+                (PASS, 1, None, 0, 2),
+                (LEAF, 3, Some(1), 2, 2),
+            ],
+            Planned::Nested => {
+                vec![entry, (OUTER, 2, Some(1), 1, 2), (LEAF, 3, Some(2), 2, 3)]
+            }
+            Planned::NestedTail => {
+                vec![entry, (OUTER, 2, Some(1), 1, 2), (LEAF, 3, Some(2), 2, 2)]
+            }
+        };
+        assert_eq!(activations(&visits), expected, "{name}");
+        let tail_transfers = match planned {
+            Planned::Rebuilt => fixture::REBUILT + 1,
+            Planned::Tail | Planned::NestedTail => 1,
+            _ => 0,
+        };
+        assert_eq!(left.ran.stats.tail_transfers, tail_transfers, "{name}");
+    }
+}
+
+/// 06 Native execution: "The dispatcher owns push, replace, and pop. No
+/// generated Vibra call consumes another native stack frame directly." A chain
+/// of 100,000 awaits in tail position runs in one frame of the context, and one
+/// of 10,000 nested awaits in a frame of the context each; in both, every step,
+/// the innermost with them, is at the native stack depth of the first.
+#[test]
+fn an_await_takes_no_native_frame() {
+    for (links, tail) in [(100_000, true), (10_000, false)] {
+        let name = format!("{links} awaits, tail {tail}");
+        let left = both_ways(
+            &name,
+            &chain(links, tail),
+            || fixture::chain(links, tail),
+            &[],
+            LIMIT,
+        );
+        assert_eq!(left.entered, Entered::Returned(7), "{name}");
+        assert_eq!(left.ran.live, 0, "{name}");
+        let (depth, tail_transfers) = if tail {
+            (1, links)
+        } else {
+            (usize::try_from(links).unwrap() + 1, 0)
+        };
+        assert_eq!(left.ran.stats.max_depth, depth, "{name}");
+        assert_eq!(left.ran.stats.tail_transfers, tail_transfers, "{name}");
+        for quota in QUOTAS {
+            let fixture = fixture::chain(links, tail);
+            let before = fixture::steps();
+            let ran = run_bridge(&fixture, LIMIT, quota);
+            assert_eq!(ran.outcome, Outcome::Completed, "{name}");
+            // One step of the entry and one of each link, and one more of each
+            // but the innermost that goes on after its `await`.
+            let steps = if tail { links + 1 } else { 2 * links + 1 };
+            assert_eq!(fixture::steps() - before, steps, "{name}");
+            assert_eq!(fixture::stack_spread(), 0, "{name}, quota {quota}");
+        }
+    }
+    // The measure sees native frames where there are some.
+    assert_eq!(fixture::native_spread(0), 0);
+    let (one, ten) = (fixture::native_spread(1), fixture::native_spread(10));
+    assert!(0 < one && one < ten, "{one} and {ten} bytes");
+}
+
+/// Awaits past the limit of the context are memory exhaustion on both.
+#[test]
+fn nested_awaits_past_the_limit_are_exhaustion_on_both() {
+    let left = both_ways(
+        "nested awaits past the limit",
+        &chain(10_000, false),
+        || fixture::chain(10_000, false),
+        &[],
+        64 * 1024,
+    );
+    assert_eq!(left.entered, Entered::MemoryExhausted);
+}
+
+/// A value read from an object may be any reference. Questions, Q14: "Awaiting
+/// a value that is no plan is a defect of the toolchain", at the origin of the
+/// `await`, on both; a plan read so is awaited.
+#[test]
+fn a_tuple_awaited_is_the_same_defect_on_both() {
+    for tail in [false, true] {
+        for valid in [true, false] {
+            let name = format!("valid {valid}, tail {tail}");
+            let (left, visits) = watched_ways(
+                &name,
+                &awaits_a_cell(valid, tail),
+                || fixture::awaits_a_cell(valid, tail),
+                LIMIT,
+            );
+            if valid {
+                assert_eq!(left.entered, Entered::Returned(7), "{name}");
+                assert_eq!(left.ran.live, 0, "{name}");
+            } else {
+                let defect = (Trap::InvalidCheckedProgram, Some(origin(10)));
+                assert_eq!(left.trap(), Some(defect), "{name}");
+                assert_eq!(visits.len(), 1, "{name}: no invocation started");
+            }
+        }
+    }
+}

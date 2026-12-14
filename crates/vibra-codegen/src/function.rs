@@ -75,7 +75,9 @@ pub const fn op_code(op: ScalarOp) -> u32 {
 /// calls, by name, in the order of that list. A kind whose arm chooses between
 /// two routines lists both. `Jump`, which is a jump inside the step function,
 /// lists none, and so does `EntryParams`, which has no arm: the parameters of
-/// the entry are slots of its frame, and no code is emitted for them.
+/// the entry are slots of its frame, and no code is emitted for them. `Await`
+/// is a Call or a TailCall whose callee is a plan, so its two routines are
+/// named in the arms of those two terminators, under the plan callee.
 ///
 /// An arm names a routine only through `routine!`, which names the arm's kind
 /// and compiles only when this table lists the routine under the kind. Each
@@ -95,6 +97,7 @@ pub const CALLS: &[(InstKind, &[&str])] = &[
     (InstKind::Cell, &["nexus_cell"]),
     (InstKind::Variant, &["nexus_variant"]),
     (InstKind::Function, &["nexus_function"]),
+    (InstKind::Plan, &["nexus_plan"]),
     (InstKind::Jump, &[]),
     (InstKind::Branch, &["nexus_branch"]),
     (InstKind::Switch, &["nexus_switch"]),
@@ -107,6 +110,7 @@ pub const CALLS: &[(InstKind, &[&str])] = &[
     (InstKind::Return, &["nexus_ret"]),
     (InstKind::Trap, &["nexus_trap"]),
     (InstKind::EntryParams, &[]),
+    (InstKind::Await, &["nexus_await", "nexus_tail_await"]),
 ];
 
 const fn same(left: &[u8], right: &[u8]) -> bool {
@@ -497,6 +501,18 @@ impl Translator<'_, '_, '_> {
                     &[ctx, dst, function, captures, length],
                 )
             }
+            Inst::Plan {
+                dst,
+                function,
+                captures,
+            } => {
+                let (captures, length) = self.list(&slots(captures))?;
+                let (dst, function) = (self.imm32(dst.0), self.imm32(function.0));
+                self.checked(
+                    routine!(Plan, "nexus_plan"),
+                    &[ctx, dst, function, captures, length],
+                )
+            }
             // A kind outside `GENERATED`, which emission refuses before it
             // translates anything.
             other => Err(EmitError::Unsupported(other.kind().name())),
@@ -573,10 +589,10 @@ impl Translator<'_, '_, '_> {
                 dst,
                 resume,
             } => {
-                let (list, length) = self.list(&slots(args))?;
                 let (dst, resume) = (self.imm32(dst.0), self.imm32(resume.0));
                 match callee {
                     Callee::Direct(function) => {
+                        let (list, length) = self.list(&slots(args))?;
                         let function = self.imm32(function.0);
                         self.finishing(
                             routine!(Call, "nexus_call"),
@@ -584,35 +600,51 @@ impl Translator<'_, '_, '_> {
                         )
                     }
                     Callee::Indirect(slot) => {
+                        let (list, length) = self.list(&slots(args))?;
                         let slot = self.imm32(slot.0);
                         self.finishing(
                             routine!(Call, "nexus_call_value"),
                             &[ctx, slot, list, length, dst, resume],
                         )
                     }
-                    _ => Err(EmitError::Unsupported("a callee")),
-                }
-            }
-            Terminator::TailCall { callee, args } => {
-                let (list, length) = self.list(&slots(args))?;
-                match callee {
-                    Callee::Direct(function) => {
-                        let function = self.imm32(function.0);
+                    // Verification gives an `await` no operand: the plan
+                    // holds them.
+                    Callee::Plan { plan, origin } => {
+                        let (plan, origin) = (self.imm32(plan.0), self.imm32(origin.0));
                         self.finishing(
-                            routine!(TailCall, "nexus_tail_call"),
-                            &[ctx, function, list, length],
-                        )
-                    }
-                    Callee::Indirect(slot) => {
-                        let slot = self.imm32(slot.0);
-                        self.finishing(
-                            routine!(TailCall, "nexus_tail_call_value"),
-                            &[ctx, slot, list, length],
+                            routine!(Await, "nexus_await"),
+                            &[ctx, plan, origin, dst, resume],
                         )
                     }
                     _ => Err(EmitError::Unsupported("a callee")),
                 }
             }
+            Terminator::TailCall { callee, args } => match callee {
+                Callee::Direct(function) => {
+                    let (list, length) = self.list(&slots(args))?;
+                    let function = self.imm32(function.0);
+                    self.finishing(
+                        routine!(TailCall, "nexus_tail_call"),
+                        &[ctx, function, list, length],
+                    )
+                }
+                Callee::Indirect(slot) => {
+                    let (list, length) = self.list(&slots(args))?;
+                    let slot = self.imm32(slot.0);
+                    self.finishing(
+                        routine!(TailCall, "nexus_tail_call_value"),
+                        &[ctx, slot, list, length],
+                    )
+                }
+                Callee::Plan { plan, origin } => {
+                    let (plan, origin) = (self.imm32(plan.0), self.imm32(origin.0));
+                    self.finishing(
+                        routine!(Await, "nexus_tail_await"),
+                        &[ctx, plan, origin],
+                    )
+                }
+                _ => Err(EmitError::Unsupported("a callee")),
+            },
             Terminator::Global {
                 global,
                 dst,

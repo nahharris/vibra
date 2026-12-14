@@ -29,6 +29,7 @@ pub fn inst_routine(inst: &Inst) -> &'static str {
         Inst::Cell { .. } => "nexus_cell",
         Inst::Variant { .. } => "nexus_variant",
         Inst::Function { .. } => "nexus_function",
+        Inst::Plan { .. } => "nexus_plan",
         other => panic!("{} has no routine written out", other.kind().name()),
     }
 }
@@ -55,6 +56,14 @@ pub fn terminator_routine(term: &Terminator) -> Option<&'static str> {
             callee: Callee::Indirect(_),
             ..
         } => "nexus_tail_call_value",
+        Terminator::Call {
+            callee: Callee::Plan { .. },
+            ..
+        } => "nexus_await",
+        Terminator::TailCall {
+            callee: Callee::Plan { .. },
+            ..
+        } => "nexus_tail_await",
         Terminator::Global { .. } => "nexus_global",
         Terminator::Return { .. } => "nexus_ret",
         Terminator::Trap { .. } => "nexus_trap",
@@ -371,6 +380,165 @@ fn check_function(
     }
 }
 
+/// What each call of `nexus_plan` in the text passes after the context: the
+/// destination, the function, the capture slots its pointer addresses (none
+/// for a null pointer), and the count.
+fn plan_calls(
+    text: &str,
+    routines: &BTreeMap<u32, &'static str>,
+    lists: &BTreeMap<u32, Vec<u32>>,
+) -> Vec<(i32, i32, Vec<u32>, i32)> {
+    let named = declarations(text, routines);
+    let constants = constants(text);
+    // What defines each pointer: the address of a global value, or null.
+    let pointers: BTreeMap<&str, Vec<u32>> = text
+        .lines()
+        .map(str::trim)
+        .filter_map(|line| {
+            let (value, definition) = line.split_once(" = ")?;
+            if definition == "iconst.i64 0" {
+                return Some((value, Vec::new()));
+            }
+            let global = definition.strip_prefix("symbol_value.i64 gv")?;
+            Some((value, lists[&global.trim().parse().ok()?].clone()))
+        })
+        .collect();
+    text.lines()
+        .map(str::trim)
+        .filter_map(|line| {
+            let (_, call) = line.split_once(" = call ")?;
+            let (callee, rest) = call.split_once('(')?;
+            if named.get(callee) != Some(&"nexus_plan") {
+                return None;
+            }
+            let (arguments, _) = rest.split_once(')')?;
+            let passed: Vec<&str> = arguments.split(", ").collect();
+            let [_ctx, dst, function, captures, count] = passed.as_slice() else {
+                panic!("`{line}` does not pass a slot, a function, and a list");
+            };
+            Some((
+                constants[dst],
+                constants[function],
+                pointers[captures].clone(),
+                constants[count],
+            ))
+        })
+        .collect()
+}
+
+/// The plan instruction is one call of `nexus_plan`: its destination, its
+/// function, and its capture slots in order as a list in read-only data with
+/// their count, or a null pointer and zero for a plan of no capture.
+#[test]
+fn a_plan_is_one_call_with_its_function_and_its_captures() {
+    let program = programs::plans();
+    let proof = verified(&program).expect("verified");
+    for target in TARGETS {
+        let (_, listing) =
+            emit_with_listing(proof, &target, &inputs(&program)).expect("listing");
+        let of = |index: usize| {
+            plan_calls(
+                &listing.functions[index],
+                &listing.routines,
+                &listing.lists[index],
+            )
+        };
+        assert_eq!(
+            of(0),
+            [
+                (2, 1, vec![0, 1], 2),
+                (3, 4, Vec::new(), 0),
+                (3, 2, vec![2], 1),
+                (3, 4, Vec::new(), 0),
+            ],
+            "{}",
+            target.triple()
+        );
+        for index in 1..program.functions.len() {
+            assert_eq!(of(index), [], "{}", target.triple());
+        }
+    }
+}
+
+/// What each `await` of `function` passes after the context, in block order:
+/// the plan's slot and the origin, then the slot of the result and the resume
+/// block of one that is not in tail position.
+fn awaits(function: &Function) -> Vec<(&'static str, Vec<u32>)> {
+    function
+        .blocks
+        .iter()
+        .filter_map(|block| {
+            let passed = match &block.term {
+                Terminator::Call {
+                    callee: Callee::Plan { plan, origin },
+                    dst,
+                    resume,
+                    ..
+                } => vec![plan.0, origin.0, dst.0, resume.0],
+                Terminator::TailCall {
+                    callee: Callee::Plan { plan, origin },
+                    ..
+                } => vec![plan.0, origin.0],
+                _ => return None,
+            };
+            Some((terminator_routine(&block.term)?, passed))
+        })
+        .collect()
+}
+
+/// 06 Native execution: "A step runs from its saved resume block to the next
+/// checkpoint and leaves all resumable state in the context." An `await` ends
+/// the step: its routine takes the resume block, which it saves in the frame,
+/// and the next line of the step function returns what the routine answered.
+/// No instruction is between the two, and none of the block follows them.
+#[test]
+fn an_await_is_followed_by_the_return_to_the_dispatcher() {
+    let program = programs::plans();
+    let proof = verified(&program).expect("verified");
+    let mut seen = [0_usize; 2];
+    for target in TARGETS {
+        let (_, listing) =
+            emit_with_listing(proof, &target, &inputs(&program)).expect("listing");
+        for (function, text) in program.functions.iter().zip(&listing.functions) {
+            let named = declarations(text, &listing.routines);
+            let constants = constants(text);
+            let mut found = Vec::new();
+            for body in clif_blocks(text) {
+                for (at, line) in body.iter().enumerate() {
+                    let Some((status, call)) = line.split_once(" = call ") else {
+                        continue;
+                    };
+                    let (callee, rest) = call.split_once('(').expect("a call");
+                    let routine = named[callee];
+                    if !matches!(routine, "nexus_await" | "nexus_tail_await") {
+                        continue;
+                    }
+                    assert_eq!(
+                        body[at + 1..],
+                        [format!("return {status}").as_str()],
+                        "{}: {body:?}",
+                        function.name
+                    );
+                    let (arguments, _) = rest.split_once(')').expect("arguments");
+                    let passed = arguments
+                        .split(", ")
+                        .skip(1)
+                        .map(|value| u32::try_from(constants[value]).expect("small"))
+                        .collect::<Vec<_>>();
+                    found.push((routine, passed));
+                }
+            }
+            assert_eq!(found, awaits(function), "{}", function.name);
+            for (routine, _) in found {
+                seen[usize::from(routine == "nexus_tail_await")] += 1;
+            }
+        }
+    }
+    // Three of the entry's are not in tail position; its last one is, and so
+    // is the one of the plan that holds a plan. Each for two targets.
+    assert_eq!(seen, [6, 4]);
+}
+
 #[test]
 fn the_generated_ir_matches_the_fixture_shape() {
     let programs = [
@@ -383,6 +551,7 @@ fn the_generated_ir_matches_the_fixture_shape() {
         ("entry-required", programs::entry_required()),
         ("entry-optional", programs::entry_optional()),
         ("entry-two", programs::entry_two()),
+        ("plans", programs::plans()),
     ];
     for (name, program) in &programs {
         let proof = verified(program).expect("verified");

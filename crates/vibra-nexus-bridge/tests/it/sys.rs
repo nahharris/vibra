@@ -139,6 +139,28 @@ pub fn function(ctx: Ctx, dst: u32, function: u32, captures: &[u32]) -> u32 {
     }
 }
 
+pub fn plan(ctx: Ctx, dst: u32, function: u32, captures: &[u32]) -> u32 {
+    // SAFETY: `ctx` is the running step's handle; `captures` outlives the call.
+    unsafe { bridge::nexus_plan(ctx, dst, function, ptr(captures), count(captures)) }
+}
+
+/// `nexus_plan` with a null capture pointer beside `count`.
+pub fn plan_of_null(ctx: Ctx, dst: u32, function: u32, count: u32) -> u32 {
+    // SAFETY: `ctx` is the running step's handle. The routine refuses a null
+    // pointer with a count before it reads through it.
+    unsafe { bridge::nexus_plan(ctx, dst, function, std::ptr::null(), count) }
+}
+
+pub fn await_plan(ctx: Ctx, plan: u32, origin: u32, dst: u32, resume: u32) -> u32 {
+    // SAFETY: `ctx` is the running step's handle.
+    unsafe { bridge::nexus_await(ctx, plan, origin, dst, resume) }
+}
+
+pub fn tail_await(ctx: Ctx, plan: u32, origin: u32) -> u32 {
+    // SAFETY: `ctx` is the running step's handle.
+    unsafe { bridge::nexus_tail_await(ctx, plan, origin) }
+}
+
 pub fn branch(ctx: Ctx, cond: u32, then_block: u32, else_block: u32) -> u64 {
     // SAFETY: `ctx` is the running step's handle.
     unsafe { bridge::nexus_branch(ctx, cond, then_block, else_block) }

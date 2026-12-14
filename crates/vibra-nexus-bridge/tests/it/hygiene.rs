@@ -500,6 +500,8 @@ fn a_host_request_is_made_in_one_place() {
             "nexus_call_value",
             "nexus_tail_call",
             "nexus_tail_call_value",
+            "nexus_await",
+            "nexus_tail_await",
             "nexus_ret",
             "nexus_global",
             "nexus_trap",
@@ -514,6 +516,7 @@ fn a_host_request_is_made_in_one_place() {
             "nexus_cell",
             "nexus_variant",
             "nexus_function",
+            "nexus_plan",
             "nexus_branch",
             "nexus_switch",
         ]

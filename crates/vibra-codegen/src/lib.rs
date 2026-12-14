@@ -16,8 +16,10 @@
 //!   `nexus_switch` and continue at the block they answer; `Call`,
 //!   `TailCall`, `Return`, and `Trap` call their routine and return its
 //!   status; `Global` carries on at its resume block when the routine answers
-//!   `STATUS_PROCEED` and returns the status otherwise. [`CALLS`] names the
-//!   routines of each kind;
+//!   `STATUS_PROCEED` and returns the status otherwise. A `Call` or `TailCall`
+//!   whose callee is a plan is an `await`: `nexus_await`, which takes the
+//!   resume block and saves it in the frame, or `nexus_tail_await`. [`CALLS`]
+//!   names the routines of each kind;
 //! - no code for the parameters of the entry: they are rows of the descriptor
 //!   and the first slots of the frame the entry's function declares, and
 //!   `vibra_nexus::entry::Run`, which enters generated code as it enters the

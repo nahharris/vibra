@@ -135,6 +135,8 @@ fn atk_native_routine_table() {
         through(InstKind::TailCall),
         ["tail_call", "tail_call_value"]
     );
+    assert_eq!(through(InstKind::Plan), ["plan"]);
+    assert_eq!(through(InstKind::Await), ["await_plan", "tail_await"]);
     assert_eq!(through(InstKind::Jump), [""; 0]);
     assert_eq!(through(InstKind::EntryParams), [""; 0]);
 
@@ -366,6 +368,7 @@ struct Named {
 fn arms(text: &str, family: &str) -> (Vec<String>, Vec<Named>) {
     let pattern = format!("{family}::");
     let (mut arms, mut named) = (Vec::<String>::new(), Vec::new());
+    let mut plan_callee = false;
     for (at, _) in text.char_indices() {
         let rest = &text[at..];
         let after_identifier = text[..at]
@@ -376,12 +379,25 @@ fn arms(text: &str, family: &str) -> (Vec<String>, Vec<Named>) {
             && !after_identifier
         {
             arms.push(identifier(name).to_owned());
+            plan_callee = false;
+        }
+        if rest.starts_with("Callee::") {
+            plan_callee = rest.starts_with("Callee::Plan{");
         }
         if let Some(call) = rest.strip_prefix("routine!(") {
             let kind = identifier(call);
             let routine = identifier(&call[kind.len() + 2..]);
+            let arm = arms.last().map_or("", String::as_str);
+            // `Await` has no arm of its own: it is the plan callee of these
+            // two, each with its own routine.
+            let arm = match (plan_callee, arm, routine) {
+                (true, "Call", "nexus_await")
+                | (true, "TailCall", "nexus_tail_await") => "Await",
+                (true, _, _) => "a misplaced plan callee",
+                (false, _, _) => arm,
+            };
             named.push(Named {
-                arm: arms.last().cloned().unwrap_or_default(),
+                arm: arm.to_owned(),
                 kind: kind.to_owned(),
                 routine: routine.to_owned(),
             });
@@ -419,10 +435,11 @@ fn audit(source: &str) -> Vec<String> {
         }
         seen_arms.extend(arms);
     }
-    // The parameters of the entry are no instruction: no arm emits them.
+    // The parameters of the entry are no instruction: no arm emits them. An
+    // `await` is the plan callee of two arms, read above.
     let generated: Vec<&str> = GENERATED
         .iter()
-        .filter(|kind| **kind != InstKind::EntryParams)
+        .filter(|kind| !matches!(kind, InstKind::EntryParams | InstKind::Await))
         .map(|kind| kind.name())
         .collect();
     if seen_arms != generated {
@@ -500,6 +517,19 @@ fn an_arm_that_leaves_the_table_is_reported() {
         [
             "`CALLS` lists `nexus_intrinsic` under `Intrinsic` and no arm calls it",
             "an arm of `Intrinsic` calls `nexus_op`, which `CALLS` lacks",
+        ]
+    );
+
+    // The two routines of `Await` are one each for its two transfers.
+    let misplaced = changed(
+        "routine!(Await, \"nexus_tail_await\"),",
+        "routine!(Await, \"nexus_await\"),",
+    );
+    assert_eq!(
+        audit(&misplaced),
+        [
+            "the arm of `a misplaced plan callee` calls `nexus_await` as `Await`",
+            "`CALLS` lists `nexus_tail_await` under `Await` and no arm calls it",
         ]
     );
 

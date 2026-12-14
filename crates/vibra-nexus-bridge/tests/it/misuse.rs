@@ -125,7 +125,7 @@ extern "C" fn fuzz_step(ctx: Ctx, _resume: u32) -> u32 {
     };
     for _ in 0..8 {
         let count = below(12);
-        match below(21) {
+        match below(24) {
             0 => note(sys::call(ctx, below(6), list(count), slot(), block())),
             1 => note(sys::call_value(ctx, slot(), list(count), slot(), block())),
             2 => note(sys::tail_call(ctx, below(6), list(count))),
@@ -146,6 +146,9 @@ extern "C" fn fuzz_step(ctx: Ctx, _resume: u32) -> u32 {
             17 => note_packed(sys::branch(ctx, slot(), block(), block())),
             18 => note_packed(sys::switch(ctx, slot(), list(count), block())),
             19 => note(sys::intrinsic(ctx, below(4), list(count), slot())),
+            20 => note(sys::plan(ctx, slot(), below(7), list(count))),
+            21 => note(sys::await_plan(ctx, slot(), below(4), slot(), block())),
+            22 => note(sys::tail_await(ctx, slot(), below(4))),
             _ => note(sys::ret(std::ptr::null_mut(), 0)),
         }
     }
@@ -229,6 +232,12 @@ fn random_misuse_never_panics_and_leaves_the_context_consistent() {
 fn a_null_handle_is_a_trap_status_and_a_known_pattern_is_a_defect() {
     assert_eq!(sys::ret(std::ptr::null_mut(), 0), STATUS_TRAP);
     assert_eq!(sys::scalar(std::ptr::null_mut(), 0, 0, 0), STATUS_TRAP);
+    assert_eq!(sys::plan(std::ptr::null_mut(), 0, 0, &[]), STATUS_TRAP);
+    assert_eq!(
+        sys::await_plan(std::ptr::null_mut(), 0, 0, 1, 0),
+        STATUS_TRAP
+    );
+    assert_eq!(sys::tail_await(std::ptr::null_mut(), 0, 0), STATUS_TRAP);
 }
 
 thread_local! {
@@ -751,6 +760,294 @@ fn a_misused_row_is_a_defect_that_leaves_the_store_unchanged() {
         assert_eq!(ran.status, STATUS_TRAP, "{what}: {call:?}");
         assert_eq!(ran.outcome, DEFECT, "{what}: {call:?}");
         assert_eq!(ran.after.as_ref(), Some(&ran.before), "{what}: {call:?}");
+        assert_eq!(ran.result, Cell::EMPTY, "{what}: {call:?}");
+    }
+}
+
+// -- plans ---------------------------------------------------------------------
+
+/// One call of a routine of plans.
+#[derive(Clone, Copy, Debug)]
+enum PlanCall {
+    /// `nexus_plan`: the destination, the function, and the capture list.
+    Plan(u32, u32, &'static [u32]),
+    /// `nexus_plan` with a null capture pointer beside a count.
+    PlanOfNull(u32, u32, u32),
+    /// `nexus_await`: the plan, the origin, the destination, and the block.
+    Await(u32, u32, u32, u32),
+    /// `nexus_tail_await`: the plan and the origin.
+    TailAwait(u32, u32),
+}
+
+thread_local! {
+    /// The call the third step of `plan_call_step` makes.
+    static PLAN_CALL: Counter<PlanCall> = const {
+        Counter::new(PlanCall::TailAwait(0, 0))
+    };
+    /// What the routine answered.
+    static PLAN_STATUS: Counter<u32> = const { Counter::new(u32::MAX) };
+}
+
+/// The slot of the frame of `plan_call_step` that holds a plan. The others are
+/// those of `probe_step`.
+const PLAN: u32 = OTHER_BYTE;
+/// The functions of the descriptor of [`plan_called`].
+const TWO: u32 = 2;
+const NONE: u32 = 3;
+const WITH_ENV: u32 = 4;
+const FUNCTIONS: u32 = 5;
+/// The block an `await` of `plan_call_step` goes on at, and the blocks of the
+/// function.
+const AFTER: u32 = 2;
+const BLOCKS: u32 = 3;
+
+/// A step that fills its frame, calls a function, and then makes the call of
+/// `PLAN_CALL`. It returns the plan the call built, or what the `await`
+/// answered.
+extern "C" fn plan_call_step(ctx: Ctx, resume: u32) -> u32 {
+    crate::fixture::counted();
+    sys::status((|| {
+        if resume == AFTER {
+            return Ok(sys::ret(ctx, FREE));
+        }
+        if resume == 0 {
+            sys::ok(sys::scalar(ctx, BYTE, CLASS_I32, 7))?;
+            sys::ok(sys::scalar(ctx, SAME_BYTE, CLASS_I32, 7))?;
+            sys::ok(sys::scalar(ctx, ALSO_FREE, CLASS_I32, 5))?;
+            sys::ok(sys::constant(ctx, NAME, 0))?;
+            sys::ok(sys::plan(ctx, PLAN, TWO, &[ALSO_FREE, NAME]))?;
+            sys::ok(sys::constant(ctx, NAME, 0))?;
+            sys::ok(sys::build(ctx, NAMES, KIND_LIST, 0, &[NAME]))?;
+            sys::ok(sys::constant(ctx, NAME, 0))?;
+            return Ok(sys::call(ctx, 1, &[], WIDE, 1));
+        }
+        let answered = match PLAN_CALL.with(Counter::get) {
+            PlanCall::Plan(dst, function, captures) => {
+                sys::plan(ctx, dst, function, captures)
+            }
+            PlanCall::PlanOfNull(dst, function, count) => {
+                sys::plan_of_null(ctx, dst, function, count)
+            }
+            PlanCall::Await(plan, origin, dst, resume) => {
+                sys::await_plan(ctx, plan, origin, dst, resume)
+            }
+            PlanCall::TailAwait(plan, origin) => sys::tail_await(ctx, plan, origin),
+        };
+        PLAN_STATUS.with(|cell| cell.set(answered));
+        sys::ok(answered)?;
+        Ok(match PLAN_CALL.with(Counter::get) {
+            PlanCall::Plan(dst, ..) | PlanCall::PlanOfNull(dst, ..) => {
+                sys::ret(ctx, dst)
+            }
+            PlanCall::Await(..) | PlanCall::TailAwait(..) => answered,
+        })
+    })())
+}
+
+/// A function of any operands that returns a 32-bit 11.
+extern "C" fn eleven_step(ctx: Ctx, _resume: u32) -> u32 {
+    crate::fixture::counted();
+    sys::status((|| {
+        sys::ok(sys::scalar(ctx, 2, CLASS_I32, 11))?;
+        Ok(sys::ret(ctx, 2))
+    })())
+}
+
+/// What a context holds: what [`held`] reads, every byte of the value store,
+/// the reference counts of its objects with them, and the last ordinal taken.
+#[derive(Debug, PartialEq)]
+struct Whole {
+    held: Held,
+    store: Vec<u8>,
+    last_invocation: u64,
+}
+
+fn whole(ctx: &mut Context<'_>) -> Whole {
+    Whole {
+        held: held(ctx),
+        store: ctx
+            .store()
+            .native_memory()
+            .iter()
+            .map(Counter::get)
+            .collect(),
+        last_invocation: ctx.last_invocation(),
+    }
+}
+
+/// What one call of a routine of plans observed, as [`Probed`].
+struct PlanCalled {
+    status: u32,
+    outcome: Outcome,
+    result: Cell,
+    tail_transfers: u64,
+    last_invocation: u64,
+    before: Whole,
+    after: Option<Whole>,
+}
+
+/// Runs `plan_call_step` with `call`. The context is read at the yield before
+/// the call and, when the call ended the run in a trap, again after it.
+fn plan_called(call: PlanCall) -> PlanCalled {
+    PLAN_CALL.with(|cell| cell.set(call));
+    PLAN_STATUS.with(|cell| cell.set(u32::MAX));
+    let mut fixture = Fixture::new(vec![
+        function(plan_call_step, PROBE_SLOTS, 0, false),
+        function(wide_step, 1, 0, false),
+        function(eleven_step, 3, 2, false),
+        function(eleven_step, 3, 0, false),
+        function(eleven_step, 3, 0, true),
+    ])
+    .origins(&[crate::fixture::origin("a.vib", 0, 1)]);
+    assert_eq!(fixture.functions.len(), usize::try_from(FUNCTIONS).unwrap());
+    fixture.functions[0].blocks = BLOCKS;
+    fixture.constants = vec![text(CONSTANT_STR, "a")];
+    let descriptor = fixture.descriptor();
+    // SAFETY: the fixture owns every table the descriptor addresses.
+    let admitted = unsafe { admit(&descriptor) }.expect("an admissible program");
+    let code = Generated::new(admitted);
+    let mut host = Refusing::default();
+    let mut ctx = Context::new(LIMIT, code.globals(), &mut host);
+    let read = std::cell::RefCell::new(None);
+    let reading = BeforeEachStep::new(&code, |taken, ctx: &mut Context<'_>| {
+        if taken == 2 {
+            read.replace(Some(whole(ctx)));
+        }
+    });
+    let run = Run {
+        code: &reading,
+        ..code.entry(1, LIMIT)
+    };
+    let entered = run.enter_in(&mut ctx, &[]);
+    let before = read.take().expect("a third step");
+    assert!(before.held.slots[3].as_ref().is_some(), "a plan is held");
+    assert_eq!(
+        before.held.slots[5..],
+        [Cell::EMPTY, Cell::EMPTY, Cell::i64(0)]
+    );
+    assert_eq!(before.last_invocation, 1);
+    let outcome = outcome(&entered, &ctx);
+    let after = matches!(outcome, Outcome::Trapped(_)).then(|| whole(&mut ctx));
+    let called = PlanCalled {
+        status: PLAN_STATUS.with(Counter::get),
+        outcome,
+        result: ctx.result(),
+        tail_transfers: ctx.stats().tail_transfers,
+        last_invocation: ctx.last_invocation(),
+        before,
+        after,
+    };
+    drop(ctx);
+    assert_eq!(host.requests, 0, "a plan asks nothing of the host");
+    called
+}
+
+/// The routines with valid arguments. Building starts no invocation and leaves
+/// the plan in its slot; an `await` starts the second invocation of the run and
+/// answers what its function returned, through the block it named or, in tail
+/// position, as the entry's own result.
+#[test]
+fn each_routine_of_plans_takes_valid_arguments() {
+    for call in [
+        PlanCall::Plan(FREE, TWO, &[BYTE, NAMES]),
+        PlanCall::Plan(ALSO_FREE, TWO, &[PLAN, NAME]),
+        PlanCall::Plan(FREE, NONE, &[]),
+        PlanCall::PlanOfNull(FREE, NONE, 0),
+    ] {
+        let ran = plan_called(call);
+        assert_eq!(ran.status, STATUS_CONTINUE, "{call:?}");
+        assert_eq!(ran.outcome, Outcome::Completed, "{call:?}");
+        assert!(ran.result.as_ref().is_some(), "{call:?}");
+        assert_eq!(ran.last_invocation, 1, "{call:?}: building runs nothing");
+    }
+    for (call, tail_transfers) in [
+        (PlanCall::Await(PLAN, 1, FREE, AFTER), 0),
+        (PlanCall::Await(PLAN, 0, FREE, AFTER), 0),
+        (PlanCall::TailAwait(PLAN, 1), 1),
+        (PlanCall::TailAwait(PLAN, 0), 1),
+    ] {
+        let ran = plan_called(call);
+        assert_eq!(ran.status, STATUS_CONTINUE, "{call:?}");
+        assert_eq!(ran.outcome, Outcome::Completed, "{call:?}");
+        assert_eq!(ran.result, Cell::i32(11), "{call:?}");
+        assert_eq!(ran.tail_transfers, tail_transfers, "{call:?}");
+        assert_eq!(ran.last_invocation, 2, "{call:?}");
+    }
+}
+
+/// Every call of the routines of plans that the verifier and the generator rule
+/// out is the trap of a toolchain defect. The context holds after it what it
+/// held before: the same frame and cells, the same bytes of the store, and no
+/// invocation more. Questions, Q14: "Awaiting a value that is no plan is a
+/// defect of the toolchain"; it is recorded at the origin of the `await`.
+#[test]
+fn a_misused_plan_is_a_defect_that_leaves_the_store_unchanged() {
+    use PlanCall::{Await, Plan, PlanOfNull, TailAwait};
+    let past = PROBE_SLOTS;
+    let mut cases = vec![
+        // A null capture pointer with a count: the function's own count, more
+        // than the frame has slots, and the greatest there is.
+        ("a null list of two", 0, PlanOfNull(FREE, TWO, 2)),
+        ("a null list past the frame", 0, PlanOfNull(FREE, TWO, 9)),
+        ("the last count", 0, PlanOfNull(FREE, TWO, u32::MAX)),
+        // More captures than the frame has slots.
+        ("a count past the frame", 0, Plan(FREE, TWO, &[BYTE; 9])),
+        ("a count past the frame", 0, Plan(FREE, NONE, &[NAME; 16])),
+        // A count that is not the function's.
+        ("one capture of two", 0, Plan(FREE, TWO, &[NAME])),
+        ("no capture of two", 0, Plan(FREE, TWO, &[])),
+        ("a null list of none of two", 0, PlanOfNull(FREE, TWO, 0)),
+        ("a capture of none", 0, Plan(FREE, NONE, &[NAME])),
+        // A function no plan may name.
+        ("a missing function", 0, Plan(FREE, FUNCTIONS, &[])),
+        ("the last function", 0, Plan(FREE, u32::MAX, &[])),
+        ("an environment", 0, Plan(FREE, WITH_ENV, &[])),
+        // A list that names one slot twice, or a slot outside the frame.
+        ("a slot twice", 0, Plan(FREE, TWO, &[NAME, NAME])),
+        ("a capture past the frame", 0, Plan(FREE, TWO, &[NAME, 8])),
+        // A destination that is full, or outside the frame.
+        ("a full destination", 0, Plan(BYTE, TWO, &[NAMES, NAME])),
+        ("a full destination", 0, Plan(PLAN, NONE, &[])),
+        ("a captured destination", 0, Plan(NAME, TWO, &[NAMES, NAME])),
+        ("a destination past the frame", 0, Plan(past, NONE, &[])),
+        // The same of an `await` that resumes.
+        ("a destination of a byte", 1, Await(PLAN, 1, BYTE, AFTER)),
+        ("a destination of a `str`", 1, Await(PLAN, 1, NAME, AFTER)),
+        ("the plan's own slot", 1, Await(PLAN, 1, PLAN, AFTER)),
+        (
+            "a destination past the frame",
+            0,
+            Await(PLAN, 1, past, AFTER),
+        ),
+        // A block the running function lacks, and an origin the program lacks.
+        ("a block past the last", 0, Await(PLAN, 1, FREE, BLOCKS)),
+        ("the last block number", 0, Await(PLAN, 1, FREE, u32::MAX)),
+        ("an origin past the table", 0, Await(PLAN, 2, FREE, AFTER)),
+        ("an origin past the table", 0, TailAwait(PLAN, 2)),
+        ("the last origin", 0, TailAwait(PLAN, u32::MAX)),
+    ];
+    // A slot that holds no plan, at either `await`.
+    for (what, origin, slot) in [
+        ("a byte", 1, BYTE),
+        ("64 bits", 1, WIDE),
+        ("a list", 1, NAMES),
+        ("a `str`", 1, NAME),
+        ("an empty slot", 1, ALSO_FREE),
+        ("a slot past the frame", 0, past),
+        ("the last slot number", 0, u32::MAX),
+    ] {
+        cases.push((what, origin, Await(slot, 1, FREE, AFTER)));
+        cases.push((what, origin, TailAwait(slot, 1)));
+    }
+    for (what, origin, call) in cases {
+        let ran = plan_called(call);
+        assert_eq!(ran.status, STATUS_TRAP, "{what}: {call:?}");
+        let defect = Outcome::Trapped(Trap {
+            trap: vibra_ir::Trap::InvalidCheckedProgram,
+            origin,
+        });
+        assert_eq!(ran.outcome, defect, "{what}: {call:?}");
+        assert!(ran.after.as_ref() == Some(&ran.before), "{what}: {call:?}");
         assert_eq!(ran.result, Cell::EMPTY, "{what}: {call:?}");
     }
 }

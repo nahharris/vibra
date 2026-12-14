@@ -78,7 +78,7 @@ this one in the dependency graph; no two of them own one file.
 | 17 | [ir-plans](steps/17-ir-plans.md) | vertical | 15 | 11, 13, 14, 16, 18, 19, 23 | `vibra-ir`, `vibra-exec`, `vibra-nexus`, `vibra-nexus-eval` | [list](steps/17-ir-plans.md#files-owned) | landed |
 | 18 | [descriptor-admission](steps/18-descriptor-admission.md) | vertical | 13, 16 | 11, 17, 19, 21 | `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build` | [list](steps/18-descriptor-admission.md#files-owned) | landed |
 | 19 | [lower-guards](steps/19-lower-guards.md) | vertical | 11, 14 | 13, 15, 16, 17, 18, 20, 21, 22, 23 | `vibra-lower` | [list](steps/19-lower-guards.md#files-owned) | landed |
-| 20 | [gen-plans](steps/20-gen-plans.md) | vertical | 17, 18 | 11, 19, 21, 23 | `vibra-codegen`, `vibra-nexus-bridge` | [list](steps/20-gen-plans.md#files-owned) | planned |
+| 20 | [gen-plans](steps/20-gen-plans.md) | vertical | 17, 18 | 11, 19, 21, 23 | `vibra-codegen`, `vibra-nexus-bridge` | [list](steps/20-gen-plans.md#files-owned) | landed |
 | 21 | [ir-host](steps/21-ir-host.md) | vertical | 17 | 11, 13, 14, 16, 18, 19, 20, 23, 24 | `vibra-exec`, `vibra-nexus`, `vibra-nexus-eval` | [list](steps/21-ir-host.md#files-owned) | landed |
 | 22 | [gen-host](steps/22-gen-host.md) | vertical | 20, 21 | 11, 19, 23, 24 | `vibra-codegen`, `vibra-nexus-bridge` | [list](steps/22-gen-host.md#files-owned) | planned |
 | 23 | [launcher](steps/23-launcher.md) | vertical | 18 | 11, 17, 19, 20, 21, 22, 24, 25 | `vibra-nexus-bridge`, `vibra-build` | [list](steps/23-launcher.md#files-owned) | planned |

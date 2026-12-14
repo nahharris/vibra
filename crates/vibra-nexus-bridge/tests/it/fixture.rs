@@ -5,7 +5,7 @@
 //! `vibra_nexus::entry::Run`, through [`run_entry`]: no test pushes the frame of
 //! an entry itself.
 
-use std::cell::Cell as Counter;
+use std::cell::{Cell as Counter, RefCell};
 
 use vibra_diagnostics::ByteSpan;
 use vibra_host::launch_data::{self, LaunchRecord, RecordedLeaf};
@@ -18,7 +18,7 @@ use vibra_ir::authority::{
 use vibra_ir::external::host::{HOST_REGISTRY_MAJOR, HostInterface, TestWorldOp};
 use vibra_ir::{Row, SourceOrigin, Trap, Value};
 use vibra_nexus::entry::{EntryParam, Run};
-use vibra_nexus::{Cell, Context, Halt, Outcome, Stats};
+use vibra_nexus::{Cell, Code, Context, Halt, Invocation, Outcome, Stats, Step};
 use vibra_nexus_bridge as bridge;
 use vibra_nexus_bridge::{
     CLASS_I64, CONSTANT_STR, Generated, KIND_LIST, KIND_TUPLE, KIND_VARIANT,
@@ -1030,4 +1030,365 @@ extern "C" fn returns_first(ctx: Ctx, _resume: u32) -> u32 {
 /// carries no leaf for it.
 pub fn entry_declaring_a_parameter() -> Fixture {
     Fixture::new(vec![function(returns_first, 1, 1, false)])
+}
+
+// -- plans ---------------------------------------------------------------------
+
+/// The top frame a step was about to run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Visit {
+    pub function: u32,
+    pub resume: u32,
+    pub invocation: Invocation,
+    pub depth: usize,
+}
+
+/// A code that records the frame each of its steps runs.
+struct Watched<'c> {
+    code: &'c dyn Code,
+    visits: RefCell<Vec<Visit>>,
+}
+
+impl Code for Watched<'_> {
+    fn step(&self, ctx: &mut Context<'_>) -> Step {
+        self.visits.borrow_mut().push(Visit {
+            function: ctx.function().expect("a frame"),
+            resume: ctx.resume().expect("a frame"),
+            invocation: ctx.invocation().expect("a frame"),
+            depth: ctx.depth(),
+        });
+        self.code.step(ctx)
+    }
+}
+
+/// [`run_entry`] with no binding, and the frame of each step it took.
+pub fn watch_entry(run: &Run<'_>, globals: usize) -> (Left, Vec<Visit>) {
+    let watched = Watched {
+        code: run.code,
+        visits: RefCell::default(),
+    };
+    let run = Run {
+        code: &watched,
+        ..*run
+    };
+    let left = run_entry(&run, globals, &[]);
+    (left, watched.visits.into_inner())
+}
+
+/// [`watch_entry`] of the fixture, through admission.
+pub fn watch_bridge(fixture: &Fixture, limit: u64, quota: u64) -> (Left, Vec<Visit>) {
+    let descriptor = fixture.descriptor();
+    // SAFETY: the fixture owns every table the descriptor addresses, and it
+    // outlives the call and is not mutated.
+    let admitted = unsafe { admit(&descriptor) }.expect("an admissible program");
+    let code = Generated::new(admitted);
+    watch_entry(&code.entry(quota, limit), code.globals())
+}
+
+/// What the entry of a [`plans`] fixture does. Each returns the `ExitCode` 7.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Planned {
+    /// Builds a plan of no capture and one of two, over functions that would
+    /// trap, and releases both without an `await`.
+    Dropped,
+    /// Tail-calls a function that calls itself so [`REBUILT`] times, with a
+    /// plan built and left in its frame each time.
+    Rebuilt,
+    /// Awaits a plan of no capture.
+    Empty,
+    /// Awaits a plan of two captures.
+    Once,
+    /// Awaits it twice in sequence.
+    Twice,
+    /// Awaits it in tail position.
+    Tail,
+    /// Awaits a plan whose function awaits the plan it captured.
+    Nested,
+    /// As `Nested`, with the inner `await` in tail position.
+    NestedTail,
+    /// Calls a function between two awaits of one plan.
+    Between,
+}
+
+pub const PLANNED: [Planned; 9] = [
+    Planned::Dropped,
+    Planned::Rebuilt,
+    Planned::Empty,
+    Planned::Once,
+    Planned::Twice,
+    Planned::Tail,
+    Planned::Nested,
+    Planned::NestedTail,
+    Planned::Between,
+];
+
+/// How many times the function of [`Planned::Rebuilt`] calls itself.
+pub const REBUILT: u64 = 10_000;
+
+/// The functions of a [`plans`] fixture.
+pub const LEAF: u32 = 1;
+pub const OUTER: u32 = 2;
+pub const PASS: u32 = 3;
+pub const EMPTY_LEAF: u32 = 4;
+pub const TRAPS_0: u32 = 5;
+pub const TRAPS_2: u32 = 6;
+pub const REPEAT: u32 = 7;
+
+thread_local! {
+    /// What the entry of the next [`plans`] fixture does.
+    pub static PLAN: Counter<Planned> = const { Counter::new(Planned::Once) };
+}
+
+/// Puts the `ExitCode` 7 in `dst`, through the slot `through`.
+fn seven(ctx: Ctx, through: u32, dst: u32) -> Result<(), u32> {
+    ok(sys::scalar(ctx, through, bridge::CLASS_I32, 7))?;
+    ok(sys::build(ctx, dst, KIND_WRAPPER, 0, &[through]))
+}
+
+extern "C" fn plans_main(ctx: Ctx, resume: u32) -> u32 {
+    counted();
+    status((|| match (PLAN.with(Counter::get), resume) {
+        (Planned::Dropped, _) => {
+            ok(sys::plan(ctx, 0, TRAPS_0, &[]))?;
+            ok(sys::drop_slot(ctx, 0))?;
+            ok(sys::scalar(ctx, 0, bridge::CLASS_I32, 9))?;
+            ok(sys::constant(ctx, 1, 0))?;
+            ok(sys::plan(ctx, 2, TRAPS_2, &[0, 1]))?;
+            ok(sys::drop_slot(ctx, 2))?;
+            seven(ctx, 0, 1)?;
+            Ok(sys::ret(ctx, 1))
+        }
+        (Planned::Rebuilt, _) => {
+            ok(sys::scalar(ctx, 0, CLASS_I64, REBUILT))?;
+            Ok(sys::tail_call(ctx, REPEAT, &[0]))
+        }
+        (Planned::Empty, 0) => {
+            ok(sys::plan(ctx, 2, EMPTY_LEAF, &[]))?;
+            Ok(sys::await_plan(ctx, 2, 1, 0, 1))
+        }
+        (planned, 0) => {
+            ok(sys::scalar(ctx, 0, bridge::CLASS_I32, 7))?;
+            ok(sys::constant(ctx, 1, 0))?;
+            ok(sys::plan(ctx, 2, LEAF, &[0, 1]))?;
+            match planned {
+                Planned::Tail => Ok(sys::tail_await(ctx, 2, 1)),
+                Planned::Nested | Planned::NestedTail => {
+                    ok(sys::plan(ctx, 3, OUTER, &[2]))?;
+                    Ok(sys::await_plan(ctx, 3, 1, 0, 1))
+                }
+                _ => Ok(sys::await_plan(ctx, 2, 1, 0, 1)),
+            }
+        }
+        (Planned::Between, 1) => Ok(sys::call(ctx, PASS, &[0], 0, 2)),
+        (Planned::Twice, 1) | (Planned::Between, 2) => {
+            ok(sys::drop_slot(ctx, 0))?;
+            Ok(sys::await_plan(ctx, 2, 2, 0, resume + 1))
+        }
+        _ => Ok(sys::ret(ctx, 0)),
+    })())
+}
+
+extern "C" fn plans_leaf(ctx: Ctx, _resume: u32) -> u32 {
+    counted();
+    status((|| {
+        ok(sys::build(ctx, 2, KIND_WRAPPER, 0, &[0]))?;
+        Ok(sys::ret(ctx, 2))
+    })())
+}
+
+extern "C" fn plans_outer(ctx: Ctx, resume: u32) -> u32 {
+    counted();
+    match (PLAN.with(Counter::get), resume) {
+        (Planned::NestedTail, _) => sys::tail_await(ctx, 0, 2),
+        (_, 0) => sys::await_plan(ctx, 0, 2, 1, 1),
+        _ => sys::ret(ctx, 1),
+    }
+}
+
+extern "C" fn plans_empty_leaf(ctx: Ctx, _resume: u32) -> u32 {
+    counted();
+    status((|| {
+        seven(ctx, 0, 1)?;
+        Ok(sys::ret(ctx, 1))
+    })())
+}
+
+extern "C" fn plans_trap(ctx: Ctx, _resume: u32) -> u32 {
+    counted();
+    sys::trap(ctx, bridge::trap_number(Trap::InvalidCheckedProgram), 0)
+}
+
+extern "C" fn plans_repeat(ctx: Ctx, _resume: u32) -> u32 {
+    counted();
+    status((|| {
+        ok(sys::plan(ctx, 1, TRAPS_0, &[]))?;
+        if block(sys::branch(ctx, 0, 1, 2))? == 1 {
+            ok(sys::scalar(ctx, 2, CLASS_I64, 1))?;
+            ok(sys::op(ctx, 3, OP_I64_SUB, 0, 2))?;
+            return Ok(sys::tail_call(ctx, REPEAT, &[3]));
+        }
+        seven(ctx, 2, 3)?;
+        Ok(sys::ret(ctx, 3))
+    })())
+}
+
+fn two_origins() -> [SourceOrigin; 2] {
+    [
+        origin("app/main.vib", 10, 11),
+        origin("app/main.vib", 20, 21),
+    ]
+}
+
+/// An entry that does what `planned` says. Its origin table has two records:
+/// the first `await` of a program is at ordinal 1 and the second at 2.
+pub fn plans(planned: Planned) -> Fixture {
+    PLAN.with(|cell| cell.set(planned));
+    let mut fixture = Fixture::new(vec![
+        function(plans_main, 4, 0, false),
+        function(plans_leaf, 3, 2, false),
+        function(plans_outer, 2, 1, false),
+        function(pass, 1, 1, false),
+        function(plans_empty_leaf, 2, 0, false),
+        function(plans_trap, 0, 0, false),
+        function(plans_trap, 2, 2, false),
+        function(plans_repeat, 5, 1, false),
+    ])
+    .origins(&two_origins());
+    fixture.constants = vec![text(CONSTANT_STR, "held")];
+    fixture
+}
+
+thread_local! {
+    /// The links of the next [`chain`], and whether each is in tail position.
+    static CHAIN: Counter<(u64, bool)> = const { Counter::new((0, false)) };
+    /// Whether the entry of the [`chain`] took its first step.
+    static ENTERED: Counter<bool> = const { Counter::new(false) };
+    /// The least and the greatest native stack address a marked step saw.
+    static STACK: Counter<Option<(usize, usize)>> = const { Counter::new(None) };
+}
+
+/// Records the address of a local of the running step function.
+fn mark_stack(local: &u8) {
+    let here = std::ptr::from_ref(std::hint::black_box(local)).addr();
+    STACK.with(|stack| {
+        let (low, high) = stack.get().unwrap_or((here, here));
+        stack.set(Some((low.min(here), high.max(here))));
+    });
+}
+
+/// The bytes of native stack between the shallowest and the deepest marked step
+/// since the fixture was built.
+pub fn stack_spread() -> usize {
+    let (low, high) = STACK.with(Counter::get).expect("a marked step");
+    high - low
+}
+
+/// The step function of the entry and of every link of a [`chain`], one
+/// function so that each step has one native frame layout. The entry's first
+/// step is the first of the run; after an `await` both go on at block 1.
+extern "C" fn chain_step(ctx: Ctx, resume: u32) -> u32 {
+    let local = 0_u8;
+    mark_stack(&local);
+    counted();
+    let (links, tail) = CHAIN.with(Counter::get);
+    let await_link = || {
+        if tail {
+            sys::tail_await(ctx, 5, 1)
+        } else {
+            sys::await_plan(ctx, 5, 1, 6, 1)
+        }
+    };
+    status((|| {
+        if !ENTERED.with(|entered| entered.replace(true)) {
+            ok(sys::scalar(ctx, 4, CLASS_I64, links - 1))?;
+            ok(sys::plan(ctx, 5, 1, &[4]))?;
+            return Ok(await_link());
+        }
+        if resume == 1 {
+            return Ok(sys::ret(ctx, 6));
+        }
+        ok(sys::scalar(ctx, 1, CLASS_I64, 0))?;
+        ok(sys::op(ctx, 2, OP_I64_EQ, 0, 1))?;
+        if block(sys::branch(ctx, 2, 2, 3))? == 2 {
+            seven(ctx, 6, 7)?;
+            return Ok(sys::ret(ctx, 7));
+        }
+        ok(sys::scalar(ctx, 3, CLASS_I64, 1))?;
+        ok(sys::op(ctx, 4, OP_I64_SUB, 0, 3))?;
+        ok(sys::plan(ctx, 5, 1, &[4]))?;
+        Ok(await_link())
+    })())
+}
+
+/// An entry that awaits a plan whose function awaits another, and so on:
+/// `links` awaits, each in tail position or none. The innermost returns the
+/// `ExitCode` 7.
+pub fn chain(links: u64, tail: bool) -> Fixture {
+    CHAIN.with(|cell| cell.set((links, tail)));
+    ENTERED.with(|cell| cell.set(false));
+    STACK.with(|cell| cell.set(None));
+    Fixture::new(vec![
+        function(chain_step, 8, 0, false),
+        function(chain_step, 8, 1, false),
+    ])
+    .origins(&two_origins())
+}
+
+/// A step that runs `resume` more of itself on the native stack, which a step
+/// of generated code never does.
+extern "C" fn native_step(ctx: Ctx, resume: u32) -> u32 {
+    let local = 0_u8;
+    mark_stack(&local);
+    if resume > 0 {
+        let deeper: extern "C" fn(Ctx, u32) -> u32 = std::hint::black_box(native_step);
+        deeper(ctx, resume - 1);
+    }
+    // Read after the call, so that it is no tail call of the machine.
+    u32::from(*std::hint::black_box(&local))
+}
+
+/// The spread [`stack_spread`] reports for `calls` nested native calls.
+pub fn native_spread(calls: u32) -> usize {
+    STACK.with(|cell| cell.set(None));
+    native_step(std::ptr::null_mut(), calls);
+    stack_spread()
+}
+
+thread_local! {
+    /// Whether the next [`awaits_a_cell`] entry holds a plan, and whether its
+    /// `await` is in tail position.
+    static CELL: Counter<(bool, bool)> = const { Counter::new((false, false)) };
+}
+
+extern "C" fn awaits_a_cell_main(ctx: Ctx, resume: u32) -> u32 {
+    counted();
+    let (valid, tail) = CELL.with(Counter::get);
+    status((|| {
+        if resume == 1 {
+            return Ok(sys::ret(ctx, 0));
+        }
+        if valid {
+            ok(sys::plan(ctx, 0, 1, &[]))?;
+        } else {
+            ok(sys::build(ctx, 0, KIND_TUPLE, 0, &[]))?;
+        }
+        ok(sys::build(ctx, 1, KIND_WRAPPER, 0, &[0]))?;
+        ok(sys::cell(ctx, 2, 1, 0))?;
+        Ok(if tail {
+            sys::tail_await(ctx, 2, 1)
+        } else {
+            sys::await_plan(ctx, 2, 1, 0, 1)
+        })
+    })())
+}
+
+/// An entry that awaits what it reads from a wrapper: a plan when `valid`, and
+/// a tuple otherwise, which no verifier of cells can tell apart.
+pub fn awaits_a_cell(valid: bool, tail: bool) -> Fixture {
+    CELL.with(|cell| cell.set((valid, tail)));
+    Fixture::new(vec![
+        function(awaits_a_cell_main, 3, 0, false),
+        function(plans_empty_leaf, 2, 0, false),
+    ])
+    .origins(&two_origins())
 }
