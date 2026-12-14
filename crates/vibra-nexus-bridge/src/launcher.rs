@@ -1,243 +1,249 @@
-//! The launcher: admits a program, runs it with the host context its caller
-//! gives, and maps the outcome to the exit code of the tooling chapter.
+//! The launcher: admits a descriptor, runs it through the one launch sequence
+//! of `vibra-host`, writes the diagnostic of its ending, and maps that ending
+//! to the status of the process.
 //!
-//! `docs/spec/05-tooling.md`, "The process exit mapping" (the paragraph that
-//! starts "The process exit mapping is fixed"), fixes `0` for `@command.ok`,
-//! `3` for `@command.operational-failure`, `5` for `@command.trap`, and `6`
-//! for `@command.program-failed`. The entry's result is an `ExitCode`
-//! (`docs/spec/06-runtime.md`, "Entry outcome"): zero completed, any other
-//! code is `program-failed`, and a result that is no `ExitCode` is the defect
-//! trap of [`vibra_nexus::entry::Run`]. Memory exhaustion "stays the host
-//! event, `@command.operational-failure`".
+//! [`launch`] is the one function both profiles call. A profile gives it what
+//! differs: the driver, and the entry over the admitted program. Startup, the
+//! bindings, and their end belong to [`vibra_host::launch::launch`], and the
+//! text of a diagnostic to [`vibra_host::launch::diagnostic`]; nothing of
+//! either is here.
+//!
+//! `docs/spec/06-runtime.md`, "Entry outcome", fixes the statuses: a built
+//! executable "passes application codes 0 to 255 unchanged and exits with one
+//! of four fixed values for its own endings". [`exit_status`] is that table.
 
+use std::convert::Infallible;
+use std::ffi::OsString;
 use std::io::Write;
 use std::ops::Range;
 
-use vibra_ir::SourceOrigin;
-use vibra_ir::authority::Entered;
-use vibra_ir::authority::HostContext;
-use vibra_nexus::{Context, Trap, UNBOUNDED};
+use vibra_host::driver::Driver;
+use vibra_host::launch::{Ending, LaunchInputs, Launched, diagnostic};
+use vibra_host::recipe::{BindingPlan, Provider};
+use vibra_host::startup::StartupRecord;
+use vibra_host::system::{SystemDriver, SystemInputs};
+use vibra_host::trace::AuditTrace;
+use vibra_ir::authority::{Entered, Entry, HostFault};
+use vibra_nexus::UNBOUNDED;
 
 use crate::abi::VibraProgram;
-use crate::admission::{Admitted, Refusal, admit};
+use crate::admission::{Refusal, admit};
 use crate::generated::Generated;
 
-/// Exit code of a program that completed (`@command.ok`).
-pub const EXIT_COMPLETED: i32 = 0;
-/// Exit code of a host event (`@command.operational-failure`).
-pub const EXIT_HOST_EVENT: i32 = 3;
-/// Exit code of a trap (`@command.trap`).
-pub const EXIT_TRAP: i32 = 5;
-/// Exit code of an entry that returned a non-zero code
-/// (`@command.program-failed`).
-pub const EXIT_PROGRAM_FAILED: i32 = 6;
-/// Exit code of a program the runtime refuses at admission: the code the
-/// tooling chapter assigns to an operational failure.
-pub const EXIT_ADMISSION_REFUSED: i32 = EXIT_HOST_EVENT;
-
-/// The diagnostic of a program the runtime refuses at admission
+/// The diagnostic of a descriptor the runtime refuses at admission
 /// (`docs/spec/07-diagnostics-and-conformance.md`: "an artifact whose ABI,
 /// registry, or identities the runtime cannot admit").
 const INCOMPATIBLE_ARTIFACT: &str = "@tool.incompatibleArtifact";
 
 /// The memory a native program's context may hold: the budget the `vibra`
-/// binary gives the interpreter (`MEMORY_BUDGET` of `vibra-cli`). The limit belongs to
-/// the embedding host.
+/// binary gives the interpreter (`MEMORY_BUDGET` of `vibra-cli`). The limit
+/// belongs to the embedding host.
 pub const SYSTEM_MEMORY_LIMIT: u64 = 256 * 1024 * 1024;
 
-/// How a launch ended.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Finished {
-    /// The entry returned the `ExitCode` zero.
-    Completed,
-    /// The entry returned a non-zero `ExitCode`.
-    ProgramFailed,
-    /// A trap stopped the program.
-    Trapped(Trap),
-    /// The host event of memory exhaustion.
-    MemoryExhausted,
-    /// Admission refused the program; nothing ran.
+/// How an executable ends.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Exit {
+    /// Admission refused the descriptor: no driver was built, and no step ran.
     Refused(Refusal),
+    /// The launch sequence ran and ended so.
+    Launched(Ending<Infallible>),
 }
 
-impl Finished {
-    /// The process exit code of this outcome.
-    #[must_use]
-    pub const fn exit_code(&self) -> i32 {
-        match self {
-            Self::Completed => EXIT_COMPLETED,
-            Self::ProgramFailed => EXIT_PROGRAM_FAILED,
-            Self::Trapped(_) => EXIT_TRAP,
-            Self::MemoryExhausted => EXIT_HOST_EVENT,
-            Self::Refused(_) => EXIT_ADMISSION_REFUSED,
-        }
+/// The status of the process for each ending, a function of the category of
+/// the ending alone:
+///
+/// | Ending | Status |
+/// | --- | --- |
+/// | the entry returned a code | the code, 0 to 255 |
+/// | a defect trap, of the program or of startup | 1001 |
+/// | memory exhaustion, of the program or of startup | 1002 |
+/// | a leaf stopped startup | 1003 |
+/// | a refused descriptor, or a refused binding plan | 1004 |
+#[must_use]
+pub fn exit_status(exit: &Exit) -> i32 {
+    match exit {
+        Exit::Launched(Ending::Entered(Entered::Returned(code))) => i32::from(*code),
+        Exit::Launched(
+            Ending::Entered(Entered::Trap { .. })
+            | Ending::StartupFault(
+                HostFault::InvalidHostValue(_) | HostFault::ConflictingFixture(_),
+            ),
+        ) => 1001,
+        Exit::Launched(
+            Ending::Entered(Entered::MemoryExhausted)
+            | Ending::StartupFault(HostFault::MemoryExhausted),
+        ) => 1002,
+        Exit::Launched(Ending::StartupFailed) => 1003,
+        Exit::Refused(_) | Exit::Launched(Ending::Refused(_)) => 1004,
+        Exit::Launched(Ending::Other(never)) => match *never {},
     }
 }
 
-/// A launch: its outcome and what the context observed.
-#[derive(Clone, Debug)]
-pub struct Execution {
+/// A launch that ended.
+#[derive(Debug)]
+pub struct Launch<D, E> {
     /// How it ended.
-    pub finished: Finished,
-    /// The bytes of values and frames live at the end.
-    pub live_size: u64,
-    /// The source span of a trap's origin, as `source:start..end`.
-    pub trap_origin: Option<String>,
-    /// Whether an entry result existed to observe: a program that completed.
-    pub result_observed: bool,
+    pub exit: Exit,
+    /// What the launch sequence left; `None` for a refused descriptor.
+    pub left: Option<Left<D, E>>,
 }
 
-/// Admits `program` and runs it with the host context `host` under `limit`
-/// bytes, continuing after every yield of `quota`.
+/// What the launch sequence left, beside its ending.
+#[derive(Debug)]
+pub struct Left<D, E> {
+    /// The record of the leaves.
+    pub startup: StartupRecord,
+    /// The events.
+    pub trace: AuditTrace,
+    /// The driver the profile built.
+    pub driver: D,
+    /// The entry the profile gave.
+    pub entry: E,
+}
+
+/// Admits `program` and launches it, and writes the diagnostic of its ending
+/// to `stderr`: the one function of both profiles.
+///
+/// `driver` builds the driver for the plan of an admitted descriptor, and
+/// `entry` the entry over its functions: neither is called for a refused one.
+/// `admitted` holds the program while the entry borrows it.
+///
+/// Each diagnostic is one line: its code, its message, and its location as
+/// `<sourceId>:<start>..<end>` when one is known. A return has none. A
+/// resource whose release failed has a line of its own, after that of the
+/// ending, and changes no status.
 ///
 /// # Safety
 ///
 /// As [`admit`]: the descriptor's tables are valid, unchanging memory. The
 /// step functions it names must honor the contract of the routines.
-pub unsafe fn execute(
+pub unsafe fn launch<'p, D, E>(
     program: &VibraProgram,
-    host: &mut dyn HostContext,
-    limit: u64,
-    quota: u64,
-) -> Execution {
-    // SAFETY: forwarded; the caller's contract is that of `admit`.
-    match unsafe { admit(program) } {
-        Ok(admitted) => run_admitted(admitted, host, limit, quota, |_, _| ()).0,
-        Err(refusal) => refused(refusal),
-    }
-}
-
-/// The execution of a program that admission refused: nothing ran.
-pub(crate) fn refused(refusal: Refusal) -> Execution {
-    Execution {
-        finished: Finished::Refused(refusal),
-        live_size: 0,
-        trap_origin: None,
-        result_observed: false,
-    }
-}
-
-/// Runs an admitted program as [`execute`] does, and lets `observe` read the
-/// context once the run has ended and before the context is dropped. The
-/// observer must leave the context's balance as it found it: the execution's
-/// live size is taken after it.
-pub(crate) fn run_admitted<T>(
-    admitted: Admitted,
-    host: &mut dyn HostContext,
-    limit: u64,
-    quota: u64,
-    observe: impl FnOnce(&mut Context<'_>, &Finished) -> T,
-) -> (Execution, T) {
-    let generated = Generated::new(admitted);
-    let mut ctx = Context::new(limit, generated.globals(), host);
-    // The launcher performs no startup, so it has no binding to give: an
-    // entry with a grant leaf ends before its first step, in the trap of an
-    // invalid host value.
-    let entered = generated.entry(quota, limit).enter_in(&mut ctx, &[]);
-    let finished = finished(&ctx, &entered);
-    let trap_origin = match &entered {
-        Entered::Trap { origin, .. } => origin.as_ref().map(describe_origin),
-        Entered::Returned(_) | Entered::MemoryExhausted => None,
-    };
-    let observed = observe(&mut ctx, &finished);
-    let execution = Execution {
-        result_observed: matches!(
-            finished,
-            Finished::Completed | Finished::ProgramFailed
-        ),
-        live_size: ctx.live_size(),
-        trap_origin,
-        finished,
-    };
-    (execution, observed)
-}
-
-/// How the run that answered `entered` and left `ctx` ended. A trap keeps the
-/// ordinal the context recorded, and has none when the run recorded no trap:
-/// the defect of a result that is no `ExitCode`, or a leaf with no binding.
-fn finished(ctx: &Context<'_>, entered: &Entered) -> Finished {
-    match entered {
-        Entered::Returned(0) => Finished::Completed,
-        Entered::Returned(_) => Finished::ProgramFailed,
-        Entered::MemoryExhausted => Finished::MemoryExhausted,
-        Entered::Trap { trap, .. } => {
-            Finished::Trapped(ctx.trap_record().unwrap_or(Trap {
-                trap: *trap,
-                origin: 0,
-            }))
-        }
-    }
-}
-
-fn describe_origin(origin: &SourceOrigin) -> String {
-    let Range { start, end } = origin.span().into();
-    format!("{}:{start}..{end}", origin.source_id())
-}
-
-/// Writes the line of this outcome to standard error: the diagnostic code. A
-/// trap is written as its own atom, with its origin when it has one, and a
-/// refusal as the diagnostic of an incompatible artifact with its reason.
-/// Memory exhaustion writes nothing: its code is not this crate's to spell,
-/// and the exit code alone reports it.
-///
-/// For `program-failed` only the code line is written: the entry's code is the
-/// program's own, and is no diagnostic.
-///
-/// # Errors
-///
-/// The error of `stderr`.
-pub fn report(execution: &Execution, stderr: &mut dyn Write) -> std::io::Result<()> {
-    match &execution.finished {
-        Finished::Completed | Finished::MemoryExhausted => Ok(()),
-        Finished::ProgramFailed => writeln!(stderr, "@command.program-failed"),
-        Finished::Trapped(trap) => {
-            let atom = trap.trap.atom();
-            match &execution.trap_origin {
-                Some(origin) => writeln!(stderr, "{atom} at {origin}"),
-                None => writeln!(stderr, "{atom}"),
-            }
-        }
-        Finished::Refused(refusal) => {
-            writeln!(stderr, "{INCOMPATIBLE_ARTIFACT}: {refusal}")
-        }
-    }
-}
-
-/// Runs `program` unbounded with the host context `host`, reports to `stderr`,
-/// and returns the exit code.
-///
-/// # Safety
-///
-/// As [`execute`].
-pub unsafe fn launch(
-    program: &VibraProgram,
-    host: &mut dyn HostContext,
-    limit: u64,
+    admitted: &'p mut Option<Generated>,
+    driver: impl FnOnce(&BindingPlan) -> D,
+    entry: impl FnOnce(&'p Generated) -> E,
     stderr: &mut dyn Write,
-) -> i32 {
-    // SAFETY: forwarded; the caller's contract is that of `execute`.
-    let execution = unsafe { execute(program, host, limit, UNBOUNDED) };
+) -> Launch<D, E>
+where
+    D: Driver,
+    E: Entry<Other = Infallible>,
+{
+    // SAFETY: forwarded; the caller's contract is that of `admit`.
+    let generated: &'p Generated = match unsafe { admit(program) } {
+        Ok(program) => admitted.insert(Generated::new(program)),
+        Err(refusal) => {
+            write_line(stderr, &format!("{INCOMPATIBLE_ARTIFACT} {refusal}"));
+            return Launch {
+                exit: Exit::Refused(refusal),
+                left: None,
+            };
+        }
+    };
+    let program = generated.admitted();
+    let record = program.launch_record();
+    let mut driver = driver(program.plan());
+    let mut entry = entry(generated);
+    let Launched {
+        ending,
+        record: startup,
+        trace,
+        log,
+    } = vibra_host::launch::launch(
+        &LaunchInputs {
+            plan: program.plan(),
+            shape: program.shape(),
+            ceiling: &record.ceiling,
+            header: record.header(),
+        },
+        &mut driver,
+        &mut entry,
+    );
+    if let Some(diagnostic) = diagnostic(&ending, &startup, &record.target_origin) {
+        let mut line =
+            format!("{} {}", diagnostic.code().as_atom(), diagnostic.message());
+        // The diagnostic of a leaf that stopped startup is at the leaf's
+        // recipe in the project, whose span no launch record carries.
+        let known = !matches!(ending, Ending::StartupFailed);
+        if let Some(source) = diagnostic.source_id().filter(|_| known) {
+            let Range { start, end } = diagnostic.primary_span().into();
+            line.push_str(&format!(" {source}:{start}..{end}"));
+        }
+        write_line(stderr, &line);
+    }
+    for failure in &log {
+        write_line(stderr, failure);
+    }
+    Launch {
+        exit: Exit::Launched(ending),
+        left: Some(Left {
+            startup,
+            trace,
+            driver,
+            entry,
+        }),
+    }
+}
+
+/// Writes `text` to `stderr` as one line, whatever it holds: the reason a
+/// driver gives may have line breaks of its own.
+pub(crate) fn write_line(stderr: &mut dyn Write, text: &str) {
+    let line = text
+        .split(['\r', '\n'])
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
     // A closed standard error cannot change how the program ended.
-    let _ = report(&execution, stderr);
-    execution.finished.exit_code()
+    let _ = writeln!(stderr, "{line}");
 }
 
-/// What a caller with no host context to give does with `program`: admits the
-/// descriptor, reports a refusal to `stderr`, and returns
-/// [`EXIT_ADMISSION_REFUSED`] whether or not the descriptor was admitted. No
-/// step function is called and no context is made.
+/// The `system` profile on the driver `driver` builds: an unbounded quota, and
+/// the limit [`SYSTEM_MEMORY_LIMIT`].
 ///
 /// # Safety
 ///
-/// As [`admit`].
-pub unsafe fn launch_without_host(
+/// As [`launch`].
+pub unsafe fn run_system<D: Driver>(
     program: &VibraProgram,
+    driver: impl FnOnce(&BindingPlan) -> D,
+    stderr: &mut dyn Write,
+) -> Exit {
+    let mut admitted = None;
+    // SAFETY: forwarded; the caller's contract is that of `launch`.
+    let launched = unsafe {
+        launch(
+            program,
+            &mut admitted,
+            driver,
+            |program| program.entry(UNBOUNDED, SYSTEM_MEMORY_LIMIT),
+            stderr,
+        )
+    };
+    launched.exit
+}
+
+/// Runs `program` on the system and answers the status of the process.
+///
+/// `arguments` reads the arguments of the process, without the path of the
+/// executable, and is called only for a program with a leaf that grants them.
+/// The driver reads the environment and the standard input, when a leaf grants
+/// them, and nothing else reads the process.
+///
+/// # Safety
+///
+/// As [`launch`].
+pub unsafe fn launch_system(
+    program: &VibraProgram,
+    arguments: impl FnOnce() -> Vec<OsString>,
     stderr: &mut dyn Write,
 ) -> i32 {
-    // SAFETY: forwarded; the caller's contract is that of `admit`.
-    if let Err(refusal) = unsafe { admit(program) } {
-        // A closed standard error cannot change the answer.
-        let _ = report(&refused(refusal), stderr);
-    }
-    EXIT_ADMISSION_REFUSED
+    let driver = |plan: &BindingPlan| {
+        let granted = plan
+            .leaves
+            .iter()
+            .any(|leaf| leaf.provider == Provider::EnvArgs);
+        let arguments = if granted { arguments() } else { Vec::new() };
+        SystemDriver::new(SystemInputs::process(arguments))
+    };
+    // SAFETY: forwarded; the caller's contract is that of `launch`.
+    exit_status(&unsafe { run_system(program, driver, stderr) })
 }

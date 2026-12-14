@@ -1,99 +1,207 @@
-//! The launcher maps outcomes to the exit codes of the tooling chapter
-//! (`docs/spec/05-tooling.md`, "The process exit mapping"). Each test launches
-//! in process with a host context that answers every request with a fault,
-//! with standard error captured through an injected writer.
+//! The status of the process for each ending, and the line it writes
+//! (`docs/spec/06-runtime.md`, "Entry outcome"). The positions and the
+//! launches are those of `launch`.
 
 use vibra_diagnostics::DiagnosticCode;
-use vibra_nexus::Trap;
-use vibra_nexus_bridge::{
-    EXIT_ADMISSION_REFUSED, EXIT_COMPLETED, EXIT_HOST_EVENT, EXIT_PROGRAM_FAILED,
-    EXIT_TRAP, Finished, SYSTEM_MEMORY_LIMIT, launch,
-};
+use vibra_host::launch::Ending;
+use vibra_nexus_bridge::{Exit, exit_status};
 
-use crate::fixture::{self, Fixture, Refusing};
+use crate::fixture;
+use crate::launch::{Line, Profile, Script, launched, positions, profiles};
 
-/// The exit code of a launch, what it wrote to standard error, and how many
-/// requests the program made of its host.
-fn launched(fixture: &Fixture, limit: u64) -> (i32, String, u32) {
-    let descriptor = fixture.descriptor();
-    let mut host = Refusing::default();
-    let mut stderr = Vec::new();
-    // SAFETY: the fixture owns every table the descriptor addresses.
-    let code = unsafe { launch(&descriptor, &mut host, limit, &mut stderr) };
-    (code, String::from_utf8(stderr).unwrap(), host.requests)
+/// The positions of the table whose status under `table` is not the one the
+/// specification gives them, in `profile`.
+fn misplaced(profile: Profile, table: fn(&Exit) -> i32) -> Vec<&'static str> {
+    positions()
+        .into_iter()
+        .filter(|position| {
+            let seen = launched(profile, &(position.program)(), position.script);
+            table(&seen.exit) != position.status
+        })
+        .map(|position| position.name)
+        .collect()
 }
 
-#[test]
-fn a_program_that_completes_exits_0() {
-    let (code, stderr, _) = launched(&fixture::entry_code(0), SYSTEM_MEMORY_LIMIT);
-    assert_eq!((code, stderr.as_str()), (0, ""));
-    assert_eq!(EXIT_COMPLETED, 0);
+/// The body of [`exit_status`] in `source`, and everything else of it, without
+/// comments.
+fn split_at_the_table(source: &str) -> (String, String) {
+    let code = source
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let start = code.find("pub fn exit_status(").expect("the table");
+    let end = start + code[start..].find("\n}\n").expect("its end");
+    let rest = format!("{}{}", &code[..start], &code[end..]);
+    (code[start..end].to_owned(), rest)
 }
 
+/// The places of `code` that state a status: a number of four digits from 1000
+/// to 1004, or a constant or a binding of the type of one.
+fn statuses(code: &str) -> Vec<&str> {
+    code.lines()
+        .filter(|line| {
+            let number = line
+                .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                .any(|word| {
+                    word.parse::<u32>()
+                        .is_ok_and(|status| (1000..=1004).contains(&status))
+                });
+            number || line.contains(": i32")
+        })
+        .collect()
+}
+
+/// 06 Entry outcome: "Memory exhaustion, startup failure, and tool failure
+/// keep their own categories and MUST NOT appear as a returned application
+/// code." One table serves both profiles, and it is the one place a status is
+/// written.
 #[test]
-fn an_entry_that_returns_a_code_other_than_0_exits_6_and_writes_the_code_line() {
-    for returned in [1, 6, 255] {
-        let (code, stderr, requests) =
-            launched(&fixture::entry_code(returned), SYSTEM_MEMORY_LIMIT);
-        assert_eq!(code, 6, "the code {returned}");
-        // Only the diagnostic code line: the entry's code is no diagnostic.
-        assert_eq!(stderr, "@command.program-failed\n");
-        assert_eq!(requests, 0);
+fn atk_native_exit_status_table() {
+    for profile in profiles() {
+        assert_eq!(
+            misplaced(profile, exit_status),
+            Vec::<&str>::new(),
+            "{profile:?}"
+        );
+        // The table is what decides: one that gives a fault of startup the
+        // status of a stopped startup is wrong at both of those faults.
+        let altered = |exit: &Exit| match exit {
+            Exit::Launched(Ending::StartupFault(_)) => 1003,
+            _ => exit_status(exit),
+        };
+        assert_eq!(
+            misplaced(profile, altered),
+            ["a driver fault at acquisition", "a full grant table"],
+            "{profile:?}"
+        );
     }
-    assert_eq!(EXIT_PROGRAM_FAILED, 6);
-}
 
-#[test]
-fn a_trap_exits_5_and_names_its_code_and_origin() {
-    for (trap, code) in [
-        (
-            vibra_ir::Trap::InvalidCheckedProgram,
-            DiagnosticCode::RuntimeInvalidCheckedProgram,
-        ),
-        (
-            vibra_ir::Trap::InvalidHostValue,
-            DiagnosticCode::RuntimeInvalidHostValue,
-        ),
+    let launcher = include_str!("../../src/launcher.rs");
+    let (table, rest) = split_at_the_table(launcher);
+    for status in ["1001", "1002", "1003", "1004"] {
+        assert_eq!(table.matches(status).count(), 1, "{status}");
+    }
+    assert!(!table.contains("_ =>"), "the table has a wildcard");
+    assert_eq!(statuses(&rest), Vec::<&str>::new());
+    for source in [
+        include_str!("../../src/entry.rs"),
+        include_str!("../../src/generated.rs"),
+        include_str!("../../src/admission.rs"),
     ] {
-        let (status, stderr, _) =
-            launched(&fixture::entry_trap(trap), SYSTEM_MEMORY_LIMIT);
-        assert_eq!(status, 5, "{trap:?}");
-        assert_eq!(
-            stderr,
-            format!("{} at app/main.vib:3..9\n", code.as_atom()),
-            "{trap:?}"
-        );
+        assert_eq!(statuses(source), Vec::<&str>::new());
     }
-    assert_eq!(EXIT_TRAP, 5);
-}
-
-#[test]
-fn memory_exhaustion_is_the_host_event_and_exits_3() {
-    let (code, stderr, _) = launched(&fixture::deep(100_000), 64 * 1024);
-    assert_eq!(code, 3);
-    assert_eq!(EXIT_HOST_EVENT, 3);
-    // The launcher writes no line for the host event: the exit code reports
-    // it.
-    assert_eq!(stderr, "");
-}
-
-#[test]
-fn the_provisional_refusal_code_is_the_operational_failure_code() {
-    assert_eq!(EXIT_ADMISSION_REFUSED, EXIT_HOST_EVENT);
-}
-
-#[test]
-fn every_outcome_maps_to_its_code() {
-    assert_eq!(Finished::Completed.exit_code(), 0);
-    assert_eq!(Finished::MemoryExhausted.exit_code(), 3);
-    for trap in vibra_ir::Trap::ALL {
-        assert_eq!(
-            Finished::Trapped(Trap { trap, origin: 0 }).exit_code(),
-            5,
-            "{trap:?}"
-        );
+    // The scan sees a constant beside the table, and a number in an answer.
+    for line in ["const REFUSED: i32 = 4;", "    return 1004;", "    1003"] {
+        assert_eq!(statuses(line), [line]);
     }
-    assert_eq!(Finished::ProgramFailed.exit_code(), 6);
+}
+
+/// The value of the harness's own failure is its module's alone.
+#[test]
+fn no_source_outside_the_harness_has_its_own_status() {
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut scanned = 0;
+    for entry in std::fs::read_dir(source).unwrap() {
+        let path = entry.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let named = text.contains("1000") || text.contains("HARNESS_FAILURE");
+        assert_eq!(named, path.ends_with("harness.rs"), "{}", path.display());
+        scanned += 1;
+    }
+    assert!(scanned > 5);
+}
+
+/// Whether `line` is the one line of `expected`: the code, a space, the
+/// message, and, when the location is known, a space and the span.
+fn is_the_line(line: &str, expected: &Line) -> bool {
+    let Some(rest) = line.strip_prefix(&format!("{} ", expected.code.as_atom())) else {
+        return false;
+    };
+    let message = match expected.location {
+        Some(location) => rest.strip_suffix(&format!(" {location}")),
+        None => Some(rest).filter(|rest| !rest.contains("..")),
+    };
+    message.is_some_and(|message| message.contains(expected.message))
+}
+
+/// 06 Entry outcome: "The diagnostic is one line: its code, its message, and
+/// its location when one is known." The runtime writes nothing to standard
+/// output; the harness writes its document there.
+#[test]
+fn every_ending_of_an_executable_writes_its_one_line() {
+    for profile in profiles() {
+        for position in positions() {
+            let seen = launched(profile, &(position.program)(), position.script);
+            let name = format!("{profile:?}, {}", position.name);
+            match (&position.line, seen.lines.as_slice()) {
+                (None, []) => {}
+                (Some(expected), [line]) => {
+                    assert!(is_the_line(line, expected), "{name}: {line}");
+                }
+                (_, lines) => panic!("{name}: {lines:?}"),
+            }
+            assert_eq!(seen.steps > 0, position.entered, "{name}");
+            let document = !matches!(seen.exit, Exit::Refused(_));
+            if profile == Profile::System {
+                assert_eq!((seen.stdout.as_str(), seen.counters), ("", None));
+            } else {
+                assert_eq!(!seen.stdout.is_empty(), document, "{name}");
+                assert_eq!(seen.counters.is_some(), document, "{name}");
+            }
+        }
+    }
+}
+
+/// The form of the line: no colon after the code, the span last, and no span
+/// of a diagnostic whose place the launch record does not carry.
+#[test]
+fn the_form_of_the_line_is_checked() {
+    let expected = |location| Line {
+        code: DiagnosticCode::ToolUnavailable,
+        message: "no driver",
+        location,
+    };
+    let code = DiagnosticCode::ToolUnavailable.as_atom();
+    let located = expected(Some("project.vibon:80..84"));
+    let line = format!("{code} no driver here project.vibon:80..84");
+    assert!(is_the_line(&line, &located));
+    assert!(!is_the_line(&line, &expected(None)));
+    assert!(is_the_line(
+        &format!("{code} no driver here"),
+        &expected(None)
+    ));
+    assert!(!is_the_line(
+        &format!("{code}: no driver here"),
+        &expected(None)
+    ));
+    assert!(!is_the_line(&format!("{code} no driver 80..84"), &located));
+}
+
+/// No source of the launcher, and no expectation of this file, has the retired
+/// spelling or a retired status.
+#[test]
+fn no_retired_spelling_or_status_is_left() {
+    // Assembled here, so that this file holds none of them.
+    let retired = [
+        ["@command.program", "failed"].join("-"),
+        ["EXIT", "COMPLETED"].join("_"),
+        ["EXIT", "HOST", "EVENT"].join("_"),
+        ["EXIT", "TRAP"].join("_"),
+        ["EXIT", "PROGRAM", "FAILED"].join("_"),
+        ["EXIT", "ADMISSION", "REFUSED"].join("_"),
+        ["launch", "without", "host"].join("_"),
+    ];
+    for (name, source) in [
+        ("launcher.rs", include_str!("../../src/launcher.rs")),
+        ("entry.rs", include_str!("../../src/entry.rs")),
+        ("lib.rs", include_str!("../../src/lib.rs")),
+        ("exit_codes.rs", include_str!("exit_codes.rs")),
+    ] {
+        for spelling in &retired {
+            assert!(!source.contains(spelling), "{name} has `{spelling}`");
+        }
+    }
 }
 
 /// 06 Entry outcome: the entry's "result is `ExitCode`". A value of a variant,
@@ -102,12 +210,20 @@ fn every_outcome_maps_to_its_code() {
 /// and is neither a completion nor a program failure.
 #[test]
 fn no_variant_of_a_result_decides_how_an_entry_ended() {
-    let defect = DiagnosticCode::RuntimeInvalidCheckedProgram;
-    for variant in [0, 1, 2] {
-        let (code, stderr, requests) =
-            launched(&fixture::entry_enum(variant), SYSTEM_MEMORY_LIMIT);
-        assert_eq!(code, 5, "variant {variant}");
-        assert_eq!(stderr, format!("{}\n", defect.as_atom()));
-        assert_eq!(requests, 0);
+    let expected = Line {
+        code: DiagnosticCode::RuntimeInvalidCheckedProgram,
+        message: "no `ExitCode`",
+        location: None,
+    };
+    for profile in profiles() {
+        for variant in [0, 1, 2] {
+            let fixture = fixture::entry_enum(variant);
+            let seen = launched(profile, &fixture, Script::Faithful);
+            assert_eq!(exit_status(&seen.exit), 1001, "variant {variant}");
+            let [line] = seen.lines.as_slice() else {
+                panic!("{:?}", seen.lines);
+            };
+            assert!(is_the_line(line, &expected), "{line}");
+        }
     }
 }

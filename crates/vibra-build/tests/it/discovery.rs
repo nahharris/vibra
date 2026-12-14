@@ -9,15 +9,15 @@ use vibra_build::{BuildError, Sources, Toolchain};
 
 /// A directory under cargo's per-target scratch directory, removed with the
 /// value.
-struct Tree {
+pub(crate) struct Tree {
     root: PathBuf,
 }
 
 impl Tree {
-    fn new(label: &str) -> Self {
+    pub(crate) fn new(label: &str) -> Self {
         static SERIAL: AtomicUsize = AtomicUsize::new(0);
         let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-            "discovery-{label}-{}-{}",
+            "{label}-{}-{}",
             std::process::id(),
             SERIAL.fetch_add(1, Ordering::Relaxed)
         ));
@@ -38,7 +38,7 @@ impl Tree {
         std::fs::write(path, text).expect("a file");
     }
 
-    fn path(&self, relative: &str) -> PathBuf {
+    pub(crate) fn path(&self, relative: &str) -> PathBuf {
         self.root.join(relative)
     }
 }

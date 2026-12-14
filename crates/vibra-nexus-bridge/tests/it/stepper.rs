@@ -16,14 +16,13 @@ use vibra_ir::external::CompilerIntrinsic;
 use vibra_ir::{SourceOrigin, Trap};
 use vibra_nexus::{Cell, Halt, Outcome, UNBOUNDED, admit};
 use vibra_nexus_bridge::{
-    CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, EXIT_ADMISSION_REFUSED, Finished,
-    KIND_LIST, KIND_RECORD, KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER, Mismatch, Refusal,
+    CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, Exit, KIND_LIST, KIND_RECORD,
+    KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER, Mismatch, Refusal, exit_status,
 };
 use vibra_nexus_eval::Evaluator;
 
-use crate::fixture::{
-    self, Binding, End, Fixture, Hold, LIMIT, Left, Ran, Refusing, run_bridge,
-};
+use crate::fixture::{self, Binding, End, Fixture, Hold, LIMIT, Left, Ran, run_bridge};
+use crate::launch::{Script, launched, profiles};
 
 fn scalar(dst: u32, bits: u64) -> Inst {
     Inst::Scalar {
@@ -1097,72 +1096,57 @@ fn a_grant_read_as_a_tuple_is_the_same_defect_both_ways() {
 #[test]
 fn the_launcher_refuses_an_entry_that_declares_a_parameter() {
     let fixture = fixture::entry_declaring_a_parameter();
-    let descriptor = fixture.descriptor();
-    let before = fixture::steps();
-    let mut host = Refusing::default();
-    // SAFETY: the fixture owns every table the descriptor addresses.
-    let execution = unsafe {
-        vibra_nexus_bridge::execute(&descriptor, &mut host, LIMIT, UNBOUNDED)
-    };
     let refusal =
         Refusal::EntryShape(Mismatch::new("the parameter count of the entry", 1, 0));
-    assert_eq!(execution.finished, Finished::Refused(refusal.clone()));
-    assert_eq!(execution.live_size, 0);
-    let mut stderr = Vec::new();
-    // SAFETY: as above.
-    let status = unsafe {
-        vibra_nexus_bridge::launch(&descriptor, &mut host, LIMIT, &mut stderr)
-    };
-    assert_eq!(status, EXIT_ADMISSION_REFUSED);
-    let line = String::from_utf8(stderr).unwrap();
     let code = vibra_diagnostics::DiagnosticCode::ToolIncompatibleArtifact;
-    assert_eq!(line, format!("{}: {refusal}\n", code.as_atom()));
-    assert!(
-        line.contains(
-            "entry's shape: the parameter count of the entry: found 1, wanted 0"
-        ),
-        "{line}"
-    );
-    assert_eq!(fixture::steps(), before, "no step function was called");
-    assert_eq!(host.requests, 0, "no request was made of the host");
-    // The same row with no parameter is admitted and runs: the refusal is
-    // of the parameter.
-    let mut admitted = fixture::entry_declaring_a_parameter();
-    admitted.functions[0].params = 0;
-    let descriptor = admitted.descriptor();
-    // SAFETY: as above.
-    let execution = unsafe {
-        vibra_nexus_bridge::execute(&descriptor, &mut host, LIMIT, UNBOUNDED)
-    };
-    assert!(
-        !matches!(execution.finished, Finished::Refused(_)),
-        "{:?}",
-        execution.finished
-    );
-    assert_eq!(fixture::steps(), before + 1);
+    for profile in profiles() {
+        let before = fixture::steps();
+        let seen = launched(profile, &fixture, Script::Faithful);
+        assert_eq!(seen.exit, Exit::Refused(refusal.clone()));
+        assert_eq!(exit_status(&seen.exit), 1004);
+        let [line] = seen.lines.as_slice() else {
+            panic!("{:?}", seen.lines);
+        };
+        assert_eq!(*line, format!("{} {refusal}", code.as_atom()));
+        assert!(
+            line.contains(
+                "entry's shape: the parameter count of the entry: found 1, wanted 0"
+            ),
+            "{line}"
+        );
+        assert_eq!(fixture::steps(), before, "no step function was called");
+        assert_eq!(seen.log.calls, 0, "no request was made of the host");
+        // The same row with no parameter is admitted and runs: the refusal is
+        // of the parameter.
+        let mut admitted = fixture::entry_declaring_a_parameter();
+        admitted.functions[0].params = 0;
+        let seen = launched(profile, &admitted, Script::Faithful);
+        assert!(matches!(seen.exit, Exit::Launched(_)), "{:?}", seen.exit);
+        assert_eq!(fixture::steps(), before + 1);
+    }
 }
-
 /// 06 Startup: an entry with a required leaf whose descriptor carries it is
-/// admitted. The launcher binds no grant, so the run ends in the trap of an
-/// invalid host value before the first step.
+/// admitted, and the launcher gives it the grant the launch sequence acquired.
+/// The same entry given no binding ends in the trap of an invalid host value
+/// before the first step, which is the driver's defect and not the program's.
 #[test]
-fn the_launcher_steps_nothing_of_an_admitted_entry_with_an_unbound_leaf() {
-    let fixture = fixture::holds(Hold::Released);
-    let descriptor = fixture.descriptor();
+fn the_launcher_binds_the_leaf_of_an_admitted_entry() {
+    for profile in profiles() {
+        let fixture = fixture::holds(Hold::Released);
+        let before = fixture::steps();
+        let seen = launched(profile, &fixture, Script::Faithful);
+        let returned = vibra_host::launch::Ending::Entered(Entered::Returned(4));
+        assert_eq!(seen.exit, Exit::Launched(returned));
+        assert!(fixture::steps() > before);
+        assert_eq!(seen.log.acquired.len(), 1);
+    }
+
     let before = fixture::steps();
-    let mut host = Refusing::default();
-    // SAFETY: the fixture owns every table the descriptor addresses.
-    let execution = unsafe {
-        vibra_nexus_bridge::execute(&descriptor, &mut host, LIMIT, UNBOUNDED)
-    };
-    let trap = vibra_nexus::Trap {
-        trap: Trap::InvalidHostValue,
-        origin: 0,
-    };
-    assert_eq!(execution.finished, Finished::Trapped(trap));
-    assert_eq!(execution.trap_origin, None);
+    let program = fixture::holds(Hold::Released);
+    let left = fixture::enter_bridge(&program, &[], LIMIT, UNBOUNDED);
+    assert_eq!(left.trap(), Some((Trap::InvalidHostValue, None)));
     assert_eq!(fixture::steps(), before, "no step function was called");
-    assert_eq!(host.requests, 0, "no request was made of the host");
+    assert_eq!(left.ran.requests, 0, "no request was made of the host");
 }
 
 // -- plans ---------------------------------------------------------------------

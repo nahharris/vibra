@@ -4,22 +4,22 @@
 use std::collections::BTreeSet;
 
 use vibra_diagnostics::DiagnosticCode;
+use vibra_host::launch::Ending;
 use vibra_host::launch_data::{self, RecordedLeaf};
 use vibra_host::recipe::{self, LeafName, PROVIDERS};
+use vibra_ir::authority::Entered;
 use vibra_ir::external::host::{HostInterface, host_row};
-use vibra_nexus::UNBOUNDED;
 use vibra_nexus::entry::EntryParam;
 use vibra_nexus_bridge::{
     ADMISSION_FACTS, ARCHIVE_BASELINE, ARCHIVE_TRIPLE, Admitted, CONSTANT_BYTES,
-    CONSTANT_STR, EXIT_ADMISSION_REFUSED, Fact, Finished, MAX_DATA_LEN, MAX_TABLE_LEN,
-    Mismatch, Refusal, VibraConstant, VibraProgram, VibraTable, admit, execute, launch,
-    launch_without_host,
+    CONSTANT_STR, Exit, Fact, MAX_DATA_LEN, MAX_TABLE_LEN, Mismatch, Refusal,
+    VibraConstant, VibraProgram, VibraTable, admit, exit_status, launch_system,
 };
 
 use crate::fixture::{
-    self, Fixture, Hold, LIMIT, Refusing, optional, origin, record, recorded_leaf,
-    required, steps,
+    self, Fixture, Hold, optional, origin, record, recorded_leaf, required, steps,
 };
+use crate::launch::{Log, Script, launched_descriptor, profiles};
 
 /// A program that runs when it is admitted: the demo.
 fn demo() -> Fixture {
@@ -28,42 +28,8 @@ fn demo() -> Fixture {
 
 /// Launches the fixture and checks everything every refusal shares.
 fn refused(fixture: &Fixture) -> Refusal {
-    let descriptor = fixture.descriptor();
-    let mut host = Refusing::default();
-    // SAFETY: the fixture owns every table the descriptor addresses.
-    let execution = unsafe { execute(&descriptor, &mut host, LIMIT, UNBOUNDED) };
-    assert_eq!(steps(), 0, "no step function was called");
-    assert_eq!(host.requests, 0, "no request was made of the host");
-    assert_eq!(execution.live_size, 0);
-    let Finished::Refused(refusal) = execution.finished else {
-        panic!("expected a refusal, got {:?}", execution.finished);
-    };
-
-    // The launcher reports it as the diagnostic of an artifact the runtime
-    // cannot admit, and exits with the provisional code.
-    let reported = format!(
-        "{}: {refusal}\n",
-        DiagnosticCode::ToolIncompatibleArtifact.as_atom()
-    );
-    let mut host = Refusing::default();
-    let mut stderr = Vec::new();
-    // SAFETY: as above.
-    let code = unsafe { launch(&descriptor, &mut host, LIMIT, &mut stderr) };
-    assert_eq!(code, EXIT_ADMISSION_REFUSED);
-    assert_eq!(String::from_utf8(stderr).unwrap(), reported);
-    assert_eq!(host.requests, 0);
-    assert_eq!(steps(), 0);
-
-    // The process entry, which has no host context to give, answers the same.
-    let mut stderr = Vec::new();
-    // SAFETY: as above.
-    let code = unsafe { launch_without_host(&descriptor, &mut stderr) };
-    assert_eq!(code, EXIT_ADMISSION_REFUSED);
-    assert_eq!(String::from_utf8(stderr).unwrap(), reported);
-    assert_eq!(steps(), 0);
-    refusal
+    refused_descriptor(&fixture.descriptor())
 }
-
 #[test]
 fn a_program_built_for_another_abi_is_refused_by_the_launcher() {
     let mut program = demo();
@@ -109,28 +75,37 @@ fn a_program_naming_an_unknown_symbol_is_refused_by_the_launcher() {
     assert_eq!(refused(&program), unknown("io.stdout-text"));
 }
 
-/// A program that names rows of the registry is admitted, and the process
-/// entry, which has no host context to give it, runs none of it.
+/// A program that names rows of the registry is admitted and runs, and the
+/// process's status is its code. A program refused for a row runs no step, and
+/// its driver sees no call.
 #[test]
-fn the_process_entry_runs_nothing_of_an_admitted_program() {
-    let program = fixture::entry_code(0).symbols(&["io.stdoutText", "io.stdinText"]);
-    let descriptor = program.descriptor();
-    let mut stderr = Vec::new();
-    // SAFETY: the fixture owns every table the descriptor addresses.
-    let code = unsafe { launch_without_host(&descriptor, &mut stderr) };
-    assert_eq!(code, EXIT_ADMISSION_REFUSED);
-    assert!(stderr.is_empty(), "an admitted descriptor has no refusal");
-    assert_eq!(steps(), 0, "no step function was called");
+fn an_admitted_program_runs_and_its_code_is_the_status() {
+    for profile in profiles() {
+        let names = ["io.stdoutText", "io.stdinText"];
+        let program = fixture::entry_code(9).symbols(&names);
+        let before = steps();
+        // SAFETY: the fixture owns every table the descriptor addresses.
+        let seen = unsafe {
+            launched_descriptor(profile, &program.descriptor(), Script::Faithful)
+        };
+        let returned = Ending::Entered(Entered::Returned(9));
+        assert_eq!(seen.exit, Exit::Launched(returned));
+        assert_eq!(exit_status(&seen.exit), 9);
+        assert!(seen.lines.is_empty(), "a return has no diagnostic");
+        assert!(steps() > before);
 
-    // The same descriptor runs for a caller that gives a host context.
-    let mut host = Refusing::default();
-    // SAFETY: as above.
-    let execution = unsafe { execute(&descriptor, &mut host, LIMIT, UNBOUNDED) };
-    assert_eq!(execution.finished, Finished::Completed);
-    assert!(steps() > 0);
-    assert_eq!(host.requests, 0);
+        let refused = fixture::entry_code(9).symbols(&["io.stdoutText", "io.none"]);
+        let before = steps();
+        // SAFETY: as above.
+        let seen = unsafe {
+            launched_descriptor(profile, &refused.descriptor(), Script::Faithful)
+        };
+        assert!(matches!(seen.exit, Exit::Refused(_)), "{:?}", seen.exit);
+        assert_eq!(exit_status(&seen.exit), 1004);
+        assert_eq!((seen.log.built, seen.log.calls), (0, 0));
+        assert_eq!(steps(), before, "no step function was called");
+    }
 }
-
 #[test]
 fn a_registry_minor_above_the_runtimes_is_refused_by_the_launcher() {
     let mut program = demo();
@@ -254,21 +229,48 @@ fn a_null_or_empty_function_table_is_refused() {
     );
 }
 
-/// As [`refused`], for a descriptor edited after it was built.
+/// As [`refused`], for a descriptor edited after it was built: no profile of
+/// the launcher builds a driver for it or runs a step of it, each writes the
+/// one line of the diagnostic of an artifact the runtime cannot admit, and the
+/// status is that of a refused descriptor.
 fn refused_descriptor(descriptor: &VibraProgram) -> Refusal {
-    let mut host = Refusing::default();
-    // SAFETY: the descriptors these tests pass address the tables of a
-    // fixture that outlives the call, or tables admission refuses by their
-    // length or their address before it reads them.
-    let execution = unsafe { execute(descriptor, &mut host, LIMIT, UNBOUNDED) };
+    let mut answers = Vec::new();
+    let mut reported = Vec::new();
+    for profile in profiles() {
+        // SAFETY: the descriptors these tests pass address the tables of a
+        // fixture that outlives the call, or tables admission refuses by their
+        // length or their address before it reads them.
+        let seen =
+            unsafe { launched_descriptor(profile, descriptor, Script::Faithful) };
+        assert_eq!(steps(), 0, "no step function was called");
+        let Log { built, calls, .. } = seen.log;
+        assert_eq!((built, calls), (0, 0), "no driver was built or called");
+        assert_eq!((seen.stdout.as_str(), seen.counters), ("", None));
+        assert_eq!(exit_status(&seen.exit), 1004);
+        let Exit::Refused(refusal) = seen.exit else {
+            panic!("expected a refusal, got {:?}", seen.exit);
+        };
+        let code = DiagnosticCode::ToolIncompatibleArtifact.as_atom();
+        let line = format!("{code} {refusal}");
+        assert_eq!(seen.lines, [line.as_str()]);
+        reported.push(line);
+        answers.push(refusal);
+    }
+
+    // The function the process entry calls answers the same.
+    let mut stderr = Vec::new();
+    // SAFETY: as above.
+    let status = unsafe { launch_system(descriptor, Vec::new, &mut stderr) };
+    assert_eq!(status, 1004);
+    let stderr = String::from_utf8(stderr).unwrap();
     assert_eq!(steps(), 0);
-    assert_eq!(host.requests, 0);
-    let Finished::Refused(refusal) = execution.finished else {
-        panic!("expected a refusal");
-    };
+    for line in &reported {
+        assert_eq!(stderr, format!("{line}\n"));
+    }
+    let refusal = answers.pop().expect("a profile");
+    assert!(answers.iter().all(|answer| *answer == refusal));
     refusal
 }
-
 #[test]
 fn a_function_without_a_step_or_with_a_bad_environment_flag_is_refused() {
     let mut program = demo();
@@ -347,7 +349,7 @@ fn constants_symbols_and_origins_are_validated() {
 
 /// The facts admission checks, in their order, by the names a refusal gives
 /// them.
-const FACTS: [(&str, Fact); 8] = [
+pub const FACTS: [(&str, Fact); 8] = [
     ("runtime ABI", Fact::Abi),
     ("registry", Fact::Registry),
     ("function and block counts", Fact::Counts),
@@ -369,7 +371,7 @@ fn without_a_row(list: &[Fact]) -> Vec<&'static str> {
 
 /// A program with something of every fact: it names symbols, and it has a
 /// constant, origins, and two leaves, the second optional.
-fn whole() -> Fixture {
+pub fn whole() -> Fixture {
     let mut fixture = fixture::two(0)
         .symbols(&["env.readArgs", "io.stdoutText"])
         .origins(&[origin("app/main.vib", 3, 9), origin("app/main.vib", 20, 21)]);
@@ -408,11 +410,11 @@ fn whole_record(recipe: &str) -> Vec<u8> {
 }
 
 /// One way to break one fact.
-type Break = (&'static str, fn(&mut Fixture));
+pub type Break = (&'static str, fn(&mut Fixture));
 
 /// The ways to break `fact` in [`whole`], each of which leaves the facts
 /// before it as they were.
-fn breaks(fact: Fact) -> Vec<Break> {
+pub fn breaks(fact: Fact) -> Vec<Break> {
     match fact {
         Fact::Abi => vec![
             ("the next version", |it| it.abi += 1),

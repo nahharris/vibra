@@ -8,12 +8,12 @@ use vibra_diagnostics::DiagnosticCode;
 use vibra_ir::Trap;
 use vibra_nexus::{Outcome, UNBOUNDED};
 use vibra_nexus_bridge::{
-    EXIT_TRAP, ROUTINES, SYSTEM_MEMORY_LIMIT, VibraConstant, VibraFunction, VibraParam,
-    VibraProgram, VibraTable, launch,
+    ROUTINES, VibraConstant, VibraFunction, VibraParam, VibraProgram, VibraTable,
+    exit_status,
 };
 
-use crate::fixture::{self, Fixture, LIMIT, Refusing, run_bridge};
-
+use crate::fixture::{self, Fixture, LIMIT, run_bridge};
+use crate::launch::{Profile, Script, launched, profiles};
 fn sources() -> Vec<(PathBuf, String)> {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
     std::fs::read_dir(dir)
@@ -322,60 +322,114 @@ fn the_launcher_symbol_and_the_wait_status_are_what_the_generator_expects() {
     assert_eq!(vibra_nexus_bridge::STATUS_WAIT, 4);
 }
 
-#[cfg(not(feature = "harness"))]
+/// The code lines of `source` that name the harness and are compiled without
+/// its feature. A `#[cfg(feature = "harness")]` covers the item or the
+/// statement after it, up to the line that ends it at the same indentation.
+fn ungated(source: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut gate = None;
+    for (_, code) in code_lines(source) {
+        let indent = code.len() - code.trim_start().len();
+        if code.trim() == "#[cfg(feature = \"harness\")]" {
+            gate = Some(indent);
+            continue;
+        }
+        if let Some(gated) = gate {
+            if indent <= gated && code.trim_end().ends_with([';', '}']) {
+                gate = None;
+            }
+            continue;
+        }
+        // The name of the profile in `entry::PROFILE` is a text.
+        let names = code.replace("\"harness\"", "").to_lowercase();
+        if names.contains("harness") && !code.contains("#[cfg(not(") {
+            found.push(code.trim().to_owned());
+        }
+    }
+    found
+}
+
+/// The parameters of the function `name` of `source`, as written.
+fn parameters(source: &str, name: &str) -> Vec<String> {
+    let start = source.find(&format!("fn {name}(")).expect("the function");
+    let list = source[start..].split_once('(').unwrap().1;
+    let list = list.split_once("\n)").expect("a list over lines").0;
+    list.lines()
+        .map(|line| line.trim().trim_end_matches(',').to_owned())
+        .filter(|line| !line.is_empty())
+        .collect()
+}
+
+/// 06 Native execution: "A separate test archive may provide a harness
+/// profile, with deterministic worlds and a versioned observation document."
+/// The `system` profile has no item of it and no way to take a world, a quota,
+/// or a limit.
 #[test]
-fn the_default_launcher_has_no_way_to_select_a_host_world() {
-    assert_eq!(vibra_nexus_bridge::entry::PROFILE, "system");
-    // The harness module is not compiled, and no source outside it names a
-    // host world.
+fn atk_native_profile_separate() {
+    let profile = if cfg!(feature = "harness") {
+        "harness"
+    } else {
+        "system"
+    };
+    assert_eq!(vibra_nexus_bridge::entry::PROFILE, profile);
     for (path, source) in sources() {
-        let is_harness = path.file_name().is_some_and(|name| name == "harness.rs");
-        let code = source
-            .lines()
-            .filter(|line| !line.trim_start().starts_with("//"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        if !is_harness {
-            assert!(
-                !code.contains("HostWorld") && !code.contains("WorldProvider"),
-                "{} can select a host world",
-                path.display()
-            );
+        if path.ends_with("harness.rs") {
+            continue;
+        }
+        let file = path.display();
+        assert_eq!(ungated(&source), Vec::<String>::new(), "{file}");
+        for (number, code) in code_lines(&source) {
+            for name in ["HostWorld", "WorldDriver", "decode_world", "Watched"] {
+                assert!(!code.contains(name), "{file}:{number} names `{name}`");
+            }
+        }
+    }
+    let launcher = include_str!("../../src/launcher.rs");
+    assert_eq!(
+        parameters(launcher, "launch_system"),
+        [
+            "program: &VibraProgram",
+            "arguments: impl FnOnce() -> Vec<OsString>",
+            "stderr: &mut dyn Write",
+        ]
+    );
+    // The scan sees an item that lost its gate, and one after a gated item.
+    assert_eq!(ungated("pub mod harness;"), ["pub mod harness;"]);
+    let gated = "#[cfg(feature = \"harness\")]\npub mod harness;\n";
+    assert!(ungated(gated).is_empty());
+    assert_eq!(
+        ungated(&format!("{gated}use harness::x;")),
+        ["use harness::x;"]
+    );
+}
+
+/// 06: "Nothing numbers origins." Neither the harness nor this file holds the
+/// unversioned record the harness once wrote, or an origin as a bare number.
+#[test]
+fn no_unversioned_record_or_numbered_origin_is_left() {
+    // Assembled here, so that this file holds none of them.
+    let record = ["(", "record "].concat();
+    let label = ["ori", "gin:"].concat();
+    let numbered = |text: &str| {
+        text.split(&label).skip(1).any(|rest| {
+            rest.trim_start()
+                .starts_with(|first: char| first.is_ascii_digit() || first == '{')
+        })
+    };
+    let flagged = |text: &str| text.contains(&record) || numbered(text);
+    assert!(flagged(&format!("{record}outcome: @trapped")));
+    assert!(flagged(&format!("trap: @code {label} 2 live")));
+    assert!(flagged(&format!("{label} {{origin}}")));
+    assert!(!flagged("the origin is app/main.vib:3..9"));
+    for (name, source) in [
+        ("harness.rs", include_str!("../../src/harness.rs")),
+        ("hygiene.rs", include_str!("hygiene.rs")),
+    ] {
+        for (index, line) in source.lines().enumerate() {
+            assert!(!flagged(line), "{name}:{} has one: {line}", index + 1);
         }
     }
 }
-
-#[cfg(feature = "harness")]
-#[test]
-fn the_harness_profile_is_compiled_only_with_its_feature() {
-    assert_eq!(vibra_nexus_bridge::entry::PROFILE, "harness");
-}
-
-#[cfg(feature = "harness")]
-#[test]
-fn the_harness_writes_one_observation_document() {
-    use vibra_nexus_bridge::harness::launch_harness;
-
-    let fixture = crate::fixture::demo(5, true);
-    let descriptor = fixture.descriptor();
-    for quota in [u64::MAX, 1] {
-        let mut out = Vec::new();
-        let mut host = Refusing::default();
-        // SAFETY: the fixture owns every table the descriptor addresses.
-        let code = unsafe { launch_harness(&descriptor, &mut host, quota, &mut out) };
-        assert_eq!(code, 0);
-        assert_eq!(host.requests, 0);
-        let text = String::from_utf8(out).unwrap();
-        assert!(
-            text.starts_with(
-                "(record outcome: @trapped result: @none trap: @runtime.invalidHostValue origin: 2 counters: (record yields: "
-            ),
-            "{text}"
-        );
-        assert_eq!(text.lines().count(), 1);
-    }
-}
-
 /// 06 Traps: "The observation holds the exact trap code and the source origin
 /// record, or no origin when none is known, and every executor MUST agree on
 /// them." Native code has the two defect traps and no other: what the
@@ -410,59 +464,38 @@ fn atk_native_trap_codes_closed() {
         assert_eq!((recorded.trap, recorded.origin), (trap, 1));
         assert_eq!(recorded.trap.atom(), atom);
 
-        // The launcher writes that atom, with the origin when there is one.
+        // Each profile writes that atom, with the origin when there is one.
         // A fixture sets the thread's inputs of its step functions, so each
         // is built just before its launch.
         type Build = fn(Trap) -> Fixture;
-        let launches: [(Build, String); 2] = [
-            (
-                fixture::entry_trap,
-                format!("{atom} at app/main.vib:3..9\n"),
-            ),
-            (fixture::entry_trap_without_origin, format!("{atom}\n")),
+        let launches: [(Build, Option<&str>); 2] = [
+            (fixture::entry_trap, Some("app/main.vib:3..9")),
+            (fixture::entry_trap_without_origin, None),
         ];
-        for (build, line) in launches {
-            let fixture = build(trap);
-            let descriptor = fixture.descriptor();
-            let mut stderr = Vec::new();
-            // SAFETY: the fixture owns every table the descriptor addresses.
-            let status = unsafe {
-                launch(
-                    &descriptor,
-                    &mut Refusing::default(),
-                    SYSTEM_MEMORY_LIMIT,
-                    &mut stderr,
-                )
-            };
-            assert_eq!(status, EXIT_TRAP);
-            assert_eq!(String::from_utf8(stderr).unwrap(), line);
-        }
-
-        // The harness writes it in its observation.
-        #[cfg(feature = "harness")]
-        {
-            let fixture = fixture::entry_trap(trap);
-            let descriptor = fixture.descriptor();
-            let mut out = Vec::new();
-            // SAFETY: as above.
-            unsafe {
-                vibra_nexus_bridge::harness::launch_harness(
-                    &descriptor,
-                    &mut Refusing::default(),
-                    UNBOUNDED,
-                    &mut out,
-                )
-            };
-            let text = String::from_utf8(out).unwrap();
-            assert!(
-                text.starts_with(&format!(
-                    "(record outcome: @trapped result: @none trap: {atom} origin: 1 "
-                )),
-                "{text}"
-            );
+        for profile in profiles() {
+            for (build, location) in launches {
+                let seen = launched(profile, &build(trap), Script::Faithful);
+                assert_eq!(exit_status(&seen.exit), 1001);
+                let [line] = seen.lines.as_slice() else {
+                    panic!("{:?}", seen.lines);
+                };
+                assert!(line.starts_with(&format!("{atom} ")), "{line}");
+                // Whatever the message repeats, it names no other code.
+                let named = line.matches("@runtime").count();
+                assert_eq!(named, line.matches(atom).count(), "{line}");
+                match location {
+                    Some(location) => {
+                        assert!(line.ends_with(&format!(" {location}")), "{line}");
+                    }
+                    None => assert!(!line.contains(".."), "{line}"),
+                }
+                // The harness's document has the atom as its trap's code.
+                let code = format!("trap: {{trapCode: {atom}");
+                let documents = usize::from(profile != Profile::System);
+                assert_eq!(seen.stdout.matches(&code).count(), documents);
+            }
         }
     }
-
     // The trap type of `vibra-ir` is the one place a runtime atom is written:
     // no source of the runtime, the stepper, the bridge and its launcher, the
     // generator, or the build driver spells one.
@@ -725,36 +758,61 @@ const AMBIENT_PATTERNS: &[&str] = &[
     "eprint!(",
 ];
 
-/// The crate is exempt from the workspace scan as a whole, because its
-/// launcher entry writes to the standard error of the process. These files
-/// must stay clean of it.
+/// The places of `source` that name the process, the clock, or the
+/// filesystem, as their line and the pattern.
+fn ambient(source: &str) -> Vec<(usize, &'static str)> {
+    code_lines(source)
+        .flat_map(|(number, code)| {
+            AMBIENT_PATTERNS
+                .iter()
+                .filter(move |pattern| code.contains(**pattern))
+                .map(move |pattern| (number, *pattern))
+        })
+        .collect()
+}
+
+/// 06 Native execution: "The shipped launcher uses the system profile and the
+/// approved binding recipes." Only `entry.rs` names the process, and it gives
+/// what it reads to the profile: its own parameters are not read, and the
+/// arguments and the streams are arguments of the one call it makes. The
+/// harness takes its streams from its caller, so the scan holds of it too.
 #[test]
-fn only_the_launcher_entry_reads_the_process() {
-    for file in [
-        "routines.rs",
-        "admission.rs",
-        "generated.rs",
-        "abi.rs",
-        "launcher.rs",
-        "harness.rs",
-        "lib.rs",
-    ] {
-        let (_, source) = sources()
-            .into_iter()
-            .find(|(path, _)| path.file_name().is_some_and(|name| name == file))
-            .unwrap();
-        for (index, line) in source.lines().enumerate() {
-            if line.trim_start().starts_with("//") {
-                continue;
-            }
-            let code = line.split("//").next().unwrap_or(line);
-            for pattern in AMBIENT_PATTERNS {
-                assert!(
-                    !code.contains(pattern),
-                    "{file}:{} names `{pattern}`; only entry.rs may read the process",
-                    index + 1
-                );
-            }
+fn atk_native_bridge_no_ambient() {
+    let mut scanned = 0;
+    for (path, source) in sources() {
+        if path.ends_with("entry.rs") {
+            continue;
         }
+        scanned += 1;
+        assert_eq!(ambient(&source), [], "{}", path.display());
     }
+    assert!(scanned >= 8, "{scanned} files are scanned");
+    // The scan sees a read added to the launcher.
+    let launcher = include_str!("../../src/launcher.rs");
+    let altered = format!("{launcher}\nfn home() {{ std::env::var(\"HOME\"); }}\n");
+    assert!(!ambient(&altered).is_empty());
+
+    let entry = include_str!("../../src/entry.rs");
+    let code = code_lines(entry)
+        .map(|(_, code)| code.trim())
+        .collect::<String>();
+    let (_, body) = code.split_once("-> c_int {").expect("the entry");
+    // The whole body: the descriptor, the arguments, and one call in each
+    // profile, whose status is the answer.
+    let dense = body.split_whitespace().collect::<String>();
+    assert_eq!(
+        dense,
+        concat!(
+            "letprogram=unsafe{&vibra_program};",
+            "letarguments=||std::env::args_os().skip(1).collect::<Vec<_>>();",
+            "#[cfg(not(feature=\"harness\"))]",
+            "letstatus=unsafe{crate::launcher::launch_system(",
+            "program,arguments,&mutstd::io::stderr())};",
+            "#[cfg(feature=\"harness\")]",
+            "letstatus=unsafe{crate::harness::launch_harness(",
+            "program,&arguments(),&mutstd::io::stdin(),",
+            "&mutstd::io::stdout(),&mutstd::io::stderr(),)};",
+            "status}",
+        )
+    );
 }

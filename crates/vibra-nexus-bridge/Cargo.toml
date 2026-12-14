@@ -12,8 +12,8 @@ publish.workspace = true
 crate-type = ["staticlib", "rlib"]
 
 [features]
-# The `harness` launcher profile: it runs a program with its caller's host
-# context under a quota and writes one observation document (N18). It is absent
+# The `harness` launcher profile: it runs a program on a world read from
+# standard input under a quota and writes one observation document (N18). It is absent
 # from the default build, so the shipped archive holds none of it.
 harness = []
 # The crate is linked into a Rust binary as a library, so the launcher's `main`

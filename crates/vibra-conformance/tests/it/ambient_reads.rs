@@ -49,7 +49,7 @@ const TOOLING_EXCEPTIONS: &[(&str, &str)] = &[
     ),
     (
         "vibra-nexus-bridge",
-        "its launcher `main` in `entry.rs` writes admission diagnostics to standard error (`std::io::stderr()`) and reads nothing else of the process",
+        "is the launcher: `main` in `entry.rs` hands the arguments and the standard streams of the process to its profile, and no other file names them (`atk_native_bridge_no_ambient`)",
     ),
 ];
 

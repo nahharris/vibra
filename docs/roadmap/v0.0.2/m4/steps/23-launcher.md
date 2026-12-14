@@ -37,7 +37,7 @@ Crates: `vibra-nexus-bridge`, `vibra-build`.
 | `crates/vibra-build/src/link.rs:19` | `pub const SYSTEM_LIBRARIES: [&str; 6] = [` | bound to what `rustc` reports for the archive |
 | `crates/vibra-build/src/link.rs:69` | `pub fn link_command(` | the link command, a value |
 | `crates/vibra-build/src/toolchain.rs:59` | `pub fn discover(sources: &Sources) -> Result<Self, BuildError> {` | the linker and the SDK, never from `PATH` |
-| `.github/workflows/ci.yml:36` | `os: [ubuntu-latest, windows-latest, macos-latest]` | the check job's matrix: on Windows the two archive builds precede the tests |
+| `.github/workflows/ci.yml:36` | `os: [ubuntu-latest, windows-latest, macos-latest]` | the check job's matrix: the two archive builds precede the tests |
 
 ## Files owned
 
@@ -127,8 +127,8 @@ Crates: `vibra-nexus-bridge`, `vibra-build`.
    against each archive, and run. On Windows a missing archive or tool
    fails the test with the command that provides it; elsewhere the test
    prints `NOT RUN: no native target on this platform` and passes.
-6. CI: on the Windows runner the two archive builds run before the
-   tests.
+6. CI: the two archive builds run before the tests, on every platform:
+   no other build compiles `main`.
 
 ## Positions
 

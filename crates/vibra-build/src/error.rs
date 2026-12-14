@@ -20,9 +20,7 @@ pub enum BuildError {
     },
     /// No linker, or no library the linker needs, was found.
     ///
-    /// The diagnostic this maps to is `@tool.missing-link-tool`, named by the
-    /// specification package X3-S1; the registry does not hold it yet, so the
-    /// binding is owed after that package merges.
+    /// The diagnostic this maps to is `@tool.missingLinkTool`.
     MissingLinkTool {
         /// What was looked for and where, in the order the discovery rule
         /// looks, each as one line of text.
@@ -30,9 +28,7 @@ pub enum BuildError {
     },
     /// The linker ran and failed, or could not be started.
     ///
-    /// The diagnostic this maps to is `@tool.link-failed`, named by the
-    /// specification package X3-S1; the binding is owed after that package
-    /// merges.
+    /// The diagnostic this maps to is `@tool.linkFailed`.
     LinkFailed {
         /// The command that was run.
         command: LinkCommand,

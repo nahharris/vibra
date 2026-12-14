@@ -107,6 +107,18 @@ jobs:
         if: github.ref == 'refs/heads/main'
         run: cargo test --locked --offline --workspace --all-targets --all-features --no-run
 
+      # The tests of `vibra-build` link executables against the runtime
+      # archive of each launcher profile, and fail without it on Windows, the
+      # one platform with a native target. The other platforms build the
+      # archives too: the feature `library` leaves `main` out of every other
+      # build. Each build names the bridge alone and has a target directory of
+      # its own, so that no feature of the workspace's build reaches it.
+      - name: Runtime archive, system profile
+        run: cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
+
+      - name: Runtime archive, harness profile
+        run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
+
       - name: Tests
         run: >-
           cargo test --locked --offline --workspace --all-targets --all-features

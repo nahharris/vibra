@@ -13,14 +13,24 @@
 //!
 //! The archive contains `main`, the launcher's process entry. `main` reads the
 //! data symbol [`PROGRAM_SYMBOL`] (`vibra_program`), a [`VibraProgram`], and
-//! [`admit`]s the whole descriptor. It has no host context to give a program,
-//! so it runs none of it and answers [`EXIT_ADMISSION_REFUSED`]
-//! ([`launch_without_host`]).
+//! hands it to the profile the archive was built with.
 //!
-//! [`launch`] runs a program for a caller that gives the host context. Nothing
-//! of the program runs unless it is admitted. The dispatcher
-//! [`vibra_nexus::run`], the same one that drives the reference stepper, then
-//! calls the step function of the function on top of the context's frames:
+//! [`launch`] is the one function of both profiles. It [`admit`]s the whole
+//! descriptor, and nothing of a refused one runs. It then builds the driver of
+//! the profile and calls [`vibra_host::launch::launch`], the launch sequence of
+//! every executor, with the plan, the shape, and the ceiling the descriptor
+//! carried: startup, the entry, and the release of every grant at each ending.
+//! The process writes the diagnostic of the ending to standard error, one line
+//! (`<code> <message>`, and `<sourceId>:<start>..<end>` when the location is
+//! known), and ends with [`exit_status`] of it. The runtime writes nothing to
+//! standard output, which belongs to the program.
+//!
+//! The `system` profile ([`launch_system`]) gives the driver of the system, an
+//! unbounded quota, and the limit [`SYSTEM_MEMORY_LIMIT`].
+//!
+//! The entry runs under the dispatcher [`vibra_nexus::run`], the same one that
+//! drives the reference stepper, which calls the step function of the function
+//! on top of the context's frames:
 //!
 //! ```c
 //! uint32_t step(NexusContext *ctx, uint32_t resume_block);
@@ -32,7 +42,8 @@
 //! context has a frame to continue), [`STATUS_DONE`] `1` (the entry returned),
 //! [`STATUS_TRAP`] `2` (a trap is recorded), [`STATUS_EXHAUSTED`] `3` (the host
 //! event), and `4`, [`STATUS_WAIT`], reserved for v0.0.4 and never answered
-//! today. A step keeps nothing outside the context. Quota is a runtime control
+//! today. An `await` is a call or a tail call whose callee is a plan, through
+//! [`nexus_await`] or [`nexus_tail_await`]. A step keeps nothing outside the context. Quota is a runtime control
 //! that generated code never sees.
 //!
 //! A step's body is a switch on `resume_block` over its blocks. Instructions
@@ -120,34 +131,14 @@
 //! `resume` it reads from the context the same way; otherwise the toolchain
 //! defect is recorded.
 //!
-//! # Open for the specification
-//!
-//! Provisional choices pending the maintainer's rulings:
-//!
-//! - the exit code of an admission refusal ([EXIT_ADMISSION_REFUSED], the
-//!   operational-failure code `3`);
-//! - the memory limit the harness gives a context ([SYSTEM_MEMORY_LIMIT],
-//!   256 MiB, the budget `vibra run` gives the interpreter);
-//! - the text written to standard error for a trap (`<atom> at
-//!   <source>:<start>..<end>`, or the bare atom) and for a refusal
-//!   (`@tool.incompatibleArtifact: <fact>: <what>: found <value>, wanted
-//!   <value>`), and that memory exhaustion writes none; and
-//! - `program-failed` writes only the code line `@command.program-failed`.
-//!
 //! # The harness profile
 //!
 //! With the cargo feature `harness` the crate has `harness::launch_harness`,
-//! which runs a program with its caller's host context under a quota and
-//! writes one observation document: see the documentation of the `harness`
-//! module for the document and the grammar of the dump of the entry's result.
-//! The document carries the outcome, the context's counters (yields, peak
-//! frames, tail transfers, peak and
-//! final live size), and the result as a structural dump that names no type: the
-//! bridge reads the value store through the `vibra_nexus` read API and never
-//! learns the type system, and the conformance runner applies the entry's
-//! result type. The shipped `system` launcher does not contain any of it, and
-//! the context does not tell what its module values keep, so that counter is
-//! not reported.
+//! which launches a program through the same [`launch`], on a deterministic
+//! world read from standard input and under a quota. Its standard output is
+//! one `@targetRun.v2` document, and the counters of the context go to standard
+//! error: see the documentation of the `harness` module. The shipped `system`
+//! launcher does not contain any of it.
 //!
 //! # Safety argument
 //!

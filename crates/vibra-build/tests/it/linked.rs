@@ -1,0 +1,263 @@
+//! Executables: hand-built programs emitted, linked against the runtime
+//! archive of each profile, and run as processes.
+//!
+//! On a host with no native target each test prints the reason and passes. On
+//! Windows nothing is skipped: a missing archive or a missing tool fails the
+//! test and names the command that provides it.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+use vibra_build::{
+    ArchiveProfile, BuildOptions, Inputs, Toolchain, archive, build_program,
+    native_target,
+};
+use vibra_diagnostics::{ByteSpan, DiagnosticCode};
+use vibra_exec::{
+    Block, FuncId, Function, Inst, ObjectKind, OriginId, Program, ScalarClass, Slot,
+    Terminator,
+};
+use vibra_host::launch::{DecodedTargetRun, decode_target_run};
+use vibra_host::launch_data::{LaunchRecord, encode, encode_origins, origins_digest};
+use vibra_host::trace::StdlibIdentity;
+use vibra_ir::{Row, SourceOrigin, Trap};
+
+use crate::discovery::Tree;
+
+/// What provides the MSVC linker and the Windows SDK on a machine that has
+/// neither.
+const TOOLS_COMMAND: &str = "winget install Microsoft.VisualStudio.2022.BuildTools --override \"--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended\"";
+
+/// A world with nothing in it.
+const WORLD: &str = "{format: @hostWorld.v2}";
+
+const PROFILES: [ArchiveProfile; 2] = [ArchiveProfile::System, ArchiveProfile::Harness];
+
+/// The program of one function that has no leaf.
+fn program(slots: u32, insts: Vec<Inst>, term: Terminator) -> Program {
+    let blocks = vec![Block { insts, term }];
+    Program::new(
+        vec![Function::new("main", 0, false, slots, blocks)],
+        FuncId(0),
+    )
+}
+
+/// Returns the `ExitCode` of `code`.
+fn returns(code: u8) -> Program {
+    let insts = vec![
+        Inst::Scalar {
+            dst: Slot(0),
+            class: ScalarClass::I32,
+            bits: u64::from(code),
+        },
+        Inst::Build {
+            dst: Slot(1),
+            kind: ObjectKind::Wrapper,
+            variant: 0,
+            cells: vec![Slot(0)],
+        },
+    ];
+    program(2, insts, Terminator::Return { value: Slot(1) })
+}
+
+/// Stops with the trap of an invalid host value at the second of two origins.
+fn traps() -> Program {
+    let origins = vec![
+        SourceOrigin::new("app/main.vib", ByteSpan::new(3, 9)),
+        SourceOrigin::new("app/main.vib", ByteSpan::new(20, 34)),
+    ];
+    let term = Terminator::Trap {
+        trap: Trap::InvalidHostValue,
+        origin: OriginId(2),
+    };
+    program(1, Vec::new(), term).with_origins(origins)
+}
+
+/// The launch record of a target `@app` whose entry has no leaf.
+fn launch_record() -> LaunchRecord {
+    LaunchRecord {
+        target: "@app".to_owned(),
+        target_origin: SourceOrigin::new("project.vibon", ByteSpan::new(80, 84)),
+        revision: format!("sha256:{}", "0".repeat(64)),
+        library: StdlibIdentity {
+            package: "std".to_owned(),
+            version: "0.0.2".to_owned(),
+        },
+        row: Row::new([]).unwrap(),
+        ceiling: Row::new([]).unwrap(),
+        leaves: Vec::new(),
+    }
+}
+
+/// Emits `program` and links it against the archive of `profile` in `tree`.
+/// Answers no path, after printing the reason, on a host with no native
+/// target.
+fn linked(tree: &Tree, profile: ArchiveProfile, program: &Program) -> Option<PathBuf> {
+    let target = match native_target() {
+        Ok(target) => target,
+        Err(reason) => {
+            println!("NOT RUN: {reason}");
+            return None;
+        }
+    };
+    let archive = archive(profile).unwrap_or_else(|command| {
+        panic!("the {profile:?} archive is absent; build it with\n  {command}")
+    });
+    let toolchain = Toolchain::from_machine().unwrap_or_else(|error| {
+        let code = DiagnosticCode::ToolMissingLinkTool.as_atom();
+        panic!("{code} {error}\ninstall the tools with\n  {TOOLS_COMMAND}")
+    });
+    let origins = encode_origins(&program.origins).into_bytes();
+    let inputs = Inputs {
+        registry_minor: program.registry_minor(),
+        launch_record: encode(&launch_record()).into_bytes(),
+        origins_digest: origins_digest(&origins),
+        origins,
+    };
+    let name = format!("{profile:?}");
+    let options = BuildOptions {
+        target,
+        toolchain,
+        archive,
+        work_dir: tree.path(&format!("{name}-work")),
+        output: tree.path(&format!("{name}.exe")),
+    };
+    let built = build_program(program, inputs, &options).unwrap();
+    assert_eq!(built.executable, options.output);
+    Some(built.executable)
+}
+
+/// How a process ended, and what it wrote.
+struct Ran {
+    status: Option<i32>,
+    stdout: String,
+    stderr: Vec<String>,
+}
+
+/// Runs `executable` with `arguments` and `input`, and an environment that
+/// holds the system's directory alone.
+fn run(executable: &Path, arguments: &[&str], input: &[u8]) -> Ran {
+    let mut command = Command::new(executable);
+    command.args(arguments).env_clear();
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        command.env("SystemRoot", root);
+    }
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the process starts");
+    // A process that reads no input may end before it is written.
+    let _ = child.stdin.take().expect("a pipe").write_all(input);
+    let Output {
+        status,
+        stdout,
+        stderr,
+    } = child.wait_with_output().unwrap();
+    Ran {
+        status: status.code(),
+        stdout: String::from_utf8(stdout).unwrap(),
+        stderr: String::from_utf8(stderr)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect(),
+    }
+}
+
+/// The one document of a standard output.
+fn decoded(stdout: &str) -> DecodedTargetRun {
+    assert_eq!(stdout.lines().count(), 1, "{stdout}");
+    decode_target_run(None, stdout.trim_end().as_bytes()).unwrap()
+}
+
+/// 06 Native execution: "Generated objects link with a static runtime archive
+/// that contains the Nexus kernel, the shared host and native implementations,
+/// and the launcher."
+#[test]
+fn the_first_executable_exits_with_the_programs_code() {
+    for code in [0, 7, 255] {
+        let tree = Tree::new("returns");
+        for profile in PROFILES {
+            let Some(executable) = linked(&tree, profile, &returns(code)) else {
+                return;
+            };
+            if profile == ArchiveProfile::System {
+                // Arguments and input are nothing to a program with no leaf.
+                let ran = run(&executable, &["one", "two"], b"input");
+                assert_eq!(ran.status, Some(i32::from(code)));
+                assert_eq!((ran.stdout.as_str(), ran.stderr.len()), ("", 0));
+                continue;
+            }
+            let documents = ["one", "unbounded"].map(|quota| {
+                let ran = run(&executable, &[quota], WORLD.as_bytes());
+                assert_eq!(ran.status, Some(i32::from(code)), "{:?}", ran.stderr);
+                let document = decoded(&ran.stdout);
+                assert_eq!(document.application_code, Some(code));
+                assert_eq!(document.trap, None);
+                let [counters] = ran.stderr.as_slice() else {
+                    panic!("{:?}", ran.stderr);
+                };
+                assert!(counters.starts_with("counters: "), "{counters}");
+                ran.stdout
+            });
+            assert_eq!(documents[0], documents[1]);
+        }
+    }
+}
+
+/// 06 Traps: "The observation holds the exact trap code and the source origin
+/// record, or no origin when none is known, and every executor MUST agree on
+/// them." The origin of the program is the second of its table, so an ordinal
+/// would be seen.
+#[test]
+fn a_linked_executable_ends_in_the_trap_and_the_span_of_its_origin() {
+    let tree = Tree::new("traps");
+    let atom = Trap::InvalidHostValue.atom();
+    for profile in PROFILES {
+        let Some(executable) = linked(&tree, profile, &traps()) else {
+            return;
+        };
+        let ran = run(&executable, &["one"], WORLD.as_bytes());
+        assert_eq!(ran.status, Some(1001), "{:?}", ran.stderr);
+        let line = &ran.stderr[0];
+        assert!(line.starts_with(&format!("{atom} ")), "{line}");
+        assert!(line.ends_with(" app/main.vib:20..34"), "{line}");
+        if profile == ArchiveProfile::System {
+            assert_eq!((ran.stdout.as_str(), ran.stderr.len()), ("", 1));
+            continue;
+        }
+        assert_eq!(ran.stderr.len(), 2, "{:?}", ran.stderr);
+        assert!(ran.stderr[1].starts_with("counters: "), "{:?}", ran.stderr);
+        let trap = decoded(&ran.stdout).trap.expect("a trap");
+        assert_eq!(trap.trap_code, atom);
+        let origin = trap.origin.expect("an origin");
+        assert_eq!(origin.source_id, "app/main.vib");
+        assert_eq!((origin.start, origin.end), (20, 34));
+        let record = "origin: {sourceId: \"app/main.vib\" start: 20u64 end: 34u64}";
+        assert!(ran.stdout.contains(record), "{}", ran.stdout);
+    }
+}
+
+/// An input that is no world and an argument the harness does not know end the
+/// harness with the status of its own failure, and no program is launched.
+#[test]
+fn the_harness_executable_fails_for_its_own_input() {
+    let tree = Tree::new("harness");
+    let harness = ArchiveProfile::Harness;
+    let Some(executable) = linked(&tree, harness, &returns(0)) else {
+        return;
+    };
+    for (arguments, input) in [
+        (["one"], &b"\xff not a world"[..]),
+        (["one"], b""),
+        (["many"], WORLD.as_bytes()),
+    ] {
+        let ran = run(&executable, &arguments, input);
+        assert_eq!(ran.status, Some(1000), "{:?}", ran.stderr);
+        assert_eq!(ran.stdout, "");
+        assert_eq!(ran.stderr.len(), 1, "{:?}", ran.stderr);
+    }
+}

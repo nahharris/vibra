@@ -16,15 +16,18 @@
 //! - Only `x86_64-pc-windows-msvc` on a Windows host is implemented. On any
 //!   other host or target the driver answers [`BuildError::Unsupported`]. The
 //!   crate compiles everywhere.
-//! - The runtime archive is an input: [`BuildOptions::archive`].
+//! - [`native_target`] answers the target this host links for, or the reason
+//!   it has none.
+//! - The runtime archive is an input: [`BuildOptions::archive`]. [`archive`]
+//!   answers where this workspace built the one of a profile, or the command
+//!   that builds it.
 //!
 //! The crate reads the environment, starts the linker, and writes files, all in
 //! the module `system`, which no other module of the crate may duplicate.
 //!
 //! The typed errors [`BuildError::MissingLinkTool`] and
-//! [`BuildError::LinkFailed`] are the planned diagnostics `@tool.missing-link-tool`
-//! and `@tool.link-failed` of the specification package X3-S1; the binding to
-//! the diagnostics registry is owed after that package merges.
+//! [`BuildError::LinkFailed`] are the diagnostics `@tool.missingLinkTool` and
+//! `@tool.linkFailed` of the registry.
 
 mod error;
 mod link;
@@ -35,11 +38,12 @@ mod toolchain;
 
 pub use error::BuildError;
 pub use link::{
-    LinkCommand, SYSTEM_LIBRARIES, link_command, link_environment, run_link,
+    ArchiveProfile, LinkCommand, SYSTEM_LIBRARIES, archive, link_command,
+    link_environment, run_link,
 };
 pub use pipeline::{
     BuildOptions, Built, OBJECT_FILE, build_executable, build_program, link_object,
 };
 pub use sources::{Sources, parse_installation_path, parse_kits_root};
-pub use toolchain::Toolchain;
+pub use toolchain::{Toolchain, native_target};
 pub use vibra_codegen::{Inputs, Target};

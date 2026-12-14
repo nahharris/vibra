@@ -25,6 +25,71 @@ pub const SYSTEM_LIBRARIES: [&str; 6] = [
     "/defaultlib:msvcrt",
 ];
 
+/// A launcher profile of the runtime archive (`docs/spec/06-runtime.md`,
+/// "Native execution").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArchiveProfile {
+    /// The archive of a shipped executable: it runs a program on the system.
+    System,
+    /// The archive of a test executable: it runs a program in a world and
+    /// writes a `@targetRun.v2` document.
+    Harness,
+}
+
+impl ArchiveProfile {
+    /// The target directory of the archive, below the workspace. Each profile
+    /// has one of its own, because the two builds differ in a cargo feature
+    /// and write a file of the same name.
+    const fn target_dir(self) -> &'static str {
+        match self {
+            Self::System => "target/nexus-system",
+            Self::Harness => "target/nexus-harness",
+        }
+    }
+
+    /// The command that builds the archive, run in the workspace's directory.
+    #[must_use]
+    pub fn build_command(self) -> String {
+        let features = match self {
+            Self::System => "",
+            Self::Harness => " --features harness",
+        };
+        format!(
+            "cargo build --locked --offline -p vibra-nexus-bridge{features} --target-dir {}",
+            self.target_dir()
+        )
+    }
+}
+
+/// The runtime archive of `profile` that this workspace built, or the command
+/// that builds it. The command builds the bridge package alone, so that no
+/// feature another package asks of it reaches the archive.
+///
+/// # Errors
+///
+/// [`ArchiveProfile::build_command`], when the archive is absent.
+pub fn archive(profile: ArchiveProfile) -> Result<PathBuf, String> {
+    let name = if system::host_is_windows() {
+        "vibra_nexus_bridge.lib"
+    } else {
+        "libvibra_nexus_bridge.a"
+    };
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap_or(Path::new("."));
+    let path = profile
+        .target_dir()
+        .split('/')
+        .chain(["debug", name])
+        .fold(workspace.to_owned(), |path, part| path.join(part));
+    if system::is_file(&path) {
+        Ok(path)
+    } else {
+        Err(profile.build_command())
+    }
+}
+
 /// A process to run: a program and its arguments. It is run without a shell.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LinkCommand {

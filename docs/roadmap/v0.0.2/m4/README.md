@@ -81,7 +81,7 @@ this one in the dependency graph; no two of them own one file.
 | 20 | [gen-plans](steps/20-gen-plans.md) | vertical | 17, 18 | 11, 19, 21, 23 | `vibra-codegen`, `vibra-nexus-bridge` | [list](steps/20-gen-plans.md#files-owned) | landed |
 | 21 | [ir-host](steps/21-ir-host.md) | vertical | 17 | 11, 13, 14, 16, 18, 19, 20, 23, 24 | `vibra-exec`, `vibra-nexus`, `vibra-nexus-eval` | [list](steps/21-ir-host.md#files-owned) | landed |
 | 22 | [gen-host](steps/22-gen-host.md) | vertical | 20, 21 | 11, 19, 23, 24 | `vibra-codegen`, `vibra-nexus-bridge` | [list](steps/22-gen-host.md#files-owned) | planned |
-| 23 | [launcher](steps/23-launcher.md) | vertical | 18 | 11, 17, 19, 20, 21, 22, 24, 25 | `vibra-nexus-bridge`, `vibra-build` | [list](steps/23-launcher.md#files-owned) | planned |
+| 23 | [launcher](steps/23-launcher.md) | vertical | 18 | 11, 17, 19, 20, 21, 22, 24, 25 | `vibra-nexus-bridge`, `vibra-build` | [list](steps/23-launcher.md#files-owned) | landed |
 | 24 | [lower-plans](steps/24-lower-plans.md) | vertical | 19, 20 | 21, 22, 23 | `vibra-lower` | [list](steps/24-lower-plans.md#files-owned) | planned |
 | 25 | [lower-host](steps/25-lower-host.md) | vertical | 22, 24 | 23 | `vibra-lower` | [list](steps/25-lower-host.md#files-owned) | planned |
 | 26 | [build-pipeline](steps/26-build-pipeline.md) | vertical | 08, 23, 25 | — | `vibra-build` | [list](steps/26-build-pipeline.md#files-owned) | planned |
