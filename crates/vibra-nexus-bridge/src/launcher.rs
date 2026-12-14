@@ -115,10 +115,11 @@ pub struct Left<D, E> {
 ///
 /// # Safety
 ///
-/// As [`admit`]: the descriptor's tables are valid, unchanging memory. The
-/// step functions it names must honor the contract of the routines.
+/// As [`admit`]: `program` is the address of a descriptor, and its tables are
+/// valid, unchanging memory. The step functions it names must honor the
+/// contract of the routines.
 pub unsafe fn launch<'p, D, E>(
-    program: &VibraProgram,
+    program: *const VibraProgram,
     admitted: &'p mut Option<Generated>,
     driver: impl FnOnce(&BindingPlan) -> D,
     entry: impl FnOnce(&'p Generated) -> E,
@@ -203,7 +204,7 @@ pub(crate) fn write_line(stderr: &mut dyn Write, text: &str) {
 ///
 /// As [`launch`].
 pub unsafe fn run_system<D: Driver>(
-    program: &VibraProgram,
+    program: *const VibraProgram,
     driver: impl FnOnce(&BindingPlan) -> D,
     stderr: &mut dyn Write,
 ) -> Exit {
@@ -232,7 +233,7 @@ pub unsafe fn run_system<D: Driver>(
 ///
 /// As [`launch`].
 pub unsafe fn launch_system(
-    program: &VibraProgram,
+    program: *const VibraProgram,
     arguments: impl FnOnce() -> Vec<OsString>,
     stderr: &mut dyn Write,
 ) -> i32 {

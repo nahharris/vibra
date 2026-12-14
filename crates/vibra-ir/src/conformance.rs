@@ -390,7 +390,7 @@ impl Tables<'_> {
             )
         {
             return Ok(self
-                .is_encodable(receiver)
+                .supports_encoding(receiver, true)
                 .then(|| (NamedTypes::empty(), open_goals(receiver, interface))));
         }
         if receiver.is_interface_value() || *receiver == Type::Never {
@@ -457,7 +457,9 @@ impl Tables<'_> {
     /// interface value type occurs in it, through the type arguments and the
     /// representation of every declared type in it. The walk keeps a work
     /// list and reads each declared type once, so a recursive type ends it.
-    fn is_encodable(&self, ty: &Type) -> bool {
+    /// For a constant, only actual callable values are excluded. An empty
+    /// collection of callables holds no grant through their signatures.
+    pub(crate) fn supports_encoding(&self, ty: &Type, reject_callables: bool) -> bool {
         let mut seen = std::collections::BTreeSet::new();
         let mut pending = vec![ty.clone()];
         while let Some(ty) = pending.pop() {
@@ -470,7 +472,12 @@ impl Tables<'_> {
                 {
                     return false;
                 }
-                Type::Fn(_) | Type::Proc(_) | Type::Intent(_) => return false,
+                Type::Fn(_) | Type::Proc(_) | Type::Intent(_) => {
+                    if reject_callables {
+                        return false;
+                    }
+                    continue;
+                }
                 Type::Declared(id, _) if seen.insert(id.clone()) => {
                     if let Some(definition) = self.types.get(id) {
                         pending.extend(body_types(definition.body()));

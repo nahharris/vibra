@@ -1,5 +1,5 @@
 //! Each failure of a build has its code, names the target and the toolchain,
-//! has no location, and leaves no output file.
+//! and identifies the source form when the lowering refuses it.
 
 use vibra_build::{
     BuildError, BuildOptions, Sources, Target, Toolchain, build_object, build_target,
@@ -46,8 +46,13 @@ fn entries(tree: &Tree) -> Vec<String> {
 fn diagnosed(error: &BuildError, triple: &str, code: DiagnosticCode) -> String {
     let diagnostic = error.diagnostic("@app", triple).expect("a diagnostic");
     assert_eq!(diagnostic.code(), code, "{error}");
-    assert_eq!(diagnostic.source_id(), None);
-    assert_eq!(diagnostic.primary_span(), ByteSpan::new(0, 0));
+    if code == DiagnosticCode::ToolUnavailable {
+        assert_eq!(diagnostic.source_id(), Some("src/app/main.vib"));
+        assert_ne!(diagnostic.primary_span(), ByteSpan::new(0, 0));
+    } else {
+        assert_eq!(diagnostic.source_id(), None);
+        assert_eq!(diagnostic.primary_span(), ByteSpan::new(0, 0));
+    }
     let message = diagnostic.message();
     for named in ["`@app`", &format!("`{triple}`"), "@toolchain.v2", "0.0.2"] {
         assert!(message.contains(named), "{named}: {message}");
@@ -107,6 +112,115 @@ fn a_refused_form_is_unavailable_and_emits_nothing() {
 }
 
 #[test]
+fn unavailable_points_to_the_literal_or_call_in_the_source() {
+    for (statement, form, name) in [
+        ("let _ be 1i32 endlet", "1i32", form::OTHER_LITERAL),
+        (
+            "let _ be MonotonicClock.read(clock) endlet",
+            "MonotonicClock.read(clock)",
+            "time.nowMonotonic",
+        ),
+        (
+            "let _ be DirReadText.sub(notes at) endlet",
+            "DirReadText.sub(notes at)",
+            "grant.sub",
+        ),
+    ] {
+        let grants = directories(&["notes"], "").replace("after: []}", "after: []} @clock: {provider: @host.time.monotonic resource: {kind: @systemClock} after: []}");
+        let source = format!(
+            r#"use @std.env.EnvReadArgs enduse
+            use @std.fs.DirReadText enduse
+            use @std.fs.RelativePath enduse
+            use @std.process.ExitCode enduse
+            use @std.time.MonotonicClock enduse
+            proc main takes {{args: EnvReadArgs notes: DirReadText clock: MonotonicClock}}
+              returns code: ExitCode performs {{DirReadText MonotonicClock}}
+              do
+                let Result.ok(value: at) be RelativePath(["é.txt"]) endlet
+                {statement}
+                return ExitCode(0u8)
+              endproc"#
+        );
+        let prepared = target(
+            &project(
+                "@std.env.EnvReadArgs @std.fs.DirReadText @std.time.MonotonicClock",
+                &grants,
+            ),
+            &source,
+        );
+        let error = build_object(&prepared, WINDOWS).expect_err(form);
+        let diagnostic = error.diagnostic("@app", WINDOWS).unwrap();
+        assert_eq!(diagnostic.code(), DiagnosticCode::ToolUnavailable);
+        assert!(diagnostic.message().contains(name), "{diagnostic:?}");
+        let start = source.find(form).unwrap();
+        assert_eq!(diagnostic.source_id(), Some("src/app/main.vib"), "{form}");
+        assert_eq!(
+            diagnostic.primary_span(),
+            ByteSpan::new(start, start + form.len()),
+            "{form}"
+        );
+    }
+}
+
+fn file_failure(error: &BuildError, action: &str) {
+    assert!(matches!(error, BuildError::Io { action: found, .. } if *found == action));
+    assert_eq!(error.diagnostic("@app", WINDOWS), None);
+    let message = error.to_string();
+    for part in ["`@app`", WINDOWS, "@toolchain.v2", "0.0.2", action] {
+        assert!(message.contains(part), "missing {part} in {message}");
+    }
+}
+
+#[test]
+fn file_failure_creating_the_work_directory() {
+    if let Err(reason) = native_target() {
+        not_run(reason);
+        return;
+    }
+    let tree = Tree::new("blocked-work");
+    let options = over_a_stale_output(&tree, WINDOWS);
+    std::fs::write(&options.work_dir, "occupied").unwrap();
+    let prepared = target(
+        &project(
+            "@std.io.StdoutText",
+            "[@out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}]",
+        ),
+        r#"use @std.process.ExitCode enduse
+           use @std.io.StdoutText enduse
+           proc main takes {out: StdoutText} returns code: ExitCode performs {StdoutText}
+             do let _ be await StdoutText.write(out "é") endlet return ExitCode(0u8) endproc"#,
+    );
+    let error = build_target(&prepared, &options).unwrap_err();
+    assert_eq!(entries(&tree), ["work"]);
+    assert_eq!(std::fs::read(&options.work_dir).unwrap(), b"occupied");
+    file_failure(&error, "create the directory");
+}
+
+#[test]
+fn file_failure_removing_the_previous_executable() {
+    if let Err(reason) = native_target() {
+        not_run(reason);
+        return;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        let tree = Tree::new("blocked-output");
+        let options = over_a_stale_output(&tree, WINDOWS);
+        let _held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&options.output)
+            .unwrap();
+        let error = build_target(&slice_case("V2-RUNTIME-slice-reads-twice"), &options)
+            .unwrap_err();
+        assert_eq!(entries(&tree), ["app.exe"]);
+        assert_eq!(std::fs::read(&options.output).unwrap(), b"an earlier build");
+        file_failure(&error, "remove the file");
+    }
+}
+
+#[test]
 fn a_triple_that_is_not_built_is_an_unsupported_target() {
     let prepared = slice_case("V2-RUNTIME-slice-reads-twice");
     for triple in ["riscv64-unknown-none", "", Target::LINUX_X64.triple()] {
@@ -141,7 +255,7 @@ fn a_link_that_fails_has_its_status_and_output_and_leaves_no_executable() {
     let code = DiagnosticCode::ToolLinkFailed;
 
     let mut options = over_a_stale_output(&tree, WINDOWS);
-    let error = link_object(&object, &options).expect_err("no archive");
+    let error = link_object("@app", &object, &options).expect_err("no archive");
     let message = diagnosed(&error, WINDOWS, code);
     let absent = format!("no runtime archive at `{}`", options.archive.display());
     assert!(message.contains(&absent), "{message}");
@@ -151,7 +265,7 @@ fn a_link_that_fails_has_its_status_and_output_and_leaves_no_executable() {
     std::fs::write(&options.archive, "no archive").unwrap();
     std::fs::write(&options.output, "an earlier build").unwrap();
     options.toolchain.link = tree.path("no-such-linker.exe");
-    let error = link_object(&object, &options).expect_err("no linker");
+    let error = link_object("@app", &object, &options).expect_err("no linker");
     assert!(
         matches!(error, BuildError::LinkFailed { status: None, .. }),
         "{error}"
@@ -218,6 +332,8 @@ fn a_defect_of_the_toolchain_is_no_refusal() {
         diagnosed(&bound, WINDOWS, DiagnosticCode::ToolLimitExceeded);
     }
     let unwritten = BuildError::Io {
+        target: "@app".into(),
+        triple: WINDOWS.into(),
         action: "write the file",
         path: "x".into(),
         message: "denied".to_owned(),

@@ -10,7 +10,7 @@ use vibra_ir::external::host::{HostOp, TestWorldOp};
 use vibra_ir::{
     Case, CheckedProgram, HostBinding, Library, Type, TypeBody, TypeDefinition,
 };
-use vibra_lower::{LowerError, form, lower, lower_with_leaves};
+use vibra_lower::{LowerError, Refusal, form, lower, lower_with_leaves};
 use vibra_workspace::identity::build::reachable_symbols;
 use vibra_workspace::run::PreparedTarget;
 
@@ -209,8 +209,7 @@ fn the_shape_follows_the_checked_type() {
 #[test]
 fn an_error_type_without_the_registered_cases_is_refused() {
     let target = reading("let _ be await DirReadText.read(notes at) endlet");
-    let refused =
-        LowerError::UnsupportedHost(HostBinding::Operation(HostOp::FsReadText));
+    let refused = Refusal::UnsupportedHost(HostBinding::Operation(HostOp::FsReadText));
     let edits: [fn(&mut Vec<Case>); 3] = [
         |cases| cases.retain(|case| case.name != "denied"),
         |cases| cases.push(Case::new("extra", Vec::new())),
@@ -219,7 +218,7 @@ fn an_error_type_without_the_registered_cases_is_refused() {
     for edit in edits {
         let program = with_cases(&target.program, "std.fs.FsError", edit).unwrap();
         assert_eq!(
-            lower_with_leaves(&program, &leaves(&target)),
+            lower_with_leaves(&program, &leaves(&target)).map_err(crate::reason),
             Err(refused.clone())
         );
     }
@@ -237,7 +236,11 @@ fn an_uncovered_operation_is_refused_under_its_symbol() {
     for case in &UNCOVERED {
         let target = case.target();
         let error = lower_with_leaves(&target.program, &leaves(&target)).unwrap_err();
-        let LowerError::UnsupportedHost(HostBinding::Operation(op)) = error else {
+        let LowerError::Refused(
+            Refusal::UnsupportedHost(HostBinding::Operation(op)),
+            _,
+        ) = error
+        else {
             panic!("{}: {error}", case.symbol)
         };
         assert_eq!(op.symbol(), case.symbol);
@@ -256,17 +259,101 @@ fn a_test_world_member_and_a_narrowing_are_refused_under_their_symbols() {
           do let _ be await TestWorld.clocks(world) endlet endtest",
     );
     assert_eq!(
-        lower_with_leaves(&test, &["@world"]),
-        Err(LowerError::UnsupportedHost(HostBinding::TestWorld(
+        lower_with_leaves(&test, &["@world"]).map_err(crate::reason),
+        Err(Refusal::UnsupportedHost(HostBinding::TestWorld(
             TestWorldOp::Clocks
         )))
     );
     let narrowed = reading("let _ be DirReadText.sub(notes at) endlet");
     assert_eq!(
-        lower_with_leaves(&narrowed.program, &leaves(&narrowed)),
-        Err(LowerError::UnsupportedIntrinsic(
-            CompilerIntrinsic::GrantSub
-        ))
+        lower_with_leaves(&narrowed.program, &leaves(&narrowed)).map_err(crate::reason),
+        Err(Refusal::UnsupportedIntrinsic(CompilerIntrinsic::GrantSub))
+    );
+}
+
+#[test]
+fn constants_cannot_smuggle_a_model_through_a_wrapper() {
+    use vibra_ir::{
+        CheckedModuleSet, Constant, Expr, FunctionBody, IrError, ModuleSetParts, Node,
+        Value,
+    };
+
+    let target = target(
+        &project(EFFECTS, &directories(&["notes"], "")),
+        &format!(
+            r#"{USES}
+            use @std.fs.FsPolicy enduse
+            use @std.policy.GrantLimits enduse
+            use @std.policy.ScopeError enduse
+            type Model of U8 {} endtype
+            type Envelope of DirReadText endtype
+            fn fetch takes {{v: DirReadText}} returns r: Envelope do return Envelope(v) endfn
+            proc main takes {{args: EnvReadArgs notes: DirReadText}} returns code: ExitCode performs {{DirReadText}}
+              do
+                let Envelope(held) be fetch(notes) endlet
+                let Result.ok(value: at) be RelativePath(["a.txt"]) endlet
+                let Result.ok(value: _) be await DirReadText.read(held at) else return ExitCode(7u8) endlet
+                return ExitCode(0u8)
+              endproc"#,
+            crate::targets::MODEL_IMPL
+        ),
+    );
+    let set = target.program.module_set();
+    let declared = |name: &str| {
+        Type::Declared(
+            set.types()
+                .types()
+                .keys()
+                .find(|id| id.path().ends_with(name))
+                .unwrap()
+                .clone(),
+            vec![],
+        )
+    };
+    let envelope = declared(".Envelope");
+    let model = declared(".Model");
+    let constant = Constant::new(
+        envelope.clone(),
+        Value::Wrapper(Box::new(Value::Interface {
+            held_type: model.clone(),
+            held: Box::new(Value::Wrapper(Box::new(Value::U8(1)))),
+        })),
+    )
+    .unwrap();
+    let mut functions = set.functions().to_vec();
+    let fetch = functions
+        .iter_mut()
+        .find(|f| f.name.ends_with(".fetch"))
+        .unwrap();
+    let value = Node::new(Expr::Literal(constant), fetch.origin.clone());
+    fetch.body = FunctionBody::Expr(Box::new(Node::new(
+        Expr::Return(Box::new(value)),
+        fetch.origin.clone(),
+    )));
+    let results = [true, false].map(|implemented| {
+        let parts = ModuleSetParts {
+            library: set.library().clone(),
+            types: set.types().types().values().cloned().collect(),
+            interfaces: set.interfaces().values().cloned().collect(),
+            globals: set.globals().to_vec(),
+            functions: functions.clone(),
+            implementations: set
+                .implementations()
+                .iter()
+                .filter(|imp| implemented || imp.receiver() != &model)
+                .cloned()
+                .collect(),
+        };
+        CheckedModuleSet::try_new(parts)
+            .and_then(|set| CheckedProgram::for_entry(set, target.program.entry()))
+            .map(drop)
+    });
+    assert_eq!(
+        results,
+        [(); 2].map(|()| Err(IrError::NoEncoding {
+            what: "a constant",
+            ty: Box::new(envelope.clone()),
+        }))
     );
 }
 
@@ -292,40 +379,25 @@ fn a_call_a_model_could_receive_is_refused() {
     lowered(&target(&project, &source("")));
     let modelled = target(
         &project,
-        &source(
-            "impl DirReadText
-              proc read
-                takes {grant: Self at: RelativePath}
-                returns outcome: Result(Str FsError)
-                do return Result.err(error: FsError.notFound()) endproc
-              fn restrict
-                takes {grant: Self policy: FsPolicy}
-                returns narrowed: Result(Self ScopeError)
-                do return Result.ok(value: grant) endfn
-              fn sub
-                takes {grant: Self prefix: RelativePath}
-                returns narrowed: Result(Self ScopeError)
-                do return Result.ok(value: grant) endfn
-              fn limit
-                takes {grant: Self limits: GrantLimits}
-                returns narrowed: Self
-                do return grant endfn
-            endimpl",
-        )
-        .replacen(
-            USES,
-            &format!(
-                "{USES}
+        &source(crate::targets::MODEL_IMPL)
+            .replace(
+                "return ExitCode(0u8)",
+                "let held: DirReadText be Model(1u8) endlet return ExitCode(0u8)",
+            )
+            .replacen(
+                USES,
+                &format!(
+                    "{USES}
                 use @std.fs.FsPolicy enduse
                 use @std.policy.GrantLimits enduse
                 use @std.policy.ScopeError enduse"
+                ),
+                1,
             ),
-            1,
-        ),
     );
     assert_eq!(
-        lower_with_leaves(&modelled.program, &leaves(&modelled)),
-        Err(LowerError::NotLowered(form::DYNAMIC_CONTRACT))
+        lower_with_leaves(&modelled.program, &leaves(&modelled)).map_err(crate::reason),
+        Err(Refusal::NotLowered(form::DYNAMIC_CONTRACT))
     );
 }
 
@@ -459,7 +531,7 @@ fn an_entry_parameter_that_is_no_leaf_is_refused() {
     );
     assert_eq!(leaves(&held), ["@args", "@held.notes"]);
     assert_eq!(
-        lower_with_leaves(&held.program, &leaves(&held)),
-        Err(LowerError::NotLowered(form::ENTRY_RECORD))
+        lower_with_leaves(&held.program, &leaves(&held)).map_err(crate::reason),
+        Err(Refusal::NotLowered(form::ENTRY_RECORD))
     );
 }

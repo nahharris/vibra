@@ -416,6 +416,77 @@ fn workspace_matches_the_declared_architecture() {
     );
 }
 
+/// The edges of the native crates that only their tests have. The table above
+/// permits an edge in any section; this one says which must not be more than a
+/// test's. An edge that is missing here must be a normal one.
+const TEST_ONLY_EDGES: &[(&str, &[&str])] = &[
+    ("vibra-build", &["vibra-nexus-bridge"]),
+    ("vibra-codegen", &["vibra-diagnostics", "vibra-nexus-eval"]),
+    ("vibra-exec", &["vibra-diagnostics"]),
+    (
+        "vibra-lower",
+        &[
+            "vibra-diagnostics",
+            "vibra-host",
+            "vibra-nexus",
+            "vibra-nexus-eval",
+            "vibra-workspace",
+        ],
+    ),
+    ("vibra-nexus", &[]),
+    (
+        "vibra-nexus-bridge",
+        &["vibra-diagnostics", "vibra-exec", "vibra-nexus-eval"],
+    ),
+    ("vibra-nexus-eval", &["vibra-diagnostics", "vibra-host"]),
+];
+
+/// The Vibra crates that only the tests of `manifest` name, besides `name`
+/// itself.
+fn test_only_edges(name: &str, manifest: &toml::Table) -> BTreeSet<String> {
+    let built = section_dependencies(manifest, &["dependencies", "build-dependencies"]);
+    vibra_dependencies(manifest)
+        .into_iter()
+        .filter(|edge| edge != name && !built.contains(edge))
+        .collect()
+}
+
+#[test]
+fn a_test_edge_is_no_production_edge() {
+    let listed: Vec<&str> = TEST_ONLY_EDGES.iter().map(|(name, _)| *name).collect();
+    assert_eq!(listed, NATIVE_TRACK_CRATES);
+    for (name, edges) in TEST_ONLY_EDGES {
+        let path = workspace_root()
+            .join("crates")
+            .join(name)
+            .join("Cargo.toml");
+        let expected = edges.iter().map(|edge| (*edge).to_owned()).collect();
+        assert_eq!(
+            test_only_edges(name, &read_manifest(&path)),
+            expected,
+            "{name}: the edges only its tests have"
+        );
+    }
+}
+
+#[test]
+fn a_test_edge_that_becomes_a_production_edge_is_seen() {
+    let edges = |text: &str| test_only_edges("a", &text.parse().expect("a manifest"));
+    let only = BTreeSet::from(["vibra-b".to_owned()]);
+    assert_eq!(
+        edges("[dev-dependencies]\nvibra-b = \"1\"\na = \"1\""),
+        only
+    );
+    for promoted in [
+        "[dependencies]\nvibra-b = \"1\"",
+        "[build-dependencies]\nvibra-b = \"1\"",
+        "[dependencies]\nrenamed = { package = \"vibra-b\", version = \"1\" }",
+        "[target.'cfg(windows)'.dependencies]\nvibra-b = \"1\"",
+    ] {
+        let text = format!("{promoted}\n[dev-dependencies]\nvibra-b = \"1\"");
+        assert_eq!(edges(&text), BTreeSet::new(), "{promoted}");
+    }
+}
 /// The crates of the native track.
 const NATIVE_TRACK_CRATES: &[&str] = &[
     "vibra-build",

@@ -11,6 +11,7 @@
 //! of this list. The launch sequence asks the driver, as it does for every
 //! executor.
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 use vibra_host::launch_data::{
@@ -19,7 +20,7 @@ use vibra_host::launch_data::{
 use vibra_host::recipe::{BindingPlan, LeafName};
 use vibra_host::startup::EntryShape;
 use vibra_ir::SourceOrigin;
-use vibra_ir::external::host::HOST_REGISTRY_MAJOR;
+use vibra_ir::external::host::{HOST_REGISTRY_MAJOR, HostOp, host_row};
 use vibra_nexus::entry::EntryParam;
 use vibra_nexus::{
     AdmitError, MAX_FRAME_SLOTS, Requirements, admit as admit_requirements,
@@ -52,7 +53,10 @@ pub enum Fact {
     Origins,
     /// The launch record decodes, and each recipe identity recomputes.
     LaunchRecord,
-    /// Each recipe decodes, its policy with it.
+    /// Each recipe decodes, its policy with it, and the required host symbols
+    /// are what the launch record asks and allows: each operation startup
+    /// performs is listed, and the interface of each listed operation is in
+    /// the ceiling.
     Policy,
     /// The entry's parameters are the leaves of the launch record.
     EntryShape,
@@ -71,6 +75,10 @@ pub const ADMISSION_FACTS: [Fact; 8] = [
     Fact::Policy,
     Fact::EntryShape,
 ];
+
+// A reference to the descriptor is formed for every other fact, and only the
+// version says that the descriptor has the layout of one.
+const _: () = assert!(matches!(ADMISSION_FACTS, [Fact::Abi, ..]));
 
 impl fmt::Display for Fact {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -216,6 +224,9 @@ pub struct Admitted {
     pub(crate) globals: Vec<u32>,
     pub(crate) constants: Vec<ConstantData>,
     pub(crate) origins: Vec<SourceOrigin>,
+    /// The operations of the required host symbols: the only ones the program
+    /// may ask for.
+    pub(crate) operations: BTreeSet<HostOp>,
     params: Vec<EntryParam>,
     record: LaunchRecord,
     plan: BindingPlan,
@@ -323,6 +334,7 @@ const fn bound(limit: usize) -> u64 {
 /// What the facts checked so far established.
 #[derive(Default)]
 struct Established {
+    operations: BTreeSet<HostOp>,
     functions: Vec<FunctionInfo>,
     globals: Vec<u32>,
     constants: Vec<ConstantData>,
@@ -347,26 +359,59 @@ impl Established {
     unsafe fn check(
         &mut self,
         fact: Fact,
-        program: &VibraProgram,
+        program: *const VibraProgram,
     ) -> Result<(), Refusal> {
         // SAFETY: forwarded to each check; the caller's contract covers every
-        // table of the descriptor.
+        // table of the descriptor. The version is the first fact, and no other
+        // is checked when it does not hold, so each reference is to a whole
+        // descriptor of this version.
         unsafe {
             match fact {
                 Fact::Abi => abi(program).map_err(Refusal::Abi),
-                Fact::Registry => registry(program).map_err(Refusal::Registry),
-                Fact::Counts => self.counts(program).map_err(Refusal::Counts),
-                Fact::Target => target(program).map_err(Refusal::Target),
-                Fact::Origins => self.origins(program).map_err(Refusal::Origins),
+                Fact::Registry => self.registry(&*program).map_err(Refusal::Registry),
+                Fact::Counts => self.counts(&*program).map_err(Refusal::Counts),
+                Fact::Target => target(&*program).map_err(Refusal::Target),
+                Fact::Origins => self.origins(&*program).map_err(Refusal::Origins),
                 Fact::LaunchRecord => {
-                    self.launch_record(program).map_err(Refusal::LaunchRecord)
+                    self.launch_record(&*program).map_err(Refusal::LaunchRecord)
                 }
                 Fact::Policy => self.policy().map_err(Refusal::Policy),
                 Fact::EntryShape => {
-                    self.entry_shape(program).map_err(Refusal::EntryShape)
+                    self.entry_shape(&*program).map_err(Refusal::EntryShape)
                 }
             }
         }
+    }
+
+    /// # Safety
+    ///
+    /// As [`admit`].
+    unsafe fn registry(&mut self, program: &VibraProgram) -> Result<(), Mismatch> {
+        same(
+            "the registry major",
+            program.registry_major,
+            HOST_REGISTRY_MAJOR,
+        )?;
+        // SAFETY: the caller's contract covers every table of the descriptor.
+        let symbols =
+            unsafe { read(&program.symbols, "the symbol table", MAX_TABLE_LEN) }?;
+        let mut host_symbols = Vec::with_capacity(symbols.len());
+        for (index, symbol) in symbols.iter().enumerate() {
+            // SAFETY: the caller's contract covers every string.
+            let name = unsafe { read_text(symbol, &format!("host symbol {index}")) }?;
+            host_symbols.push(name);
+        }
+        self.operations = host_symbols
+            .iter()
+            .filter_map(|symbol| host_row(symbol))
+            .map(|row| row.op)
+            .collect();
+        admit_requirements(&Requirements {
+            abi: program.abi,
+            registry_minor: program.registry_minor,
+            host_symbols,
+        })
+        .map_err(requirement)
     }
 
     /// # Safety
@@ -476,15 +521,42 @@ impl Established {
         Ok(())
     }
 
+    /// Each recipe decoded, and the required host symbols are what the decoded
+    /// record asks and allows. Both comparisons need the record, which the
+    /// decoder answers only with every recipe, so they are made here and not
+    /// where the symbols are read.
     fn policy(&self) -> Result<(), Mismatch> {
-        match &self.undecoded {
-            None => Ok(()),
-            Some(leaf) => Err(Mismatch::new(
+        if let Some(leaf) = &self.undecoded {
+            return Err(Mismatch::new(
                 format!("the recipe of `{leaf}`"),
                 "a recipe that does not decode",
                 "a recipe of the registry with a policy the broker decodes",
-            )),
+            ));
         }
+        let Some((record, plan, _)) = &self.launch else {
+            return Ok(());
+        };
+        let what = "the required host symbols";
+        let performed = plan.startup_operations();
+        if let Some(op) = performed.difference(&self.operations).next() {
+            return Err(Mismatch::new(
+                what,
+                format_args!("a list without `{}`", op.symbol()),
+                "every operation startup performs",
+            ));
+        }
+        for op in &self.operations {
+            let path = op.interface().owner().path();
+            let root = path.trim_start_matches('@');
+            if !record.ceiling.roots().iter().any(|it| it.path() == root) {
+                return Err(Mismatch::new(
+                    what,
+                    format_args!("`{}`, an operation of `{root}`", op.symbol()),
+                    "operations of the launch record's ceiling",
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// # Safety
@@ -550,6 +622,7 @@ impl Established {
             globals: self.globals,
             constants: self.constants,
             origins: self.origins,
+            operations: self.operations,
             params: self.params,
             record,
             plan,
@@ -581,36 +654,20 @@ fn describe(leaf: Option<(&str, bool)>) -> String {
     }
 }
 
-fn abi(program: &VibraProgram) -> Result<(), Mismatch> {
-    admit_requirements(&Requirements {
-        abi: program.abi,
-        registry_minor: 0,
-        host_symbols: Vec::new(),
-    })
-    .map_err(requirement)
-}
-
+/// The version alone, read by its address: what follows it may be of another
+/// layout, so no reference to a [`VibraProgram`] is formed.
+///
 /// # Safety
 ///
 /// As [`admit`].
-unsafe fn registry(program: &VibraProgram) -> Result<(), Mismatch> {
-    same(
-        "the registry major",
-        program.registry_major,
-        HOST_REGISTRY_MAJOR,
-    )?;
-    // SAFETY: the caller's contract covers every table of the descriptor.
-    let symbols = unsafe { read(&program.symbols, "the symbol table", MAX_TABLE_LEN) }?;
-    let mut host_symbols = Vec::with_capacity(symbols.len());
-    for (index, symbol) in symbols.iter().enumerate() {
-        // SAFETY: the caller's contract covers every string.
-        let name = unsafe { read_text(symbol, &format!("host symbol {index}")) }?;
-        host_symbols.push(name);
-    }
+unsafe fn abi(program: *const VibraProgram) -> Result<(), Mismatch> {
+    // SAFETY: the version is the first field of a descriptor of every version,
+    // and the caller's contract says that it is aligned and readable.
+    let version = unsafe { (&raw const (*program).abi).read() };
     admit_requirements(&Requirements {
-        abi: program.abi,
-        registry_minor: program.registry_minor,
-        host_symbols,
+        abi: version,
+        registry_minor: 0,
+        host_symbols: Vec::new(),
     })
     .map_err(requirement)
 }
@@ -729,14 +786,15 @@ unsafe fn parameter(index: usize, row: &VibraParam) -> Result<EntryParam, Mismat
         unsafe { read_text(&row.leaf, &format!("the leaf of parameter {index}")) }?;
     let optional = match (row.optional, row.some, row.none, row.reserved) {
         (0, 0, 0, 0) => None,
-        (1, some, none, 0) if some != none => Some((some, none)),
+        // The `Option` of an optional leaf has two variants, `0` and `1`.
+        (1, some @ (0 | 1), none @ (0 | 1), 0) if some != none => Some((some, none)),
         (optional, some, none, reserved) => {
             return Err(Mismatch::new(
                 format!("parameter {index} of the entry"),
                 format_args!(
                     "optional {optional}, some {some}, none {none}, reserved {reserved}"
                 ),
-                "a required leaf with no variant, or an optional one with two",
+                "a required leaf with no variant, or an optional one with the variants 0 and 1",
             ));
         }
     };
@@ -750,8 +808,9 @@ unsafe fn parameter(index: usize, row: &VibraParam) -> Result<EntryParam, Mismat
 /// runtime needs of the descriptor.
 ///
 /// The version is checked first, and nothing else is read from a program of
-/// another version: its layout may differ. No address of the descriptor is
-/// read before its length is checked.
+/// another version: its layout may differ, so `program` is an address, and a
+/// reference is formed only when the version is this archive's. No address of
+/// the descriptor is read before its length is checked.
 ///
 /// # Errors
 ///
@@ -759,17 +818,22 @@ unsafe fn parameter(index: usize, row: &VibraParam) -> Result<EntryParam, Mismat
 ///
 /// # Safety
 ///
-/// Every table the descriptor addresses (and every string those tables
-/// address) must be initialized memory that is valid for reads and is not
-/// mutated for the duration of the call. The code generator guarantees it by
-/// emitting the descriptor and its tables as read-only data of the program.
-/// The step functions are not called here, and are not required to be sound
-/// until they are.
-pub unsafe fn admit(program: &VibraProgram) -> Result<Admitted, Refusal> {
+/// `program` must be the address, aligned to 8 bytes, of a descriptor: of its
+/// version and, when that is [`ABI_VERSION`](vibra_nexus::ABI_VERSION), of a
+/// whole [`VibraProgram`]. That descriptor, every table it addresses, and every
+/// string those tables address must be initialized memory that is valid for
+/// reads and is not mutated for the duration of the call. The code generator
+/// guarantees it by emitting the descriptor and its tables as read-only data of
+/// the program. The step functions are not called here, and are not required to
+/// be sound until they are.
+pub unsafe fn admit(program: *const VibraProgram) -> Result<Admitted, Refusal> {
     let mut established = Established::default();
     for fact in ADMISSION_FACTS {
         // SAFETY: forwarded; the caller's contract is this function's.
         unsafe { established.check(fact, program) }?;
     }
-    established.admitted(program.entry)
+    // SAFETY: every fact holds, the version with them, so `program` is the
+    // address of a whole descriptor of this version.
+    let entry = unsafe { (*program).entry };
+    established.admitted(entry)
 }

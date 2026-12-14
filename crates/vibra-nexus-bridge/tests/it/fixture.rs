@@ -10,13 +10,13 @@ use std::cell::{Cell as Counter, RefCell};
 use vibra_diagnostics::ByteSpan;
 use vibra_host::launch_data::{self, LaunchRecord, RecordedLeaf};
 use vibra_host::recipe::{self, LeafName, Limits, Provider, Resource};
-use vibra_host::trace::StdlibIdentity;
+use vibra_host::trace::{StdlibIdentity, declaration_identity};
 use vibra_ir::authority::{
     Entered, GrantToken, HostCompletion, HostContext, HostFault, HostRequest, Issued,
     NarrowRequest, Narrowed, Receipt,
 };
 use vibra_ir::external::host::{HOST_REGISTRY_MAJOR, HostInterface, TestWorldOp};
-use vibra_ir::{Row, SourceOrigin, Trap, Value};
+use vibra_ir::{EntityRef, Row, SourceOrigin, Trap, Value};
 use vibra_nexus::entry::{EntryParam, Run};
 use vibra_nexus::{Cell, Code, Context, Halt, Invocation, Outcome, Stats, Step};
 use vibra_nexus_bridge as bridge;
@@ -121,7 +121,22 @@ pub fn recorded_leaf(name: &str, optional: bool) -> RecordedLeaf {
     }
 }
 
-/// The launch record of a target `@app` whose entry has `leaves`.
+/// The root of a row that stands for `interface` of the library.
+pub fn root(interface: HostInterface) -> EntityRef {
+    let owner = interface.owner();
+    let seed = declaration_identity(
+        "std",
+        "0.0.2",
+        owner.module,
+        "",
+        "@interface",
+        owner.name,
+    );
+    EntityRef::new(owner.path().trim_start_matches('@'), seed).unwrap()
+}
+
+/// The launch record of a target `@app` whose entry has `leaves`, under a
+/// ceiling of every interface of the registry.
 pub fn record(leaves: Vec<RecordedLeaf>) -> LaunchRecord {
     LaunchRecord {
         target: "@app".to_owned(),
@@ -132,7 +147,7 @@ pub fn record(leaves: Vec<RecordedLeaf>) -> LaunchRecord {
             version: "0.0.2".to_owned(),
         },
         row: Row::new([]).unwrap(),
-        ceiling: Row::new([]).unwrap(),
+        ceiling: Row::new(HostInterface::ALL.map(root)).unwrap(),
         leaves,
     }
 }
@@ -284,6 +299,9 @@ pub struct Ran {
     pub requests: u32,
     pub result: Cell,
     pub stats: Stats,
+    /// The most bytes the context held at once: the frames it pushed, each of
+    /// the size the executor stated, and the objects.
+    pub peak: u64,
     pub live: u64,
 }
 
@@ -335,14 +353,15 @@ pub fn outcome(entered: &Entered, ctx: &Context<'_>) -> Outcome {
 /// frame.
 pub fn run_entry(run: &Run<'_>, globals: usize, bindings: &[Binding]) -> Left {
     let mut host = Refusing::default();
-    let (entered, token, outcome, result, stats, live) = {
+    let (entered, token, outcome, result, stats, peak, live) = {
         let mut ctx = Context::new(run.limit, globals, &mut host);
         let entered = run.enter_in(&mut ctx, bindings);
         let outcome = outcome(&entered, &ctx);
-        let (result, stats, live) = (ctx.result(), ctx.stats(), ctx.live_size());
+        let (result, stats) = (ctx.result(), ctx.stats());
+        let (peak, live) = (ctx.peak_size(), ctx.live_size());
         // Read last: a result that is no grant records the trap of the read.
         let token = ctx.token_of(result);
-        (entered, token, outcome, result, stats, live)
+        (entered, token, outcome, result, stats, peak, live)
     };
     Left {
         entered,
@@ -352,6 +371,7 @@ pub fn run_entry(run: &Run<'_>, globals: usize, bindings: &[Binding]) -> Left {
             requests: host.requests,
             result,
             stats,
+            peak,
             live,
         },
     }

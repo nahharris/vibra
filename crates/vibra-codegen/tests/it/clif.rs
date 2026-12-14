@@ -622,7 +622,7 @@ fn the_emitted_entry_holds_its_parameters_as_slots_and_calls_no_routine_for_them
     assert_eq!((entry.params, entry.slots), (2, 4));
     let proof = verified(&program).expect("verified");
     // The same program with other leaves, and other variants of the `Option`.
-    let renamed = programs::entry_of_two_leaves("@other", ("@elsewhere", 5, 9));
+    let renamed = programs::entry_of_two_leaves("@other", ("@elsewhere", 0, 1));
     assert_ne!(renamed.entry_params, program.entry_params);
     let renamed_proof = verified(&renamed).expect("verified");
     for target in TARGETS {

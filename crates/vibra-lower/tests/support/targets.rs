@@ -16,6 +16,26 @@ use vibra_workspace::{
     edit::staged::StagedTree,
 };
 
+/// A package model of the directory interface.
+pub(super) const MODEL_IMPL: &str = "impl DirReadText
+              proc read
+                takes {grant: Self at: RelativePath}
+                returns outcome: Result(Str FsError)
+                do return Result.err(error: FsError.notFound()) endproc
+              fn restrict
+                takes {grant: Self policy: FsPolicy}
+                returns narrowed: Result(Self ScopeError)
+                do return Result.ok(value: grant) endfn
+              fn sub
+                takes {grant: Self prefix: RelativePath}
+                returns narrowed: Result(Self ScopeError)
+                do return Result.ok(value: grant) endfn
+              fn limit
+                takes {grant: Self limits: GrantLimits}
+                returns narrowed: Self
+                do return grant endfn
+            endimpl";
+
 /// The target of `project.vibon`, whose entry is `main` of `app.main`.
 /// `effects` is its ceiling and `grants` its recipes.
 pub(super) fn project(effects: &str, grants: &str) -> String {
@@ -51,6 +71,14 @@ pub(super) fn prepared(
     project: &str,
     main: &str,
 ) -> Result<PreparedTarget, Box<RunOutcome>> {
+    prepared_with_model(project, main, None)
+}
+
+fn prepared_with_model(
+    project: &str,
+    main: &str,
+    model: Option<&str>,
+) -> Result<PreparedTarget, Box<RunOutcome>> {
     let root = &Path::new(env!("CARGO_MANIFEST_DIR"))
         .canonicalize()
         .unwrap();
@@ -58,11 +86,58 @@ pub(super) fn prepared(
     let mut staged = StagedTree::new(&real);
     staged.write(root.join("project.vibon"), project.as_bytes().to_vec());
     staged.write(root.join("src/app/main.vib"), main.as_bytes().to_vec());
+    if let Some(model) = model {
+        staged.write(root.join("src/app/models.vib"), model.as_bytes().to_vec());
+    }
     let capture = WorkspaceCapture::capture_in(&staged, root, Discovery::Exact);
     let snapshot = capture
         .snapshot()
         .unwrap_or_else(|| panic!("{:?}", capture.diagnostics()));
     prepare_target(snapshot, None, &Expectations::default())
+}
+
+/// A grant read and an imported model with an unsupported member body.
+/// Calling sample reaches the widening through its module initializer.
+pub(super) fn imported_model(extra: &str) -> PreparedTarget {
+    let model = format!(
+        "use @std.fs.DirReadText enduse
+        use @std.fs.RelativePath enduse
+        use @std.fs.FsError enduse
+        use @std.fs.FsPolicy enduse
+        use @std.policy.GrantLimits enduse
+        use @std.policy.ScopeError enduse
+        type Model of U8 {} endtype
+        let stored: DirReadText be Model(1u8) endlet
+        fn sample returns r: DirReadText visibility @public do return stored endfn",
+        MODEL_IMPL.replace(
+            "do return Result.err",
+            "do let _ be 1i32 endlet return Result.err"
+        )
+    );
+    let main = format!(
+        r#"use @app.models.sample enduse
+        use @std.env.EnvReadArgs enduse
+        use @std.fs.DirReadText enduse
+        use @std.fs.RelativePath enduse
+        use @std.process.ExitCode enduse
+        proc main takes {{args: EnvReadArgs notes: DirReadText}}
+          returns code: ExitCode performs {{DirReadText}}
+          do
+            let Result.ok(value: at) be RelativePath(["a.txt"]) endlet
+            let Result.ok(value: _) be await DirReadText.read(notes at) else return ExitCode(7u8) endlet
+            {extra}
+            return ExitCode(0u8)
+        endproc"#
+    );
+    prepared_with_model(
+        &project(
+            "@std.env.EnvReadArgs @std.fs.DirReadText",
+            &directories(&["notes"], ""),
+        ),
+        &main,
+        Some(&model),
+    )
+    .unwrap_or_else(|ended| panic!("{main}\n{:?}", ended.diagnostics))
 }
 
 /// [`prepared`], of a target that checks.

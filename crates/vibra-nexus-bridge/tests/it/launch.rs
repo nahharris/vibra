@@ -230,7 +230,7 @@ pub fn launched(profile: Profile, fixture: &Fixture, script: Script) -> Seen {
 /// As [`vibra_nexus_bridge::launch`].
 pub unsafe fn launched_descriptor(
     profile: Profile,
-    descriptor: &VibraProgram,
+    descriptor: *const VibraProgram,
     script: Script,
 ) -> Seen {
     let log = Rc::new(RefCell::new(Log::default()));
@@ -632,6 +632,65 @@ fn a_provider_the_driver_lacks_is_refused_at_the_targets_name() {
     }
 }
 
+/// The launcher refuses a plan with no startup order where every executor
+/// does: startup admission reports an `after` that names no leaf, and one that
+/// closes a cycle, by its own code. Nothing was acquired and no step ran.
+#[test]
+fn a_plan_with_no_startup_order_is_refused_by_startup_admission() {
+    let after = |name: &str, interface, provider, resource: &Resource, before: &str| {
+        let after = [LeafName::new(before)];
+        let recipe =
+            recipe::recipe_bytes(provider, resource, None, &Limits::default(), &after);
+        RecordedLeaf {
+            name: LeafName::new(name),
+            interface,
+            optional: false,
+            recipe_identity: recipe::identity_of_bytes(recipe.as_bytes()),
+            recipe,
+        }
+    };
+    for (before, code) in [
+        ("@missing", DiagnosticCode::GrantInvalidBinding),
+        ("@out", DiagnosticCode::GrantBindingCycle),
+    ] {
+        for profile in profiles() {
+            let mut fixture = bound_entry(Then::Returns(0));
+            let saved = record(vec![
+                after(
+                    "@args",
+                    HostInterface::EnvReadArgs,
+                    Provider::EnvArgs,
+                    &Resource::ProcessArguments,
+                    before,
+                ),
+                after(
+                    "@out",
+                    HostInterface::StdoutText,
+                    Provider::IoStdout,
+                    &Resource::ProcessStream,
+                    "@args",
+                ),
+            ]);
+            fixture.launch_record = launch_data::encode(&saved).into_bytes();
+            let seen = launched(profile, &fixture, Script::Faithful);
+            assert!(
+                matches!(
+                    seen.exit,
+                    Exit::Launched(Ending::Refused(AdmissionRefusal::InvalidPlan(_)))
+                ),
+                "{before}: {:?}",
+                seen.exit
+            );
+            assert_eq!(exit_status(&seen.exit), 1004, "{before}");
+            assert_eq!(seen.lines.len(), 1, "{before}: {:?}", seen.lines);
+            let start = format!("{} ", code.as_atom());
+            assert!(seen.lines[0].starts_with(&start), "{:?}", seen.lines);
+            assert!(seen.log.acquired.is_empty() && seen.log.released.is_empty());
+            assert_eq!(seen.steps, 0, "{before}");
+        }
+    }
+}
+
 // -- the end of an entry -------------------------------------------------------
 
 /// 06 Entry outcome: the launcher returns the `U8` of the `ExitCode`, and the
@@ -777,15 +836,15 @@ mod harness {
     use std::convert::Infallible;
     use vibra_host::launch::{DecodedTargetRun, decode_target_run};
     use vibra_host::policy;
-    use vibra_host::trace::{Event, Phase, declaration_identity};
+    use vibra_host::trace::{Event, Phase};
+    use vibra_ir::Row;
     use vibra_ir::external::host::HostOp;
-    use vibra_ir::{EntityRef, Row};
 
     use vibra_ir::authority::{Entry, GrantToken, HostContext};
     use vibra_nexus::entry::Run;
     use vibra_nexus::{Code, Context, Step, UNBOUNDED};
     use vibra_nexus_bridge::harness::{HARNESS_FAILURE, MAX_WORLD, launch_harness};
-    use vibra_nexus_bridge::{SYSTEM_MEMORY_LIMIT, launch};
+    use vibra_nexus_bridge::{Mismatch, Refusal, SYSTEM_MEMORY_LIMIT, launch};
 
     use super::*;
 
@@ -1004,19 +1063,6 @@ mod harness {
         requests(ctx, resume, HostOp::FsReadText, &[1])
     }
 
-    fn interface(interface: HostInterface) -> EntityRef {
-        let owner = interface.owner();
-        let seed = declaration_identity(
-            "std",
-            "0.0.2",
-            owner.module,
-            "",
-            "@interface",
-            owner.name,
-        );
-        EntityRef::new(owner.path().trim_start_matches('@'), seed).unwrap()
-    }
-
     /// [`asks`], whose leaf `@notes` is the directory the first argument
     /// names, which startup reads through `@args`.
     fn two_requests() -> Fixture {
@@ -1050,8 +1096,8 @@ mod harness {
         );
         let mut record = record(vec![arguments, notes]);
         record.row = Row::new([
-            interface(HostInterface::EnvReadArgs),
-            interface(HostInterface::DirReadText),
+            fixture::root(HostInterface::EnvReadArgs),
+            fixture::root(HostInterface::DirReadText),
         ])
         .unwrap();
         record.ceiling = record.row.clone();
@@ -1061,11 +1107,66 @@ mod harness {
             function(reads_text, 3, 2, false),
         ])
         .params(&[required("@args"), required("@notes")])
+        .symbols(&["env.readArgs", "fs.readText"])
         .origins(&[origin("app/main.vib", 10, 11)]);
         fixture.constants =
             vec![fixture::text(vibra_nexus_bridge::CONSTANT_STR, "a.txt")];
         fixture.launch_record = launch_data::encode(&record).into_bytes();
         fixture
+    }
+
+    /// 06 Native execution: "Before startup or any program action, the runtime
+    /// MUST check [...] required symbols". The operation startup performs is
+    /// one of them: a list that lacks it is refused, whatever else it holds,
+    /// and no driver is built.
+    #[test]
+    fn a_list_that_lacks_the_startup_operation_is_refused() {
+        for list in [&[][..], &["fs.readText"]] {
+            for profile in profiles() {
+                let program = two_requests().symbols(list);
+                let seen = launched(profile, &program, Script::Faithful);
+                assert_eq!(
+                    seen.exit,
+                    Exit::Refused(Refusal::Policy(Mismatch::new(
+                        "the required host symbols",
+                        "a list without `env.readArgs`",
+                        "every operation startup performs",
+                    ))),
+                    "{list:?}"
+                );
+                assert_eq!(exit_status(&seen.exit), 1004, "{list:?}");
+                assert_eq!((seen.log.built, seen.log.calls), (0, 0), "{list:?}");
+                assert_eq!(seen.steps, 0, "{list:?}");
+            }
+        }
+    }
+
+    /// An operation of a body that the list lacks is refused where the body
+    /// asks for it: the defect of the toolchain, with no request of the driver.
+    /// What the list holds was performed before it.
+    #[test]
+    fn an_operation_the_list_lacks_is_a_defect_that_reaches_no_driver() {
+        let program = two_requests().symbols(&["env.readArgs"]);
+        for quota in QUOTAS {
+            let (status, stdout, stderr) =
+                process(&program, &[quota], WORLD.as_bytes());
+            assert_eq!(status, 1001, "{stderr:?}");
+            let defect = Trap::InvalidCheckedProgram.atom();
+            assert!(stderr[0].starts_with(&format!("{defect} ")), "{stderr:?}");
+            let run = decoded(&stdout);
+            let trap = run.trap.expect("a trap");
+            assert_eq!(trap.trap_code, defect);
+            let reads = run
+                .audit_trace
+                .events
+                .iter()
+                .filter_map(|event| match event {
+                    Event::Host(host) => Some(host.invocation),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(reads, [1, 3], "startup's read, then the entry's first");
+        }
     }
 
     /// The entry of [`two_requests`], which notes the room of its context

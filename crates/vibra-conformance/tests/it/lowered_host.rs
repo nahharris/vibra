@@ -110,6 +110,21 @@ fn reads(outcome: &RunOutcome) -> usize {
 }
 
 #[test]
+fn an_unused_model_leaves_grant_dispatch_static() {
+    let target = targets::imported_model("");
+    let program = lowered(&target);
+    assert!(
+        program
+            .functions
+            .iter()
+            .all(|f| !f.name.contains("app.models"))
+    );
+    let outcome = agrees(&target, &program, &world(&["/notes"], &["/notes/a.txt"]));
+    assert_eq!(outcome.application_code, Some(0));
+    assert_eq!(reads(&outcome), 1);
+}
+
+#[test]
 fn a_read_end_to_end() {
     let both = ["/notes", "/extra"];
     let files = ["/notes/a.txt", "/extra/a.txt"];

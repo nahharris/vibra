@@ -20,6 +20,7 @@ use vibra_exec::{
 use vibra_ir::Trap;
 use vibra_ir::external::IntegerType;
 
+mod classes;
 mod fuzz;
 mod grants;
 mod inst_kinds;

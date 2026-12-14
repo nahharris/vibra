@@ -4,9 +4,9 @@
 use vibra_exec::{HOST_ROWS, ObjectKind, ReplyShape};
 use vibra_ir::external::host::HostOp;
 use vibra_ir::{
-    CallTarget, Case, CheckedModuleSet, Constant, Expr, HostBinding, IntentType,
-    Library, NamedTypes, Node, Pattern, Substitution, Type, TypeBody, TypeDefinition,
-    Value,
+    CallTarget, Case, CheckedModuleSet, CheckedProgram, Constant, Expr, HostBinding,
+    IntentType, Library, NamedTypes, Node, Pattern, Substitution, Type, TypeBody,
+    TypeDefinition, Value,
 };
 
 pub(super) enum Literal<'a> {
@@ -130,11 +130,12 @@ pub(super) fn result_type(
 }
 
 /// A direct target or a concrete implementation (including an inherited
-/// default). An interface value or an open receiver needs runtime dispatch.
+/// default). A sealed receiver selects its host member.
 pub(super) fn callee(
-    set: &CheckedModuleSet,
+    program: &CheckedProgram,
     target: &CallTarget,
 ) -> Option<(usize, Type)> {
+    let set = program.module_set();
     match target {
         CallTarget::Direct {
             function,
@@ -144,7 +145,7 @@ pub(super) fn callee(
             Some((*function, signature.type_info().instantiate(type_arguments)))
         }
         CallTarget::Contract(call) => {
-            let index = set.static_contract_target(call)?;
+            let index = program.static_contract_target(call)?;
             let member = set
                 .interfaces()
                 .get(&call.interface)?
@@ -269,7 +270,8 @@ pub(super) fn entry_leaves(
 
 /// Follow only the expression that supplies the subject's value. Unsupported
 /// operands have their own refusal in the walk.
-fn subject_type(set: &CheckedModuleSet, mut node: &Node) -> Option<Type> {
+fn subject_type(program: &CheckedProgram, mut node: &Node) -> Option<Type> {
+    let set = program.module_set();
     // The awaits passed on the way: the type is the result of that many
     // plans, one inside the other.
     let mut awaits = 0_usize;
@@ -303,7 +305,7 @@ fn subject_type(set: &CheckedModuleSet, mut node: &Node) -> Option<Type> {
             }
             Expr::Global(id) => break set.globals().get(*id)?.value_type.clone(),
             Expr::Literal(value) => break value.value_type().clone(),
-            Expr::Call { target, .. } => match callee(set, target)?.1 {
+            Expr::Call { target, .. } => match callee(program, target)?.1 {
                 Type::Fn(ref signature) => break signature.result.clone(),
                 Type::Proc(ref signature) => {
                     break Type::Intent(Box::new(IntentType {
@@ -344,14 +346,15 @@ pub(super) enum Part {
 }
 
 pub(super) fn pattern_parts(
-    set: &CheckedModuleSet,
+    program: &CheckedProgram,
     subject: &Node,
     pattern: &Pattern,
     refutable: bool,
 ) -> Option<Vec<Part>> {
+    let set = program.module_set();
     let mut parts = Vec::new();
     let mut reads = 0;
-    let mut pending = vec![(pattern, subject_type(set, subject)?, 0)];
+    let mut pending = vec![(pattern, subject_type(program, subject)?, 0)];
     while let Some((pat, ty, parent)) = pending.pop() {
         let args = match &ty {
             Type::Declared(_, args) => args.as_slice(),
@@ -409,11 +412,11 @@ pub(super) fn pattern_parts(
 }
 
 pub(super) fn supported_pattern(
-    set: &CheckedModuleSet,
+    program: &CheckedProgram,
     subject: &Node,
     pattern: &Pattern,
 ) -> bool {
     // If the subject itself cannot lower, let the walk name its first refusal.
-    subject_type(set, subject).is_none()
-        || pattern_parts(set, subject, pattern, false).is_some()
+    subject_type(program, subject).is_none()
+        || pattern_parts(program, subject, pattern, false).is_some()
 }

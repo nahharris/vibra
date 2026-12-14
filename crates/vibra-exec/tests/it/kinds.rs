@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 
 use vibra_exec::{
-    BlockId, Callee, ConstId, ExpectedClass, FuncId, GlobalId, Inst, IntOp, ObjectKind,
-    OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator, ValueClass,
+    BlockId, Callee, ConstId, EntryParam, ExpectedClass, FuncId, GlobalId, Inst, IntOp,
+    ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator, ValueClass,
     VerifyErrorKind, verify,
 };
 use vibra_ir::Trap;
@@ -22,6 +22,7 @@ fn name(kind: &VerifyErrorKind) -> &'static str {
         VerifyErrorKind::MissingRoot(_) => "MissingRoot",
         VerifyErrorKind::RootTakesOperands(_) => "RootTakesOperands",
         VerifyErrorKind::EntryParamCount { .. } => "EntryParamCount",
+        VerifyErrorKind::InvalidOptionIndices { .. } => "InvalidOptionIndices",
         VerifyErrorKind::NoBlocks => "NoBlocks",
         VerifyErrorKind::FrameTooSmall => "FrameTooSmall",
         VerifyErrorKind::FrameTooLarge => "FrameTooLarge",
@@ -49,11 +50,12 @@ fn name(kind: &VerifyErrorKind) -> &'static str {
 }
 
 /// Every name [`name`] can answer: one per variant.
-pub(crate) const NAMES: [&str; 25] = [
+pub(crate) const NAMES: [&str; 26] = [
     "NoFunctions",
     "MissingRoot",
     "RootTakesOperands",
     "EntryParamCount",
+    "InvalidOptionIndices",
     "NoBlocks",
     "FrameTooSmall",
     "FrameTooLarge",
@@ -98,6 +100,14 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
     // An entry of one parameter in a program that carries none for it.
     let entry_param_count =
         program(vec![function(1, false, 1, vec![block(Vec::new(), ret(0))])]);
+
+    // An optional parameter whose two variants are one.
+    let option_indices =
+        program(vec![function(1, false, 1, vec![block(Vec::new(), ret(0))])])
+            .with_entry_params(vec![EntryParam {
+                leaf: "@log".to_owned(),
+                optional: Some((1, 1)),
+            }]);
 
     let sealed_kind_built = entry(
         1,
@@ -255,6 +265,14 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
             VerifyErrorKind::EntryParamCount {
                 expected: 1,
                 found: 0,
+            },
+        ),
+        (
+            option_indices,
+            VerifyErrorKind::InvalidOptionIndices {
+                param: 0,
+                some: 1,
+                none: 1,
             },
         ),
         (entry(0, Vec::new()), VerifyErrorKind::NoBlocks),

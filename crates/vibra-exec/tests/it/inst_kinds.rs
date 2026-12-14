@@ -482,7 +482,7 @@ fn instruction_cases() -> Vec<Case> {
             cell(3, 0),
             VerifyErrorKind::ClassMismatch {
                 slot: Slot(0),
-                expected: ExpectedClass::Ref,
+                expected: ExpectedClass::Object,
                 found: ValueClass::Scalar(ScalarClass::I64),
             },
         ),
@@ -498,7 +498,7 @@ fn instruction_cases() -> Vec<Case> {
             variant(3, 0),
             VerifyErrorKind::ClassMismatch {
                 slot: Slot(0),
-                expected: ExpectedClass::Ref,
+                expected: ExpectedClass::Object,
                 found: ValueClass::Scalar(ScalarClass::I64),
             },
         ),
@@ -667,8 +667,9 @@ fn terminator_cases() -> Vec<Case> {
 }
 
 /// The rejections of an entry with parameters: a program whose entry takes
-/// one parameter and carries two, rejected before any function is read, and
-/// one whose entry adds a number to its parameter, which holds a reference.
+/// one parameter and carries two, and one whose optional parameter carries an
+/// index no `Option` has, both rejected before any function is read, and one
+/// whose entry adds a number to its parameter, which holds a reference.
 fn entry_param_cases() -> Vec<Case> {
     let leaf = |name: &str| EntryParam {
         leaf: name.to_owned(),
@@ -688,6 +689,22 @@ fn entry_param_cases() -> Vec<Case> {
             program: entry(
                 vec![block(Vec::new(), ret(0))],
                 vec![leaf("@dir"), leaf("@log")],
+            ),
+            at: (None, None),
+        },
+        Case {
+            kind: InstKind::EntryParams,
+            rejection: VerifyErrorKind::InvalidOptionIndices {
+                param: 0,
+                some: 2,
+                none: 1,
+            },
+            program: entry(
+                vec![block(Vec::new(), ret(0))],
+                vec![EntryParam {
+                    optional: Some((2, 1)),
+                    ..leaf("@log")
+                }],
             ),
             at: (None, None),
         },

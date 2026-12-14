@@ -15,6 +15,7 @@
 )]
 
 mod admission;
+mod boundary;
 mod demo;
 mod exit_codes;
 mod fixture;

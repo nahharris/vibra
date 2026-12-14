@@ -316,7 +316,9 @@ fn state(directory: &Path) -> Vec<(PathBuf, Vec<u8>, SystemTime)> {
 /// 06 Native execution: "Before startup or any program action, the runtime MUST
 /// check the runtime ABI". An argument that names no directory shows the order:
 /// a startup that reached it would end in 1003, as that of the same program with
-/// the right version does.
+/// the right version does. The directory is unchanged; that no driver is called
+/// is the bridge's `atk_native_admission_before_startup`, since a file opened for
+/// reading leaves no mark to see from outside.
 #[test]
 fn a_refused_descriptor_starts_nothing() {
     let tree = Tree::new("refused");

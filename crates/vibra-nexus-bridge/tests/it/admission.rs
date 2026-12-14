@@ -9,6 +9,7 @@ use vibra_host::launch_data::{self, RecordedLeaf};
 use vibra_host::recipe::{self, LeafName, PROVIDERS};
 use vibra_ir::authority::Entered;
 use vibra_ir::external::host::{HostInterface, host_row};
+use vibra_ir::{EntityRef, Row};
 use vibra_nexus::entry::EntryParam;
 use vibra_nexus_bridge::{
     ADMISSION_FACTS, ARCHIVE_BASELINE, ARCHIVE_TRIPLE, Admitted, CONSTANT_BYTES,
@@ -233,13 +234,14 @@ fn a_null_or_empty_function_table_is_refused() {
 /// the launcher builds a driver for it or runs a step of it, each writes the
 /// one line of the diagnostic of an artifact the runtime cannot admit, and the
 /// status is that of a refused descriptor.
-fn refused_descriptor(descriptor: &VibraProgram) -> Refusal {
+fn refused_descriptor(descriptor: *const VibraProgram) -> Refusal {
     let mut answers = Vec::new();
     let mut reported = Vec::new();
     for profile in profiles() {
         // SAFETY: the descriptors these tests pass address the tables of a
         // fixture that outlives the call, or tables admission refuses by their
-        // length or their address before it reads them.
+        // length or their address before it reads them, or they are of another
+        // version, of which admission reads the version alone.
         let seen =
             unsafe { launched_descriptor(profile, descriptor, Script::Faithful) };
         assert_eq!(steps(), 0, "no step function was called");
@@ -409,6 +411,29 @@ fn whole_record(recipe: &str) -> Vec<u8> {
     launch_data::encode(&saved).into_bytes()
 }
 
+/// The bytes of the launch record of [`whole`] whose first leaf is a directory
+/// the first argument names, which startup reads through `@log`.
+fn whole_with_a_startup_read() -> Vec<u8> {
+    whole_record(
+        &NOTES
+            .replace(
+                "{kind: @fixedPath path: \"/notes\"}",
+                "{kind: @argumentPath index: 0u64 source: @log}",
+            )
+            .replace("after: []", "after: [@log]"),
+    )
+}
+
+/// The bytes of the launch record of [`whole`] under a ceiling of `interfaces`.
+fn whole_under(interfaces: &[HostInterface]) -> Vec<u8> {
+    let mut saved = record(vec![
+        recorded_leaf("@dir", false),
+        recorded_leaf("@log", true),
+    ]);
+    saved.ceiling = Row::new(interfaces.iter().copied().map(fixture::root)).unwrap();
+    launch_data::encode(&saved).into_bytes()
+}
+
 /// One way to break one fact.
 pub type Break = (&'static str, fn(&mut Fixture));
 
@@ -489,6 +514,16 @@ pub fn breaks(fact: Fact) -> Vec<Break> {
                     &NOTES.replace("@host.fs.directory", "@host.fs.elsewhere"),
                 );
             }),
+            ("a startup operation that is not listed", |it| {
+                it.symbols[0] = VibraTable::new(b"io.stdoutText");
+                it.launch_record = whole_with_a_startup_read();
+            }),
+            ("a listed operation outside the ceiling", |it| {
+                it.launch_record = whole_under(&[HostInterface::EnvReadArgs]);
+            }),
+            ("a list under an empty ceiling", |it| {
+                it.launch_record = whole_under(&[]);
+            }),
         ],
         Fact::EntryShape => vec![
             ("a leaf renamed", |it| {
@@ -534,6 +569,11 @@ fn atk_native_admission_table() {
     // rows break that fact alone.
     let mut bound = whole();
     bound.launch_record = whole_record(NOTES);
+    admitted(&bound);
+    bound.launch_record = whole_with_a_startup_read();
+    admitted(&bound);
+    bound.launch_record =
+        whole_under(&[HostInterface::EnvReadArgs, HostInterface::StdoutText]);
     admitted(&bound);
     assert_eq!(ADMISSION_FACTS, FACTS.map(|(_, fact)| fact));
     assert_eq!(without_a_row(&ADMISSION_FACTS), Vec::<&str>::new());
@@ -757,6 +797,9 @@ fn a_parameter_row_is_required_or_optional_and_nothing_else() {
         ("a required leaf with `some`", 0, 1, 0, 0),
         ("a required leaf with `none`", 0, 0, 1, 0),
         ("an `Option` of one variant", 1, 1, 1, 0),
+        ("an `Option` with a third variant", 1, 2, 0, 0),
+        ("an `Option` whose `none` is past its end", 1, 0, 2, 0),
+        ("an `Option` with no such variant", 1, u32::MAX, 0, 0),
         ("no optionality", 2, 1, 0, 0),
         ("a reserved field", 1, 1, 0, 1),
     ] {
@@ -821,19 +864,19 @@ fn an_admitted_program_owns_what_its_descriptor_carried() {
 }
 
 /// A descriptor of the layout before this one, 96 bytes: the version, the
-/// minor, the entry, the word that named a variant, and five tables. Bytes
-/// that are no descriptor's follow it.
+/// minor, the entry, the word that named a variant, and five tables.
 #[repr(C, align(8))]
 struct OldDescriptor {
     words: [u32; 4],
     tables: [VibraTable<u8>; 5],
-    after: [u64; 12],
 }
 
 /// 06 Native execution: "An old descriptor's guessed error-variant flag MUST
 /// NOT decide how `ExitCode` behaves." A descriptor of the old layout is
 /// refused by its version, whatever its flag, and no table of it is read: the
-/// addresses here are no memory of the process.
+/// addresses here are no memory of the process. It is shorter than a
+/// descriptor of this version, so it is passed by its address: no reference to
+/// a [`VibraProgram`] may be formed at it.
 #[test]
 fn a_descriptor_of_the_old_layout_is_refused_by_its_version() {
     let nowhere = VibraTable {
@@ -844,15 +887,10 @@ fn a_descriptor_of_the_old_layout_is_refused_by_its_version() {
         let old = OldDescriptor {
             words: [2, 0, 0, flag],
             tables: [nowhere; 5],
-            after: [u64::MAX; 12],
         };
-        assert_eq!(size_of_val(&old), size_of::<VibraProgram>());
-        // SAFETY: `old` is as large and as aligned as a descriptor and
-        // outlives the reference, and every bit pattern is one of a
-        // descriptor's fields: integers, and addresses of any value.
-        let descriptor = unsafe { &*std::ptr::from_ref(&old).cast::<VibraProgram>() };
+        assert_eq!(size_of_val(&old), 96);
         assert_eq!(
-            refused_descriptor(descriptor),
+            refused_descriptor(std::ptr::from_ref(&old).cast()),
             Refusal::Abi(Mismatch::new("the version", 2, 5)),
             "the flag {flag}"
         );
@@ -1055,9 +1093,15 @@ impl Random {
 }
 
 /// An admitted program of three functions: the entry of two leaves, the
-/// initializer of a module value, and one with an environment.
+/// initializer of a module value, and one with an environment. Its ceiling
+/// allows the operations it lists, and one of those [`mutate`] lists instead.
 fn fuzzed() -> Fixture {
     let mut fixture = whole();
+    fixture.launch_record = whole_under(&[
+        HostInterface::EnvReadArgs,
+        HostInterface::StdoutText,
+        HostInterface::StdinText,
+    ]);
     let main = fixture.functions[0];
     let mut initializer = main;
     initializer.params = 0;
@@ -1163,14 +1207,25 @@ fn every_fact_holds(fixture: &Fixture) -> bool {
     let origins = launch_data::origins_digest(&fixture.origins)
         == fixture.origins_digest
         && launch_data::decode_origins(&fixture.origins).is_ok();
-    let Ok((_, _, shape)) = launch_data::decode(&fixture.launch_record) else {
+    let Ok((record, plan, shape)) = launch_data::decode(&fixture.launch_record) else {
         return false;
     };
+    let performed = plan.startup_operations().into_iter().all(|op| {
+        let listed = |name| text_of(name) == op.symbol();
+        fixture.symbols.iter().any(listed)
+    });
+    let allowed = fixture.symbols.iter().all(|name| {
+        host_row(text_of(name)).is_some_and(|row| {
+            let root = row.owner.owner().path();
+            let allows = |it: &EntityRef| root == format!("@{}", it.path());
+            record.ceiling.roots().iter().any(allows)
+        })
+    });
     let rows = fixture.params.iter().all(|row| {
         row.reserved == 0
             && match row.optional {
                 0 => row.some == 0 && row.none == 0,
-                1 => row.some != row.none,
+                1 => matches!((row.some, row.none), (0, 1) | (1, 0)),
                 _ => false,
             }
     });
@@ -1188,6 +1243,8 @@ fn every_fact_holds(fixture: &Fixture) -> bool {
         && counts
         && target
         && origins
+        && performed
+        && allowed
         && rows
         && leaves.eq(recorded)
         && entry
@@ -1222,12 +1279,9 @@ fn a_changed_descriptor_is_admitted_only_when_every_fact_holds() {
         }
     }
     assert!((500..19_500).contains(&taken), "{taken} were admitted");
-    // A recipe that does not decode under an identity that holds takes two
-    // changes, so one change never breaks the binding policy requirements
-    // alone.
-    let reached = ADMISSION_FACTS
-        .into_iter()
-        .filter(|fact| *fact != Fact::Policy)
-        .collect::<BTreeSet<_>>();
+    // One change breaks every fact alone: that of the binding policy
+    // requirements by a ceiling that no longer names the interface of a
+    // listed operation, or by a listed operation the ceiling does not name.
+    let reached = ADMISSION_FACTS.into_iter().collect::<BTreeSet<_>>();
     assert_eq!(facts, reached);
 }

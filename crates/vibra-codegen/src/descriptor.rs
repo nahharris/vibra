@@ -23,7 +23,9 @@ use crate::services::backend;
 use crate::target::Target;
 
 /// What the caller states, because the execution IR alone does not determine
-/// it. The generator writes it verbatim: admission, not the generator, holds
+/// it. The generator writes it verbatim, and holds one part of it to the
+/// program: `symbols` has every operation the program asks for. That needs the
+/// functions, which the descriptor does not carry. Admission holds the rest,
 /// the bytes to each other and to the program.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Inputs {
@@ -31,8 +33,8 @@ pub struct Inputs {
     /// more): `VibraProgram::registry_minor`.
     pub registry_minor: u32,
     /// The host symbols the runtime must have, in byte order: those of the
-    /// program's own transfers (`Program::host_symbols`) and those its
-    /// startup performs.
+    /// program's own transfers (`Program::host_symbols`), each of which must be
+    /// here, and those its startup performs.
     pub symbols: Vec<&'static str>,
     /// The launch record, as `launch_data::encode` writes it.
     pub launch_record: Vec<u8>,

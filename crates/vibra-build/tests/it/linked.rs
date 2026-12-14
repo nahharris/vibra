@@ -157,7 +157,7 @@ fn linked(tree: &Tree, profile: ArchiveProfile, program: &Program) -> Option<Pat
         origins,
     };
     let object = emit(verified(program).unwrap(), &target, &inputs).unwrap();
-    let built = link_object(&object, &options).unwrap();
+    let built = link_object("@app", &object, &options).unwrap();
     assert_eq!(built.executable, options.output);
     Some(built.executable)
 }

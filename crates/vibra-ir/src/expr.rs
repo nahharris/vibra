@@ -1284,7 +1284,7 @@ impl<'a> Checker<'a> {
     /// type, as its encoding does.
     pub(crate) fn check_constant(&self, constant: &Constant) -> Result<(), IrError> {
         self.check_type(constant.value_type())?;
-        check_encodable("a constant", constant.value_type(), self.tables.interfaces)?;
+        check_encodable("a constant", constant.value_type(), &self.tables)?;
         encode_value(constant.value(), constant.value_type(), self.tables.table)
             .map(drop)
             .map_err(|error| IrError::InvalidExpression(format!("a constant: {error}")))

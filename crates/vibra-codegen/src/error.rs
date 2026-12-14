@@ -15,6 +15,11 @@ pub enum EmitError {
     /// `vibra_nexus_bridge::INTRINSICS`, the rows `nexus_intrinsic` runs. The
     /// row is named by its wire symbol, such as `str.length`.
     UnsupportedIntrinsic(String),
+    /// A function of the program asks for a host operation that
+    /// `Inputs::symbols` lacks, named by its wire symbol, such as
+    /// `fs.readText`. The caller's list is not that of the program: a defect of
+    /// the toolchain.
+    UnlistedOperation(&'static str),
     /// A count or a size of the program does not fit what the descriptor can
     /// state, named.
     TooLarge(&'static str),
@@ -39,6 +44,12 @@ impl fmt::Display for EmitError {
                 write!(
                     formatter,
                     "the code generator does not support the compiler row `{symbol}`"
+                )
+            }
+            Self::UnlistedOperation(symbol) => {
+                write!(
+                    formatter,
+                    "the required host symbols lack `{symbol}`, which the program asks for"
                 )
             }
             Self::TooLarge(what) => {

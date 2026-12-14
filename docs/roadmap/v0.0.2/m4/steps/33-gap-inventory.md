@@ -53,7 +53,12 @@ Crates: `vibra-conformance`, `conformance`.
    test of the remainder list that has no home. The rows of
    `Expr::WidenToInterface` and of a contract call without a static
    target include a receiver that holds either a grant or a package's own
-   type (X3-15, and X3-29 for its plans). On Linux and macOS every
+   type (X3-15, and X3-29 for its plans). The rows of the `Bytes` and
+   `Str` constructors are `gap` with the owner of the intrinsics that pack
+   them, `bytes.fromList` and `str.fromChars` (Q-01 of the second gate).
+   The memory limit of the system profile is the toolchain's choice and no
+   chapter states it, so it is a note of the file's header and no row
+   (P-05). On Linux and macOS every
    row is `gap`, owned by the milestone that brings those platforms.
 3. The completeness test, per kind: the names in the file equal the
    code's enumeration, and a `supported` cell is true: the form is in

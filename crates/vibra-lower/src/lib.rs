@@ -40,6 +40,7 @@
 
 mod emit;
 mod layout;
+use std::collections::BTreeMap;
 use std::fmt;
 
 use vibra_exec::{EntryParam, INTRINSIC_ROWS, Program};
@@ -47,7 +48,7 @@ use vibra_ir::external::CompilerIntrinsic;
 use vibra_ir::{
     Body, CallTarget, CheckedFunction, CheckedModuleSet, CheckedProgram, ClosureBody,
     Construction, ExitGuard, Expr, FunctionBody, Guard, HostBinding, MatchArm, Node,
-    Pattern, Type,
+    Pattern, SourceOrigin, Type,
 };
 
 /// Each name belongs to exactly one side of the partition.
@@ -167,12 +168,16 @@ forms! {
         OTHER_HOST = "unsupported host operation";
         /// An entry parameter that is a record of grant leaves.
         ENTRY_RECORD = "entry parameter that is a record";
+        /// Packs a list of bytes into the library's byte buffer.
+        BYTES_CONSTRUCTOR = "Bytes constructor";
+        /// Packs a list of characters into the library's string.
+        STR_CONSTRUCTOR = "Str constructor";
     }
 }
 
-/// Why a checked program was not lowered.
+/// The form or operation outside the native profile.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum LowerError {
+pub enum Refusal {
     /// The program reaches a form that is not lowered. The text names it: a
     /// name of [`form::REFUSED`].
     NotLowered(&'static str),
@@ -180,6 +185,13 @@ pub enum LowerError {
     UnsupportedIntrinsic(CompilerIntrinsic),
     /// The specific registry row refused as [`form::OTHER_HOST`].
     UnsupportedHost(HostBinding),
+}
+
+/// Why a checked program was not lowered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LowerError {
+    /// The refused form and the origin of its use.
+    Refused(Refusal, SourceOrigin),
     /// The caller named another number of leaves than the entry takes.
     LeafCount {
         /// The parameters of the entry.
@@ -191,7 +203,7 @@ pub enum LowerError {
     Malformed(&'static str),
 }
 
-impl fmt::Display for LowerError {
+impl fmt::Display for Refusal {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotLowered(form) => write!(formatter, "not lowered: {form}"),
@@ -211,6 +223,14 @@ impl fmt::Display for LowerError {
                     row.symbol()
                 )
             }
+        }
+    }
+}
+
+impl fmt::Display for LowerError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Refused(reason, _) => reason.fmt(formatter),
             Self::LeafCount { parameters, leaves } => write!(
                 formatter,
                 "the entry takes {parameters} grant leaves and {leaves} were named"
@@ -239,9 +259,9 @@ pub fn lower(program: &CheckedProgram) -> Result<Program, LowerError> {
 /// # Errors
 ///
 /// A refusal, for the first form the walk of the module documentation meets
-/// outside the slice: [`LowerError::UnsupportedIntrinsic`] and
-/// [`LowerError::UnsupportedHost`] for a row of a registry, and
-/// [`LowerError::NotLowered`] for every other form.
+/// outside the slice: [`Refusal::UnsupportedIntrinsic`] and
+/// [`Refusal::UnsupportedHost`] for a row of a registry, and
+/// [`Refusal::NotLowered`] for every other form.
 /// [`LowerError::LeafCount`] when `leaves` does not name each parameter, and
 /// [`LowerError::Malformed`] if an invariant of checked IR is violated.
 pub fn lower_with_leaves(
@@ -259,7 +279,7 @@ fn lower_counted(
     let bodies = program.reachable();
     preflight(program, &bodies)?;
     let params = entry_params(program, leaves)?;
-    let lowered = emit::program(program.module_set(), &bodies, allocated)?;
+    let lowered = emit::program(program, &bodies, allocated)?;
     Ok(lowered.with_entry_params(params))
 }
 
@@ -292,11 +312,17 @@ fn entry_params(
 }
 
 fn preflight(program: &CheckedProgram, bodies: &[Body]) -> Result<(), LowerError> {
-    for item in Walk::new(program, bodies) {
-        let name = item?;
-        if form::REFUSED.contains(&name) {
-            return Err(LowerError::NotLowered(name));
-        }
+    let mut walk = Walk::new(program, bodies);
+    while let Some(item) = walk.next() {
+        let reason = match item {
+            Ok(name) if form::REFUSED.contains(&name) => Refusal::NotLowered(name),
+            Ok(_) => continue,
+            Err(reason) => reason,
+        };
+        let origin = walk
+            .origin
+            .ok_or(LowerError::Malformed("missing form origin"))?;
+        return Err(LowerError::Refused(reason, origin.clone()));
     }
     Ok(())
 }
@@ -315,19 +341,25 @@ enum Item<'p> {
 #[derive(Debug)]
 struct Walk<'p> {
     set: &'p CheckedModuleSet,
-    entry: usize,
+    program: &'p CheckedProgram,
     /// The bodies still to walk, first first: what the entry reaches.
     bodies: std::slice::Iter<'p, Body>,
     /// The items of the bodies walked so far, next last.
     items: Vec<Item<'p>>,
+    origin: Option<&'p SourceOrigin>,
+    /// A registry body has no source expression. Attribute its refusal to
+    /// the first call that reached it, even when that body is walked later.
+    calls: BTreeMap<usize, &'p SourceOrigin>,
 }
 
 impl<'p> Walk<'p> {
     fn new(program: &'p CheckedProgram, bodies: &'p [Body]) -> Self {
         Self {
             set: program.module_set(),
-            entry: program.entry(),
+            program,
             bodies: bodies.iter(),
+            origin: None,
+            calls: BTreeMap::new(),
             items: Vec::new(),
         }
     }
@@ -342,7 +374,15 @@ impl<'p> Walk<'p> {
         match body {
             Body::Function(index) => {
                 if let Some(function) = self.set.functions().get(index) {
-                    function_items(self.set, function, index == self.entry, &mut items);
+                    self.origin = Some(
+                        self.calls.get(&index).copied().unwrap_or(&function.origin),
+                    );
+                    function_items(
+                        self.set,
+                        function,
+                        index == self.program.entry(),
+                        &mut items,
+                    );
                 }
             }
             Body::Global(index) => {
@@ -358,6 +398,7 @@ impl<'p> Walk<'p> {
 
     /// Replaces `node` by its forms and its operands.
     fn open(&mut self, node: &'p Node) {
+        self.origin = Some(&node.origin);
         let mut items = Vec::new();
         let form = |name| Item::Form(name);
         match &node.expr {
@@ -404,7 +445,7 @@ impl<'p> Walk<'p> {
                 body,
             } => {
                 items.push(form(form::LET_ELSE));
-                if !layout::supported_pattern(self.set, value, pattern) {
+                if !layout::supported_pattern(self.program, value, pattern) {
                     items.push(form(form::OTHER_PATTERN));
                 }
                 items.extend([
@@ -426,7 +467,7 @@ impl<'p> Walk<'p> {
                 items.push(form(kind));
                 if let [arm] = arms.as_slice()
                     && kind == form::MATCH_ONE_ARM
-                    && !layout::supported_pattern(self.set, subject, &arm.pattern)
+                    && !layout::supported_pattern(self.program, subject, &arm.pattern)
                 {
                     items.push(form(form::OTHER_PATTERN));
                 }
@@ -447,6 +488,19 @@ impl<'p> Walk<'p> {
                 construction,
             } => {
                 construction_items(construction, &mut items);
+                if matches!(construction, Construction::Wrapper(_))
+                    && let Type::Declared(id, _) = value_type
+                {
+                    match self.set.library().library_of(id) {
+                        Some(vibra_ir::Library::Str) => {
+                            items.insert(0, form(form::STR_CONSTRUCTOR))
+                        }
+                        Some(vibra_ir::Library::Bytes) => {
+                            items.insert(0, form(form::BYTES_CONSTRUCTOR))
+                        }
+                        _ => {}
+                    }
+                }
                 if layout::definition(self.set, value_type)
                     .and_then(|d| d.invariant())
                     .is_some()
@@ -467,14 +521,28 @@ impl<'p> Walk<'p> {
                 items.extend([Item::Node(collection), Item::Node(key)]);
             }
             Expr::Call { target, arguments } => {
-                call_items(self.set, form::CALL, target, &mut items);
+                call_items(
+                    self.program,
+                    form::CALL,
+                    target,
+                    &mut items,
+                    &mut self.calls,
+                    &node.origin,
+                );
                 items.extend(arguments.positional.iter().map(Item::Node));
                 items.extend(
                     arguments.labelled.iter().map(|(_, node)| Item::Node(node)),
                 );
             }
             Expr::TailCall { target, arguments } => {
-                call_items(self.set, form::TAIL_CALL, target, &mut items);
+                call_items(
+                    self.program,
+                    form::TAIL_CALL,
+                    target,
+                    &mut items,
+                    &mut self.calls,
+                    &node.origin,
+                );
                 items.extend(arguments.positional.iter().map(Item::Node));
                 items.extend(
                     arguments.labelled.iter().map(|(_, node)| Item::Node(node)),
@@ -505,7 +573,7 @@ impl<'p> Walk<'p> {
 }
 
 impl Iterator for Walk<'_> {
-    type Item = Result<&'static str, LowerError>;
+    type Item = Result<&'static str, Refusal>;
 
     fn next(&mut self) -> Option<Self::Item> {
         loop {
@@ -513,12 +581,12 @@ impl Iterator for Walk<'_> {
                 Some(Item::Form(form)) => return Some(Ok(form)),
                 Some(Item::Row(row)) => {
                     if !INTRINSIC_ROWS.contains(&row) {
-                        return Some(Err(LowerError::UnsupportedIntrinsic(row)));
+                        return Some(Err(Refusal::UnsupportedIntrinsic(row)));
                     }
                 }
                 Some(Item::Host(row, member)) => {
                     if layout::host(self.set, row, member).is_none() {
-                        return Some(Err(LowerError::UnsupportedHost(row)));
+                        return Some(Err(Refusal::UnsupportedHost(row)));
                     }
                 }
                 Some(Item::Node(node)) => self.open(node),
@@ -689,10 +757,12 @@ fn construction_items<'p>(construction: &'p Construction, items: &mut Vec<Item<'
 /// The items of a call's target: the target's form, the form of the call
 /// itself, `call`, and the callee of a call of a value.
 fn call_items<'p>(
-    set: &CheckedModuleSet,
+    program: &CheckedProgram,
     call: &'static str,
     target: &'p CallTarget,
     items: &mut Vec<Item<'p>>,
+    calls: &mut BTreeMap<usize, &'p SourceOrigin>,
+    origin: &'p SourceOrigin,
 ) {
     match target {
         CallTarget::Direct {
@@ -709,12 +779,25 @@ fn call_items<'p>(
         }
     }
     if !matches!(target, CallTarget::Value(_)) {
-        match layout::callee(set, target) {
-            Some((_, Type::Proc(_))) => items.push(Item::Form(form::PROCEDURE_CALL)),
+        match layout::callee(program, target) {
+            Some((id, ty)) => {
+                calls.entry(id).or_insert(origin);
+                if matches!(ty, Type::Proc(_)) {
+                    items.push(Item::Form(form::PROCEDURE_CALL));
+                }
+            }
             None => items.push(Item::Form(form::DYNAMIC_CONTRACT)),
-            _ => {}
         }
     }
+}
+
+#[cfg(test)]
+#[allow(clippy::panic)]
+fn reason(error: LowerError) -> Refusal {
+    let LowerError::Refused(reason, _) = error else {
+        panic!("{error}")
+    };
+    reason
 }
 
 // The hand-built IR the tests of `vibra-ir` build on, under the lints of
@@ -744,8 +827,126 @@ fn an_uncovered_operation_is_refused_before_emission() {
             lower_counted(&target.program, &targets::leaves(&target), || count += 1)
                 .unwrap_err();
         assert_eq!(count, 0);
-        assert!(matches!(error, LowerError::UnsupportedHost(_)), "{error}");
+        assert!(
+            matches!(error, LowerError::Refused(Refusal::UnsupportedHost(_), _)),
+            "{error}"
+        );
         assert!(error.to_string().ends_with(case.symbol), "{error}");
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn packed_constructors_are_refused_before_emission() {
+    let grants = "[@out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}]";
+    let mut results = Vec::new();
+    for (interface, payload) in [
+        ("StdoutBytes", "Bytes([65u8])"),
+        ("StdoutText", "Str([])"),
+        ("StdoutText", "\"é\""),
+    ] {
+        let target = targets::target(
+            &targets::project(&format!("@std.io.{interface}"), grants),
+            &format!("use @std.process.ExitCode enduse
+                use @std.io.{interface} enduse
+                proc main takes {{out: {interface}}} returns code: ExitCode performs {{{interface}}}
+                  do let _ be await {interface}.write(out {payload}) endlet
+                     return ExitCode(0u8)
+                endproc"),
+        );
+        let mut count = 0;
+        let result =
+            lower_counted(&target.program, &targets::leaves(&target), || count += 1);
+        results.push((count, result.err().map(reason)));
+    }
+    assert_eq!(
+        results,
+        [
+            (0, Some(Refusal::NotLowered("Bytes constructor"))),
+            (0, Some(Refusal::NotLowered("Str constructor"))),
+            (2, None),
+        ]
+    );
+}
+
+#[cfg(test)]
+#[test]
+fn packed_patterns_and_dict_are_refused_but_package_wrappers_lower() {
+    for (body, refusal) in [
+        ("let Str(xs) be \"abc\" endlet", Some(form::OTHER_PATTERN)),
+        (
+            "let Bytes(xs) be Bytes([]) endlet",
+            Some(form::OTHER_PATTERN),
+        ),
+        (
+            "let d: Dict(Str U8) be [\"x\": 1u8] endlet",
+            Some(form::CONSTRUCTION_DICT),
+        ),
+        ("let Packet(xs) be Packet([65u8]) endlet", None),
+    ] {
+        let target = targets::target(
+            &targets::project("", "[:]"),
+            &format!(
+                "use @std.process.ExitCode enduse
+             type Packet of List(U8) endtype
+             proc main returns code: ExitCode do {body} return ExitCode(0u8) endproc"
+            ),
+        );
+        let mut count = 0;
+        let result = lower_counted(&target.program, &[], || count += 1);
+        assert_eq!(count, usize::from(refusal.is_none()), "{body}");
+        assert_eq!(
+            result.err().map(reason),
+            refusal.map(Refusal::NotLowered),
+            "{body}"
+        );
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn model_dispatch_depends_on_reachable_widening() {
+    for extra in ["let _ be sample() endlet", ""] {
+        let target = targets::imported_model(extra);
+        let model = |id: usize| {
+            target
+                .program
+                .module_set()
+                .functions()
+                .get(id)
+                .is_some_and(|f| {
+                    f.name.contains("app.models") && f.name.ends_with(".read")
+                })
+        };
+        assert!(
+            target
+                .program
+                .module_set()
+                .flow()
+                .functions
+                .get(target.program.entry())
+                .is_some_and(|facts| facts.calls.iter().any(|id| model(*id)))
+        );
+        assert_eq!(
+            target
+                .program
+                .reachable()
+                .iter()
+                .any(|body| matches!(body, Body::Function(id) if model(*id))),
+            !extra.is_empty()
+        );
+        let mut count = 0;
+        let result =
+            lower_counted(&target.program, &targets::leaves(&target), || count += 1);
+        if extra.is_empty() {
+            assert!(result.is_ok(), "{result:?}");
+        } else {
+            assert_eq!(count, 0);
+            assert_eq!(
+                result.err().map(reason),
+                Some(Refusal::NotLowered(form::DYNAMIC_CONTRACT))
+            );
+        }
     }
 }
 
@@ -953,7 +1154,7 @@ mod tests {
         let mut walk = Walk::new(&program, &reached).collect::<Vec<_>>();
         assert_eq!(
             walk.pop(),
-            Some(Err(super::LowerError::UnsupportedIntrinsic(
+            Some(Err(super::Refusal::UnsupportedIntrinsic(
                 CompilerIntrinsic::ListLength
             )))
         );
@@ -1049,7 +1250,13 @@ mod tests {
         let mut count = 0;
         let error = super::lower_counted(&program, &[], || count += 1).unwrap_err();
         assert_eq!(count, 0);
-        assert_eq!(error, super::LowerError::UnsupportedIntrinsic(row));
+        assert_eq!(
+            error,
+            super::LowerError::Refused(
+                super::Refusal::UnsupportedIntrinsic(row),
+                fixtures::origin()
+            )
+        );
         assert!(error.to_string().ends_with(&row.symbol()));
     }
 }
@@ -1098,7 +1305,10 @@ fn atk_native_refused_before_lowering() {
     let mut count = 0;
     let result = lower_counted(&program, &[], || count += 1);
     assert_eq!(count, 0);
-    assert_eq!(result, Err(LowerError::NotLowered(form::MATCH)));
+    assert_eq!(
+        result.map_err(reason),
+        Err(Refusal::NotLowered(form::MATCH))
+    );
 }
 
 /// A plan is in the slice and a record is not: a record of a plan is refused
@@ -1136,7 +1346,7 @@ fn a_plan_in_a_record_is_refused_before_lowering() {
         (
             record,
             0,
-            Some(LowerError::NotLowered(form::CONSTRUCTION_RECORD)),
+            Some(Refusal::NotLowered(form::CONSTRUCTION_RECORD)),
         ),
         (call(0, Vec::new()), 2, None),
     ] {
@@ -1164,6 +1374,6 @@ fn a_plan_in_a_record_is_refused_before_lowering() {
         let mut count = 0;
         let result = lower_counted(&program, &[], || count += 1);
         assert_eq!(count, functions);
-        assert_eq!(result.err(), expected);
+        assert_eq!(result.err().map(reason), expected);
     }
 }

@@ -764,6 +764,67 @@ fn atk_ir_grant_constant() {
     );
 }
 
+#[test]
+fn recursive_constant_types_follow_representations_but_skip_callable_signatures() {
+    for grant_field in [false, true] {
+        let mut parts = implemented(true);
+        let grant = interface_type(DIR_READ_TEXT);
+        let name = id("test.effects.Chain");
+        let chain = Type::Declared(name.clone(), vec![]);
+        let field = if grant_field {
+            grant
+        } else {
+            fn_type(vec![grant], Type::Void)
+        };
+        parts.types.push(
+            TypeDefinition::new(
+                name,
+                vec![],
+                TypeBody::Variant(vec![
+                    Case::new("empty", vec![]),
+                    Case::new(
+                        "link",
+                        vec![
+                            ("data".into(), field),
+                            ("tail".into(), Type::list(chain.clone())),
+                        ],
+                    ),
+                ]),
+                None,
+                Visibility::Public,
+            )
+            .unwrap(),
+        );
+        let constant = Constant::new(
+            chain.clone(),
+            Value::Variant {
+                case: "empty".into(),
+                fields: vec![],
+            },
+        )
+        .unwrap();
+        parts.globals.push(CheckedGlobal {
+            name: "chain".to_owned(),
+            value_type: chain.clone(),
+            initializer: node(Expr::Literal(constant)),
+            slot_count: 0,
+            origin: origin(),
+        });
+        let result = CheckedModuleSet::try_new(parts).map(drop);
+        if grant_field {
+            assert_eq!(
+                result,
+                Err(IrError::NoEncoding {
+                    what: "a constant",
+                    ty: Box::new(chain)
+                })
+            );
+        } else {
+            result.unwrap();
+        }
+    }
+}
+
 /// 06 What has no encoding: "a plan … have no value encoding", so no value
 /// sits at a plan type; a constant whose type merely mentions one holds no
 /// plan, as the empty list at `List(Intent(...))` does (02 Constant

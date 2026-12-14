@@ -12,10 +12,8 @@
 //! `Intent`, as `Option(Proc({} I32))` does, is the type of the constant
 //! `none`, which holds no procedure.
 
-use std::collections::BTreeMap;
-
-use crate::effects::is_operation_interface;
-use crate::{InterfaceDefinition, IrError, Type, TypeId, Value};
+use crate::expr::Tables;
+use crate::{IrError, Type, Value};
 
 /// A typed constant: a closed type and a value that holds no callable.
 ///
@@ -35,18 +33,9 @@ pub struct Constant {
 pub(crate) fn check_encodable(
     what: &'static str,
     ty: &Type,
-    interfaces: &BTreeMap<TypeId, InterfaceDefinition>,
+    tables: &Tables<'_>,
 ) -> Result<(), IrError> {
-    let mut found = false;
-    ty.visit(&mut |inner| {
-        found |= match inner {
-            Type::Interface(id, _, _) => {
-                interfaces.get(id).is_some_and(is_operation_interface)
-            }
-            _ => false,
-        };
-    });
-    if found {
+    if !tables.supports_encoding(ty, false) {
         Err(IrError::NoEncoding {
             what,
             ty: Box::new(ty.clone()),

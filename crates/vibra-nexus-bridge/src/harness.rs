@@ -117,7 +117,7 @@ fn counted(counters: Option<Counters>, dispatches: &[Dispatch]) -> String {
 ///
 /// As [`launch`].
 pub unsafe fn run_harness<D: Driver>(
-    program: &VibraProgram,
+    program: *const VibraProgram,
     (quota, limit): (u64, u64),
     driver: impl FnOnce(&BindingPlan) -> D,
     output: impl FnOnce(&D) -> Output<'_>,
@@ -233,7 +233,7 @@ fn read_world(input: &mut dyn Read) -> Result<HostWorld, String> {
 ///
 /// As [`launch`].
 pub unsafe fn launch_harness(
-    program: &VibraProgram,
+    program: *const VibraProgram,
     arguments: &[OsString],
     stdin: &mut dyn Read,
     stdout: &mut dyn Write,

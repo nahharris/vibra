@@ -112,7 +112,7 @@ fn atk_native_object_deterministic() {
         let mut options = options(WINDOWS);
         options.work_dir = tree.path(&format!("work {index}"));
         options.output = tree.path(&format!("{index}.exe"));
-        let error = link_object(&object, &options).expect_err("no archive");
+        let error = link_object("@app", &object, &options).expect_err("no archive");
         assert!(matches!(error, BuildError::LinkFailed { .. }), "{error}");
         let written = std::fs::read(options.work_dir.join(OBJECT_FILE)).unwrap();
         assert!(written == object.as_bytes(), "the file is the object");
@@ -175,8 +175,8 @@ fn the_fixtures_object_is_admitted() {
         let admitted = for_this_host(&object(&prepared))
             .admit()
             .unwrap_or_else(|refusal| panic!("{name}: {refusal}"));
-        // The record holds the leaves in startup order, without the spans of
-        // their recipes.
+        // The decoded plan holds the leaves in startup order, without the
+        // spans of their recipes.
         let plan = BindingPlan {
             target: prepared.plan().target.clone(),
             leaves: prepared
@@ -211,6 +211,34 @@ fn the_fixtures_object_is_admitted() {
             "{name}"
         );
     }
+}
+
+/// The descriptor keeps the leaves as the entry declares them, and the decoded
+/// plan holds them as startup acquires them: two orders, which differ when the
+/// entry takes the arguments last.
+#[test]
+fn the_leaves_have_the_entrys_order_and_the_plan_that_of_startup() {
+    let prepared = target(
+        &project(
+            "@std.env.EnvReadArgs @std.fs.DirReadText",
+            &directories(&["notes", "extra"], ""),
+        ),
+        "use @std.env.EnvReadArgs enduse
+        use @std.fs.DirReadText enduse
+        use @std.process.ExitCode enduse
+        proc main takes {extra: DirReadText notes: DirReadText args: EnvReadArgs}
+          returns code: ExitCode
+          do return ExitCode(0u8) endproc",
+    );
+    let admitted = for_this_host(&object(&prepared)).admit().unwrap();
+    let declared = admitted
+        .shape()
+        .leaves
+        .iter()
+        .map(|leaf| leaf.name.as_str());
+    assert_eq!(declared.collect::<Vec<_>>(), ["@extra", "@notes", "@args"]);
+    let started = admitted.plan().leaves.iter().map(|leaf| leaf.name.as_str());
+    assert_eq!(started.collect::<Vec<_>>(), ["@args", "@extra", "@notes"]);
 }
 
 /// The symbols the descriptor of `prepared` requires.

@@ -53,24 +53,29 @@ pub struct Built {
 }
 
 /// Builds the executable of `prepared`: [`build_object`], then [`link_object`].
-/// Nothing but the work directory and the output is written, and nothing at all
-/// before the object is whole.
+/// Removes a stale output before lowering. Writes only a complete object
+/// and the files needed to link it.
 ///
 /// # Errors
 ///
 /// [`BuildError`]: those of [`build_object`], a triple this host links nothing
-/// for, and those of [`link_object`]. No file remains at the output path after
-/// an error, an earlier build's included.
+/// for, and those of [`link_object`]. If an earlier output cannot be
+/// removed, the build stops before writing anything.
 pub fn build_target(
     prepared: &PreparedTarget,
     options: &BuildOptions,
 ) -> Result<Built, BuildError> {
-    system::remove_file(&options.output)?;
+    let target = &prepared.plan().target;
+    system::BuildFiles {
+        target,
+        triple: &options.triple,
+    }
+    .remove_file(&options.output)?;
     let object = build_object(prepared, &options.triple)?;
     if native_target().map(|target| target.triple()) != Ok(options.triple.as_str()) {
         return Err(unsupported(&options.triple));
     }
-    link_object(&object, options)
+    link_object(target, &object, options)
 }
 
 /// The object of `prepared` for `triple`: the checked program lowered with the
@@ -105,6 +110,9 @@ pub fn build_object(
     descriptor.extend(startup.into_iter().map(HostOp::symbol));
     let lowered = lowered.into_iter().collect::<Vec<_>>();
     let descriptor = descriptor.into_iter().collect::<Vec<_>>();
+    #[cfg(test)]
+    let (lowered, descriptor) =
+        tests::CANDIDATES.take().unwrap_or((lowered, descriptor));
     check_symbols(prepared, &lowered, &descriptor)?;
 
     let record = LaunchRecord::from_inputs(
@@ -176,28 +184,34 @@ fn origin_table(origins: &[SourceOrigin]) -> Result<Vec<u8>, BuildError> {
     Ok(encode_origins(origins).into_bytes())
 }
 
-/// Writes `object` to the work directory and links it with the archive into the
+/// Writes `object` for `target` to the work directory and links it into the
 /// output. A file at the output path is removed first, so that a stale one is
 /// never mistaken for a new one.
 ///
 /// # Errors
 ///
 /// [`BuildError::LinkFailed`] when there is no archive or the linker fails, and
-/// [`BuildError::Io`] when a file cannot be written or removed. No file remains
-/// at the output path after an error.
+/// [`BuildError::Io`] when a file cannot be written or removed. An output
+/// can remain if removal itself fails, before linking or during cleanup.
 pub fn link_object(
+    target: &str,
     object: &Object,
     options: &BuildOptions,
 ) -> Result<Built, BuildError> {
-    system::remove_file(&options.output)?;
-    let result = write_and_link(object, options);
+    let files = system::BuildFiles {
+        target,
+        triple: &options.triple,
+    };
+    files.remove_file(&options.output)?;
+    let result = write_and_link(&files, object, options);
     if result.is_err() {
-        system::remove_file(&options.output)?;
+        files.remove_file(&options.output)?;
     }
     result
 }
 
 fn write_and_link(
+    files: &system::BuildFiles<'_>,
     object: &Object,
     options: &BuildOptions,
 ) -> Result<Built, BuildError> {
@@ -208,12 +222,12 @@ fn write_and_link(
         output,
         ..
     } = options;
-    system::create_dir_all(work_dir)?;
+    files.create_dir_all(work_dir)?;
     if let Some(parent) = output.parent().filter(|p| !p.as_os_str().is_empty()) {
-        system::create_dir_all(parent)?;
+        files.create_dir_all(parent)?;
     }
     let object_path = work_dir.join(OBJECT_FILE);
-    system::write_file(&object_path, object.as_bytes())?;
+    files.write_file(&object_path, object.as_bytes())?;
     let command = link_command(toolchain, &object_path, archive, output);
     // `link.exe` does not report a missing library given by a `\\?\` path: it
     // drops it and fails later with unresolved symbols. So the archive is
@@ -250,6 +264,27 @@ mod tests {
 
     use super::*;
     use crate::targets::{directories, project, slice_case, target};
+
+    type Candidates = (Vec<&'static str>, Vec<&'static str>);
+    thread_local! {
+        pub(super) static CANDIDATES: std::cell::Cell<Option<Candidates>> = const { std::cell::Cell::new(None) };
+    }
+
+    #[track_caller]
+    fn rejected_by_build(
+        prepared: &PreparedTarget,
+        lowered: &[&'static str],
+        descriptor: &[&'static str],
+        at_fault: &str,
+    ) {
+        CANDIDATES.set(Some((lowered.to_vec(), descriptor.to_vec())));
+        let result = build_object(prepared, Target::WINDOWS_X64.triple());
+        assert!(
+            matches!(result, Err(BuildError::Symbols { list, .. }) if list == at_fault),
+            "build did not reject {at_fault} at the symbol comparison"
+        );
+        assert!(CANDIDATES.take().is_none());
+    }
 
     /// The symbols of the operations on every root the target's ceiling names,
     /// in byte order.
@@ -292,6 +327,7 @@ mod tests {
             (&[], &ceiling, "the descriptor"),
             (&[], &[], "the descriptor"),
         ] {
+            rejected_by_build(&unread, lowered, descriptor, at_fault);
             let error =
                 check_symbols(&unread, lowered, descriptor).expect_err(at_fault);
             assert!(
@@ -307,6 +343,8 @@ mod tests {
         let fixture = slice_case("V2-RUNTIME-slice-reads-twice");
         let (reached, both) = (["fs.readText"], ["env.readArgs", "fs.readText"]);
         check_symbols(&fixture, &reached, &both).expect("the two lists");
+        rejected_by_build(&fixture, &reached, &reached, "the descriptor");
+        rejected_by_build(&fixture, &both, &both, "the lowered program");
         assert!(check_symbols(&fixture, &both, &both).is_err());
         assert!(check_symbols(&fixture, &reached, &reached).is_err());
     }

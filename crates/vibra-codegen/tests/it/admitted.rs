@@ -242,6 +242,8 @@ fn the_leaves_of_the_slice_are_admitted_with_their_recipes() {
     let program = programs::entry_of_two_leaves("@args", ("@notes", 1, 0));
     for target in TARGETS {
         let given = Inputs {
+            // Startup reads the arguments for the second leaf.
+            symbols: vec!["env.readArgs"],
             launch_record: record(&[
                 ("@args", "@std.env.EnvReadArgs", false, ARGS),
                 ("@notes", "@std.fs.DirReadText", true, NOTES),
@@ -265,6 +267,52 @@ fn the_leaves_of_the_slice_are_admitted_with_their_recipes() {
         assert!(notes.policy.is_some());
         assert_eq!(notes.after, std::slice::from_ref(&args.name));
     }
+}
+
+/// 06 Registry versioning: "The symbols a build requires are the host
+/// operations of the members reachable from its entry and those its startup
+/// plan performs." A list that lacks an operation of a body, whichever it is,
+/// makes no object. A list may hold more: startup's are in no body.
+#[test]
+fn a_list_that_lacks_an_operation_of_a_body_is_refused() {
+    let program = programs::host_transfers();
+    let proof = verified(&program).expect("verified");
+    let whole = inputs(&program);
+    let performed = [
+        "env.readArgs",
+        "fs.readText",
+        "fs.writeText",
+        "random.generateBytes",
+    ];
+    assert_eq!(whole.symbols, performed);
+    let with = |symbols: Vec<&'static str>| Inputs {
+        symbols,
+        ..whole.clone()
+    };
+    for target in TARGETS {
+        for lacking in performed {
+            let mut list = performed.to_vec();
+            list.retain(|symbol| *symbol != lacking);
+            assert_eq!(
+                emit(proof, &target, &with(list)).err(),
+                Some(EmitError::UnlistedOperation(lacking))
+            );
+        }
+        // The first that is missing, in byte order.
+        assert_eq!(
+            emit(proof, &target, &with(vec!["io.stdoutText"])).err(),
+            Some(EmitError::UnlistedOperation("env.readArgs"))
+        );
+        let more = [&performed[..], &["io.stdoutText"]].concat();
+        let object = emit(proof, &target, &with(more)).expect("an object");
+        for_this_host(object.as_bytes(), &target)
+            .admit()
+            .unwrap_or_else(|refusal| panic!("{}: {refusal}", target.triple()));
+    }
+    assert_eq!(
+        EmitError::UnlistedOperation("fs.readText").to_string(),
+        "the required host symbols lack `fs.readText`, which the program asks for"
+    );
 }
 
 /// The generator copies what it is given: bytes that are no record, no origin

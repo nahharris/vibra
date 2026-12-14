@@ -775,7 +775,10 @@ pub const RULES: &[(InstKind, &[&str])] = &[
     ),
     (InstKind::Return, &["UnknownSlot", "ReadOfEmpty"]),
     (InstKind::Trap, &["UnknownOrigin"]),
-    (InstKind::EntryParams, &["EntryParamCount", "ClassMismatch"]),
+    (
+        InstKind::EntryParams,
+        &["EntryParamCount", "InvalidOptionIndices", "ClassMismatch"],
+    ),
     (
         InstKind::Await,
         &[

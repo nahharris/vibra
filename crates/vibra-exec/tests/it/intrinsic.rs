@@ -57,7 +57,9 @@ fn fitting(class: ExpectedClass) -> ValueClass {
     match class {
         ExpectedClass::Scalar(class) => ValueClass::Scalar(class),
         ExpectedClass::IntScalar => ValueClass::Scalar(ScalarClass::I32),
-        ExpectedClass::Ref | ExpectedClass::Plan => ValueClass::Ref,
+        ExpectedClass::Ref | ExpectedClass::Object | ExpectedClass::Plan => {
+            ValueClass::Ref
+        }
     }
 }
 
@@ -331,7 +333,7 @@ fn the_result_of_a_row_has_the_class_of_its_rule() {
             &entry(case.slots(), vec![block(insts, ret(case.spare()))]),
             &VerifyErrorKind::ClassMismatch {
                 slot: Slot(case.dst()),
-                expected: ExpectedClass::Ref,
+                expected: ExpectedClass::Object,
                 found: result,
             },
             &row.symbol(),

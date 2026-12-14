@@ -397,9 +397,8 @@ fn read_leaves(nodes: &[TypedNode]) -> Result<Vec<RecordedLeaf>, RecordError> {
     for node in nodes {
         let atom = text(node, "name")?;
         let name = LeafName::new(atom);
-        if !atom.trim_start_matches('@').split('.').all(is_identifier)
-            || !names.insert(atom)
-        {
+        let word = |part: &str| is_identifier(part) && !is_reserved_word(part);
+        if !atom.trim_start_matches('@').split('.').all(word) || !names.insert(atom) {
             return Err(RecordError::Leaf(name, "name"));
         }
         let interface = HostInterface::by_owner_path(text(node, "operationInterface")?)
@@ -474,7 +473,12 @@ fn envelope(bytes: &[u8]) -> Result<LaunchRecord, RecordError> {
 /// Checks the complete envelope and every recipe identity before reading
 /// any recipe. The project spans of the recipes are not embedded. Only the
 /// target's name has a known project location. The shape retains parameter
-/// order for descriptor admission. The plan follows [`BindingPlan::order`].
+/// order for descriptor admission. The plan follows [`BindingPlan::order`],
+/// and the recorded order when that one does not reach every leaf.
+///
+/// The decoder holds the bytes to their spelling and the recipes to their
+/// identities. Whether the parts make a plan that may start, the `after` lists
+/// among them, is decided by [`crate::startup::admit`] and by nothing here.
 ///
 /// # Errors
 ///
@@ -515,13 +519,13 @@ pub fn decode(
             optional: leaf.optional,
         });
     }
-    // Use the broker's ordering rule, including its handling of dangling
-    // or cyclic dependencies. Full plan validation belongs to startup.
+    // A plan whose `after` names no leaf or closes a cycle has no order that
+    // reaches every leaf. Its leaves stay as recorded, all of them, so that
+    // startup admission sees the fault.
     let order = plan.order();
-    if order.len() != plan.leaves.len() {
-        return Err(Field("after"));
+    if order.len() == plan.leaves.len() {
+        plan.leaves = order.into_iter().cloned().collect();
     }
-    plan.leaves = order.into_iter().cloned().collect();
     Ok((record, plan, shape))
 }
 

@@ -59,9 +59,10 @@ pub struct Listing {
 /// # Errors
 ///
 /// [`EmitError`] for a program that holds a kind outside [`GENERATED`] or an
-/// intrinsic instruction whose row the bridge does not run, a target the
-/// generator does not know, or a size the descriptor cannot state. No object
-/// is produced in that case.
+/// intrinsic instruction whose row the bridge does not run, a list of required
+/// host symbols that lacks an operation of the program, a target the generator
+/// does not know, or a size the descriptor cannot state. No object is produced
+/// in that case.
 pub fn emit(
     program: Verified<'_>,
     target: &Target,
@@ -150,6 +151,18 @@ fn refuse_unsupported(program: &Program) -> Result<(), EmitError> {
     }
 }
 
+/// Refuses a list of required host symbols that lacks an operation a function
+/// of the program asks for, reachable or not: the runtime performs no operation
+/// the list lacks. The list may hold more, because the operations startup
+/// performs are in no function.
+fn refuse_unlisted(program: &Program, inputs: &Inputs) -> Result<(), EmitError> {
+    program
+        .host_symbols()
+        .into_iter()
+        .find(|symbol| !inputs.symbols.contains(symbol))
+        .map_or(Ok(()), |symbol| Err(EmitError::UnlistedOperation(symbol)))
+}
+
 fn build(
     verified: Verified<'_>,
     target: &Target,
@@ -158,6 +171,7 @@ fn build(
 ) -> Result<(Object, Option<Listing>), EmitError> {
     let program = verified.program();
     refuse_unsupported(program)?;
+    refuse_unlisted(program, inputs)?;
 
     let isa = target.isa()?;
     let builder =

@@ -5,8 +5,9 @@
 //!
 //! - **V1** the program has a function; the entry names a function with no
 //!   environment and one parameter for each entry parameter of the program;
-//!   and every module-value initializer names a function with no parameter
-//!   and no environment;
+//!   every module-value initializer names a function with no parameter
+//!   and no environment; and each optional entry parameter carries the two
+//!   variant indices of an `Option`, `0` and `1` in either order;
 //! - **V2** every function has a block, every block is reachable from block
 //!   `0`, and the frame holds the function's entry slots and at most
 //!   [`MAX_SLOTS`] slots;
@@ -29,11 +30,29 @@
 //! V4 and V6 run together as a forward data-flow analysis over slot occupancy
 //! and observed cell classes. Where two paths disagree about occupancy, the
 //! slot is *unknown* at the join: it may be neither read nor written until an
-//! [`Inst::Drop`] empties it. Where two paths both leave a slot full, their
-//! observed classes union at the join, so a class mismatch along any reaching
-//! path is rejected.
+//! [`Inst::Drop`] empties it. Where two paths both leave a slot full, what is
+//! observed of it on each unites at the join, so a class mismatch along any
+//! reaching path is rejected.
+//!
+//! What is observed of a value is the classes it may have and the parameters
+//! of the function it may be. A use holds each of those parameters to its
+//! class, at every call. A call, or an `await`, of a known function answers
+//! the classes the function returns, with the argument in the place of each
+//! parameter the function may return. The two are one least fixed point over
+//! the call graph.
+//!
+//! A plan carries what an `await` of it answers, through copies, joins, and
+//! calls, but not what an `await` of *that* answers. Nothing is observed of
+//! the class of a cell read from an object, of the answer of a function
+//! value, and of the answer of a plan that came from either or from another
+//! `await`. The runtime checks such a value where a reference, an object, or
+//! a plan is required. A branch, a switch, and a scalar operation read the
+//! bits of their cell without asking its class, so there the class rests on
+//! the lowering.
 
+use std::collections::{BTreeSet, HashMap};
 use std::fmt;
+use std::rc::Rc;
 
 use vibra_ir::external::CompilerIntrinsic;
 use vibra_ir::external::host::{HostOp, HostType};
@@ -70,6 +89,8 @@ pub enum ExpectedClass {
     IntScalar,
     /// A reference to an arena object.
     Ref,
+    /// A reference to an object that is no plan, whose parts can be read.
+    Object,
     /// A reference to a plan. Unknown references are checked on transfer.
     Plan,
 }
@@ -79,6 +100,7 @@ impl ExpectedClass {
         match self {
             Self::Scalar(class) => ClassMask::from_scalar(class),
             Self::IntScalar => ClassMask::INT_SCALAR,
+            Self::Object => ClassMask::OBJECT,
             Self::Plan => ClassMask::PLAN,
             Self::Ref => ClassMask::REF,
         }
@@ -113,6 +135,16 @@ pub enum VerifyErrorKind {
         expected: usize,
         /// The entry parameters the program carries.
         found: usize,
+    },
+    /// V1: an optional parameter of the entry carries indices that are not
+    /// those of the two variants of an `Option`.
+    InvalidOptionIndices {
+        /// The parameter, by position.
+        param: u32,
+        /// The index it carries for `some`.
+        some: u32,
+        /// The index it carries for `none`.
+        none: u32,
     },
     /// V2: the function has no block.
     NoBlocks,
@@ -151,7 +183,8 @@ pub enum VerifyErrorKind {
     },
     /// V4: an operand's cell class does not match what the operation requires.
     ClassMismatch {
-        /// The slot holding the incompatible value.
+        /// The slot holding the incompatible value, or the plan an `await` of
+        /// which answers it.
         slot: Slot,
         /// The class required at this operand position.
         expected: ExpectedClass,
@@ -182,6 +215,7 @@ impl VerifyErrorKind {
             Self::MissingRoot(_) => "MissingRoot",
             Self::RootTakesOperands(_) => "RootTakesOperands",
             Self::EntryParamCount { .. } => "EntryParamCount",
+            Self::InvalidOptionIndices { .. } => "InvalidOptionIndices",
             Self::NoBlocks => "NoBlocks",
             Self::FrameTooSmall => "FrameTooSmall",
             Self::FrameTooLarge => "FrameTooLarge",
@@ -230,7 +264,7 @@ impl std::error::Error for VerifyError {}
 /// unconstrained parameter, an extracted cell, or the result of an indirect
 /// call or of an intrinsic whose row has no rule). Any bit set in the mask
 /// must be permitted wherever the slot is used with a class constraint.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 struct ClassMask(u8);
 
 impl ClassMask {
@@ -265,6 +299,11 @@ impl ClassMask {
         Self(self.0 & other.0)
     }
 
+    /// Whether every class of `self` is one of `other`.
+    const fn is_within(self, other: Self) -> bool {
+        self.0 & !other.0 == 0
+    }
+
     const fn is_empty(self) -> bool {
         self.0 == 0
     }
@@ -292,43 +331,176 @@ impl ClassMask {
     }
 }
 
-/// What is known about a full slot at one program point.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct SlotInfo {
-    /// Concrete classes observed to reach this slot.
-    mask: ClassMask,
-    /// The function parameter this value came from directly (through copies
-    /// and moves), when every reaching path agrees on the same parameter.
-    param: Option<u32>,
+/// Something the callers of a function choose, whose class is therefore that
+/// of each call and not of the function.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+enum Source {
+    /// The parameter at this position.
+    Param(u32),
+    /// The answer of an `await` of the parameter at this position.
+    Awaited(u32),
 }
 
-impl SlotInfo {
-    const ANY: Self = Self {
-        mask: ClassMask::ANY,
-        param: None,
-    };
+impl Source {
+    /// The position of the parameter.
+    fn param(self) -> usize {
+        let (Self::Param(index) | Self::Awaited(index)) = self;
+        usize::try_from(index).unwrap_or(usize::MAX)
+    }
 
+    /// The position of the source among those of its function: the two of each
+    /// parameter, in order.
+    fn index(self) -> usize {
+        let first = self.param().saturating_mul(2);
+        match self {
+            Self::Param(_) => first,
+            Self::Awaited(_) => first.saturating_add(1),
+        }
+    }
+}
+
+/// Where the class of a value comes from, on every path that reaches it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+struct Flow {
+    /// The concrete classes observed.
+    mask: ClassMask,
+    /// What the value may be of what the callers choose.
+    sources: BTreeSet<Source>,
+}
+
+impl Flow {
     const fn known(mask: ClassMask) -> Self {
-        Self { mask, param: None }
+        Self {
+            mask,
+            sources: BTreeSet::new(),
+        }
+    }
+
+    fn unite(&mut self, other: &Self) {
+        self.mask = self.mask.union(other.mask);
+        self.sources.extend(&other.sources);
+    }
+
+    /// This flow of a function, with what `args` pass in the place of what
+    /// the function left to its callers.
+    fn over(&self, args: &[Rc<Info>]) -> Self {
+        let mut flow = Self::known(self.mask);
+        for source in &self.sources {
+            if let Some(arg) = args.get(source.param()) {
+                flow.unite(arg.source(*source));
+            }
+        }
+        flow
+    }
+}
+
+/// What is known about the value of a full slot at one program point.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+struct Info {
+    /// The value.
+    value: Flow,
+    /// What an `await` of the value answers, when it is a plan.
+    awaited: Flow,
+}
+
+impl Info {
+    const fn known(mask: ClassMask) -> Self {
+        Self {
+            value: Flow::known(mask),
+            awaited: Flow::known(ClassMask::ANY),
+        }
     }
 
     /// The parameter `index` of a function, of which `mask` is known.
-    const fn parameter(index: u32, mask: ClassMask) -> Self {
+    fn parameter(index: u32, mask: ClassMask) -> Self {
         Self {
-            mask,
-            param: Some(index),
+            value: Flow {
+                mask,
+                sources: BTreeSet::from([Source::Param(index)]),
+            },
+            awaited: Flow {
+                mask: ClassMask::ANY,
+                sources: BTreeSet::from([Source::Awaited(index)]),
+            },
         }
     }
 
-    const fn join(self, other: Self) -> Self {
-        let param = match (self.param, other.param) {
-            (Some(a), Some(b)) if a == b => Some(a),
-            _ => None,
-        };
+    /// A plan whose `await` answers `answer`. What an `await` of the answer
+    /// answers is not kept, so an [`Info`] has one size however deep plans
+    /// answer plans.
+    fn plan(answer: &Self) -> Self {
         Self {
-            mask: self.mask.union(other.mask),
-            param,
+            value: Flow::known(ClassMask::PLAN),
+            awaited: answer.value.clone(),
         }
+    }
+
+    /// What an `await` of this value answers.
+    fn answer(&self) -> Self {
+        Self {
+            value: self.awaited.clone(),
+            awaited: Flow::default(),
+        }
+    }
+
+    /// What this value is for `source`, which names it as an argument.
+    const fn source(&self, source: Source) -> &Flow {
+        match source {
+            Source::Param(_) => &self.value,
+            Source::Awaited(_) => &self.awaited,
+        }
+    }
+
+    fn unite(&mut self, other: &Self) {
+        self.value.unite(&other.value);
+        self.awaited.unite(&other.awaited);
+    }
+
+    /// What a call answers of a function that returns `self`.
+    fn over(&self, args: &[Rc<Self>]) -> Self {
+        Self {
+            value: self.value.over(args),
+            awaited: self.awaited.over(args),
+        }
+    }
+}
+
+/// An [`Info`] of [`Infos`]. Two of one table are equal exactly when their
+/// infos are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct InfoId(usize);
+
+/// Every [`Info`] of one function, once: a state holds one number per slot,
+/// whatever the number of parameters a slot may hold.
+#[derive(Debug, Default)]
+struct Infos {
+    all: Vec<Rc<Info>>,
+    ids: HashMap<Rc<Info>, InfoId>,
+}
+
+impl Infos {
+    fn id(&mut self, info: Info) -> InfoId {
+        if let Some(id) = self.ids.get(&info) {
+            return *id;
+        }
+        let id = InfoId(self.all.len());
+        let info = Rc::new(info);
+        self.all.push(Rc::clone(&info));
+        self.ids.insert(info, id);
+        id
+    }
+
+    fn get(&self, id: InfoId) -> Rc<Info> {
+        self.all.get(id.0).cloned().unwrap_or_default()
+    }
+
+    fn join(&mut self, left: InfoId, right: InfoId) -> InfoId {
+        if left == right {
+            return left;
+        }
+        let mut joined = Info::clone(&self.get(left));
+        joined.unite(&self.get(right));
+        self.id(joined)
     }
 }
 
@@ -336,41 +508,50 @@ impl SlotInfo {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum State {
     Empty,
-    Full(SlotInfo),
+    Full(InfoId),
     Unknown,
 }
 
 impl State {
-    const fn join(self, other: Self) -> Self {
+    fn join(self, other: Self, infos: &mut Infos) -> Self {
         match (self, other) {
             (Self::Empty, Self::Empty) => Self::Empty,
-            (Self::Full(a), Self::Full(b)) => Self::Full(a.join(b)),
+            (Self::Full(a), Self::Full(b)) => Self::Full(infos.join(a, b)),
             _ => Self::Unknown,
         }
     }
+}
+
+/// What the uses inside a function require of one [`Source`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Required {
+    /// The classes every use permits.
+    allowed: ClassMask,
+    /// The tightest [`ExpectedClass`] among the uses.
+    expected: Option<ExpectedClass>,
 }
 
 /// Inter-procedural class summary of one function, monotonically refined until
 /// a fixed point.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct FunctionSummary {
-    /// For each parameter, the classes still permitted by every class-checking
-    /// use of that parameter inside the function.
-    param_allowed: Vec<ClassMask>,
-    /// The tightest [`ExpectedClass`] recorded for each constrained parameter.
-    param_expected: Vec<Option<ExpectedClass>>,
-    /// Concrete classes returned by the function independent of polymorphic
-    /// parameter pass-through.
-    return_mask: ClassMask,
+    /// What is required of each source, by [`Source::index`].
+    required: Vec<Required>,
+    /// What the function returns, by a return or as the answer of a tail
+    /// transfer: concrete classes, and the sources it passes through.
+    returned: Info,
 }
 
 impl FunctionSummary {
     fn new(function: &Function) -> Self {
         let count = usize::try_from(function.params).unwrap_or(0);
+        let free = Required {
+            allowed: ClassMask::ALL,
+            expected: None,
+        };
         Self {
-            param_allowed: vec![ClassMask::ALL; count],
-            param_expected: vec![None; count],
-            return_mask: ClassMask::ANY,
+            required: vec![free; count.saturating_mul(2)],
+            returned: Info::default(),
         }
     }
 }
@@ -410,6 +591,17 @@ pub fn verify(program: &Program) -> Result<(), VerifyError> {
             return Err(root(VerifyErrorKind::RootTakesOperands(id)));
         }
     }
+    for (param, carried) in (0..).zip(&program.entry_params) {
+        if let Some((some, none)) = carried.optional
+            && !matches!((some, none), (0, 1) | (1, 0))
+        {
+            return Err(root(VerifyErrorKind::InvalidOptionIndices {
+                param,
+                some,
+                none,
+            }));
+        }
+    }
     // Check frame bounds before allocating per-parameter summaries so V2 stays
     // bounded on untrusted inputs.
     for (index, function) in program.functions.iter().enumerate() {
@@ -430,6 +622,13 @@ pub fn verify(program: &Program) -> Result<(), VerifyError> {
         }
     }
 
+    // The least fixed point of the summaries, reached from what nothing is
+    // known of. It ends on every program, recursive ones included: a check
+    // starts from the summary it refines, so a summary only gains returned
+    // classes and sources and only loses permitted classes, and each of the
+    // three is drawn from a finite set, the classes and the two sources of
+    // each parameter. A violation found on the way stands at the fixed point,
+    // because what is observed of a value only grows.
     let mut summaries: Vec<FunctionSummary> =
         program.functions.iter().map(FunctionSummary::new).collect();
     loop {
@@ -445,6 +644,7 @@ pub fn verify(program: &Program) -> Result<(), VerifyError> {
                 id,
                 summaries: &summaries,
                 own_summary: &mut next_summary,
+                infos: Infos::default(),
             }
             .check()?;
             if let Some(slot) = summaries.get_mut(index)
@@ -493,6 +693,7 @@ struct Checker<'p> {
     id: FuncId,
     summaries: &'p [FunctionSummary],
     own_summary: &'p mut FunctionSummary,
+    infos: Infos,
 }
 
 type Check<T = ()> = Result<T, VerifyErrorKind>;
@@ -520,12 +721,12 @@ impl Checker<'_> {
         let mut entry = vec![State::Empty; slots];
         for (index, state) in entry.iter_mut().take(params).enumerate() {
             let param = u32::try_from(index).unwrap_or(u32::MAX);
-            *state = State::Full(SlotInfo::parameter(param, filled));
+            *state = State::Full(self.infos.id(Info::parameter(param, filled)));
         }
         if self.function.env
             && let Some(env_slot) = entry.get_mut(params)
         {
-            *env_slot = State::Full(SlotInfo::known(ClassMask::OBJECT));
+            *env_slot = State::Full(self.known(ClassMask::OBJECT));
         }
         // The state on entry to each block, once some path has reached it.
         let mut reached: Vec<Option<Vec<State>>> =
@@ -554,7 +755,7 @@ impl Checker<'_> {
                     Some(known) => {
                         let mut changed = false;
                         for (old, new) in known.iter_mut().zip(&state) {
-                            let joined = old.join(*new);
+                            let joined = old.join(*new, &mut self.infos);
                             if joined != *old {
                                 *old = joined;
                                 changed = true;
@@ -618,19 +819,14 @@ impl Checker<'_> {
                 dst,
                 resume,
             } => {
-                self.callee(state, *callee, args)?;
-                let returned = match callee {
-                    Callee::Direct(id) => self
-                        .summaries
-                        .get(id.index())
-                        .map_or(ClassMask::ANY, |summary| summary.return_mask),
-                    Callee::Indirect(_) | Callee::Plan { .. } => ClassMask::ANY,
-                };
-                write(state, *dst, SlotInfo::known(returned))?;
+                let answer = self.callee(state, *callee, args)?;
+                write(state, *dst, self.infos.id(answer))?;
                 out.push((*resume, state.to_vec()));
             }
             Terminator::TailCall { callee, args } => {
-                self.callee(state, *callee, args)?;
+                // The caller of this function is answered by the callee.
+                let answer = self.callee(state, *callee, args)?;
+                self.own_summary.returned.unite(&answer);
             }
             Terminator::Host {
                 op,
@@ -641,7 +837,7 @@ impl Checker<'_> {
                 resume,
             } => {
                 self.host(state, *op, *grant, args, shape)?;
-                write(state, *dst, SlotInfo::known(ClassMask::OBJECT))?;
+                write(state, *dst, self.known(ClassMask::OBJECT))?;
                 out.push((*resume, state.to_vec()));
             }
             Terminator::Global {
@@ -653,18 +849,14 @@ impl Checker<'_> {
                 else {
                     return Err(VerifyErrorKind::UnknownGlobal(global.0));
                 };
-                let returned = self
-                    .summaries
-                    .get(init.index())
-                    .map_or(ClassMask::ANY, |summary| summary.return_mask);
-                write(state, *dst, SlotInfo::known(returned))?;
+                let value = self.answer(init, &[]);
+                write(state, *dst, self.infos.id(value))?;
                 out.push((*resume, state.to_vec()));
             }
             Terminator::Return { value } => {
                 let consumed = consume(state, &[*value])?;
                 if let Some(info) = consumed.first() {
-                    self.own_summary.return_mask =
-                        self.own_summary.return_mask.union(info.mask);
+                    self.own_summary.returned.unite(&self.infos.get(*info));
                 }
             }
             Terminator::Trap { origin, .. } => self.origin(*origin)?,
@@ -723,13 +915,13 @@ impl Checker<'_> {
     fn inst(&mut self, inst: &Inst, state: &mut [State]) -> Check {
         match inst {
             Inst::Scalar { dst, class, .. } => {
-                write(state, *dst, SlotInfo::known(ClassMask::from_scalar(*class)))
+                write(state, *dst, self.known(ClassMask::from_scalar(*class)))
             }
             Inst::Constant { dst, constant } => {
                 if self.program.constants.get(constant.index()).is_none() {
                     return Err(VerifyErrorKind::UnknownConstant(constant.0));
                 }
-                write(state, *dst, SlotInfo::known(ClassMask::OBJECT))
+                write(state, *dst, self.known(ClassMask::OBJECT))
             }
             Inst::Copy { dst, src } => {
                 let info = read(state, *src)?;
@@ -737,7 +929,8 @@ impl Checker<'_> {
             }
             Inst::Move { dst, src } => {
                 let consumed = consume(state, &[*src])?;
-                let info = consumed.first().copied().unwrap_or(SlotInfo::ANY);
+                let info = consumed.first().copied();
+                let info = info.unwrap_or_else(|| self.known(ClassMask::ANY));
                 write(state, *dst, info)
             }
             Inst::Drop { slot } => {
@@ -759,7 +952,7 @@ impl Checker<'_> {
                 write(
                     state,
                     *dst,
-                    SlotInfo::known(ClassMask::from_scalar(op.result_class())),
+                    self.known(ClassMask::from_scalar(op.result_class())),
                 )
             }
             Inst::Intrinsic {
@@ -778,7 +971,7 @@ impl Checker<'_> {
                     for arg in args {
                         read(state, *arg)?;
                     }
-                    return write(state, *dst, SlotInfo::ANY);
+                    return write(state, *dst, self.known(ClassMask::ANY));
                 };
                 if args.len() != rule.operands.len() {
                     return Err(VerifyErrorKind::Arity {
@@ -790,7 +983,7 @@ impl Checker<'_> {
                     let info = read(state, *arg)?;
                     self.require_class(*arg, info, *class)?;
                 }
-                write(state, *dst, SlotInfo::known(rule.result.mask()))
+                write(state, *dst, self.known(rule.result.mask()))
             }
             Inst::Build {
                 dst, kind, cells, ..
@@ -799,17 +992,17 @@ impl Checker<'_> {
                     return Err(VerifyErrorKind::SealedKindBuilt(*kind));
                 }
                 consume(state, cells)?;
-                write(state, *dst, SlotInfo::known(ClassMask::OBJECT))
+                write(state, *dst, self.known(ClassMask::OBJECT))
             }
             Inst::Cell { dst, object, .. } => {
                 let info = read(state, *object)?;
-                self.require_class(*object, info, ExpectedClass::Ref)?;
-                write(state, *dst, SlotInfo::ANY)
+                self.require_class(*object, info, ExpectedClass::Object)?;
+                write(state, *dst, self.known(ClassMask::ANY))
             }
             Inst::Variant { dst, object } => {
                 let info = read(state, *object)?;
-                self.require_class(*object, info, ExpectedClass::Ref)?;
-                write(state, *dst, SlotInfo::known(ClassMask::I32))
+                self.require_class(*object, info, ExpectedClass::Object)?;
+                write(state, *dst, self.known(ClassMask::I32))
             }
             Inst::Plan {
                 dst,
@@ -821,8 +1014,8 @@ impl Checker<'_> {
                 if *slot_state(state, *dst)? != State::Empty {
                     return Err(VerifyErrorKind::WriteOfFull(*dst));
                 }
-                self.callee(state, Callee::Direct(*function), captures)?;
-                write(state, *dst, SlotInfo::known(ClassMask::PLAN))
+                let answer = self.callee(state, Callee::Direct(*function), captures)?;
+                write(state, *dst, self.infos.id(Info::plan(&answer)))
             }
             Inst::Function {
                 dst,
@@ -839,12 +1032,34 @@ impl Checker<'_> {
                     ));
                 }
                 consume(state, captures)?;
-                write(state, *dst, SlotInfo::known(ClassMask::OBJECT))
+                write(state, *dst, self.known(ClassMask::OBJECT))
             }
         }
     }
 
-    fn callee(&mut self, state: &mut [State], callee: Callee, args: &[Slot]) -> Check {
+    /// The slot's class is `mask`, and no parameter is known to reach it.
+    fn known(&mut self, mask: ClassMask) -> InfoId {
+        self.infos.id(Info::known(mask))
+    }
+
+    /// What a transfer to `function` over `args` answers, as far as the
+    /// summaries know.
+    fn answer(&self, function: FuncId, args: &[InfoId]) -> Info {
+        let args = args.iter().map(|arg| self.infos.get(*arg));
+        self.summaries
+            .get(function.index())
+            .map(|summary| summary.returned.over(&args.collect::<Vec<_>>()))
+            .unwrap_or_default()
+    }
+
+    /// Checks a transfer to `callee` over `args`, and answers what is known
+    /// of the value it gives.
+    fn callee(
+        &mut self,
+        state: &mut [State],
+        callee: Callee,
+        args: &[Slot],
+    ) -> Check<Info> {
         match callee {
             Callee::Direct(id) => {
                 let function = self
@@ -863,15 +1078,20 @@ impl Checker<'_> {
                 }
                 let consumed = consume(state, args)?;
                 if let Some(summary) = self.summaries.get(id.index()) {
-                    for ((slot, info), expected_param) in
-                        args.iter().zip(&consumed).zip(&summary.param_expected)
+                    let sources = summary.required.chunks_exact(2);
+                    for ((slot, info), required) in
+                        args.iter().zip(&consumed).zip(sources)
                     {
-                        if let Some(expected_class) = *expected_param {
-                            self.require_class(*slot, *info, expected_class)?;
+                        let info = self.infos.get(*info);
+                        let flows = [&info.value, &info.awaited];
+                        for (flow, required) in flows.into_iter().zip(required) {
+                            if let Some(expected) = required.expected {
+                                self.require_flow(*slot, flow, expected)?;
+                            }
                         }
                     }
                 }
-                Ok(())
+                Ok(self.answer(id, &consumed))
             }
             Callee::Plan { plan, origin } => {
                 self.origin(origin)?;
@@ -886,7 +1106,8 @@ impl Checker<'_> {
                 }
                 let info = read(state, plan)?;
                 self.require_class(plan, info, ExpectedClass::Ref)?;
-                self.require_class(plan, info, ExpectedClass::Plan)
+                self.require_class(plan, info, ExpectedClass::Plan)?;
+                Ok(self.infos.get(info).answer())
             }
             // The arity of a function value is known only when it is called,
             // and the runtime checks it there.
@@ -897,7 +1118,7 @@ impl Checker<'_> {
                 let info = read(state, slot)?;
                 self.require_class(slot, info, ExpectedClass::Ref)?;
                 consume(state, args)?;
-                Ok(())
+                Ok(Info::default())
             }
         }
     }
@@ -905,36 +1126,44 @@ impl Checker<'_> {
     fn require_class(
         &mut self,
         slot: Slot,
-        info: SlotInfo,
+        info: InfoId,
         expected: ExpectedClass,
     ) -> Check {
+        let info = self.infos.get(info);
+        self.require_flow(slot, &info.value, expected)
+    }
+
+    /// Holds `flow`, which `slot` gives, to `expected`: each class observed of
+    /// it, and each source it may be, at every call.
+    fn require_flow(
+        &mut self,
+        slot: Slot,
+        flow: &Flow,
+        expected: ExpectedClass,
+    ) -> Check {
+        let mismatch = |found| VerifyErrorKind::ClassMismatch {
+            slot,
+            expected,
+            found,
+        };
         let allowed = expected.mask();
-        if let Some(found) = info.mask.first_disallowed(allowed) {
-            return Err(VerifyErrorKind::ClassMismatch {
-                slot,
-                expected,
-                found,
-            });
+        if let Some(found) = flow.mask.first_disallowed(allowed) {
+            return Err(mismatch(found));
         }
-        if let Some(param) = info.param
-            && let Ok(index) = usize::try_from(param)
-            && let Some(current) = self.own_summary.param_allowed.get_mut(index)
-        {
-            let narrowed = current.intersect(allowed);
+        for source in &flow.sources {
+            let Some(required) = self.own_summary.required.get_mut(source.index())
+            else {
+                continue;
+            };
+            let narrowed = required.allowed.intersect(allowed);
             if narrowed.is_empty() {
-                let found = current
-                    .first_class()
-                    .unwrap_or(ValueClass::Scalar(ScalarClass::I32));
-                return Err(VerifyErrorKind::ClassMismatch {
-                    slot,
-                    expected,
-                    found,
-                });
+                let found = required.allowed.first_class();
+                return Err(mismatch(
+                    found.unwrap_or(ValueClass::Scalar(ScalarClass::I32)),
+                ));
             }
-            *current = narrowed;
-            if let Some(recorded) = self.own_summary.param_expected.get_mut(index) {
-                *recorded = Some(tighter_expected(*recorded, expected));
-            }
+            required.allowed = narrowed;
+            required.expected = Some(tighter_expected(required.expected, expected));
         }
         Ok(())
     }
@@ -948,15 +1177,13 @@ impl Checker<'_> {
     }
 }
 
+/// The one of two classes required of one value that permits less.
 const fn tighter_expected(
     existing: Option<ExpectedClass>,
     incoming: ExpectedClass,
 ) -> ExpectedClass {
-    match (existing, incoming) {
-        (Some(ExpectedClass::Scalar(class)), ExpectedClass::IntScalar) => {
-            ExpectedClass::Scalar(class)
-        }
-        (Some(ExpectedClass::Plan), ExpectedClass::Ref) => ExpectedClass::Plan,
+    match existing {
+        Some(existing) if existing.mask().is_within(incoming.mask()) => existing,
         _ => incoming,
     }
 }
@@ -967,14 +1194,14 @@ fn slot_state(state: &mut [State], slot: Slot) -> Result<&mut State, VerifyError
         .ok_or(VerifyErrorKind::UnknownSlot(slot))
 }
 
-fn read(state: &mut [State], slot: Slot) -> Check<SlotInfo> {
+fn read(state: &mut [State], slot: Slot) -> Check<InfoId> {
     match *slot_state(state, slot)? {
         State::Full(info) => Ok(info),
         State::Empty | State::Unknown => Err(VerifyErrorKind::ReadOfEmpty(slot)),
     }
 }
 
-fn write(state: &mut [State], slot: Slot, info: SlotInfo) -> Check {
+fn write(state: &mut [State], slot: Slot, info: InfoId) -> Check {
     let state = slot_state(state, slot)?;
     match *state {
         State::Empty => {
@@ -985,7 +1212,7 @@ fn write(state: &mut [State], slot: Slot, info: SlotInfo) -> Check {
     }
 }
 
-fn consume(state: &mut [State], slots: &[Slot]) -> Check<Vec<SlotInfo>> {
+fn consume(state: &mut [State], slots: &[Slot]) -> Check<Vec<InfoId>> {
     for (position, slot) in slots.iter().enumerate() {
         if slots.iter().take(position).any(|earlier| earlier == slot) {
             return Err(VerifyErrorKind::ConsumedTwice(*slot));

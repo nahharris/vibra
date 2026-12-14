@@ -1,6 +1,6 @@
 //! Launch records are data. Only the shared startup sequence may acquire a leaf.
 
-use vibra_diagnostics::ByteSpan;
+use vibra_diagnostics::{ByteSpan, DiagnosticCode};
 use vibra_host::broker::Context;
 use vibra_host::launch::LaunchInputs;
 use vibra_host::launch_data::{
@@ -13,7 +13,9 @@ use vibra_host::recipe::{
     self, BindingPlan, Leaf, Limits, PROVIDERS, Provider, Resource, ResourceKind,
     recipe_bytes, recipe_identity,
 };
-use vibra_host::startup::{self, EntryLeaf, EntryShape, RecordStatus, StartupRecord};
+use vibra_host::startup::{
+    self, AdmissionRefusal, EntryLeaf, EntryShape, RecordStatus, StartupRecord,
+};
 use vibra_host::trace::{StdlibIdentity, TraceHeader};
 use vibra_host::world::{WorldDriver, decode_world};
 use vibra_ir::external::host::HostInterface::{self, DirReadText, EnvReadArgs};
@@ -710,18 +712,59 @@ fn capture_requires_one_matching_binding_per_parameter() {
     assert!(capture(&plan, &wrong_type).is_err());
 }
 
+/// The decoder holds each recipe to its spelling. An `after` that names no
+/// leaf, or that closes a cycle, is a fault of the plan, so the decoded plan
+/// has every leaf and startup admission refuses it, by the code it gives the
+/// same plan anywhere else.
 #[test]
-fn missing_or_cyclic_dependencies_cannot_drop_leaves_from_the_plan() {
-    for dependency in ["@missing", "@notes"] {
+fn missing_or_cyclic_dependencies_reach_startup_admission_with_every_leaf() {
+    for (dependency, code) in [
+        ("@missing", DiagnosticCode::GrantInvalidBinding),
+        ("@notes", DiagnosticCode::GrantBindingCycle),
+    ] {
         let mut saved = saved_slice();
         let args = &mut saved.leaves[0];
         args.recipe = args
             .recipe
             .replace("after: []", &format!("after: [{dependency}]"));
         args.recipe_identity = recipe::identity_of_bytes(args.recipe.as_bytes());
+        let (read, plan, shape) = decode(encode(&saved).as_bytes()).unwrap();
+        assert_eq!(read, saved, "{dependency}");
+        let names = plan.leaves.iter().map(|leaf| leaf.name.as_str());
+        assert!(names.eq(["@args", "@notes"]), "{dependency}");
+        assert_eq!(plan.leaves[0].after, [name(dependency)]);
+
+        let driver =
+            WorldDriver::new(&decode_world(None, b"{format: @hostWorld.v2}").unwrap());
+        let refusal = startup::admit(&plan, &shape, &read.ceiling, &driver)
+            .expect_err("a plan with no order");
+        assert!(
+            matches!(refusal, AdmissionRefusal::InvalidPlan(_)),
+            "{refusal:?}"
+        );
+        assert_eq!(refusal.code(), code, "{dependency}");
+    }
+}
+
+/// 04 Targets: a leaf is "named by the parameter" and, in a record, by
+/// "the parameter and the field", and of a reserved word 01 says: "None can be
+/// declared or bound". A leaf of a launch record is refused for one, at every
+/// position of its name, as the name of a target is.
+#[test]
+fn a_reserved_word_names_no_leaf() {
+    let named = |atom: &str| {
+        let mut saved = saved_slice();
+        saved.leaves[1].name = name(atom);
+        decode(encode(&saved).as_bytes()).map(|(read, _, _)| read == saved)
+    };
+    for good in ["@arguments", "@app.args", "@app.args.first", "@iffy"] {
+        assert_eq!(named(good), Ok(true), "{good}");
+    }
+    for bad in ["@if", "@if.args", "@app.fn", "@app.match.args"] {
         assert_eq!(
-            decode(encode(&saved).as_bytes()).unwrap_err(),
-            RecordError::Field("after")
+            named(bad),
+            Err(RecordError::Leaf(name(bad), "name")),
+            "{bad}"
         );
     }
 }

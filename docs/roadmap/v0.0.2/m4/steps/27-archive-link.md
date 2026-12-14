@@ -74,7 +74,7 @@ Crates: `vibra-build`.
 | `ATK-native-not-run-reason` | negative | `native_target()` and the helper with discovery's sources emptied, on every host | on Windows the row fails with the missing tool's name; elsewhere it prints `NOT RUN: no native target on this platform`; never a silent pass | 06: "An executable MUST be qualified on the platform it targets: Windows x64, Linux x86-64, and macOS arm64." |
 | the nine cases exit as expected | positive | each fixture case's linked harness executable under its world | the status that the case's expected result and code imply | 06 Entry outcome |
 | a duplicate is visible on the system executable | positive | the system executable of the limit-exact program on a real directory that holds the file | status 0: both reads succeeded within a limit of two, which a third dispatch would have exceeded | questions, Q12 |
-| a refused descriptor starts nothing | negative | the executable with the raised ABI version, in a directory the test watches | status 1004; no file is opened; the diagnostic is `@tool.incompatibleArtifact` | 06 Native execution |
+| a refused descriptor starts nothing | negative | the executable with the raised ABI version, in a directory the test watches | status 1004, before a startup refusal of the same program could give 1003; the directory is unchanged; the diagnostic is `@tool.incompatibleArtifact`. A file opened for reading is not visible here: `atk_native_admission_before_startup` of the bridge counts the driver calls and finds none | 06 Native execution |
 | the executable is self-contained | positive | the system executable copied alone to an empty directory and run | the same status; no archive or object is needed at run time | 06 Native execution |
 
 ## Diagnostics and schema changes

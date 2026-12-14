@@ -387,11 +387,11 @@ fn payload(some: u32, none: u32) -> Program {
 }
 
 /// An optional leaf is `some` of its grant when it is bound and `none` when it
-/// is absent, through the variant indices the program records, whatever they
-/// are.
+/// is absent, through the variant indices the program records, in either
+/// order.
 #[test]
 fn an_optional_leaf_is_some_of_its_grant_or_none() {
-    for (some, none) in [(1, 0), (0, 1), (2, 7)] {
+    for (some, none) in [(1, 0), (0, 1)] {
         for quota in QUOTAS {
             let at = format!("some {some}, none {none}, quota {quota}");
             let program = chooses(some, none);

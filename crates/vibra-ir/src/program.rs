@@ -2,17 +2,22 @@
 //! initializer cycle (`docs/spec/06-runtime.md`, "Module-value
 //! initialization").
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 use crate::module_set::may_match;
-use crate::{Callable, CheckedModuleSet, Facts, IrError, Library, LibraryTypes, Type};
+use crate::{
+    Callable, CheckedModuleSet, ContractCall, Facts, IrError, Library, LibraryTypes,
+    Type, TypeId,
+};
 
 /// A module set and the function a run starts in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CheckedProgram {
     module_set: Arc<CheckedModuleSet>,
     entry: usize,
+    reached: Vec<Body>,
+    widened: BTreeSet<TypeId>,
 }
 
 /// A body of a module set, whose facts its flow holds.
@@ -159,7 +164,13 @@ impl CheckedProgram {
                 });
             }
         }
-        Ok(Self { module_set, entry })
+        let (reached, widened) = Self::resolve(&module_set, entry);
+        Ok(Self {
+            module_set,
+            entry,
+            reached,
+            widened,
+        })
     }
 
     /// The module set.
@@ -179,37 +190,76 @@ impl CheckedProgram {
     /// body reads, the functions it enters, and the callables it creates as
     /// values, functions before closures, each by ascending index.
     ///
-    /// What a body reaches is what the flow records of it ([`Facts`]). A
+    /// A package implementation of a host member is considered for an
+    /// interface receiver only if a reached body widens to its interface. A
     /// callable created as a value is reached whether or not anything calls
     /// it, so the list holds every body a run can enter. A body that nothing
-    /// listed reaches is not listed.
+    /// listed reaches is not listed. A later widening releases previously
+    /// deferred targets in ascending order at the widening's body.
     #[must_use]
     pub fn reachable(&self) -> Vec<Body> {
+        self.reached.clone()
+    }
+
+    /// The static target of a call in a body reachable from this entry.
+    #[must_use]
+    pub fn static_contract_target(&self, call: &ContractCall) -> Option<usize> {
+        self.module_set.entry_target(call, &self.widened)
+    }
+
+    // An operation interface cannot enter in a constant, and an interface
+    // value cannot widen again. Keep a deferred edge until both the call
+    // and a widening are reached, in either order. Released targets can
+    // themselves expose more calls and widenings.
+    fn resolve(set: &CheckedModuleSet, entry: usize) -> (Vec<Body>, BTreeSet<TypeId>) {
+        let mut widened = BTreeSet::new();
+        let mut deferred: BTreeMap<TypeId, BTreeSet<usize>> = BTreeMap::new();
         let mut reached = Vec::new();
         let mut listed = BTreeSet::new();
-        let mut pending = VecDeque::from([Body::Function(self.entry)]);
+        let mut pending = VecDeque::from([Body::Function(entry)]);
         while let Some(body) = pending.pop_front() {
             if !listed.insert(body) {
                 continue;
             }
             reached.push(body);
-            let Some(facts) = facts_of(&self.module_set, body) else {
+            let Some(facts) = facts_of(set, body) else {
                 continue;
             };
             // Every field is named: a fact added to the flow is decided here.
             let Facts {
                 reads,
-                calls,
+                calls: _,
+                unconditional,
+                models,
+                widenings,
                 values,
                 indirect: _,
                 awaited: _,
             } = facts;
             pending.extend(reads.iter().map(|index| Body::Global(*index)));
-            pending.extend(calls.iter().map(|index| Body::Function(*index)));
+            let mut calls = unconditional.clone();
+            for interface in widenings {
+                if widened.insert(interface.clone())
+                    && let Some(waiting) = deferred.remove(interface)
+                {
+                    calls.extend(waiting);
+                }
+            }
+            for (interface, members) in models {
+                if widened.contains(interface) {
+                    calls.extend(members);
+                } else {
+                    deferred
+                        .entry(interface.clone())
+                        .or_default()
+                        .extend(members);
+                }
+            }
+            pending.extend(calls.into_iter().map(Body::Function));
             let created: BTreeSet<Callable> =
                 values.iter().map(|(callable, _)| *callable).collect();
             pending.extend(created.into_iter().map(Body::from));
         }
-        reached
+        (reached, widened)
     }
 }

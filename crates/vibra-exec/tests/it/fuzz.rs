@@ -323,20 +323,23 @@ fn operand(body: &mut Body, rng: &mut Rng, class: ExpectedClass) -> Option<Slot>
         }
         ExpectedClass::IntScalar => body.some_int(rng),
         ExpectedClass::Plan => None, // No intrinsic takes a plan.
-        ExpectedClass::Ref => match body.pick_matching(rng, FuzzClass::matches_ref) {
-            Some(slot) => Some(slot),
-            None => {
-                let dst = body.pick(rng, false)?;
-                body.emit(Inst::Build {
-                    dst,
-                    kind: ObjectKind::List,
-                    variant: 0,
-                    cells: Vec::new(),
-                });
-                body.set(dst, Some(FuzzClass::Ref));
-                Some(dst)
+        // The model holds no plan, so each of its references is an object.
+        ExpectedClass::Ref | ExpectedClass::Object => {
+            match body.pick_matching(rng, FuzzClass::matches_ref) {
+                Some(slot) => Some(slot),
+                None => {
+                    let dst = body.pick(rng, false)?;
+                    body.emit(Inst::Build {
+                        dst,
+                        kind: ObjectKind::List,
+                        variant: 0,
+                        cells: Vec::new(),
+                    });
+                    body.set(dst, Some(FuzzClass::Ref));
+                    Some(dst)
+                }
             }
-        },
+        }
     }
 }
 

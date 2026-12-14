@@ -8,8 +8,8 @@ use vibra_exec::{
     ObjectKind, OriginId, Program, ReplyShape, ScalarClass, ScalarOp, Slot, Terminator,
 };
 use vibra_ir::{
-    Body, CheckedModuleSet, Construction, Expr, FunctionBody, Guard, Node, Pattern,
-    SourceOrigin, Type,
+    Body, CheckedModuleSet, CheckedProgram, Construction, Expr, FunctionBody, Guard,
+    Node, Pattern, SourceOrigin, Type,
     external::{CompilerIntrinsic, IntegerType, host::HostOp},
 };
 
@@ -33,7 +33,7 @@ struct Ids {
 }
 
 pub(super) fn program(
-    set: &CheckedModuleSet,
+    program: &CheckedProgram,
     bodies: &[Body],
     mut allocated: impl FnMut(),
 ) -> Result<Program> {
@@ -58,7 +58,7 @@ pub(super) fn program(
     for body in bodies {
         allocated();
         functions.push(Frame::lower(
-            set,
+            program,
             &ids,
             *body,
             &mut constants,
@@ -80,6 +80,7 @@ struct Open {
 }
 
 struct Frame<'a> {
+    program: &'a CheckedProgram,
     set: &'a CheckedModuleSet,
     ids: &'a Ids,
     constants: &'a mut Vec<Constant>,
@@ -138,12 +139,13 @@ fn returned(work: &[Task<'_>]) -> bool {
 
 impl Frame<'_> {
     fn lower(
-        set: &CheckedModuleSet,
+        program: &CheckedProgram,
         ids: &Ids,
         body: Body,
         constants: &mut Vec<Constant>,
         origins: &mut Vec<SourceOrigin>,
     ) -> Result<Function> {
+        let set = program.module_set();
         let (name, body, params, entry, exit) = match body {
             Body::Function(id) => {
                 let function = set
@@ -186,6 +188,7 @@ impl Frame<'_> {
             Body::Closure(_) => return Err(Malformed("unexpected closure")),
         };
         let mut frame = Frame {
+            program,
             set,
             ids,
             constants,
@@ -434,7 +437,7 @@ impl Frame<'_> {
             }
             Task::Pattern(node, dst, subject, pattern, fallback, body) => {
                 let parts = layout::pattern_parts(
-                    self.set,
+                    self.program,
                     subject,
                     pattern,
                     fallback.is_some(),
@@ -563,7 +566,7 @@ impl Frame<'_> {
                 })?;
             }
             Expr::Call { target, arguments } | Expr::TailCall { target, arguments } => {
-                let (id, ty) = layout::callee(self.set, target)
+                let (id, ty) = layout::callee(self.program, target)
                     .ok_or(Malformed("unknown callee"))?;
                 let inputs =
                     layout::inputs(&ty).ok_or(Malformed("expected a callable"))?;

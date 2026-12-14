@@ -12,7 +12,9 @@
 //!   [`STATUS_TRAP`].
 //! - An operand list is `(args, count)`: `args` addresses `count` readable,
 //!   aligned `u32` slot indices, or may be null when `count` is zero. `count`
-//!   may not exceed the frame of the running function.
+//!   may not exceed the frame of the running function. The targets of
+//!   [`nexus_switch`] are blocks, not slots, and have a bound of their own,
+//!   [`MAX_SWITCH_TARGETS`].
 //! - A block (`resume`, or the block a branch or switch answers) at or past
 //!   the running function's `blocks` is a defect, like the following.
 //! - A slot, function, constant, or origin outside its range is a defect of
@@ -564,11 +566,12 @@ pub unsafe extern "C" fn nexus_tail_await(
 /// null or unaligned `shape`, and a count that is not the operation's, are
 /// defects found before any other word is read.
 ///
-/// A number past [`HOST_OPERATIONS`], an operand count that is not the
-/// operation's, a `dst` that is full, and an operand that is no value of its
-/// parameter are defects too, and a `grant` that holds no grant of the run is
-/// an invalid host value. Each is found before the request, so a refused call
-/// reaches no driver.
+/// A number past [`HOST_OPERATIONS`], an operation the program's list of
+/// required host symbols lacks, an operand count that is not the operation's,
+/// a `dst` that is full, and an operand that is no value of its parameter are
+/// defects too, and a `grant` that holds no grant of the run is an invalid
+/// host value. Each is found before the request, so a refused call reaches no
+/// driver.
 ///
 /// # Safety
 ///
@@ -593,6 +596,9 @@ pub unsafe extern "C" fn nexus_host(
         let Some(op) = HOST_OPERATIONS.get(index).copied() else {
             return Err(session.defect());
         };
+        if !session.code.operations.contains(&op) {
+            return Err(session.defect());
+        }
         let Shape { ok, err, cases } = session.shape(op, shape)?;
         let shape = ReplyShape {
             ok,
@@ -963,8 +969,9 @@ pub unsafe extern "C" fn nexus_branch(
 ///
 /// # Safety
 ///
-/// The contract of the module; `targets` is read like an operand list, with
-/// `count` bounded by the running frame.
+/// The contract of the module; `targets` is read like an operand list, but its
+/// elements are blocks, so `count` is at most [`MAX_SWITCH_TARGETS`], whatever
+/// the frame of the running function.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nexus_switch(
     ctx: *mut NexusContext,

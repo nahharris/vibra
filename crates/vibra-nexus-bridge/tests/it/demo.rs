@@ -108,6 +108,25 @@ fn a_module_value_is_initialized_once_however_often_it_is_read() {
     }
 }
 
+/// Architecture, row I1: the stepper and generated code perform each
+/// instruction through one context method, on the same arguments. The frame of
+/// a module value's initializer is of the size its function declares, on both,
+/// whatever that is: the bytes a run holds at most are the same.
+#[test]
+fn an_initializer_has_the_frame_its_function_declares() {
+    for slots in [2, 3, 64, 4096] {
+        let mut fixture = fixture::module_value();
+        fixture.functions[1].slots = slots;
+        let mut program = stepper::module_value();
+        program.functions[1].slots = slots;
+        for quota in [UNBOUNDED, 1] {
+            let ran = run_bridge(&fixture, LIMIT, quota);
+            let expected = stepper::execute(&program, LIMIT, quota);
+            assert_eq!(ran, expected, "{slots} slots, quota {quota}");
+        }
+    }
+}
+
 #[test]
 fn a_function_value_called_with_another_arity_is_a_toolchain_defect() {
     let ran = run_bridge(&fixture::demo_with_arity_defect(), LIMIT, UNBOUNDED);

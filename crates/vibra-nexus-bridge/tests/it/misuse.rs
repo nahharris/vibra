@@ -12,10 +12,10 @@ use std::cell::Cell as Counter;
 use vibra_nexus::entry::Run;
 use vibra_nexus::{Cell, Code, Context, Outcome, Step, Trap, UNBOUNDED};
 use vibra_nexus_bridge::{
-    CLASS_I32, CONSTANT_ATOM, CONSTANT_BYTES, CONSTANT_STR, Generated, KIND_LIST,
-    KIND_RECORD, KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER, STATUS_CONTINUE,
-    STATUS_PROCEED, STATUS_TRAP, TRAP_INVALID_CHECKED_PROGRAM, TRAP_INVALID_HOST_VALUE,
-    admit, int_op_code, trap_number, trap_of_number,
+    CLASS_I32, CONSTANT_ATOM, CONSTANT_BYTES, CONSTANT_STR, Generated, HOST_OPERATIONS,
+    KIND_LIST, KIND_RECORD, KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER, MAX_SWITCH_TARGETS,
+    STATUS_CONTINUE, STATUS_PROCEED, STATUS_TRAP, TRAP_INVALID_CHECKED_PROGRAM,
+    TRAP_INVALID_HOST_VALUE, admit, int_op_code, trap_number, trap_of_number,
 };
 
 use crate::fixture::{Fixture, LIMIT, Refusing, function, outcome, text};
@@ -167,6 +167,11 @@ extern "C" fn quiet_step(_ctx: Ctx, _resume: u32) -> u32 {
     STATUS_TRAP
 }
 
+/// The list of a program that may ask for any operation the bridge performs.
+fn every_operation() -> Vec<&'static str> {
+    HOST_OPERATIONS.iter().map(|op| op.symbol()).collect()
+}
+
 fn program() -> Fixture {
     let mut fixture = Fixture::new(vec![
         function(fuzz_step, 8, 0, false),
@@ -176,7 +181,7 @@ fn program() -> Fixture {
         function(quiet_step, 2, 0, false),
         function(fuzz_step, 8, 0, true),
     ])
-    .symbols(&["io.stdoutText", "io.stdinText"]);
+    .symbols(&every_operation());
     fixture.globals = vec![3, 4];
     fixture.constants = vec![
         text(CONSTANT_STR, "text"),
@@ -293,6 +298,103 @@ fn a_block_past_the_running_functions_blocks_is_a_toolchain_defect() {
         let ran = crate::fixture::run_bridge(&fixture, LIMIT, UNBOUNDED);
         assert_eq!(ran.outcome, DEFECT, "routine {which}");
         assert_eq!(ran.requests, 0, "routine {which}");
+    }
+}
+
+thread_local! {
+    /// The block the last step of `continued_step` was given.
+    static CONTINUED: Counter<Option<u32>> = const { Counter::new(None) };
+}
+
+/// An entry that notes the block it is continued at, and returns an
+/// `ExitCode`.
+extern "C" fn continued_step(ctx: Ctx, resume: u32) -> u32 {
+    CONTINUED.with(|cell| cell.set(Some(resume)));
+    sys::status((|| {
+        sys::ok(sys::drop_slot(ctx, 1))?;
+        sys::ok(sys::scalar(ctx, 0, CLASS_I32, 0))?;
+        sys::ok(sys::build(ctx, 0, KIND_WRAPPER, 0, &[0]))?;
+        Ok(sys::ret(ctx, 0))
+    })())
+}
+
+/// "The dispatcher checks the `resume` it reads from the context": a frame that
+/// continues at a block its function has not is a defect of the toolchain, and
+/// no step function is called with that block. The frame gets its block from a
+/// call and a return made on the context itself, because every routine checks
+/// the block it is given.
+#[test]
+fn the_dispatcher_calls_no_step_at_a_block_its_function_lacks() {
+    const BLOCKS: u32 = 2;
+    for resume in [0, 1, 2, 3, u32::MAX] {
+        CONTINUED.with(|cell| cell.set(None));
+        let mut fixture = Fixture::new(vec![function(continued_step, 2, 0, false)]);
+        fixture.functions[0].blocks = BLOCKS;
+        // SAFETY: the fixture owns every table the descriptor addresses.
+        let admitted =
+            unsafe { admit(&fixture.descriptor()) }.expect("an admissible program");
+        let code = Generated::new(admitted);
+        let continued = BeforeEachStep::new(&code, |taken, ctx: &mut Context<'_>| {
+            if taken == 0 {
+                ctx.call(0, 2, &[], 1, resume).expect("a call");
+                ctx.scalar(0, vibra_ir::arena::class::I32, 0)
+                    .expect("a scalar");
+                assert_eq!(ctx.ret(0), Ok(false), "the entry's frame is left");
+                assert_eq!(ctx.resume(), Ok(resume));
+            }
+        });
+        let run = Run {
+            code: &continued,
+            ..code.entry(UNBOUNDED, LIMIT)
+        };
+        let mut host = Refusing::default();
+        let mut ctx = Context::new(LIMIT, code.globals(), &mut host);
+        let entered = run.enter_in(&mut ctx, &[]);
+        let outcome = outcome(&entered, &ctx);
+        let stepped = CONTINUED.with(Counter::get);
+        if resume < BLOCKS {
+            assert_eq!((outcome, stepped), (Outcome::Completed, Some(resume)));
+        } else {
+            assert_eq!((outcome, stepped), (DEFECT, None), "block {resume}");
+        }
+    }
+}
+
+thread_local! {
+    /// The targets `switching_step` names.
+    static TARGETS: Counter<u32> = const { Counter::new(0) };
+}
+
+/// An entry of two slots whose switch names `TARGETS` targets and selects the
+/// last of them, block 1.
+extern "C" fn switching_step(ctx: Ctx, _resume: u32) -> u32 {
+    sys::status((|| {
+        let count = TARGETS.with(Counter::get);
+        let mut targets = vec![0; usize::try_from(count).unwrap()];
+        *targets.last_mut().unwrap() = 1;
+        sys::ok(sys::scalar(ctx, 0, CLASS_I32, u64::from(count - 1)))?;
+        assert_eq!(sys::block(sys::switch(ctx, 0, &targets, 0))?, 1);
+        sys::ok(sys::drop_slot(ctx, 0))?;
+        sys::ok(sys::scalar(ctx, 0, CLASS_I32, 0))?;
+        sys::ok(sys::build(ctx, 0, KIND_WRAPPER, 0, &[0]))?;
+        Ok(sys::ret(ctx, 0))
+    })())
+}
+
+/// The targets of a switch are blocks, so their count is bounded by
+/// `MAX_SWITCH_TARGETS` and not by the frame, which here has two slots.
+#[test]
+fn the_targets_of_a_switch_have_a_bound_of_their_own() {
+    for (count, ending) in [
+        (3, Outcome::Completed),
+        (MAX_SWITCH_TARGETS, Outcome::Completed),
+        (MAX_SWITCH_TARGETS + 1, DEFECT),
+    ] {
+        TARGETS.with(|cell| cell.set(count));
+        let mut fixture = Fixture::new(vec![function(switching_step, 2, 0, false)]);
+        fixture.functions[0].blocks = 2;
+        let ran = crate::fixture::run_bridge(&fixture, LIMIT, UNBOUNDED);
+        assert_eq!(ran.outcome, ending, "{count} targets");
     }
 }
 
@@ -1117,17 +1219,27 @@ extern "C" fn host_call_step(ctx: Ctx, resume: u32) -> u32 {
     })())
 }
 
-/// Runs `host_call_step` with `call`, over a host that refuses every request.
+/// [`host_called_by`] of a program that lists every operation.
+fn host_called(call: HostCall) -> (u32, Outcome, u32, bool) {
+    host_called_by(&every_operation(), call)
+}
+
+/// Runs `host_call_step` with `call`, over a host that refuses every request,
+/// in a program that lists the operations `symbols`.
 /// Answers the routine's status, the outcome, the requests the host saw, and
 /// whether the context held after the call what it held before it.
-fn host_called(call: HostCall) -> (u32, Outcome, u32, bool) {
+fn host_called_by(
+    symbols: &[&'static str],
+    call: HostCall,
+) -> (u32, Outcome, u32, bool) {
     HOST_CALL.with(|cell| cell.set(call));
     HOST_STATUS.with(|cell| cell.set(u32::MAX));
     let mut fixture = Fixture::new(vec![
         function(host_call_step, PROBE_SLOTS, 1, false),
         function(wide_step, 1, 0, false),
     ])
-    .leaves(&[crate::fixture::required("@notes")]);
+    .leaves(&[crate::fixture::required("@notes")])
+    .symbols(symbols);
     fixture.functions[0].blocks = BLOCKS;
     fixture.constants = vec![text(CONSTANT_STR, "a")];
     let descriptor = fixture.descriptor();
@@ -1272,5 +1384,23 @@ fn a_misused_host_transfer_is_a_defect_that_reaches_no_driver() {
     ] {
         let refused = (STATUS_TRAP, HOST_DEFECT, 0, true);
         assert_eq!(host_called(grant(slot)), refused, "{what} for the grant");
+    }
+}
+
+/// An operation the program's list of required symbols lacks is a defect that
+/// reaches no driver, though every argument of the call is right and the bridge
+/// performs the operation.
+#[test]
+fn an_unlisted_operation_is_a_defect_that_reaches_no_driver() {
+    let reached = (STATUS_TRAP, HOST_DEFECT, 1, true);
+    assert_eq!(host_called_by(&["fs.readText"], READ), reached);
+    let others = every_operation()
+        .into_iter()
+        .filter(|symbol| *symbol != "fs.readText")
+        .collect::<Vec<_>>();
+    assert_eq!(others.len(), HOST_OPERATIONS.len() - 1);
+    for list in [&[][..], &others] {
+        let refused = (STATUS_TRAP, DEFECT, 0, true);
+        assert_eq!(host_called_by(list, READ), refused, "{list:?}");
     }
 }

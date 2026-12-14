@@ -57,14 +57,19 @@ Proposed: `vibra_build::build_target`, `vibra_build::build_object`;
 2. `build_target(prepared, options)`: `build_object`, the object written
    to the work directory, and the link against the archive the options
    name. Invariant: nothing but the work directory and the output is
-   written; a failure leaves no output file.
+   written. A failure leaves no output unless the operating system refuses
+   removal. If the previous executable cannot be removed, the build stops
+   before writing a new one. File errors name the target, triple and
+   toolchain and have no registered diagnostic code.
 3. `BuildError::diagnostic`: a refused form or operation is
    `@tool.unavailable`, naming the form and the profile; a triple the
    generator does not emit or the host cannot link is
    `@tool.unsupportedTarget`; a linker or SDK that discovery does not
    find is `@tool.missingLinkTool`, with the places searched; a link
    command that fails is `@tool.linkFailed`, with its status and output.
-   Each names the exact target and toolchain, and has no location.
+   Each names the exact target and toolchain. A refused form carries its
+   source and span, the call's for an operation or intrinsic. The three
+   platform and linker diagnostics have no location.
 
 ## Positions
 
@@ -80,7 +85,7 @@ Proposed: `vibra_build::build_target`, `vibra_build::build_object`;
 | `ATK-native-object-deterministic` | negative | the fixture built twice, from two captures of the tree under different paths and into two work directories; then with a map's iteration order made observable in a copy of the origin table's builder | byte-equal objects; the copy differs and the row fails | 06: "compilation MUST produce byte-identical objects, artifacts, and canonical build data, before signing." |
 | `ATK-native-symbols-equal` | negative | a target whose ceiling names an operation no path performs; then the comparison with one list replaced by the ceiling's | the lowered program's list equals the reachable operations and omits it, and the descriptor's equals the identity's, which adds only what startup performs; the replaced list fails the build | questions, Q22 and Q25 |
 | the fixture's object is admitted | positive | the object's descriptor read back through admission | admitted; the decoded plan equals the prepared target's, and the decoded target origin is the span of the target's `name` in the fixture's project file | 06 Native execution |
-| each failure has its code | negative | each negative position of the failures | the four codes, each with the target and toolchain and no location; no output file | 07: "Native build failures name the exact target and toolchain. They are tool outcomes, not exit codes of the program." |
+| each failure has its code | negative | each negative position of the failures | the four codes, each with the target and toolchain; the source span of the refused form and no location for the other three; no output file | 07: "Native build failures name the exact target and toolchain. They are tool outcomes, not exit codes of the program." |
 | a refusal emits nothing | negative | a program with one refused form | `@tool.unavailable`; no object, no partial file | 06: "It MUST reject an unsupported instruction and MUST NOT emit partial code." |
 | the build links | positive | the fixture through `build_target` against the harness archive, on Windows | an executable; elsewhere `NOT RUN: no native target on this platform` | 06 Native execution |
 
@@ -96,6 +101,7 @@ values. No command prints them in this release, and no schema changes.
 $env:RUSTFLAGS='-D warnings'
 cargo fmt --all --check
 cargo clippy --locked --offline --workspace --all-targets --all-features -- -D warnings
+cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
 cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
 cargo test --locked --offline -p vibra-build --all-features
 $env:RUSTDOCFLAGS='-D warnings'

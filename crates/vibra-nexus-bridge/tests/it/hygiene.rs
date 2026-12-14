@@ -388,7 +388,7 @@ fn atk_native_profile_separate() {
     assert_eq!(
         parameters(launcher, "launch_system"),
         [
-            "program: &VibraProgram",
+            "program: *const VibraProgram",
             "arguments: impl FnOnce() -> Vec<OsString>",
             "stderr: &mut dyn Write",
         ]
@@ -853,13 +853,13 @@ fn atk_native_bridge_no_ambient() {
         .map(|(_, code)| code.trim())
         .collect::<String>();
     let (_, body) = code.split_once("-> c_int {").expect("the entry");
-    // The whole body: the descriptor, the arguments, and one call in each
+    // The whole body: the address of the descriptor, the arguments, and one call in each
     // profile, whose status is the answer.
     let dense = body.split_whitespace().collect::<String>();
     assert_eq!(
         dense,
         concat!(
-            "letprogram=unsafe{&vibra_program};",
+            "letprogram=&rawconstvibra_program;",
             "letarguments=||std::env::args_os().skip(1).collect::<Vec<_>>();",
             "#[cfg(not(feature=\"harness\"))]",
             "letstatus=unsafe{crate::launcher::launch_system(",

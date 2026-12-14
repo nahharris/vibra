@@ -14,7 +14,9 @@ use crate::abi::VibraProgram;
 
 #[cfg(not(feature = "library"))]
 unsafe extern "C" {
-    /// Defined by the generated object.
+    /// Defined by the generated object, as read-only data that lives as long
+    /// as the process; the link fails if the object has none. It is a
+    /// `VibraProgram` only when its version is this archive's.
     static vibra_program: VibraProgram;
 }
 
@@ -32,14 +34,13 @@ pub const PROFILE: &str = if cfg!(feature = "harness") {
 #[unsafe(no_mangle)]
 #[inline(never)]
 pub extern "C" fn main(_argc: c_int, _argv: *const *const c_char) -> c_int {
-    // SAFETY: the generated object defines `vibra_program` as a read-only
-    // `VibraProgram` that lives as long as the process; the link fails if it
-    // does not.
-    let program = unsafe { &vibra_program };
+    // The address alone: the object may be of another version, whose
+    // descriptor has another layout, and admission reads the version first.
+    let program = &raw const vibra_program;
     let arguments = || std::env::args_os().skip(1).collect::<Vec<_>>();
-    // SAFETY: the code generator emitted the descriptor and its tables as
-    // read-only data, and step functions that follow the contract of the
-    // routines, which is the contract of `launch_system`.
+    // SAFETY: the code generator emitted the descriptor, which begins with its
+    // version, and its tables as read-only data, and step functions that follow
+    // the contract of the routines, which is the contract of `launch_system`.
     #[cfg(not(feature = "harness"))]
     let status = unsafe {
         crate::launcher::launch_system(program, arguments, &mut std::io::stderr())

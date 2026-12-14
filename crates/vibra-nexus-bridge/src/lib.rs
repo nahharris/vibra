@@ -11,9 +11,12 @@
 //!
 //! # How a program runs
 //!
-//! The archive contains `main`, the launcher's process entry. `main` reads the
-//! data symbol [`PROGRAM_SYMBOL`] (`vibra_program`), a [`VibraProgram`], and
-//! hands it to the profile the archive was built with.
+//! The archive contains `main`, the launcher's process entry. `main` hands the
+//! address of the data symbol [`PROGRAM_SYMBOL`] (`vibra_program`), a
+//! [`VibraProgram`], to the profile the archive was built with. It is an
+//! address because the object may be of another version, whose descriptor has
+//! another layout: admission reads the version through it, and reads the rest
+//! as a `VibraProgram` only when the version is [`ABI_VERSION`].
 //!
 //! [`launch`] is the one function of both profiles. It [`admit`]s the whole
 //! descriptor, and nothing of a refused one runs. It then builds the driver of
@@ -76,7 +79,7 @@
 //! | 32 | 16 | `functions` | `VibraFunction[len @ ptr]`, at least one, at most 2^24 |
 //! | 48 | 16 | `globals` | `u32[len @ ptr]`: for module value *i*, the index of its initializer function (no operand, no environment) |
 //! | 64 | 16 | `constants` | `VibraConstant[len @ ptr]` |
-//! | 80 | 16 | `symbols` | `VibraTable<u8>[len @ ptr]`: host registry symbols, each a UTF-8 string, all rows of the runtime's registry |
+//! | 80 | 16 | `symbols` | `VibraTable<u8>[len @ ptr]`: host registry symbols, each a UTF-8 string, all rows of the runtime's registry: the operations of every host transfer and those startup performs, the only ones [`nexus_host`] performs |
 //! | 96 | 16 | `triple` | `u8[len @ ptr]`, UTF-8: the target triple, [`ARCHIVE_TRIPLE`] |
 //! | 112 | 16 | `baseline` | `u8[len @ ptr]`, UTF-8: the CPU baseline, [`ARCHIVE_BASELINE`] |
 //! | 128 | 16 | `origins_digest` | `u8[len @ ptr]`, UTF-8: `sha256:` and the SHA-256 of the bytes of `origins` |
@@ -97,11 +100,14 @@
 //! `VibraParam`, 32 bytes, alignment 8: offset 0, 16, `leaf` (`u8[len @ ptr]`,
 //! UTF-8, the grant leaf with its `@`); 16, 4, `optional` (`0` or `1`); 20, 4,
 //! `some` and 24, 4, `none` (the two variant indices of an optional leaf's
-//! `Option`, which differ; zero for a required leaf); 28, 4, `reserved`.
+//! `Option`, `0` and `1` in either order; zero for a required leaf); 28, 4,
+//! `reserved`.
 //!
 //! A frame is `[parameters][environment][everything else]`; slot indices are
 //! within `slots`. Operand lists cross as a pointer to `u32` slot indices and a
-//! count that may not exceed the running function's `slots`. The reply shape of
+//! count that may not exceed the running function's `slots`. The targets of a
+//! switch cross as a pointer to `u32` blocks and a count of at most
+//! [`MAX_SWITCH_TARGETS`], which no frame bounds. The reply shape of
 //! a host transfer crosses as a pointer to `u32` words, the first the count of
 //! its cases, which must be the operation's before another word is read.
 //!
@@ -122,7 +128,7 @@
 //! | [`Fact::Target`] | `triple` and `baseline` are those the archive was built for |
 //! | [`Fact::Origins`] | `origins_digest` is the digest of `origins`, which decodes |
 //! | [`Fact::LaunchRecord`] | `launch_record` decodes, and each recipe identity is that of its recipe |
-//! | [`Fact::Policy`] | each recipe decodes, with the policy it holds |
+//! | [`Fact::Policy`] | each recipe decodes, with the policy it holds; `symbols` has every operation the bindings make startup perform, and no operation of an interface outside the ceiling of the launch record |
 //! | [`Fact::EntryShape`] | the entry function takes one operand for each row of `params` and no environment, and the rows are the leaves of the launch record, in order, by name and by optionality |
 //!
 //! Whether a driver exists for what the launch record asks is none of these
@@ -146,10 +152,10 @@
 //!
 //! `unsafe` is used for four things only, each a single operation with a
 //! `// SAFETY:` comment: (a) turning the handle generated code passes back
-//! into the session, (b) reading the descriptor's tables, an operand list, and
-//! a reply shape with explicit lengths, (c) calling a step function through its pointer, and
-//! (d) declaring `#[unsafe(no_mangle)] extern "C"` items and the one extern
-//! static. No pointer into the value store or the cell stack crosses the
+//! into the session, (b) reading the descriptor (its version first, through its
+//! address), its tables, a list of indices, and a reply shape with explicit
+//! lengths, (c) calling a step function through its pointer, and (d) declaring
+//! `#[unsafe(no_mangle)] extern "C"` items and the one extern static. No pointer into the value store or the cell stack crosses the
 //! boundary, and no routine panics: a routine that is misused records the
 //! toolchain-defect trap and answers a status. The archive is built with the
 //! workspace profile, in which a panic would unwind; Cargo cannot set

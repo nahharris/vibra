@@ -30,16 +30,23 @@ mod targets;
 use std::collections::BTreeSet;
 
 use vibra_ir::{CheckedProgram, Expr, MatchArm, Pattern, Type};
-use vibra_lower::{LowerError, form, lower};
+use vibra_lower::{LowerError, Refusal, form, lower};
 
 use crate::fixtures::{function, int, node, signature};
 use crate::programs::{main_function, parts, program};
 
+fn reason(error: LowerError) -> Refusal {
+    let LowerError::Refused(reason, _) = error else {
+        panic!("{error}")
+    };
+    reason
+}
+
 /// The name `program` is refused by.
 #[track_caller]
 fn refusal(program: &CheckedProgram) -> &'static str {
-    match lower(program) {
-        Err(LowerError::NotLowered(name)) => name,
+    match lower(program).map_err(reason) {
+        Err(Refusal::NotLowered(name)) => name,
         other => panic!("expected a refusal by a form's name, got {other:?}"),
     }
 }
@@ -87,16 +94,17 @@ fn first_forms_and_refusals() {
         if *name == form::INTRINSIC {
             use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
             assert_eq!(
-                lower(program),
-                Err(LowerError::UnsupportedIntrinsic(
-                    CompilerIntrinsic::Integer(IntegerType::I32, IntegerOp::Equal)
-                ))
+                lower(program).map_err(reason),
+                Err(Refusal::UnsupportedIntrinsic(CompilerIntrinsic::Integer(
+                    IntegerType::I32,
+                    IntegerOp::Equal
+                )))
             );
             continue;
         }
         assert_eq!(
-            lower(program),
-            Err(LowerError::NotLowered(if form::SLICE.contains(name) {
+            lower(program).map_err(reason),
+            Err(Refusal::NotLowered(if form::SLICE.contains(name) {
                 form::OTHER_LITERAL
             } else {
                 name
@@ -123,7 +131,7 @@ fn first_forms_and_refusals() {
     );
 }
 
-const SUBFORMS: [&str; 9] = [
+const SUBFORMS: [&str; 11] = [
     form::OTHER_LITERAL,
     form::OTHER_PATTERN,
     form::INVARIANT,
@@ -133,6 +141,8 @@ const SUBFORMS: [&str; 9] = [
     form::OTHER_INTRINSIC,
     form::OTHER_HOST,
     form::ENTRY_RECORD,
+    form::BYTES_CONSTRUCTOR,
+    form::STR_CONSTRUCTOR,
 ];
 
 /// A program whose first reachable form is an I32 literal is refused for the

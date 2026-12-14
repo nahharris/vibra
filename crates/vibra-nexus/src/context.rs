@@ -42,6 +42,11 @@ const SLOT_BYTES: u64 = 16;
 
 /// The invocation a frame runs in. An ordinary function inherits all three
 /// fields. Only awaiting a plan starts a new invocation.
+///
+/// A run starts at ordinal one, with its first startup read or with its entry,
+/// and each await takes the next, so no two invocations share an ordinal: a
+/// run cannot reach the largest `u64`, where the count would stop, because it
+/// would have to perform that many awaits. Reaching it is no trap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Invocation {
     /// The run-local ordinal, numbered from one.
@@ -475,7 +480,9 @@ impl<'h> Context<'h> {
     }
 
     /// Account for the invocations already taken by startup reads before
-    /// entering the program. Zero cannot name an invocation.
+    /// entering the program. Zero cannot name an invocation. The caller gives
+    /// the ordinal startup reached from one; a number near the largest `u64`
+    /// is of no run, and the ordinals after it are not distinct.
     pub(crate) fn record_startup_reads(&mut self, first_invocation: u64) -> Done<()> {
         self.last_invocation = first_invocation
             .checked_sub(1)
@@ -483,7 +490,8 @@ impl<'h> Context<'h> {
         Ok(())
     }
 
-    /// Pushes the entry frame at the next ordinal after startup.
+    /// Pushes the entry frame at the next ordinal after startup, one when
+    /// startup read nothing.
     ///
     /// # Errors
     ///

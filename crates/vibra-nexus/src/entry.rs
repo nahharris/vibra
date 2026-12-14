@@ -98,7 +98,8 @@ impl Run<'_> {
     }
 
     /// Runs in a fresh context after startup has assigned the entry its
-    /// ordinal. With no startup reads, [`Run::enter_in`] starts at one.
+    /// ordinal: one more than the startup reads, which is where the ordinals of
+    /// a run start. With no startup reads, [`Run::enter_in`] starts at one.
     pub fn enter_in_at(
         &self,
         ctx: &mut Context<'_>,
