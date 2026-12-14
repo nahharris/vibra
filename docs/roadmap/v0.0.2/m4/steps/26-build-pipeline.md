@@ -10,9 +10,8 @@ Crates: `vibra-build`.
 
 ## Prerequisites
 
-- Read: [questions](../spec-questions.md) Q15, Q17, Q18, Q19, Q22, Q25, and
-  Q26, which must be ruled before this step starts: the step applies its
-  ruling to `sources` (gate 1, finding F-06) before it records the field;
+- Read: [questions](../spec-questions.md) Q15, Q17, Q18, Q19, Q22, Q25,
+  Q26;
   [architecture](../architecture.md) section 2 and rows I26, I27;
   [04 Build products](../../../../spec/04-programs-and-packages.md#build-products);
   [06 Determinism](../../../../spec/06-runtime.md#determinism-and-observability);

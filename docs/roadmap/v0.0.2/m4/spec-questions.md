@@ -6,10 +6,10 @@ be read two ways, and each place where the specification, the
 [Nexus plan](../../nexus/plan-v0.0.2.md), pull request 415, and the tree
 differ. A step guide never settles one by choosing.
 
-Every question is ruled but [Q26](#q26-the-sources-a-build-lists), which
-is open for Hannah. An entry carries a **Ruling** and names who ruled it: Hannah, for language design, the security model, and the shape of a
-published format or command surface (Q1 to Q8); the integrator, for the rest
-(Q9 to Q25). The rows under **Depends** name the steps that rest on the
+Every question is ruled. An entry carries a **Ruling** and names who ruled
+it: Hannah, for language design, the security model, and the shape of a
+published format or command surface (Q1 to Q8 and Q26); the integrator, for
+the rest (Q9 to Q25). The rows under **Depends** name the steps that rest on the
 ruling, and the [architecture](architecture.md) and the step guides are
 written against the rulings. Step [01](steps/01-spec-batch.md) writes into
 chapters 04 to 07 the sentence each question names under **Text**; a
@@ -536,32 +536,21 @@ published format.
   say whether an unimported module contributed: the import closure, every
   module of each library the target names, and every source of the
   snapshot all fit the sentence.
-- **Ruling.** Open, for Hannah. Until it is ruled the identity lists the
-  import closure of modules for a library of the package and every module
-  of a dependency, as step 08 built it, and step 26 does not record
-  `sources` in a published artifact before the ruling.
-- **What the tree does.** The check closes over modules, not units: it
-  marks the modules of the target and every module they import,
-  transitively, and checks those. Names are resolved across every module
-  of the snapshot, so a name error in an unimported module stops the
-  target, and a type error there does not. The checked data keeps no
-  import edge, of modules or of units; the identity finds its list by
-  parsing the snapshot's sources again.
-- **Choice A (the integrator's recommendation).** A unit contributes
-  whole: the sources are every module of the target, of each library of
-  its package that its modules import, directly or through another, and
-  of each dependency. One rule for every unit, the one Q24 already uses
-  for a dependency. The check result keeps the unit edges of the
-  resolution it computes, and the identity reads them and parses nothing.
-  Text, 04 Build products, after the field table: "A unit contributes
-  every module it holds: the target, each library of its package that its
-  modules import, directly or through another, and each dependency."
-- **Choice B.** The import closure of modules, which is what the check
-  type-checks. The check result keeps the module edges, the identity
-  reads them, and a dependency lists only its imported modules too, so
-  that one rule holds; Q24's content hash still covers the whole library.
-  Text: "A source contributed when it is a module of the target or one a
-  contributing module imports."
+- **Ruling (Hannah).** The import closure of modules: a source contributed
+  when it is a module of the target or one a contributing module imports.
+  One rule holds for a library of the package and for a dependency, whose
+  content hash still covers its whole library (Q24). The check keeps the
+  sources of the modules it covered, and the identity reads them and parses
+  nothing.
+- **Theory.** The set is the least fixed point of the import relation from
+  the target's modules, which is the set the check covers. An unimported
+  module adds nothing to the program: its bodies are not checked, and the
+  orphan rule keeps an implementation beside its type or its interface. The
+  identity moves with its bytes all the same, through `revision`.
+- **Alternative.** A unit contributes whole: the record would list modules
+  that were never checked as sources of the build.
+- **Text.** 04 Build products: "A source contributed when it is a module of
+  the target or one a contributing module imports."
 - **Depends.** Steps [08](steps/08-build-identity.md),
   [26](steps/26-build-pipeline.md).
 ### Q22. The symbols a build records

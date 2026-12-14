@@ -113,6 +113,7 @@ fn inputs<'a>(
         ceiling: target.ceiling(),
         header: &target.header,
         program: &target.program,
+        sources: &target.sources,
     }
 }
 
@@ -490,21 +491,11 @@ fn q24_each_library_hashes_its_captured_tree_only() {
             Some(2),
             &["first/b.vib", content, "project.vibon", LIB],
         );
-        let files = [
-            ("deps/pair/first/b.vib", content),
-            ("deps/pair/second/a.vib", TWO),
-            ("deps/pair/second/z.vib", ONE),
-            (MAIN, SOURCE),
-        ]
-        .map(|(path, text)| {
-            format!(
-                "{{sourceId: \"{path}\" digest: \"{}\"}}",
-                hash(text.as_bytes())
-            )
-        })
-        .join(" ");
+        // The program imports neither library, so only its own module
+        // contributes, while each content hash covers the whole library.
+        let source = hash(SOURCE.as_bytes());
         assert!(built.record.contains(&format!(
-            "sources: [{files}] dependencies: [{{name: \"alpha\" contentHash: \"{alpha}\"}} {{name: \"zed\" contentHash: \"{zed}\"}}]"
+            "sources: [{{sourceId: \"{MAIN}\" digest: \"{source}\"}}] dependencies: [{{name: \"alpha\" contentHash: \"{alpha}\"}} {{name: \"zed\" contentHash: \"{zed}\"}}]"
         )), "{}", built.record);
     }
 }
@@ -538,6 +529,69 @@ fn sources_follow_the_selected_binary_and_its_local_imports_only() {
     )));
     assert!(second.record.ends_with(&format!("target: @other sources: [{{sourceId: \"src/helper/result.vib\" digest: \"{helper}\"}} {{sourceId: \"src/other/main.vib\" digest: \"{other}\"}}] dependencies: [] effects: [] grants: [:] registry: {{major: 2u32 minor: 0u32 symbols: []}}}}")));
     assert_ne!(first.semantic_identity, second.semantic_identity);
+}
+
+/// Chapter 04, "Build products": a source contributed when it is a module of
+/// the target or one a contributing module imports. One rule holds for a
+/// library of the package and for a dependency.
+#[test]
+fn a_dependency_contributes_the_modules_an_import_reaches() {
+    const LIB: &str = r#"{format: @project.v2 package: {name: "pair" version: "0.1.0"} targets: [{name: @pair kind: @lib root: "src"}] dependencies: [:]}"#;
+    const REACHED: &str =
+        "fn value returns n: U8 visibility @public do return 0u8 endfn\n";
+    const IMPORTED: &str = "use @pair.reached enduse\nfn value returns n: U8 visibility @public do return reached.value() endfn\n";
+    // A type error: the check of the program covers no module it does not
+    // import.
+    const UNIMPORTED: &str =
+        "fn value returns n: U8 visibility @public do return \"text\" endfn\n";
+    let project = PROJECT.replace(
+        "dependencies: [:]",
+        r#"dependencies: ["pair": {kind: @path path: "deps/pair"}]"#,
+    );
+    let main = format!(
+        "use @pair.imported enduse\n{SOURCE}\nfn used returns n: U8 do return imported.value() endfn\n"
+    );
+    let tree = TempDir::project(
+        "dependency-sources",
+        &project,
+        &[
+            (MAIN, &main),
+            ("deps/pair/src/imported.vib", IMPORTED),
+            ("deps/pair/src/reached.vib", REACHED),
+            ("deps/pair/src/unimported.vib", UNIMPORTED),
+            ("deps/pair/project.vibon", LIB),
+        ],
+    );
+    let files = [
+        ("deps/pair/src/imported.vib", IMPORTED),
+        ("deps/pair/src/reached.vib", REACHED),
+        (MAIN, &main),
+    ]
+    .map(|(path, text)| {
+        format!(
+            "{{sourceId: \"{path}\" digest: \"{}\"}}",
+            hash(text.as_bytes())
+        )
+    })
+    .join(" ");
+    let before = identity(tree.path());
+    assert!(
+        before
+            .record
+            .contains(&format!("sources: [{files}] dependencies:")),
+        "{}",
+        before.record
+    );
+    // The unimported module is in no list, and still moves the identity
+    // through the revision and the content hash.
+    tree.write("deps/pair/src/unimported.vib", REACHED);
+    let after = identity(tree.path());
+    assert!(
+        after
+            .record
+            .contains(&format!("sources: [{files}] dependencies:"))
+    );
+    assert_ne!(before.semantic_identity, after.semantic_identity);
 }
 
 #[test]

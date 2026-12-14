@@ -118,6 +118,8 @@ pub struct CheckResult {
     declared: facts::Declared,
     /// Whether resolution found no error.
     resolved: bool,
+    /// The sources of the local modules the check covered.
+    sources: std::collections::BTreeSet<String>,
 }
 
 /// One test of a covered module of `@tests`: the function its body was
@@ -211,6 +213,7 @@ impl CheckResult {
             exact: Vec::new(),
             declared: facts::Declared::default(),
             resolved: false,
+            sources: std::collections::BTreeSet::new(),
         }
     }
 
@@ -314,6 +317,16 @@ impl CheckResult {
             .diagnostics
             .iter()
             .any(|diagnostic| recovers(diagnostic, &self.exact))
+    }
+
+    /// The source ids of the local modules the check covered: those of the
+    /// units it was given and every module they import, transitively. These
+    /// are the sources a target and its dependencies contribute
+    /// (`docs/spec/04-programs-and-packages.md`, "Build products"). Empty
+    /// when the workspace did not resolve.
+    #[must_use]
+    pub const fn sources(&self) -> &std::collections::BTreeSet<String> {
+        &self.sources
     }
 
     /// The obligation of every bare-guard site of the sound local

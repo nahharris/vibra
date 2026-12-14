@@ -8,7 +8,7 @@ use vibra_host::recipe::{BindingPlan, recipe_bytes};
 use vibra_host::trace::TraceHeader;
 use vibra_ir::external::host::{HOST_REGISTRY_MAJOR, HostOp, host_row};
 use vibra_ir::{Body, CheckedProgram, FunctionBody, HostBinding, Row};
-use vibra_syntax::{canonical_string, parse_source, source};
+use vibra_syntax::canonical_string;
 
 use crate::approval::digest;
 use crate::project::PROJECT_FILE_NAME;
@@ -30,6 +30,9 @@ pub struct PreparedBuild<'a> {
     pub ceiling: Row,
     /// The program rooted at the target's checked entry.
     pub program: &'a CheckedProgram,
+    /// The source ids of the modules its check covered: the sources the
+    /// target and its dependencies contribute.
+    pub sources: &'a BTreeSet<String>,
 }
 
 /// The canonical preimage and its domain-separated digest.
@@ -115,49 +118,6 @@ fn content_hash(
     Ok(format!("sha256:{:x}", hash.finalize()))
 }
 
-// A binary can import a sibling library. Only the modules it imports,
-// transitively, contribute. A dependency key instead binds a whole unit.
-// All source identities and bytes here are those of the revision records.
-fn source_ids<'a>(snapshot: &'a SourceSnapshot, name: &str) -> BTreeSet<&'a str> {
-    let mut ids = BTreeSet::new();
-    let mut libraries = BTreeMap::new();
-    let mut pending = Vec::new();
-    for unit in snapshot.units() {
-        match unit.kind() {
-            UnitKind::Bin if unit.name() == name => pending.extend(unit.modules()),
-            UnitKind::Dependency => {
-                ids.extend(unit.modules().iter().map(|m| m.source_id()))
-            }
-            UnitKind::Lib => {
-                libraries.extend(unit.modules().iter().map(|m| (m.path(), m)))
-            }
-            UnitKind::Bin | UnitKind::Tests => {}
-        }
-    }
-    while let Some(file) = pending.pop() {
-        if !ids.insert(file.source_id()) || libraries.is_empty() {
-            continue;
-        }
-        let document = parse_source(Some(file.source_id()), file.bytes());
-        if let Some(module) = source::module(&document) {
-            for import in module.uses() {
-                if let Some(path) = import.locator().and_then(|atom| atom.canonical()) {
-                    // An import names a module or a declaration in it.
-                    let mut prefix = path.as_str();
-                    while let Some((parent, _)) = prefix.rsplit_once('.') {
-                        if let Some(file) = libraries.get(prefix) {
-                            pending.push(*file);
-                            break;
-                        }
-                        prefix = parent;
-                    }
-                }
-            }
-        }
-    }
-    ids
-}
-
 fn grants(plan: &BindingPlan) -> String {
     // Binding validation walks the typed dict in canonical key order.
     let leaves = &plan.leaves;
@@ -213,14 +173,16 @@ pub fn build_identity(
             Some((r.source_id().strip_suffix(PROJECT_FILE_NAME)?, r.bytes()))
         })
         .collect::<BTreeMap<_, _>>();
-    let selected = source_ids(prepared.snapshot, name);
     let sources = records
         .iter()
         .filter(|r| {
-            r.kind() == RevisionKind::Source && selected.contains(r.source_id())
+            r.kind() == RevisionKind::Source && prepared.sources.contains(r.source_id())
         })
         .map(|r| (r.source_id(), digest(r.bytes())))
         .collect::<BTreeMap<_, _>>();
+    if sources.len() != prepared.sources.len() {
+        return Err("a checked source is not in the snapshot");
+    }
     let mut dependencies = BTreeMap::new();
     for unit in prepared.snapshot.units() {
         if unit.kind() == UnitKind::Dependency {

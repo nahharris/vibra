@@ -35,7 +35,7 @@
 //! reaches the process's streams.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
 use std::ffi::OsString;
 use std::rc::Rc;
@@ -312,6 +312,8 @@ pub struct PreparedTarget {
     pub shape: EntryShape,
     /// The checked program rooted at this target.
     pub program: CheckedProgram,
+    /// The source ids of the modules the check of this target covered.
+    pub sources: BTreeSet<String>,
     diagnostics: Vec<Diagnostic>,
     approvals: Vec<ApprovalState>,
     /// The exact diagnostic of the ending of the run in progress, when its
@@ -454,6 +456,10 @@ pub fn prepare_target(
         facts: facts.clone(),
         shape,
         program,
+        sources: check
+            .check()
+            .map(|checked| checked.sources().clone())
+            .unwrap_or_default(),
         diagnostics,
         approvals,
         detail: RefCell::new(None),

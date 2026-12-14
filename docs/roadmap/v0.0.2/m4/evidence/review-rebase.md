@@ -74,7 +74,7 @@ Findings two reviewers made are ruled once.
 | F-03 | minor | the interpreter's exact diagnostic is patched in by index, and `run_with` over the public interpreter skips it | fix |
 | F-04 | minor | `programResult` and the `StartupFailed` row are unpinned | fix |
 | F-05 | major | the recorded symbols leave out a startup read | fix, by [Q25](../spec-questions.md#q25-whether-a-startup-read-is-a-symbol-of-the-build): startup operations are symbols |
-| F-06 | major | the listed sources come from a second import walk | fix, by [Q26](../spec-questions.md#q26-the-sources-a-build-lists): a unit contributes whole, and the units are the check's |
+| F-06 | major | the listed sources come from a second import walk | fix, by [Q26](../spec-questions.md#q26-the-sources-a-build-lists): the import closure of modules, which is the set the check covers |
 | F-07 | minor | the `@git` content hash has no code | tabled: the release that admits `@git` dependencies; a `@git` entry is `@tool.unavailable` today |
 | F-08 | minor | reachability is walked by two functions | fix: one function in `vibra-ir` |
 | F-09 | minor | the scan for a second writer knows two spellings | fix |
@@ -82,7 +82,7 @@ Findings two reviewers made are ruled once.
 | F-11 | minor | step 08's guide contradicts chapter 04 | fix the guide |
 | F-12 | minor | two public types named `Launch`; `InterpreterFailure` bounds every executor | fix: renamed before steps 30 and 32 name them |
 
-Q25 and Q26 are integrator rulings put to Hannah, as Q23 and Q24 are.
+Q25 is an integrator ruling put to Hannah, as Q23 and Q24 are; Q26 is hers.
 
 The reviews follow as the reviewers wrote them, with paths made relative
 to the repository.

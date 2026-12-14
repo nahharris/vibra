@@ -43,7 +43,8 @@ Proposed: `vibra_workspace::identity::build::{BuildIdentity, build_identity}`.
    and the record's bytes. Invariant: the function reads the prepared
    target and nothing else: no path, no clock, no environment, no
    platform constant.
-2. `sources` and `dependencies` come from the snapshot's revision records;
+2. `sources` and `dependencies` come from the snapshot's revision records,
+   the sources being those of the modules the check covered (questions, Q26);
    `effects` is the target's admission ceiling; `grants` is the target's
    `grants` dict, as validated; `registry` holds the registry's version
    and the symbols the build requires, sorted: the host operations of the

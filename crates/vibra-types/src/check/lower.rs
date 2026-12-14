@@ -1084,6 +1084,12 @@ pub(crate) fn check_program(
             implemented: program.implemented.clone(),
         },
         resolved: false,
+        sources: program
+            .modules
+            .iter()
+            .filter(|module| module.in_scope && !module.embedded)
+            .map(|module| module.source_id.to_string())
+            .collect(),
     };
     // The document and the obligations wait for the facts: the check keeps
     // what rests on a decided header or a sound declaration, and its facts

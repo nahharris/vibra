@@ -19,7 +19,7 @@ below. The branches are squashed into one commit of the standing branch.
 | Finding | Ruled | Outcome |
 | --- | --- | --- |
 | A-15 | fix: remove the two dev edges to `vibra-diagnostics` | kept: the tests of `vibra-lower` and `vibra-build` include the shared fixtures of `vibra-ir`, which name `vibra_diagnostics::ByteSpan`; removing either edge fails the build. The table's comment says so |
-| F-06 | fix, by Q26 | tabled: Hannah, then step 26. The checked data keeps no import edge, so "the identity parses nothing" needs a change of the check result, and the review's probe contradicts part of the ruling's theory. [Q26](../spec-questions.md#q26-the-sources-a-build-lists) is open with two choices; step 26's guide waits on it |
+| F-06 | fix, by Q26 | fixed after the gate, by Hannah's ruling: the check keeps the sources of the modules it covered, and the identity reads them. `a_dependency_contributes_the_modules_an_import_reaches` holds it |
 | F-09 with A-03 | two fixes that met | the reader of `@targetRun.v2` moved into `vibra_host::launch` beside the writer; the conformance crate keeps the comparison only |
 | N-03 | fix, the expectation derived again | reviewer A (Astra 6.3) derived every field of the rewritten case from the chapters before opening the file: all match, no finding. Its derivation is the last section |
 
@@ -30,7 +30,6 @@ below. The branches are squashed into one commit of the standing branch.
 | A-10 | steps 18 and 23; both guides hold the tasks and rows |
 | A-11 | step 23; its guide holds the task and rows |
 | A-16 | Hannah; step 06's guide states the two fields and why each value is the one written |
-| F-06 | Hannah (Q26), then step 26 |
 | F-07 | the release that admits `@git` dependencies |
 | N-05, the unawaited plan | steps 17 (`ATK-native-plan-build-inert`) and 24 |
 | the ledger's one property without an owner | none owed: a module value's initializer is pure in this release, so that it runs once is observable only as allocation, which `a_module_value_is_initialized_once_however_often_it_is_read` asserts |

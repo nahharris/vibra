@@ -1011,6 +1011,9 @@ It has no `outputs` and no identity field. It depends on no emitted byte
 and on no platform triple. The toolchain forms it from the same validated
 inputs as the build record and never stores it.
 
+A source contributed when it is a module of the target or one a
+contributing module imports.
+
 The content hash of a `@git` dependency is that of its vendored tree. The
 content hash of a local dependency is the [content hash](#content-hash) of
 the files the snapshot captured for it, its project file and the modules of
