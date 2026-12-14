@@ -101,8 +101,8 @@ cargo build --locked --offline -p vibra-nexus-bridge --features harness --target
 cargo test --locked --offline -p vibra-conformance --all-features differential
 ```
 
-Read: all exit 0. Platforms: the three run the in-process rows. The two
-rows on the linked executable run on Windows and print
+Read: all exit 0. Platforms: the three run the in-process rows. The parts
+of three rows that start the linked executable run on Windows and print
 `NOT RUN: no native target on this platform` elsewhere.
 
 ## Stays unavailable

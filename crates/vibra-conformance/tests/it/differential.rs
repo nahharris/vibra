@@ -39,6 +39,8 @@ use vibra_workspace::{
 
 use crate::support::{rules, scratch_directory, workspace_root, write};
 
+mod submission;
+
 /// What a test that needs an executable writes on a platform without one.
 fn not_run(what: &str, reason: &str) {
     uncaptured(&format!("{what}: NOT RUN: {reason}"));
@@ -1730,8 +1732,8 @@ fn slice_cases(corpus: &Corpus) -> Vec<&Case> {
     cases
 }
 
-/// The target of a `workspaceRun` case, checked and prepared.
-fn prepared(case: &Case) -> PreparedTarget {
+/// The tree of a `workspaceRun` case, captured.
+fn snapshot(case: &Case) -> SourceSnapshot {
     let tree = case.tree_directory().expect("a tree").expect("a tree");
     let captured = SourceSnapshot::capture(
         &RealTree::new(),
@@ -1742,9 +1744,18 @@ fn prepared(case: &Case) -> PreparedTarget {
     if let Some(hold) = captured.hold {
         hold.release();
     }
-    let snapshot = captured.snapshot.expect("the tree captures");
-    prepare_target(&snapshot, None, &Expectations::default())
+    captured.snapshot.expect("the tree captures")
+}
+
+/// The one target of `snapshot`, checked and prepared.
+fn target_of(snapshot: &SourceSnapshot) -> PreparedTarget {
+    prepare_target(snapshot, None, &Expectations::default())
         .unwrap_or_else(|ended| panic!("{:?}", ended.diagnostics))
+}
+
+/// The target of a `workspaceRun` case, checked and prepared.
+fn prepared(case: &Case) -> PreparedTarget {
+    target_of(&snapshot(case))
 }
 
 /// The world a `workspaceRun` case declares.
