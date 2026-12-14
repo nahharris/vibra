@@ -24,8 +24,15 @@ Crates: `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`,
 ## Files owned
 
 - `docs/roadmap/v0.0.2/m4/evidence/fix-breadth.md`
-- the files the findings name, listed here by the integrator before the
-  step starts
+- `.github/workflows/ci.yml`
+- `conformance/native-gaps.tsv`, `conformance/native-parity.tsv`, and one
+  new case of `conformance/cases`
+- `crates/vibra-conformance`: the comparison, the inventories, the runner,
+  and their tests
+- the tests of `vibra-nexus-eval`, `vibra-lower`, and `vibra-build`, and
+  the architecture boundary test
+- the sentence of guide [33](33-gap-inventory.md) that defines a supported
+  host operation
 
 ## Ordered tasks
 
