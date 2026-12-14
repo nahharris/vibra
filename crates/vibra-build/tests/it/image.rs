@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use std::mem::{offset_of, size_of};
 
 use vibra_nexus_bridge::{
-    NexusContext, OwnedProgram, PROGRAM_SYMBOL, STATUS_WAIT, VibraConstant,
-    VibraFunction, VibraParam, VibraProgram, VibraTable,
+    ABI_VERSION, NexusContext, OwnedProgram, PROGRAM_SYMBOL, STATUS_WAIT,
+    VibraConstant, VibraFunction, VibraParam, VibraProgram, VibraTable,
 };
 
 /// `IMAGE_REL_AMD64_ADDR64`: the 64-bit address of the symbol plus the value
@@ -116,6 +116,16 @@ fn read(bytes: &[u8]) -> (Image<'_>, usize) {
         index += 1 + usize::from(bytes[symbol + 17]);
     }
     panic!("the object defines no descriptor")
+}
+
+/// The object in `bytes`, whose descriptor states the version of the runtime ABI
+/// after the one this runtime has, and is the same in every other byte.
+pub(crate) fn with_the_next_abi(mut bytes: Vec<u8>) -> Vec<u8> {
+    let (image, base) = read(&bytes);
+    let at = base + offset_of!(VibraProgram, abi);
+    assert_eq!(image.u32(at), ABI_VERSION, "the version of the runtime");
+    bytes[at..at + 4].copy_from_slice(&(ABI_VERSION + 1).to_le_bytes());
+    bytes
 }
 
 /// Stands for a step the object has.

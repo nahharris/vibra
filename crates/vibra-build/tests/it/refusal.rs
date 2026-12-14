@@ -12,6 +12,7 @@ use vibra_lower::{LowerError, form};
 use vibra_workspace::run::PreparedTarget;
 
 use crate::discovery::Tree;
+use crate::linked::not_run;
 use crate::targets::{UNCOVERED, directories, project, slice_case, target};
 use crate::unsupported::options;
 
@@ -159,7 +160,7 @@ fn a_link_that_fails_has_its_status_and_output_and_leaves_no_executable() {
     assert_eq!(entries(&tree), ["broken.lib", "work"]);
 
     if let Err(reason) = native_target() {
-        println!("NOT RUN: {reason}");
+        not_run(reason);
         return;
     }
     options.toolchain = Toolchain::from_machine().unwrap();

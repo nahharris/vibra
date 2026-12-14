@@ -5,7 +5,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use vibra_build::{BuildError, Sources, Toolchain};
+use vibra_build::{BuildError, Sources, Toolchain, native_target};
+
+use crate::linked::not_run;
 
 /// A directory under cargo's per-target scratch directory, removed with the
 /// value.
@@ -184,12 +186,14 @@ fn the_missing_tool_error_says_what_was_looked_for_and_where() {
 }
 
 /// The marker that makes the test below run as its own child.
-#[cfg(windows)]
 const CHILD: &str = "VIBRA_BUILD_DISCOVERY_CHILD";
 
-#[cfg(windows)]
 #[test]
 fn the_linker_is_found_without_path() {
+    if let Err(reason) = native_target() {
+        not_run(reason);
+        return;
+    }
     if std::env::var_os(CHILD).is_some() {
         // The child: `PATH` is empty. Report what discovery finds.
         let path = std::env::var_os("PATH").unwrap_or_default();

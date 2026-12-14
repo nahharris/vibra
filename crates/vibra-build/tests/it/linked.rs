@@ -1,17 +1,18 @@
-//! Executables: the fixture built by the pipeline, and hand-built programs
-//! emitted, linked against the runtime archive of each profile, and run as
-//! processes.
+//! Executables: hand-built programs emitted, linked against the runtime archive
+//! of each profile, and run as processes, and what a build of the fixture
+//! writes. The endings of the fixture itself are in `executable`.
 //!
 //! On a host with no native target each test prints the reason and passes. On
 //! Windows nothing is skipped: a missing archive or a missing tool fails the
 //! test and names the command that provides it.
 
+use std::ffi::OsStr;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use vibra_build::{
-    ArchiveProfile, BuildOptions, OBJECT_FILE, Target, Toolchain, archive,
+    ArchiveProfile, BuildError, BuildOptions, OBJECT_FILE, Target, Toolchain, archive,
     build_object, build_target, link_object, native_target,
 };
 use vibra_codegen::{Inputs, emit};
@@ -93,31 +94,52 @@ fn launch_record() -> LaunchRecord {
     }
 }
 
+/// Writes why a test did not run to the process's standard error, past the
+/// capture of the test harness: a captured line of a test that passes is seen by
+/// nobody.
+pub(crate) fn not_run(reason: &str) {
+    let _ = writeln!(std::io::stderr(), "NOT RUN: {reason}");
+}
+
 /// The host's target, and the options that link for it against the archive of
-/// `profile` in `tree`. Answers nothing, after printing the reason, on a host
-/// with no native target.
-fn native(tree: &Tree, profile: ArchiveProfile) -> Option<(Target, BuildOptions)> {
+/// `profile` in `directory`. Answers nothing, after printing the reason, on a
+/// host with no native target.
+pub(crate) fn native(
+    directory: &Path,
+    profile: ArchiveProfile,
+) -> Option<(Target, BuildOptions)> {
+    native_with(Toolchain::from_machine, directory, profile)
+}
+
+/// [`native`], with the tools `discover` finds. This is the one place that
+/// decides whether a test that links runs: [`native_target`] answers for the
+/// platform, and on one with a target an absent tool or archive is a failure.
+pub(crate) fn native_with(
+    discover: fn() -> Result<Toolchain, BuildError>,
+    directory: &Path,
+    profile: ArchiveProfile,
+) -> Option<(Target, BuildOptions)> {
     let target = match native_target() {
         Ok(target) => target,
         Err(reason) => {
-            println!("NOT RUN: {reason}");
+            not_run(reason);
             return None;
         }
     };
-    let archive = archive(profile).unwrap_or_else(|command| {
-        panic!("the {profile:?} archive is absent; build it with\n  {command}")
-    });
-    let toolchain = Toolchain::from_machine().unwrap_or_else(|error| {
+    let toolchain = discover().unwrap_or_else(|error| {
         let code = DiagnosticCode::ToolMissingLinkTool.as_atom();
         panic!("{code} {error}\ninstall the tools with\n  {TOOLS_COMMAND}")
+    });
+    let archive = archive(profile).unwrap_or_else(|command| {
+        panic!("the {profile:?} archive is absent; build it with\n  {command}")
     });
     let name = format!("{profile:?}");
     let options = BuildOptions {
         triple: target.triple().to_owned(),
         toolchain,
         archive,
-        work_dir: tree.path(&format!("{name}-work")),
-        output: tree.path(&format!("{name}.exe")),
+        work_dir: directory.join(format!("{name}-work")),
+        output: directory.join(format!("{name}.exe")),
     };
     Some((target, options))
 }
@@ -125,7 +147,7 @@ fn native(tree: &Tree, profile: ArchiveProfile) -> Option<(Target, BuildOptions)
 /// Emits `program` and links it against the archive of `profile` in `tree`.
 /// Answers no path on a host with no native target.
 fn linked(tree: &Tree, profile: ArchiveProfile, program: &Program) -> Option<PathBuf> {
-    let (target, options) = native(tree, profile)?;
+    let (target, options) = native(&tree.path(""), profile)?;
     let origins = encode_origins(&program.origins).into_bytes();
     let inputs = Inputs {
         registry_minor: program.registry_minor(),
@@ -141,20 +163,34 @@ fn linked(tree: &Tree, profile: ArchiveProfile, program: &Program) -> Option<Pat
 }
 
 /// How a process ended, and what it wrote.
-struct Ran {
-    status: Option<i32>,
-    stdout: String,
-    stderr: Vec<String>,
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Ran {
+    pub(crate) status: Option<i32>,
+    pub(crate) stdout: String,
+    pub(crate) stderr: Vec<String>,
 }
 
-/// Runs `executable` with `arguments` and `input`, and an environment that
-/// holds the system's directory alone.
-fn run(executable: &Path, arguments: &[&str], input: &[u8]) -> Ran {
+/// Runs `executable` with `arguments` and `input`, as [`alone`] does.
+pub(crate) fn run(
+    executable: &Path,
+    arguments: &[impl AsRef<OsStr>],
+    input: &[u8],
+) -> Ran {
+    ended(alone(executable).args(arguments), input)
+}
+
+/// `executable` in an environment that holds the system's directory alone.
+pub(crate) fn alone(executable: &Path) -> Command {
     let mut command = Command::new(executable);
-    command.args(arguments).env_clear();
+    command.env_clear();
     if let Some(root) = std::env::var_os("SystemRoot") {
         command.env("SystemRoot", root);
     }
+    command
+}
+
+/// Runs `command` with `input` and waits for its end.
+pub(crate) fn ended(command: &mut Command, input: &[u8]) -> Ran {
     let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -180,7 +216,7 @@ fn run(executable: &Path, arguments: &[&str], input: &[u8]) -> Ran {
 }
 
 /// The one document of a standard output.
-fn decoded(stdout: &str) -> DecodedTargetRun {
+pub(crate) fn decoded(stdout: &str) -> DecodedTargetRun {
     assert_eq!(stdout.lines().count(), 1, "{stdout}");
     decode_target_run(None, stdout.trim_end().as_bytes()).unwrap()
 }
@@ -190,7 +226,8 @@ fn decoded(stdout: &str) -> DecodedTargetRun {
 #[test]
 fn the_build_links() {
     let tree = Tree::new("fixture");
-    let Some((target, options)) = native(&tree, ArchiveProfile::Harness) else {
+    let Some((target, options)) = native(&tree.path(""), ArchiveProfile::Harness)
+    else {
         return;
     };
     let prepared = slice_case("V2-RUNTIME-slice-reads-twice");

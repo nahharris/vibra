@@ -1,10 +1,11 @@
 //! Tests of the build driver: discovery, the link command, the object of a
 //! prepared target, the diagnostic of each failure, the unsupported-host
-//! answer, and, in `linked`, executables that are linked and run.
+//! answer, and, in `linked` and `executable`, executables that are linked and
+//! run.
 //!
 //! Run them with `cargo test --locked --offline -p vibra-build --all-targets`.
-//! On Windows `linked` needs the two runtime archives, which it fails without,
-//! naming the command that builds the missing one.
+//! On Windows those two modules need the two runtime archives, which they fail
+//! without, naming the command that builds the missing one.
 
 #![allow(
     clippy::expect_used,
@@ -21,6 +22,7 @@ mod targets;
 
 mod command;
 mod discovery;
+mod executable;
 mod image;
 mod linked;
 mod object;
