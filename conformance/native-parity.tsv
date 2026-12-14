@@ -91,7 +91,7 @@ V2-GRANT-restrict-keeps-parent	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.
 V2-GRANT-restrict-permits	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-restrict-too-complex	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-rule-correlation	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-GRANT-startup-order-permuted	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-startup-order-permuted	matched	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-sub-escape-denied	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-sub-file-prefix	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-sub-missing-directory	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
@@ -122,7 +122,7 @@ V2-GRANT-test-stdin-twice	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	
 V2-GRANT-test-stream-bytes	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-test-variables	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-test-worlds-isolated	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-PROJECT-own-library-run	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-PROJECT-own-library-run	matched	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-path-dependency-from-test	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-assert-equal-generic	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-assert-equal-recursive	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
@@ -143,7 +143,7 @@ V2-PROJECT-test-takes-renamed	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3
 V2-PROJECT-test-unobservable	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-world-operations-charged	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-anon-proc-captures	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-await-twice-two-events	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-await-twice-two-events	matched	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-await-unbounded	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-callback-awaited	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-checked	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
@@ -163,29 +163,29 @@ V2-RUNTIME-relative-path-names	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.
 V2-RUNTIME-requires-else-on-await	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-return-await-tail	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-root-ordinals	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-run-code-255	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-run-code-255	matched	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-run-denied-by-recipe-policy	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-run-entry-requires-else	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-run-entry-requires-else	matched	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-run-exhausted	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-run-fresh-world	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-run-hello	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-run-nonzero	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-run-hello	matched	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-run-nonzero	matched	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-run-optional-absent	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-run-reads-note	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-run-reads-note	matched	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-run-recipe-limit	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-run-required-refused	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-run-required-refused	matched	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-run-stale-approval-reported	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-run-stdin	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-saturating	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-slice-exit-guard-replaces	pending v0.0.2-m4	pending v0.0.2-m4	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-slice-file-missing	pending v0.0.2-m4	pending v0.0.2-m4	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-slice-guard-refuses	pending v0.0.2-m4	pending v0.0.2-m4	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-slice-invalid-path	pending v0.0.2-m4	pending v0.0.2-m4	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-slice-limit-exact	pending v0.0.2-m4	pending v0.0.2-m4	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-slice-optional-absent	pending v0.0.2-m4	pending v0.0.2-m4	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-slice-reads-twice	pending v0.0.2-m4	pending v0.0.2-m4	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-slice-required-refused	pending v0.0.2-m4	pending v0.0.2-m4	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-slice-tail-await	pending v0.0.2-m4	pending v0.0.2-m4	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-slice-exit-guard-replaces	matched	pending v0.0.2-m4	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-slice-file-missing	matched	pending v0.0.2-m4	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-slice-guard-refuses	matched	pending v0.0.2-m4	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-slice-invalid-path	matched	pending v0.0.2-m4	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-slice-limit-exact	matched	pending v0.0.2-m4	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-slice-optional-absent	matched	pending v0.0.2-m4	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-slice-reads-twice	matched	pending v0.0.2-m4	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-slice-required-refused	matched	pending v0.0.2-m4	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-slice-tail-await	matched	pending v0.0.2-m4	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-tail-loop	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-tail-through-closure	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-tail-through-value	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2

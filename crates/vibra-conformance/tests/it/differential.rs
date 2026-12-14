@@ -6,18 +6,33 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use vibra_conformance::differential::{
-    Executor, ExecutorStatus, Observation, Observed, Quota, compare, compare_for,
-    compare_observation, executor_reports, executor_reports_with, observe,
+    Executor, ExecutorCounts, ExecutorStatus, Judged, Observation, Observed, Quota,
+    compare, compare_for, compare_observation, executor_reports, executor_reports_with,
+    judge, observe, run_stepper,
 };
 use vibra_conformance::parity::{
     self, Cell, Column, CompletenessGap, ExecutableIndex, Inventory, PARITY_HEADER,
-    is_executable_case, parity_path, pending_owner,
+    SLICE_CASE_PREFIX, is_executable_case, parity_path, pending_owner,
 };
 use vibra_conformance::runner::same_observation;
 use vibra_conformance::{
     Case, CaseObservation, CaseStatus, ConformanceOperation, ConformanceProfile,
     ConformanceRunner, Corpus, HandlerError, ProfileDispatcher, ProfileHandler,
     Verdict, corpus_root, standard_dispatcher,
+};
+use vibra_host::driver::{
+    Acquire, Action, Completion, Driver, DriverIdentity, Gate, Resolved, ResourceId,
+};
+use vibra_host::launch::{DecodedOrigin, DecodedTrap, Dispatch, decode_target_run};
+use vibra_host::recipe::Provider;
+use vibra_host::trace::Event;
+use vibra_host::world::WorldDriver;
+use vibra_interp::MemoryBudget;
+use vibra_ir::authority::{HostOk, HostReply};
+use vibra_lower::form;
+use vibra_workspace::run::{PreparedTarget, RunOutcome, prepare_target};
+use vibra_workspace::{
+    Discovery, Expectations, HostWorld, Mode, RealTree, SourceSnapshot, decode_world,
 };
 
 use crate::support::{rules, scratch_directory, workspace_root, write};
@@ -194,8 +209,9 @@ fn atk_parity_inventory_complete() {
         }
     );
 
-    // N-04: the nine M4 slice cases are owned by `v0.0.2-m4` on stepper and
-    // Windows, and `v0.0.3-m2` on Linux and macOS, bound to `pending_owner`.
+    // N-04: the nine M4 slice cases match on the stepper, and are owned by
+    // `v0.0.2-m4` on Windows and by `v0.0.3-m2` on Linux and macOS, bound to
+    // `pending_owner`.
     let slice_rows: Vec<_> = inventory
         .rows()
         .filter(|row| row.case.starts_with("V2-RUNTIME-slice-"))
@@ -206,7 +222,11 @@ fn atk_parity_inventory_complete() {
         "nine M4 slice rows in native-parity.tsv"
     );
     for row in slice_rows {
+        assert_eq!(row.stepper, Cell::Matched, "{}", row.case);
         for &column in Column::ALL {
+            if column == Column::Stepper {
+                continue;
+            }
             assert_eq!(
                 row.cell(column),
                 &Cell::Pending {
@@ -216,16 +236,16 @@ fn atk_parity_inventory_complete() {
                 row.case
             );
         }
-        assert_eq!(row.stepper.owner(), Some("v0.0.2-m4"));
+        assert_eq!(pending_owner(&row.case, Column::Stepper), "v0.0.2-m4");
         assert_eq!(row.windows.owner(), Some("v0.0.2-m4"));
         assert_eq!(row.linux.owner(), Some("v0.0.3-m2"));
         assert_eq!(row.macos.owner(), Some("v0.0.3-m2"));
     }
 
-    // Negative: changing a slice case's stepper owner to `v0.0.3-m1` is
+    // Negative: a slice case left pending on the stepper under `v0.0.3-m1` is
     // reported as `CompletenessGap::WrongOwner`.
     let wrong_owner_text = raw.replacen(
-        "V2-RUNTIME-slice-reads-twice\tpending v0.0.2-m4",
+        "V2-RUNTIME-slice-reads-twice\tmatched",
         "V2-RUNTIME-slice-reads-twice\tpending v0.0.3-m1",
         1,
     );
@@ -718,7 +738,8 @@ fn snapshot_tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
 }
 
 /// `ATK-differential-no-regeneration`: running the parity inventory check and
-/// the differential driver over a complete read-only copy of the corpus
+/// the differential driver, on the interpreter and on the stepper, over a
+/// complete read-only copy of the corpus
 /// (covering `interpret`, `workspaceRun`, and `workspaceTest`) succeeds
 /// without adding, removing, or modifying any byte, permission failures are
 /// never ignored, and a static scan of `differential.rs`, `parity.rs`, and
@@ -817,6 +838,11 @@ fn atk_differential_no_regeneration() {
                             break;
                         };
                         let id = &case.manifest().id;
+                        if let Judged::Failed(failure) =
+                            judge(case, Executor::Stepper, observe)
+                        {
+                            errors.lock().expect("lock").push(failure.to_string());
+                        }
                         match observe(case, Executor::Interpreter, Quota::Unbounded) {
                             Ok(Observed::Observation(observation)) => {
                                 match compare_observation(
@@ -857,7 +883,7 @@ fn atk_differential_no_regeneration() {
         errors.join("\n")
     );
 
-    // Non-interpreter executors report Missing on every operation shape.
+    // The native executor reports Missing on every operation shape.
     for operation in [
         ConformanceOperation::Interpret,
         ConformanceOperation::WorkspaceRun,
@@ -868,14 +894,13 @@ fn atk_differential_no_regeneration() {
             .copied()
             .find(|case| case.manifest().operation == operation)
             .expect("probe case for operation");
-        for executor in [Executor::Stepper, Executor::Native] {
-            for &quota in executor.quotas() {
-                let observed = observe(probe, executor, quota).expect("observe runs");
-                assert!(
-                    matches!(observed, Observed::Missing(ref reason) if !reason.is_empty()),
-                    "expected Missing for {executor} at {quota} on {operation}, got {observed:?}"
-                );
-            }
+        for &quota in Executor::Native.quotas() {
+            let observed =
+                observe(probe, Executor::Native, quota).expect("observe runs");
+            assert!(
+                matches!(observed, Observed::Missing(ref reason) if !reason.is_empty()),
+                "expected Missing for native at {quota} on {operation}, got {observed:?}"
+            );
         }
     }
 
@@ -1214,7 +1239,7 @@ fn small_executable_corpus(label: &str) -> PathBuf {
         &base,
         "native-parity.tsv",
         &format!(
-            "{PARITY_HEADER}\n{id}\tpending v0.0.3-m1\tpending v0.0.3-m1\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
+            "{PARITY_HEADER}\n{id}\tmatched\tpending v0.0.3-m1\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
         ),
     );
     copy_dir(
@@ -1225,8 +1250,8 @@ fn small_executable_corpus(label: &str) -> PathBuf {
 }
 
 /// A missing executor is reported `Missing` with a reason by `observe`, and
-/// the runner prints `stepper: missing` and `native: missing` with their
-/// reasons while leaving exit status 0.
+/// the runner prints `native: missing` with its reason while leaving exit
+/// status 0. The stepper exists on every platform and prints its counts.
 #[test]
 fn a_missing_executor_is_reported() {
     let cases_root = small_executable_corpus("missing-executor");
@@ -1234,14 +1259,12 @@ fn a_missing_executor_is_reported() {
     let case = &corpus.cases()[0];
     assert!(is_executable_case(case));
 
-    for executor in [Executor::Stepper, Executor::Native] {
-        for &quota in executor.quotas() {
-            let observed = observe(case, executor, quota).expect("observe returns");
-            assert!(
-                matches!(observed, Observed::Missing(ref reason) if !reason.is_empty()),
-                "expected Missing with reason for {executor} at {quota}, got {observed:?}"
-            );
-        }
+    for &quota in Executor::Native.quotas() {
+        let observed = observe(case, Executor::Native, quota).expect("observe returns");
+        assert!(
+            matches!(observed, Observed::Missing(ref reason) if !reason.is_empty()),
+            "expected Missing with reason for native at {quota}, got {observed:?}"
+        );
     }
 
     let output = Command::new(env!("CARGO_BIN_EXE_vibra-conformance"))
@@ -1255,7 +1278,10 @@ fn a_missing_executor_is_reported() {
         String::from_utf8_lossy(&output.stderr)
     );
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("stepper: missing ("), "{stdout}");
+    assert!(
+        stdout.contains("stepper: 1 matched, 0 pending, 0 unavailable, 0 failed"),
+        "{stdout}"
+    );
     assert!(stdout.contains("native: missing ("), "{stdout}");
 }
 
@@ -1280,7 +1306,7 @@ fn the_runner_executor_lines_follow_executor_all() {
     ));
     assert!(matches!(
         summaries[1].status,
-        ExecutorStatus::Missing { .. }
+        ExecutorStatus::Available(counts) if counts.matched == 1 && counts.failed == 0
     ));
     assert!(matches!(
         summaries[2].status,
@@ -1510,6 +1536,7 @@ fn runner_command_reports_mismatch_path_and_observation_error() {
                     Quota::Unbounded => original.clone(),
                     Quota::One => bad_doc.clone(),
                 }),
+                dispatches: None,
             }))),
             Executor::Native => Ok(Observed::Missing("not available".to_owned())),
             Executor::Interpreter => unreachable!("interpreter uses RunReport"),
@@ -1558,4 +1585,527 @@ fn runner_command_reports_mismatch_path_and_observation_error() {
         "{}",
         obs_failure.reason
     );
+}
+
+// --- The stepper -----------------------------------------------------------
+
+fn corpus_case<'c>(corpus: &'c Corpus, id: &str) -> &'c Case {
+    corpus
+        .cases()
+        .iter()
+        .find(|case| case.manifest().id == id)
+        .unwrap_or_else(|| panic!("corpus has `{id}`"))
+}
+
+/// The nine cases of the slice.
+fn slice_cases(corpus: &Corpus) -> Vec<&Case> {
+    let cases: Vec<&Case> = corpus
+        .cases()
+        .iter()
+        .filter(|case| case.manifest().id.starts_with(SLICE_CASE_PREFIX))
+        .collect();
+    assert_eq!(cases.len(), 9);
+    cases
+}
+
+/// The target of a `workspaceRun` case, checked and prepared.
+fn prepared(case: &Case) -> PreparedTarget {
+    let tree = case.tree_directory().expect("a tree").expect("a tree");
+    let captured = SourceSnapshot::capture(
+        &RealTree::new(),
+        &tree,
+        Discovery::Exact,
+        Mode::Shared,
+    );
+    if let Some(hold) = captured.hold {
+        hold.release();
+    }
+    let snapshot = captured.snapshot.expect("the tree captures");
+    prepare_target(&snapshot, None, &Expectations::default())
+        .unwrap_or_else(|ended| panic!("{:?}", ended.diagnostics))
+}
+
+/// The world a `workspaceRun` case declares.
+fn world(case: &Case) -> HostWorld {
+    let path = case.manifest().inputs.host_world.as_deref();
+    let path = path.expect("the case declares a world");
+    decode_world(Some(path), &case.read_bytes(path).expect("the world reads"))
+        .expect("the world decodes")
+}
+
+fn streams(driver: &WorldDriver) -> (Vec<u8>, Vec<u8>) {
+    let output = driver.output();
+    (output.stdout.to_vec(), output.stderr.to_vec())
+}
+
+fn observed_on_stepper(case: &Case, quota: Quota) -> Observation {
+    match observe(case, Executor::Stepper, quota).expect("the stepper observes") {
+        Observed::Observation(observation) => *observation,
+        other => panic!("{}: {other:?}", case.manifest().id),
+    }
+}
+
+fn expected_target_run(case: &Case) -> String {
+    let path = case.manifest().expectations.target_run.as_deref();
+    case.read_file(path.expect("a targetRun expectation"))
+        .expect("the expectation reads")
+}
+
+/// `ATK-stepper-quota-invariance`: each case of the slice gives the document
+/// of its expectation on the stepper at both quotas. A copy of the stepper's
+/// arm that drops the last event at a quota of one is reported with that quota
+/// and the event.
+#[test]
+fn atk_stepper_quota_invariance() {
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    for case in slice_cases(&corpus) {
+        let id = &case.manifest().id;
+        let expected = expected_target_run(case);
+        for &quota in Quota::ALL {
+            let observation = observed_on_stepper(case, quota);
+            let document = observation.document.as_deref().expect("a document");
+            assert_eq!(compare(&expected, document), Ok(None), "{id} at {quota}");
+        }
+        assert_eq!(
+            judge(case, Executor::Stepper, observe),
+            Judged::Matched,
+            "{id}"
+        );
+
+        let target = prepared(case);
+        let world = world(case);
+        let dropping = |case: &Case, executor: Executor, quota: Quota| {
+            assert_eq!(executor, Executor::Stepper);
+            let mut observation = observed_on_stepper(case, quota);
+            if quota == Quota::One {
+                let (mut outcome, _) = run_stepper(
+                    &target,
+                    &mut WorldDriver::new(&world),
+                    quota,
+                    MemoryBudget::DEFAULT,
+                    streams,
+                )
+                .expect("the case lowers");
+                outcome.trace.events.pop().expect("a last event");
+                observation.document = Some(outcome.document());
+            }
+            Ok(Observed::Observation(Box::new(observation)))
+        };
+        let Judged::Failed(failure) = judge(case, Executor::Stepper, dropping) else {
+            panic!("{id}: the dropped event is not seen")
+        };
+        let events = decode_target_run(None, expected.as_bytes())
+            .expect("the expectation decodes")
+            .audit_trace
+            .events
+            .len();
+        assert_eq!(&failure.case_id, id);
+        assert_eq!(failure.executor, Executor::Stepper, "{id}");
+        assert_eq!(failure.quota, Quota::One, "{id}");
+        let difference = failure.difference.expect("a first difference");
+        assert_eq!(
+            difference.path,
+            format!("auditTrace.events[{}]", events - 1),
+            "{id}"
+        );
+        assert!(difference.expected.is_some(), "{id}");
+        assert_eq!(difference.observed, None, "{id}");
+    }
+}
+
+/// The world of a case, whose driver answers each text it reads as bytes: a
+/// completed reply of a type the operation does not have.
+struct Mistyped(WorldDriver);
+
+impl Driver for Mistyped {
+    fn identity(&self, provider: Provider) -> Option<DriverIdentity> {
+        self.0.identity(provider)
+    }
+
+    fn acquire(&mut self, provider: Provider, resource: &Resolved) -> Acquire {
+        self.0.acquire(provider, resource)
+    }
+
+    fn release(&mut self, resource: ResourceId) -> Result<(), String> {
+        self.0.release(resource)
+    }
+
+    fn call(
+        &mut self,
+        resource: ResourceId,
+        action: &Action<'_>,
+        gate: &mut dyn Gate,
+    ) -> Completion {
+        match self.0.call(resource, action, gate) {
+            Completion::Completed {
+                reply: HostReply::Ok(HostOk::Text(text)),
+                progress,
+            } => Completion::Completed {
+                reply: HostReply::Ok(HostOk::Bytes(text.into_bytes())),
+                progress,
+            },
+            other => other,
+        }
+    }
+}
+
+/// `ATK-native-trap-origin`: a read answered with a value of the wrong type is
+/// the same trap at the same place on the interpreter and on the stepper at
+/// both quotas, and the place is the `await`'s span.
+#[test]
+fn atk_native_trap_origin() {
+    const SOURCE: &str = "src/app/main.vib";
+    const AWAIT: &str = "await DirReadText.read(notes at)";
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let case = corpus_case(&corpus, "V2-RUNTIME-slice-reads-twice");
+    let tree = case.tree_directory().expect("a tree").expect("a tree");
+    let source = std::fs::read_to_string(tree.join(SOURCE)).expect("the source reads");
+    let places: Vec<_> = source.match_indices(AWAIT).collect();
+    let [(start, _)] = places.as_slice() else {
+        panic!("the program has one read: {places:?}")
+    };
+    let trap = DecodedTrap {
+        trap_code: "@runtime.invalidHostValue".to_owned(),
+        origin: Some(DecodedOrigin {
+            source_id: SOURCE.to_owned(),
+            start: *start as u64,
+            end: (start + AWAIT.len()) as u64,
+        }),
+    };
+
+    let target = prepared(case);
+    let world = world(case);
+    let output = |driver: &Mistyped| streams(&driver.0);
+    let reference: RunOutcome = target.run_with(
+        &mut Mistyped(WorldDriver::new(&world)),
+        &mut target.interpreter(MemoryBudget::DEFAULT),
+        output,
+    );
+    let mut documents = vec![("interpreter".to_owned(), reference.document())];
+    for &quota in Quota::ALL {
+        let (outcome, dispatches) = run_stepper(
+            &target,
+            &mut Mistyped(WorldDriver::new(&world)),
+            quota,
+            MemoryBudget::DEFAULT,
+            output,
+        )
+        .expect("the fixture lowers");
+        assert_eq!(
+            dispatches.len(),
+            1,
+            "the first read ends the run at {quota}"
+        );
+        documents.push((format!("stepper at {quota}"), outcome.document()));
+    }
+    assert_eq!(documents.len(), 3);
+    for (name, document) in &documents {
+        let run = decode_target_run(None, document.as_bytes()).expect("a document");
+        assert_eq!(run.result, "@command.trap", "{name}");
+        assert_eq!(run.trap.as_ref(), Some(&trap), "{name}");
+        // The refused reply completed no call, so only startup left events.
+        assert_eq!(run.audit_trace.events.len(), 3, "{name}");
+        assert_eq!(compare(&documents[0].1, document), Ok(None), "{name}");
+    }
+}
+
+/// Judges every row of `inventory` on the stepper, in parallel.
+fn judged_on_stepper(corpus: &Corpus, inventory: &Inventory) -> Vec<(String, Judged)> {
+    const WORKER_STACK_BYTES: usize = 64 * 1024 * 1024;
+    let rows: Vec<&Case> = inventory
+        .rows()
+        .map(|row| corpus_case(corpus, &row.case))
+        .collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let judged = std::sync::Mutex::new(Vec::new());
+    let work = || {
+        while let Some(case) =
+            rows.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+        {
+            let answer = judge(case, Executor::Stepper, observe);
+            judged
+                .lock()
+                .expect("lock")
+                .push((case.manifest().id.clone(), answer));
+        }
+    };
+    let workers =
+        std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            std::thread::Builder::new()
+                .stack_size(WORKER_STACK_BYTES)
+                .spawn_scoped(scope, work)
+                .expect("a worker starts");
+        }
+    });
+    let mut judged = judged.into_inner().expect("lock");
+    judged.sort_by(|left, right| left.0.cmp(&right.0));
+    judged
+}
+
+/// The cases whose stepper cell does not say what the stepper did: a match
+/// that is not `matched`, and a refusal that is. A failure is neither.
+fn stale_cells(inventory: &Inventory, judged: &[(String, Judged)]) -> Vec<String> {
+    judged
+        .iter()
+        .filter(|(id, answer)| {
+            let matched = inventory
+                .get(id)
+                .is_some_and(|row| row.stepper.is_matched());
+            match answer {
+                Judged::Matched => !matched,
+                Judged::Unavailable(_) => matched,
+                Judged::Failed(_) => false,
+            }
+        })
+        .map(|(id, _)| id.clone())
+        .collect()
+}
+
+/// The name the lowering's list gives a refusal, without the registry row
+/// that the two kinds of unsupported row add.
+fn refused_form(reason: &str) -> Option<&'static str> {
+    let reason = reason.strip_prefix("not lowered: ")?;
+    form::REFUSED
+        .iter()
+        .copied()
+        .find(|&name| match reason.strip_prefix(name) {
+            Some("") => ![form::OTHER_INTRINSIC, form::OTHER_HOST].contains(&name),
+            Some(row) => {
+                [form::OTHER_INTRINSIC, form::OTHER_HOST].contains(&name)
+                    && row.strip_prefix(' ').is_some_and(|row| !row.is_empty())
+            }
+            None => false,
+        })
+}
+
+/// Every row of the parity inventory on the stepper is a match or a refusal by
+/// a name of the lowering's own list, none fails, and each cell says which.
+#[test]
+fn the_whole_corpus_is_classified() {
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let text = std::fs::read_to_string(parity_path()).expect("the inventory reads");
+    let inventory = Inventory::parse(&text).expect("the inventory parses");
+    let judged = judged_on_stepper(&corpus, &inventory);
+    assert_eq!(judged.len(), inventory.len());
+
+    let mut refusals: BTreeMap<String, usize> = BTreeMap::new();
+    let mut failures = Vec::new();
+    for (id, answer) in &judged {
+        match answer {
+            Judged::Matched => {}
+            Judged::Failed(failure) => failures.push(failure.to_string()),
+            Judged::Unavailable(reason) => {
+                let operation = corpus_case(&corpus, id).manifest().operation;
+                if operation == ConformanceOperation::WorkspaceRun {
+                    assert!(refused_form(reason).is_some(), "{id}: {reason}");
+                } else {
+                    assert_eq!(
+                        reason,
+                        &format!("the stepper does not run operation `{operation}`"),
+                        "{id}"
+                    );
+                }
+                *refusals.entry(reason.clone()).or_default() += 1;
+            }
+        }
+    }
+    for (reason, count) in &refusals {
+        println!("{count} unavailable: {reason}");
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    assert_eq!(stale_cells(&inventory, &judged), Vec::<String>::new());
+
+    // Negative: a match left pending, and a refusal marked matched, are each
+    // named.
+    let pending = text.replacen(
+        "V2-RUNTIME-slice-reads-twice\tmatched",
+        "V2-RUNTIME-slice-reads-twice\tpending v0.0.2-m4",
+        1,
+    );
+    let matched = text.replacen(
+        "V2-RUNTIME-run-stdin\tpending v0.0.3-m1",
+        "V2-RUNTIME-run-stdin\tmatched",
+        1,
+    );
+    for (altered, id) in [
+        (pending, "V2-RUNTIME-slice-reads-twice"),
+        (matched, "V2-RUNTIME-run-stdin"),
+    ] {
+        assert_ne!(altered, text);
+        let altered = Inventory::parse(&altered).expect("the copy parses");
+        assert_eq!(stale_cells(&altered, &judged), [id]);
+    }
+}
+
+/// Each run has a fresh world: one case run on both executors, in both orders,
+/// in one process gives one document every time, whose ordinals and grants
+/// count from the start. The leaf of the case admits exactly the invocations
+/// of one run, so counters kept from an earlier run would refuse a read.
+#[test]
+fn each_run_has_a_fresh_world() {
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let case = corpus_case(&corpus, "V2-RUNTIME-slice-limit-exact");
+    let expected = expected_target_run(case);
+    let mut dispatches: Vec<Vec<Dispatch>> = Vec::new();
+    for order in [
+        [Executor::Interpreter, Executor::Stepper],
+        [Executor::Stepper, Executor::Interpreter],
+    ] {
+        for executor in order {
+            for &quota in executor.quotas() {
+                let Observed::Observation(observation) =
+                    observe(case, executor, quota).expect("the case is observed")
+                else {
+                    panic!("{executor} at {quota} has no observation")
+                };
+                let document = observation.document.expect("a document");
+                assert_eq!(
+                    compare(&expected, &document),
+                    Ok(None),
+                    "{executor} at {quota}"
+                );
+                let run =
+                    decode_target_run(None, document.as_bytes()).expect("decodes");
+                let first =
+                    run.audit_trace.events.iter().find_map(|event| match event {
+                        Event::Host(event) => Some(event.invocation),
+                        _ => None,
+                    });
+                assert_eq!(first, Some(1), "{executor} at {quota}");
+                dispatches.extend(observation.dispatches);
+            }
+        }
+    }
+    assert_eq!(dispatches.len(), 4, "the stepper ran at two quotas, twice");
+    // The entry is invocation 2, after the one read of startup.
+    for run in &dispatches {
+        assert!(
+            run.iter().all(|dispatch| dispatch.invocation > 2),
+            "{run:?}"
+        );
+        assert_eq!(run, &dispatches[0]);
+    }
+}
+
+/// A scratch corpus holding a copy of the case `id` alone, whose stepper cell
+/// is `cell`. Answers the root of its cases.
+fn corpus_of(label: &str, id: &str, cell: &str) -> PathBuf {
+    let base = scratch_directory(label);
+    write(&base, "rules.tsv", &rules(&[(id, "active")]));
+    let windows = pending_owner(id, Column::Windows);
+    write(
+        &base,
+        "native-parity.tsv",
+        &format!(
+            "{PARITY_HEADER}\n{id}\t{cell}\tpending {windows}\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
+        ),
+    );
+    copy_dir(
+        &corpus_root().join("RUNTIME").join(id),
+        &base.join("cases/RUNTIME").join(id),
+    );
+    base.join("cases")
+}
+
+/// Runs the conformance runner on `cases`: its status and standard output.
+fn runner(cases: &Path) -> (Option<i32>, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_vibra-conformance"))
+        .args(["--root".as_ref(), cases.as_os_str()])
+        .output()
+        .expect("runner executes");
+    (
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+    )
+}
+
+/// A row that marks a refused case `matched` fails the runner, which names the
+/// case and the form. The same corpus with the row pending passes.
+#[test]
+fn a_failed_match_fails_the_runner() {
+    let id = "V2-RUNTIME-run-stdin";
+    let (status, stdout) =
+        runner(&corpus_of("refused-pending", id, "pending v0.0.3-m1"));
+    assert_eq!(status, Some(0), "{stdout}");
+    assert!(
+        stdout.contains("stepper: 0 matched, 0 pending, 1 unavailable, 0 failed"),
+        "{stdout}"
+    );
+
+    let (status, stdout) = runner(&corpus_of("refused-matched", id, "matched"));
+    assert_eq!(status, Some(1), "{stdout}");
+    let failure = stdout
+        .lines()
+        .find(|line| line.starts_with("DIFF FAIL "))
+        .expect("the failure is named");
+    assert!(
+        failure.contains(id)
+            && failure.contains("stepper")
+            && failure.contains("not lowered: "),
+        "{failure}"
+    );
+    assert!(
+        stdout.contains("stepper: 0 matched, 0 pending, 0 unavailable, 1 failed"),
+        "{stdout}"
+    );
+}
+
+/// What the stepper does decides a cell's count, and a difference is a failure
+/// whatever the cell says: a pending case that lowers and differs is named as
+/// a failure of lowering.
+#[test]
+fn a_cell_is_held_to_what_the_stepper_did() {
+    let id = "V2-RUNTIME-slice-reads-twice";
+    let none = ExecutorCounts::default();
+    for (cell, differs, expected) in [
+        ("matched", false, ExecutorCounts { matched: 1, ..none }),
+        (
+            "pending v0.0.2-m4",
+            false,
+            ExecutorCounts { pending: 1, ..none },
+        ),
+        ("matched", true, ExecutorCounts { failed: 1, ..none }),
+        (
+            "pending v0.0.2-m4",
+            true,
+            ExecutorCounts { failed: 1, ..none },
+        ),
+    ] {
+        let cases = corpus_of("stepper-cell", id, cell);
+        if differs {
+            let path = cases.join("RUNTIME").join(id).join("target-run.vibon");
+            let text = std::fs::read_to_string(&path).expect("the expectation reads");
+            let altered =
+                text.replacen("applicationCode: 0u8", "applicationCode: 9u8", 1);
+            assert_ne!(altered, text);
+            std::fs::write(&path, altered).expect("the copy is written");
+        }
+        let corpus = Corpus::discover(&cases).expect("the copy loads");
+        let inventory =
+            parity::read(cases.parent().expect("a root").join("native-parity.tsv"))
+                .expect("the inventory reads");
+        let report = ConformanceRunner::new(standard_dispatcher()).run(&corpus);
+        let stepper = &executor_reports(&corpus, &report, &inventory)[1];
+        assert_eq!(
+            stepper.status,
+            ExecutorStatus::Available(expected),
+            "{cell}, differs: {differs}"
+        );
+        assert_eq!(stepper.has_failures(), differs);
+        if let [failure] = stepper.failures.as_slice() {
+            assert_eq!(failure.case_id, id);
+            assert_eq!(failure.quota, Quota::Unbounded);
+            let difference = failure.difference.as_ref().expect("a difference");
+            assert_eq!(difference.path, "applicationCode");
+            assert_eq!(
+                failure.reason.contains("a failure of lowering"),
+                cell != "matched",
+                "{failure}"
+            );
+        }
+        let (status, stdout) = runner(&cases);
+        assert_eq!(status, Some(i32::from(differs)), "{stdout}");
+    }
 }

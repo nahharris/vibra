@@ -61,7 +61,7 @@ impl ProfileHandler for WorkspaceRunHandler {
 }
 
 /// The status of a run's result.
-const fn verdict(result: CommandResult) -> Verdict {
+pub(crate) const fn verdict(result: CommandResult) -> Verdict {
     match result {
         CommandResult::Ok => Verdict::Accepted,
         CommandResult::Diagnostics => Verdict::Refuted,

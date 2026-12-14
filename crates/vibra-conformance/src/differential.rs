@@ -5,13 +5,27 @@
 //! single observation comparison ([`crate::runner::same_observation`]). A
 //! mismatch names the executor, the quota, and the path of the first field
 //! that differs. Expected results are never produced from executor output.
+//!
+//! The stepper's arm prepares the case's target as `vibra run` does, lowers
+//! it, verifies the result, and steps it through the one launch sequence
+//! ([`run_stepper`]). A program the lowering refuses is unavailable, whole and
+//! by the name of the refused form. A program that lowers is compared, whatever
+//! its inventory cell says.
 
 use std::collections::BTreeMap;
 use std::fmt;
 
 use vibra_diagnostics::{Diagnostic, DiagnosticCode};
-use vibra_host::launch::decode_target_run;
+use vibra_exec::verified;
+use vibra_host::driver::Driver;
+use vibra_host::launch::{Dispatch, Watched, decode_target_run};
+use vibra_host::world::WorldDriver;
+use vibra_interp::MemoryBudget;
+use vibra_lower::{LowerError, Refusal, lower_with_leaves};
+use vibra_nexus::UNBOUNDED;
+use vibra_nexus_eval::Evaluator;
 use vibra_syntax::{DataNode, DataValue};
+use vibra_workspace::run::{PreparedTarget, RunOutcome, prepare_target};
 
 use crate::corpus::{Case, Corpus};
 use crate::interpret::InterpretHandler;
@@ -22,7 +36,7 @@ use crate::profile::{
     CaseObservation, ConformanceOperation, HandlerError, ProfileHandler,
 };
 use crate::runner::{CaseStatus, RunReport, same_document, same_observation};
-use crate::workspace_run::WorkspaceRunHandler;
+use crate::workspace_run::{WorkspaceRunHandler, verdict};
 use crate::workspace_test::WorkspaceTestHandler;
 
 /// One executor of the differential harness.
@@ -88,6 +102,14 @@ impl Quota {
             Self::One => "one",
         }
     }
+
+    /// The checkpoint transfers of one call of the dispatcher.
+    const fn checkpoints(self) -> u64 {
+        match self {
+            Self::Unbounded => UNBOUNDED,
+            Self::One => 1,
+        }
+    }
 }
 
 impl fmt::Display for Quota {
@@ -110,6 +132,10 @@ pub struct Observation {
     /// The observation document (`targetRun`, `result`, or `testRun`), when
     /// the run produced one.
     pub document: Option<String>,
+    /// Every host dispatch of the entry, in order, refused ones included and
+    /// the reads of startup not. `None` for an executor that records none.
+    /// What an executor measures of itself is no part of the comparison.
+    pub dispatches: Option<Vec<Dispatch>>,
 }
 
 impl Observation {
@@ -122,6 +148,20 @@ impl Observation {
             host_event: observation.host_event,
             diagnostics: observation.diagnostics,
             document,
+            dispatches: None,
+        }
+    }
+
+    /// What a run of a target observed, read as the `workspaceRun` handler
+    /// reads the interpreter's.
+    fn from_outcome(outcome: RunOutcome, dispatches: Vec<Dispatch>) -> Self {
+        let exhausted = outcome.limits_reached.iter().any(|limit| limit == "memory");
+        Self {
+            verdict: verdict(outcome.result),
+            host_event: exhausted.then_some(DiagnosticCode::RuntimeMemoryExhausted),
+            document: Some(outcome.document()),
+            diagnostics: outcome.diagnostics,
+            dispatches: Some(dispatches),
         }
     }
 }
@@ -197,14 +237,20 @@ impl fmt::Display for Mismatch {
     }
 }
 
-/// The counts of one available executor over the executable cases.
+/// The counts of one available executor over the executable cases. Each case
+/// is in exactly one of them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ExecutorCounts {
     /// Executable cases that matched their expectation.
     pub matched: usize,
-    /// Executable cases still marked pending for this executor.
+    /// Executable cases marked pending that the executor did not refuse and
+    /// that did not fail: a case that matches while its cell is not updated,
+    /// or one with no cell for this platform.
     pub pending: usize,
-    /// Executable cases that failed to match.
+    /// Executable cases marked pending that the executor refused.
+    pub unavailable: usize,
+    /// Executable cases that ran and differed, or that are marked matched and
+    /// produced nothing to compare.
     pub failed: usize,
 }
 
@@ -305,8 +351,12 @@ impl fmt::Display for ExecutorReport {
         match &self.status {
             ExecutorStatus::Available(counts) => write!(
                 formatter,
-                "{}: {} matched, {} pending, {} failed",
-                self.executor, counts.matched, counts.pending, counts.failed
+                "{}: {} matched, {} pending, {} unavailable, {} failed",
+                self.executor,
+                counts.matched,
+                counts.pending,
+                counts.unavailable,
+                counts.failed
             ),
             ExecutorStatus::Missing { reason } => {
                 write!(formatter, "{}: missing ({reason})", self.executor)
@@ -318,8 +368,7 @@ impl fmt::Display for ExecutorReport {
 /// Why an executor is missing in this build, if it is.
 const fn missing_reason(executor: Executor) -> Option<&'static str> {
     match executor {
-        Executor::Interpreter => None,
-        Executor::Stepper => Some("the execution-IR stepper is not available"),
+        Executor::Interpreter | Executor::Stepper => None,
         Executor::Native => Some("the native executable driver is not available"),
     }
 }
@@ -329,20 +378,27 @@ const fn missing_reason(executor: Executor) -> Option<&'static str> {
 /// missing-executor reason.
 ///
 /// The interpreter runs the case under its world once and ignores `quota`,
-/// because it has no scheduler. This function never modifies any file under
-/// the corpus root.
+/// because it has no scheduler. The stepper runs a `workspaceRun` case and
+/// answers [`Observed::Unavailable`] for the other operations. Each call
+/// captures the tree and reads the world from the case's files again, so no
+/// two runs share anything. This function never modifies any file under the
+/// corpus root.
 ///
 /// # Errors
 ///
 /// Returns [`HandlerError`] when loading the case's inputs or running its
-/// interpreter handler fails unexpectedly.
+/// interpreter handler fails unexpectedly, and when a program the lowering
+/// accepted cannot be stepped.
 pub fn observe(
     case: &Case,
     executor: Executor,
-    _quota: Quota,
+    quota: Quota,
 ) -> Result<Observed, HandlerError> {
     if let Some(reason) = missing_reason(executor) {
         return Ok(Observed::Missing(reason.to_owned()));
+    }
+    if executor == Executor::Stepper {
+        return observe_stepper(case, quota);
     }
     match case.manifest().operation {
         ConformanceOperation::WorkspaceRun => {
@@ -370,6 +426,122 @@ pub fn observe(
             "operation `{operation}` is not executable"
         ))),
     }
+}
+
+/// The stepper's arm of [`observe`].
+fn observe_stepper(case: &Case, quota: Quota) -> Result<Observed, HandlerError> {
+    let operation = case.manifest().operation;
+    if operation != ConformanceOperation::WorkspaceRun {
+        return Ok(Observed::Unavailable(format!(
+            "the stepper does not run operation `{operation}`"
+        )));
+    }
+    let snapshot = match case.snapshot()? {
+        Ok(snapshot) => snapshot,
+        Err(diagnostics) => {
+            return Ok(Observed::Observation(Box::new(
+                Observation::from_case_observation(
+                    CaseObservation::refuted(diagnostics),
+                    None,
+                ),
+            )));
+        }
+    };
+    let expectations = vibra_workspace::Expectations::default();
+    let target = match prepare_target(&snapshot, None, &expectations) {
+        Ok(target) => target,
+        // The check ended the run, so no executor has a part in it.
+        Err(ended) => {
+            return Ok(Observed::Observation(Box::new(Observation::from_outcome(
+                *ended,
+                Vec::new(),
+            ))));
+        }
+    };
+    let ran = run_stepper(
+        &target,
+        &mut WorldDriver::new(&case.host_world()?),
+        quota,
+        MemoryBudget::DEFAULT,
+        |driver| {
+            let output = driver.output();
+            (output.stdout.to_vec(), output.stderr.to_vec())
+        },
+    );
+    match ran {
+        Ok((outcome, dispatches)) => Ok(Observed::Observation(Box::new(
+            Observation::from_outcome(outcome, dispatches),
+        ))),
+        Err(StepperError::Refused(refusal)) => {
+            Ok(Observed::Unavailable(refusal.to_string()))
+        }
+        Err(StepperError::Defect(reason)) => Err(HandlerError::new(reason)),
+    }
+}
+
+/// Why the stepper did not run a target.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StepperError {
+    /// The lowering refused the program; the refusal names the form.
+    Refused(Refusal),
+    /// The lowering accepted the program and what it produced cannot be
+    /// stepped: a defect of the toolchain, which the text describes.
+    Defect(String),
+}
+
+impl fmt::Display for StepperError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Refused(refusal) => refusal.fmt(formatter),
+            Self::Defect(reason) => formatter.write_str(reason),
+        }
+    }
+}
+
+impl std::error::Error for StepperError {}
+
+/// Lowers and verifies `target`, and runs it on the stepper at `quota` through
+/// the one launch sequence, on a driver the caller gives and under `budget`.
+/// Answers the outcome and every host dispatch of the entry, in order.
+/// `output` reads the program's two streams of the driver once every grant is
+/// released, as for [`PreparedTarget::run_with`].
+///
+/// # Errors
+///
+/// [`StepperError`] when nothing ran: the driver was not called.
+pub fn run_stepper<D: Driver>(
+    target: &PreparedTarget,
+    driver: &mut D,
+    quota: Quota,
+    budget: MemoryBudget,
+    output: impl FnOnce(&D) -> (Vec<u8>, Vec<u8>),
+) -> Result<(RunOutcome, Vec<Dispatch>), StepperError> {
+    let leaves: Vec<&str> = target
+        .shape
+        .leaves
+        .iter()
+        .map(|leaf| leaf.name.as_str())
+        .collect();
+    let program =
+        lower_with_leaves(&target.program, &leaves).map_err(|error| match error {
+            LowerError::Refused(refusal, _) => StepperError::Refused(refusal),
+            LowerError::LeafCount { .. } | LowerError::Malformed(_) => {
+                StepperError::Defect(format!("the lowering failed: {error}"))
+            }
+        })?;
+    let program = verified(&program).map_err(|error| {
+        StepperError::Defect(format!("the lowered program does not verify: {error:?}"))
+    })?;
+    let code = Evaluator::from_verified(program).map_err(|error| {
+        StepperError::Defect(format!("the stepper rejects the program: {error:?}"))
+    })?;
+    let params = code.entry_params();
+    let mut watched = Watched {
+        entry: &mut code.entry(&params, quota.checkpoints(), budget.bytes),
+        dispatches: Vec::new(),
+    };
+    let outcome = target.run_with(driver, &mut watched, output);
+    Ok((outcome, watched.dispatches))
 }
 
 /// Compares two `@targetRun.v2` documents through [`same_observation`].
@@ -729,30 +901,48 @@ where
             Executor::Native => row.host_native_cell(),
             Executor::Interpreter => None,
         };
-        match cell {
-            Some(Cell::Pending { .. }) | None => counts.pending += 1,
-            Some(Cell::Matched) => {
-                let Some(case) = case_by_id.get(row.case.as_str()) else {
-                    counts.failed += 1;
-                    failures.push(ExecutorFailure::from_error(
-                        row.case.clone(),
-                        executor,
-                        executor
-                            .quotas()
-                            .first()
-                            .copied()
-                            .unwrap_or(Quota::Unbounded),
-                        "inventory row names a case not in the corpus".to_owned(),
-                    ));
-                    continue;
-                };
-                match check_case_at_all_quotas(case, executor, observer) {
-                    None => counts.matched += 1,
-                    Some(failure) => {
-                        counts.failed += 1;
-                        failures.push(failure);
-                    }
+        let Some(cell) = cell else {
+            counts.pending += 1;
+            continue;
+        };
+        let first_quota = executor
+            .quotas()
+            .first()
+            .copied()
+            .unwrap_or(Quota::Unbounded);
+        let judged = match case_by_id.get(row.case.as_str()) {
+            Some(case) => judge(case, executor, &mut *observer),
+            None => Judged::Failed(ExecutorFailure::from_error(
+                row.case.clone(),
+                executor,
+                first_quota,
+                "inventory row names a case not in the corpus".to_owned(),
+            )),
+        };
+        match (cell, judged) {
+            (Cell::Matched, Judged::Matched) => counts.matched += 1,
+            (Cell::Pending { .. }, Judged::Matched) => counts.pending += 1,
+            (Cell::Pending { .. }, Judged::Unavailable(_)) => counts.unavailable += 1,
+            (Cell::Matched, Judged::Unavailable(reason)) => {
+                counts.failed += 1;
+                failures.push(ExecutorFailure::from_error(
+                    row.case.clone(),
+                    executor,
+                    first_quota,
+                    format!(
+                        "marked matched, but the executor is unavailable: {reason}"
+                    ),
+                ));
+            }
+            (cell, Judged::Failed(mut failure)) => {
+                if !cell.is_matched() {
+                    failure.reason = format!(
+                        "marked pending, but not refused: a failure of lowering: {}",
+                        failure.reason
+                    );
                 }
+                counts.failed += 1;
+                failures.push(failure);
             }
         }
     }
@@ -763,59 +953,66 @@ where
     }
 }
 
-fn check_case_at_all_quotas<F>(
-    case: &Case,
-    executor: Executor,
-    observer: &mut F,
-) -> Option<ExecutorFailure>
+/// What an executor's runs of one case, at every quota it has, amount to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Judged {
+    /// Every run agrees with the case's one expectation.
+    Matched,
+    /// The executor refused the case at every quota, for this reason.
+    Unavailable(String),
+    /// A run differs or could not be compared: the first that did.
+    Failed(ExecutorFailure),
+}
+
+/// Runs `case` on `executor` at each of its quotas through `observer`, and
+/// compares each observation with the case's expectation. The inventory has no
+/// part in the answer.
+pub fn judge<F>(case: &Case, executor: Executor, mut observer: F) -> Judged
 where
     F: FnMut(&Case, Executor, Quota) -> Result<Observed, HandlerError>,
 {
-    let case_id = case.manifest().id.clone();
+    let mut ran = false;
+    let mut refused: Option<String> = None;
     for &quota in executor.quotas() {
+        let failed = |reason| {
+            Judged::Failed(ExecutorFailure::from_error(
+                case.manifest().id.clone(),
+                executor,
+                quota,
+                reason,
+            ))
+        };
         match observer(case, executor, quota) {
             Ok(Observed::Observation(observation)) => {
                 match compare_observation(case, executor, quota, &observation) {
-                    Ok(None) => {}
+                    Ok(None) => ran = true,
                     Ok(Some(mismatch)) => {
-                        return Some(ExecutorFailure::from_mismatch(case_id, mismatch));
-                    }
-                    Err(error) => {
-                        return Some(ExecutorFailure::from_error(
-                            case_id, executor, quota, error,
+                        return Judged::Failed(ExecutorFailure::from_mismatch(
+                            case.manifest().id.clone(),
+                            mismatch,
                         ));
                     }
+                    Err(error) => return failed(error),
                 }
             }
-            Ok(Observed::Unavailable(reason)) => {
-                return Some(ExecutorFailure::from_error(
-                    case_id,
-                    executor,
-                    quota,
-                    format!("executor unavailable: {reason}"),
-                ));
-            }
+            Ok(Observed::Unavailable(reason)) => refused = Some(reason),
             Ok(Observed::Missing(reason)) => {
-                return Some(ExecutorFailure::from_error(
-                    case_id,
-                    executor,
-                    quota,
-                    format!("executor missing: {reason}"),
-                ));
+                return failed(format!("executor missing: {reason}"));
             }
-            Err(error) => {
-                return Some(ExecutorFailure::from_error(
-                    case_id,
-                    executor,
-                    quota,
-                    format!("observation error: {error}"),
-                ));
-            }
+            Err(error) => return failed(format!("observation error: {error}")),
+        }
+        if let (true, Some(reason)) = (ran, &refused) {
+            return failed(format!(
+                "the executor ran the case at one quota and refused it at another: \
+                 {reason}"
+            ));
         }
     }
-    None
+    match refused {
+        Some(reason) => Judged::Unavailable(reason),
+        None => Judged::Matched,
+    }
 }
-
 fn expected_document_spec(case: &Case) -> Option<(&'static str, &str)> {
     let expect = &case.manifest().expectations;
     match case.manifest().operation {

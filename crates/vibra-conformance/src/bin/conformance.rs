@@ -1,7 +1,8 @@
 //! The conformance runner's command line: `vibra-conformance [--root <dir>]`.
 //!
-//! It runs every case of the corpus, prints one line per case and one count
-//! line per profile, and exits 0 only when every case passed. It is a CI
+//! It runs every case of the corpus, prints one line per case, one count line
+//! per profile, and one per executor of the differential harness, and exits 0
+//! only when every case passed and no executor failed a case. It is a CI
 //! adapter, not the user-facing `vibra` command, and it has no option that
 //! writes an expectation.
 
