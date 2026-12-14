@@ -22,8 +22,20 @@ Crates: `vibra-ir`, `vibra-exec`, `vibra-lower`, `vibra-nexus`,
 ## Files owned
 
 - `docs/roadmap/v0.0.2/m4/evidence/fix-semantics.md`
-- the files the findings name, listed here by the integrator before the
-  step starts
+- `crates/vibra-exec/src/verify.rs`: P-01, N-03, P-04
+- `crates/vibra-nexus-bridge/src/{abi,admission,entry,generated,routines}.rs`:
+  P-02, P-03, P-04, P-06, P-07
+- `crates/vibra-nexus/src/{context,lib}.rs`: N-02, P-03
+- `crates/vibra-codegen/src/{descriptor,emit}.rs`: Q-02
+- `crates/vibra-host/src/launch_data.rs`: N-01, N-04
+- `crates/vibra-ir/src/{constant,module_set}.rs`: Q-03, task 3
+- `crates/vibra-lower/src/{emit,layout,lib}.rs`: Q-01, Q-05, task 3
+- `crates/vibra-build/src/{error,pipeline,system}.rs`: Q-04, Q-05, Q-06
+- `crates/vibra-conformance/tests/it/architecture_boundary.rs`: Q-08
+- the tests of these crates, P-05 and Q-09 among them
+- `docs/roadmap/v0.0.2/m4/architecture.md`: I2, I13, Q-08; the guides
+  [26](26-build-pipeline.md) (Q-05, Q-10) and
+  [27](27-archive-link.md) (Q-07)
 
 ## Ordered tasks
 
@@ -33,16 +45,19 @@ Crates: `vibra-ir`, `vibra-exec`, `vibra-lower`, `vibra-nexus`,
    fix changes no slice expectation.
 2. Record each tabled finding with its owner; a tabled finding about a
    form of the slice is a row of the gap inventory's notes for step 33.
-3. An unused implementation of a host interface stops refusing a call on a
-   grant (Hannah's decision, beside the findings). A value of a package's
-   type becomes an interface value only by `Expr::WidenToInterface`, so a
-   receiver of a host interface can hold a type that implements it only
-   when a body the entry reaches widens a value to that interface. Without
-   one, the call's target is the host-bound member, whatever the set
-   implements. The theory is rapid type analysis: the targets and the
-   reachable bodies are one least fixed point. Invariant: the checker's
-   flow facts keep every target they have, and a program with a reachable
-   widening is refused as before.
+3. After the fix of Q-03, an unused implementation of a host interface
+   stops refusing a call on a grant (Hannah's decision, beside the
+   findings). A value of a package's type becomes a value of a host
+   interface only by `Expr::WidenToInterface`, since a constant holds no
+   value of an interface with operations; a constant can hold a value of
+   any other interface, and the rule does not cover those. So a receiver
+   of a host interface can hold a type that implements it only when a body
+   the entry reaches widens a value to that interface. Without one, the
+   call's target is the host-bound member, whatever the set implements.
+   The theory is rapid type analysis: the targets and the reachable bodies
+   are one least fixed point. Invariant: the checker's flow facts keep
+   every target they have, and a program with a reachable widening is
+   refused as before.
 
 ## Test matrix
 
