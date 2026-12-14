@@ -146,6 +146,14 @@ fn inst_text(f: &mut Formatter<'_>, inst: &Inst) -> fmt::Result {
             write!(f, "{} = function f{} ", slot(*dst), function.0)?;
             slots(f, captures)
         }
+        Inst::Plan {
+            dst,
+            function,
+            captures,
+        } => {
+            write!(f, "{} = plan f{} ", slot(*dst), function.0)?;
+            slots(f, captures)
+        }
     }
 }
 
@@ -210,6 +218,9 @@ fn callee_text(callee: Callee) -> String {
     match callee {
         Callee::Direct(id) => format!("f{}", id.0),
         Callee::Indirect(held) => format!("*{}", slot(held)),
+        Callee::Plan { plan, origin } => {
+            format!("await {} {}", slot(plan), origin_text(origin))
+        }
     }
 }
 

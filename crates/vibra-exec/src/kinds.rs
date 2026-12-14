@@ -44,6 +44,8 @@ pub enum InstKind {
     Variant,
     /// [`Inst::Function`].
     Function,
+    /// [`Inst::Plan`].
+    Plan,
     /// [`Terminator::Jump`].
     Jump,
     /// [`Terminator::Branch`].
@@ -62,6 +64,8 @@ pub enum InstKind {
     Trap,
     /// An entry with parameters: a non-empty [`Program::entry_params`].
     EntryParams,
+    /// A [`Callee::Plan`] under a Call or TailCall.
+    Await,
 }
 
 impl Inst {
@@ -80,11 +84,27 @@ impl Inst {
             Self::Cell { .. } => InstKind::Cell,
             Self::Variant { .. } => InstKind::Variant,
             Self::Function { .. } => InstKind::Function,
+            Self::Plan { .. } => InstKind::Plan,
         }
     }
 }
 
 impl Terminator {
+    /// Whether the transfer starts a fresh invocation.
+    #[must_use]
+    pub const fn is_await(&self) -> bool {
+        matches!(
+            self,
+            Self::Call {
+                callee: Callee::Plan { .. },
+                ..
+            } | Self::TailCall {
+                callee: Callee::Plan { .. },
+                ..
+            }
+        )
+    }
+
     /// The terminator's kind.
     #[must_use]
     pub const fn kind(&self) -> InstKind {
@@ -145,6 +165,7 @@ impl InstKind {
         Self::Cell,
         Self::Variant,
         Self::Function,
+        Self::Plan,
         Self::Jump,
         Self::Branch,
         Self::Switch,
@@ -154,6 +175,7 @@ impl InstKind {
         Self::Return,
         Self::Trap,
         Self::EntryParams,
+        Self::Await,
     ];
 
     /// The kind's name, as an executor that does not support it reports it:
@@ -172,6 +194,7 @@ impl InstKind {
             Self::Cell => "Cell",
             Self::Variant => "Variant",
             Self::Function => "Function",
+            Self::Plan => "Plan",
             Self::Jump => "Jump",
             Self::Branch => "Branch",
             Self::Switch => "Switch",
@@ -181,6 +204,7 @@ impl InstKind {
             Self::Return => "Return",
             Self::Trap => "Trap",
             Self::EntryParams => "EntryParams",
+            Self::Await => "Await",
         }
     }
 
@@ -347,6 +371,59 @@ impl InstKind {
                         true,
                         1,
                         vec![block(Vec::new(), ret(0))],
+                    ),
+                ],
+                FuncId(0),
+            ),
+            Self::Plan => Program::new(
+                vec![
+                    Function::new(
+                        "main",
+                        0,
+                        false,
+                        2,
+                        vec![block(
+                            vec![
+                                i64_scalar(0),
+                                Inst::Plan {
+                                    dst: Slot(1),
+                                    function: FuncId(1),
+                                    captures: vec![Slot(0)],
+                                },
+                            ],
+                            ret(1),
+                        )],
+                    ),
+                    identity(),
+                ],
+                FuncId(0),
+            ),
+            // An argument supplies the plan, so an executor missing both
+            // kinds still has to reject this program specifically for Await.
+            Self::Await => Program::new(
+                vec![
+                    Function::new(
+                        "main",
+                        0,
+                        false,
+                        1,
+                        vec![block(vec![i64_scalar(0)], ret(0))],
+                    ),
+                    Function::new(
+                        "runPlan",
+                        1,
+                        false,
+                        1,
+                        vec![block(
+                            vec![],
+                            Terminator::TailCall {
+                                callee: Callee::Plan {
+                                    plan: Slot(0),
+                                    origin: OriginId::NONE,
+                                },
+                                args: vec![],
+                            },
+                        )],
                     ),
                 ],
                 FuncId(0),
@@ -561,6 +638,19 @@ pub const RULES: &[(InstKind, &[&str])] = &[
             "WriteOfFull",
         ],
     ),
+    (
+        InstKind::Plan,
+        &[
+            "UnknownFunction",
+            "DirectCallNeedsEnvironment",
+            "Arity",
+            "ClassMismatch",
+            "ConsumedTwice",
+            "UnknownSlot",
+            "ReadOfEmpty",
+            "WriteOfFull",
+        ],
+    ),
     (InstKind::Jump, &["UnknownBlock"]),
     (
         InstKind::Branch,
@@ -618,4 +708,17 @@ pub const RULES: &[(InstKind, &[&str])] = &[
     (InstKind::Return, &["UnknownSlot", "ReadOfEmpty"]),
     (InstKind::Trap, &["UnknownOrigin"]),
     (InstKind::EntryParams, &["EntryParamCount", "ClassMismatch"]),
+    (
+        InstKind::Await,
+        &[
+            "UnknownOrigin",
+            "ClassMismatch",
+            "Arity",
+            "ConsumedTwice",
+            "UnknownSlot",
+            "ReadOfEmpty",
+            "WriteOfFull",
+            "UnknownBlock",
+        ],
+    ),
 ];

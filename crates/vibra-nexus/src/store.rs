@@ -27,6 +27,9 @@ use vibra_ir::arena::{
     STRIDE_BYTES, STRIDE_CELLS, STRIDE_CHARS, cells_offset, class, header, kind,
 };
 
+/// Cells before a function or plan's captures: function, frame size, arity.
+pub(crate) const FUNCTION_HEADER: u32 = 3;
+
 /// The first offset a block may have. Offset `0` is never a value.
 const BASE: u32 = 32;
 /// The smallest and largest block sizes, as powers of two.
@@ -245,7 +248,7 @@ impl Store {
     ///
     /// [`StoreError::Exhausted`] when the limit or the host does not admit the
     /// block, and [`StoreError::Fault`] for a stride that is no layout and for
-    /// the sealed kind, which no build makes.
+    /// a grant or a plan, which only their own constructors make.
     pub fn alloc(
         &mut self,
         kind: u8,
@@ -253,7 +256,7 @@ impl Store {
         len: u32,
         variant: u32,
     ) -> Done<Ref> {
-        if kind == kind::GRANT {
+        if matches!(kind, kind::GRANT | kind::PLAN) {
             return Err(StoreError::Fault);
         }
         self.allocate(kind, stride, len, variant)
@@ -272,6 +275,61 @@ impl Store {
         let value = self.allocate(kind::GRANT, STRIDE_CELLS, 1, 0)?;
         self.write_cell(value, 1, 0, Cell::i64(u64::from(index)))?;
         Ok(value)
+    }
+
+    /// Builds the entire plan before publishing its handle. Like a
+    /// function value it starts with the function, frame size and arity.
+    /// No public store operation can write its cells.
+    pub(crate) fn plan(
+        &mut self,
+        function: u32,
+        slots: u32,
+        captures: &[Cell],
+    ) -> Done<Ref> {
+        let count = u32::try_from(captures.len()).map_err(|_| StoreError::Exhausted)?;
+        let len = count
+            .checked_add(FUNCTION_HEADER)
+            .ok_or(StoreError::Exhausted)?;
+        let value = self.allocate(kind::PLAN, STRIDE_CELLS, len, 0)?;
+        let header = [function, slots, count].map(|field| Cell::i64(u64::from(field)));
+        for (index, cell) in
+            (0..len).zip(header.into_iter().chain(captures.iter().copied()))
+        {
+            self.write_cell(value, len, index, cell)?;
+        }
+        Ok(value)
+    }
+
+    /// Copies the plan's operands for one invocation. Take a reference
+    /// for each before a tail transfer can release the plan itself.
+    pub(crate) fn plan_operands(&mut self, value: Ref) -> Done<(u32, u32, Vec<Cell>)> {
+        if self.kind(value)? != kind::PLAN {
+            return Err(StoreError::Fault);
+        }
+        let len = self.layout(value, STRIDE_CELLS)?;
+        let field = |index| {
+            let cell = self.read_cell(value, len, index)?;
+            u32::try_from(cell.bits).map_err(|_| StoreError::Fault)
+        };
+        let (function, slots, count) = (field(0)?, field(1)?, field(2)?);
+        if count > slots || count.checked_add(FUNCTION_HEADER) != Some(len) {
+            return Err(StoreError::Fault);
+        }
+        let mut operands = Vec::new();
+        operands
+            .try_reserve_exact(count as usize)
+            .map_err(|_| StoreError::Exhausted)?;
+        for index in FUNCTION_HEADER..len {
+            let cell = self.read_cell(value, len, index)?;
+            if let Err(error) = self.dup_cell(cell) {
+                for kept in operands {
+                    self.drop_cell(kept)?;
+                }
+                return Err(error);
+            }
+            operands.push(cell);
+        }
+        Ok((function, slots, operands))
     }
 
     /// The entry of the token table a sealed object names.
@@ -500,7 +558,7 @@ impl Store {
 
     /// The component count of a cells-layout value that is not sealed.
     fn open_cells(&self, value: Ref) -> Done<u32> {
-        if self.kind(value)? == kind::GRANT {
+        if matches!(self.kind(value)?, kind::GRANT | kind::PLAN) {
             return Err(StoreError::Fault);
         }
         self.layout(value, STRIDE_CELLS)

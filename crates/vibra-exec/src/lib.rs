@@ -27,9 +27,10 @@
 //! A slot is *empty* or *full*. An instruction that writes a slot requires it
 //! to be empty; an instruction that reads one requires it to be full. Operands
 //! are **consumed** (moved out, leaving the slot empty) by [`Inst::Move`],
-//! [`Inst::Build`], [`Inst::Function`], [`Terminator::Call`],
+//! [`Inst::Build`], [`Inst::Function`], [`Inst::Plan`], [`Terminator::Call`],
 //! [`Terminator::TailCall`], and [`Terminator::Return`], and **borrowed** by
-//! everything else. [`Inst::Drop`] accepts a slot in any state and leaves it
+//! everything else. A callee slot is always borrowed, including a plan at
+//! either kind of call. [`Inst::Drop`] accepts a slot in any state and leaves it
 //! empty, which is how a lowering reconciles the two arms of a branch. A frame
 //! that ends, by a return or a tail transfer, releases whatever it still owns.
 //!
@@ -449,6 +450,15 @@ pub enum Inst {
         /// The captured values, in order.
         captures: Vec<Slot>,
     },
+    /// Builds an immutable plan over a direct callee. No frame is entered.
+    Plan {
+        /// The empty slot that receives the plan.
+        dst: Slot,
+        /// The procedure body, with no environment.
+        function: FuncId,
+        /// Consumed operands, in parameter order.
+        captures: Vec<Slot>,
+    },
 }
 
 /// What a call invokes.
@@ -459,6 +469,13 @@ pub enum Callee {
     Direct(FuncId),
     /// The function value in a borrowed slot.
     Indirect(Slot),
+    /// An `await` of a borrowed plan, with no further arguments.
+    Plan {
+        /// The slot holding the plan.
+        plan: Slot,
+        /// Where the `await` was written.
+        origin: OriginId,
+    },
 }
 
 /// How a block ends.
@@ -677,8 +694,9 @@ impl Program {
     }
 
     /// The kinds the program holds: the kind of each instruction and of each
-    /// terminator of every function, and [`InstKind::EntryParams`] when the
-    /// entry has parameters, in the order of [`InstKind::ALL`].
+    /// terminator, [`InstKind::Await`] for plan callees, and
+    /// [`InstKind::EntryParams`] for entry parameters, in the order of
+    /// [`InstKind::ALL`].
     #[must_use]
     pub fn kinds(&self) -> BTreeSet<InstKind> {
         let entry_params =
@@ -692,6 +710,7 @@ impl Program {
                     .iter()
                     .map(Inst::kind)
                     .chain(std::iter::once(block.term.kind()))
+                    .chain(block.term.is_await().then_some(InstKind::Await))
             })
             .chain(entry_params)
             .collect()

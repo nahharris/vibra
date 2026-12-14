@@ -13,7 +13,9 @@
 //! - **V3** every block, slot, function, constant, module value, origin, and
 //!   registry row an instruction or terminator names exists;
 //! - **V4** a direct call names a function without an environment and passes
-//!   exactly its parameters; a function value names a function with one; a
+//!   exactly its parameters, as does a plan at construction; an await
+//!   borrows a plan and supplies no further arguments; a function value
+//!   names a function with an environment; a
 //!   scalar operation passes exactly its operands, and so does an intrinsic
 //!   of a row of [`crate::INTRINSIC_ROWS`]; no build names a sealed kind;
 //!   every parameter of the entry holds a reference; and every operand,
@@ -67,6 +69,8 @@ pub enum ExpectedClass {
     IntScalar,
     /// A reference to an arena object.
     Ref,
+    /// A reference to a plan. Unknown references are checked on transfer.
+    Plan,
 }
 
 impl ExpectedClass {
@@ -74,6 +78,7 @@ impl ExpectedClass {
         match self {
             Self::Scalar(class) => ClassMask::from_scalar(class),
             Self::IntScalar => ClassMask::INT_SCALAR,
+            Self::Plan => ClassMask::PLAN,
             Self::Ref => ClassMask::REF,
         }
     }
@@ -226,7 +231,11 @@ impl ClassMask {
     const I64: Self = Self(1 << 1);
     const F32: Self = Self(1 << 2);
     const F64: Self = Self(1 << 3);
-    const REF: Self = Self(1 << 4);
+    // Both are reference cells. Keep their provenance through copies,
+    // joins and parameter constraints to reject an await of a known tuple.
+    const OBJECT: Self = Self(1 << 4);
+    const PLAN: Self = Self(1 << 5);
+    const REF: Self = Self(Self::OBJECT.0 | Self::PLAN.0);
     const INT_SCALAR: Self = Self(Self::I32.0 | Self::I64.0);
     const ALL: Self =
         Self(Self::I32.0 | Self::I64.0 | Self::F32.0 | Self::F64.0 | Self::REF.0);
@@ -496,7 +505,7 @@ impl Checker<'_> {
         // one, a reference either way; of any other function's parameter
         // nothing is known but what its callers pass.
         let filled = if self.id == self.program.entry {
-            ClassMask::REF
+            ClassMask::OBJECT
         } else {
             ClassMask::ANY
         };
@@ -508,7 +517,7 @@ impl Checker<'_> {
         if self.function.env
             && let Some(env_slot) = entry.get_mut(params)
         {
-            *env_slot = State::Full(SlotInfo::known(ClassMask::REF));
+            *env_slot = State::Full(SlotInfo::known(ClassMask::OBJECT));
         }
         // The state on entry to each block, once some path has reached it.
         let mut reached: Vec<Option<Vec<State>>> =
@@ -607,7 +616,7 @@ impl Checker<'_> {
                         .summaries
                         .get(id.index())
                         .map_or(ClassMask::ANY, |summary| summary.return_mask),
-                    Callee::Indirect(_) => ClassMask::ANY,
+                    Callee::Indirect(_) | Callee::Plan { .. } => ClassMask::ANY,
                 };
                 write(state, *dst, SlotInfo::known(returned))?;
                 out.push((*resume, state.to_vec()));
@@ -657,7 +666,7 @@ impl Checker<'_> {
                 if self.program.constants.get(constant.index()).is_none() {
                     return Err(VerifyErrorKind::UnknownConstant(constant.0));
                 }
-                write(state, *dst, SlotInfo::known(ClassMask::REF))
+                write(state, *dst, SlotInfo::known(ClassMask::OBJECT))
             }
             Inst::Copy { dst, src } => {
                 let info = read(state, *src)?;
@@ -727,7 +736,7 @@ impl Checker<'_> {
                     return Err(VerifyErrorKind::SealedKindBuilt(*kind));
                 }
                 consume(state, cells)?;
-                write(state, *dst, SlotInfo::known(ClassMask::REF))
+                write(state, *dst, SlotInfo::known(ClassMask::OBJECT))
             }
             Inst::Cell { dst, object, .. } => {
                 let info = read(state, *object)?;
@@ -738,6 +747,19 @@ impl Checker<'_> {
                 let info = read(state, *object)?;
                 self.require_class(*object, info, ExpectedClass::Ref)?;
                 write(state, *dst, SlotInfo::known(ClassMask::I32))
+            }
+            Inst::Plan {
+                dst,
+                function,
+                captures,
+            } => {
+                // The destination must already be empty, even when it
+                // appears among the captures consumed by the direct call.
+                if *slot_state(state, *dst)? != State::Empty {
+                    return Err(VerifyErrorKind::WriteOfFull(*dst));
+                }
+                self.callee(state, Callee::Direct(*function), captures)?;
+                write(state, *dst, SlotInfo::known(ClassMask::PLAN))
             }
             Inst::Function {
                 dst,
@@ -754,7 +776,7 @@ impl Checker<'_> {
                     ));
                 }
                 consume(state, captures)?;
-                write(state, *dst, SlotInfo::known(ClassMask::REF))
+                write(state, *dst, SlotInfo::known(ClassMask::OBJECT))
             }
         }
     }
@@ -787,6 +809,21 @@ impl Checker<'_> {
                     }
                 }
                 Ok(())
+            }
+            Callee::Plan { plan, origin } => {
+                self.origin(origin)?;
+                if args.contains(&plan) {
+                    return Err(VerifyErrorKind::ConsumedTwice(plan));
+                }
+                if !args.is_empty() {
+                    return Err(VerifyErrorKind::Arity {
+                        expected: 0,
+                        found: args.len(),
+                    });
+                }
+                let info = read(state, plan)?;
+                self.require_class(plan, info, ExpectedClass::Ref)?;
+                self.require_class(plan, info, ExpectedClass::Plan)
             }
             // The arity of a function value is known only when it is called,
             // and the runtime checks it there.
@@ -856,6 +893,7 @@ const fn tighter_expected(
         (Some(ExpectedClass::Scalar(class)), ExpectedClass::IntScalar) => {
             ExpectedClass::Scalar(class)
         }
+        (Some(ExpectedClass::Plan), ExpectedClass::Ref) => ExpectedClass::Plan,
         _ => incoming,
     }
 }

@@ -57,7 +57,7 @@ fn fitting(class: ExpectedClass) -> ValueClass {
     match class {
         ExpectedClass::Scalar(class) => ValueClass::Scalar(class),
         ExpectedClass::IntScalar => ValueClass::Scalar(ScalarClass::I32),
-        ExpectedClass::Ref => ValueClass::Ref,
+        ExpectedClass::Ref | ExpectedClass::Plan => ValueClass::Ref,
     }
 }
 

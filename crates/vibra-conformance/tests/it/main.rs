@@ -26,6 +26,7 @@ mod index_integrity;
 mod interpret;
 mod manifest;
 mod name_profile;
+mod plan_ordinals;
 mod projection;
 mod rules_directory;
 mod runner;

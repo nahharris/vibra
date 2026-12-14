@@ -94,7 +94,18 @@ impl Run<'_> {
         ctx: &mut Context<'_>,
         bindings: &[(String, Option<GrantToken>)],
     ) -> Entered {
-        let outcome = match self.fill(ctx, bindings) {
+        self.enter_in_at(ctx, bindings, 1)
+    }
+
+    /// Runs in a fresh context after startup has assigned the entry its
+    /// ordinal. With no startup reads, [`Run::enter_in`] starts at one.
+    pub fn enter_in_at(
+        &self,
+        ctx: &mut Context<'_>,
+        bindings: &[(String, Option<GrantToken>)],
+        first_invocation: u64,
+    ) -> Entered {
+        let outcome = match self.fill(ctx, bindings, first_invocation) {
             Ok(()) => self.dispatch(ctx),
             Err(Unfilled::Unbound(leaf)) => {
                 return Entered::Trap {
@@ -125,7 +136,9 @@ impl Run<'_> {
         &self,
         ctx: &mut Context<'_>,
         bindings: &[(String, Option<GrantToken>)],
+        first_invocation: u64,
     ) -> Result<(), Unfilled> {
+        ctx.record_startup_reads(first_invocation)?;
         ctx.enter(self.entry, self.slots)?;
         for (slot, param) in (0_u32..).zip(self.params) {
             let bound = bindings
@@ -218,12 +231,12 @@ impl Entry for Run<'_> {
     fn enter(
         &mut self,
         bindings: &[(String, Option<GrantToken>)],
-        _first_invocation: u64,
+        first_invocation: u64,
         host: &mut dyn HostContext,
     ) -> Result<Entered, Self::Other> {
         let globals = usize::try_from(self.globals).unwrap_or(usize::MAX);
         let mut ctx = Context::new(self.limit, globals, host);
-        Ok(self.enter_in(&mut ctx, bindings))
+        Ok(self.enter_in_at(&mut ctx, bindings, first_invocation))
     }
 }
 
@@ -365,6 +378,178 @@ mod tests {
 
     const fn recorded(trap: Trap) -> Option<crate::Trap> {
         Some(crate::Trap { trap, origin: 0 })
+    }
+
+    #[test]
+    fn atk_native_plan_immutable() {
+        use crate::StoreError;
+        use vibra_ir::arena::STRIDE_CELLS;
+
+        let mut host = Refusing::default();
+        let mut ctx = Context::new(LIMIT, 0, &mut host);
+        ctx.enter(0, 4).unwrap();
+        // Both a scalar and a reference. Only the plan owns the text
+        // between awaits, so a shallow copy into a frame loses it.
+        ctx.scalar(0, class::I32, 17).unwrap();
+        ctx.constant_text(1, kind::STR, "kept").unwrap();
+        let text = ctx.slot(1).unwrap();
+        ctx.plan(2, 1, 2, &[0, 1]).unwrap();
+        let plan = ctx.slot(2).unwrap().as_ref().unwrap();
+        assert_eq!(ctx.store().kind(plan), Ok(kind::PLAN));
+        assert_eq!(
+            ctx.store().alloc(kind::PLAN, STRIDE_CELLS, 0, 0),
+            Err(StoreError::Fault)
+        );
+        assert_eq!(
+            ctx.store().set_cell(plan, 0, Cell::i64(7)),
+            Err(StoreError::Fault)
+        );
+        let bytes = ctx.store().arena_bytes().to_vec();
+        for ordinal in [2, 3] {
+            ctx.await_plan(2, 9, 3, 4).unwrap();
+            assert_eq!(ctx.function(), Ok(1));
+            assert_eq!(
+                ctx.invocation(),
+                Ok(crate::Invocation {
+                    ordinal,
+                    parent: Some(1),
+                    origin: 9,
+                })
+            );
+            assert_eq!(ctx.slot(0), Ok(Cell::i32(17)));
+            assert_eq!(ctx.slot(1), Ok(text));
+            assert_eq!(
+                ctx.store().text(text.as_ref().unwrap()).as_deref(),
+                Ok("kept")
+            );
+            assert_eq!(ctx.ret(0), Ok(false));
+            assert_eq!(ctx.resume(), Ok(4));
+            assert_eq!(ctx.slot(3), Ok(Cell::i32(17)));
+            ctx.drop_slot(3).unwrap();
+            assert_eq!(ctx.store().arena_bytes(), bytes);
+        }
+        ctx.drop_slot(2).unwrap();
+        assert_eq!(ctx.ret(0), Ok(true));
+        assert_eq!(ctx.live_size(), 0);
+    }
+
+    #[test]
+    fn a_non_plan_traps_at_the_await_without_changing_the_frame() {
+        for tail in [false, true] {
+            let mut host = Refusing::default();
+            let mut ctx = Context::new(LIMIT, 0, &mut host);
+            ctx.enter(0, 2).unwrap();
+            ctx.build(0, kind::TUPLE, 0, &[]).unwrap();
+            let bytes = ctx.store().arena_bytes().to_vec();
+            let answer = if tail {
+                ctx.tail_await(0, 7)
+            } else {
+                ctx.await_plan(0, 7, 1, 2)
+            };
+            assert_eq!(answer, Err(Halt::Trap));
+            assert_eq!(
+                ctx.trap_record(),
+                Some(crate::Trap {
+                    trap: Trap::InvalidCheckedProgram,
+                    origin: 7
+                })
+            );
+            assert_eq!(ctx.depth(), 1);
+            assert_eq!(ctx.resume(), Ok(0));
+            assert_eq!(ctx.store().arena_bytes(), bytes);
+        }
+    }
+
+    #[test]
+    fn a_tail_await_keeps_captured_references_after_releasing_the_plan() {
+        let mut host = Refusing::default();
+        let mut ctx = Context::new(LIMIT, 0, &mut host);
+        ctx.enter(0, 2).unwrap();
+        let grant = ctx.install_grant(TOKEN).unwrap();
+        ctx.set_slot(0, grant).unwrap();
+        ctx.plan(1, 2, 1, &[0]).unwrap();
+        ctx.tail_await(1, 8).unwrap();
+        let kept = ctx.slot(0).unwrap();
+        assert_eq!(ctx.token_of(kept), Ok(TOKEN));
+        ctx.drop_slot(0).unwrap();
+        assert_eq!(ctx.ret(0), Ok(true));
+        assert_eq!(ctx.live_size(), 0);
+        assert_eq!(ctx.stats().max_depth, 1);
+    }
+
+    #[test]
+    fn ordinary_transfers_inherit_the_await_including_its_origin() {
+        let mut host = Refusing::default();
+        let mut ctx = Context::new(LIMIT, 0, &mut host);
+        ctx.record_startup_reads(5).unwrap();
+        assert_eq!(ctx.last_invocation(), 4);
+        ctx.enter(0, 2).unwrap();
+        ctx.plan(0, 1, 3, &[]).unwrap();
+        ctx.await_plan(0, 12, 1, 3).unwrap();
+        let invocation = crate::Invocation {
+            ordinal: 6,
+            parent: Some(5),
+            origin: 12,
+        };
+        assert_eq!(ctx.invocation(), Ok(invocation));
+        ctx.call(2, 2, &[], 0, 1).unwrap();
+        assert_eq!(ctx.invocation(), Ok(invocation));
+        ctx.tail_call(3, 2, &[]).unwrap();
+        assert_eq!(ctx.invocation(), Ok(invocation));
+        ctx.make_function(0, 4, 2, 0, &[]).unwrap();
+        ctx.call_value(0, &[], 1, 1).unwrap();
+        assert_eq!(ctx.invocation(), Ok(invocation));
+        ctx.tail_call_value(0, &[]).unwrap();
+        assert_eq!(ctx.invocation(), Ok(invocation));
+        ctx.scalar(1, class::I32, 7).unwrap();
+        for slot in [1, 1, 0] {
+            assert_eq!(ctx.ret(slot), Ok(false));
+        }
+        assert_eq!(
+            ctx.invocation(),
+            Ok(crate::Invocation {
+                ordinal: 5,
+                parent: None,
+                origin: 0
+            })
+        );
+        assert_eq!(ctx.last_invocation(), 6);
+        assert_eq!(ctx.ret(1), Ok(true));
+        assert_eq!(ctx.live_size(), 0);
+    }
+
+    #[test]
+    fn exhaustion_does_not_leak_a_copy_of_a_capture() {
+        for tail in [false, true] {
+            let mut host = Refusing::default();
+            let mut ctx = Context::new(1024, 0, &mut host);
+            ctx.enter(0, 2).unwrap();
+            ctx.constant_text(0, kind::STR, "kept").unwrap();
+            ctx.plan(1, 1, 1024, &[0]).unwrap();
+            let result = if tail {
+                ctx.tail_await(1, 0)
+            } else {
+                ctx.await_plan(1, 0, 0, 1)
+            };
+            assert_eq!(result, Err(Halt::Exhausted));
+            if !tail {
+                assert_eq!(ctx.ret(0), Ok(true));
+            }
+            assert_eq!(ctx.live_size(), 0);
+            assert_eq!(ctx.trap_record(), None);
+        }
+    }
+
+    #[test]
+    fn a_zero_entry_ordinal_is_an_invalid_host_value_before_any_step() {
+        let code = Hand {
+            end: |ctx: &mut Context<'_>| exit_code_of(ctx, 7),
+        };
+        let mut host = Refusing::default();
+        let mut run = run_of(&code, &[]);
+        run.limit = 0;
+        let ended = run.enter(&[], 0, &mut host).unwrap();
+        assert_eq!(trap_of(&ended), Some((Trap::InvalidHostValue, None)));
     }
 
     #[test]

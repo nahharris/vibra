@@ -12,17 +12,10 @@
     missing_docs
 )]
 
-use vibra_diagnostics::ByteSpan;
 use vibra_exec::{
-    Block, BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst,
-    InstKind, ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
+    BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst, InstKind,
+    ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
 };
-use vibra_ir::authority::{
-    GrantToken, HostCompletion, HostContext, HostFault, HostRequest, Issued,
-    NarrowRequest, Narrowed, Receipt,
-};
-use vibra_ir::external::host::TestWorldOp;
-use vibra_ir::{SourceOrigin, Value};
 use vibra_nexus::{
     ABI_VERSION, AdmitError, Cell, Context, Outcome, Requirements, Stats, Trap,
     UNBOUNDED, admit, run,
@@ -32,10 +25,11 @@ use vibra_nexus_eval::{EvalError, Evaluator, STEPPED};
 mod grants;
 mod intrinsic;
 mod methods;
+mod plans;
+#[path = "../support/stepper.rs"]
+mod stepper;
 
-const MIB: u64 = 1024 * 1024;
-/// The limit the conformance runner gives every instance.
-const LIMIT: u64 = 64 * MIB;
+use stepper::{LIMIT, MIB, Refusing, block, drop, function, origin, ret};
 
 fn scalar(dst: u32, bits: u64) -> Inst {
     Inst::Scalar {
@@ -51,32 +45,6 @@ fn op(dst: u32, op: ScalarOp, left: u32, right: u32) -> Inst {
         op,
         args: vec![Slot(left), Slot(right)],
     }
-}
-
-fn drop(slot: u32) -> Inst {
-    Inst::Drop { slot: Slot(slot) }
-}
-
-fn block(insts: Vec<Inst>, term: Terminator) -> Block {
-    Block { insts, term }
-}
-
-fn ret(slot: u32) -> Terminator {
-    Terminator::Return { value: Slot(slot) }
-}
-
-fn function(
-    name: &str,
-    params: u32,
-    env: bool,
-    slots: u32,
-    blocks: Vec<Block>,
-) -> Function {
-    Function::new(name, params, env, slots, blocks)
-}
-
-fn origin(start: usize) -> SourceOrigin {
-    SourceOrigin::new("app/main.vib", ByteSpan::new(start, start + 1))
 }
 
 /// One half of a mutual recursion through function values: with `n` zero it
@@ -259,46 +227,6 @@ fn module_value() -> Program {
     Program::new(vec![main, initializer], FuncId(0))
         .with_globals(vec![FuncId(1)])
         .with_constants(vec![Constant::Str("init\n".to_owned())])
-}
-
-/// A host that grants nothing: it counts each request and answers it with a
-/// fault.
-#[derive(Default)]
-struct Refusing {
-    requests: u32,
-}
-
-impl Refusing {
-    fn fault<T>(&mut self) -> Result<T, HostFault> {
-        self.requests += 1;
-        Err(HostFault::InvalidHostValue(
-            "the proof cases have no host".to_owned(),
-        ))
-    }
-}
-
-impl HostContext for Refusing {
-    fn host(&mut self, _: HostRequest<'_>) -> Result<HostCompletion, HostFault> {
-        self.fault()
-    }
-
-    fn commit(&mut self, _: Receipt) -> Result<(), HostFault> {
-        self.fault()
-    }
-
-    fn narrow(&mut self, _: NarrowRequest<'_>) -> Result<Narrowed, HostFault> {
-        self.fault()
-    }
-
-    fn test_world(
-        &mut self,
-        _: TestWorldOp,
-        _: GrantToken,
-        _: &[Value],
-        _: u64,
-    ) -> Result<Issued, HostFault> {
-        self.fault()
-    }
 }
 
 struct Ran {

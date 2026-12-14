@@ -99,14 +99,17 @@ fn names(kinds: &[InstKind]) -> Vec<String> {
 #[test]
 fn every_instruction_and_terminator_has_one_kind() {
     let mut declared = variants(IR_SOURCE, "Inst");
-    assert_eq!(declared.len(), 11, "the instructions: {declared:?}");
+    assert_eq!(declared.len(), 12, "the instructions: {declared:?}");
     let terminators = variants(IR_SOURCE, "Terminator");
     assert_eq!(terminators.len(), 8, "the terminators: {terminators:?}");
     declared.extend(terminators);
     // One kind per variant, under the variant's own name, in declaration
-    // order: the instructions, then the terminators. After them comes the one
-    // kind that is a property of a program: an entry with parameters.
-    declared.push("EntryParams".to_owned());
+    // order, then the entry parameters and a plan callee under either call.
+    assert_eq!(
+        variants(IR_SOURCE, "Callee"),
+        ["Direct", "Indirect", "Plan"]
+    );
+    declared.extend(["EntryParams".to_owned(), "Await".to_owned()]);
     assert_eq!(names(InstKind::ALL), declared);
     assert_eq!(variants(KINDS_SOURCE, "InstKind"), declared);
     assert_eq!(listed(KINDS_SOURCE), declared);
@@ -705,6 +708,239 @@ fn entry_param_cases() -> Vec<Case> {
     ]
 }
 
+/// Both parameters of the plan body must be I64. The accepted program
+/// borrows the same plan twice, first by Call and then by TailCall.
+fn plans() -> Program {
+    let callee = Callee::Plan {
+        plan: Slot(2),
+        origin: OriginId::NONE,
+    };
+    let mut program = shell(vec![
+        block(
+            vec![
+                scalar(0, 3),
+                scalar(1, 5),
+                Inst::Plan {
+                    dst: Slot(2),
+                    function: FuncId(1),
+                    captures: vec![Slot(0), Slot(1)],
+                },
+            ],
+            Terminator::Call {
+                callee,
+                args: vec![],
+                dst: Slot(0),
+                resume: BlockId(1),
+            },
+        ),
+        block(
+            vec![],
+            Terminator::TailCall {
+                callee,
+                args: vec![],
+            },
+        ),
+    ]);
+    program.functions[1] = Function::new(
+        "sum",
+        2,
+        false,
+        3,
+        vec![block(
+            vec![Inst::Op {
+                dst: Slot(2),
+                op: ScalarOp::I64Add,
+                args: vec![Slot(0), Slot(1)],
+            }],
+            ret(2),
+        )],
+    );
+    program
+}
+
+fn plan_cases() -> Vec<Case> {
+    use VerifyErrorKind as Error;
+    let mut cases = Vec::new();
+    let mut reject = |kind, rejection, change: fn(&mut Block)| {
+        let mut program = plans();
+        change(&mut program.functions[0].blocks[0]);
+        cases.push(Case {
+            kind,
+            rejection,
+            program,
+            at: FIRST_BLOCK,
+        });
+    };
+    let plan = InstKind::Plan;
+    reject(plan, Error::UnknownFunction(FuncId(9)), |b| {
+        if let Inst::Plan { function, .. } = &mut b.insts[2] {
+            *function = FuncId(9);
+        }
+    });
+    reject(plan, Error::DirectCallNeedsEnvironment(FuncId(2)), |b| {
+        if let Inst::Plan { function, .. } = &mut b.insts[2] {
+            *function = FuncId(2);
+        }
+    });
+    reject(
+        plan,
+        Error::Arity {
+            expected: 2,
+            found: 1,
+        },
+        |b| {
+            if let Inst::Plan { captures, .. } = &mut b.insts[2] {
+                captures.pop();
+            }
+        },
+    );
+    reject(
+        plan,
+        Error::ClassMismatch {
+            slot: Slot(1),
+            expected: ExpectedClass::Scalar(ScalarClass::I64),
+            found: ValueClass::Ref,
+        },
+        |b| {
+            b.insts[1] = Inst::Constant {
+                dst: Slot(1),
+                constant: ConstId(0),
+            }
+        },
+    );
+    reject(plan, Error::ConsumedTwice(Slot(0)), |b| {
+        if let Inst::Plan { captures, .. } = &mut b.insts[2] {
+            captures[1] = Slot(0);
+        }
+    });
+    reject(plan, unknown_slot(), |b| {
+        if let Inst::Plan { captures, .. } = &mut b.insts[2] {
+            captures[1] = Slot(9);
+        }
+    });
+    reject(plan, Error::ReadOfEmpty(Slot(1)), |b| {
+        b.insts.remove(1);
+    });
+    reject(plan, Error::WriteOfFull(Slot(2)), |b| {
+        b.insts.insert(0, scalar(2, 0))
+    });
+    reject(plan, Error::WriteOfFull(Slot(1)), |b| {
+        if let Inst::Plan { dst, .. } = &mut b.insts[2] {
+            *dst = Slot(1);
+        }
+    });
+
+    let await_kind = InstKind::Await;
+    reject(
+        await_kind,
+        Error::ClassMismatch {
+            slot: Slot(2),
+            expected: ExpectedClass::Plan,
+            found: ValueClass::Ref,
+        },
+        |b| {
+            b.insts[2] = Inst::Build {
+                dst: Slot(2),
+                kind: ObjectKind::Tuple,
+                variant: 0,
+                cells: vec![Slot(0), Slot(1)],
+            }
+        },
+    );
+    reject(
+        await_kind,
+        Error::ClassMismatch {
+            slot: Slot(2),
+            expected: ExpectedClass::Ref,
+            found: ValueClass::Scalar(ScalarClass::I64),
+        },
+        |b| b.insts[2] = scalar(2, 0),
+    );
+    reject(
+        await_kind,
+        Error::Arity {
+            expected: 0,
+            found: 1,
+        },
+        |b| {
+            b.insts.push(scalar(3, 1));
+            if let Terminator::Call { args, .. } = &mut b.term {
+                args.push(Slot(3));
+            }
+        },
+    );
+    reject(await_kind, Error::ConsumedTwice(Slot(2)), |b| {
+        if let Terminator::Call { args, .. } = &mut b.term {
+            args.push(Slot(2));
+        }
+    });
+    reject(await_kind, Error::UnknownOrigin(OriginId(1)), |b| {
+        if let Terminator::Call {
+            callee: Callee::Plan { origin, .. },
+            ..
+        } = &mut b.term
+        {
+            *origin = OriginId(1);
+        }
+    });
+    reject(await_kind, unknown_slot(), |b| {
+        if let Terminator::Call {
+            callee: Callee::Plan { plan, .. },
+            ..
+        } = &mut b.term
+        {
+            *plan = Slot(9);
+        }
+    });
+    reject(await_kind, read_of_empty(), |b| {
+        b.insts.push(Inst::Drop { slot: Slot(2) })
+    });
+    reject(await_kind, Error::WriteOfFull(Slot(2)), |b| {
+        if let Terminator::Call { dst, .. } = &mut b.term {
+            *dst = Slot(2);
+        }
+    });
+    reject(await_kind, unknown_block(), |b| {
+        if let Terminator::Call { resume, .. } = &mut b.term {
+            *resume = BlockId(9);
+        }
+    });
+    cases
+}
+
+#[test]
+fn atk_native_verify_plan() {
+    let accepted = plans();
+    assert_eq!(verify(&accepted), Ok(()));
+    let text = accepted.to_string();
+    assert!(text.contains("s2 = plan f1 "));
+    assert!(text.contains("call await s2 o0 "));
+    assert!(text.contains("tailcall await s2 o0 "));
+    for case in plan_cases() {
+        assert_eq!(verify(&case.program).unwrap_err().kind, case.rejection);
+        // The same callee rule applies to a tail transfer.
+        if case.kind == InstKind::Await
+            && !matches!(
+                case.rejection,
+                VerifyErrorKind::WriteOfFull(_) | VerifyErrorKind::UnknownBlock(_)
+            )
+        {
+            let mut tail = case.program;
+            let blocks = &mut tail.functions[0].blocks;
+            blocks.pop();
+            if let Terminator::Call { callee, args, .. } = blocks[0].term.clone() {
+                blocks[0].term = Terminator::TailCall { callee, args };
+            }
+            assert_eq!(verify(&tail).unwrap_err().kind, case.rejection);
+        }
+    }
+    let mut tail = accepted;
+    tail.functions[0].blocks.remove(0);
+    tail.functions[0].blocks[0].insts = plans().functions[0].blocks[0].insts.clone();
+    assert_eq!(verify(&tail), Ok(()));
+    assert!(tail.kinds().contains(&InstKind::Await));
+}
+
 #[test]
 fn the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule() {
     // One row per kind, and every name is a rejection the verifier has.
@@ -732,7 +968,8 @@ fn the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule()
     let cases = instruction_cases()
         .into_iter()
         .chain(terminator_cases())
-        .chain(entry_param_cases());
+        .chain(entry_param_cases())
+        .chain(plan_cases());
     for case in cases {
         let Case {
             kind,

@@ -85,4 +85,6 @@ pub mod kind {
     /// the context that owns the arena. The object names a token and never
     /// holds one.
     pub const GRANT: u8 = 10;
+    /// An immutable intent: function, frame size, arity, then captured operands.
+    pub const PLAN: u8 = 11;
 }

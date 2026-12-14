@@ -49,6 +49,7 @@ struct Call {
 fn arms(text: &str, family: &str) -> (Vec<String>, Vec<Call>) {
     let pattern = format!("{family}::");
     let (mut arms, mut calls) = (Vec::<String>::new(), Vec::new());
+    let mut plan_callee = false;
     for (at, _) in text.char_indices() {
         let rest = &text[at..];
         let after_identifier = text[..at]
@@ -59,12 +60,26 @@ fn arms(text: &str, family: &str) -> (Vec<String>, Vec<Call>) {
             && !after_identifier
         {
             arms.push(identifier(name).to_owned());
+            plan_callee = false;
+        }
+        if rest.starts_with("Callee::") {
+            plan_callee = rest.starts_with("Callee::Plan{");
         }
         if let Some(call) = rest.strip_prefix("via!(ctx,") {
             let kind = identifier(call);
             let method = identifier(&call[kind.len() + 1..]);
+            let arm = arms.last().map_or("", String::as_str);
+            // Only these two nested arms implement Await. Swapping
+            // the two methods must not preserve the audit.
+            let arm = match (plan_callee, arm, method) {
+                (true, "Call", "await_plan") | (true, "TailCall", "tail_await") => {
+                    "Await"
+                }
+                (true, _, _) => "invalid plan callee",
+                (false, _, _) => arm,
+            };
             calls.push(Call {
-                arm: arms.last().cloned().unwrap_or_default(),
+                arm: arm.to_owned(),
                 kind: kind.to_owned(),
                 method: method.to_owned(),
             });
@@ -100,10 +115,11 @@ fn audit(source: &str) -> Vec<String> {
         }
         seen_arms.extend(arms);
     }
-    // The parameters of the entry are no instruction: no arm steps them.
+    // Entry parameters have no arm. Await has two nested callee arms,
+    // checked above and against the methods of their own row below.
     let stepped: Vec<&str> = STEPPED
         .iter()
-        .filter(|kind| **kind != InstKind::EntryParams)
+        .filter(|kind| !matches!(kind, InstKind::EntryParams | InstKind::Await))
         .map(|kind| kind.name())
         .collect();
     if seen_arms != stepped {
@@ -156,6 +172,8 @@ fn the_table_has_one_row_for_each_stepped_kind() {
         .find(|(kind, _)| *kind == InstKind::Intrinsic)
         .map(|(_, methods)| *methods);
     assert_eq!(intrinsic, Some(&["intrinsic"][..]));
+    assert!(METHODS.contains(&(InstKind::Plan, &["plan"][..])));
+    assert!(METHODS.contains(&(InstKind::Await, &["await_plan", "tail_await"][..])));
 }
 
 /// Replaces the one occurrence of `from` in the stepper's source.
@@ -203,6 +221,16 @@ fn an_arm_that_leaves_the_table_is_reported() {
             "`METHODS` lists `intrinsic` under `Intrinsic` and no arm calls it",
             "an arm of `Intrinsic` calls `copy`, which `METHODS` lacks",
         ]
+    );
+
+    let misplaced = changed(
+        "tail_await(plan.0, origin.0)",
+        "await_plan(plan.0, origin.0)",
+    );
+    assert!(
+        audit(&misplaced)
+            .iter()
+            .any(|message| message.contains("invalid plan callee"))
     );
 
     let missing_arm = changed(

@@ -2,8 +2,9 @@
 //!
 //! Every way control moves between activations is a method here, written
 //! once: [`Context::call`], [`Context::tail_call`], [`Context::ret`], and
-//! [`Context::global`]. Whatever executes the program's blocks (the reference
-//! stepper, or generated code through the bridge) only decides *which*
+//! [`Context::global`], plus [`Context::await_plan`] and [`Context::tail_await`].
+//! Whatever executes the program's blocks (the reference stepper or
+//! generated code through the bridge) only decides *which*
 //! transfer happens next. That is what keeps the frame discipline and the
 //! memory accounting identical however the code runs.
 //!
@@ -30,15 +31,29 @@ use vibra_ir::authority::{GrantToken, HostContext};
 use vibra_ir::external::IntegerType;
 
 use crate::arith::{self, IntOp};
-use crate::store::{Cell, Store, StoreError};
+use crate::store::{Cell, FUNCTION_HEADER, Store, StoreError};
 
 /// The bytes one frame and one of its slots count against the memory limit.
-const FRAME_BYTES: u64 = 32;
+const FRAME_BYTES: u64 = std::mem::size_of::<Frame>() as u64;
 const SLOT_BYTES: u64 = 16;
 
-/// The cells of a function value before its captures: the function, its frame
-/// size, and its parameter count.
-const FUNCTION_HEADER: u32 = 3;
+/// The invocation a frame runs in. An ordinary function inherits all three
+/// fields. Only awaiting a plan starts a new invocation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Invocation {
+    /// The run-local ordinal, numbered from one.
+    pub ordinal: u64,
+    /// The invocation that performed the await, absent for the entry.
+    pub parent: Option<u64>,
+    /// The await's origin ordinal, zero when unknown or at entry.
+    pub origin: u32,
+}
+
+#[derive(Clone, Copy)]
+enum Continuation {
+    Resume { dst: u32, resume: u32 },
+    Tail,
+}
 
 /// A machine-level operation over scalar cells: none traps on a verified
 /// program and none allocates.
@@ -110,6 +125,7 @@ pub struct Stats {
 
 #[derive(Clone, Copy, Debug)]
 struct Frame {
+    invocation: Invocation,
     function: u32,
     resume: u32,
     /// The index of the frame's first cell in the cell stack.
@@ -132,6 +148,8 @@ enum Global {
 pub struct Context<'h> {
     store: Store,
     frames: Vec<Frame>,
+    /// Last ordinal assigned, including invocations that already returned.
+    last_invocation: u64,
     cells: Vec<Cell>,
     globals: Vec<Global>,
     /// The tokens installed for this run, by the index a sealed object names.
@@ -167,6 +185,7 @@ impl<'h> Context<'h> {
         Self {
             store: Store::new(limit),
             frames: Vec::new(),
+            last_invocation: 0,
             cells: Vec::new(),
             globals: vec![Global::Unread; globals],
             grants: Vec::new(),
@@ -289,6 +308,21 @@ impl<'h> Context<'h> {
         Ok(self.top()?.function)
     }
 
+    /// The invocation of the top frame.
+    ///
+    /// # Errors
+    ///
+    /// A trap when the context has no frame.
+    pub fn invocation(&mut self) -> Done<Invocation> {
+        Ok(self.top()?.invocation)
+    }
+
+    /// The last ordinal assigned, including startup reads, or zero if none.
+    #[must_use]
+    pub const fn last_invocation(&self) -> u64 {
+        self.last_invocation
+    }
+
     /// The block that continues the top frame.
     ///
     /// # Errors
@@ -359,6 +393,7 @@ impl<'h> Context<'h> {
         slots: u32,
         dst: u32,
         global: Option<u32>,
+        invocation: Invocation,
     ) -> Done<()> {
         let bytes = FRAME_BYTES + u64::from(slots) * SLOT_BYTES;
         let charged = self.store.charge(bytes);
@@ -372,6 +407,7 @@ impl<'h> Context<'h> {
         let base = self.cells.len();
         self.cells.resize(base + count, Cell::EMPTY);
         self.frames.push(Frame {
+            invocation,
             function,
             resume: 0,
             base,
@@ -411,13 +447,29 @@ impl<'h> Context<'h> {
         Ok(())
     }
 
-    /// Pushes the entry frame of a program.
+    /// Account for the invocations already taken by startup reads before
+    /// entering the program. Zero cannot name an invocation.
+    pub(crate) fn record_startup_reads(&mut self, first_invocation: u64) -> Done<()> {
+        self.last_invocation = first_invocation
+            .checked_sub(1)
+            .ok_or_else(|| self.trap(vibra_ir::Trap::InvalidHostValue, 0))?;
+        Ok(())
+    }
+
+    /// Pushes the entry frame at the next ordinal after startup.
     ///
     /// # Errors
     ///
     /// The host event when the limit does not admit the frame.
     pub fn enter(&mut self, function: u32, slots: u32) -> Done<()> {
-        self.push_frame(function, slots, 0, None)
+        let entry = Invocation {
+            ordinal: self.last_invocation.saturating_add(1),
+            parent: None,
+            origin: 0,
+        };
+        self.push_frame(function, slots, 0, None, entry)?;
+        self.last_invocation = entry.ordinal;
+        Ok(())
     }
 
     /// A non-tail call of a known function: the consumed `args` become the
@@ -437,7 +489,14 @@ impl<'h> Context<'h> {
         resume: u32,
     ) -> Done<()> {
         let operands = self.take_slots(args)?;
-        self.push_call(function, slots, operands, None, dst, resume)
+        self.transfer(
+            function,
+            slots,
+            operands,
+            None,
+            Continuation::Resume { dst, resume },
+            None,
+        )
     }
 
     /// A non-tail call through the function value in the borrowed slot
@@ -456,21 +515,14 @@ impl<'h> Context<'h> {
     ) -> Done<()> {
         let (function, slots, env) = self.callee(callee, args.len())?;
         let operands = self.take_slots(args)?;
-        self.push_call(function, slots, operands, Some(env), dst, resume)
-    }
-
-    fn push_call(
-        &mut self,
-        function: u32,
-        slots: u32,
-        operands: Vec<Cell>,
-        env: Option<Cell>,
-        dst: u32,
-        resume: u32,
-    ) -> Done<()> {
-        self.set_resume(resume)?;
-        self.push_frame(function, slots, dst, None)?;
-        self.fill(operands, env)
+        self.transfer(
+            function,
+            slots,
+            operands,
+            Some(env),
+            Continuation::Resume { dst, resume },
+            None,
+        )
     }
 
     /// A tail transfer to a known function: the callee replaces the top
@@ -481,7 +533,7 @@ impl<'h> Context<'h> {
     /// As [`Context::call`].
     pub fn tail_call(&mut self, function: u32, slots: u32, args: &[u32]) -> Done<()> {
         let operands = self.take_slots(args)?;
-        self.replace_frame(function, slots, operands, None)
+        self.transfer(function, slots, operands, None, Continuation::Tail, None)
     }
 
     /// A tail transfer through the function value in the borrowed slot
@@ -493,19 +545,157 @@ impl<'h> Context<'h> {
     pub fn tail_call_value(&mut self, callee: u32, args: &[u32]) -> Done<()> {
         let (function, slots, env) = self.callee(callee, args.len())?;
         let operands = self.take_slots(args)?;
-        self.replace_frame(function, slots, operands, Some(env))
+        self.transfer(
+            function,
+            slots,
+            operands,
+            Some(env),
+            Continuation::Tail,
+            None,
+        )
     }
 
-    fn replace_frame(
+    /// Builds a cold plan from consumed captures. The destination is
+    /// filled only after the complete object has been allocated.
+    ///
+    /// # Errors
+    ///
+    /// A defect for invalid slots or arity, or exhaustion allocating the plan.
+    pub fn plan(
+        &mut self,
+        dst: u32,
+        function: u32,
+        slots: u32,
+        captures: &[u32],
+    ) -> Done<()> {
+        if captures.len() > slots as usize
+            || captures.len() > self.top()?.slots as usize
+            || captures.contains(&dst)
+            || self.slot(dst)? != Cell::EMPTY
+        {
+            return Err(self.defect());
+        }
+        let mut cells = Vec::new();
+        cells
+            .try_reserve_exact(captures.len())
+            .map_err(|_| Halt::Exhausted)?;
+        // Check distinctness before taking any ownership. Index the
+        // bitmap by frame slot, so even a wide plan takes linear time.
+        let mut seen = Vec::new();
+        if captures.len() > 1 {
+            let count = self.top()?.slots as usize;
+            seen.try_reserve_exact(count).map_err(|_| Halt::Exhausted)?;
+            seen.resize(count, false);
+        }
+        for &slot in captures {
+            cells.push(self.slot(slot)?);
+            if let Some(used) = seen.get_mut(slot as usize)
+                && std::mem::replace(used, true)
+            {
+                return Err(self.defect());
+            }
+        }
+        let built = self.store.plan(function, slots, &cells);
+        let plan = self.check(built)?;
+        for slot in captures {
+            self.set_slot(*slot, Cell::EMPTY)?;
+        }
+        self.set_slot(dst, Cell::reference(plan))
+    }
+
+    /// Starts a new invocation of the borrowed plan and resumes the caller
+    /// at `resume` with the result in `dst`.
+    ///
+    /// # Errors
+    ///
+    /// A defect for a non-plan, or exhaustion entering the new frame.
+    pub fn await_plan(
+        &mut self,
+        plan: u32,
+        origin: u32,
+        dst: u32,
+        resume: u32,
+    ) -> Done<()> {
+        if dst == plan || self.slot(dst)? != Cell::EMPTY {
+            return Err(self.trap(vibra_ir::Trap::InvalidCheckedProgram, origin));
+        }
+        self.start_await(plan, origin, Continuation::Resume { dst, resume })
+    }
+
+    /// Replaces this activation with a fresh invocation of the plan.
+    ///
+    /// # Errors
+    ///
+    /// As [`Context::await_plan`].
+    pub fn tail_await(&mut self, plan: u32, origin: u32) -> Done<()> {
+        self.start_await(plan, origin, Continuation::Tail)
+    }
+
+    fn start_await(
+        &mut self,
+        plan: u32,
+        origin: u32,
+        continuation: Continuation,
+    ) -> Done<()> {
+        let value = self
+            .slot(plan)?
+            .as_ref()
+            .ok_or_else(|| self.trap(vibra_ir::Trap::InvalidCheckedProgram, origin))?;
+        let (function, slots, operands) =
+            self.store
+                .plan_operands(value)
+                .map_err(|error| match error {
+                    StoreError::Fault => {
+                        self.trap(vibra_ir::Trap::InvalidCheckedProgram, origin)
+                    }
+                    StoreError::Exhausted => Halt::Exhausted,
+                })?;
+        self.transfer(function, slots, operands, None, continuation, Some(origin))
+    }
+
+    /// One frame discipline for calls and awaits. Read the parent before
+    /// a tail transfer releases its frame, even when it is the last one.
+    fn transfer(
         &mut self,
         function: u32,
         slots: u32,
         operands: Vec<Cell>,
         env: Option<Cell>,
+        continuation: Continuation,
+        await_origin: Option<u32>,
     ) -> Done<()> {
-        let old = self.pop_frame()?;
-        self.push_frame(function, slots, old.dst, old.global)?;
-        self.stats.tail_transfers = self.stats.tail_transfers.saturating_add(1);
+        let caller = self.invocation()?;
+        let invocation = match await_origin {
+            None => caller,
+            Some(origin) => {
+                self.last_invocation = self.last_invocation.saturating_add(1);
+                Invocation {
+                    ordinal: self.last_invocation,
+                    parent: Some(caller.ordinal),
+                    origin,
+                }
+            }
+        };
+        let (dst, global) = match continuation {
+            Continuation::Resume { dst, resume } => {
+                self.set_resume(resume)?;
+                (dst, None)
+            }
+            Continuation::Tail => {
+                let old = self.pop_frame()?;
+                (old.dst, old.global)
+            }
+        };
+        if let Err(halt) = self.push_frame(function, slots, dst, global, invocation) {
+            for cell in operands.into_iter().chain(env) {
+                let dropped = self.store.drop_cell(cell);
+                self.check(dropped)?;
+            }
+            return Err(halt);
+        }
+        if matches!(continuation, Continuation::Tail) {
+            self.stats.tail_transfers = self.stats.tail_transfers.saturating_add(1);
+        }
         self.fill(operands, env)
     }
 
@@ -624,7 +814,8 @@ impl<'h> Context<'h> {
                     *state = Global::Evaluating;
                 }
                 self.set_resume(resume)?;
-                self.push_frame(function, slots, dst, Some(global))?;
+                let invocation = self.invocation()?;
+                self.push_frame(function, slots, dst, Some(global), invocation)?;
                 Ok(true)
             }
             Some(Global::Evaluating) | None => Err(self.defect()),

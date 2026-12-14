@@ -322,6 +322,7 @@ fn operand(body: &mut Body, rng: &mut Rng, class: ExpectedClass) -> Option<Slot>
             }
         }
         ExpectedClass::IntScalar => body.some_int(rng),
+        ExpectedClass::Plan => None, // No intrinsic takes a plan.
         ExpectedClass::Ref => match body.pick_matching(rng, FuzzClass::matches_ref) {
             Some(slot) => Some(slot),
             None => {

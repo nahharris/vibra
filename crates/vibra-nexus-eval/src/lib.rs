@@ -52,6 +52,7 @@ pub const STEPPED: &[InstKind] = &[
     InstKind::Cell,
     InstKind::Variant,
     InstKind::Function,
+    InstKind::Plan,
     InstKind::Jump,
     InstKind::Branch,
     InstKind::Switch,
@@ -61,6 +62,7 @@ pub const STEPPED: &[InstKind] = &[
     InstKind::Return,
     InstKind::Trap,
     InstKind::EntryParams,
+    InstKind::Await,
 ];
 
 /// The methods of [`Context`] the arm of each kind of [`STEPPED`] calls, by
@@ -85,6 +87,7 @@ pub const METHODS: &[(InstKind, &[&str])] = &[
     (InstKind::Cell, &["cell"]),
     (InstKind::Variant, &["variant_of"]),
     (InstKind::Function, &["make_function"]),
+    (InstKind::Plan, &["plan"]),
     (InstKind::Jump, &[]),
     (InstKind::Branch, &["branch"]),
     (InstKind::Switch, &["switch"]),
@@ -94,6 +97,7 @@ pub const METHODS: &[(InstKind, &[&str])] = &[
     (InstKind::Return, &["ret"]),
     (InstKind::Trap, &["trap"]),
     (InstKind::EntryParams, &[]),
+    (InstKind::Await, &["await_plan", "tail_await"]),
 ];
 
 const fn same(left: &[u8], right: &[u8]) -> bool {
@@ -427,6 +431,14 @@ impl<'p> Evaluator<'p> {
                     )
                 )
             }
+            Inst::Plan {
+                dst,
+                function,
+                captures,
+            } => {
+                let frame = self.function(ctx, *function)?.slots;
+                via!(ctx, Plan, plan(dst.0, function.0, frame, &slots(captures)))
+            }
             // A kind outside `STEPPED`, which `Evaluator::new` rejects.
             _ => Err(defect(ctx)),
         }
@@ -468,6 +480,13 @@ impl<'p> Evaluator<'p> {
                     Callee::Indirect(slot) => {
                         via!(ctx, Call, call_value(slot.0, &args, dst.0, resume.0))?;
                     }
+                    Callee::Plan { plan, origin } => {
+                        via!(
+                            ctx,
+                            Await,
+                            await_plan(plan.0, origin.0, dst.0, resume.0)
+                        )?;
+                    }
                     _ => return Err(defect(ctx)),
                 }
                 Next::Checkpoint(Step::Continue)
@@ -481,6 +500,9 @@ impl<'p> Evaluator<'p> {
                     }
                     Callee::Indirect(slot) => {
                         via!(ctx, TailCall, tail_call_value(slot.0, &args))?;
+                    }
+                    Callee::Plan { plan, origin } => {
+                        via!(ctx, Await, tail_await(plan.0, origin.0))?;
                     }
                     _ => return Err(defect(ctx)),
                 }
