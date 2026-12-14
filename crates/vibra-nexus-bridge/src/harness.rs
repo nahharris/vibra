@@ -36,7 +36,7 @@ use vibra_nexus::{Context, Stats, UNBOUNDED};
 
 use crate::abi::VibraProgram;
 use crate::launcher::{
-    Exit, Launch, Left, SYSTEM_MEMORY_LIMIT, exit_status, launch, write_line,
+    Ended, Exit, Left, SYSTEM_MEMORY_LIMIT, exit_status, launch, write_line,
 };
 
 /// The status of the harness for a failure of its own: outside the
@@ -127,7 +127,7 @@ pub unsafe fn run_harness<D: Driver>(
     let mut admitted = None;
     let mut counting = None;
     // SAFETY: forwarded; the caller's contract is that of `launch`.
-    let Launch { exit, left } = unsafe {
+    let Ended { exit, left } = unsafe {
         launch(
             program,
             &mut admitted,

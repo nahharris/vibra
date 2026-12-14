@@ -754,9 +754,10 @@ fn only_caller_of_the_system_launch() {
         "crates/vibra-workspace/tests/it/attacks_run.rs",
         "crates/vibra-workspace/tests/it/dual_run.rs",
     ];
-    // The launch itself, and the system driver's own tests.
+    // The launch of each executor, and the system driver's own tests.
     let drivers = [
         "crates/vibra-workspace/src/run.rs",
+        "crates/vibra-nexus-bridge/src/launcher.rs",
         "crates/vibra-host/tests/it/fs.rs",
         "crates/vibra-host/tests/it/system.rs",
     ];

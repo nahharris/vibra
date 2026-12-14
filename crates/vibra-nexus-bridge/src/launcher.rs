@@ -81,7 +81,7 @@ pub fn exit_status(exit: &Exit) -> i32 {
 
 /// A launch that ended.
 #[derive(Debug)]
-pub struct Launch<D, E> {
+pub struct Ended<D, E> {
     /// How it ended.
     pub exit: Exit,
     /// What the launch sequence left; `None` for a refused descriptor.
@@ -123,7 +123,7 @@ pub unsafe fn launch<'p, D, E>(
     driver: impl FnOnce(&BindingPlan) -> D,
     entry: impl FnOnce(&'p Generated) -> E,
     stderr: &mut dyn Write,
-) -> Launch<D, E>
+) -> Ended<D, E>
 where
     D: Driver,
     E: Entry<Other = Infallible>,
@@ -133,7 +133,7 @@ where
         Ok(program) => admitted.insert(Generated::new(program)),
         Err(refusal) => {
             write_line(stderr, &format!("{INCOMPATIBLE_ARTIFACT} {refusal}"));
-            return Launch {
+            return Ended {
                 exit: Exit::Refused(refusal),
                 left: None,
             };
@@ -173,7 +173,7 @@ where
     for failure in &log {
         write_line(stderr, failure);
     }
-    Launch {
+    Ended {
         exit: Exit::Launched(ending),
         left: Some(Left {
             startup,
