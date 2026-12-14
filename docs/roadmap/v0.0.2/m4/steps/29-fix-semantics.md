@@ -33,12 +33,24 @@ Crates: `vibra-ir`, `vibra-exec`, `vibra-lower`, `vibra-nexus`,
    fix changes no slice expectation.
 2. Record each tabled finding with its owner; a tabled finding about a
    form of the slice is a row of the gap inventory's notes for step 33.
+3. An unused implementation of a host interface stops refusing a call on a
+   grant (Hannah's decision, beside the findings). A value of a package's
+   type becomes an interface value only by `Expr::WidenToInterface`, so a
+   receiver of a host interface can hold a type that implements it only
+   when a body the entry reaches widens a value to that interface. Without
+   one, the call's target is the host-bound member, whatever the set
+   implements. The theory is rapid type analysis: the targets and the
+   reachable bodies are one least fixed point. Invariant: the checker's
+   flow facts keep every target they have, and a program with a reachable
+   widening is refused as before.
 
 ## Test matrix
 
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
 | each fixed finding | negative | the finding's input | its test fails before the fix and passes after | execution model |
+| an implementation nothing widens to | positive | an imported module implements `DirReadText` and the entry reads through a grant only; the model's body holds a refused form | the program lowers, the model's member is not among its functions, and the stepped result is the interpreter's | 03: "dispatch on a sealed receiver selects them" |
+| a widening the entry reaches | negative | the same module, and a reachable body that passes the model as a `DirReadText` | refused by name before any instruction | 06 Native execution |
 | nothing regressed | positive | the tests of every package a fix touched; the parts test of step 22; the corpus | pass | execution model |
 
 ## Diagnostics and schema changes
@@ -66,7 +78,7 @@ The comparison of the three executors.
 
 ## Excluded
 
-A change no finding asks for.
+A change no finding asks for, beside task 3.
 
 ## Completion evidence
 

@@ -50,7 +50,10 @@ Crates: `vibra-conformance`, `conformance`.
    `coverage`, each requirement of item 13 of the required coverage;
    `operation`, each case operation an executor runs (`interpret`,
    `workspaceRun`, `workspaceTest`); `command`, `build`; `suite`, each
-   test of the remainder list that has no home. On Linux and macOS every
+   test of the remainder list that has no home. The rows of
+   `Expr::WidenToInterface` and of a contract call without a static
+   target include a receiver that holds either a grant or a package's own
+   type (X3-15, and X3-29 for its plans). On Linux and macOS every
    row is `gap`, owned by the milestone that brings those platforms.
 3. The completeness test, per kind: the names in the file equal the
    code's enumeration, and a `supported` cell is true: the form is in
