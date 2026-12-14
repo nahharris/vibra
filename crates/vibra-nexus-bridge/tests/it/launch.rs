@@ -774,19 +774,18 @@ fn atk_native_origin_record() {
 mod harness {
     use std::ffi::OsString;
 
+    use std::convert::Infallible;
     use vibra_host::launch::{DecodedTargetRun, decode_target_run};
     use vibra_host::policy;
     use vibra_host::trace::{Event, Phase, declaration_identity};
     use vibra_ir::external::host::HostOp;
     use vibra_ir::{EntityRef, Row};
-    use vibra_nexus::reply::ReplyShape;
-    use vibra_nexus::{Context, Halt};
-    use vibra_nexus_bridge::harness::{
-        HARNESS_FAILURE, MAX_WORLD, context_of, launch_harness,
-    };
-    use vibra_nexus_bridge::{
-        STATUS_CONTINUE, STATUS_EXHAUSTED, STATUS_TRAP, SYSTEM_MEMORY_LIMIT,
-    };
+
+    use vibra_ir::authority::{Entry, GrantToken, HostContext};
+    use vibra_nexus::entry::Run;
+    use vibra_nexus::{Code, Context, Step, UNBOUNDED};
+    use vibra_nexus_bridge::harness::{HARNESS_FAILURE, MAX_WORLD, launch_harness};
+    use vibra_nexus_bridge::{SYSTEM_MEMORY_LIMIT, launch};
 
     use super::*;
 
@@ -945,47 +944,32 @@ mod harness {
 
     // -- a program that makes two requests ---------------------------------------
 
-    thread_local! {
-        /// The room of the context at each request of [`asks`].
-        static ROOMS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
-    }
-
-    fn halted(result: Result<(), Halt>) -> Result<(), u32> {
-        result.map_err(|halt| match halt {
-            Halt::Trap => STATUS_TRAP,
-            Halt::Exhausted => STATUS_EXHAUSTED,
-        })
-    }
-
     /// The entry: awaits the read of the arguments through `@args`, then the
     /// read of `a.txt` through `@notes`, and returns the `ExitCode` 5.
     extern "C" fn asks(ctx: Ctx, resume: u32) -> u32 {
         counted();
-        let awaited = |function: u32, slots, captures: &[u32], resume| {
-            // SAFETY: `ctx` is the handle of this step, and the reference ends
-            // with this call.
-            let context = unsafe { context_of(ctx) };
-            halted(context.plan(2, function, slots, captures))?;
-            halted(context.await_plan(2, 1, 3, resume))?;
-            Ok(STATUS_CONTINUE)
-        };
         status((|| match resume {
-            0 => awaited(1, 2, &[0], 1),
+            0 => {
+                ok(sys::plan(ctx, 2, 1, &[0]))?;
+                Ok(sys::await_plan(ctx, 2, 1, 3, 1))
+            }
             1 => {
                 ok(sys::drop_slot(ctx, 2))?;
                 ok(sys::drop_slot(ctx, 3))?;
                 ok(sys::constant(ctx, 4, 0))?;
                 ok(sys::build(ctx, 5, vibra_nexus_bridge::KIND_LIST, 0, &[4]))?;
                 ok(sys::build(ctx, 4, KIND_WRAPPER, 0, &[5]))?;
-                awaited(2, 3, &[1, 4], 2)
+                ok(sys::plan(ctx, 2, 2, &[1, 4]))?;
+                Ok(sys::await_plan(ctx, 2, 1, 3, 2))
             }
             _ => {
                 ok(sys::drop_slot(ctx, 2))?;
-                // The reply is the `ok` of the file's text.
+                // The reply is the `ok` of the file's text, whose index is 1.
                 ok(sys::variant(ctx, 5, 3))?;
-                // SAFETY: as above.
-                let variant = unsafe { context_of(ctx) }.slot(5);
-                assert_eq!(variant, Ok(vibra_nexus::Cell::i32(1)));
+                if sys::block(sys::switch(ctx, 5, &[4, 3], 4))? != 3 {
+                    let defect = trap_number(Trap::InvalidCheckedProgram);
+                    return Ok(sys::trap(ctx, defect, 1));
+                }
                 ok(sys::drop_slot(ctx, 3))?;
                 ok(sys::scalar(ctx, 4, CLASS_I32, 5))?;
                 ok(sys::build(ctx, 3, KIND_WRAPPER, 0, &[4]))?;
@@ -995,29 +979,21 @@ mod harness {
     }
 
     /// Requests `op` on the grant of slot 0 with `args`, and returns the reply
-    /// from the slot after them.
+    /// from the slot after them. The request is the first thing its step does.
     fn requests(ctx: Ctx, resume: u32, op: HostOp, args: &[u32]) -> u32 {
         counted();
         let reply = u32::try_from(args.len()).unwrap() + 1;
         if resume == 1 {
             return sys::ret(ctx, reply);
         }
-        let cases = op.row().error.cases().into_iter().zip(0..);
-        let cases = cases.collect::<Vec<_>>();
-        let shape = ReplyShape {
-            ok: 1,
-            err: 0,
-            cases: &cases,
-        };
-        // SAFETY: `ctx` is the handle of this step, and the reference ends with
-        // this block.
-        let context: &mut Context<'_> = unsafe { context_of(ctx) };
-        let room = SYSTEM_MEMORY_LIMIT - context.live_size();
-        ROOMS.with_borrow_mut(|rooms| rooms.push(room));
-        status(
-            halted(context.host(op, 0, args, shape, reply, 1))
-                .map(|()| STATUS_CONTINUE),
-        )
+        // The cases have the order of the registry, `Result.ok` is 1, and
+        // `Result.err` is 0.
+        let cases = u32::try_from(op.row().error.cases().len()).unwrap();
+        let mut shape = vec![cases, 1, 0];
+        shape.extend(0..cases);
+        shape.resize(fixture::FILE_SHAPE.len(), 0);
+        let number = fixture::operation(op.symbol());
+        sys::host(ctx, number, 0, args, &shape, reply, 1)
     }
 
     extern "C" fn reads_arguments(ctx: Ctx, resume: u32) -> u32 {
@@ -1044,7 +1020,6 @@ mod harness {
     /// [`asks`], whose leaf `@notes` is the directory the first argument
     /// names, which startup reads through `@args`.
     fn two_requests() -> Fixture {
-        ROOMS.with_borrow_mut(Vec::clear);
         let policy = policy::decode(
             b"{format: @scopePolicy.v1 family: @filesystem expression: {kind: @fileRule root: @notes prefix: [] depth: @tree actions: [@read] names: {kind: @suffix value: \".txt\"}}}",
         )
@@ -1093,17 +1068,89 @@ mod harness {
         fixture
     }
 
+    /// The entry of [`two_requests`], which notes the room of its context
+    /// before each step that makes a request.
+    struct Rooms<'p> {
+        run: Run<'p>,
+        seen: Vec<u64>,
+    }
+
+    /// The code of [`Rooms`].
+    struct Noting<'p> {
+        run: Run<'p>,
+        seen: RefCell<Vec<u64>>,
+    }
+
+    impl Code for Noting<'_> {
+        fn step(&self, ctx: &mut Context<'_>) -> Step {
+            let requests = matches!(ctx.function(), Ok(1 | 2));
+            if requests && ctx.resume() == Ok(0) {
+                let room = self.run.limit - ctx.live_size();
+                self.seen.borrow_mut().push(room);
+            }
+            self.run.code.step(ctx)
+        }
+    }
+
+    impl Entry for Rooms<'_> {
+        type Other = Infallible;
+
+        fn enter(
+            &mut self,
+            bindings: &[(String, Option<GrantToken>)],
+            first_invocation: u64,
+            host: &mut dyn HostContext,
+        ) -> Result<Entered, Self::Other> {
+            let noting = Noting {
+                run: self.run,
+                seen: RefCell::default(),
+            };
+            let run = Run {
+                code: &noting,
+                ..self.run
+            };
+            let globals = usize::try_from(run.globals).unwrap();
+            let mut ctx = Context::new(run.limit, globals, host);
+            let entered = run.enter_in_at(&mut ctx, bindings, first_invocation);
+            self.seen = noting.seen.into_inner();
+            Ok(entered)
+        }
+    }
+
+    /// The room of the context at each request of [`two_requests`], from a
+    /// launch of its own.
+    fn rooms(quota: u64) -> Vec<u64> {
+        let fixture = two_requests();
+        let log = Rc::default();
+        let (mut admitted, mut stderr) = (None, Vec::new());
+        // SAFETY: as in `launched`.
+        let ran = unsafe {
+            launch(
+                &fixture.descriptor(),
+                &mut admitted,
+                |_| Recorded::new(Script::Faithful, &log),
+                |program| Rooms {
+                    run: program.entry(quota, SYSTEM_MEMORY_LIMIT),
+                    seen: Vec::new(),
+                },
+                &mut stderr,
+            )
+        };
+        assert_eq!(exit_status(&ran.exit), 5, "{stderr:?}");
+        ran.left.unwrap().entry.seen
+    }
+
     /// Q12 of the milestone: the recorded list "holds the dispatches of the
     /// entry, from the entry's ordinal on: a startup read is dispatched by the
     /// launch sequence and passes through no entry". The startup read is
     /// ordinal 1 and the entry 2.
     #[test]
     fn the_harness_reports_the_dispatches_of_the_entry() {
-        for quota in QUOTAS {
+        for (quota, bound) in QUOTAS.into_iter().zip([1, UNBOUNDED]) {
             let (status, stdout, stderr) =
                 process(&two_requests(), &[quota], WORLD.as_bytes());
             assert_eq!(status, 5, "{stderr:?}");
-            let rooms = ROOMS.with_borrow(Clone::clone);
+            let rooms = rooms(bound);
             let [first, second] = rooms.as_slice() else {
                 panic!("{rooms:?}");
             };

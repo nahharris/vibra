@@ -5,8 +5,10 @@
 use vibra_diagnostics::ByteSpan;
 use vibra_exec::{
     Block, BlockId, Callee, ConstId, Constant, EntryParam, FuncId, Function, GlobalId,
-    Inst, ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
+    Inst, ObjectKind, OriginId, Program, ReplyShape, ScalarClass, ScalarOp, Slot,
+    Terminator,
 };
+use vibra_ir::external::host::HostOp;
 use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
 use vibra_ir::{SourceOrigin, Trap};
 
@@ -683,6 +685,92 @@ pub fn plans() -> Program {
         ])
 }
 
+/// A host transfer of `op`. `indices` is `Result.ok`, `Result.err`, and the
+/// index of the first case of the error type in the registry's order, from
+/// which the others count up, or down when `down`.
+fn host(
+    op: HostOp,
+    args: &[u32],
+    (ok, err): (u32, u32),
+    down: bool,
+    (dst, resume): (u32, u32),
+) -> Terminator {
+    let cases = op.row().error.cases();
+    let last = u32::try_from(cases.len()).expect("small") - 1;
+    let mut indexed = cases
+        .into_iter()
+        .zip(0..)
+        .map(|(case, index)| (case, if down { last - index } else { index }))
+        .collect::<Vec<_>>();
+    // The program may state the cases in any order.
+    indexed.reverse();
+    Terminator::Host {
+        op,
+        grant: Slot(0),
+        args: args.iter().copied().map(Slot).collect(),
+        shape: ReplyShape {
+            ok,
+            err,
+            cases: indexed,
+        },
+        dst: Slot(dst),
+        resume: BlockId(resume),
+    }
+}
+
+/// Host transfers at each position: two operations with one shape, one
+/// operation with two shapes, an operation with no operand, and one in a
+/// function that is not the entry. Instructions come before some and after
+/// some.
+pub fn host_transfers() -> Program {
+    let main = function(
+        "main",
+        1,
+        false,
+        8,
+        vec![
+            block(
+                vec![
+                    constant(1, 0),
+                    build(1, ObjectKind::List, 0, &[1]),
+                    build(1, ObjectKind::Wrapper, 0, &[1]),
+                    constant(2, 0),
+                ],
+                host(HostOp::FsReadText, &[1], (1, 0), true, (3, 1)),
+            ),
+            block(
+                Vec::new(),
+                host(HostOp::FsWriteText, &[1, 2], (1, 0), true, (4, 2)),
+            ),
+            block(
+                vec![drop(3)],
+                host(HostOp::FsReadText, &[1], (0, 1), false, (3, 3)),
+            ),
+            block(
+                Vec::new(),
+                host(HostOp::EnvReadArgs, &[], (0, 1), false, (5, 4)),
+            ),
+            block(exit_code(7, 0).to_vec(), ret(7)),
+        ],
+    );
+    let bytes = function(
+        "bytes",
+        1,
+        false,
+        3,
+        vec![
+            block(
+                vec![scalar(1, 4)],
+                host(HostOp::RandomGenerateBytes, &[1], (1, 0), true, (2, 1)),
+            ),
+            block(Vec::new(), ret(2)),
+        ],
+    );
+    program(vec![main, bytes])
+        .with_constants(vec![Constant::Str("a.txt".to_owned())])
+        .with_entry_params(vec![required("@notes")])
+}
+
 /// The programs the determinism and object-shape tests use.
 pub fn all() -> Vec<(&'static str, Program)> {
     vec![
@@ -696,6 +784,7 @@ pub fn all() -> Vec<(&'static str, Program)> {
         ("entry-optional", entry_optional()),
         ("entry-two", entry_two()),
         ("plans", plans()),
+        ("host-transfers", host_transfers()),
     ]
 }
 

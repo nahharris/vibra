@@ -17,20 +17,22 @@ use cranelift_codegen::ir::{
     types,
 };
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
-use cranelift_module::Module;
+use cranelift_module::{DataId, Module};
 use vibra_exec::{
-    Block, BlockId, Callee, Function, Inst, InstKind, IntOp, ObjectKind, ScalarClass,
-    ScalarOp, Slot, Terminator,
+    Block, BlockId, Callee, Function, Inst, InstKind, IntOp, ObjectKind, ReplyShape,
+    ScalarClass, ScalarOp, Slot, Terminator,
 };
 use vibra_ir::Trap;
+use vibra_ir::external::host::HostOp;
 use vibra_ir::external::{CompilerIntrinsic, IntegerType};
 use vibra_nexus_bridge::{
-    CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, INT_TYPE_I8, INT_TYPE_I16,
-    INT_TYPE_I32, INT_TYPE_I64, INT_TYPE_U8, INT_TYPE_U16, INT_TYPE_U32, INT_TYPE_U64,
-    INTRINSICS, KIND_LIST, KIND_RECORD, KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER,
-    MAX_SWITCH_TARGETS, OP_I64_ADD, OP_I64_EQ, OP_I64_LT_S, OP_I64_SUB, OP_INT_ADD,
-    OP_INT_DIV, OP_INT_EQUAL, OP_INT_LESS, OP_INT_MUL, OP_INT_REM, OP_INT_SHIFT_LEFT,
-    OP_INT_SHIFT_RIGHT, OP_INT_SUB, STATUS_PROCEED, int_op_code, trap_number,
+    CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, HOST_OPERATIONS, INT_TYPE_I8,
+    INT_TYPE_I16, INT_TYPE_I32, INT_TYPE_I64, INT_TYPE_U8, INT_TYPE_U16, INT_TYPE_U32,
+    INT_TYPE_U64, INTRINSICS, KIND_LIST, KIND_RECORD, KIND_TUPLE, KIND_VARIANT,
+    KIND_WRAPPER, MAX_SWITCH_TARGETS, OP_I64_ADD, OP_I64_EQ, OP_I64_LT_S, OP_I64_SUB,
+    OP_INT_ADD, OP_INT_DIV, OP_INT_EQUAL, OP_INT_LESS, OP_INT_MUL, OP_INT_REM,
+    OP_INT_SHIFT_LEFT, OP_INT_SHIFT_RIGHT, OP_INT_SUB, STATUS_PROCEED, int_op_code,
+    trap_number,
 };
 
 use crate::error::EmitError;
@@ -106,6 +108,7 @@ pub const CALLS: &[(InstKind, &[&str])] = &[
         InstKind::TailCall,
         &["nexus_tail_call", "nexus_tail_call_value"],
     ),
+    (InstKind::Host, &["nexus_host"]),
     (InstKind::Global, &["nexus_global"]),
     (InstKind::Return, &["nexus_ret"]),
     (InstKind::Trap, &["nexus_trap"]),
@@ -162,18 +165,51 @@ pub(crate) fn row_number(row: CompilerIntrinsic) -> Option<u32> {
     u32::try_from(position).ok()
 }
 
+/// The number `nexus_host` takes for `op`: its position in the bridge's list of
+/// the operations the runtime performs, and `None` for one outside it.
+fn operation_number(op: HostOp) -> Option<u32> {
+    let position = HOST_OPERATIONS.iter().position(|listed| *listed == op)?;
+    u32::try_from(position).ok()
+}
+
+/// The words `nexus_host` reads a reply shape as: the count of the cases of the
+/// operation's error type, the index of `Result.ok`, the index of `Result.err`,
+/// and the index of each case in the order the registry lists them.
+fn shape_words(op: HostOp, shape: &ReplyShape) -> Result<Vec<u32>, EmitError> {
+    let cases = op.row().error.cases();
+    let length =
+        u32::try_from(cases.len()).map_err(|_| EmitError::TooLarge("a reply shape"))?;
+    let mut words = vec![length, shape.ok, shape.err];
+    for case in cases {
+        let index = shape
+            .cases
+            .iter()
+            .find(|(name, _)| *name == case)
+            .map(|(_, index)| *index)
+            .ok_or_else(|| {
+                EmitError::Contract(format!(
+                    "a reply shape of `{}` without `{case}` passed verification",
+                    op.symbol()
+                ))
+            })?;
+        words.push(index);
+    }
+    Ok(words)
+}
+
 const NO_ARGS: [BlockArg; 0] = [];
 
 /// The routines a function called, by the id of their declaration, for the
 /// tests that read the Cranelift IR.
 pub(crate) type Callees = BTreeMap<u32, &'static str>;
 
-/// The operand list each global value of a function addresses, by the number
-/// of the global value, for the tests that read the Cranelift IR.
+/// The operand list or the reply shape each global value of a function
+/// addresses, by the number of the global value, for the tests that read the
+/// Cranelift IR.
 pub(crate) type Operands = BTreeMap<u32, Vec<u32>>;
 
 /// Translates `function` into `func`, whose signature is the step signature.
-/// Answers the operand lists the function addresses.
+/// Answers the operand lists and the reply shapes the function addresses.
 pub(crate) fn translate(
     services: &mut Services<'_>,
     function: &Function,
@@ -311,13 +347,24 @@ impl Translator<'_, '_, '_> {
             return Ok((null, length));
         }
         let id = self.services.lists.get(self.services.module, values)?;
+        Ok((self.address(id, values), length))
+    }
+
+    /// The pointer to the reply shape of `op` in read-only data.
+    fn shape(&mut self, op: HostOp, shape: &ReplyShape) -> Result<Value, EmitError> {
+        let words = shape_words(op, shape)?;
+        let id = self.services.shapes.get(self.services.module, &words)?;
+        Ok(self.address(id, &words))
+    }
+
+    /// The address of the data object `id`, which holds `words`.
+    fn address(&mut self, id: DataId, words: &[u32]) -> Value {
         let global = self
             .services
             .module
             .declare_data_in_func(id, self.builder.func);
-        self.operands.insert(global.as_u32(), values.to_vec());
-        let address = self.builder.ins().symbol_value(self.pointer, global);
-        Ok((address, length))
+        self.operands.insert(global.as_u32(), words.to_vec());
+        self.builder.ins().symbol_value(self.pointer, global)
     }
 
     fn routine(&mut self, name: &'static str) -> Result<(FuncRef, usize), EmitError> {
@@ -645,6 +692,32 @@ impl Translator<'_, '_, '_> {
                 }
                 _ => Err(EmitError::Unsupported("a callee")),
             },
+            // The routine saves the resume block in the frame, and the step
+            // gives its status to the dispatcher: nothing of the step is left
+            // to run after the request.
+            Terminator::Host {
+                op,
+                grant,
+                args,
+                shape,
+                dst,
+                resume,
+            } => {
+                let Some(number) = operation_number(*op) else {
+                    return Err(EmitError::Contract(format!(
+                        "`{}`, which the runtime does not perform, passed verification",
+                        op.symbol()
+                    )));
+                };
+                let (list, length) = self.list(&slots(args))?;
+                let shape = self.shape(*op, shape)?;
+                let (op, grant) = (self.imm32(number), self.imm32(grant.0));
+                let (dst, resume) = (self.imm32(dst.0), self.imm32(resume.0));
+                self.finishing(
+                    routine!(Host, "nexus_host"),
+                    &[ctx, op, grant, list, length, shape, dst, resume],
+                )
+            }
             Terminator::Global {
                 global,
                 dst,

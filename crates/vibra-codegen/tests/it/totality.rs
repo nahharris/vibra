@@ -1,14 +1,16 @@
 //! Every kind of the execution IR has a native form or is rejected by its
-//! name, and the generator's list of kinds is within the stepper's. The test
-//! over the kinds builds no program of its own and matches on no kind: it
-//! emits the example the execution IR gives for each.
+//! name, and has each of the parts of a kind: a rule of the verifier, an arm of
+//! the stepper, and a generated form. The test over the kinds builds no program
+//! of its own and matches on no kind: it emits the example the execution IR
+//! gives for each.
 
-use vibra_codegen::{EmitError, GENERATED, emit};
+use vibra_codegen::{CALLS, EmitError, GENERATED, emit};
 use vibra_exec::{
-    ConstId, Constant, Inst, InstKind, ScalarClass, ScalarOp, Slot, verified,
+    ConstId, Constant, Inst, InstKind, RULES, ScalarClass, ScalarOp, Slot, verified,
 };
 use vibra_ir::external::CompilerIntrinsic;
-use vibra_nexus_eval::STEPPED;
+use vibra_nexus_bridge::ROUTINES;
+use vibra_nexus_eval::{METHODS, STEPPED};
 
 use crate::programs::{block, function, program, ret, scalar};
 use crate::{TARGETS, inputs};
@@ -187,4 +189,121 @@ fn every_scalar_operation_the_stepper_runs_is_generated() {
         let result = emit(proof, &target, &inputs(&small));
         assert!(result.is_ok(), "{:?}", result.err());
     }
+}
+
+/// The kinds no routine is called for, each with the line of the generator's
+/// source that emits it: a jump inside the step function, and the parameters of
+/// the entry, which are rows of the descriptor.
+const INLINE: [(&str, &str, &str); 2] = [
+    (
+        "Jump",
+        include_str!("../../src/function.rs"),
+        "            Terminator::Jump(target) => {",
+    ),
+    (
+        "EntryParams",
+        include_str!("../../src/descriptor.rs"),
+        "    for (position, param) in program.entry_params.iter().enumerate() {",
+    ),
+];
+
+/// The names of the kinds of a table with one row for each kind, for the rows
+/// that are not empty.
+fn kinds_of<'t>(table: &[(InstKind, &'t [&'t str])]) -> Vec<&'static str> {
+    table
+        .iter()
+        .filter(|(_, row)| !row.is_empty())
+        .map(|(kind, _)| kind.name())
+        .collect()
+}
+
+/// The parts each kind of `kinds` lacks, the kinds given by name: nothing, for
+/// the kinds of the execution IR.
+fn missing_parts(kinds: &[&str]) -> Vec<String> {
+    let names =
+        |kinds: &[InstKind]| kinds.iter().map(|kind| kind.name()).collect::<Vec<_>>();
+    let (stepped, generated) = (names(STEPPED), names(GENERATED));
+    let (ruled, called) = (kinds_of(RULES), kinds_of(CALLS));
+    let inline = INLINE.map(|(kind, _, _)| kind);
+    let mut missing = Vec::new();
+    for kind in kinds {
+        for (has, part) in [
+            (ruled.contains(kind), "no rejection of the verifier"),
+            (stepped.contains(kind), "no stepper arm"),
+            (generated.contains(kind), "no generated form"),
+            (
+                called.contains(kind) != inline.contains(kind),
+                "neither a routine nor an inline arm, or both",
+            ),
+        ] {
+            if !has {
+                missing.push(format!("`{kind}` has {part}"));
+            }
+        }
+    }
+    missing
+}
+
+/// Row I4: every kind of the execution IR has all its parts. The stepper's
+/// list and the generator's are the list of the kinds; every kind has an
+/// example the verifier accepts and, in `vibra_exec::RULES`, the rejections of
+/// its rule, for each of which the verifier's own suite holds a rejected
+/// program; and every kind is a routine of the bridge or an arm of the
+/// generator that calls none. A kind that lacked a part would be refused when a
+/// program that holds it is run or emitted: 06 Native execution, "An executor
+/// that does not support an admitted operation MUST reject the program before
+/// running any of it."
+#[test]
+fn atk_native_instruction_parts() {
+    assert_eq!(GENERATED, InstKind::ALL, "the generated kinds");
+    assert_eq!(STEPPED, InstKind::ALL, "the stepped kinds");
+    let rows = |table: &[(InstKind, &[&str])]| {
+        table.iter().map(|(kind, _)| *kind).collect::<Vec<_>>()
+    };
+    assert_eq!(rows(RULES), InstKind::ALL, "a rule of the verifier each");
+    assert_eq!(rows(METHODS), InstKind::ALL, "a row of the stepper each");
+    assert_eq!(rows(CALLS), InstKind::ALL, "a row of the generator each");
+
+    let kinds = InstKind::ALL
+        .iter()
+        .map(|kind| kind.name())
+        .collect::<Vec<_>>();
+    assert_eq!(missing_parts(&kinds), Vec::<String>::new());
+    for kind in InstKind::ALL {
+        // An accepted program that holds the kind.
+        let example = kind.example();
+        assert!(verified(&example).is_ok(), "{kind:?}");
+        assert!(example.kinds().contains(kind), "{kind:?}");
+    }
+    // The routines the table names are the bridge's, and the arms of the two
+    // kinds without one are in the generator's source.
+    for (kind, routines) in CALLS {
+        for name in *routines {
+            assert!(
+                ROUTINES.iter().any(|routine| routine.name == *name),
+                "{kind:?} calls `{name}`"
+            );
+        }
+    }
+    for (kind, source, line) in INLINE {
+        assert_eq!(
+            source.lines().filter(|other| *other == line).count(),
+            1,
+            "the arm of `{kind}`"
+        );
+    }
+
+    // The protection: a copy of the list of the kinds with one kind more,
+    // which has no part.
+    let mut copy = kinds.clone();
+    copy.push("Suspend");
+    assert_eq!(
+        missing_parts(&copy),
+        [
+            "`Suspend` has no rejection of the verifier",
+            "`Suspend` has no stepper arm",
+            "`Suspend` has no generated form",
+            "`Suspend` has neither a routine nor an inline arm, or both",
+        ]
+    );
 }

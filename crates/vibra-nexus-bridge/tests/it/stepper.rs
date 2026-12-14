@@ -1550,3 +1550,83 @@ fn a_tuple_awaited_is_the_same_defect_on_both() {
         }
     }
 }
+
+// -- the host transfer ---------------------------------------------------------
+
+use vibra_exec::ReplyShape;
+use vibra_ir::external::host::HostOp;
+
+/// The demo with its host transfer, as `fixture::reading_demo` describes it.
+pub fn reading_demo(rounds: u64, trap: bool) -> Program {
+    let end = if trap {
+        block(
+            Vec::new(),
+            Terminator::Trap {
+                trap: Trap::InvalidHostValue,
+                origin: OriginId(2),
+            },
+        )
+    } else {
+        let variant = Inst::Variant {
+            dst: Slot(7),
+            object: Slot(6),
+        };
+        block(vec![variant, wrap(7, 7)], ret(7))
+    };
+    let main = vec![
+        block(
+            vec![
+                Inst::Function {
+                    dst: Slot(1),
+                    function: FuncId(1),
+                    captures: Vec::new(),
+                },
+                scalar(2, rounds),
+            ],
+            Terminator::Call {
+                callee: Callee::Indirect(Slot(1)),
+                args: vec![Slot(2)],
+                dst: Slot(3),
+                resume: BlockId(1),
+            },
+        ),
+        block(
+            vec![
+                drop(1),
+                drop(3),
+                held_text(4),
+                build(4, ObjectKind::List, &[4]),
+                wrap(4, 4),
+                plan(5, 3, &[0, 4]),
+            ],
+            await_plan(5, 1, 6, 2),
+        ),
+        end,
+    ];
+    let op = HostOp::FsReadText;
+    let read = Terminator::Host {
+        op,
+        grant: Slot(0),
+        args: vec![Slot(1)],
+        shape: ReplyShape {
+            ok: 1,
+            err: 0,
+            cases: op.row().error.cases().into_iter().rev().zip(0..).collect(),
+        },
+        dst: Slot(2),
+        resume: BlockId(1),
+    };
+    let member = vec![block(Vec::new(), read), block(Vec::new(), ret(2))];
+    Program::new(
+        vec![
+            function("main", 1, false, 8, main),
+            hop("even", 2),
+            hop("odd", 1),
+            function("read", 2, false, 3, member),
+        ],
+        FuncId(0),
+    )
+    .with_constants(vec![Constant::Str("a.txt".to_owned())])
+    .with_origins(vec![origin(10), origin(20)])
+    .with_entry_params(vec![required("@notes")])
+}

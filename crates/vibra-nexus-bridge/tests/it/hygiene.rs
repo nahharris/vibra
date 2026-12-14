@@ -519,7 +519,9 @@ fn atk_native_trap_codes_closed() {
     }
 }
 
-/// Only `Context::host` dispatches and commits. The bridge has no host routine.
+/// Only `Context::host` dispatches and commits. The bridge has one host routine,
+/// `nexus_host`, which calls that method of the context and no method of a
+/// `HostContext`.
 #[test]
 fn a_host_request_is_made_in_one_place() {
     let names = ROUTINES
@@ -535,6 +537,7 @@ fn a_host_request_is_made_in_one_place() {
             "nexus_tail_call_value",
             "nexus_await",
             "nexus_tail_await",
+            "nexus_host",
             "nexus_ret",
             "nexus_global",
             "nexus_trap",
@@ -554,13 +557,46 @@ fn a_host_request_is_made_in_one_place() {
             "nexus_switch",
         ]
     );
+    let hosts = ROUTINES
+        .iter()
+        .filter(|routine| {
+            routine.name.contains("host") || routine.methods.contains(&"host")
+        })
+        .map(|routine| (routine.name, routine.methods))
+        .collect::<Vec<_>>();
+    assert_eq!(hosts, [("nexus_host", &["host"][..])]);
     for routine in ROUTINES {
         assert!(
-            !routine.name.contains("host") && !routine.signature.contains("symbol"),
-            "{} is a host routine",
+            !routine.signature.contains("symbol"),
+            "{} names an operation by its symbol",
             routine.name
         );
     }
+
+    // In the bridge `session.ctx` is the context, and its `host` the transfer.
+    // The same method on anything else is a request of a `HostContext`.
+    let transfer = |crate_name: &str, before: &str, method: &str| {
+        crate_name == "vibra-nexus-bridge"
+            && method == ".host("
+            && before.trim() == "session.ctx"
+    };
+    assert!(transfer(
+        "vibra-nexus-bridge",
+        "        session.ctx",
+        ".host("
+    ));
+    for (crate_name, before, method) in [
+        ("vibra-nexus-bridge", "        host", ".host("),
+        ("vibra-nexus-bridge", "        self.host", ".host("),
+        ("vibra-nexus-bridge", "        session.host", ".host("),
+        ("vibra-nexus-bridge", "        session.ctx", ".commit("),
+        ("vibra-nexus-bridge", "", ".host("),
+        ("vibra-nexus", "        session.ctx", ".host("),
+    ] {
+        assert!(!transfer(crate_name, before, method), "{before}{method}");
+    }
+    let mut transfers = Vec::new();
+    let mut sessions = Vec::new();
 
     const METHODS: [&str; 4] = [".host(", ".commit(", ".narrow(", ".test_world("];
     let mut calls = Vec::new();
@@ -585,8 +621,20 @@ fn a_host_request_is_made_in_one_place() {
                     assert!(context, "{}:{number} accesses the host", path.display());
                     held.push(code.trim().to_owned());
                 }
+                if name == "vibra-nexus-bridge" && code.contains(" ctx: &") {
+                    sessions.push(code.trim().to_owned());
+                }
                 for method in METHODS {
-                    for _ in code.match_indices(method) {
+                    for (at, _) in code.match_indices(method) {
+                        if transfer(name, &code[..at], method) {
+                            assert!(
+                                path.ends_with("routines.rs"),
+                                "{}",
+                                path.display()
+                            );
+                            transfers.push(code.trim().to_owned());
+                            continue;
+                        }
                         assert!(inside, "{}:{number} calls `{method}`", path.display());
                         calls.push(method);
                     }
@@ -597,6 +645,14 @@ fn a_host_request_is_made_in_one_place() {
     }
     assert_eq!(definitions, 1);
     assert_eq!(calls, [".host(", ".commit("]);
+    assert_eq!(
+        transfers,
+        ["session.ctx.host(op, grant, args, shape, dst, resume)?;"]
+    );
+    assert!(
+        sessions.contains(&"pub(crate) ctx: &'a mut Context<'h>,".to_owned()),
+        "the session's `ctx` is the context: {sessions:?}"
+    );
     assert_eq!(
         held,
         ["broker: &'h mut dyn HostContext,", "broker: host,"],

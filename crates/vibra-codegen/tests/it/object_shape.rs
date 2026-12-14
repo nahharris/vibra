@@ -6,7 +6,7 @@ use std::mem::{offset_of, size_of};
 
 use object::{BinaryFormat, Object, ObjectSection, ObjectSymbol, RelocationTarget};
 use vibra_codegen::Target;
-use vibra_exec::{Constant, MAX_SLOTS, Program, verified};
+use vibra_exec::{Constant, MAX_SLOTS, Program, Terminator, verified};
 use vibra_nexus_bridge::{
     ABI_VERSION, CONSTANT_ATOM, CONSTANT_BYTES, CONSTANT_STR, MAX_FRAME_SLOTS,
     PROGRAM_SYMBOL, ROUTINES, VibraConstant, VibraFunction, VibraParam, VibraProgram,
@@ -56,12 +56,13 @@ fn the_object_defines_exactly_the_expected_symbols() {
             for local in &locals {
                 // On COFF, Cranelift reaches an imported routine through a
                 // pointer slot named `.refptr.<symbol>` in read-only data, and
-                // reaches the operand lists the same way.
+                // reaches the operand lists and the reply shapes the same way.
                 let slot = local.strip_prefix(".refptr.");
                 assert!(
                     local.starts_with("vibra_")
                         || slot.is_some_and(|data| routines.contains(data)
-                            || data.starts_with("vibra_list_")),
+                            || data.starts_with("vibra_list_")
+                            || data.starts_with("vibra_shape_")),
                     "{context}: unexpected local `{local}`"
                 );
             }
@@ -436,9 +437,29 @@ fn check_descriptor(label: &str, program: &Program, target: &Target, bytes: &[u8
         assert_eq!(bytes, expected, "{label}: constant {index}");
     }
 
-    // The host symbols: no kind names a host operation, so there is none.
+    // The host symbols: those of the program's host transfers, sorted, each
+    // once, and no table for a program with none.
     let (symbols, count) = image.table(at(offset_of!(VibraProgram, symbols)));
-    assert_eq!((symbols, count), (None, 0), "{label}");
+    let mut named = program
+        .functions
+        .iter()
+        .flat_map(|function| &function.blocks)
+        .filter_map(|block| match &block.term {
+            Terminator::Host { op, .. } => Some(op.symbol()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    named.sort_unstable();
+    named.dedup();
+    assert_eq!(count, named.len(), "{label}");
+    assert_eq!(symbols.is_none(), named.is_empty(), "{label}");
+    for (index, symbol) in named.iter().enumerate() {
+        let place = symbols.expect("a table");
+        let row = index * size_of::<VibraTable<u8>>();
+        let row = (place.0, place.1 + u64::try_from(row).expect("small"));
+        let bytes = data(&image, image.table(row));
+        assert_eq!(bytes, symbol.as_bytes(), "{label}: symbol {index}");
+    }
 
     // The target, the origins with their digest, and the launch record.
     let descriptor = read_descriptor(bytes);

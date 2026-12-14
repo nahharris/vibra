@@ -1,6 +1,6 @@
 //! The wire encoding of `nexus_op`: one mapping from the runtime's operations to
 //! codes and back, held to every operation and to every code. And the wire
-//! number of a row of `nexus_intrinsic`.
+//! numbers of a row of `nexus_intrinsic` and of an operation of `nexus_host`.
 
 use std::collections::BTreeMap;
 
@@ -81,4 +81,37 @@ fn a_row_number_is_the_position_of_the_row_the_context_executes() {
     assert_eq!(symbols, ["fs.validNames", "u8.equal"]);
     assert_eq!(crate::fixture::row("fs.validNames"), 0);
     assert_eq!(crate::fixture::row("u8.equal"), 1);
+}
+
+/// An operation of the host registry crosses to `nexus_host` as its position in
+/// the bridge's list. The list is the operations the verifier admits, in the
+/// order of 06 "Host registry"; `fs.metadataStat`, `time.nowWall`, and
+/// `time.nowMonotonic`, whose replies the runtime does not represent, have no
+/// number.
+#[test]
+fn an_operation_number_is_the_position_of_the_operation_the_verifier_admits() {
+    assert_eq!(vibra_nexus_bridge::HOST_OPERATIONS, vibra_exec::HOST_ROWS);
+    let symbols = vibra_nexus_bridge::HOST_OPERATIONS
+        .iter()
+        .map(|op| op.symbol())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        symbols,
+        [
+            "io.stdinText",
+            "io.stdinBytes",
+            "io.stdoutText",
+            "io.stdoutBytes",
+            "io.stderrText",
+            "io.stderrBytes",
+            "fs.readFile",
+            "fs.readText",
+            "fs.readEntries",
+            "fs.writeFile",
+            "fs.writeText",
+            "env.readVar",
+            "env.readArgs",
+            "random.generateBytes",
+        ]
+    );
 }

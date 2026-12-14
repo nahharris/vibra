@@ -64,6 +64,7 @@ pub fn terminator_routine(term: &Terminator) -> Option<&'static str> {
             callee: Callee::Plan { .. },
             ..
         } => "nexus_tail_await",
+        Terminator::Host { .. } => "nexus_host",
         Terminator::Global { .. } => "nexus_global",
         Terminator::Return { .. } => "nexus_ret",
         Terminator::Trap { .. } => "nexus_trap",
@@ -552,6 +553,7 @@ fn the_generated_ir_matches_the_fixture_shape() {
         ("entry-optional", programs::entry_optional()),
         ("entry-two", programs::entry_two()),
         ("plans", programs::plans()),
+        ("host-transfers", programs::host_transfers()),
     ];
     for (name, program) in &programs {
         let proof = verified(program).expect("verified");
@@ -786,4 +788,108 @@ fn the_generator_holds_no_trap_number() {
     assert_eq!(emitted, 2);
     assert_eq!(tabled, 1, "the table lists the routine once");
     assert!(imported, "`trap_number` is the bridge's");
+}
+
+/// One call of `nexus_host` after the context: the operation's number, the
+/// grant, the operand slots and their count, the words of the reply shape, the
+/// destination, and the resume block.
+type HostCall = (i32, i32, Vec<u32>, i32, Vec<u32>, i32, i32);
+
+/// 06 Native execution: "A step runs from its saved resume block to the next
+/// checkpoint and leaves all resumable state in the context." A host transfer
+/// ends the step. Its one call takes the resume block, which the routine
+/// saves, and the next line of the step function returns what the routine
+/// answered: no instruction is between the two, none of the block follows
+/// them, and the step function stores nothing.
+#[test]
+fn a_host_transfer_is_one_call_followed_by_the_return_to_the_dispatcher() {
+    let program = programs::host_transfers();
+    let proof = verified(&program).expect("verified");
+    // The shape of an operation on files whose cases are counted down, the one
+    // whose cases are counted up, and those of the other two operations.
+    let down = vec![11, 1, 0, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0];
+    let up = vec![11, 0, 1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    let env = vec![6, 0, 1, 0, 1, 2, 3, 4, 5];
+    let random = vec![5, 1, 0, 4, 3, 2, 1, 0];
+    // `fs.readText` is operation 7 of the bridge's list, `fs.writeText` 10,
+    // `env.readArgs` 12, and `random.generateBytes` 13.
+    let expected: [Vec<HostCall>; 2] = [
+        vec![
+            (7, 0, vec![1], 1, down.clone(), 3, 1),
+            (10, 0, vec![1, 2], 2, down.clone(), 4, 2),
+            (7, 0, vec![1], 1, up.clone(), 3, 3),
+            (12, 0, Vec::new(), 0, env.clone(), 5, 4),
+        ],
+        vec![(13, 0, vec![1], 1, random.clone(), 2, 1)],
+    ];
+    for target in TARGETS {
+        let (object, listing) =
+            emit_with_listing(proof, &target, &inputs(&program)).expect("listing");
+        for (index, text) in listing.functions.iter().enumerate() {
+            let named = declarations(text, &listing.routines);
+            let constants = constants(text);
+            let pointers: BTreeMap<&str, Vec<u32>> = text
+                .lines()
+                .map(str::trim)
+                .filter_map(|line| {
+                    let (value, definition) = line.split_once(" = ")?;
+                    if definition == "iconst.i64 0" {
+                        return Some((value, Vec::new()));
+                    }
+                    let global = definition.strip_prefix("symbol_value.i64 gv")?;
+                    let global = global.trim().parse().ok()?;
+                    Some((value, listing.lists[index][&global].clone()))
+                })
+                .collect();
+            let mut found: Vec<HostCall> = Vec::new();
+            for body in clif_blocks(text) {
+                for (at, line) in body.iter().enumerate() {
+                    let Some((status, call)) = line.split_once(" = call ") else {
+                        continue;
+                    };
+                    let (callee, rest) = call.split_once('(').expect("a call");
+                    if named[callee] != "nexus_host" {
+                        continue;
+                    }
+                    assert_eq!(
+                        body[at + 1..],
+                        [format!("return {status}").as_str()],
+                        "{}: {body:?}",
+                        program.functions[index].name
+                    );
+                    let (arguments, _) = rest.split_once(')').expect("arguments");
+                    let passed: Vec<&str> = arguments.split(", ").collect();
+                    let [_ctx, op, grant, args, count, shape, dst, resume] =
+                        passed.as_slice()
+                    else {
+                        panic!("`{line}` does not pass the seven arguments");
+                    };
+                    found.push((
+                        constants[op],
+                        constants[grant],
+                        pointers[args].clone(),
+                        constants[count],
+                        pointers[shape].clone(),
+                        constants[dst],
+                        constants[resume],
+                    ));
+                }
+            }
+            assert_eq!(found, expected[index], "{}", target.triple());
+        }
+
+        // The shapes are read-only data of the object, once each, in the order
+        // the program first names them.
+        let file = crate::image::parse(object.as_bytes());
+        let image = crate::image::Image::new(&file);
+        for (index, words) in [&down, &up, &env, &random].into_iter().enumerate() {
+            let name = format!("vibra_shape_{index}");
+            let place = crate::image::symbol_place(&file, &name).expect("a shape");
+            let bytes: Vec<u8> =
+                words.iter().flat_map(|word| word.to_le_bytes()).collect();
+            assert_eq!(image.bytes(place, bytes.len()), bytes, "{name}");
+            assert_eq!(place.1 % 4, 0, "{name} is aligned as its words are");
+        }
+        assert_eq!(crate::image::symbol_place(&file, "vibra_shape_4"), None);
+    }
 }

@@ -1392,3 +1392,126 @@ pub fn awaits_a_cell(valid: bool, tail: bool) -> Fixture {
     ])
     .origins(&two_origins())
 }
+
+// -- the host transfer ---------------------------------------------------------
+
+/// The reply shape of an operation on files, as `nexus_host` reads it:
+/// `FsError` has 11 cases, whose indices here are the reverse of the registry's
+/// order, `Result.ok` is 1, and `Result.err` is 0.
+pub static FILE_SHAPE: [u32; 14] = [11, 1, 0, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0];
+
+/// The number `nexus_host` takes for the operation whose wire symbol is
+/// `symbol`: its position in the list of the operations the bridge performs.
+pub fn operation(symbol: &str) -> u32 {
+    let position = bridge::HOST_OPERATIONS
+        .iter()
+        .position(|op| op.symbol() == symbol)
+        .expect("an operation the bridge performs");
+    u32::try_from(position).unwrap()
+}
+
+thread_local! {
+    /// Whether the member of the next [`reads`] fixture traps after its read.
+    static READ_TRAPS: Counter<bool> = const { Counter::new(false) };
+}
+
+/// Builds the path of the one name of the fixture in `dst`.
+fn path(ctx: Ctx, dst: u32) -> Result<(), u32> {
+    ok(sys::constant(ctx, dst, 0))?;
+    ok(sys::build(ctx, dst, KIND_LIST, 0, &[dst]))?;
+    ok(sys::build(ctx, dst, KIND_WRAPPER, 0, &[dst]))
+}
+
+extern "C" fn reads_main(ctx: Ctx, resume: u32) -> u32 {
+    counted();
+    status((|| {
+        if resume == 0 {
+            path(ctx, 1)?;
+            ok(sys::plan(ctx, 2, 1, &[0, 1]))?;
+            return Ok(sys::await_plan(ctx, 2, 1, 3, 1));
+        }
+        ok(sys::variant(ctx, 4, 3))?;
+        if block(sys::branch(ctx, 4, 2, 3))? == 2 {
+            ok(sys::scalar(ctx, 0, bridge::CLASS_I32, 0))?;
+            ok(sys::build(ctx, 0, KIND_WRAPPER, 0, &[0]))?;
+            return Ok(sys::ret(ctx, 0));
+        }
+        ok(sys::cell(ctx, 0, 3, 0))?;
+        ok(sys::variant(ctx, 1, 0))?;
+        ok(sys::build(ctx, 1, KIND_WRAPPER, 0, &[1]))?;
+        Ok(sys::ret(ctx, 1))
+    })())
+}
+
+/// A function of a grant and a path that reads the text file there and returns
+/// the result.
+extern "C" fn read_member(ctx: Ctx, resume: u32) -> u32 {
+    counted();
+    if resume == 0 {
+        return sys::host(ctx, operation("fs.readText"), 0, &[1], &FILE_SHAPE, 2, 1);
+    }
+    if READ_TRAPS.with(Counter::get) {
+        let number = bridge::trap_number(Trap::InvalidCheckedProgram);
+        return sys::trap(ctx, number, 1);
+    }
+    sys::ret(ctx, 2)
+}
+
+/// The program of `crates/vibra-nexus-eval/tests/support/host.rs`: an entry of
+/// the leaf `@notes` that awaits one read of `name` and returns 0 for a success
+/// and the index of the error case for a failure. With `trap` the read's
+/// function traps after the read.
+pub fn reads(name: &'static str, trap: bool, at: &SourceOrigin) -> Fixture {
+    READ_TRAPS.with(|cell| cell.set(trap));
+    let mut fixture = Fixture::new(vec![
+        function(reads_main, 5, 1, false),
+        function(read_member, 3, 2, false),
+    ])
+    .leaves(&[required("@notes")])
+    .symbols(&["fs.readText"])
+    .origins(std::slice::from_ref(at));
+    fixture.constants = vec![text(CONSTANT_STR, name)];
+    fixture
+}
+
+extern "C" fn reading_demo_main(ctx: Ctx, resume: u32) -> u32 {
+    counted();
+    status((|| match resume {
+        0 => {
+            ok(sys::function(ctx, 1, 1, &[]))?;
+            ok(sys::scalar(ctx, 2, CLASS_I64, ROUNDS.with(Counter::get)))?;
+            Ok(sys::call_value(ctx, 1, &[2], 3, 1))
+        }
+        1 => {
+            ok(sys::drop_slot(ctx, 1))?;
+            ok(sys::drop_slot(ctx, 3))?;
+            path(ctx, 4)?;
+            ok(sys::plan(ctx, 5, 3, &[0, 4]))?;
+            Ok(sys::await_plan(ctx, 5, 1, 6, 2))
+        }
+        _ => {
+            if TRAPS.with(Counter::get) {
+                let number = bridge::trap_number(Trap::InvalidHostValue);
+                return Ok(sys::trap(ctx, number, 2));
+            }
+            ok(sys::variant(ctx, 7, 6))?;
+            ok(sys::build(ctx, 7, KIND_WRAPPER, 0, &[7]))?;
+            Ok(sys::ret(ctx, 7))
+        }
+    })())
+}
+
+/// The demo with its host transfer: the `rounds` tail transfers of [`demo`],
+/// then one read of `a.txt` through the leaf `@notes`, then the trap of an
+/// invalid host value with origin ordinal 2, or a return of the variant index
+/// of the read's result.
+pub fn reading_demo(rounds: u64, trap: bool) -> Fixture {
+    READ_TRAPS.with(|cell| cell.set(false));
+    let mut fixture = demo(rounds, trap);
+    fixture.functions[0] = function(reading_demo_main, 8, 1, false);
+    fixture.functions.push(function(read_member, 3, 2, false));
+    fixture.constants = vec![text(CONSTANT_STR, "a.txt")];
+    fixture
+        .leaves(&[required("@notes")])
+        .symbols(&["fs.readText"])
+}

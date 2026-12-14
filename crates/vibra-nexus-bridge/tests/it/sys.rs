@@ -190,3 +190,73 @@ pub fn block(packed: u64) -> Result<u32, u32> {
 pub fn status(result: Result<u32, u32>) -> u32 {
     result.unwrap_or_else(|status| status)
 }
+
+/// The arguments of one `nexus_host`, each given apart: an operand list and its
+/// count, and the address of the reply shape.
+#[derive(Clone, Copy, Debug)]
+pub struct HostCall {
+    pub op: u32,
+    pub grant: u32,
+    /// The operand list; `None` is a null pointer.
+    pub args: Option<&'static [u32]>,
+    pub count: u32,
+    /// Null, unaligned, or the address of a static datum of at least one word
+    /// that states a length it has or a length no operation has.
+    pub shape: *const u32,
+    pub dst: u32,
+    pub resume: u32,
+}
+
+/// `nexus_host` with the arguments of `call` as they are.
+pub fn host_raw(ctx: Ctx, call: HostCall) -> u32 {
+    let args = call.args.map_or(std::ptr::null(), |list| {
+        assert!(usize::try_from(call.count).is_ok_and(|count| count <= list.len()));
+        list.as_ptr()
+    });
+    // SAFETY: `ctx` is the running step's handle. `args` addresses `count`
+    // readable `u32` that outlive the call, or is null, which the routine
+    // refuses before it reads through it. `shape` is as its field says: the
+    // routine refuses a null and an unaligned one before it reads, and reads
+    // past the first word only for a length the operation has.
+    unsafe {
+        bridge::nexus_host(
+            ctx,
+            call.op,
+            call.grant,
+            args,
+            call.count,
+            call.shape,
+            call.dst,
+            call.resume,
+        )
+    }
+}
+
+/// `nexus_host` over an operand list and a reply shape. `shape` is empty, for a
+/// null pointer, or holds at least the 14 words of the longest shape there is.
+pub fn host(
+    ctx: Ctx,
+    op: u32,
+    grant: u32,
+    args: &[u32],
+    shape: &[u32],
+    dst: u32,
+    resume: u32,
+) -> u32 {
+    assert!(shape.is_empty() || shape.len() >= 14);
+    // SAFETY: `ctx` is the running step's handle; `args` and `shape` outlive the
+    // call. `FsError` has the most cases of the registry's error types, 11, so
+    // no shape the routine reads is longer than `shape`.
+    unsafe {
+        bridge::nexus_host(
+            ctx,
+            op,
+            grant,
+            ptr(args),
+            count(args),
+            ptr(shape),
+            dst,
+            resume,
+        )
+    }
+}

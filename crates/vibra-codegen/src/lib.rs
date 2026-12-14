@@ -18,15 +18,19 @@
 //!   status; `Global` carries on at its resume block when the routine answers
 //!   `STATUS_PROCEED` and returns the status otherwise. A `Call` or `TailCall`
 //!   whose callee is a plan is an `await`: `nexus_await`, which takes the
-//!   resume block and saves it in the frame, or `nexus_tail_await`. [`CALLS`]
-//!   names the routines of each kind;
+//!   resume block and saves it in the frame, or `nexus_tail_await`. A `Host`
+//!   calls `nexus_host` and returns its status: it passes the position of its
+//!   operation in the bridge's `HOST_OPERATIONS`, the address of its reply shape,
+//!   and the resume block, which the routine saves. [`CALLS`] names the routines
+//!   of each kind;
 //! - no code for the parameters of the entry: they are rows of the descriptor
 //!   and the first slots of the frame the entry's function declares, and
 //!   `vibra_nexus::entry::Run`, which enters generated code as it enters the
 //!   stepper, fills them before the first step;
 //! - no generated function calls another one, and none touches memory through
-//!   the context pointer: the only calls are to the routines, and operand
-//!   lists are `u32` slot indices in read-only data;
+//!   the context pointer: the only calls are to the routines. Operand lists are
+//!   `u32` slot indices in read-only data, and so are the reply shapes, `u32`
+//!   words that start with the count of their cases, each distinct one once;
 //! - one exported data symbol, `vibra_program`, a `VibraProgram` with a
 //!   relocation for every pointer, and the read-only data it points to: the
 //!   tables of the program, the target's triple and the name of its CPU

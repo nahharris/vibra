@@ -34,10 +34,12 @@
 
 use vibra_ir::Trap;
 use vibra_ir::arena::{class, kind};
+use vibra_ir::external::host::HostOp;
 /// The rows of the `@compiler` registry [`nexus_intrinsic`] runs, which are the
 /// rows the context executes. A row crosses the boundary as its position in
 /// this list, so the list is part of the ABI: a row is added at its end.
 pub use vibra_nexus::INTRINSICS;
+use vibra_nexus::reply::ReplyShape;
 use vibra_nexus::{Cell, Context, Halt};
 
 use crate::abi::{
@@ -51,6 +53,27 @@ type Done<T> = Result<T, Halt>;
 
 /// The most targets a `nexus_switch` may name.
 pub const MAX_SWITCH_TARGETS: u32 = 1 << 20;
+
+/// The operations of the host registry [`nexus_host`] performs: those whose
+/// arguments and replies the runtime represents, which are the operations the
+/// verifier admits. An operation crosses the boundary as its position in this
+/// list, so the list is part of the ABI: an operation is added at its end.
+pub const HOST_OPERATIONS: &[HostOp] = &[
+    HostOp::IoStdinText,
+    HostOp::IoStdinBytes,
+    HostOp::IoStdoutText,
+    HostOp::IoStdoutBytes,
+    HostOp::IoStderrText,
+    HostOp::IoStderrBytes,
+    HostOp::FsReadFile,
+    HostOp::FsReadText,
+    HostOp::FsReadEntries,
+    HostOp::FsWriteFile,
+    HostOp::FsWriteText,
+    HostOp::EnvReadVar,
+    HostOp::EnvReadArgs,
+    HostOp::RandomGenerateBytes,
+];
 
 /// An exported routine: the code generator's import list, one entry at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,6 +123,11 @@ pub const ROUTINES: &[Routine] = &[
         name: "nexus_tail_await",
         signature: "uint32_t nexus_tail_await(NexusContext *, uint32_t plan, uint32_t origin)",
         methods: &["tail_await"],
+    },
+    Routine {
+        name: "nexus_host",
+        signature: "uint32_t nexus_host(NexusContext *, uint32_t op, uint32_t grant, const uint32_t *args, uint32_t count, const uint32_t *shape, uint32_t dst, uint32_t resume)",
+        methods: &["host"],
     },
     Routine {
         name: "nexus_ret",
@@ -269,6 +297,27 @@ impl Session<'_, '_> {
         self.list(args, count, frame)
     }
 
+    /// The reply shape at `shape` for `op`, as [`nexus_host`] describes it:
+    /// the index of `Result.ok`, the index of `Result.err`, and the index of
+    /// each case of the operation's error type. The length comes first, and no
+    /// word after it is read unless it is the length `op` has.
+    fn shape(&mut self, op: HostOp, shape: *const u32) -> Done<Shape> {
+        let cases = op.row().error.cases();
+        let expected = u32::try_from(cases.len()).map_err(|_| self.defect())?;
+        if *self.list(shape, 1, 1)? != [expected] {
+            return Err(self.defect());
+        }
+        let words = expected.saturating_add(SHAPE_HEADER);
+        let [_, ok, err, indices @ ..] = self.list(shape, words, words)? else {
+            return Err(self.defect());
+        };
+        Ok(Shape {
+            ok: *ok,
+            err: *err,
+            cases: cases.into_iter().zip(indices.iter().copied()).collect(),
+        })
+    }
+
     /// The list `(args, count)` of at most `bound` elements.
     fn list<'l>(
         &mut self,
@@ -287,13 +336,25 @@ impl Session<'_, '_> {
         };
         // SAFETY: the pointer is non-null and aligned, and `count` is at most
         // `bound`, which is the frame size (admission bounded it by
-        // `MAX_FRAME_SLOTS`) or `MAX_SWITCH_TARGETS`, so the byte size is far
-        // below `isize::MAX`. That `args` addresses `count`
-        // readable `u32` is the routine's documented precondition, which the
-        // code generator meets by emitting the list in the step's own frame or
-        // in read-only data.
+        // `MAX_FRAME_SLOTS`), `MAX_SWITCH_TARGETS`, or the words of a reply
+        // shape, so the byte size is far below `isize::MAX`. That `args`
+        // addresses `count` readable `u32` is the routine's documented
+        // precondition, which the code generator meets by emitting the list in
+        // the step's own frame or in read-only data; a reply shape is read
+        // past its first word only when that word states the length read.
         Ok(unsafe { std::slice::from_raw_parts(args, len) })
     }
+}
+
+/// The words of a reply shape before the indices of its cases: the count of
+/// the cases, the index of `Result.ok`, and the index of `Result.err`.
+pub const SHAPE_HEADER: u32 = 3;
+
+/// A reply shape read from the program's read-only data.
+struct Shape {
+    ok: u32,
+    err: u32,
+    cases: Vec<(&'static str, u32)>,
 }
 
 /// Turns `ctx` into the session and runs `body` on it; answers the status.
@@ -485,6 +546,62 @@ pub unsafe extern "C" fn nexus_tail_await(
     routine(ctx, |session| {
         let origin = session.origin(origin)?;
         session.ctx.tail_await(plan, origin)?;
+        Ok(STATUS_CONTINUE)
+    })
+}
+
+/// Performs the host operation `op`, a position in [`HOST_OPERATIONS`], through
+/// the grant in the borrowed slot `grant` over the borrowed operand list: one
+/// request, whose reply is in the empty slot `dst` and whose event is committed
+/// when the routine answers. The frame continues at block `resume`. A
+/// checkpoint: the routine gives generated code a status and nothing else, and
+/// the step returns that status at once.
+///
+/// `shape` addresses the reply shape in the program's read-only data, aligned
+/// `u32` words: the count of the cases of the operation's error type, the
+/// variant index of `Result.ok`, the variant index of `Result.err`, and the
+/// variant index of each case, in the order the registry lists the cases. A
+/// null or unaligned `shape`, and a count that is not the operation's, are
+/// defects found before any other word is read.
+///
+/// A number past [`HOST_OPERATIONS`], an operand count that is not the
+/// operation's, a `dst` that is full, and an operand that is no value of its
+/// parameter are defects too, and a `grant` that holds no grant of the run is
+/// an invalid host value. Each is found before the request, so a refused call
+/// reaches no driver.
+///
+/// # Safety
+///
+/// The contract of the module; `shape` is null or addresses at least one
+/// readable `u32`, and as many as that word states after the three words the
+/// shape starts with.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn nexus_host(
+    ctx: *mut NexusContext,
+    op: u32,
+    grant: u32,
+    args: *const u32,
+    count: u32,
+    shape: *const u32,
+    dst: u32,
+    resume: u32,
+) -> u32 {
+    routine(ctx, |session| {
+        let args = session.operands(args, count)?;
+        let index = usize::try_from(op).unwrap_or(usize::MAX);
+        let Some(op) = HOST_OPERATIONS.get(index).copied() else {
+            return Err(session.defect());
+        };
+        let Shape { ok, err, cases } = session.shape(op, shape)?;
+        let shape = ReplyShape {
+            ok,
+            err,
+            cases: &cases,
+        };
+        let dst = session.empty(dst)?;
+        let resume = session.block(resume)?;
+        session.ctx.host(op, grant, args, shape, dst, resume)?;
         Ok(STATUS_CONTINUE)
     })
 }

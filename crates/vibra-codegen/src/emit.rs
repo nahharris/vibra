@@ -44,8 +44,8 @@ pub struct Listing {
     pub functions: Vec<String>,
     /// The routine each external declaration (`u0:<id>`) calls.
     pub routines: BTreeMap<u32, &'static str>,
-    /// The operand list each global value (`gv<n>`) of each step function
-    /// addresses, by position of the function.
+    /// The operand list or the reply shape each global value (`gv<n>`) of each
+    /// step function addresses, by position of the function.
     pub lists: Vec<BTreeMap<u32, Vec<u32>>>,
 }
 
@@ -113,6 +113,7 @@ pub const GENERATED: &[InstKind] = &[
     InstKind::Switch,
     InstKind::Call,
     InstKind::TailCall,
+    InstKind::Host,
     InstKind::Global,
     InstKind::Return,
     InstKind::Trap,
@@ -182,7 +183,8 @@ fn build(
     let mut services = Services {
         module: &mut module,
         imports: Imports::default(),
-        lists: Lists::default(),
+        lists: Lists::new("vibra_list"),
+        shapes: Lists::new("vibra_shape"),
     };
     let mut builder_context = FunctionBuilderContext::new();
     let mut callees = Callees::new();

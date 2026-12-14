@@ -262,25 +262,3 @@ pub unsafe fn launch_harness(
     };
     exit_status(&exit)
 }
-
-/// The context of the running step `ctx` was given to, for a step function
-/// written in Rust by a test: it reaches a transfer of the context that no
-/// routine performs. It is no routine, and neither archive has it: they are
-/// built without the feature `library`.
-///
-/// # Safety
-///
-/// `ctx` is the handle the dispatcher passed to the step function that is
-/// running, on this thread. The reference is dropped before that call returns
-/// and before any routine is called with the handle.
-#[cfg(feature = "library")]
-#[doc(hidden)]
-pub unsafe fn context_of<'s>(
-    ctx: *mut crate::abi::NexusContext,
-) -> &'s mut Context<'s> {
-    // SAFETY: the handle is the address of the session the dispatcher made for
-    // this step, which lives until the step returns. By the caller's contract
-    // no other reference to it is used while this one lives.
-    let session = unsafe { &mut *ctx.cast::<crate::routines::Session<'s, 's>>() };
-    session.ctx
-}

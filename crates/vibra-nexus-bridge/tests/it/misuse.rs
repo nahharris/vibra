@@ -125,7 +125,7 @@ extern "C" fn fuzz_step(ctx: Ctx, _resume: u32) -> u32 {
     };
     for _ in 0..8 {
         let count = below(12);
-        match below(24) {
+        match below(25) {
             0 => note(sys::call(ctx, below(6), list(count), slot(), block())),
             1 => note(sys::call_value(ctx, slot(), list(count), slot(), block())),
             2 => note(sys::tail_call(ctx, below(6), list(count))),
@@ -149,6 +149,7 @@ extern "C" fn fuzz_step(ctx: Ctx, _resume: u32) -> u32 {
             20 => note(sys::plan(ctx, slot(), below(7), list(count))),
             21 => note(sys::await_plan(ctx, slot(), below(4), slot(), block())),
             22 => note(sys::tail_await(ctx, slot(), below(4))),
+            23 => note(fuzz_host(ctx, list(count), &operands)),
             _ => note(sys::ret(std::ptr::null_mut(), 0)),
         }
     }
@@ -238,6 +239,7 @@ fn a_null_handle_is_a_trap_status_and_a_known_pattern_is_a_defect() {
         STATUS_TRAP
     );
     assert_eq!(sys::tail_await(std::ptr::null_mut(), 0, 0), STATUS_TRAP);
+    assert_eq!(sys::host_raw(std::ptr::null_mut(), READ), STATUS_TRAP);
 }
 
 thread_local! {
@@ -1049,5 +1051,226 @@ fn a_misused_plan_is_a_defect_that_leaves_the_store_unchanged() {
         assert_eq!(ran.outcome, defect, "{what}: {call:?}");
         assert!(ran.after.as_ref() == Some(&ran.before), "{what}: {call:?}");
         assert_eq!(ran.result, Cell::EMPTY, "{what}: {call:?}");
+    }
+}
+
+// -- the host transfer ---------------------------------------------------------
+
+use crate::fixture::FILE_SHAPE;
+use crate::sys::HostCall;
+use vibra_ir::authority::GrantToken;
+
+/// `nexus_host` with a random operation over `args`, and a reply shape that is
+/// right for an operation on files, null, or `words`.
+fn fuzz_host(ctx: Ctx, args: &[u32], words: &[u32; 16]) -> u32 {
+    let shape: &[u32] = match below(4) {
+        0 => &[],
+        1 => words,
+        _ => &FILE_SHAPE,
+    };
+    sys::host(ctx, below(16), slot(), args, shape, slot(), block())
+}
+
+/// The slots of the frame of `host_call_step` beside those of [`held`]: the
+/// grant of the entry's leaf, and the path of one name.
+const GRANT: u32 = 0;
+const PATH: u32 = 3;
+
+/// `fs.readText` through the grant at the path: every argument is right.
+const READ: HostCall = HostCall {
+    op: 7,
+    grant: GRANT,
+    args: Some(&[PATH]),
+    count: 1,
+    shape: (&raw const FILE_SHAPE).cast(),
+    dst: FREE,
+    resume: AFTER,
+};
+
+thread_local! {
+    /// The call the third step of a run of `host_call_step` makes.
+    static HOST_CALL: Counter<HostCall> = const { Counter::new(READ) };
+    /// What `nexus_host` answered.
+    static HOST_STATUS: Counter<u32> = const { Counter::new(u32::MAX) };
+}
+
+/// A step that fills its frame, calls a function, and then makes the call of
+/// `HOST_CALL`.
+extern "C" fn host_call_step(ctx: Ctx, resume: u32) -> u32 {
+    crate::fixture::counted();
+    sys::status((|| {
+        if resume == AFTER {
+            return Ok(sys::ret(ctx, FREE));
+        }
+        if resume == 0 {
+            sys::ok(sys::scalar(ctx, SAME_BYTE, CLASS_I32, 7))?;
+            sys::ok(sys::constant(ctx, NAME, 0))?;
+            sys::ok(sys::build(ctx, NAMES, KIND_LIST, 0, &[NAME]))?;
+            sys::ok(sys::copy(ctx, NAME, NAMES))?;
+            sys::ok(sys::build(ctx, PATH, KIND_WRAPPER, 0, &[NAME]))?;
+            sys::ok(sys::constant(ctx, NAME, 0))?;
+            return Ok(sys::call(ctx, 1, &[], WIDE, 1));
+        }
+        let answered = sys::host_raw(ctx, HOST_CALL.with(Counter::get));
+        HOST_STATUS.with(|cell| cell.set(answered));
+        Ok(answered)
+    })())
+}
+
+/// Runs `host_call_step` with `call`, over a host that refuses every request.
+/// Answers the routine's status, the outcome, the requests the host saw, and
+/// whether the context held after the call what it held before it.
+fn host_called(call: HostCall) -> (u32, Outcome, u32, bool) {
+    HOST_CALL.with(|cell| cell.set(call));
+    HOST_STATUS.with(|cell| cell.set(u32::MAX));
+    let mut fixture = Fixture::new(vec![
+        function(host_call_step, PROBE_SLOTS, 1, false),
+        function(wide_step, 1, 0, false),
+    ])
+    .leaves(&[crate::fixture::required("@notes")]);
+    fixture.functions[0].blocks = BLOCKS;
+    fixture.constants = vec![text(CONSTANT_STR, "a")];
+    let descriptor = fixture.descriptor();
+    // SAFETY: the fixture owns every table the descriptor addresses.
+    let admitted = unsafe { admit(&descriptor) }.expect("an admissible program");
+    let code = Generated::new(admitted);
+    let mut host = Refusing::default();
+    let mut ctx = Context::new(LIMIT, code.globals(), &mut host);
+    let read = std::cell::RefCell::new(None);
+    let reading = BeforeEachStep::new(&code, |taken, ctx: &mut Context<'_>| {
+        if taken == 2 {
+            read.replace(Some(whole(ctx)));
+        }
+    });
+    let run = Run {
+        code: &reading,
+        ..code.entry(1, LIMIT)
+    };
+    let token = GrantToken::new(41, 3, 1);
+    let entered = run.enter_in(&mut ctx, &[("@notes".to_owned(), Some(token))]);
+    let before = read.take().expect("a third step");
+    let outcome = outcome(&entered, &ctx);
+    let unchanged = whole(&mut ctx) == before;
+    drop(ctx);
+    (
+        HOST_STATUS.with(Counter::get),
+        outcome,
+        host.requests,
+        unchanged,
+    )
+}
+
+/// The trap of a value the host boundary refuses, with no origin: the entry's
+/// invocation has none.
+const HOST_DEFECT: Outcome = Outcome::Trapped(Trap {
+    trap: vibra_ir::Trap::InvalidHostValue,
+    origin: 0,
+});
+
+/// Every call of `nexus_host` the verifier and the generator rule out is the
+/// trap of a defect, reaches no driver, and leaves the context as it was. The
+/// same call with every argument right is the one that reaches the host.
+#[test]
+fn a_misused_host_transfer_is_a_defect_that_reaches_no_driver() {
+    assert_eq!(
+        vibra_nexus_bridge::HOST_OPERATIONS[7],
+        vibra_ir::external::host::HostOp::FsReadText
+    );
+    assert_eq!(FILE_SHAPE.len(), 3 + 11);
+    // The host refuses the request, which is a fault of the boundary. One
+    // request was made.
+    let reached = (STATUS_TRAP, HOST_DEFECT, 1, true);
+    assert_eq!(host_called(READ), reached);
+
+    static NO_CASES: [u32; 3] = [0, 1, 0];
+    static ONE_SHORT: [u32; 13] = [10, 1, 0, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+    static ONE_MORE: [u32; 15] = [12, 1, 0, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0];
+    // A first word that states more words than the datum has after it.
+    static PAST: [u32; 1] = [1000];
+    static FAR_PAST: [u32; 1] = [u32::MAX];
+    let shape = |words: &'static [u32]| HostCall {
+        shape: words.as_ptr(),
+        ..READ
+    };
+    let args = |list: &'static [u32]| HostCall {
+        args: Some(list),
+        count: u32::try_from(list.len()).unwrap(),
+        ..READ
+    };
+    let null = |count: u32| HostCall {
+        args: None,
+        count,
+        ..READ
+    };
+    let grant = |grant: u32| HostCall { grant, ..READ };
+    let dst = |dst: u32| HostCall { dst, ..READ };
+    let op = |op: u32| HostCall { op, ..READ };
+    let resume = |resume: u32| HostCall { resume, ..READ };
+    let defects = [
+        // The reply shape.
+        (
+            "a null shape",
+            HostCall {
+                shape: std::ptr::null(),
+                ..READ
+            },
+        ),
+        (
+            "an unaligned shape",
+            HostCall {
+                shape: READ.shape.wrapping_byte_add(1),
+                ..READ
+            },
+        ),
+        ("a shape longer than the data", shape(&PAST)),
+        ("a shape longer than the data", shape(&FAR_PAST)),
+        ("a shape of no case", shape(&NO_CASES)),
+        ("a shape of one case fewer", shape(&ONE_SHORT)),
+        ("a shape of one case more", shape(&ONE_MORE)),
+        // The shape of another operation's error type: `EnvError` has 6.
+        ("the operation of another shape", op(11)),
+        // The operand list.
+        ("a count past the frame", args(&[PATH; 9])),
+        ("a count past the frame", args(&[PATH; 16])),
+        ("a null list past the frame", null(9)),
+        ("the last count", null(u32::MAX)),
+        ("a null list of one", null(1)),
+        ("no operand", null(0)),
+        ("a second operand", args(&[PATH, NAME])),
+        ("an operand past the frame", args(&[PROBE_SLOTS])),
+        ("a byte for the path", args(&[SAME_BYTE])),
+        ("a `str` for the path", args(&[NAME])),
+        ("a list for the path", args(&[NAMES])),
+        ("an empty slot for the path", args(&[ALSO_FREE])),
+        // The operation.
+        ("the first number past the list", op(14)),
+        ("the last operation number", op(u32::MAX)),
+        // The grant's slot, when there is none.
+        ("a grant past the frame", grant(PROBE_SLOTS)),
+        ("the last slot number", grant(u32::MAX)),
+        // The destination and the block.
+        ("a destination of a byte", dst(SAME_BYTE)),
+        ("a destination of a `str`", dst(NAME)),
+        ("the grant's own slot", dst(GRANT)),
+        ("the operand's own slot", dst(PATH)),
+        ("a destination past the frame", dst(PROBE_SLOTS)),
+        ("a block past the last", resume(BLOCKS)),
+        ("the last block number", resume(u32::MAX)),
+    ];
+    for (what, call) in defects {
+        let refused = (STATUS_TRAP, DEFECT, 0, true);
+        assert_eq!(host_called(call), refused, "{what}: {call:?}");
+    }
+    // A value that is no grant is refused as a host value.
+    for (what, slot) in [
+        ("a byte", SAME_BYTE),
+        ("64 bits", WIDE),
+        ("an empty slot", ALSO_FREE),
+        ("a `str`", NAME),
+        ("a list", NAMES),
+        ("a path", PATH),
+    ] {
+        let refused = (STATUS_TRAP, HOST_DEFECT, 0, true);
+        assert_eq!(host_called(grant(slot)), refused, "{what} for the grant");
     }
 }

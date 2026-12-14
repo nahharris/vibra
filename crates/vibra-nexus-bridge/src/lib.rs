@@ -37,8 +37,8 @@
 //! ```
 //!
 //! A step runs the function from block `resume_block` up to and including its
-//! next checkpoint (call, tail call, return, or the first read of a module
-//! value), and returns a status: [`STATUS_CONTINUE`] `0` (the
+//! next checkpoint (call, tail call, host transfer, return, or the first read
+//! of a module value), and returns a status: [`STATUS_CONTINUE`] `0` (the
 //! context has a frame to continue), [`STATUS_DONE`] `1` (the entry returned),
 //! [`STATUS_TRAP`] `2` (a trap is recorded), [`STATUS_EXHAUSTED`] `3` (the host
 //! event), and `4`, [`STATUS_WAIT`], reserved for v0.0.4 and never answered
@@ -101,7 +101,9 @@
 //!
 //! A frame is `[parameters][environment][everything else]`; slot indices are
 //! within `slots`. Operand lists cross as a pointer to `u32` slot indices and a
-//! count that may not exceed the running function's `slots`.
+//! count that may not exceed the running function's `slots`. The reply shape of
+//! a host transfer crosses as a pointer to `u32` words, the first the count of
+//! its cases, which must be the operation's before another word is read.
 //!
 //! # Admission
 //!
@@ -144,8 +146,8 @@
 //!
 //! `unsafe` is used for four things only, each a single operation with a
 //! `// SAFETY:` comment: (a) turning the handle generated code passes back
-//! into the session, (b) reading the descriptor's tables and an operand list
-//! with explicit lengths, (c) calling a step function through its pointer, and
+//! into the session, (b) reading the descriptor's tables, an operand list, and
+//! a reply shape with explicit lengths, (c) calling a step function through its pointer, and
 //! (d) declaring `#[unsafe(no_mangle)] extern "C"` items and the one extern
 //! static. No pointer into the value store or the cell stack crosses the
 //! boundary, and no routine panics: a routine that is misused records the
