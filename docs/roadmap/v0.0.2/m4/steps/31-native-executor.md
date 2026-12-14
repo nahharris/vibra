@@ -96,8 +96,8 @@ prints `native: missing` with the reason, and the native lines of
 
 ## Stays unavailable
 
-Every case outside the nine on native code; native code on Linux and
-macOS.
+On native code, every case the lowering refuses and the operations
+`interpret` and `workspaceTest`; native code on Linux and macOS.
 
 ## Excluded
 

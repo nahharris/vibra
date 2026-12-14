@@ -89,7 +89,7 @@ this one in the dependency graph; no two of them own one file.
 | 28 | [review-semantics](steps/28-review-semantics.md) | evidence | 25, 27 | — | none | [list](steps/28-review-semantics.md#files-owned) | landed |
 | 29 | [fix-semantics](steps/29-fix-semantics.md) | evidence | 28 | — | `vibra-ir`, `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`, `vibra-host` | [list](steps/29-fix-semantics.md#files-owned) | landed |
 | 30 | [stepper-executor](steps/30-stepper-executor.md) | vertical | 29 | — | `vibra-conformance`, `conformance` | [list](steps/30-stepper-executor.md#files-owned) | landed |
-| 31 | [native-executor](steps/31-native-executor.md) | vertical | 30 | — | `vibra-conformance`, `conformance` | [list](steps/31-native-executor.md#files-owned) | planned |
+| 31 | [native-executor](steps/31-native-executor.md) | vertical | 30 | — | `vibra-conformance`, `conformance` | [list](steps/31-native-executor.md#files-owned) | landed |
 | 32 | [submission-evidence](steps/32-submission-evidence.md) | evidence | 31 | 33 | `vibra-conformance` | [list](steps/32-submission-evidence.md#files-owned) | planned |
 | 33 | [gap-inventory](steps/33-gap-inventory.md) | evidence | 31 | 32 | `vibra-conformance`, `conformance` | [list](steps/33-gap-inventory.md#files-owned) | planned |
 | 34 | [review-breadth](steps/34-review-breadth.md) | evidence | 32, 33 | — | none | [list](steps/34-review-breadth.md#files-owned) | planned |

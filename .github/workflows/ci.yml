@@ -126,9 +126,11 @@ jobs:
           --exclude vibra-conformance --exclude vibra-types
 
   # The four suites that take minutes, one job each, so the pipeline takes as
-  # long as the slowest of them and not their sum. They drive the engine
-  # through code that does not differ by platform, so a pull request runs
-  # them on Linux alone; `main` runs them on the three platforms.
+  # long as the slowest of them and not their sum. Three of them drive the
+  # engine through code that does not differ by platform, so a pull request
+  # runs them on Linux alone; `main` runs them on the three platforms.
+  # `vibra-conformance` also links and runs executables on Windows, the one
+  # platform with a native target, so it runs there on every pull request.
   test-suite:
     name: test ${{ matrix.package }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -137,6 +139,10 @@ jobs:
       matrix:
         os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
         package: [vibra-cli, vibra-workspace, vibra-conformance, vibra-types]
+        # On `main` this combination exists already and nothing is added.
+        include:
+          - os: windows-latest
+            package: vibra-conformance
     steps:
       - uses: actions/checkout@v5
 
@@ -151,6 +157,11 @@ jobs:
       - name: Fetch locked dependencies
         run: cargo fetch --locked
 
+      # The executables of the cases are linked against it.
+      - name: Runtime archive, harness profile
+        if: matrix.os == 'windows-latest' && matrix.package == 'vibra-conformance'
+        run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
+
       - name: Tests
         run: cargo test --locked --offline -p ${{ matrix.package }} --all-targets --all-features
 
@@ -161,7 +172,9 @@ jobs:
         if: github.event_name == 'push' && matrix.package == 'vibra-workspace'
         run: "cargo test --locked --offline -p vibra-workspace --test it -- stack::"
         env:
-          CARGO_PROFILE_TEST_OPT_LEVEL: 0  # The conformance corpus is a separate job from the host-language tests, and
+          CARGO_PROFILE_TEST_OPT_LEVEL: 0
+
+  # The conformance corpus is a separate job from the host-language tests, and
   # it runs on the three platforms the toolchain must build on. It does not
   # wait for the test jobs: they run in parallel. On a cold cache each job
   # compiles its dependencies for itself; on a warm one all restore the build
@@ -189,6 +202,12 @@ jobs:
 
       - name: Fetch locked dependencies
         run: cargo fetch --locked
+
+      # The runner links the executables of the cases against it on Windows,
+      # the one platform with a native target, and fails without it.
+      - name: Runtime archive, harness profile
+        if: matrix.os == 'windows-latest'
+        run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
 
       # This is the internal runner, not a user-facing `vibra` binary. It
       # executes the checked-in cases through the real handlers and exits

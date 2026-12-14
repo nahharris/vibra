@@ -5,11 +5,17 @@
 //! only when every case passed and no executor failed a case. It is a CI
 //! adapter, not the user-facing `vibra` command, and it has no option that
 //! writes an expectation.
+//!
+//! On a platform with a native target it links the executables of the cases the
+//! lowering accepts, which needs the linker and the `harness` archive: without
+//! one of them those cases fail. They are built in a directory of this process
+//! in the system's temporary directory, which is removed at the end.
 
+use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use vibra_conformance::differential::{self, ExecutorReport};
+use vibra_conformance::differential::{self, Executables, ExecutorReport};
 use vibra_conformance::parity::{self, Inventory, PARITY_FILE_NAME, ParityError};
 use vibra_conformance::{CaseStatus, ConformanceRunner, Corpus, standard_dispatcher};
 
@@ -31,7 +37,14 @@ fn run() -> Result<(), String> {
     }
     let inventory = read_inventory(corpus.root())?;
     let report = ConformanceRunner::new(standard_dispatcher()).run(&corpus);
-    let executors = differential::executor_reports(&corpus, &report, &inventory);
+    let work = WorkDirectory::create()?;
+    let executors = differential::executor_reports(
+        &corpus,
+        &report,
+        &inventory,
+        &mut Executables::new(work.0.clone()),
+    );
+    drop(work);
     for case in report.cases() {
         match &case.status {
             CaseStatus::Passed => println!("PASS {}", case.case_id),
@@ -63,6 +76,44 @@ fn run() -> Result<(), String> {
         Err("one or more differential executor matches failed".to_owned())
     } else {
         Err("one or more cases did not pass".to_owned())
+    }
+}
+
+/// A directory that this process made and no other uses, removed with what it
+/// holds when the value is dropped.
+struct WorkDirectory(PathBuf);
+
+impl WorkDirectory {
+    fn create() -> Result<Self, String> {
+        let parent = std::env::temp_dir();
+        let process = std::process::id();
+        let mut serial = 0_u32;
+        loop {
+            let path =
+                parent.join(format!("vibra-conformance-native-{process}-{serial}"));
+            match std::fs::create_dir(&path) {
+                Ok(()) => return Ok(Self(path)),
+                // Left by a process that was ended and had the same number.
+                Err(error) if error.kind() == ErrorKind::AlreadyExists => serial += 1,
+                Err(error) => {
+                    return Err(format!(
+                        "cannot create the directory {}: {error}",
+                        path.display()
+                    ));
+                }
+            }
+        }
+    }
+}
+
+impl Drop for WorkDirectory {
+    fn drop(&mut self) {
+        if let Err(error) = std::fs::remove_dir_all(&self.0) {
+            eprintln!(
+                "conformance: cannot remove the directory {}: {error}",
+                self.0.display()
+            );
+        }
     }
 }
 

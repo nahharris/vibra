@@ -364,25 +364,23 @@ fn atk_read_after_a_test_only_item() {
     );
 }
 
-/// The runner judges every case through an in-process handler and starts no
-/// process.
+/// The runner judges every case through an in-process handler. The one process
+/// it starts is the linked executable of a case, in `differential.rs`.
 #[test]
-fn the_runner_launches_no_process() {
+fn the_runner_starts_only_the_executable_of_a_case() {
+    let root = workspace_root()
+        .join("crates")
+        .join("vibra-conformance")
+        .join("src");
     let mut users = Vec::new();
     let mut sources = Vec::new();
-    rust_sources(
-        &workspace_root()
-            .join("crates")
-            .join("vibra-conformance")
-            .join("src"),
-        &mut sources,
-    );
+    rust_sources(&root, &mut sources);
     assert!(!sources.is_empty(), "vibra-conformance has no sources");
     for path in sources {
         let source = std::fs::read_to_string(&path).expect("readable source");
-        if source.contains("Command::new") {
-            users.push(path.display().to_string());
+        for _ in source.matches("Command::new") {
+            users.push(path.clone());
         }
     }
-    assert!(users.is_empty(), "the runner starts a process in {users:?}");
+    assert_eq!(users, [root.join("differential.rs")]);
 }

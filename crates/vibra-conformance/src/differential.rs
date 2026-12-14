@@ -11,14 +11,28 @@
 //! ([`run_stepper`]). A program the lowering refuses is unavailable, whole and
 //! by the name of the refused form. A program that lowers is compared, whatever
 //! its inventory cell says.
+//!
+//! The native arm builds the same target against the `harness` archive, once
+//! per case ([`Executables`]), and runs the executable once per quota
+//! ([`run_native`]) with the case's world on its standard input. What it
+//! compares is the one document the process writes; the status of the process
+//! must be the one of that document's ending.
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
 
+use vibra_build::{
+    ArchiveProfile, BuildError, BuildOptions, Toolchain, archive, build_target,
+    native_target,
+};
 use vibra_diagnostics::{Diagnostic, DiagnosticCode};
 use vibra_exec::verified;
 use vibra_host::driver::Driver;
-use vibra_host::launch::{Dispatch, Watched, decode_target_run};
+use vibra_host::launch::{
+    CommandResult, DecodedTargetRun, Dispatch, Watched, decode_target_run,
+};
 use vibra_host::world::WorldDriver;
 use vibra_interp::MemoryBudget;
 use vibra_lower::{LowerError, Refusal, lower_with_leaves};
@@ -29,7 +43,7 @@ use vibra_workspace::run::{PreparedTarget, RunOutcome, prepare_target};
 
 use crate::corpus::{Case, Corpus};
 use crate::interpret::InterpretHandler;
-use crate::manifest::Verdict;
+use crate::manifest::{ExpectedDiagnostic, Verdict};
 use crate::observation;
 use crate::parity::{Cell, ExecutableIndex, Inventory};
 use crate::profile::{
@@ -94,7 +108,8 @@ impl Quota {
     /// Every quota, in comparison order.
     pub const ALL: &'static [Self] = &[Self::Unbounded, Self::One];
 
-    /// The spelling used in mismatch diagnostics.
+    /// The spelling used in mismatch diagnostics, which is also the argument
+    /// that gives a harness executable its quota.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -127,8 +142,10 @@ pub struct Observation {
     pub verdict: Verdict,
     /// A host event that ended the run, when one occurred.
     pub host_event: Option<DiagnosticCode>,
-    /// Every diagnostic emitted during the run.
-    pub diagnostics: Vec<Diagnostic>,
+    /// Every diagnostic emitted during the run. `None` for an executable,
+    /// which reports its ending as text for a person: what that ending is, with
+    /// the code of a failure and the origin of a trap, is in its document.
+    pub diagnostics: Option<Vec<Diagnostic>>,
     /// The observation document (`targetRun`, `result`, or `testRun`), when
     /// the run produced one.
     pub document: Option<String>,
@@ -136,6 +153,20 @@ pub struct Observation {
     /// the reads of startup not. `None` for an executor that records none.
     /// What an executor measures of itself is no part of the comparison.
     pub dispatches: Option<Vec<Dispatch>>,
+    /// How the process of an executable ended. `None` for an executor that runs
+    /// in this process.
+    pub process: Option<Process>,
+}
+
+/// How a process ended, beside the document it wrote. Neither part is compared
+/// with an expectation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Process {
+    /// Its exit status, which is the one of its document's ending.
+    pub status: i32,
+    /// Its standard error: the diagnostic of the ending, if it has one, and the
+    /// line of the counters and the dispatches.
+    pub stderr: String,
 }
 
 impl Observation {
@@ -146,9 +177,10 @@ impl Observation {
         Self {
             verdict: observation.verdict,
             host_event: observation.host_event,
-            diagnostics: observation.diagnostics,
+            diagnostics: Some(observation.diagnostics),
             document,
             dispatches: None,
+            process: None,
         }
     }
 
@@ -160,8 +192,9 @@ impl Observation {
             verdict: verdict(outcome.result),
             host_event: exhausted.then_some(DiagnosticCode::RuntimeMemoryExhausted),
             document: Some(outcome.document()),
-            diagnostics: outcome.diagnostics,
+            diagnostics: Some(outcome.diagnostics),
             dispatches: Some(dispatches),
+            process: None,
         }
     }
 }
@@ -365,11 +398,11 @@ impl fmt::Display for ExecutorReport {
     }
 }
 
-/// Why an executor is missing in this build, if it is.
-const fn missing_reason(executor: Executor) -> Option<&'static str> {
+/// Why an executor is missing on this platform, if it is.
+fn missing_reason(executor: Executor) -> Option<&'static str> {
     match executor {
         Executor::Interpreter | Executor::Stepper => None,
-        Executor::Native => Some("the native executable driver is not available"),
+        Executor::Native => native_target().err(),
     }
 }
 
@@ -378,27 +411,32 @@ const fn missing_reason(executor: Executor) -> Option<&'static str> {
 /// missing-executor reason.
 ///
 /// The interpreter runs the case under its world once and ignores `quota`,
-/// because it has no scheduler. The stepper runs a `workspaceRun` case and
-/// answers [`Observed::Unavailable`] for the other operations. Each call
-/// captures the tree and reads the world from the case's files again, so no
-/// two runs share anything. This function never modifies any file under the
-/// corpus root.
+/// because it has no scheduler. The stepper and native code run a
+/// `workspaceRun` case and answer [`Observed::Unavailable`] for the other
+/// operations. Each call reads the world from the case's files again, so no two
+/// runs share one. Native code alone uses `executables`, which holds what it
+/// built of the case at an earlier call. This function never modifies any file
+/// under the corpus root.
 ///
 /// # Errors
 ///
 /// Returns [`HandlerError`] when loading the case's inputs or running its
-/// interpreter handler fails unexpectedly, and when a program the lowering
-/// accepted cannot be stepped.
+/// interpreter handler fails unexpectedly, when a program the lowering accepted
+/// cannot be stepped or built, a missing linker or archive included, and when
+/// [`run_native`] does.
 pub fn observe(
     case: &Case,
     executor: Executor,
     quota: Quota,
+    executables: &mut Executables,
 ) -> Result<Observed, HandlerError> {
     if let Some(reason) = missing_reason(executor) {
         return Ok(Observed::Missing(reason.to_owned()));
     }
-    if executor == Executor::Stepper {
-        return observe_stepper(case, quota);
+    match executor {
+        Executor::Interpreter => {}
+        Executor::Stepper => return observe_stepper(case, quota),
+        Executor::Native => return observe_native(case, quota, executables),
     }
     match case.manifest().operation {
         ConformanceOperation::WorkspaceRun => {
@@ -428,35 +466,44 @@ pub fn observe(
     }
 }
 
-/// The stepper's arm of [`observe`].
-fn observe_stepper(case: &Case, quota: Quota) -> Result<Observed, HandlerError> {
-    let operation = case.manifest().operation;
-    if operation != ConformanceOperation::WorkspaceRun {
-        return Ok(Observed::Unavailable(format!(
-            "the stepper does not run operation `{operation}`"
-        )));
-    }
+/// The target of `case` checked and prepared as `vibra run` does, or the
+/// observation of a check that ended the run, in which no executor has a part.
+fn prepare(
+    case: &Case,
+) -> Result<Result<PreparedTarget, Box<Observation>>, HandlerError> {
     let snapshot = match case.snapshot()? {
         Ok(snapshot) => snapshot,
         Err(diagnostics) => {
-            return Ok(Observed::Observation(Box::new(
-                Observation::from_case_observation(
-                    CaseObservation::refuted(diagnostics),
-                    None,
-                ),
-            )));
+            return Ok(Err(Box::new(Observation::from_case_observation(
+                CaseObservation::refuted(diagnostics),
+                None,
+            ))));
         }
     };
     let expectations = vibra_workspace::Expectations::default();
-    let target = match prepare_target(&snapshot, None, &expectations) {
+    Ok(prepare_target(&snapshot, None, &expectations)
+        .map_err(|ended| Box::new(Observation::from_outcome(*ended, Vec::new()))))
+}
+
+/// The answer of the stepper and of native code for an operation they do not
+/// run, if `case` has one.
+fn unavailable_operation(case: &Case, executor: &str) -> Option<Observed> {
+    let operation = case.manifest().operation;
+    (operation != ConformanceOperation::WorkspaceRun).then(|| {
+        Observed::Unavailable(format!(
+            "the {executor} does not run operation `{operation}`"
+        ))
+    })
+}
+
+/// The stepper's arm of [`observe`].
+fn observe_stepper(case: &Case, quota: Quota) -> Result<Observed, HandlerError> {
+    if let Some(unavailable) = unavailable_operation(case, "stepper") {
+        return Ok(unavailable);
+    }
+    let target = match prepare(case)? {
         Ok(target) => target,
-        // The check ended the run, so no executor has a part in it.
-        Err(ended) => {
-            return Ok(Observed::Observation(Box::new(Observation::from_outcome(
-                *ended,
-                Vec::new(),
-            ))));
-        }
+        Err(ended) => return Ok(Observed::Observation(ended)),
     };
     let ran = run_stepper(
         &target,
@@ -544,6 +591,306 @@ pub fn run_stepper<D: Driver>(
     Ok((outcome, watched.dispatches))
 }
 
+/// The native arm of [`observe`].
+fn observe_native(
+    case: &Case,
+    quota: Quota,
+    executables: &mut Executables,
+) -> Result<Observed, HandlerError> {
+    if let Some(unavailable) = unavailable_operation(case, "native executor") {
+        return Ok(unavailable);
+    }
+    let executable = match executables.of(case)? {
+        Built::Executable(executable) => executable.clone(),
+        Built::Refused(refusal) => {
+            return Ok(Observed::Unavailable(refusal.to_string()));
+        }
+        Built::Ended(observation) => {
+            return Ok(Observed::Observation(observation.clone()));
+        }
+    };
+    let world = match case.manifest().inputs.host_world.as_deref() {
+        Some(path) => case.read_bytes(path)?,
+        None => DEFAULT_WORLD.to_vec(),
+    };
+    executables.runs += 1;
+    run_native(&executable, &world, quota)
+        .map(|observation| Observed::Observation(Box::new(observation)))
+}
+
+/// The document of the default world, in which a case that declares none runs.
+const DEFAULT_WORLD: &[u8] = b"{format: @hostWorld.v2}";
+
+/// What the build of one case gave.
+#[derive(Debug)]
+enum Built {
+    /// The executable, linked against the `harness` archive.
+    Executable(PathBuf),
+    /// The lowering refused the program; the refusal names the form.
+    Refused(Refusal),
+    /// The check ended the run, so there is nothing to build.
+    Ended(Box<Observation>),
+}
+
+/// The executables of one run of the harness, each built at the first run of
+/// its case and kept for the others.
+///
+/// The directory is the caller's, who removes it: every file of a build lies
+/// below it, and no other run may use it at the same time.
+#[derive(Debug)]
+pub struct Executables {
+    directory: PathBuf,
+    toolchain: fn() -> Result<Toolchain, BuildError>,
+    archive: fn() -> Result<PathBuf, String>,
+    /// What the two functions found.
+    tools: Option<(Toolchain, PathBuf)>,
+    /// By the directory of the case.
+    built: BTreeMap<PathBuf, Built>,
+    builds: usize,
+    runs: usize,
+}
+
+impl Executables {
+    /// No executable yet. Each is built in `directory`, with the linker of this
+    /// machine and the archive of this workspace, which are looked for at the
+    /// first build.
+    #[must_use]
+    pub fn new(directory: PathBuf) -> Self {
+        Self::with_tools(directory, Toolchain::from_machine, || {
+            archive(ArchiveProfile::Harness)
+        })
+    }
+
+    /// [`Executables::new`], with the linker `toolchain` finds and the archive
+    /// `archive` does, which answers the command that builds an absent one.
+    #[must_use]
+    pub fn with_tools(
+        directory: PathBuf,
+        toolchain: fn() -> Result<Toolchain, BuildError>,
+        archive: fn() -> Result<PathBuf, String>,
+    ) -> Self {
+        Self {
+            directory,
+            toolchain,
+            archive,
+            tools: None,
+            built: BTreeMap::new(),
+            builds: 0,
+            runs: 0,
+        }
+    }
+
+    /// How many executables were built.
+    #[must_use]
+    pub const fn builds(&self) -> usize {
+        self.builds
+    }
+
+    /// How many processes of them were started.
+    #[must_use]
+    pub const fn runs(&self) -> usize {
+        self.runs
+    }
+
+    /// What the build of `case` gave, which is built if it was not yet. A build
+    /// that fails is an error and is not kept.
+    fn of(&mut self, case: &Case) -> Result<&Built, HandlerError> {
+        if !self.built.contains_key(case.directory()) {
+            let built = self.build(case)?;
+            self.built.insert(case.directory().to_path_buf(), built);
+        }
+        self.built
+            .get(case.directory())
+            .ok_or_else(|| HandlerError::new("the build of the case was not kept"))
+    }
+
+    /// The linker and the archive, looked for until both were found once.
+    fn tools(&mut self) -> Result<(Toolchain, PathBuf), HandlerError> {
+        if let Some(tools) = &self.tools {
+            return Ok(tools.clone());
+        }
+        let toolchain = (self.toolchain)()
+            .map_err(|error| HandlerError::new(build_failure(&error)))?;
+        let archive = (self.archive)().map_err(|command| {
+            HandlerError::new(format!(
+                "the harness archive is absent; build it with `{command}`"
+            ))
+        })?;
+        Ok(self.tools.insert((toolchain, archive)).clone())
+    }
+
+    fn build(&mut self, case: &Case) -> Result<Built, HandlerError> {
+        let prepared = match prepare(case)? {
+            Ok(prepared) => prepared,
+            Err(ended) => return Ok(Built::Ended(ended)),
+        };
+        let target = native_target().map_err(HandlerError::new)?;
+        let (toolchain, archive) = self.tools()?;
+        let directory =
+            self.directory
+                .join(format!("{}-{}", self.builds, case.manifest().id));
+        let options = BuildOptions {
+            triple: target.triple().to_owned(),
+            toolchain,
+            archive,
+            work_dir: directory.join("work"),
+            output: directory.join("program.exe"),
+        };
+        match build_target(&prepared, &options) {
+            Ok(built) => {
+                self.builds += 1;
+                Ok(Built::Executable(built.executable))
+            }
+            Err(BuildError::Lower(LowerError::Refused(refusal, _))) => {
+                Ok(Built::Refused(refusal))
+            }
+            Err(error) => Err(HandlerError::new(build_failure(&error))),
+        }
+    }
+}
+
+/// The text of a build that failed, which starts with the failure's code when
+/// the registry has one.
+fn build_failure(error: &BuildError) -> String {
+    match error.diagnostic("", "") {
+        Some(diagnostic) => {
+            format!("the build failed: {} {error}", diagnostic.code().as_atom())
+        }
+        None => format!("the build failed: {error}"),
+    }
+}
+
+/// Runs a harness executable once, in the world whose document `world` holds
+/// and at `quota`, and reads what it observed from the document it writes.
+///
+/// # Errors
+///
+/// Returns [`HandlerError`] when the process does not start, when its standard
+/// output is anything but one `@targetRun.v2` document on one line, and when
+/// its status is not the one of that document's ending.
+pub fn run_native(
+    executable: &Path,
+    world: &[u8],
+    quota: Quota,
+) -> Result<Observation, HandlerError> {
+    let ran = Command::new(executable)
+        .arg(quota.as_str())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .and_then(|mut child| {
+            let stdin = child.stdin.take();
+            std::thread::scope(|scope| {
+                // On a thread of its own, so that neither side waits for the
+                // other with a full pipe. A process that ends before it read
+                // its world is judged by what it wrote.
+                scope.spawn(move || {
+                    let mut world = world;
+                    stdin.map(|mut stdin| std::io::copy(&mut world, &mut stdin))
+                });
+                child.wait_with_output()
+            })
+        })
+        .map_err(|error| {
+            HandlerError::new(format!(
+                "the executable `{}` did not run: {error}",
+                executable.display()
+            ))
+        })?;
+    process_observation(&ran).map_err(|reason| {
+        HandlerError::new(format!(
+            "{reason}; the process ended with {}, and its standard error is: {}",
+            ran.status,
+            String::from_utf8_lossy(&ran.stderr).trim_end()
+        ))
+    })
+}
+
+/// What a harness process observed, or what is wrong with what it left.
+fn process_observation(ran: &Output) -> Result<Observation, String> {
+    if ran.stdout.is_empty() {
+        return Err("the executable wrote no document".to_owned());
+    }
+    let document = std::str::from_utf8(&ran.stdout)
+        .ok()
+        .and_then(|text| text.strip_suffix('\n'))
+        .filter(|text| !text.contains('\n') && text.ends_with('}'))
+        .ok_or("the standard output is not one document on one line")?;
+    let run = decode_target_run(Some("<standard output>"), document.as_bytes())?;
+    let status = ran
+        .status
+        .code()
+        .ok_or("the process ended without a status")?;
+    let (result, host_event) = ending(&run, status)?;
+    Ok(Observation {
+        verdict: verdict(result),
+        host_event,
+        diagnostics: None,
+        document: Some(document.to_owned()),
+        dispatches: None,
+        process: Some(Process {
+            status,
+            stderr: String::from_utf8_lossy(&ran.stderr).into_owned(),
+        }),
+    })
+}
+
+/// The result and the host event of the ending `run` records, whose process
+/// ended with `status` (`docs/spec/06-runtime.md`, "Entry outcome"):
+///
+/// | Ending | Status |
+/// | --- | --- |
+/// | the entry returned a code | the code |
+/// | a defect trap | 1001 |
+/// | memory exhaustion | 1002 |
+/// | a leaf stopped startup | 1003 |
+/// | a refused binding plan | 1004 |
+///
+/// The document of memory exhaustion and that of a refused plan have the same
+/// `result` and no field that tells them apart, so there the status does.
+fn ending(
+    run: &DecodedTargetRun,
+    status: i32,
+) -> Result<(CommandResult, Option<DiagnosticCode>), String> {
+    let result = [
+        CommandResult::Ok,
+        CommandResult::ProgramFailed,
+        CommandResult::Trap,
+        CommandResult::OperationalFailure,
+        CommandResult::Unavailable,
+    ]
+    .into_iter()
+    .find(|result| result.as_atom() == run.result)
+    .ok_or_else(|| format!("no executable ends with the result `{}`", run.result))?;
+    let stopped = run.startup.iter().any(|leaf| leaf.failure.is_some());
+    let statuses = match (result, run.application_code) {
+        (CommandResult::Ok | CommandResult::ProgramFailed, Some(code)) => {
+            vec![i32::from(code)]
+        }
+        (CommandResult::Trap, None) => vec![1001],
+        (CommandResult::OperationalFailure, None) if stopped => vec![1003],
+        (CommandResult::OperationalFailure, None) => vec![1002, 1004],
+        (CommandResult::Unavailable, None) => vec![1004],
+        (_, code) => {
+            return Err(format!(
+                "the document has the result `{}` and the code {code:?}",
+                run.result
+            ));
+        }
+    };
+    if !statuses.contains(&status) {
+        return Err(format!(
+            "the status is {status}, and that of the document's ending is {statuses:?}"
+        ));
+    }
+    let exhausted = status == 1002 && result == CommandResult::OperationalFailure;
+    Ok((
+        result,
+        exhausted.then_some(DiagnosticCode::RuntimeMemoryExhausted),
+    ))
+}
+
 /// Compares two `@targetRun.v2` documents through [`same_observation`].
 ///
 /// Both documents are decoded and validated under the `@targetRun.v2` and
@@ -596,6 +943,7 @@ pub fn compare_for(
 
 /// Compares every expectation declared by `case` (verdict, host event,
 /// diagnostics, and any declared observation snapshot) against `observation`.
+/// The diagnostics are compared when the executor reports them.
 ///
 /// Returns `Ok(None)` when every declared expectation matches, and
 /// `Ok(Some(mismatch))` naming `executor`, `quota`, and the first differing
@@ -634,108 +982,10 @@ pub fn compare_observation(
             observed: observation.host_event.map(|code| code.as_atom().to_owned()),
         });
     }
-    if expected.diagnostics.len() != observation.diagnostics.len() {
-        return mismatch(Difference {
-            path: "diagnostics.len".to_owned(),
-            expected: Some(expected.diagnostics.len().to_string()),
-            observed: Some(observation.diagnostics.len().to_string()),
-        });
-    }
-    for (index, (exp, act)) in expected
-        .diagnostics
-        .iter()
-        .zip(&observation.diagnostics)
-        .enumerate()
-    {
-        if exp.code != act.code() {
-            return mismatch(Difference {
-                path: format!("diagnostics[{index}].code"),
-                expected: Some(exp.code.to_string()),
-                observed: Some(act.code().to_string()),
-            });
-        }
-        if exp.level != act.level() {
-            return mismatch(Difference {
-                path: format!("diagnostics[{index}].level"),
-                expected: Some(exp.level.to_string()),
-                observed: Some(act.level().to_string()),
-            });
-        }
-        if exp.source_id.is_some() && exp.source_id.as_deref() != act.source_id() {
-            return mismatch(Difference {
-                path: format!("diagnostics[{index}].source"),
-                expected: exp.source_id.clone(),
-                observed: act.source_id().map(str::to_owned),
-            });
-        }
-        if exp.primary_span != act.primary_span() {
-            return mismatch(Difference {
-                path: format!("diagnostics[{index}].span"),
-                expected: Some(format!("{:?}", exp.primary_span)),
-                observed: Some(format!("{:?}", act.primary_span())),
-            });
-        }
-        if exp.related.len() != act.related().len() {
-            return mismatch(Difference {
-                path: format!("diagnostics[{index}].related.len"),
-                expected: Some(exp.related.len().to_string()),
-                observed: Some(act.related().len().to_string()),
-            });
-        }
-        for (rel_index, (exp_rel, act_rel)) in
-            exp.related.iter().zip(act.related()).enumerate()
-        {
-            if exp_rel.span != act_rel.span {
-                return mismatch(Difference {
-                    path: format!("diagnostics[{index}].related[{rel_index}].span"),
-                    expected: Some(format!("{:?}", exp_rel.span)),
-                    observed: Some(format!("{:?}", act_rel.span)),
-                });
-            }
-            if exp_rel.source_id.is_some() && exp_rel.source_id != act_rel.source_id {
-                return mismatch(Difference {
-                    path: format!("diagnostics[{index}].related[{rel_index}].source"),
-                    expected: exp_rel.source_id.clone(),
-                    observed: act_rel.source_id.clone(),
-                });
-            }
-        }
-        if !exp.notes.is_empty() && exp.notes != act.notes() {
-            return mismatch(Difference {
-                path: format!("diagnostics[{index}].notes"),
-                expected: Some(format!("{:?}", exp.notes)),
-                observed: Some(format!("{:?}", act.notes())),
-            });
-        }
-        if let Some(fixes) = &exp.fixes {
-            if fixes.len() != act.fixes().len() {
-                return mismatch(Difference {
-                    path: format!("diagnostics[{index}].fixes.len"),
-                    expected: Some(fixes.len().to_string()),
-                    observed: Some(act.fixes().len().to_string()),
-                });
-            }
-            for (fix_index, (exp_fix, act_fix)) in
-                fixes.iter().zip(act.fixes()).enumerate()
-            {
-                let fix_matches = exp_fix.safe == act_fix.is_safe()
-                    && exp_fix
-                        .description
-                        .as_deref()
-                        .is_none_or(|d| d == act_fix.description())
-                    && exp_fix
-                        .expected_revision
-                        .as_deref()
-                        .is_none_or(|r| r == act_fix.expected_revision().as_str());
-                if !fix_matches {
-                    return mismatch(Difference {
-                        path: format!("diagnostics[{index}].fixes[{fix_index}]"),
-                        expected: Some(format!("{exp_fix:?}")),
-                        observed: Some(format!("{act_fix:?}")),
-                    });
-                }
-            }
-        }
+    if let Some(difference) = observation.diagnostics.as_deref().and_then(|observed| {
+        first_diagnostic_difference(&expected.diagnostics, observed)
+    }) {
+        return mismatch(difference);
     }
 
     if let Some((key, path)) = expected_document_spec(case) {
@@ -768,14 +1018,125 @@ pub fn compare_observation(
     Ok(None)
 }
 
+/// The first place where the diagnostics of a run differ from those its case
+/// expects.
+fn first_diagnostic_difference(
+    expected: &[ExpectedDiagnostic],
+    observed: &[Diagnostic],
+) -> Option<Difference> {
+    if expected.len() != observed.len() {
+        return Some(Difference {
+            path: "diagnostics.len".to_owned(),
+            expected: Some(expected.len().to_string()),
+            observed: Some(observed.len().to_string()),
+        });
+    }
+    for (index, (exp, act)) in expected.iter().zip(observed).enumerate() {
+        if exp.code != act.code() {
+            return Some(Difference {
+                path: format!("diagnostics[{index}].code"),
+                expected: Some(exp.code.to_string()),
+                observed: Some(act.code().to_string()),
+            });
+        }
+        if exp.level != act.level() {
+            return Some(Difference {
+                path: format!("diagnostics[{index}].level"),
+                expected: Some(exp.level.to_string()),
+                observed: Some(act.level().to_string()),
+            });
+        }
+        if exp.source_id.is_some() && exp.source_id.as_deref() != act.source_id() {
+            return Some(Difference {
+                path: format!("diagnostics[{index}].source"),
+                expected: exp.source_id.clone(),
+                observed: act.source_id().map(str::to_owned),
+            });
+        }
+        if exp.primary_span != act.primary_span() {
+            return Some(Difference {
+                path: format!("diagnostics[{index}].span"),
+                expected: Some(format!("{:?}", exp.primary_span)),
+                observed: Some(format!("{:?}", act.primary_span())),
+            });
+        }
+        if exp.related.len() != act.related().len() {
+            return Some(Difference {
+                path: format!("diagnostics[{index}].related.len"),
+                expected: Some(exp.related.len().to_string()),
+                observed: Some(act.related().len().to_string()),
+            });
+        }
+        for (rel_index, (exp_rel, act_rel)) in
+            exp.related.iter().zip(act.related()).enumerate()
+        {
+            if exp_rel.span != act_rel.span {
+                return Some(Difference {
+                    path: format!("diagnostics[{index}].related[{rel_index}].span"),
+                    expected: Some(format!("{:?}", exp_rel.span)),
+                    observed: Some(format!("{:?}", act_rel.span)),
+                });
+            }
+            if exp_rel.source_id.is_some() && exp_rel.source_id != act_rel.source_id {
+                return Some(Difference {
+                    path: format!("diagnostics[{index}].related[{rel_index}].source"),
+                    expected: exp_rel.source_id.clone(),
+                    observed: act_rel.source_id.clone(),
+                });
+            }
+        }
+        if !exp.notes.is_empty() && exp.notes != act.notes() {
+            return Some(Difference {
+                path: format!("diagnostics[{index}].notes"),
+                expected: Some(format!("{:?}", exp.notes)),
+                observed: Some(format!("{:?}", act.notes())),
+            });
+        }
+        if let Some(fixes) = &exp.fixes {
+            if fixes.len() != act.fixes().len() {
+                return Some(Difference {
+                    path: format!("diagnostics[{index}].fixes.len"),
+                    expected: Some(fixes.len().to_string()),
+                    observed: Some(act.fixes().len().to_string()),
+                });
+            }
+            for (fix_index, (exp_fix, act_fix)) in
+                fixes.iter().zip(act.fixes()).enumerate()
+            {
+                let fix_matches = exp_fix.safe == act_fix.is_safe()
+                    && exp_fix
+                        .description
+                        .as_deref()
+                        .is_none_or(|d| d == act_fix.description())
+                    && exp_fix
+                        .expected_revision
+                        .as_deref()
+                        .is_none_or(|r| r == act_fix.expected_revision().as_str());
+                if !fix_matches {
+                    return Some(Difference {
+                        path: format!("diagnostics[{index}].fixes[{fix_index}]"),
+                        expected: Some(format!("{exp_fix:?}")),
+                        observed: Some(format!("{act_fix:?}")),
+                    });
+                }
+            }
+        }
+    }
+    None
+}
+
 /// Produces one [`ExecutorReport`] per element of [`Executor::ALL`], in order.
+/// What native code runs is built in `executables`.
 #[must_use]
 pub fn executor_reports(
     corpus: &Corpus,
     report: &RunReport,
     inventory: &Inventory,
+    executables: &mut Executables,
 ) -> Vec<ExecutorReport> {
-    executor_reports_with(corpus, report, inventory, observe)
+    executor_reports_with(corpus, report, inventory, |case, executor, quota| {
+        observe(case, executor, quota, executables)
+    })
 }
 
 /// Produces one [`ExecutorReport`] per element of [`Executor::ALL`], using
@@ -936,8 +1297,12 @@ where
             }
             (cell, Judged::Failed(mut failure)) => {
                 if !cell.is_matched() {
+                    let stage = match executor {
+                        Executor::Interpreter | Executor::Stepper => "lowering",
+                        Executor::Native => "the build or of the run",
+                    };
                     failure.reason = format!(
-                        "marked pending, but not refused: a failure of lowering: {}",
+                        "marked pending, but not refused: a failure of {stage}: {}",
                         failure.reason
                     );
                 }
@@ -1013,6 +1378,7 @@ where
         None => Judged::Matched,
     }
 }
+
 fn expected_document_spec(case: &Case) -> Option<(&'static str, &str)> {
     let expect = &case.manifest().expectations;
     match case.manifest().operation {
