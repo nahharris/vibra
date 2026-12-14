@@ -40,7 +40,7 @@
 
 mod emit;
 mod layout;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use vibra_exec::{EntryParam, INTRINSIC_ROWS, Program};
@@ -327,6 +327,46 @@ fn preflight(program: &CheckedProgram, bodies: &[Body]) -> Result<(), LowerError
     Ok(())
 }
 
+/// What a program uses of the lists a form or a row is on.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Uses {
+    /// The names of [`form`], the two that stand for a refused row among them.
+    pub forms: BTreeSet<&'static str>,
+    /// The rows of the `@compiler` registry, refused ones among them.
+    pub intrinsics: BTreeSet<CompilerIntrinsic>,
+}
+
+/// Every form and every `@compiler` row the walk of the module documentation
+/// meets in `program`. [`lower_with_leaves`] stops at the first refusal, which
+/// hides what comes after it; this goes to the end.
+#[must_use]
+pub fn uses(program: &CheckedProgram) -> Uses {
+    let bodies = program.reachable();
+    let mut walk = Walk::new(program, &bodies);
+    let mut uses = Uses::default();
+    while let Some(item) = walk.step() {
+        if let Item::Row(row) = item {
+            uses.intrinsics.insert(row);
+        }
+        match walk.answer(item) {
+            Some(Ok(name)) => {
+                uses.forms.insert(name);
+            }
+            Some(Err(Refusal::NotLowered(name))) => {
+                uses.forms.insert(name);
+            }
+            Some(Err(Refusal::UnsupportedIntrinsic(_))) => {
+                uses.forms.insert(form::OTHER_INTRINSIC);
+            }
+            Some(Err(Refusal::UnsupportedHost(_))) => {
+                uses.forms.insert(form::OTHER_HOST);
+            }
+            None => {}
+        }
+    }
+    uses
+}
+
 /// What the walk has still to answer or to open, in order.
 #[derive(Clone, Copy, Debug)]
 enum Item<'p> {
@@ -394,6 +434,37 @@ impl<'p> Walk<'p> {
             Body::Closure(_) => {}
         }
         self.first(items);
+    }
+
+    /// The next item the walk holds, entering the next body when it holds
+    /// none.
+    fn step(&mut self) -> Option<Item<'p>> {
+        loop {
+            match self.items.pop() {
+                Some(item) => return Some(item),
+                None => {
+                    let body = *self.bodies.next()?;
+                    self.enter(body);
+                }
+            }
+        }
+    }
+
+    /// What `item` says: its form, or the refusal of its row. A row the
+    /// execution IR has says nothing, and a node is opened.
+    fn answer(&mut self, item: Item<'p>) -> Option<Result<&'static str, Refusal>> {
+        match item {
+            Item::Form(form) => Some(Ok(form)),
+            Item::Row(row) => (!INTRINSIC_ROWS.contains(&row))
+                .then_some(Err(Refusal::UnsupportedIntrinsic(row))),
+            Item::Host(row, member) => layout::host(self.set, row, member)
+                .is_none()
+                .then_some(Err(Refusal::UnsupportedHost(row))),
+            Item::Node(node) => {
+                self.open(node);
+                None
+            }
+        }
     }
 
     /// Replaces `node` by its forms and its operands.
@@ -577,23 +648,9 @@ impl Iterator for Walk<'_> {
 
     fn next(&mut self) -> Option<Self::Item> {
         loop {
-            match self.items.pop() {
-                Some(Item::Form(form)) => return Some(Ok(form)),
-                Some(Item::Row(row)) => {
-                    if !INTRINSIC_ROWS.contains(&row) {
-                        return Some(Err(Refusal::UnsupportedIntrinsic(row)));
-                    }
-                }
-                Some(Item::Host(row, member)) => {
-                    if layout::host(self.set, row, member).is_none() {
-                        return Some(Err(Refusal::UnsupportedHost(row)));
-                    }
-                }
-                Some(Item::Node(node)) => self.open(node),
-                None => {
-                    let body = *self.bodies.next()?;
-                    self.enter(body);
-                }
+            let item = self.step()?;
+            if let Some(answer) = self.answer(item) {
+                return Some(answer);
             }
         }
     }

@@ -33,7 +33,11 @@
 //!   coverage resolves to a case or a host test;
 //! - the cases that expect `@tool.unavailable` are exactly those it lists,
 //!   and none is its form.
+//!
+//! `gaps` audits the gap inventory of the native path, which is no owner row:
+//! each of its rows against the list the row is taken from.
 
+mod gaps;
 mod m1;
 mod m2;
 mod m3;
