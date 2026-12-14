@@ -179,6 +179,27 @@ fn with_list_iter() -> ModuleSetParts {
     parts
 }
 
+/// [`parts`] with `proc plan() -> result`, whose body is `body`, as function
+/// `0`.
+fn with_plan(result: Type, body: Node) -> ModuleSetParts {
+    let signature = SignatureRecord::new(
+        Vec::new(),
+        Type::Proc(Box::new(ProcType {
+            parameters: Vec::new(),
+            labels: NamedTypes::empty(),
+            result,
+            effects: Row::empty(),
+        })),
+    )
+    .unwrap();
+    with_function(function("plan", signature, body, 0))
+}
+
+/// [`parts`] with a procedure that returns `void` as function `0`.
+pub(crate) fn with_procedure() -> ModuleSetParts {
+    with_plan(Type::Void, void())
+}
+
 /// An operation interface at [`GRANT`] with one abstract member
 /// `p: Proc({Self} Void {Grant})`.
 fn grant_interface() -> InterfaceDefinition {
@@ -381,30 +402,15 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
             ),
         ),
         (form::AWAIT, {
-            let plan = function(
-                "plan",
-                SignatureRecord::new(
-                    Vec::new(),
-                    Type::Proc(Box::new(ProcType {
-                        parameters: Vec::new(),
-                        labels: NamedTypes::empty(),
-                        result: Type::Void,
-                        effects: Row::empty(),
-                    })),
-                )
-                .unwrap(),
-                void(),
-                0,
-            );
             let mut entry = main_function(
-                Type::Void,
+                Type::I32,
                 node(Expr::Await {
                     plan: Box::new(call(0, Vec::new())),
                 }),
                 0,
             );
             entry.context = BodyContext::Procedure(Row::empty());
-            program(with_function(plan), entry)
+            program(with_plan(Type::I32, int(1)), entry)
         }),
         (
             form::RETURN,

@@ -28,9 +28,10 @@
 //! Nothing here recurses on the nesting of a body: the nodes still to walk
 //! are a stack of the walk, and both passes share one ordered body list.
 //!
-//! Core instructions and terminators have no origin operand. The origin
-//! table records their checked nodes in function and block order, one
-//! per instruction followed by one for the terminator of that block.
+//! The origin table records checked nodes in function and block order, one per
+//! instruction followed by one for the terminator of that block. An intrinsic
+//! and an `await` also name their own entry of it; no other instruction or
+//! terminator has an origin operand.
 
 mod emit;
 mod layout;
@@ -80,6 +81,8 @@ forms! {
         CALL = "Expr::Call";
         /// A call in tail position.
         TAIL_CALL = "Expr::TailCall";
+        /// An `await`.
+        AWAIT = "Expr::Await";
         /// A `return`.
         RETURN = "Expr::Return";
         /// The construction of a wrapper.
@@ -105,6 +108,10 @@ forms! {
         MATCH_ONE_ARM = "one-arm irrefutable match";
         /// A construction of a type with an invariant.
         INVARIANT = "construction with invariant";
+        /// Building a plan by application.
+        PROCEDURE_CALL = "procedure call";
+        /// Executing a procedure.
+        PROCEDURE_BODY = "procedure body";
     }
     REFUSED {
         /// A module function as a value.
@@ -121,8 +128,6 @@ forms! {
         FIELD = "Expr::Field";
         /// A lookup by application.
         LOOKUP = "Expr::Lookup";
-        /// An `await`.
-        AWAIT = "Expr::Await";
         /// A `try`.
         TRY = "Expr::Try";
         /// A value widened to an interface value type.
@@ -149,10 +154,6 @@ forms! {
         OTHER_PATTERN = "other pattern";
         /// A contract call that cannot name a single member statically.
         DYNAMIC_CONTRACT = "non-static contract call";
-        /// Building a plan by application.
-        PROCEDURE_CALL = "procedure call";
-        /// Executing a procedure.
-        PROCEDURE_BODY = "procedure body";
         /// An intrinsic application or body outside the execution rows.
         OTHER_INTRINSIC = "unsupported intrinsic";
     }
@@ -975,4 +976,71 @@ fn atk_native_refused_before_lowering() {
     let result = lower_counted(&program, || count += 1);
     assert_eq!(count, 0);
     assert_eq!(result, Err(LowerError::NotLowered(form::MATCH)));
+}
+
+/// A plan is in the slice and a record is not: a record of a plan is refused
+/// before an execution function exists, and the plan alone is lowered.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[test]
+fn a_plan_in_a_record_is_refused_before_lowering() {
+    use fixtures::{call, function, library_definitions, node, signature, void};
+    use vibra_ir::{
+        IntentType, Library, ModuleSetParts, NamedTypes, ProcType, Row, SignatureRecord,
+    };
+    let work = SignatureRecord::new(
+        Vec::new(),
+        Type::Proc(Box::new(ProcType {
+            parameters: Vec::new(),
+            labels: NamedTypes::empty(),
+            result: Type::Void,
+            effects: Row::empty(),
+        })),
+    )
+    .unwrap();
+    let plan = Type::Intent(Box::new(IntentType {
+        result: Type::Void,
+        effects: Row::empty(),
+    }));
+    let record = node(Expr::Construct {
+        value_type: Type::Record(fixtures::named(vec![("plan", plan)])),
+        construction: Construction::Record(vec![(
+            "plan".to_owned(),
+            call(0, Vec::new()),
+        )]),
+    });
+    for (value, functions, expected) in [
+        (
+            record,
+            0,
+            Some(LowerError::NotLowered(form::CONSTRUCTION_RECORD)),
+        ),
+        (call(0, Vec::new()), 2, None),
+    ] {
+        let body = node(Expr::Let {
+            slot: None,
+            value: Box::new(value),
+            body: Box::new(void()),
+        });
+        let set = CheckedModuleSet::try_new(ModuleSetParts {
+            library: fixtures::library_without(&[
+                Library::Iter,
+                Library::Equatable,
+                Library::Ordered,
+                Library::Encodable,
+            ]),
+            types: library_definitions(),
+            functions: vec![
+                function("work", work.clone(), void(), 0),
+                function("main", signature(Vec::new(), Type::Void), body, 0),
+            ],
+            ..ModuleSetParts::default()
+        })
+        .unwrap();
+        let program = CheckedProgram::for_entry(set, 1).unwrap();
+        let mut count = 0;
+        let result = lower_counted(&program, || count += 1);
+        assert_eq!(count, functions);
+        assert_eq!(result.err(), expected);
+    }
 }

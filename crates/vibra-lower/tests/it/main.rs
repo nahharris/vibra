@@ -15,8 +15,12 @@ mod fixtures;
 
 mod closed;
 mod guards;
+mod plans;
 mod programs;
 mod source;
+// Checked sources and the positions of a plan, shared with `vibra-conformance`.
+#[path = "../support/plans.rs"]
+mod support;
 
 use std::collections::BTreeSet;
 
@@ -290,15 +294,36 @@ fn atk_native_lower_iterative() {
         });
     }
     let long = node(Expr::Sequence((0..100_000).map(|_| void()).collect()));
-    for body in [deep, long] {
-        let checked = program(parts(), main_function(Type::Void, body, 0));
+    // Each binding holds what an await returned, and the last await leaves
+    // every scope at once.
+    let awaited = || {
+        node(Expr::Await {
+            plan: Box::new(fixtures::call(0, Vec::new())),
+        })
+    };
+    let mut awaits = awaited();
+    for _ in 0..vibra_workspace::source_nesting_limit() {
+        awaits = node(Expr::Let {
+            slot: Some(0),
+            value: Box::new(awaited()),
+            body: Box::new(awaits),
+        });
+    }
+    let awaits = node(Expr::Return(Box::new(awaits)));
+    // The last needs a slot for its value, one for each binding, and one for
+    // the plan being awaited.
+    let nested = u32::try_from(vibra_workspace::source_nesting_limit()).unwrap() + 2;
+    for (body, bound, slots) in [(deep, 0, 1), (long, 0, 1), (awaits, 1, nested)] {
+        let mut entry = main_function(Type::Void, body, bound);
+        entry.context = vibra_ir::BodyContext::Procedure(vibra_ir::Row::empty());
+        let checked = program(programs::with_procedure(), entry);
         std::thread::scope(|scope| {
             std::thread::Builder::new()
                 .stack_size(256 * 1024)
                 .spawn_scoped(scope, || {
                     let output = lower(&checked).unwrap();
                     vibra_exec::verified(&output).unwrap();
-                    assert_eq!(output.functions[0].slots, 1);
+                    assert_eq!(output.functions[0].slots, slots);
                 })
                 .unwrap()
                 .join()

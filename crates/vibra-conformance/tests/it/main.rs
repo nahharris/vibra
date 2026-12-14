@@ -25,6 +25,7 @@ mod host_testing_feature;
 mod host_transfer;
 mod index_integrity;
 mod interpret;
+mod lowered_plans;
 mod manifest;
 mod name_profile;
 mod plan_ordinals;

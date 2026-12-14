@@ -88,8 +88,10 @@ Read: all exit 0. Platforms: the three, every row.
 
 ## Stays unavailable
 
-Host members and an entry with leaves (25); plans in data, closures over
-plans, and procedures as values, each a row of the gap inventory.
+Host members and an entry with leaves (25); records, which no value enters
+yet, a plan or another; closures over plans; and procedures as values, each a
+row of the gap inventory. A plan is a value like any other, so a case, a
+wrapper, and a list hold one.
 
 ## Excluded
 

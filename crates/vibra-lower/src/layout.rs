@@ -3,8 +3,8 @@
 
 use vibra_exec::ObjectKind;
 use vibra_ir::{
-    CallTarget, Case, CheckedModuleSet, Constant, Expr, Library, Node, Pattern,
-    Substitution, Type, TypeBody, TypeDefinition, Value,
+    CallTarget, Case, CheckedModuleSet, Constant, Expr, IntentType, Library,
+    NamedTypes, Node, Pattern, Substitution, Type, TypeBody, TypeDefinition, Value,
 };
 
 pub(super) enum Literal<'a> {
@@ -160,17 +160,58 @@ pub(super) fn callee(
     }
 }
 
+/// The operands of a callable: one slot for each parameter, then one for
+/// each label in canonical order.
+pub(super) struct Inputs<'a> {
+    parameters: usize,
+    labels: &'a NamedTypes,
+}
+
+impl Inputs<'_> {
+    pub(super) fn count(&self) -> usize {
+        self.parameters + self.labels.len()
+    }
+
+    pub(super) fn position(&self, label: &str) -> Option<usize> {
+        let place = self
+            .labels
+            .entries()
+            .binary_search_by(|(name, _)| name.as_str().cmp(label))
+            .ok()?;
+        Some(self.parameters + place)
+    }
+}
+
+pub(super) fn inputs(callable: &Type) -> Option<Inputs<'_>> {
+    let (parameters, labels) = match callable {
+        Type::Fn(signature) => (&signature.parameters, &signature.labels),
+        Type::Proc(signature) => (&signature.parameters, &signature.labels),
+        _ => return None,
+    };
+    Some(Inputs {
+        parameters: parameters.len(),
+        labels,
+    })
+}
+
 /// Follow only the expression that supplies the subject's value. Unsupported
 /// operands have their own refusal in the walk.
 fn subject_type(set: &CheckedModuleSet, mut node: &Node) -> Option<Type> {
-    loop {
+    // The awaits passed on the way: the type is the result of that many
+    // plans, one inside the other.
+    let mut awaits = 0_usize;
+    let mut ty = loop {
         match &node.expr {
             Expr::Sequence(nodes) => node = nodes.last()?,
             Expr::Let { body, .. } | Expr::LetElse { body, .. } => node = body,
+            Expr::Await { plan } => {
+                awaits += 1;
+                node = plan;
+            }
             Expr::Construct { value_type, .. } => {
-                return match fallible(set, value_type) {
-                    Some((_, error)) => result_type(set, value_type, error),
-                    None => Some(value_type.clone()),
+                break match fallible(set, value_type) {
+                    Some((_, error)) => result_type(set, value_type, error)?,
+                    None => value_type.clone(),
                 };
             }
             Expr::Intrinsic {
@@ -178,28 +219,37 @@ fn subject_type(set: &CheckedModuleSet, mut node: &Node) -> Option<Type> {
                 type_arguments,
                 ..
             } => {
-                return intrinsic
+                break intrinsic
                     .row()
                     .result
                     .instantiate(set.library(), type_arguments)
-                    .ok();
+                    .ok()?;
             }
             Expr::Match { value_type, .. } | Expr::Variable { value_type, .. } => {
-                return Some(value_type.clone());
+                break value_type.clone();
             }
-            Expr::Global(id) => {
-                return Some(set.globals().get(*id)?.value_type.clone());
-            }
-            Expr::Literal(value) => return Some(value.value_type().clone()),
-            Expr::Call { target, .. } => {
-                let (_, Type::Fn(ref signature)) = callee(set, target)? else {
-                    return None;
-                };
-                return Some(signature.result.clone());
-            }
+            Expr::Global(id) => break set.globals().get(*id)?.value_type.clone(),
+            Expr::Literal(value) => break value.value_type().clone(),
+            Expr::Call { target, .. } => match callee(set, target)?.1 {
+                Type::Fn(ref signature) => break signature.result.clone(),
+                Type::Proc(ref signature) => {
+                    break Type::Intent(Box::new(IntentType {
+                        result: signature.result.clone(),
+                        effects: signature.effects.clone(),
+                    }));
+                }
+                _ => return None,
+            },
             _ => return None,
         }
+    };
+    for _ in 0..awaits {
+        let Type::Intent(ref intent) = ty else {
+            return None;
+        };
+        ty = intent.result.clone();
     }
+    Some(ty)
 }
 
 /// A parent is the subject (cell zero) or the result of an earlier read.

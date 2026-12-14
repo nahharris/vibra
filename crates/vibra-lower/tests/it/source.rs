@@ -1,73 +1,16 @@
 //! Differential checks over the same in-memory project and source bytes.
 
-use std::path::Path;
 use vibra_exec::{Program, Terminator, verified};
-use vibra_ir::authority::{
-    GrantToken, HostCompletion, HostContext, HostFault, HostRequest, Issued,
-    NarrowRequest, Narrowed, Receipt,
-};
-use vibra_ir::external::host::TestWorldOp;
-use vibra_ir::{CheckedProgram, Type, Value, arena::kind, value_document};
+use vibra_ir::{Type, Value, arena::kind, value_document};
 use vibra_lower::{form, lower};
 use vibra_nexus::{Cell, Context, Outcome, UNBOUNDED, run};
 use vibra_nexus_eval::Evaluator;
 use vibra_workspace::{
-    Discovery, Expectations, RealTree, WorkspaceCapture, check_snapshot,
-    edit::staged::StagedTree,
+    Expectations,
     eval::{EVAL_LIMITS, EvalOutcome, EvalRequest, eval},
 };
 
-const PROJECT: &str = r#"{format: @project.v2 package: {name: "core" version: "0.1.0"}
-targets: [{name: @app kind: @lib root: "src/app"}] dependencies: [:]}"#;
-pub(super) const LIMIT: u64 = 256 * 1024 * 1024;
-
-pub(super) fn checked(source: &str) -> (WorkspaceCapture, CheckedProgram) {
-    let root = &Path::new(env!("CARGO_MANIFEST_DIR"))
-        .canonicalize()
-        .unwrap();
-    let real = RealTree::new();
-    let mut staged = StagedTree::new(&real);
-    staged.write(root.join("project.vibon"), PROJECT.as_bytes().to_vec());
-    staged.write(root.join("src/app/core.vib"), source.as_bytes().to_vec());
-    let capture = WorkspaceCapture::capture_in(&staged, root, Discovery::Exact);
-    let snapshot = capture
-        .snapshot()
-        .unwrap_or_else(|| panic!("{:?}", capture.diagnostics()));
-    let check = check_snapshot(snapshot, None, &Expectations::default());
-    assert!(!check.has_errors(), "{source}\n{:?}", check.diagnostics());
-    let result = check.check().unwrap();
-    let set = result.module_set().unwrap();
-    let entry = result
-        .functions()
-        .iter()
-        .find(|(name, _)| name == "app.core.sample")
-        .unwrap()
-        .1;
-    let program = CheckedProgram::for_entry(set.clone(), entry).unwrap();
-    (capture, program)
-}
-
-pub(super) struct Refusing;
-impl HostContext for Refusing {
-    fn host(&mut self, _: HostRequest<'_>) -> Result<HostCompletion, HostFault> {
-        panic!("unexpected submission")
-    }
-    fn commit(&mut self, _: Receipt) -> Result<(), HostFault> {
-        panic!("unexpected commit")
-    }
-    fn narrow(&mut self, _: NarrowRequest<'_>) -> Result<Narrowed, HostFault> {
-        panic!("unexpected narrowing")
-    }
-    fn test_world(
-        &mut self,
-        _: TestWorldOp,
-        _: GrantToken,
-        _: &[Value],
-        _: u64,
-    ) -> Result<Issued, HostFault> {
-        panic!("unexpected test world")
-    }
-}
+use crate::support::{LIMIT, Refusing, checked};
 
 /// Inspect the actual cells, including the layout of every returned object.
 fn compare(ctx: &mut Context<'_>, expected: &Value) {
@@ -630,8 +573,6 @@ fn refuses_unsupported_subforms() {
     for (source, reason) in [
         ("fn sample returns r: I32 do return 0i32 endfn", form::OTHER_LITERAL),
         ("fn sample returns r: U8 do let [n] be [1u8] else return 3u8 endlet return n endfn", form::OTHER_PATTERN),
-        ("proc sample returns r: U8 do return 1u8 endproc", form::PROCEDURE_BODY),
-        ("proc work returns r: U8 do return 1u8 endproc fn sample returns r: U8 do let p be work() endlet return 1u8 endfn", form::PROCEDURE_CALL),
         ("type Good of U8 where fn takes {n: U8} returns b: Bool do return Bool.true() endfn else 0i32 endtype
           fn sample returns r: Result(Good I32) do return Good(1u8) endfn", form::OTHER_LITERAL),
         ("fn pick labelled {a: U8 be 7u8} returns r: U8 do return a endfn fn sample returns r: U8 do return pick() endfn", form::DEFAULT),

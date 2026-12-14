@@ -104,6 +104,9 @@ enum Task<'a> {
     Bind(&'a Node, usize, Slot, &'a Node, Slot),
     Build(&'a Node, Slot, ObjectKind, u32, Vec<Slot>),
     Call(&'a Node, Slot, FuncId, Vec<Slot>),
+    Plan(&'a Node, Slot, FuncId, Vec<Slot>),
+    /// Awaits a plan in a temporary of the `await` itself.
+    Await(&'a Node, Slot, Slot),
     Validate(&'a Node, Slot, Slot, &'a Type),
     Intrinsic(&'a Node, Slot, CompilerIntrinsic, Vec<Slot>),
     Pattern(
@@ -120,6 +123,18 @@ enum Task<'a> {
     Return(&'a Node, Slot),
 }
 
+/// Whether the value about to be written is the operand of a `return` with
+/// nothing left to do. The checked IR marks a call in that position, and an
+/// `await` by its place alone. Leaving the scope of a binding is no work.
+fn returned(work: &[Task<'_>]) -> bool {
+    work.iter()
+        .rev()
+        .find(|task| !matches!(task, Task::Restore(..)))
+        .is_some_and(|task| {
+            matches!(task, Task::Return(node, _) if matches!(node.expr, Expr::Return(_)))
+        })
+}
+
 impl Frame<'_> {
     fn lower(
         set: &CheckedModuleSet,
@@ -134,9 +149,8 @@ impl Frame<'_> {
                     .functions()
                     .get(id)
                     .ok_or(Malformed("unknown function"))?;
-                let Type::Fn(signature) = function.signature.type_info() else {
-                    return Err(Malformed("expected a function"));
-                };
+                let params = layout::inputs(function.signature.type_info())
+                    .ok_or(Malformed("expected a callable"))?;
                 let body = match &function.body {
                     FunctionBody::Expr(body) => Input::Source(body),
                     FunctionBody::Intrinsic { intrinsic, .. } => {
@@ -149,7 +163,7 @@ impl Frame<'_> {
                 (
                     &function.name,
                     body,
-                    index(signature.slot_count())?,
+                    index(params.count())?,
                     function.entry_guard.as_ref(),
                     function.exit_guard.as_ref(),
                 )
@@ -216,6 +230,13 @@ impl Frame<'_> {
                 if let Inst::Intrinsic { origin, .. } = inst {
                     *origin = OriginId(index(origins.len() + offset + 1)?);
                 }
+            }
+            if let Terminator::Call { callee, .. } | Terminator::TailCall { callee, .. } =
+                &mut block.term
+                && let Callee::Plan { origin, .. } = callee
+            {
+                // The span of the terminator is the last of the block.
+                *origin = OriginId(index(origins.len() + spans.len())?);
             }
             origins.extend(spans);
             blocks.push(block);
@@ -368,22 +389,26 @@ impl Frame<'_> {
             Task::Validate(node, dst, raw, ty) => self.validate(node, dst, raw, ty)?,
             Task::Call(node, dst, function, args) => {
                 self.free.extend(&args);
-                let callee = Callee::Direct(function);
-                if self.exit.is_none() && matches!(node.expr, Expr::TailCall { .. }) {
-                    self.end(&node.origin, Terminator::TailCall { callee, args })?;
-                } else {
-                    let resume = self.block()?;
-                    self.end(
-                        &node.origin,
-                        Terminator::Call {
-                            callee,
-                            args,
-                            dst,
-                            resume,
-                        },
-                    )?;
-                    self.current = Some(resume);
+                let tail = matches!(node.expr, Expr::TailCall { .. });
+                self.transfer(node, dst, Callee::Direct(function), args, tail)?;
+            }
+            Task::Plan(node, dst, function, captures) => {
+                self.free.extend(&captures);
+                self.emit(
+                    node,
+                    Inst::Plan {
+                        dst,
+                        function,
+                        captures,
+                    },
+                );
+            }
+            Task::Await(node, dst, plan) => {
+                self.await_plan(node, dst, plan, returned(work))?;
+                if self.current.is_some() {
+                    self.emit(node, Inst::Drop { slot: plan });
                 }
+                self.free.push(plan);
             }
             Task::Pattern(node, dst, subject, pattern, fallback, body) => {
                 let parts = layout::pattern_parts(
@@ -440,10 +465,7 @@ impl Frame<'_> {
                 self.current = Some(resume);
             }
             Expr::Variable { slot, .. } => {
-                let src = *self
-                    .bindings
-                    .get(slot)
-                    .ok_or(Malformed("unbound variable"))?;
+                let src = self.binding(*slot)?;
                 self.emit(node, Inst::Copy { dst, src });
             }
             Expr::Return(value) => {
@@ -519,11 +541,10 @@ impl Frame<'_> {
                 })?;
             }
             Expr::Call { target, arguments } | Expr::TailCall { target, arguments } => {
-                let (id, Type::Fn(ref signature)) = layout::callee(self.set, target)
-                    .ok_or(Malformed("unknown callee"))?
-                else {
-                    return Err(Malformed("expected a function"));
-                };
+                let (id, ty) = layout::callee(self.set, target)
+                    .ok_or(Malformed("unknown callee"))?;
+                let inputs =
+                    layout::inputs(&ty).ok_or(Malformed("expected a callable"))?;
                 let function = *self
                     .ids
                     .functions
@@ -532,16 +553,30 @@ impl Frame<'_> {
                 let mut operands =
                     arguments.positional.iter().enumerate().collect::<Vec<_>>();
                 for (name, arg) in &arguments.labelled {
-                    let position = signature
-                        .labels
-                        .entries()
-                        .binary_search_by(|(label, _)| label.cmp(name))
-                        .map_err(|_| Malformed("unknown label"))?;
-                    operands.push((signature.parameters.len() + position, arg));
+                    let position =
+                        inputs.position(name).ok_or(Malformed("unknown label"))?;
+                    operands.push((position, arg));
                 }
+                // Applying a procedure enters nothing, in any position.
+                let builds_plan = matches!(ty, Type::Proc(_));
                 self.operands(operands, work, |args| {
-                    Task::Call(node, dst, function, args)
+                    if builds_plan {
+                        Task::Plan(node, dst, function, args)
+                    } else {
+                        Task::Call(node, dst, function, args)
+                    }
                 })?;
+            }
+            Expr::Await { plan } => {
+                if let Expr::Variable { slot, .. } = &plan.expr {
+                    // The binding keeps its plan, whatever awaits it again.
+                    let bound = self.binding(*slot)?;
+                    self.await_plan(node, dst, bound, returned(work))?;
+                } else {
+                    let temporary = self.slot()?;
+                    work.push(Task::Await(node, dst, temporary));
+                    work.push(Task::Eval(plan, temporary));
+                }
             }
             Expr::LetElse {
                 pattern,
@@ -740,6 +775,53 @@ impl Frame<'_> {
                 bits: u64::from(bits),
             },
         );
+    }
+
+    /// Enters `callee`. A transfer whose value is the activation's own
+    /// replaces it, unless an exit guard still has to read that value.
+    fn transfer(
+        &mut self,
+        node: &Node,
+        dst: Slot,
+        callee: Callee,
+        args: Vec<Slot>,
+        tail: bool,
+    ) -> Result<()> {
+        if tail && self.exit.is_none() {
+            return self.end(&node.origin, Terminator::TailCall { callee, args });
+        }
+        let resume = self.block()?;
+        self.end(
+            &node.origin,
+            Terminator::Call {
+                callee,
+                args,
+                dst,
+                resume,
+            },
+        )?;
+        self.current = Some(resume);
+        Ok(())
+    }
+
+    /// Enters the procedure of the plan in `plan`, which still owns it after.
+    fn await_plan(
+        &mut self,
+        node: &Node,
+        dst: Slot,
+        plan: Slot,
+        tail: bool,
+    ) -> Result<()> {
+        // The origin is assigned when the blocks are flattened.
+        let origin = OriginId::NONE;
+        self.transfer(node, dst, Callee::Plan { plan, origin }, Vec::new(), tail)
+    }
+
+    fn binding(&self, index: usize) -> Result<Slot> {
+        self.bindings
+            .get(&index)
+            .copied()
+            .ok_or(Malformed("unbound variable"))
     }
 
     fn block(&mut self) -> Result<BlockId> {

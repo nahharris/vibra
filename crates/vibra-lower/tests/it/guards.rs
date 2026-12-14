@@ -3,11 +3,12 @@
 use std::cell::RefCell;
 use vibra_exec::{Callee, Function, Program, Terminator};
 use vibra_ir::{Body, FunctionBody, Value};
-use vibra_lower::{form, lower};
+use vibra_lower::lower;
 use vibra_nexus::{Code, Context, Outcome, Step, UNBOUNDED, run};
 use vibra_nexus_eval::Evaluator;
 
-use super::source::{LIMIT, Refusing, agrees, checked};
+use super::source::agrees;
+use crate::support::{LIMIT, Refusing, checked, lowered, stepped};
 
 struct Entries<'a> {
     code: Evaluator<'a>,
@@ -157,8 +158,48 @@ fn bare_guard_at_plan_construction() {
         left.body = right.body.clone();
         assert_eq!(&left, right);
     }
-    assert_eq!(super::refusal(&guarded), form::PROCEDURE_CALL);
-    assert_eq!(super::refusal(&plain), form::PROCEDURE_CALL);
+}
+
+/// The whole lowered programs are equal, the caller included, whether the plan
+/// is awaited or not, and they end alike.
+#[test]
+fn bare_guard_of_a_procedure_adds_no_code() {
+    let clause = "requires Equatable.equal(n 1u8)";
+    let built = format!(
+        "proc work takes {{n: U8}} returns r: U8 {clause} do return n endproc
+        fn sample returns r: U8 do let plan be work(1u8) endlet return 2u8 endfn"
+    );
+    let mut guarded = agrees(&built, Value::U8(2));
+    let mut plain = agrees(&built.replace(clause, ""), Value::U8(2));
+    assert_eq!(guarded.functions.len(), 2);
+    guarded.origins.clear();
+    plain.origins.clear();
+    assert_eq!(guarded, plain);
+
+    let awaited = format!(
+        "proc work takes {{n: U8}} returns r: U8 {clause} do return n endproc
+        proc sample returns r: U8
+          do let plan be work(1u8) endlet let _ be await plan endlet
+          return await plan endproc"
+    );
+    let mut guarded = lowered(&checked(&awaited).1);
+    let mut plain = lowered(&checked(&awaited.replace(clause, "")).1);
+    for quota in [1, UNBOUNDED] {
+        let (left, right) = (stepped(&guarded, quota), stepped(&plain, quota));
+        assert_eq!((left.bytes, left.visits), (vec![1], right.visits));
+        assert_eq!(right.bytes, [1]);
+    }
+    // An await names its origin, which the clause moves in the source but not
+    // in the table.
+    guarded.origins.clear();
+    plain.origins.clear();
+    assert_eq!(guarded, plain);
+
+    // The same clause with a consequence is code, so the comparison can fail.
+    let kept = awaited.replace(clause, &format!("{clause} else 7u8"));
+    let mut kept = lowered(&checked(&kept).1);
+    kept.origins.clear();
+    assert_ne!(kept, plain);
 }
 
 const EXIT: &str = "
