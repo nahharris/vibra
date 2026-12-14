@@ -8,7 +8,8 @@ use crate::support::{reader_case, rules, scratch_directory, write};
 
 use vibra_conformance::{
     Case, CaseObservation, CaseStatus, ConformanceProfile, ConformanceRunner, Corpus,
-    HandlerError, ProfileDispatcher, ProfileHandler, Verdict, standard_dispatcher,
+    HandlerError, ProfileDispatcher, ProfileHandler, Verdict, corpus_root,
+    standard_dispatcher,
 };
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode, DocumentRevision, Fix};
 
@@ -96,6 +97,135 @@ fn a_case_with_no_handler_is_unavailable_and_fails_the_run() {
     assert_eq!(
         counts[0].1.to_string(),
         "0 passed, 0 failed, 0 unknown, 1 unavailable"
+    );
+}
+
+/// Copies the files of the directory `from` to `to`.
+fn copy_directory(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("create a directory");
+    for entry in std::fs::read_dir(from).expect("a readable directory") {
+        let entry = entry.expect("a readable entry");
+        let (from, to) = (entry.path(), to.join(entry.file_name()));
+        if from.is_dir() {
+            copy_directory(&from, &to);
+        } else {
+            std::fs::copy(from, to).expect("copy a file");
+        }
+    }
+}
+
+/// A corpus of copies of the `RUNTIME` cases `ids`, in which the world of `bad`
+/// is the document `world`.
+fn runtime_cases(ids: &[&str], bad: &str, world: &str) -> Corpus {
+    let base = scratch_directory("worlds");
+    let rows: Vec<(&str, &str)> = ids.iter().map(|id| (*id, "active")).collect();
+    write(&base, "rules.tsv", &rules(&rows));
+    let cases = base.join("cases/RUNTIME");
+    for id in ids {
+        copy_directory(&corpus_root().join("RUNTIME").join(id), &cases.join(id));
+    }
+    let document = cases.join(bad).join("world.vibon");
+    assert!(document.is_file(), "`{bad}` names a world");
+    std::fs::write(document, world).expect("replace the world");
+    Corpus::discover(base.join("cases")).expect("the corpus loads")
+}
+
+/// 07 "Case operations and inputs": "A malformed world fails only its case,
+/// once". The cases beside it pass: one with a world, one that has no `hostWorld`
+/// and runs in the default world, and one of `workspaceTest`.
+#[test]
+fn a_malformed_world_fails_its_case_and_no_other() {
+    let (good, bad) = (
+        "V2-RUNTIME-slice-file-missing",
+        "V2-RUNTIME-slice-guard-refuses",
+    );
+    let (default, test) = (
+        "V2-RUNTIME-run-hello",
+        "V2-RUNTIME-trace-test-world-no-event",
+    );
+    let corpus = runtime_cases(
+        &[good, bad, default, test],
+        bad,
+        "{format: @hostWorld.v2 stdin: 7u8}\n",
+    );
+    let report = ConformanceRunner::new(standard_dispatcher()).run(&corpus);
+    assert_eq!(report.cases().len(), 4);
+    for case in report.cases() {
+        assert_eq!(
+            matches!(&case.status, CaseStatus::Failed { reason }
+                if reason.contains("`world.vibon` is not a host world")),
+            case.case_id == bad,
+            "{case:?}"
+        );
+        assert_eq!(
+            case.status == CaseStatus::Passed,
+            case.case_id != bad,
+            "{case:?}"
+        );
+    }
+    assert_eq!(report.total().failed, 1);
+}
+
+/// Each fault of a world is reported once, at the world's document: three
+/// faults give three diagnostics, and the failure of the case names the document
+/// and holds each of the three once.
+#[test]
+fn each_fault_of_a_malformed_world_is_reported_once_at_its_document() {
+    let world =
+        "{format: @hostWorld.v2 stdin: 7u8 random: {seed: \"x\"} network: []}\n";
+    let diagnostics =
+        vibra_workspace::decode_world(Some("world.vibon"), world.as_bytes())
+            .expect_err("no world");
+    let found: Vec<(&str, usize)> = diagnostics
+        .iter()
+        .map(|diagnostic| {
+            assert_eq!(diagnostic.source_id(), Some("world.vibon"));
+            (
+                diagnostic.code().as_atom(),
+                diagnostic.primary_span().start(),
+            )
+        })
+        .collect();
+    let at = |text: &str| world.find(text).expect("the text is in the world");
+    assert_eq!(
+        found,
+        [
+            ("@data.invalidShape", at("7u8")),
+            ("@data.invalidShape", at("\"x\"")),
+            ("@data.invalidShape", at("network")),
+        ]
+    );
+
+    let bad = "V2-RUNTIME-slice-file-missing";
+    let corpus = runtime_cases(&[bad], bad, world);
+    let report = ConformanceRunner::new(standard_dispatcher()).run(&corpus);
+    let CaseStatus::Failed { reason } = &report.cases()[0].status else {
+        panic!("{:?}", report.cases()[0].status);
+    };
+    assert_eq!(reason.matches("`world.vibon`").count(), 1, "{reason}");
+    for diagnostic in &diagnostics {
+        let fault = format!("{} {}", diagnostic.code().as_atom(), diagnostic.message());
+        assert_eq!(reason.matches(&fault).count(), 1, "{fault}: {reason}");
+    }
+}
+
+/// What the comparison with a linked executable leaves out is said where its
+/// result is read: one line, after the count lines of the run.
+#[test]
+fn the_runner_says_what_is_not_compared_on_native() {
+    let output = conformance(&["--root".as_ref(), one_reader_case("").as_os_str()]);
+    assert_eq!(output.status.code(), Some(0));
+    let stdout = text(&output.stdout);
+    let lines: Vec<&str> = stdout.lines().collect();
+    let [.., native, total, note] = lines.as_slice() else {
+        panic!("{stdout}");
+    };
+    assert!(native.starts_with("native: "), "{stdout}");
+    assert!(total.starts_with("conformance total: "), "{stdout}");
+    assert_eq!(
+        *note,
+        "not compared on native: the diagnostics of a run, each with its code, level, \
+         source and span"
     );
 }
 

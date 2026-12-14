@@ -14,7 +14,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use vibra_build::{BuildError, BuildOptions, Target, Toolchain, build_target};
+use vibra_build::{
+    BuildError, BuildOptions, Target, Toolchain, build_target, native_target,
+};
 use vibra_conformance::differential::{self, Executables, Executor, Observed, Quota};
 use vibra_conformance::parity::{
     Column, ExecutableIndex, GAP_OWNERS, GAPS_HEADER, GapConflict, GapKind, Gaps,
@@ -25,13 +27,15 @@ use vibra_conformance::{Case, ConformanceOperation, workspace_root};
 use vibra_exec::INTRINSIC_ROWS;
 use vibra_host::recipe::{PROVIDERS, Provider};
 use vibra_host::system::has_driver;
-use vibra_ir::external::host::{HostInterface, HostOp};
+use vibra_ir::external::host::{HostInterface, HostOp, HostType};
 use vibra_ir::external::{CompilerIntrinsic, NATIVE_ROWS};
-use vibra_lower::form;
+use vibra_lower::{LowerError, form, lower_with_leaves};
 use vibra_workspace::run::prepare_target;
 use vibra_workspace::{Discovery, Expectations, Mode, RealTree, SourceSnapshot};
 
 use super::{World, coverage_item, read};
+use crate::support::scratch_directory;
+use crate::targets::{leaves, project, target};
 
 /// A case every executor runs.
 const RUN_CASE: &str = "V2-RUNTIME-slice-reads-twice";
@@ -70,6 +74,7 @@ const ITEM_13: &[Part] = &[
         "and `return await`",
         "tailCallReturnAwait",
         &[
+            "native_tail_awaits_reuse_their_activation",
             "tail_awaits_run_in_constant_space",
             "a_deep_tail_chain_follows_the_reference",
         ],
@@ -289,7 +294,7 @@ const HOMES: &[(&str, &[&str])] = &[
     ),
     (
         "the_runtime_names_each_operation_as_the_execution_ir_does",
-        &["an_operation_number_is_the_position_of_the_operation_the_verifier_admits"],
+        &["each_scalar_operation_is_stepped_as_the_runtime_operation_of_its_name"],
     ),
     (
         "the_table_names_every_executable_case_once",
@@ -323,13 +328,22 @@ const HOMES: &[(&str, &[&str])] = &[
         "a_cell_that_matches_but_is_marked_pending_fails",
         &["the_whole_corpus_is_classified"],
     ),
+    // The interpreter has code of its own for a native, so both are held to the
+    // same independent vectors (06 "Native implementations"): its half is the
+    // test that every row of the registry runs them.
     (
         "every_arm_of_the_interpreters_native_dispatch_calls_the_native_code",
-        &["every_row_of_the_table_is_implemented"],
+        &[
+            "every_row_of_the_table_is_implemented",
+            "every_registry_row_has_a_test_named_after_its_wire_symbol",
+        ],
     ),
     (
         "no_native_has_a_second_implementation_in_the_interpreter",
-        &["native_vectors"],
+        &[
+            "native_vectors",
+            "every_registry_row_has_a_test_named_after_its_wire_symbol",
+        ],
     ),
     (
         "the_manifest_native_list_is_exactly_the_registry_natives",
@@ -370,11 +384,11 @@ const HOMES: &[(&str, &[&str])] = &[
     ),
     (
         "a_malformed_world_is_reported_once_per_diagnostic_at_the_document",
-        &["runner_command_reports_mismatch_path_and_observation_error"],
+        &["each_fault_of_a_malformed_world_is_reported_once_at_its_document"],
     ),
     (
         "a_malformed_world_fails_its_case_and_not_the_corpus",
-        &["runner_command_reports_mismatch_path_and_observation_error"],
+        &["a_malformed_world_fails_its_case_and_no_other"],
     ),
 ];
 
@@ -402,12 +416,14 @@ fn case(id: &str) -> &'static Case {
         .unwrap_or_else(|| panic!("the corpus has `{id}`"))
 }
 
-/// The executable operations of the corpus, each with one of its cases. The
+/// The executable operations of the corpus, each with one of its cases:
+/// [`RUN_CASE`] for its own operation, so that no form of the case decides what
+/// an executor says of the operation, and the first case for another. The
 /// parity inventory lists every executable case, so its rows name them all.
 fn executable_operations() -> BTreeMap<&'static str, &'static Case> {
     let inventory = Inventory::from_path(parity_path()).expect("the inventory reads");
     let mut operations = BTreeMap::new();
-    for case in World::get().corpus.cases() {
+    for case in std::iter::once(case(RUN_CASE)).chain(World::get().corpus.cases()) {
         let manifest = case.manifest();
         if inventory.get(&manifest.id).is_some() {
             operations
@@ -500,19 +516,40 @@ fn lists() -> Lists {
 struct Truth {
     commands: BTreeMap<String, bool>,
     operations: BTreeMap<&'static str, bool>,
+    /// The host operations a program of the slice can perform.
+    performed: BTreeSet<&'static str>,
     /// The platforms the build refuses to link for, whatever the program.
     refused: Vec<Column>,
 }
 
 impl Truth {
+    /// Asks native code, or the stepper on a host without a native target.
     fn new() -> Self {
+        Self::asking(if native_target().is_ok() {
+            Executor::Native
+        } else {
+            Executor::Stepper
+        })
+    }
+
+    /// Asks `executor` for the operations it runs. The stepper answers for
+    /// native code, because the two refuse an operation in one place, before
+    /// either looks at the case.
+    fn asking(executor: Executor) -> Self {
+        let directory = scratch_directory("operations");
+        let mut executables = Executables::new(directory.clone());
         let operations = executable_operations()
             .into_iter()
-            .map(|(name, case)| (name, runs(case)))
+            .map(|(name, case)| {
+                let answer = runs(case, executor, &mut executables);
+                (name, answer.unwrap_or_else(|reason| panic!("{reason}")))
+            })
             .collect();
+        std::fs::remove_dir_all(directory).expect("the executable is removed");
         Self {
             commands: build_commands(),
             operations,
+            performed: performed(),
             refused: refused_platforms(),
         }
     }
@@ -535,11 +572,7 @@ impl Truth {
             GapKind::Intrinsic | GapKind::NativeRow => {
                 Some(INTRINSIC_ROWS.iter().any(|row| row.symbol() == name))
             }
-            GapKind::HostOperation => Some(
-                vibra_exec::HOST_ROWS
-                    .iter()
-                    .any(|operation| operation.symbol() == name),
-            ),
+            GapKind::HostOperation => Some(self.performed.contains(name)),
             GapKind::Interface => launched(|provider| {
                 let types = provider.row().grant_types.iter();
                 types.copied().any(|issued| issued.owner().path() == name)
@@ -559,34 +592,103 @@ impl Truth {
     }
 }
 
+/// The symbols of the host operations a program of the slice can perform: the
+/// execution IR has the row, and the program can make an operand of each
+/// parameter's type.
+///
+/// An operand is written in the source, is the result of an intrinsic the
+/// execution IR has, or is the result of another operation the program
+/// performed, so the answer is the least set closed under performing one more.
+fn performed() -> BTreeSet<&'static str> {
+    let mut made: BTreeSet<String> = INTRINSIC_ROWS
+        .iter()
+        .map(|row| row.signature().1.spelling(&[]))
+        .collect();
+    let rows = || {
+        vibra_exec::HOST_ROWS
+            .iter()
+            .map(|operation| operation.row())
+    };
+    for parameter in rows().flat_map(|row| row.parameters) {
+        if is_written(parameter.ty) {
+            made.insert(parameter.ty.spelling());
+        }
+    }
+    let mut performed = BTreeSet::new();
+    loop {
+        let before = performed.len();
+        for row in rows() {
+            let mut parameters = row.parameters.iter();
+            if parameters.all(|parameter| made.contains(&parameter.ty.spelling())) {
+                performed.insert(row.symbol);
+                made.insert(row.ok.spelling());
+            }
+        }
+        if performed.len() == before {
+            return performed;
+        }
+    }
+}
+
+/// Whether the lowering takes a program that writes a value of `ty`.
+fn is_written(ty: HostType) -> bool {
+    let value = match ty {
+        HostType::Str => "let _ be \"a\" endlet",
+        HostType::Bytes => "let _ be Bytes([65u8]) endlet",
+        HostType::U64 => "let _ be 10u64 endlet",
+        HostType::RelativePath => {
+            "let Result.ok(value: _) be RelativePath([\"a.txt\"]) endlet"
+        }
+        other => panic!(
+            "no way to write a value of `{}` is stated here",
+            other.spelling()
+        ),
+    };
+    let target = target(
+        &project("", "[:]"),
+        &format!(
+            "use @std.fs.RelativePath enduse
+            use @std.process.ExitCode enduse
+            proc main returns code: ExitCode
+              do {value} return ExitCode(0u8) endproc"
+        ),
+    );
+    match lower_with_leaves(&target.program, &leaves(&target)) {
+        Ok(_) => true,
+        Err(LowerError::Refused(..)) => false,
+        Err(error) => panic!("{error}"),
+    }
+}
+
 /// Whether the launcher admits a leaf of a provider `chosen` picks: it refuses
-/// the plan of a provider that has no driver. The driver of directories is for
-/// Windows alone, so its absence on another host says nothing of Windows.
+/// the plan of a provider that has no driver. The answer is that of this host,
+/// so the want of a driver says nothing of Windows on a host that native code
+/// does not run on.
 fn launched(chosen: impl Fn(Provider) -> bool) -> Option<bool> {
     let mut providers = PROVIDERS.iter().map(|row| row.provider);
     let admitted = providers.any(|provider| chosen(provider) && has_driver(provider));
-    (admitted || cfg!(windows)).then_some(admitted)
+    (admitted || native_target().is_ok()).then_some(admitted)
 }
 
-/// Whether native code runs the operation of `case`. Nothing is built: an
-/// operation it runs fails for want of a linker, and one it does not run is
-/// refused before that. A host without a native executor asks the stepper,
-/// which refuses the same operations.
-fn runs(case: &Case) -> bool {
-    let executor = if vibra_build::native_target().is_ok() {
-        Executor::Native
-    } else {
-        Executor::Stepper
-    };
-    let mut no_tools = Executables::with_tools(
-        PathBuf::new(),
-        || Toolchain::discover(&vibra_build::Sources::default()),
-        || Err(String::new()),
-    );
-    !matches!(
-        differential::observe(case, executor, Quota::Unbounded, &mut no_tools),
-        Ok(Observed::Unavailable(_))
-    )
+/// Whether `executor` runs the operation of `case`: it does when it ran the
+/// case, and does not when it refuses the operation by name. Every other answer
+/// says nothing of the operation and is an error: a refused form, a missing
+/// tool, an executor this host does not have.
+fn runs(
+    case: &Case,
+    executor: Executor,
+    executables: &mut Executables,
+) -> Result<bool, String> {
+    let manifest = case.manifest();
+    let refusal = format!("does not run operation `{}`", manifest.operation);
+    match differential::observe(case, executor, Quota::Unbounded, executables) {
+        Ok(Observed::Observation(_)) => Ok(true),
+        Ok(Observed::Unavailable(reason)) if reason.ends_with(&refusal) => Ok(false),
+        other => Err(format!(
+            "`{}` on the {executor} does not decide its operation: {other:?}",
+            manifest.id
+        )),
+    }
 }
 
 /// The platforms other than Windows that `vibra-build` links for on no host.
@@ -798,6 +900,129 @@ fn a_form_is_supported_exactly_when_the_slice_has_it() {
             )]
         );
     }
+}
+
+/// A host without a native target asks the stepper, and every host takes that
+/// path here: it contradicts no cell of the file, and it says of each operation
+/// what native code does.
+#[test]
+fn the_cells_are_true_where_the_stepper_is_asked() {
+    let truth = Truth::asking(Executor::Stepper);
+    assert_eq!(faults(&parse(&text()), &lists(), &truth), []);
+    assert_eq!(
+        truth.operations,
+        BTreeMap::from([
+            ("interpret", false),
+            ("workspaceRun", true),
+            ("workspaceTest", false),
+        ])
+    );
+    if native_target().is_ok() {
+        assert_eq!(Truth::asking(Executor::Native).operations, truth.operations);
+    }
+}
+
+/// A host operation is supported when a program of the slice can perform it, not
+/// when only the execution IR has its row: no program of the slice writes the
+/// count a read of standard input takes, so each such read is a gap, and the
+/// bytes of a write come from a file that was read.
+#[test]
+fn a_host_operation_is_supported_exactly_when_a_program_can_perform_it() {
+    let truth = Truth::asking(Executor::Stepper);
+    let lowered = |effects: &str, stream: &str, body: &str| {
+        let directory = "@notes: {provider: @host.fs.directory
+            resource: {kind: @fixedPath path: \"data\"}
+            policy: {format: @scopePolicy.v1 family: @filesystem expression:
+              {kind: @fileRule root: @notes prefix: [] depth: @tree
+               actions: [@read] names: {kind: @anyName}}} after: []}";
+        let target = target(
+            &project(
+                &format!("@std.fs.DirReadBytes @std.io.{effects}"),
+                &format!(
+                    "[{directory} @stream: {{provider: {stream}
+                      resource: {{kind: @processStream}} after: []}}]"
+                ),
+            ),
+            &format!(
+                "use @std.fs.DirReadBytes enduse
+                use @std.fs.RelativePath enduse
+                use @std.io.{effects} enduse
+                use @std.process.ExitCode enduse
+                proc main takes {{notes: DirReadBytes stream: {effects}}}
+                  returns code: ExitCode performs {{DirReadBytes {effects}}}
+                  do
+                    let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+                    {body}
+                    return ExitCode(0u8)
+                  endproc"
+            ),
+        );
+        lower_with_leaves(&target.program, &leaves(&target))
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    };
+    let write = lowered(
+        "StdoutBytes",
+        "@host.io.stdout",
+        "let Result.ok(value: text) be await DirReadBytes.read(notes at) else
+           return ExitCode(1u8)
+         endlet
+         let _ be await StdoutBytes.write(stream text) endlet",
+    );
+    assert_eq!(write, Ok(()));
+    assert!(truth.performed.contains("io.stdoutBytes"));
+
+    let read = lowered(
+        "StdinBytes",
+        "@host.io.stdin",
+        "let _ be await StdinBytes.read(stream 10u64) endlet",
+    );
+    assert_eq!(read, Err(format!("not lowered: {}", form::OTHER_LITERAL)));
+    assert!(!truth.performed.contains("io.stdinBytes"));
+
+    let counted = HostOp::ALL.into_iter().filter(|operation| {
+        let mut parameters = operation.row().parameters.iter();
+        parameters.any(|parameter| parameter.ty == HostType::U64)
+    });
+    for operation in counted {
+        let untrue = inverted(
+            &text(),
+            GapKind::HostOperation,
+            operation.symbol(),
+            Column::Windows,
+        );
+        assert_eq!(
+            faults(&parse(&untrue), &lists(), &truth),
+            [Fault::Untrue(
+                GapKind::HostOperation,
+                operation.symbol().to_owned(),
+                Column::Windows
+            )]
+        );
+    }
+}
+
+/// Neither the refusal of a form nor the want of a tool answers for the
+/// operation.
+#[test]
+fn what_is_no_answer_for_an_operation_is_an_error() {
+    let no_tools = || {
+        Executables::with_tools(
+            PathBuf::new(),
+            || Toolchain::discover(&vibra_build::Sources::default()),
+            || Err(String::new()),
+        )
+    };
+    // Its entry is a `match` of two arms over an optional grant.
+    let refused = case("V2-RUNTIME-run-optional-absent");
+    let error = runs(refused, Executor::Stepper, &mut no_tools())
+        .expect_err("a refused form is no answer");
+    assert!(error.contains("not lowered: Expr::Match"), "{error}");
+
+    let reason = native_target().err().unwrap_or("@tool.missingLinkTool");
+    let error = runs(case(RUN_CASE), Executor::Native, &mut no_tools())
+        .expect_err("a missing tool is no answer");
+    assert!(error.contains(reason), "{error}");
 }
 
 /// The line and the message of the reader's refusal of `text`.
@@ -1257,8 +1482,8 @@ fn parity_agrees_with_the_gaps() {
          marks a gap there"
     );
     // Every refused form is named, not the first alone: the case calls
-    // `io.readAllText`, whose body has a `try`, a `U64` literal, a `match` and
-    // `Str.concat`.
+    // `io.readAllText`, whose body reads standard input and has a `try`, a `U64`
+    // literal, a `match` and `Str.concat`.
     let several = "V2-RUNTIME-run-stdin";
     assert_eq!(
         marked(several, &[Column::Windows]).conflicts_with(&gaps, &index),
@@ -1268,9 +1493,17 @@ fn parity_agrees_with_the_gaps() {
             (GapKind::Form, form::OTHER_LITERAL),
             (GapKind::Form, form::OTHER_INTRINSIC),
             (GapKind::Intrinsic, "str.concat"),
+            (GapKind::HostOperation, "io.stdinText"),
         ]
         .map(|(kind, name)| conflict(several, Column::Windows, kind, name))
     );
+    // A refused intrinsic does not end the search: the entry calls
+    // `List.length`, which is refused too, before its first `Str.concat`.
+    let later = "V2-GRANT-release-optional-absent";
+    let conflicts = marked(later, &[Column::Windows]).conflicts_with(&gaps, &index);
+    let expected = conflict(later, Column::Windows, GapKind::Intrinsic, "str.concat");
+    assert!(conflicts.contains(&expected), "{expected}: {conflicts:?}");
+
     // The stepper is no platform, so its column is not read.
     let stepper = marked(refused, &[Column::Stepper]);
     assert_eq!(stepper.conflicts_with(&gaps, &index), []);

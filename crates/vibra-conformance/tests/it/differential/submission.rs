@@ -13,6 +13,7 @@ use std::cell::{Cell as Flag, RefCell};
 use std::convert::Infallible;
 use std::fs::File;
 
+use vibra_conformance::differential::counters;
 use vibra_exec::{FuncId, Program, verified};
 use vibra_host::launch::Watched;
 use vibra_host::trace::Phase;
@@ -237,48 +238,6 @@ fn process(
     )
 }
 
-/// The yields, absent when the entry did not run, and the dispatches the one
-/// line of counters in the standard error of a harness process holds.
-fn counters(stderr: &str) -> Result<(Option<u64>, Vec<Dispatch>), String> {
-    let lines: Vec<&str> = stderr
-        .lines()
-        .filter_map(|line| line.strip_prefix("counters: "))
-        .collect();
-    let [line] = lines.as_slice() else {
-        return Err(format!("{} lines of counters", lines.len()));
-    };
-    let malformed = || format!("the line of counters is malformed: {line}");
-    let number = |text: &str| text.parse::<u64>().map_err(|_| malformed());
-    let (counted, list) = line.split_once("; dispatches: [").ok_or_else(malformed)?;
-    let list = list.strip_suffix(']').ok_or_else(malformed)?;
-    let yields = match counted {
-        "the entry did not run" => None,
-        counted => Some(number(
-            counted
-                .strip_prefix("yields ")
-                .and_then(|rest| rest.split_once(", "))
-                .ok_or_else(malformed)?
-                .0,
-        )?),
-    };
-    let mut dispatches = Vec::new();
-    for item in list.split(", ").filter(|item| !item.is_empty()) {
-        let parts: Vec<&str> = item.split(' ').collect();
-        let [symbol, invocation, room] = parts.as_slice() else {
-            return Err(malformed());
-        };
-        dispatches.push(Dispatch {
-            op: HostOp::ALL
-                .into_iter()
-                .find(|op| op.symbol() == *symbol)
-                .ok_or_else(malformed)?,
-            invocation: number(invocation)?,
-            room: number(room)?,
-        });
-    }
-    Ok((yields, dispatches))
-}
-
 /// A line of counters that is absent, doubled, or cut is no empty list.
 #[test]
 fn a_malformed_line_of_counters_is_no_list() {
@@ -307,6 +266,79 @@ fn a_malformed_line_of_counters_is_no_list() {
     ] {
         assert!(counters(&malformed).is_err(), "{malformed}");
     }
+}
+
+/// 07 Differential execution: "Every stepper and native case runs with an
+/// unbounded scheduler quota and with a quota of one." A process that ran at
+/// another quota than the one it was asked for leaves the same document, and is
+/// a failure that names the quota: the executable of a case behind a command
+/// file that always gives it one quota. So is a process whose line of counters
+/// is absent or malformed, since nothing then says at which quota it ran.
+#[test]
+fn a_native_run_is_held_to_its_quota() {
+    if let Err(reason) = native_target() {
+        return not_run("a_native_run_is_held_to_its_quota", reason);
+    }
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let case = corpus_case(&corpus, READS_TWICE);
+    let world = case.read_bytes("world.vibon").expect("the world");
+    let judged = |program: &Path| {
+        judge(case, Executor::Native, |_, _, quota| {
+            run_native(program, &world, quota)
+                .map(|observation| Observed::Observation(Box::new(observation)))
+        })
+    };
+    let failed = |program: &Path, quota: Quota, reason: &str| {
+        let Judged::Failed(failure) = judged(program) else {
+            panic!("no failure for `{reason}`")
+        };
+        assert_eq!(failure.quota, quota, "{failure}");
+        assert!(failure.reason.contains(reason), "{reason}: {failure}");
+    };
+
+    let mut native = Native::new("held-to-quota");
+    let executable = executable(&mut native, case);
+    let directory = scratch_directory("held-to-quota-stand-in");
+    let given = |argument: &str| {
+        let program = directory.join("given.cmd");
+        let text = format!(
+            "@\"{}\" {argument}\r\n@exit /b %errorlevel%\r\n",
+            executable.display()
+        );
+        std::fs::write(&program, text).expect("the program");
+        program
+    };
+    assert_eq!(judged(&given("%1")), Judged::Matched);
+    let never = "it did not run at the quota `one`";
+    let yields = "it did not run at the quota `unbounded`";
+    failed(&given("unbounded"), Quota::One, never);
+    failed(&given("one"), Quota::Unbounded, yields);
+
+    let document = observed_on_stepper(case, Quota::Unbounded).document;
+    let output = format!("{}\n", document.expect("a document"));
+    let stand_in = |errors| stand_in(&directory, &output, errors, 0);
+    let [unbounded, one] = COUNTED;
+    let twice = format!("{unbounded}{unbounded}");
+    let cut = unbounded.replace(']', "");
+    assert_eq!(judged(&stand_in([unbounded, one])), Judged::Matched);
+    for (errors, quota, reason) in [
+        (["", one], Quota::Unbounded, "0 lines of counters"),
+        ([unbounded, ""], Quota::One, "0 lines of counters"),
+        ([&twice, one], Quota::Unbounded, "2 lines of counters"),
+        ([&cut, one], Quota::Unbounded, "counters is malformed"),
+        ([unbounded, unbounded], Quota::One, never),
+        ([one, one], Quota::Unbounded, yields),
+    ] {
+        failed(&stand_in(errors), quota, reason);
+    }
+    // An entry that dispatched nothing may have reached no checkpoint.
+    let idle = "counters: yields 0, peak frames 1, tail transfers 0, peak live 9, \
+                live 0; dispatches: []\n";
+    let unentered = "counters: the entry did not run; dispatches: []\n";
+    for errors in [[idle, idle], [unentered, unentered]] {
+        assert_eq!(judged(&stand_in(errors)), Judged::Matched, "{errors:?}");
+    }
+    std::fs::remove_dir_all(&directory).expect("the stand-ins are removed");
 }
 
 // --- The stepper with the broker in reach ----------------------------------

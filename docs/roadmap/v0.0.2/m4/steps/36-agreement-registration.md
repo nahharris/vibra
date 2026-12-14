@@ -19,7 +19,7 @@ Crates: none.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `.github/workflows/ci.yml:36` | `os: [ubuntu-latest, windows-latest, macos-latest]` | the three platforms a registered command runs on |
+| `.github/workflows/ci.yml:43` | `os: [ubuntu-latest, windows-latest, macos-latest]` | the three platforms a registered command runs on |
 
 ## Files owned
 

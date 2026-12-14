@@ -19,6 +19,10 @@
 #   execution IR may call it.
 # - An interface or provider row says the launcher binds a grant leaf of it.
 #   What the grant can perform is the hostOperation row's to say.
+# - A hostOperation row says whether a program the lowering takes can perform the
+#   operation: the execution IR has it, and the program can make a value of each
+#   of its argument types. The three that take a `U64` are gaps because no such
+#   program has one (the form row `other literal`).
 # - The operations of the test-world registry have no row: only a test body
 #   reaches them, so they are part of the operation `workspaceTest`.
 # - SYSTEM_MEMORY_LIMIT, the 256 MiB a built executable may hold
@@ -355,8 +359,8 @@ nativeRow	dict.entries	gap	gap	gap	v0.0.3-m1
 nativeRow	list.append	gap	gap	gap	v0.0.3-m1
 nativeRow	list.concat	gap	gap	gap	v0.0.3-m1
 nativeRow	list.slice	gap	gap	gap	v0.0.3-m1
-hostOperation	io.stdinText	supported	gap	gap	v0.0.3-m2
-hostOperation	io.stdinBytes	supported	gap	gap	v0.0.3-m2
+hostOperation	io.stdinText	gap	gap	gap	v0.0.3-m1
+hostOperation	io.stdinBytes	gap	gap	gap	v0.0.3-m1
 hostOperation	io.stdoutText	supported	gap	gap	v0.0.3-m2
 hostOperation	io.stdoutBytes	supported	gap	gap	v0.0.3-m2
 hostOperation	io.stderrText	supported	gap	gap	v0.0.3-m2
@@ -371,7 +375,7 @@ hostOperation	env.readVar	supported	gap	gap	v0.0.3-m2
 hostOperation	env.readArgs	supported	gap	gap	v0.0.3-m2
 hostOperation	time.nowWall	gap	gap	gap	v0.0.3-m1
 hostOperation	time.nowMonotonic	gap	gap	gap	v0.0.3-m1
-hostOperation	random.generateBytes	supported	gap	gap	v0.0.3-m2
+hostOperation	random.generateBytes	gap	gap	gap	v0.0.3-m1
 interface	@std.io.StdinText	supported	gap	gap	v0.0.3-m2
 interface	@std.io.StdinBytes	supported	gap	gap	v0.0.3-m2
 interface	@std.io.StdoutText	supported	gap	gap	v0.0.3-m2

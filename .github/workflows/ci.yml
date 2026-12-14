@@ -129,8 +129,10 @@ jobs:
   # long as the slowest of them and not their sum. Three of them drive the
   # engine through code that does not differ by platform, so a pull request
   # runs them on Linux alone; `main` runs them on the three platforms.
-  # `vibra-conformance` also links and runs executables on Windows, the one
-  # platform with a native target, so it runs there on every pull request.
+  # `vibra-conformance` holds the comparison of the executors and the parity and
+  # gap inventories, whose answers differ by platform, so a pull request runs it
+  # on the three: on Windows, the one platform with a native target, it links
+  # and runs executables, and on the others it says what was not run.
   test-suite:
     name: test ${{ matrix.package }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -139,9 +141,11 @@ jobs:
       matrix:
         os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
         package: [vibra-cli, vibra-workspace, vibra-conformance, vibra-types]
-        # On `main` this combination exists already and nothing is added.
+        # On `main` these combinations exist already and nothing is added.
         include:
           - os: windows-latest
+            package: vibra-conformance
+          - os: macos-latest
             package: vibra-conformance
     steps:
       - uses: actions/checkout@v5

@@ -20,7 +20,7 @@ use vibra_nexus::{
     ABI_VERSION, AdmitError, Cell, Context, Outcome, Requirements, Stats, Trap,
     UNBOUNDED, admit, run,
 };
-use vibra_nexus_eval::{EvalError, Evaluator, STEPPED};
+use vibra_nexus_eval::{EvalError, Evaluator, STEPPED, runtime_op};
 
 mod grants;
 mod host;
@@ -558,6 +558,21 @@ fn the_proof_cases_give_the_same_results_at_a_quota_of_one_and_unbounded() {
         assert!(sliced.stats.yields >= case.transfers, "{name}");
         assert_eq!(sliced.result, whole.result, "{name}");
         assert_eq!(sliced.live, whole.live, "{name}");
+    }
+}
+
+/// Each scalar operation is stepped as the runtime operation of its own name,
+/// at its own integer type. The two names are those of the two enumerations.
+#[test]
+fn each_scalar_operation_is_stepped_as_the_runtime_operation_of_its_name() {
+    let all = ScalarOp::all();
+    assert_eq!(
+        all.len(),
+        4 + 9 * 8,
+        "four, and nine at each of eight integer types"
+    );
+    for op in all {
+        assert_eq!(format!("{:?}", runtime_op(op)), format!("{op:?}"));
     }
 }
 

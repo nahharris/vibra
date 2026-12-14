@@ -16,7 +16,8 @@
 //! per case ([`Executables`]), and runs the executable once per quota
 //! ([`run_native`]) with the case's world on its standard input. What it
 //! compares is the one document the process writes; the status of the process
-//! must be the one of that document's ending.
+//! must be the one of that document's ending, and its yields those of the quota
+//! it was asked for.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -28,7 +29,7 @@ use vibra_build::{
     native_target,
 };
 use vibra_diagnostics::{Diagnostic, DiagnosticCode};
-use vibra_exec::verified;
+use vibra_exec::{HOST_ROWS, verified};
 use vibra_host::driver::Driver;
 use vibra_host::launch::{
     CommandResult, DecodedTargetRun, Dispatch, Watched, decode_target_run,
@@ -164,6 +165,9 @@ pub struct Observation {
 pub struct Process {
     /// Its exit status, which is the one of its document's ending.
     pub status: i32,
+    /// How often its entry yielded to the scheduler, which is in keeping with
+    /// the quota of the run. `None` when the entry did not run.
+    pub yields: Option<u64>,
     /// Its standard error: the diagnostic of the ending, if it has one, and the
     /// line of the counters and the dispatches.
     pub stderr: String,
@@ -283,7 +287,7 @@ pub struct ExecutorCounts {
     /// Executable cases marked pending that the executor refused.
     pub unavailable: usize,
     /// Executable cases that ran and differed, or that are marked matched and
-    /// produced nothing to compare.
+    /// produced nothing to compare, and rows whose case is not executable.
     pub failed: usize,
 }
 
@@ -421,9 +425,10 @@ fn missing_reason(executor: Executor) -> Option<&'static str> {
 /// # Errors
 ///
 /// Returns [`HandlerError`] when loading the case's inputs or running its
-/// interpreter handler fails unexpectedly, when a program the lowering accepted
-/// cannot be stepped or built, a missing linker or archive included, and when
-/// [`run_native`] does.
+/// interpreter handler fails unexpectedly, when the check ends the run before
+/// the stepper or native code has a part in it, when a program the lowering
+/// accepted cannot be stepped or built, a missing linker or archive included,
+/// and when [`run_native`] does.
 pub fn observe(
     case: &Case,
     executor: Executor,
@@ -466,23 +471,30 @@ pub fn observe(
     }
 }
 
-/// The target of `case` checked and prepared as `vibra run` does, or the
-/// observation of a check that ended the run, in which no executor has a part.
-fn prepare(
-    case: &Case,
-) -> Result<Result<PreparedTarget, Box<Observation>>, HandlerError> {
-    let snapshot = match case.snapshot()? {
-        Ok(snapshot) => snapshot,
-        Err(diagnostics) => {
-            return Ok(Err(Box::new(Observation::from_case_observation(
-                CaseObservation::refuted(diagnostics),
-                None,
-            ))));
-        }
+/// The target of `case` checked and prepared as `vibra run` does.
+///
+/// # Errors
+///
+/// Returns [`HandlerError`] when the case's inputs do not load, and when the
+/// check ended the run: no executor has a part in such a run, so it is an
+/// observation of none.
+fn prepare(case: &Case) -> Result<PreparedTarget, HandlerError> {
+    let ended = |diagnostics: &[Diagnostic]| {
+        let codes: Vec<&str> = diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.code().as_atom())
+            .collect();
+        HandlerError::new(format!(
+            "the check ended the run before any executor had a part: {}",
+            codes.join(", ")
+        ))
     };
+    let snapshot = case
+        .snapshot()?
+        .map_err(|diagnostics| ended(&diagnostics))?;
     let expectations = vibra_workspace::Expectations::default();
-    Ok(prepare_target(&snapshot, None, &expectations)
-        .map_err(|ended| Box::new(Observation::from_outcome(*ended, Vec::new()))))
+    prepare_target(&snapshot, None, &expectations)
+        .map_err(|outcome| ended(&outcome.diagnostics))
 }
 
 /// The answer of the stepper and of native code for an operation they do not
@@ -501,10 +513,7 @@ fn observe_stepper(case: &Case, quota: Quota) -> Result<Observed, HandlerError> 
     if let Some(unavailable) = unavailable_operation(case, "stepper") {
         return Ok(unavailable);
     }
-    let target = match prepare(case)? {
-        Ok(target) => target,
-        Err(ended) => return Ok(Observed::Observation(ended)),
-    };
+    let target = prepare(case)?;
     let ran = run_stepper(
         &target,
         &mut WorldDriver::new(&case.host_world()?),
@@ -605,9 +614,6 @@ fn observe_native(
         Built::Refused(refusal) => {
             return Ok(Observed::Unavailable(refusal.to_string()));
         }
-        Built::Ended(observation) => {
-            return Ok(Observed::Observation(observation.clone()));
-        }
     };
     let world = match case.manifest().inputs.host_world.as_deref() {
         Some(path) => case.read_bytes(path)?,
@@ -628,8 +634,6 @@ enum Built {
     Executable(PathBuf),
     /// The lowering refused the program; the refusal names the form.
     Refused(Refusal),
-    /// The check ended the run, so there is nothing to build.
-    Ended(Box<Observation>),
 }
 
 /// The executables of one run of the harness, each built at the first run of
@@ -720,10 +724,7 @@ impl Executables {
     }
 
     fn build(&mut self, case: &Case) -> Result<Built, HandlerError> {
-        let prepared = match prepare(case)? {
-            Ok(prepared) => prepared,
-            Err(ended) => return Ok(Built::Ended(ended)),
-        };
+        let prepared = prepare(case)?;
         let target = native_target().map_err(HandlerError::new)?;
         let (toolchain, archive) = self.tools()?;
         let directory =
@@ -766,8 +767,10 @@ fn build_failure(error: &BuildError) -> String {
 /// # Errors
 ///
 /// Returns [`HandlerError`] when the process does not start, when its standard
-/// output is anything but one `@targetRun.v2` document on one line, and when
-/// its status is not the one of that document's ending.
+/// output is anything but one `@targetRun.v2` document on one line, when its
+/// status is not the one of that document's ending, when the line of
+/// [`counters`] in its standard error is absent or malformed, and when the
+/// yields on that line are not those of a run at `quota`.
 pub fn run_native(
     executable: &Path,
     world: &[u8],
@@ -798,7 +801,7 @@ pub fn run_native(
                 executable.display()
             ))
         })?;
-    process_observation(&ran).map_err(|reason| {
+    process_observation(&ran, quota).map_err(|reason| {
         HandlerError::new(format!(
             "{reason}; the process ended with {}, and its standard error is: {}",
             ran.status,
@@ -807,8 +810,9 @@ pub fn run_native(
     })
 }
 
-/// What a harness process observed, or what is wrong with what it left.
-fn process_observation(ran: &Output) -> Result<Observation, String> {
+/// What a harness process asked to run at `quota` observed, or what is wrong
+/// with what it left.
+fn process_observation(ran: &Output, quota: Quota) -> Result<Observation, String> {
     if ran.stdout.is_empty() {
         return Err("the executable wrote no document".to_owned());
     }
@@ -823,6 +827,9 @@ fn process_observation(ran: &Output) -> Result<Observation, String> {
         .code()
         .ok_or("the process ended without a status")?;
     let (result, host_event) = ending(&run, status)?;
+    let stderr = String::from_utf8_lossy(&ran.stderr).into_owned();
+    let (yields, dispatches) = counters(&stderr)?;
+    held_to(quota, yields.unwrap_or(0), dispatches.len())?;
     Ok(Observation {
         verdict: verdict(result),
         host_event,
@@ -831,9 +838,76 @@ fn process_observation(ran: &Output) -> Result<Observation, String> {
         dispatches: None,
         process: Some(Process {
             status,
-            stderr: String::from_utf8_lossy(&ran.stderr).into_owned(),
+            yields,
+            stderr,
         }),
     })
+}
+
+/// Holds an entry that yielded `yields` times and dispatched `dispatches` host
+/// operations to a run at `quota`. An unbounded run never yields. A host
+/// transfer is a checkpoint, so an entry that dispatched at a quota of one has
+/// yielded; one that dispatched nothing may have reached no checkpoint.
+fn held_to(quota: Quota, yields: u64, dispatches: usize) -> Result<(), String> {
+    let held = match quota {
+        Quota::Unbounded => yields == 0,
+        Quota::One => yields > 0 || dispatches == 0,
+    };
+    held.then_some(()).ok_or_else(|| {
+        format!(
+            "it did not run at the quota `{quota}` the process was given: yields \
+             {yields}, dispatches {dispatches}"
+        )
+    })
+}
+
+/// The yields, absent when the entry did not run, and the dispatches that the
+/// one line of counters in the standard error of a harness process holds.
+///
+/// # Errors
+///
+/// Returns an error message when there is no such line or more than one, and
+/// when the line is malformed.
+pub fn counters(stderr: &str) -> Result<(Option<u64>, Vec<Dispatch>), String> {
+    let lines: Vec<&str> = stderr
+        .lines()
+        .filter_map(|line| line.strip_prefix("counters: "))
+        .collect();
+    let [line] = lines.as_slice() else {
+        return Err(format!("{} lines of counters", lines.len()));
+    };
+    let malformed = || format!("the line of counters is malformed: {line}");
+    let number = |text: &str| text.parse::<u64>().map_err(|_| malformed());
+    let (counted, list) = line.split_once("; dispatches: [").ok_or_else(malformed)?;
+    let list = list.strip_suffix(']').ok_or_else(malformed)?;
+    let yields = match counted {
+        "the entry did not run" => None,
+        counted => Some(number(
+            counted
+                .strip_prefix("yields ")
+                .and_then(|rest| rest.split_once(", "))
+                .ok_or_else(malformed)?
+                .0,
+        )?),
+    };
+    let mut dispatches = Vec::new();
+    for item in list.split(", ").filter(|item| !item.is_empty()) {
+        let parts: Vec<&str> = item.split(' ').collect();
+        let [symbol, invocation, room] = parts.as_slice() else {
+            return Err(malformed());
+        };
+        dispatches.push(Dispatch {
+            // A verified program dispatches no other operation.
+            op: HOST_ROWS
+                .iter()
+                .copied()
+                .find(|op| op.symbol() == *symbol)
+                .ok_or_else(malformed)?,
+            invocation: number(invocation)?,
+            room: number(room)?,
+        });
+    }
+    Ok((yields, dispatches))
 }
 
 /// The result and the host event of the ending `run` records, whose process
@@ -947,12 +1021,15 @@ pub fn compare_for(
 ///
 /// Returns `Ok(None)` when every declared expectation matches, and
 /// `Ok(Some(mismatch))` naming `executor`, `quota`, and the first differing
-/// field when any declared expectation disagrees.
+/// field when any declared expectation disagrees. For the stepper and native
+/// code `Ok(None)` also says that a document was compared: the interpreter
+/// alone is held to no more than what a case declares.
 ///
 /// # Errors
 ///
-/// Returns an error message when reading a declared snapshot file fails or
-/// when a compared document is invalid under its schema or VIBON grammar.
+/// Returns an error message when `case` declares no document and `executor` is
+/// not the interpreter, when reading a declared snapshot file fails, and when a
+/// compared document is invalid under its schema or VIBON grammar.
 pub fn compare_observation(
     case: &Case,
     executor: Executor,
@@ -988,34 +1065,41 @@ pub fn compare_observation(
         return mismatch(difference);
     }
 
-    if let Some((key, path)) = expected_document_spec(case) {
-        let snapshot = case.read_bytes(path).map_err(|error| {
-            format!("{key} snapshot `{path}` cannot be read: {error}")
-        })?;
-        let Some(actual) = observation.document.as_deref() else {
-            return mismatch(Difference {
-                path: key.to_owned(),
-                expected: Some(format!("<{key} document `{path}`>")),
-                observed: None,
-            });
-        };
-        let difference = match key {
-            "targetRun" => compare_with_path(Some(path), &snapshot, actual)?,
-            _ => {
-                if same_document(path, &snapshot, actual)? {
-                    None
-                } else {
-                    let expected_text = String::from_utf8_lossy(&snapshot);
-                    Some(first_difference(&expected_text, actual))
-                }
-            }
-        };
-        if let Some(difference) = difference {
-            return mismatch(difference);
+    let (key, path) = match expected_document_spec(case) {
+        Some((key, Some(path))) => (key, path),
+        _ if executor == Executor::Interpreter => return Ok(None),
+        Some((key, None)) => {
+            return Err(format!(
+                "the case declares no `expect.{key}`, so there is no document to \
+                 compare the run with"
+            ));
         }
-    }
-
-    Ok(None)
+        None => {
+            return Err(format!(
+                "operation `{}` has no document to compare",
+                case.manifest().operation
+            ));
+        }
+    };
+    let snapshot = case
+        .read_bytes(path)
+        .map_err(|error| format!("{key} snapshot `{path}` cannot be read: {error}"))?;
+    let Some(actual) = observation.document.as_deref() else {
+        return mismatch(Difference {
+            path: key.to_owned(),
+            expected: Some(format!("<{key} document `{path}`>")),
+            observed: None,
+        });
+    };
+    let difference = if key == "targetRun" {
+        compare_with_path(Some(path), &snapshot, actual)?
+    } else if same_document(path, &snapshot, actual)? {
+        None
+    } else {
+        let expected_text = String::from_utf8_lossy(&snapshot);
+        Some(first_difference(&expected_text, actual))
+    };
+    difference.map_or(Ok(None), mismatch)
 }
 
 /// The first place where the diagnostics of a run differ from those its case
@@ -1134,21 +1218,29 @@ pub fn executor_reports(
     inventory: &Inventory,
     executables: &mut Executables,
 ) -> Vec<ExecutorReport> {
-    executor_reports_with(corpus, report, inventory, |case, executor, quota| {
-        observe(case, executor, quota, executables)
-    })
+    executor_reports_with(
+        corpus,
+        report,
+        inventory,
+        missing_reason,
+        |case, executor, quota| observe(case, executor, quota, executables),
+    )
 }
 
 /// Produces one [`ExecutorReport`] per element of [`Executor::ALL`], using
-/// `observer` to drive non-interpreter executors.
+/// `observer` to drive non-interpreter executors. `missing` says why an executor
+/// is missing, if it is, and a missing one is not observed. Every other is
+/// observed at most once for each case and quota, and each answer is judged.
 #[must_use]
-pub fn executor_reports_with<F>(
+pub fn executor_reports_with<M, F>(
     corpus: &Corpus,
     report: &RunReport,
     inventory: &Inventory,
+    missing: M,
     mut observer: F,
 ) -> Vec<ExecutorReport>
 where
+    M: Fn(Executor) -> Option<&'static str>,
     F: FnMut(&Case, Executor, Quota) -> Result<Observed, HandlerError>,
 {
     let status_by_id: BTreeMap<&str, &CaseStatus> = report
@@ -1162,21 +1254,26 @@ where
         .map(|case| (case.manifest().id.as_str(), case))
         .collect();
     let executable = ExecutableIndex::from_corpus(corpus);
-    let probe = executable.executable_cases().next();
 
     Executor::ALL
         .iter()
         .copied()
-        .map(|executor| {
-            summarize_executor(
+        .map(|executor| match missing(executor) {
+            Some(reason) => ExecutorReport {
+                executor,
+                status: ExecutorStatus::Missing {
+                    reason: reason.to_owned(),
+                },
+                failures: Vec::new(),
+            },
+            None => summarize_executor(
                 executor,
                 &executable,
                 &status_by_id,
                 &case_by_id,
-                probe,
                 inventory,
                 &mut observer,
-            )
+            ),
         })
         .collect()
 }
@@ -1186,7 +1283,6 @@ fn summarize_executor<F>(
     executable: &ExecutableIndex<'_>,
     status_by_id: &BTreeMap<&str, &CaseStatus>,
     case_by_id: &BTreeMap<&str, &Case>,
-    probe: Option<&Case>,
     inventory: &Inventory,
     observer: &mut F,
 ) -> ExecutorReport
@@ -1231,32 +1327,32 @@ where
         };
     }
 
-    if let Some(case) = probe {
-        let quota = executor
-            .quotas()
-            .first()
-            .copied()
-            .unwrap_or(Quota::Unbounded);
-        if let Ok(Observed::Missing(reason)) = observer(case, executor, quota) {
-            return ExecutorReport {
-                executor,
-                status: ExecutorStatus::Missing { reason },
-                failures: Vec::new(),
-            };
-        }
-    } else if let Some(reason) = missing_reason(executor) {
-        return ExecutorReport {
-            executor,
-            status: ExecutorStatus::Missing {
-                reason: reason.to_owned(),
-            },
-            failures: Vec::new(),
-        };
-    }
-
     let mut counts = ExecutorCounts::default();
     let mut failures = Vec::new();
+    let first_quota = executor
+        .quotas()
+        .first()
+        .copied()
+        .unwrap_or(Quota::Unbounded);
     for row in inventory.rows() {
+        let id = row.case.as_str();
+        let case = match case_by_id.get(id) {
+            Some(case) if executable.is_executable(id) => case,
+            found => {
+                counts.failed += 1;
+                failures.push(ExecutorFailure::from_error(
+                    row.case.clone(),
+                    executor,
+                    first_quota,
+                    match found {
+                        Some(_) => "inventory row names a case that is not executable",
+                        None => "inventory row names a case not in the corpus",
+                    }
+                    .to_owned(),
+                ));
+                continue;
+            }
+        };
         let cell = match executor {
             Executor::Stepper => Some(&row.stepper),
             Executor::Native => row.host_native_cell(),
@@ -1266,21 +1362,7 @@ where
             counts.pending += 1;
             continue;
         };
-        let first_quota = executor
-            .quotas()
-            .first()
-            .copied()
-            .unwrap_or(Quota::Unbounded);
-        let judged = match case_by_id.get(row.case.as_str()) {
-            Some(case) => judge(case, executor, &mut *observer),
-            None => Judged::Failed(ExecutorFailure::from_error(
-                row.case.clone(),
-                executor,
-                first_quota,
-                "inventory row names a case not in the corpus".to_owned(),
-            )),
-        };
-        match (cell, judged) {
+        match (cell, judge(case, executor, &mut *observer)) {
             (Cell::Matched, Judged::Matched) => counts.matched += 1,
             (Cell::Pending { .. }, Judged::Matched) => counts.pending += 1,
             (Cell::Pending { .. }, Judged::Unavailable(_)) => counts.unavailable += 1,
@@ -1379,17 +1461,18 @@ where
     }
 }
 
-fn expected_document_spec(case: &Case) -> Option<(&'static str, &str)> {
+/// The key under which a case of this operation declares the document of its
+/// run, and the path it declares, if it does. `None` for an operation whose
+/// cases run nothing.
+fn expected_document_spec(case: &Case) -> Option<(&'static str, Option<&str>)> {
     let expect = &case.manifest().expectations;
     match case.manifest().operation {
         ConformanceOperation::WorkspaceRun => {
-            expect.target_run.as_deref().map(|path| ("targetRun", path))
+            Some(("targetRun", expect.target_run.as_deref()))
         }
-        ConformanceOperation::Interpret => {
-            expect.result.as_deref().map(|path| ("result", path))
-        }
+        ConformanceOperation::Interpret => Some(("result", expect.result.as_deref())),
         ConformanceOperation::WorkspaceTest => {
-            expect.test_run.as_deref().map(|path| ("testRun", path))
+            Some(("testRun", expect.test_run.as_deref()))
         }
         _ => None,
     }

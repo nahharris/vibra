@@ -9,6 +9,10 @@
 )]
 
 mod support;
+// The targets, shared with the tests of `vibra-lower`.
+#[allow(dead_code)]
+#[path = "../../../vibra-lower/tests/support/targets.rs"]
+mod targets;
 
 mod ambient_reads;
 mod architecture_boundary;

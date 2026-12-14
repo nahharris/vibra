@@ -24,7 +24,7 @@ use vibra_host::launch::{DecodedTargetRun, decode_target_run};
 use crate::discovery::Tree;
 use crate::image::with_the_next_abi;
 use crate::linked::{Ran, alone, decoded, ended, native, native_with, run};
-use crate::targets::{SLICE_CASES, slice_case};
+use crate::targets::{SLICE_CASES, directories, project, slice_case, target};
 
 /// The program that reads `a.txt` of its directory twice and returns 0.
 const FIXTURE: &str = "V2-RUNTIME-slice-reads-twice";
@@ -299,6 +299,107 @@ fn both_reads_succeed_within_a_limit_of_two_on_the_system() {
     ends(&run(executable, &[holding(&tree)], b""), 0, None);
 }
 
+/// The transfers the program of [`spinning`] makes after each read. A read of
+/// the system takes hundreds of microseconds and a transfer does not, so the
+/// tests count transfers and make a tenth as many reads.
+const HOPS: u32 = 10;
+
+/// The executable of a program that reads its file, then comes back to the read
+/// through [`HOPS`] awaits, each in tail position, for ever: only the refusal of
+/// a read ends it. Its directory admits a read for each `HOPS` of `transfers`,
+/// and it returns 5 when the next is refused for that and 6 when one fails
+/// otherwise.
+fn spinning(tree: &Tree, profile: ArchiveProfile, transfers: u32) -> Option<PathBuf> {
+    let (_, options) = native(&tree.path(""), profile)?;
+    let limit = transfers / HOPS;
+    let hops: String = (1..HOPS)
+        .map(|hop| {
+            let next = (hop + 1) % HOPS;
+            format!(
+                "proc hop{hop} takes {{notes: DirReadText at: RelativePath}}
+                  returns code: ExitCode performs {{DirReadText}}
+                  do return await hop{next}(notes at) endproc\n"
+            )
+        })
+        .collect();
+    let program = target(
+        &project(
+            "@std.env.EnvReadArgs @std.fs.DirReadText",
+            &directories(&["notes"], &format!("limits: {{invocations: {limit}u64}}")),
+        ),
+        &format!(
+            "use @std.env.EnvReadArgs enduse
+            use @std.fs.DirReadText enduse
+            use @std.fs.FsError enduse
+            use @std.fs.RelativePath enduse
+            use @std.process.ExitCode enduse
+            proc hop0 takes {{notes: DirReadText at: RelativePath}}
+              returns code: ExitCode performs {{DirReadText}}
+              do
+                let outcome be await DirReadText.read(notes at) endlet
+                let Result.ok(value: _) be outcome else
+                  let Result.err(error: FsError.limitExceeded()) be outcome else
+                    return ExitCode(6u8)
+                  endlet
+                  return ExitCode(5u8)
+                endlet
+                return await hop1(notes at)
+              endproc
+            {hops}
+            proc main takes {{args: EnvReadArgs notes: DirReadText}}
+              returns code: ExitCode performs {{DirReadText}}
+              do
+                let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+                return await hop0(notes at)
+              endproc"
+        ),
+    );
+    Some(build_target(&program, &options).unwrap().executable)
+}
+/// The number after `name` in the line of the harness's counters.
+fn counter(ran: &Ran, name: &str) -> u64 {
+    let line = ran.stderr.last().expect("the line of the counters");
+    let (counters, _) = line.split_once("; ").expect("the dispatches");
+    counters
+        .trim_start_matches("counters: ")
+        .split(", ")
+        .find_map(|counter| counter.strip_prefix(name)?.trim().parse().ok())
+        .unwrap_or_else(|| panic!("no `{name}`: {counters}"))
+}
+
+/// 07 "Required coverage", item 13: "Tail calls through […] `return await` reuse
+/// their activation for at least 100,000 transfers." In the harness ten times
+/// the transfers leave the peak of frames and of live storage as it was, and the
+/// shipped profile, which counts nothing, makes a hundred thousand and ends by
+/// the refusal of the read after them.
+#[test]
+fn native_tail_awaits_reuse_their_activation() {
+    let world = b"{format: @hostWorld.v2 directories: [\"/notes\"]
+        files: [\"/notes/a.txt\": \"hello\"] args: [\"/notes\"]}";
+    let mut peaks = Vec::new();
+    for transfers in [1_000, 10_000] {
+        let tree = Tree::new("spinning");
+        let Some(executable) = spinning(&tree, ArchiveProfile::Harness, transfers)
+        else {
+            return;
+        };
+        let ran = run(&executable, &["unbounded"], world);
+        ends(&ran, 5, None);
+        // The entry makes one more, to the first read.
+        assert_eq!(counter(&ran, "tail transfers"), u64::from(transfers) + 1);
+        assert_eq!(counter(&ran, "live"), 0);
+        peaks.push((counter(&ran, "peak frames"), counter(&ran, "peak live")));
+    }
+    assert_eq!(
+        peaks[0], peaks[1],
+        "the peak of frames, and of live storage"
+    );
+
+    let tree = Tree::new("spinning-system");
+    let executable = spinning(&tree, ArchiveProfile::System, 100_000).unwrap();
+    ends(&run(&executable, &[holding(&tree)], b""), 5, None);
+}
+
 /// The names, contents, and times of change of the files of `directory`.
 fn state(directory: &Path) -> Vec<(PathBuf, Vec<u8>, SystemTime)> {
     let mut files = std::fs::read_dir(directory)
@@ -392,7 +493,8 @@ fn atk_native_not_run_reason() {
     let written = [output.stdout, output.stderr].concat();
     let written = String::from_utf8_lossy(&written);
     assert!(written.contains("running 1 test"), "{written}");
-    let not_run = "NOT RUN: no native target on this platform";
+    let not_run = "executable::atk_native_not_run_reason: NOT RUN: no native target \
+                   on this platform";
     let found = linked(case, profile);
     if native_target().is_ok() {
         assert!(!output.status.success(), "a silent pass:\n{written}");

@@ -1,10 +1,11 @@
 //! The conformance runner's command line: `vibra-conformance [--root <dir>]`.
 //!
 //! It runs every case of the corpus, prints one line per case, one count line
-//! per profile, and one per executor of the differential harness, and exits 0
-//! only when every case passed and no executor failed a case. It is a CI
-//! adapter, not the user-facing `vibra` command, and it has no option that
-//! writes an expectation.
+//! per profile, one per executor of the differential harness, the total, and one
+//! line that says what is not compared on `native`, and exits 0 only when every
+//! case passed and no executor failed a case. It is a CI adapter, not the
+//! user-facing `vibra` command, and it has no option that writes an
+//! expectation.
 //!
 //! On a platform with a native target it links the executables of the cases the
 //! lowering accepts, which needs the linker and the `harness` archive: without
@@ -18,6 +19,11 @@ use std::process::ExitCode;
 use vibra_conformance::differential::{self, Executables, ExecutorReport};
 use vibra_conformance::parity::{self, Inventory, PARITY_FILE_NAME, ParityError};
 use vibra_conformance::{CaseStatus, ConformanceRunner, Corpus, standard_dispatcher};
+
+/// What a match of the `native` executor does not say: an executable writes its
+/// diagnostics as text for a person, so the comparison does not read them.
+const NOT_COMPARED_ON_NATIVE: &str = "not compared on native: the diagnostics of a \
+     run, each with its code, level, source and span";
 
 fn main() -> ExitCode {
     match run() {
@@ -69,6 +75,7 @@ fn run() -> Result<(), String> {
         println!("{executor}");
     }
     println!("conformance total: {}", report.total());
+    println!("{NOT_COMPARED_ON_NATIVE}");
     let executor_failed = executors.iter().any(ExecutorReport::has_failures);
     if report.is_success() && !executor_failed {
         Ok(())

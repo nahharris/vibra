@@ -62,9 +62,11 @@ Crates: `vibra-conformance`, `conformance`.
    row is `gap`, owned by the milestone that brings those platforms.
 3. The completeness test, per kind: the names in the file equal the
    code's enumeration, and a `supported` cell is true: the form is in
-   `SLICE`, the intrinsic in `INTRINSIC_ROWS`, the operation covered by
-   the runtime's reader, the interface and provider accepted by the
-   launcher. The enumeration is read from the code, never restated.
+   `SLICE`, the intrinsic in `INTRINSIC_ROWS`, the operation performed by
+   some program of the slice (the execution IR has its row and the slice
+   can make a value of each of its argument types), the interface and
+   provider accepted by the launcher. The enumeration is read from the
+   code, never restated.
 4. The parity inventory's reader gains the cross-check: a case is
    `matched` on a platform only if no form, operation, or interface it
    uses is a `gap` there.

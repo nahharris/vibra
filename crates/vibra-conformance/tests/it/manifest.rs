@@ -453,15 +453,31 @@ fn a_reader_case_declares_exactly_one_document() {
     assert!(error_of(&two).contains("exactly one document"));
 }
 
+/// 07 "Case operations and inputs": "`workspaceRun` and `workspaceTest` may name
+/// one `@hostWorld.v2` document". Every other operation refuses one, and neither
+/// of the two needs one.
 #[test]
 fn a_host_world_belongs_only_to_run_and_test_cases() {
-    let text = manifest("V2-SRC-READER-x", "readerV2", "reader", "")
-        .replace("[inputs]\n", "[inputs]\nhostWorld = \"world.vibon\"\n");
-    assert!(error_of(&text).contains("take no hostWorld input"));
-    let run = manifest_of_operation("workspaceRun")
-        .replace("[inputs]\n", "[inputs]\nhostWorld = \"world.vibon\"\n");
-    let case = CaseManifest::from_str(&run).expect("a run case with a world");
-    assert_eq!(case.inputs.host_world.as_deref(), Some("world.vibon"));
+    for (operation, _) in OWN_PROFILES {
+        let without = manifest_of_operation(operation);
+        let case = CaseManifest::from_str(&without)
+            .unwrap_or_else(|error| panic!("{operation}: {error}"));
+        assert_eq!(case.inputs.host_world, None, "{operation}");
+
+        let with =
+            without.replace("[inputs]\n", "[inputs]\nhostWorld = \"world.vibon\"\n");
+        if ["workspaceRun", "workspaceTest"].contains(operation) {
+            let case = CaseManifest::from_str(&with)
+                .unwrap_or_else(|error| panic!("{operation}: {error}"));
+            assert_eq!(case.inputs.host_world.as_deref(), Some("world.vibon"));
+        } else {
+            let error = error_of(&with);
+            assert!(
+                error.contains(&format!("{operation} cases take no hostWorld input")),
+                "{operation}: {error}"
+            );
+        }
+    }
 }
 
 /// A corpus root `cases` with the rule index beside it.

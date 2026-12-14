@@ -2,12 +2,6 @@
 //! interpreter: each target runs through the one launch sequence, under one
 //! world, on both executors and at both scheduler quotas.
 
-// The targets, shared with the tests of `vibra-lower`.
-#[allow(dead_code)]
-#[path = "../../../vibra-lower/tests/support/targets.rs"]
-mod targets;
-
-use targets::{directories, leaves, project, target, with_cases};
 use vibra_exec::{Program, verified};
 use vibra_host::launch::CommandResult;
 use vibra_host::world::WorldDriver;
@@ -17,6 +11,8 @@ use vibra_nexus::UNBOUNDED;
 use vibra_nexus_eval::Evaluator;
 use vibra_workspace::run::{PreparedTarget, RunOutcome};
 use vibra_workspace::{HostWorld, decode_world};
+
+use crate::targets::{self, directories, leaves, project, target, with_cases};
 
 const EFFECTS: &str = "@std.env.EnvReadArgs @std.fs.DirReadText";
 

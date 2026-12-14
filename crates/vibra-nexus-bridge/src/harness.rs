@@ -14,8 +14,9 @@
 //!   [`vibra_host::launch::document`] writes for every executor, and nothing
 //!   else. A refused descriptor has none: nothing of it was launched.
 //! - **Standard error.** The lines of [`crate::launch`], and then one line
-//!   with the counters of the context and the dispatches of the entry. That
-//!   line is for a person, and no contract.
+//!   with the counters of the context and the dispatches of the entry. The
+//!   conformance harness reads it: the yields show that the run had its quota,
+//!   and the dispatches that no operation was submitted twice.
 //! - **Status.** [`crate::exit_status`] of the ending. An input that is no
 //!   world, or an argument the harness does not know, is no ending of a
 //!   program, since none was admitted: the status is [`HARNESS_FAILURE`].

@@ -1612,49 +1612,83 @@ fn only_the_bridge_and_the_file_scope_adapter_contain_unsafe() {
     );
 }
 
-/// The test directories whose platform decisions read the file-scope
-/// adapter's one capability function, `vibra_fs_scope::supported`.
-const CAPABILITY_TEST_DIRECTORIES: &[&str] = &[
-    "crates/vibra-host/tests",
-    "crates/vibra-workspace/tests",
-    "crates/vibra-fs-scope/tests",
-    "crates/vibra-cli/tests",
+/// The test directories whose platform decisions read a capability function,
+/// each with the function: the file-scope adapter's for the directory driver,
+/// and the build's for a native target.
+const CAPABILITY_TEST_DIRECTORIES: &[(&str, &str)] = &[
+    ("crates/vibra-host/tests", "vibra_fs_scope::supported"),
+    ("crates/vibra-workspace/tests", "vibra_fs_scope::supported"),
+    ("crates/vibra-fs-scope/tests", "vibra_fs_scope::supported"),
+    ("crates/vibra-cli/tests", "vibra_fs_scope::supported"),
+    ("crates/vibra-build/tests", "vibra_build::native_target"),
+    (
+        "crates/vibra-conformance/tests",
+        "vibra_build::native_target",
+    ),
+];
+
+/// The lines that may name a platform, each with its file and why: they decide
+/// no test.
+const PLATFORM_LINES: &[(&str, &str, &str)] = &[
+    (
+        "crates/vibra-build/tests/it/command.rs",
+        concat!("let name = if cfg!", "(windows) {"),
+        "the file name of a static archive",
+    ),
+    (
+        "crates/vibra-build/tests/it/command.rs",
+        concat!("let expected = if cfg!", "(windows) {"),
+        "the expected answer of the capability function itself",
+    ),
 ];
 
 /// Row `ATK-capability-one-function`: no test under
-/// [`CAPABILITY_TEST_DIRECTORIES`] decides by `cfg!(windows)` or
-/// `cfg!(unix)`, in code or prose, so whether the directory driver exists has
-/// one answer, `vibra_fs_scope::supported`. A `#[cfg(...)]` attribute that
-/// selects how a helper makes an object is not a decision and stays.
+/// [`CAPABILITY_TEST_DIRECTORIES`] decides by the platform through the macro
+/// `cfg!`, in code or prose, so whether the directory driver or a native target
+/// exists has one answer, that of the directory's function. A `#[cfg(...)]`
+/// attribute that selects how a helper makes an object is not a decision and
+/// stays, and so do [`PLATFORM_LINES`].
 #[test]
 fn every_platform_decision_of_a_test_reads_the_capability() {
+    // Written in two parts, because this file is scanned too.
+    let decisions = ["(windows)", "(unix)"].map(|platform| format!("cfg!{platform}"));
     let root = workspace_root();
     let mut found = Vec::new();
-    for directory in CAPABILITY_TEST_DIRECTORIES {
+    let mut allowed = Vec::new();
+    for (directory, capability) in CAPABILITY_TEST_DIRECTORIES {
         let mut sources = Vec::new();
         rust_sources(&root.join(directory), &mut sources);
         assert!(!sources.is_empty(), "{directory} holds tests");
         for path in sources {
             let source = std::fs::read_to_string(&path).expect("readable source");
             for (number, line) in source.lines().enumerate() {
-                if line.contains("cfg!(windows)") || line.contains("cfg!(unix)") {
-                    found.push(format!(
-                        "{}:{}: {}",
+                if !decisions.iter().any(|decision| line.contains(decision)) {
+                    continue;
+                }
+                let line = line.trim();
+                let exception = PLATFORM_LINES.iter().position(|(file, text, _)| {
+                    path == root.join(file) && line == *text
+                });
+                match exception {
+                    Some(exception) => allowed.push(exception),
+                    None => found.push(format!(
+                        "{}:{}: {line}: ask `{capability}`",
                         path.display(),
                         number + 1,
-                        line.trim()
-                    ));
+                    )),
                 }
             }
         }
     }
     assert!(
         found.is_empty(),
-        "a test decides by platform instead of `vibra_fs_scope::supported()`:\n{}",
+        "a test decides by platform instead of by its capability function:\n{}",
         found.join("\n")
     );
+    allowed.sort_unstable();
+    let each: Vec<usize> = (0..PLATFORM_LINES.len()).collect();
+    assert_eq!(allowed, each, "each exception is one line");
 }
-
 #[test]
 fn the_unsafe_scan_reads_code_only() {
     assert!(names_token(&code_only("let x = unsafe { f() };"), "unsafe"));

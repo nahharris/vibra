@@ -196,11 +196,17 @@ fn file_failure_creating_the_work_directory() {
     file_failure(&error, "create the directory");
 }
 
+/// An open file can be removed on this platform, so a test of it needs another
+/// way to refuse the removal, and fails until it has one if there is a target.
 #[cfg(not(windows))]
 #[test]
 fn file_failure_removing_the_previous_executable() {
-    if let Err(reason) = native_target() {
-        not_run(reason);
+    match native_target() {
+        Err(reason) => not_run(reason),
+        Ok(target) => panic!(
+            "`{}` is linked for, and no test refuses to remove an executable here",
+            target.triple()
+        ),
     }
 }
 

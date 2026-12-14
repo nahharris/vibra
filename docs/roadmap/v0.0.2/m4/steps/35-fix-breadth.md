@@ -31,6 +31,8 @@ Crates: `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`,
   and their tests
 - the tests of `vibra-nexus-eval`, `vibra-lower`, and `vibra-build`, and
   the architecture boundary test
+- the module documentation of the bridge's `harness.rs`, on its line of
+  counters
 - the sentence of guide [33](33-gap-inventory.md) that defines a supported
   host operation
 

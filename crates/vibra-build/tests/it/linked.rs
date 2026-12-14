@@ -98,7 +98,23 @@ fn launch_record() -> LaunchRecord {
 /// capture of the test harness: a captured line of a test that passes is seen by
 /// nobody.
 pub(crate) fn not_run(reason: &str) {
-    let _ = writeln!(std::io::stderr(), "NOT RUN: {reason}");
+    let _ = writeln!(std::io::stderr(), "{}", not_run_line(reason));
+}
+
+/// The line of [`not_run`]. It names the test, whose name is that of its thread.
+pub(crate) fn not_run_line(reason: &str) -> String {
+    let thread = std::thread::current();
+    let test = thread.name().expect("a test runs in a thread of its name");
+    format!("{test}: NOT RUN: {reason}")
+}
+
+#[test]
+fn the_line_of_a_test_that_did_not_run_names_the_test() {
+    assert_eq!(
+        not_run_line("no native target"),
+        "linked::the_line_of_a_test_that_did_not_run_names_the_test: \
+         NOT RUN: no native target"
+    );
 }
 
 /// The host's target, and the options that link for it against the archive of
