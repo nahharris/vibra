@@ -146,3 +146,37 @@ fn atk_native_form_list_closed() {
         assert!(!partition(&expected, &missing), "omitted {}", names[index]);
     }
 }
+
+#[test]
+fn checked_function_is_read_whole() {
+    let source = include_str!("../../src/lib.rs")
+        .split("#[cfg(test)]")
+        .next()
+        .unwrap();
+    let mut patterns = source.match_indices("let CheckedFunction {");
+    let (start, _) = patterns.next().unwrap();
+    assert!(patterns.next().is_none());
+    let (_, pattern) = source[start..].split_once('{').unwrap();
+    let (fields, _) = pattern.split_once('}').unwrap();
+    assert!(!fields.contains(".."));
+    let names = fields
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.split(':').next().unwrap())
+        .collect::<Vec<_>>();
+    let declared = MODULE_SET_SOURCE
+        .split_once("pub struct CheckedFunction {")
+        .unwrap()
+        .1
+        .lines()
+        .take_while(|line| *line != "}")
+        .filter_map(|line| {
+            line.trim()
+                .strip_prefix("pub ")?
+                .split_once(':')
+                .map(|(name, _)| name)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(names, declared);
+}

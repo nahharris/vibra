@@ -19,9 +19,9 @@ use vibra_workspace::{
 
 const PROJECT: &str = r#"{format: @project.v2 package: {name: "core" version: "0.1.0"}
 targets: [{name: @app kind: @lib root: "src/app"}] dependencies: [:]}"#;
-const LIMIT: u64 = 256 * 1024 * 1024;
+pub(super) const LIMIT: u64 = 256 * 1024 * 1024;
 
-fn checked(source: &str) -> (WorkspaceCapture, CheckedProgram) {
+pub(super) fn checked(source: &str) -> (WorkspaceCapture, CheckedProgram) {
     let root = &Path::new(env!("CARGO_MANIFEST_DIR"))
         .canonicalize()
         .unwrap();
@@ -47,7 +47,7 @@ fn checked(source: &str) -> (WorkspaceCapture, CheckedProgram) {
     (capture, program)
 }
 
-struct Refusing;
+pub(super) struct Refusing;
 impl HostContext for Refusing {
     fn host(&mut self, _: HostRequest<'_>) -> Result<HostCompletion, HostFault> {
         panic!("unexpected submission")
@@ -99,8 +99,9 @@ fn compare(ctx: &mut Context<'_>, expected: &Value) {
                 let object = cell.as_ref().unwrap();
                 assert_eq!(ctx.store().kind(object).unwrap(), kind::VARIANT);
                 let index = match case.as_str() {
-                    "none" => 0,
-                    "some" => 1,
+                    "none" | "ok" => 0,
+                    "some" | "err" => 1,
+                    "invalidPath" => 4,
                     _ => panic!("{case}"),
                 };
                 assert_eq!(ctx.store().variant(object).unwrap(), index);
@@ -114,7 +115,7 @@ fn compare(ctx: &mut Context<'_>, expected: &Value) {
     }
 }
 
-fn agrees(source: &str, expected: Value) -> Program {
+pub(super) fn agrees(source: &str, expected: Value) -> Program {
     let (capture, checked) = checked(source);
     let program = lower(&checked).unwrap_or_else(|error| panic!("{source}\n{error}"));
     let code = Evaluator::from_verified(verified(&program).unwrap()).unwrap();
@@ -544,7 +545,34 @@ fn static_contract_reaches_only_u8_equality() {
             Body::Function(index("std.builtin.U8.Equatable.equal"))
         ]
     );
-    assert_eq!(super::refusal(&program), form::BODY_INTRINSIC);
+    for (right, expected) in [(0, true), (1, false)] {
+        let lowered = agrees(
+            &format!(
+                "fn sample returns r: Bool do return Equatable.equal(0u8 {right}u8) endfn"
+            ),
+            Value::bool(expected),
+        );
+        let [_, member] = lowered.functions.as_slice() else {
+            panic!()
+        };
+        let [
+            vibra_exec::Inst::Intrinsic {
+                intrinsic, origin, ..
+            },
+        ] = member.blocks[0].insts.as_slice()
+        else {
+            panic!("{lowered}")
+        };
+        assert_eq!(intrinsic.symbol(), "u8.equal");
+        assert_eq!(
+            lowered.origin(*origin),
+            Some(
+                &program.module_set().functions()
+                    [index("std.builtin.U8.Equatable.equal")]
+                .origin
+            )
+        );
+    }
 }
 
 #[test]
@@ -604,8 +632,8 @@ fn refuses_unsupported_subforms() {
         ("fn sample returns r: U8 do let [n] be [1u8] else return 3u8 endlet return n endfn", form::OTHER_PATTERN),
         ("proc sample returns r: U8 do return 1u8 endproc", form::PROCEDURE_BODY),
         ("proc work returns r: U8 do return 1u8 endproc fn sample returns r: U8 do let p be work() endlet return 1u8 endfn", form::PROCEDURE_CALL),
-        ("type Good of U8 where fn takes {n: U8} returns b: Bool do return Bool.true() endfn else 0u8 endtype
-          fn sample returns r: Result(Good U8) do return Good(1u8) endfn", form::INVARIANT),
+        ("type Good of U8 where fn takes {n: U8} returns b: Bool do return Bool.true() endfn else 0i32 endtype
+          fn sample returns r: Result(Good I32) do return Good(1u8) endfn", form::OTHER_LITERAL),
         ("fn pick labelled {a: U8 be 7u8} returns r: U8 do return a endfn fn sample returns r: U8 do return pick() endfn", form::DEFAULT),
         ("fn generic(T) takes {x: T} returns r: U8 given {T: Read} do return Read.get(x) endfn
           fn sample returns r: U8 do return generic(Box(4u8)) endfn", form::DYNAMIC_CONTRACT),

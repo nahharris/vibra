@@ -14,6 +14,7 @@
 mod fixtures;
 
 mod closed;
+mod guards;
 mod programs;
 mod source;
 
@@ -74,6 +75,16 @@ const NEVER_FIRST: [(&str, &str); 9] = [
 fn first_forms_and_refusals() {
     let programs = programs::first_forms();
     for (name, program) in &programs {
+        if *name == form::INTRINSIC {
+            use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
+            assert_eq!(
+                lower(program),
+                Err(LowerError::UnsupportedIntrinsic(
+                    CompilerIntrinsic::Integer(IntegerType::I32, IntegerOp::Equal)
+                ))
+            );
+            continue;
+        }
         assert_eq!(
             lower(program),
             Err(LowerError::NotLowered(if form::SLICE.contains(name) {
@@ -103,13 +114,14 @@ fn first_forms_and_refusals() {
     );
 }
 
-const SUBFORMS: [&str; 6] = [
+const SUBFORMS: [&str; 7] = [
     form::OTHER_LITERAL,
     form::OTHER_PATTERN,
     form::INVARIANT,
     form::DYNAMIC_CONTRACT,
     form::PROCEDURE_CALL,
     form::PROCEDURE_BODY,
+    form::OTHER_INTRINSIC,
 ];
 
 /// A program whose first reachable form is an I32 literal is refused for the

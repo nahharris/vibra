@@ -36,7 +36,8 @@ mod emit;
 mod layout;
 use std::fmt;
 
-use vibra_exec::Program;
+use vibra_exec::{INTRINSIC_ROWS, Program};
+use vibra_ir::external::CompilerIntrinsic;
 use vibra_ir::{
     Body, CallTarget, CheckedFunction, CheckedModuleSet, CheckedProgram, ClosureBody,
     Construction, ExitGuard, Expr, FunctionBody, Guard, MatchArm, Node, Pattern, Type,
@@ -61,6 +62,8 @@ forms! {
     SLICE {
         /// A constant.
         LITERAL = "Expr::Literal";
+        /// An application of a supported `@compiler` row.
+        INTRINSIC = "Expr::Intrinsic";
         /// Statements run first to last.
         SEQUENCE = "Expr::Sequence";
         /// A read of a slot of the activation.
@@ -89,15 +92,21 @@ forms! {
         CALL_TARGET_DIRECT = "CallTarget::Direct";
         /// A call of a member of an interface.
         CALL_TARGET_CONTRACT = "CallTarget::Contract";
+        /// `requires C else V`.
+        ENTRY_GUARD = "entry guard";
+        /// `ensures C else V`.
+        EXIT_GUARD = "exit guard";
         /// A function whose body is a checked expression.
         BODY_EXPR = "FunctionBody::Expr";
+        /// A function bound to a supported row of the `@compiler` registry.
+        BODY_INTRINSIC = "FunctionBody::Intrinsic";
         /// A `match` of one arm whose pattern cannot fail (the checked IR form of
         /// an irrefutable destructuring `let`).
         MATCH_ONE_ARM = "one-arm irrefutable match";
+        /// A construction of a type with an invariant.
+        INVARIANT = "construction with invariant";
     }
     REFUSED {
-        /// An application of a `@compiler` row.
-        INTRINSIC = "Expr::Intrinsic";
         /// A module function as a value.
         FUNCTION = "Expr::Function";
         /// An anonymous callable and the values it captures.
@@ -130,12 +139,6 @@ forms! {
         CONSTRUCTION_DICT = "Construction::Dict";
         /// A call of a callable value.
         CALL_TARGET_VALUE = "CallTarget::Value";
-        /// `requires C else V`.
-        ENTRY_GUARD = "entry guard";
-        /// `ensures C else V`.
-        EXIT_GUARD = "exit guard";
-        /// A function bound to a row of the `@compiler` registry.
-        BODY_INTRINSIC = "FunctionBody::Intrinsic";
         /// A member bound to a row of the host registry.
         BODY_HOST = "FunctionBody::Host";
         /// An entry that takes a parameter.
@@ -144,14 +147,14 @@ forms! {
         OTHER_LITERAL = "other literal";
         /// A pattern outside the case and wrapper fragment.
         OTHER_PATTERN = "other pattern";
-        /// A construction of a type with an invariant.
-        INVARIANT = "construction with invariant";
         /// A contract call that cannot name a single member statically.
         DYNAMIC_CONTRACT = "non-static contract call";
         /// Building a plan by application.
         PROCEDURE_CALL = "procedure call";
         /// Executing a procedure.
         PROCEDURE_BODY = "procedure body";
+        /// An intrinsic application or body outside the execution rows.
+        OTHER_INTRINSIC = "unsupported intrinsic";
     }
 }
 
@@ -161,6 +164,8 @@ pub enum LowerError {
     /// The program reaches a form that is not lowered. The text names it: a
     /// name of [`form::REFUSED`].
     NotLowered(&'static str),
+    /// The specific registry row refused as [`form::OTHER_INTRINSIC`].
+    UnsupportedIntrinsic(CompilerIntrinsic),
     /// The program is not what the checker produces; the text names how.
     Malformed(&'static str),
 }
@@ -169,6 +174,14 @@ impl fmt::Display for LowerError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotLowered(form) => write!(formatter, "not lowered: {form}"),
+            Self::UnsupportedIntrinsic(row) => {
+                write!(
+                    formatter,
+                    "not lowered: {} {}",
+                    form::OTHER_INTRINSIC,
+                    row.symbol()
+                )
+            }
             Self::Malformed(what) => {
                 write!(formatter, "malformed checked program: {what}")
             }
@@ -199,10 +212,11 @@ fn lower_counted(
 }
 
 fn preflight(program: &CheckedProgram, bodies: &[Body]) -> Result<(), LowerError> {
-    if let Some(name) =
-        Walk::new(program, bodies).find(|name| form::REFUSED.contains(name))
-    {
-        return Err(LowerError::NotLowered(name));
+    for item in Walk::new(program, bodies) {
+        let name = item?;
+        if form::REFUSED.contains(&name) {
+            return Err(LowerError::NotLowered(name));
+        }
     }
     Ok(())
 }
@@ -211,6 +225,7 @@ fn preflight(program: &CheckedProgram, bodies: &[Body]) -> Result<(), LowerError
 #[derive(Clone, Copy, Debug)]
 enum Item<'p> {
     Form(&'static str),
+    Row(CompilerIntrinsic),
     Node(&'p Node),
 }
 
@@ -271,11 +286,12 @@ impl<'p> Walk<'p> {
                 }
             }
             Expr::Intrinsic {
-                intrinsic: _,
+                intrinsic,
                 type_arguments: _,
                 arguments,
             } => {
                 items.push(form(form::INTRINSIC));
+                items.push(Item::Row(*intrinsic));
                 items.extend(arguments.iter().map(Item::Node));
             }
             Expr::Sequence(statements) => {
@@ -354,6 +370,11 @@ impl<'p> Walk<'p> {
                     .is_some()
                 {
                     items.insert(2, form(form::INVARIANT));
+                    if let Some((_, error)) = layout::fallible(self.set, value_type)
+                        && layout::consequence(self.set, error).is_none()
+                    {
+                        items.insert(3, form(form::OTHER_LITERAL));
+                    }
                 }
             }
             Expr::Field { record, field: _ } => {
@@ -402,12 +423,17 @@ impl<'p> Walk<'p> {
 }
 
 impl Iterator for Walk<'_> {
-    type Item = &'static str;
+    type Item = Result<&'static str, LowerError>;
 
-    fn next(&mut self) -> Option<&'static str> {
+    fn next(&mut self) -> Option<Self::Item> {
         loop {
             match self.items.pop() {
-                Some(Item::Form(form)) => return Some(form),
+                Some(Item::Form(form)) => return Some(Ok(form)),
+                Some(Item::Row(row)) => {
+                    if !INTRINSIC_ROWS.contains(&row) {
+                        return Some(Err(LowerError::UnsupportedIntrinsic(row)));
+                    }
+                }
                 Some(Item::Node(node)) => self.open(node),
                 None => {
                     let body = *self.bodies.next()?;
@@ -483,9 +509,9 @@ fn function_items<'p>(
             items.extend([Item::Node(node), Item::Form(form::BODY_EXPR)]);
         }
         FunctionBody::Intrinsic {
-            intrinsic: _,
+            intrinsic,
             type_arguments: _,
-        } => items.push(Item::Form(form::BODY_INTRINSIC)),
+        } => items.extend([Item::Form(form::BODY_INTRINSIC), Item::Row(*intrinsic)]),
         FunctionBody::Host(_) => items.push(Item::Form(form::BODY_HOST)),
     }
 }
@@ -690,7 +716,9 @@ mod tests {
         })
         .unwrap();
         let program = CheckedProgram::for_entry(set, 0).unwrap();
-        let forms: Vec<&str> = Walk::new(&program, &program.reachable()).collect();
+        let forms: Vec<&str> = Walk::new(&program, &program.reachable())
+            .collect::<Result<_, _>>()
+            .unwrap();
         assert_eq!(
             forms,
             [
@@ -803,7 +831,15 @@ mod tests {
         })
         .unwrap();
         let program = CheckedProgram::for_entry(set, 1).unwrap();
-        let forms: Vec<&str> = Walk::new(&program, &program.reachable()).collect();
+        let reached = program.reachable();
+        let mut walk = Walk::new(&program, &reached).collect::<Vec<_>>();
+        assert_eq!(
+            walk.pop(),
+            Some(Err(super::LowerError::UnsupportedIntrinsic(
+                CompilerIntrinsic::ListLength
+            )))
+        );
+        let forms: Vec<&str> = walk.into_iter().map(Result::unwrap).collect();
         assert_eq!(
             forms,
             [
@@ -849,6 +885,48 @@ mod tests {
             matches!(items.as_slice(), [Item::Form(form::BODY_HOST)]),
             "{items:?}"
         );
+    }
+
+    #[test]
+    fn unsupported_intrinsic_refused_before_emission() {
+        let row = CompilerIntrinsic::StrEqual;
+        let string = fixtures::library_type(vibra_ir::Library::Str, vec![]);
+        let literal = || {
+            node(Expr::Literal(
+                Constant::new(string.clone(), Value::Str("a".into())).unwrap(),
+            ))
+        };
+        let entry = function(
+            "main",
+            signature(vec![], fixtures::bool_type()),
+            call(1, vec![literal(), literal()]),
+            0,
+        );
+        let member = CheckedFunction::external(
+            "same",
+            signature(vec![string.clone(), string], fixtures::bool_type()),
+            row,
+            vec![],
+            fixtures::origin(),
+        );
+        let set = CheckedModuleSet::try_new(vibra_ir::ModuleSetParts {
+            library: fixtures::library_without(&[
+                vibra_ir::Library::Iter,
+                vibra_ir::Library::Equatable,
+                vibra_ir::Library::Ordered,
+                vibra_ir::Library::Encodable,
+            ]),
+            types: library_definitions(),
+            functions: vec![entry, member],
+            ..vibra_ir::ModuleSetParts::default()
+        })
+        .unwrap();
+        let program = CheckedProgram::for_entry(set, 0).unwrap();
+        let mut count = 0;
+        let error = super::lower_counted(&program, || count += 1).unwrap_err();
+        assert_eq!(count, 0);
+        assert_eq!(error, super::LowerError::UnsupportedIntrinsic(row));
+        assert!(error.to_string().ends_with(&row.symbol()));
     }
 }
 

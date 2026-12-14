@@ -5,17 +5,18 @@
 use std::collections::BTreeMap;
 use vibra_exec::{
     Block, BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst, IntOp,
-    ObjectKind, Program, ScalarClass, ScalarOp, Slot, Terminator,
+    ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
 };
 use vibra_ir::{
-    Body, CheckedModuleSet, Construction, Expr, FunctionBody, Node, Pattern,
-    SourceOrigin, Type, external::IntegerType,
+    Body, CheckedModuleSet, Construction, Expr, FunctionBody, Guard, Node, Pattern,
+    SourceOrigin, Type,
+    external::{CompilerIntrinsic, IntegerType},
 };
 
 use super::{
     LowerError,
     LowerError::Malformed,
-    layout::{self, Literal, Part},
+    layout::{self, Literal, Part, Piece},
 };
 
 type Result<T> = std::result::Result<T, LowerError>;
@@ -87,7 +88,14 @@ struct Frame<'a> {
     open: Open,
     slots: u32,
     free: Vec<Slot>,
+    /// Set only while lowering the body, never inside either guard.
+    exit: Option<(BlockId, Slot)>,
     bindings: BTreeMap<usize, Slot>,
+}
+
+enum Input<'a> {
+    Source(&'a Node),
+    Registry(CompilerIntrinsic, &'a SourceOrigin),
 }
 
 enum Task<'a> {
@@ -96,6 +104,8 @@ enum Task<'a> {
     Bind(&'a Node, usize, Slot, &'a Node, Slot),
     Build(&'a Node, Slot, ObjectKind, u32, Vec<Slot>),
     Call(&'a Node, Slot, FuncId, Vec<Slot>),
+    Validate(&'a Node, Slot, Slot, &'a Type),
+    Intrinsic(&'a Node, Slot, CompilerIntrinsic, Vec<Slot>),
     Pattern(
         &'a Node,
         Slot,
@@ -118,27 +128,42 @@ impl Frame<'_> {
         constants: &mut Vec<Constant>,
         origins: &mut Vec<SourceOrigin>,
     ) -> Result<Function> {
-        let (name, body, params) = match body {
+        let (name, body, params, entry, exit) = match body {
             Body::Function(id) => {
                 let function = set
                     .functions()
                     .get(id)
                     .ok_or(Malformed("unknown function"))?;
-                let (FunctionBody::Expr(body), Type::Fn(signature)) =
-                    (&function.body, function.signature.type_info())
-                else {
-                    return Err(Malformed("expected a source function"));
+                let Type::Fn(signature) = function.signature.type_info() else {
+                    return Err(Malformed("expected a function"));
+                };
+                let body = match &function.body {
+                    FunctionBody::Expr(body) => Input::Source(body),
+                    FunctionBody::Intrinsic { intrinsic, .. } => {
+                        Input::Registry(*intrinsic, &function.origin)
+                    }
+                    FunctionBody::Host(_) => {
+                        return Err(Malformed("unexpected host body"));
+                    }
                 };
                 (
                     &function.name,
-                    body.as_ref(),
+                    body,
                     index(signature.slot_count())?,
+                    function.entry_guard.as_ref(),
+                    function.exit_guard.as_ref(),
                 )
             }
             Body::Global(id) => {
                 let global =
                     set.globals().get(id).ok_or(Malformed("unknown global"))?;
-                (&global.name, &global.initializer, 0)
+                (
+                    &global.name,
+                    Input::Source(&global.initializer),
+                    0,
+                    None,
+                    None,
+                )
             }
             Body::Closure(_) => return Err(Malformed("unexpected closure")),
         };
@@ -151,20 +176,104 @@ impl Frame<'_> {
             open: Open::default(),
             slots: params,
             free: Vec::new(),
+            exit: None,
             bindings: (0..params).map(|i| (Slot(i).index(), Slot(i))).collect(),
         };
+        if let Some(guard) = entry {
+            frame.guard(guard)?;
+        }
         let dst = frame.slot()?;
-        let mut work = vec![Task::Return(body, dst), Task::Eval(body, dst)];
-        while let Some(task) = work.pop() {
-            frame.step(task, &mut work)?;
+        if exit.is_some() {
+            frame.exit = Some((frame.block()?, dst));
+        }
+        match body {
+            Input::Source(node) => {
+                frame.run(vec![Task::Return(node, dst), Task::Eval(node, dst)])?;
+            }
+            Input::Registry(row, origin) => {
+                frame.intrinsic(origin, dst, row, (0..params).map(Slot).collect());
+                frame.return_value(origin, dst)?;
+            }
+        }
+        if let Some(exit) = exit {
+            let (block, candidate) =
+                frame.exit.take().ok_or(Malformed("missing exit"))?;
+            frame.current = Some(block);
+            // A return can leave any subset of the body's temporaries live.
+            // Only parameters and the candidate survive as guard bindings.
+            frame.free.clear();
+            frame.bindings.insert(exit.candidate, candidate);
+            frame.guard(&exit.guard)?;
+            frame.end(
+                &exit.guard.predicate.origin,
+                Terminator::Return { value: candidate },
+            )?;
         }
         let mut blocks = Vec::new();
         for pending in frame.blocks {
-            let (block, spans) = pending.ok_or(Malformed("unterminated block"))?;
+            let (mut block, spans) = pending.ok_or(Malformed("unterminated block"))?;
+            for (offset, inst) in block.insts.iter_mut().enumerate() {
+                if let Inst::Intrinsic { origin, .. } = inst {
+                    *origin = OriginId(index(origins.len() + offset + 1)?);
+                }
+            }
             origins.extend(spans);
             blocks.push(block);
         }
         Ok(Function::new(name, params, false, frame.slots, blocks))
+    }
+
+    fn return_value(&mut self, origin: &SourceOrigin, value: Slot) -> Result<()> {
+        if let Some((block, candidate)) = self.exit {
+            if value != candidate {
+                self.open.origins.push(origin.clone());
+                self.open.insts.push(Inst::Move {
+                    dst: candidate,
+                    src: value,
+                });
+            }
+            self.end(origin, Terminator::Jump(block))
+        } else {
+            self.end(origin, Terminator::Return { value })
+        }
+    }
+
+    fn run(&mut self, mut work: Vec<Task<'_>>) -> Result<()> {
+        while let Some(task) = work.pop() {
+            self.step(task, &mut work)?;
+        }
+        Ok(())
+    }
+
+    /// Only the true edge continues. Finish the false edge before lowering
+    /// any work that follows the guard.
+    fn guard(&mut self, guard: &Guard) -> Result<()> {
+        let Guard {
+            predicate,
+            consequence,
+        } = guard;
+        let cond = self.slot()?;
+        self.run(vec![Task::Eval(predicate, cond)])?;
+        let then_block = self.block()?;
+        let else_block = self.block()?;
+        self.end(
+            &predicate.origin,
+            Terminator::Branch {
+                cond,
+                then_block,
+                else_block,
+            },
+        )?;
+        self.current = Some(else_block);
+        self.emit(predicate, Inst::Drop { slot: cond });
+        self.run(vec![
+            Task::Return(consequence, cond),
+            Task::Eval(consequence, cond),
+        ])?;
+        self.current = Some(then_block);
+        self.emit(predicate, Inst::Drop { slot: cond });
+        self.free.push(cond);
+        Ok(())
     }
 
     fn slot(&mut self) -> Result<Slot> {
@@ -184,10 +293,10 @@ impl Frame<'_> {
         self.open.origins.push(node.origin.clone());
     }
 
-    fn end(&mut self, node: &Node, term: Terminator) -> Result<()> {
+    fn end(&mut self, origin: &SourceOrigin, term: Terminator) -> Result<()> {
         let id = self.current.take().ok_or(Malformed("no active block"))?;
         let Open { insts, mut origins } = std::mem::take(&mut self.open);
-        origins.push(node.origin.clone());
+        origins.push(origin.clone());
         *self
             .blocks
             .get_mut(id.index())
@@ -249,15 +358,23 @@ impl Frame<'_> {
                     },
                 );
             }
+            Task::Intrinsic(node, dst, intrinsic, args) => {
+                self.intrinsic(&node.origin, dst, intrinsic, args.clone());
+                for slot in args {
+                    self.emit(node, Inst::Drop { slot });
+                    self.free.push(slot);
+                }
+            }
+            Task::Validate(node, dst, raw, ty) => self.validate(node, dst, raw, ty)?,
             Task::Call(node, dst, function, args) => {
                 self.free.extend(&args);
                 let callee = Callee::Direct(function);
-                if matches!(node.expr, Expr::TailCall { .. }) {
-                    self.end(node, Terminator::TailCall { callee, args })?;
+                if self.exit.is_none() && matches!(node.expr, Expr::TailCall { .. }) {
+                    self.end(&node.origin, Terminator::TailCall { callee, args })?;
                 } else {
                     let resume = self.block()?;
                     self.end(
-                        node,
+                        &node.origin,
                         Terminator::Call {
                             callee,
                             args,
@@ -278,9 +395,7 @@ impl Frame<'_> {
                 .ok_or(Malformed("unsupported pattern"))?;
                 self.pattern(node, dst, parts, fallback, body, work)?;
             }
-            Task::Return(node, value) => {
-                self.end(node, Terminator::Return { value })?
-            }
+            Task::Return(node, value) => self.return_value(&node.origin, value)?,
         }
         Ok(())
     }
@@ -292,16 +407,21 @@ impl Frame<'_> {
         work: &mut Vec<Task<'n>>,
     ) -> Result<()> {
         match &node.expr {
-            Expr::Literal(constant) => match layout::literal(self.set, constant)
-                .ok_or(Malformed("unsupported constant"))?
-            {
-                Literal::Scalar(bits) => self.scalar(node, dst, bits),
-                Literal::Text(text) => {
-                    let constant = ConstId(index(self.constants.len())?);
-                    self.constants.push(Constant::Str(text.to_owned()));
-                    self.emit(node, Inst::Constant { dst, constant });
-                }
-            },
+            Expr::Intrinsic {
+                intrinsic,
+                arguments,
+                ..
+            } => {
+                self.operands(arguments.iter().enumerate().collect(), work, |args| {
+                    Task::Intrinsic(node, dst, *intrinsic, args)
+                })?;
+            }
+            Expr::Literal(constant) => self.literal(
+                node,
+                dst,
+                layout::literal(self.set, constant)
+                    .ok_or(Malformed("unsupported constant"))?,
+            )?,
             Expr::Global(id) => {
                 let global = *self
                     .ids
@@ -310,7 +430,7 @@ impl Frame<'_> {
                     .ok_or(Malformed("unreachable global"))?;
                 let resume = self.block()?;
                 self.end(
-                    node,
+                    &node.origin,
                     Terminator::Global {
                         global,
                         dst,
@@ -356,6 +476,12 @@ impl Frame<'_> {
             } => {
                 let (kind, variant, operands) = match construction {
                     Construction::Wrapper(inner) => {
+                        if layout::fallible(self.set, value_type).is_some() {
+                            let raw = self.slot()?;
+                            work.push(Task::Validate(node, dst, raw, value_type));
+                            work.push(Task::Eval(inner, raw));
+                            return Ok(());
+                        }
                         (ObjectKind::Wrapper, 0, vec![(0, inner.as_ref())])
                     }
                     Construction::List(elements) => {
@@ -450,6 +576,159 @@ impl Frame<'_> {
             _ => return Err(Malformed("unexpected expression after preflight")),
         }
         Ok(())
+    }
+
+    fn literal(&mut self, node: &Node, dst: Slot, literal: Literal<'_>) -> Result<()> {
+        match literal {
+            Literal::Scalar(bits) => self.scalar(node, dst, bits),
+            Literal::Text(text) => {
+                let constant = ConstId(index(self.constants.len())?);
+                self.constants.push(Constant::Str(text.to_owned()));
+                self.emit(node, Inst::Constant { dst, constant });
+            }
+        }
+        Ok(())
+    }
+
+    /// Keep the raw value while the predicate consumes a copy. Both paths
+    /// leave only the Result in dst, so any enclosing expression can resume.
+    fn validate(&mut self, node: &Node, dst: Slot, raw: Slot, ty: &Type) -> Result<()> {
+        let (predicate, error) =
+            layout::fallible(self.set, ty).ok_or(Malformed("missing invariant"))?;
+        let function = *self
+            .ids
+            .functions
+            .get(&predicate)
+            .ok_or(Malformed("unreachable invariant"))?;
+        let result = layout::result_type(self.set, ty, error)
+            .ok_or(Malformed("missing Result"))?;
+        let variant = |name| {
+            layout::case(self.set, &result, name)
+                .map(|(id, _)| id)
+                .ok_or(Malformed("missing Result case"))
+        };
+        let (ok, err) = (variant("ok")?, variant("err")?);
+        let arg = self.slot()?;
+        let cond = self.slot()?;
+        self.emit(node, Inst::Copy { dst: arg, src: raw });
+        let resume = self.block()?;
+        self.end(
+            &node.origin,
+            Terminator::Call {
+                callee: Callee::Direct(function),
+                args: vec![arg],
+                dst: cond,
+                resume,
+            },
+        )?;
+        self.current = Some(resume);
+        let then_block = self.block()?;
+        let else_block = self.block()?;
+        let join = self.block()?;
+        self.end(
+            &node.origin,
+            Terminator::Branch {
+                cond,
+                then_block,
+                else_block,
+            },
+        )?;
+
+        // The call emptied arg. Reuse it for the payload on either edge.
+        self.current = Some(then_block);
+        self.emit(
+            node,
+            Inst::Build {
+                dst: arg,
+                kind: ObjectKind::Wrapper,
+                variant: 0,
+                cells: vec![raw],
+            },
+        );
+        self.emit(
+            node,
+            Inst::Build {
+                dst,
+                kind: ObjectKind::Enum,
+                variant: ok,
+                cells: vec![arg],
+            },
+        );
+        self.end(&node.origin, Terminator::Jump(join))?;
+
+        self.current = Some(else_block);
+        self.emit(node, Inst::Drop { slot: raw });
+        self.consequence(node, arg, error)?;
+        self.emit(
+            node,
+            Inst::Build {
+                dst,
+                kind: ObjectKind::Enum,
+                variant: err,
+                cells: vec![arg],
+            },
+        );
+        self.end(&node.origin, Terminator::Jump(join))?;
+
+        self.current = Some(join);
+        self.emit(node, Inst::Drop { slot: cond });
+        self.free.extend([raw, arg, cond]);
+        Ok(())
+    }
+
+    /// Reverse layout order puts operands before their parent. Pop them in
+    /// declaration order when building the object.
+    fn consequence(
+        &mut self,
+        node: &Node,
+        dst: Slot,
+        error: &vibra_ir::Constant,
+    ) -> Result<()> {
+        let pieces = layout::consequence(self.set, error)
+            .ok_or(Malformed("unsupported consequence"))?;
+        let mut values = Vec::new();
+        for (i, piece) in pieces.into_iter().enumerate().rev() {
+            let slot = if i == 0 { dst } else { self.slot()? };
+            match piece {
+                Piece::Leaf(literal) => self.literal(node, slot, literal)?,
+                Piece::Object(kind, variant, count) => {
+                    let cells = (0..count)
+                        .map(|_| {
+                            values.pop().ok_or(Malformed("missing constant field"))
+                        })
+                        .collect::<Result<Vec<_>>>()?;
+                    self.free.extend(&cells);
+                    self.emit(
+                        node,
+                        Inst::Build {
+                            dst: slot,
+                            kind,
+                            variant,
+                            cells,
+                        },
+                    );
+                }
+            }
+            values.push(slot);
+        }
+        Ok(())
+    }
+
+    fn intrinsic(
+        &mut self,
+        origin: &SourceOrigin,
+        dst: Slot,
+        intrinsic: CompilerIntrinsic,
+        args: Vec<Slot>,
+    ) {
+        // The ordinal is assigned when the blocks are flattened in layout order.
+        self.open.origins.push(origin.clone());
+        self.open.insts.push(Inst::Intrinsic {
+            dst,
+            intrinsic,
+            args,
+            origin: OriginId::NONE,
+        });
     }
 
     fn scalar(&mut self, node: &Node, dst: Slot, bits: u32) {
@@ -568,7 +847,7 @@ impl Frame<'_> {
                         }
                     };
                     self.end(
-                        node,
+                        &node.origin,
                         Terminator::Branch {
                             cond,
                             then_block,

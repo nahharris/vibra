@@ -1,6 +1,7 @@
 //! Decisions shared by admission and emission. All names and indices come
 //! from the checked module set, including those of the standard library.
 
+use vibra_exec::ObjectKind;
 use vibra_ir::{
     CallTarget, Case, CheckedModuleSet, Constant, Expr, Library, Node, Pattern,
     Substitution, Type, TypeBody, TypeDefinition, Value,
@@ -15,13 +16,21 @@ pub(super) fn literal<'a>(
     set: &CheckedModuleSet,
     constant: &'a Constant,
 ) -> Option<Literal<'a>> {
-    match constant.value() {
+    scalar_or_text(set, constant.value_type(), constant.value())
+}
+
+fn scalar_or_text<'a>(
+    set: &CheckedModuleSet,
+    ty: &Type,
+    value: &'a Value,
+) -> Option<Literal<'a>> {
+    match value {
         Value::U8(value) => Some(Literal::Scalar(u32::from(*value))),
         Value::Void => Some(Literal::Scalar(0)),
         Value::Str(text) => Some(Literal::Text(text)),
-        Value::Variant { case, .. } if is_bool(set, constant.value_type()) => Some(
-            Literal::Scalar(self::case(set, constant.value_type(), case)?.0),
-        ),
+        Value::Variant { case, .. } if is_bool(set, ty) => {
+            Some(Literal::Scalar(self::case(set, ty, case)?.0))
+        }
         _ => None,
     }
 }
@@ -50,6 +59,72 @@ pub(super) fn case<'a>(
     };
     let (index, case) = cases.iter().enumerate().find(|(_, c)| c.name == name)?;
     Some((u32::try_from(index).ok()?, case))
+}
+
+/// A consequence is already a checked constant. Walk its value in layout
+/// order, including any nested cases, lists or wrappers of the slice.
+pub(super) enum Piece<'a> {
+    Leaf(Literal<'a>),
+    Object(ObjectKind, u32, usize),
+}
+
+pub(super) fn consequence<'a>(
+    set: &CheckedModuleSet,
+    error: &'a Constant,
+) -> Option<Vec<Piece<'a>>> {
+    let mut pieces = Vec::new();
+    let mut pending = vec![(error.value_type().clone(), error.value())];
+    while let Some((ty, value)) = pending.pop() {
+        if let Some(leaf) = scalar_or_text(set, &ty, value) {
+            pieces.push(Piece::Leaf(leaf));
+            continue;
+        }
+        match (&ty, value) {
+            (Type::Declared(_, args), Value::Variant { case: name, fields }) => {
+                let (variant, declared) = case(set, &ty, name)?;
+                pieces.push(Piece::Object(ObjectKind::Enum, variant, fields.len()));
+                for (name, field) in declared.fields.iter().rev() {
+                    let (_, value) = fields.iter().find(|(key, _)| key == name)?;
+                    pending.push((field.instantiate(args), value));
+                }
+            }
+            (Type::Declared(_, args), Value::Wrapper(inner)) => {
+                let TypeBody::Wrapper(repr) = definition(set, &ty)?.body() else {
+                    return None;
+                };
+                pieces.push(Piece::Object(ObjectKind::Wrapper, 0, 1));
+                pending.push((repr.instantiate(args), inner));
+            }
+            (Type::List(element), Value::List(values)) => {
+                pieces.push(Piece::Object(ObjectKind::List, 0, values.len()));
+                pending
+                    .extend(values.iter().rev().map(|v| (element.as_ref().clone(), v)));
+            }
+            _ => return None,
+        }
+    }
+    Some(pieces)
+}
+
+pub(super) fn fallible<'a>(
+    set: &'a CheckedModuleSet,
+    ty: &Type,
+) -> Option<(usize, &'a Constant)> {
+    let invariant = definition(set, ty)?.invariant()?;
+    Some((invariant.predicate, invariant.consequence.as_ref()?))
+}
+
+pub(super) fn result_type(
+    set: &CheckedModuleSet,
+    ty: &Type,
+    error: &Constant,
+) -> Option<Type> {
+    set.library()
+        .declared(
+            Library::Result,
+            vec![ty.clone(), error.value_type().clone()],
+        )
+        .ok()
 }
 
 /// A direct target or a concrete implementation (including an inherited
@@ -92,16 +167,26 @@ fn subject_type(set: &CheckedModuleSet, mut node: &Node) -> Option<Type> {
         match &node.expr {
             Expr::Sequence(nodes) => node = nodes.last()?,
             Expr::Let { body, .. } | Expr::LetElse { body, .. } => node = body,
-            Expr::Construct { value_type, .. }
-                if definition(set, value_type)
-                    .and_then(TypeDefinition::invariant)
-                    .is_some() =>
-            {
-                return None;
+            Expr::Construct { value_type, .. } => {
+                return match fallible(set, value_type) {
+                    Some((_, error)) => result_type(set, value_type, error),
+                    None => Some(value_type.clone()),
+                };
             }
-            Expr::Match { value_type, .. }
-            | Expr::Variable { value_type, .. }
-            | Expr::Construct { value_type, .. } => return Some(value_type.clone()),
+            Expr::Intrinsic {
+                intrinsic,
+                type_arguments,
+                ..
+            } => {
+                return intrinsic
+                    .row()
+                    .result
+                    .instantiate(set.library(), type_arguments)
+                    .ok();
+            }
+            Expr::Match { value_type, .. } | Expr::Variable { value_type, .. } => {
+                return Some(value_type.clone());
+            }
             Expr::Global(id) => {
                 return Some(set.globals().get(*id)?.value_type.clone());
             }
