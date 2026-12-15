@@ -95,7 +95,7 @@ this one in the dependency graph; no two of them own one file.
 | 34 | [review-breadth](steps/34-review-breadth.md) | evidence | 32, 33 | — | none | [list](steps/34-review-breadth.md#files-owned) | landed |
 | 35 | [fix-breadth](steps/35-fix-breadth.md) | evidence | 34 | — | `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`, `vibra-host`, `vibra-conformance`, `conformance` | [list](steps/35-fix-breadth.md#files-owned) | landed |
 | 36 | [agreement-registration](steps/36-agreement-registration.md) | evidence | 35 | — | none | [list](steps/36-agreement-registration.md#files-owned) | landed |
-| 37 | [agreement-run](steps/37-agreement-run.md) | evidence | 36 | — | none | [list](steps/37-agreement-run.md#files-owned) | planned |
+| 37 | [agreement-run](steps/37-agreement-run.md) | evidence | 36 | — | none | [list](steps/37-agreement-run.md#files-owned) | landed |
 | 38 | [m4-exit](steps/38-m4-exit.md) | evidence | 37 | — | `vibra-conformance` | [list](steps/38-m4-exit.md#files-owned) | planned |
 
 ### How the steps run
