@@ -1,8 +1,8 @@
 # v0.0.2 M4: first native slice
 
-**Planned.** One slice of the new checked language runs as a linked native
-executable and agrees with the interpreter. This is the handoff to
-[v0.0.3](../../v0.0.3/README.md), not the native release.
+**Exited.** One slice of the new checked language runs as a linked native
+executable and agrees with the interpreter: [exit record](exit.md). This is
+the handoff to [v0.0.3](../../v0.0.3/README.md), not the native release.
 
 ## Scope
 
@@ -96,7 +96,7 @@ this one in the dependency graph; no two of them own one file.
 | 35 | [fix-breadth](steps/35-fix-breadth.md) | evidence | 34 | — | `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`, `vibra-host`, `vibra-conformance`, `conformance` | [list](steps/35-fix-breadth.md#files-owned) | landed |
 | 36 | [agreement-registration](steps/36-agreement-registration.md) | evidence | 35 | — | none | [list](steps/36-agreement-registration.md#files-owned) | landed |
 | 37 | [agreement-run](steps/37-agreement-run.md) | evidence | 36 | — | none | [list](steps/37-agreement-run.md#files-owned) | landed |
-| 38 | [m4-exit](steps/38-m4-exit.md) | evidence | 37 | — | `vibra-conformance` | [list](steps/38-m4-exit.md#files-owned) | planned |
+| 38 | [m4-exit](steps/38-m4-exit.md) | evidence | 37 | — | `vibra-conformance` | [list](steps/38-m4-exit.md#files-owned) | landed |
 
 ### How the steps run
 
