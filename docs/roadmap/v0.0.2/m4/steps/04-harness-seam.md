@@ -55,31 +55,36 @@ observe, compare}`; `vibra_conformance::runner::same_observation`;
    order; `Quota::ALL` is unbounded and one; `Executor::quotas` answers
    the quotas an executor is run at: one entry for the interpreter, which
    has no scheduler, and `Quota::ALL` for the other two. `observe(case,
-   executor, quota)` answers `Observed::Document(text)`,
+   executor, quota)` answers `Observed::Observation(Box<Observation>)`
+   (verdict, optional host event, diagnostics, and optional document),
    `Observed::Unavailable(reason)` for a program the executor refuses, or
    `Observed::Missing(reason)` for an executor that does not exist here.
    The interpreter's arm runs the case under its world, once. Invariant:
    the function writes nothing under the corpus root.
 2. `runner::same_observation`: the comparison the runner makes of a
-   `targetRun` today, as one function: the two documents decoded, the
-   `message` of each `failure` projected away, and the values compared.
-   The runner's arm calls it. `compare(expected, observed)` calls it too,
-   and on a difference answers the path of the first field that differs
-   and both values, found by walking the two decoded values together.
+   `targetRun`, as one function: the two documents decoded and validated
+   under the `@targetRun.v2` and `@auditTrace.v2` schemas, only the
+   `message` text of each valid `@startup` event's `failure` record set
+   aside, and the decoded values compared. The runner's arm calls it.
+   `compare(expected, observed)` calls it too, and on a difference answers
+   the path of the first field that differs and both decoded canonical
+   values, found by walking the two decoded values together.
    Invariant: there is one comparison, the walk is iterative, and it
    reports a difference exactly when `same_observation` is false.
 3. `parity`: the reader of `conformance/native-parity.tsv` (a header line,
    then `case`, `stepper`, `windows`, `linux`, `macos`, tab-separated, each
    cell `matched` or `pending <owner>`), rejecting a duplicate case, an
    unknown cell, and a `pending` without an owner. The file is written
-   with one row per accepted `interpret`, `workspaceRun`, and
-   `workspaceTest` case, every cell `pending v0.0.3-m1` for the stepper and
-   Windows and `pending v0.0.3-m2` for Linux and macOS.
-4. The runner prints, after its profile lines, one line per executor of
-   `nativeV1` with the counts of matched, pending, and failed rows, and
-   `missing` with the reason for an executor `observe` reports missing.
-   A pending or missing executor leaves the process status unchanged; a
-   failed match makes it non-zero, which first can happen in step 30.
+   with one row per executable case (questions, Q23), its pending owners
+   derived by `parity::pending_owner`: `pending v0.0.2-m4` for the nine
+   `V2-RUNTIME-slice-*` cases and `pending v0.0.3-m1` for every other case
+   on the stepper and Windows, and `pending v0.0.3-m2` for Linux and macOS.
+4. The runner prints, after its profile lines, any differential mismatch
+   (naming the case, executor, quota, and first difference or error) and
+   one line per executor of `nativeV1` with the counts of matched, pending,
+   and failed rows, and `missing` with the reason for an executor `observe`
+   reports missing. A pending or missing executor leaves the process status
+   unchanged; a failed match makes it non-zero.
 5. `coverage/m4.rs`: the `Milestone` value of M4 for the audit engine: the
    owner-table rows that name an M4 step, the codes the table gives to
    M4, and the authority document
@@ -105,7 +110,7 @@ observe, compare}`; `vibra_conformance::runner::same_observation`;
 | --- | --- | --- | --- | --- |
 | `ATK-parity-inventory-complete` | negative | the file against the corpus; then with one row removed, one added, and one refuted case listed | complete as checked in; each change reported by its case | 07: "The parity inventory lists every executable case once, with its owner." |
 | `ATK-differential-first-difference` | negative | an expectation and a copy with one event's `op` changed, one field removed, two events swapped | each reported with the executor, the quota, and the path of the first difference | 07: "A mismatch names the executor and the first difference." |
-| `ATK-differential-no-regeneration` | negative | the differential driver run over a read-only copy of the corpus; a scan of `differential.rs` and `parity.rs` for a write to a file | the run succeeds; the scan finds no write | 07: "Expected results are never regenerated from native or stepper output to make a failure pass." |
+| `ATK-differential-no-regeneration` | negative | the parity inventory check and differential driver run over a complete read-only copy of the corpus across all eligible operations, checking permission changes; a scan of `differential.rs`, `parity.rs`, and `observation.rs` for a write to a file | the run succeeds with identical before/after paths and bytes; permission errors fail; the scan finds no write | 07: "Expected results are never regenerated from native or stepper output to make a failure pass." |
 | the interpreter column | positive | every `workspaceRun` case through `observe` and `compare`, V2-RUNTIME-run-required-refused among them | each agrees with its expectation, the one whose expectation holds a message no executor writes included | 06: "conformance compares the record by its fields and its `code` only" |
 | one comparison | positive | pairs of documents, equal and different in each position, through the runner's arm and through `compare` | the two answer alike on every pair | questions, Q1 |
 | the interpreter is run once | positive | `Executor::quotas` over `Executor::ALL` | one entry for the interpreter, two for each other | questions, Q11 |

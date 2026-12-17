@@ -1,6 +1,7 @@
 //! Tests of the bridge: the proof cases of the foundation driven through the
 //! `nexus_*` routines by hand-written step functions (standing in for generated
-//! code), admission, the launcher's exit codes, and misuse.
+//! code), admission, the launch of a program through each profile, the statuses
+//! of its endings, and misuse.
 //!
 //! Run them with `cargo test --locked -p vibra-nexus-bridge --test it`.
 
@@ -14,12 +15,12 @@
 )]
 
 mod admission;
+mod boundary;
 mod demo;
-#[cfg(feature = "harness")]
-mod dump;
 mod exit_codes;
 mod fixture;
 mod hygiene;
+mod launch;
 mod misuse;
 mod ops;
 mod stepper;

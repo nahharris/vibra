@@ -4,6 +4,8 @@
 use cranelift_codegen::isa::{self, OwnedTargetIsa};
 use cranelift_codegen::settings::{self, Configurable, Flags};
 
+use vibra_nexus_bridge::X86_64_BASELINE;
+
 use crate::error::EmitError;
 
 /// The triples [`Target::new`] accepts.
@@ -88,6 +90,13 @@ impl Target {
     #[must_use]
     pub const fn triple(&self) -> &'static str {
         self.triple
+    }
+
+    /// The name of the CPU baseline the code is generated for: the
+    /// architecture's own, since no feature beyond it is enabled.
+    #[must_use]
+    pub const fn baseline(&self) -> &'static str {
+        X86_64_BASELINE
     }
 
     /// The Cranelift flags, as `(name, value)` pairs in the order they are set.

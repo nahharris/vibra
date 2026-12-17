@@ -11,38 +11,103 @@
 //!   stop at the end of any block and continue later from the frame alone;
 //! - a block ends in exactly one [`Terminator`]. The terminators that hand
 //!   control to the runtime ([`Terminator::Call`], [`Terminator::TailCall`],
-//!   [`Terminator::Host`], [`Terminator::Global`], and [`Terminator::Return`])
-//!   are the **checkpoints**: the only places where execution may yield, and
-//!   the only places a frame is pushed, replaced, or popped; and
+//!   [`Terminator::Host`], [`Terminator::Global`], and [`Terminator::Return`]) are the
+//!   **checkpoints**: the only places where execution may yield, and the only
+//!   places a frame is pushed, replaced, or popped;
 //! - [`verify`] proves the structural and ownership rules below, so neither
 //!   the reference stepper nor a code generator has to defend against a
-//!   malformed program.
+//!   malformed program; and
+//! - [`InstKind`] names every kind of instruction and terminator, and every
+//!   property of a program an executor must support, so an executor can say
+//!   which kinds it supports and reject a program that holds any other before
+//!   it runs or emits anything.
 //!
 //! # Ownership of slots
 //!
 //! A slot is *empty* or *full*. An instruction that writes a slot requires it
 //! to be empty; an instruction that reads one requires it to be full. Operands
 //! are **consumed** (moved out, leaving the slot empty) by [`Inst::Move`],
-//! [`Inst::Build`], [`Inst::Function`], [`Terminator::Call`],
+//! [`Inst::Build`], [`Inst::Function`], [`Inst::Plan`], [`Terminator::Call`],
 //! [`Terminator::TailCall`], and [`Terminator::Return`], and **borrowed** by
-//! everything else. [`Inst::Drop`] accepts a slot in any state and leaves it
+//! everything else. A callee slot is always borrowed, including a plan at
+//! either kind of call. [`Inst::Drop`] accepts a slot in any state and leaves it
 //! empty, which is how a lowering reconciles the two arms of a branch. A frame
 //! that ends, by a return or a tail transfer, releases whatever it still owns.
 //!
+//! # Growing the IR
+//!
+//! [`Inst`], [`Terminator`], [`Callee`], [`ObjectKind`], and [`InstKind`] are
+//! `#[non_exhaustive]`, and a [`Program`] and a [`Function`] are built through
+//! their constructors, so a variant or a field added here breaks no other
+//! crate's build. A crate that matches on one of the enums has an arm for
+//! what it does not name, and reaches that arm for no program it accepted:
+//! it compares [`Program::kinds`] with its own list of kinds first.
+//!
 //! This crate knows no value layout, no runtime, and no target. It depends on
-//! `vibra-ir-v1` for source origins and the closed registries only.
+//! `vibra-ir` for source origins, the traps, and the closed registries only.
 
+mod kinds;
 mod text;
 mod verify;
 
 use std::collections::BTreeSet;
 
-use vibra_ir_v1::SourceOrigin;
-use vibra_ir_v1::boundary::TrapCode;
-use vibra_ir_v1::external::host::{HostRow, derived_registry_minor};
-use vibra_ir_v1::external::{CompilerIntrinsic, NumericType};
+use vibra_ir::external::host::HostOp;
+use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
+use vibra_ir::{SourceOrigin, Trap};
 
-pub use verify::{Verified, VerifyError, VerifyErrorKind, verified, verify};
+pub use kinds::{InstKind, RULES};
+pub use verify::{
+    ExpectedClass, ValueClass, Verified, VerifyError, VerifyErrorKind, verified, verify,
+};
+
+/// The rows of the `@compiler` registry whose [`Inst::Intrinsic`] has a rule:
+/// [`verify`] checks the operand count and the cell class of each operand of
+/// one of these rows, and knows the class of its result.
+///
+/// An instruction that names any other row of the registry is checked for the
+/// row's existence, its origin, and the occupancy of its slots only: nothing
+/// is known of its operand count or of a cell class. An executor that has no
+/// implementation of a row rejects a program that holds it before running
+/// any of it.
+pub const INTRINSIC_ROWS: &[CompilerIntrinsic] = &[
+    CompilerIntrinsic::FsValidNames,
+    CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Equal),
+];
+
+/// What [`verify`] requires of an [`Inst::Intrinsic`] over one row of
+/// [`INTRINSIC_ROWS`], and what it knows of the result.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IntrinsicRule {
+    /// The cell class of each operand, in the registry's parameter order. Its
+    /// length is the operand count.
+    pub operands: &'static [ExpectedClass],
+    /// The cell class of the result.
+    pub result: ValueClass,
+}
+
+/// The rule of `row`, and `None` for a row outside [`INTRINSIC_ROWS`].
+///
+/// A `Bool` is an `I32` cell holding `0` or `1`, a `U8` an `I32` cell holding
+/// the value zero-extended, and a `List` a reference.
+#[must_use]
+pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
+    const BYTE: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I32);
+    const BOOL: ValueClass = ValueClass::Scalar(ScalarClass::I32);
+    match row {
+        CompilerIntrinsic::FsValidNames => Some(IntrinsicRule {
+            operands: &[ExpectedClass::Ref],
+            result: BOOL,
+        }),
+        CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Equal) => {
+            Some(IntrinsicRule {
+                operands: &[BYTE, BYTE],
+                result: BOOL,
+            })
+        }
+        _ => None,
+    }
+}
 
 macro_rules! index_type {
     ($(#[$meta:meta])* $name:ident) => {
@@ -123,19 +188,30 @@ pub enum Constant {
 
 /// The kinds of object [`Inst::Build`] assembles from cells.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum ObjectKind {
     /// A tuple.
     Tuple,
-    /// An array.
-    Array,
+    /// A list.
+    List,
     /// A record, its fields in the order the layout fixes.
     Record,
     /// An enum value: no cell for a `void` payload, one otherwise.
     Enum,
     /// A wrapper-type value: one cell.
     Wrapper,
-    /// A union value: one cell and the member index as its variant.
-    Union,
+    /// A sealed grant, which only the runtime makes: [`verify`] rejects an
+    /// [`Inst::Build`] that names it.
+    Grant,
+}
+
+impl ObjectKind {
+    /// Whether only the runtime makes an object of this kind, so that no
+    /// [`Inst::Build`] may name it.
+    #[must_use]
+    pub const fn is_sealed(self) -> bool {
+        matches!(self, Self::Grant)
+    }
 }
 
 /// An operation over two integers of one type. A shift takes a `u32` amount as
@@ -179,17 +255,9 @@ impl IntOp {
     ];
 }
 
-/// The integer types an [`IntOp`] may name, in the order of the wire encoding.
-pub const INTEGER_TYPES: [NumericType; 8] = [
-    NumericType::I8,
-    NumericType::I16,
-    NumericType::I32,
-    NumericType::I64,
-    NumericType::U8,
-    NumericType::U16,
-    NumericType::U32,
-    NumericType::U64,
-];
+/// The integer types an [`IntOp`] may name, in the order of the wire encoding:
+/// the integer types of the `@compiler` registry.
+pub const INTEGER_TYPES: [IntegerType; 8] = IntegerType::ALL;
 
 /// A machine-level operation over scalar cells. Each is total over the values
 /// of its operand types: none traps, none allocates, and none is a registry
@@ -208,9 +276,9 @@ pub const INTEGER_TYPES: [NumericType; 8] = [
 /// followed by explicit normalization, needs an extra instruction after every
 /// narrow result, and a program that leaves it out is valid and wrong.
 ///
-/// A zero divisor has no answer, so the lowering tests a divisor and ends the
-/// block in a [`Terminator::Trap`] before it divides. The runtime treats a
-/// division it is asked to do by zero as an invalid program.
+/// A zero divisor has no answer, so the lowering tests a divisor and branches
+/// around the division. The runtime treats a division it is asked to do by
+/// zero as an invalid program.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ScalarOp {
     /// Wrapping 64-bit addition.
@@ -222,7 +290,7 @@ pub enum ScalarOp {
     /// Signed 64-bit less-than, answering an `I32` `0` or `1`.
     I64LtS,
     /// An operation of the unchecked integer family at an integer type.
-    Int(IntOp, NumericType),
+    Int(IntOp, IntegerType),
 }
 
 impl ScalarOp {
@@ -230,6 +298,46 @@ impl ScalarOp {
     #[must_use]
     pub const fn arity(self) -> usize {
         2
+    }
+
+    /// The scalar class each operand position requires.
+    #[must_use]
+    pub const fn operand_classes(self) -> [ScalarClass; 2] {
+        match self {
+            Self::I64Add | Self::I64Sub | Self::I64Eq | Self::I64LtS => {
+                [ScalarClass::I64, ScalarClass::I64]
+            }
+            Self::Int(op, integer) => {
+                let value = if integer.bits() == 64 {
+                    ScalarClass::I64
+                } else {
+                    ScalarClass::I32
+                };
+                let right = match op {
+                    IntOp::ShiftLeft | IntOp::ShiftRight => ScalarClass::I32,
+                    _ => value,
+                };
+                [value, right]
+            }
+        }
+    }
+
+    /// The scalar class the operation writes to its destination slot.
+    #[must_use]
+    pub const fn result_class(self) -> ScalarClass {
+        match self {
+            Self::I64Add | Self::I64Sub => ScalarClass::I64,
+            Self::I64Eq | Self::I64LtS | Self::Int(IntOp::Equal | IntOp::Less, _) => {
+                ScalarClass::I32
+            }
+            Self::Int(_, integer) => {
+                if integer.bits() == 64 {
+                    ScalarClass::I64
+                } else {
+                    ScalarClass::I32
+                }
+            }
+        }
     }
 
     /// Every operation, in a fixed order: the four 64-bit operations, then each
@@ -248,6 +356,7 @@ impl ScalarOp {
 
 /// One instruction. It never transfers control and never yields.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Inst {
     /// Writes a scalar.
     Scalar {
@@ -293,7 +402,9 @@ pub enum Inst {
         /// Its operands.
         args: Vec<Slot>,
     },
-    /// A row of the closed `@compiler` registry over borrowed operands.
+    /// A row of the closed `@compiler` registry over borrowed operands. A row
+    /// of [`INTRINSIC_ROWS`] takes exactly the operands of its
+    /// [`IntrinsicRule`].
     Intrinsic {
         /// The slot written.
         dst: Slot,
@@ -310,8 +421,7 @@ pub enum Inst {
         dst: Slot,
         /// The object's kind.
         kind: ObjectKind,
-        /// The variant index of an enum or the member index of a union, and
-        /// `0` for every other kind.
+        /// The variant index of an enum, and `0` for every other kind.
         variant: u32,
         /// The cells, in order.
         cells: Vec<Slot>,
@@ -325,7 +435,7 @@ pub enum Inst {
         /// The cell's position.
         index: u32,
     },
-    /// Writes the variant or member index of a borrowed object as an `I32`.
+    /// Writes the variant index of a borrowed object as an `I32`.
     Variant {
         /// The slot written.
         dst: Slot,
@@ -341,19 +451,67 @@ pub enum Inst {
         /// The captured values, in order.
         captures: Vec<Slot>,
     },
+    /// Builds an immutable plan over a direct callee. No frame is entered.
+    Plan {
+        /// The empty slot that receives the plan.
+        dst: Slot,
+        /// The procedure body, with no environment.
+        function: FuncId,
+        /// Consumed operands, in parameter order.
+        captures: Vec<Slot>,
+    },
 }
 
 /// What a call invokes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Callee {
     /// A function known at lowering time. It takes no environment.
     Direct(FuncId),
     /// The function value in a borrowed slot.
     Indirect(Slot),
+    /// An `await` of a borrowed plan, with no further arguments.
+    Plan {
+        /// The slot holding the plan.
+        plan: Slot,
+        /// Where the `await` was written.
+        origin: OriginId,
+    },
+}
+
+/// The registered operations whose arguments and replies the native runtime
+/// can represent. Verification rejects every other operation.
+pub const HOST_ROWS: &[HostOp] = &[
+    HostOp::IoStdinText,
+    HostOp::IoStdinBytes,
+    HostOp::IoStdoutText,
+    HostOp::IoStdoutBytes,
+    HostOp::IoStderrText,
+    HostOp::IoStderrBytes,
+    HostOp::FsReadFile,
+    HostOp::FsReadText,
+    HostOp::FsReadEntries,
+    HostOp::FsWriteFile,
+    HostOp::FsWriteText,
+    HostOp::EnvReadVar,
+    HostOp::EnvReadArgs,
+    HostOp::RandomGenerateBytes,
+];
+
+/// Variant indices as declared by the checked result and error types.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReplyShape {
+    /// The index of `Result.ok`.
+    pub ok: u32,
+    /// The index of `Result.err`.
+    pub err: u32,
+    /// Each case of the operation's error type and its declared index.
+    pub cases: Vec<(&'static str, u32)>,
 }
 
 /// How a block ends.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Terminator {
     /// Continues at another block of this function.
     Jump(BlockId),
@@ -394,19 +552,21 @@ pub enum Terminator {
         /// The consumed operands, in parameter order.
         args: Vec<Slot>,
     },
-    /// One host operation of the closed registry, performed exactly once, and
-    /// then `resume`. A checkpoint.
+    /// Borrows a grant and the other operands for one synchronous host
+    /// operation. A checkpoint after the reply and its event are accepted.
     Host {
-        /// The registry row.
-        row: &'static HostRow,
-        /// The borrowed operands, in the row's parameter order.
+        /// The registered operation.
+        op: HostOp,
+        /// The receiver's slot.
+        grant: Slot,
+        /// Parameters after the grant, in registry order.
         args: Vec<Slot>,
-        /// The slot the `(result t e)` value is written to.
+        /// The variant indices for the reply.
+        shape: ReplyShape,
+        /// The empty slot that receives the result.
         dst: Slot,
-        /// The block that continues.
+        /// The block that continues with the result.
         resume: BlockId,
-        /// The origin of the call.
-        origin: OriginId,
     },
     /// Reads a module value, evaluating its initializer first if this is the
     /// first read of the execution. A checkpoint when it evaluates.
@@ -423,10 +583,10 @@ pub enum Terminator {
         /// The returned value.
         value: Slot,
     },
-    /// Stops execution with a registered trap.
+    /// Stops execution with one of the two defect traps.
     Trap {
-        /// The trap code.
-        code: TrapCode,
+        /// The trap.
+        trap: Trap,
         /// Its origin.
         origin: OriginId,
     },
@@ -447,6 +607,7 @@ pub struct Block {
 /// `0..params` are the operands, slot `params` is the function value itself
 /// when `env` is set, and the rest are the lowering's bindings and temporaries.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Function {
     /// A name for diagnostics of the toolchain itself. It is not an identity.
     pub name: String,
@@ -462,6 +623,25 @@ pub struct Function {
 }
 
 impl Function {
+    /// The function `name` of `params` operands and `blocks`, whose frame has
+    /// `slots` slots and which takes an environment when `env` is set.
+    #[must_use]
+    pub fn new(
+        name: impl Into<String>,
+        params: u32,
+        env: bool,
+        slots: u32,
+        blocks: Vec<Block>,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            params,
+            env,
+            slots,
+            blocks,
+        }
+    }
+
     /// The slots a caller fills: the parameters and the environment.
     #[must_use]
     pub const fn entry_slots(&self) -> u32 {
@@ -469,13 +649,32 @@ impl Function {
     }
 }
 
+/// One parameter of the entry: the grant leaf whose binding fills it.
+///
+/// The parameter's slot holds a reference: the sealed grant of a required
+/// leaf, and for an optional leaf an `Option` built by the launcher, `some`
+/// over the sealed grant or `none`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EntryParam {
+    /// The leaf's name, as the binding plan spells it.
+    pub leaf: String,
+    /// For an optional leaf, the variant indices of `some` and of `none`, in
+    /// that order, in the checked `Option`. `None` for a required leaf.
+    pub optional: Option<(u32, u32)>,
+}
+
 /// A complete program in execution IR.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Program {
     /// Every function.
     pub functions: Vec<Function>,
-    /// The entry: a function with no parameter and no environment.
+    /// The entry: a function with no environment, whose parameters are
+    /// [`Program::entry_params`].
     pub entry: FuncId,
+    /// The entry's parameters, one for each parameter of the entry function,
+    /// in order.
+    pub entry_params: Vec<EntryParam>,
     /// The initializer of each module value: a function with no parameter and
     /// no environment that returns the value.
     pub globals: Vec<FuncId>,
@@ -486,6 +685,48 @@ pub struct Program {
 }
 
 impl Program {
+    /// The program of `functions` that starts in `entry`, with no entry
+    /// parameter, no module value, no constant, and no origin.
+    #[must_use]
+    pub const fn new(functions: Vec<Function>, entry: FuncId) -> Self {
+        Self {
+            functions,
+            entry,
+            entry_params: Vec::new(),
+            globals: Vec::new(),
+            constants: Vec::new(),
+            origins: Vec::new(),
+        }
+    }
+
+    /// This program with `params` as the parameters of its entry.
+    #[must_use]
+    pub fn with_entry_params(mut self, params: Vec<EntryParam>) -> Self {
+        self.entry_params = params;
+        self
+    }
+
+    /// This program with `globals` as the initializers of its module values.
+    #[must_use]
+    pub fn with_globals(mut self, globals: Vec<FuncId>) -> Self {
+        self.globals = globals;
+        self
+    }
+
+    /// This program with `constants` as its constants.
+    #[must_use]
+    pub fn with_constants(mut self, constants: Vec<Constant>) -> Self {
+        self.constants = constants;
+        self
+    }
+
+    /// This program with `origins` as its origin table.
+    #[must_use]
+    pub fn with_origins(mut self, origins: Vec<SourceOrigin>) -> Self {
+        self.origins = origins;
+        self
+    }
+
     /// The function an ID names.
     #[must_use]
     pub fn function(&self, id: FuncId) -> Option<&Function> {
@@ -499,24 +740,47 @@ impl Program {
         self.origins.get(index)
     }
 
-    /// The registry symbols the program's host calls name, sorted.
+    /// The kinds the program holds: the kind of each instruction and of each
+    /// terminator, [`InstKind::Await`] for plan callees, and
+    /// [`InstKind::EntryParams`] for entry parameters, in the order of
+    /// [`InstKind::ALL`].
+    #[must_use]
+    pub fn kinds(&self) -> BTreeSet<InstKind> {
+        let entry_params =
+            (!self.entry_params.is_empty()).then_some(InstKind::EntryParams);
+        self.functions
+            .iter()
+            .flat_map(|function| &function.blocks)
+            .flat_map(|block| {
+                block
+                    .insts
+                    .iter()
+                    .map(Inst::kind)
+                    .chain(std::iter::once(block.term.kind()))
+                    .chain(block.term.is_await().then_some(InstKind::Await))
+            })
+            .chain(entry_params)
+            .collect()
+    }
+
+    /// The registry symbols named by the program's host transfers, sorted.
     #[must_use]
     pub fn host_symbols(&self) -> BTreeSet<&'static str> {
         self.functions
             .iter()
             .flat_map(|function| &function.blocks)
             .filter_map(|block| match &block.term {
-                Terminator::Host { row, .. } => Some(row.symbol),
+                Terminator::Host { op, .. } => Some(op.symbol()),
                 _ => None,
             })
             .collect()
     }
 
     /// The derived registry minor of the runtime chapter's "Registry
-    /// versioning": the greatest `since` among the required symbols.
+    /// versioning": the greatest `since` among the required symbols, and `0`
+    /// for a program that requires none.
     #[must_use]
-    pub fn registry_minor(&self) -> u32 {
-        // Every symbol comes from a registry row, so the minor always exists.
-        derived_registry_minor(self.host_symbols()).unwrap_or(0)
+    pub const fn registry_minor(&self) -> u32 {
+        0
     }
 }

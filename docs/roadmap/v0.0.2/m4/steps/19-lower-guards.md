@@ -43,10 +43,9 @@ Crates: `vibra-lower`.
    name.
 2. An entry guard `requires C else V`: the function's first blocks
    evaluate `C` once; on true control enters the body; on false they
-   evaluate `V` once and Return it, through no exit guard. Several guards
-   are evaluated in declaration order. Invariant: no trap terminator is
-   emitted for a guard, and the body's blocks are unreachable from the
-   false edge.
+   evaluate `V` once and Return it, through no exit guard. A declaration
+   has at most one `requires`. Invariant: no trap terminator is emitted
+   for a guard, and the body's blocks are unreachable from the false edge.
 3. An exit guard `ensures C else V`: every return of the body jumps to
    one exit block with the candidate in the guard's binding; the block
    evaluates `C` once; on true it Returns the candidate; on false it
@@ -69,9 +68,9 @@ crate's build until the lowering says what it does with it.
 
 | Rule | Positions, each with a positive and a negative row |
 | --- | --- |
-| an entry guard | true and false; two guards, the first false, the second false; a guard whose predicate calls a `fn`; against: the body's effects on the false edge |
+| an entry guard | true and false; a guarded function that calls a guarded function, the first guard false, the second false; a guard whose predicate calls a `fn`; against: the body's effects on the false edge |
 | an exit guard | true and false; a body with two returns; a body whose last expression is a call; against: a TailCall in such a body, the consequence checked again |
-| a bare guard | discharged by a literal argument at a direct call, and where a plan is built, each beside the same source with the guard removed, compared as whole programs; against: a checked function with a field the lowering does not name |
+| a bare guard | discharged by a literal argument at a direct call, beside the same source with the guard removed, compared as whole programs; where a plan is built, the two checked programs compared, the lowered ones being step 24's; against: a checked function with a field the lowering does not name |
 
 ## Test matrix
 

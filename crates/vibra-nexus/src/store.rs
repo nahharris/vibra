@@ -2,10 +2,11 @@
 //!
 //! `docs/spec/06-runtime.md`, "The value arena" and "Reclamation". The store is
 //! one growable block of bytes that the context owns. A value is a block of it
-//! with the header and payload layouts recorded in `vibra_ir_v1::arena`, the
-//! layout the toolchain-owned native code already reads, and a [`Ref`] is the
-//! block's offset: a handle that means nothing outside its context, never a
-//! pointer. Nothing moves, so a handle is stable for the life of its value.
+//! with the header, strides, classes, and kinds of `vibra_ir::arena`, the one
+//! layout the toolchain-owned native code of `vibra-native` reads and writes
+//! through [`Store::native_memory`], and a [`Ref`] is the block's offset: a
+//! handle that means nothing outside its context, never a pointer. Nothing
+//! moves, so a handle is stable for the life of its value.
 //!
 //! Reclamation is precise reference counting. Values cannot form cycles (the
 //! runtime chapter gives the argument), so a count that reaches zero frees the
@@ -15,11 +16,19 @@
 //!
 //! Every byte of a live block, and every byte a context charges for its
 //! frames, counts against one limit. Reaching it is [`StoreError::Exhausted`],
-//! the host event `@runtime.memory-exhausted`, never a trap.
+//! the host event of memory exhaustion, never a trap.
+//!
+//! A value of kind `GRANT` is sealed: the context makes it when it installs a
+//! grant, and the store's public operations neither allocate one, nor write a
+//! cell of one, nor read one. Its one cell is an index into the context's
+//! token table, so no byte of a token is in the store.
 
-use vibra_ir_v1::arena::{
-    STRIDE_BYTES, STRIDE_CELLS, STRIDE_CHARS, cells_offset, class, header,
+use vibra_ir::arena::{
+    STRIDE_BYTES, STRIDE_CELLS, STRIDE_CHARS, cells_offset, class, header, kind,
 };
+
+/// Cells before a function or plan's captures: function, frame size, arity.
+pub(crate) const FUNCTION_HEADER: u32 = 3;
 
 /// The first offset a block may have. Offset `0` is never a value.
 const BASE: u32 = 32;
@@ -59,7 +68,7 @@ impl Ref {
 /// One cell: what a frame slot or a component of an object holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cell {
-    /// The class byte of `vibra_ir_v1::arena::class`.
+    /// The class byte of `vibra_ir::arena::class`.
     pub class: u8,
     /// The scalar's bits, or a handle in the low 32 bits.
     pub bits: u64,
@@ -147,6 +156,11 @@ impl Store {
         self.live
     }
 
+    /// Bytes still available for a host reply, after frames and values.
+    pub(crate) const fn room(&self) -> u64 {
+        self.limit - self.live
+    }
+
     /// The most bytes [`Store::live_size`] has been since the store was made.
     /// It is monotone: releasing a value does not lower it.
     #[must_use]
@@ -154,12 +168,12 @@ impl Store {
         self.peak
     }
 
-    /// A view of the store's bytes for `vibra_native_v1::arena`, the native code
-    /// that implements `vibra_native_v1::Source` and `vibra_native_v1::Sink` over
-    /// arena objects. A [`Ref::offset`] names an object in it. The store
-    /// shares the layout with that code through `vibra_ir_v1::arena` alone.
-    pub fn native_memory(&mut self) -> vibra_native_v1::arena::Memory<'_> {
-        vibra_native_v1::arena::memory(&mut self.memory)
+    /// The store's bytes as the arena of `vibra_native::arena`, the native
+    /// code that implements `vibra_native::Source` and `vibra_native::Sink`
+    /// over arena objects. A [`Ref::offset`] names an object in it. The store
+    /// shares the layout with that code through `vibra_ir::arena` alone.
+    pub fn native_memory(&mut self) -> vibra_native::arena::Memory<'_> {
+        vibra_native::arena::memory(&mut self.memory)
     }
 
     /// Counts `bytes` held outside the store, such as a frame, against the
@@ -238,7 +252,8 @@ impl Store {
     /// # Errors
     ///
     /// [`StoreError::Exhausted`] when the limit or the host does not admit the
-    /// block, and [`StoreError::Fault`] for a stride that is no layout.
+    /// block, and [`StoreError::Fault`] for a stride that is no layout and for
+    /// a grant or a plan, which only their own constructors make.
     pub fn alloc(
         &mut self,
         kind: u8,
@@ -246,6 +261,100 @@ impl Store {
         len: u32,
         variant: u32,
     ) -> Done<Ref> {
+        if matches!(kind, kind::GRANT | kind::PLAN) {
+            return Err(StoreError::Fault);
+        }
+        self.allocate(kind, stride, len, variant)
+    }
+
+    /// Every byte the store has handed out, live or free.
+    #[cfg(test)]
+    pub(crate) fn arena_bytes(&self) -> &[u8] {
+        let end = usize::try_from(self.bump).unwrap_or(usize::MAX);
+        self.memory.get(..end).unwrap_or(&self.memory)
+    }
+
+    /// Allocates the sealed object that names entry `index` of the token
+    /// table of the context that owns this store.
+    pub(crate) fn seal_grant(&mut self, index: u32) -> Done<Ref> {
+        let value = self.allocate(kind::GRANT, STRIDE_CELLS, 1, 0)?;
+        self.write_cell(value, 1, 0, Cell::i64(u64::from(index)))?;
+        Ok(value)
+    }
+
+    /// Builds the entire plan before publishing its handle. Like a
+    /// function value it starts with the function, frame size and arity.
+    /// No public store operation can write its cells.
+    pub(crate) fn plan(
+        &mut self,
+        function: u32,
+        slots: u32,
+        captures: &[Cell],
+    ) -> Done<Ref> {
+        let count = u32::try_from(captures.len()).map_err(|_| StoreError::Exhausted)?;
+        let len = count
+            .checked_add(FUNCTION_HEADER)
+            .ok_or(StoreError::Exhausted)?;
+        let value = self.allocate(kind::PLAN, STRIDE_CELLS, len, 0)?;
+        let header = [function, slots, count].map(|field| Cell::i64(u64::from(field)));
+        for (index, cell) in
+            (0..len).zip(header.into_iter().chain(captures.iter().copied()))
+        {
+            self.write_cell(value, len, index, cell)?;
+        }
+        Ok(value)
+    }
+
+    /// Copies the plan's operands for one invocation. Take a reference
+    /// for each before a tail transfer can release the plan itself.
+    pub(crate) fn plan_operands(&mut self, value: Ref) -> Done<(u32, u32, Vec<Cell>)> {
+        if self.kind(value)? != kind::PLAN {
+            return Err(StoreError::Fault);
+        }
+        let len = self.layout(value, STRIDE_CELLS)?;
+        let field = |index| {
+            let cell = self.read_cell(value, len, index)?;
+            u32::try_from(cell.bits).map_err(|_| StoreError::Fault)
+        };
+        let (function, slots, count) = (field(0)?, field(1)?, field(2)?);
+        if count > slots || count.checked_add(FUNCTION_HEADER) != Some(len) {
+            return Err(StoreError::Fault);
+        }
+        let mut operands = Vec::new();
+        operands
+            .try_reserve_exact(count as usize)
+            .map_err(|_| StoreError::Exhausted)?;
+        for index in FUNCTION_HEADER..len {
+            let cell = self.read_cell(value, len, index)?;
+            if let Err(error) = self.dup_cell(cell) {
+                for kept in operands {
+                    self.drop_cell(kept)?;
+                }
+                return Err(error);
+            }
+            operands.push(cell);
+        }
+        Ok((function, slots, operands))
+    }
+
+    /// The entry of the token table a sealed object names.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Fault`] for a value that is no sealed grant, whatever
+    /// its cells hold.
+    pub(crate) fn grant_index(&self, value: Ref) -> Done<u32> {
+        if self.kind(value)? != kind::GRANT || self.layout(value, STRIDE_CELLS)? != 1 {
+            return Err(StoreError::Fault);
+        }
+        let index = self.read_cell(value, 1, 0)?;
+        if index.class != class::I64 {
+            return Err(StoreError::Fault);
+        }
+        u32::try_from(index.bits).map_err(|_| StoreError::Fault)
+    }
+
+    fn allocate(&mut self, kind: u8, stride: u32, len: u32, variant: u32) -> Done<Ref> {
         let payload = match stride {
             STRIDE_CELLS => {
                 u64::from(len.div_ceil(8)) * 8
@@ -431,7 +540,7 @@ impl Store {
         self.load32(Self::field(value, header::LEN))
     }
 
-    /// The variant index of an enum or the member index of a union.
+    /// The variant word of a value: the case index of a variant.
     ///
     /// # Errors
     ///
@@ -452,15 +561,23 @@ impl Store {
         })
     }
 
+    /// The component count of a cells-layout value that is not sealed.
+    fn open_cells(&self, value: Ref) -> Done<u32> {
+        if matches!(self.kind(value)?, kind::GRANT | kind::PLAN) {
+            return Err(StoreError::Fault);
+        }
+        self.layout(value, STRIDE_CELLS)
+    }
+
     /// One cell of a cells-layout value, borrowed: the caller takes its own
     /// reference with [`Store::dup_cell`] if it keeps it.
     ///
     /// # Errors
     ///
-    /// [`StoreError::Fault`] for a value of another layout or an index outside
-    /// it.
+    /// [`StoreError::Fault`] for a value of another layout, an index outside
+    /// it, and a sealed value, which has no cell to read.
     pub fn cell(&self, value: Ref, index: u32) -> Done<Cell> {
-        let len = self.layout(value, STRIDE_CELLS)?;
+        let len = self.open_cells(value)?;
         self.read_cell(value, len, index)
     }
 
@@ -469,9 +586,13 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// As [`Store::cell`].
+    /// As [`Store::cell`]: a sealed value is never written.
     pub fn set_cell(&mut self, value: Ref, index: u32, cell: Cell) -> Done<()> {
-        let len = self.layout(value, STRIDE_CELLS)?;
+        let len = self.open_cells(value)?;
+        self.write_cell(value, len, index, cell)
+    }
+
+    fn write_cell(&mut self, value: Ref, len: u32, index: u32, cell: Cell) -> Done<()> {
         if index >= len {
             return Err(StoreError::Fault);
         }
@@ -485,7 +606,7 @@ impl Store {
         )
     }
 
-    /// A new chars-layout value of `kind` (a `str` or an atom) holding `text`.
+    /// A new chars-layout value of `kind` (a `Str` or an atom) holding `text`.
     ///
     /// # Errors
     ///
@@ -547,7 +668,8 @@ impl Store {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 mod tests {
-    use vibra_ir_v1::arena::kind;
+    use vibra_ir::external::CompilerIntrinsic;
+    use vibra_native::arena::{Fault, call};
 
     use super::*;
 
@@ -788,7 +910,7 @@ mod tests {
         const WIDTH: u32 = 100_000;
         on_a_small_stack(|| {
             let mut store = Store::new(64 * MIB);
-            let root = store.alloc(kind::ARRAY, STRIDE_CELLS, WIDTH, 0).unwrap();
+            let root = store.alloc(kind::LIST, STRIDE_CELLS, WIDTH, 0).unwrap();
             for index in 0..WIDTH {
                 let leaf = store.alloc(kind::BYTES, STRIDE_BYTES, 0, 0).unwrap();
                 store.set_cell(root, index, Cell::reference(leaf)).unwrap();
@@ -962,9 +1084,6 @@ mod tests {
 
     #[test]
     fn the_native_arena_reads_a_store_value() {
-        use vibra_ir_v1::external::CompilerIntrinsic;
-        use vibra_native_v1::arena::{Fault, call};
-
         let row = |intrinsic: CompilerIntrinsic| intrinsic.native_import().unwrap();
         let text = "héllo, wörld";
         let mut store = Store::new(MIB);
@@ -1007,5 +1126,173 @@ mod tests {
         assert_eq!(store.text(value).unwrap(), text, "the store reads it too");
         let after = store.live_size();
         assert!(after > live, "only the destination was added");
+    }
+
+    /// The bytes a value with `payload` bytes after its header makes live:
+    /// the smallest power-of-two block from 32 bytes that holds both.
+    fn block(payload: u64) -> u64 {
+        (u64::from(header::SIZE) + payload)
+            .next_power_of_two()
+            .max(32)
+    }
+
+    /// A cells-layout value of kind `code` with the variant word `variant`,
+    /// holding `cells`, whose references it takes over.
+    fn object(store: &mut Store, code: u8, variant: u32, cells: &[Cell]) -> Ref {
+        let len = u32::try_from(cells.len()).unwrap();
+        let value = store.alloc(code, STRIDE_CELLS, len, variant).unwrap();
+        for (index, cell) in (0..len).zip(cells) {
+            store.set_cell(value, index, *cell).unwrap();
+        }
+        value
+    }
+
+    fn cells_of(store: &Store, value: Ref) -> Vec<Cell> {
+        (0..store.len(value).unwrap())
+            .map(|index| store.cell(value, index).unwrap())
+            .collect()
+    }
+
+    /// The list the building row `intrinsic` makes of `operand`, by the
+    /// protocol of a native row: measured with a destination of `0`, then
+    /// filled into a list the store allocated to that length.
+    fn native_list(
+        store: &mut Store,
+        intrinsic: CompilerIntrinsic,
+        operand: Ref,
+    ) -> Ref {
+        let row = intrinsic.native_import().unwrap();
+        let operand = i64::from(operand.offset());
+        let measured = call(&row, store.native_memory(), &[operand, 0]).unwrap();
+        let list = store
+            .alloc(
+                kind::LIST,
+                STRIDE_CELLS,
+                u32::try_from(measured).unwrap(),
+                0,
+            )
+            .unwrap();
+        let filled = call(
+            &row,
+            store.native_memory(),
+            &[operand, i64::from(list.offset())],
+        );
+        assert_eq!(filled, Ok(measured), "the row fills what it measured");
+        list
+    }
+
+    #[test]
+    fn every_object_kind_is_built_and_read_back_through_the_native_arena() {
+        // The kinds of "The value arena" (`vibra_ir::arena::kind`), each built
+        // by the store and read back by a row of `vibra-native` over the same
+        // bytes. The native rows read the chars layout, the bytes layout, and
+        // the cells of a `List` or a `Dict`; an object of any other kind they
+        // refuse, and the store reads its cells itself.
+        let mut store = Store::new(MIB);
+        let mut peak = 0;
+        let mut held = |store: &Store, expected: u64| {
+            assert_eq!(store.live_size(), expected);
+            peak = peak.max(expected);
+        };
+        let text = "h\u{e9}llo";
+        let scalars = text
+            .chars()
+            .map(|scalar| Cell::i32(u32::from(scalar)))
+            .collect::<Vec<_>>();
+        // A list of `n` cells: `n` class bytes padded to 8, then `n` cells.
+        let list_block = |n: u64| block(n.div_ceil(8) * 8 + n * 8);
+
+        for code in [kind::STR, kind::ATOM] {
+            let value = store.new_text(code, text).unwrap();
+            held(&store, block(5 * 4));
+            let chars = native_list(&mut store, CompilerIntrinsic::StrToChars, value);
+            held(&store, block(5 * 4) + list_block(5));
+            assert_eq!(store.kind(value), Ok(code));
+            assert_eq!(cells_of(&store, chars), scalars, "kind {code}");
+            assert_eq!(store.text(value).unwrap(), text);
+            store.release(chars).unwrap();
+            store.release(value).unwrap();
+            held(&store, 0);
+        }
+
+        let bytes = [0_u8, 255, 7];
+        let value = store.new_bytes(kind::BYTES, &bytes).unwrap();
+        held(&store, block(3));
+        let list = native_list(&mut store, CompilerIntrinsic::BytesToList, value);
+        held(&store, block(3) + list_block(3));
+        assert_eq!(store.kind(value), Ok(kind::BYTES));
+        assert_eq!(
+            cells_of(&store, list),
+            bytes.map(|byte| Cell::i32(u32::from(byte)))
+        );
+        store.release(list).unwrap();
+        store.release(value).unwrap();
+        held(&store, 0);
+
+        // One cell of each class, the reference to a value of its own.
+        let cells = |store: &mut Store| {
+            let child = store.new_text(kind::STR, "x").unwrap();
+            [
+                Cell::i32(7),
+                Cell::i64(u64::MAX),
+                Cell {
+                    class: class::F32,
+                    bits: u64::from(1.5_f32.to_bits()),
+                },
+                Cell {
+                    class: class::F64,
+                    bits: 2.5_f64.to_bits(),
+                },
+                Cell::reference(child),
+            ]
+        };
+        let child_block = block(4);
+
+        for code in [kind::LIST, kind::DICT] {
+            let built = cells(&mut store);
+            let value = object(&mut store, code, 0, &built);
+            held(&store, child_block + list_block(5));
+            let copy = native_list(&mut store, CompilerIntrinsic::DictEntries, value);
+            held(&store, child_block + 2 * list_block(5));
+            assert_eq!(store.kind(value), Ok(code));
+            assert_eq!(cells_of(&store, copy), built, "kind {code}");
+            assert_eq!(cells_of(&store, value), built, "kind {code}");
+            // The copy took its own reference to the child: the child lives
+            // until both are released.
+            store.release(value).unwrap();
+            held(&store, child_block + list_block(5));
+            store.release(copy).unwrap();
+            held(&store, 0);
+        }
+
+        let entries = CompilerIntrinsic::DictEntries.native_import().unwrap();
+        for code in [
+            kind::TUPLE,
+            kind::RECORD,
+            kind::VARIANT,
+            kind::WRAPPER,
+            kind::FUNCTION,
+        ] {
+            let built = cells(&mut store);
+            let value = object(&mut store, code, 3, &built);
+            held(&store, child_block + list_block(5));
+            assert_eq!(store.kind(value), Ok(code));
+            assert_eq!(store.variant(value), Ok(3));
+            assert_eq!(cells_of(&store, value), built, "kind {code}");
+            assert_eq!(
+                call(
+                    &entries,
+                    store.native_memory(),
+                    &[i64::from(value.offset()), 0]
+                ),
+                Err(Fault::WrongObject),
+                "kind {code}: no native row takes it, and none misreads it"
+            );
+            store.release(value).unwrap();
+            held(&store, 0);
+        }
+
+        assert_eq!(store.peak_size(), peak);
+        assert_eq!(peak, child_block + 2 * list_block(5));
     }
 }

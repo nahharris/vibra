@@ -1,16 +1,16 @@
 //! Emission: the whole object, or an [`EmitError`].
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use cranelift_codegen::ir::{AbiParam, types};
 use cranelift_frontend::FunctionBuilderContext;
 use cranelift_module::{FuncId, Linkage, Module};
 use cranelift_object::{ObjectBuilder, ObjectModule};
-use vibra_exec::{Inst, Program, Terminator, Verified};
+use vibra_exec::{Inst, InstKind, Program, Verified};
 
 use crate::descriptor::{Inputs, define_program};
 use crate::error::EmitError;
-use crate::function::{Callees, translate};
+use crate::function::{Callees, row_number, translate};
 use crate::services::{Imports, Lists, Services, backend};
 use crate::target::Target;
 
@@ -44,6 +44,9 @@ pub struct Listing {
     pub functions: Vec<String>,
     /// The routine each external declaration (`u0:<id>`) calls.
     pub routines: BTreeMap<u32, &'static str>,
+    /// The operand list or the reply shape each global value (`gv<n>`) of each
+    /// step function addresses, by position of the function.
+    pub lists: Vec<BTreeMap<u32, Vec<u32>>>,
 }
 
 /// Emits `program` for `target`.
@@ -55,9 +58,11 @@ pub struct Listing {
 ///
 /// # Errors
 ///
-/// [`EmitError`] for a program using something the generator does not
-/// implement, a target it does not know, or a size the descriptor cannot
-/// state. No object is produced in that case.
+/// [`EmitError`] for a program that holds a kind outside [`GENERATED`] or an
+/// intrinsic instruction whose row the bridge does not run, a list of required
+/// host symbols that lacks an operation of the program, a target the generator
+/// does not know, or a size the descriptor cannot state. No object is produced
+/// in that case.
 pub fn emit(
     program: Verified<'_>,
     target: &Target,
@@ -84,36 +89,78 @@ pub fn emit_with_listing(
     })
 }
 
-/// The registry symbols of the program's host calls, each once, in the order
-/// of their first use over the functions and blocks.
-fn host_symbols(program: &Program) -> Vec<&'static str> {
-    let mut seen = BTreeSet::new();
-    let mut symbols = Vec::new();
-    for function in &program.functions {
-        for block in &function.blocks {
-            if let Terminator::Host { row, .. } = &block.term
-                && seen.insert(row.symbol)
-            {
-                symbols.push(row.symbol);
-            }
-        }
-    }
-    symbols
-}
+/// The kinds the generator emits. [`emit`] refuses a program that holds any
+/// other kind, by the kind's name, before it generates anything.
+///
+/// `EntryParams` is the kind of a program whose entry has parameters. It is
+/// no instruction, and no code is emitted for it: a parameter is a row of the
+/// descriptor and one of the first slots of the frame the entry's function
+/// declares, which the run of the entry fills before the first step.
+pub const GENERATED: &[InstKind] = &[
+    InstKind::Scalar,
+    InstKind::Constant,
+    InstKind::Copy,
+    InstKind::Move,
+    InstKind::Drop,
+    InstKind::Op,
+    InstKind::Intrinsic,
+    InstKind::Build,
+    InstKind::Cell,
+    InstKind::Variant,
+    InstKind::Function,
+    InstKind::Plan,
+    InstKind::Jump,
+    InstKind::Branch,
+    InstKind::Switch,
+    InstKind::Call,
+    InstKind::TailCall,
+    InstKind::Host,
+    InstKind::Global,
+    InstKind::Return,
+    InstKind::Trap,
+    InstKind::EntryParams,
+    InstKind::Await,
+];
 
-/// Refuses, before anything is generated, a program that has an instruction
-/// the generator does not implement: an object is never a part of a program.
+/// Refuses, before anything is generated, a program that holds a kind
+/// outside [`GENERATED`], or an intrinsic instruction, reachable or not, whose
+/// row is outside the bridge's `INTRINSICS`: an object is never a part of a
+/// program.
 fn refuse_unsupported(program: &Program) -> Result<(), EmitError> {
-    let intrinsic = program
+    if let Some(kind) = program
+        .kinds()
+        .into_iter()
+        .find(|kind| !GENERATED.contains(kind))
+    {
+        return Err(EmitError::Unsupported(kind.name()));
+    }
+    let unsupported = program
         .functions
         .iter()
         .flat_map(|function| &function.blocks)
         .flat_map(|block| &block.insts)
-        .any(|inst| matches!(inst, Inst::Intrinsic { .. }));
-    if intrinsic {
-        return Err(EmitError::Unsupported("an intrinsic"));
+        .find_map(|inst| match inst {
+            Inst::Intrinsic { intrinsic, .. } if row_number(*intrinsic).is_none() => {
+                Some(*intrinsic)
+            }
+            _ => None,
+        });
+    match unsupported {
+        Some(row) => Err(EmitError::UnsupportedIntrinsic(row.symbol())),
+        None => Ok(()),
     }
-    Ok(())
+}
+
+/// Refuses a list of required host symbols that lacks an operation a function
+/// of the program asks for, reachable or not: the runtime performs no operation
+/// the list lacks. The list may hold more, because the operations startup
+/// performs are in no function.
+fn refuse_unlisted(program: &Program, inputs: &Inputs) -> Result<(), EmitError> {
+    program
+        .host_symbols()
+        .into_iter()
+        .find(|symbol| !inputs.symbols.contains(symbol))
+        .map_or(Ok(()), |symbol| Err(EmitError::UnlistedOperation(symbol)))
 }
 
 fn build(
@@ -124,7 +171,7 @@ fn build(
 ) -> Result<(Object, Option<Listing>), EmitError> {
     let program = verified.program();
     refuse_unsupported(program)?;
-    let symbols = host_symbols(program);
+    refuse_unlisted(program, inputs)?;
 
     let isa = target.isa()?;
     let builder =
@@ -149,17 +196,18 @@ fn build(
     let mut services = Services {
         module: &mut module,
         imports: Imports::default(),
-        lists: Lists::default(),
+        lists: Lists::new("vibra_list"),
+        shapes: Lists::new("vibra_shape"),
     };
     let mut builder_context = FunctionBuilderContext::new();
     let mut callees = Callees::new();
     let mut texts = Vec::new();
+    let mut lists = Vec::new();
     for (function, id) in program.functions.iter().zip(&steps) {
         let mut context = services.module.make_context();
         context.func.signature = step.clone();
-        translate(
+        let operands = translate(
             &mut services,
-            &symbols,
             function,
             &mut context.func,
             &mut builder_context,
@@ -167,6 +215,7 @@ fn build(
         )?;
         if keep_listing {
             texts.push(context.func.display().to_string());
+            lists.push(operands);
         }
         services
             .module
@@ -176,12 +225,13 @@ fn build(
     }
     drop(services);
 
-    define_program(&mut module, program, *inputs, &steps, &symbols)?;
+    define_program(&mut module, program, target, inputs, &steps)?;
 
     let bytes = module.finish().emit().map_err(backend)?;
     let listing = keep_listing.then_some(Listing {
         functions: texts,
         routines: callees,
+        lists,
     });
     Ok((Object { bytes }, listing))
 }

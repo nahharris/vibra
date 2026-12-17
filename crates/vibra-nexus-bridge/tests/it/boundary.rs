@@ -1,0 +1,137 @@
+//! The numbers of the boundary between generated code and the runtime, beside
+//! the version they belong to.
+
+use vibra_nexus_bridge as bridge;
+
+/// Every number an object holds that the runtime reads, as this version of the
+/// boundary writes it. The table is literal: an object built with the numbers
+/// of one table and an archive built with those of another disagree without an
+/// error, so the two must not have one version.
+const NUMBERS: &[(&str, u32)] = &[
+    ("ABI_VERSION", 5),
+    // The statuses.
+    ("STATUS_CONTINUE", 0),
+    ("STATUS_DONE", 1),
+    ("STATUS_TRAP", 2),
+    ("STATUS_EXHAUSTED", 3),
+    ("STATUS_WAIT", 4),
+    ("STATUS_PROCEED", 5),
+    // The traps.
+    ("@runtime.invalidCheckedProgram", 1),
+    ("@runtime.invalidHostValue", 2),
+    // The kinds of a constant.
+    ("CONSTANT_STR", 0),
+    ("CONSTANT_BYTES", 1),
+    ("CONSTANT_ATOM", 2),
+    // The classes of a scalar.
+    ("CLASS_I32", 0),
+    ("CLASS_I64", 1),
+    ("CLASS_F32", 2),
+    ("CLASS_F64", 3),
+    // The kinds of an object.
+    ("KIND_TUPLE", 0),
+    ("KIND_LIST", 1),
+    ("KIND_RECORD", 2),
+    ("KIND_VARIANT", 3),
+    ("KIND_WRAPPER", 4),
+    // The operations of `nexus_op`, and the parts of the code of one at an
+    // integer type.
+    ("OP_I64_ADD", 0),
+    ("OP_I64_SUB", 1),
+    ("OP_I64_EQ", 2),
+    ("OP_I64_LT_S", 3),
+    ("OP_INT_ADD", 4),
+    ("OP_INT_SUB", 5),
+    ("OP_INT_MUL", 6),
+    ("OP_INT_DIV", 7),
+    ("OP_INT_REM", 8),
+    ("OP_INT_SHIFT_LEFT", 9),
+    ("OP_INT_SHIFT_RIGHT", 10),
+    ("OP_INT_EQUAL", 11),
+    ("OP_INT_LESS", 12),
+    ("OP_INT_TYPE_SHIFT", 8),
+    ("INT_TYPE_I8", 0),
+    ("INT_TYPE_I16", 1),
+    ("INT_TYPE_I32", 2),
+    ("INT_TYPE_I64", 3),
+    ("INT_TYPE_U8", 4),
+    ("INT_TYPE_U16", 5),
+    ("INT_TYPE_U32", 6),
+    ("INT_TYPE_U64", 7),
+    // The rows of `nexus_intrinsic`, by position.
+    ("fs.validNames", 0),
+    ("u8.equal", 1),
+    // The operations of `nexus_host`, by position.
+    ("io.stdinText", 0),
+    ("io.stdinBytes", 1),
+    ("io.stdoutText", 2),
+    ("io.stdoutBytes", 3),
+    ("io.stderrText", 4),
+    ("io.stderrBytes", 5),
+    ("fs.readFile", 6),
+    ("fs.readText", 7),
+    ("fs.readEntries", 8),
+    ("fs.writeFile", 9),
+    ("fs.writeText", 10),
+    ("env.readVar", 11),
+    ("env.readArgs", 12),
+    ("random.generateBytes", 13),
+];
+
+/// The named constants of the bridge, each with the name it has there.
+macro_rules! named {
+    ($($name:ident)*) => { [$((stringify!($name), bridge::$name)),*] };
+}
+
+/// The numbers of the sources, in the order of [`NUMBERS`].
+fn numbers() -> Vec<(String, u32)> {
+    let constants = |found: &[(&str, u32)]| {
+        found
+            .iter()
+            .map(|(name, number)| ((*name).to_owned(), *number))
+            .collect::<Vec<_>>()
+    };
+    let positions = |symbols: Vec<String>| symbols.into_iter().zip(0..);
+    let mut numbers = constants(&named!(
+        ABI_VERSION STATUS_CONTINUE STATUS_DONE STATUS_TRAP STATUS_EXHAUSTED
+        STATUS_WAIT STATUS_PROCEED
+    ));
+    numbers.extend(
+        vibra_ir::Trap::ALL
+            .map(|trap| (trap.atom().to_owned(), bridge::trap_number(trap))),
+    );
+    numbers.extend(constants(&named!(
+        CONSTANT_STR CONSTANT_BYTES CONSTANT_ATOM
+        CLASS_I32 CLASS_I64 CLASS_F32 CLASS_F64
+        KIND_TUPLE KIND_LIST KIND_RECORD KIND_VARIANT KIND_WRAPPER
+        OP_I64_ADD OP_I64_SUB OP_I64_EQ OP_I64_LT_S
+        OP_INT_ADD OP_INT_SUB OP_INT_MUL OP_INT_DIV OP_INT_REM
+        OP_INT_SHIFT_LEFT OP_INT_SHIFT_RIGHT OP_INT_EQUAL OP_INT_LESS
+        OP_INT_TYPE_SHIFT
+        INT_TYPE_I8 INT_TYPE_I16 INT_TYPE_I32 INT_TYPE_I64
+        INT_TYPE_U8 INT_TYPE_U16 INT_TYPE_U32 INT_TYPE_U64
+    )));
+    let rows = bridge::INTRINSICS.iter().map(|row| row.symbol());
+    numbers.extend(positions(rows.collect()));
+    let operations = bridge::HOST_OPERATIONS.iter().map(|op| op.symbol());
+    numbers.extend(positions(operations.map(str::to_owned).collect()));
+    numbers
+}
+
+/// The version of the boundary "changes with any change to a transfer, a
+/// layout, or a status code, and a program built for another version is
+/// refused". A number that changes under the same version makes an object of
+/// the old numbers run on an archive of the new ones and report another ending.
+#[test]
+fn a_number_of_the_boundary_belongs_to_its_version() {
+    let found = numbers();
+    let stated = NUMBERS
+        .iter()
+        .map(|(name, number)| ((*name).to_owned(), *number))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        found, stated,
+        "a number of the boundary changed: raise `vibra_nexus::ABI_VERSION`, and \
+         then state the new version and the new number in this table"
+    );
+}

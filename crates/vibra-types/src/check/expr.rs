@@ -4986,6 +4986,13 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                             "this pattern covers every value, so the `else` never runs",
                         );
                         state.failed = true;
+                    } else if irrefutable == Some(false) {
+                        self.construction_pattern(
+                            typed.lowered.as_ref(),
+                            pattern_span,
+                            node.as_ref(),
+                            true,
+                        );
                     }
                     state.pending = Pending::Fallback(Box::new((
                         typed.bindings,
@@ -5002,6 +5009,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                         typed.lowered.as_ref(),
                         pattern_span,
                         node.as_ref(),
+                        false,
                     )
                 {
                     self.report(

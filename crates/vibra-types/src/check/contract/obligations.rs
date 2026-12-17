@@ -27,6 +27,7 @@ pub(super) fn patterns(context: &mut Context<'_, '_>, evaluator: &mut Evaluator<
             span,
             pattern,
             value,
+            has_else,
         } = site
         else {
             continue;
@@ -34,10 +35,27 @@ pub(super) fn patterns(context: &mut Context<'_, '_>, evaluator: &mut Evaluator<
         // Only rule 1 makes the pattern irrefutable: without a certified
         // predicate there is no proof, whatever the reason.
         let outcome = if context.certified_predicate(*ty) {
-            evaluator.evaluate(&matches(pattern, value))
+            evaluator.evaluate(&matches(pattern, value.as_ref()))
         } else {
             Outcome::Unevaluated
         };
+        if *has_else {
+            match outcome {
+                Outcome::Value(Value::U8(1)) => {
+                    let diagnostic = context.diagnostic(
+                        DiagnosticCode::PatternIrrefutableLetElse,
+                        *module,
+                        *span,
+                        "this pattern covers the value of this constant \
+                         construction, so the `else` never runs",
+                    );
+                    context.push(*module, diagnostic);
+                }
+                Outcome::LimitReached => limit_at_predicate(context, *ty),
+                Outcome::Value(_) | Outcome::Unevaluated => {}
+            }
+            continue;
+        }
         let message = match outcome {
             Outcome::Value(Value::U8(1)) => continue,
             Outcome::LimitReached => {

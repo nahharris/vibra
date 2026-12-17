@@ -19,7 +19,7 @@ Crates: none.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `.github/workflows/ci.yml:36` | `os: [ubuntu-latest, windows-latest, macos-latest]` | the three platforms a registered command runs on |
+| `.github/workflows/ci.yml:43` | `os: [ubuntu-latest, windows-latest, macos-latest]` | the three platforms a registered command runs on |
 
 ## Files owned
 
@@ -44,9 +44,9 @@ Crates: none.
 3. State the bounds, which are only what the code decides: nine builds,
    eighteen runs of an executable, 45 lines, and the greatest size of a
    document. Record beside them, as information and as no bound, the
-   wall time and peak memory measured for each registered command, with
-   the profile and the conditions of the measurement (Windows, the dev
-   profile, the machine). Invariant: no bound of the registration can
+   wall time and peak memory that earlier steps measured, with the profile
+   and the conditions of the measurement (Windows, the dev profile, the
+   machine); the run of step 37 measures each registered command. Invariant: no bound of the registration can
    fail on a slower machine with no change of code.
 4. State the non-claims: one slice; one platform's executable; MSVC
    tools present; no `build` command; no reproducible executable; no

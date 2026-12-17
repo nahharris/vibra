@@ -1,0 +1,14 @@
+id = "V2-RUNTIME-slice-invalid-path"
+rule = "V2-RUNTIME-slice-invalid-path"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "06-runtime.md#compiler-intrinsic-registry: a path with the name .. fails its invariant at construction; the entry returns 2 and asks the host for nothing"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+hostWorld = "world.vibon"
+
+[expect]
+verdict = "unknown"
+targetRun = "target-run.vibon"

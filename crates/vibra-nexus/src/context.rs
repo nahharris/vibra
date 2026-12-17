@@ -1,34 +1,67 @@
 //! One execution context: the runtime frames and the transfers between them.
 //!
 //! Every way control moves between activations is a method here, written
-//! once: [`Context::call`], [`Context::tail_call`], [`Context::ret`],
-//! [`Context::global`], and [`Context::host`]. Whatever executes the program's
-//! blocks (the reference stepper, or generated code through the bridge) only
-//! decides *which* transfer happens next. That is what keeps the frame
-//! discipline, the exactly-once rule of a host call, and the memory accounting
-//! identical however the code runs.
+//! once: [`Context::call`], [`Context::tail_call`], [`Context::ret`], and
+//! [`Context::global`], plus [`Context::await_plan`] and [`Context::tail_await`].
+//! Whatever executes the program's blocks (the reference stepper or
+//! generated code through the bridge) only decides *which*
+//! transfer happens next. That is what keeps the frame discipline and the
+//! memory accounting identical however the code runs.
+//!
+//! A context holds the [`HostContext`] it was made on, the one authority a
+//! host operation passes. [`Context::host`] accepts the reply and advances
+//! the frame before it commits the pending audit event.
 //!
 //! A frame is `[parameters][environment][everything else]` in the context's
 //! cell stack. Its `resume` field names the block that continues it, so a
 //! frame is all the state a suspended activation has.
+//!
+//! A grant is held as a token in the context's own table, outside the store.
+//! [`Context::install_grant`] adds a token and answers a sealed object that
+//! names its index, the only form a program holds a grant in, and
+//! [`Context::token_of`] is the one way back from such an object to its
+//! token. A program moves, copies, passes, returns, and releases the object
+//! as any reference; it can neither build one nor read one. A build of the
+//! sealed kind and a read of a sealed object's cell are defects of the
+//! program, [`vibra_ir::Trap::InvalidCheckedProgram`]; a value that is read
+//! as a grant and is none is [`vibra_ir::Trap::InvalidHostValue`].
 
-use vibra_host_v1::{AuditEvent, HostCall, HostProvider, build_reply, perform};
-use vibra_ir_v1::arena::{STRIDE_CELLS, kind};
-use vibra_ir_v1::boundary::TrapCode;
-use vibra_ir_v1::external::NumericType;
-use vibra_ir_v1::external::host::HostRow;
+use vibra_ir::SourceOrigin;
+use vibra_ir::arena::{STRIDE_CELLS, kind};
+use vibra_ir::authority::{GrantToken, HostContext, HostFault, HostRequest};
+use vibra_ir::external::IntegerType;
+use vibra_ir::external::host::HostOp;
 
-use crate::arith::{self, INTEGER_TYPES, IntOp};
-use crate::host::Values;
-use crate::store::{Cell, Store, StoreError};
+use crate::arith::{self, IntOp};
+use crate::reply::{self, ReplyShape};
+use crate::store::{Cell, FUNCTION_HEADER, Store, StoreError};
 
 /// The bytes one frame and one of its slots count against the memory limit.
-const FRAME_BYTES: u64 = 32;
+const FRAME_BYTES: u64 = std::mem::size_of::<Frame>() as u64;
 const SLOT_BYTES: u64 = 16;
 
-/// The cells of a function value before its captures: the function, its frame
-/// size, and its parameter count.
-const FUNCTION_HEADER: u32 = 3;
+/// The invocation a frame runs in. An ordinary function inherits all three
+/// fields. Only awaiting a plan starts a new invocation.
+///
+/// A run starts at ordinal one, with its first startup read or with its entry,
+/// and each await takes the next, so no two invocations share an ordinal: a
+/// run cannot reach the largest `u64`, where the count would stop, because it
+/// would have to perform that many awaits. Reaching it is no trap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Invocation {
+    /// The run-local ordinal, numbered from one.
+    pub ordinal: u64,
+    /// The invocation that performed the await, absent for the entry.
+    pub parent: Option<u64>,
+    /// The await's origin ordinal, zero when unknown or at entry.
+    pub origin: u32,
+}
+
+#[derive(Clone, Copy)]
+enum Continuation {
+    Resume { dst: u32, resume: u32 },
+    Tail,
+}
 
 /// A machine-level operation over scalar cells: none traps on a verified
 /// program and none allocates.
@@ -50,7 +83,7 @@ pub enum ScalarOp {
     /// Signed 64-bit less-than, answering an `I32` `0` or `1`.
     I64LtS,
     /// An operation of the unchecked integer family at an integer type.
-    Int(IntOp, NumericType),
+    Int(IntOp, IntegerType),
 }
 
 impl ScalarOp {
@@ -59,20 +92,21 @@ impl ScalarOp {
     #[must_use]
     pub fn all() -> Vec<Self> {
         let mut all = vec![Self::I64Add, Self::I64Sub, Self::I64Eq, Self::I64LtS];
-        for numeric in INTEGER_TYPES {
+        for integer in IntegerType::ALL {
             for op in IntOp::ALL {
-                all.push(Self::Int(op, numeric));
+                all.push(Self::Int(op, integer));
             }
         }
         all
     }
 }
 
-/// A recorded trap: its code and the ordinal of its origin, `0` for none.
+/// A recorded trap: which of the two defect traps it is, and the ordinal of its
+/// origin, `0` for none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Trap {
-    /// The registered trap code.
-    pub code: TrapCode,
+    /// The defect trap.
+    pub trap: vibra_ir::Trap,
     /// The origin ordinal in the program's origin table, `0` for no origin.
     pub origin: u32,
 }
@@ -99,6 +133,7 @@ pub struct Stats {
 
 #[derive(Clone, Copy, Debug)]
 struct Frame {
+    invocation: Invocation,
     function: u32,
     resume: u32,
     /// The index of the frame's first cell in the cell stack.
@@ -121,12 +156,20 @@ enum Global {
 pub struct Context<'h> {
     store: Store,
     frames: Vec<Frame>,
+    /// Last ordinal assigned, including invocations that already returned.
+    last_invocation: u64,
     cells: Vec<Cell>,
     globals: Vec<Global>,
+    /// The tokens installed for this run, by the index a sealed object names.
+    grants: Vec<GrantToken>,
     result: Cell,
     trap: Option<Trap>,
-    host: &'h mut dyn HostProvider,
-    audit: Vec<AuditEvent>,
+    /// The authority a host operation of this context passes.
+    broker: &'h mut dyn HostContext,
+    /// An await's ordinal names the source span sent to the broker.
+    origins: Vec<SourceOrigin>,
+    #[cfg(test)]
+    pub(crate) resume_probe: Option<&'h std::cell::Cell<u32>>,
     /// Quota charged by the step in progress, beyond the checkpoint itself.
     charge: u64,
     stats: Stats,
@@ -147,21 +190,39 @@ type Done<T> = Result<T, Halt>;
 
 impl<'h> Context<'h> {
     /// A fresh context that admits `limit` bytes of values and frames, has
-    /// `globals` module values, none of them read, and performs its host
-    /// operations on `host`.
-    pub fn new(limit: u64, globals: usize, host: &'h mut dyn HostProvider) -> Self {
+    /// `globals` module values, none of them read, and holds `host`, the one
+    /// authority of its host operations.
+    pub fn new(limit: u64, globals: usize, host: &'h mut dyn HostContext) -> Self {
         Self {
             store: Store::new(limit),
             frames: Vec::new(),
+            last_invocation: 0,
             cells: Vec::new(),
             globals: vec![Global::Unread; globals],
+            grants: Vec::new(),
             result: Cell::EMPTY,
             trap: None,
-            host,
-            audit: Vec::new(),
+            broker: host,
+            origins: Vec::new(),
+            #[cfg(test)]
+            resume_probe: None,
             charge: 0,
             stats: Stats::default(),
         }
+    }
+
+    /// Installs the source spans of a run, in origin ordinal order.
+    ///
+    /// # Errors
+    ///
+    /// Exhaustion if the host cannot hold the table.
+    pub fn set_origins(&mut self, origins: &[SourceOrigin]) -> Done<()> {
+        self.origins.clear();
+        self.origins
+            .try_reserve(origins.len())
+            .map_err(|_| Halt::Exhausted)?;
+        self.origins.extend_from_slice(origins);
+        Ok(())
     }
 
     /// The value store, for the instructions that build and read values.
@@ -187,17 +248,16 @@ impl<'h> Context<'h> {
         self.frames.len()
     }
 
-    /// The events of the host calls that completed, in call order.
-    #[must_use]
-    pub fn audit(&self) -> &[AuditEvent] {
-        &self.audit
-    }
-
     /// The entry's result, once a step answered [`crate::Step::Done`]. The
     /// caller owns the reference it holds.
     #[must_use]
     pub const fn result(&self) -> Cell {
         self.result
+    }
+
+    /// Takes the entry's result out of the context, which then holds none.
+    pub(crate) const fn take_result(&mut self) -> Cell {
+        std::mem::replace(&mut self.result, Cell::EMPTY)
     }
 
     /// The trap that stopped the program, if one did.
@@ -227,9 +287,9 @@ impl<'h> Context<'h> {
     }
 
     /// Records a trap and answers the halt that reports it.
-    pub const fn trap(&mut self, code: TrapCode, origin: u32) -> Halt {
+    pub const fn trap(&mut self, trap: vibra_ir::Trap, origin: u32) -> Halt {
         if self.trap.is_none() {
-            self.trap = Some(Trap { code, origin });
+            self.trap = Some(Trap { trap, origin });
         }
         Halt::Trap
     }
@@ -243,12 +303,13 @@ impl<'h> Context<'h> {
     pub fn check<T>(&mut self, value: Result<T, StoreError>) -> Done<T> {
         value.map_err(|error| match error {
             StoreError::Exhausted => Halt::Exhausted,
-            StoreError::Fault => self.trap(TrapCode::InvalidCheckedProgram, 0),
+            StoreError::Fault => self.defect(),
         })
     }
 
-    fn defect(&mut self) -> Halt {
-        self.trap(TrapCode::InvalidCheckedProgram, 0)
+    /// Records the trap of a toolchain defect, with no origin.
+    const fn defect(&mut self) -> Halt {
+        self.trap(vibra_ir::Trap::InvalidCheckedProgram, 0)
     }
 
     fn top(&mut self) -> Done<Frame> {
@@ -275,6 +336,21 @@ impl<'h> Context<'h> {
         Ok(self.top()?.function)
     }
 
+    /// The invocation of the top frame.
+    ///
+    /// # Errors
+    ///
+    /// A trap when the context has no frame.
+    pub fn invocation(&mut self) -> Done<Invocation> {
+        Ok(self.top()?.invocation)
+    }
+
+    /// The last ordinal assigned, including startup reads, or zero if none.
+    #[must_use]
+    pub const fn last_invocation(&self) -> u64 {
+        self.last_invocation
+    }
+
     /// The block that continues the top frame.
     ///
     /// # Errors
@@ -288,6 +364,10 @@ impl<'h> Context<'h> {
         match self.frames.last_mut() {
             Some(frame) => {
                 frame.resume = block;
+                #[cfg(test)]
+                if let Some(probe) = self.resume_probe {
+                    probe.set(frame.resume);
+                }
                 Ok(())
             }
             None => Err(self.defect()),
@@ -345,6 +425,7 @@ impl<'h> Context<'h> {
         slots: u32,
         dst: u32,
         global: Option<u32>,
+        invocation: Invocation,
     ) -> Done<()> {
         let bytes = FRAME_BYTES + u64::from(slots) * SLOT_BYTES;
         let charged = self.store.charge(bytes);
@@ -358,6 +439,7 @@ impl<'h> Context<'h> {
         let base = self.cells.len();
         self.cells.resize(base + count, Cell::EMPTY);
         self.frames.push(Frame {
+            invocation,
             function,
             resume: 0,
             base,
@@ -397,13 +479,32 @@ impl<'h> Context<'h> {
         Ok(())
     }
 
-    /// Pushes the entry frame of a program.
+    /// Account for the invocations already taken by startup reads before
+    /// entering the program. Zero cannot name an invocation. The caller gives
+    /// the ordinal startup reached from one; a number near the largest `u64`
+    /// is of no run, and the ordinals after it are not distinct.
+    pub(crate) fn record_startup_reads(&mut self, first_invocation: u64) -> Done<()> {
+        self.last_invocation = first_invocation
+            .checked_sub(1)
+            .ok_or_else(|| self.trap(vibra_ir::Trap::InvalidHostValue, 0))?;
+        Ok(())
+    }
+
+    /// Pushes the entry frame at the next ordinal after startup, one when
+    /// startup read nothing.
     ///
     /// # Errors
     ///
     /// The host event when the limit does not admit the frame.
     pub fn enter(&mut self, function: u32, slots: u32) -> Done<()> {
-        self.push_frame(function, slots, 0, None)
+        let entry = Invocation {
+            ordinal: self.last_invocation.saturating_add(1),
+            parent: None,
+            origin: 0,
+        };
+        self.push_frame(function, slots, 0, None, entry)?;
+        self.last_invocation = entry.ordinal;
+        Ok(())
     }
 
     /// A non-tail call of a known function: the consumed `args` become the
@@ -423,7 +524,14 @@ impl<'h> Context<'h> {
         resume: u32,
     ) -> Done<()> {
         let operands = self.take_slots(args)?;
-        self.push_call(function, slots, operands, None, dst, resume)
+        self.transfer(
+            function,
+            slots,
+            operands,
+            None,
+            Continuation::Resume { dst, resume },
+            None,
+        )
     }
 
     /// A non-tail call through the function value in the borrowed slot
@@ -431,9 +539,8 @@ impl<'h> Context<'h> {
     ///
     /// # Errors
     ///
-    /// As [`Context::call`], and the trap `@runtime.invalid-checked-program`
-    /// for a callee that is no function value or takes another number of
-    /// operands.
+    /// As [`Context::call`], and the trap of a toolchain defect for a callee
+    /// that is no function value or takes another number of operands.
     pub fn call_value(
         &mut self,
         callee: u32,
@@ -443,21 +550,14 @@ impl<'h> Context<'h> {
     ) -> Done<()> {
         let (function, slots, env) = self.callee(callee, args.len())?;
         let operands = self.take_slots(args)?;
-        self.push_call(function, slots, operands, Some(env), dst, resume)
-    }
-
-    fn push_call(
-        &mut self,
-        function: u32,
-        slots: u32,
-        operands: Vec<Cell>,
-        env: Option<Cell>,
-        dst: u32,
-        resume: u32,
-    ) -> Done<()> {
-        self.set_resume(resume)?;
-        self.push_frame(function, slots, dst, None)?;
-        self.fill(operands, env)
+        self.transfer(
+            function,
+            slots,
+            operands,
+            Some(env),
+            Continuation::Resume { dst, resume },
+            None,
+        )
     }
 
     /// A tail transfer to a known function: the callee replaces the top
@@ -468,7 +568,7 @@ impl<'h> Context<'h> {
     /// As [`Context::call`].
     pub fn tail_call(&mut self, function: u32, slots: u32, args: &[u32]) -> Done<()> {
         let operands = self.take_slots(args)?;
-        self.replace_frame(function, slots, operands, None)
+        self.transfer(function, slots, operands, None, Continuation::Tail, None)
     }
 
     /// A tail transfer through the function value in the borrowed slot
@@ -480,19 +580,157 @@ impl<'h> Context<'h> {
     pub fn tail_call_value(&mut self, callee: u32, args: &[u32]) -> Done<()> {
         let (function, slots, env) = self.callee(callee, args.len())?;
         let operands = self.take_slots(args)?;
-        self.replace_frame(function, slots, operands, Some(env))
+        self.transfer(
+            function,
+            slots,
+            operands,
+            Some(env),
+            Continuation::Tail,
+            None,
+        )
     }
 
-    fn replace_frame(
+    /// Builds a cold plan from consumed captures. The destination is
+    /// filled only after the complete object has been allocated.
+    ///
+    /// # Errors
+    ///
+    /// A defect for invalid slots or arity, or exhaustion allocating the plan.
+    pub fn plan(
+        &mut self,
+        dst: u32,
+        function: u32,
+        slots: u32,
+        captures: &[u32],
+    ) -> Done<()> {
+        if captures.len() > slots as usize
+            || captures.len() > self.top()?.slots as usize
+            || captures.contains(&dst)
+            || self.slot(dst)? != Cell::EMPTY
+        {
+            return Err(self.defect());
+        }
+        let mut cells = Vec::new();
+        cells
+            .try_reserve_exact(captures.len())
+            .map_err(|_| Halt::Exhausted)?;
+        // Check distinctness before taking any ownership. Index the
+        // bitmap by frame slot, so even a wide plan takes linear time.
+        let mut seen = Vec::new();
+        if captures.len() > 1 {
+            let count = self.top()?.slots as usize;
+            seen.try_reserve_exact(count).map_err(|_| Halt::Exhausted)?;
+            seen.resize(count, false);
+        }
+        for &slot in captures {
+            cells.push(self.slot(slot)?);
+            if let Some(used) = seen.get_mut(slot as usize)
+                && std::mem::replace(used, true)
+            {
+                return Err(self.defect());
+            }
+        }
+        let built = self.store.plan(function, slots, &cells);
+        let plan = self.check(built)?;
+        for slot in captures {
+            self.set_slot(*slot, Cell::EMPTY)?;
+        }
+        self.set_slot(dst, Cell::reference(plan))
+    }
+
+    /// Starts a new invocation of the borrowed plan and resumes the caller
+    /// at `resume` with the result in `dst`.
+    ///
+    /// # Errors
+    ///
+    /// A defect for a non-plan, or exhaustion entering the new frame.
+    pub fn await_plan(
+        &mut self,
+        plan: u32,
+        origin: u32,
+        dst: u32,
+        resume: u32,
+    ) -> Done<()> {
+        if dst == plan || self.slot(dst)? != Cell::EMPTY {
+            return Err(self.trap(vibra_ir::Trap::InvalidCheckedProgram, origin));
+        }
+        self.start_await(plan, origin, Continuation::Resume { dst, resume })
+    }
+
+    /// Replaces this activation with a fresh invocation of the plan.
+    ///
+    /// # Errors
+    ///
+    /// As [`Context::await_plan`].
+    pub fn tail_await(&mut self, plan: u32, origin: u32) -> Done<()> {
+        self.start_await(plan, origin, Continuation::Tail)
+    }
+
+    fn start_await(
+        &mut self,
+        plan: u32,
+        origin: u32,
+        continuation: Continuation,
+    ) -> Done<()> {
+        let value = self
+            .slot(plan)?
+            .as_ref()
+            .ok_or_else(|| self.trap(vibra_ir::Trap::InvalidCheckedProgram, origin))?;
+        let (function, slots, operands) =
+            self.store
+                .plan_operands(value)
+                .map_err(|error| match error {
+                    StoreError::Fault => {
+                        self.trap(vibra_ir::Trap::InvalidCheckedProgram, origin)
+                    }
+                    StoreError::Exhausted => Halt::Exhausted,
+                })?;
+        self.transfer(function, slots, operands, None, continuation, Some(origin))
+    }
+
+    /// One frame discipline for calls and awaits. Read the parent before
+    /// a tail transfer releases its frame, even when it is the last one.
+    fn transfer(
         &mut self,
         function: u32,
         slots: u32,
         operands: Vec<Cell>,
         env: Option<Cell>,
+        continuation: Continuation,
+        await_origin: Option<u32>,
     ) -> Done<()> {
-        let old = self.pop_frame()?;
-        self.push_frame(function, slots, old.dst, old.global)?;
-        self.stats.tail_transfers = self.stats.tail_transfers.saturating_add(1);
+        let caller = self.invocation()?;
+        let invocation = match await_origin {
+            None => caller,
+            Some(origin) => {
+                self.last_invocation = self.last_invocation.saturating_add(1);
+                Invocation {
+                    ordinal: self.last_invocation,
+                    parent: Some(caller.ordinal),
+                    origin,
+                }
+            }
+        };
+        let (dst, global) = match continuation {
+            Continuation::Resume { dst, resume } => {
+                self.set_resume(resume)?;
+                (dst, None)
+            }
+            Continuation::Tail => {
+                let old = self.pop_frame()?;
+                (old.dst, old.global)
+            }
+        };
+        if let Err(halt) = self.push_frame(function, slots, dst, global, invocation) {
+            for cell in operands.into_iter().chain(env) {
+                let dropped = self.store.drop_cell(cell);
+                self.check(dropped)?;
+            }
+            return Err(halt);
+        }
+        if matches!(continuation, Continuation::Tail) {
+            self.stats.tail_transfers = self.stats.tail_transfers.saturating_add(1);
+        }
         self.fill(operands, env)
     }
 
@@ -588,8 +826,8 @@ impl<'h> Context<'h> {
     /// # Errors
     ///
     /// The host event when the limit does not admit the frame, and the trap
-    /// `@runtime.invalid-checked-program` for a module value that is read
-    /// while it is being initialized, which the checker rules out.
+    /// of a toolchain defect for a module value that is read while it is being
+    /// initialized, which the checker rules out.
     pub fn global(
         &mut self,
         global: u32,
@@ -611,53 +849,12 @@ impl<'h> Context<'h> {
                     *state = Global::Evaluating;
                 }
                 self.set_resume(resume)?;
-                self.push_frame(function, slots, dst, Some(global))?;
+                let invocation = self.invocation()?;
+                self.push_frame(function, slots, dst, Some(global), invocation)?;
                 Ok(true)
             }
             Some(Global::Evaluating) | None => Err(self.defect()),
         }
-    }
-
-    /// Performs one host operation on the context's provider, exactly once:
-    /// reads the borrowed `args`, runs the operation, writes its
-    /// `(result t e)` value to `dst`, appends its audit event, and sets the
-    /// frame to continue at `resume`.
-    ///
-    /// A call that ends in a trap or in the host event appends no event, as
-    /// "The audit trace" requires.
-    ///
-    /// # Errors
-    ///
-    /// The host event when the provider or the store cannot hold the answer,
-    /// and the trap `@runtime.invalid-checked-program` at `origin` for
-    /// operands that are not what the row takes.
-    pub fn host(
-        &mut self,
-        row: &'static HostRow,
-        args: &[u32],
-        dst: u32,
-        resume: u32,
-        origin: u32,
-    ) -> Done<()> {
-        let operands = args
-            .iter()
-            .map(|slot| self.slot(*slot))
-            .collect::<Done<Vec<_>>>()?;
-        let mut values = Values::new(&mut self.store);
-        let Ok(call) = HostCall::read(row.symbol, &operands, &mut values) else {
-            return Err(self.trap(TrapCode::InvalidCheckedProgram, origin));
-        };
-        let Ok(reply) = perform(&call, self.host) else {
-            return Err(Halt::Exhausted);
-        };
-        let answer = build_reply(&reply, &mut values);
-        if let Some(error) = values.failure() {
-            return self.check(Err(error));
-        }
-        self.set_slot(dst, answer)?;
-        self.set_resume(resume)?;
-        self.audit.push(AuditEvent::completed(&call, &reply));
-        Ok(())
     }
 
     /// Writes a scalar of arena class `class` to `dst`.
@@ -681,7 +878,7 @@ impl<'h> Context<'h> {
         self.set_slot(dst, Cell::reference(value))
     }
 
-    /// Builds a `bytes` object and writes a reference to it to `dst`.
+    /// Builds a `Bytes` object and writes a reference to it to `dst`.
     ///
     /// # Errors
     ///
@@ -731,12 +928,10 @@ impl<'h> Context<'h> {
     ///
     /// # Errors
     ///
-    /// A trap for a slot outside the frame, and
-    /// `@runtime.invalid-checked-program` for an integer operation the
-    /// lowering never emits: an operand that is not a canonical value of the
-    /// type, a floating-point type, and a zero divisor. The lowering tests a
-    /// divisor and traps with `@runtime.division-by-zero` before it divides, so
-    /// this operation does not trap on a divisor itself.
+    /// A trap for a slot outside the frame, and the trap of a toolchain defect
+    /// for an integer operation the lowering never emits: an operand that is
+    /// not a canonical value of the type, and a zero divisor. The lowering
+    /// tests a divisor and branches around the division.
     pub fn scalar_op(
         &mut self,
         dst: u32,
@@ -754,8 +949,8 @@ impl<'h> Context<'h> {
             ScalarOp::I64LtS => {
                 Cell::i32(u32::from(signed(left.bits) < signed(right.bits)))
             }
-            ScalarOp::Int(int, numeric) => {
-                match arith::apply(int, numeric, left, right) {
+            ScalarOp::Int(int, integer) => {
+                match arith::apply(int, integer, left, right) {
                     Some(cell) => cell,
                     None => return Err(self.defect()),
                 }
@@ -764,13 +959,148 @@ impl<'h> Context<'h> {
         self.set_slot(dst, cell)
     }
 
+    /// Adds `token` to the tokens of this run and answers a reference to the
+    /// sealed object that names it. The caller owns the reference.
+    ///
+    /// The token stays in the context: the object holds the index of the
+    /// token in the context's table and no byte of the token.
+    ///
+    /// # Errors
+    ///
+    /// The host event when the limit or the host does not admit the object or
+    /// the table's next entry.
+    pub fn install_grant(&mut self, token: GrantToken) -> Done<Cell> {
+        let Ok(index) = u32::try_from(self.grants.len()) else {
+            return Err(Halt::Exhausted);
+        };
+        if self.grants.try_reserve(1).is_err() {
+            return Err(Halt::Exhausted);
+        }
+        let sealed = self.store.seal_grant(index);
+        let value = self.check(sealed)?;
+        self.grants.push(token);
+        Ok(Cell::reference(value))
+    }
+
+    /// The token the borrowed sealed object in `grant` names.
+    ///
+    /// This is where a value becomes a grant at the host boundary, so a value
+    /// that is none is an invalid host value and no defect of the program's
+    /// shape.
+    ///
+    /// # Errors
+    ///
+    /// The trap [`vibra_ir::Trap::InvalidHostValue`] at the current await for a
+    /// cell that holds no reference, for an object that is not sealed,
+    /// whatever its cells hold, and for an index outside the tokens of this
+    /// run.
+    pub fn token_of(&mut self, grant: Cell) -> Done<GrantToken> {
+        let token = grant
+            .as_ref()
+            .and_then(|value| self.store.grant_index(value).ok())
+            .and_then(|index| usize::try_from(index).ok())
+            .and_then(|index| self.grants.get(index));
+        match token {
+            Some(token) => Ok(*token),
+            None => {
+                let origin = self
+                    .frames
+                    .last()
+                    .map_or(0, |frame| frame.invocation.origin);
+                Err(self.trap(vibra_ir::Trap::InvalidHostValue, origin))
+            }
+        }
+    }
+
+    /// Performs one synchronous operation on borrowed slots. The complete
+    /// reply must fit before the frame advances. There is no checkpoint
+    /// between dispatch and commit.
+    ///
+    /// # Errors
+    ///
+    /// Exhaustion, an invalid program operand, or an invalid grant, reply
+    /// or receipt. A failure to accept a reply leaves its event uncommitted.
+    pub fn host(
+        &mut self,
+        op: HostOp,
+        grant: u32,
+        args: &[u32],
+        shape: ReplyShape<'_>,
+        dst: u32,
+        resume: u32,
+    ) -> Done<()> {
+        let invocation = self.invocation()?;
+        let receiver = self.slot(grant)?;
+        let token = self.token_of(receiver)?;
+        self.cell_index(dst)?;
+        let row = op.row();
+        if args.len() != row.parameters.len() {
+            return Err(self.defect());
+        }
+        let mut held = Vec::with_capacity(args.len());
+        for (param, &slot) in row.parameters.iter().zip(args) {
+            let cell = self.slot(slot)?;
+            let operand = reply::Operand::read(&self.store, param.ty, cell);
+            held.push(self.check(operand)?);
+        }
+        let arguments: Vec<_> = held.iter().map(reply::Operand::borrow).collect();
+        let origin = if invocation.origin == 0 {
+            None
+        } else {
+            let index =
+                usize::try_from(invocation.origin - 1).map_err(|_| self.defect())?;
+            let Some(span) = self.origins.get(index) else {
+                return Err(self.defect());
+            };
+            Some(span)
+        };
+        let request = HostRequest {
+            op,
+            grant: token,
+            arguments: &arguments,
+            invocation: invocation.ordinal,
+            parent: invocation.parent,
+            origin,
+            room: self.store.room(),
+        };
+        let completion = self
+            .broker
+            .host(request)
+            .map_err(|fault| self.host_fault(fault, invocation.origin))?;
+        let result = reply::accept(&mut self.store, &row, shape, completion.reply)
+            .map_err(|error| match error {
+                StoreError::Exhausted => Halt::Exhausted,
+                StoreError::Fault => {
+                    self.trap(vibra_ir::Trap::InvalidHostValue, invocation.origin)
+                }
+            })?;
+        self.set_slot(dst, result)?;
+        self.set_resume(resume)?;
+        if let Some(receipt) = completion.receipt {
+            self.broker
+                .commit(receipt)
+                .map_err(|fault| self.host_fault(fault, invocation.origin))?;
+        }
+        Ok(())
+    }
+
+    fn host_fault(&mut self, fault: HostFault, origin: u32) -> Halt {
+        match fault {
+            HostFault::MemoryExhausted => Halt::Exhausted,
+            HostFault::InvalidHostValue(_) | HostFault::ConflictingFixture(_) => {
+                self.trap(vibra_ir::Trap::InvalidHostValue, origin)
+            }
+        }
+    }
+
     /// Assembles an object of arena kind `kind` from the consumed `cells` and
     /// writes a reference to it to `dst`.
     ///
     /// # Errors
     ///
-    /// The host event when the limit does not admit the object, and a trap for
-    /// slots the frame does not hold.
+    /// The host event when the limit does not admit the object, a trap for
+    /// slots the frame does not hold, and the trap of a toolchain defect for
+    /// the sealed kind `GRANT`, which only [`Context::install_grant`] makes.
     pub fn build(
         &mut self,
         dst: u32,
@@ -797,7 +1127,8 @@ impl<'h> Context<'h> {
     ///
     /// # Errors
     ///
-    /// A trap for a slot that holds no object, or an index outside it.
+    /// A trap for a slot that holds no object, an index outside it, or a
+    /// sealed object, which has no cell a program reads.
     pub fn cell(&mut self, dst: u32, object: u32, index: u32) -> Done<()> {
         let object = self.slot(object)?;
         let store = &mut self.store;
@@ -810,8 +1141,8 @@ impl<'h> Context<'h> {
         self.set_slot(dst, cell)
     }
 
-    /// Writes the variant (or member) index of the borrowed object in `object`
-    /// to `dst` as an `I32`.
+    /// Writes the variant word of the borrowed object in `object` to `dst`
+    /// as an `I32`.
     ///
     /// # Errors
     ///
@@ -870,18 +1201,5 @@ impl<'h> Context<'h> {
             .ok()
             .and_then(|index| targets.get(index));
         Ok(*target.unwrap_or(&default))
-    }
-
-    /// Whether the entry's result, once the program is done, is the enum
-    /// value whose variant index is `err_variant`. Only the compiler knows
-    /// whether the entry returns a `result` and which variant is its `err`,
-    /// so the caller says: the context guesses nothing.
-    #[must_use]
-    pub fn result_is_variant(&self, err_variant: u32) -> bool {
-        let Some(value) = self.result.as_ref() else {
-            return false;
-        };
-        self.store.kind(value) == Ok(kind::ENUM)
-            && self.store.variant(value) == Ok(err_variant)
     }
 }

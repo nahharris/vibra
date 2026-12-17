@@ -15,7 +15,7 @@ Crates: none.
 
 | Existing | Symbol | Use |
 | --- | --- | --- |
-| `.github/workflows/ci.yml:114` | `run: cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases` | the corpus run, one of the registered commands |
+| `.github/workflows/ci.yml:221` | `run: cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases` | the corpus run, one of the registered commands |
 
 ## Files owned
 

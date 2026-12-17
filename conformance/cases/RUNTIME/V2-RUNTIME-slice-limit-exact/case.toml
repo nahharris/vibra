@@ -1,0 +1,14 @@
+id = "V2-RUNTIME-slice-limit-exact"
+rule = "V2-RUNTIME-slice-limit-exact"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "06-runtime.md#host-calls: a directory leaf limited to two invocations admits exactly the two reads, so a third dispatch would be refused"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+hostWorld = "world.vibon"
+
+[expect]
+verdict = "accepted"
+targetRun = "target-run.vibon"

@@ -1,5 +1,6 @@
 //! What a function translation shares with its neighbours: the object module,
-//! the imported routines, and the operand lists in read-only data.
+//! the imported routines, and the operand lists and the reply shapes in
+//! read-only data.
 
 use std::collections::BTreeMap;
 
@@ -94,16 +95,25 @@ impl Imports {
     }
 }
 
-/// The operand lists of a program: `u32` slot indices in read-only data, one
-/// object for each distinct list, named by the order of first use. A list is
-/// never a pointer into the stack, so the bytes of the object do not depend on
-/// where the step function runs.
-#[derive(Debug, Default)]
+/// The lists of one family a program's functions address: `u32` words in
+/// read-only data, one object for each distinct list, named by the family and
+/// the order of first use. A list is never a pointer into the stack, so the
+/// bytes of the object do not depend on where the step function runs.
+#[derive(Debug)]
 pub(crate) struct Lists {
+    family: &'static str,
     declared: BTreeMap<Vec<u32>, DataId>,
 }
 
 impl Lists {
+    /// The empty family whose objects are named `<family>_<n>`.
+    pub(crate) const fn new(family: &'static str) -> Self {
+        Self {
+            family,
+            declared: BTreeMap::new(),
+        }
+    }
+
     /// The data object holding `values`, defining it first if it is new.
     pub(crate) fn get(
         &mut self,
@@ -113,7 +123,7 @@ impl Lists {
         if let Some(known) = self.declared.get(values) {
             return Ok(*known);
         }
-        let name = format!("vibra_list_{}", self.declared.len());
+        let name = format!("{}_{}", self.family, self.declared.len());
         let id = module
             .declare_data(&name, Linkage::Local, false, false)
             .map_err(backend)?;
@@ -134,5 +144,8 @@ impl Lists {
 pub(crate) struct Services<'m> {
     pub(crate) module: &'m mut ObjectModule,
     pub(crate) imports: Imports,
+    /// The operand lists and the targets of a switch: `vibra_list_<n>`.
     pub(crate) lists: Lists,
+    /// The reply shapes of the host transfers: `vibra_shape_<n>`.
+    pub(crate) shapes: Lists,
 }

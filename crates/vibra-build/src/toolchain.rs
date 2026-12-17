@@ -3,9 +3,30 @@
 
 use std::path::{Path, PathBuf};
 
+use vibra_codegen::Target;
+
 use crate::error::BuildError;
 use crate::sources::Sources;
 use crate::system;
+
+/// The target this host links executables for, whose triple is
+/// [`Target::triple`], or the reason it has none.
+///
+/// The one target with a linker is `x86_64-pc-windows-msvc`, on a Windows
+/// host. The answer says nothing of the tools of the machine: a Windows host
+/// without them has a target, and [`Toolchain::from_machine`] names what is
+/// missing.
+///
+/// # Errors
+///
+/// The reason, on a host other than Windows.
+pub fn native_target() -> Result<Target, &'static str> {
+    if system::host_is_windows() {
+        Ok(Target::WINDOWS_X64)
+    } else {
+        Err("no native target on this platform")
+    }
+}
 
 /// The MSVC linker and the directories of the libraries it links against, as
 /// absolute paths found by [`Toolchain::discover`].

@@ -59,7 +59,7 @@ pub use nominal::{
 };
 pub use origin::SourceOrigin;
 pub use pattern::{MatchArm, Pattern};
-pub use program::CheckedProgram;
+pub use program::{Body, CheckedProgram};
 pub use signature::{
     Binder, Bound, ImplementationRecord, InterfaceKey, SignatureRecord,
 };

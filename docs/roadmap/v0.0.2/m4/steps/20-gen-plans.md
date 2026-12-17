@@ -56,14 +56,14 @@ Crates: `vibra-codegen`, `vibra-nexus-bridge`.
 
 | Rule | Positions, each with a positive and a negative row |
 | --- | --- |
-| the routines | the positions of step 17; against: a plan handle that is not a plan, a capture pointer that is null with a count, a capture count past the frame |
+| the routines | the positive positions of step 17, and its negative ones that a routine's arguments can express (a capture of the wrong class, an argument of an `await`, and a consumed plan are the verifier's alone); against: a plan handle that is not a plan, a capture pointer that is null with a count, a capture count past the frame |
 
 ## Test matrix
 
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
 | plans, both ways | positive | each positive position of step 17 on hand-written step functions and on the stepper, at both quotas | equal `Entered` values, equal sequences of ordinal and parent pairs, equal statistics | 06: "The stepper and generated code share these transfers." |
-| an `await` ends the step | positive | the listing of a function with an `await` in mid block | the call of the routine is followed by the save of the resume block and the return; no instruction between | 06: "A step runs from its saved resume block to the next checkpoint and leaves all resumable state in the context." |
+| an `await` ends the step | positive | the listing of a function with an `await` in mid block | the call of the routine takes the resume block, which the routine saves in the frame, and is followed by the return; no instruction between | 06: "A step runs from its saved resume block to the next checkpoint and leaves all resumable state in the context." |
 | no native frame per invocation | positive | a chain of 100,000 awaits, each in tail position, and 10,000 nested ones, through hand-written step functions | completes; the native stack depth at the innermost step equals the depth at the first | 06: "The dispatcher owns push, replace, and pop. No generated Vibra call consumes another native stack frame directly." |
 | misuse is a defect trap | negative | each negative position of the routines | the defect trap; the store unchanged | architecture, "What the argument does not cover" |
 | the routine table still holds | positive | the table test of step 14 over the new kinds | one method per kind on both sides | architecture, row I1 |

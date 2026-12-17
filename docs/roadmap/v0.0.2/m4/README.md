@@ -1,8 +1,8 @@
 # v0.0.2 M4: first native slice
 
-**Planned.** One slice of the new checked language runs as a linked native
-executable and agrees with the interpreter. This is the handoff to
-[v0.0.3](../../v0.0.3/README.md), not the native release.
+**Exited.** One slice of the new checked language runs as a linked native
+executable and agrees with the interpreter: [exit record](exit.md). This is
+the handoff to [v0.0.3](../../v0.0.3/README.md), not the native release.
 
 ## Scope
 
@@ -59,44 +59,44 @@ this one in the dependency graph; no two of them own one file.
 
 | Id | Name | Kind | Depends on | Can run in parallel with | Crates touched | Files owned | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 01 | [spec-batch](steps/01-spec-batch.md) | infrastructure | — | — | none (`docs/spec`, `docs/roadmap/v0.0.2/m4`) | [list](steps/01-spec-batch.md#files-owned) | planned |
-| 02 | [exec-vocabulary](steps/02-exec-vocabulary.md) | infrastructure | 01 | 03, 04, 06, 08 | `vibra-exec`, `vibra-lower`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-build`, `vibra-nexus-bridge` (its tests), `vibra-conformance` | [list](steps/02-exec-vocabulary.md#files-owned) | planned |
-| 03 | [launch-seam](steps/03-launch-seam.md) | infrastructure | 01 | 02, 04, 05, 06, 07 | `vibra-ir`, `vibra-host`, `vibra-workspace` | [list](steps/03-launch-seam.md#files-owned) | planned |
-| 04 | [harness-seam](steps/04-harness-seam.md) | infrastructure | 01 | 02, 03, 05, 07 | `vibra-conformance`, `conformance` | [list](steps/04-harness-seam.md#files-owned) | planned |
-| 05 | [nexus-rebase](steps/05-nexus-rebase.md) | infrastructure | 02 | 03, 04, 06, 08 | `vibra-nexus`, `vibra-nexus-eval`, `vibra-nexus-bridge`, `vibra-codegen`, `vibra-build`, `vibra-conformance` | [list](steps/05-nexus-rebase.md#files-owned) | planned |
-| 06 | [slice-fixture](steps/06-slice-fixture.md) | vertical | 04 | 02, 03, 05, 07 | `conformance`, `vibra-workspace` (two tests) | [list](steps/06-slice-fixture.md#files-owned) | planned |
-| 07 | [native-graph](steps/07-native-graph.md) | infrastructure | 05 | 03, 04, 06, 08 | `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`, `vibra-conformance`, `vibra-ir-v1`, `vibra-host-v1`, `vibra-native-v1`, `vibra-diagnostics-v1`, `vibra-syntax-v1` | [list](steps/07-native-graph.md#files-owned) | planned |
-| 08 | [build-identity](steps/08-build-identity.md) | vertical | 03, 06 | 02, 05, 07 | `vibra-workspace` | [list](steps/08-build-identity.md#files-owned) | planned |
-| 09 | [review-rebase](steps/09-review-rebase.md) | evidence | 06, 07, 08 | — | none | [list](steps/09-review-rebase.md#files-owned) | planned |
-| 10 | [fix-rebase](steps/10-fix-rebase.md) | evidence | 09 | — | `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`, `vibra-host`, `vibra-workspace`, `vibra-conformance`, `conformance` | [list](steps/10-fix-rebase.md#files-owned) | planned |
-| 11 | [lower-core](steps/11-lower-core.md) | vertical | 10 | 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 23 | `vibra-lower` | [list](steps/11-lower-core.md#files-owned) | planned |
-| 12 | [ir-intrinsics](steps/12-ir-intrinsics.md) | vertical | 10 | 11, 13 | `vibra-exec`, `vibra-nexus`, `vibra-nexus-eval` | [list](steps/12-ir-intrinsics.md#files-owned) | planned |
-| 13 | [launch-data](steps/13-launch-data.md) | vertical | 10 | 11, 12, 14, 15, 16, 17, 19, 21 | `vibra-host` | [list](steps/13-launch-data.md#files-owned) | planned |
-| 14 | [gen-intrinsics](steps/14-gen-intrinsics.md) | vertical | 12 | 11, 13, 15, 17, 21 | `vibra-codegen`, `vibra-nexus-bridge` | [list](steps/14-gen-intrinsics.md#files-owned) | planned |
-| 15 | [ir-grants](steps/15-ir-grants.md) | vertical | 12 | 11, 13, 14, 19 | `vibra-ir`, `vibra-exec`, `vibra-nexus`, `vibra-nexus-eval` | [list](steps/15-ir-grants.md#files-owned) | planned |
-| 16 | [gen-grants](steps/16-gen-grants.md) | vertical | 14, 15 | 11, 13, 17, 19, 21 | `vibra-codegen`, `vibra-nexus-bridge` | [list](steps/16-gen-grants.md#files-owned) | planned |
-| 17 | [ir-plans](steps/17-ir-plans.md) | vertical | 15 | 11, 13, 14, 16, 18, 19, 23 | `vibra-ir`, `vibra-exec`, `vibra-nexus`, `vibra-nexus-eval` | [list](steps/17-ir-plans.md#files-owned) | planned |
-| 18 | [descriptor-admission](steps/18-descriptor-admission.md) | vertical | 13, 16 | 11, 17, 19, 21 | `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build` | [list](steps/18-descriptor-admission.md#files-owned) | planned |
-| 19 | [lower-guards](steps/19-lower-guards.md) | vertical | 11, 14 | 13, 15, 16, 17, 18, 20, 21, 22, 23 | `vibra-lower` | [list](steps/19-lower-guards.md#files-owned) | planned |
-| 20 | [gen-plans](steps/20-gen-plans.md) | vertical | 17, 18 | 11, 19, 21, 23 | `vibra-codegen`, `vibra-nexus-bridge` | [list](steps/20-gen-plans.md#files-owned) | planned |
-| 21 | [ir-host](steps/21-ir-host.md) | vertical | 17 | 11, 13, 14, 16, 18, 19, 20, 23, 24 | `vibra-exec`, `vibra-nexus`, `vibra-nexus-eval` | [list](steps/21-ir-host.md#files-owned) | planned |
-| 22 | [gen-host](steps/22-gen-host.md) | vertical | 20, 21 | 11, 19, 23, 24 | `vibra-codegen`, `vibra-nexus-bridge` | [list](steps/22-gen-host.md#files-owned) | planned |
-| 23 | [launcher](steps/23-launcher.md) | vertical | 18 | 11, 17, 19, 20, 21, 22, 24, 25 | `vibra-nexus-bridge`, `vibra-build` | [list](steps/23-launcher.md#files-owned) | planned |
-| 24 | [lower-plans](steps/24-lower-plans.md) | vertical | 19, 20 | 21, 22, 23 | `vibra-lower` | [list](steps/24-lower-plans.md#files-owned) | planned |
-| 25 | [lower-host](steps/25-lower-host.md) | vertical | 22, 24 | 23 | `vibra-lower` | [list](steps/25-lower-host.md#files-owned) | planned |
-| 26 | [build-pipeline](steps/26-build-pipeline.md) | vertical | 08, 23, 25 | — | `vibra-build` | [list](steps/26-build-pipeline.md#files-owned) | planned |
-| 27 | [archive-link](steps/27-archive-link.md) | vertical | 26 | — | `vibra-build` | [list](steps/27-archive-link.md#files-owned) | planned |
-| 28 | [review-semantics](steps/28-review-semantics.md) | evidence | 25, 27 | — | none | [list](steps/28-review-semantics.md#files-owned) | planned |
-| 29 | [fix-semantics](steps/29-fix-semantics.md) | evidence | 28 | — | `vibra-ir`, `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`, `vibra-host` | [list](steps/29-fix-semantics.md#files-owned) | planned |
-| 30 | [stepper-executor](steps/30-stepper-executor.md) | vertical | 29 | — | `vibra-conformance`, `conformance` | [list](steps/30-stepper-executor.md#files-owned) | planned |
-| 31 | [native-executor](steps/31-native-executor.md) | vertical | 30 | — | `vibra-conformance`, `conformance` | [list](steps/31-native-executor.md#files-owned) | planned |
-| 32 | [submission-evidence](steps/32-submission-evidence.md) | evidence | 31 | 33 | `vibra-conformance` | [list](steps/32-submission-evidence.md#files-owned) | planned |
-| 33 | [gap-inventory](steps/33-gap-inventory.md) | evidence | 31 | 32 | `vibra-conformance`, `conformance` | [list](steps/33-gap-inventory.md#files-owned) | planned |
-| 34 | [review-breadth](steps/34-review-breadth.md) | evidence | 32, 33 | — | none | [list](steps/34-review-breadth.md#files-owned) | planned |
-| 35 | [fix-breadth](steps/35-fix-breadth.md) | evidence | 34 | — | `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`, `vibra-host`, `vibra-conformance`, `conformance` | [list](steps/35-fix-breadth.md#files-owned) | planned |
-| 36 | [agreement-registration](steps/36-agreement-registration.md) | evidence | 35 | — | none | [list](steps/36-agreement-registration.md#files-owned) | planned |
-| 37 | [agreement-run](steps/37-agreement-run.md) | evidence | 36 | — | none | [list](steps/37-agreement-run.md#files-owned) | planned |
-| 38 | [m4-exit](steps/38-m4-exit.md) | evidence | 37 | — | `vibra-conformance` | [list](steps/38-m4-exit.md#files-owned) | planned |
+| 01 | [spec-batch](steps/01-spec-batch.md) | infrastructure | — | — | none (`docs/spec`, `docs/roadmap/v0.0.2/m4`) | [list](steps/01-spec-batch.md#files-owned) | landed |
+| 02 | [exec-vocabulary](steps/02-exec-vocabulary.md) | infrastructure | 01 | 03, 04, 06, 08 | `vibra-exec`, `vibra-lower`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-build`, `vibra-nexus-bridge` (its tests), `vibra-conformance` | [list](steps/02-exec-vocabulary.md#files-owned) | landed |
+| 03 | [launch-seam](steps/03-launch-seam.md) | infrastructure | 01 | 02, 04, 05, 06, 07 | `vibra-ir`, `vibra-host`, `vibra-workspace` | [list](steps/03-launch-seam.md#files-owned) | landed |
+| 04 | [harness-seam](steps/04-harness-seam.md) | infrastructure | 01 | 02, 03, 05, 07 | `vibra-conformance`, `conformance` | [list](steps/04-harness-seam.md#files-owned) | landed |
+| 05 | [nexus-rebase](steps/05-nexus-rebase.md) | infrastructure | 02 | 03, 04, 06, 08 | `vibra-nexus`, `vibra-nexus-eval`, `vibra-nexus-bridge`, `vibra-codegen`, `vibra-build`, `vibra-conformance` | [list](steps/05-nexus-rebase.md#files-owned) | landed |
+| 06 | [slice-fixture](steps/06-slice-fixture.md) | vertical | 04 | 02, 03, 05, 07 | `conformance`, `vibra-workspace` (two tests) | [list](steps/06-slice-fixture.md#files-owned) | landed |
+| 07 | [native-graph](steps/07-native-graph.md) | infrastructure | 05 | 03, 04, 06, 08 | `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`, `vibra-conformance`, `vibra-ir-v1`, `vibra-host-v1`, `vibra-native-v1`, `vibra-diagnostics-v1`, `vibra-syntax-v1` | [list](steps/07-native-graph.md#files-owned) | landed |
+| 08 | [build-identity](steps/08-build-identity.md) | vertical | 03, 06 | 02, 05, 07 | `vibra-workspace` | [list](steps/08-build-identity.md#files-owned) | landed |
+| 09 | [review-rebase](steps/09-review-rebase.md) | evidence | 06, 07, 08 | — | none | [list](steps/09-review-rebase.md#files-owned) | landed |
+| 10 | [fix-rebase](steps/10-fix-rebase.md) | evidence | 09 | — | `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`, `vibra-host`, `vibra-workspace`, `vibra-conformance`, `conformance` | [list](steps/10-fix-rebase.md#files-owned) | landed |
+| 11 | [lower-core](steps/11-lower-core.md) | vertical | 10 | 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 23 | `vibra-lower` | [list](steps/11-lower-core.md#files-owned) | landed |
+| 12 | [ir-intrinsics](steps/12-ir-intrinsics.md) | vertical | 10 | 11, 13 | `vibra-exec`, `vibra-nexus`, `vibra-nexus-eval` | [list](steps/12-ir-intrinsics.md#files-owned) | landed |
+| 13 | [launch-data](steps/13-launch-data.md) | vertical | 10 | 11, 12, 14, 15, 16, 17, 19, 21 | `vibra-host` | [list](steps/13-launch-data.md#files-owned) | landed |
+| 14 | [gen-intrinsics](steps/14-gen-intrinsics.md) | vertical | 12 | 11, 13, 15, 17, 21 | `vibra-codegen`, `vibra-nexus-bridge` | [list](steps/14-gen-intrinsics.md#files-owned) | landed |
+| 15 | [ir-grants](steps/15-ir-grants.md) | vertical | 12 | 11, 13, 14, 19 | `vibra-ir`, `vibra-exec`, `vibra-nexus`, `vibra-nexus-eval` | [list](steps/15-ir-grants.md#files-owned) | landed |
+| 16 | [gen-grants](steps/16-gen-grants.md) | vertical | 14, 15 | 11, 13, 17, 19, 21 | `vibra-codegen`, `vibra-nexus-bridge` | [list](steps/16-gen-grants.md#files-owned) | landed |
+| 17 | [ir-plans](steps/17-ir-plans.md) | vertical | 15 | 11, 13, 14, 16, 18, 19, 23 | `vibra-ir`, `vibra-exec`, `vibra-nexus`, `vibra-nexus-eval` | [list](steps/17-ir-plans.md#files-owned) | landed |
+| 18 | [descriptor-admission](steps/18-descriptor-admission.md) | vertical | 13, 16 | 11, 17, 19, 21 | `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build` | [list](steps/18-descriptor-admission.md#files-owned) | landed |
+| 19 | [lower-guards](steps/19-lower-guards.md) | vertical | 11, 14 | 13, 15, 16, 17, 18, 20, 21, 22, 23 | `vibra-lower` | [list](steps/19-lower-guards.md#files-owned) | landed |
+| 20 | [gen-plans](steps/20-gen-plans.md) | vertical | 17, 18 | 11, 19, 21, 23 | `vibra-codegen`, `vibra-nexus-bridge` | [list](steps/20-gen-plans.md#files-owned) | landed |
+| 21 | [ir-host](steps/21-ir-host.md) | vertical | 17 | 11, 13, 14, 16, 18, 19, 20, 23, 24 | `vibra-exec`, `vibra-nexus`, `vibra-nexus-eval` | [list](steps/21-ir-host.md#files-owned) | landed |
+| 22 | [gen-host](steps/22-gen-host.md) | vertical | 20, 21 | 11, 19, 23, 24 | `vibra-codegen`, `vibra-nexus-bridge` | [list](steps/22-gen-host.md#files-owned) | landed |
+| 23 | [launcher](steps/23-launcher.md) | vertical | 18 | 11, 17, 19, 20, 21, 22, 24, 25 | `vibra-nexus-bridge`, `vibra-build` | [list](steps/23-launcher.md#files-owned) | landed |
+| 24 | [lower-plans](steps/24-lower-plans.md) | vertical | 19, 20 | 21, 22, 23 | `vibra-lower` | [list](steps/24-lower-plans.md#files-owned) | landed |
+| 25 | [lower-host](steps/25-lower-host.md) | vertical | 22, 24 | 23 | `vibra-lower` | [list](steps/25-lower-host.md#files-owned) | landed |
+| 26 | [build-pipeline](steps/26-build-pipeline.md) | vertical | 08, 23, 25 | — | `vibra-build` | [list](steps/26-build-pipeline.md#files-owned) | landed |
+| 27 | [archive-link](steps/27-archive-link.md) | vertical | 26 | — | `vibra-build` | [list](steps/27-archive-link.md#files-owned) | landed |
+| 28 | [review-semantics](steps/28-review-semantics.md) | evidence | 25, 27 | — | none | [list](steps/28-review-semantics.md#files-owned) | landed |
+| 29 | [fix-semantics](steps/29-fix-semantics.md) | evidence | 28 | — | `vibra-ir`, `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`, `vibra-host` | [list](steps/29-fix-semantics.md#files-owned) | landed |
+| 30 | [stepper-executor](steps/30-stepper-executor.md) | vertical | 29 | — | `vibra-conformance`, `conformance` | [list](steps/30-stepper-executor.md#files-owned) | landed |
+| 31 | [native-executor](steps/31-native-executor.md) | vertical | 30 | — | `vibra-conformance`, `conformance` | [list](steps/31-native-executor.md#files-owned) | landed |
+| 32 | [submission-evidence](steps/32-submission-evidence.md) | evidence | 31 | 33 | `vibra-conformance` | [list](steps/32-submission-evidence.md#files-owned) | landed |
+| 33 | [gap-inventory](steps/33-gap-inventory.md) | evidence | 31 | 32 | `vibra-conformance`, `conformance` | [list](steps/33-gap-inventory.md#files-owned) | landed |
+| 34 | [review-breadth](steps/34-review-breadth.md) | evidence | 32, 33 | — | none | [list](steps/34-review-breadth.md#files-owned) | landed |
+| 35 | [fix-breadth](steps/35-fix-breadth.md) | evidence | 34 | — | `vibra-exec`, `vibra-lower`, `vibra-nexus`, `vibra-nexus-eval`, `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`, `vibra-host`, `vibra-conformance`, `conformance` | [list](steps/35-fix-breadth.md#files-owned) | landed |
+| 36 | [agreement-registration](steps/36-agreement-registration.md) | evidence | 35 | — | none | [list](steps/36-agreement-registration.md#files-owned) | landed |
+| 37 | [agreement-run](steps/37-agreement-run.md) | evidence | 36 | — | none | [list](steps/37-agreement-run.md#files-owned) | landed |
+| 38 | [m4-exit](steps/38-m4-exit.md) | evidence | 37 | — | `vibra-conformance` | [list](steps/38-m4-exit.md#files-owned) | landed |
 
 ### How the steps run
 

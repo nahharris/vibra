@@ -54,6 +54,7 @@ Crates: `vibra-lower`.
 | a plan | built and awaited once; built once and awaited twice; built and never awaited; built in one function and awaited in another; against: a plan stored in a record field, which stays refused |
 | a tail `await` | the last expression of a procedure's body; against: the same under an exit guard, and followed by a use of the value |
 | a procedure's guard | false at the first `await` and true at the second, through a parameter; against: the guard evaluated at the plan's construction |
+| a bare guard of a procedure | discharged where its plan is built, beside the same source with the guard removed, compared as whole lowered programs and stepped at both quotas; against: any instruction in which the two differ |
 
 ## Test matrix
 
@@ -62,6 +63,7 @@ Crates: `vibra-lower`.
 | built once, awaited twice | positive | the shape of the fixture without its host member: a procedure that returns its argument | two invocations with distinct ordinals and the entry as parent, equal to the interpreter's, at both quotas | 06 Cold plans and invocation identity |
 | construction emits no transfer | negative | the lowered function of a body that builds three plans | three plan instructions and no Call between them | questions, Q14 |
 | a guard runs per invocation | positive | the third position | the consequence at the first `await`, the body's value at the second | 06 Callable contract execution |
+| a bare guard of a procedure adds no code | positive | the fourth position | the two lowered programs are equal once origins are erased, and end alike at both quotas | 06: "An obligation that is unproved or unsupported MUST NOT become a run-time assertion." |
 | a tail `await` is a TailCall | positive | the positive tail position, 100,000 awaits deep | completes with one frame; the parents are the reference's | 06 Tail calls |
 | a pending exit guard prevents it | negative | the tail position under an exit guard | a Call, then the exit block | 07: "A pending `ensures … else`, widening, or cleanup prevents a tail transfer." |
 | each position, stepped | positive | one program per positive position | the interpreter's value and ordinals at both quotas | 07 Differential execution |
@@ -86,8 +88,10 @@ Read: all exit 0. Platforms: the three, every row.
 
 ## Stays unavailable
 
-Host members and an entry with leaves (25); plans in data, closures over
-plans, and procedures as values, each a row of the gap inventory.
+Host members and an entry with leaves (25); records, which no value enters
+yet, a plan or another; closures over plans; and procedures as values, each a
+row of the gap inventory. A plan is a value like any other, so a case, a
+wrapper, and a list hold one.
 
 ## Excluded
 

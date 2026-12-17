@@ -1,5 +1,7 @@
-//! The launcher's `main` (decision N13): the process entry point that lives in
-//! the static archive. It is the only place that reads the process.
+//! The launcher's `main`: the process entry point that lives in the static
+//! archive. This file is the one place of the crate that names the process: it
+//! hands the program's descriptor, the arguments, and the streams to the
+//! profile the archive was built with, and answers the profile's status.
 //!
 //! The feature `library` leaves it out: a Rust binary that links this crate as
 //! a library has its own `main` and defines no `vibra_program`.
@@ -12,7 +14,9 @@ use crate::abi::VibraProgram;
 
 #[cfg(not(feature = "library"))]
 unsafe extern "C" {
-    /// Defined by the generated object.
+    /// Defined by the generated object, as read-only data that lives as long
+    /// as the process; the link fails if the object has none. It is a
+    /// `VibraProgram` only when its version is this archive's.
     static vibra_program: VibraProgram;
 }
 
@@ -23,47 +27,34 @@ pub const PROFILE: &str = if cfg!(feature = "harness") {
     "system"
 };
 
-/// The process entry point. `system`: runs the program on the system provider
-/// over the process arguments and exits with the code of the tooling chapter.
-/// With the feature `harness`: the first argument is an optional quota, the
-/// host world is read from standard input, and one observation document is
-/// written to standard output.
+/// The process entry point of both profiles. Its own parameters are not read:
+/// on Windows they hold the arguments in the code page of the process, which
+/// has no spelling for every argument.
 #[cfg(not(feature = "library"))]
 #[unsafe(no_mangle)]
 #[inline(never)]
 pub extern "C" fn main(_argc: c_int, _argv: *const *const c_char) -> c_int {
-    // SAFETY: the generated object defines `vibra_program` as a read-only
-    // `VibraProgram` that lives as long as the process; the link fails if it
-    // does not.
-    let program = unsafe { &vibra_program };
-    let arguments = std::env::args_os().skip(1).collect::<Vec<_>>();
+    // The address alone: the object may be of another version, whose
+    // descriptor has another layout, and admission reads the version first.
+    let program = &raw const vibra_program;
+    let arguments = || std::env::args_os().skip(1).collect::<Vec<_>>();
+    // SAFETY: the code generator emitted the descriptor, which begins with its
+    // version, and its tables as read-only data, and step functions that follow
+    // the contract of the routines, which is the contract of `launch_system`.
     #[cfg(not(feature = "harness"))]
-    {
-        // SAFETY: the code generator emitted the descriptor and its tables as
-        // read-only data, which is the contract of `launch_system`.
-        unsafe {
-            crate::launcher::launch_system(program, arguments, &mut std::io::stderr())
-        }
-    }
+    let status = unsafe {
+        crate::launcher::launch_system(program, arguments, &mut std::io::stderr())
+    };
+    // SAFETY: as above; the contract of `launch_harness` is the same.
     #[cfg(feature = "harness")]
-    {
-        use std::io::Read;
-        let quota = arguments
-            .first()
-            .and_then(|argument| argument.to_str())
-            .and_then(|argument| argument.parse::<u64>().ok())
-            .unwrap_or(vibra_nexus::UNBOUNDED);
-        let mut world = String::new();
-        let _ = std::io::stdin().read_to_string(&mut world);
-        // SAFETY: as above.
-        unsafe {
-            crate::harness::launch_harness(
-                program,
-                &world,
-                quota,
-                &mut std::io::stdout(),
-                &mut std::io::stderr(),
-            )
-        }
-    }
+    let status = unsafe {
+        crate::harness::launch_harness(
+            program,
+            &arguments(),
+            &mut std::io::stdin(),
+            &mut std::io::stdout(),
+            &mut std::io::stderr(),
+        )
+    };
+    status
 }

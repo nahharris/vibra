@@ -1,9 +1,12 @@
 //! [`Generated`]: an admitted program as [`vibra_nexus::Code`], so the one
 //! dispatcher [`vibra_nexus::run`] drives generated code exactly as it drives
-//! the reference stepper.
+//! the reference stepper, and the one run of an entry,
+//! [`vibra_nexus::entry::Run`], enters it as it enters the stepper's: nothing
+//! here pushes the entry's frame.
 
-use vibra_ir_v1::boundary::TrapCode;
-use vibra_nexus::{Code, Context, Halt, Step};
+use vibra_ir::Trap;
+use vibra_nexus::entry::Run;
+use vibra_nexus::{Code, Context, Step};
 
 use crate::abi::{
     NexusContext, STATUS_CONTINUE, STATUS_DONE, STATUS_EXHAUSTED, STATUS_TRAP,
@@ -36,17 +39,30 @@ impl Generated {
         self.admitted.globals()
     }
 
-    /// Pushes the entry frame.
+    /// The run of the program's entry over these functions: `quota` is the
+    /// checkpoints of one call of the dispatcher, and `limit` the bytes the
+    /// run's context admits.
     ///
-    /// # Errors
-    ///
-    /// The host event when the context's limit does not admit the frame.
-    pub fn start(&self, ctx: &mut Context<'_>) -> Result<(), Halt> {
-        let slots = usize::try_from(self.admitted.entry)
+    /// The entry's parameters, which the run fills as the first slots of the
+    /// entry's frame, and the origin table, in which it resolves a trap's
+    /// ordinal, are those the descriptor carried.
+    #[must_use]
+    pub fn entry(&self, quota: u64, limit: u64) -> Run<'_> {
+        let entry = self.admitted.entry;
+        let slots = usize::try_from(entry)
             .ok()
             .and_then(|entry| self.admitted.functions.get(entry))
             .map_or(0, |entry| entry.slots);
-        ctx.enter(self.admitted.entry, slots)
+        Run {
+            code: self,
+            entry,
+            slots,
+            quota,
+            limit,
+            globals: u32::try_from(self.globals()).unwrap_or(u32::MAX),
+            params: self.admitted.entry_params(),
+            origins: self.admitted.origins(),
+        }
     }
 }
 
@@ -63,7 +79,7 @@ impl Code for Generated {
             .filter(|info| resume < info.blocks)
             .map(|info| info.step);
         let Some(step) = step else {
-            ctx.trap(TrapCode::InvalidCheckedProgram, 0);
+            ctx.trap(Trap::InvalidCheckedProgram, 0);
             return Step::Trap;
         };
         let mut session = Session {
@@ -85,7 +101,7 @@ impl Code for Generated {
             // `STATUS_WAIT` is reserved for v0.0.4, and no other value is a
             // status: a step that answers one is a defect of the generator.
             _ => {
-                session.ctx.trap(TrapCode::InvalidCheckedProgram, 0);
+                session.ctx.trap(Trap::InvalidCheckedProgram, 0);
                 Step::Trap
             }
         }

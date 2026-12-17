@@ -64,11 +64,13 @@ Crates: `vibra-exec`, `vibra-lower`, `vibra-nexus-eval`, `vibra-codegen`,
 1. `vibra-exec`: origins are `vibra_ir::SourceOrigin`; a trap is
    `vibra_ir::Trap`; `Terminator::Host` is removed with its rule and its
    tests; an intrinsic is a row of the new compiler registry; the integer
-   types of the scalar operations are the new registry's. `ObjectKind::Array` is
+   types of the scalar operations are the new registry's (`IntegerType`,
+   which cannot express a float, so `NotAnIntegerType` leaves with the
+   union rule). `ObjectKind::Array` is
    renamed `List` and `ObjectKind::Union` is removed, with its verifier
    rule and tests. The text form follows. Invariant: the verifier's rules
-   are the same set minus the union's; every rejected-program test still
-   rejects for its own kind.
+   are the same set minus the union and float-as-integer rules; every
+   rejected-program test still rejects for its own kind.
 2. `vibra-exec`: `Inst`, `Terminator`, `Callee`, and `ObjectKind` are
    `#[non_exhaustive]`; `InstKind`, `#[non_exhaustive]` too, names every
    instruction and terminator kind, and later every property of a program
@@ -145,7 +147,7 @@ Nothing else in the workspace reaches a native crate.
 
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
-| nothing lowers | negative | one hand-built checked program per name of `form::ALL`, whose first reachable form is that one | `NotLowered` with that name; no `Program` | 06: "An executor that does not support an admitted operation MUST reject the program before running any of it." |
+| nothing lowers | negative | one hand-built checked program per first-reachable name of `form::ALL`, plus walk-order coverage of the nine prerequisite-gated names (`NEVER_FIRST`) | `NotLowered` with that name; no `Program` | 06: "An executor that does not support an admitted operation MUST reject the program before running any of it." |
 | the list is closed | positive | `form::ALL` against the variants of `Expr`, `CallTarget`, `Construction`, `FunctionBody` | one name per variant, no name without one | architecture, section 2, "The slice" |
 | unreachable forms do not refuse | negative | an entry of one literal beside an unreachable function with a `match` | the reason is the literal's name | architecture, section 2 |
 | a kind outside a list is rejected | negative | a verified program with an intrinsic instruction | the stepper and the generator answer unsupported, naming the kind; no object | 06: "It MUST reject an unsupported instruction and MUST NOT emit partial code." |
@@ -154,8 +156,8 @@ Nothing else in the workspace reaches a native crate.
 | every kind has its example | negative | `InstKind::example` of every kind, to `verify` and to `Program::kinds()`; then a copy of `InstKind::ALL` with one kind more | each verifies and holds its kind; the copy has a kind with no example and fails | questions, Q21 |
 | a trap keeps its number | positive | a program that ends in each of the two traps, to `emit`, and the listing of each | the number passed to `nexus_trap` is the one `TrapCode::from_code` reads back as the trap the program named | 06: "The observation holds the exact trap code and the source origin record, or no origin when none is known, and every executor MUST agree on them." |
 | the bridge's suite on the retyped programs | positive | the bridge's tests, the demo without its host write | pass; the removed write is listed | execution model |
-| the Host transfer is gone | negative | the text form of a program with a host terminator | a parse error of the text form | architecture, section 2 |
-| the union kind is gone | negative | the text form of a program that builds a union | a parse error of the text form | M0 native contract, section 4 |
+| the Host transfer is gone | negative | the declared variants of `Terminator` and `InstKind::ALL`, and the printed text of every `InstKind::example` | `Host` is absent from `Terminator` and `InstKind::ALL`, and no example prints a `host` terminator (`text.rs` prints only) | architecture, section 2 |
+| the union kind is gone | negative | the declared variants of `ObjectKind` and the printed text of every `InstKind::example` | `ObjectKind` lists `Tuple`, `List`, `Record`, `Enum`, `Wrapper` only, and no example prints `build Union` or `build Array` (`text.rs` prints only) | M0 native contract, section 4 |
 | the kept suites | positive | the tests of the five crates that use no host terminator | pass unchanged | execution model |
 
 ## Diagnostics and schema changes

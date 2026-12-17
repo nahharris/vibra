@@ -243,16 +243,17 @@ impl<'a> BodyChecker<'_, 'a> {
             .is_some_and(|guard| guard.consequence().is_none())
     }
 
-    /// Records the `let` pattern `pattern`, written at `span` without an
-    /// `else`, that does not cover every value of its initializer's type,
+    /// Records the `let` or `let … else` pattern `pattern`, written at `span`,
+    /// that does not cover every value of its initializer's type structurally,
     /// when the initializer `value` is a constant construction of a type
-    /// whose `where` has an `else`: the evaluation of the construction
-    /// decides it. Whether it was recorded.
+    /// whose `where` has an `else`: rule 1 evaluation of the construction
+    /// decides whether the pattern is irrefutable. Whether it was recorded.
     pub(super) fn construction_pattern(
         &mut self,
         pattern: Option<&IrPattern>,
         span: ByteSpan,
         value: Option<&Node>,
+        has_else: bool,
     ) -> bool {
         let (Some(pattern), Some(value)) = (pattern, value) else {
             return false;
@@ -282,7 +283,8 @@ impl<'a> BodyChecker<'_, 'a> {
             ty,
             span,
             pattern: pattern.clone(),
-            value: value.clone(),
+            value: Box::new(value.clone()),
+            has_else,
         });
         true
     }

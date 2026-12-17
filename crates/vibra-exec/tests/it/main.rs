@@ -1,5 +1,6 @@
 //! The `vibra-exec` integration tests: one accepted program and one rejected
-//! program for each verification rule of `vibra_exec::verify`.
+//! program for each verification rule of `vibra_exec::verify`, and the kinds
+//! of a program with their examples and rules.
 //!
 //! Run them with `cargo test --locked -p vibra-exec --test it`.
 
@@ -12,14 +13,18 @@
 )]
 
 use vibra_exec::{
-    Block, BlockId, Callee, ConstId, FuncId, Function, GlobalId, Inst, MAX_SLOTS,
-    OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator, VerifyErrorKind,
-    verify,
+    Block, BlockId, Callee, ConstId, Constant, ExpectedClass, FuncId, Function,
+    GlobalId, Inst, IntOp, MAX_SLOTS, ObjectKind, OriginId, Program, ScalarClass,
+    ScalarOp, Slot, Terminator, ValueClass, VerifyErrorKind, verify,
 };
-use vibra_ir_v1::boundary::TrapCode;
-use vibra_ir_v1::external::host::host_row;
+use vibra_ir::Trap;
+use vibra_ir::external::IntegerType;
 
+mod classes;
 mod fuzz;
+mod grants;
+mod inst_kinds;
+mod intrinsic;
 mod kinds;
 mod text;
 
@@ -32,13 +37,7 @@ fn scalar(dst: u32, bits: u64) -> Inst {
 }
 
 fn function(params: u32, env: bool, slots: u32, blocks: Vec<Block>) -> Function {
-    Function {
-        name: "f".to_owned(),
-        params,
-        env,
-        slots,
-        blocks,
-    }
+    Function::new("f", params, env, slots, blocks)
 }
 
 fn block(insts: Vec<Inst>, term: Terminator) -> Block {
@@ -50,13 +49,7 @@ fn ret(slot: u32) -> Terminator {
 }
 
 fn program(functions: Vec<Function>) -> Program {
-    Program {
-        functions,
-        entry: FuncId(0),
-        globals: Vec::new(),
-        constants: Vec::new(),
-        origins: Vec::new(),
-    }
+    Program::new(functions, FuncId(0))
 }
 
 /// A program of one entry function with `slots` slots and these blocks.
@@ -117,17 +110,28 @@ fn verified_wraps_exactly_the_programs_that_verify() {
 }
 
 #[test]
-fn v1_roots_exist_and_take_no_operands() {
+fn v1_roots_exist_and_take_only_the_entry_parameters() {
     assert_eq!(rejected(&program(Vec::new())), VerifyErrorKind::NoFunctions);
 
     let mut missing = entry(1, vec![block(vec![scalar(0, 0)], ret(0))]);
     missing.entry = FuncId(9);
     assert_eq!(rejected(&missing), VerifyErrorKind::MissingRoot(FuncId(9)));
 
+    // An entry takes no environment: nothing builds a function value of it.
+    let closure = program(vec![function(0, true, 1, vec![block(Vec::new(), ret(0))])]);
+    assert_eq!(
+        rejected(&closure),
+        VerifyErrorKind::RootTakesOperands(FuncId(0))
+    );
+
+    // An entry of one parameter in a program that carries no entry parameter.
     let takes = program(vec![function(1, false, 1, vec![block(Vec::new(), ret(0))])]);
     assert_eq!(
         rejected(&takes),
-        VerifyErrorKind::RootTakesOperands(FuncId(0))
+        VerifyErrorKind::EntryParamCount {
+            expected: 1,
+            found: 0
+        }
     );
 
     let mut initializer = entry(1, vec![block(vec![scalar(0, 0)], ret(0))]);
@@ -135,6 +139,18 @@ fn v1_roots_exist_and_take_no_operands() {
     assert_eq!(
         rejected(&initializer),
         VerifyErrorKind::MissingRoot(FuncId(4))
+    );
+
+    // An initializer takes no parameter, whatever the entry takes.
+    let takes_one = || function(1, false, 1, vec![block(Vec::new(), ret(0))]);
+    let parameterised = program(vec![
+        function(0, false, 1, vec![block(vec![scalar(0, 0)], ret(0))]),
+        takes_one(),
+    ])
+    .with_globals(vec![FuncId(1)]);
+    assert_eq!(
+        rejected(&parameterised),
+        VerifyErrorKind::RootTakesOperands(FuncId(1))
     );
 }
 
@@ -225,7 +241,7 @@ fn v3_every_name_exists() {
         vec![block(
             Vec::new(),
             Terminator::Trap {
-                code: TrapCode::DivisionByZero,
+                trap: Trap::InvalidCheckedProgram,
                 origin: OriginId(1),
             },
         )],
@@ -312,20 +328,31 @@ fn v4_operand_counts_and_environments_agree() {
         }
     );
 
-    // An integer operation passes exactly two operands at every integer type,
-    // and names an integer type.
+    // An integer operation passes exactly two operands of its operand classes
+    // at every integer type.
+    let typed_scalar = |dst: u32, class: ScalarClass| Inst::Scalar {
+        dst: Slot(dst),
+        class,
+        bits: 0,
+    };
+    let opposite = |class: ScalarClass| match class {
+        ScalarClass::I32 => ScalarClass::I64,
+        ScalarClass::I64 | ScalarClass::F32 | ScalarClass::F64 => ScalarClass::I32,
+    };
     for numeric in vibra_exec::INTEGER_TYPES {
         for int in vibra_exec::IntOp::ALL {
-            let build = |args: Vec<Slot>| {
+            let scalar_op = ScalarOp::Int(int, numeric);
+            let [left_class, right_class] = scalar_op.operand_classes();
+            let build = |left: ScalarClass, right: ScalarClass, args: Vec<Slot>| {
                 entry(
                     3,
                     vec![block(
                         vec![
-                            scalar(0, 0),
-                            scalar(1, 0),
+                            typed_scalar(0, left),
+                            typed_scalar(1, right),
                             Inst::Op {
                                 dst: Slot(2),
-                                op: ScalarOp::Int(int, numeric),
+                                op: scalar_op,
                                 args,
                             },
                         ],
@@ -333,16 +360,47 @@ fn v4_operand_counts_and_environments_agree() {
                     )],
                 )
             };
-            assert_eq!(verify(&build(vec![Slot(0), Slot(1)])), Ok(()));
             assert_eq!(
-                rejected(&build(vec![Slot(0)])),
+                verify(&build(left_class, right_class, vec![Slot(0), Slot(1)])),
+                Ok(())
+            );
+            assert_eq!(
+                rejected(&build(
+                    opposite(left_class),
+                    right_class,
+                    vec![Slot(0), Slot(1)]
+                )),
+                VerifyErrorKind::ClassMismatch {
+                    slot: Slot(0),
+                    expected: ExpectedClass::Scalar(left_class),
+                    found: ValueClass::Scalar(opposite(left_class)),
+                }
+            );
+            assert_eq!(
+                rejected(&build(
+                    left_class,
+                    opposite(right_class),
+                    vec![Slot(0), Slot(1)]
+                )),
+                VerifyErrorKind::ClassMismatch {
+                    slot: Slot(1),
+                    expected: ExpectedClass::Scalar(right_class),
+                    found: ValueClass::Scalar(opposite(right_class)),
+                }
+            );
+            assert_eq!(
+                rejected(&build(left_class, right_class, vec![Slot(0)])),
                 VerifyErrorKind::Arity {
                     expected: 2,
                     found: 1
                 }
             );
             assert_eq!(
-                rejected(&build(vec![Slot(0), Slot(1), Slot(0)])),
+                rejected(&build(
+                    left_class,
+                    right_class,
+                    vec![Slot(0), Slot(1), Slot(0)]
+                )),
                 VerifyErrorKind::Arity {
                     expected: 2,
                     found: 3
@@ -350,30 +408,6 @@ fn v4_operand_counts_and_environments_agree() {
             );
         }
     }
-
-    let host = entry(
-        1,
-        vec![
-            block(
-                Vec::new(),
-                Terminator::Host {
-                    row: host_row("io.stdout-text").unwrap(),
-                    args: Vec::new(),
-                    dst: Slot(0),
-                    resume: BlockId(1),
-                    origin: OriginId::NONE,
-                },
-            ),
-            block(Vec::new(), ret(0)),
-        ],
-    );
-    assert_eq!(
-        rejected(&host),
-        VerifyErrorKind::Arity {
-            expected: 1,
-            found: 0
-        }
-    );
 }
 
 #[test]
@@ -478,4 +512,378 @@ fn v6_a_loop_reaches_a_fixed_point() {
         ],
     );
     assert_eq!(verify(&looping), Ok(()));
+}
+
+#[test]
+fn v4_scalar_classes_are_checked_through_transfers_and_joins() {
+    let i32_scalar = |dst: u32, bits: u64| Inst::Scalar {
+        dst: Slot(dst),
+        class: ScalarClass::I32,
+        bits,
+    };
+    let add_i64 = ScalarOp::Int(IntOp::Add, IntegerType::I64);
+    let add_i32 = ScalarOp::Int(IntOp::Add, IntegerType::I32);
+
+    // Direct mismatch: I32 operand under Int(Add, I64).
+    let direct_mismatch = entry(
+        3,
+        vec![block(
+            vec![
+                i32_scalar(0, 7),
+                scalar(1, 7),
+                Inst::Op {
+                    dst: Slot(2),
+                    op: add_i64,
+                    args: vec![Slot(0), Slot(1)],
+                },
+            ],
+            ret(2),
+        )],
+    );
+    assert_eq!(
+        rejected(&direct_mismatch),
+        VerifyErrorKind::ClassMismatch {
+            slot: Slot(0),
+            expected: ExpectedClass::Scalar(ScalarClass::I64),
+            found: ValueClass::Scalar(ScalarClass::I32),
+        }
+    );
+
+    // Copy and Move preserve the operand class.
+    let copy_move_mismatch = entry(
+        5,
+        vec![block(
+            vec![
+                i32_scalar(0, 7),
+                Inst::Copy {
+                    dst: Slot(1),
+                    src: Slot(0),
+                },
+                Inst::Move {
+                    dst: Slot(2),
+                    src: Slot(1),
+                },
+                scalar(3, 1),
+                Inst::Op {
+                    dst: Slot(4),
+                    op: add_i64,
+                    args: vec![Slot(2), Slot(3)],
+                },
+            ],
+            ret(4),
+        )],
+    );
+    assert_eq!(
+        rejected(&copy_move_mismatch),
+        VerifyErrorKind::ClassMismatch {
+            slot: Slot(2),
+            expected: ExpectedClass::Scalar(ScalarClass::I64),
+            found: ValueClass::Scalar(ScalarClass::I32),
+        }
+    );
+
+    // Control-flow join of I32 on one path and I64 on the other is rejected
+    // when used under an I64 operation.
+    let join_mismatch = entry(
+        4,
+        vec![
+            block(
+                vec![i32_scalar(0, 1)],
+                Terminator::Branch {
+                    cond: Slot(0),
+                    then_block: BlockId(1),
+                    else_block: BlockId(2),
+                },
+            ),
+            block(vec![i32_scalar(1, 2)], Terminator::Jump(BlockId(3))),
+            block(vec![scalar(1, 3)], Terminator::Jump(BlockId(3))),
+            block(
+                vec![
+                    scalar(2, 4),
+                    Inst::Op {
+                        dst: Slot(3),
+                        op: add_i64,
+                        args: vec![Slot(1), Slot(2)],
+                    },
+                ],
+                ret(3),
+            ),
+        ],
+    );
+    assert_eq!(
+        rejected(&join_mismatch),
+        VerifyErrorKind::ClassMismatch {
+            slot: Slot(1),
+            expected: ExpectedClass::Scalar(ScalarClass::I64),
+            found: ValueClass::Scalar(ScalarClass::I32),
+        }
+    );
+
+    // Direct call and tail call transfer parameter class constraints.
+    let expects_i64 = || {
+        function(
+            1,
+            false,
+            3,
+            vec![block(
+                vec![
+                    scalar(1, 1),
+                    Inst::Op {
+                        dst: Slot(2),
+                        op: add_i64,
+                        args: vec![Slot(0), Slot(1)],
+                    },
+                ],
+                ret(2),
+            )],
+        )
+    };
+    let direct_call_mismatch = program(vec![
+        function(
+            0,
+            false,
+            2,
+            vec![
+                block(
+                    vec![i32_scalar(0, 5)],
+                    Terminator::Call {
+                        callee: Callee::Direct(FuncId(1)),
+                        args: vec![Slot(0)],
+                        dst: Slot(1),
+                        resume: BlockId(1),
+                    },
+                ),
+                block(Vec::new(), ret(1)),
+            ],
+        ),
+        expects_i64(),
+    ]);
+    assert_eq!(
+        rejected(&direct_call_mismatch),
+        VerifyErrorKind::ClassMismatch {
+            slot: Slot(0),
+            expected: ExpectedClass::Scalar(ScalarClass::I64),
+            found: ValueClass::Scalar(ScalarClass::I32),
+        }
+    );
+
+    let direct_tail_mismatch = program(vec![
+        function(
+            0,
+            false,
+            1,
+            vec![block(
+                vec![i32_scalar(0, 5)],
+                Terminator::TailCall {
+                    callee: Callee::Direct(FuncId(1)),
+                    args: vec![Slot(0)],
+                },
+            )],
+        ),
+        expects_i64(),
+    ]);
+    assert_eq!(
+        rejected(&direct_tail_mismatch),
+        VerifyErrorKind::ClassMismatch {
+            slot: Slot(0),
+            expected: ExpectedClass::Scalar(ScalarClass::I64),
+            found: ValueClass::Scalar(ScalarClass::I32),
+        }
+    );
+
+    // Direct call return class and global return class flow into the caller.
+    let returns_i32 =
+        || function(0, false, 1, vec![block(vec![i32_scalar(0, 9)], ret(0))]);
+    let call_return_mismatch = program(vec![
+        function(
+            0,
+            false,
+            3,
+            vec![
+                block(
+                    Vec::new(),
+                    Terminator::Call {
+                        callee: Callee::Direct(FuncId(1)),
+                        args: Vec::new(),
+                        dst: Slot(0),
+                        resume: BlockId(1),
+                    },
+                ),
+                block(
+                    vec![
+                        scalar(1, 1),
+                        Inst::Op {
+                            dst: Slot(2),
+                            op: add_i64,
+                            args: vec![Slot(0), Slot(1)],
+                        },
+                    ],
+                    ret(2),
+                ),
+            ],
+        ),
+        returns_i32(),
+    ]);
+    assert_eq!(
+        rejected(&call_return_mismatch),
+        VerifyErrorKind::ClassMismatch {
+            slot: Slot(0),
+            expected: ExpectedClass::Scalar(ScalarClass::I64),
+            found: ValueClass::Scalar(ScalarClass::I32),
+        }
+    );
+
+    let global_return_mismatch = program(vec![
+        function(
+            0,
+            false,
+            3,
+            vec![
+                block(
+                    Vec::new(),
+                    Terminator::Global {
+                        global: GlobalId(0),
+                        dst: Slot(0),
+                        resume: BlockId(1),
+                    },
+                ),
+                block(
+                    vec![
+                        scalar(1, 1),
+                        Inst::Op {
+                            dst: Slot(2),
+                            op: add_i64,
+                            args: vec![Slot(0), Slot(1)],
+                        },
+                    ],
+                    ret(2),
+                ),
+            ],
+        ),
+        returns_i32(),
+    ])
+    .with_globals(vec![FuncId(1)]);
+    assert_eq!(
+        rejected(&global_return_mismatch),
+        VerifyErrorKind::ClassMismatch {
+            slot: Slot(0),
+            expected: ExpectedClass::Scalar(ScalarClass::I64),
+            found: ValueClass::Scalar(ScalarClass::I32),
+        }
+    );
+
+    // Reference passed to scalar op is rejected.
+    let ref_to_op = entry(
+        3,
+        vec![block(
+            vec![
+                Inst::Constant {
+                    dst: Slot(0),
+                    constant: ConstId(0),
+                },
+                scalar(1, 1),
+                Inst::Op {
+                    dst: Slot(2),
+                    op: add_i64,
+                    args: vec![Slot(0), Slot(1)],
+                },
+            ],
+            ret(2),
+        )],
+    )
+    .with_constants(vec![Constant::Str("x".to_owned())]);
+    assert_eq!(
+        rejected(&ref_to_op),
+        VerifyErrorKind::ClassMismatch {
+            slot: Slot(0),
+            expected: ExpectedClass::Scalar(ScalarClass::I64),
+            found: ValueClass::Ref,
+        }
+    );
+
+    // Conflicting uses of one parameter inside a single function are rejected.
+    let conflicting_param = program(vec![
+        function(0, false, 1, vec![block(vec![scalar(0, 0)], ret(0))]),
+        function(
+            1,
+            false,
+            5,
+            vec![block(
+                vec![
+                    i32_scalar(1, 1),
+                    Inst::Op {
+                        dst: Slot(2),
+                        op: add_i32,
+                        args: vec![Slot(0), Slot(1)],
+                    },
+                    scalar(3, 1),
+                    Inst::Op {
+                        dst: Slot(4),
+                        op: add_i64,
+                        args: vec![Slot(0), Slot(3)],
+                    },
+                ],
+                ret(4),
+            )],
+        ),
+    ]);
+    assert_eq!(
+        rejected(&conflicting_param),
+        VerifyErrorKind::ClassMismatch {
+            slot: Slot(0),
+            expected: ExpectedClass::Scalar(ScalarClass::I64),
+            found: ValueClass::Scalar(ScalarClass::I32),
+        }
+    );
+
+    // A polymorphic identity function called at both I32 and I64 still verifies.
+    let polymorphic_identity = program(vec![
+        function(
+            0,
+            false,
+            6,
+            vec![
+                block(
+                    vec![i32_scalar(0, 3)],
+                    Terminator::Call {
+                        callee: Callee::Direct(FuncId(1)),
+                        args: vec![Slot(0)],
+                        dst: Slot(1),
+                        resume: BlockId(1),
+                    },
+                ),
+                block(
+                    vec![
+                        i32_scalar(2, 4),
+                        Inst::Op {
+                            dst: Slot(3),
+                            op: add_i32,
+                            args: vec![Slot(1), Slot(2)],
+                        },
+                        scalar(4, 5),
+                    ],
+                    Terminator::Call {
+                        callee: Callee::Direct(FuncId(1)),
+                        args: vec![Slot(4)],
+                        dst: Slot(5),
+                        resume: BlockId(2),
+                    },
+                ),
+                block(
+                    vec![
+                        Inst::Drop { slot: Slot(0) },
+                        Inst::Build {
+                            dst: Slot(0),
+                            kind: ObjectKind::Tuple,
+                            variant: 0,
+                            cells: vec![Slot(3), Slot(5)],
+                        },
+                    ],
+                    ret(0),
+                ),
+            ],
+        ),
+        function(1, false, 1, vec![block(Vec::new(), ret(0))]),
+    ]);
+    assert_eq!(verify(&polymorphic_identity), Ok(()));
 }

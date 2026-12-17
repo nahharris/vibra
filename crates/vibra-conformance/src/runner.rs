@@ -9,10 +9,11 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use vibra_diagnostics::DiagnosticCode;
-use vibra_syntax::DataValue;
+use vibra_host::launch::decode_target_run;
 
 use crate::corpus::{Case, Corpus};
 use crate::manifest::{CaseExpectations, Verdict};
+use crate::observation::clear_startup_failure_messages;
 use crate::profile::{CaseObservation, ConformanceProfile};
 use crate::standard::{DispatchResult, ProfileDispatcher};
 
@@ -407,20 +408,62 @@ fn matches(
         else {
             return Err(format!("the handler produced no {key} observation"));
         };
-        let same = match key {
-            "formatted" => actual.as_bytes() == snapshot.as_slice(),
-            "targetRun" => same_document(
-                path,
-                &without_failure_messages(&snapshot),
-                &String::from_utf8_lossy(&without_failure_messages(actual.as_bytes())),
-            )?,
-            _ => same_document(path, &snapshot, actual)?,
-        };
-        if !same {
-            return Err(format!("{key} snapshot mismatch (`{path}`)"));
+        match key {
+            "formatted" => {
+                if actual.as_bytes() != snapshot.as_slice() {
+                    return Err(format!("{key} snapshot mismatch (`{path}`)"));
+                }
+            }
+            "targetRun" => {
+                if let Some(difference) = crate::differential::compare_with_path(
+                    Some(path),
+                    &snapshot,
+                    actual,
+                )? {
+                    return Err(format!(
+                        "{key} snapshot mismatch (`{path}`): first difference at {difference}"
+                    ));
+                }
+            }
+            _ => {
+                if !same_document(path, &snapshot, actual)? {
+                    let expected_text = String::from_utf8_lossy(&snapshot);
+                    let difference =
+                        crate::differential::first_difference(&expected_text, actual);
+                    return Err(format!(
+                        "{key} snapshot mismatch (`{path}`): first difference at {difference}"
+                    ));
+                }
+            }
         }
     }
     Ok(())
+}
+
+/// Whether two `@targetRun.v2` observation documents are equal as decoded
+/// values once only the `message` text of each valid `@startup` event's
+/// `failure` record is projected away.
+///
+/// Both documents are decoded and validated under the `@targetRun.v2` and
+/// `@auditTrace.v2` schemas before comparison. Chapter 06 places a startup
+/// failure's `message` string outside the contract: conformance compares the
+/// record by its fields and its `code` only. The corpus runner and the
+/// differential harness both call this function, so there is one comparison.
+///
+/// # Errors
+///
+/// Returns an error message when either document is not a valid `@targetRun.v2`
+/// document under its schema.
+pub fn same_observation(
+    path: Option<&str>,
+    expected: &[u8],
+    observed: &str,
+) -> Result<bool, String> {
+    let mut left = decode_target_run(path.or(Some("<expected>")), expected)?;
+    let mut right = decode_target_run(Some("<observed>"), observed.as_bytes())?;
+    clear_startup_failure_messages(&mut left);
+    clear_startup_failure_messages(&mut right);
+    Ok(left == right)
 }
 
 /// Whether a VIBON snapshot and an observation are one decoded value.
@@ -429,7 +472,11 @@ fn matches(
 /// the formatter's output, not a persistent observation. Every other snapshot
 /// is a VIBON document of a format of "Persistent observations", compared as
 /// its decoded value, so the layout of a snapshot file is free.
-fn same_document(path: &str, snapshot: &[u8], actual: &str) -> Result<bool, String> {
+pub(crate) fn same_document(
+    path: &str,
+    snapshot: &[u8],
+    actual: &str,
+) -> Result<bool, String> {
     let expected = vibra_syntax::parse_data(Some(path), snapshot);
     let Some(expected) = expected.value() else {
         return Err(format!(
@@ -448,55 +495,4 @@ fn same_document(path: &str, snapshot: &[u8], actual: &str) -> Result<bool, Stri
         ));
     };
     Ok(expected.decoded_eq(observed))
-}
-
-/// A `@targetRun.v2` document with the `message` of every `failure` record
-/// written as `""`: a startup failure is compared by its code and its
-/// fields, and its message is text for a person, as a diagnostic's is. A
-/// document that does not decode is returned as it is.
-fn without_failure_messages(document: &[u8]) -> Vec<u8> {
-    let parsed = vibra_syntax::parse_data(None, document);
-    let Some(root) = parsed.value() else {
-        return document.to_vec();
-    };
-    let mut messages = Vec::new();
-    let mut pending = vec![root];
-    while let Some(node) = pending.pop() {
-        match node.value() {
-            DataValue::Record(fields) => {
-                for field in fields {
-                    if field.name() == "failure"
-                        && let DataValue::Record(failure) = field.value().value()
-                    {
-                        messages.extend(
-                            failure
-                                .iter()
-                                .filter(|field| field.name() == "message")
-                                .map(|field| field.value().span()),
-                        );
-                    }
-                    pending.push(field.value());
-                }
-            }
-            DataValue::List(items) | DataValue::Tuple(items) => pending.extend(items),
-            DataValue::Dict(entries) => {
-                pending.extend(
-                    entries
-                        .iter()
-                        .flat_map(|entry| [entry.key(), entry.value()]),
-                );
-            }
-            _ => {}
-        }
-    }
-    messages.sort_by_key(|span| span.start());
-    let mut written = Vec::with_capacity(document.len());
-    let mut at = 0;
-    for span in messages {
-        written.extend_from_slice(document.get(at..span.start()).unwrap_or_default());
-        written.extend_from_slice(b"\"\"");
-        at = span.end();
-    }
-    written.extend_from_slice(document.get(at..).unwrap_or_default());
-    written
 }

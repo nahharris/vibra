@@ -21,9 +21,10 @@ use crate::external::CompilerIntrinsic;
 use crate::external::host::{HostOp, TestWorldOp};
 use crate::instantiation::{check_built_dicts, check_instantiations};
 use crate::{
-    Constant, ExitGuard, FnType, Guard, Implementation, InterfaceDefinition, IrError,
-    Library, LibraryTypes, Node, OpenScope, Row, SignatureRecord, SourceOrigin,
-    Substitution, Type, TypeBody, TypeDefinition, TypeId,
+    Constant, ContractCall, ExitGuard, FnType, Guard, Implementation,
+    InterfaceDefinition, IrError, Library, LibraryTypes, Node, OpenScope, Row,
+    SignatureRecord, SourceOrigin, Substitution, Type, TypeBody, TypeDefinition,
+    TypeId, select_implementation,
 };
 
 /// A module value: an immutable, typed, lazily initialized `let`.
@@ -183,10 +184,16 @@ pub enum Callable {
 pub struct Facts {
     /// The module values it reads.
     pub reads: BTreeSet<usize>,
-    /// The functions it enters directly: direct calls, every implementation
-    /// and default a contract call may select, the invariant predicates of
-    /// its constructions, and the `Ordered.compare` members a dict uses.
+    /// The functions it enters directly. A static contract call contributes
+    /// only its selected member. Other contract calls contribute every
+    /// implementation and default the member may select. Also includes
+    /// direct calls, invariant predicates and a dict's `Ordered.compare` members.
     pub calls: BTreeSet<usize>,
+    /// Entry reachability distinguishes unconditional edges from members
+    /// reachable only when a model is widened to their host interface.
+    pub(crate) unconditional: BTreeSet<usize>,
+    pub(crate) models: BTreeMap<TypeId, BTreeSet<usize>>,
+    pub(crate) widenings: BTreeSet<TypeId>,
     /// The callables it creates as values, each with its type.
     pub values: Vec<(Callable, Type)>,
     /// The callee type of each call of a value: a call through a callable
@@ -197,6 +204,30 @@ pub struct Facts {
 }
 
 impl Facts {
+    pub(crate) fn enter(&mut self, targets: impl IntoIterator<Item = usize>) {
+        for target in targets {
+            self.calls.insert(target);
+            self.unconditional.insert(target);
+        }
+    }
+
+    pub(crate) fn dispatch(&mut self, tables: &Tables<'_>, call: &ContractCall) {
+        let mut targets = contract_targets(tables, call);
+        if let Some(grant) = grant_target(tables, call) {
+            self.enter([grant]);
+            targets.remove(&grant);
+            if !targets.is_empty() {
+                self.calls.extend(&targets);
+                self.models
+                    .entry(call.interface.clone())
+                    .or_default()
+                    .extend(targets);
+            }
+        } else {
+            self.enter(targets);
+        }
+    }
+
     fn rebase(&mut self, by: usize) {
         for (callable, _) in &mut self.values {
             if let Callable::Closure(index) = callable {
@@ -366,8 +397,79 @@ pub(crate) struct Gathered {
     pub(crate) closures: Vec<(Type, Facts)>,
 }
 
-/// The functions a contract call of `member` on `interface` may select.
+/// A closed dispatch key selects one implementation. An interface value
+/// carries its evidence at runtime, unless the only value it can hold is a
+/// sealed grant. Structural conformance without a named implementation can
+/// involve several component implementations.
+fn static_target(tables: &Tables<'_>, call: &ContractCall) -> Option<usize> {
+    if call.receiver.is_open() || call.arguments.iter().any(Type::is_open) {
+        return None;
+    }
+    if call.receiver.is_interface_value() {
+        return sealed_target(tables, call);
+    }
+    let (implementation, _) = select_implementation(
+        tables.implementations,
+        &call.receiver,
+        &call.interface,
+        &call.arguments,
+        |_, _, _| None,
+    )
+    .ok()??;
+    implementation.member(&call.member).or_else(|| {
+        tables
+            .interfaces
+            .get(&call.interface)?
+            .member(&call.member)?
+            .default
+    })
+}
+
+/// The host-bound member a call on an interface value enters when no type of
+/// the set implements the interface. A host-bound member is the
+/// implementation of sealed grants, so a grant is then the only value the
+/// receiver can be. One implementation is enough to leave the choice to the
+/// value: a package's in-memory model of an interface is held as that
+/// interface too (`docs/spec/03-effects.md`, "Operation interfaces").
+fn sealed_target(tables: &Tables<'_>, call: &ContractCall) -> Option<usize> {
+    let implemented = tables
+        .implementations
+        .iter()
+        .any(|implementation| implementation.contract().interface == call.interface);
+    if implemented {
+        return None;
+    }
+    grant_target(tables, call)
+}
+
+/// A closed call whose receiver can only be a grant or a widened model.
+fn grant_target(tables: &Tables<'_>, call: &ContractCall) -> Option<usize> {
+    if !call.receiver.is_interface_value()
+        || call.receiver.is_open()
+        || call.arguments.iter().any(Type::is_open)
+    {
+        return None;
+    }
+    let default = tables
+        .interfaces
+        .get(&call.interface)?
+        .member(&call.member)?
+        .default;
+    default.filter(|_| host_bound(tables, default))
+}
+
 pub(crate) fn contract_targets(
+    tables: &Tables<'_>,
+    call: &ContractCall,
+) -> BTreeSet<usize> {
+    match static_target(tables, call) {
+        Some(target) => BTreeSet::from([target]),
+        None => all_member_targets(tables, &call.interface, &call.member),
+    }
+}
+
+/// Dynamic calls and implicit dictionary comparisons have no single target.
+fn all_member_targets(
     tables: &Tables<'_>,
     interface: &TypeId,
     member: &str,
@@ -393,7 +495,7 @@ pub(crate) fn ordered_targets(tables: &Tables<'_>) -> BTreeSet<usize> {
     tables
         .library
         .get(Library::Ordered)
-        .map(|ordered| contract_targets(tables, ordered, "compare"))
+        .map(|ordered| all_member_targets(tables, ordered, "compare"))
         .unwrap_or_default()
 }
 
@@ -647,7 +749,7 @@ impl CheckedModuleSet {
     fn check_constant(&self, constant: &Constant) -> Result<(), IrError> {
         self.tables()
             .check_type(constant.value_type(), OpenScope::Closed)?;
-        check_encodable("a constant", constant.value_type(), &self.interfaces)?;
+        check_encodable("a constant", constant.value_type(), &self.tables())?;
         encode_value(constant.value(), constant.value_type(), &self.table)
             .map(drop)
             .map_err(|error| IrError::InvalidExpression(format!("a constant: {error}")))
@@ -940,7 +1042,7 @@ impl CheckedModuleSet {
                 }
                 checker.check_built_dict(*intrinsic, type_arguments)?;
                 if *intrinsic == CompilerIntrinsic::DictFromList {
-                    gathered.facts.calls.extend(ordered_targets(tables));
+                    gathered.facts.enter(ordered_targets(tables));
                 }
                 let parameters = row
                     .parameters
@@ -1030,6 +1132,26 @@ impl CheckedModuleSet {
     #[must_use]
     pub fn implementations(&self) -> &[Implementation] {
         &self.implementations
+    }
+
+    /// The function selected by a checked contract call when dispatch is
+    /// static, including an inherited default.
+    #[must_use]
+    pub fn static_contract_target(&self, call: &ContractCall) -> Option<usize> {
+        static_target(&self.tables(), call)
+    }
+
+    pub(crate) fn entry_target(
+        &self,
+        call: &ContractCall,
+        widened: &BTreeSet<TypeId>,
+    ) -> Option<usize> {
+        if !widened.contains(&call.interface)
+            && let Some(grant) = grant_target(&self.tables(), call)
+        {
+            return Some(grant);
+        }
+        self.static_contract_target(call)
     }
 
     /// The static dependency edges of every body.

@@ -10,7 +10,14 @@ publish.workspace = true
 
 [dependencies]
 vibra-exec.workspace = true
-vibra-ir-v1.workspace = true
+vibra-ir.workspace = true
+
+[dev-dependencies]
+vibra-diagnostics.workspace = true
+vibra-host.workspace = true
+vibra-nexus.workspace = true
+vibra-nexus-eval.workspace = true
+vibra-workspace.workspace = true
 
 [lints]
 workspace = true

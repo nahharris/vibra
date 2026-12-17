@@ -1,0 +1,525 @@
+//! The rule of the intrinsic instruction: the row is a row of the registry;
+//! for a row of `INTRINSIC_ROWS` the operand count and the cell class of each
+//! operand are the row's; the destination is empty; and an operand that was
+//! consumed is not read again.
+//!
+//! `docs/spec/06-runtime.md`, "Native execution": "A new IR operation arrives
+//! together with its verification rule, its accepted and rejected tests, its
+//! stepper semantics, and its code generation."
+
+use vibra_exec::{
+    BlockId, Callee, ExpectedClass, FuncId, INTRINSIC_ROWS, Inst, InstKind, ObjectKind,
+    OriginId, Program, ScalarClass, Slot, Terminator, ValueClass, VerifyErrorKind,
+    intrinsic_rule, verify,
+};
+use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
+
+use super::{block, entry, function, program, rejected, ret};
+
+const BYTE: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I32);
+const BOOL: ValueClass = ValueClass::Scalar(ScalarClass::I32);
+
+/// What the registry and the cell layout say of each row with a rule, written
+/// here by hand and not read from the crate: `fs.validNames` is
+/// `Fn({List(Str)} Bool)` and `u8.equal` is `Fn({U8 U8} Bool)`; a `List` is a
+/// reference, a `U8` an `I32` cell, and a `Bool` an `I32` cell of `0` or `1`.
+///
+/// A row of `INTRINSIC_ROWS` this table does not name stops every test of
+/// this file, so a row cannot gain a rule without its programs.
+fn owed(row: CompilerIntrinsic) -> (Vec<ExpectedClass>, ValueClass) {
+    match row.symbol().as_str() {
+        "fs.validNames" => (vec![ExpectedClass::Ref], BOOL),
+        "u8.equal" => (vec![BYTE, BYTE], BOOL),
+        other => panic!("`{other}` has a rule and no programs in this suite"),
+    }
+}
+
+/// One instruction that leaves a value of `class` in `slot`: a scalar, or an
+/// empty list for a reference.
+fn value(slot: u32, class: ValueClass) -> Inst {
+    match class {
+        ValueClass::Scalar(class) => Inst::Scalar {
+            dst: Slot(slot),
+            class,
+            bits: 7,
+        },
+        ValueClass::Ref => Inst::Build {
+            dst: Slot(slot),
+            kind: ObjectKind::List,
+            variant: 0,
+            cells: Vec::new(),
+        },
+    }
+}
+
+/// A value class that satisfies `class`.
+fn fitting(class: ExpectedClass) -> ValueClass {
+    match class {
+        ExpectedClass::Scalar(class) => ValueClass::Scalar(class),
+        ExpectedClass::IntScalar => ValueClass::Scalar(ScalarClass::I32),
+        ExpectedClass::Ref | ExpectedClass::Object | ExpectedClass::Plan => {
+            ValueClass::Ref
+        }
+    }
+}
+
+/// The value classes that violate `class`: every class but the one owed.
+fn unfitting(class: ExpectedClass) -> Vec<ValueClass> {
+    [
+        ValueClass::Scalar(ScalarClass::I32),
+        ValueClass::Scalar(ScalarClass::I64),
+        ValueClass::Scalar(ScalarClass::F32),
+        ValueClass::Scalar(ScalarClass::F64),
+        ValueClass::Ref,
+    ]
+    .into_iter()
+    .filter(|found| *found != fitting(class))
+    .collect()
+}
+
+fn slot_of(position: usize) -> u32 {
+    u32::try_from(position).unwrap()
+}
+
+/// The frame every program of [`Case`] runs in: one slot per operand, then
+/// the destination, then two spare slots.
+struct Case {
+    row: CompilerIntrinsic,
+    classes: Vec<ExpectedClass>,
+}
+
+impl Case {
+    fn new(row: CompilerIntrinsic) -> Self {
+        Self {
+            row,
+            classes: owed(row).0,
+        }
+    }
+
+    fn count(&self) -> u32 {
+        slot_of(self.classes.len())
+    }
+
+    fn dst(&self) -> u32 {
+        self.count()
+    }
+
+    fn spare(&self) -> u32 {
+        self.count() + 1
+    }
+
+    fn slots(&self) -> u32 {
+        self.count() + 3
+    }
+
+    /// The operands, each of the class the row owes, in slots `0..count`.
+    fn operands(&self) -> Vec<Inst> {
+        self.classes
+            .iter()
+            .enumerate()
+            .map(|(position, class)| value(slot_of(position), fitting(*class)))
+            .collect()
+    }
+
+    fn args(&self) -> Vec<Slot> {
+        (0..self.count()).map(Slot).collect()
+    }
+
+    fn inst(&self, row: CompilerIntrinsic, args: Vec<Slot>) -> Inst {
+        Inst::Intrinsic {
+            dst: Slot(self.dst()),
+            intrinsic: row,
+            args,
+            origin: OriginId::NONE,
+        }
+    }
+
+    /// `setup`, then the instruction over `args`, then a return of its result.
+    fn program(&self, mut setup: Vec<Inst>, args: Vec<Slot>) -> Program {
+        setup.push(self.inst(self.row, args));
+        entry(self.slots(), vec![block(setup, ret(self.dst()))])
+    }
+
+    fn accepted(&self) -> Program {
+        self.program(self.operands(), self.args())
+    }
+}
+
+fn assert_rejected(program: &Program, expected: &VerifyErrorKind, what: &str) {
+    assert_eq!(&rejected(program), expected, "{what}:\n{program}");
+}
+
+fn assert_accepted(program: &Program, what: &str) {
+    assert_eq!(verify(program), Ok(()), "{what}:\n{program}");
+}
+
+/// `ATK-native-verify-intrinsic`: one hand-built program per rejection of the
+/// rule, each rejected for exactly its kind, beside an accepted twin.
+#[test]
+fn atk_native_verify_intrinsic() {
+    let mut scalar_for_reference = 0;
+    for row in INTRINSIC_ROWS {
+        let case = Case::new(*row);
+        let name = row.symbol();
+        let count = case.classes.len();
+
+        // Each row accepted, with exactly its operands.
+        assert_accepted(&case.accepted(), &name);
+
+        // An unregistered row in the place of the row.
+        let unregistered = CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Neg);
+        let mut replaced = case.operands();
+        replaced.push(case.inst(unregistered, case.args()));
+        assert_rejected(
+            &entry(case.slots(), vec![block(replaced, ret(case.dst()))]),
+            &VerifyErrorKind::UnknownIntrinsic(unregistered),
+            &format!("{name}: an unregistered row"),
+        );
+
+        // One operand too few.
+        let mut fewer = case.args();
+        fewer.pop();
+        assert_rejected(
+            &case.program(case.operands(), fewer),
+            &VerifyErrorKind::Arity {
+                expected: count,
+                found: count - 1,
+            },
+            &format!("{name}: one operand too few"),
+        );
+
+        // One operand too many: the extra operand is full and of the first
+        // operand's class, so only its count is wrong.
+        let mut setup = case.operands();
+        setup.push(value(case.spare(), fitting(case.classes[0])));
+        let mut more = case.args();
+        more.push(Slot(case.spare()));
+        assert_rejected(
+            &case.program(setup.clone(), more),
+            &VerifyErrorKind::Arity {
+                expected: count,
+                found: count + 1,
+            },
+            &format!("{name}: one operand too many"),
+        );
+        // The twin: the same frame, the extra slot not passed.
+        assert_accepted(&case.program(setup, case.args()), &name);
+
+        for (position, class) in case.classes.iter().enumerate() {
+            let slot = Slot(slot_of(position));
+
+            // A value of every other class at this position.
+            for found in unfitting(*class) {
+                let mut setup = case.operands();
+                setup[position] = value(slot.0, found);
+                assert_rejected(
+                    &case.program(setup, case.args()),
+                    &VerifyErrorKind::ClassMismatch {
+                        slot,
+                        expected: *class,
+                        found,
+                    },
+                    &format!("{name}: {found:?} at operand {position}"),
+                );
+                if *class == ExpectedClass::Ref
+                    && matches!(found, ValueClass::Scalar(_))
+                {
+                    scalar_for_reference += 1;
+                }
+            }
+
+            // The class is the value's, wherever it was written: a scalar
+            // moved into the operand's slot is still a scalar.
+            let wrong = unfitting(*class)[0];
+            let mut setup = case.operands();
+            setup[position] = value(case.spare(), wrong);
+            setup.push(Inst::Move {
+                dst: slot,
+                src: Slot(case.spare()),
+            });
+            assert_rejected(
+                &case.program(setup, case.args()),
+                &VerifyErrorKind::ClassMismatch {
+                    slot,
+                    expected: *class,
+                    found: wrong,
+                },
+                &format!("{name}: a moved {wrong:?} at operand {position}"),
+            );
+
+            // A consumed operand reused: the operand was moved away, so its
+            // slot is empty where the instruction reads it.
+            let mut setup = case.operands();
+            setup.push(Inst::Move {
+                dst: Slot(case.spare()),
+                src: slot,
+            });
+            assert_rejected(
+                &case.program(setup.clone(), case.args()),
+                &VerifyErrorKind::ReadOfEmpty(slot),
+                &format!("{name}: operand {position} consumed before"),
+            );
+            // The twin reads the value where it now is.
+            let mut args = case.args();
+            args[position] = Slot(case.spare());
+            assert_accepted(&case.program(setup, args), &name);
+        }
+
+        // A full destination.
+        let mut setup = case.operands();
+        setup.push(value(case.dst(), BOOL));
+        assert_rejected(
+            &case.program(setup, case.args()),
+            &VerifyErrorKind::WriteOfFull(Slot(case.dst())),
+            &format!("{name}: a full destination"),
+        );
+
+        // The operands are borrowed: a second instruction reads them again.
+        let mut twice = case.operands();
+        twice.push(case.inst(*row, case.args()));
+        twice.push(Inst::Intrinsic {
+            dst: Slot(case.spare()),
+            intrinsic: *row,
+            args: case.args(),
+            origin: OriginId::NONE,
+        });
+        assert_accepted(
+            &entry(case.slots(), vec![block(twice, ret(case.dst()))]),
+            &format!("{name}: read twice"),
+        );
+    }
+    assert!(
+        scalar_for_reference > 0,
+        "no row owes a reference, so no scalar stood where one is owed"
+    );
+}
+
+/// The class of a result is the rule's: it is accepted where that class is
+/// owed and rejected where another is.
+#[test]
+fn the_result_of_a_row_has_the_class_of_its_rule() {
+    for row in INTRINSIC_ROWS {
+        let case = Case::new(*row);
+        let (_, result) = owed(*row);
+        assert_eq!(result, BOOL, "{}", row.symbol());
+        let mut insts = case.operands();
+        insts.push(case.inst(*row, case.args()));
+
+        // A `Bool` selects a branch.
+        let branch = entry(
+            case.slots(),
+            vec![
+                block(
+                    insts.clone(),
+                    Terminator::Branch {
+                        cond: Slot(case.dst()),
+                        then_block: BlockId(1),
+                        else_block: BlockId(2),
+                    },
+                ),
+                block(Vec::new(), ret(case.dst())),
+                block(Vec::new(), ret(case.dst())),
+            ],
+        );
+        assert_accepted(&branch, &row.symbol());
+
+        // It is no object: a read of one of its cells is rejected.
+        insts.push(Inst::Cell {
+            dst: Slot(case.spare()),
+            object: Slot(case.dst()),
+            index: 0,
+        });
+        assert_rejected(
+            &entry(case.slots(), vec![block(insts, ret(case.spare()))]),
+            &VerifyErrorKind::ClassMismatch {
+                slot: Slot(case.dst()),
+                expected: ExpectedClass::Object,
+                found: result,
+            },
+            &row.symbol(),
+        );
+    }
+}
+
+/// The class of an operand is checked through a call: a function that passes
+/// its parameter to a row owes its caller the row's class.
+#[test]
+fn an_operand_class_is_owed_by_the_caller_of_a_function_that_passes_its_parameter() {
+    let checks = |argument: ValueClass| {
+        program(vec![
+            function(
+                0,
+                false,
+                2,
+                vec![
+                    block(
+                        vec![value(0, argument)],
+                        Terminator::Call {
+                            callee: Callee::Direct(FuncId(1)),
+                            args: vec![Slot(0)],
+                            dst: Slot(1),
+                            resume: BlockId(1),
+                        },
+                    ),
+                    block(Vec::new(), ret(1)),
+                ],
+            ),
+            function(
+                1,
+                false,
+                2,
+                vec![block(
+                    vec![Inst::Intrinsic {
+                        dst: Slot(1),
+                        intrinsic: CompilerIntrinsic::FsValidNames,
+                        args: vec![Slot(0)],
+                        origin: OriginId::NONE,
+                    }],
+                    ret(1),
+                )],
+            ),
+        ])
+    };
+    assert_accepted(&checks(ValueClass::Ref), "a list");
+    let scalar = ValueClass::Scalar(ScalarClass::I64);
+    let error = verify(&checks(scalar)).expect_err("a scalar is no list");
+    assert_eq!(error.function, Some(FuncId(0)), "the caller owes the class");
+    assert_eq!(
+        error.kind,
+        VerifyErrorKind::ClassMismatch {
+            slot: Slot(0),
+            expected: ExpectedClass::Ref,
+            found: scalar,
+        }
+    );
+}
+
+/// `INTRINSIC_ROWS` is exactly the rows that have a rule, each is a row of the
+/// registry, and each rule is what the registry's signature and the cell
+/// layout give.
+#[test]
+fn the_rows_with_a_rule_are_the_two_of_the_slice() {
+    let symbols: Vec<String> = INTRINSIC_ROWS.iter().map(|row| row.symbol()).collect();
+    assert_eq!(symbols, ["fs.validNames", "u8.equal"]);
+    for row in CompilerIntrinsic::all() {
+        assert_eq!(
+            intrinsic_rule(row).is_some(),
+            INTRINSIC_ROWS.contains(&row),
+            "{}",
+            row.symbol()
+        );
+    }
+    for row in INTRINSIC_ROWS {
+        assert!(row.is_row(), "{}", row.symbol());
+        let rule = intrinsic_rule(*row).expect("a row of the list has a rule");
+        let (operands, result) = owed(*row);
+        assert_eq!(rule.operands, operands, "{}", row.symbol());
+        assert_eq!(rule.result, result, "{}", row.symbol());
+        // The operand count is the registry's parameter count.
+        let (parameters, _) = row.signature();
+        assert_eq!(rule.operands.len(), parameters.len(), "{}", row.symbol());
+    }
+    // A value that is no row has no rule.
+    let no_row = CompilerIntrinsic::Convert(IntegerType::I32, IntegerType::I32);
+    assert!(!no_row.is_row());
+    assert_eq!(intrinsic_rule(no_row), None);
+}
+
+#[test]
+fn the_example_of_the_intrinsic_kind_uses_a_row_with_a_rule() {
+    let example = InstKind::Intrinsic.example();
+    let rows: Vec<CompilerIntrinsic> = example
+        .functions
+        .iter()
+        .flat_map(|function| &function.blocks)
+        .flat_map(|block| &block.insts)
+        .filter_map(|inst| match inst {
+            Inst::Intrinsic { intrinsic, .. } => Some(*intrinsic),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(rows.len(), 1, "{example}");
+    assert!(INTRINSIC_ROWS.contains(&rows[0]), "{example}");
+}
+
+/// Every value that names no row is rejected, whatever its operands; the row
+/// beside it in the registry is not.
+#[test]
+fn a_value_that_names_no_row_is_rejected() {
+    let over_one_operand = |row: CompilerIntrinsic| {
+        entry(
+            2,
+            vec![block(
+                vec![
+                    value(0, ValueClass::Scalar(ScalarClass::I32)),
+                    Inst::Intrinsic {
+                        dst: Slot(1),
+                        intrinsic: row,
+                        args: vec![Slot(0)],
+                        origin: OriginId::NONE,
+                    },
+                ],
+                ret(1),
+            )],
+        )
+    };
+    let mut unregistered = Vec::new();
+    for integer in IntegerType::ALL {
+        unregistered.push(CompilerIntrinsic::Convert(integer, integer));
+        if !integer.is_signed() {
+            unregistered.push(CompilerIntrinsic::Integer(integer, IntegerOp::Neg));
+            unregistered
+                .push(CompilerIntrinsic::Integer(integer, IntegerOp::NegChecked));
+        }
+    }
+    assert_eq!(unregistered.len(), 8 + 2 * 4);
+    for row in unregistered {
+        assert!(!CompilerIntrinsic::all().contains(&row), "{row:?}");
+        assert_rejected(
+            &over_one_operand(row),
+            &VerifyErrorKind::UnknownIntrinsic(row),
+            &format!("{row:?}"),
+        );
+    }
+    for row in [
+        CompilerIntrinsic::Integer(IntegerType::I8, IntegerOp::Neg),
+        CompilerIntrinsic::Convert(IntegerType::U8, IntegerType::I8),
+    ] {
+        assert!(CompilerIntrinsic::all().contains(&row), "{row:?}");
+        assert_accepted(&over_one_operand(row), &row.symbol());
+    }
+}
+
+/// A row of the registry outside `INTRINSIC_ROWS` has no rule: its operands
+/// are read, its destination is written, and nothing is known of its classes
+/// or its count. An executor rejects the program by the row's name.
+#[test]
+fn a_registered_row_without_a_rule_is_checked_for_occupancy_only() {
+    let row = CompilerIntrinsic::StrLength;
+    assert!(row.is_row());
+    assert!(!INTRINSIC_ROWS.contains(&row));
+    let over = |setup: Vec<Inst>, args: &[u32], dst: u32| {
+        let mut insts = setup;
+        insts.push(Inst::Intrinsic {
+            dst: Slot(dst),
+            intrinsic: row,
+            args: args.iter().copied().map(Slot).collect(),
+            origin: OriginId::NONE,
+        });
+        entry(4, vec![block(insts, ret(dst))])
+    };
+    let scalar = || value(0, ValueClass::Scalar(ScalarClass::F64));
+    assert_accepted(&over(vec![scalar()], &[0], 3), "one operand of any class");
+    assert_accepted(&over(vec![scalar()], &[], 3), "no operand");
+    assert_accepted(&over(vec![scalar()], &[0, 0, 0], 3), "three operands");
+    assert_rejected(
+        &over(vec![scalar()], &[1], 3),
+        &VerifyErrorKind::ReadOfEmpty(Slot(1)),
+        "an empty operand",
+    );
+    assert_rejected(
+        &over(vec![scalar()], &[0], 0),
+        &VerifyErrorKind::WriteOfFull(Slot(0)),
+        "a full destination",
+    );
+}

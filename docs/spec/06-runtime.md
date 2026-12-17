@@ -1330,7 +1330,9 @@ The host registry is major 2 and starts at 2.0.
   that is incompatible with the old one. An implementation MUST NOT
   silently reinterpret an old import or descriptor.
 - A build records the exact symbols it requires and the derived registry
-  minor: the greatest `since` among them, or zero for none.
+  minor: the greatest `since` among them, or zero for none. The symbols a
+  build requires are the host operations of the members reachable from its
+  entry and those its startup plan performs.
 - A runtime supports major M, minor N only if it implements every required
   row with the same meaning. A higher required minor, or a different major,
   MUST fail admission before any startup or program action.
@@ -1772,6 +1774,9 @@ endings, writing the diagnostic to standard error:
 | a failed startup | 1003 |
 | refused admission | 1004 |
 
+The diagnostic is one line: its code, its message, and its location when one
+is known.
+
 Linux and macOS give a process eight bits of exit status; their rule is
 fixed by the native release, v0.0.3, which qualifies those platforms.
 `run`, `test`, and `eval` execute on the interpreter and need no linker.
@@ -1838,10 +1843,10 @@ transfers: Call, TailCall, Return, Host, and Global.
 - Generated objects link with a static runtime archive that contains the
   Nexus kernel, the shared host and native implementations, and the
   launcher.
-- One reviewed bridge is the only place in the workspace's source that
-  contains unsafe or foreign-ABI operations. This restriction is not a
-  proof that dependencies, the linker, the operating system, or native
-  drivers are safe.
+- The bridge and the file-scope adapter are the only places in the
+  workspace's source that contain unsafe or foreign-ABI operations. This
+  restriction is not a proof that dependencies, the linker, the operating
+  system, or native drivers are safe.
 - Generated code names slots and calls runtime routines. Private layout
   and broker internals are not an ABI for source.
 
@@ -1860,7 +1865,8 @@ binding policy requirements.
 **Profiles and platforms.**
 
 - The shipped launcher uses the system profile and the approved binding
-  recipes.
+  recipes. The executable carries the canonical bytes of each approved
+  recipe and reads no recipe, world, quota, or limit from its environment.
 - A separate test archive may provide a harness profile, with deterministic
   worlds and a versioned observation document. Native tests in it are
   parity instruments. They do not make `vibra test` run natively.

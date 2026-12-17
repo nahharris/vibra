@@ -1,376 +1,265 @@
-//! The `harness` launcher profile (decision N18), compiled only with the cargo
-//! feature `harness`.
+//! The `harness` launcher profile, compiled only with the cargo feature
+//! `harness`. The shipped archive does not contain this module.
 //!
-//! It takes a `@host-world.v1` document and a quota, runs the program, and
-//! writes one observation document. The document is internal to the
-//! conformance runner and unversioned. The shipped archive does not contain
-//! this module, so a shipped launcher has no way to select a host world.
+//! It is a parity instrument: it launches a program through
+//! [`crate::launch`], as the `system` profile does, on a deterministic world
+//! read from standard input, and says what the launch did.
 //!
-//! # The observation document
-//!
-//! ```text
-//! (record outcome: @completed|@program-failed|@trapped|@memory-exhausted|@refused
-//!         result: @void-or-ok|@err|@none
-//!         trap: @runtime.<code>|@none  origin: <ordinal>
-//!         audit: (record format: @audit-trace.v1 events: (array ...))
-//!         counters: (record yields: <n> peak-frames: <n> tail-transfers: <n>
-//!                           peak-live: <n> live: <n>)|@none
-//!         value: <node>|@none)
-//! ```
-//!
-//! `result` says only whether the entry returned `err`. `value` is the entry's
-//! result exactly as the context's store holds it, described without types, and
-//! is present when the run completed or ended in `program-failed`. `counters`
-//! is present when a context ran: the number of times the dispatcher yielded
-//! (with quota 1, one for each checkpoint but the last), the most frames held
-//! at once, the tail transfers performed, the most bytes of values and frames
-//! ever live, and the bytes live at the end (the result is still held then).
-//! The context does not tell what its module values keep, so that counter is
-//! absent.
-//!
-//! # The dump of a value
-//!
-//! A node is a VIBON record whose first field is `node:`. The bits of a scalar
-//! are an unsigned decimal inside a string, because a `u64` does not fit a
-//! VIBON integer; `variant` and `kind` are bare non-negative integers:
-//!
-//! ```text
-//! (record node: @scalar class: @i32|@i64|@f32|@f64 bits: "<u64 decimal>")
-//! (record node: @str value: "<text>")      ; the text is the canonical string
-//! (record node: @atom value: "<text>")     ; of `vibra_ir_v1::canonical_string`
-//! (record node: @bytes hex: "<lowercase hex>")
-//! (record node: @function)                 ; opaque: nothing of it is read
-//! (record node: @object kind: @tuple|@array|@dict|@record|@enum|@wrapper|@union
-//!         variant: <u32> cells: (array <node>...))
-//! (record node: @unknown kind: <u8>)       ; a kind this dumper does not know
-//! (record node: @fault)                    ; a handle or layout the store refuses
-//! (record node: @truncated)                ; a bound was reached
-//! ```
-//!
-//! The dump names a scalar's class and bits, never a type: a `bool` is an
-//! `@object` of kind `@enum` and a `u8` is an `@i32` scalar, and it is the
-//! reader of the conformance runner that gives them their meaning. Shared
-//! structure is dumped once for each place it is reached.
-//!
-//! The dump is bounded by [`MAX_DEPTH`] levels, [`MAX_NODES`] nodes, and
-//! [`MAX_PAYLOAD`] bytes of text (as UTF-8) and byte strings together. A node
-//! that would pass a bound is written as `@truncated`, and an object that runs
-//! out of budget between two cells ends its `cells` there with one `@truncated`
-//! node. A reader treats a `@truncated` node as a result it cannot observe.
+//! - **Arguments.** The quota, `one` or `unbounded`, and then, optionally, the
+//!   limit of the context in bytes, a decimal number. Without it the limit is
+//!   [`SYSTEM_MEMORY_LIMIT`].
+//! - **Standard input.** One `@hostWorld.v2` document of at most [`MAX_WORLD`]
+//!   bytes.
+//! - **Standard output.** One `@targetRun.v2` document, the one
+//!   [`vibra_host::launch::document`] writes for every executor, and nothing
+//!   else. A refused descriptor has none: nothing of it was launched.
+//! - **Standard error.** The lines of [`crate::launch`], and then one line
+//!   with the counters of the context and the dispatches of the entry. The
+//!   conformance harness reads it: the yields show that the run had its quota,
+//!   and the dispatches that no operation was submitted twice.
+//! - **Status.** [`crate::exit_status`] of the ending. An input that is no
+//!   world, or an argument the harness does not know, is no ending of a
+//!   program, since none was admitted: the status is [`HARNESS_FAILURE`].
 
-use std::fmt::Write as _;
-use std::io::Write;
+use std::convert::Infallible;
+use std::ffi::OsString;
+use std::io::{Read, Write};
+use std::ops::Range;
 
-use vibra_host_v1::{HostWorld, WorldProvider, trace_to_vibon};
-use vibra_ir_v1::arena::{class, kind};
-use vibra_ir_v1::canonical_string;
-use vibra_nexus::{Cell, Context, Store};
+use vibra_host::driver::Driver;
+use vibra_host::launch::{Dispatch, Observation, Watched, document, observed};
+use vibra_host::recipe::BindingPlan;
+use vibra_host::world::{HostWorld, Output, WorldDriver, decode_world};
+use vibra_ir::authority::HostContext;
+use vibra_ir::authority::{Entered, Entry, GrantToken};
+use vibra_nexus::entry::Run;
+use vibra_nexus::{Context, Stats, UNBOUNDED};
 
 use crate::abi::VibraProgram;
-use crate::admission::admit;
 use crate::launcher::{
-    Execution, Finished, SYSTEM_MEMORY_LIMIT, refused, run_admitted, trap_atom,
+    Ended, Exit, Left, SYSTEM_MEMORY_LIMIT, exit_status, launch, write_line,
 };
 
-/// Exit code of a harness launch whose input was not a host world.
-pub const EXIT_INVALID_INPUT: i32 = 2;
+/// The status of the harness for a failure of its own: outside the
+/// application codes and outside the four statuses of an executable's endings,
+/// so that no reader of a status takes it for either.
+pub const HARNESS_FAILURE: i32 = 1000;
 
-/// The deepest level of a dump: the root is level 0. This is the depth the
-/// conformance reader follows.
-pub const MAX_DEPTH: usize = 64;
-/// The most nodes a dump holds.
-pub const MAX_NODES: usize = 65_536;
-/// The most bytes of text (as UTF-8) and byte strings a dump holds, together.
-pub const MAX_PAYLOAD: usize = 1 << 20;
+/// The most bytes of standard input the harness reads for a world.
+pub const MAX_WORLD: u64 = 64 * 1024 * 1024;
 
-/// The node that stands for what a bound cut off.
-const TRUNCATED: &str = "(record node: @truncated)";
-/// The node that stands for what the store does not admit.
-const FAULT: &str = "(record node: @fault)";
-
-/// The counters of one run.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Counters {
-    /// Times the dispatcher yielded.
-    pub yields: u64,
-    /// The most frames held at once.
-    pub peak_frames: u64,
-    /// Tail transfers performed.
-    pub tail_transfers: u64,
-    /// The most bytes of values and frames ever live.
-    pub peak_live: u64,
-    /// The bytes live now.
-    pub live: u64,
+/// The run of an entry that keeps what its context counted.
+#[derive(Debug)]
+struct Counted<'p> {
+    run: Run<'p>,
+    counters: Option<Counters>,
 }
 
-/// What the harness reads from the context of a run that ended.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Observed {
-    /// The counters of the run.
-    pub counters: Counters,
-    /// The dump of the entry's result, for a run that returned one.
-    pub value: Option<String>,
+/// What a context counted until the entry ended.
+#[derive(Clone, Copy, Debug)]
+struct Counters {
+    stats: Stats,
+    peak: u64,
+    live: u64,
 }
 
-/// The counters of `ctx`.
-#[must_use]
-pub fn counters(ctx: &Context<'_>) -> Counters {
-    let stats = ctx.stats();
-    Counters {
-        yields: stats.yields,
-        peak_frames: u64::try_from(stats.max_depth).unwrap_or(u64::MAX),
-        tail_transfers: stats.tail_transfers,
-        peak_live: ctx.peak_size(),
-        live: ctx.live_size(),
+impl Entry for Counted<'_> {
+    type Other = Infallible;
+
+    fn enter(
+        &mut self,
+        bindings: &[(String, Option<GrantToken>)],
+        first_invocation: u64,
+        host: &mut dyn HostContext,
+    ) -> Result<Entered, Self::Other> {
+        let globals = usize::try_from(self.run.globals).unwrap_or(usize::MAX);
+        let mut ctx = Context::new(self.run.limit, globals, host);
+        let entered = self.run.enter_in_at(&mut ctx, bindings, first_invocation);
+        self.counters = Some(Counters {
+            stats: ctx.stats(),
+            peak: ctx.peak_size(),
+            live: ctx.live_size(),
+        });
+        Ok(entered)
     }
 }
 
-/// Reads what the harness reports from a context whose run ended with
-/// `finished`. Reading takes no reference and releases none: the context's
-/// live size is the same before and after.
-pub fn observe(ctx: &mut Context<'_>, finished: &Finished) -> Observed {
-    let result = ctx.result();
-    let value = matches!(finished, Finished::Completed | Finished::ProgramFailed)
-        .then(|| dump_value(ctx.store(), result));
-    Observed {
-        counters: counters(ctx),
-        value,
-    }
-}
-
-/// The dump of the value `cell` holds, in the grammar of the module
-/// documentation. The cell stays owned by the caller.
-///
-/// The walk terminates because a value is immutable once built and a value
-/// cannot refer to itself (`docs/spec/06-runtime.md`; the store's own
-/// reclamation depends on it), so following the cells of an object reaches
-/// only values built before it. Termination does not rest on that: every step
-/// down is counted against [`MAX_DEPTH`] and every node against [`MAX_NODES`].
-#[must_use]
-pub fn dump_value(store: &Store, cell: Cell) -> String {
-    let mut dumper = Dumper {
-        store,
-        out: String::new(),
-        nodes: 0,
-        payload: 0,
-    };
-    dumper.cell(cell, 0);
-    dumper.out
-}
-
-struct Dumper<'a> {
-    store: &'a Store,
-    out: String,
-    nodes: usize,
-    payload: usize,
-}
-
-impl Dumper<'_> {
-    const fn spent(&self) -> bool {
-        self.nodes >= MAX_NODES || self.payload > MAX_PAYLOAD
-    }
-
-    fn cell(&mut self, cell: Cell, depth: usize) {
-        if depth > MAX_DEPTH || self.spent() {
-            self.out.push_str(TRUNCATED);
-            return;
-        }
-        self.nodes += 1;
-        match cell.as_ref() {
-            None => self.scalar(cell),
-            Some(value) => self.value(value, depth),
-        }
-    }
-
-    fn scalar(&mut self, cell: Cell) {
-        let class = match cell.class {
-            class::I32 => "i32",
-            class::I64 => "i64",
-            class::F32 => "f32",
-            class::F64 => "f64",
-            _ => {
-                self.out.push_str(FAULT);
-                return;
-            }
-        };
-        let _ = write!(
-            self.out,
-            "(record node: @scalar class: @{class} bits: \"{}\")",
-            cell.bits
-        );
-    }
-
-    fn value(&mut self, value: vibra_nexus::Ref, depth: usize) {
-        let Ok(code) = self.store.kind(value) else {
-            self.out.push_str(FAULT);
-            return;
-        };
-        match code {
-            kind::ATOM | kind::STR => {
-                let Ok(text) = self.store.text(value) else {
-                    self.out.push_str(FAULT);
-                    return;
-                };
-                if !self.take(text.len()) {
-                    return;
-                }
-                let node = if code == kind::ATOM { "atom" } else { "str" };
-                let _ = write!(
-                    self.out,
-                    "(record node: @{node} value: {})",
-                    canonical_string(&text)
-                );
-            }
-            kind::BYTES => {
-                let Ok(bytes) = self.store.byte_values(value) else {
-                    self.out.push_str(FAULT);
-                    return;
-                };
-                if !self.take(bytes.len()) {
-                    return;
-                }
-                self.out.push_str("(record node: @bytes hex: \"");
-                for byte in bytes {
-                    let _ = write!(self.out, "{byte:02x}");
-                }
-                self.out.push_str("\")");
-            }
-            kind::FUNCTION => self.out.push_str("(record node: @function)"),
-            kind::TUPLE
-            | kind::ARRAY
-            | kind::DICT
-            | kind::RECORD
-            | kind::ENUM
-            | kind::WRAPPER
-            | kind::UNION => self.object(value, code, depth),
-            other => {
-                let _ = write!(self.out, "(record node: @unknown kind: {other})");
-            }
-        }
-    }
-
-    /// Counts `length` characters or bytes of payload, or writes the truncated
-    /// node when they do not fit.
-    fn take(&mut self, length: usize) -> bool {
-        match self.payload.checked_add(length) {
-            Some(total) if total <= MAX_PAYLOAD => {
-                self.payload = total;
-                true
-            }
-            _ => {
-                self.out.push_str(TRUNCATED);
-                false
-            }
-        }
-    }
-
-    fn object(&mut self, value: vibra_nexus::Ref, code: u8, depth: usize) {
-        let (Ok(len), Ok(variant)) = (self.store.len(value), self.store.variant(value))
-        else {
-            self.out.push_str(FAULT);
-            return;
-        };
-        let name = match code {
-            kind::TUPLE => "tuple",
-            kind::ARRAY => "array",
-            kind::DICT => "dict",
-            kind::RECORD => "record",
-            kind::ENUM => "enum",
-            kind::WRAPPER => "wrapper",
-            _ => "union",
-        };
-        let _ = write!(
-            self.out,
-            "(record node: @object kind: @{name} variant: {variant} cells: (array"
-        );
-        for index in 0..len {
-            self.out.push(' ');
-            if self.spent() {
-                self.out.push_str(TRUNCATED);
-                break;
-            }
-            match self.store.cell(value, index) {
-                Ok(child) => self.cell(child, depth + 1),
-                Err(_) => self.out.push_str(FAULT),
-            }
-        }
-        self.out.push_str("))");
-    }
-}
-
-/// The observation document of an execution: the module documentation's
-/// record. `observed` is what [`observe`] read, absent when no context ran.
-#[must_use]
-pub fn observation(execution: &Execution, observed: Option<&Observed>) -> String {
-    let (outcome, result, trap, origin) = match &execution.finished {
-        Finished::Completed => ("completed", "void-or-ok", "@none".to_owned(), 0),
-        Finished::ProgramFailed => ("program-failed", "err", "@none".to_owned(), 0),
-        Finished::Trapped(trap) => (
-            "trapped",
-            "none",
-            trap_atom(trap.code).to_owned(),
-            trap.origin,
-        ),
-        Finished::MemoryExhausted => {
-            ("memory-exhausted", "none", "@none".to_owned(), 0)
-        }
-        Finished::Refused(_) => ("refused", "none", "@none".to_owned(), 0),
-    };
-    let counters = observed.map_or_else(
-        || "@none".to_owned(),
-        |observed| {
-            let counters = observed.counters;
+/// The line of the counters and of the dispatches, each as its operation, its
+/// ordinal, and its room.
+fn counted(counters: Option<Counters>, dispatches: &[Dispatch]) -> String {
+    let counters = counters.map_or_else(
+        || "the entry did not run".to_owned(),
+        |Counters { stats, peak, live }| {
             format!(
-                "(record yields: {} peak-frames: {} tail-transfers: {} peak-live: {} live: {})",
-                counters.yields,
-                counters.peak_frames,
-                counters.tail_transfers,
-                counters.peak_live,
-                counters.live
+                "yields {}, peak frames {}, tail transfers {}, peak live {peak}, live {live}",
+                stats.yields, stats.max_depth, stats.tail_transfers
             )
         },
     );
-    let value = observed
-        .and_then(|observed| observed.value.as_deref())
-        .unwrap_or("@none");
-    format!(
-        "(record outcome: @{outcome} result: @{result} trap: {trap} origin: {origin} audit: {} counters: {counters} value: {value})",
-        trace_to_vibon(&execution.audit)
-    )
+    let dispatches = dispatches
+        .iter()
+        .map(
+            |Dispatch {
+                 op,
+                 invocation,
+                 room,
+             }| { format!("{} {invocation} {room}", op.symbol()) },
+        )
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("counters: {counters}; dispatches: [{dispatches}]")
 }
 
-/// Runs `program` in the host world `world_text` under `quota`, writes the
-/// observation document to `out`, and returns the process exit code: `0` when
-/// the document was written, whatever the program did.
+/// The `harness` profile on the driver `driver` builds, whose program wrote
+/// what `output` reads of it. Writes the document of the ending to `stdout`,
+/// when it has one, and the counters to `stderr`.
 ///
 /// # Safety
 ///
-/// As [`crate::execute`].
+/// As [`launch`].
+pub unsafe fn run_harness<D: Driver>(
+    program: *const VibraProgram,
+    (quota, limit): (u64, u64),
+    driver: impl FnOnce(&BindingPlan) -> D,
+    output: impl FnOnce(&D) -> Output<'_>,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> Exit {
+    let mut admitted = None;
+    let mut counting = None;
+    // SAFETY: forwarded; the caller's contract is that of `launch`.
+    let Ended { exit, left } = unsafe {
+        launch(
+            program,
+            &mut admitted,
+            driver,
+            |program| Watched {
+                entry: counting.insert(Counted {
+                    run: program.entry(quota, limit),
+                    counters: None,
+                }),
+                dispatches: Vec::new(),
+            },
+            stderr,
+        )
+    };
+    let (Exit::Launched(ending), Some(left)) = (&exit, left) else {
+        return exit;
+    };
+    let Left {
+        startup,
+        trace,
+        driver,
+        entry,
+    } = left;
+    let (result, application_code, trap) = observed(ending);
+    let output = output(&driver);
+    let document = document(&Observation {
+        result,
+        application_code,
+        stdout: output.stdout,
+        stderr: output.stderr,
+        startup: &startup,
+        trap: trap.as_ref(),
+        trace: &trace,
+    });
+    // A closed stream cannot change how the program ended. The process ends
+    // with no teardown of Rust's, so nothing else would flush the document.
+    let _ = writeln!(stdout, "{document}").and_then(|()| stdout.flush());
+    write_line(stderr, &counted(entry.entry.counters, &entry.dispatches));
+    exit
+}
+
+/// The quota and the limit the arguments give, or what is wrong with them.
+fn controls(arguments: &[OsString]) -> Result<(u64, u64), String> {
+    let (quota, limit) = match arguments {
+        [quota] => (quota, None),
+        [quota, limit] => (quota, Some(limit)),
+        _ => {
+            return Err(format!(
+                "expected a quota and an optional limit, got {} arguments",
+                arguments.len()
+            ));
+        }
+    };
+    let quota = match quota.to_str() {
+        Some("one") => 1,
+        Some("unbounded") => UNBOUNDED,
+        _ => {
+            return Err(format!(
+                "the quota {quota:?} is neither `one` nor `unbounded`"
+            ));
+        }
+    };
+    let limit = match limit {
+        None => SYSTEM_MEMORY_LIMIT,
+        Some(limit) => limit
+            .to_str()
+            .and_then(|limit| limit.parse().ok())
+            .ok_or_else(|| format!("the limit {limit:?} is no number of bytes"))?,
+    };
+    Ok((quota, limit))
+}
+
+/// The world `input` holds, or why it holds none.
+fn read_world(input: &mut dyn Read) -> Result<HostWorld, String> {
+    let mut bytes = Vec::new();
+    let read = input
+        .take(MAX_WORLD.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("the standard input cannot be read: {error}"))?;
+    if u64::try_from(read).map_or(true, |read| read > MAX_WORLD) {
+        return Err(format!(
+            "the standard input has more than {MAX_WORLD} bytes"
+        ));
+    }
+    decode_world(None, &bytes).map_err(|faults| {
+        let faults = faults
+            .iter()
+            .map(|fault| {
+                let Range { start, end } = fault.primary_span().into();
+                let code = fault.code().as_atom();
+                format!("{code} {} at {start}..{end}", fault.message())
+            })
+            .collect::<Vec<_>>();
+        format!("the standard input is no host world: {}", faults.join("; "))
+    })
+}
+
+/// Runs `program` in the world `stdin` holds, under the controls `arguments`
+/// give, and answers the status of the process. `arguments` are those of the
+/// process without the path of the executable.
+///
+/// # Safety
+///
+/// As [`launch`].
 pub unsafe fn launch_harness(
-    program: &VibraProgram,
-    world_text: &str,
-    quota: u64,
-    out: &mut dyn Write,
-    diagnostics: &mut dyn Write,
+    program: *const VibraProgram,
+    arguments: &[OsString],
+    stdin: &mut dyn Read,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
 ) -> i32 {
-    let world = match HostWorld::decode("host-world.vibon", world_text) {
-        Ok(world) => world,
-        Err(errors) => {
-            let _ =
-                writeln!(diagnostics, "invalid host world: {} error(s)", errors.len());
-            return EXIT_INVALID_INPUT;
+    let given = controls(arguments)
+        .and_then(|controls| read_world(stdin).map(|world| (controls, world)));
+    let (controls, world) = match given {
+        Ok(given) => given,
+        Err(reason) => {
+            write_line(stderr, &format!("the harness ran no program: {reason}"));
+            return HARNESS_FAILURE;
         }
     };
-    let mut host = WorldProvider::new(&world);
-    // SAFETY: forwarded; the caller's contract is that of `admit`.
-    let (execution, observed) = match unsafe { admit(program) } {
-        Ok(admitted) => {
-            let (execution, observed) =
-                run_admitted(admitted, &mut host, SYSTEM_MEMORY_LIMIT, quota, observe);
-            (execution, Some(observed))
-        }
-        Err(refusal) => (refused(refusal), None),
+    let driver = |_: &BindingPlan| WorldDriver::new(&world);
+    // SAFETY: forwarded; the caller's contract is that of `launch`.
+    let exit = unsafe {
+        run_harness(
+            program,
+            controls,
+            driver,
+            WorldDriver::output,
+            stdout,
+            stderr,
+        )
     };
-    let _ = writeln!(out, "{}", observation(&execution, observed.as_ref()));
-    0
+    exit_status(&exit)
 }

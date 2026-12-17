@@ -3,11 +3,13 @@
 use std::collections::BTreeSet;
 
 use vibra_exec::{
-    BlockId, Callee, ConstId, FuncId, GlobalId, Inst, IntOp, OriginId, Program,
-    ScalarOp, Slot, Terminator, VerifyErrorKind, verify,
+    BlockId, Callee, ConstId, EntryParam, ExpectedClass, FuncId, GlobalId, Inst, IntOp,
+    ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator, ValueClass,
+    VerifyErrorKind, verify,
 };
-use vibra_ir_v1::boundary::TrapCode;
-use vibra_ir_v1::external::NumericType;
+use vibra_ir::Trap;
+use vibra_ir::external::host::HostOp;
+use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
 
 use super::{block, entry, function, program, ret, scalar};
 
@@ -19,6 +21,8 @@ fn name(kind: &VerifyErrorKind) -> &'static str {
         VerifyErrorKind::NoFunctions => "NoFunctions",
         VerifyErrorKind::MissingRoot(_) => "MissingRoot",
         VerifyErrorKind::RootTakesOperands(_) => "RootTakesOperands",
+        VerifyErrorKind::EntryParamCount { .. } => "EntryParamCount",
+        VerifyErrorKind::InvalidOptionIndices { .. } => "InvalidOptionIndices",
         VerifyErrorKind::NoBlocks => "NoBlocks",
         VerifyErrorKind::FrameTooSmall => "FrameTooSmall",
         VerifyErrorKind::FrameTooLarge => "FrameTooLarge",
@@ -29,12 +33,16 @@ fn name(kind: &VerifyErrorKind) -> &'static str {
         VerifyErrorKind::UnknownConstant(_) => "UnknownConstant",
         VerifyErrorKind::UnknownGlobal(_) => "UnknownGlobal",
         VerifyErrorKind::UnknownOrigin(_) => "UnknownOrigin",
+        VerifyErrorKind::UnknownIntrinsic(_) => "UnknownIntrinsic",
+        VerifyErrorKind::UnsupportedHostRow(_) => "UnsupportedHostRow",
+        VerifyErrorKind::InvalidReplyShape(_) => "InvalidReplyShape",
         VerifyErrorKind::Arity { .. } => "Arity",
-        VerifyErrorKind::NotAnIntegerType(_) => "NotAnIntegerType",
+        VerifyErrorKind::ClassMismatch { .. } => "ClassMismatch",
         VerifyErrorKind::DirectCallNeedsEnvironment(_) => "DirectCallNeedsEnvironment",
         VerifyErrorKind::FunctionValueWithoutEnvironment(_) => {
             "FunctionValueWithoutEnvironment"
         }
+        VerifyErrorKind::SealedKindBuilt(_) => "SealedKindBuilt",
         VerifyErrorKind::ConsumedTwice(_) => "ConsumedTwice",
         VerifyErrorKind::ReadOfEmpty(_) => "ReadOfEmpty",
         VerifyErrorKind::WriteOfFull(_) => "WriteOfFull",
@@ -42,10 +50,12 @@ fn name(kind: &VerifyErrorKind) -> &'static str {
 }
 
 /// Every name [`name`] can answer: one per variant.
-const NAMES: [&str; 20] = [
+pub(crate) const NAMES: [&str; 26] = [
     "NoFunctions",
     "MissingRoot",
     "RootTakesOperands",
+    "EntryParamCount",
+    "InvalidOptionIndices",
     "NoBlocks",
     "FrameTooSmall",
     "FrameTooLarge",
@@ -56,10 +66,14 @@ const NAMES: [&str; 20] = [
     "UnknownConstant",
     "UnknownGlobal",
     "UnknownOrigin",
+    "UnknownIntrinsic",
+    "UnsupportedHostRow",
+    "InvalidReplyShape",
     "Arity",
-    "NotAnIntegerType",
+    "ClassMismatch",
     "DirectCallNeedsEnvironment",
     "FunctionValueWithoutEnvironment",
+    "SealedKindBuilt",
     "ConsumedTwice",
     "ReadOfEmpty",
     "WriteOfFull",
@@ -79,8 +93,34 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
     let mut missing_root = one_slot();
     missing_root.entry = FuncId(9);
 
+    // An entry that is entered through a function value.
     let root_takes_operands =
+        program(vec![function(0, true, 1, vec![block(Vec::new(), ret(0))])]);
+
+    // An entry of one parameter in a program that carries none for it.
+    let entry_param_count =
         program(vec![function(1, false, 1, vec![block(Vec::new(), ret(0))])]);
+
+    // An optional parameter whose two variants are one.
+    let option_indices =
+        program(vec![function(1, false, 1, vec![block(Vec::new(), ret(0))])])
+            .with_entry_params(vec![EntryParam {
+                leaf: "@log".to_owned(),
+                optional: Some((1, 1)),
+            }]);
+
+    let sealed_kind_built = entry(
+        1,
+        vec![block(
+            vec![Inst::Build {
+                dst: Slot(0),
+                kind: ObjectKind::Grant,
+                variant: 0,
+                cells: Vec::new(),
+            }],
+            ret(0),
+        )],
+    );
 
     let frame_too_small = program(vec![
         function(0, false, 1, vec![block(vec![scalar(0, 0)], ret(0))]),
@@ -126,12 +166,40 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
         vec![block(
             Vec::new(),
             Terminator::Trap {
-                code: TrapCode::DivisionByZero,
+                trap: Trap::InvalidCheckedProgram,
                 origin: OriginId(1),
             },
         )],
     );
 
+    // `u8.neg`: a negation of an unsigned type is no row of the registry.
+    let no_row = CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Neg);
+    let unknown_intrinsic = entry(
+        2,
+        vec![block(
+            vec![
+                scalar(0, 0),
+                Inst::Intrinsic {
+                    dst: Slot(1),
+                    intrinsic: no_row,
+                    args: vec![Slot(0)],
+                    origin: OriginId::NONE,
+                },
+            ],
+            ret(1),
+        )],
+    );
+
+    let mut unsupported = vibra_exec::InstKind::Host.example();
+    if let Terminator::Host { op, .. } = &mut unsupported.functions[0].blocks[0].term {
+        *op = HostOp::FsMetadataStat;
+    }
+    let mut invalid_shape = vibra_exec::InstKind::Host.example();
+    if let Terminator::Host { shape, .. } =
+        &mut invalid_shape.functions[0].blocks[0].term
+    {
+        shape.cases.clear();
+    }
     let takes_one = || function(1, false, 1, vec![block(Vec::new(), ret(0))]);
     let arity = program(vec![
         function(
@@ -145,21 +213,6 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
         ),
         takes_one(),
     ]);
-    let not_an_integer_type = entry(
-        3,
-        vec![block(
-            vec![
-                scalar(0, 0),
-                scalar(1, 0),
-                Inst::Op {
-                    dst: Slot(2),
-                    op: ScalarOp::Int(IntOp::Add, NumericType::F64),
-                    args: vec![Slot(0), Slot(1)],
-                },
-            ],
-            ret(2),
-        )],
-    );
     let direct_call_needs_environment = program(vec![
         function(
             0,
@@ -207,6 +260,21 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
             root_takes_operands,
             VerifyErrorKind::RootTakesOperands(FuncId(0)),
         ),
+        (
+            entry_param_count,
+            VerifyErrorKind::EntryParamCount {
+                expected: 1,
+                found: 0,
+            },
+        ),
+        (
+            option_indices,
+            VerifyErrorKind::InvalidOptionIndices {
+                param: 0,
+                some: 1,
+                none: 1,
+            },
+        ),
         (entry(0, Vec::new()), VerifyErrorKind::NoBlocks),
         (frame_too_small, VerifyErrorKind::FrameTooSmall),
         (
@@ -229,6 +297,15 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
         (unknown_constant, VerifyErrorKind::UnknownConstant(0)),
         (unknown_global, VerifyErrorKind::UnknownGlobal(0)),
         (unknown_origin, VerifyErrorKind::UnknownOrigin(OriginId(1))),
+        (unknown_intrinsic, VerifyErrorKind::UnknownIntrinsic(no_row)),
+        (
+            unsupported,
+            VerifyErrorKind::UnsupportedHostRow(HostOp::FsMetadataStat),
+        ),
+        (
+            invalid_shape,
+            VerifyErrorKind::InvalidReplyShape(HostOp::FsReadText),
+        ),
         (
             arity,
             VerifyErrorKind::Arity {
@@ -237,8 +314,30 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
             },
         ),
         (
-            not_an_integer_type,
-            VerifyErrorKind::NotAnIntegerType(NumericType::F64),
+            entry(
+                3,
+                vec![block(
+                    vec![
+                        Inst::Scalar {
+                            dst: Slot(0),
+                            class: ScalarClass::I32,
+                            bits: 7,
+                        },
+                        scalar(1, 7),
+                        Inst::Op {
+                            dst: Slot(2),
+                            op: ScalarOp::Int(IntOp::Add, IntegerType::I64),
+                            args: vec![Slot(0), Slot(1)],
+                        },
+                    ],
+                    ret(2),
+                )],
+            ),
+            VerifyErrorKind::ClassMismatch {
+                slot: Slot(0),
+                expected: ExpectedClass::Scalar(ScalarClass::I64),
+                found: ValueClass::Scalar(ScalarClass::I32),
+            },
         ),
         (
             direct_call_needs_environment,
@@ -247,6 +346,10 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
         (
             function_value_without_environment,
             VerifyErrorKind::FunctionValueWithoutEnvironment(FuncId(1)),
+        ),
+        (
+            sealed_kind_built,
+            VerifyErrorKind::SealedKindBuilt(ObjectKind::Grant),
         ),
         (consumed_twice, VerifyErrorKind::ConsumedTwice(Slot(0))),
         (
@@ -266,6 +369,7 @@ fn every_verify_error_kind_has_a_rejected_program() {
     for (program, expected) in rejected_programs() {
         let error = verify(&program).expect_err("the program is invalid");
         assert_eq!(error.kind, expected, "for the program\n{program}");
+        assert_eq!(error.kind.name(), name(&error.kind));
         produced.insert(name(&error.kind));
     }
     let every: BTreeSet<&str> = NAMES.into_iter().collect();

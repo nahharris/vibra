@@ -31,11 +31,14 @@
 //! the step that makes its observations exist registers a handler.
 
 mod corpus;
+pub mod differential;
 pub mod edit;
 mod eval;
 mod format;
 mod interpret;
 mod manifest;
+mod observation;
+pub mod parity;
 mod profile;
 mod project;
 pub mod projection;
@@ -43,7 +46,7 @@ mod query;
 mod reader;
 mod resolve;
 mod rules;
-mod runner;
+pub mod runner;
 mod standard;
 mod workspace_check;
 mod workspace_run;

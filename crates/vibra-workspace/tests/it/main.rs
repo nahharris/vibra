@@ -12,6 +12,7 @@ mod support;
 
 mod approval;
 mod approve_write;
+mod build_identity;
 mod claim;
 mod coordination;
 mod discovery;
@@ -42,6 +43,7 @@ mod recursion;
 mod resolve;
 mod revision;
 mod sequences;
+mod slice_fields;
 mod slot;
 mod snapshot;
 mod stack;

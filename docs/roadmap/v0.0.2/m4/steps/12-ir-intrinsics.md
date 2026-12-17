@@ -76,10 +76,10 @@ validation block builds and tests those two crates unchanged.
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
 | `ATK-native-verify-intrinsic` | negative | one hand-built program per rejection of the Positions table | each rejected for exactly its kind; the accepted twin passes | 06: "A new IR operation arrives together with its verification rule, its accepted and rejected tests, its stepper semantics, and its code generation." |
-| the stepper agrees with the interpreter | positive | each position of the method, through the stepper and through `vibra-interp`'s intrinsic | equal results | 06 Compiler intrinsic registry |
+| the stepper answers as the registry says | positive | each position of the method, through the stepper | `fs.validNames` equals `vibra_ir::names::valid_names`, the one function the interpreter's row calls; `u8.equal` equals the registry's vectors. The stepper's tests have no edge to the interpreter; step 30 compares the two executors | 06 Compiler intrinsic registry |
 | an unsupported row is refused whole | negative | a verified program with a registered row outside the two | `Evaluator::new` names the row; nothing runs | 06: "An executor that does not support an admitted operation MUST reject the program before running any of it." |
 | the generator still rejects | negative | a verified program with the instruction, to `emit` | unsupported, naming the kind; no object | 06: "It MUST reject an unsupported instruction and MUST NOT emit partial code." |
-| the fuzzer covers the rule | positive | the verifier's random programs with the instruction in the generator's alphabet | no panic; accepted programs step without a defect trap | 07 Required implementation suites |
+| the fuzzer covers the rule | positive | the verifier's random programs with the instruction in the generator's alphabet | no panic; a well-typed program over the rows steps to its results with no trap; a verified program whose operand has the right class and another type ends in the defect trap, since the verifier checks classes, not types | 07 Required implementation suites |
 
 ## Diagnostics and schema changes
 

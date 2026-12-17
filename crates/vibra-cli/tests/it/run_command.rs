@@ -172,7 +172,31 @@ fn hello_json() {
     assert_eq!(payload["stderr"], "");
     assert_eq!(payload["applicationCode"], 0);
     assert_eq!(payload["trap"], Value::Null);
-    assert!(payload["programResult"].is_string(), "{payload}");
+    // 06 "Canonical value encoding": the complete observation of the wrapper
+    // `ExitCode(0u8)`. The identity of the declared type is one text, in the
+    // type and in the value.
+    let result = payload["programResult"].as_str().expect("a result");
+    let opening = "{format: @value.v2 typeInfo: {kind: @declared path: @std.process.ExitCode seed: \"";
+    let seed = result
+        .strip_prefix(opening)
+        .and_then(|rest| rest.get(.."sha256:".len() + 64))
+        .expect("an identity");
+    assert!(
+        seed.strip_prefix("sha256:").is_some_and(|digits| digits
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))),
+        "{seed}"
+    );
+    let exit_type = format!(
+        "{{kind: @declared path: @std.process.ExitCode seed: \"{seed}\" arguments: []}}"
+    );
+    assert_eq!(
+        result,
+        format!(
+            "{{format: @value.v2 typeInfo: {exit_type} value: {{kind: @wrapper \
+             typeInfo: {exit_type} value: 0u8}}}}"
+        )
+    );
     let events = payload["auditTrace"].as_array().expect("events");
     assert_eq!(events.len(), 1, "{payload}");
     assert_eq!(events[0]["kind"], "@host");
@@ -730,9 +754,10 @@ fn only_caller_of_the_system_launch() {
         "crates/vibra-workspace/tests/it/attacks_run.rs",
         "crates/vibra-workspace/tests/it/dual_run.rs",
     ];
-    // The launch itself, and the system driver's own tests.
+    // The launch of each executor, and the system driver's own tests.
     let drivers = [
         "crates/vibra-workspace/src/run.rs",
+        "crates/vibra-nexus-bridge/src/launcher.rs",
         "crates/vibra-host/tests/it/fs.rs",
         "crates/vibra-host/tests/it/system.rs",
     ];

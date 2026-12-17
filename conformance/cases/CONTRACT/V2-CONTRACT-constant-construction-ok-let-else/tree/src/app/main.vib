@@ -1,0 +1,4 @@
+fn main returns r: I32 do let Result.ok(value: p) be Positive(5i32) else return 0i32 endlet return unwrap(p) endfn
+type PositiveError case notPositive endtype
+type Positive of I32 where fn takes {raw: I32} returns ok: Bool do return Ordered.greater(raw 0i32) endfn else PositiveError.notPositive() endtype
+fn unwrap takes {p: Positive} returns raw: I32 do let Positive(raw) be p endlet return raw endfn

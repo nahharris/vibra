@@ -1,6 +1,6 @@
 [package]
 name = "vibra-build"
-description = "Toolchain discovery and the link driver: a checked program in, a native executable out."
+description = "Toolchain discovery and the build driver: a prepared target in, a native executable out."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,9 +10,16 @@ publish.workspace = true
 
 [dependencies]
 vibra-codegen.workspace = true
+vibra-diagnostics.workspace = true
 vibra-exec.workspace = true
-vibra-ir-v1.workspace = true
+vibra-host.workspace = true
+vibra-ir.workspace = true
 vibra-lower.workspace = true
+vibra-workspace.workspace = true
+
+[dev-dependencies]
+# The tests admit the descriptor of an emitted object.
+vibra-nexus-bridge.workspace = true
 
 [lints]
 workspace = true

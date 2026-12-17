@@ -1,25 +1,22 @@
 //! The text form of a program: exact, complete, and deterministic.
 
-use vibra_diagnostics_v1::ByteSpan;
+use vibra_diagnostics::ByteSpan;
 use vibra_exec::{
-    Block, BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst,
-    ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
+    Block, BlockId, Callee, ConstId, Constant, EntryParam, FuncId, Function, GlobalId,
+    Inst, ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
 };
-use vibra_ir_v1::SourceOrigin;
-use vibra_ir_v1::boundary::TrapCode;
-use vibra_ir_v1::external::CompilerIntrinsic;
-use vibra_ir_v1::external::host::{HOST_ROWS, host_row};
+use vibra_ir::external::CompilerIntrinsic;
+use vibra_ir::{SourceOrigin, Trap};
 
 /// A program that uses every instruction, every terminator, and every table.
 /// It is not meant to verify; the text form must print it all the same.
 fn everything() -> Program {
-    let stdout = host_row("io.stdout-text").unwrap();
-    let main = Function {
-        name: "main".to_owned(),
-        params: 0,
-        env: false,
-        slots: 6,
-        blocks: vec![
+    let main = Function::new(
+        "main",
+        0,
+        false,
+        6,
+        vec![
             Block {
                 insts: vec![
                     Inst::Scalar {
@@ -97,20 +94,10 @@ fn everything() -> Program {
             },
             Block {
                 insts: Vec::new(),
-                term: Terminator::Host {
-                    row: stdout,
-                    args: vec![Slot(1)],
-                    dst: Slot(2),
-                    resume: BlockId(4),
-                    origin: OriginId::NONE,
-                },
-            },
-            Block {
-                insts: Vec::new(),
                 term: Terminator::Global {
                     global: GlobalId(0),
                     dst: Slot(2),
-                    resume: BlockId(5),
+                    resume: BlockId(4),
                 },
             },
             Block {
@@ -123,7 +110,7 @@ fn everything() -> Program {
             Block {
                 insts: Vec::new(),
                 term: Terminator::Trap {
-                    code: TrapCode::DivisionByZero,
+                    trap: Trap::InvalidHostValue,
                     origin: OriginId(1),
                 },
             },
@@ -133,37 +120,47 @@ fn everything() -> Program {
             },
             Block {
                 insts: Vec::new(),
-                term: Terminator::Jump(BlockId(7)),
+                term: Terminator::Jump(BlockId(6)),
             },
         ],
-    };
-    let closure = Function {
-        name: "closure".to_owned(),
-        params: 1,
-        env: true,
-        slots: 3,
-        blocks: vec![Block {
+    );
+    let closure = Function::new(
+        "closure",
+        1,
+        true,
+        3,
+        vec![Block {
             insts: Vec::new(),
             term: Terminator::Return { value: Slot(1) },
         }],
-    };
-    Program {
-        functions: vec![main, closure],
-        entry: FuncId(0),
-        globals: vec![FuncId(0)],
-        constants: vec![
+    );
+    Program::new(vec![main, closure], FuncId(0))
+        .with_entry_params(vec![
+            EntryParam {
+                leaf: "@dir".to_owned(),
+                optional: None,
+            },
+            EntryParam {
+                leaf: "@log".to_owned(),
+                optional: Some((1, 0)),
+            },
+        ])
+        .with_globals(vec![FuncId(0)])
+        .with_constants(vec![
             Constant::Str("hi\n".to_owned()),
             Constant::Bytes(vec![1, 255]),
             Constant::Atom("ok".to_owned()),
-        ],
-        origins: vec![
+        ])
+        .with_origins(vec![
             SourceOrigin::new("a.vib", ByteSpan::new(0, 4)),
             SourceOrigin::new("dir/b.vib", ByteSpan::new(10, 12)),
-        ],
-    }
+        ])
 }
 
 const EXPECTED: &str = r#"program entry=f0 globals=[f0]
+  params
+    p0 "@dir" required
+    p1 "@log" optional some=1 none=0
   constants
     c0 str "hi\n"
     c1 bytes [1, 255]
@@ -190,17 +187,15 @@ fn f0 "main" params=0 env=false slots=6
   b2:
     s2 = call f1 [s0, s1] -> b3
   b3:
-    s2 = host "io.stdout-text" [s1] -> b4 o0
+    s2 = global g0 -> b4
   b4:
-    s2 = global g0 -> b5
-  b5:
     tailcall *s2 [s3]
+  b5:
+    trap InvalidHostValue o1
   b6:
-    trap DivisionByZero o1
-  b7:
     return s0
-  b8:
-    jump b7
+  b7:
+    jump b6
 fn f1 "closure" params=1 env=true slots=3
   b0:
     return s1
@@ -229,6 +224,25 @@ fn changes() -> Vec<(&'static str, Change)> {
         ("entry", |p| p.entry = FuncId(1)),
         ("globals", |p| p.globals.push(FuncId(1))),
         ("global target", |p| p.globals = vec![FuncId(1)]),
+        ("entry param leaf", |p| {
+            p.entry_params[0].leaf = "@log".to_owned();
+        }),
+        ("entry param becomes optional", |p| {
+            p.entry_params[0].optional = Some((1, 0));
+        }),
+        ("entry param becomes required", |p| {
+            p.entry_params[1].optional = None;
+        }),
+        ("entry param some", |p| {
+            p.entry_params[1].optional = Some((2, 0));
+        }),
+        ("entry param none", |p| {
+            p.entry_params[1].optional = Some((1, 2));
+        }),
+        ("entry param count", |p| {
+            p.entry_params.pop();
+        }),
+        ("entry params", |p| p.entry_params.clear()),
         ("constant text", |p| {
             p.constants[0] = Constant::Str("hi".to_owned());
         }),
@@ -324,7 +338,7 @@ fn changes() -> Vec<(&'static str, Change)> {
         }),
         ("build kind", |p| {
             if let Inst::Build { kind, .. } = first_inst(p, 7) {
-                *kind = ObjectKind::Union;
+                *kind = ObjectKind::Wrapper;
             }
         }),
         ("build variant", |p| {
@@ -392,43 +406,33 @@ fn changes() -> Vec<(&'static str, Change)> {
                 *resume = BlockId(4);
             }
         }),
-        ("host row", |p| {
-            if let Terminator::Host { row, .. } = term(p, 3) {
-                *row = HOST_ROWS.iter().find(|r| r.symbol != row.symbol).unwrap();
-            }
-        }),
-        ("host origin", |p| {
-            if let Terminator::Host { origin, .. } = term(p, 3) {
-                *origin = OriginId(1);
-            }
-        }),
         ("global id", |p| {
-            if let Terminator::Global { global, .. } = term(p, 4) {
+            if let Terminator::Global { global, .. } = term(p, 3) {
                 *global = GlobalId(1);
             }
         }),
         ("tail call callee", |p| {
-            if let Terminator::TailCall { callee, .. } = term(p, 5) {
+            if let Terminator::TailCall { callee, .. } = term(p, 4) {
                 *callee = Callee::Direct(FuncId(2));
             }
         }),
-        ("trap code", |p| {
-            if let Terminator::Trap { code, .. } = term(p, 6) {
-                *code = TrapCode::InvalidHostValue;
+        ("trap", |p| {
+            if let Terminator::Trap { trap, .. } = term(p, 5) {
+                *trap = Trap::InvalidCheckedProgram;
             }
         }),
         ("trap origin", |p| {
-            if let Terminator::Trap { origin, .. } = term(p, 6) {
+            if let Terminator::Trap { origin, .. } = term(p, 5) {
                 *origin = OriginId::NONE;
             }
         }),
         ("return value", |p| {
-            if let Terminator::Return { value } = term(p, 7) {
+            if let Terminator::Return { value } = term(p, 6) {
                 *value = Slot(1);
             }
         }),
         ("jump target", |p| {
-            if let Terminator::Jump(target) = term(p, 8) {
+            if let Terminator::Jump(target) = term(p, 7) {
                 *target = BlockId(0);
             }
         }),
@@ -463,6 +467,21 @@ fn every_scalar_operation_prints_its_own_line() {
             );
         }
     }
+}
+
+#[test]
+fn an_entry_without_parameters_prints_no_params_section() {
+    let mut program = everything();
+    program.entry_params.clear();
+    let text = program.to_string();
+    assert_eq!(
+        text,
+        EXPECTED.replace(
+            "  params\n    p0 \"@dir\" required\n    p1 \"@log\" optional some=1 none=0\n",
+            ""
+        )
+    );
+    assert!(text.starts_with("program entry=f0 globals=[f0]\n  constants\n"));
 }
 
 #[test]

@@ -594,6 +594,37 @@ fn all_acquired() {
     assert_eq!(read.origin, None);
 }
 
+/// The operations a plan says its startup performs are the ones a run of it
+/// performs: the read of each kind of resource read from the process, and
+/// none for a plan that reads nothing.
+#[test]
+fn a_plan_names_the_operations_its_startup_performs() {
+    for (plan, world, operations) in [
+        (m(), w(), &[HostOp::EnvReadArgs][..]),
+        (
+            m_variable(false),
+            world(&[], &[("NOTES", "/notes")]),
+            &[HostOp::EnvReadVar],
+        ),
+        (o(), w(), &[]),
+    ] {
+        let named = plan.startup_operations();
+        assert_eq!(named, operations.iter().copied().collect::<BTreeSet<_>>());
+        let ran = run(&plan, &mut Rig::new(&world));
+        assert_eq!(ran.started.status, RecordStatus::Acquired);
+        let performed = ran
+            .trace
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                Event::Host(event) => Some(event.op),
+                _ => None,
+            })
+            .collect::<BTreeSet<_>>();
+        assert_eq!(performed, named);
+    }
+}
+
 #[test]
 fn order_by_spelling() {
     let plan = plan(vec![

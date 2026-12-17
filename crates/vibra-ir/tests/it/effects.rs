@@ -656,6 +656,82 @@ fn an_implementation_without_the_host_bound_member_is_rejected() {
     ));
 }
 
+/// The call `DirReadText.read` on a receiver of type `receiver`.
+fn read_call(receiver: Type) -> ContractCall {
+    ContractCall {
+        interface: id(DIR_READ_TEXT),
+        member: "read".to_owned(),
+        receiver,
+        arguments: Vec::new(),
+        choices: NamedTypes::empty(),
+        member_arguments: Vec::new(),
+    }
+}
+
+/// 03 Operation interfaces: a host-bound member is the implementation of a
+/// sealed grant. With no `impl` of the interface a grant is the only value
+/// an interface value can hold, so the call has one target.
+#[test]
+fn a_call_on_a_grant_names_the_host_bound_member() {
+    let member = read_type(relative(), row(&[DIR_READ_TEXT]));
+    let set = CheckedModuleSet::try_new(host_parts(&member, true)).unwrap();
+    assert_eq!(
+        set.static_contract_target(&read_call(interface_type(DIR_READ_TEXT))),
+        Some(0)
+    );
+}
+
+/// 03 Operation interfaces: "Dispatch on any other held value, such as a
+/// package's in-memory model of the interface, selects that type's member."
+/// One `impl` leaves the choice to the value; a receiver of the implementing
+/// type still has its own member.
+#[test]
+fn a_call_on_an_interface_value_is_dynamic_beside_an_implementation() {
+    let set = CheckedModuleSet::try_new(implemented(true)).unwrap();
+    assert_eq!(
+        set.static_contract_target(&read_call(interface_type(DIR_READ_TEXT))),
+        None
+    );
+    assert_eq!(set.static_contract_target(&read_call(Type::I32)), Some(1));
+}
+
+/// A default with a source body is no implementation of a grant, and a
+/// member with no default has no target at all.
+#[test]
+fn a_call_on_an_interface_value_without_a_host_binding_has_no_static_target() {
+    let member = read_type(relative(), row(&[DIR_READ_TEXT]));
+    let mut parts = host_parts(&member, true);
+    let body = node(Expr::Construct {
+        value_type: read_result(),
+        construction: Construction::Case {
+            case: "err".to_owned(),
+            fields: vec![(
+                "error".to_owned(),
+                node(Expr::Construct {
+                    value_type: fs_error(),
+                    construction: Construction::Case {
+                        case: "other".to_owned(),
+                        fields: Vec::new(),
+                    },
+                }),
+            )],
+        },
+    });
+    parts.functions[0].body = FunctionBody::Expr(Box::new(body));
+    let set = CheckedModuleSet::try_new(parts).unwrap();
+    let call = read_call(interface_type(DIR_READ_TEXT));
+    assert_eq!(set.static_contract_target(&call), None);
+
+    let abstract_member = ContractCall {
+        interface: id(I),
+        member: "p".to_owned(),
+        receiver: interface_type(I),
+        ..call
+    };
+    let set = build(Vec::new()).unwrap();
+    assert_eq!(set.static_contract_target(&abstract_member), None);
+}
+
 // ----- what has no encoding -----
 
 /// `ATK-ir-grant-constant`: 03 Capability values, "No source expression
@@ -686,6 +762,67 @@ fn atk_ir_grant_constant() {
             ty: Box::new(grant),
         }
     );
+}
+
+#[test]
+fn recursive_constant_types_follow_representations_but_skip_callable_signatures() {
+    for grant_field in [false, true] {
+        let mut parts = implemented(true);
+        let grant = interface_type(DIR_READ_TEXT);
+        let name = id("test.effects.Chain");
+        let chain = Type::Declared(name.clone(), vec![]);
+        let field = if grant_field {
+            grant
+        } else {
+            fn_type(vec![grant], Type::Void)
+        };
+        parts.types.push(
+            TypeDefinition::new(
+                name,
+                vec![],
+                TypeBody::Variant(vec![
+                    Case::new("empty", vec![]),
+                    Case::new(
+                        "link",
+                        vec![
+                            ("data".into(), field),
+                            ("tail".into(), Type::list(chain.clone())),
+                        ],
+                    ),
+                ]),
+                None,
+                Visibility::Public,
+            )
+            .unwrap(),
+        );
+        let constant = Constant::new(
+            chain.clone(),
+            Value::Variant {
+                case: "empty".into(),
+                fields: vec![],
+            },
+        )
+        .unwrap();
+        parts.globals.push(CheckedGlobal {
+            name: "chain".to_owned(),
+            value_type: chain.clone(),
+            initializer: node(Expr::Literal(constant)),
+            slot_count: 0,
+            origin: origin(),
+        });
+        let result = CheckedModuleSet::try_new(parts).map(drop);
+        if grant_field {
+            assert_eq!(
+                result,
+                Err(IrError::NoEncoding {
+                    what: "a constant",
+                    ty: Box::new(chain)
+                })
+            );
+        } else {
+            result.unwrap();
+        }
+    }
 }
 
 /// 06 What has no encoding: "a plan … have no value encoding", so no value

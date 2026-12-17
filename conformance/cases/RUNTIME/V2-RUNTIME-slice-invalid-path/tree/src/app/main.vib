@@ -1,0 +1,64 @@
+use @std.env.EnvReadArgs enduse
+
+use @std.fs.DirReadText enduse
+
+use @std.fs.RelativePath enduse
+
+use @std.process.ExitCode enduse
+
+fn isCode
+  takes {code: ExitCode expected: U8}
+  returns same: Bool
+  do
+    let ExitCode(value) be code endlet
+    return Equatable.equal(value expected)
+endfn
+
+fn passed
+  takes {code: ExitCode}
+  returns outcome: Option(ExitCode)
+  requires isCode(code 0u8) else Option.none()
+  do
+    return Option.some(value: code)
+endfn
+
+fn finished
+  takes {value: U8}
+  returns code: ExitCode
+  requires Equatable.equal(value 0u8)
+  ensures isCode(code 0u8) else ExitCode(9u8)
+  do
+    return ExitCode(value)
+endfn
+
+proc readOnce
+  takes {notes: DirReadText at: RelativePath wanted: Bool}
+  returns code: ExitCode
+  requires wanted else ExitCode(7u8)
+  performs {DirReadText}
+  do
+    let Result.ok(value: _) be await DirReadText.read(notes at) else
+      return ExitCode(3u8)
+    endlet
+    return ExitCode(0u8)
+endproc
+
+proc main
+  takes {args: EnvReadArgs notes: DirReadText}
+  returns code: ExitCode
+  performs {DirReadText}
+  do
+    let Result.ok(value: at) be RelativePath([".."]) else
+      return ExitCode(2u8)
+    endlet
+    let plan be readOnce(notes at true) endlet
+    let first be await plan endlet
+    let Option.some(value: _) be passed(first) else
+      return first
+    endlet
+    let second be await plan endlet
+    let Option.some(value: _) be passed(second) else
+      return second
+    endlet
+    return finished(0u8)
+endproc

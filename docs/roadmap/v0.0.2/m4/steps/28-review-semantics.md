@@ -47,7 +47,7 @@ Crates: none.
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
 | every invariant was attacked | positive | the review document | each listed invariant has an input and an outcome | architecture, section 3 |
-| every unsafe block was read | positive | the blocks the reports list | each has a verdict | 06: "One reviewed bridge is the only place in the workspace's source that contains unsafe or foreign-ABI operations." |
+| every unsafe block was read | positive | the blocks the reports list | each has a verdict | 06: "The bridge and the file-scope adapter are the only places in the workspace's source that contain unsafe or foreign-ABI operations." |
 | the expectations are the gate's | negative | `git diff --stat` of the nine case directories since the rebase gate's commit | empty, or every changed field listed with its sentence and a verdict | 07: "Expected results are never regenerated from native or stepper output to make a failure pass." |
 | every finding is ruled | negative | the findings | none without `fix` or `tabled` and an owner | execution model |
 

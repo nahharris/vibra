@@ -6,10 +6,10 @@ be read two ways, and each place where the specification, the
 [Nexus plan](../../nexus/plan-v0.0.2.md), pull request 415, and the tree
 differ. A step guide never settles one by choosing.
 
-Every question is ruled. Its entry carries a **Ruling** and names who ruled
+Every question is ruled. An entry carries a **Ruling** and names who ruled
 it: Hannah, for language design, the security model, and the shape of a
-published format or command surface (Q1 to Q8); the integrator, for the rest
-(Q9 to Q22). The rows under **Depends** name the steps that rest on the
+published format or command surface (Q1 to Q8 and Q26); the integrator, for
+the rest (Q9 to Q25). The rows under **Depends** name the steps that rest on the
 ruling, and the [architecture](architecture.md) and the step guides are
 written against the rulings. Step [01](steps/01-spec-batch.md) writes into
 chapters 04 to 07 the sentence each question names under **Text**; a
@@ -404,8 +404,7 @@ published format.
   test.
 
   The **parity inventory** is `conformance/native-parity.tsv`: one row for
-  each accepted `interpret`, `workspaceRun`, and `workspaceTest` case of
-  the corpus, with the columns `case`, `stepper`, `windows`, `linux`, and
+  each executable case of the corpus ([Q23](#q23-which-cases-are-executable)), with the columns `case`, `stepper`, `windows`, `linux`, and
   `macos`. A cell is `matched` or `pending`, and `pending` is followed by
   the milestone that owns the gap, such as `pending v0.0.3-m1`. It is
   complete when its rows are exactly the executable cases of the corpus; a
@@ -434,6 +433,126 @@ published format.
 - **Depends.** Steps [04](steps/04-harness-seam.md),
   [33](steps/33-gap-inventory.md), [38](steps/38-m4-exit.md).
 
+### Q23. Which cases are executable
+
+- **Anchor.** [07 Differential execution](../../../spec/07-diagnostics-and-conformance.md#differential-execution);
+  [07 Case operations and inputs](../../../spec/07-diagnostics-and-conformance.md#case-operations-and-inputs);
+  [05 Versioned envelope and results](../../../spec/05-tooling.md#versioned-envelope-and-results).
+- **Question.** "An executable case is an accepted `interpret`,
+  `workspaceRun`, or `workspaceTest` case." The verdict of a run case is
+  the status of its command, and a run that returns a non-zero `ExitCode`,
+  fails startup, or ends in a host event is `unknown`. Read as the case's
+  verdict, "accepted" leaves out every such run, yet the same section
+  compares "exit codes, typed errors, … trap codes and origins, startup
+  results". Five of the nine cases of the slice return a non-zero code or
+  fail startup; step 06 gives each a row of the parity inventory and steps
+  30 and 31 mark them matched.
+- **Ruling (integrator, put to Hannah).** "Accepted" is the verdict of the
+  check, as chapter 07 defines it ("The observed verdict of a check is
+  `accepted` with no error"), not of the run. An executable case is an
+  `interpret`, `workspaceRun`, or `workspaceTest` case whose program the
+  check accepts; how its run ends does not matter. The parity inventory
+  decides it from the case itself, never from a list kept by hand.
+- **Theory.** Differential testing compares executions; its domain is the
+  set of programs that execute, which is the set the checker admits. A
+  predicate on the outcome would remove from the comparison exactly the
+  endings an executor is most likely to get wrong.
+- **Alternative.** Keep the case's verdict: the inventory holds successful
+  runs only, and the slice's failing cases are compared outside it.
+- **Text.** 07 Differential execution: "An executable case is an
+  `interpret`, `workspaceRun`, or `workspaceTest` case whose program the
+  check accepts, however its run ends."
+- **Depends.** Steps [04](steps/04-harness-seam.md),
+  [06](steps/06-slice-fixture.md), [30](steps/30-stepper-executor.md),
+  [31](steps/31-native-executor.md), [33](steps/33-gap-inventory.md).
+
+### Q24. The content hash of a local dependency
+
+- **Anchor.** [04 Build products](../../../spec/04-programs-and-packages.md#build-products);
+  [04 Dependencies and lock](../../../spec/04-programs-and-packages.md#dependencies-and-lock);
+  [04 Content hash](../../../spec/04-programs-and-packages.md#content-hash).
+- **Question.** A build records "every dependency, with its content hash".
+  The content hash is defined on a file tree, and the chapter names the
+  tree only for a Git dependency ("the vendored tree"). "Local dependencies
+  are not copied and are fingerprinted in every snapshot", yet no sentence
+  says which files of a local dependency are its tree: what the snapshot
+  captured, or every regular file under its directory.
+- **Ruling (integrator, put to Hannah).** The tree of a local dependency is
+  what the snapshot captured for it: its `project.vibon` and the modules of
+  the library target the key binds, each at its path relative to the
+  dependency's directory, hashed as the chapter frames a content hash. A
+  Git dependency keeps the hash of its vendored tree.
+- **Theory.** The identity is a function of the closed snapshot (step 08:
+  "formed from a closed snapshot and the target's name alone"); a file the
+  snapshot does not hold cannot reach the checked program, so it must not
+  reach the identity either, and reading it would need the file system the
+  identity is defined not to read.
+- **Alternative.** Every regular file under the dependency's directory, as
+  for a vendored tree: a README would then move the identity, and forming
+  it would read the file system.
+- **Text.** 04 Build products: "The content hash of a `@git` dependency is
+  that of its vendored tree. The content hash of a local dependency is the
+  content hash of the files the snapshot captured for it, its project file
+  and the modules of its library target, each at its path relative to the
+  dependency's directory."
+- **Depends.** Steps [08](steps/08-build-identity.md),
+  [26](steps/26-build-pipeline.md).
+
+### Q25. Whether a startup read is a symbol of the build
+
+- **Anchor.** [06 Registry versioning](../../../spec/06-runtime.md#registry-versioning);
+  [04 Build products](../../../spec/04-programs-and-packages.md#build-products);
+  [Q22](#q22-the-symbols-a-build-records).
+- **Question.** "A build records the exact symbols it requires", and "a
+  runtime supports major M, minor N only if it implements every required
+  row". Q22 takes the symbols from the members reachable from the entry.
+  A grant recipe can make startup perform a host operation that no body
+  reaches: the fixture's `@notes` recipe reads the arguments, so every run
+  has a `@startup` host event of `env.readArgs`, and the recorded symbols
+  are `fs.readText` alone.
+- **Ruling (integrator, put to Hannah).** The symbols are the host
+  operations of the members reachable from the entry, together with the
+  host operations the startup plan performs, sorted by their bytes. The
+  derived minor is the greatest `since` among all of them.
+- **Theory.** Admission is sound when every row the process can ask of the
+  runtime is among the rows it checked. Startup is part of the process, and
+  its operations are fixed by the validated recipes, so the set is still a
+  function of the snapshot and the target.
+- **Alternative.** A startup read belongs to the runtime and is no symbol:
+  a row added for a recipe would then never raise the minor, and an
+  executable would pass admission on a runtime that lacks it.
+- **Text.** 06 Registry versioning: "The symbols a build requires are the
+  host operations of the members reachable from its entry and those its
+  startup plan performs."
+- **Depends.** Steps [08](steps/08-build-identity.md),
+  [10](steps/10-fix-rebase.md), [26](steps/26-build-pipeline.md).
+
+### Q26. The sources a build lists
+
+- **Anchor.** [04 Build products](../../../spec/04-programs-and-packages.md#build-products).
+- **Question.** `sources` is "every source the target and its dependencies
+  contributed". For a dependency every module of its library is listed,
+  imported or not. For a library of the same package the chapter does not
+  say whether an unimported module contributed: the import closure, every
+  module of each library the target names, and every source of the
+  snapshot all fit the sentence.
+- **Ruling (Hannah).** The import closure of modules: a source contributed
+  when it is a module of the target or one a contributing module imports.
+  One rule holds for a library of the package and for a dependency, whose
+  content hash still covers its whole library (Q24). The check keeps the
+  sources of the modules it covered, and the identity reads them and parses
+  nothing.
+- **Theory.** The set is the least fixed point of the import relation from
+  the target's modules, which is the set the check covers. An unimported
+  module adds nothing to the program: its bodies are not checked, and the
+  orphan rule keeps an implementation beside its type or its interface. The
+  identity moves with its bytes all the same, through `revision`.
+- **Alternative.** A unit contributes whole: the record would list modules
+  that were never checked as sources of the build.
+- **Text.** 04 Build products: "A source contributed when it is a module of
+  the target or one a contributing module imports."
+- **Depends.** Steps [08](steps/08-build-identity.md),
+  [26](steps/26-build-pipeline.md).
 ### Q22. The symbols a build records
 
 - **Anchor.** [06 Registry versioning](../../../spec/06-runtime.md#registry-versioning);
@@ -446,10 +565,13 @@ published format.
   reaches.
 - **Ruling (integrator).** The symbols of the build identity are the host
   operations of the members reachable from the entry in the checked
-  program, by the flow facts the checked module set already holds, sorted
-  by their bytes. The lowered program's own list is re-validated against
-  it: the two sets are equal, or the build fails as a defect of the
-  toolchain. The descriptor carries the same list.
+  program, by the flow facts the checked module set already holds,
+  together with the host operations the startup plan performs
+  ([Q25](#q25-whether-a-startup-read-is-a-symbol-of-the-build)), sorted by
+  their bytes. The lowered program's own list is re-validated against the
+  operations of the reachable members: the two sets are equal, or the
+  build fails as a defect of the toolchain. The descriptor carries the same
+  list as the identity.
 - **Theory.** The identity is defined on the semantic object (the checked
   program), and the artifact is validated against it, not the reverse.
 - **Depends.** Steps [08](steps/08-build-identity.md),
@@ -653,9 +775,13 @@ published format.
   then its code generation and bridge routine. Between the two the
   generator rejects the instruction by name, as "It MUST reject an
   unsupported instruction and MUST NOT emit partial code" requires, and no
-  lowering step may emit an instruction before both halves have landed. At
-  each review gate and at the exit every instruction has all four parts,
-  which one test reads from the instruction list. Between the halves the
+  lowering step may emit an instruction before both halves have landed. A
+  kind is owed its verification rule, stepper arm, and generated code at the
+  first gate after the step that makes it emittable (so the reserved
+  `Intrinsic` placeholder becomes emittable in step 14 and is owed all four
+  parts at gate 28, not at gate 09), and at the exit every instruction has
+  all four parts, which one test reads from the instruction list. Between
+  the halves the
   generator's crates build unchanged: a runtime half changes the signature
   of no public item of `vibra-nexus` or `vibra-exec` that `vibra-codegen`
   or `vibra-nexus-bridge` names. It adds items, and variants of enums

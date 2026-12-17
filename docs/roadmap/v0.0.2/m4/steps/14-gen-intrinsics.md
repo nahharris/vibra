@@ -75,7 +75,7 @@ Crates: `vibra-codegen`, `vibra-nexus-bridge`.
 
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
-| `ATK-native-routine-table` | negative | the three lists; then a copy of the bridge's list in which one routine names another method | every kind maps to one method on both sides; the copy fails | 06: "The stepper and generated code share these transfers." |
+| `ATK-native-routine-table` | negative | the three lists; then a copy of the bridge's list in which one routine names another method | every kind maps to the same set of methods on both sides, be it one method, several, or none; the copy fails | 06: "The stepper and generated code share these transfers." |
 | `ATK-native-imports-closed` | negative | the object of every program of the suite; then an object with one more undefined symbol written by the test | a subset of `ROUTINES`; the extra symbol is reported | 06: "Generated code names slots and calls runtime routines." |
 | the routine against the stepper | positive | a hand-written step function calling the routine, and the same program on the stepper, at each position of the routine | equal results and equal context statistics | 06 Native execution |
 | the emitted calls | positive | the listing of a program with each row | one call of the routine per instruction, with the row and the slots | 06 Native execution |

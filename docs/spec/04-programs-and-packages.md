@@ -1005,11 +1005,20 @@ target, platform, and options MUST produce byte-identical outputs.
 The semantic identity has its own preimage schema, so that the bytes it
 hashes validate against a schema of their own. A `@buildIdentity.v2` record
 has `format: @buildIdentity.v2` and then exactly the fields `toolchain`,
-`revision`, `target`, `triple`, `sources`, `dependencies`, `effects`,
-`grants`, and `registry`, each with the type, order, and sorting it has in
-`@build.v2`. It has no `outputs` and no identity field, so it depends on no
-emitted byte. The toolchain forms it from the same validated inputs as the
-build record and never stores it.
+`revision`, `target`, `sources`, `dependencies`, `effects`, `grants`, and
+`registry`, each with the type, order, and sorting it has in `@build.v2`.
+It has no `outputs` and no identity field. It depends on no emitted byte
+and on no platform triple. The toolchain forms it from the same validated
+inputs as the build record and never stores it.
+
+A source contributed when it is a module of the target or one a
+contributing module imports.
+
+The content hash of a `@git` dependency is that of its vendored tree. The
+content hash of a local dependency is the [content hash](#content-hash) of
+the files the snapshot captured for it, its project file and the modules of
+its library target, each at its path relative to the dependency's
+directory.
 
 The example shows the shape. Its identities and digests are placeholders,
 except `revision`, which is the workspace revision test vector of the

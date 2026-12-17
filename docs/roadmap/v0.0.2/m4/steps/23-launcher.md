@@ -37,7 +37,7 @@ Crates: `vibra-nexus-bridge`, `vibra-build`.
 | `crates/vibra-build/src/link.rs:19` | `pub const SYSTEM_LIBRARIES: [&str; 6] = [` | bound to what `rustc` reports for the archive |
 | `crates/vibra-build/src/link.rs:69` | `pub fn link_command(` | the link command, a value |
 | `crates/vibra-build/src/toolchain.rs:59` | `pub fn discover(sources: &Sources) -> Result<Self, BuildError> {` | the linker and the SDK, never from `PATH` |
-| `.github/workflows/ci.yml:36` | `os: [ubuntu-latest, windows-latest, macos-latest]` | the check job's matrix: on Windows the two archive builds precede the tests |
+| `.github/workflows/ci.yml:36` | `os: [ubuntu-latest, windows-latest, macos-latest]` | the check job's matrix: the two archive builds precede the tests |
 
 ## Files owned
 
@@ -48,6 +48,7 @@ Crates: `vibra-nexus-bridge`, `vibra-build`.
 - `crates/vibra-nexus-bridge/tests/it/main.rs`
 - `crates/vibra-nexus-bridge/tests/it/exit_codes.rs`
 - `crates/vibra-nexus-bridge/tests/it/dump.rs`
+- `crates/vibra-nexus-bridge/tests/it/hygiene.rs`
 - `crates/vibra-nexus-bridge/tests/it/launch.rs`
 - `crates/vibra-build/src/link.rs`
 - `crates/vibra-build/src/toolchain.rs`
@@ -73,12 +74,17 @@ Crates: `vibra-nexus-bridge`, `vibra-build`.
    and the location the same refusal has under `vibra run`: the line
    gives the span the admitted launch record carries, in the form of Q6.
    A refused descriptor is `@tool.incompatibleArtifact`, with no
-   location. Invariant: the launcher holds no
-   startup, release, policy, or trace code of its own; `exit_status` is
-   a `match` with no wildcard over `Exit`, so it is total, the 1004 of a
-   refused descriptor is one of its rows and no constant beside it, and
-   an executable has no ending outside it; both profiles call the one
-   function.
+   location. Remove the old status constants (`0`, `3`, `5`, `6`), the
+   retired `@command.program-failed` spelling, and the stale comments and
+   tests of `launcher.rs` and `tests/it/exit_codes.rs`, replacing them
+   with the one category table (`exit_status`) and Q6's one-line stderr
+   format (`<code> <message>` and, when known, `<sourceId>:<start>..<end>`,
+   with nothing written to standard output by the runtime). Invariant: the
+   launcher holds no startup, release, policy, or trace code of its own;
+   `exit_status` is a `match` with no wildcard over `Exit`, so it is
+   total, the 1004 of a refused descriptor is one of its rows and no
+   constant beside it, and an executable has no ending outside it; both
+   profiles call the one function.
 2. `system`: the driver is the system driver; the quota is unbounded and
    the limit is the memory profile's; an ending of the process itself
    writes one line per diagnostic to standard error, in the form of Q6,
@@ -88,10 +94,15 @@ Crates: `vibra-nexus-bridge`, `vibra-build`.
    grants them.
 3. `harness`: the world is read from standard input under the bounds the
    module has; the quota is the first argument, `one` or `unbounded`; the
-   limit is the second, when given. It runs the entry under `Watched`,
-   writes the document of `vibra_host::launch::document` to standard
-   output, when the ending has one, and writes to standard error one line
-   with the counters and the recorded dispatches, each as its operation,
+   limit is the second, when given. Remove the unversioned `(record …)`
+   observation writer, its retired atoms, its constant status `0`, and the
+   bare-ordinal `origin: 1` / `origin: 2` expectations in
+   `tests/it/hygiene.rs`. The harness runs the entry under `Watched`,
+   writes exactly one `@targetRun.v2` document via
+   `vibra_host::launch::document` to standard output, when the ending has
+   one (with every trap and event origin resolved to a span record and no
+   numbered origin ordinal), and writes to standard error one line with
+   the counters and the recorded dispatches, each as its operation,
    ordinal, and room. It exits by `exit_status`, like the `system`
    profile. Its own failure, an input that is not a world or an argument
    it does not know, is no `Exit`: no program was admitted or run. The
@@ -116,8 +127,8 @@ Crates: `vibra-nexus-bridge`, `vibra-build`.
    against each archive, and run. On Windows a missing archive or tool
    fails the test with the command that provides it; elsewhere the test
    prints `NOT RUN: no native target on this platform` and passes.
-6. CI: on the Windows runner the two archive builds run before the
-   tests.
+6. CI: the two archive builds run before the tests, on every platform:
+   no other build compiles `main`.
 
 ## Positions
 
@@ -137,6 +148,8 @@ Crates: `vibra-nexus-bridge`, `vibra-build`.
 | `ATK-native-profile-separate` | negative | the crate built without the feature; the signature of `launch_system` | no `harness` item exists; the function takes no world, quota, or limit | 06: "A separate test archive may provide a harness profile, with deterministic worlds and a versioned observation document." |
 | `ATK-native-origin-record` | negative | a trap with an origin and one without, through both profiles | the diagnostic line and the document hold a span record or no origin; a scan of both for a bare ordinal finds none | 06: "The observation holds the exact trap code and the source origin record, or no origin when none is known, and every executor MUST agree on them." |
 | the harness document | positive | a hand-written program with one bound leaf that returns a code, under a world, at both quotas | one `@targetRun.v2` document on standard output, with the startup record and the trace of the acquisition, equal at both quotas; counters only on standard error | questions, Q7 |
+| Q6 diagnostic line and no retired launcher spelling | negative | every non-application ending of `Exit` through the launcher; a scan of `launcher.rs` and `tests/it/exit_codes.rs` for `@command.program-failed` and the old `3`/`5`/`6` status constants | standard error holds one line (`<code> <message>` plus `<sourceId>:<start>..<end>` when known), standard output is empty, and the scan finds none | questions, Q6, Q9 |
+| no unversioned harness record or numbered origin | negative | a trapping program and a returning program through the harness; a scan of `harness.rs` and `tests/it/hygiene.rs` for `(record ` and bare `origin:` ordinals | stdout decodes as `@targetRun.v2` with span records, exit status matches `exit_status`, counters stay on stderr, and the scan finds no unversioned record or bare ordinal | questions, Q7, Q17; 06: "Nothing numbers origins." |
 | the first executable | positive | the hand-built program that returns a code, linked against each archive and run, on Windows | each process exits with the program's code; the harness executable also writes its document; elsewhere the reason line | 06: "Generated objects link with a static runtime archive that contains the Nexus kernel, the shared host and native implementations, and the launcher." |
 | a linked executable traps | positive | the hand-built program that traps, linked against each archive and run, on Windows | each process exits 1001; standard error holds the line of Q6 with the trap's code and the span of its origin; the harness executable's document holds the `trap` record with that span, and no bare ordinal; elsewhere the reason line | 06: "The observation holds the exact trap code and the source origin record, or no origin when none is known, and every executor MUST agree on them." |
 | the harness's own failure | negative | the harness executable given bytes that are no world, and an unknown argument; a scan of the source outside the `harness` module for the value | status 1000; no document; one line on standard error; the scan finds none | 06: "A separate test archive may provide a harness profile, with deterministic worlds and a versioned observation document." |

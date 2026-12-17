@@ -8,7 +8,8 @@
 
 use std::fmt;
 
-use vibra_ir_v1::external::NumericType;
+use vibra_ir::Trap;
+use vibra_ir::external::IntegerType;
 use vibra_nexus::{IntOp, ScalarOp};
 
 /// The version of the boundary between generated code and the runtime. It is
@@ -68,8 +69,8 @@ pub const OP_INT_SUB: u32 = 5;
 /// `nexus_op` integer operation: the product, saturated.
 pub const OP_INT_MUL: u32 = 6;
 /// `nexus_op` integer operation: the quotient truncated toward zero, saturated.
-/// A zero divisor is a defect of the program; the generator branches to a trap
-/// before it divides.
+/// A zero divisor is a defect of the program; the lowering branches around the
+/// division.
 pub const OP_INT_DIV: u32 = 7;
 /// `nexus_op` integer operation: the remainder with the dividend's sign. A zero
 /// divisor is a defect of the program.
@@ -105,10 +106,10 @@ pub const INT_TYPE_U32: u32 = 6;
 pub const INT_TYPE_U64: u32 = 7;
 
 /// The code of integer operation `operation` (`OP_INT_*`) at integer type
-/// `numeric` (`INT_TYPE_*`).
+/// `integer` (`INT_TYPE_*`).
 #[must_use]
-pub const fn int_op_code(operation: u32, numeric: u32) -> u32 {
-    operation | (numeric.wrapping_add(1) << OP_INT_TYPE_SHIFT)
+pub const fn int_op_code(operation: u32, integer: u32) -> u32 {
+    operation | (integer.wrapping_add(1) << OP_INT_TYPE_SHIFT)
 }
 
 /// The `nexus_op` code of `op`: the one mapping from the runtime's operation to
@@ -122,7 +123,7 @@ pub const fn encode_scalar_op(op: ScalarOp) -> u32 {
         ScalarOp::I64Sub => OP_I64_SUB,
         ScalarOp::I64Eq => OP_I64_EQ,
         ScalarOp::I64LtS => OP_I64_LT_S,
-        ScalarOp::Int(operation, numeric) => int_op_code(
+        ScalarOp::Int(operation, integer) => int_op_code(
             match operation {
                 IntOp::Add => OP_INT_ADD,
                 IntOp::Sub => OP_INT_SUB,
@@ -134,26 +135,19 @@ pub const fn encode_scalar_op(op: ScalarOp) -> u32 {
                 IntOp::Equal => OP_INT_EQUAL,
                 IntOp::Less => OP_INT_LESS,
             },
-            match numeric {
-                NumericType::I8 => INT_TYPE_I8,
-                NumericType::I16 => INT_TYPE_I16,
-                NumericType::I32 => INT_TYPE_I32,
-                NumericType::I64 => INT_TYPE_I64,
-                NumericType::U8 => INT_TYPE_U8,
-                NumericType::U16 => INT_TYPE_U16,
-                NumericType::U32 => INT_TYPE_U32,
-                // A float type has no integer operation: the verifier refuses
-                // it, and its code is a code no runtime answers.
-                NumericType::U64 => INT_TYPE_U64,
-                NumericType::F32 | NumericType::F64 => INT_TYPE_NONE,
+            match integer {
+                IntegerType::I8 => INT_TYPE_I8,
+                IntegerType::I16 => INT_TYPE_I16,
+                IntegerType::I32 => INT_TYPE_I32,
+                IntegerType::I64 => INT_TYPE_I64,
+                IntegerType::U8 => INT_TYPE_U8,
+                IntegerType::U16 => INT_TYPE_U16,
+                IntegerType::U32 => INT_TYPE_U32,
+                IntegerType::U64 => INT_TYPE_U64,
             },
         ),
     }
 }
-
-/// The type field of the code of an integer operation at a floating-point type,
-/// which [`decode_scalar_op`] refuses.
-const INT_TYPE_NONE: u32 = 8;
 
 /// The operation a `nexus_op` code names, or `None` for a code no operation has.
 #[must_use]
@@ -177,32 +171,57 @@ pub fn decode_scalar_op(code: u32) -> Option<ScalarOp> {
         OP_INT_LESS => IntOp::Less,
         _ => return None,
     };
-    let numeric = match (code >> OP_INT_TYPE_SHIFT).checked_sub(1)? {
-        INT_TYPE_I8 => NumericType::I8,
-        INT_TYPE_I16 => NumericType::I16,
-        INT_TYPE_I32 => NumericType::I32,
-        INT_TYPE_I64 => NumericType::I64,
-        INT_TYPE_U8 => NumericType::U8,
-        INT_TYPE_U16 => NumericType::U16,
-        INT_TYPE_U32 => NumericType::U32,
-        INT_TYPE_U64 => NumericType::U64,
+    let integer = match (code >> OP_INT_TYPE_SHIFT).checked_sub(1)? {
+        INT_TYPE_I8 => IntegerType::I8,
+        INT_TYPE_I16 => IntegerType::I16,
+        INT_TYPE_I32 => IntegerType::I32,
+        INT_TYPE_I64 => IntegerType::I64,
+        INT_TYPE_U8 => IntegerType::U8,
+        INT_TYPE_U16 => IntegerType::U16,
+        INT_TYPE_U32 => IntegerType::U32,
+        INT_TYPE_U64 => IntegerType::U64,
         _ => return None,
     };
-    Some(ScalarOp::Int(operation, numeric))
+    Some(ScalarOp::Int(operation, integer))
 }
 
 /// `nexus_build` kind: tuple.
 pub const KIND_TUPLE: u32 = 0;
-/// `nexus_build` kind: array.
-pub const KIND_ARRAY: u32 = 1;
+/// `nexus_build` kind: list.
+pub const KIND_LIST: u32 = 1;
 /// `nexus_build` kind: record.
 pub const KIND_RECORD: u32 = 2;
-/// `nexus_build` kind: enum (no cell for a `void` payload).
-pub const KIND_ENUM: u32 = 3;
+/// `nexus_build` kind: variant (no cell for a `void` payload).
+pub const KIND_VARIANT: u32 = 3;
 /// `nexus_build` kind: wrapper.
 pub const KIND_WRAPPER: u32 = 4;
-/// `nexus_build` kind: union (the variant is the member index).
-pub const KIND_UNION: u32 = 5;
+
+/// `nexus_trap` number: the trap of a program the toolchain should have
+/// refused.
+pub const TRAP_INVALID_CHECKED_PROGRAM: u32 = 1;
+/// `nexus_trap` number: the trap of a host value the broker cannot accept.
+pub const TRAP_INVALID_HOST_VALUE: u32 = 2;
+
+/// The `nexus_trap` number of `trap`: the one place a trap is given a number,
+/// with no wildcard, so a new trap does not compile until it has one. The
+/// generator passes this number and [`trap_of_number`] reads it back.
+#[must_use]
+pub const fn trap_number(trap: Trap) -> u32 {
+    match trap {
+        Trap::InvalidCheckedProgram => TRAP_INVALID_CHECKED_PROGRAM,
+        Trap::InvalidHostValue => TRAP_INVALID_HOST_VALUE,
+    }
+}
+
+/// The trap a `nexus_trap` number names, or `None` for a number no trap has.
+#[must_use]
+pub const fn trap_of_number(number: u32) -> Option<Trap> {
+    match number {
+        TRAP_INVALID_CHECKED_PROGRAM => Some(Trap::InvalidCheckedProgram),
+        TRAP_INVALID_HOST_VALUE => Some(Trap::InvalidHostValue),
+        _ => None,
+    }
+}
 
 /// Constant kind in [`VibraConstant`]: a `str`, UTF-8.
 pub const CONSTANT_STR: u32 = 0;
@@ -300,21 +319,61 @@ pub struct VibraConstant {
     pub data: VibraTable<u8>,
 }
 
-/// One entry of the origin table: ordinal `n` is entry `n - 1`. 24 bytes,
-/// 8-aligned.
+/// One parameter of the entry. 32 bytes, 8-aligned.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
-pub struct VibraOrigin {
-    /// The source's identity, UTF-8, not NUL-terminated.
-    pub source: VibraTable<u8>,
-    /// The first byte of the span.
-    pub start: u32,
-    /// One past the last byte of the span, at least `start`.
-    pub end: u32,
+pub struct VibraParam {
+    /// The grant leaf the parameter is bound to, `@` included, UTF-8.
+    pub leaf: VibraTable<u8>,
+    /// `1` for an optional leaf, whose parameter is an `Option`, and `0` for
+    /// a required one.
+    pub optional: u32,
+    /// The variant index of `some` in the `Option` of an optional leaf. Zero
+    /// for a required one.
+    pub some: u32,
+    /// The variant index of `none` in the `Option` of an optional leaf. Zero
+    /// for a required one.
+    pub none: u32,
+    /// Zero.
+    pub reserved: u32,
 }
 
+/// The name of the CPU baseline of every x86-64 target: the instructions the
+/// architecture guarantees, and no feature a machine has beside them.
+pub const X86_64_BASELINE: &str = "x86-64";
+
+/// The triple this archive was built for.
+pub const ARCHIVE_TRIPLE: &str = if cfg!(all(
+    target_arch = "x86_64",
+    target_os = "windows",
+    target_env = "msvc"
+)) {
+    "x86_64-pc-windows-msvc"
+} else if cfg!(all(
+    target_arch = "x86_64",
+    target_os = "linux",
+    target_env = "gnu"
+)) {
+    "x86_64-unknown-linux-gnu"
+} else if cfg!(all(target_arch = "x86_64", target_os = "macos")) {
+    "x86_64-apple-darwin"
+} else if cfg!(all(target_arch = "aarch64", target_os = "macos")) {
+    "aarch64-apple-darwin"
+} else {
+    "a triple the runtime has no name for"
+};
+
+/// The CPU baseline this archive was built for.
+pub const ARCHIVE_BASELINE: &str = if cfg!(target_arch = "x86_64") {
+    X86_64_BASELINE
+} else if cfg!(target_arch = "aarch64") {
+    "aarch64"
+} else {
+    "a baseline the runtime has no name for"
+};
+
 /// The descriptor of a native program: the one thing the launcher reads, found
-/// under the symbol [`PROGRAM_SYMBOL`]. 96 bytes, 8-aligned, on a 64-bit
+/// under the symbol [`PROGRAM_SYMBOL`]. 192 bytes, 8-aligned, on a 64-bit
 /// target.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -322,15 +381,16 @@ pub struct VibraProgram {
     /// The [`ABI_VERSION`] the program was generated for. Checked first: a
     /// program of another version is refused before any other field is read.
     pub abi: u32,
+    /// The major of the host registry the program was generated for.
+    pub registry_major: u32,
     /// The derived registry minor the program needs.
     pub registry_minor: u32,
     /// The index of the entry function.
     pub entry: u32,
-    /// What the launcher may conclude from the entry's result: `0` when the
-    /// entry's result is not a `result` (the launcher never reports
-    /// `program-failed`), and `n > 0` when the entry returns a `result`
-    /// whose `err` variant index is `n - 1`.
-    pub entry_outcome: u32,
+    /// The number of functions, which is the length of `functions`.
+    pub function_count: u64,
+    /// The number of resume blocks of all the functions together.
+    pub block_count: u64,
     /// The functions, at least one.
     pub functions: VibraTable<VibraFunction>,
     /// For each module value, the index of its initializer function.
@@ -338,10 +398,21 @@ pub struct VibraProgram {
     /// The constants.
     pub constants: VibraTable<VibraConstant>,
     /// The host registry symbols the program names, each a UTF-8 string.
-    /// `nexus_host` names one by its index.
     pub symbols: VibraTable<VibraTable<u8>>,
-    /// The origin table.
-    pub origins: VibraTable<VibraOrigin>,
+    /// The triple the program was generated for, UTF-8.
+    pub triple: VibraTable<u8>,
+    /// The CPU baseline the program was generated for, UTF-8.
+    pub baseline: VibraTable<u8>,
+    /// The identity of the source-origin mapping, UTF-8: `sha256:` and the
+    /// SHA-256 of the bytes of `origins`.
+    pub origins_digest: VibraTable<u8>,
+    /// The origin table, as `vibra_host::launch_data::encode_origins` writes
+    /// it: ordinal `n` is row `n - 1`.
+    pub origins: VibraTable<u8>,
+    /// The launch record, as `vibra_host::launch_data::encode` writes it.
+    pub launch_record: VibraTable<u8>,
+    /// The entry's parameters, in order.
+    pub params: VibraTable<VibraParam>,
 }
 
 // The descriptor is laid out for 64-bit targets: pointers are 8 bytes.
@@ -349,6 +420,6 @@ const _: () = assert!(size_of::<usize>() == 8);
 const _: () = assert!(size_of::<VibraTable<u8>>() == 16);
 const _: () = assert!(size_of::<VibraFunction>() == 24);
 const _: () = assert!(size_of::<VibraConstant>() == 24);
-const _: () = assert!(size_of::<VibraOrigin>() == 24);
-const _: () = assert!(size_of::<VibraProgram>() == 96);
+const _: () = assert!(size_of::<VibraParam>() == 32);
+const _: () = assert!(size_of::<VibraProgram>() == 192);
 const _: () = assert!(align_of::<VibraProgram>() == 8);

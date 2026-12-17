@@ -127,10 +127,10 @@ pub(crate) enum Site {
         /// The constant construction.
         node: Option<Node>,
     },
-    /// A `let` without `else` whose pattern `pattern`, written at `span`,
-    /// covers the constant construction `value` of the type at program
-    /// index `ty`, whose `where` has an `else`, only when the construction
-    /// succeeds.
+    /// A `let` or `let … else` whose pattern `pattern`, written at `span`,
+    /// covers the constant construction `value` of the type at program index
+    /// `ty`, whose `where` has an `else`, only when rule 1 proves the
+    /// construction matches.
     Pattern {
         /// The type constructed.
         ty: usize,
@@ -139,7 +139,9 @@ pub(crate) enum Site {
         /// The lowered pattern.
         pattern: Pattern,
         /// The construction.
-        value: Node,
+        value: Box<Node>,
+        /// Whether the binding carries an `else` fallback.
+        has_else: bool,
     },
     /// A call, at `span`, of the abstract member `member` of the interface
     /// at program index `interface`, whose `requires` is bare, at a receiver

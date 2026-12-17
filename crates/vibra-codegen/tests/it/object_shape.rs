@@ -5,35 +5,21 @@ use std::collections::BTreeSet;
 use std::mem::{offset_of, size_of};
 
 use object::{BinaryFormat, Object, ObjectSection, ObjectSymbol, RelocationTarget};
+use vibra_codegen::Target;
 use vibra_exec::{Constant, MAX_SLOTS, Program, Terminator, verified};
 use vibra_nexus_bridge::{
     ABI_VERSION, CONSTANT_ATOM, CONSTANT_BYTES, CONSTANT_STR, MAX_FRAME_SLOTS,
-    PROGRAM_SYMBOL, ROUTINES, VibraConstant, VibraFunction, VibraOrigin, VibraProgram,
-    VibraTable,
+    PROGRAM_SYMBOL, ROUTINES, VibraConstant, VibraFunction, VibraParam, VibraProgram,
+    VibraTable, launch_data,
 };
 
+use crate::admitted::read_descriptor;
 use crate::image::{self, Image, Place};
 use crate::programs::{self, block, function, program, ret, scalar};
 use crate::{TARGETS, emitted, inputs};
 
 fn routine_names() -> BTreeSet<&'static str> {
     ROUTINES.iter().map(|routine| routine.name).collect()
-}
-
-/// The registry symbols a program's host calls name, each once, in first-use
-/// order.
-fn host_symbols(program: &Program) -> Vec<&'static str> {
-    let mut symbols: Vec<&'static str> = Vec::new();
-    for function in &program.functions {
-        for block in &function.blocks {
-            if let Terminator::Host { row, .. } = &block.term
-                && !symbols.contains(&row.symbol)
-            {
-                symbols.push(row.symbol);
-            }
-        }
-    }
-    symbols
 }
 
 #[test]
@@ -70,16 +56,112 @@ fn the_object_defines_exactly_the_expected_symbols() {
             for local in &locals {
                 // On COFF, Cranelift reaches an imported routine through a
                 // pointer slot named `.refptr.<symbol>` in read-only data, and
-                // reaches the operand lists the same way.
+                // reaches the operand lists and the reply shapes the same way.
                 let slot = local.strip_prefix(".refptr.");
                 assert!(
                     local.starts_with("vibra_")
                         || slot.is_some_and(|data| routines.contains(data)
-                            || data.starts_with("vibra_list_")),
+                            || data.starts_with("vibra_list_")
+                            || data.starts_with("vibra_shape_")),
                     "{context}: unexpected local `{local}`"
                 );
             }
         }
+    }
+}
+
+/// The undefined symbols of the object in `bytes`, and those of them that are
+/// no routine of the bridge's list.
+fn imports(bytes: &[u8]) -> (BTreeSet<String>, BTreeSet<String>) {
+    let routines = routine_names();
+    let undefined = image::undefined(&image::parse(bytes));
+    let foreign = undefined
+        .iter()
+        .filter(|symbol| !routines.contains(symbol.as_str()))
+        .cloned()
+        .collect();
+    (undefined, foreign)
+}
+
+/// An object for `triple` that imports the functions `names` and defines
+/// nothing, written with the object writer the generator uses.
+fn object_importing(triple: &str, names: &[&str]) -> Vec<u8> {
+    use cranelift_codegen::{isa, settings};
+    use cranelift_module::{Linkage, Module, default_libcall_names};
+    use cranelift_object::{ObjectBuilder, ObjectModule};
+
+    let flags = settings::Flags::new(settings::builder());
+    let isa = isa::lookup_by_name(triple)
+        .expect("a triple Cranelift knows")
+        .finish(flags)
+        .expect("a target");
+    let builder =
+        ObjectBuilder::new(isa, "imports", default_libcall_names()).expect("a writer");
+    let mut module = ObjectModule::new(builder);
+    let signature = module.make_signature();
+    for name in names {
+        module
+            .declare_function(name, Linkage::Import, &signature)
+            .expect("an import");
+    }
+    module.finish().emit().expect("an object")
+}
+
+/// 06 Native execution: "Generated code names slots and calls runtime
+/// routines." Row I30: the undefined symbols of the object of every program
+/// of the suite are routines of the bridge's list, and an object with one
+/// more undefined symbol is seen.
+#[test]
+fn atk_native_imports_closed() {
+    // The programs of the suite, and the example the execution IR gives for
+    // each kind the generator emits.
+    let mut suite = programs::all()
+        .into_iter()
+        .map(|(name, program)| (name.to_owned(), program))
+        .collect::<Vec<_>>();
+    for kind in vibra_codegen::GENERATED {
+        suite.push((format!("the example of {}", kind.name()), kind.example()));
+    }
+    let mut imported = BTreeSet::new();
+    for (name, program) in &suite {
+        for target in TARGETS {
+            let object = emitted(program, &target);
+            let (undefined, foreign) = imports(object.as_bytes());
+            let context = format!("{name} for {}", target.triple());
+            assert_eq!(foreign, BTreeSet::new(), "{context}");
+            // The reading sees imports: every step calls the trap of a block
+            // it has no code for.
+            assert!(undefined.contains("nexus_trap"), "{context}");
+            imported.extend(undefined);
+        }
+    }
+    // Together the suite imports every routine of the list.
+    let routines = routine_names()
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<BTreeSet<_>>();
+    assert_eq!(imported, routines);
+
+    // The protection: an object the test writes, with a routine and one more
+    // undefined symbol.
+    for target in TARGETS {
+        let closed = object_importing(target.triple(), &["nexus_ret"]);
+        let (undefined, foreign) = imports(&closed);
+        assert_eq!(undefined, BTreeSet::from(["nexus_ret".to_owned()]));
+        assert_eq!(foreign, BTreeSet::new(), "{}", target.triple());
+
+        let open = object_importing(target.triple(), &["nexus_ret", "nexus_extra"]);
+        let (undefined, foreign) = imports(&open);
+        assert_eq!(
+            undefined,
+            BTreeSet::from(["nexus_extra".to_owned(), "nexus_ret".to_owned()])
+        );
+        assert_eq!(
+            foreign,
+            BTreeSet::from(["nexus_extra".to_owned()]),
+            "{}",
+            target.triple()
+        );
     }
 }
 
@@ -200,10 +282,10 @@ fn the_object_is_in_the_format_of_its_target() {
 
 #[test]
 fn the_descriptor_layout_is_the_bridges() {
-    assert_eq!(size_of::<VibraProgram>(), 96);
+    assert_eq!(size_of::<VibraProgram>(), 192);
     assert_eq!(size_of::<VibraFunction>(), 24);
     assert_eq!(size_of::<VibraConstant>(), 24);
-    assert_eq!(size_of::<VibraOrigin>(), 24);
+    assert_eq!(size_of::<VibraParam>(), 32);
     assert_eq!(size_of::<VibraTable<u8>>(), 16);
     let program = programs::demo(1, false);
     for target in TARGETS {
@@ -212,16 +294,7 @@ fn the_descriptor_layout_is_the_bridges() {
         let place = image::symbol_place(&file, PROGRAM_SYMBOL).expect("placed");
         assert_eq!(place.1 % 8, 0, "the descriptor is 8-aligned");
         let image = Image::new(&file);
-        assert_eq!(image.bytes(place, size_of::<VibraProgram>()).len(), 96);
-    }
-}
-
-fn text(image: &Image, table: (Option<Place>, usize)) -> String {
-    match table {
-        (Some(place), len) => {
-            String::from_utf8(image.bytes(place, len).to_vec()).expect("UTF-8")
-        }
-        (None, _) => String::new(),
+        assert_eq!(image.bytes(place, size_of::<VibraProgram>()).len(), 192);
     }
 }
 
@@ -233,8 +306,8 @@ fn data(image: &Image, table: (Option<Place>, usize)) -> Vec<u8> {
 }
 
 /// Reads every field of the descriptor in `bytes` and compares it with
-/// `program`.
-fn check_descriptor(label: &str, program: &Program, bytes: &[u8]) {
+/// `program`, its inputs, and `target`.
+fn check_descriptor(label: &str, program: &Program, target: &Target, bytes: &[u8]) {
     let file = image::parse(bytes);
     let image = Image::new(&file);
     let base = image::symbol_place(&file, PROGRAM_SYMBOL).expect("the descriptor");
@@ -257,10 +330,28 @@ fn check_descriptor(label: &str, program: &Program, bytes: &[u8]) {
         "{label}"
     );
     assert_eq!(
-        image.u32(at(offset_of!(VibraProgram, entry_outcome))),
-        given.entry_outcome,
+        image.u32(at(offset_of!(VibraProgram, registry_major))),
+        2,
         "{label}"
     );
+    let blocks: usize = program
+        .functions
+        .iter()
+        .map(|function| function.blocks.len())
+        .sum();
+    for (offset, count) in [
+        (
+            offset_of!(VibraProgram, function_count),
+            program.functions.len(),
+        ),
+        (offset_of!(VibraProgram, block_count), blocks),
+    ] {
+        assert_eq!(
+            image.u64(at(offset)),
+            u64::try_from(count).expect("small"),
+            "{label}"
+        );
+    }
 
     // The functions.
     let (functions, count) = image.table(at(offset_of!(VibraProgram, functions)));
@@ -346,56 +437,74 @@ fn check_descriptor(label: &str, program: &Program, bytes: &[u8]) {
         assert_eq!(bytes, expected, "{label}: constant {index}");
     }
 
-    // The host symbols.
+    // The host symbols: those of the program's host transfers, sorted, each
+    // once, and no table for a program with none.
     let (symbols, count) = image.table(at(offset_of!(VibraProgram, symbols)));
-    let expected = host_symbols(program);
-    assert_eq!(count, expected.len(), "{label}");
-    for (index, symbol) in expected.iter().enumerate() {
+    let mut named = program
+        .functions
+        .iter()
+        .flat_map(|function| &function.blocks)
+        .filter_map(|block| match &block.term {
+            Terminator::Host { op, .. } => Some(op.symbol()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    named.sort_unstable();
+    named.dedup();
+    assert_eq!(count, named.len(), "{label}");
+    assert_eq!(symbols.is_none(), named.is_empty(), "{label}");
+    for (index, symbol) in named.iter().enumerate() {
         let place = symbols.expect("a table");
-        let row = (
-            place.0,
-            place.1
-                + u64::try_from(index * size_of::<VibraTable<u8>>()).expect("small"),
-        );
-        assert_eq!(
-            text(&image, image.table(row)),
-            *symbol,
-            "{label}: symbol {index}"
-        );
+        let row = index * size_of::<VibraTable<u8>>();
+        let row = (place.0, place.1 + u64::try_from(row).expect("small"));
+        let bytes = data(&image, image.table(row));
+        assert_eq!(bytes, symbol.as_bytes(), "{label}: symbol {index}");
     }
 
-    // The origins.
-    let (origins, count) = image.table(at(offset_of!(VibraProgram, origins)));
-    assert_eq!(count, program.origins.len(), "{label}");
-    for (index, source) in program.origins.iter().enumerate() {
-        let place = origins.expect("a table");
-        let row = (
-            place.0,
-            place.1 + u64::try_from(index * size_of::<VibraOrigin>()).expect("small"),
-        );
-        let field =
-            |offset: usize| (row.0, row.1 + u64::try_from(offset).expect("small"));
-        assert_eq!(
-            text(&image, image.table(field(offset_of!(VibraOrigin, source)))),
-            source.source_id(),
-            "{label}: origin {index}"
-        );
-        assert_eq!(
-            usize::try_from(image.u32(field(offset_of!(VibraOrigin, start))))
-                .expect("small"),
-            source.span().start()
-        );
-        assert_eq!(
-            usize::try_from(image.u32(field(offset_of!(VibraOrigin, end))))
-                .expect("small"),
-            source.span().end()
-        );
-    }
-
-    // The reserved bytes of the descriptor are zero: the descriptor's four
-    // scalar fields and five tables account for all 96 bytes.
+    // The target, the origins with their digest, and the launch record.
+    let descriptor = read_descriptor(bytes);
+    assert_eq!(descriptor.triple, target.triple().as_bytes(), "{label}");
+    assert_eq!(descriptor.baseline, b"x86-64", "{label}");
+    assert_eq!(descriptor.origins, given.origins, "{label}");
     assert_eq!(
-        offset_of!(VibraProgram, origins) + size_of::<VibraTable<VibraOrigin>>(),
+        launch_data::decode_origins(&descriptor.origins).expect("an origin table"),
+        program.origins,
+        "{label}"
+    );
+    assert_eq!(
+        descriptor.origins_digest,
+        given.origins_digest.as_bytes(),
+        "{label}"
+    );
+    assert_eq!(descriptor.launch_record, given.launch_record, "{label}");
+
+    // The parameters of the entry.
+    let params = descriptor
+        .params
+        .iter()
+        .map(|(row, leaf)| {
+            let leaf = String::from_utf8(leaf.clone()).expect("UTF-8");
+            (leaf, [row.optional, row.some, row.none, row.reserved])
+        })
+        .collect::<Vec<_>>();
+    let stated = program
+        .entry_params
+        .iter()
+        .map(|param| {
+            let row = match param.optional {
+                Some((some, none)) => [1, some, none, 0],
+                None => [0; 4],
+            };
+            (param.leaf.clone(), row)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(params, stated, "{label}");
+
+    // The descriptor has no reserved bytes: its four narrow and two wide
+    // scalar fields and its ten tables account for all 192.
+    assert_eq!(4 * 4 + 2 * 8 + 10 * 16, size_of::<VibraProgram>());
+    assert_eq!(
+        offset_of!(VibraProgram, params) + size_of::<VibraTable<VibraParam>>(),
         size_of::<VibraProgram>()
     );
 }
@@ -408,22 +517,10 @@ fn the_descriptor_bytes_decode_to_the_program() {
             check_descriptor(
                 &format!("{name} for {}", target.triple()),
                 &program,
+                &target,
                 object.as_bytes(),
             );
         }
-    }
-}
-
-#[test]
-fn the_host_symbols_are_deduplicated_in_first_use_order() {
-    let program = programs::everything();
-    // `main` names stdout, then stdin; no later function repeats either.
-    assert_eq!(host_symbols(&program), ["io.stdout-text", "io.stdin-text"]);
-    let repeated = programs::demo(2, false);
-    assert_eq!(host_symbols(&repeated), ["io.stdout-text"]);
-    for target in TARGETS {
-        let object = emitted(&program, &target);
-        check_descriptor("everything", &program, object.as_bytes());
     }
 }
 
@@ -439,7 +536,7 @@ fn a_frame_at_the_bound_is_emitted_and_a_frame_over_it_never_reaches_the_generat
     )]);
     for target in TARGETS {
         let object = emitted(&at_bound, &target);
-        check_descriptor("at the bound", &at_bound, object.as_bytes());
+        check_descriptor("at the bound", &at_bound, &target, object.as_bytes());
     }
     let over = program(vec![function(
         "main",

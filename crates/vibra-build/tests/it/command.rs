@@ -3,11 +3,11 @@
 //! (`docs/roadmap/v0.0.3/m1/feasibility.md`, "The link and run").
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use vibra_build::{
-    LinkCommand, SYSTEM_LIBRARIES, Toolchain, link_command, link_environment,
-    parse_installation_path, parse_kits_root,
+    ArchiveProfile, LinkCommand, SYSTEM_LIBRARIES, Toolchain, archive, link_command,
+    link_environment, native_target, parse_installation_path, parse_kits_root,
 };
 
 fn toolchain() -> Toolchain {
@@ -61,7 +61,71 @@ fn the_link_command_is_the_recorded_literal_list() {
         ],
         "{command}"
     );
-    assert_eq!(SYSTEM_LIBRARIES.len(), 6);
+}
+
+/// The link command names the libraries `rustc` reports for the archive, in
+/// its order. The line is what
+///
+/// ```text
+/// cargo rustc -p vibra-nexus-bridge --features harness -- --print native-static-libs
+/// ```
+///
+/// prints on Windows in the dev profile.
+#[test]
+fn the_system_libraries_are_those_rustc_reports_for_the_archive() {
+    const REPORTED: &str = "native-static-libs: kernel32.lib ntdll.lib userenv.lib ws2_32.lib dbghelp.lib /defaultlib:msvcrt";
+    let reported = REPORTED.split_whitespace().skip(1).collect::<Vec<_>>();
+    assert_eq!(SYSTEM_LIBRARIES.as_slice(), reported);
+}
+
+/// An archive is the file of its profile's own target directory, or the
+/// command that builds it there.
+#[test]
+fn an_archive_is_a_path_or_the_command_that_builds_it() {
+    for (profile, directory, command) in [
+        (
+            ArchiveProfile::System,
+            "nexus-system",
+            "cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system",
+        ),
+        (
+            ArchiveProfile::Harness,
+            "nexus-harness",
+            "cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness",
+        ),
+    ] {
+        assert_eq!(profile.build_command(), command);
+        let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+        let built = workspace.join("target").join(directory).join("debug");
+        let name = if cfg!(windows) {
+            "vibra_nexus_bridge.lib"
+        } else {
+            "libvibra_nexus_bridge.a"
+        };
+        match archive(profile) {
+            Ok(path) => {
+                assert!(path.is_file(), "{}", path.display());
+                let found = path.canonicalize().unwrap();
+                assert_eq!(found, built.join(name).canonicalize().unwrap());
+            }
+            Err(given) => {
+                assert_eq!(given, command);
+                assert!(!built.join(name).exists());
+            }
+        }
+    }
+}
+
+/// The answer is the host's: one target on Windows, and elsewhere the reason a
+/// row that links nothing prints.
+#[test]
+fn a_host_has_a_native_target_or_the_reason_it_has_none() {
+    let expected = if cfg!(windows) {
+        Ok("x86_64-pc-windows-msvc")
+    } else {
+        Err("no native target on this platform")
+    };
+    assert_eq!(native_target().map(|target| target.triple()), expected);
 }
 
 #[test]

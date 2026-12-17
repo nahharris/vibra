@@ -1,0 +1,14 @@
+id = "V2-RUNTIME-slice-guard-refuses"
+rule = "V2-RUNTIME-slice-guard-refuses"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "02-type-system.md#guards-with-else: a false requires with else returns its consequence, 7, at the await; the body does not run, so no file is read and nothing traps"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+hostWorld = "world.vibon"
+
+[expect]
+verdict = "unknown"
+targetRun = "target-run.vibon"

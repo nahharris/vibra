@@ -1,0 +1,14 @@
+id = "V2-RUNTIME-run-reads-note-absent"
+rule = "V2-RUNTIME-run-reads-note"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "06-runtime.md#audit-trace: the read of a note the world does not hold completes with notFound in the trace, and the program receives that case and no other: its pattern names it, and the entry returns 0 and not the 3 of its else"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+hostWorld = "world.vibon"
+
+[expect]
+verdict = "accepted"
+targetRun = "target-run.vibon"

@@ -1,6 +1,6 @@
 [package]
 name = "vibra-nexus-bridge"
-description = "The C ABI between generated code and Nexus, the launcher, and the static archive. The only crate of the workspace with unsafe code."
+description = "The C ABI between generated code and Nexus, the launcher, and the static archive. One of the two crates of the workspace with unsafe code."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,9 +12,9 @@ publish.workspace = true
 crate-type = ["staticlib", "rlib"]
 
 [features]
-# The `harness` launcher profile: it takes a host world and a quota and writes
-# one observation document (N18). It is absent from the default build, so the
-# shipped archive has no way to select a host world.
+# The `harness` launcher profile: it runs a program on a world read from
+# standard input under a quota and writes one observation document (N18). It is absent
+# from the default build, so the shipped archive holds none of it.
 harness = []
 # The crate is linked into a Rust binary as a library, so the launcher's `main`
 # is left out: that binary has its own. Every crate of the workspace that
@@ -22,14 +22,16 @@ harness = []
 library = []
 
 [dependencies]
-vibra-host-v1.workspace = true
-vibra-ir-v1.workspace = true
+vibra-host.workspace = true
+vibra-ir.workspace = true
 vibra-nexus.workspace = true
 
 [dev-dependencies]
 # The crate's own integration tests link it as a library.
 vibra-nexus-bridge = { path = ".", features = ["library"] }
-vibra-diagnostics-v1.workspace = true
+# The tests build execution IR, whose origins take a span, and compare the
+# trap atoms with the diagnostic registry.
+vibra-diagnostics.workspace = true
 vibra-exec.workspace = true
 vibra-nexus-eval.workspace = true
 

@@ -33,10 +33,15 @@
 //!   coverage resolves to a case or a host test;
 //! - the cases that expect `@tool.unavailable` are exactly those it lists,
 //!   and none is its form.
+//!
+//! `gaps` audits the gap inventory of the native path, which is no owner row:
+//! each of its rows against the list the row is taken from.
 
+mod gaps;
 mod m1;
 mod m2;
 mod m3;
+mod m4;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -297,6 +302,56 @@ impl Findings {
     }
 }
 
+/// The steps a milestone's README marks `landed`, and the mapping from each
+/// `ATK-` or `V2-` id to the step guide that owns it.
+#[derive(Debug)]
+pub(super) struct LandedSteps {
+    landed: BTreeSet<String>,
+    id_steps: BTreeMap<String, String>,
+}
+
+impl LandedSteps {
+    /// Reads `readme`'s `## Step table` for `landed` steps and scans every
+    /// `NN-*.md` guide under `steps_dir` for the ids each step defines.
+    pub(super) fn from_milestone(readme: &str, steps_dir: &str) -> Self {
+        Self {
+            landed: parse_landed_steps(&read(readme)),
+            id_steps: parse_step_guides(&workspace_root().join(steps_dir)),
+        }
+    }
+
+    /// Builds a view with an explicit set of landed step numbers while reading
+    /// id ownership from `steps_dir`.
+    pub(super) fn with_landed<'a>(
+        steps: impl IntoIterator<Item = &'a str>,
+        steps_dir: &str,
+    ) -> Self {
+        Self {
+            landed: steps.into_iter().map(str::to_owned).collect(),
+            id_steps: parse_step_guides(&workspace_root().join(steps_dir)),
+        }
+    }
+
+    /// Whether any step of `steps` has landed.
+    fn any_landed(&self, steps: &[String]) -> bool {
+        steps.iter().any(|step| self.landed.contains(step))
+    }
+
+    /// Whether `id` (with an optional explicit `[NN]` step tag) is owed.
+    ///
+    /// An id owned by a step of this milestone is owed once that step is
+    /// `landed`. An id owned by no step of this milestone (such as an earlier
+    /// milestone's case or an invented id in a negative test) is always owed.
+    fn owes_id(&self, id: &str, explicit_step: Option<&str>) -> bool {
+        if let Some(step) = explicit_step {
+            return self.landed.contains(step);
+        }
+        self.id_steps
+            .get(id)
+            .is_none_or(|step| self.landed.contains(step))
+    }
+}
+
 /// Audits `milestone`, prints what it found, and fails on every gap.
 pub(super) fn assert_covered(milestone: &Milestone) {
     let findings = audit(milestone);
@@ -311,17 +366,27 @@ pub(super) fn assert_covered(milestone: &Milestone) {
 
 /// Every check of `milestone`.
 pub(super) fn audit(milestone: &Milestone) -> Findings {
+    audit_with_landed(milestone, None)
+}
+
+/// Every check of `milestone`, requiring only rows whose owning step has
+/// landed according to `landed`.
+pub(super) fn audit_landed(milestone: &Milestone, landed: &LandedSteps) -> Findings {
+    audit_with_landed(milestone, Some(landed))
+}
+
+fn audit_with_landed(milestone: &Milestone, landed: Option<&LandedSteps>) -> Findings {
     let world = World::get();
     let audit = Audit { world, milestone };
-    let mut findings = audit.rows(&world.table);
-    audit.codes(&mut findings);
+    let mut findings = audit.rows_for(&world.table, landed);
+    audit.codes_for(&mut findings, landed);
     if milestone.chapters {
         audit.productions(&mut findings);
         audit.chapter_rows(&mut findings);
     }
     audit.discharge_rules(&mut findings);
     audit.host_only(&mut findings);
-    audit.authority(&mut findings);
+    audit.authority_for(&mut findings, landed);
     for (number, map) in milestone.coverage {
         audit.coverage(*number, map, &mut findings);
     }
@@ -471,6 +536,16 @@ impl<'w> Audit<'w> {
 
     /// The owner rows of the milestone.
     pub(super) fn rows(self, table: &OwnerTable) -> Findings {
+        self.rows_for(table, None)
+    }
+
+    /// The owner rows of the milestone, optionally limited to rows and ids
+    /// whose owning step is marked `landed`.
+    pub(super) fn rows_for(
+        self,
+        table: &OwnerTable,
+        landed: Option<&LandedSteps>,
+    ) -> Findings {
         let mut findings = Findings::default();
         let mut checked = 0usize;
         let mut named_tests = 0usize;
@@ -479,6 +554,12 @@ impl<'w> Audit<'w> {
             .iter()
             .filter(|row| (self.milestone.owns_step)(&row.step))
         {
+            if let Some(landed) = landed {
+                let steps = milestone_steps(&row.step, self.milestone.name);
+                if !steps.is_empty() && !landed.any_landed(&steps) {
+                    continue;
+                }
+            }
             checked += 1;
             let label = row.label();
             for test in &row.host_tests {
@@ -490,6 +571,9 @@ impl<'w> Audit<'w> {
                 }
             }
             for attack in &row.attacks {
+                if landed.is_some_and(|l| !l.owes_id(attack, None)) {
+                    continue;
+                }
                 named_tests += 1;
                 if self.attack_tests(attack).is_empty() {
                     findings.gaps.push(format!(
@@ -507,9 +591,18 @@ impl<'w> Audit<'w> {
                 }
                 continue;
             }
+            let owed_patterns: Vec<&str> = row
+                .patterns
+                .iter()
+                .map(String::as_str)
+                .filter(|pattern| landed.is_none_or(|l| l.owes_id(pattern, None)))
+                .collect();
+            if owed_patterns.is_empty() {
+                continue;
+            }
             let form = row.form.trim_matches('`');
             let mut named: BTreeSet<&str> = BTreeSet::new();
-            for pattern in &row.patterns {
+            for pattern in &owed_patterns {
                 let found = self.matching(pattern);
                 if found.is_empty() {
                     if self.milestone.host_rows_hold_gaps && row.names_host_tests() {
@@ -579,22 +672,40 @@ impl<'w> Audit<'w> {
 
     /// Every code the owner table gives the milestone is expected by a case.
     fn codes(self, findings: &mut Findings) {
+        self.codes_for(findings, None);
+    }
+
+    /// Every code the owner table gives the milestone, optionally limited to
+    /// codes whose owning step is marked `landed`.
+    pub(super) fn codes_for(
+        self,
+        findings: &mut Findings,
+        landed: Option<&LandedSteps>,
+    ) {
         let table = &self.world.table;
         let name = self.milestone.name;
-        let owned: Vec<&str> = table
+        let owned: Vec<(&str, &str)> = table
             .code_owners
             .iter()
             .filter(|(code, owner)| {
                 code.starts_with('@') && (self.milestone.owns_code)(owner)
             })
-            .map(|(code, _)| code.as_str())
+            .map(|(code, owner)| (code.as_str(), owner.as_str()))
             .collect();
         if owned.is_empty() {
             findings
                 .gaps
                 .push(format!("the owner table gives no code to {name}"));
         }
-        for code in &owned {
+        let mut checked = 0usize;
+        for (code, owner) in &owned {
+            if let Some(landed) = landed {
+                let steps = milestone_steps(owner, name);
+                if !steps.is_empty() && !landed.any_landed(&steps) {
+                    continue;
+                }
+            }
+            checked += 1;
             if !self.world.registry.contains(*code) {
                 findings.gaps.push(format!("{code} is not a registry code"));
             }
@@ -616,6 +727,28 @@ impl<'w> Audit<'w> {
                     expecting.len() - 1
                 )),
                 (None, Some((_, test, needle, reason))) => {
+                    if test.starts_with("crates/") {
+                        let dir = workspace_root().join(test);
+                        let mut sources = Vec::new();
+                        if dir.is_dir() {
+                            rust_sources(&dir, &mut sources);
+                        }
+                        let found = sources.iter().any(|path| {
+                            let text =
+                                std::fs::read_to_string(path).unwrap_or_default();
+                            text.contains(needle) || text.contains(code)
+                        });
+                        if found {
+                            findings
+                                .summary
+                                .push(format!("{code}: host tests in {test}: {reason}"));
+                        } else {
+                            findings.gaps.push(format!(
+                                "{code}: no host test in `{test}` produces it"
+                            ));
+                        }
+                        continue;
+                    }
                     let Some(paths) = self.world.functions.get(*test) else {
                         findings.gaps.push(format!("{code}: no host test `{test}`"));
                         continue;
@@ -650,7 +783,7 @@ impl<'w> Audit<'w> {
         }
         findings
             .summary
-            .push(format!("registry codes {name} owns: {}", owned.len()));
+            .push(format!("registry codes {name} owns: {checked}"));
     }
 
     /// Every production of chapter 01 has an owner row.
@@ -843,23 +976,52 @@ impl<'w> Audit<'w> {
     /// Every row of the authority argument names identities, and each
     /// resolves.
     fn authority(self, findings: &mut Findings) {
+        self.authority_for(findings, None);
+    }
+
+    /// Every row of the authority argument, optionally requiring only entries
+    /// whose owning step is marked `landed`.
+    pub(super) fn authority_for(
+        self,
+        findings: &mut Findings,
+        landed: Option<&LandedSteps>,
+    ) {
         let Some((document, count)) = self.milestone.authority else {
             return;
         };
-        let rows = authority_rows(&read(document));
+        self.authority_in(&read(document), count, findings, landed);
+    }
+
+    /// Checks the authority rows of `architecture` (expecting `count` rows).
+    pub(super) fn authority_in(
+        self,
+        architecture: &str,
+        count: usize,
+        findings: &mut Findings,
+        landed: Option<&LandedSteps>,
+    ) {
+        let rows = authority_rows(architecture);
         if rows.len() != count {
             findings.gaps.push(format!(
                 "the authority argument has {} invariants, not {count}",
                 rows.len()
             ));
         }
-        for (number, ids) in &rows {
-            if ids.is_empty() {
+        for (number, entries) in &rows {
+            if entries.is_empty() {
                 findings.gaps.push(format!("{number}: no attack case"));
             }
-            for id in ids {
-                match self.resolves(id) {
-                    Ok(how) => findings.summary.push(format!("{number} {id}: {how}")),
+            for entry in entries {
+                if landed.is_some_and(|l| !l.owes_id(&entry.id, entry.step.as_deref()))
+                {
+                    continue;
+                }
+                match self.resolves(&entry.id) {
+                    Ok(how) => {
+                        findings
+                            .summary
+                            .push(format!("{number} {}: {how}", entry.id));
+                    }
                     Err(gap) => findings.gaps.push(format!("{number}: {gap}")),
                 }
             }
@@ -1308,13 +1470,11 @@ fn is_test_path(span: &str) -> bool {
     })
 }
 
-/// The functions of the workspace's crates: every `module::function` of a
-/// `fn` or `pub fn` written in a file `module.rs`, or in a `mod module`
-/// block, and every `fn`, `pub fn` or `pub(crate) fn` by name with the files
-/// that define it.
+/// The `#[test]` functions of the workspace's crates: every `module::function`
+/// of a `#[test]` function in an included module file, and every `#[test]`
+/// function by name with the files that define it.
 fn workspace_functions() -> (BTreeSet<String>, BTreeMap<String, Vec<PathBuf>>) {
-    let mut sources = Vec::new();
-    rust_sources(&workspace_root().join("crates"), &mut sources);
+    let sources = included_workspace_sources(&workspace_root().join("crates"));
     let mut tests = BTreeSet::new();
     let mut functions: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
     for path in sources {
@@ -1322,42 +1482,224 @@ fn workspace_functions() -> (BTreeSet<String>, BTreeMap<String, Vec<PathBuf>>) {
         let stem = path
             .file_stem()
             .and_then(|stem| stem.to_str())
-            .unwrap_or_default()
-            .to_owned();
-        let mut module = stem.clone();
-        for line in text.lines() {
-            let line = line.trim_start();
-            if let Some(rest) = line
-                .strip_prefix("mod ")
-                .or_else(|| line.strip_prefix("pub mod "))
-            {
-                if let Some(name) = rest.strip_suffix(" {") {
-                    module = name.to_owned();
-                }
-                continue;
-            }
-            let (rest, test) = match line
-                .strip_prefix("fn ")
-                .or_else(|| line.strip_prefix("pub fn "))
-            {
-                Some(rest) => (rest, true),
-                None => match line.strip_prefix("pub(crate) fn ") {
-                    Some(rest) => (rest, false),
-                    None => continue,
-                },
-            };
-            let name: String = rest
-                .chars()
-                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-                .collect();
-            if test {
-                tests.insert(format!("{module}::{name}"));
-                tests.insert(format!("{stem}::{name}"));
-            }
-            functions.entry(name).or_default().push(path.clone());
-        }
+            .unwrap_or_default();
+        index_test_functions(&text, stem, &path, &mut tests, &mut functions);
     }
     (tests, functions)
+}
+
+/// Every `.rs` source file reachable from the Cargo targets of the crates under
+/// `crates_dir` via `mod <name>;` and `#[path = "..."] mod <name>;`.
+fn included_workspace_sources(crates_dir: &Path) -> Vec<PathBuf> {
+    let mut visited = BTreeSet::new();
+    let mut queue = Vec::new();
+    let Ok(entries) = std::fs::read_dir(crates_dir) else {
+        return Vec::new();
+    };
+    for entry in entries.flatten() {
+        let crate_root = entry.path();
+        if !crate_root.is_dir() {
+            continue;
+        }
+        let mut enqueue = |path: PathBuf| {
+            if path.is_file()
+                && let Ok(canonical) = std::fs::canonicalize(&path)
+                && visited.insert(canonical.clone())
+            {
+                queue.push(canonical);
+            }
+        };
+        enqueue(crate_root.join("src/lib.rs"));
+        enqueue(crate_root.join("src/main.rs"));
+        for dir in ["src/bin", "tests", "examples", "benches"] {
+            let folder = crate_root.join(dir);
+            let Ok(children) = std::fs::read_dir(&folder) else {
+                continue;
+            };
+            for child in children.flatten() {
+                let path = child.path();
+                if path.extension().is_some_and(|ext| ext == "rs") {
+                    enqueue(path);
+                } else if path.is_dir() {
+                    enqueue(path.join("main.rs"));
+                }
+            }
+        }
+    }
+
+    let mut result = Vec::new();
+    while let Some(file) = queue.pop() {
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        for child in declared_child_modules(&file, &text) {
+            if child.is_file()
+                && let Ok(canonical) = std::fs::canonicalize(&child)
+                && visited.insert(canonical.clone())
+            {
+                queue.push(canonical);
+            }
+        }
+        result.push(file);
+    }
+    result.sort();
+    result
+}
+
+/// Resolves every out-of-line `mod <name>;` (including `#[path = "..."]`) in
+/// `text` relative to `file`.
+fn declared_child_modules(file: &Path, text: &str) -> Vec<PathBuf> {
+    let Some(parent) = file.parent() else {
+        return Vec::new();
+    };
+    let stem = file
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default();
+    let is_root = matches!(stem, "lib" | "main" | "mod");
+    let mut children = Vec::new();
+    let mut pending_path: Option<String> = None;
+    for raw_line in text.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with("//") {
+            continue;
+        }
+        if let Some(attr) = line.strip_prefix("#[") {
+            if let Some(rest) = attr.strip_prefix("path")
+                && let Some((_, quoted)) = rest.split_once('"')
+                && let Some((rel, _)) = quoted.split_once('"')
+            {
+                pending_path = Some(rel.to_owned());
+            }
+            continue;
+        }
+        let mod_rest = line
+            .strip_prefix("mod ")
+            .or_else(|| line.strip_prefix("pub mod "))
+            .or_else(|| line.strip_prefix("pub(crate) mod "))
+            .or_else(|| line.strip_prefix("pub(super) mod "));
+        if let Some(rest) = mod_rest
+            && let Some(name) = rest.strip_suffix(';')
+        {
+            let name = name.trim();
+            if let Some(rel) = pending_path.take() {
+                children.push(parent.join(rel));
+            } else if is_root {
+                children.push(parent.join(format!("{name}.rs")));
+                children.push(parent.join(name).join("mod.rs"));
+            } else {
+                children.push(parent.join(stem).join(format!("{name}.rs")));
+                children.push(parent.join(stem).join(name).join("mod.rs"));
+            }
+        } else {
+            pending_path = None;
+        }
+    }
+    children
+}
+
+/// Whether `attr` (the text inside `#[...]`, trimmed) is a `#[test]` attribute.
+fn is_test_attribute(attr: &str) -> bool {
+    let trimmed = attr.trim();
+    matches!(
+        trimmed,
+        "test" | "core::prelude::v1::test" | "std::prelude::v1::test"
+    )
+}
+
+/// Indexes every `#[test]`-annotated function in `text`.
+pub(super) fn index_test_functions(
+    text: &str,
+    stem: &str,
+    path: &Path,
+    tests: &mut BTreeSet<String>,
+    functions: &mut BTreeMap<String, Vec<PathBuf>>,
+) {
+    let mut module = stem.to_owned();
+    let mut pending_test = false;
+    let mut attr_brackets = 0usize;
+    for raw_line in text.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with("//") {
+            continue;
+        }
+        if attr_brackets > 0 {
+            for ch in line.chars() {
+                match ch {
+                    '[' => attr_brackets += 1,
+                    ']' => attr_brackets = attr_brackets.saturating_sub(1),
+                    _ => {}
+                }
+            }
+            continue;
+        }
+        let mut rest = line;
+        if rest.starts_with("#[") {
+            let mut unclosed = false;
+            while let Some(after_open) = rest.strip_prefix("#[") {
+                if let Some(close) = after_open.find(']') {
+                    let inside = &after_open[..close];
+                    if is_test_attribute(inside) {
+                        pending_test = true;
+                    }
+                    rest = after_open[close + 1..].trim_start();
+                } else {
+                    let mut depth = 1usize;
+                    for ch in after_open.chars() {
+                        match ch {
+                            '[' => depth += 1,
+                            ']' => depth = depth.saturating_sub(1),
+                            _ => {}
+                        }
+                    }
+                    attr_brackets = depth;
+                    unclosed = true;
+                    break;
+                }
+            }
+            if unclosed || rest.is_empty() || rest.starts_with("//") {
+                continue;
+            }
+        }
+        let line = rest;
+        if let Some(rest) = line
+            .strip_prefix("mod ")
+            .or_else(|| line.strip_prefix("pub mod "))
+            .or_else(|| line.strip_prefix("pub(crate) mod "))
+            .or_else(|| line.strip_prefix("pub(super) mod "))
+        {
+            pending_test = false;
+            if let Some(name) = rest.strip_suffix(" {") {
+                module = name.trim().to_owned();
+            }
+            continue;
+        }
+        let fn_rest = line
+            .strip_prefix("fn ")
+            .or_else(|| line.strip_prefix("pub fn "))
+            .or_else(|| line.strip_prefix("pub(crate) fn "))
+            .or_else(|| line.strip_prefix("pub(super) fn "))
+            .or_else(|| line.strip_prefix("async fn "))
+            .or_else(|| line.strip_prefix("pub async fn "))
+            .or_else(|| line.strip_prefix("unsafe fn "));
+        if let Some(rest) = fn_rest {
+            let is_test = pending_test;
+            pending_test = false;
+            if is_test {
+                let name: String = rest
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .collect();
+                if !name.is_empty() {
+                    tests.insert(format!("{module}::{name}"));
+                    tests.insert(format!("{stem}::{name}"));
+                    functions.entry(name).or_default().push(path.to_path_buf());
+                }
+            }
+            continue;
+        }
+        pending_test = false;
+    }
 }
 
 /// The text of the function `name` in `path`: from its `fn` line to the
@@ -1392,18 +1734,26 @@ fn function_text(path: &Path, name: &str) -> String {
     body
 }
 
-/// The rows of the authority argument, section 2 of its document: the
-/// invariant's number and the identities of its attack cases.
-fn authority_rows(architecture: &str) -> Vec<(String, Vec<String>)> {
+/// One identity in a row of an authority argument, with its `[NN]` step tag
+/// when present.
+struct AuthorityEntry {
+    id: String,
+    step: Option<String>,
+}
+
+/// The rows of the authority argument (section 2 or section 3 of its
+/// document): the invariant's number and the identities of its attack cases.
+fn authority_rows(architecture: &str) -> Vec<(String, Vec<AuthorityEntry>)> {
     let mut rows = Vec::new();
     let mut inside = false;
     for line in architecture.lines() {
-        if line.starts_with("## 2.") {
+        if line.starts_with("## 2.") || line.starts_with("## 3.") {
             inside = true;
             continue;
         }
-        if inside && line.starts_with('#') {
-            break;
+        if inside && line.starts_with("## ") {
+            inside = false;
+            continue;
         }
         if !inside {
             continue;
@@ -1413,15 +1763,155 @@ fn authority_rows(architecture: &str) -> Vec<(String, Vec<String>)> {
             && (number.starts_with('A') || number.starts_with('I'))
             && number.chars().skip(1).all(|c| c.is_ascii_digit())
         {
-            let ids = code_spans(attacks)
-                .into_iter()
-                .filter(|span| span.starts_with("V2-") || span.starts_with("ATK-"))
-                .map(str::to_owned)
-                .collect();
-            rows.push((number.clone(), ids));
+            let parts: Vec<&str> = attacks.split('`').collect();
+            let mut entries = Vec::new();
+            let mut index = 1;
+            while index < parts.len() {
+                let span = parts[index];
+                if span.starts_with("V2-") || span.starts_with("ATK-") {
+                    let step = parts.get(index + 1).and_then(|after| {
+                        let trimmed = after.trim_start();
+                        let rest = trimmed.strip_prefix('[')?;
+                        let (digits, _) = rest.split_once(']')?;
+                        (!digits.is_empty()
+                            && digits.chars().all(|c| c.is_ascii_digit()))
+                        .then(|| digits.to_owned())
+                    });
+                    entries.push(AuthorityEntry {
+                        id: span.to_owned(),
+                        step,
+                    });
+                }
+                index += 2;
+            }
+            rows.push((number.clone(), entries));
         }
     }
     rows
+}
+
+/// The step numbers whose `Status` cell in `## Step table` is `landed`.
+fn parse_landed_steps(readme: &str) -> BTreeSet<String> {
+    let mut landed = BTreeSet::new();
+    let mut inside = false;
+    let mut header_seen = false;
+    for line in readme.lines() {
+        if line.starts_with("## Step table") {
+            inside = true;
+            header_seen = false;
+            continue;
+        }
+        if inside && line.starts_with("## ") {
+            break;
+        }
+        if !inside {
+            continue;
+        }
+        let Some(cells) = cells(line) else {
+            if header_seen {
+                break;
+            }
+            continue;
+        };
+        if !header_seen {
+            header_seen = true;
+            continue;
+        }
+        if is_separator(&cells) {
+            continue;
+        }
+        if let (Some(id), Some(status)) = (cells.first(), cells.last()) {
+            let status = status.trim();
+            if status == "landed"
+                || status.starts_with("landed ")
+                || status.starts_with("landed,")
+            {
+                landed.insert(id.trim().to_owned());
+            }
+        }
+    }
+    landed
+}
+
+/// Maps each `ATK-` and `V2-` id listed in the `## Test matrix` of each
+/// `NN-*.md` guide under `steps_dir` to its step number `NN`.
+fn parse_step_guides(steps_dir: &Path) -> BTreeMap<String, String> {
+    let mut id_steps = BTreeMap::new();
+    let Ok(entries) = std::fs::read_dir(steps_dir) else {
+        return id_steps;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().is_none_or(|ext| ext != "md") {
+            continue;
+        }
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let Some((step, _)) = stem.split_once('-') else {
+            continue;
+        };
+        if step.is_empty() || !step.chars().all(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let mut inside = false;
+        let mut header_seen = false;
+        for line in text.lines() {
+            if line.starts_with("## Test matrix") {
+                inside = true;
+                header_seen = false;
+                continue;
+            }
+            if inside && line.starts_with("## ") {
+                break;
+            }
+            if !inside {
+                continue;
+            }
+            let Some(cells) = cells(line) else {
+                continue;
+            };
+            if !header_seen {
+                header_seen = true;
+                continue;
+            }
+            if is_separator(&cells) {
+                continue;
+            }
+            if let Some(first) = cells.first() {
+                for span in code_spans(first) {
+                    if span.starts_with("ATK-") || span.starts_with("V2-") {
+                        id_steps.insert(span.to_owned(), step.to_owned());
+                    }
+                }
+            }
+        }
+    }
+    id_steps
+}
+
+/// The step numbers named after `milestone` (for example `"M4"`) in an owner
+/// row's step cell or a diagnostic code's owner cell.
+fn milestone_steps(cell: &str, milestone: &str) -> Vec<String> {
+    let mut steps = Vec::new();
+    for segment in cell.split([';', '/']) {
+        let trimmed = segment.trim();
+        let Some(rest) = trimmed.strip_prefix(milestone) else {
+            continue;
+        };
+        if !rest.starts_with(char::is_whitespace) {
+            continue;
+        }
+        for token in rest.split(|c: char| c.is_whitespace() || c == ',') {
+            if !token.is_empty() && token.chars().all(|c| c.is_ascii_digit()) {
+                steps.push(token.to_owned());
+            }
+        }
+    }
+    steps
 }
 
 /// The text of required coverage item `number` of chapter 07, on one line.

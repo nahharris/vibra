@@ -112,11 +112,11 @@ with the checker of the redesigned language.
 
 | Checked IR | Execution IR | Package |
 | --- | --- | --- |
-| `Literal` | `Scalar`; `Constant` for `Str`, `Bytes`, atom; `Bool` is `Build Enum` with variant 0 or 1 and no cell | exists; X2-01 |
+| `Literal` | `Scalar`; `Constant` for `Str`, `Bytes`, atom; a `Bool` is an `I32` scalar of 0 or 1 | exists; X2-01 |
 | `Sequence` | Straight line; each discarded value is dropped | exists; X2-01 |
 | `Variable`, `Captured` | `Copy` from the slot; `Cell` of the environment at `3 + index` | exists; X2-01 |
 | `Let` | Evaluate into the binding's slot; `Drop` when the body ends | exists; X2-01 |
-| `If` | `Variant` of the `Bool`, then `Branch` | exists; X2-01 |
+| `If` | `Branch` on the `Bool` scalar | exists; X2-01 |
 | `Call` direct, indirect; `tail` | `Call` or `TailCall` with `Direct` or `Indirect` | exists; X2-01 |
 | `Function`, `Closure` | `Function` over a body with an environment. A module function used as a value gets a wrapper body that is one tail call (M4 D2.14) | exists; X2-01 |
 | `Global` | `Global` | exists; X2-01 |

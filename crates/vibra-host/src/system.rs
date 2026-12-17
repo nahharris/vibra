@@ -351,9 +351,16 @@ fn length(bytes: usize) -> u64 {
     u64::try_from(bytes).unwrap_or(u64::MAX)
 }
 
+/// Whether this build has a driver for `provider`. Startup refuses a plan that
+/// names a provider without one, before it acquires anything.
+#[must_use]
+pub const fn has_driver(provider: Provider) -> bool {
+    !matches!(provider, Provider::FsDirectory) || directory::SUPPORTED
+}
+
 impl Driver for SystemDriver {
     fn identity(&self, provider: Provider) -> Option<DriverIdentity> {
-        if provider == Provider::FsDirectory && !directory::SUPPORTED {
+        if !has_driver(provider) {
             return None;
         }
         Some(DriverIdentity {

@@ -9,22 +9,31 @@
 )]
 
 mod support;
+// The targets, shared with the tests of `vibra-lower`.
+#[allow(dead_code)]
+#[path = "../../../vibra-lower/tests/support/targets.rs"]
+mod targets;
 
 mod ambient_reads;
 mod architecture_boundary;
 mod coverage;
 mod deep_nesting;
 mod diagnostic_registry;
+mod differential;
 mod effect_rows;
 mod encoding_readback;
 mod engine_reads;
 mod engine_writes;
 mod facts_cost;
 mod host_testing_feature;
+mod host_transfer;
 mod index_integrity;
 mod interpret;
+mod lowered_host;
+mod lowered_plans;
 mod manifest;
 mod name_profile;
+mod plan_ordinals;
 mod projection;
 mod rules_directory;
 mod runner;

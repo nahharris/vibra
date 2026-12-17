@@ -9,17 +9,23 @@
 //!
 //! ```text
 //! program entry=f0 globals=[f1]
+//!   params
+//!     p0 "@dir" required
+//!     p1 "@log" optional some=1 none=0
 //!   constants
 //!     c0 str "hi"
 //!   origins
 //!     o1 "a.vib" 0..4
-//! fn f0 "main" params=0 env=false slots=2
+//! fn f0 "main" params=2 env=false slots=4
 //!   b0:
-//!     s0 = scalar i64 7
-//!     s1 = const c0
-//!     return s1
+//!     s2 = scalar I64 7
+//!     s3 = const c0
+//!     return s3
 //! ```
 //!
+//! The `params` section lists the entry's parameters, `p<n>` being the
+//! parameter in slot `n` of the entry; a program whose entry has none prints
+//! no such section.
 //! Slots print as `s<n>`, blocks as `b<n>`, functions as `f<n>`, constants as
 //! `c<n>`, module values as `g<n>`, and origin ordinals as `o<n>`, where `o0`
 //! is "no origin". An indirect callee prints as `*s<n>`.
@@ -33,6 +39,16 @@ impl Display for Program {
         write!(f, "program entry=f{} globals=", self.entry.0)?;
         list(f, self.globals.iter().map(|id| format!("f{}", id.0)))?;
         writeln!(f)?;
+        if !self.entry_params.is_empty() {
+            writeln!(f, "  params")?;
+        }
+        for (index, param) in self.entry_params.iter().enumerate() {
+            write!(f, "    p{index} {:?} ", param.leaf)?;
+            match param.optional {
+                Some((some, none)) => writeln!(f, "optional some={some} none={none}")?,
+                None => writeln!(f, "required")?,
+            }
+        }
         writeln!(f, "  constants")?;
         for (index, constant) in self.constants.iter().enumerate() {
             match constant {
@@ -130,6 +146,14 @@ fn inst_text(f: &mut Formatter<'_>, inst: &Inst) -> fmt::Result {
             write!(f, "{} = function f{} ", slot(*dst), function.0)?;
             slots(f, captures)
         }
+        Inst::Plan {
+            dst,
+            function,
+            captures,
+        } => {
+            write!(f, "{} = plan f{} ", slot(*dst), function.0)?;
+            slots(f, captures)
+        }
     }
 }
 
@@ -171,15 +195,30 @@ fn term_text(f: &mut Formatter<'_>, term: &Terminator) -> fmt::Result {
             slots(f, args)
         }
         Terminator::Host {
-            row,
+            op,
+            grant,
             args,
+            shape,
             dst,
             resume,
-            origin,
         } => {
-            write!(f, "{} = host {:?} ", slot(*dst), row.symbol)?;
+            write!(
+                f,
+                "{} = host {:?} grant={} ",
+                slot(*dst),
+                op.symbol(),
+                slot(*grant)
+            )?;
             slots(f, args)?;
-            write!(f, " -> b{} {}", resume.0, origin_text(*origin))
+            write!(f, " ok={} err={} ", shape.ok, shape.err)?;
+            list(
+                f,
+                shape
+                    .cases
+                    .iter()
+                    .map(|(name, index)| format!("{name}={index}")),
+            )?;
+            write!(f, " -> b{}", resume.0)
         }
         Terminator::Global {
             global,
@@ -187,8 +226,8 @@ fn term_text(f: &mut Formatter<'_>, term: &Terminator) -> fmt::Result {
             resume,
         } => write!(f, "{} = global g{} -> b{}", slot(*dst), global.0, resume.0),
         Terminator::Return { value } => write!(f, "return {}", slot(*value)),
-        Terminator::Trap { code, origin } => {
-            write!(f, "trap {code:?} {}", origin_text(*origin))
+        Terminator::Trap { trap, origin } => {
+            write!(f, "trap {trap:?} {}", origin_text(*origin))
         }
     }
 }
@@ -205,6 +244,9 @@ fn callee_text(callee: Callee) -> String {
     match callee {
         Callee::Direct(id) => format!("f{}", id.0),
         Callee::Indirect(held) => format!("*{}", slot(held)),
+        Callee::Plan { plan, origin } => {
+            format!("await {} {}", slot(plan), origin_text(origin))
+        }
     }
 }
 

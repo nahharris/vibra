@@ -1,0 +1,645 @@
+Current runner version: '2.338.2'
+##[group]Runner Image Provisioner
+Hosted Compute Agent
+Version: 20261111.635
+Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+Build Date: 2026-11-11T01:49:01Z
+Worker ID: {a2c00c7c-37df-4137-b1cc-5a3f786d11fd}
+Region: westus2
+Cloud: Azure
+##[endgroup]
+##[group]Operating System
+Ubuntu
+26.04.1
+LTS
+##[endgroup]
+##[group]Runner Image
+Image: ubuntu-26.04
+Version: 20261129.15.1
+Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md
+Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15
+##[endgroup]
+##[group]GITHUB_TOKEN Permissions
+Contents: read
+Metadata: read
+Packages: read
+##[endgroup]
+Secret source: Actions
+Cache mode: write
+Prepare workflow directory
+Prepare all required actions
+Getting action download info
+Download action repository 'actions/checkout@v5' (SHA:fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09)
+Download action repository 'Swatinem/rust-cache@v2' (SHA:d1527c8f67ef9af357290475d4af4b0fab8f12e0)
+Complete job name: test vibra-conformance (ubuntu-latest)
+##[group]Run actions/checkout@v5
+with:
+  repository: nahharris/vibra
+  token: ***
+  ssh-strict: true
+  ssh-user: git
+  persist-credentials: true
+  clean: true
+  sparse-checkout-cone-mode: true
+  fetch-depth: 1
+  fetch-tags: false
+  show-progress: true
+  lfs: false
+  submodules: false
+  set-safe-directory: true
+  allow-unsafe-pr-checkout: false
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+##[endgroup]
+Syncing repository: nahharris/vibra
+##[group]Getting Git version info
+Working directory is '/home/runner/work/vibra/vibra'
+[command]/usr/bin/git version
+git version 2.56.1
+##[endgroup]
+Temporarily overriding HOME='/home/runner/work/_temp/cb536df0-b8cc-414f-aa98-256f46a6f9e6' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/vibra/vibra
+Deleting the contents of '/home/runner/work/vibra/vibra'
+##[group]Initializing the repository
+[command]/usr/bin/git init /home/runner/work/vibra/vibra
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+Initialized empty Git repository in /home/runner/work/vibra/vibra/.git/
+[command]/usr/bin/git remote add origin https://github.com/nahharris/vibra
+##[endgroup]
+##[group]Disabling automatic garbage collection
+[command]/usr/bin/git config --local gc.auto 0
+##[endgroup]
+##[group]Setting up auth
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+[command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+##[endgroup]
+##[group]Fetching the repository
+[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +12845d1756dfac744245c797df8f144359c7e327:refs/remotes/pull/449/merge
+From https://github.com/nahharris/vibra
+ * [new ref]         12845d1756dfac744245c797df8f144359c7e327 -> pull/449/merge
+##[endgroup]
+##[group]Determining the checkout info
+##[endgroup]
+[command]/usr/bin/git sparse-checkout disable
+[command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+##[group]Checking out the ref
+[command]/usr/bin/git checkout --progress --force refs/remotes/pull/449/merge
+Note: switching to 'refs/remotes/pull/449/merge'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+HEAD is now at 12845d1 Merge 9c2e65109d722744bcc0589c0be4127505ad2e48 into c6d5012c579c57a9239c963574f17b9cfed3711e
+##[endgroup]
+[command]/usr/bin/git log -1 --format=%H
+12845d1756dfac744245c797df8f144359c7e327
+##[group]Run rustup toolchain install
+rustup toolchain install
+shell: /usr/bin/bash -e {0}
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+##[endgroup]
+info: syncing channel updates for 1.96.1-x86_64-unknown-linux-gnu
+info: latest update on 2026-06-30 for version 1.96.1 (31fca3adb 2026-06-26)
+info: downloading 5 components
+info: the active toolchain `1.96.1-x86_64-unknown-linux-gnu` has been installed
+info: it's active because: overridden by '/home/runner/work/vibra/vibra/rust-toolchain.toml'
+##[group]Run Swatinem/rust-cache@v2
+with:
+  shared-key: workspace-ubuntu-latest
+  save-if: false
+  prefix-key: v0-rust
+  add-job-id-key: true
+  add-rust-environment-hash-key: true
+  cache-targets: true
+  cache-all-crates: false
+  cache-workspace-crates: false
+  cache-provider: github
+  cache-bin: true
+  lookup-only: false
+  cmd-format: {0}
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+##[endgroup]
+##[group]Cache Configuration
+Cache Provider:
+    github
+Workspaces:
+    /home/runner/work/vibra/vibra
+Cache Paths:
+    /home/runner/.cargo/bin
+    /home/runner/.cargo/.crates.toml
+    /home/runner/.cargo/.crates2.json
+    /home/runner/.cargo/registry
+    /home/runner/.cargo/git
+    /home/runner/work/vibra/vibra/target
+Restore Key:
+    v0-rust-workspace-ubuntu-latest-Linux-x64-1b646935
+Cache Key:
+    v0-rust-workspace-ubuntu-latest-Linux-x64-1b646935-c6a2fc23
+.. Prefix:
+  - v0-rust-workspace-ubuntu-latest-Linux-x64
+.. Environment considered:
+  - Rust Versions:
+    - 1.100.1 x86_64-unknown-linux-gnu 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+    - 1.96.1 x86_64-unknown-linux-gnu 31fca3adb283cc9dfd56b49cdee9a96eb9c96ffd
+  - CARGO_INCREMENTAL
+  - CARGO_PROFILE_DEV_DEBUG
+  - CARGO_PROFILE_DEV_OPT_LEVEL
+  - CARGO_TERM_COLOR
+  - RUSTFLAGS
+.. Lockfiles considered:
+  - /home/runner/work/vibra/vibra/archive/pre-v1/rust-toolchain.toml
+  - /home/runner/work/vibra/vibra/Cargo.lock
+  - /home/runner/work/vibra/vibra/crates/vibra-actors/Cargo.toml
+  - /home/runner/work/vibra/vibra/crates/vibra-build/Cargo.toml
+  - /home/runner/work/vibra/vibra/crates/vibra-cli/Cargo.toml
+  - /home/runner/work/vibra/vibra/crates/vibra-codegen/Cargo.toml
+  - /home/runner/work/vibra/vibra/crates/vibra-conformance/Cargo.toml
+  - /home/runner/work/vibra/vibra/crates/vibra-diagnostics/Cargo.toml
+  - /home/runner/work/vibra/vibra/crates/vibra-exec/Cargo.toml
+  - /home/runner/work/vibra/vibra/crates/vibra-fmt/Cargo.toml
+  - /home/runner/work/vibra/vibra/crates/vibra-fs-scope/Cargo.toml
+  - /home/runner/work/vibra/vibra/crates/vibra-host/Cargo.toml
+  - /home/runner/work/vibra/vibra/crates/vibra-interp/Cargo.toml
+  - /home/runner/work/vibra/vibra/crates/vibra-ir/Cargo.toml
+  - /home/runner/work/vibra/vibra/crates/vibra-lower/Cargo.toml
+  - /home/runner/work/vibra/vibra/crates/vibra-native/Cargo.toml
+  - /home/runner/work/vibra/vibra/crates/vibra-nexus-bridge/Cargo.toml
+  - /home/runner/work/vibra/vibra/crates/vibra-nexus-eval/Cargo.toml
+  - /home/runner/work/vibra/vibra/crates/vibra-nexus/Cargo.toml
+  - /home/runner/work/vibra/vibra/crates/vibra-resolve/Cargo.toml
+  - /home/runner/work/vibra/vibra/crates/vibra-schema/Cargo.toml
+  - /home/runner/work/vibra/vibra/crates/vibra-syntax/Cargo.toml
+  - /home/runner/work/vibra/vibra/crates/vibra-types/Cargo.toml
+  - /home/runner/work/vibra/vibra/crates/vibra-workspace/Cargo.toml
+  - /home/runner/work/vibra/vibra/rust-toolchain.toml
+##[endgroup]
+
+... Restoring cache ...
+Cache hit for restore-key: v0-rust-workspace-ubuntu-latest-Linux-x64-1b646935-cd9dea52
+Received 20971520 of 145665405 (14.4%), 20.0 MBs/sec
+Received 134217728 of 145665405 (92.1%), 64.0 MBs/sec
+Received 145665405 of 145665405 (100.0%), 59.5 MBs/sec
+Cache Size: ~139 MB (145665405 B)
+[command]/usr/bin/tar -xf /home/runner/work/_temp/3d5eaf32-86ef-43f4-9157-9f834accd8f7/cache.tzst -P -C /home/runner/work/vibra/vibra --use-compress-program unzstd
+Cache restored successfully
+Restored from cache key "v0-rust-workspace-ubuntu-latest-Linux-x64-1b646935-cd9dea52" full match: false.
+##[group]Run cargo fetch --locked
+cargo fetch --locked
+shell: /usr/bin/bash -e {0}
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CACHE_ON_FAILURE: false
+  CARGO_INCREMENTAL: 0
+##[endgroup]
+    Updating crates.io index
+##[group]Run cargo test --locked --offline -p vibra-conformance --all-targets --all-features
+cargo test --locked --offline -p vibra-conformance --all-targets --all-features
+shell: /usr/bin/bash -e {0}
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CACHE_ON_FAILURE: false
+  CARGO_INCREMENTAL: 0
+##[endgroup]
+   Compiling vibra-diagnostics v0.0.1 (/home/runner/work/vibra/vibra/crates/vibra-diagnostics)
+   Compiling hashbrown v0.16.1
+   Compiling smallvec v1.15.2
+   Compiling proc-macro2 v1.0.107
+   Compiling vibra-ir v0.0.1 (/home/runner/work/vibra/vibra/crates/vibra-ir)
+   Compiling vibra-syntax v0.0.1 (/home/runner/work/vibra/vibra/crates/vibra-syntax)
+   Compiling regalloc2 v0.15.2
+   Compiling gimli v0.33.0
+   Compiling vibra-native v0.0.1 (/home/runner/work/vibra/vibra/crates/vibra-native)
+   Compiling cranelift-codegen v0.136.2
+   Compiling vibra-fs-scope v0.0.1 (/home/runner/work/vibra/vibra/crates/vibra-fs-scope)
+   Compiling quote v1.0.47
+   Compiling vibra-host v0.0.1 (/home/runner/work/vibra/vibra/crates/vibra-host)
+   Compiling vibra-nexus v0.0.1 (/home/runner/work/vibra/vibra/crates/vibra-nexus)
+   Compiling vibra-exec v0.0.1 (/home/runner/work/vibra/vibra/crates/vibra-exec)
+   Compiling object v0.40.0
+   Compiling cranelift-module v0.136.2
+   Compiling vibra-interp v0.0.1 (/home/runner/work/vibra/vibra/crates/vibra-interp)
+   Compiling vibra-resolve v0.0.1 (/home/runner/work/vibra/vibra/crates/vibra-resolve)
+   Compiling vibra-types v0.0.1 (/home/runner/work/vibra/vibra/crates/vibra-types)
+   Compiling vibra-nexus-bridge v0.0.1 (/home/runner/work/vibra/vibra/crates/vibra-nexus-bridge)
+   Compiling cranelift-object v0.136.2
+   Compiling syn v3.0.4
+   Compiling cranelift-frontend v0.136.2
+   Compiling vibra-fmt v0.0.1 (/home/runner/work/vibra/vibra/crates/vibra-fmt)
+   Compiling serde v1.0.229
+   Compiling vibra-workspace v0.0.1 (/home/runner/work/vibra/vibra/crates/vibra-workspace)
+   Compiling serde_derive v1.0.229
+   Compiling vibra-codegen v0.0.1 (/home/runner/work/vibra/vibra/crates/vibra-codegen)
+   Compiling vibra-lower v0.0.1 (/home/runner/work/vibra/vibra/crates/vibra-lower)
+   Compiling vibra-build v0.0.1 (/home/runner/work/vibra/vibra/crates/vibra-build)
+   Compiling vibra-nexus-eval v0.0.1 (/home/runner/work/vibra/vibra/crates/vibra-nexus-eval)
+   Compiling vibra-conformance v0.0.1 (/home/runner/work/vibra/vibra/crates/vibra-conformance)
+    Finished `test` profile [optimized] target(s) in 1m 38s
+     Running unittests src/lib.rs (target/debug/deps/vibra_conformance-343f4083a2dc2f98)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/fuzz.rs (target/debug/deps/fuzz-4b6fa27fe1f59de7)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/conformance.rs (target/debug/deps/vibra_conformance-1d588556ef2a55f4)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/it/main.rs (target/debug/deps/it-7f4a0a7a9635a260)
+
+running 217 tests
+test ambient_reads::atk_read_after_a_test_only_item ... ok
+test ambient_reads::an_ambient_read_is_reported_and_comments_and_test_modules_are_not ... ok
+test ambient_reads::atk_ambient_read_outside_system ... ok
+test ambient_reads::the_emitter_the_checker_and_the_interpreter_are_scanned ... ok
+test ambient_reads::the_build_driver_reads_the_machine_in_one_module ... ok
+test ambient_reads::the_runner_starts_only_the_executable_of_a_case ... ok
+test ambient_reads::the_host_system_drivers_read_the_process ... ok
+test architecture_boundary::a_disallowed_vibra_ir_module_in_the_bridge_is_reported ... ok
+test architecture_boundary::a_filesystem_reference_is_reported ... ok
+test ambient_reads::the_host_reads_ambient_state_only_in_its_system_drivers ... ok
+test architecture_boundary::a_forbidden_arrow_is_reported ... ok
+test architecture_boundary::a_host_context_impl_outside_tests_is_reported ... ok
+test architecture_boundary::a_hostless_crate_depending_on_the_host_is_reported ... ok
+test architecture_boundary::a_missing_crate_is_reported ... ok
+test ambient_reads::the_tooling_exceptions_and_the_provider_crate_exist_and_the_provider_does_read ... ok
+test architecture_boundary::a_thread_or_clock_reference_in_the_actor_kernel_is_reported ... ok
+test architecture_boundary::a_test_edge_is_no_production_edge ... ok
+test architecture_boundary::a_test_edge_that_becomes_a_production_edge_is_seen ... ok
+test architecture_boundary::a_v1_reference_is_found_in_manifest_source_and_lock ... ok
+test architecture_boundary::an_unused_permitted_arrow_is_reported ... ok
+test architecture_boundary::an_undescribed_crate_is_reported ... ok
+test architecture_boundary::disguised_dependency_and_alias_violations_are_reported ... ok
+test architecture_boundary::every_crate_directory_has_exactly_one_row ... ok
+test architecture_boundary::no_crate_depends_on_the_archived_tree ... ok
+test architecture_boundary::every_platform_decision_of_a_test_reads_the_capability ... ok
+test architecture_boundary::only_codegen_depends_on_cranelift ... ok
+test architecture_boundary::atk_native_authority_single_path ... ok
+test architecture_boundary::semantic_crates_do_not_touch_the_filesystem ... ok
+test architecture_boundary::shipped_crates_do_not_depend_on_their_build_checkout ... ok
+test architecture_boundary::the_actor_kernel_has_no_unsafe_no_thread_and_no_clock ... ok
+test architecture_boundary::the_bridge_carries_no_compiler_ir ... ok
+test architecture_boundary::the_dependency_graph_is_acyclic_and_cli_and_workspace_reach_no_native_crate ... ok
+test architecture_boundary::the_interpreter_and_the_checker_do_not_reach_the_host ... ok
+test architecture_boundary::the_lock_file_holds_one_cranelift_and_the_generator_pins_it ... ok
+test architecture_boundary::the_unsafe_crates_restate_the_workspace_lints ... ok
+test architecture_boundary::the_unsafe_scan_reads_code_only ... ok
+test architecture_boundary::the_workspace_excludes_the_archived_tree ... ok
+test architecture_boundary::workspace_matches_the_declared_architecture ... ok
+test ambient_reads::no_crate_that_checks_lowers_or_executes_a_program_reads_ambient_state ... ok
+test architecture_boundary::no_v1_crates_remain ... ok
+test architecture_boundary::only_the_bridge_and_the_file_scope_adapter_contain_unsafe ... ok
+test coverage::gaps::every_gap_has_an_owner ... ok
+test coverage::gaps::every_test_of_the_remainder_list_is_a_row_or_has_a_home ... ok
+test coverage::gaps::item_13_is_itemised ... ok
+test coverage::gaps::atk_native_gaps_complete_and_true ... ok
+test coverage::gaps::a_form_is_supported_exactly_when_the_slice_has_it ... ok
+test coverage::gaps::the_old_constructs_are_named ... ok
+test coverage::gaps::the_reader_refuses_a_malformed_row ... ok
+test coverage::gaps::what_is_no_answer_for_an_operation_is_an_error ... ok
+test coverage::gaps::a_host_operation_is_supported_exactly_when_a_program_can_perform_it ... ok
+test coverage::m2::m2_coverage ... ok
+test coverage::m2::m2_owner_gap_detected ... ok
+test coverage::m3::m3_coverage_14 ... ok
+test coverage::m3::m3_diagnostics_have_cases ... ok
+test coverage::m3::m3_evidence_rows_have_cases ... ok
+test coverage::m3::m3_no_unavailable_m3_form ... ok
+test coverage::m3::m3_owner_forms_have_cases ... ok
+test coverage::m3::m3_owner_gap_detected ... ok
+test coverage::gaps::the_cells_are_true_where_the_stepper_is_asked ... ok
+test coverage::m4::m4_audit_rejects_unannotated_atk_helper ... ok
+test coverage::m4::m4_audit_reports_gaps ... ok
+test coverage::m4::m4_harness_step_rows_resolve_when_landed ... ok
+test coverage::m4::m4_coverage ... ok
+a_build_without_its_tools_is_a_failure: NOT RUN: no native target on this platform
+test diagnostic_registry::every_domain_is_the_first_component_of_its_code_with_the_specified_counts ... ok
+test diagnostic_registry::no_code_is_spelled_with_a_hyphen ... ok
+test diagnostic_registry::the_registry_and_the_specification_table_have_the_same_codes ... ok
+test diagnostic_registry::the_registry_is_in_specification_table_order ... ok
+test diagnostic_registry::two_codes_have_fix_capability_safe_and_every_other_none ... ok
+test differential::a_build_without_its_tools_is_a_failure ... ok
+test deep_nesting::deeply_nested_source_and_data_survive ... ok
+a_malformed_output_is_a_failure: NOT RUN: no native target on this platform
+test differential::a_failed_match_fails_the_runner ... ok
+test differential::a_malformed_output_is_a_failure ... ok
+test differential::a_cell_is_held_to_what_the_stepper_did ... ok
+test differential::a_missing_executor_is_reported ... ok
+test coverage::m1::m1_coverage ... ok
+test differential::atk_differential_first_difference ... ok
+atk_native_quota_invariance: NOT RUN: no native target on this platform
+test differential::a_row_of_a_case_that_is_not_executable_fails_the_runner ... ok
+test differential::atk_native_quota_invariance ... ok
+test differential::atk_native_trap_origin ... ok
+test differential::a_run_without_a_document_to_compare_is_no_match ... ok
+atk_parity_matched_must_match: NOT RUN: no native target on this platform
+test differential::atk_parity_matched_must_match ... ok
+test differential::atk_stepper_quota_invariance ... ok
+test differential::each_run_has_a_fresh_world ... ok
+test differential::atk_parity_inventory_complete ... ok
+test differential::every_answer_of_the_observer_is_judged ... ok
+every_windows_cell_says_what_native_code_did: NOT RUN: no native target on this platform
+test differential::every_windows_cell_says_what_native_code_did ... ok
+test differential::each_runner_removes_a_directory_of_its_own ... ok
+test differential::observation_comparison_decodes_under_target_run_schema ... ok
+one_build_per_case: NOT RUN: no native target on this platform
+test differential::executable_case_membership_is_independent_of_expected_result ... ok
+test differential::one_build_per_case ... ok
+test differential::one_comparison_agrees_between_runner_and_differential_compare ... ok
+test differential::runner_command_reports_mismatch_path_and_observation_error ... ok
+slice_agrees: V2-RUNTIME-slice-exit-guard-replaces interpreter unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-file-missing interpreter unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-guard-refuses interpreter unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-invalid-path interpreter unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-limit-exact interpreter unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-optional-absent interpreter unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-reads-twice interpreter unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-required-refused interpreter unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-tail-await interpreter unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-exit-guard-replaces stepper unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-exit-guard-replaces stepper one: agrees
+slice_agrees: V2-RUNTIME-slice-file-missing stepper unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-file-missing stepper one: agrees
+slice_agrees: V2-RUNTIME-slice-guard-refuses stepper unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-guard-refuses stepper one: agrees
+slice_agrees: V2-RUNTIME-slice-invalid-path stepper unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-invalid-path stepper one: agrees
+slice_agrees: V2-RUNTIME-slice-limit-exact stepper unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-limit-exact stepper one: agrees
+slice_agrees: V2-RUNTIME-slice-optional-absent stepper unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-optional-absent stepper one: agrees
+slice_agrees: V2-RUNTIME-slice-reads-twice stepper unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-reads-twice stepper one: agrees
+slice_agrees: V2-RUNTIME-slice-required-refused stepper unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-required-refused stepper one: agrees
+slice_agrees: V2-RUNTIME-slice-tail-await stepper unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-tail-await stepper one: agrees
+test differential::slice_agrees ... ok
+slice_agrees: V2-RUNTIME-slice-exit-guard-replaces native unbounded: NOT RUN: no native target on this platform
+slice_agrees: V2-RUNTIME-slice-exit-guard-replaces native one: NOT RUN: no native target on this platform
+slice_agrees: V2-RUNTIME-slice-file-missing native unbounded: NOT RUN: no native target on this platform
+slice_agrees: V2-RUNTIME-slice-file-missing native one: NOT RUN: no native target on this platform
+slice_agrees: V2-RUNTIME-slice-guard-refuses native unbounded: NOT RUN: no native target on this platform
+slice_agrees: V2-RUNTIME-slice-guard-refuses native one: NOT RUN: no native target on this platform
+slice_agrees: V2-RUNTIME-slice-invalid-path native unbounded: NOT RUN: no native target on this platform
+slice_agrees: V2-RUNTIME-slice-invalid-path native one: NOT RUN: no native target on this platform
+slice_agrees: V2-RUNTIME-slice-limit-exact native unbounded: NOT RUN: no native target on this platform
+slice_agrees: V2-RUNTIME-slice-limit-exact native one: NOT RUN: no native target on this platform
+slice_agrees: V2-RUNTIME-slice-optional-absent native unbounded: NOT RUN: no native target on this platform
+slice_agrees: V2-RUNTIME-slice-optional-absent native one: NOT RUN: no native target on this platform
+slice_agrees: V2-RUNTIME-slice-reads-twice native unbounded: NOT RUN: no native target on this platform
+slice_agrees: V2-RUNTIME-slice-reads-twice native one: NOT RUN: no native target on this platform
+slice_agrees: V2-RUNTIME-slice-required-refused native unbounded: NOT RUN: no native target on this platform
+slice_agrees: V2-RUNTIME-slice-required-refused native one: NOT RUN: no native target on this platform
+slice_agrees: V2-RUNTIME-slice-tail-await native unbounded: NOT RUN: no native target on this platform
+slice_agrees: V2-RUNTIME-slice-tail-await native one: NOT RUN: no native target on this platform
+a_native_run_is_held_to_its_quota: NOT RUN: no native target on this platform
+test differential::observe_handles_executable_cases_without_document ... ok
+test differential::submission::a_malformed_line_of_counters_is_no_list ... ok
+test differential::submission::a_native_run_is_held_to_its_quota ... ok
+test differential::submission::a_refused_dispatch_is_in_the_list ... ok
+test coverage::gaps::parity_agrees_with_the_gaps ... ok
+atk_native_submit_once_quota_one: NOT RUN: no native target on this platform
+submissions: V2-RUNTIME-slice-exit-guard-replaces on the interpreter: [Dispatch { op: FsReadText, invocation: 4, room: 268432939 }, Dispatch { op: FsReadText, invocation: 6, room: 268432915 }]
+submissions: V2-RUNTIME-slice-exit-guard-replaces on the stepper at unbounded: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }, Dispatch { op: FsReadText, invocation: 6, room: 268434256 }]
+submissions: V2-RUNTIME-slice-exit-guard-replaces on the stepper at one: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }, Dispatch { op: FsReadText, invocation: 6, room: 268434256 }]
+submissions: V2-RUNTIME-slice-file-missing on the interpreter: [Dispatch { op: FsReadText, invocation: 4, room: 268432939 }]
+submissions: V2-RUNTIME-slice-file-missing on the stepper at unbounded: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }]
+submissions: V2-RUNTIME-slice-file-missing on the stepper at one: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }]
+submissions: V2-RUNTIME-slice-guard-refuses on the interpreter: []
+submissions: V2-RUNTIME-slice-guard-refuses on the stepper at unbounded: []
+submissions: V2-RUNTIME-slice-guard-refuses on the stepper at one: []
+atk_native_exhaustion_kind: NOT RUN: no native target on this platform
+exhaustion: small.vibon under 65536 on the interpreter: status None, [Dispatch { op: FsReadText, invocation: 4, room: 63019 }, Dispatch { op: FsReadText, invocation: 6, room: 62995 }]
+exhaustion: small.vibon under 65536 on the stepper at unbounded: status None, [Dispatch { op: FsReadText, invocation: 4, room: 64400 }, Dispatch { op: FsReadText, invocation: 6, room: 64336 }]
+exhaustion: small.vibon under 65536 on the stepper at one: status None, [Dispatch { op: FsReadText, invocation: 4, room: 64400 }, Dispatch { op: FsReadText, invocation: 6, room: 64336 }]
+submissions: V2-RUNTIME-slice-invalid-path on the interpreter: []
+submissions: V2-RUNTIME-slice-invalid-path on the stepper at unbounded: []
+submissions: V2-RUNTIME-slice-invalid-path on the stepper at one: []
+submissions: V2-RUNTIME-slice-limit-exact on the interpreter: [Dispatch { op: FsReadText, invocation: 4, room: 268432939 }, Dispatch { op: FsReadText, invocation: 6, room: 268432915 }]
+submissions: V2-RUNTIME-slice-limit-exact on the stepper at unbounded: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }, Dispatch { op: FsReadText, invocation: 6, room: 268434256 }]
+submissions: V2-RUNTIME-slice-limit-exact on the stepper at one: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }, Dispatch { op: FsReadText, invocation: 6, room: 268434256 }]
+exhaustion: large.vibon under 65536 on the interpreter: status None, [Dispatch { op: FsReadText, invocation: 4, room: 63019 }]
+exhaustion: large.vibon under 65536 on the stepper at unbounded: status None, [Dispatch { op: FsReadText, invocation: 4, room: 64400 }]
+exhaustion: large.vibon under 65536 on the stepper at one: status None, [Dispatch { op: FsReadText, invocation: 4, room: 64400 }]
+submissions: V2-RUNTIME-slice-optional-absent on the interpreter: []
+submissions: V2-RUNTIME-slice-optional-absent on the stepper at unbounded: []
+submissions: V2-RUNTIME-slice-optional-absent on the stepper at one: []
+exhaustion: large.vibon under 8 on the interpreter: status None, []
+exhaustion: large.vibon under 8 on the stepper at unbounded: status None, []
+exhaustion: large.vibon under 8 on the stepper at one: status None, []
+test differential::submission::atk_native_exhaustion_kind ... ok
+submissions: V2-RUNTIME-slice-reads-twice on the interpreter: [Dispatch { op: FsReadText, invocation: 4, room: 268432939 }, Dispatch { op: FsReadText, invocation: 6, room: 268432915 }]
+submissions: V2-RUNTIME-slice-reads-twice on the stepper at unbounded: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }, Dispatch { op: FsReadText, invocation: 6, room: 268434256 }]
+submissions: V2-RUNTIME-slice-reads-twice on the stepper at one: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }, Dispatch { op: FsReadText, invocation: 6, room: 268434256 }]
+submissions: V2-RUNTIME-slice-required-refused on the interpreter: []
+submissions: V2-RUNTIME-slice-required-refused on the stepper at unbounded: []
+submissions: V2-RUNTIME-slice-required-refused on the stepper at one: []
+submissions: V2-RUNTIME-slice-tail-await on the interpreter: [Dispatch { op: FsReadText, invocation: 5, room: 268432939 }, Dispatch { op: FsReadText, invocation: 8, room: 268432915 }]
+submissions: V2-RUNTIME-slice-tail-await on the stepper at unbounded: [Dispatch { op: FsReadText, invocation: 5, room: 268434320 }, Dispatch { op: FsReadText, invocation: 8, room: 268434256 }]
+submissions: V2-RUNTIME-slice-tail-await on the stepper at one: [Dispatch { op: FsReadText, invocation: 5, room: 268434320 }, Dispatch { op: FsReadText, invocation: 8, room: 268434256 }]
+test differential::submission::atk_native_submit_once_quota_one ... ok
+the_exact_limit_on_the_executable: NOT RUN: no native target on this platform
+test differential::submission::the_exact_limit_on_the_executable ... ok
+yields: V2-RUNTIME-slice-exit-guard-replaces: 28 [Call, Return, Global, Return, Await, Await, Host, Return, Return, Call, Call, TailCall, Return, Return, Await, Await, Host, Return, Return, Call, Call, TailCall, Return, Return, TailCall, Call, TailCall, Return]
+yields: V2-RUNTIME-slice-file-missing: 14 [Call, Return, Global, Return, Await, Await, Host, Return, Return, Call, Call, TailCall, Return, Return]
+yields: V2-RUNTIME-slice-guard-refuses: 11 [Call, Return, Global, Return, Await, Return, Call, Call, TailCall, Return, Return]
+yields: V2-RUNTIME-slice-invalid-path: 2 [Call, Return]
+yields: V2-RUNTIME-slice-limit-exact: 28 [Call, Return, Global, Return, Await, Await, Host, Return, Return, Call, Call, TailCall, Return, Return, Await, Await, Host, Return, Return, Call, Call, TailCall, Return, Return, TailCall, Call, TailCall, Return]
+yields: V2-RUNTIME-slice-optional-absent: 0 []
+yields: V2-RUNTIME-slice-reads-twice: 28 [Call, Return, Global, Return, Await, Await, Host, Return, Return, Call, Call, TailCall, Return, Return, Await, Await, Host, Return, Return, Call, Call, TailCall, Return, Return, TailCall, Call, TailCall, Return]
+yields: V2-RUNTIME-slice-required-refused: 0 []
+yields: V2-RUNTIME-slice-tail-await: 30 [Call, Return, Global, Return, Await, Await, TailAwait, Host, Return, Return, Call, Call, TailCall, Return, Return, Await, Await, TailAwait, Host, Return, Return, Call, Call, TailCall, Return, Return, TailCall, Call, TailCall, Return]
+test differential::submission::atk_native_yield_every_checkpoint ... ok
+test differential::the_interpreter_is_run_once ... ok
+long primitive: V2-RUNTIME-slice-reads-twice: 15 steps
+the_status_of_a_native_run_is_the_one_of_its_ending: NOT RUN: no native target on this platform
+test differential::the_runner_executor_lines_follow_executor_all ... ok
+test differential::the_status_of_a_native_run_is_the_one_of_its_ending ... ok
+long primitive: V2-RUNTIME-slice-invalid-path: 3 steps
+test differential::submission::a_long_primitive_charges_after_it_completes ... ok
+test effect_rows::a_case_line_is_read_with_its_modules ... ok
+test effect_rows::the_row_comparison_embeds_every_accepted_effect_case ... ok
+test encoding_readback::every_scalar_type_reads_back ... ok
+test encoding_readback::every_scalar_value_reads_back ... ok
+test encoding_readback::every_structural_type_reads_back ... ok
+test encoding_readback::every_value_example_reads_back ... ok
+test encoding_readback::the_chapter_type_examples_read_back ... ok
+test encoding_readback::the_chapter_value_examples_read_back ... ok
+test encoding_readback::the_signature_and_implementation_records_read_back ... ok
+test engine_reads::atk_engine_reads_enumerated ... ok
+test engine_reads::the_engine_reads_the_filesystem_through_the_one_tree ... ok
+test engine_writes::atk_edit_apply_no_create_no_remove ... ok
+test engine_writes::atk_edit_writers_enumerated ... ok
+test facts_cost::recording_the_facts_costs_less_than_a_fifth ... ignored, a bound on times: run alone, never beside the whole suite
+test host_testing_feature::atk_second_testing_enabler ... ok
+test host_testing_feature::atk_seventh_hook_outside_the_gate ... ok
+test host_testing_feature::only_the_hosts_own_tests_enable_its_testing_feature ... ok
+test host_testing_feature::the_test_hooks_are_compiled_only_under_the_feature ... ok
+test host_transfer::a_list_in_place_of_text_traps_at_the_same_await ... ok
+test host_transfer::atk_native_grant_stale_matches_the_interpreter_for_the_same_token ... ok
+test host_transfer::the_stepper_agrees_with_the_interpreter ... ok
+test differential::the_whole_corpus_is_classified ... ok
+test interpret::a_value_through_an_interface_value_is_not_checked_again ... ok
+test differential::the_interpreter_column_agrees_on_every_workspace_run_case ... ok
+test interpret::the_non_tail_recursion_keeps_one_activation_per_call ... ok
+test interpret::the_tail_call_through_a_closure_runs_at_depth_one ... ok
+test interpret::the_tail_call_through_a_field_runs_at_depth_one ... ok
+test interpret::the_tail_loop_runs_at_depth_one ... ok
+test lowered_host::a_read_end_to_end ... ok
+test lowered_host::a_reply_matches_the_patterns_of_the_checked_error_type ... ok
+test lowered_host::an_unused_model_leaves_grant_dispatch_static ... ok
+test interpret::every_interpret_module_set_holds_the_functions_of_std_bool ... ok
+test lowered_plans::a_deep_tail_chain_follows_the_reference ... ok
+test manifest::a_case_directory_must_be_named_by_its_identity ... ok
+test manifest::a_case_identity_is_its_rule_or_the_rule_and_a_further_suffix ... ok
+test manifest::a_case_two_levels_deep_is_found_and_a_stray_entry_is_an_error ... ok
+test manifest::a_case_under_its_prefix_directory_loads ... ok
+test manifest::a_case_under_the_wrong_prefix_directory_is_a_corpus_error_naming_both ... ok
+test manifest::a_case_whose_rule_is_retired_or_absent_fails_the_load_naming_the_case ... ok
+test manifest::a_code_outside_the_registry_is_rejected ... ok
+test manifest::a_fix_on_a_code_without_fix_capability_is_rejected ... ok
+test manifest::a_host_world_belongs_only_to_run_and_test_cases ... ok
+test manifest::a_kebab_case_operation_is_an_unknown_operation ... ok
+test manifest::a_kebab_case_profile_is_an_unknown_profile ... ok
+test manifest::a_level_that_differs_from_the_registry_is_rejected ... ok
+test manifest::a_reader_case_declares_exactly_one_document ... ok
+test manifest::an_empty_corpus_root_loads_as_empty_without_a_rule_index ... ok
+test manifest::an_unknown_key_anywhere_is_an_error ... ok
+test manifest::an_unknown_key_in_expect_is_an_error_naming_the_key ... ok
+test lowered_plans::lowered_positions_follow_the_reference ... ok
+test manifest::every_operation_spelling_is_accepted ... ok
+test manifest::every_profile_spelling_is_accepted ... ok
+test manifest::every_verdict_decodes_and_another_is_rejected ... ok
+test manifest::malformed_identities_are_rejected ... ok
+test manifest::manifest_a_profile_with_no_operation_of_its_own ... ok
+test manifest::manifest_another_profile ... ok
+test manifest::manifest_keys_belong_to_their_operations ... ok
+test manifest::manifest_keys_of_query_eval_and_edit_decode ... ok
+test manifest::manifest_the_profile_of_the_operation ... ok
+test manifest::manifest_the_profile_of_the_operation_in_the_whole_corpus ... ok
+test manifest::the_committed_rule_index_has_its_header_and_decodes ... ok
+test manifest::the_expectation_keys_decode ... ok
+test manifest::the_handler_constructs_no_system_launch ... ok
+test manifest::the_host_event_key_is_camel_case ... ok
+test manifest::the_new_handlers_run_their_cases ... ok
+test manifest::the_rule_index_decodes_its_header_and_rows ... ok
+test manifest::every_edit_kind_is_planned_through_the_table ... ok
+test manifest::well_formed_identities_are_accepted ... ok
+test name_profile::a_second_definition_is_seen ... ok
+test name_profile::the_name_profile_has_one_definition_beside_the_adapter_s_own ... ok
+test plan_ordinals::ordinals_follow_the_reference ... ok
+test manifest::the_target_run_observation_is_compared_without_failure_messages ... ok
+test projection::atk_projection_boundary_numbers ... ok
+test projection::atk_projection_empty_object ... ok
+test projection::atk_projection_out_of_domain_refused ... ok
+test projection::atk_projection_reordered_keys ... ok
+test projection::the_projection_compares_as_values ... ok
+test projection::the_projection_follows_its_table ... ok
+test rules_directory::rules_bad_header_in_a_directory_file ... ok
+test rules_directory::rules_duplicate_across_files ... ok
+test rules_directory::rules_duplicate_across_files_names_the_later_file_in_byte_order ... ok
+test rules_directory::rules_empty_file ... ok
+test rules_directory::rules_no_directory ... ok
+test rules_directory::rules_not_a_tsv ... ok
+test rules_directory::rules_two_files ... ok
+test rules_directory::rules_two_files_a_case_may_address_a_rule_of_the_directory ... ok
+test runner::a_case_with_no_handler_is_unavailable_and_fails_the_run ... ok
+test runner::a_diagnostic_span_mismatch_fails_and_reports_both_spans ... ok
+test projection::a_deep_document_projects_without_recursion ... ok
+test runner::a_matching_observation_passes_and_counts_as_passed ... ok
+test runner::a_mismatched_verdict_fails ... ok
+test runner::a_missing_or_different_snapshot_fails ... ok
+test runner::a_narrower_profile_does_not_run_a_broader_case ... ok
+test runner::a_stated_empty_fix_list_fails_when_a_fix_is_offered ... ok
+test runner::a_tree_snapshot_is_compared_as_a_decoded_value ... ok
+test runner::an_empty_corpus_fails_the_run ... ok
+test runner::an_unknown_observation_is_counted_unknown_not_passed ... ok
+test runner::each_fault_of_a_malformed_world_is_reported_once_at_its_document ... ok
+test runner::the_binary_takes_only_root_and_rejects_an_unknown_option ... ok
+test runner::the_runner_says_what_is_not_compared_on_native ... ok
+test runner::the_standard_dispatcher_runs_each_case_by_its_operation ... ok
+test runner::two_closest_handlers_are_a_failure_not_a_choice ... ok
+test spec_examples::an_unclosed_fence_runs_to_the_end_of_the_file ... ok
+test spec_examples::every_fenced_block_of_the_specification_is_read ... ok
+test spec_examples::every_fenced_block_of_the_toolchain_skill_is_read ... ok
+test spec_examples::the_scanner_tracks_tilde_fences_and_matching_delimiters ... ok
+test test_root_callers::atk_test_root_called_by_a_target_path ... ok
+test runner::a_malformed_world_fails_its_case_and_no_other ... ok
+test test_root_callers::only_the_test_runner_and_the_conformance_runner_issue_a_test_root ... ok
+test differential::atk_differential_no_regeneration has been running for over 60 seconds
+test differential::atk_differential_no_regeneration ... ok
+test index_integrity::every_from_names_an_identity_a_record_states has been running for over 60 seconds
+test index_integrity::every_from_names_an_identity_a_record_states ... ok
+
+test result: ok. 216 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 141.35s
+
+Post job cleanup.
+Post job cleanup.
+[command]/usr/bin/git version
+git version 2.56.1
+Temporarily overriding HOME='/home/runner/work/_temp/c54805ea-8574-43b9-9867-0a57277a730e' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/vibra/vibra
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+http.https://github.com/.extraheader
+[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+Cleaning up orphan processes

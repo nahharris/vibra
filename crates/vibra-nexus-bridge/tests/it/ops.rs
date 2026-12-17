@@ -1,5 +1,6 @@
 //! The wire encoding of `nexus_op`: one mapping from the runtime's operations to
-//! codes and back, held to every operation and to every code.
+//! codes and back, held to every operation and to every code. And the wire
+//! numbers of a row of `nexus_intrinsic` and of an operation of `nexus_host`.
 
 use std::collections::BTreeMap;
 
@@ -65,4 +66,52 @@ fn every_code_that_decodes_is_the_code_of_its_operation() {
         }
     }
     assert_eq!(decode_scalar_op(u32::MAX), None);
+}
+
+/// A compiler row crosses to `nexus_intrinsic` as its position in the bridge's
+/// list, which is the list of the rows the context executes: `fs.validNames`
+/// is row 0 and `u8.equal` row 1, and a later row takes the next number.
+#[test]
+fn a_row_number_is_the_position_of_the_row_the_context_executes() {
+    assert_eq!(vibra_nexus_bridge::INTRINSICS, vibra_nexus::INTRINSICS);
+    let symbols = vibra_nexus_bridge::INTRINSICS
+        .iter()
+        .map(|row| row.symbol())
+        .collect::<Vec<_>>();
+    assert_eq!(symbols, ["fs.validNames", "u8.equal"]);
+    assert_eq!(crate::fixture::row("fs.validNames"), 0);
+    assert_eq!(crate::fixture::row("u8.equal"), 1);
+}
+
+/// An operation of the host registry crosses to `nexus_host` as its position in
+/// the bridge's list. The list is the operations the verifier admits, in the
+/// order of 06 "Host registry"; `fs.metadataStat`, `time.nowWall`, and
+/// `time.nowMonotonic`, whose replies the runtime does not represent, have no
+/// number.
+#[test]
+fn an_operation_number_is_the_position_of_the_operation_the_verifier_admits() {
+    assert_eq!(vibra_nexus_bridge::HOST_OPERATIONS, vibra_exec::HOST_ROWS);
+    let symbols = vibra_nexus_bridge::HOST_OPERATIONS
+        .iter()
+        .map(|op| op.symbol())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        symbols,
+        [
+            "io.stdinText",
+            "io.stdinBytes",
+            "io.stdoutText",
+            "io.stdoutBytes",
+            "io.stderrText",
+            "io.stderrBytes",
+            "fs.readFile",
+            "fs.readText",
+            "fs.readEntries",
+            "fs.writeFile",
+            "fs.writeText",
+            "env.readVar",
+            "env.readArgs",
+            "random.generateBytes",
+        ]
+    );
 }

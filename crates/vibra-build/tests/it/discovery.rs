@@ -5,19 +5,21 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use vibra_build::{BuildError, Sources, Toolchain};
+use vibra_build::{BuildError, Sources, Toolchain, native_target};
+
+use crate::linked::not_run;
 
 /// A directory under cargo's per-target scratch directory, removed with the
 /// value.
-struct Tree {
+pub(crate) struct Tree {
     root: PathBuf,
 }
 
 impl Tree {
-    fn new(label: &str) -> Self {
+    pub(crate) fn new(label: &str) -> Self {
         static SERIAL: AtomicUsize = AtomicUsize::new(0);
         let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-            "discovery-{label}-{}-{}",
+            "{label}-{}-{}",
             std::process::id(),
             SERIAL.fetch_add(1, Ordering::Relaxed)
         ));
@@ -38,7 +40,7 @@ impl Tree {
         std::fs::write(path, text).expect("a file");
     }
 
-    fn path(&self, relative: &str) -> PathBuf {
+    pub(crate) fn path(&self, relative: &str) -> PathBuf {
         self.root.join(relative)
     }
 }
@@ -184,12 +186,14 @@ fn the_missing_tool_error_says_what_was_looked_for_and_where() {
 }
 
 /// The marker that makes the test below run as its own child.
-#[cfg(windows)]
 const CHILD: &str = "VIBRA_BUILD_DISCOVERY_CHILD";
 
-#[cfg(windows)]
 #[test]
 fn the_linker_is_found_without_path() {
+    if let Err(reason) = native_target() {
+        not_run(reason);
+        return;
+    }
     if std::env::var_os(CHILD).is_some() {
         // The child: `PATH` is empty. Report what discovery finds.
         let path = std::env::var_os("PATH").unwrap_or_default();

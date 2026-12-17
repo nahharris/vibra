@@ -11,7 +11,7 @@
 //! program result.
 
 use crate::external::host::{HostErrorType, HostOp, TestWorldOp};
-use crate::{SourceOrigin, Value};
+use crate::{SourceOrigin, Trap, Value};
 
 /// An index into one context's grant table. It is not authority: the broker
 /// validates it on every use.
@@ -341,4 +341,41 @@ pub trait HostContext {
         arguments: &[Value],
         invocation: u64,
     ) -> Result<Issued, HostFault>;
+}
+
+/// The three endings of a program that entered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Entered {
+    /// The entry returned this `ExitCode`.
+    Returned(u8),
+    /// A defect trap.
+    Trap {
+        /// The defect.
+        trap: Trap,
+        /// The failing operation, when known.
+        origin: Option<SourceOrigin>,
+        /// What the executor found, for a person.
+        message: String,
+    },
+    /// Memory exhaustion, a host event.
+    MemoryExhausted,
+}
+
+/// An executor of a checked entry.
+pub trait Entry {
+    /// An ending only this executor has. `Infallible` for one with none.
+    type Other;
+
+    /// Runs the entry with each leaf bound to its grant or to absence, its
+    /// own invocation being `first_invocation`.
+    ///
+    /// # Errors
+    ///
+    /// The executor stopped for a reason outside the three program endings.
+    fn enter(
+        &mut self,
+        bindings: &[(String, Option<GrantToken>)],
+        first_invocation: u64,
+        host: &mut dyn HostContext,
+    ) -> Result<Entered, Self::Other>;
 }

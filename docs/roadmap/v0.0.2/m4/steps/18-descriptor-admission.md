@@ -65,11 +65,15 @@ Crates: `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`.
    | 4 | target and CPU profile | the triple and the baseline against the constants the archive was built for |
    | 5 | source-origin mapping | the digest against the origin table's bytes |
    | 6 | launch record | the envelope decodes and each recipe identity recomputes: every rejection of `launch_data::decode` but an undecodable recipe |
-   | 7 | binding policy requirements | each recipe decodes, its policy being a document of the format the broker decodes: the decoder's other rejection |
-   | 8 | entry's shape | the entry's parameters against the decoded shape, leaf by leaf, name and optionality |
+   | 7 | binding policy requirements | each recipe decodes, its policy being a document of the format the broker decodes: the decoder's other rejection; then the list of required symbols has each operation the decoded plan's startup performs, and each listed operation's interface is in the record's ceiling |
+   | 8 | entry's shape | the entry's parameters against the decoded shape, leaf by leaf, name and optionality; an optional one has the variants `0` and `1` of its `Option`, in either order |
 
    The order is that of what a check needs: fact 7 reads the recipes fact
-   6 found whole, and fact 8 the shape both gave. Every refusal of the
+   6 found whole, and fact 8 the shape both gave. Fact 2 holds each symbol
+   to the registry and no further: what startup performs and what the
+   ceiling allows are in the record, which the decoder answers only with
+   every recipe, so fact 7 holds the list to both. An operation of a body
+   that the list lacks is refused by the generator, which has the bodies. Every refusal of the
    list is `@tool.incompatibleArtifact`, names the fact, the value found,
    and the value wanted, and is made before any driver is built. Fact 5
    shows the integrity of the object, that the table the launcher reads
@@ -87,8 +91,14 @@ Crates: `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`.
    `@tool.unavailable`. Step 23 holds its row. A list of providers in the
    bridge would be a second answer to that question, and a wrong one for
    the harness, whose drivers are its world's.
-3. Remove `entry_err_variant` and every reader of it; the launcher maps a
-   completed run by the entry contract alone.
+3. Remove `Inputs::entry_outcome`, `VibraProgram::entry_outcome`,
+   `Admitted::entry_err_variant`, and every reader, comment, and test of
+   that guessed error-variant flag in `vibra-codegen` and
+   `vibra-nexus-bridge` (including `launcher.rs` and the flag-driven cases
+   in `tests/it/exit_codes.rs` that gave identical returned values
+   different statuses under `entry_enum(1, 0)` vs `(1, 2)`). The entry
+   flag leaves with the descriptor, and the launcher maps a completed run
+   by the entry contract alone (whose full status table lands in step 23).
 4. `vibra-build`: the pipeline fills the new inputs with an empty record
    and an empty origin table until step 26.
 
@@ -106,8 +116,8 @@ Crates: `vibra-codegen`, `vibra-nexus-bridge`, `vibra-build`.
 | `ATK-native-admission-table` | negative | for every element of `ADMISSION_FACTS`, a descriptor with that fact alone changed; then a copy of the list with one element removed | each refused, naming that fact; the copy leaves a fact with no row and fails | 06: "Before startup or any program action, the runtime MUST check the runtime ABI; the registry major, minor, and required symbols; the function and block counts; the entry's shape; the identity of the source-origin mapping; the target and CPU profile; and the driver and binding policy requirements." |
 | the first mismatch is the earlier fact | negative | for every ordered pair of `ADMISSION_FACTS`, a descriptor with both changed | refused naming the earlier of the two | questions, Q8 |
 | a policy the broker cannot decode is refused here | negative | a record one of whose recipes holds a policy of an unknown format; one whose recipe names a provider the registry lacks | refused as fact 7, `@tool.incompatibleArtifact`; no driver was built and no startup event exists; the source of `admission` names no provider | 06: "Before startup or any program action, the runtime MUST check the runtime ABI; the registry major, minor, and required symbols; the function and block counts; the entry's shape; the identity of the source-origin mapping; the target and CPU profile; and the driver and binding policy requirements." |
-| the emitted descriptor is admitted | positive | every program of the generator's suite with a launch record of zero leaves and of the fixture's leaves | admitted; the decoded plan equals the encoded one | questions, Q8 |
-| the flag is gone | negative | a scan of the two crates for the flag's name; a descriptor of the old layout | none; refused by its ABI version | 06: "An old descriptor's guessed error-variant flag MUST NOT decide how `ExitCode` behaves." |
+| the emitted descriptor is admitted | positive | every program of the generator's suite with the launch record of its own leaves; those that have leaves, with a record of none | admitted, and the decoded plan equals the encoded one; the second refused at fact 8 | questions, Q8 |
+| the flag is gone | negative | a scan of `vibra-codegen` and `vibra-nexus-bridge` (source and tests) for `entry_outcome`, `entry_err_variant`, and `result_is_variant`; a descriptor of the old layout | none found; old descriptor refused by its ABI version; no variant flag decides `ExitCode` | 06: "An old descriptor's guessed error-variant flag MUST NOT decide how `ExitCode` behaves." |
 | lengths before pointers | negative | a descriptor whose counts exceed its tables; a null table with a count | refused; no read outside the descriptor | architecture, "What the argument does not cover" |
 | admission is fuzzed | positive | random single-field mutations of an admitted descriptor | admitted only when every fact still holds; no panic | 07 Required implementation suites |
 | the object is deterministic | positive | each program emitted twice with equal inputs | byte-equal | 06 Determinism and observability |

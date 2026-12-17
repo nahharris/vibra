@@ -5,33 +5,43 @@
 //! every pointer field is a relocation. Strings and byte constants are data
 //! objects of their own; empty tables are a null pointer and a zero length.
 
-use std::collections::BTreeMap;
 use std::mem::{offset_of, size_of};
 
 use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module};
 use cranelift_object::ObjectModule;
 use vibra_exec::{Constant, Program};
+use vibra_ir::external::host::HOST_REGISTRY_MAJOR;
+use vibra_nexus_bridge::launch_data::{MAX_LEAVES, MAX_ORIGIN_BYTES, MAX_RECORD_BYTES};
 use vibra_nexus_bridge::{
     ABI_VERSION, CONSTANT_ATOM, CONSTANT_BYTES, CONSTANT_STR, MAX_DATA_LEN,
-    MAX_TABLE_LEN, PROGRAM_SYMBOL, VibraConstant, VibraFunction, VibraOrigin,
+    MAX_TABLE_LEN, PROGRAM_SYMBOL, VibraConstant, VibraFunction, VibraParam,
     VibraProgram, VibraTable,
 };
 
 use crate::error::EmitError;
 use crate::services::backend;
+use crate::target::Target;
 
-/// What the caller computes from the checked program, because the execution IR
-/// alone does not determine it. The build driver (a later package) derives
-/// both from the checked program; the generator writes them verbatim.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What the caller states, because the execution IR alone does not determine
+/// it. The generator writes it verbatim, and holds one part of it to the
+/// program: `symbols` has every operation the program asks for. That needs the
+/// functions, which the descriptor does not carry. Admission holds the rest,
+/// the bytes to each other and to the program.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Inputs {
-    /// What the launcher may conclude from the entry's result: `0` when the
-    /// entry's result is not a `result`, and `n > 0` when it is one whose `err`
-    /// variant has index `n - 1` (`VibraProgram::entry_outcome`).
-    pub entry_outcome: u32,
     /// The registry minor the program needs (`Program::registry_minor`, or
     /// more): `VibraProgram::registry_minor`.
     pub registry_minor: u32,
+    /// The host symbols the runtime must have, in byte order: those of the
+    /// program's own transfers (`Program::host_symbols`), each of which must be
+    /// here, and those its startup performs.
+    pub symbols: Vec<&'static str>,
+    /// The launch record, as `launch_data::encode` writes it.
+    pub launch_record: Vec<u8>,
+    /// The origin table, as `launch_data::encode_origins` writes it.
+    pub origins: Vec<u8>,
+    /// The identity of `origins`, as `launch_data::origins_digest` gives it.
+    pub origins_digest: String,
 }
 
 /// A relocation target inside a blob.
@@ -149,43 +159,77 @@ fn limit(len: usize, what: &'static str) -> Result<(), EmitError> {
     Ok(())
 }
 
+/// Refuses a `what` of `len` elements that no decoder of the runtime takes.
+const fn decodable(
+    len: usize,
+    bound: usize,
+    what: &'static str,
+) -> Result<(), EmitError> {
+    if len > bound {
+        return Err(EmitError::TooLarge(what));
+    }
+    Ok(())
+}
+
 fn index(position: usize) -> Result<u32, EmitError> {
     u32::try_from(position).map_err(|_| EmitError::TooLarge("a table"))
 }
 
 /// Defines the descriptor and everything it points to. `steps` is the step
-/// function of each execution-IR function, by position, and `symbols` the
-/// required host symbols in first-use order.
+/// function of each execution-IR function, by position.
 pub(crate) fn define_program(
     module: &mut ObjectModule,
     program: &Program,
-    inputs: Inputs,
+    target: &Target,
+    inputs: &Inputs,
     steps: &[FuncId],
-    symbols: &[&'static str],
 ) -> Result<(), EmitError> {
     limit(program.functions.len(), "the function table")?;
     limit(program.globals.len(), "the module value table")?;
     limit(program.constants.len(), "the constant table")?;
-    limit(symbols.len(), "the symbol table")?;
-    limit(program.origins.len(), "the origin table")?;
+    limit(inputs.symbols.len(), "the symbol table")?;
+    decodable(inputs.origins.len(), MAX_ORIGIN_BYTES, "the origin table")?;
+    decodable(
+        inputs.launch_record.len(),
+        MAX_RECORD_BYTES,
+        "the launch record",
+    )?;
+    decodable(
+        program.entry_params.len(),
+        MAX_LEAVES,
+        "the parameter table of the entry",
+    )?;
+    let blocks = program
+        .functions
+        .iter()
+        .try_fold(0_u64, |sum, function| {
+            sum.checked_add(u64::try_from(function.blocks.len()).ok()?)
+        })
+        .ok_or(EmitError::TooLarge("the block count"))?;
 
     let functions = functions(module, program, steps)?;
     let globals = globals(module, program)?;
     let constants = constants(module, program)?;
-    let symbol_table = symbol_table(module, symbols)?;
-    let origins = origins(module, program)?;
+    let symbol_table = symbol_table(module, &inputs.symbols)?;
+    let params = params(module, program)?;
 
     let mut descriptor = Blob::zeroed(size_of::<VibraProgram>(), 8);
     descriptor.u32_at(offset_of!(VibraProgram, abi), ABI_VERSION)?;
+    descriptor.u32_at(
+        offset_of!(VibraProgram, registry_major),
+        HOST_REGISTRY_MAJOR,
+    )?;
     descriptor.u32_at(
         offset_of!(VibraProgram, registry_minor),
         inputs.registry_minor,
     )?;
     descriptor.u32_at(offset_of!(VibraProgram, entry), program.entry.0)?;
-    descriptor.u32_at(
-        offset_of!(VibraProgram, entry_outcome),
-        inputs.entry_outcome,
+    descriptor.u64_at(
+        offset_of!(VibraProgram, function_count),
+        u64::try_from(program.functions.len())
+            .map_err(|_| EmitError::TooLarge("the function table"))?,
     )?;
+    descriptor.u64_at(offset_of!(VibraProgram, block_count), blocks)?;
     descriptor.table(
         offset_of!(VibraProgram, functions),
         functions,
@@ -204,12 +248,42 @@ pub(crate) fn define_program(
     descriptor.table(
         offset_of!(VibraProgram, symbols),
         symbol_table,
-        symbols.len(),
+        inputs.symbols.len(),
     )?;
+    for (at, name, content) in [
+        (
+            offset_of!(VibraProgram, triple),
+            "vibra_triple",
+            target.triple().as_bytes(),
+        ),
+        (
+            offset_of!(VibraProgram, baseline),
+            "vibra_baseline",
+            target.baseline().as_bytes(),
+        ),
+        (
+            offset_of!(VibraProgram, origins_digest),
+            "vibra_origins_digest",
+            inputs.origins_digest.as_bytes(),
+        ),
+        (
+            offset_of!(VibraProgram, origins),
+            "vibra_origins",
+            inputs.origins.as_slice(),
+        ),
+        (
+            offset_of!(VibraProgram, launch_record),
+            "vibra_launch_record",
+            inputs.launch_record.as_slice(),
+        ),
+    ] {
+        let data = bytes(module, name, content)?;
+        descriptor.table(at, data, content.len())?;
+    }
     descriptor.table(
-        offset_of!(VibraProgram, origins),
-        origins,
-        program.origins.len(),
+        offset_of!(VibraProgram, params),
+        params,
+        program.entry_params.len(),
     )?;
     define(module, PROGRAM_SYMBOL, Linkage::Export, descriptor)?;
     Ok(())
@@ -298,43 +372,26 @@ fn symbol_table(
     define(module, "vibra_symbols", Linkage::Local, blob).map(Some)
 }
 
-fn origins(
+/// The entry's parameters, a row for each.
+fn params(
     module: &mut ObjectModule,
     program: &Program,
 ) -> Result<Option<DataId>, EmitError> {
-    if program.origins.is_empty() {
+    if program.entry_params.is_empty() {
         return Ok(None);
     }
-    let row = size_of::<VibraOrigin>();
-    let mut blob = Blob::zeroed(row * program.origins.len(), 8);
-    // One data object for each distinct source, named in order of first use.
-    let mut sources: BTreeMap<&str, Option<DataId>> = BTreeMap::new();
-    for (position, origin) in program.origins.iter().enumerate() {
+    let row = size_of::<VibraParam>();
+    let mut blob = Blob::zeroed(row * program.entry_params.len(), 8);
+    for (position, param) in program.entry_params.iter().enumerate() {
         let at = row * position;
-        let source = origin.source_id();
-        let data = match sources.get(source) {
-            Some(known) => *known,
-            None => {
-                let data = bytes(
-                    module,
-                    &format!("vibra_source_{}", sources.len()),
-                    source.as_bytes(),
-                )?;
-                sources.insert(source, data);
-                data
-            }
-        };
-        let span = origin.span();
-        let too_large = || EmitError::TooLarge("a source offset");
-        blob.table(at + offset_of!(VibraOrigin, source), data, source.len())?;
-        blob.u32_at(
-            at + offset_of!(VibraOrigin, start),
-            u32::try_from(span.start()).map_err(|_| too_large())?,
-        )?;
-        blob.u32_at(
-            at + offset_of!(VibraOrigin, end),
-            u32::try_from(span.end()).map_err(|_| too_large())?,
-        )?;
+        let leaf = param.leaf.as_bytes();
+        let data = bytes(module, &format!("vibra_leaf_{position}"), leaf)?;
+        blob.table(at + offset_of!(VibraParam, leaf), data, leaf.len())?;
+        if let Some((some, none)) = param.optional {
+            blob.u32_at(at + offset_of!(VibraParam, optional), 1)?;
+            blob.u32_at(at + offset_of!(VibraParam, some), some)?;
+            blob.u32_at(at + offset_of!(VibraParam, none), none)?;
+        }
     }
-    define(module, "vibra_origins", Linkage::Local, blob).map(Some)
+    define(module, "vibra_params", Linkage::Local, blob).map(Some)
 }

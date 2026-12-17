@@ -1,0 +1,2960 @@
+//! Differential execution harness, parity inventory, and runner executor
+//! reporting tests.
+
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use vibra_build::{ArchiveProfile, Sources, Toolchain, archive, native_target};
+use vibra_conformance::differential::{
+    self, Executables, Executor, ExecutorCounts, ExecutorFailure, ExecutorReport,
+    ExecutorStatus, Judged, Observation, Observed, Quota, compare, compare_for,
+    compare_observation, executor_reports_with, judge, run_native, run_stepper,
+};
+use vibra_conformance::parity::{
+    self, Cell, Column, CompletenessGap, ExecutableIndex, Inventory, PARITY_HEADER,
+    SLICE_CASE_PREFIX, is_executable_case, parity_path, pending_owner,
+};
+use vibra_conformance::runner::same_observation;
+use vibra_conformance::{
+    Case, CaseObservation, CaseStatus, ConformanceOperation, ConformanceProfile,
+    ConformanceRunner, Corpus, HandlerError, ProfileDispatcher, ProfileHandler,
+    RunReport, Verdict, corpus_root, standard_dispatcher,
+};
+use vibra_host::driver::{
+    Acquire, Action, Completion, Driver, DriverIdentity, Gate, Resolved, ResourceId,
+};
+use vibra_host::launch::{DecodedOrigin, DecodedTrap, Dispatch, decode_target_run};
+use vibra_host::recipe::Provider;
+use vibra_host::trace::{self, Event};
+use vibra_host::world::WorldDriver;
+use vibra_interp::MemoryBudget;
+use vibra_ir::authority::{HostOk, HostReply};
+use vibra_lower::form;
+use vibra_workspace::run::{PreparedTarget, RunOutcome, prepare_target};
+use vibra_workspace::{
+    Discovery, Expectations, HostWorld, Mode, RealTree, SourceSnapshot, decode_world,
+};
+
+use crate::support::{rules, scratch_directory, workspace_root, write};
+
+mod submission;
+
+/// What a test that needs an executable writes on a platform without one.
+fn not_run(what: &str, reason: &str) {
+    uncaptured(&format!("{what}: NOT RUN: {reason}"));
+}
+
+/// Writes `line` to the standard error of the process, past the capture of the
+/// test harness: a captured line of a test that passes is seen by nobody.
+fn uncaptured(line: &str) {
+    let _ = writeln!(std::io::stderr().lock(), "{line}");
+}
+
+/// The executables of one test, in a directory of its own that is removed with
+/// this value.
+struct Native {
+    executables: Executables,
+    directory: PathBuf,
+}
+
+impl Native {
+    fn new(label: &str) -> Self {
+        let directory = scratch_directory(label);
+        Self {
+            executables: Executables::new(directory.clone()),
+            directory,
+        }
+    }
+
+    fn observe(
+        &mut self,
+        case: &Case,
+        executor: Executor,
+        quota: Quota,
+    ) -> Result<Observed, HandlerError> {
+        differential::observe(case, executor, quota, &mut self.executables)
+    }
+
+    /// What native code observes of a case it runs.
+    fn ran(&mut self, case: &Case, quota: Quota) -> Observation {
+        match self.observe(case, Executor::Native, quota) {
+            Ok(Observed::Observation(observation)) => *observation,
+            other => panic!("{} at {quota}: {other:?}", case.manifest().id),
+        }
+    }
+}
+
+impl Drop for Native {
+    fn drop(&mut self) {
+        let removed = std::fs::remove_dir_all(&self.directory);
+        if !std::thread::panicking() {
+            removed.expect("the executables of the test are removed");
+        }
+    }
+}
+
+/// [`differential::observe`] for an executor that runs in this process, which
+/// builds nothing.
+fn observe(
+    case: &Case,
+    executor: Executor,
+    quota: Quota,
+) -> Result<Observed, HandlerError> {
+    assert_ne!(executor, Executor::Native, "native code needs a directory");
+    let mut none = Executables::new(PathBuf::new());
+    differential::observe(case, executor, quota, &mut none)
+}
+
+/// [`differential::executor_reports`], building in a directory of its own.
+fn executor_reports(
+    corpus: &Corpus,
+    report: &RunReport,
+    inventory: &Inventory,
+) -> Vec<ExecutorReport> {
+    let mut native = Native::new("reports");
+    differential::executor_reports(corpus, report, inventory, &mut native.executables)
+}
+
+/// `ATK-parity-inventory-complete`: `conformance/native-parity.tsv` lists
+/// every executable case of the corpus once, with its owner, and rejects
+/// missing rows, extra rows for gone cases, non-executable cases whose check
+/// does not accept, duplicates, unknown cells, and `pending` without an owner.
+#[test]
+fn atk_parity_inventory_complete() {
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let index = ExecutableIndex::from_corpus(&corpus);
+    let path = parity_path();
+    let inventory = parity::read(&path).expect("parity inventory reads");
+    let gaps = inventory.completeness_gaps_with(&index);
+    assert!(
+        gaps.is_empty(),
+        "checked-in parity inventory has {} gaps:\n{}",
+        gaps.len(),
+        gaps.iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+
+    let raw = std::fs::read_to_string(&path).expect("parity inventory text");
+    let lines: Vec<&str> = raw.lines().collect();
+    assert_eq!(lines[0], PARITY_HEADER);
+    assert!(lines.len() > 1, "inventory is non-empty");
+
+    // Positive: a run case with verdict `unknown` whose check accepts is
+    // executable and required in the inventory.
+    let nonzero_id = "V2-RUNTIME-run-nonzero";
+    let nonzero_case = corpus
+        .cases()
+        .iter()
+        .find(|case| case.manifest().id == nonzero_id)
+        .expect("corpus has V2-RUNTIME-run-nonzero");
+    assert_eq!(
+        nonzero_case.manifest().operation,
+        ConformanceOperation::WorkspaceRun
+    );
+    assert_eq!(
+        nonzero_case.manifest().expectations.verdict,
+        Verdict::Unknown
+    );
+    assert!(
+        is_executable_case(nonzero_case),
+        "{nonzero_id} is executable because its check accepts"
+    );
+    assert!(
+        inventory.get(nonzero_id).is_some(),
+        "{nonzero_id} is listed in native-parity.tsv"
+    );
+    let without_nonzero: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|line| line.split('\t').next() != Some(nonzero_id))
+        .collect();
+    let parsed = Inventory::parse(&without_nonzero.join("\n"))
+        .expect("inventory without nonzero parses");
+    let gaps = parsed.completeness_gaps_with(&index);
+    assert_eq!(
+        gaps,
+        vec![CompletenessGap::MissingExecutable {
+            case_id: nonzero_id.to_owned(),
+        }]
+    );
+
+    // Negative: one row removed -> reported by its case.
+    let removed_case = lines[1].split('\t').next().expect("case id");
+    let mut without_one = Vec::with_capacity(lines.len() - 1);
+    without_one.push(lines[0]);
+    without_one.extend_from_slice(&lines[2..]);
+    let parsed = Inventory::parse(&without_one.join("\n"))
+        .expect("inventory without one parses");
+    let gaps = parsed.completeness_gaps_with(&index);
+    assert_eq!(
+        gaps,
+        vec![CompletenessGap::MissingExecutable {
+            case_id: removed_case.to_owned(),
+        }]
+    );
+
+    // Negative: one row added for a case that is gone -> reported by its case.
+    let gone_case = "V2-RUNTIME-gone-case-not-in-corpus";
+    let with_gone = format!(
+        "{raw}{gone_case}\tpending v0.0.3-m1\tpending v0.0.3-m1\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
+    );
+    let parsed = Inventory::parse(&with_gone).expect("inventory with gone parses");
+    let gaps = parsed.completeness_gaps_with(&index);
+    assert_eq!(
+        gaps,
+        vec![CompletenessGap::UnknownCase {
+            case_id: gone_case.to_owned(),
+        }]
+    );
+
+    // Negative: a case whose check does not accept listed -> reported by its
+    // case (both static error and unselected target).
+    for (non_exec_id, expected_verdict) in [
+        ("V2-RUNTIME-run-static-error", Verdict::Refuted),
+        ("V2-RUNTIME-run-target-selection", Verdict::Unknown),
+    ] {
+        let non_exec_case = corpus
+            .cases()
+            .iter()
+            .find(|case| case.manifest().id == non_exec_id)
+            .expect("corpus has non-executable workspaceRun case");
+        assert_eq!(
+            non_exec_case.manifest().expectations.verdict,
+            expected_verdict
+        );
+        assert!(
+            !is_executable_case(non_exec_case),
+            "{non_exec_id} is not executable"
+        );
+        let with_non_exec = format!(
+            "{raw}{non_exec_id}\tpending v0.0.3-m1\tpending v0.0.3-m1\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
+        );
+        let parsed = Inventory::parse(&with_non_exec)
+            .expect("inventory with non-executable case parses");
+        let gaps = parsed.completeness_gaps_with(&index);
+        assert_eq!(
+            gaps,
+            vec![CompletenessGap::NonExecutableCase {
+                case_id: non_exec_id.to_owned(),
+                operation: ConformanceOperation::WorkspaceRun,
+                verdict: expected_verdict,
+            }]
+        );
+    }
+
+    // Reader rejections: duplicate case, unknown cell, pending without owner.
+    let duplicate = format!("{PARITY_HEADER}\n{}\n{}\n", lines[1], lines[1]);
+    let err = Inventory::parse(&duplicate).expect_err("duplicate case rejected");
+    assert!(
+        err.to_string().contains("duplicate case"),
+        "unexpected error: {err}"
+    );
+
+    let unknown_cell = format!(
+        "{PARITY_HEADER}\n{removed_case}\tskipped\tpending v0.0.3-m1\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
+    );
+    let err = Inventory::parse(&unknown_cell).expect_err("unknown cell rejected");
+    assert!(
+        err.to_string().contains("unknown cell"),
+        "unexpected error: {err}"
+    );
+
+    for bad_pending in ["pending", "pending ", "pending a b"] {
+        let missing_owner = format!(
+            "{PARITY_HEADER}\n{removed_case}\t{bad_pending}\tpending v0.0.3-m1\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
+        );
+        let err = Inventory::parse(&missing_owner)
+            .expect_err("pending without single owner rejected");
+        assert!(
+            err.to_string().contains("pending"),
+            "unexpected error for `{bad_pending}`: {err}"
+        );
+    }
+
+    let valid_matched = format!(
+        "{PARITY_HEADER}\n{removed_case}\tmatched\tmatched\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
+    );
+    let parsed = Inventory::parse(&valid_matched).expect("matched cells parse");
+    let row = parsed.get(removed_case).expect("row present");
+    assert_eq!(row.stepper, Cell::Matched);
+    assert_eq!(row.windows, Cell::Matched);
+    assert_eq!(
+        row.linux,
+        Cell::Pending {
+            owner: "v0.0.3-m2".to_owned()
+        }
+    );
+
+    // N-04: the nine M4 slice cases match on the stepper and on Windows, and
+    // are owned by `v0.0.3-m2` on Linux and macOS, bound to `pending_owner`.
+    let slice_rows: Vec<_> = inventory
+        .rows()
+        .filter(|row| row.case.starts_with("V2-RUNTIME-slice-"))
+        .collect();
+    assert_eq!(
+        slice_rows.len(),
+        9,
+        "nine M4 slice rows in native-parity.tsv"
+    );
+    for row in slice_rows {
+        assert_eq!(row.stepper, Cell::Matched, "{}", row.case);
+        assert_eq!(row.windows, Cell::Matched, "{}", row.case);
+        for column in [Column::Linux, Column::Macos] {
+            assert_eq!(
+                row.cell(column),
+                &Cell::Pending {
+                    owner: pending_owner(&row.case, column).to_owned(),
+                },
+                "{}: {column} owner",
+                row.case
+            );
+        }
+        assert_eq!(pending_owner(&row.case, Column::Stepper), "v0.0.2-m4");
+        assert_eq!(pending_owner(&row.case, Column::Windows), "v0.0.2-m4");
+        assert_eq!(row.linux.owner(), Some("v0.0.3-m2"));
+        assert_eq!(row.macos.owner(), Some("v0.0.3-m2"));
+    }
+
+    // Negative: a slice case left pending on the stepper under `v0.0.3-m1` is
+    // reported as `CompletenessGap::WrongOwner`.
+    let wrong_owner_text = raw.replacen(
+        "V2-RUNTIME-slice-reads-twice\tmatched",
+        "V2-RUNTIME-slice-reads-twice\tpending v0.0.3-m1",
+        1,
+    );
+    assert_ne!(wrong_owner_text, raw);
+    let parsed = Inventory::parse(&wrong_owner_text).expect("parses");
+    assert_eq!(
+        parsed.completeness_gaps_with(&index),
+        vec![CompletenessGap::WrongOwner {
+            case_id: "V2-RUNTIME-slice-reads-twice".to_owned(),
+            column: Column::Stepper,
+            expected: "v0.0.2-m4",
+            actual: "v0.0.3-m1".to_owned(),
+        }]
+    );
+}
+
+/// A-19: `is_executable_case` is decided from the check, never from the
+/// expected result or snapshot.
+#[test]
+fn executable_case_membership_is_independent_of_expected_result() {
+    let base = scratch_directory("a19-check-independence");
+    let run_id = "V2-RUNTIME-slice-reads-twice";
+    let test_id = "V2-PROJECT-test-world-operations-charged";
+    let bad_interp_id = "V2-RUNTIME-a19-bad-interpret";
+    write(
+        &base,
+        "rules.tsv",
+        &rules(&[
+            (run_id, "active"),
+            (test_id, "active"),
+            (bad_interp_id, "active"),
+        ]),
+    );
+
+    // Copy `V2-RUNTIME-slice-reads-twice` and change ONLY its expected
+    // `result` from `@command.ok` to `@command.diagnostics` while keeping the
+    // checked source unchanged.
+    let run_dst = base.join("cases/RUNTIME").join(run_id);
+    copy_dir(&corpus_root().join("RUNTIME").join(run_id), &run_dst);
+    let target_run_path = run_dst.join("target-run.vibon");
+    let target_run =
+        std::fs::read_to_string(&target_run_path).expect("target-run reads");
+    let altered =
+        target_run.replacen("result: @command.ok", "result: @command.diagnostics", 1);
+    assert_ne!(altered, target_run);
+    std::fs::write(&target_run_path, altered).expect("write altered target-run");
+
+    // Copy a workspaceTest case and add a stale `testRun` declaring
+    // `@command.diagnostics` while keeping the checked source unchanged.
+    let test_dst = base.join("cases/PROJECT").join(test_id);
+    copy_dir(&corpus_root().join("PROJECT").join(test_id), &test_dst);
+    let test_toml_path = test_dst.join("case.toml");
+    let test_toml = std::fs::read_to_string(&test_toml_path).expect("case.toml reads");
+    let altered_toml =
+        test_toml.replacen("[expect]\n", "[expect]\ntestRun = \"stale.vibon\"\n", 1);
+    assert_ne!(altered_toml, test_toml);
+    std::fs::write(&test_toml_path, altered_toml).expect("write altered case.toml");
+    std::fs::write(
+        test_dst.join("stale.vibon"),
+        "{format: @testRun.v2 result: @command.diagnostics tests: []}",
+    )
+    .expect("write stale testRun");
+
+    // An `interpret` case whose source fails typechecking must NOT be
+    // executable even if its manifest declares `expect.result`.
+    write(
+        &base,
+        &format!("cases/RUNTIME/{bad_interp_id}/case.toml"),
+        &format!(
+            "id = \"{bad_interp_id}\"\n\
+             rule = \"{bad_interp_id}\"\n\
+             profile = \"interpreterV2\"\n\
+             operation = \"interpret\"\n\
+             description = \"rejected source with stale result expectation\"\n\
+             \n\
+             [inputs]\n\
+             source = \"main.vib\"\n\
+             \n\
+             [expect]\n\
+             verdict = \"accepted\"\n\
+             result = \"result.vibon\"\n"
+        ),
+    );
+    write(
+        &base,
+        &format!("cases/RUNTIME/{bad_interp_id}/main.vib"),
+        "fn main returns I32 do return \"not an integer\" endfn\n",
+    );
+    write(
+        &base,
+        &format!("cases/RUNTIME/{bad_interp_id}/result.vibon"),
+        "{format: @value.v2 value: 0i32}\n",
+    );
+
+    let corpus = Corpus::discover(base.join("cases")).expect("scratch corpus loads");
+    for case in corpus.cases() {
+        let id = case.manifest().id.as_str();
+        if id == bad_interp_id {
+            assert!(
+                !is_executable_case(case),
+                "rejected interpret case `{id}` must not be executable even with expect.result"
+            );
+        } else {
+            assert!(
+                is_executable_case(case),
+                "case `{id}` has an accepted program and must remain executable \
+                 regardless of its expected snapshot"
+            );
+        }
+    }
+}
+
+/// Schema-valid `@targetRun.v2` document with two host events (`env.readArgs`
+/// and `fs.readText`) and a `@startup` failure record, used by the comparison
+/// and first-difference tests.
+const SAMPLE_TARGET_RUN: &str = "\
+{
+  format: @targetRun.v2
+  result: @command.ok
+  applicationCode: 0u8
+  stdout: {kind: @bytes values: []}
+  stderr: {kind: @bytes values: []}
+  startup: [{binding: @args status: @released} {binding: @notes status: @released}]
+  auditTrace: {
+    format: @auditTrace.v2
+    revision: \"sha256:c86c419bdca686122cc0d3c201c731bf31418b53d98ec7f25718d9f1a97f9a73\"
+    target: @app
+    drivers: [{provider: @hostWorld.v2 version: \"0.0.2\"}]
+    policies: [
+      \"sha256:7c5a3b882cc9519c712c1bc358509980e5278c00c8e146869f454cbaf61d2b2f\": {format: @scopePolicy.v1 family: @filesystem expression: {kind: @fileRule root: @notes prefix: [] depth: @tree actions: [@read] names: {kind: @suffix value: \".txt\"}}}
+    ]
+    redaction: @none
+    events: [
+      {kind: @startup binding: @args provider: @host.env.args status: @acquired grant: {issuedBy: {kind: @binding leaf: @args} policy: \"\" rights: [{path: @std.env.EnvReadArgs seed: \"sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225\"}] root: 1u64}}
+      {kind: @host invocation: 1u64 phase: @startup op: \"env.readArgs\" driver: {provider: @hostWorld.v2 version: \"0.0.2\"} grant: {issuedBy: {kind: @binding leaf: @args} policy: \"\" rights: [{path: @std.env.EnvReadArgs seed: \"sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225\"}] root: 1u64} args: [] result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: \"sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761\" arguments: [{kind: @list arguments: [{kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []}]} {kind: @declared path: @std.env.EnvError seed: \"sha256:084f02af7bed4bd7416097401e712b15c2a20f8b881e306a6ca34fb7ce5b233a\" arguments: []}]} variant: @ok payload: {value: {kind: @list values: [\"/notes\"]}}}}
+      {kind: @host invocation: 4u64 parent: 3u64 phase: @entry op: \"fs.readText\" driver: {provider: @hostWorld.v2 version: \"0.0.2\"} origin: {sourceId: \"src/app/main.vib\" start: 837u64 end: 869u64} grant: {issuedBy: {kind: @binding leaf: @notes} policy: \"sha256:7c5a3b882cc9519c712c1bc358509980e5278c00c8e146869f454cbaf61d2b2f\" rights: [{path: @std.fs.DirReadText seed: \"sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1\"}] root: 2u64} args: [{kind: @wrapper typeInfo: {kind: @declared path: @std.fs.RelativePath seed: \"sha256:bbbe2bb2ef56a95ab0c02d2ae05ee06e2d32c6aed9156b63cfc8eca39071b734\" arguments: []} value: {kind: @list values: [\"a.txt\"]}}] result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: \"sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761\" arguments: [{kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []} {kind: @declared path: @std.fs.FsError seed: \"sha256:3e8b6b5b4fbe27aed319b3a7f6a80a87a36fc79b644bc3c2f737c21e5f5bda41\" arguments: []}]} variant: @ok payload: {value: \"hello\"}}}
+      {kind: @startup binding: @notes provider: @host.fs.directory status: @refused failure: {code: @grant.requiredUnavailable message: \"expected text\"}}
+    ]
+  }
+}
+";
+
+const SAMPLE_READ_EVENT: &str = "{kind: @host invocation: 4u64 parent: 3u64 phase: @entry op: \"fs.readText\" driver: {provider: @hostWorld.v2 version: \"0.0.2\"} origin: {sourceId: \"src/app/main.vib\" start: 837u64 end: 869u64} grant: {issuedBy: {kind: @binding leaf: @notes} policy: \"sha256:7c5a3b882cc9519c712c1bc358509980e5278c00c8e146869f454cbaf61d2b2f\" rights: [{path: @std.fs.DirReadText seed: \"sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1\"}] root: 2u64} args: [{kind: @wrapper typeInfo: {kind: @declared path: @std.fs.RelativePath seed: \"sha256:bbbe2bb2ef56a95ab0c02d2ae05ee06e2d32c6aed9156b63cfc8eca39071b734\" arguments: []} value: {kind: @list values: [\"a.txt\"]}}] result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: \"sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761\" arguments: [{kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []} {kind: @declared path: @std.fs.FsError seed: \"sha256:3e8b6b5b4fbe27aed319b3a7f6a80a87a36fc79b644bc3c2f737c21e5f5bda41\" arguments: []}]} variant: @ok payload: {value: \"hello\"}}}";
+
+const SAMPLE_STDOUT_EVENT: &str = "{kind: @host invocation: 4u64 parent: 3u64 phase: @entry op: \"io.stdoutText\" driver: {provider: @hostWorld.v2 version: \"0.0.2\"} origin: {sourceId: \"src/app/main.vib\" start: 837u64 end: 869u64} grant: {issuedBy: {kind: @binding leaf: @out} policy: \"\" rights: [{path: @std.io.StdoutText seed: \"sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11\"}] root: 3u64} args: [\"hello\"] result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: \"sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761\" arguments: [@void {kind: @declared path: @std.io.IoError seed: \"sha256:689c34661aa1cd1407260035a1176aa73fe1b050e15c0a0c58bcc84a14cdd79c\" arguments: []}]} variant: @ok payload: {value: void}}}";
+
+const SAMPLE_ARGS_EVENT: &str = "{kind: @host invocation: 1u64 phase: @startup op: \"env.readArgs\" driver: {provider: @hostWorld.v2 version: \"0.0.2\"} grant: {issuedBy: {kind: @binding leaf: @args} policy: \"\" rights: [{path: @std.env.EnvReadArgs seed: \"sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225\"}] root: 1u64} args: [] result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: \"sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761\" arguments: [{kind: @list arguments: [{kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []}]} {kind: @declared path: @std.env.EnvError seed: \"sha256:084f02af7bed4bd7416097401e712b15c2a20f8b881e306a6ca34fb7ce5b233a\" arguments: []}]} variant: @ok payload: {value: {kind: @list values: [\"/notes\"]}}}}";
+
+/// `ATK-differential-first-difference`: changing an event's `op`, removing a
+/// field, swapping two events, adding an extra event, changing a scalar, or
+/// changing a failure's outcome/code each reports the executor, the quota, and
+/// the exact path of the first difference.
+#[test]
+fn atk_differential_first_difference() {
+    // 1. One event's `op` changed (same invocation/parent/phase).
+    let op_changed =
+        SAMPLE_TARGET_RUN.replacen(SAMPLE_READ_EVENT, SAMPLE_STDOUT_EVENT, 1);
+    assert_ne!(op_changed, SAMPLE_TARGET_RUN);
+    let mismatch = compare_for(
+        Executor::Stepper,
+        Quota::One,
+        SAMPLE_TARGET_RUN,
+        &op_changed,
+    )
+    .expect("valid @targetRun.v2")
+    .expect("op change differs");
+    assert_eq!(mismatch.executor, Executor::Stepper);
+    assert_eq!(mismatch.quota, Quota::One);
+    assert_eq!(mismatch.difference.path, "auditTrace.events[2].op");
+    assert_eq!(
+        mismatch.difference.expected.as_deref(),
+        Some("\"fs.readText\"")
+    );
+    assert_eq!(
+        mismatch.difference.observed.as_deref(),
+        Some("\"io.stdoutText\"")
+    );
+    let rendered = mismatch.to_string();
+    assert!(
+        rendered.contains("stepper")
+            && rendered.contains("one")
+            && rendered.contains("auditTrace.events[2].op"),
+        "{rendered}"
+    );
+
+    // 2. One optional field removed.
+    let field_removed = SAMPLE_TARGET_RUN.replacen("  applicationCode: 0u8\n", "", 1);
+    let mismatch = compare_for(
+        Executor::Native,
+        Quota::Unbounded,
+        SAMPLE_TARGET_RUN,
+        &field_removed,
+    )
+    .expect("valid @targetRun.v2")
+    .expect("missing field differs");
+    assert_eq!(mismatch.executor, Executor::Native);
+    assert_eq!(mismatch.quota, Quota::Unbounded);
+    assert_eq!(mismatch.difference.path, "applicationCode");
+    assert_eq!(mismatch.difference.expected.as_deref(), Some("0u8"));
+    assert_eq!(mismatch.difference.observed, None);
+    let rendered = mismatch.to_string();
+    assert!(
+        rendered.contains("native")
+            && rendered.contains("unbounded")
+            && rendered.contains("applicationCode"),
+        "{rendered}"
+    );
+
+    // 3. Two events swapped.
+    let events_swapped = SAMPLE_TARGET_RUN.replacen(
+        &format!("      {SAMPLE_ARGS_EVENT}\n      {SAMPLE_READ_EVENT}"),
+        &format!("      {SAMPLE_READ_EVENT}\n      {SAMPLE_ARGS_EVENT}"),
+        1,
+    );
+    assert_ne!(events_swapped, SAMPLE_TARGET_RUN);
+    let mismatch = compare_for(
+        Executor::Stepper,
+        Quota::Unbounded,
+        SAMPLE_TARGET_RUN,
+        &events_swapped,
+    )
+    .expect("valid @targetRun.v2")
+    .expect("swapped events differ");
+    assert_eq!(mismatch.executor, Executor::Stepper);
+    assert_eq!(mismatch.quota, Quota::Unbounded);
+    assert_eq!(mismatch.difference.path, "auditTrace.events[1].invocation");
+    assert_eq!(mismatch.difference.expected.as_deref(), Some("1u64"));
+    assert_eq!(mismatch.difference.observed.as_deref(), Some("4u64"));
+
+    // 4. An extra event.
+    let extra_event = SAMPLE_TARGET_RUN.replacen(
+        "    ]\n  }\n}",
+        &format!("      {SAMPLE_STDOUT_EVENT}\n    ]\n  }}\n}}"),
+        1,
+    );
+    let mismatch = compare_for(
+        Executor::Native,
+        Quota::One,
+        SAMPLE_TARGET_RUN,
+        &extra_event,
+    )
+    .expect("valid @targetRun.v2")
+    .expect("extra event differs");
+    assert_eq!(mismatch.difference.path, "auditTrace.events[4]");
+    assert_eq!(mismatch.difference.expected, None);
+    assert!(
+        mismatch
+            .difference
+            .observed
+            .as_deref()
+            .is_some_and(|text| text.contains("io.stdoutText")),
+        "{:?}",
+        mismatch.difference
+    );
+
+    // 5. A differing scalar.
+    let scalar_changed = SAMPLE_TARGET_RUN.replacen(
+        "result: @command.ok",
+        "result: @command.programFailed",
+        1,
+    );
+    let mismatch = compare_for(
+        Executor::Interpreter,
+        Quota::Unbounded,
+        SAMPLE_TARGET_RUN,
+        &scalar_changed,
+    )
+    .expect("valid @targetRun.v2")
+    .expect("scalar differs");
+    assert_eq!(mismatch.difference.path, "result");
+    assert_eq!(mismatch.difference.expected.as_deref(), Some("@command.ok"));
+    assert_eq!(
+        mismatch.difference.observed.as_deref(),
+        Some("@command.programFailed")
+    );
+
+    // 6. A startup failure with another outcome/code.
+    let code_changed = SAMPLE_TARGET_RUN.replacen(
+        "status: @refused failure: {code: @grant.requiredUnavailable",
+        "status: @failed failure: {code: @grant.acquisitionFailed",
+        1,
+    );
+    assert_ne!(code_changed, SAMPLE_TARGET_RUN);
+    let mismatch = compare_for(
+        Executor::Stepper,
+        Quota::One,
+        SAMPLE_TARGET_RUN,
+        &code_changed,
+    )
+    .expect("valid @targetRun.v2")
+    .expect("failure outcome differs");
+    assert_eq!(mismatch.difference.path, "auditTrace.events[3].status");
+    assert_eq!(mismatch.difference.expected.as_deref(), Some("@refused"));
+    assert_eq!(mismatch.difference.observed.as_deref(), Some("@failed"));
+}
+
+/// A-03: `@targetRun.v2` observations are decoded and validated under the
+/// schema before comparison: unsuffixed integers of the exact schema width
+/// compare equal to their suffixed forms, a non-string startup failure message
+/// or wrong integer suffix is rejected as invalid, and only the text of a
+/// valid startup failure is ignored.
+#[test]
+fn observation_comparison_decodes_under_target_run_schema() {
+    let reads_twice = std::fs::read_to_string(
+        corpus_root().join("RUNTIME/V2-RUNTIME-slice-reads-twice/target-run.vibon"),
+    )
+    .expect("reads-twice expectation reads");
+
+    // Unsuffixed integers of the schema width decode to the same value.
+    let unsuffixed_invocation =
+        reads_twice.replacen("invocation: 1u64", "invocation: 1", 1);
+    assert_ne!(unsuffixed_invocation, reads_twice);
+    assert_eq!(
+        same_observation(None, reads_twice.as_bytes(), &unsuffixed_invocation),
+        Ok(true),
+        "invocation: 1 and invocation: 1u64 are the same decoded U64"
+    );
+    assert_eq!(
+        compare(&reads_twice, &unsuffixed_invocation),
+        Ok(None),
+        "compare must agree that invocation: 1 equals invocation: 1u64"
+    );
+
+    let unsuffixed_root = reads_twice.replacen("root: 1u64", "root: 1", 1);
+    assert_ne!(unsuffixed_root, reads_twice);
+    assert_eq!(
+        same_observation(None, reads_twice.as_bytes(), &unsuffixed_root),
+        Ok(true),
+        "root: 1 and root: 1u64 are the same decoded U64"
+    );
+    assert_eq!(compare(&reads_twice, &unsuffixed_root), Ok(None));
+
+    let unsuffixed_code =
+        reads_twice.replacen("applicationCode: 0u8", "applicationCode: 0", 1);
+    assert_ne!(unsuffixed_code, reads_twice);
+    assert_eq!(
+        same_observation(None, reads_twice.as_bytes(), &unsuffixed_code),
+        Ok(true),
+        "applicationCode: 0 and applicationCode: 0u8 are the same decoded U8"
+    );
+    assert_eq!(compare(&reads_twice, &unsuffixed_code), Ok(None));
+
+    // Wrong integer suffix is rejected under the schema.
+    let wrong_suffix = reads_twice.replacen("invocation: 1u64", "invocation: 1i64", 1);
+    assert!(
+        same_observation(None, reads_twice.as_bytes(), &wrong_suffix).is_err(),
+        "wrong integer suffix 1i64 must be rejected"
+    );
+    assert!(compare(&reads_twice, &wrong_suffix).is_err());
+
+    // Required-refused: a valid startup failure with a different string
+    // message compares equal, while a non-string `message` (`7u8`) is rejected.
+    let required_refused = std::fs::read_to_string(
+        corpus_root()
+            .join("RUNTIME/V2-RUNTIME-slice-required-refused/target-run.vibon"),
+    )
+    .expect("required-refused expectation reads");
+    let other_message = required_refused.replacen(
+        "message: \"the world holds no directory /missing\"",
+        "message: \"another human text\"",
+        1,
+    );
+    assert_ne!(other_message, required_refused);
+    assert_eq!(
+        same_observation(None, required_refused.as_bytes(), &other_message),
+        Ok(true)
+    );
+    assert_eq!(compare(&required_refused, &other_message), Ok(None));
+
+    let non_string_message = required_refused.replacen(
+        "message: \"the world holds no directory /missing\"",
+        "message: 7u8",
+        1,
+    );
+    assert_ne!(non_string_message, required_refused);
+    assert!(
+        same_observation(None, required_refused.as_bytes(), &non_string_message)
+            .is_err(),
+        "non-string startup failure message `7u8` must be rejected"
+    );
+    assert!(
+        compare(&required_refused, &non_string_message).is_err(),
+        "compare must reject non-string startup failure message `7u8`"
+    );
+}
+
+/// Restores write permissions on a scratch tree before removing it on drop.
+struct ReadOnlyGuard(PathBuf);
+
+impl Drop for ReadOnlyGuard {
+    fn drop(&mut self) {
+        let _ = set_readonly_recursive(&self.0, false);
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("create dir");
+    for entry in std::fs::read_dir(from).expect("read dir") {
+        let entry = entry.expect("entry");
+        let dst = to.join(entry.file_name());
+        if entry.file_type().expect("type").is_dir() {
+            copy_dir(&entry.path(), &dst);
+        } else {
+            std::fs::copy(entry.path(), dst).expect("copy file");
+        }
+    }
+}
+
+/// Recursively sets or clears the read-only permission bit on every file (and,
+/// on Unix, every directory) under `root`, failing on any I/O or permission
+/// error and verifying the resulting state of each file.
+fn set_readonly_recursive(root: &Path, readonly: bool) -> Result<usize, String> {
+    if !root.exists() {
+        return Err(format!("path does not exist: {}", root.display()));
+    }
+    #[cfg(unix)]
+    if !readonly && root.is_dir() {
+        let mut perms = std::fs::metadata(root)
+            .map_err(|err| format!("metadata {}: {err}", root.display()))?
+            .permissions();
+        let mode = std::os::unix::fs::PermissionsExt::mode(&perms) | 0o700;
+        std::os::unix::fs::PermissionsExt::set_mode(&mut perms, mode);
+        std::fs::set_permissions(root, perms)
+            .map_err(|err| format!("set_permissions {}: {err}", root.display()))?;
+    }
+
+    let entries = std::fs::read_dir(root)
+        .map_err(|err| format!("read_dir {}: {err}", root.display()))?;
+    let mut files = 0usize;
+    for entry in entries {
+        let entry = entry
+            .map_err(|err| format!("dir entry under {}: {err}", root.display()))?;
+        let path = entry.path();
+        if path.is_dir() {
+            files += set_readonly_recursive(&path, readonly)?;
+        } else {
+            let metadata = std::fs::metadata(&path)
+                .map_err(|err| format!("metadata {}: {err}", path.display()))?;
+            let mut perms = metadata.permissions();
+            perms.set_readonly(readonly);
+            std::fs::set_permissions(&path, perms)
+                .map_err(|err| format!("set_permissions {}: {err}", path.display()))?;
+            let verified = std::fs::metadata(&path)
+                .map_err(|err| format!("verify metadata {}: {err}", path.display()))?
+                .permissions()
+                .readonly();
+            if verified != readonly {
+                return Err(format!(
+                    "permission change did not take effect on {}: expected readonly={readonly}, got {verified}",
+                    path.display()
+                ));
+            }
+            files += 1;
+        }
+    }
+
+    #[cfg(unix)]
+    if readonly && root.is_dir() {
+        let mut perms = std::fs::metadata(root)
+            .map_err(|err| format!("metadata {}: {err}", root.display()))?
+            .permissions();
+        perms.set_readonly(true);
+        std::fs::set_permissions(root, perms)
+            .map_err(|err| format!("set_permissions {}: {err}", root.display()))?;
+    }
+
+    Ok(files)
+}
+
+fn snapshot_tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
+    let mut files = BTreeMap::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(&dir).expect("read dir") {
+            let path = entry.expect("entry").path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                let rel = path
+                    .strip_prefix(root)
+                    .expect("under root")
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                files.insert(rel, std::fs::read(&path).expect("read bytes"));
+            }
+        }
+    }
+    files
+}
+
+/// `ATK-differential-no-regeneration`: running the parity inventory check and
+/// the differential driver, on the interpreter and on the stepper, and on
+/// native code for one case of each operation, over a complete read-only copy
+/// of the corpus
+/// (covering `interpret`, `workspaceRun`, and `workspaceTest`) succeeds
+/// without adding, removing, or modifying any byte, permission failures are
+/// never ignored, and a static scan of `differential.rs`, `parity.rs`, and
+/// `observation.rs` finds no file-writing operation.
+#[test]
+fn atk_differential_no_regeneration() {
+    let base = scratch_directory("ro-corpus");
+    let _guard = ReadOnlyGuard(base.clone());
+
+    // Permission/IO errors are reported rather than ignored.
+    assert!(
+        set_readonly_recursive(&base.join("does-not-exist"), true).is_err(),
+        "set_readonly_recursive must fail on a missing path"
+    );
+
+    let conformance_root = workspace_root().join("conformance");
+    std::fs::copy(conformance_root.join("rules.tsv"), base.join("rules.tsv"))
+        .expect("copy rules.tsv");
+    std::fs::copy(
+        conformance_root.join("native-parity.tsv"),
+        base.join("native-parity.tsv"),
+    )
+    .expect("copy native-parity.tsv");
+    copy_dir(&corpus_root(), &base.join("cases"));
+
+    let before = snapshot_tree(&base);
+    assert!(!before.is_empty(), "copied corpus is non-empty");
+    let locked_files =
+        set_readonly_recursive(&base, true).expect("mark copied corpus read-only");
+    assert_eq!(
+        locked_files,
+        before.len(),
+        "every copied file was marked read-only"
+    );
+
+    let original_corpus =
+        Corpus::discover(corpus_root()).expect("original corpus loads");
+    let corpus = Corpus::discover(base.join("cases")).expect("read-only corpus loads");
+    assert_eq!(
+        corpus.len(),
+        original_corpus.len(),
+        "read-only copy holds the complete corpus"
+    );
+
+    let inventory = parity::read(base.join("native-parity.tsv"))
+        .expect("read-only inventory loads");
+    let index = ExecutableIndex::from_corpus(&corpus);
+    let gaps = inventory.completeness_gaps_with(&index);
+    assert!(
+        gaps.is_empty(),
+        "parity inventory on read-only copy has gaps: {gaps:?}"
+    );
+
+    // Run every executable case across all three eligible operation shapes
+    // (`interpret`, `workspaceRun`, `workspaceTest`) in parallel.
+    let executable_cases: Vec<&Case> = index.executable_cases().collect();
+    assert_eq!(
+        executable_cases.len(),
+        inventory.len(),
+        "every executable case is run on the read-only copy"
+    );
+
+    let mut by_op: BTreeMap<ConformanceOperation, usize> = BTreeMap::new();
+    for case in &executable_cases {
+        *by_op.entry(case.manifest().operation).or_default() += 1;
+    }
+    for operation in [
+        ConformanceOperation::Interpret,
+        ConformanceOperation::WorkspaceRun,
+        ConformanceOperation::WorkspaceTest,
+    ] {
+        assert!(
+            by_op.get(&operation).copied().unwrap_or(0) > 0,
+            "read-only differential run must cover `{operation}`"
+        );
+    }
+
+    const WORKER_STACK_BYTES: usize = 64 * 1024 * 1024;
+    let workers = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZero::get)
+        .min(executable_cases.len().max(1));
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let errors: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            let cases = &executable_cases;
+            let next = &next;
+            let errors = &errors;
+            let _ = std::thread::Builder::new()
+                .stack_size(WORKER_STACK_BYTES)
+                .spawn_scoped(scope, move || {
+                    loop {
+                        let position =
+                            next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(&case) = cases.get(position) else {
+                            break;
+                        };
+                        let id = &case.manifest().id;
+                        if let Judged::Failed(failure) =
+                            judge(case, Executor::Stepper, observe)
+                        {
+                            errors.lock().expect("lock").push(failure.to_string());
+                        }
+                        match observe(case, Executor::Interpreter, Quota::Unbounded) {
+                            Ok(Observed::Observation(observation)) => {
+                                match compare_observation(
+                                    case,
+                                    Executor::Interpreter,
+                                    Quota::Unbounded,
+                                    &observation,
+                                ) {
+                                    Ok(None) => {}
+                                    Ok(Some(mismatch)) => {
+                                        errors
+                                            .lock()
+                                            .expect("lock")
+                                            .push(format!("{id}: {mismatch}"));
+                                    }
+                                    Err(err) => {
+                                        errors.lock().expect("lock").push(format!(
+                                            "{id}: compare error: {err}"
+                                        ));
+                                    }
+                                }
+                            }
+                            other => {
+                                errors.lock().expect("lock").push(format!(
+                                    "{id}: unexpected observe: {other:?}"
+                                ));
+                            }
+                        }
+                    }
+                });
+        }
+    });
+    let errors = errors.into_inner().expect("errors");
+    assert!(
+        errors.is_empty(),
+        "read-only differential run had {} failures:\n{}",
+        errors.len(),
+        errors.join("\n")
+    );
+
+    // Native code on one case of every operation shape. The one it runs is
+    // built outside the copy.
+    let mut native = Native::new("ro-corpus-native");
+    for operation in [
+        ConformanceOperation::Interpret,
+        ConformanceOperation::WorkspaceRun,
+        ConformanceOperation::WorkspaceTest,
+    ] {
+        let probe = executable_cases
+            .iter()
+            .copied()
+            .find(|case| {
+                case.manifest().operation == operation
+                    && (operation != ConformanceOperation::WorkspaceRun
+                        || case.manifest().id == "V2-RUNTIME-slice-reads-twice")
+            })
+            .expect("probe case for operation");
+        for &quota in Executor::Native.quotas() {
+            let observed = native
+                .observe(probe, Executor::Native, quota)
+                .expect("observe runs");
+            let expected = match (native_target(), operation) {
+                (Err(reason), _) => Observed::Missing(reason.to_owned()),
+                (Ok(_), ConformanceOperation::WorkspaceRun) => {
+                    assert!(observed.document().is_some(), "{observed:?}");
+                    continue;
+                }
+                (Ok(_), _) => Observed::Unavailable(format!(
+                    "the native executor does not run operation `{operation}`"
+                )),
+            };
+            assert_eq!(observed, expected, "{operation} at {quota}");
+        }
+    }
+
+    let after = snapshot_tree(&base);
+    assert_eq!(
+        before.len(),
+        after.len(),
+        "read-only corpus file count changed"
+    );
+    assert_eq!(before, after, "read-only corpus was modified");
+
+    // Static scan of `differential.rs`, `parity.rs`, and `observation.rs` for
+    // any file write.
+    let forbidden = [
+        "fs::write",
+        "File::create",
+        "OpenOptions",
+        "create_dir",
+        "remove_file",
+        "remove_dir",
+        "fs::rename",
+        "fs::copy",
+        "hard_link",
+        "set_permissions",
+        "write_all",
+        "write_fmt",
+        ".write(",
+    ];
+    for relative in [
+        "crates/vibra-conformance/src/differential.rs",
+        "crates/vibra-conformance/src/parity.rs",
+        "crates/vibra-conformance/src/observation.rs",
+    ] {
+        let source = std::fs::read_to_string(workspace_root().join(relative))
+            .expect("source reads");
+        for (index, line) in source.lines().enumerate() {
+            let code = line.split("//").next().unwrap_or("");
+            for needle in forbidden {
+                assert!(
+                    !code.contains(needle),
+                    "{relative} line {} contains file-write token `{needle}`: {line}",
+                    index + 1
+                );
+            }
+        }
+    }
+}
+
+/// The interpreter column: every `workspaceRun` case of the corpus runs
+/// through `observe` and `compare` and agrees with its expectation,
+/// `V2-RUNTIME-run-required-refused` among them (whose expectation holds a
+/// failure `message` no executor writes).
+#[test]
+fn the_interpreter_column_agrees_on_every_workspace_run_case() {
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let run_cases: Vec<&Case> = corpus
+        .cases()
+        .iter()
+        .filter(|case| case.manifest().operation == ConformanceOperation::WorkspaceRun)
+        .collect();
+    assert!(!run_cases.is_empty(), "corpus has workspaceRun cases");
+    assert!(
+        run_cases
+            .iter()
+            .any(|case| case.manifest().id == "V2-RUNTIME-run-required-refused"),
+        "V2-RUNTIME-run-required-refused is in the corpus"
+    );
+
+    for case in run_cases {
+        let expected_path = case
+            .manifest()
+            .expectations
+            .target_run
+            .as_deref()
+            .expect("workspaceRun declares targetRun expectation");
+        let expected = case.read_file(expected_path).expect("read expectation");
+        let Observed::Observation(observation) =
+            observe(case, Executor::Interpreter, Quota::Unbounded)
+                .expect("interpreter observes workspaceRun")
+        else {
+            panic!(
+                "expected Observation for workspaceRun case `{}`",
+                case.manifest().id
+            );
+        };
+        let observed = observation
+            .document
+            .as_deref()
+            .expect("workspaceRun produced targetRun document");
+        let difference =
+            compare(&expected, observed).expect("documents are valid VIBON");
+        assert_eq!(
+            difference,
+            None,
+            "workspaceRun case `{}` disagreed on interpreter: {difference:?}",
+            case.manifest().id
+        );
+    }
+}
+
+/// Fixed handler that returns a chosen `targetRun` document for testing the
+/// runner's `targetRun` arm beside `differential::compare`.
+struct FixedTargetRun(String);
+
+impl ProfileHandler for FixedTargetRun {
+    fn can_run(&self, _case: &Case) -> bool {
+        true
+    }
+
+    fn run(&self, _case: &Case) -> Result<CaseObservation, HandlerError> {
+        let mut observation = CaseObservation::new(Verdict::Accepted);
+        observation.target_run = Some(self.0.clone());
+        Ok(observation)
+    }
+}
+
+/// One comparison: on equal documents, reordered layouts, failure records
+/// differing only in `message`, and every negative position (differing
+/// scalar, missing field, extra field, extra event, swapped events, failure
+/// with another `code`, dict difference), `runner::same_observation`, the
+/// runner's `targetRun` arm, and `differential::compare` answer alike.
+#[test]
+fn one_comparison_agrees_between_runner_and_differential_compare() {
+    let reordered_layout = format!(
+        "\
+// different layout, field order, and unsuffixed integers
+{{
+  auditTrace: {{
+    events: [
+      {{status: @acquired provider: @host.env.args binding: @args kind: @startup grant: {{root: 1 rights: [{{seed: \"sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225\" path: @std.env.EnvReadArgs}}] policy: \"\" issuedBy: {{leaf: @args kind: @binding}}}}}}
+      {SAMPLE_ARGS_EVENT}
+      {SAMPLE_READ_EVENT}
+      {{failure: {{message: \"expected text\" code: @grant.requiredUnavailable}} status: @refused provider: @host.fs.directory binding: @notes kind: @startup}}
+    ]
+    redaction: @none
+    policies: [
+      \"sha256:7c5a3b882cc9519c712c1bc358509980e5278c00c8e146869f454cbaf61d2b2f\": {{expression: {{names: {{value: \".txt\" kind: @suffix}} actions: [@read] depth: @tree prefix: [] root: @notes kind: @fileRule}} family: @filesystem format: @scopePolicy.v1}}
+    ]
+    drivers: [{{version: \"0.0.2\" provider: @hostWorld.v2}}]
+    target: @app
+    revision: \"sha256:c86c419bdca686122cc0d3c201c731bf31418b53d98ec7f25718d9f1a97f9a73\"
+    format: @auditTrace.v2
+  }}
+  startup: [{{status: @released binding: @args}} {{status: @released binding: @notes}}]
+  stderr: {{values: [] kind: @bytes}}
+  stdout: {{values: [] kind: @bytes}}
+  applicationCode: 0
+  result: @command.ok
+  format: @targetRun.v2
+}}
+"
+    );
+    let different_failure_message = SAMPLE_TARGET_RUN.replacen(
+        "message: \"expected text\"",
+        "message: \"a completely different human message\"",
+        1,
+    );
+    let differing_scalar =
+        SAMPLE_TARGET_RUN.replacen("applicationCode: 0u8", "applicationCode: 7u8", 1);
+    let missing_field = SAMPLE_TARGET_RUN.replacen("  applicationCode: 0u8\n", "", 1);
+    let extra_optional_field = SAMPLE_TARGET_RUN.replacen(
+        "  applicationCode: 0u8\n",
+        "  applicationCode: 0u8\n  trap: {trapCode: @runtime.invalidHostValue}\n",
+        1,
+    );
+    let extra_event = SAMPLE_TARGET_RUN.replacen(
+        "    ]\n  }\n}",
+        &format!("      {SAMPLE_STDOUT_EVENT}\n    ]\n  }}\n}}"),
+        1,
+    );
+    let swapped_events = SAMPLE_TARGET_RUN.replacen(
+        &format!("      {SAMPLE_ARGS_EVENT}\n      {SAMPLE_READ_EVENT}"),
+        &format!("      {SAMPLE_READ_EVENT}\n      {SAMPLE_ARGS_EVENT}"),
+        1,
+    );
+    let failure_other_code = SAMPLE_TARGET_RUN.replacen(
+        "status: @refused failure: {code: @grant.requiredUnavailable",
+        "status: @failed failure: {code: @grant.acquisitionFailed",
+        1,
+    );
+    let stdout_differs = SAMPLE_TARGET_RUN.replacen(
+        "stdout: {kind: @bytes values: []}",
+        "stdout: {kind: @bytes values: [104u8]}",
+        1,
+    );
+
+    let pairs: &[(&str, &str, bool)] = &[
+        ("equal documents", SAMPLE_TARGET_RUN, true),
+        (
+            "two layouts and unsuffixed integers of one value",
+            &reordered_layout,
+            true,
+        ),
+        (
+            "two failures differing only in message",
+            &different_failure_message,
+            true,
+        ),
+        ("differing scalar", &differing_scalar, false),
+        ("missing optional field", &missing_field, false),
+        ("extra optional field", &extra_optional_field, false),
+        ("extra event", &extra_event, false),
+        ("different order of events", &swapped_events, false),
+        (
+            "failure with another status and code",
+            &failure_other_code,
+            false,
+        ),
+        ("stdout bytes differ", &stdout_differs, false),
+    ];
+
+    // Schema-invalid documents must be rejected by all three paths.
+    let unknown_field = SAMPLE_TARGET_RUN.replacen(
+        "  applicationCode: 0u8\n",
+        "  applicationCode: 0u8\n  extraField: true\n",
+        1,
+    );
+    let non_string_failure_message =
+        SAMPLE_TARGET_RUN.replacen("message: \"expected text\"", "message: 7u8", 1);
+    let invalid_pairs: &[(&str, &str)] = &[
+        ("unknown closed-record field", &unknown_field),
+        (
+            "non-string startup failure message",
+            &non_string_failure_message,
+        ),
+    ];
+
+    // Build a one-case synthetic corpus with SAMPLE_TARGET_RUN as its
+    // `targetRun` snapshot so we exercise the runner's `targetRun` arm too.
+    let base = scratch_directory("one-comparison");
+    let id = "V2-RUNTIME-one-comparison";
+    write(&base, "rules.tsv", &rules(&[(id, "active")]));
+    write(
+        &base,
+        &format!("cases/RUNTIME/{id}/case.toml"),
+        &format!(
+            "id = \"{id}\"\n\
+             rule = \"{id}\"\n\
+             profile = \"interpreterV2\"\n\
+             operation = \"workspaceRun\"\n\
+             description = \"one comparison\"\n\
+             \n\
+             [inputs]\n\
+             tree = \"tree\"\n\
+             project = \"tree/project.vibon\"\n\
+             \n\
+             [expect]\n\
+             verdict = \"accepted\"\n\
+             targetRun = \"target-run.vibon\"\n"
+        ),
+    );
+    write(
+        &base,
+        &format!("cases/RUNTIME/{id}/tree/project.vibon"),
+        "{}",
+    );
+    write(
+        &base,
+        &format!("cases/RUNTIME/{id}/target-run.vibon"),
+        SAMPLE_TARGET_RUN,
+    );
+    let corpus = Corpus::discover(base.join("cases")).expect("synthetic corpus loads");
+
+    for &(label, observed, should_match) in pairs {
+        let same = same_observation(None, SAMPLE_TARGET_RUN.as_bytes(), observed)
+            .unwrap_or_else(|err| panic!("{label}: same_observation failed: {err}"));
+        let diff = compare(SAMPLE_TARGET_RUN, observed)
+            .unwrap_or_else(|err| panic!("{label}: compare failed: {err}"));
+        let dispatcher = ProfileDispatcher::new().with_handler(
+            ConformanceProfile::InterpreterV2,
+            FixedTargetRun(observed.to_owned()),
+        );
+        let report = ConformanceRunner::new(dispatcher).run(&corpus);
+        let runner_passed = report.cases()[0].status == CaseStatus::Passed;
+
+        assert_eq!(same, should_match, "{label}: same_observation");
+        assert_eq!(diff.is_none(), same, "{label}: compare vs same_observation");
+        assert_eq!(
+            runner_passed, same,
+            "{label}: runner arm vs same_observation"
+        );
+    }
+
+    for &(label, invalid) in invalid_pairs {
+        assert!(
+            same_observation(None, SAMPLE_TARGET_RUN.as_bytes(), invalid).is_err(),
+            "{label}: same_observation must reject invalid schema"
+        );
+        assert!(
+            compare(SAMPLE_TARGET_RUN, invalid).is_err(),
+            "{label}: compare must reject invalid schema"
+        );
+        let dispatcher = ProfileDispatcher::new().with_handler(
+            ConformanceProfile::InterpreterV2,
+            FixedTargetRun(invalid.to_owned()),
+        );
+        let report = ConformanceRunner::new(dispatcher).run(&corpus);
+        assert!(
+            matches!(report.cases()[0].status, CaseStatus::Failed { .. }),
+            "{label}: runner arm must fail on invalid schema: {:?}",
+            report.cases()[0].status
+        );
+    }
+}
+
+/// `Executor::quotas` over `Executor::ALL`: one entry for the interpreter,
+/// two (`Quota::ALL`) for the stepper and native.
+#[test]
+fn the_interpreter_is_run_once() {
+    assert_eq!(
+        Executor::ALL,
+        &[Executor::Interpreter, Executor::Stepper, Executor::Native]
+    );
+    assert_eq!(Quota::ALL, &[Quota::Unbounded, Quota::One]);
+
+    for &executor in Executor::ALL {
+        match executor {
+            Executor::Interpreter => {
+                assert_eq!(executor.quotas(), &[Quota::Unbounded]);
+            }
+            Executor::Stepper | Executor::Native => {
+                assert_eq!(executor.quotas(), Quota::ALL);
+                assert_eq!(executor.quotas().len(), 2);
+            }
+        }
+    }
+}
+
+/// Builds a tiny synthetic corpus with one accepted `workspaceRun` case (copied
+/// from `V2-RUNTIME-run-hello`) and a matching `native-parity.tsv`.
+fn small_executable_corpus(label: &str) -> PathBuf {
+    let base = scratch_directory(label);
+    let id = "V2-RUNTIME-run-hello";
+    write(&base, "rules.tsv", &rules(&[(id, "active")]));
+    write(
+        &base,
+        "native-parity.tsv",
+        &format!(
+            "{PARITY_HEADER}\n{id}\tmatched\tmatched\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
+        ),
+    );
+    copy_dir(
+        &corpus_root().join("RUNTIME").join(id),
+        &base.join("cases/RUNTIME").join(id),
+    );
+    base.join("cases")
+}
+
+/// A missing executor is reported `Missing` with a reason by `observe`, and
+/// the runner prints `native: missing` with its reason while leaving exit
+/// status 0. That is native code on a platform without a native target; where
+/// there is one, the runner prints its counts. The stepper exists on every
+/// platform and prints its counts.
+#[test]
+fn a_missing_executor_is_reported() {
+    let cases_root = small_executable_corpus("missing-executor");
+    let corpus = Corpus::discover(&cases_root).expect("corpus loads");
+    let case = &corpus.cases()[0];
+    assert!(is_executable_case(case));
+
+    let mut native = Native::new("missing-executor-native");
+    for &quota in Executor::Native.quotas() {
+        let observed = native
+            .observe(case, Executor::Native, quota)
+            .expect("observe returns");
+        match native_target() {
+            Ok(_) => assert!(observed.document().is_some(), "{quota}: {observed:?}"),
+            Err(reason) => {
+                assert_eq!(observed, Observed::Missing(reason.to_owned()), "{quota}");
+            }
+        }
+    }
+
+    // The report of an executor that answers so, on every platform.
+    let inventory =
+        parity::read(cases_root.parent().unwrap().join("native-parity.tsv"))
+            .expect("inventory loads");
+    let report = ConformanceRunner::new(standard_dispatcher()).run(&corpus);
+    let summaries = executor_reports_with(
+        &corpus,
+        &report,
+        &inventory,
+        |_| Some("no such executor"),
+        |_, executor, _| panic!("the missing {executor} is observed"),
+    );
+    assert_eq!(
+        summaries[2].to_string(),
+        "native: missing (no such executor)"
+    );
+    assert!(!summaries[2].has_failures());
+
+    let output = Command::new(env!("CARGO_BIN_EXE_vibra-conformance"))
+        .args(["--root".as_ref(), cases_root.as_os_str()])
+        .output()
+        .expect("runner executes");
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "missing executors leave status 0; stderr={}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("stepper: 1 matched, 0 pending, 0 unavailable, 0 failed"),
+        "{stdout}"
+    );
+    let native = match native_target() {
+        Ok(_) => "native: 1 matched, 0 pending, 0 unavailable, 0 failed".to_owned(),
+        Err(reason) => format!("native: missing ({reason})"),
+    };
+    assert!(stdout.lines().any(|line| line == native), "{stdout}");
+}
+
+/// The lists are the code's own: the runner's executor lines correspond one
+/// to one with `Executor::ALL`, in the exact order of `Executor::ALL`.
+#[test]
+fn the_runner_executor_lines_follow_executor_all() {
+    let cases_root = small_executable_corpus("executor-lines");
+    let corpus = Corpus::discover(&cases_root).expect("corpus loads");
+    let inventory =
+        parity::read(cases_root.parent().unwrap().join("native-parity.tsv"))
+            .expect("inventory loads");
+    let report = ConformanceRunner::new(standard_dispatcher()).run(&corpus);
+    let summaries = executor_reports(&corpus, &report, &inventory);
+
+    let reported_executors: Vec<Executor> =
+        summaries.iter().map(|entry| entry.executor).collect();
+    assert_eq!(reported_executors.as_slice(), Executor::ALL);
+    assert!(matches!(
+        summaries[0].status,
+        ExecutorStatus::Available(counts) if counts.matched == 1 && counts.failed == 0
+    ));
+    assert!(matches!(
+        summaries[1].status,
+        ExecutorStatus::Available(counts) if counts.matched == 1 && counts.failed == 0
+    ));
+    let native = match native_target() {
+        Ok(_) => ExecutorStatus::Available(ExecutorCounts {
+            matched: 1,
+            ..ExecutorCounts::default()
+        }),
+        Err(reason) => ExecutorStatus::Missing {
+            reason: reason.to_owned(),
+        },
+    };
+    assert_eq!(summaries[2].status, native);
+
+    // Check the binary's printed lines in order against `Executor::ALL`.
+    let output = Command::new(env!("CARGO_BIN_EXE_vibra-conformance"))
+        .args(["--root".as_ref(), cases_root.as_os_str()])
+        .output()
+        .expect("runner executes");
+    assert_eq!(output.status.code(), Some(0));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let lines: Vec<&str> = stdout.lines().collect();
+    let last_profile = lines
+        .iter()
+        .rposition(|line| line.contains(" conformance: "))
+        .expect("profile summary line");
+    let total_line = lines
+        .iter()
+        .position(|line| line.starts_with("conformance total: "))
+        .expect("total summary line");
+    let executor_lines = &lines[last_profile + 1..total_line];
+    assert_eq!(
+        executor_lines.len(),
+        Executor::ALL.len(),
+        "expected one line per Executor::ALL element, got {executor_lines:?}"
+    );
+    for (line, &executor) in executor_lines.iter().zip(Executor::ALL) {
+        let prefix = format!("{executor}: ");
+        assert!(
+            line.starts_with(&prefix),
+            "expected line starting with `{prefix}`, got `{line}`"
+        );
+    }
+}
+
+/// A-04: executable cases whose expectations declare a host event or
+/// diagnostics without a snapshot document (`V2-RUNTIME-memory-exhausted` and
+/// `V2-PROJECT-test-world-operations-charged`) are observed cleanly by
+/// `observe` and compared against every declared expectation.
+#[test]
+fn observe_handles_executable_cases_without_document() {
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    for id in [
+        "V2-RUNTIME-memory-exhausted",
+        "V2-PROJECT-test-world-operations-charged",
+    ] {
+        let case = corpus
+            .cases()
+            .iter()
+            .find(|case| case.manifest().id == id)
+            .unwrap_or_else(|| panic!("corpus has `{id}`"));
+        assert!(is_executable_case(case), "`{id}` is executable");
+        let Observed::Observation(observation) =
+            observe(case, Executor::Interpreter, Quota::Unbounded).unwrap_or_else(
+                |err| panic!("`{id}` must observe without error: {err}"),
+            )
+        else {
+            panic!("`{id}` must produce Observed::Observation on the interpreter");
+        };
+        assert_eq!(
+            compare_observation(
+                case,
+                Executor::Interpreter,
+                Quota::Unbounded,
+                &observation,
+            )
+            .expect("comparison succeeds"),
+            None,
+            "`{id}` must match every declared expectation"
+        );
+
+        // Negative: a wrong verdict is reported at `verdict`.
+        let mut wrong_verdict = (*observation).clone();
+        wrong_verdict.verdict = Verdict::Accepted;
+        let mismatch = compare_observation(
+            case,
+            Executor::Interpreter,
+            Quota::Unbounded,
+            &wrong_verdict,
+        )
+        .expect("comparison succeeds")
+        .expect("verdict mismatch reported");
+        assert_eq!(mismatch.difference.path, "verdict");
+
+        // Negative: dropping diagnostics is reported at `diagnostics.len`.
+        let mut no_diags = (*observation).clone();
+        no_diags.diagnostics = Some(Vec::new());
+        let mismatch = compare_observation(
+            case,
+            Executor::Interpreter,
+            Quota::Unbounded,
+            &no_diags,
+        )
+        .expect("comparison succeeds")
+        .expect("diagnostic count mismatch reported");
+        assert_eq!(mismatch.difference.path, "diagnostics.len");
+    }
+
+    // Negative on V2-RUNTIME-memory-exhausted: dropping `host_event` is
+    // reported at `hostEvent`.
+    let exhausted = corpus
+        .cases()
+        .iter()
+        .find(|case| case.manifest().id == "V2-RUNTIME-memory-exhausted")
+        .expect("corpus has V2-RUNTIME-memory-exhausted");
+    let Observed::Observation(mut obs) =
+        observe(exhausted, Executor::Interpreter, Quota::Unbounded).expect("observes")
+    else {
+        panic!("expected observation");
+    };
+    obs.host_event = None;
+    let mismatch =
+        compare_observation(exhausted, Executor::Interpreter, Quota::Unbounded, &obs)
+            .expect("comparison succeeds")
+            .expect("hostEvent mismatch reported");
+    assert_eq!(mismatch.difference.path, "hostEvent");
+}
+
+/// A-05: the conformance runner binary and `executor_reports_with` propagate
+/// the case identity, executor, quota, and first differing path on a mismatch,
+/// as well as observation errors.
+#[test]
+fn runner_command_reports_mismatch_path_and_observation_error() {
+    // 1. Document mismatch via the `vibra-conformance` CLI binary.
+    let base = scratch_directory("a05-mismatch");
+    let id = "V2-RUNTIME-slice-reads-twice";
+    write(&base, "rules.tsv", &rules(&[(id, "active")]));
+    write(
+        &base,
+        "native-parity.tsv",
+        &format!(
+            "{PARITY_HEADER}\n{id}\tpending v0.0.2-m4\tpending v0.0.2-m4\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
+        ),
+    );
+    let dst = base.join("cases/RUNTIME").join(id);
+    copy_dir(&corpus_root().join("RUNTIME").join(id), &dst);
+    let expected_path = dst.join("target-run.vibon");
+    let original = std::fs::read_to_string(&expected_path).expect("target-run reads");
+    let changed = original.replacen("value: \"hello\"", "value: \"goodbye\"", 1);
+    assert_ne!(changed, original);
+    std::fs::write(&expected_path, changed).expect("write mutated target-run");
+
+    let output = Command::new(env!("CARGO_BIN_EXE_vibra-conformance"))
+        .args(["--root".as_ref(), base.join("cases").as_os_str()])
+        .output()
+        .expect("runner executes");
+    assert_ne!(
+        output.status.code(),
+        Some(0),
+        "mismatch must fail the runner"
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("DIFF FAIL")
+            && stdout.contains(id)
+            && stdout.contains("interpreter")
+            && stdout.contains("unbounded")
+            && stdout.contains("auditTrace.events[3].result.payload.value"),
+        "runner output must name case, executor, quota, and first difference:\n{stdout}"
+    );
+
+    // 2. Observation error via the `vibra-conformance` CLI binary (corrupted
+    // `world.vibon` causes a handler observation failure).
+    let err_base = scratch_directory("a05-obs-error");
+    write(&err_base, "rules.tsv", &rules(&[(id, "active")]));
+    write(
+        &err_base,
+        "native-parity.tsv",
+        &format!(
+            "{PARITY_HEADER}\n{id}\tpending v0.0.2-m4\tpending v0.0.2-m4\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
+        ),
+    );
+    let err_dst = err_base.join("cases/RUNTIME").join(id);
+    copy_dir(&corpus_root().join("RUNTIME").join(id), &err_dst);
+    std::fs::write(err_dst.join("world.vibon"), "not valid vibon {{{")
+        .expect("corrupt world.vibon");
+
+    let err_output = Command::new(env!("CARGO_BIN_EXE_vibra-conformance"))
+        .args(["--root".as_ref(), err_base.join("cases").as_os_str()])
+        .output()
+        .expect("runner executes");
+    assert_ne!(
+        err_output.status.code(),
+        Some(0),
+        "observation error must fail the runner"
+    );
+    let err_stdout = String::from_utf8_lossy(&err_output.stdout);
+    assert!(
+        err_stdout.contains("DIFF FAIL")
+            && err_stdout.contains(id)
+            && err_stdout.contains("interpreter")
+            && err_stdout.contains("unbounded")
+            && err_stdout.contains("handler failed"),
+        "runner output must report observation error with case, executor, and quota:\n{err_stdout}"
+    );
+
+    // 3. Non-interpreter executor mismatch (at `Quota::One`) and observation
+    // error propagate case, executor, quota, and first difference through
+    // `ExecutorReport::failures`.
+    let clean_base = scratch_directory("a05-stepper-report");
+    write(&clean_base, "rules.tsv", &rules(&[(id, "active")]));
+    copy_dir(
+        &corpus_root().join("RUNTIME").join(id),
+        &clean_base.join("cases/RUNTIME").join(id),
+    );
+    let corpus = Corpus::discover(clean_base.join("cases")).expect("corpus loads");
+    let run_report = ConformanceRunner::new(standard_dispatcher()).run(&corpus);
+    let matched_inventory = Inventory::parse(&format!(
+        "{PARITY_HEADER}\n{id}\tmatched\tpending v0.0.2-m4\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
+    ))
+    .expect("inventory parses");
+
+    let native_not_available =
+        |executor| (executor == Executor::Native).then_some("not available");
+
+    // 3a. Stepper matches at Unbounded but disagrees at Quota::One.
+    let bad_doc = original.replacen("applicationCode: 0u8", "applicationCode: 9u8", 1);
+    let summaries = executor_reports_with(
+        &corpus,
+        &run_report,
+        &matched_inventory,
+        native_not_available,
+        |_, exec, q| match exec {
+            Executor::Stepper => Ok(Observed::Observation(Box::new(Observation {
+                verdict: Verdict::Accepted,
+                host_event: None,
+                diagnostics: Some(Vec::new()),
+                document: Some(match q {
+                    Quota::Unbounded => original.clone(),
+                    Quota::One => bad_doc.clone(),
+                }),
+                dispatches: None,
+                process: None,
+            }))),
+            Executor::Native => unreachable!("a missing executor is not observed"),
+            Executor::Interpreter => unreachable!("interpreter uses RunReport"),
+        },
+    );
+    let stepper = &summaries[1];
+    assert!(stepper.has_failures());
+    assert_eq!(stepper.failures.len(), 1);
+    let failure = &stepper.failures[0];
+    assert_eq!(failure.case_id, id);
+    assert_eq!(failure.executor, Executor::Stepper);
+    assert_eq!(failure.quota, Quota::One);
+    assert_eq!(
+        failure.difference.as_ref().map(|d| d.path.as_str()),
+        Some("applicationCode")
+    );
+    let rendered = failure.to_string();
+    assert!(
+        rendered.contains(id)
+            && rendered.contains("stepper")
+            && rendered.contains("one")
+            && rendered.contains("applicationCode"),
+        "{rendered}"
+    );
+
+    // 3b. Stepper returns a `HandlerError` observation failure.
+    let err_summaries = executor_reports_with(
+        &corpus,
+        &run_report,
+        &matched_inventory,
+        native_not_available,
+        |_, exec, _| match exec {
+            Executor::Stepper => Err(HandlerError::new("synthetic stepper error")),
+            Executor::Native => unreachable!("a missing executor is not observed"),
+            Executor::Interpreter => unreachable!("interpreter uses RunReport"),
+        },
+    );
+    let stepper_err = &err_summaries[1];
+    assert!(stepper_err.has_failures());
+    assert_eq!(stepper_err.failures.len(), 1);
+    let obs_failure = &stepper_err.failures[0];
+    assert_eq!(obs_failure.case_id, id);
+    assert_eq!(obs_failure.executor, Executor::Stepper);
+    assert_eq!(obs_failure.difference, None);
+    assert!(
+        obs_failure.reason.contains("synthetic stepper error"),
+        "{}",
+        obs_failure.reason
+    );
+}
+
+// --- The stepper -----------------------------------------------------------
+
+fn corpus_case<'c>(corpus: &'c Corpus, id: &str) -> &'c Case {
+    corpus
+        .cases()
+        .iter()
+        .find(|case| case.manifest().id == id)
+        .unwrap_or_else(|| panic!("corpus has `{id}`"))
+}
+
+/// The nine cases of the slice.
+fn slice_cases(corpus: &Corpus) -> Vec<&Case> {
+    let cases: Vec<&Case> = corpus
+        .cases()
+        .iter()
+        .filter(|case| case.manifest().id.starts_with(SLICE_CASE_PREFIX))
+        .collect();
+    assert_eq!(cases.len(), 9);
+    cases
+}
+
+/// The tree of a `workspaceRun` case, captured.
+fn snapshot(case: &Case) -> SourceSnapshot {
+    let tree = case.tree_directory().expect("a tree").expect("a tree");
+    let captured = SourceSnapshot::capture(
+        &RealTree::new(),
+        &tree,
+        Discovery::Exact,
+        Mode::Shared,
+    );
+    if let Some(hold) = captured.hold {
+        hold.release();
+    }
+    captured.snapshot.expect("the tree captures")
+}
+
+/// The one target of `snapshot`, checked and prepared.
+fn target_of(snapshot: &SourceSnapshot) -> PreparedTarget {
+    prepare_target(snapshot, None, &Expectations::default())
+        .unwrap_or_else(|ended| panic!("{:?}", ended.diagnostics))
+}
+
+/// The target of a `workspaceRun` case, checked and prepared.
+fn prepared(case: &Case) -> PreparedTarget {
+    target_of(&snapshot(case))
+}
+
+/// The world a `workspaceRun` case declares.
+fn world(case: &Case) -> HostWorld {
+    let path = case.manifest().inputs.host_world.as_deref();
+    let path = path.expect("the case declares a world");
+    decode_world(Some(path), &case.read_bytes(path).expect("the world reads"))
+        .expect("the world decodes")
+}
+
+fn streams(driver: &WorldDriver) -> (Vec<u8>, Vec<u8>) {
+    let output = driver.output();
+    (output.stdout.to_vec(), output.stderr.to_vec())
+}
+
+fn observed_on_stepper(case: &Case, quota: Quota) -> Observation {
+    match observe(case, Executor::Stepper, quota).expect("the stepper observes") {
+        Observed::Observation(observation) => *observation,
+        other => panic!("{}: {other:?}", case.manifest().id),
+    }
+}
+
+fn expected_target_run(case: &Case) -> String {
+    let path = case.manifest().expectations.target_run.as_deref();
+    case.read_file(path.expect("a targetRun expectation"))
+        .expect("the expectation reads")
+}
+
+/// `ATK-stepper-quota-invariance`: each case of the slice gives the document
+/// of its expectation on the stepper at both quotas. A copy of the stepper's
+/// arm that drops the last event at a quota of one is reported with that quota
+/// and the event.
+#[test]
+fn atk_stepper_quota_invariance() {
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    for case in slice_cases(&corpus) {
+        let id = &case.manifest().id;
+        let expected = expected_target_run(case);
+        for &quota in Quota::ALL {
+            let observation = observed_on_stepper(case, quota);
+            let document = observation.document.as_deref().expect("a document");
+            assert_eq!(compare(&expected, document), Ok(None), "{id} at {quota}");
+        }
+        assert_eq!(
+            judge(case, Executor::Stepper, observe),
+            Judged::Matched,
+            "{id}"
+        );
+
+        let target = prepared(case);
+        let world = world(case);
+        let dropping = |case: &Case, executor: Executor, quota: Quota| {
+            assert_eq!(executor, Executor::Stepper);
+            let mut observation = observed_on_stepper(case, quota);
+            if quota == Quota::One {
+                let (mut outcome, _) = run_stepper(
+                    &target,
+                    &mut WorldDriver::new(&world),
+                    quota,
+                    MemoryBudget::DEFAULT,
+                    streams,
+                )
+                .expect("the case lowers");
+                outcome.trace.events.pop().expect("a last event");
+                observation.document = Some(outcome.document());
+            }
+            Ok(Observed::Observation(Box::new(observation)))
+        };
+        let Judged::Failed(failure) = judge(case, Executor::Stepper, dropping) else {
+            panic!("{id}: the dropped event is not seen")
+        };
+        names_the_dropped_event(&failure, case, Executor::Stepper);
+    }
+}
+
+/// Holds `failure` to the one of a run of `case` on `executor` whose document
+/// lost its last event at a quota of one.
+fn names_the_dropped_event(failure: &ExecutorFailure, case: &Case, executor: Executor) {
+    let id = &case.manifest().id;
+    let events = decode_target_run(None, expected_target_run(case).as_bytes())
+        .expect("the expectation decodes")
+        .audit_trace
+        .events
+        .len();
+    assert_eq!(&failure.case_id, id);
+    assert_eq!(failure.executor, executor, "{id}");
+    assert_eq!(failure.quota, Quota::One, "{id}");
+    let difference = failure.difference.as_ref().expect("a first difference");
+    assert_eq!(
+        difference.path,
+        format!("auditTrace.events[{}]", events - 1),
+        "{id}"
+    );
+    assert!(difference.expected.is_some(), "{id}");
+    assert_eq!(difference.observed, None, "{id}");
+}
+
+/// The world of a case, whose driver answers each text it reads as bytes: a
+/// completed reply of a type the operation does not have.
+struct Mistyped(WorldDriver);
+
+impl Driver for Mistyped {
+    fn identity(&self, provider: Provider) -> Option<DriverIdentity> {
+        self.0.identity(provider)
+    }
+
+    fn acquire(&mut self, provider: Provider, resource: &Resolved) -> Acquire {
+        self.0.acquire(provider, resource)
+    }
+
+    fn release(&mut self, resource: ResourceId) -> Result<(), String> {
+        self.0.release(resource)
+    }
+
+    fn call(
+        &mut self,
+        resource: ResourceId,
+        action: &Action<'_>,
+        gate: &mut dyn Gate,
+    ) -> Completion {
+        match self.0.call(resource, action, gate) {
+            Completion::Completed {
+                reply: HostReply::Ok(HostOk::Text(text)),
+                progress,
+            } => Completion::Completed {
+                reply: HostReply::Ok(HostOk::Bytes(text.into_bytes())),
+                progress,
+            },
+            other => other,
+        }
+    }
+}
+
+/// `ATK-native-trap-origin`: a read answered with a value of the wrong type is
+/// the same trap at the same place on the interpreter and on the stepper at
+/// both quotas, and the place is the `await`'s span.
+#[test]
+fn atk_native_trap_origin() {
+    const SOURCE: &str = "src/app/main.vib";
+    const AWAIT: &str = "await DirReadText.read(notes at)";
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let case = corpus_case(&corpus, "V2-RUNTIME-slice-reads-twice");
+    let tree = case.tree_directory().expect("a tree").expect("a tree");
+    let source = std::fs::read_to_string(tree.join(SOURCE)).expect("the source reads");
+    let places: Vec<_> = source.match_indices(AWAIT).collect();
+    let [(start, _)] = places.as_slice() else {
+        panic!("the program has one read: {places:?}")
+    };
+    let trap = DecodedTrap {
+        trap_code: "@runtime.invalidHostValue".to_owned(),
+        origin: Some(DecodedOrigin {
+            source_id: SOURCE.to_owned(),
+            start: *start as u64,
+            end: (start + AWAIT.len()) as u64,
+        }),
+    };
+
+    let target = prepared(case);
+    let world = world(case);
+    let output = |driver: &Mistyped| streams(&driver.0);
+    let reference: RunOutcome = target.run_with(
+        &mut Mistyped(WorldDriver::new(&world)),
+        &mut target.interpreter(MemoryBudget::DEFAULT),
+        output,
+    );
+    let mut documents = vec![("interpreter".to_owned(), reference.document())];
+    for &quota in Quota::ALL {
+        let (outcome, dispatches) = run_stepper(
+            &target,
+            &mut Mistyped(WorldDriver::new(&world)),
+            quota,
+            MemoryBudget::DEFAULT,
+            output,
+        )
+        .expect("the fixture lowers");
+        assert_eq!(
+            dispatches.len(),
+            1,
+            "the first read ends the run at {quota}"
+        );
+        documents.push((format!("stepper at {quota}"), outcome.document()));
+    }
+    assert_eq!(documents.len(), 3);
+    for (name, document) in &documents {
+        let run = decode_target_run(None, document.as_bytes()).expect("a document");
+        assert_eq!(run.result, "@command.trap", "{name}");
+        assert_eq!(run.trap.as_ref(), Some(&trap), "{name}");
+        // The refused reply completed no call, so only startup left events.
+        assert_eq!(run.audit_trace.events.len(), 3, "{name}");
+        assert_eq!(compare(&documents[0].1, document), Ok(None), "{name}");
+    }
+}
+
+/// Judges every row of `inventory` on the stepper, in parallel.
+fn judged_on_stepper(corpus: &Corpus, inventory: &Inventory) -> Vec<(String, Judged)> {
+    const WORKER_STACK_BYTES: usize = 64 * 1024 * 1024;
+    let rows: Vec<&Case> = inventory
+        .rows()
+        .map(|row| corpus_case(corpus, &row.case))
+        .collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let judged = std::sync::Mutex::new(Vec::new());
+    let work = || {
+        while let Some(case) =
+            rows.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+        {
+            let answer = judge(case, Executor::Stepper, observe);
+            judged
+                .lock()
+                .expect("lock")
+                .push((case.manifest().id.clone(), answer));
+        }
+    };
+    let workers =
+        std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            std::thread::Builder::new()
+                .stack_size(WORKER_STACK_BYTES)
+                .spawn_scoped(scope, work)
+                .expect("a worker starts");
+        }
+    });
+    let mut judged = judged.into_inner().expect("lock");
+    judged.sort_by(|left, right| left.0.cmp(&right.0));
+    judged
+}
+
+/// The cases whose cell in `column` does not say what its executor did: a match
+/// that is not `matched`, and a refusal that is. A failure is neither.
+fn stale_cells(
+    inventory: &Inventory,
+    column: Column,
+    judged: &[(String, Judged)],
+) -> Vec<String> {
+    judged
+        .iter()
+        .filter(|(id, answer)| {
+            let matched = inventory
+                .get(id)
+                .is_some_and(|row| row.cell(column).is_matched());
+            match answer {
+                Judged::Matched => !matched,
+                Judged::Unavailable(_) => matched,
+                Judged::Failed(_) => false,
+            }
+        })
+        .map(|(id, _)| id.clone())
+        .collect()
+}
+
+/// The name the lowering's list gives a refusal, without the registry row
+/// that the two kinds of unsupported row add.
+fn refused_form(reason: &str) -> Option<&'static str> {
+    let reason = reason.strip_prefix("not lowered: ")?;
+    form::REFUSED
+        .iter()
+        .copied()
+        .find(|&name| match reason.strip_prefix(name) {
+            Some("") => ![form::OTHER_INTRINSIC, form::OTHER_HOST].contains(&name),
+            Some(row) => {
+                [form::OTHER_INTRINSIC, form::OTHER_HOST].contains(&name)
+                    && row.strip_prefix(' ').is_some_and(|row| !row.is_empty())
+            }
+            None => false,
+        })
+}
+
+/// Every row of the parity inventory on the stepper is a match or a refusal by
+/// a name of the lowering's own list, none fails, and each cell says which.
+#[test]
+fn the_whole_corpus_is_classified() {
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let text = std::fs::read_to_string(parity_path()).expect("the inventory reads");
+    let inventory = Inventory::parse(&text).expect("the inventory parses");
+    let judged = judged_on_stepper(&corpus, &inventory);
+    assert_eq!(judged.len(), inventory.len());
+
+    let mut refusals: BTreeMap<String, usize> = BTreeMap::new();
+    let mut failures = Vec::new();
+    for (id, answer) in &judged {
+        match answer {
+            Judged::Matched => {}
+            Judged::Failed(failure) => failures.push(failure.to_string()),
+            Judged::Unavailable(reason) => {
+                let operation = corpus_case(&corpus, id).manifest().operation;
+                if operation == ConformanceOperation::WorkspaceRun {
+                    assert!(refused_form(reason).is_some(), "{id}: {reason}");
+                } else {
+                    assert_eq!(
+                        reason,
+                        &format!("the stepper does not run operation `{operation}`"),
+                        "{id}"
+                    );
+                }
+                *refusals.entry(reason.clone()).or_default() += 1;
+            }
+        }
+    }
+    for (reason, count) in &refusals {
+        println!("{count} unavailable: {reason}");
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    let stepper = Column::Stepper;
+    assert_eq!(
+        stale_cells(&inventory, stepper, &judged),
+        Vec::<String>::new()
+    );
+
+    // Negative: a match left pending, and a refusal marked matched, are each
+    // named.
+    let pending = text.replacen(
+        "V2-RUNTIME-slice-reads-twice\tmatched",
+        "V2-RUNTIME-slice-reads-twice\tpending v0.0.2-m4",
+        1,
+    );
+    let matched = text.replacen(
+        "V2-RUNTIME-run-stdin\tpending v0.0.3-m1",
+        "V2-RUNTIME-run-stdin\tmatched",
+        1,
+    );
+    for (altered, id) in [
+        (pending, "V2-RUNTIME-slice-reads-twice"),
+        (matched, "V2-RUNTIME-run-stdin"),
+    ] {
+        assert_ne!(altered, text);
+        let altered = Inventory::parse(&altered).expect("the copy parses");
+        assert_eq!(stale_cells(&altered, stepper, &judged), [id]);
+    }
+}
+
+/// Each run has a fresh world: one case run on both executors, in both orders,
+/// in one process gives one document every time, whose ordinals and grants
+/// count from the start. The leaf of the case admits exactly the invocations
+/// of one run, so counters kept from an earlier run would refuse a read.
+#[test]
+fn each_run_has_a_fresh_world() {
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let case = corpus_case(&corpus, "V2-RUNTIME-slice-limit-exact");
+    let expected = expected_target_run(case);
+    let mut dispatches: Vec<Vec<Dispatch>> = Vec::new();
+    for order in [
+        [Executor::Interpreter, Executor::Stepper],
+        [Executor::Stepper, Executor::Interpreter],
+    ] {
+        for executor in order {
+            for &quota in executor.quotas() {
+                let Observed::Observation(observation) =
+                    observe(case, executor, quota).expect("the case is observed")
+                else {
+                    panic!("{executor} at {quota} has no observation")
+                };
+                let document = observation.document.expect("a document");
+                assert_eq!(
+                    compare(&expected, &document),
+                    Ok(None),
+                    "{executor} at {quota}"
+                );
+                let run =
+                    decode_target_run(None, document.as_bytes()).expect("decodes");
+                let first =
+                    run.audit_trace.events.iter().find_map(|event| match event {
+                        Event::Host(event) => Some(event.invocation),
+                        _ => None,
+                    });
+                assert_eq!(first, Some(1), "{executor} at {quota}");
+                dispatches.extend(observation.dispatches);
+            }
+        }
+    }
+    assert_eq!(dispatches.len(), 4, "the stepper ran at two quotas, twice");
+    // The entry is invocation 2, after the one read of startup.
+    for run in &dispatches {
+        assert!(
+            run.iter().all(|dispatch| dispatch.invocation > 2),
+            "{run:?}"
+        );
+        assert_eq!(run, &dispatches[0]);
+    }
+}
+
+/// A scratch corpus holding a copy of the case `id` alone, whose stepper cell
+/// is `cell` and whose other cells are pending. Answers the root of its cases.
+fn corpus_of(label: &str, id: &str, cell: &str) -> PathBuf {
+    let windows = format!("pending {}", pending_owner(id, Column::Windows));
+    corpus_with_cells(label, id, cell, &windows)
+}
+
+/// [`corpus_of`], whose cell of Windows is `windows`.
+fn corpus_with_cells(label: &str, id: &str, stepper: &str, windows: &str) -> PathBuf {
+    let base = scratch_directory(label);
+    write(&base, "rules.tsv", &rules(&[(id, "active")]));
+    write(
+        &base,
+        "native-parity.tsv",
+        &format!(
+            "{PARITY_HEADER}\n{id}\t{stepper}\t{windows}\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
+        ),
+    );
+    copy_dir(
+        &corpus_root().join("RUNTIME").join(id),
+        &base.join("cases/RUNTIME").join(id),
+    );
+    base.join("cases")
+}
+
+/// Runs the conformance runner on `cases`: its status and standard output.
+fn runner(cases: &Path) -> (Option<i32>, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_vibra-conformance"))
+        .args(["--root".as_ref(), cases.as_os_str()])
+        .output()
+        .expect("runner executes");
+    (
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+    )
+}
+
+/// A row that marks a refused case `matched` fails the runner, which names the
+/// case and the form. The same corpus with the row pending passes.
+#[test]
+fn a_failed_match_fails_the_runner() {
+    let id = "V2-RUNTIME-run-stdin";
+    let (status, stdout) =
+        runner(&corpus_of("refused-pending", id, "pending v0.0.3-m1"));
+    assert_eq!(status, Some(0), "{stdout}");
+    assert!(
+        stdout.contains("stepper: 0 matched, 0 pending, 1 unavailable, 0 failed"),
+        "{stdout}"
+    );
+
+    let (status, stdout) = runner(&corpus_of("refused-matched", id, "matched"));
+    assert_eq!(status, Some(1), "{stdout}");
+    let failure = stdout
+        .lines()
+        .find(|line| line.starts_with("DIFF FAIL "))
+        .expect("the failure is named");
+    assert!(
+        failure.contains(id)
+            && failure.contains("stepper")
+            && failure.contains("not lowered: "),
+        "{failure}"
+    );
+    assert!(
+        stdout.contains("stepper: 0 matched, 0 pending, 0 unavailable, 1 failed"),
+        "{stdout}"
+    );
+}
+
+/// What the stepper does decides a cell's count, and a difference is a failure
+/// whatever the cell says: a pending case that lowers and differs is named as
+/// a failure of lowering.
+#[test]
+fn a_cell_is_held_to_what_the_stepper_did() {
+    let id = "V2-RUNTIME-slice-reads-twice";
+    let none = ExecutorCounts::default();
+    for (cell, differs, expected) in [
+        ("matched", false, ExecutorCounts { matched: 1, ..none }),
+        (
+            "pending v0.0.2-m4",
+            false,
+            ExecutorCounts { pending: 1, ..none },
+        ),
+        ("matched", true, ExecutorCounts { failed: 1, ..none }),
+        (
+            "pending v0.0.2-m4",
+            true,
+            ExecutorCounts { failed: 1, ..none },
+        ),
+    ] {
+        let cases = corpus_of("stepper-cell", id, cell);
+        if differs {
+            let path = cases.join("RUNTIME").join(id).join("target-run.vibon");
+            let text = std::fs::read_to_string(&path).expect("the expectation reads");
+            let altered =
+                text.replacen("applicationCode: 0u8", "applicationCode: 9u8", 1);
+            assert_ne!(altered, text);
+            std::fs::write(&path, altered).expect("the copy is written");
+        }
+        let corpus = Corpus::discover(&cases).expect("the copy loads");
+        let inventory =
+            parity::read(cases.parent().expect("a root").join("native-parity.tsv"))
+                .expect("the inventory reads");
+        let report = ConformanceRunner::new(standard_dispatcher()).run(&corpus);
+        let stepper = &executor_reports(&corpus, &report, &inventory)[1];
+        assert_eq!(
+            stepper.status,
+            ExecutorStatus::Available(expected),
+            "{cell}, differs: {differs}"
+        );
+        assert_eq!(stepper.has_failures(), differs);
+        if let [failure] = stepper.failures.as_slice() {
+            assert_eq!(failure.case_id, id);
+            assert_eq!(failure.quota, Quota::Unbounded);
+            let difference = failure.difference.as_ref().expect("a difference");
+            assert_eq!(difference.path, "applicationCode");
+            assert_eq!(
+                failure.reason.contains("a failure of lowering"),
+                cell != "matched",
+                "{failure}"
+            );
+        }
+        let (status, stdout) = runner(&cases);
+        assert_eq!(status, Some(i32::from(differs)), "{stdout}");
+    }
+}
+
+/// The runner's count line of `executor` for one case it failed.
+fn one_failed(executor: Executor) -> String {
+    format!("{executor}: 0 matched, 0 pending, 0 unavailable, 1 failed")
+}
+
+/// The executors beside the interpreter that exist on this platform.
+fn executors_to_compare() -> Vec<Executor> {
+    let mut executors = vec![Executor::Stepper];
+    if native_target().is_ok() {
+        executors.push(Executor::Native);
+    }
+    executors
+}
+
+/// The line of the runner that says why `executor` failed `id`.
+fn failure_of<'o>(stdout: &'o str, id: &str, executor: Executor) -> &'o str {
+    let prefix = format!("DIFF FAIL {id}: executor `{executor}` ");
+    stdout
+        .lines()
+        .find(|line| line.starts_with(&prefix))
+        .unwrap_or_else(|| panic!("{executor} fails `{id}`:\n{stdout}"))
+}
+
+/// 07 Differential execution: "For a `workspaceRun` case the compared
+/// observation is the `@targetRun.v2` document". A case that declares none
+/// fails on the stepper and on native code, whatever its cells say, and so does
+/// an observation without one. The interpreter is held to what a case declares.
+#[test]
+fn a_run_without_a_document_to_compare_is_no_match() {
+    let id = "V2-RUNTIME-slice-reads-twice";
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let whole = corpus_case(&corpus, id);
+    let observation = observed_on_stepper(whole, Quota::Unbounded);
+
+    for (label, cell) in [
+        ("undeclared-matched", "matched"),
+        ("undeclared-pending", "pending v0.0.2-m4"),
+    ] {
+        let cases = corpus_with_cells(label, id, cell, cell);
+        let directory = cases.join("RUNTIME").join(id);
+        let manifest = directory.join("case.toml");
+        let text = std::fs::read_to_string(&manifest).expect("the manifest reads");
+        let undeclared = text.replacen("targetRun = \"target-run.vibon\"\n", "", 1);
+        assert_ne!(undeclared, text);
+        std::fs::write(&manifest, undeclared).expect("the manifest is written");
+        std::fs::remove_file(directory.join("target-run.vibon"))
+            .expect("the expectation is removed");
+
+        let (status, stdout) = runner(&cases);
+        assert_eq!(status, Some(1), "{stdout}");
+        assert!(stdout.contains("interpreter: 1 matched"), "{stdout}");
+        for executor in executors_to_compare() {
+            assert!(stdout.contains(&one_failed(executor)), "{stdout}");
+            let failure = failure_of(&stdout, id, executor);
+            assert!(failure.contains("no `expect.targetRun`"), "{failure}");
+        }
+
+        let copy = Corpus::discover(&cases).expect("the copy loads");
+        let case = corpus_case(&copy, id);
+        for document in [observation.document.clone(), None] {
+            let observation = Observation {
+                document,
+                ..observation.clone()
+            };
+            let compared = |executor| {
+                compare_observation(case, executor, Quota::Unbounded, &observation)
+            };
+            assert_eq!(compared(Executor::Interpreter), Ok(None));
+            for executor in [Executor::Stepper, Executor::Native] {
+                let reason = compared(executor).expect_err("nothing to compare");
+                assert!(reason.contains("no `expect.targetRun`"), "{reason}");
+            }
+        }
+    }
+
+    // The case declares its document, and the run left none.
+    for executor in [Executor::Stepper, Executor::Native] {
+        let judged = judge(whole, executor, |_, _, _| {
+            Ok(Observed::Observation(Box::new(Observation {
+                document: None,
+                ..observation.clone()
+            })))
+        });
+        let Judged::Failed(failure) = judged else {
+            panic!("{executor}: {judged:?}")
+        };
+        let difference = failure.difference.as_ref().expect("a difference");
+        assert_eq!(difference.path, "targetRun", "{failure}");
+        assert_eq!(difference.observed, None, "{failure}");
+    }
+
+    // A case of another operation, whose whole expectation is a host event.
+    let exhausted = corpus_case(&corpus, "V2-RUNTIME-memory-exhausted");
+    let judged = judge(exhausted, Executor::Stepper, |case, _, quota| {
+        observe(case, Executor::Interpreter, quota)
+    });
+    let Judged::Failed(failure) = judged else {
+        panic!("{judged:?}")
+    };
+    assert!(failure.reason.contains("no `expect.result`"), "{failure}");
+}
+
+/// 07 Differential execution: an executable case is one "whose program the
+/// check accepts, however its run ends". A row that names another case fails
+/// the runner on the stepper and on native code, whatever its cells say, and a
+/// check that ended the run is a match of neither.
+#[test]
+fn a_row_of_a_case_that_is_not_executable_fails_the_runner() {
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    for id in [
+        "V2-RUNTIME-run-static-error",
+        "V2-RUNTIME-run-target-selection",
+    ] {
+        for cell in ["matched", "pending v0.0.3-m1"] {
+            let (status, stdout) =
+                runner(&corpus_with_cells("not-executable", id, cell, cell));
+            assert_eq!(status, Some(1), "{cell}: {stdout}");
+            // The case itself is met: the rows alone are wrong.
+            assert!(stdout.contains(&format!("PASS {id}\n")), "{stdout}");
+            for executor in executors_to_compare() {
+                assert!(stdout.contains(&one_failed(executor)), "{cell}: {stdout}");
+                let failure = failure_of(&stdout, id, executor);
+                assert!(failure.contains("is not executable"), "{failure}");
+            }
+        }
+
+        let case = corpus_case(&corpus, id);
+        let mut native = Native::new("not-executable-judged");
+        for executor in executors_to_compare() {
+            let judged = judge(case, executor, |case, executor, quota| {
+                native.observe(case, executor, quota)
+            });
+            let Judged::Failed(failure) = judged else {
+                panic!("{id} on {executor}: {judged:?}")
+            };
+            assert!(
+                failure.reason.contains("the check ended the run"),
+                "{failure}"
+            );
+        }
+        let executables = &native.executables;
+        assert_eq!((executables.builds(), executables.runs()), (0, 0));
+    }
+}
+/// 07 Differential execution: "A listed match that fails, fails the gate." Each
+/// case is observed once at each quota of an executor, and every answer is
+/// judged: a run that fails at the first call alone fails its executor, and no
+/// call comes before the ones that are judged.
+#[test]
+fn every_answer_of_the_observer_is_judged() {
+    let id = "V2-RUNTIME-slice-reads-twice";
+    let cases = corpus_of("every-answer", id, "matched");
+    let corpus = Corpus::discover(&cases).expect("the copy loads");
+    let case = corpus_case(&corpus, id);
+    let inventory = Inventory::parse(&format!(
+        "{PARITY_HEADER}\n{id}\tmatched\tmatched\tmatched\tmatched\n"
+    ))
+    .expect("the inventory parses");
+    let report = ConformanceRunner::new(standard_dispatcher()).run(&corpus);
+    let observation = observed_on_stepper(case, Quota::Unbounded);
+
+    let none = ExecutorCounts::default();
+    let matched = ExecutorStatus::Available(ExecutorCounts { matched: 1, ..none });
+    let failed = ExecutorStatus::Available(ExecutorCounts { failed: 1, ..none });
+    let both = |executor| Quota::ALL.iter().map(move |&quota| (executor, quota));
+    let whole = both(Executor::Stepper).chain(both(Executor::Native));
+    let whole: Vec<(Executor, Quota)> = whole.collect();
+
+    for failing in [None, Some(Executor::Stepper), Some(Executor::Native)] {
+        let mut calls = Vec::new();
+        let summaries = executor_reports_with(
+            &corpus,
+            &report,
+            &inventory,
+            |_| None,
+            |_, executor, quota| {
+                let first = calls.iter().all(|&(called, _)| called != executor);
+                calls.push((executor, quota));
+                if first && failing == Some(executor) {
+                    return Err(HandlerError::new("the first run failed"));
+                }
+                Ok(Observed::Observation(Box::new(observation.clone())))
+            },
+        );
+        for summary in &summaries[1..] {
+            let fails = failing == Some(summary.executor);
+            let expected = if fails { &failed } else { &matched };
+            assert_eq!(&summary.status, expected, "{failing:?}: {summary}");
+            assert_eq!(summary.has_failures(), fails, "{failing:?}: {summary}");
+            if let [failure] = summary.failures.as_slice() {
+                assert_eq!(failure.quota, Quota::Unbounded);
+                assert!(failure.reason.contains("the first run failed"), "{failure}");
+            }
+        }
+        // A failed run is the answer for its case, so nothing runs after it.
+        let expected: Vec<(Executor, Quota)> = whole
+            .iter()
+            .copied()
+            .filter(|&call| failing.is_none_or(|failing| call != (failing, Quota::One)))
+            .collect();
+        assert_eq!(calls, expected, "{failing:?}");
+    }
+}
+// --- Native code -----------------------------------------------------------
+
+/// The canonical text of the `@targetRun.v2` document `document` without its
+/// last event.
+fn without_last_event(document: &str) -> String {
+    let mut trace = decode_target_run(None, document.as_bytes())
+        .expect("a document")
+        .audit_trace;
+    let kept = document
+        .strip_suffix(&format!("{}}}", trace::encode(&trace)))
+        .expect("the trace ends the document");
+    trace.events.pop().expect("a last event");
+    format!("{kept}{}}}", trace::encode(&trace))
+}
+
+/// `ATK-native-quota-invariance`: each case of the slice gives the document of
+/// its expectation on the linked executable at both quotas. The document of a
+/// quota of one without its last event is reported with that quota and the
+/// event.
+#[test]
+fn atk_native_quota_invariance() {
+    if let Err(reason) = native_target() {
+        return not_run("atk_native_quota_invariance", reason);
+    }
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let mut native = Native::new("native-quota");
+    for case in slice_cases(&corpus) {
+        let id = &case.manifest().id;
+        let expected = expected_target_run(case);
+        for &quota in Quota::ALL {
+            let observation = native.ran(case, quota);
+            let document = observation.document.as_deref().expect("a document");
+            assert_eq!(compare(&expected, document), Ok(None), "{id} at {quota}");
+        }
+        let mut quotas = Vec::new();
+        let whole = judge(case, Executor::Native, |case, executor, quota| {
+            quotas.push(quota);
+            native.observe(case, executor, quota)
+        });
+        assert_eq!(whole, Judged::Matched, "{id}");
+        assert_eq!(quotas, Quota::ALL, "{id}");
+
+        let dropping = |case: &Case, executor: Executor, quota: Quota| {
+            assert_eq!(executor, Executor::Native);
+            let mut observation = native.ran(case, quota);
+            if quota == Quota::One {
+                let document = observation.document.as_deref().expect("a document");
+                observation.document = Some(without_last_event(document));
+            }
+            Ok(Observed::Observation(Box::new(observation)))
+        };
+        let Judged::Failed(failure) = judge(case, Executor::Native, dropping) else {
+            panic!("{id}: the dropped event is not seen")
+        };
+        names_the_dropped_event(&failure, case, Executor::Native);
+    }
+}
+
+/// The gate's command: each case of the slice on each executor at each of its
+/// quotas, one line for each run. Every document agrees with the expectation of
+/// its case. On a platform with no native target the lines of native code say
+/// why it did not run.
+#[test]
+fn slice_agrees() {
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let mut native = Native::new("slice-agrees");
+    let mut lines = BTreeMap::<Executor, usize>::new();
+    let mut not_run = 0;
+    let mut failures = Vec::new();
+    for &executor in Executor::ALL {
+        for case in slice_cases(&corpus) {
+            for &quota in executor.quotas() {
+                let answer = match native.observe(case, executor, quota) {
+                    Ok(Observed::Observation(observation)) => {
+                        match compare_observation(case, executor, quota, &observation) {
+                            Ok(None) => Ok("agrees".to_owned()),
+                            Ok(Some(mismatch)) => Err(mismatch.to_string()),
+                            Err(error) => Err(error),
+                        }
+                    }
+                    Ok(Observed::Missing(reason)) => {
+                        not_run += 1;
+                        Ok(format!("NOT RUN: {reason}"))
+                    }
+                    Ok(Observed::Unavailable(reason)) => Err(reason),
+                    Err(error) => Err(error.to_string()),
+                };
+                let run = format!("{} {executor} {quota}", case.manifest().id);
+                let answer = answer.unwrap_or_else(|reason| {
+                    failures.push(format!("{run}: {reason}"));
+                    format!("FAILED: {reason}")
+                });
+                uncaptured(&format!("slice_agrees: {run}: {answer}"));
+                *lines.entry(executor).or_default() += 1;
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    assert_eq!(
+        lines.into_iter().collect::<Vec<_>>(),
+        [
+            (Executor::Interpreter, 9),
+            (Executor::Stepper, 18),
+            (Executor::Native, 18)
+        ]
+    );
+    // Only a platform with no native target may leave a run out.
+    assert_eq!(not_run, if native_target().is_ok() { 0 } else { 18 });
+}
+
+/// One build serves every run of a case: the nine cases at both quotas are nine
+/// builds and eighteen processes, and a refused case and one of another
+/// operation are neither.
+#[test]
+fn one_build_per_case() {
+    if let Err(reason) = native_target() {
+        return not_run("one_build_per_case", reason);
+    }
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let mut native = Native::new("one-build");
+    for case in slice_cases(&corpus) {
+        let judged = judge(case, Executor::Native, |case, executor, quota| {
+            native.observe(case, executor, quota)
+        });
+        assert_eq!(judged, Judged::Matched, "{}", case.manifest().id);
+    }
+    let built = |native: &Native| {
+        let directories = std::fs::read_dir(&native.directory).expect("a directory");
+        (
+            native.executables.builds(),
+            native.executables.runs(),
+            directories.count(),
+        )
+    };
+    assert_eq!(built(&native), (9, 18, 9));
+
+    for id in ["V2-RUNTIME-run-stdin", "V2-RUNTIME-memory-exhausted"] {
+        for &quota in Quota::ALL {
+            let observed =
+                native.observe(corpus_case(&corpus, id), Executor::Native, quota);
+            assert!(
+                matches!(observed, Ok(Observed::Unavailable(_))),
+                "{id} at {quota}: {observed:?}"
+            );
+        }
+    }
+    assert_eq!(built(&native), (9, 18, 9));
+}
+
+/// 06 Entry outcome: an executable "passes application codes 0 to 255 unchanged
+/// and exits with one of four fixed values for its own endings", 1003 for a
+/// startup that a leaf stopped. No case of the slice ends otherwise.
+#[test]
+fn the_status_of_a_native_run_is_the_one_of_its_ending() {
+    if let Err(reason) = native_target() {
+        return not_run(
+            "the_status_of_a_native_run_is_the_one_of_its_ending",
+            reason,
+        );
+    }
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let mut native = Native::new("native-status");
+    let mut statuses = std::collections::BTreeSet::new();
+    let mut yielded = 0;
+    for case in slice_cases(&corpus) {
+        let id = &case.manifest().id;
+        let expected = expected_target_run(case);
+        let expected =
+            decode_target_run(None, expected.as_bytes()).expect("the expectation");
+        let status = expected.application_code.map_or_else(
+            || {
+                let stopped =
+                    expected.startup.iter().any(|leaf| leaf.failure.is_some());
+                assert!(stopped, "{id} ends in neither way");
+                1003
+            },
+            i32::from,
+        );
+        let dispatched = expected.audit_trace.events.iter().any(|event| {
+            matches!(event, Event::Host(host) if host.phase == trace::Phase::Entry)
+        });
+        for &quota in Quota::ALL {
+            let process = native.ran(case, quota).process.expect("a process");
+            assert_eq!(process.status, status, "{id} at {quota}");
+            // A host transfer is a checkpoint (06 Native execution), so an entry
+            // that dispatched yields at a quota of one, and startup that stopped
+            // entered nothing.
+            match (quota, process.yields) {
+                (_, None) => assert_eq!(status, 1003, "{id} at {quota}"),
+                (Quota::Unbounded, Some(yields)) => assert_eq!(yields, 0, "{id}"),
+                (Quota::One, Some(yields)) => {
+                    assert!(yields > 0 || !dispatched, "{id}");
+                    yielded += usize::from(yields > 0);
+                }
+            }
+            assert!(
+                process
+                    .stderr
+                    .lines()
+                    .any(|line| line.starts_with("counters: ")),
+                "{id} at {quota}: {}",
+                process.stderr
+            );
+        }
+        statuses.insert(status);
+    }
+    assert!(statuses.contains(&0) && statuses.contains(&1003));
+    assert!(yielded > 0, "no run at a quota of one yielded");
+}
+
+/// The standard error of a harness process that ran the fixture whole, at each
+/// of [`Quota::ALL`]: it yields at a quota of one and at no other.
+const COUNTED: [&str; 2] = [
+    "counters: yields 0, peak frames 4, tail transfers 1, peak live 900, live 0; \
+     dispatches: [fs.readText 4 100, fs.readText 6 90]\n",
+    "counters: yields 28, peak frames 4, tail transfers 1, peak live 900, live 0; \
+     dispatches: [fs.readText 4 100, fs.readText 6 90]\n",
+];
+
+/// A program that writes `output`, and `errors` to its standard error, the one
+/// of the quota it is given among [`Quota::ALL`], and ends with `status`: a
+/// command file, which the platform with a native target runs.
+fn stand_in(directory: &Path, output: &str, errors: [&str; 2], status: i32) -> PathBuf {
+    std::fs::write(directory.join("output.txt"), output).expect("the output");
+    for (quota, text) in Quota::ALL.iter().zip(errors) {
+        std::fs::write(directory.join(format!("{quota}.txt")), text)
+            .expect("the standard error");
+    }
+    let program = directory.join("program.cmd");
+    let text = format!(
+        "@type \"%~dp0output.txt\"\r\n@type \"%~dp0%~1.txt\" 1>&2\r\n\
+         @exit /b {status}\r\n"
+    );
+    std::fs::write(&program, text).expect("the program");
+    program
+}
+
+/// 06 Native execution, "Profiles", and questions, Q7: the harness writes
+/// exactly one `@targetRun.v2` document and nothing else, and the status is the
+/// one of its ending. Anything else is a failure and never a match.
+#[test]
+fn a_malformed_output_is_a_failure() {
+    if let Err(reason) = native_target() {
+        return not_run("a_malformed_output_is_a_failure", reason);
+    }
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let case = corpus_case(&corpus, "V2-RUNTIME-slice-reads-twice");
+    let document = observed_on_stepper(case, Quota::Unbounded).document;
+    let document = document.expect("a document");
+    let directory = scratch_directory("stand-in");
+    let judged = |output: &str, status| {
+        let program = stand_in(&directory, output, COUNTED, status);
+        judge(case, Executor::Native, |_, _, quota| {
+            run_native(&program, b"{format: @hostWorld.v2}", quota)
+                .map(|observation| Observed::Observation(Box::new(observation)))
+        })
+    };
+
+    assert_eq!(judged(&format!("{document}\n"), 0), Judged::Matched);
+    let none = "the executable wrote no document";
+    let other = "the standard output is not one document on one line";
+    for (output, status, reason) in [
+        (String::new(), 0, none),
+        (format!("{document}\n{document}\n"), 0, other),
+        (format!("{document}\nx"), 0, other),
+        (format!("{document}x\n"), 0, other),
+        (format!("{document} \n"), 0, other),
+        (document.clone(), 0, other),
+        (
+            format!("{document}{document}\n"),
+            0,
+            "is not a valid target run observation",
+        ),
+        (
+            format!("{document}\n"),
+            3,
+            "the status is 3, and that of the document's ending is [0]",
+        ),
+    ] {
+        let Judged::Failed(failure) = judged(&output, status) else {
+            panic!("no failure for `{reason}`: {output}")
+        };
+        assert_eq!(failure.case_id, case.manifest().id);
+        assert_eq!(failure.executor, Executor::Native);
+        assert_eq!(failure.quota, Quota::Unbounded);
+        assert!(failure.reason.contains(reason), "{reason}: {failure}");
+    }
+    std::fs::remove_dir_all(&directory).expect("the stand-in is removed");
+
+    // No process at all is a failure too.
+    let absent = directory.join("absent.exe");
+    let error = run_native(&absent, b"", Quota::One).expect_err("no such program");
+    assert!(error.to_string().contains("did not run"), "{error}");
+}
+
+/// `ATK-parity-matched-must-match`, 07 Differential execution: "A listed match
+/// that fails, fails the gate." A refused case marked `matched`, and a case of
+/// the slice marked `matched` whose expectation has another event, each fail
+/// the runner by case, executor, and difference. The case itself, marked
+/// `matched`, passes.
+#[test]
+fn atk_parity_matched_must_match() {
+    if let Err(reason) = native_target() {
+        return not_run("atk_parity_matched_must_match", reason);
+    }
+    let refused = "V2-RUNTIME-run-stdin";
+    let cases = corpus_with_cells(
+        "native-refused-matched",
+        refused,
+        "pending v0.0.3-m1",
+        "matched",
+    );
+    let (status, stdout) = runner(&cases);
+    assert_eq!(status, Some(1), "{stdout}");
+    let failure = failure_of(&stdout, refused, Executor::Native);
+    assert!(failure.contains("marked matched"), "{failure}");
+    assert!(failure.contains("not lowered: "), "{failure}");
+    assert!(
+        stdout.contains("native: 0 matched, 0 pending, 0 unavailable, 1 failed"),
+        "{stdout}"
+    );
+    // Nothing else of that run failed, so the status is native code's.
+    assert_eq!(stdout.matches("DIFF FAIL ").count(), 1, "{stdout}");
+
+    let id = "V2-RUNTIME-slice-reads-twice";
+    let cases = corpus_with_cells("native-matched", id, "matched", "matched");
+    let (status, stdout) = runner(&cases);
+    assert_eq!(status, Some(0), "{stdout}");
+    assert!(
+        stdout.contains("native: 1 matched, 0 pending, 0 unavailable, 0 failed"),
+        "{stdout}"
+    );
+
+    let path = cases.join("RUNTIME").join(id).join("target-run.vibon");
+    let text = std::fs::read_to_string(&path).expect("the expectation reads");
+    let altered = text.replacen("value: \"hello\"", "value: \"goodbye\"", 1);
+    assert_ne!(altered, text);
+    std::fs::write(&path, altered).expect("the copy is written");
+    let (status, stdout) = runner(&cases);
+    assert_eq!(status, Some(1), "{stdout}");
+    let failure = failure_of(&stdout, id, Executor::Native);
+    assert!(
+        failure.contains(
+            "first difference at auditTrace.events[3].result.payload.value: \
+             expected \"goodbye\", observed \"hello\""
+        ),
+        "{failure}"
+    );
+    assert!(
+        stdout.contains("native: 0 matched, 0 pending, 0 unavailable, 1 failed"),
+        "{stdout}"
+    );
+}
+
+/// Every row of the parity inventory on native code is a match or a refusal,
+/// and the cell of Windows says which: a match left `pending` is a stale cell,
+/// as a refusal marked `matched` is.
+#[test]
+fn every_windows_cell_says_what_native_code_did() {
+    if let Err(reason) = native_target() {
+        return not_run("every_windows_cell_says_what_native_code_did", reason);
+    }
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let text = std::fs::read_to_string(parity_path()).expect("the inventory reads");
+    let inventory = Inventory::parse(&text).expect("the inventory parses");
+    let mut native = Native::new("windows-cells");
+    let judged: Vec<(String, Judged)> = inventory
+        .rows()
+        .map(|row| {
+            let case = corpus_case(&corpus, &row.case);
+            let answer = judge(case, Executor::Native, |case, executor, quota| {
+                native.observe(case, executor, quota)
+            });
+            (row.case.clone(), answer)
+        })
+        .collect();
+    let failures: Vec<String> = judged
+        .iter()
+        .filter_map(|(_, answer)| match answer {
+            Judged::Failed(failure) => Some(failure.to_string()),
+            Judged::Matched | Judged::Unavailable(_) => None,
+        })
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    let windows = Column::Windows;
+    assert_eq!(
+        stale_cells(&inventory, windows, &judged),
+        Vec::<String>::new()
+    );
+
+    let pending = text.replacen(
+        "V2-RUNTIME-slice-reads-twice\tmatched\tmatched",
+        "V2-RUNTIME-slice-reads-twice\tmatched\tpending v0.0.2-m4",
+        1,
+    );
+    let matched = text.replacen(
+        "V2-RUNTIME-run-stdin\tpending v0.0.3-m1\tpending v0.0.3-m1",
+        "V2-RUNTIME-run-stdin\tpending v0.0.3-m1\tmatched",
+        1,
+    );
+    for (altered, id) in [
+        (pending, "V2-RUNTIME-slice-reads-twice"),
+        (matched, "V2-RUNTIME-run-stdin"),
+    ] {
+        assert_ne!(altered, text);
+        let altered = Inventory::parse(&altered).expect("the copy parses");
+        assert_eq!(stale_cells(&altered, windows, &judged), [id]);
+    }
+}
+
+/// On a platform with a native target, a machine without the linker or without
+/// the archive fails the case and names what is absent: neither is a refusal of
+/// the program, and neither is a missing executor.
+#[test]
+fn a_build_without_its_tools_is_a_failure() {
+    if let Err(reason) = native_target() {
+        return not_run("a_build_without_its_tools_is_a_failure", reason);
+    }
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let case = corpus_case(&corpus, "V2-RUNTIME-slice-reads-twice");
+    let directory = scratch_directory("no-tools");
+    let harness = || archive(ArchiveProfile::Harness);
+    let no_linker = Executables::with_tools(
+        directory.clone(),
+        || Toolchain::discover(&Sources::default()),
+        harness,
+    );
+    let no_archive =
+        Executables::with_tools(directory.clone(), Toolchain::from_machine, || {
+            Err(ArchiveProfile::Harness.build_command())
+        });
+    let gone =
+        Executables::with_tools(directory.clone(), Toolchain::from_machine, || {
+            Ok(PathBuf::from("no-such.lib"))
+        });
+    for (mut executables, named) in [
+        (no_linker, "@tool.missingLinkTool"),
+        (no_archive, "-p vibra-nexus-bridge --features harness"),
+        (gone, "@tool.linkFailed"),
+    ] {
+        let judged = judge(case, Executor::Native, |case, executor, quota| {
+            differential::observe(case, executor, quota, &mut executables)
+        });
+        let Judged::Failed(failure) = judged else {
+            panic!("no failure for {named}: {judged:?}")
+        };
+        assert!(failure.reason.contains(named), "{named}: {failure}");
+        assert_eq!((executables.builds(), executables.runs()), (0, 0));
+    }
+    std::fs::remove_dir_all(&directory).expect("the directory is removed");
+}
+
+/// Two runners at one time build in two directories, and each removes its own,
+/// after a run that passed and after one that failed.
+#[test]
+fn each_runner_removes_a_directory_of_its_own() {
+    let id = "V2-RUNTIME-slice-reads-twice";
+    let passes = corpus_of("runner-directory", id, "matched");
+    let fails = corpus_of("runner-directory-failed", "V2-RUNTIME-run-stdin", "matched");
+    let temporary = scratch_directory("runner-temporary");
+    let runs = [&passes, &passes, &fails].map(|cases| {
+        Command::new(env!("CARGO_BIN_EXE_vibra-conformance"))
+            .args(["--root".as_ref(), cases.as_os_str()])
+            .env("TMP", &temporary)
+            .env("TEMP", &temporary)
+            .env("TMPDIR", &temporary)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("the runner starts")
+    });
+    let statuses = runs.map(|run| {
+        let output = run.wait_with_output().expect("the runner ends");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!stderr.contains("cannot remove"), "{stderr}");
+        output.status.code()
+    });
+    assert_eq!(statuses, [Some(0), Some(0), Some(1)]);
+    let left = std::fs::read_dir(&temporary)
+        .expect("the directory")
+        .count();
+    assert_eq!(left, 0, "a runner left its directory");
+}

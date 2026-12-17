@@ -25,10 +25,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 
 use vibra_diagnostics::ByteSpan;
-use vibra_ir::external::host::HostInterface;
-use vibra_syntax::canonical_string;
+use vibra_ir::external::host::{HostInterface, HostOp};
+use vibra_syntax::{DataNode, DataValue, canonical_string, parse_data};
 
 use crate::policy::{Policy, sha256};
+use crate::world::raw_field;
 
 /// The name of a grant leaf, as its full canonical atom spelling:
 /// `@notes`, `@logs.reader`. Leaf names order by their UTF-8 bytes.
@@ -304,6 +305,23 @@ impl Resource {
         }
     }
 
+    /// The host operation startup performs to read the resource from the
+    /// process, through the grant of its `source` leaf. A resource that is
+    /// not read from the process has none.
+    #[must_use]
+    pub const fn startup_read(&self) -> Option<HostOp> {
+        match self {
+            Self::ArgumentPath { .. } => Some(HostOp::EnvReadArgs),
+            Self::VariablePath { .. } => Some(HostOp::EnvReadVar),
+            Self::FixedPath { .. }
+            | Self::ProcessStream
+            | Self::VariableSet { .. }
+            | Self::ProcessArguments
+            | Self::SystemClock
+            | Self::SystemRandom => None,
+        }
+    }
+
     /// The resource record's canonical bytes: `kind` first, then the fields
     /// the provider table names, in its order.
     #[must_use]
@@ -487,6 +505,17 @@ pub struct BindingPlan {
 }
 
 impl BindingPlan {
+    /// The host operations startup performs for the plan: the startup read
+    /// of each leaf whose resource is read from the process. They are
+    /// symbols of the build (chapter 06, "Registry versioning").
+    #[must_use]
+    pub fn startup_operations(&self) -> BTreeSet<HostOp> {
+        self.leaves
+            .iter()
+            .filter_map(|leaf| leaf.resource.startup_read())
+            .collect()
+    }
+
     /// The leaves in the UTF-8 byte order of their names.
     fn sorted(&self) -> Vec<&Leaf> {
         let mut leaves = self.leaves.iter().collect::<Vec<_>>();
@@ -602,10 +631,10 @@ fn source_problem(
     resource: &Resource,
     by_name: &BTreeMap<&str, &Leaf>,
 ) -> Option<Problem> {
-    let (needed, variable) = match resource {
-        Resource::ArgumentPath { .. } => (HostInterface::EnvReadArgs, None),
-        Resource::VariablePath { name, .. } => (HostInterface::EnvReadVar, Some(name)),
-        _ => return None,
+    let needed = resource.startup_read()?.interface();
+    let variable = match resource {
+        Resource::VariablePath { name, .. } => Some(name),
+        _ => None,
     };
     let source = resource.source()?;
     let Some(source) = by_name.get(source.as_str()) else {
@@ -719,10 +748,141 @@ pub fn recipe_identity(
     limits: &Limits,
     after: &[LeafName],
 ) -> String {
+    identity_of_bytes(
+        recipe_bytes(provider, resource, policy, limits, after).as_bytes(),
+    )
+}
+
+/// The digest of the exact bytes, available before decoding a policy.
+#[must_use]
+pub fn identity_of_bytes(recipe: &[u8]) -> String {
     let mut bytes = Vec::from(RECIPE_IDENTITY_TAG.as_bytes());
     bytes.push(0);
-    bytes.extend_from_slice(
-        recipe_bytes(provider, resource, policy, limits, after).as_bytes(),
-    );
+    bytes.extend_from_slice(recipe);
     sha256(&bytes)
+}
+
+/// The five parts carried by [`recipe_bytes`]. The leaf's name, type and
+/// optionality belong to the entry and are carried separately.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecodedRecipe {
+    /// The registered issuer.
+    pub provider: Provider,
+    /// The resource description, with no process read performed.
+    pub resource: Resource,
+    /// The normalized scope policy, when present.
+    pub policy: Option<Policy>,
+    /// Omitted bounds are unbounded.
+    pub limits: Limits,
+    /// The acquisition constraints in their written order.
+    pub after: Vec<LeafName>,
+}
+
+/// Reads exactly the canonical encoding of a recipe. Cross-leaf and
+/// provider constraints are checked by [`BindingPlan::validate`].
+///
+/// # Errors
+///
+/// The field that could not be decoded, or the document if its grammar,
+/// fields or spelling differ from the canonical bytes.
+pub fn decode(bytes: &[u8]) -> Result<DecodedRecipe, &'static str> {
+    let document = parse_data(None, bytes);
+    if !document.diagnostics().is_empty() {
+        return Err("recipe");
+    }
+    let root = document.value().ok_or("recipe")?;
+    let provider = Provider::from_atom(atom(root, "provider")?).ok_or("provider")?;
+    let resource = read_resource(raw_field(root, "resource").ok_or("resource")?)?;
+    let policy = raw_field(root, "policy")
+        .map(crate::policy::decode_value)
+        .transpose()
+        .map_err(|_| "policy")?;
+    let bound = |field| {
+        raw_field(root, "limits")
+            .and_then(|limits| raw_field(limits, field))
+            .map(integer)
+            .transpose()
+    };
+    let limits = Limits {
+        invocations: bound("invocations")?,
+        input_bytes: bound("inputBytes")?,
+        output_bytes: bound("outputBytes")?,
+    };
+    let after = list(root, "after")?
+        .iter()
+        .map(|item| match item.value() {
+            DataValue::Atom(name) => Ok(LeafName::new(name)),
+            _ => Err("after"),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    // This also checks the exact field set and order, omitted defaults,
+    // numeric suffixes and the normal form of the policy.
+    if recipe_bytes(provider, &resource, policy.as_ref(), &limits, &after).as_bytes()
+        != bytes
+    {
+        return Err("recipe");
+    }
+    Ok(DecodedRecipe {
+        provider,
+        resource,
+        policy,
+        limits,
+        after,
+    })
+}
+
+fn atom<'a>(node: &'a DataNode, field: &'static str) -> Result<&'a str, &'static str> {
+    match raw_field(node, field).map(DataNode::value) {
+        Some(DataValue::Atom(value)) => Ok(value),
+        _ => Err(field),
+    }
+}
+
+fn list<'a>(
+    node: &'a DataNode,
+    field: &'static str,
+) -> Result<&'a [DataNode], &'static str> {
+    match raw_field(node, field).map(DataNode::value) {
+        Some(DataValue::List(items)) => Ok(items),
+        _ => Err(field),
+    }
+}
+
+fn integer(node: &DataNode) -> Result<u64, &'static str> {
+    match node.value() {
+        DataValue::Integer(value) => value.body().parse().map_err(|_| "integer"),
+        _ => Err("integer"),
+    }
+}
+
+fn read_resource(node: &DataNode) -> Result<Resource, &'static str> {
+    let text = |node: &DataNode| match node.value() {
+        DataValue::String(value) => Ok(value.clone()),
+        _ => Err("resource"),
+    };
+    let source = || atom(node, "source").map(LeafName::new);
+    Ok(match atom(node, "kind")? {
+        "@fixedPath" => Resource::FixedPath {
+            path: text(raw_field(node, "path").ok_or("path")?)?,
+        },
+        "@argumentPath" => Resource::ArgumentPath {
+            index: integer(raw_field(node, "index").ok_or("index")?)?,
+            source: source()?,
+        },
+        "@variablePath" => Resource::VariablePath {
+            name: text(raw_field(node, "name").ok_or("name")?)?,
+            source: source()?,
+        },
+        "@variableSet" => Resource::VariableSet {
+            names: list(node, "names")?
+                .iter()
+                .map(text)
+                .collect::<Result<_, _>>()?,
+        },
+        "@processStream" => Resource::ProcessStream,
+        "@processArguments" => Resource::ProcessArguments,
+        "@systemClock" => Resource::SystemClock,
+        "@systemRandom" => Resource::SystemRandom,
+        _ => return Err("kind"),
+    })
 }

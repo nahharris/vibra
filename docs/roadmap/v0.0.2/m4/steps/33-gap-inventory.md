@@ -50,13 +50,23 @@ Crates: `vibra-conformance`, `conformance`.
    `coverage`, each requirement of item 13 of the required coverage;
    `operation`, each case operation an executor runs (`interpret`,
    `workspaceRun`, `workspaceTest`); `command`, `build`; `suite`, each
-   test of the remainder list that has no home. On Linux and macOS every
+   test of the remainder list that has no home. The rows of
+   `Expr::WidenToInterface` and of a contract call without a static
+   target include a receiver that holds either a grant or a package's own
+   type (X3-15, and X3-29 for its plans). The rows of the `Bytes` and
+   `Str` constructors are `gap` with the owner of the intrinsics that pack
+   them, `bytes.fromList` and `str.fromChars` (Q-01 of the second gate).
+   The memory limit of the system profile is the toolchain's choice and no
+   chapter states it, so it is a note of the file's header and no row
+   (P-05). On Linux and macOS every
    row is `gap`, owned by the milestone that brings those platforms.
 3. The completeness test, per kind: the names in the file equal the
    code's enumeration, and a `supported` cell is true: the form is in
-   `SLICE`, the intrinsic in `INTRINSIC_ROWS`, the operation covered by
-   the runtime's reader, the interface and provider accepted by the
-   launcher. The enumeration is read from the code, never restated.
+   `SLICE`, the intrinsic in `INTRINSIC_ROWS`, the operation performed by
+   some program of the slice (the execution IR has its row and the slice
+   can make a value of each of its argument types), the interface and
+   provider accepted by the launcher. The enumeration is read from the
+   code, never restated.
 4. The parity inventory's reader gains the cross-check: a case is
    `matched` on a platform only if no form, operation, or interface it
    uses is a `gap` there.

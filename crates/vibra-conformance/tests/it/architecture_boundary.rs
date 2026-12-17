@@ -9,6 +9,7 @@
 //! a deliberate change to the table below.
 
 // A test asserts by panicking, and indexes fixtures it just built.
+use crate::ambient_reads::scan::outside_test_modules;
 use crate::support::{rust_sources, workspace_root};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,14 +29,21 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
     ("vibra-syntax", &["vibra-diagnostics"]),
     // The new formatter: the layout rules over the reader's tree.
     ("vibra-fmt", &["vibra-diagnostics", "vibra-syntax"]),
-    // The new harness. It grows a dependency with each handler.
+    // The new harness. It drives the interpreter, the stepper, and the build
+    // pipeline against the corpus.
     (
         "vibra-conformance",
         &[
+            "vibra-build",
             "vibra-diagnostics",
+            "vibra-exec",
             "vibra-fmt",
+            "vibra-host",
             "vibra-interp",
             "vibra-ir",
+            "vibra-lower",
+            "vibra-nexus",
+            "vibra-nexus-eval",
             "vibra-resolve",
             "vibra-syntax",
             "vibra-types",
@@ -88,12 +96,12 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
     // The toolchain-owned native code: it reads the closed table of native
     // rows and the arena layout of `vibra-ir` and reaches no code generator.
     ("vibra-native", &["vibra-ir"]),
-    // The host provider over the major-1 host rows: the provider trait, the
-    // system provider, the in-memory world, and the audit event. It reads the
-    // registry of `vibra-ir` and the data grammar of `vibra-syntax` for the two
-    // documents it owns, and its filesystem driver opens files through the
-    // file-scope adapter. Only `vibra-workspace` depends on it: neither the
-    // interpreter nor the checker reaches a host
+    // The host provider over the major-2 host rows: the broker, the system
+    // driver, the in-memory world, startup, the launch sequence, and the audit
+    // trace. It reads the registry of `vibra-ir` and the data grammar of
+    // `vibra-syntax` for the documents it owns, and its filesystem driver
+    // opens files through the file-scope adapter. Neither the interpreter nor
+    // the checker reaches a host
     // (`the_interpreter_and_the_checker_do_not_reach_the_host`).
     (
         "vibra-host",
@@ -120,102 +128,107 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
             "vibra-syntax",
         ],
     ),
-    // The five crates below are the contracts the native track is still
-    // compiled against. Package X2-01 of the Nexus plan moves the native track
-    // to `vibra-ir`, `vibra-native`, and `vibra-host` and deletes them
-    // (`the_only_v1_crates_are_the_native_tracks_contracts`).
-    //
-    // The diagnostic model of the native track's source origins.
-    ("vibra-diagnostics-v1", &[]),
-    // The data grammar the host provider decodes its two documents with.
-    ("vibra-syntax-v1", &["vibra-diagnostics-v1"]),
-    // The checked IR the native track lowers, with its closed registries.
-    ("vibra-ir-v1", &["vibra-diagnostics-v1"]),
-    // The toolchain-owned native code, written once against a value-access
-    // interface that Nexus implements. It reaches no code generator: it reads
-    // the closed table of native rows and the shape of an arena object
-    // recorded in `vibra-ir-v1`.
-    ("vibra-native-v1", &["vibra-ir-v1"]),
-    // The host provider: the provider trait, the system provider, the in-memory
-    // host world, and the audit event. It reads the closed host registry of
-    // `vibra-ir-v1`, and the reader's VIBON data for the two documents it owns,
-    // the world and the event. It reaches no code generator and no checker.
-    // Nexus calls it.
-    (
-        "vibra-host-v1",
-        &["vibra-diagnostics-v1", "vibra-ir-v1", "vibra-syntax-v1"],
-    ),
     // The actor kernel is generic over an executor and knows no language, no
     // value layout, and no backend: it needs no other crate (N19).
     ("vibra-actors", &[]),
     // The execution IR sits downstream of checked IR and knows no runtime, no
     // value layout, and no target (docs/roadmap/nexus/decisions.md, N4). Its
     // tests build source origins, which need a span.
-    ("vibra-exec", &["vibra-diagnostics-v1", "vibra-ir-v1"]),
+    ("vibra-exec", &["vibra-diagnostics", "vibra-ir"]),
     // The lowering is the one crate that knows both the checked IR and the
-    // execution IR (docs/roadmap/nexus/design.md, section 1). It reaches no
-    // runtime and no checker; its differential tests live in the harness.
-    ("vibra-lower", &["vibra-exec", "vibra-ir-v1"]),
-    // Nexus owns execution state and reaches the host provider. It does not
-    // depend on the execution IR or on a code generator: whatever executes a
-    // program's blocks drives it through its transfers (N5).
+    // execution IR (docs/roadmap/nexus/design.md, section 1). Its normal
+    // dependencies reach no runtime and no checker; its tests check a source
+    // through `vibra-workspace`, step the lowered program on `vibra-nexus` and
+    // `vibra-nexus-eval`, run host tests on `vibra-host`, and build hand-made
+    // IR fixtures from `vibra-ir/tests/it/fixtures.rs`, whose origins take a
+    // `vibra-diagnostics` span.
     (
-        "vibra-nexus",
-        &["vibra-host-v1", "vibra-ir-v1", "vibra-native-v1"],
+        "vibra-lower",
+        &[
+            "vibra-diagnostics",
+            "vibra-exec",
+            "vibra-host",
+            "vibra-ir",
+            "vibra-nexus",
+            "vibra-nexus-eval",
+            "vibra-workspace",
+        ],
     ),
+    // Nexus owns execution state: the store, laid out by the arena of
+    // `vibra-ir` and read and written through `vibra-native`, and the context,
+    // which holds the host context its caller gives it. It depends on no host
+    // crate, on no execution IR, and on no code generator: whatever executes
+    // a program's blocks drives it through its transfers (N5).
+    ("vibra-nexus", &["vibra-ir", "vibra-native"]),
     // The reference stepper joins the two: verified execution IR, run on
-    // Nexus with no generated code (N6). It is a test instrument, and its
-    // tests supply a host world and spans.
+    // Nexus with no generated code (N6). It names `vibra-ir` for what the
+    // execution IR and Nexus share: the traps, the integer types, and the
+    // arena kinds. It is a test instrument, and its tests build spans and
+    // drive host transfers against `vibra-host`.
     (
         "vibra-nexus-eval",
         &[
-            "vibra-diagnostics-v1",
+            "vibra-diagnostics",
             "vibra-exec",
-            "vibra-host-v1",
-            "vibra-ir-v1",
+            "vibra-host",
+            "vibra-ir",
             "vibra-nexus",
         ],
     ),
     // The bridge joins generated code to Nexus: the C ABI, the launcher, and the
-    // static archive, and the only crate with `unsafe` (N10). Its normal
-    // dependencies are exactly `vibra-host-v1`, `vibra-ir-v1`, and `vibra-nexus`
+    // static archive, and one of the two crates with `unsafe` (N10). Its normal
+    // dependencies are `vibra-host`, `vibra-ir`, and `vibra-nexus`
     // (`the_bridge_carries_no_compiler_ir`): the archive linked into user
-    // programs carries no compiler IR. Its tests drive hand-written step
-    // functions against the reference stepper, which needs the execution IR
-    // and the stepper, and spans for the origin table.
+    // programs carries the runtime, the vocabulary of `vibra-ir`, and the host
+    // broker and drivers, and no compiler crate. Its tests drive hand-written
+    // step functions against the reference stepper, which needs the execution
+    // IR and the stepper, with spans for the programs the stepper runs and the
+    // registry's codes of `vibra-diagnostics` for the lines the launcher writes.
     (
         "vibra-nexus-bridge",
         &[
-            "vibra-diagnostics-v1",
+            "vibra-diagnostics",
             "vibra-exec",
-            "vibra-host-v1",
-            "vibra-ir-v1",
+            "vibra-host",
+            "vibra-ir",
             "vibra-nexus",
             "vibra-nexus-eval",
         ],
     ),
     // The code generator: verified execution IR in, a native object out. It
     // is written against the bridge's contract (the ABI constants, the
-    // descriptor types, and the routine table) and is the only crate that
-    // names Cranelift (N12). Its tests build spans for the origin table.
+    // descriptor types, the routine table, and the number of a trap) and is
+    // the only crate that names Cranelift (N12). It names `vibra-ir` for the
+    // traps and integer types of the execution IR. Its tests build spans for
+    // the origin table and read the stepper's list of kinds.
     (
         "vibra-codegen",
         &[
-            "vibra-diagnostics-v1",
+            "vibra-diagnostics",
             "vibra-exec",
-            "vibra-ir-v1",
+            "vibra-ir",
             "vibra-nexus-bridge",
+            "vibra-nexus-eval",
         ],
     ),
     // The build driver: toolchain discovery and the link driver (X3-07). It
-    // lowers, verifies, generates, and links, so it names the lowering, the
-    // execution IR, the generator, and the checked IR for the entry's result
-    // type. It is not a semantic crate: it reads the environment, starts the
-    // linker, and writes files, in one module (`system`). No command depends on
-    // it yet.
+    // takes a prepared target from `vibra-workspace`, encodes its launch record
+    // through `vibra-host`, lowers, verifies, generates, and links. It is not
+    // a semantic crate: it reads the environment, starts the linker, and
+    // writes files, in one module (`system`). No command depends on it yet.
+    // Only its tests name the bridge, to admit the descriptor of an object.
     (
         "vibra-build",
-        &["vibra-codegen", "vibra-exec", "vibra-ir-v1", "vibra-lower"],
+        &[
+            "vibra-codegen",
+            "vibra-diagnostics",
+            "vibra-exec",
+            "vibra-host",
+            "vibra-ir",
+            "vibra-lower",
+            "vibra-nexus-bridge",
+            "vibra-workspace",
+        ],
     ),
     // The file-scope adapter, on Windows, Linux, and macOS. It knows no
     // language: it opens files below a held directory handle. Only
@@ -256,20 +269,61 @@ fn crate_manifests(root: &Path) -> Vec<(PathBuf, toml::Table)> {
     manifests
 }
 
-/// The Vibra crates named in any dependency section of `manifest`.
-fn vibra_dependencies(manifest: &toml::Table) -> BTreeSet<String> {
-    let mut edges = BTreeSet::new();
-    for section in DEPENDENCY_SECTIONS {
-        let Some(table) = manifest.get(*section).and_then(toml::Value::as_table) else {
-            continue;
-        };
-        for dependency in table.keys() {
-            if dependency.starts_with("vibra-") {
-                edges.insert(dependency.clone());
+/// Every `(resolved_package_name, dependency_value)` entry in `sections` of
+/// `manifest`, including target-specific `[target.<cfg>.<section>]` tables.
+///
+/// When a dependency entry declares `package = "..."`, its resolved name is
+/// that package name rather than the Cargo alias key.
+fn section_dependency_entries<'a>(
+    manifest: &'a toml::Table,
+    sections: &[&str],
+) -> Vec<(String, &'a toml::Value)> {
+    let mut entries = Vec::new();
+    let mut collect_table = |table: &'a toml::Table| {
+        for (key, value) in table {
+            let package = value
+                .as_table()
+                .and_then(|entry| entry.get("package"))
+                .and_then(toml::Value::as_str)
+                .unwrap_or(key.as_str());
+            entries.push((package.to_owned(), value));
+        }
+    };
+    for section in sections {
+        if let Some(table) = manifest.get(*section).and_then(toml::Value::as_table) {
+            collect_table(table);
+        }
+    }
+    if let Some(targets) = manifest.get("target").and_then(toml::Value::as_table) {
+        for target_table in targets.values().filter_map(toml::Value::as_table) {
+            for section in sections {
+                if let Some(table) =
+                    target_table.get(*section).and_then(toml::Value::as_table)
+                {
+                    collect_table(table);
+                }
             }
         }
     }
-    edges
+    entries
+}
+
+/// Resolved package names declared in `sections` of `manifest`, including
+/// target-specific `[target.<cfg>.<section>]` tables and renamed packages.
+fn section_dependencies(manifest: &toml::Table, sections: &[&str]) -> BTreeSet<String> {
+    section_dependency_entries(manifest, sections)
+        .into_iter()
+        .map(|(package, _)| package)
+        .collect()
+}
+
+/// The Vibra crates named in any dependency section of `manifest`, including
+/// target-specific sections and renamed packages.
+fn vibra_dependencies(manifest: &toml::Table) -> BTreeSet<String> {
+    section_dependencies(manifest, DEPENDENCY_SECTIONS)
+        .into_iter()
+        .filter(|dependency| dependency.starts_with("vibra-"))
+        .collect()
 }
 
 fn workspace_graph(root: &Path) -> BTreeMap<String, BTreeSet<String>> {
@@ -362,19 +416,78 @@ fn workspace_matches_the_declared_architecture() {
     );
 }
 
-/// The `-v1` crates that stay after the cutover: the contracts the native
-/// track is compiled against until package X2-01 of the Nexus plan moves it
-/// to the new `vibra-ir`, `vibra-native`, and `vibra-host`.
-const NATIVE_TRACK_V1_CRATES: &[&str] = &[
-    "vibra-diagnostics-v1",
-    "vibra-host-v1",
-    "vibra-ir-v1",
-    "vibra-native-v1",
-    "vibra-syntax-v1",
+/// The edges of the native crates that only their tests have. The table above
+/// permits an edge in any section; this one says which must not be more than a
+/// test's. An edge that is missing here must be a normal one.
+const TEST_ONLY_EDGES: &[(&str, &[&str])] = &[
+    ("vibra-build", &["vibra-nexus-bridge"]),
+    ("vibra-codegen", &["vibra-diagnostics", "vibra-nexus-eval"]),
+    ("vibra-exec", &["vibra-diagnostics"]),
+    (
+        "vibra-lower",
+        &[
+            "vibra-diagnostics",
+            "vibra-host",
+            "vibra-nexus",
+            "vibra-nexus-eval",
+            "vibra-workspace",
+        ],
+    ),
+    ("vibra-nexus", &[]),
+    (
+        "vibra-nexus-bridge",
+        &["vibra-diagnostics", "vibra-exec", "vibra-nexus-eval"],
+    ),
+    ("vibra-nexus-eval", &["vibra-diagnostics", "vibra-host"]),
 ];
 
-/// The crates of the native track, the only crates outside that set that
-/// may depend on one of them.
+/// The Vibra crates that only the tests of `manifest` name, besides `name`
+/// itself.
+fn test_only_edges(name: &str, manifest: &toml::Table) -> BTreeSet<String> {
+    let built = section_dependencies(manifest, &["dependencies", "build-dependencies"]);
+    vibra_dependencies(manifest)
+        .into_iter()
+        .filter(|edge| edge != name && !built.contains(edge))
+        .collect()
+}
+
+#[test]
+fn a_test_edge_is_no_production_edge() {
+    let listed: Vec<&str> = TEST_ONLY_EDGES.iter().map(|(name, _)| *name).collect();
+    assert_eq!(listed, NATIVE_TRACK_CRATES);
+    for (name, edges) in TEST_ONLY_EDGES {
+        let path = workspace_root()
+            .join("crates")
+            .join(name)
+            .join("Cargo.toml");
+        let expected = edges.iter().map(|edge| (*edge).to_owned()).collect();
+        assert_eq!(
+            test_only_edges(name, &read_manifest(&path)),
+            expected,
+            "{name}: the edges only its tests have"
+        );
+    }
+}
+
+#[test]
+fn a_test_edge_that_becomes_a_production_edge_is_seen() {
+    let edges = |text: &str| test_only_edges("a", &text.parse().expect("a manifest"));
+    let only = BTreeSet::from(["vibra-b".to_owned()]);
+    assert_eq!(
+        edges("[dev-dependencies]\nvibra-b = \"1\"\na = \"1\""),
+        only
+    );
+    for promoted in [
+        "[dependencies]\nvibra-b = \"1\"",
+        "[build-dependencies]\nvibra-b = \"1\"",
+        "[dependencies]\nrenamed = { package = \"vibra-b\", version = \"1\" }",
+        "[target.'cfg(windows)'.dependencies]\nvibra-b = \"1\"",
+    ] {
+        let text = format!("{promoted}\n[dev-dependencies]\nvibra-b = \"1\"");
+        assert_eq!(edges(&text), BTreeSet::new(), "{promoted}");
+    }
+}
+/// The crates of the native track.
 const NATIVE_TRACK_CRATES: &[&str] = &[
     "vibra-build",
     "vibra-codegen",
@@ -385,35 +498,589 @@ const NATIVE_TRACK_CRATES: &[&str] = &[
     "vibra-nexus-eval",
 ];
 
+/// Every token in `text` ending in the retired v1 package or Rust crate suffix,
+/// excluding paths under `archive/`.
+fn v1_references(text: &str) -> Vec<String> {
+    const DASH_V1: &str = concat!("-", "v", "1");
+    const UNDER_V1: &str = concat!("_", "v", "1");
+    let is_token_char = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+    let mut found = Vec::new();
+    let bytes = text.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        if !is_token_char(bytes[index] as char) {
+            index += 1;
+            continue;
+        }
+        let start = index;
+        while index < bytes.len() && is_token_char(bytes[index] as char) {
+            index += 1;
+        }
+        let token = &text[start..index];
+        if token.len() > DASH_V1.len()
+            && (token.ends_with(DASH_V1) || token.ends_with(UNDER_V1))
+            && !(token == concat!("pre-", "v", "1")
+                && text[..start].ends_with("archive/"))
+        {
+            found.push(token.to_owned());
+        }
+    }
+    found
+}
+
 #[test]
-fn the_only_v1_crates_are_the_native_tracks_contracts() {
-    let graph = workspace_graph(&workspace_root());
-    let v1 = graph
-        .keys()
-        .filter(|name| name.ends_with("-v1"))
-        .map(String::as_str)
-        .collect::<BTreeSet<_>>();
-    assert_eq!(
-        v1,
-        NATIVE_TRACK_V1_CRATES
-            .iter()
-            .copied()
-            .collect::<BTreeSet<_>>(),
-        "the workspace keeps only the `-v1` crates the native track builds on"
+fn no_v1_crates_remain() {
+    let root = workspace_root();
+    let mut found = Vec::new();
+
+    for path in [root.join("Cargo.toml"), root.join("Cargo.lock")] {
+        let text = std::fs::read_to_string(&path).expect("a readable file");
+        for token in v1_references(&text) {
+            found.push(format!("{} names `{token}`", path.display()));
+        }
+    }
+
+    for entry in std::fs::read_dir(root.join("crates"))
+        .expect("the workspace has a crates directory")
+    {
+        let crate_dir = entry.expect("readable directory entry").path();
+        if !crate_dir.is_dir() {
+            continue;
+        }
+        let name = crate_dir
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("a UTF-8 crate directory name");
+        if name.ends_with(concat!("-", "v", "1")) {
+            found.push(format!("crate directory `{name}` still exists"));
+        }
+        let mut files = Vec::new();
+        let manifest = crate_dir.join("Cargo.toml");
+        if manifest.is_file() {
+            files.push(manifest);
+        }
+        rust_sources(&crate_dir, &mut files);
+        for path in files {
+            let text = std::fs::read_to_string(&path).expect("a readable file");
+            for token in v1_references(&text) {
+                found.push(format!("{} names `{token}`", path.display()));
+            }
+        }
+    }
+
+    assert!(
+        found.is_empty(),
+        "retired v1 crates remain outside `archive/`:\n{}",
+        found.join("\n")
     );
-    let permitted = NATIVE_TRACK_V1_CRATES
+}
+
+#[test]
+fn a_v1_reference_is_found_in_manifest_source_and_lock() {
+    let manifest_line = concat!("vibra-ir", "-", "v", "1.workspace = true");
+    let source_line = concat!("use vibra_host", "_", "v", "1::HostProvider;");
+    let lock_line = concat!("name = \"vibra-syntax", "-", "v", "1\"");
+    assert_eq!(
+        v1_references(manifest_line),
+        [concat!("vibra-ir", "-", "v", "1")]
+    );
+    assert_eq!(
+        v1_references(source_line),
+        [concat!("vibra_host", "_", "v", "1")]
+    );
+    assert_eq!(
+        v1_references(lock_line),
+        [concat!("vibra-syntax", "-", "v", "1")]
+    );
+    assert!(
+        v1_references(concat!(
+            "use vibra_ir::Trap; // archive/pre-",
+            "v",
+            "1/Cargo.toml"
+        ))
+        .is_empty()
+    );
+}
+
+/// Whether `graph` contains a directed cycle between distinct crates.
+///
+/// A crate's own self-edge (such as a dev-dependency enabling one of its own
+/// features) is excluded, matching [`violations`].
+fn has_cycle(graph: &BTreeMap<String, BTreeSet<String>>) -> bool {
+    let mut in_degree = BTreeMap::<&str, usize>::new();
+    let mut dependents = BTreeMap::<&str, Vec<&str>>::new();
+    for crate_name in graph.keys() {
+        in_degree.entry(crate_name.as_str()).or_insert(0);
+    }
+    for (crate_name, edges) in graph {
+        for edge in edges {
+            if edge == crate_name {
+                continue;
+            }
+            in_degree.entry(edge.as_str()).or_insert(0);
+            *in_degree.entry(crate_name.as_str()).or_insert(0) += 1;
+            dependents
+                .entry(edge.as_str())
+                .or_default()
+                .push(crate_name.as_str());
+        }
+    }
+    let mut ready = in_degree
         .iter()
-        .chain(NATIVE_TRACK_CRATES)
-        .copied()
-        .collect::<BTreeSet<_>>();
-    for (name, edges) in &graph {
-        if edges.iter().any(|edge| edge.ends_with("-v1")) {
+        .filter(|&(_, degree)| *degree == 0)
+        .map(|(&name, _)| name)
+        .collect::<Vec<_>>();
+    let mut visited = 0usize;
+    while let Some(node) = ready.pop() {
+        visited += 1;
+        if let Some(users) = dependents.get(node) {
+            for &user in users {
+                if let Some(degree) = in_degree.get_mut(user) {
+                    *degree -= 1;
+                    if *degree == 0 {
+                        ready.push(user);
+                    }
+                }
+            }
+        }
+    }
+    visited != in_degree.len()
+}
+
+#[test]
+fn the_dependency_graph_is_acyclic_and_cli_and_workspace_reach_no_native_crate() {
+    let graph = workspace_graph(&workspace_root());
+    let declared = declared_architecture();
+    assert!(
+        !has_cycle(&graph),
+        "the workspace manifest graph has a cycle"
+    );
+    assert!(
+        !has_cycle(&declared),
+        "the declared architecture graph has a cycle"
+    );
+
+    let synthetic_cycle = BTreeMap::from([
+        ("a".to_owned(), BTreeSet::from(["b".to_owned()])),
+        ("b".to_owned(), BTreeSet::from(["c".to_owned()])),
+        ("c".to_owned(), BTreeSet::from(["a".to_owned()])),
+    ]);
+    assert!(has_cycle(&synthetic_cycle));
+
+    for root_crate in ["vibra-workspace", "vibra-cli"] {
+        let reached = reachable(&graph, root_crate);
+        for native in NATIVE_TRACK_CRATES {
             assert!(
-                permitted.contains(name.as_str()),
-                "`{name}` depends on a `-v1` crate; only the native track may"
+                !reached.contains(*native),
+                "`{root_crate}` must not reach native crate `{native}`"
             );
         }
     }
+}
+
+/// Splits already comment- and string-stripped Rust code into identifier and
+/// punctuation tokens (`::` is kept as one token).
+fn scan_tokens(code: &str) -> Vec<&str> {
+    let bytes = code.as_bytes();
+    let mut tokens = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        let ch = bytes[at] as char;
+        if ch.is_whitespace() {
+            at += 1;
+        } else if ch.is_ascii_alphanumeric() || ch == '_' {
+            let start = at;
+            while at < bytes.len() {
+                let c = bytes[at] as char;
+                if c.is_ascii_alphanumeric() || c == '_' {
+                    at += 1;
+                } else {
+                    break;
+                }
+            }
+            tokens.push(&code[start..at]);
+        } else if ch == ':' && bytes.get(at + 1) == Some(&b':') {
+            tokens.push(&code[at..at + 2]);
+            at += 2;
+        } else {
+            tokens.push(&code[at..at + 1]);
+            at += 1;
+        }
+    }
+    tokens
+}
+
+/// Aliases of `vibra_ir`, `vibra_host`, or `HostContext` in `source` (comments
+/// and strings excluded).
+///
+/// Covers direct `as` aliases (`use vibra_ir as ir`, `extern crate vibra_host
+/// as h`, `use ...::HostContext as HC`), grouped self aliases
+/// (`use vibra_ir::{self as ir}`, `use vibra_host::{self as h}`), and trait
+/// alias items (`trait HC = HostContext;`).
+fn forbidden_native_aliases(source: &str) -> Vec<String> {
+    let code = code_only(source);
+    let tokens = scan_tokens(&code);
+    let mut found = Vec::new();
+    for index in 0..tokens.len() {
+        let token = tokens[index];
+        // Direct `as` alias: `vibra_ir as ...`, `vibra_host as ...`,
+        // `HostContext as ...`.
+        if matches!(token, "vibra_ir" | "vibra_host" | "HostContext")
+            && tokens.get(index + 1) == Some(&"as")
+        {
+            found.push(format!("alias of `{token}`"));
+        }
+        // Grouped self alias: `vibra_ir::{... self as ...}` or
+        // `vibra_host::{... self as ...}`.
+        if matches!(token, "vibra_ir" | "vibra_host")
+            && tokens.get(index + 1) == Some(&"::")
+            && tokens.get(index + 2) == Some(&"{")
+        {
+            let mut depth = 0usize;
+            let mut cursor = index + 2;
+            while cursor < tokens.len() {
+                match tokens[cursor] {
+                    "{" => depth += 1,
+                    "}" => {
+                        depth = depth.saturating_sub(1);
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    "self" if depth == 1 && tokens.get(cursor + 1) == Some(&"as") => {
+                        found.push(format!("grouped self alias of `{token}`"));
+                    }
+                    _ => {}
+                }
+                cursor += 1;
+            }
+        }
+        // Trait alias item: `trait <Name> = ... HostContext ...;`.
+        if token == "trait" && tokens.get(index + 2) == Some(&"=") {
+            let mut cursor = index + 3;
+            while cursor < tokens.len()
+                && tokens[cursor] != ";"
+                && tokens[cursor] != "{"
+            {
+                if tokens[cursor] == "HostContext" {
+                    found.push("trait alias of `HostContext`".to_owned());
+                    break;
+                }
+                cursor += 1;
+            }
+        }
+    }
+    found
+}
+
+/// Whether `source` contains an `impl ... HostContext for ...` or an alias of
+/// `HostContext` outside comments, string literals, and `#[cfg(test)]` modules.
+fn has_host_context_impl_outside_tests(source: &str) -> bool {
+    let non_test = outside_test_modules(source)
+        .into_iter()
+        .map(|(_, line)| line)
+        .collect::<Vec<_>>()
+        .join("\n");
+    if forbidden_native_aliases(&non_test)
+        .iter()
+        .any(|entry| entry.contains("HostContext"))
+    {
+        return true;
+    }
+    let code = code_only(&non_test);
+    let is_ident = |c: char| c.is_alphanumeric() || c == '_';
+    for (start, _) in code.match_indices("impl") {
+        let before_ok = !code[..start].chars().next_back().is_some_and(is_ident);
+        let after_ok = !code[start + "impl".len()..]
+            .chars()
+            .next()
+            .is_some_and(is_ident);
+        if !(before_ok && after_ok) {
+            continue;
+        }
+        let rest = &code[start + "impl".len()..];
+        let header_end = rest.find(['{', ';']).unwrap_or(rest.len());
+        let header = &rest[..header_end];
+        let Some(host_pos) = header.find("HostContext") else {
+            continue;
+        };
+        let host_before_ok =
+            !header[..host_pos].chars().next_back().is_some_and(is_ident);
+        let host_after_pos = host_pos + "HostContext".len();
+        let host_after_ok = !header[host_after_pos..]
+            .chars()
+            .next()
+            .is_some_and(is_ident);
+        if host_before_ok
+            && host_after_ok
+            && names_token(&header[host_after_pos..], "for")
+        {
+            return true;
+        }
+    }
+    false
+}
+
+#[test]
+fn a_host_context_impl_outside_tests_is_reported() {
+    assert!(has_host_context_impl_outside_tests(
+        "impl HostContext for Fake {}"
+    ));
+    assert!(has_host_context_impl_outside_tests(
+        "impl<'a> vibra_ir::authority::HostContext for Fake<'a> {}"
+    ));
+    assert!(has_host_context_impl_outside_tests(
+        "impl<'a>\n    HostContext\nfor Fake<'a> {}"
+    ));
+    for harmless in [
+        "// impl HostContext for Fake {}",
+        "let s = \"impl HostContext for Fake {}\";",
+        "impl Foo { fn run(host: &mut dyn HostContext) {} }",
+        "fn f() {}\n#[cfg(test)]\nmod tests {\n    impl HostContext for Fake {}\n}\n",
+    ] {
+        assert!(
+            !has_host_context_impl_outside_tests(harmless),
+            "`{harmless}` is not a non-test HostContext impl"
+        );
+    }
+}
+
+/// Regression tests for A-07: target-specific dependency sections, renamed
+/// packages, crate aliases, and trait aliases must not bypass the boundary
+/// scans.
+#[test]
+fn disguised_dependency_and_alias_violations_are_reported() {
+    // 1. Target-specific dependency section (dependencies, dev-dependencies,
+    // and build-dependencies).
+    let target_manifest: toml::Table = "\
+        [package]\n\
+        name = \"vibra-nexus\"\n\
+        [target.'cfg(windows)'.dependencies]\n\
+        vibra-host.workspace = true\n\
+        [target.'cfg(unix)'.dev-dependencies]\n\
+        vibra-exec.workspace = true\n"
+        .parse()
+        .expect("valid TOML");
+    assert!(
+        vibra_dependencies(&target_manifest).contains("vibra-host"),
+        "target-specific dependency on `vibra-host` must be resolved"
+    );
+    assert!(
+        vibra_dependencies(&target_manifest).contains("vibra-exec"),
+        "target-specific dev-dependency on `vibra-exec` must be resolved"
+    );
+    assert!(
+        section_dependencies(&target_manifest, &["dependencies", "build-dependencies"])
+            .contains("vibra-host"),
+        "section_dependencies must inspect `[target.<cfg>.dependencies]`"
+    );
+    assert!(
+        all_dependencies(&target_manifest).contains("vibra-host"),
+        "all_dependencies must include target-specific dependencies"
+    );
+
+    // 2. Renamed package (both top-level and inside a target-specific section).
+    let renamed_manifest: toml::Table = "\
+        [package]\n\
+        name = \"vibra-nexus\"\n\
+        [dependencies]\n\
+        broker = { package = \"vibra-host\", path = \"../vibra-host\" }\n\
+        [target.'cfg(windows)'.build-dependencies]\n\
+        ir_alias = { package = \"vibra-ir\", path = \"../vibra-ir\" }\n"
+        .parse()
+        .expect("valid TOML");
+    assert!(
+        vibra_dependencies(&renamed_manifest).contains("vibra-host"),
+        "renamed dependency `package = \"vibra-host\"` must be resolved"
+    );
+    assert!(
+        vibra_dependencies(&renamed_manifest).contains("vibra-ir"),
+        "renamed target-specific dependency `package = \"vibra-ir\"` must be resolved"
+    );
+    assert!(
+        section_dependencies(&renamed_manifest, &["dependencies"])
+            .contains("vibra-host"),
+        "section_dependencies must resolve renamed package names"
+    );
+    assert!(
+        all_dependencies(&renamed_manifest).contains("vibra-host"),
+        "all_dependencies must resolve renamed package names"
+    );
+
+    // 3. Crate aliases of `vibra_ir` and `vibra_host` (direct, extern crate,
+    // and grouped `self as`).
+    for alias in [
+        "use vibra_ir as ir;\nuse ir::CheckedProgram;",
+        "use vibra_ir::{self as ir, Trap};",
+        "extern crate vibra_ir as ir;",
+    ] {
+        assert!(
+            !bridge_disallowed_vibra_ir_paths(alias).is_empty(),
+            "crate alias `{alias}` must be rejected by bridge scan"
+        );
+        assert!(
+            !forbidden_native_aliases(alias).is_empty(),
+            "crate alias `{alias}` must be rejected in native crates"
+        );
+    }
+    for host_alias in [
+        "use vibra_host as h;",
+        "use vibra_host::{self as h, trace};",
+        "extern crate vibra_host as h;",
+    ] {
+        assert!(
+            !forbidden_native_aliases(host_alias).is_empty(),
+            "host crate alias `{host_alias}` must be rejected in native crates"
+        );
+    }
+
+    // 4. Trait aliases of `HostContext`.
+    for trait_alias in [
+        "use vibra_ir::authority::HostContext as HC;\nimpl HC for Refusing {}",
+        "use vibra_ir::authority::{HostContext as HC, HostRequest};",
+        "trait HC = HostContext;",
+    ] {
+        assert!(
+            has_host_context_impl_outside_tests(trait_alias),
+            "trait alias `{trait_alias}` must be rejected outside tests"
+        );
+        assert!(
+            !forbidden_native_aliases(trait_alias).is_empty(),
+            "trait alias `{trait_alias}` must be reported by alias scan"
+        );
+    }
+
+    // Harmless non-aliases are not rejected.
+    for harmless in [
+        "use vibra_ir::authority::HostContext;",
+        "fn run(h: &mut dyn HostContext) { let _ = h as &dyn HostContext; }",
+        "// use vibra_ir as ir; use HostContext as HC;",
+        "let s = \"use vibra_host as h;\";",
+        "#[cfg(test)]\nmod tests {\n    use vibra_ir::authority::HostContext as HC;\n    impl HC for Fake {}\n}\n",
+    ] {
+        assert!(
+            !has_host_context_impl_outside_tests(harmless),
+            "`{harmless}` must not trigger HostContext check"
+        );
+    }
+}
+
+/// Row `ATK-native-authority-single-path` (architecture, row I11): every host
+/// operation of native code passes the one broker.
+#[test]
+fn atk_native_authority_single_path() {
+    let root = workspace_root();
+    let graph = workspace_graph(&root);
+
+    // No native crate, `vibra-build` included, holds an implementation of
+    // `HostContext` or an alias of `vibra_ir`, `vibra_host`, or `HostContext`
+    // outside a test.
+    let mut impls = Vec::new();
+    let mut aliases = Vec::new();
+    for crate_name in NATIVE_TRACK_CRATES {
+        let mut sources = Vec::new();
+        rust_sources(
+            &root.join("crates").join(crate_name).join("src"),
+            &mut sources,
+        );
+        assert!(!sources.is_empty(), "{crate_name} has no sources");
+        for path in sources {
+            let source = std::fs::read_to_string(&path).expect("readable source");
+            if has_host_context_impl_outside_tests(&source) {
+                impls.push(path.display().to_string());
+            }
+            let non_test = outside_test_modules(&source)
+                .into_iter()
+                .map(|(_, line)| line)
+                .collect::<Vec<_>>()
+                .join("\n");
+            for alias in forbidden_native_aliases(&non_test) {
+                aliases.push(format!("{}: {alias}", path.display()));
+            }
+        }
+    }
+    assert!(
+        impls.is_empty(),
+        "a native crate implements `HostContext` outside tests:\n{}",
+        impls.join("\n")
+    );
+    assert!(
+        aliases.is_empty(),
+        "a native crate aliases `vibra_ir`, `vibra_host`, or `HostContext` \
+         outside tests:\n{}",
+        aliases.join("\n")
+    );
+
+    // `vibra-nexus` names `vibra-host` in no section, and a copy of the table
+    // with `vibra-host` added to the runtime's row fails against the manifests.
+    assert!(
+        !graph
+            .get("vibra-nexus")
+            .expect("`vibra-nexus` exists")
+            .contains("vibra-host"),
+        "`vibra-nexus` must not depend on `vibra-host` in any section"
+    );
+    let mut altered = declared_architecture();
+    altered
+        .get_mut("vibra-nexus")
+        .expect("`vibra-nexus` has a row")
+        .insert("vibra-host".to_owned());
+    let table_violations = violations(&graph, &altered);
+    assert!(
+        table_violations.iter().any(|message| {
+            message.contains("vibra-nexus") && message.contains("vibra-host")
+        }),
+        "adding `vibra-host` to `vibra-nexus` must fail against the manifests: \
+         {table_violations:?}"
+    );
+
+    let section_names = |crate_name: &str, sections: &[&str]| -> BTreeSet<String> {
+        let manifest =
+            read_manifest(&root.join("crates").join(crate_name).join("Cargo.toml"));
+        section_dependencies(&manifest, sections)
+    };
+
+    // Among the native crates other than the build driver `vibra-build`, only
+    // `vibra-nexus-bridge` names `vibra-host` in `[dependencies]` or
+    // `[build-dependencies]`.
+    let non_dev_host_dependents = NATIVE_TRACK_CRATES
+        .iter()
+        .copied()
+        .filter(|crate_name| *crate_name != "vibra-build")
+        .filter(|crate_name| {
+            section_names(crate_name, &["dependencies", "build-dependencies"])
+                .contains("vibra-host")
+        })
+        .collect::<BTreeSet<_>>();
+    assert_eq!(
+        non_dev_host_dependents,
+        BTreeSet::from([BRIDGE_CRATE]),
+        "among the native crates other than `vibra-build`, only `{BRIDGE_CRATE}` \
+         may name `vibra-host` in `[dependencies]` or `[build-dependencies]`"
+    );
+
+    // `vibra-build` names `vibra-host` in `[dependencies]` (it encodes the
+    // launch record; it is not linked into a program).
+    assert!(
+        section_names("vibra-build", &["dependencies"]).contains("vibra-host"),
+        "`vibra-build` names `vibra-host` in `[dependencies]`"
+    );
+
+    // The `[dev-dependencies]` edges to `vibra-host` among native crates are
+    // exactly those of `vibra-lower` and `vibra-nexus-eval`.
+    let dev_host_dependents = NATIVE_TRACK_CRATES
+        .iter()
+        .copied()
+        .filter(|crate_name| {
+            section_names(crate_name, &["dev-dependencies"]).contains("vibra-host")
+        })
+        .collect::<BTreeSet<_>>();
+    assert_eq!(
+        dev_host_dependents,
+        BTreeSet::from(["vibra-lower", "vibra-nexus-eval"]),
+        "among native crates, only `vibra-lower` and `vibra-nexus-eval` may name \
+         `vibra-host` in `[dev-dependencies]`"
+    );
 }
 
 #[test]
@@ -564,23 +1231,19 @@ fn a_missing_crate_is_reported() {
 #[test]
 fn no_crate_depends_on_the_archived_tree() {
     for (manifest_path, manifest) in crate_manifests(&workspace_root()) {
-        for section in DEPENDENCY_SECTIONS {
-            let Some(table) = manifest.get(*section).and_then(toml::Value::as_table)
-            else {
-                continue;
-            };
-            for (dependency, value) in table {
-                let path = value
-                    .get("path")
-                    .and_then(toml::Value::as_str)
-                    .unwrap_or_default();
-                assert!(
-                    !path.contains("archive"),
-                    "{} depends on `{dependency}` at `{path}`; `archive/pre-v1` is \
-                     evidence, never a build input",
-                    manifest_path.display()
-                );
-            }
+        for (dependency, value) in
+            section_dependency_entries(&manifest, DEPENDENCY_SECTIONS)
+        {
+            let path = value
+                .get("path")
+                .and_then(toml::Value::as_str)
+                .unwrap_or_default();
+            assert!(
+                !path.contains("archive"),
+                "{} depends on `{dependency}` at `{path}`; `archive/pre-v1` is \
+                 evidence, never a build input",
+                manifest_path.display()
+            );
         }
     }
 }
@@ -615,94 +1278,22 @@ const SEMANTIC_CRATES: &[&str] = &[
     "vibra-interp",
     "vibra-native",
     "vibra-types",
-    "vibra-diagnostics-v1",
-    "vibra-syntax-v1",
-    "vibra-ir-v1",
-    "vibra-native-v1",
     "vibra-exec",
     "vibra-actors",
     "vibra-lower",
     // It maps the execution IR to machine code from explicit inputs (the
-    // verified program, a target, and two numbers) and writes no file: the
-    // caller receives the object's bytes.
+    // verified program, a target, and the registry's minor version) and
+    // writes no file: the caller receives the object's bytes.
     "vibra-codegen",
     "vibra-nexus",
     "vibra-nexus-bridge",
     "vibra-nexus-eval",
 ];
 
-/// Every dependency, of any package, named in any dependency section.
+/// Every dependency, of any package, named in any dependency section,
+/// including target-specific sections and renamed packages.
 fn all_dependencies(manifest: &toml::Table) -> BTreeSet<String> {
-    let mut found = BTreeSet::new();
-    for section in DEPENDENCY_SECTIONS {
-        if let Some(table) = manifest.get(*section).and_then(toml::Value::as_table) {
-            found.extend(table.keys().cloned());
-        }
-    }
-    found
-}
-
-/// The v1 toolchain-owned native code crate, which Nexus calls.
-const NATIVE_CRATE: &str = "vibra-native-v1";
-
-#[test]
-fn only_nexus_runs_the_v1_native_code() {
-    let graph = workspace_graph(&workspace_root());
-    let dependents = graph
-        .iter()
-        .filter(|(_, edges)| edges.contains(NATIVE_CRATE))
-        .map(|(name, _)| name.as_str())
-        .collect::<BTreeSet<_>>();
-    assert_eq!(
-        dependents,
-        // Nexus hands the native code a view of its value store (N7).
-        BTreeSet::from(["vibra-nexus"]),
-        "Nexus calls the v1 native code, and nothing else does"
-    );
-    let own = graph.get(NATIVE_CRATE).expect("the native crate exists");
-    assert_eq!(
-        own,
-        &BTreeSet::from(["vibra-ir-v1".to_owned()]),
-        "the native code depends on the closed tables of `vibra-ir-v1` and on nothing else"
-    );
-}
-
-/// The v1 host provider crate. Only the native track may call it. The
-/// language phases never do: a host operation is bound only by the registry
-/// symbol and signature that the checked IR records.
-const HOST_CRATE: &str = "vibra-host-v1";
-
-#[test]
-fn only_the_native_track_depends_on_the_v1_host_provider() {
-    let graph = workspace_graph(&workspace_root());
-    let dependents = graph
-        .iter()
-        .filter(|(_, edges)| edges.contains(HOST_CRATE))
-        .map(|(name, _)| name.as_str())
-        .collect::<BTreeSet<_>>();
-    let permitted = BTreeSet::from([
-        // Nexus performs a native program's host operations, and the
-        // reference stepper's tests hand it a host world.
-        "vibra-nexus",
-        // The launcher's `system` profile builds the system provider, and
-        // its `harness` profile a world provider.
-        "vibra-nexus-bridge",
-        "vibra-nexus-eval",
-    ]);
-    assert!(
-        dependents.is_subset(&permitted),
-        "{dependents:?} depend on `{HOST_CRATE}`; only {permitted:?} may"
-    );
-    let own = graph.get(HOST_CRATE).expect("the host crate exists");
-    assert_eq!(
-        own,
-        &BTreeSet::from([
-            "vibra-diagnostics-v1".to_owned(),
-            "vibra-ir-v1".to_owned(),
-            "vibra-syntax-v1".to_owned()
-        ]),
-        "the host provider reads the registry and the reader's data and nothing above them"
-    );
+    section_dependencies(manifest, DEPENDENCY_SECTIONS)
 }
 
 /// Filesystem entry points a semantic crate must not name.
@@ -1021,49 +1612,83 @@ fn only_the_bridge_and_the_file_scope_adapter_contain_unsafe() {
     );
 }
 
-/// The test directories whose platform decisions read the file-scope
-/// adapter's one capability function, `vibra_fs_scope::supported`.
-const CAPABILITY_TEST_DIRECTORIES: &[&str] = &[
-    "crates/vibra-host/tests",
-    "crates/vibra-workspace/tests",
-    "crates/vibra-fs-scope/tests",
-    "crates/vibra-cli/tests",
+/// The test directories whose platform decisions read a capability function,
+/// each with the function: the file-scope adapter's for the directory driver,
+/// and the build's for a native target.
+const CAPABILITY_TEST_DIRECTORIES: &[(&str, &str)] = &[
+    ("crates/vibra-host/tests", "vibra_fs_scope::supported"),
+    ("crates/vibra-workspace/tests", "vibra_fs_scope::supported"),
+    ("crates/vibra-fs-scope/tests", "vibra_fs_scope::supported"),
+    ("crates/vibra-cli/tests", "vibra_fs_scope::supported"),
+    ("crates/vibra-build/tests", "vibra_build::native_target"),
+    (
+        "crates/vibra-conformance/tests",
+        "vibra_build::native_target",
+    ),
+];
+
+/// The lines that may name a platform, each with its file and why: they decide
+/// no test.
+const PLATFORM_LINES: &[(&str, &str, &str)] = &[
+    (
+        "crates/vibra-build/tests/it/command.rs",
+        concat!("let name = if cfg!", "(windows) {"),
+        "the file name of a static archive",
+    ),
+    (
+        "crates/vibra-build/tests/it/command.rs",
+        concat!("let expected = if cfg!", "(windows) {"),
+        "the expected answer of the capability function itself",
+    ),
 ];
 
 /// Row `ATK-capability-one-function`: no test under
-/// [`CAPABILITY_TEST_DIRECTORIES`] decides by `cfg!(windows)` or
-/// `cfg!(unix)`, in code or prose, so whether the directory driver exists has
-/// one answer, `vibra_fs_scope::supported`. A `#[cfg(...)]` attribute that
-/// selects how a helper makes an object is not a decision and stays.
+/// [`CAPABILITY_TEST_DIRECTORIES`] decides by the platform through the macro
+/// `cfg!`, in code or prose, so whether the directory driver or a native target
+/// exists has one answer, that of the directory's function. A `#[cfg(...)]`
+/// attribute that selects how a helper makes an object is not a decision and
+/// stays, and so do [`PLATFORM_LINES`].
 #[test]
 fn every_platform_decision_of_a_test_reads_the_capability() {
+    // Written in two parts, because this file is scanned too.
+    let decisions = ["(windows)", "(unix)"].map(|platform| format!("cfg!{platform}"));
     let root = workspace_root();
     let mut found = Vec::new();
-    for directory in CAPABILITY_TEST_DIRECTORIES {
+    let mut allowed = Vec::new();
+    for (directory, capability) in CAPABILITY_TEST_DIRECTORIES {
         let mut sources = Vec::new();
         rust_sources(&root.join(directory), &mut sources);
         assert!(!sources.is_empty(), "{directory} holds tests");
         for path in sources {
             let source = std::fs::read_to_string(&path).expect("readable source");
             for (number, line) in source.lines().enumerate() {
-                if line.contains("cfg!(windows)") || line.contains("cfg!(unix)") {
-                    found.push(format!(
-                        "{}:{}: {}",
+                if !decisions.iter().any(|decision| line.contains(decision)) {
+                    continue;
+                }
+                let line = line.trim();
+                let exception = PLATFORM_LINES.iter().position(|(file, text, _)| {
+                    path == root.join(file) && line == *text
+                });
+                match exception {
+                    Some(exception) => allowed.push(exception),
+                    None => found.push(format!(
+                        "{}:{}: {line}: ask `{capability}`",
                         path.display(),
                         number + 1,
-                        line.trim()
-                    ));
+                    )),
                 }
             }
         }
     }
     assert!(
         found.is_empty(),
-        "a test decides by platform instead of `vibra_fs_scope::supported()`:\n{}",
+        "a test decides by platform instead of by its capability function:\n{}",
         found.join("\n")
     );
+    allowed.sort_unstable();
+    let each: Vec<usize> = (0..PLATFORM_LINES.len()).collect();
+    assert_eq!(allowed, each, "each exception is one line");
 }
-
 #[test]
 fn the_unsafe_scan_reads_code_only() {
     assert!(names_token(&code_only("let x = unsafe { f() };"), "unsafe"));
@@ -1160,45 +1785,226 @@ fn lints_are_the_workspace_lints_except_for_unsafe(crate_name: &str) {
     );
 }
 
+/// Expands one Rust path tree (such as `arena::{class, kind}` or `Trap`) into
+/// its leaf segment lists.
+fn expand_use_tree(tree: &str, prefix: &[String], out: &mut Vec<Vec<String>>) {
+    let tree = tree.trim();
+    if tree.is_empty() {
+        return;
+    }
+    if let Some(inner) = tree.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
+        let mut depth = 0usize;
+        let mut start = 0usize;
+        for (index, ch) in inner.char_indices() {
+            match ch {
+                '{' => depth += 1,
+                '}' => depth = depth.saturating_sub(1),
+                ',' if depth == 0 => {
+                    expand_use_tree(&inner[start..index], prefix, out);
+                    start = index + 1;
+                }
+                _ => {}
+            }
+        }
+        expand_use_tree(&inner[start..], prefix, out);
+        return;
+    }
+    if let Some(brace) = tree.find('{') {
+        let head = tree[..brace].trim().trim_end_matches("::").trim();
+        let mut next_prefix = prefix.to_vec();
+        for segment in head.split("::").map(str::trim).filter(|s| !s.is_empty()) {
+            next_prefix.push(segment.to_owned());
+        }
+        expand_use_tree(&tree[brace..], &next_prefix, out);
+        return;
+    }
+    let without_alias = tree.split(" as ").next().unwrap_or(tree).trim();
+    let mut segments = prefix.to_vec();
+    for segment in without_alias
+        .split("::")
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "self")
+    {
+        segments.push(segment.to_owned());
+    }
+    if !segments.is_empty() {
+        out.push(segments);
+    }
+}
+
+/// Whether `segments` (the path after `vibra_ir::`) lies inside the modules
+/// and names the bridge may reference: `arena`, `authority`, `trap`, `origin`,
+/// `external::host`, and the one name `external::IntegerType`.
+fn bridge_allows_vibra_ir_path(segments: &[String]) -> bool {
+    let Some(first) = segments.first().map(String::as_str) else {
+        return false;
+    };
+    match first {
+        "arena" | "authority" | "trap" | "Trap" | "origin" | "SourceOrigin" => true,
+        "external" => match segments.get(1).map(String::as_str) {
+            Some("host") => true,
+            Some("IntegerType") => segments.len() == 2 || segments.len() == 3,
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// Every `vibra_ir::...` path in `source` (comments and strings excluded) that
+/// falls outside the modules the bridge may name.
+fn bridge_disallowed_vibra_ir_paths(source: &str) -> Vec<String> {
+    let code = code_only(source);
+    let is_ident = |c: char| c.is_alphanumeric() || c == '_';
+    let mut paths = Vec::new();
+    let mut search = 0usize;
+    while let Some(offset) = code[search..].find("vibra_ir::") {
+        let start = search + offset;
+        let before_ok = !code[..start].chars().next_back().is_some_and(is_ident);
+        let after = start + "vibra_ir::".len();
+        search = after;
+        if !before_ok {
+            continue;
+        }
+        // Read either a grouped tree (`...::{...}`) or a single qualified path.
+        let rest = &code[after..];
+        let mut end = 0usize;
+        let mut depth = 0usize;
+        let bytes = rest.as_bytes();
+        while end < bytes.len() {
+            let ch = bytes[end] as char;
+            if depth > 0 {
+                match ch {
+                    '{' => depth += 1,
+                    '}' => {
+                        depth -= 1;
+                        end += 1;
+                        if depth == 0 {
+                            break;
+                        }
+                        continue;
+                    }
+                    _ => {}
+                }
+                end += 1;
+            } else if ch == '{' {
+                depth = 1;
+                end += 1;
+            } else if is_ident(ch)
+                || ch == ':'
+                || ch == '*'
+                || (ch.is_whitespace() && rest[end..].trim_start().starts_with('{'))
+            {
+                end += 1;
+            } else {
+                break;
+            }
+        }
+        expand_use_tree(&rest[..end], &[], &mut paths);
+    }
+    let mut disallowed: Vec<String> = paths
+        .into_iter()
+        .filter(|segments| !bridge_allows_vibra_ir_path(segments))
+        .map(|segments| format!("vibra_ir::{}", segments.join("::")))
+        .collect();
+    for alias in forbidden_native_aliases(source) {
+        if alias.contains("vibra_ir") {
+            disallowed.push(alias);
+        }
+    }
+    disallowed
+}
+
+#[test]
+fn a_disallowed_vibra_ir_module_in_the_bridge_is_reported() {
+    for allowed in [
+        "use vibra_ir::arena::{class, kind};",
+        "use vibra_ir::authority::HostContext;",
+        "use vibra_ir::Trap;",
+        "use vibra_ir::SourceOrigin;",
+        "use vibra_ir::external::host::HostOp;",
+        "use vibra_ir::external::IntegerType;",
+        "use vibra_ir::{SourceOrigin, Trap};",
+    ] {
+        assert!(
+            bridge_disallowed_vibra_ir_paths(allowed).is_empty(),
+            "`{allowed}` should be allowed"
+        );
+    }
+    assert_eq!(
+        bridge_disallowed_vibra_ir_paths("use vibra_ir::CheckedProgram;"),
+        ["vibra_ir::CheckedProgram"]
+    );
+    assert_eq!(
+        bridge_disallowed_vibra_ir_paths("use vibra_ir::external::FloatType;"),
+        ["vibra_ir::external::FloatType"]
+    );
+    assert_eq!(
+        bridge_disallowed_vibra_ir_paths(
+            "use vibra_ir::external::compiler::IntegerType;"
+        ),
+        ["vibra_ir::external::compiler::IntegerType"]
+    );
+    assert_eq!(
+        bridge_disallowed_vibra_ir_paths("use vibra_ir::external::CompilerIntrinsic;"),
+        ["vibra_ir::external::CompilerIntrinsic"]
+    );
+    assert_eq!(
+        bridge_disallowed_vibra_ir_paths("use vibra_ir::{Expr, Trap};"),
+        ["vibra_ir::Expr"]
+    );
+}
+
 #[test]
 fn the_bridge_carries_no_compiler_ir() {
     let root = workspace_root();
     let manifest =
         read_manifest(&root.join("crates").join(BRIDGE_CRATE).join("Cargo.toml"));
-    let section = |name: &str| -> BTreeSet<String> {
-        manifest
-            .get(name)
-            .and_then(toml::Value::as_table)
-            .map(|table| table.keys().cloned().collect())
-            .unwrap_or_default()
-    };
+    let section =
+        |name: &str| -> BTreeSet<String> { section_dependencies(&manifest, &[name]) };
     assert_eq!(
         section("dependencies"),
         BTreeSet::from([
-            "vibra-host-v1".to_owned(),
-            "vibra-ir-v1".to_owned(),
-            "vibra-nexus".to_owned()
+            "vibra-host".to_owned(),
+            "vibra-ir".to_owned(),
+            "vibra-nexus".to_owned(),
         ]),
-        "the archive's dependencies are the runtime, the host provider, and the closed registries"
+        "the archive's dependencies are the runtime, the vocabulary of `vibra-ir`, \
+         and `vibra-host`"
     );
     assert!(section("build-dependencies").is_empty());
     assert!(
         section("dev-dependencies").is_subset(&BTreeSet::from([
             // Itself, for the library feature its tests link under.
             BRIDGE_CRATE.to_owned(),
-            "vibra-diagnostics-v1".to_owned(),
+            "vibra-diagnostics".to_owned(),
             "vibra-exec".to_owned(),
             "vibra-nexus-eval".to_owned()
         ])),
-        "tests may use the stepper, the execution IR, and spans"
+        "tests may use the stepper, the execution IR, and the spans and \
+         diagnostic codes its programs and expectations take"
     );
-    let compiler = [
-        "vibra-exec",
-        "vibra-lower",
-        "vibra-types",
-        "vibra-syntax",
-        "vibra-syntax-v1",
-    ];
+
+    let mut bridge_sources = Vec::new();
+    rust_sources(
+        &root.join("crates").join(BRIDGE_CRATE).join("src"),
+        &mut bridge_sources,
+    );
+    assert!(!bridge_sources.is_empty(), "{BRIDGE_CRATE} has no sources");
+    let mut disallowed = Vec::new();
+    for path in bridge_sources {
+        let source = std::fs::read_to_string(&path).expect("readable source");
+        for item in bridge_disallowed_vibra_ir_paths(&source) {
+            disallowed.push(format!("{} names `{item}`", path.display()));
+        }
+    }
+    assert!(
+        disallowed.is_empty(),
+        "`{BRIDGE_CRATE}` may name only `arena`, `authority`, `trap`, `origin`, \
+         `external::host`, and `external::IntegerType` of `vibra-ir`:\n{}",
+        disallowed.join("\n")
+    );
+
+    let compiler = ["vibra-exec", "vibra-lower", "vibra-types", "vibra-syntax"];
     for (name, edges) in workspace_graph(&root) {
         if name == "vibra-nexus" {
             assert!(

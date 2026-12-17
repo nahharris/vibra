@@ -58,17 +58,21 @@ Proposed: `vibra_ir::arena::kind::GRANT`; `vibra_exec::EntryParam`;
    its source.
 3. `vibra-nexus`: the context holds a table of the tokens installed for
    this run; `install_grant(token)` allocates the sealed object naming the
-   next index; `token_of(ref)` answers the token or the defect trap when
-   the object is not sealed or its index is not in the table. The store's
-   build path refuses the sealed kind. Invariant: a token's bytes are
-   never written into the arena.
+   next index; `token_of(ref)` answers the token, or the trap
+   `@runtime.invalidHostValue` when the value is no sealed object or its
+   index is not in the table. The store's build path refuses the sealed
+   kind, and the store neither reads nor writes a cell of a sealed object:
+   each is the trap `@runtime.invalidCheckedProgram`. Invariant: a token's
+   bytes are never written into the arena.
 4. `vibra-nexus::entry::Run`, an `Entry`: builds the context on the given
    `HostContext` with the limit; for each parameter installs the bound
    token, or builds `some` or `none` through the recorded indices, or
-   answers the defect trap when a required leaf has no binding; enters
-   the entry's frame; calls `run` with the quota until the outcome is not
-   a yield; maps a completed run whose value is a `U8` scalar to
-   `Returned`, a completed run whose value is anything else to the trap
+   answers the trap `@runtime.invalidHostValue` with no origin when a
+   required leaf has no binding; enters the entry's frame; calls `run`
+   with the quota until the outcome is not a yield; maps a completed run
+   whose value is an `ExitCode`, a wrapper object whose one cell is a
+   `U8`, to `Returned` of that code, and releases the wrapper; a completed
+   run whose value is anything else to the trap
    `@runtime.invalidCheckedProgram` with no origin, as the interpreter's
    entry does, a trap to its code and the origin record its ordinal
    names, exhaustion to `MemoryExhausted`. Invariant: `Run` is generic in
@@ -92,8 +96,8 @@ validation block builds and tests those two crates unchanged.
 | Row | Kind | Input | Expected | Specification |
 | --- | --- | --- | --- | --- |
 | `ATK-native-verify-grant` | negative | one hand-built program per negative position of the entry's parameters, and one that builds the sealed kind | each rejected for exactly its kind; the accepted twins pass | 06: "The verifier checks references; function, block, and resume ranges; arities and classes; and slot ownership on every path: no read of an empty slot, no write over a full slot without a release, and no consumed operand used twice." |
-| `ATK-native-grant-forged` | negative | an unverified program, stepped directly, that builds the sealed kind and one that reads a tuple as a grant | the defect trap at the build and at `token_of`; no token is answered | 03 Effects |
-| `Run` at each ending | positive | hand-built entries that return a code, return a non-`U8` value, trap, and exhaust the limit, each at a quota of one and unbounded | `Returned`; `@runtime.invalidCheckedProgram` with no origin; the trap with its origin record; `MemoryExhausted`; equal at both quotas | 06 Entry outcome |
+| `ATK-native-grant-forged` | negative | an unverified program, stepped directly, that builds the sealed kind and one that reads a tuple as a grant | `@runtime.invalidCheckedProgram` at the build and `@runtime.invalidHostValue` at `token_of`; no token is answered | 03 Effects |
+| `Run` at each ending | positive | hand-built entries that return an `ExitCode`, return a value that is no `ExitCode`, trap, and exhaust the limit, each at a quota of one and unbounded | `Returned`, and nothing left live; `@runtime.invalidCheckedProgram` with no origin; the trap with its origin record; `MemoryExhausted`; equal at both quotas | 06 Entry outcome |
 | an optional leaf | positive | an entry that tests its `Option` parameter, bound and absent | the `some` and the `none` branch | 04 Startup order |
 | a grant survives transfers | positive | a grant passed through a call, a tail call, and a return | `token_of` answers the installed token | 06 Native execution |
 | the generator still rejects | negative | a verified program with parameters, to `emit` | unsupported, naming the kind; no object | 06: "It MUST reject an unsupported instruction and MUST NOT emit partial code." |
@@ -119,7 +123,9 @@ Read: all exit 0. Platforms: the three, every row.
 ## Stays unavailable
 
 A host operation through a grant (21); an entry with parameters in
-generated code (16).
+generated code (16). An entry parameter that is a record of leaves
+(`@name.field`): the slice's entry has leaf parameters only, and the
+lowering refuses the other.
 
 ## Excluded
 

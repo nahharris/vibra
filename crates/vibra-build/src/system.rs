@@ -65,30 +65,49 @@ pub(crate) fn entry_names(path: &Path) -> Vec<String> {
     names
 }
 
-fn io_error(action: &'static str, path: &Path, error: &std::io::Error) -> BuildError {
-    BuildError::Io {
-        action,
-        path: path.to_owned(),
-        message: error.to_string(),
+/// The target whose build owns these filesystem operations.
+pub(crate) struct BuildFiles<'a> {
+    pub(crate) target: &'a str,
+    pub(crate) triple: &'a str,
+}
+
+impl BuildFiles<'_> {
+    fn io_error(
+        &self,
+        action: &'static str,
+        path: &Path,
+        error: &std::io::Error,
+    ) -> BuildError {
+        BuildError::Io {
+            target: self.target.to_owned(),
+            triple: self.triple.to_owned(),
+            action,
+            path: path.to_owned(),
+            message: error.to_string(),
+        }
     }
-}
 
-pub(crate) fn create_dir_all(path: &Path) -> Result<(), BuildError> {
-    std::fs::create_dir_all(path)
-        .map_err(|error| io_error("create the directory", path, &error))
-}
+    pub(crate) fn create_dir_all(&self, path: &Path) -> Result<(), BuildError> {
+        std::fs::create_dir_all(path)
+            .map_err(|error| self.io_error("create the directory", path, &error))
+    }
 
-pub(crate) fn write_file(path: &Path, bytes: &[u8]) -> Result<(), BuildError> {
-    std::fs::write(path, bytes)
-        .map_err(|error| io_error("write the file", path, &error))
-}
+    pub(crate) fn write_file(
+        &self,
+        path: &Path,
+        bytes: &[u8],
+    ) -> Result<(), BuildError> {
+        std::fs::write(path, bytes)
+            .map_err(|error| self.io_error("write the file", path, &error))
+    }
 
-/// Removes a file; a file that is not there is not an error.
-pub(crate) fn remove_file(path: &Path) -> Result<(), BuildError> {
-    match std::fs::remove_file(path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(io_error("remove the file", path, &error)),
+    /// Removes a file; a file that is not there is not an error.
+    pub(crate) fn remove_file(&self, path: &Path) -> Result<(), BuildError> {
+        match std::fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(self.io_error("remove the file", path, &error)),
+        }
     }
 }
 

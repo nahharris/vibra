@@ -5,6 +5,9 @@
 //! for each instruction, a status check after every call, and the terminators
 //! the bridge documents. Nothing is cached in a register across a routine call
 //! and the context pointer is only ever passed back to a routine.
+//!
+//! [`CALLS`] is the table of the routines each kind is emitted as, and an arm
+//! names a routine only through `routine!`, under its own kind.
 
 use std::collections::BTreeMap;
 
@@ -14,28 +17,29 @@ use cranelift_codegen::ir::{
     types,
 };
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
-use cranelift_module::Module;
+use cranelift_module::{DataId, Module};
 use vibra_exec::{
-    Block, BlockId, Callee, Function, Inst, IntOp, ObjectKind, ScalarClass, ScalarOp,
-    Slot, Terminator,
+    Block, BlockId, Callee, Function, Inst, InstKind, IntOp, ObjectKind, ReplyShape,
+    ScalarClass, ScalarOp, Slot, Terminator,
 };
-use vibra_ir_v1::boundary::TrapCode;
-use vibra_ir_v1::external::NumericType;
+use vibra_ir::Trap;
+use vibra_ir::external::host::HostOp;
+use vibra_ir::external::{CompilerIntrinsic, IntegerType};
 use vibra_nexus_bridge::{
-    CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, INT_TYPE_I8, INT_TYPE_I16,
-    INT_TYPE_I32, INT_TYPE_I64, INT_TYPE_U8, INT_TYPE_U16, INT_TYPE_U32, INT_TYPE_U64,
-    KIND_ARRAY, KIND_ENUM, KIND_RECORD, KIND_TUPLE, KIND_UNION, KIND_WRAPPER,
-    MAX_SWITCH_TARGETS, OP_I64_ADD, OP_I64_EQ, OP_I64_LT_S, OP_I64_SUB, OP_INT_ADD,
-    OP_INT_DIV, OP_INT_EQUAL, OP_INT_LESS, OP_INT_MUL, OP_INT_REM, OP_INT_SHIFT_LEFT,
-    OP_INT_SHIFT_RIGHT, OP_INT_SUB, STATUS_PROCEED, int_op_code,
+    CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, HOST_OPERATIONS, INT_TYPE_I8,
+    INT_TYPE_I16, INT_TYPE_I32, INT_TYPE_I64, INT_TYPE_U8, INT_TYPE_U16, INT_TYPE_U32,
+    INT_TYPE_U64, INTRINSICS, KIND_LIST, KIND_RECORD, KIND_TUPLE, KIND_VARIANT,
+    KIND_WRAPPER, MAX_SWITCH_TARGETS, OP_I64_ADD, OP_I64_EQ, OP_I64_LT_S, OP_I64_SUB,
+    OP_INT_ADD, OP_INT_DIV, OP_INT_EQUAL, OP_INT_LESS, OP_INT_MUL, OP_INT_REM,
+    OP_INT_SHIFT_LEFT, OP_INT_SHIFT_RIGHT, OP_INT_SUB, STATUS_PROCEED, int_op_code,
+    trap_number,
 };
 
 use crate::error::EmitError;
 use crate::services::Services;
 
 /// The `nexus_op` code of `op`: the generator's one mapping, with no wildcard.
-/// The generator's tests hold it to the bridge's decoding. A floating-point type has no integer operation, so
-/// its code names no operation (the verifier refuses the program first).
+/// The generator's tests hold it to the bridge's decoding.
 #[must_use]
 pub const fn op_code(op: ScalarOp) -> u32 {
     match op {
@@ -43,7 +47,7 @@ pub const fn op_code(op: ScalarOp) -> u32 {
         ScalarOp::I64Sub => OP_I64_SUB,
         ScalarOp::I64Eq => OP_I64_EQ,
         ScalarOp::I64LtS => OP_I64_LT_S,
-        ScalarOp::Int(operation, numeric) => int_op_code(
+        ScalarOp::Int(operation, integer) => int_op_code(
             match operation {
                 IntOp::Add => OP_INT_ADD,
                 IntOp::Sub => OP_INT_SUB,
@@ -55,20 +59,142 @@ pub const fn op_code(op: ScalarOp) -> u32 {
                 IntOp::Equal => OP_INT_EQUAL,
                 IntOp::Less => OP_INT_LESS,
             },
-            match numeric {
-                NumericType::I8 => INT_TYPE_I8,
-                NumericType::I16 => INT_TYPE_I16,
-                NumericType::I32 => INT_TYPE_I32,
-                NumericType::I64 => INT_TYPE_I64,
-                NumericType::U8 => INT_TYPE_U8,
-                NumericType::U16 => INT_TYPE_U16,
-                NumericType::U32 => INT_TYPE_U32,
-                NumericType::U64 => INT_TYPE_U64,
-                // Unreachable for a verified program.
-                NumericType::F32 | NumericType::F64 => u32::MAX,
+            match integer {
+                IntegerType::I8 => INT_TYPE_I8,
+                IntegerType::I16 => INT_TYPE_I16,
+                IntegerType::I32 => INT_TYPE_I32,
+                IntegerType::I64 => INT_TYPE_I64,
+                IntegerType::U8 => INT_TYPE_U8,
+                IntegerType::U16 => INT_TYPE_U16,
+                IntegerType::U32 => INT_TYPE_U32,
+                IntegerType::U64 => INT_TYPE_U64,
             },
         ),
     }
+}
+
+/// The routines of the bridge the arm of each kind of [`crate::GENERATED`]
+/// calls, by name, in the order of that list. A kind whose arm chooses between
+/// two routines lists both. `Jump`, which is a jump inside the step function,
+/// lists none, and so does `EntryParams`, which has no arm: the parameters of
+/// the entry are slots of its frame, and no code is emitted for them. `Await`
+/// is a Call or a TailCall whose callee is a plan, so its two routines are
+/// named in the arms of those two terminators, under the plan callee.
+///
+/// An arm names a routine only through `routine!`, which names the arm's kind
+/// and compiles only when this table lists the routine under the kind. Each
+/// routine of the bridge's `ROUTINES` names the methods of the context it
+/// performs its instruction through, so this table gives the methods generated
+/// code performs each kind through; the generator's tests hold them to the
+/// methods the stepper's arm of the same kind calls.
+pub const CALLS: &[(InstKind, &[&str])] = &[
+    (InstKind::Scalar, &["nexus_scalar"]),
+    (InstKind::Constant, &["nexus_constant"]),
+    (InstKind::Copy, &["nexus_copy"]),
+    (InstKind::Move, &["nexus_move"]),
+    (InstKind::Drop, &["nexus_drop"]),
+    (InstKind::Op, &["nexus_op"]),
+    (InstKind::Intrinsic, &["nexus_intrinsic"]),
+    (InstKind::Build, &["nexus_build"]),
+    (InstKind::Cell, &["nexus_cell"]),
+    (InstKind::Variant, &["nexus_variant"]),
+    (InstKind::Function, &["nexus_function"]),
+    (InstKind::Plan, &["nexus_plan"]),
+    (InstKind::Jump, &[]),
+    (InstKind::Branch, &["nexus_branch"]),
+    (InstKind::Switch, &["nexus_switch"]),
+    (InstKind::Call, &["nexus_call", "nexus_call_value"]),
+    (
+        InstKind::TailCall,
+        &["nexus_tail_call", "nexus_tail_call_value"],
+    ),
+    (InstKind::Host, &["nexus_host"]),
+    (InstKind::Global, &["nexus_global"]),
+    (InstKind::Return, &["nexus_ret"]),
+    (InstKind::Trap, &["nexus_trap"]),
+    (InstKind::EntryParams, &[]),
+    (InstKind::Await, &["nexus_await", "nexus_tail_await"]),
+];
+
+const fn same(left: &[u8], right: &[u8]) -> bool {
+    match (left, right) {
+        ([], []) => true,
+        ([first, left @ ..], [second, right @ ..]) => {
+            *first == *second && same(left, right)
+        }
+        _ => false,
+    }
+}
+
+/// Whether [`CALLS`] lists `routine` under `kind`.
+const fn lists(kind: InstKind, routine: &str) -> bool {
+    let mut rows = CALLS;
+    while let [(listed, routines), rest @ ..] = rows {
+        if same(listed.name().as_bytes(), kind.name().as_bytes()) {
+            let mut routines: &[&str] = routines;
+            while let [first, others @ ..] = routines {
+                if same(first.as_bytes(), routine.as_bytes()) {
+                    return true;
+                }
+                routines = others;
+            }
+        }
+        rows = rest;
+    }
+    false
+}
+
+/// The name of a routine, from the arm of a kind. It compiles only when
+/// [`CALLS`] lists the routine under the kind.
+macro_rules! routine {
+    ($kind:ident, $name:literal) => {{
+        const {
+            assert!(
+                lists(InstKind::$kind, $name),
+                "`CALLS` does not list this routine under this kind"
+            );
+        }
+        $name
+    }};
+}
+
+/// The number `nexus_intrinsic` takes for `row`: its position in the bridge's
+/// list of the rows the context executes, and `None` for a row outside it.
+pub(crate) fn row_number(row: CompilerIntrinsic) -> Option<u32> {
+    let position = INTRINSICS.iter().position(|listed| *listed == row)?;
+    u32::try_from(position).ok()
+}
+
+/// The number `nexus_host` takes for `op`: its position in the bridge's list of
+/// the operations the runtime performs, and `None` for one outside it.
+fn operation_number(op: HostOp) -> Option<u32> {
+    let position = HOST_OPERATIONS.iter().position(|listed| *listed == op)?;
+    u32::try_from(position).ok()
+}
+
+/// The words `nexus_host` reads a reply shape as: the count of the cases of the
+/// operation's error type, the index of `Result.ok`, the index of `Result.err`,
+/// and the index of each case in the order the registry lists them.
+fn shape_words(op: HostOp, shape: &ReplyShape) -> Result<Vec<u32>, EmitError> {
+    let cases = op.row().error.cases();
+    let length =
+        u32::try_from(cases.len()).map_err(|_| EmitError::TooLarge("a reply shape"))?;
+    let mut words = vec![length, shape.ok, shape.err];
+    for case in cases {
+        let index = shape
+            .cases
+            .iter()
+            .find(|(name, _)| *name == case)
+            .map(|(_, index)| *index)
+            .ok_or_else(|| {
+                EmitError::Contract(format!(
+                    "a reply shape of `{}` without `{case}` passed verification",
+                    op.symbol()
+                ))
+            })?;
+        words.push(index);
+    }
+    Ok(words)
 }
 
 const NO_ARGS: [BlockArg; 0] = [];
@@ -77,16 +203,20 @@ const NO_ARGS: [BlockArg; 0] = [];
 /// tests that read the Cranelift IR.
 pub(crate) type Callees = BTreeMap<u32, &'static str>;
 
+/// The operand list or the reply shape each global value of a function
+/// addresses, by the number of the global value, for the tests that read the
+/// Cranelift IR.
+pub(crate) type Operands = BTreeMap<u32, Vec<u32>>;
+
 /// Translates `function` into `func`, whose signature is the step signature.
-/// `symbols` is the program's required host symbols, in first-use order.
+/// Answers the operand lists and the reply shapes the function addresses.
 pub(crate) fn translate(
     services: &mut Services<'_>,
-    symbols: &[&'static str],
     function: &Function,
     func: &mut ir::Function,
     builder_context: &mut FunctionBuilderContext,
     callees: &mut Callees,
-) -> Result<(), EmitError> {
+) -> Result<Operands, EmitError> {
     let frontend = services.module.isa().frontend_config();
     let pointer = services.module.isa().pointer_type();
     let mut builder = FunctionBuilder::new(func, builder_context);
@@ -115,8 +245,6 @@ pub(crate) fn translate(
     let mut translator = Translator {
         builder,
         services,
-        symbols,
-        function,
         pointer,
         ctx,
         dispatch,
@@ -124,6 +252,7 @@ pub(crate) fn translate(
         blocks,
         refs: BTreeMap::new(),
         callees,
+        operands: Operands::new(),
     };
 
     // The entry hands `resume` to the one switch of the function.
@@ -149,11 +278,10 @@ pub(crate) fn translate(
     translator.builder.ins().br_table(target, jump_table);
 
     translator.builder.switch_to_block(invalid);
-    let code = u32::try_from(TrapCode::InvalidCheckedProgram.code())
-        .map_err(|_| EmitError::TooLarge("a trap code"))?;
-    let code = translator.imm32(code);
-    let origin = translator.imm32(0);
-    let trapped = translator.call("nexus_trap", &[ctx, code, origin])?;
+    let code = trap_number(Trap::InvalidCheckedProgram);
+    let (code, origin) = (translator.imm32(code), translator.imm32(0));
+    let trapped =
+        translator.call(routine!(Trap, "nexus_trap"), &[ctx, code, origin])?;
     translator.builder.ins().return_(&[trapped]);
 
     translator.builder.switch_to_block(exit);
@@ -164,14 +292,12 @@ pub(crate) fn translate(
     }
     translator.builder.seal_all_blocks();
     translator.builder.finalize(frontend);
-    Ok(())
+    Ok(translator.operands)
 }
 
 struct Translator<'a, 'm, 'f> {
     builder: FunctionBuilder<'f>,
     services: &'a mut Services<'m>,
-    symbols: &'a [&'static str],
-    function: &'a Function,
     pointer: Type,
     ctx: Value,
     dispatch: Label,
@@ -179,6 +305,7 @@ struct Translator<'a, 'm, 'f> {
     blocks: Vec<Label>,
     refs: BTreeMap<&'static str, FuncRef>,
     callees: &'a mut Callees,
+    operands: Operands,
 }
 
 /// A `u32` as the sign-extended immediate Cranelift expects for an `i32`.
@@ -220,12 +347,24 @@ impl Translator<'_, '_, '_> {
             return Ok((null, length));
         }
         let id = self.services.lists.get(self.services.module, values)?;
+        Ok((self.address(id, values), length))
+    }
+
+    /// The pointer to the reply shape of `op` in read-only data.
+    fn shape(&mut self, op: HostOp, shape: &ReplyShape) -> Result<Value, EmitError> {
+        let words = shape_words(op, shape)?;
+        let id = self.services.shapes.get(self.services.module, &words)?;
+        Ok(self.address(id, &words))
+    }
+
+    /// The address of the data object `id`, which holds `words`.
+    fn address(&mut self, id: DataId, words: &[u32]) -> Value {
         let global = self
             .services
             .module
             .declare_data_in_func(id, self.builder.func);
-        let address = self.builder.ins().symbol_value(self.pointer, global);
-        Ok((address, length))
+        self.operands.insert(global.as_u32(), words.to_vec());
+        self.builder.ins().symbol_value(self.pointer, global)
     }
 
     fn routine(&mut self, name: &'static str) -> Result<(FuncRef, usize), EmitError> {
@@ -314,23 +453,26 @@ impl Translator<'_, '_, '_> {
                 };
                 let (dst, class) = (self.imm32(dst.0), self.imm32(class));
                 let bits = self.imm64(*bits);
-                self.checked("nexus_scalar", &[ctx, dst, class, bits])
+                self.checked(routine!(Scalar, "nexus_scalar"), &[ctx, dst, class, bits])
             }
             Inst::Constant { dst, constant } => {
                 let (dst, constant) = (self.imm32(dst.0), self.imm32(constant.0));
-                self.checked("nexus_constant", &[ctx, dst, constant])
+                self.checked(
+                    routine!(Constant, "nexus_constant"),
+                    &[ctx, dst, constant],
+                )
             }
             Inst::Copy { dst, src } => {
                 let (dst, src) = (self.imm32(dst.0), self.imm32(src.0));
-                self.checked("nexus_copy", &[ctx, dst, src])
+                self.checked(routine!(Copy, "nexus_copy"), &[ctx, dst, src])
             }
             Inst::Move { dst, src } => {
                 let (dst, src) = (self.imm32(dst.0), self.imm32(src.0));
-                self.checked("nexus_move", &[ctx, dst, src])
+                self.checked(routine!(Move, "nexus_move"), &[ctx, dst, src])
             }
             Inst::Drop { slot } => {
                 let slot = self.imm32(slot.0);
-                self.checked("nexus_drop", &[ctx, slot])
+                self.checked(routine!(Drop, "nexus_drop"), &[ctx, slot])
             }
             Inst::Op { dst, op, args } => {
                 let op = op_code(*op);
@@ -343,9 +485,26 @@ impl Translator<'_, '_, '_> {
                 let dst = self.imm32(dst.0);
                 let op = self.imm32(op);
                 let (left, right) = (self.imm32(left.0), self.imm32(right.0));
-                self.checked("nexus_op", &[ctx, dst, op, left, right])
+                self.checked(routine!(Op, "nexus_op"), &[ctx, dst, op, left, right])
             }
-            Inst::Intrinsic { .. } => Err(EmitError::Unsupported("an intrinsic")),
+            // The origin of the instruction is not passed: the context's
+            // method takes none, as in the stepper's arm.
+            Inst::Intrinsic {
+                dst,
+                intrinsic,
+                args,
+                ..
+            } => {
+                let Some(row) = row_number(*intrinsic) else {
+                    return Err(EmitError::UnsupportedIntrinsic(intrinsic.symbol()));
+                };
+                let (operands, length) = self.list(&slots(args))?;
+                let (row, dst) = (self.imm32(row), self.imm32(dst.0));
+                self.checked(
+                    routine!(Intrinsic, "nexus_intrinsic"),
+                    &[ctx, row, operands, length, dst],
+                )
+            }
             Inst::Build {
                 dst,
                 kind,
@@ -354,25 +513,28 @@ impl Translator<'_, '_, '_> {
             } => {
                 let kind = match kind {
                     ObjectKind::Tuple => KIND_TUPLE,
-                    ObjectKind::Array => KIND_ARRAY,
+                    ObjectKind::List => KIND_LIST,
                     ObjectKind::Record => KIND_RECORD,
-                    ObjectKind::Enum => KIND_ENUM,
+                    ObjectKind::Enum => KIND_VARIANT,
                     ObjectKind::Wrapper => KIND_WRAPPER,
-                    ObjectKind::Union => KIND_UNION,
+                    _ => return Err(EmitError::Unsupported("an object kind")),
                 };
                 let (cells, length) = self.list(&slots(cells))?;
                 let (dst, kind, variant) =
                     (self.imm32(dst.0), self.imm32(kind), self.imm32(*variant));
-                self.checked("nexus_build", &[ctx, dst, kind, variant, cells, length])
+                self.checked(
+                    routine!(Build, "nexus_build"),
+                    &[ctx, dst, kind, variant, cells, length],
+                )
             }
             Inst::Cell { dst, object, index } => {
                 let (dst, object) = (self.imm32(dst.0), self.imm32(object.0));
                 let index = self.imm32(*index);
-                self.checked("nexus_cell", &[ctx, dst, object, index])
+                self.checked(routine!(Cell, "nexus_cell"), &[ctx, dst, object, index])
             }
             Inst::Variant { dst, object } => {
                 let (dst, object) = (self.imm32(dst.0), self.imm32(object.0));
-                self.checked("nexus_variant", &[ctx, dst, object])
+                self.checked(routine!(Variant, "nexus_variant"), &[ctx, dst, object])
             }
             Inst::Function {
                 dst,
@@ -381,8 +543,26 @@ impl Translator<'_, '_, '_> {
             } => {
                 let (captures, length) = self.list(&slots(captures))?;
                 let (dst, function) = (self.imm32(dst.0), self.imm32(function.0));
-                self.checked("nexus_function", &[ctx, dst, function, captures, length])
+                self.checked(
+                    routine!(Function, "nexus_function"),
+                    &[ctx, dst, function, captures, length],
+                )
             }
+            Inst::Plan {
+                dst,
+                function,
+                captures,
+            } => {
+                let (captures, length) = self.list(&slots(captures))?;
+                let (dst, function) = (self.imm32(dst.0), self.imm32(function.0));
+                self.checked(
+                    routine!(Plan, "nexus_plan"),
+                    &[ctx, dst, function, captures, length],
+                )
+            }
+            // A kind outside `GENERATED`, which emission refuses before it
+            // translates anything.
+            other => Err(EmitError::Unsupported(other.kind().name())),
         }
     }
 
@@ -424,8 +604,10 @@ impl Translator<'_, '_, '_> {
                 let cond = self.imm32(cond.0);
                 let (then_block, else_block) =
                     (self.imm32(then_block.0), self.imm32(else_block.0));
-                let selector =
-                    self.call("nexus_branch", &[ctx, cond, then_block, else_block])?;
+                let selector = self.call(
+                    routine!(Branch, "nexus_branch"),
+                    &[ctx, cond, then_block, else_block],
+                )?;
                 self.selected(selector)
             }
             Terminator::Switch {
@@ -442,8 +624,10 @@ impl Translator<'_, '_, '_> {
                 let (targets, length) = self.list(&blocks)?;
                 let value = self.imm32(value.0);
                 let default = self.imm32(default.0);
-                let selector =
-                    self.call("nexus_switch", &[ctx, value, targets, length, default])?;
+                let selector = self.call(
+                    routine!(Switch, "nexus_switch"),
+                    &[ctx, value, targets, length, default],
+                )?;
                 self.selected(selector)
             }
             Terminator::Call {
@@ -452,83 +636,86 @@ impl Translator<'_, '_, '_> {
                 dst,
                 resume,
             } => {
-                let (list, length) = self.list(&slots(args))?;
                 let (dst, resume) = (self.imm32(dst.0), self.imm32(resume.0));
                 match callee {
                     Callee::Direct(function) => {
+                        let (list, length) = self.list(&slots(args))?;
                         let function = self.imm32(function.0);
                         self.finishing(
-                            "nexus_call",
+                            routine!(Call, "nexus_call"),
                             &[ctx, function, list, length, dst, resume],
                         )
                     }
                     Callee::Indirect(slot) => {
+                        let (list, length) = self.list(&slots(args))?;
                         let slot = self.imm32(slot.0);
                         self.finishing(
-                            "nexus_call_value",
+                            routine!(Call, "nexus_call_value"),
                             &[ctx, slot, list, length, dst, resume],
                         )
                     }
-                }
-            }
-            Terminator::TailCall { callee, args } => {
-                let (list, length) = self.list(&slots(args))?;
-                match callee {
-                    Callee::Direct(function) => {
-                        let function = self.imm32(function.0);
+                    // Verification gives an `await` no operand: the plan
+                    // holds them.
+                    Callee::Plan { plan, origin } => {
+                        let (plan, origin) = (self.imm32(plan.0), self.imm32(origin.0));
                         self.finishing(
-                            "nexus_tail_call",
-                            &[ctx, function, list, length],
+                            routine!(Await, "nexus_await"),
+                            &[ctx, plan, origin, dst, resume],
                         )
                     }
-                    Callee::Indirect(slot) => {
-                        let slot = self.imm32(slot.0);
-                        self.finishing(
-                            "nexus_tail_call_value",
-                            &[ctx, slot, list, length],
-                        )
-                    }
+                    _ => Err(EmitError::Unsupported("a callee")),
                 }
             }
+            Terminator::TailCall { callee, args } => match callee {
+                Callee::Direct(function) => {
+                    let (list, length) = self.list(&slots(args))?;
+                    let function = self.imm32(function.0);
+                    self.finishing(
+                        routine!(TailCall, "nexus_tail_call"),
+                        &[ctx, function, list, length],
+                    )
+                }
+                Callee::Indirect(slot) => {
+                    let (list, length) = self.list(&slots(args))?;
+                    let slot = self.imm32(slot.0);
+                    self.finishing(
+                        routine!(TailCall, "nexus_tail_call_value"),
+                        &[ctx, slot, list, length],
+                    )
+                }
+                Callee::Plan { plan, origin } => {
+                    let (plan, origin) = (self.imm32(plan.0), self.imm32(origin.0));
+                    self.finishing(
+                        routine!(Await, "nexus_tail_await"),
+                        &[ctx, plan, origin],
+                    )
+                }
+                _ => Err(EmitError::Unsupported("a callee")),
+            },
+            // The routine saves the resume block in the frame, and the step
+            // gives its status to the dispatcher: nothing of the step is left
+            // to run after the request.
             Terminator::Host {
-                row,
+                op,
+                grant,
                 args,
+                shape,
                 dst,
                 resume,
-                origin,
             } => {
-                let operands = slots(args);
-                if usize::try_from(self.function.slots)
-                    .map_or(true, |frame| operands.len() > frame)
-                {
-                    // The runtime bounds an operand list by the frame. The
-                    // stepper does not, and verification allows a borrowed
-                    // slot to repeat, so such a list has no native form.
-                    return Err(EmitError::Unsupported(
-                        "a host call with more operands than the frame has slots",
-                    ));
-                }
-                let symbol = self
-                    .symbols
-                    .iter()
-                    .position(|symbol| *symbol == row.symbol)
-                    .and_then(|position| u32::try_from(position).ok())
-                    .ok_or_else(|| {
-                        EmitError::Contract(format!(
-                            "the host symbol `{}` has no table entry",
-                            row.symbol
-                        ))
-                    })?;
-                let (list, length) = self.list(&operands)?;
-                let symbol = self.imm32(symbol);
-                let (dst, resume, origin) = (
-                    self.imm32(dst.0),
-                    self.imm32(resume.0),
-                    self.imm32(origin.0),
-                );
+                let Some(number) = operation_number(*op) else {
+                    return Err(EmitError::Contract(format!(
+                        "`{}`, which the runtime does not perform, passed verification",
+                        op.symbol()
+                    )));
+                };
+                let (list, length) = self.list(&slots(args))?;
+                let shape = self.shape(*op, shape)?;
+                let (op, grant) = (self.imm32(number), self.imm32(grant.0));
+                let (dst, resume) = (self.imm32(dst.0), self.imm32(resume.0));
                 self.finishing(
-                    "nexus_host",
-                    &[ctx, symbol, list, length, dst, resume, origin],
+                    routine!(Host, "nexus_host"),
+                    &[ctx, op, grant, list, length, shape, dst, resume],
                 )
             }
             Terminator::Global {
@@ -542,7 +729,10 @@ impl Translator<'_, '_, '_> {
                     self.imm32(dst.0),
                     self.imm32(resume.0),
                 );
-                let status = self.call("nexus_global", &[ctx, global, dst, resume])?;
+                let status = self.call(
+                    routine!(Global, "nexus_global"),
+                    &[ctx, global, dst, resume],
+                )?;
                 // `STATUS_PROCEED`: the value is ready, carry on at `resume`.
                 // Anything else, `STATUS_CONTINUE` included, is the step's
                 // answer: the initializer's frame was pushed, or a trap.
@@ -562,14 +752,16 @@ impl Translator<'_, '_, '_> {
             }
             Terminator::Return { value } => {
                 let value = self.imm32(value.0);
-                self.finishing("nexus_ret", &[ctx, value])
+                self.finishing(routine!(Return, "nexus_ret"), &[ctx, value])
             }
-            Terminator::Trap { code, origin } => {
-                let code = u32::try_from(code.code())
-                    .map_err(|_| EmitError::TooLarge("a trap code"))?;
+            Terminator::Trap { trap, origin } => {
+                let code = trap_number(*trap);
                 let (code, origin) = (self.imm32(code), self.imm32(origin.0));
-                self.finishing("nexus_trap", &[ctx, code, origin])
+                self.finishing(routine!(Trap, "nexus_trap"), &[ctx, code, origin])
             }
+            // A kind outside `GENERATED`, which emission refuses before it
+            // translates anything.
+            other => Err(EmitError::Unsupported(other.kind().name())),
         }
     }
 }

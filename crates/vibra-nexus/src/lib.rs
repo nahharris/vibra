@@ -6,36 +6,42 @@
 //! whatever runs the program's code:
 //!
 //! - a [`Context`] is one isolated execution: its value [`Store`], its runtime
-//!   frames, its module values, its trap record, and its audit trace. Nothing
-//!   of one context is visible to another;
+//!   frames, its module values, its trap record, and the host context it was
+//!   made on. Nothing of one context is visible to another;
 //! - [`Code`] is what executes a program one **step** at a time. A step runs
 //!   the top frame from its resume point to the next checkpoint and reports a
 //!   [`Step`]. The reference stepper of `vibra-nexus-eval` implements it over
 //!   execution IR, and generated machine code implements it through the
 //!   bridge; both drive the same transfers of [`Context`], so a frame is
-//!   pushed, replaced, and popped by one implementation; and
+//!   pushed, replaced, and popped by one implementation;
 //! - [`run`] is the dispatcher: it steps until the program completes, stops,
 //!   or uses up its quota, and a later [`run`] continues exactly where a yield
-//!   left off.
+//!   left off; and
+//! - [`entry::Run`] is the run of a program's entry over any [`Code`]: it
+//!   fills the entry's parameters with the grants startup bound and maps the
+//!   end of the program to an ending of `vibra_ir::authority::Entered`.
 //!
 //! Frames never live on the native stack: a non-tail call pushes a runtime
 //! frame and returns to the dispatcher, a tail transfer replaces the current
 //! frame, and depth is bounded only by the context's memory limit, as
 //! `docs/spec/06-runtime.md`, "Activations and memory", requires.
 //!
-//! This crate has no `unsafe` code and no dependency on the execution IR or on
-//! a code generator.
+//! This crate has no `unsafe` code and no dependency on the execution IR, on
+//! a code generator, or on a host crate: the authority of a host operation is
+//! the `HostContext` of `vibra_ir::authority` a context is made on.
 
 pub mod arith;
 mod context;
-mod host;
+pub mod entry;
+mod intrinsic;
+pub mod reply;
 pub mod store;
 
-use vibra_ir_v1::boundary::TrapCode;
-use vibra_ir_v1::external::host::{HOST_REGISTRY_MINOR, host_row};
+use vibra_ir::external::host::{HOST_REGISTRY_MINOR, host_row};
 
 pub use arith::IntOp;
-pub use context::{Context, Halt, ScalarOp, Stats, Trap};
+pub use context::{Context, Halt, Invocation, ScalarOp, Stats, Trap};
+pub use intrinsic::INTRINSICS;
 pub use store::{Cell, Ref, Store, StoreError};
 
 /// The version of the boundary between generated code and this runtime.
@@ -44,7 +50,7 @@ pub use store::{Cell, Ref, Store, StoreError};
 /// toolchain release. Before the first alpha it changes with any change to a
 /// transfer, a layout, or a status code, and a program built for another
 /// version is refused by [`admit`].
-pub const ABI_VERSION: u32 = 0;
+pub const ABI_VERSION: u32 = 5;
 
 /// The most slots a function's frame may declare. A program that declares a
 /// larger frame is refused at admission, before any of it runs. It is a
@@ -89,7 +95,7 @@ pub enum Outcome {
     Yielded,
     /// A registered trap stopped the program.
     Trapped(Trap),
-    /// The host event `@runtime.memory-exhausted`.
+    /// Memory exhaustion, the host event.
     MemoryExhausted,
 }
 
@@ -97,8 +103,8 @@ pub enum Outcome {
 /// have passed.
 ///
 /// A checkpoint costs one unit of quota plus whatever the step charged for
-/// proportional work. A yield changes no result, trap, or audit event: the
-/// quota is not observable by the program.
+/// proportional work. A yield changes no result and no trap: the quota is not
+/// observable by the program.
 pub fn run(ctx: &mut Context<'_>, code: &dyn Code, quota: u64) -> Outcome {
     let mut left = quota;
     loop {
@@ -116,7 +122,7 @@ pub fn run(ctx: &mut Context<'_>, code: &dyn Code, quota: u64) -> Outcome {
             Step::Done => return Outcome::Completed,
             Step::Trap => {
                 return Outcome::Trapped(ctx.trap_record().unwrap_or(Trap {
-                    code: TrapCode::InvalidCheckedProgram,
+                    trap: vibra_ir::Trap::InvalidCheckedProgram,
                     origin: 0,
                 }));
             }
@@ -153,7 +159,7 @@ pub enum AdmitError {
         /// The minor the program requires.
         program: u32,
     },
-    /// The program names a symbol outside the host registry.
+    /// The program names a symbol outside major 2 of the host registry.
     UnknownSymbol(String),
 }
 

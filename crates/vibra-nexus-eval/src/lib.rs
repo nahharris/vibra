@@ -17,16 +17,133 @@
 //! [`Code::step`] runs the top frame from its resume block to its next
 //! checkpoint. It is a test instrument of the toolchain and no command of the
 //! CLI reaches it.
+//!
+//! A program whose entry has parameters is run by [`Evaluator::entry`], the
+//! [`Run`] that fills them with the grants startup bound. No arm steps a
+//! parameter, and no instruction makes a grant.
 
 use vibra_exec::{
-    BlockId, Callee, Constant, FuncId, Function, Inst, IntOp as ExecInt, ObjectKind,
-    Program, ScalarClass, ScalarOp as ExecOp, Slot, Terminator, VerifyError, verify,
+    BlockId, Callee, Constant, FuncId, Function, Inst, InstKind, IntOp as ExecInt,
+    ObjectKind, Program, ScalarClass, ScalarOp as ExecOp, Slot, Terminator, Verified,
+    VerifyError, verified,
 };
-use vibra_ir_v1::arena::{class, kind};
-use vibra_ir_v1::boundary::TrapCode;
+use vibra_ir::Trap;
+use vibra_ir::arena::{class, kind};
+use vibra_nexus::entry::{EntryParam, Run};
+use vibra_nexus::reply::ReplyShape;
 use vibra_nexus::{
-    ABI_VERSION, Code, Context, Halt, IntOp, Requirements, ScalarOp, Step,
+    ABI_VERSION, Code, Context, Halt, INTRINSICS, IntOp, Requirements, ScalarOp, Step,
 };
+
+/// The kinds the stepper executes. [`Evaluator::new`] rejects a program that
+/// holds any other kind, by the kind's name, before it runs anything.
+///
+/// `EntryParams` is the kind of a program whose entry has parameters. It is
+/// no instruction: [`Evaluator::entry`] fills the parameters before the first
+/// step.
+pub const STEPPED: &[InstKind] = &[
+    InstKind::Scalar,
+    InstKind::Constant,
+    InstKind::Copy,
+    InstKind::Move,
+    InstKind::Drop,
+    InstKind::Op,
+    InstKind::Intrinsic,
+    InstKind::Build,
+    InstKind::Cell,
+    InstKind::Variant,
+    InstKind::Function,
+    InstKind::Plan,
+    InstKind::Jump,
+    InstKind::Branch,
+    InstKind::Switch,
+    InstKind::Call,
+    InstKind::TailCall,
+    InstKind::Host,
+    InstKind::Global,
+    InstKind::Return,
+    InstKind::Trap,
+    InstKind::EntryParams,
+    InstKind::Await,
+];
+
+/// The methods of [`Context`] the arm of each kind of [`STEPPED`] calls, by
+/// name, in the order of [`STEPPED`]. A kind whose arm chooses between two
+/// methods lists both. `Jump`, which only names the next block, lists none,
+/// and so does `EntryParams`, which has no arm.
+///
+/// An arm reaches the context only through `via!`, which names the arm's kind
+/// and the method and compiles only when this table lists the method under
+/// the kind. A test of this crate reads the arms and checks that each names
+/// its own kind, calls the context in no other way, and leaves no entry of
+/// the table unused.
+pub const METHODS: &[(InstKind, &[&str])] = &[
+    (InstKind::Scalar, &["scalar"]),
+    (InstKind::Constant, &["constant_text", "constant_bytes"]),
+    (InstKind::Copy, &["copy"]),
+    (InstKind::Move, &["move_slot"]),
+    (InstKind::Drop, &["drop_slot"]),
+    (InstKind::Op, &["scalar_op"]),
+    (InstKind::Intrinsic, &["intrinsic"]),
+    (InstKind::Build, &["build"]),
+    (InstKind::Cell, &["cell"]),
+    (InstKind::Variant, &["variant_of"]),
+    (InstKind::Function, &["make_function"]),
+    (InstKind::Plan, &["plan"]),
+    (InstKind::Jump, &[]),
+    (InstKind::Branch, &["branch"]),
+    (InstKind::Switch, &["switch"]),
+    (InstKind::Call, &["call", "call_value"]),
+    (InstKind::TailCall, &["tail_call", "tail_call_value"]),
+    (InstKind::Host, &["host"]),
+    (InstKind::Global, &["global"]),
+    (InstKind::Return, &["ret"]),
+    (InstKind::Trap, &["trap"]),
+    (InstKind::EntryParams, &[]),
+    (InstKind::Await, &["await_plan", "tail_await"]),
+];
+
+const fn same(left: &[u8], right: &[u8]) -> bool {
+    match (left, right) {
+        ([], []) => true,
+        ([first, left @ ..], [second, right @ ..]) => {
+            *first == *second && same(left, right)
+        }
+        _ => false,
+    }
+}
+
+/// Whether [`METHODS`] lists `method` under `kind`.
+const fn lists(kind: InstKind, method: &str) -> bool {
+    let mut rows = METHODS;
+    while let [(listed, methods), rest @ ..] = rows {
+        if same(listed.name().as_bytes(), kind.name().as_bytes()) {
+            let mut methods: &[&str] = methods;
+            while let [first, others @ ..] = methods {
+                if same(first.as_bytes(), method.as_bytes()) {
+                    return true;
+                }
+                methods = others;
+            }
+        }
+        rows = rest;
+    }
+    false
+}
+
+/// Calls a method of the context from the arm of a kind. It compiles only
+/// when [`METHODS`] lists the method under the kind.
+macro_rules! via {
+    ($ctx:ident, $kind:ident, $method:ident($($argument:expr),* $(,)?)) => {{
+        const {
+            assert!(
+                lists(InstKind::$kind, stringify!($method)),
+                "`METHODS` does not list this method under this kind"
+            );
+        }
+        $ctx.$method($($argument),*)
+    }};
+}
 
 /// The runtime operation that executes an execution IR scalar operation: the
 /// stepper's one mapping, with no wildcard, so a new `vibra_exec::ScalarOp` does
@@ -40,7 +157,7 @@ pub const fn runtime_op(op: ExecOp) -> ScalarOp {
         ExecOp::I64Sub => ScalarOp::I64Sub,
         ExecOp::I64Eq => ScalarOp::I64Eq,
         ExecOp::I64LtS => ScalarOp::I64LtS,
-        ExecOp::Int(op, numeric) => ScalarOp::Int(
+        ExecOp::Int(op, integer) => ScalarOp::Int(
             match op {
                 ExecInt::Add => IntOp::Add,
                 ExecInt::Sub => IntOp::Sub,
@@ -52,7 +169,7 @@ pub const fn runtime_op(op: ExecOp) -> ScalarOp {
                 ExecInt::Equal => IntOp::Equal,
                 ExecInt::Less => IntOp::Less,
             },
-            numeric,
+            integer,
         ),
     }
 }
@@ -62,9 +179,15 @@ pub const fn runtime_op(op: ExecOp) -> ScalarOp {
 pub enum EvalError {
     /// The program is not valid execution IR.
     Invalid(VerifyError),
-    /// The program uses an instruction the stepper does not execute yet. It
-    /// is rejected whole: the stepper never runs part of a program.
+    /// The program holds a kind outside [`STEPPED`], named here by
+    /// [`InstKind::name`]. It is rejected whole: the stepper never runs part
+    /// of a program.
     Unsupported(&'static str),
+    /// The program holds an intrinsic instruction whose row is outside
+    /// [`vibra_nexus::INTRINSICS`], the rows the context has a method for.
+    /// The row is named here by its wire symbol, such as `str.length`, and the
+    /// program is rejected whole.
+    UnsupportedIntrinsic(String),
 }
 
 impl From<VerifyError> for EvalError {
@@ -76,7 +199,7 @@ impl From<VerifyError> for EvalError {
 /// A verified program, ready to step.
 #[derive(Clone, Copy, Debug)]
 pub struct Evaluator<'p> {
-    program: &'p Program,
+    program: Verified<'p>,
 }
 
 type Done<T> = Result<T, Halt>;
@@ -97,50 +220,118 @@ impl<'p> Evaluator<'p> {
     /// [`EvalError`] for a program that is invalid or that the stepper cannot
     /// execute in full.
     pub fn new(program: &'p Program) -> Result<Self, EvalError> {
-        verify(program)?;
-        let uses_intrinsic = program
+        Self::from_verified(verified(program)?)
+    }
+
+    /// Prepares an already [`Verified`] program to execute.
+    ///
+    /// # Errors
+    ///
+    /// [`EvalError::Unsupported`] when the program holds a kind outside
+    /// [`STEPPED`], and [`EvalError::UnsupportedIntrinsic`] when one of its
+    /// intrinsic instructions, reachable or not, names a row outside
+    /// [`vibra_nexus::INTRINSICS`].
+    pub fn from_verified(program: Verified<'p>) -> Result<Self, EvalError> {
+        let held = program.program();
+        if let Some(kind) = held
+            .kinds()
+            .into_iter()
+            .find(|kind| !STEPPED.contains(kind))
+        {
+            return Err(EvalError::Unsupported(kind.name()));
+        }
+        let unsupported = held
             .functions
             .iter()
             .flat_map(|function| &function.blocks)
             .flat_map(|block| &block.insts)
-            .any(|inst| matches!(inst, Inst::Intrinsic { .. }));
-        if uses_intrinsic {
-            return Err(EvalError::Unsupported("intrinsic"));
+            .find_map(|inst| match inst {
+                Inst::Intrinsic { intrinsic, .. }
+                    if !INTRINSICS.contains(intrinsic) =>
+                {
+                    Some(*intrinsic)
+                }
+                _ => None,
+            });
+        match unsupported {
+            Some(row) => Err(EvalError::UnsupportedIntrinsic(row.symbol())),
+            None => Ok(Self { program }),
         }
-        Ok(Self { program })
     }
 
     /// What the program requires of a runtime, for [`vibra_nexus::admit`].
     #[must_use]
     pub fn requirements(&self) -> Requirements<'static> {
+        let program = self.program.program();
         Requirements {
             abi: ABI_VERSION,
-            registry_minor: self.program.registry_minor(),
-            host_symbols: self.program.host_symbols().into_iter().collect(),
+            registry_minor: program.registry_minor(),
+            host_symbols: program.host_symbols().into_iter().collect(),
         }
     }
 
     /// The number of module values a context for this program holds.
     #[must_use]
     pub const fn globals(&self) -> usize {
-        self.program.globals.len()
+        self.program.program().globals.len()
     }
 
-    /// Pushes the entry frame.
+    /// The parameters of the program's entry, in the form [`Run`] takes them.
+    #[must_use]
+    pub fn entry_params(&self) -> Vec<EntryParam> {
+        self.program
+            .program()
+            .entry_params
+            .iter()
+            .map(|param| EntryParam {
+                leaf: param.leaf.clone(),
+                optional: param.optional,
+            })
+            .collect()
+    }
+
+    /// The run of the program's entry over this stepper: `params` are
+    /// [`Evaluator::entry_params`], `quota` the checkpoints of one call of the
+    /// dispatcher, and `limit` the bytes the run's context admits.
+    #[must_use]
+    pub fn entry<'c>(
+        &'c self,
+        params: &'c [EntryParam],
+        quota: u64,
+        limit: u64,
+    ) -> Run<'c> {
+        let program = self.program.program();
+        let entry = program.entry;
+        Run {
+            code: self,
+            entry: entry.0,
+            slots: program.function(entry).map_or(0, |entry| entry.slots),
+            quota,
+            limit,
+            globals: u32::try_from(program.globals.len()).unwrap_or(u32::MAX),
+            params,
+            origins: &program.origins,
+        }
+    }
+
+    /// Pushes the entry frame and fills none of its parameters.
     ///
     /// # Errors
     ///
     /// The host event when the context's limit does not admit the frame.
     pub fn start(&self, ctx: &mut Context<'_>) -> Result<(), Halt> {
-        let entry = self.program.entry;
-        let slots = self.program.function(entry).map_or(0, |entry| entry.slots);
+        let program = self.program.program();
+        let entry = program.entry;
+        let slots = program.function(entry).map_or(0, |entry| entry.slots);
+        ctx.set_origins(&program.origins)?;
         ctx.enter(entry.0, slots)
     }
 
     fn function(&self, ctx: &mut Context<'_>, id: FuncId) -> Done<&'p Function> {
         self.program
+            .program()
             .function(id)
-            .ok_or_else(|| ctx.trap(TrapCode::InvalidCheckedProgram, 0))
+            .ok_or_else(|| defect(ctx))
     }
 
     fn run(&self, ctx: &mut Context<'_>) -> Done<Step> {
@@ -149,7 +340,7 @@ impl<'p> Evaluator<'p> {
         let mut block = BlockId(ctx.resume()?);
         loop {
             let Some(body) = function.blocks.get(block.index()) else {
-                return Err(ctx.trap(TrapCode::InvalidCheckedProgram, 0));
+                return Err(defect(ctx));
             };
             for inst in &body.insts {
                 self.inst(ctx, inst)?;
@@ -170,32 +361,38 @@ impl<'p> Evaluator<'p> {
                     ScalarClass::F32 => class::F32,
                     ScalarClass::F64 => class::F64,
                 };
-                ctx.scalar(dst.0, class, *bits)
+                via!(ctx, Scalar, scalar(dst.0, class, *bits))
             }
             Inst::Constant { dst, constant } => {
-                match self.program.constants.get(constant.index()) {
+                match self.program.program().constants.get(constant.index()) {
                     Some(Constant::Str(text)) => {
-                        ctx.constant_text(dst.0, kind::STR, text)
+                        via!(ctx, Constant, constant_text(dst.0, kind::STR, text))
                     }
                     Some(Constant::Atom(text)) => {
-                        ctx.constant_text(dst.0, kind::ATOM, text)
+                        via!(ctx, Constant, constant_text(dst.0, kind::ATOM, text))
                     }
-                    Some(Constant::Bytes(bytes)) => ctx.constant_bytes(dst.0, bytes),
-                    None => Err(ctx.trap(TrapCode::InvalidCheckedProgram, 0)),
+                    Some(Constant::Bytes(bytes)) => {
+                        via!(ctx, Constant, constant_bytes(dst.0, bytes))
+                    }
+                    None => Err(defect(ctx)),
                 }
             }
-            Inst::Copy { dst, src } => ctx.copy(dst.0, src.0),
-            Inst::Move { dst, src } => ctx.move_slot(dst.0, src.0),
-            Inst::Drop { slot } => ctx.drop_slot(slot.0),
+            Inst::Copy { dst, src } => via!(ctx, Copy, copy(dst.0, src.0)),
+            Inst::Move { dst, src } => via!(ctx, Move, move_slot(dst.0, src.0)),
+            Inst::Drop { slot } => via!(ctx, Drop, drop_slot(slot.0)),
             Inst::Op { dst, op, args } => {
                 let op = runtime_op(*op);
                 let (Some(left), Some(right)) = (args.first(), args.get(1)) else {
-                    return Err(ctx.trap(TrapCode::InvalidCheckedProgram, 0));
+                    return Err(defect(ctx));
                 };
-                ctx.scalar_op(dst.0, op, left.0, right.0)
+                via!(ctx, Op, scalar_op(dst.0, op, left.0, right.0))
             }
-            // `Evaluator::new` rejects a program that has one.
-            Inst::Intrinsic { .. } => Err(ctx.trap(TrapCode::InvalidCheckedProgram, 0)),
+            Inst::Intrinsic {
+                dst,
+                intrinsic,
+                args,
+                ..
+            } => via!(ctx, Intrinsic, intrinsic(*intrinsic, &slots(args), dst.0)),
             Inst::Build {
                 dst,
                 kind,
@@ -204,32 +401,53 @@ impl<'p> Evaluator<'p> {
             } => {
                 let kind = match kind {
                     ObjectKind::Tuple => kind::TUPLE,
-                    ObjectKind::Array => kind::ARRAY,
+                    ObjectKind::List => kind::LIST,
                     ObjectKind::Record => kind::RECORD,
-                    ObjectKind::Enum => kind::ENUM,
+                    ObjectKind::Enum => kind::VARIANT,
                     ObjectKind::Wrapper => kind::WRAPPER,
-                    ObjectKind::Union => kind::UNION,
+                    // The sealed kind, which verification rejects: no
+                    // instruction makes a grant.
+                    _ => return Err(defect(ctx)),
                 };
-                ctx.build(dst.0, kind, *variant, &slots(cells))
+                via!(ctx, Build, build(dst.0, kind, *variant, &slots(cells)))
             }
-            Inst::Cell { dst, object, index } => ctx.cell(dst.0, object.0, *index),
-            Inst::Variant { dst, object } => ctx.variant_of(dst.0, object.0),
+            Inst::Cell { dst, object, index } => {
+                via!(ctx, Cell, cell(dst.0, object.0, *index))
+            }
+            Inst::Variant { dst, object } => {
+                via!(ctx, Variant, variant_of(dst.0, object.0))
+            }
             Inst::Function {
                 dst,
                 function,
                 captures,
             } => {
                 let body = self.function(ctx, *function)?;
-                ctx.make_function(
-                    dst.0,
-                    function.0,
-                    body.slots,
-                    body.params,
-                    &slots(captures),
+                via!(
+                    ctx,
+                    Function,
+                    make_function(
+                        dst.0,
+                        function.0,
+                        body.slots,
+                        body.params,
+                        &slots(captures),
+                    )
                 )
             }
+            Inst::Plan {
+                dst,
+                function,
+                captures,
+            } => {
+                let frame = self.function(ctx, *function)?.slots;
+                via!(ctx, Plan, plan(dst.0, function.0, frame, &slots(captures)))
+            }
+            // A kind outside `STEPPED`, which `Evaluator::new` rejects.
+            _ => Err(defect(ctx)),
         }
     }
+
     fn terminator(&self, ctx: &mut Context<'_>, term: &Terminator) -> Done<Next> {
         Ok(match term {
             Terminator::Jump(target) => Next::Block(*target),
@@ -238,7 +456,9 @@ impl<'p> Evaluator<'p> {
                 then_block,
                 else_block,
             } => {
-                Next::Block(BlockId(ctx.branch(cond.0, then_block.0, else_block.0)?))
+                let next =
+                    via!(ctx, Branch, branch(cond.0, then_block.0, else_block.0))?;
+                Next::Block(BlockId(next))
             }
             Terminator::Switch {
                 value,
@@ -246,7 +466,8 @@ impl<'p> Evaluator<'p> {
                 default,
             } => {
                 let targets = targets.iter().map(|block| block.0).collect::<Vec<_>>();
-                Next::Block(BlockId(ctx.switch(value.0, &targets, default.0)?))
+                let next = via!(ctx, Switch, switch(value.0, &targets, default.0))?;
+                Next::Block(BlockId(next))
             }
             Terminator::Call {
                 callee,
@@ -258,11 +479,19 @@ impl<'p> Evaluator<'p> {
                 match callee {
                     Callee::Direct(id) => {
                         let frame = self.function(ctx, *id)?.slots;
-                        ctx.call(id.0, frame, &args, dst.0, resume.0)?;
+                        via!(ctx, Call, call(id.0, frame, &args, dst.0, resume.0))?;
                     }
                     Callee::Indirect(slot) => {
-                        ctx.call_value(slot.0, &args, dst.0, resume.0)?;
+                        via!(ctx, Call, call_value(slot.0, &args, dst.0, resume.0))?;
                     }
+                    Callee::Plan { plan, origin } => {
+                        via!(
+                            ctx,
+                            Await,
+                            await_plan(plan.0, origin.0, dst.0, resume.0)
+                        )?;
+                    }
+                    _ => return Err(defect(ctx)),
                 }
                 Next::Checkpoint(Step::Continue)
             }
@@ -271,20 +500,36 @@ impl<'p> Evaluator<'p> {
                 match callee {
                     Callee::Direct(id) => {
                         let frame = self.function(ctx, *id)?.slots;
-                        ctx.tail_call(id.0, frame, &args)?;
+                        via!(ctx, TailCall, tail_call(id.0, frame, &args))?;
                     }
-                    Callee::Indirect(slot) => ctx.tail_call_value(slot.0, &args)?,
+                    Callee::Indirect(slot) => {
+                        via!(ctx, TailCall, tail_call_value(slot.0, &args))?;
+                    }
+                    Callee::Plan { plan, origin } => {
+                        via!(ctx, Await, tail_await(plan.0, origin.0))?;
+                    }
+                    _ => return Err(defect(ctx)),
                 }
                 Next::Checkpoint(Step::Continue)
             }
             Terminator::Host {
-                row,
+                op,
+                grant,
                 args,
+                shape,
                 dst,
                 resume,
-                origin,
             } => {
-                ctx.host(row, &slots(args), dst.0, resume.0, origin.0)?;
+                let shape = ReplyShape {
+                    ok: shape.ok,
+                    err: shape.err,
+                    cases: &shape.cases,
+                };
+                via!(
+                    ctx,
+                    Host,
+                    host(*op, grant.0, &slots(args), shape, dst.0, resume.0)
+                )?;
                 Next::Checkpoint(Step::Continue)
             }
             Terminator::Global {
@@ -292,26 +537,40 @@ impl<'p> Evaluator<'p> {
                 dst,
                 resume,
             } => {
-                let Some(initializer) = self.program.globals.get(global.index()) else {
-                    return Err(ctx.trap(TrapCode::InvalidCheckedProgram, 0));
+                let Some(initializer) =
+                    self.program.program().globals.get(global.index())
+                else {
+                    return Err(defect(ctx));
                 };
                 let frame = self.function(ctx, *initializer)?.slots;
-                if ctx.global(global.0, initializer.0, frame, dst.0, resume.0)? {
+                let pushed = via!(
+                    ctx,
+                    Global,
+                    global(global.0, initializer.0, frame, dst.0, resume.0)
+                )?;
+                if pushed {
                     Next::Checkpoint(Step::Continue)
                 } else {
                     Next::Block(*resume)
                 }
             }
-            Terminator::Return { value } => Next::Checkpoint(if ctx.ret(value.0)? {
-                Step::Done
-            } else {
-                Step::Continue
-            }),
-            Terminator::Trap { code, origin } => return Err(ctx.trap(*code, origin.0)),
+            Terminator::Return { value } => {
+                let done = via!(ctx, Return, ret(value.0))?;
+                Next::Checkpoint(if done { Step::Done } else { Step::Continue })
+            }
+            Terminator::Trap { trap, origin } => {
+                return Err(via!(ctx, Trap, trap(*trap, origin.0)));
+            }
+            // A kind outside `STEPPED`, which `Evaluator::new` rejects.
+            _ => return Err(defect(ctx)),
         })
     }
 }
 
+/// Records the trap of a toolchain defect: a state verification rules out.
+const fn defect(ctx: &mut Context<'_>) -> Halt {
+    ctx.trap(Trap::InvalidCheckedProgram, 0)
+}
 fn slots(slots: &[Slot]) -> Vec<u32> {
     slots.iter().map(|slot| slot.0).collect()
 }

@@ -1,0 +1,20 @@
+id = "V2-RUNTIME-slice-required-refused"
+rule = "V2-RUNTIME-slice-required-refused"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "06-runtime.md#entry-outcome: a required directory leaf refused after the arguments leaf was acquired fails startup; the startup read is kept and the entry does not run"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+hostWorld = "world.vibon"
+
+[expect]
+verdict = "unknown"
+targetRun = "target-run.vibon"
+
+[[expect.diagnostics]]
+code = "@grant.requiredUnavailable"
+level = "@error"
+source = "project.vibon"
+span = { start = 283, end = 561 }
