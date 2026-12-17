@@ -17,6 +17,10 @@ illustrative.
 | [Agent tooling](agent-tooling/README.md) | Live debugging, codebase extensions, and type-constrained decoding for source generation |
 | [Blue sky](blue-sky/README.md) | An unconstrained rethink: programs as ledgers of claims, execution as a journal, authoring as refinement, with [paradigm field notes](blue-sky/paradigms.md), a [syntax note](blue-sky/syntax.md), a [tooling note](blue-sky/tooling.md), and a [draft specification](blue-sky/spec/README.md) of the resulting language |
 
+Two notes follow a local edit. [What can an old caller still assume?](verification/guard-changes.md)
+looks at the public contract. [When is it safe to reuse a check?](agent-tooling/incremental-checking.md)
+looks at the workspace engine.
+
 ## Open issue intake
 
 | Issue | Scheduled work | Scratchpad |
