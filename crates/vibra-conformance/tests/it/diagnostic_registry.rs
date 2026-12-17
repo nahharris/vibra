@@ -148,7 +148,7 @@ fn every_domain_is_the_first_component_of_its_code_with_the_specified_counts() {
         ("style", 1),
         ("contract", 7),
         ("grant", 6),
-        ("tool", 10),
+        ("tool", 11),
         ("test", 1),
     ];
     assert_eq!(

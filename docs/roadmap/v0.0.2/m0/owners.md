@@ -28,8 +28,8 @@ that is still open, and forms an M4 step owns under a ruling of the
 | The slot subject grammar | Ruled, [Q48](../m3/spec-questions.md#q48-the-slot-subject-grammar): a subject is an ordinary atom; M3 steps 03, 09, and 17 own it. |
 | The report's `voids` with their causes, `documents[].change` and `written`, and the postcondition kinds `@ceiling`, `@effects`, `@admission`, and `@recipe` | Ruled, [Q49](../m3/spec-questions.md#q49-the-shape-of-the-report); M3 steps 11, 17, and 19 own them. |
 | `vibra mcp` and its permission flags; `build` | Not in this release; v0.0.3 ships `vibra build`. |
-| Every M4 row | Met under the [M4 question list](../m4/spec-questions.md): Hannah's rulings of Q1 to Q8 and Q26 and the integrator's of Q9 to Q25. The [M4 exit](../m4/exit.md#coverage-audit) audit finds each row's tests and cases. |
-| `@tool.unsupportedTarget`, `@tool.missingLinkTool`, `@tool.linkFailed` as command results | No command of this release builds, so no command prints them and no corpus case can expect one. M4 step 26 produces them as values of `vibra-build` under host tests ([Q18](../m4/spec-questions.md#q18-the-build-diagnostics-without-a-build-command)); the command that reports them is v0.0.3's. |
+| Every M4 row | Met under the [M4 question list](../m4/spec-questions.md): Hannah's rulings of Q1 to Q8 and Q26, and the integrator's of Q9 to Q25, of which she confirmed Q23 to Q25. The [M4 exit](../m4/exit.md#coverage-audit) audit finds each row's tests and cases. |
+| `@tool.unsupportedTarget`, `@tool.missingLinkTool`, `@tool.linkFailed`, `@tool.buildFileFailed` as command results | No command of this release builds, so no command prints them and no corpus case can expect one. M4 step 26 produces them as values of `vibra-build` under host tests ([Q18](../m4/spec-questions.md#q18-the-build-diagnostics-without-a-build-command)); the command that reports them is v0.0.3's. |
 | A linked executable on Linux and macOS; every form, intrinsic, host operation, and provider outside the slice on native code | Not in M4. Each is a row of the gap inventory with its v0.0.3 owner (M4 step 33); on Linux and macOS the linking rows print their reason (M4 step 27). |
 | Narrowing a grant on native code | The slice binds a grant and does not narrow one. The policy is the shared broker's and is M2's; the native instruction is a row of the gap inventory (M4 step 33). |
 
@@ -330,7 +330,7 @@ intrinsic registry".
 | The launch record, the descriptor, and admission | M4 13 / M4 18, 23 | the host tests `ATK-native-recipe-roundtrip`, `ATK-native-launch-record-tampered`, `ATK-native-admission-table` | `@tool.incompatibleArtifact` | none published; the launch record is private to one toolchain version |
 | The launcher, its two profiles, and the exit statuses | M4 23 / M4 27 | the host tests `ATK-native-exit-status-table`, `ATK-native-bridge-no-ambient`, `ATK-native-profile-separate`, `ATK-native-origin-record`, `ATK-native-exit-status-linked`, `ATK-native-system-ignores-environment` | `@tool.incompatibleArtifact`, `@tool.unavailable` for a provider the profile's driver lacks, `@runtime.memoryExhausted` | `@targetRun.v2` on the harness profile |
 | The portable semantic inputs | M4 08 / M4 26 | the host tests `ATK-build-identity-path-independent`, `ATK-build-identity-platform-independent`, `ATK-build-identity-moves-with-source`, `ATK-native-symbols-equal` | none | `@buildIdentity.v2`, formed and not stored |
-| The build pipeline, the object, and Windows linking | M4 26 / M4 23, 27 | the host tests `ATK-native-object-deterministic`, `ATK-native-not-run-reason` | `@tool.unsupportedTarget`, `@tool.missingLinkTool`, `@tool.linkFailed`, `@tool.unavailable` | none |
+| The build pipeline, the object, and Windows linking | M4 26 / M4 23, 27 | the host tests `ATK-native-object-deterministic`, `ATK-native-not-run-reason` | `@tool.unsupportedTarget`, `@tool.missingLinkTool`, `@tool.linkFailed`, `@tool.buildFileFailed`, `@tool.unavailable` | none |
 | Differential execution over three executors and two quotas | M4 04 / M4 30, 31, 32 | the host tests `ATK-differential-first-difference`, `ATK-differential-no-regeneration`, `ATK-stepper-quota-invariance`, `ATK-native-quota-invariance`, `ATK-native-trap-origin`, `ATK-native-submit-once-quota-one`, `ATK-native-yield-every-checkpoint`, `ATK-native-exhaustion-kind` | none | none; the documents compared are `@targetRun.v2` |
 | The parity inventory and the gap inventory | M4 04 / M4 31, 33 | the host tests `ATK-parity-inventory-complete`, `ATK-parity-matched-must-match`, `ATK-native-gaps-complete` | none | `conformance/native-parity.tsv`, `conformance/native-gaps.tsv` |
 
@@ -460,4 +460,5 @@ A code with no step belongs to the milestone named.
 | `@tool.unsupportedTarget` | M4 step 26 |
 | `@tool.missingLinkTool` | M4 steps 26, 27 |
 | `@tool.linkFailed` | M4 step 26 |
+| `@tool.buildFileFailed` | M4 step 26 |
 | `@tool.incompatibleArtifact` | M4 steps 18, 23, 27 |

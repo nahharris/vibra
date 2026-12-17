@@ -17,8 +17,8 @@ No host operation is submitted twice. The gap inventory lists, per feature and
 platform, what native code does not yet support, each row with its v0.0.3
 owner.
 
-The questions and findings left for the owner are listed in
-[Open with the owner](#open-with-the-owner); none is an exit clause.
+Every [specification question](#specification-questions) is ruled, and the
+[tabled findings](#tabled-findings) each have an owner; none is an exit clause.
 
 ## Exit clauses
 
@@ -63,14 +63,14 @@ row of the parity inventory. Every Linux and macOS cell is `gap`. On Windows:
 | `provider` | 17 | 0 |
 | `operation` | 1 | 2 |
 | `command` | 0 | 1 |
-| `coverage` | 10 | 10 |
+| `coverage` | 10 | 9 |
 | `suite` | 0 | 20 |
 | `nativeRow` | 0 | 38 |
-| total | 85 | 340 |
+| total | 85 | 339 |
 
 | Owner | Rows | What it owes |
 | --- | --- | --- |
-| v0.0.3-m1 | 336 | the whole language on Windows: each of these rows is a gap there |
+| v0.0.3-m1 | 335 | the whole language on Windows: each of these rows is a gap there |
 | v0.0.3-m2 | 88 | Linux and macOS: the 85 rows supported on Windows, and three that need a second platform or a host event (`nonTailRecursion`, `memoryHostEvent`, and the suite `the_output_path_may_contain_spaces_and_non_ascii`) |
 | v0.0.3-m3 | 1 | `build`, the command |
 
@@ -96,8 +96,8 @@ test or case:
 
 The codes no case expects in this release, each with the host tests that
 produce it: `@runtime.invalidCheckedProgram`, `@runtime.invalidHostValue`,
-`@tool.unsupportedTarget`, `@tool.missingLinkTool`, `@tool.linkFailed`, and
-`@tool.incompatibleArtifact`. No command of this release builds.
+`@tool.unsupportedTarget`, `@tool.missingLinkTool`, `@tool.linkFailed`,
+`@tool.buildFileFailed`, and `@tool.incompatibleArtifact`. No command of this release builds.
 
 ## What is not claimed
 
@@ -129,31 +129,31 @@ is a row of the gap inventory with its owner.
 
 ## Tabled findings
 
-From the three review gates, each with its owner:
+From the three review gates, each with its owner. Three more were Hannah's,
+and are ruled:
+
+- A-16: chapter 06 states that `auditTrace.redaction` is `@none` when no
+  redaction profile is applied. A startup failure's `message` stays free
+  text, outside the comparison by Q1.
+- Q-06: a file or directory of a build that cannot be read or written is
+  `@tool.buildFileFailed`, with no location.
+- B-12: chapter 07 no longer names a pending cleanup among what prevents a tail
+  transfer, since the language has no construct that runs one, and the gap
+  inventory has no row for it.
+
+The others:
 
 | Finding | Owner | Record |
 | --- | --- | --- |
 | F-07, `@git` dependencies | the release that admits them | [fix-rebase](evidence/fix-rebase.md#tabled-with-owners) |
-| A-16, two fields of step 06's cases | Hannah | [fix-rebase](evidence/fix-rebase.md#tabled-with-owners) |
-| Q-06, a diagnostic code for a file of the build that cannot be read or written | Hannah | [fix-semantics](evidence/fix-semantics.md#tabled-with-owners) |
 | B-11, a check of the archive's age | v0.0.3-m3 | [fix-breadth](evidence/fix-breadth.md#tabled) |
-| B-12, `pendingCleanup` | Hannah | [fix-breadth](evidence/fix-breadth.md#tabled) |
 | A, the deadline of a native process | v0.0.3-m1 | [fix-breadth](evidence/fix-breadth.md#tabled) |
 
 ## Specification questions
 
 Every [question](spec-questions.md) is ruled: Q1 to Q8 and Q26 by Hannah, Q9
-to Q25 by the integrator.
-
-### Open with the owner
-
-- Q23, Q24, and Q25: ruled by the integrator while building and put to Hannah,
-  each with the chapter sentence it changed.
-- Q6 gives the line of a failed release "the same form" as a diagnostic, which
-  starts with a code. No code exists for it, and chapter 06 calls it a line in
-  the tool's log, so the launcher writes the text alone. The wording of Q6 or
-  the launcher changes.
-- Q-06 and B-12 above.
+to Q25 by the integrator, and Q23 to Q25 confirmed by Hannah. Q6 states that a
+failed release writes a line of text with no code. No question is open.
 
 ## Handoff to v0.0.3 M1
 

@@ -84,11 +84,11 @@ Crates: `conformance`, `vibra-workspace` (two tests).
    | every `seed`, in a `typeInfo` and in a grant's `rights` | computed: `StdlibIdentity::seed` |
    | every policy hash: a key of `policies`, a grant's `policy` | computed: `vibra_host::policy::hash` of the recipe's policy |
 
-   Two fields have no single chapter sentence fixing one exact text alone:
+   Two fields are fixed as follows:
 
-   - `auditTrace.redaction` is written `@none`: chapter 06 specifies "`@none`,
-     or the redaction profile applied", and no redaction profile exists in
-     this release, so `@none` is the only value produced.
+   - `auditTrace.redaction` is written `@none`: chapter 06 specifies
+     "`@none` when no profile is applied", and no redaction profile exists in
+     this release.
    - `failure.message` on a refused startup event (in
      `V2-RUNTIME-slice-required-refused`) is written as a human-readable
      string: chapter 06 places `message` outside the contract ("text for a

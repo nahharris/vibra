@@ -60,6 +60,13 @@ const HOST_CODES: &[(&str, &str, &str, &str)] = &[
          under host tests of `vibra-build`",
     ),
     (
+        "@tool.buildFileFailed",
+        "crates/vibra-build/tests",
+        "ToolBuildFileFailed",
+        "no command builds in this release; produced by the build pipeline \
+         under host tests of `vibra-build`",
+    ),
+    (
         "@tool.incompatibleArtifact",
         "crates/vibra-nexus-bridge/tests",
         "ToolIncompatibleArtifact",

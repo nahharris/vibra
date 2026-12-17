@@ -9,9 +9,10 @@ differ. A step guide never settles one by choosing.
 Every question is ruled. An entry carries a **Ruling** and names who ruled
 it: Hannah, for language design, the security model, and the shape of a
 published format or command surface (Q1 to Q8 and Q26); the integrator, for
-the rest (Q9 to Q25). The rows under **Depends** name the steps that rest on the
-ruling, and the [architecture](architecture.md) and the step guides are
-written against the rulings. Step [01](steps/01-spec-batch.md) writes into
+the rest (Q9 to Q25), of which Hannah confirmed Q23 to Q25. The rows under
+**Depends** name the steps that rest on the ruling, and the
+[architecture](architecture.md) and the step guides are written against the
+rulings. Step [01](steps/01-spec-batch.md) writes into
 chapters 04 to 07 the sentence each question names under **Text**; a
 question with no **Text** changes no chapter.
 
@@ -319,8 +320,9 @@ published format.
   `@tool.unavailable` for a provider with no driver, at the target's
   `name` value, from the launch record. The line is for a person; the
   contract is the exit status and, under the harness, the observation. A
-  failed release writes one line of the same form after the ending's line
-  and changes no status. Nothing of the runtime is written to standard
+  failed release has no code: it writes one line of text after the
+  ending's line, as chapter 06 makes it a line of the log, and changes no
+  status. Nothing of the runtime is written to standard
   output, which belongs to the program.
 - **Alternative.** The canonical VIBON text of a diagnostic document, one
   per line.
@@ -447,7 +449,7 @@ published format.
   results". Five of the nine cases of the slice return a non-zero code or
   fail startup; step 06 gives each a row of the parity inventory and steps
   30 and 31 mark them matched.
-- **Ruling (integrator, put to Hannah).** "Accepted" is the verdict of the
+- **Ruling (integrator, confirmed by Hannah).** "Accepted" is the verdict of the
   check, as chapter 07 defines it ("The observed verdict of a check is
   `accepted` with no error"), not of the run. An executable case is an
   `interpret`, `workspaceRun`, or `workspaceTest` case whose program the
@@ -477,7 +479,7 @@ published format.
   are not copied and are fingerprinted in every snapshot", yet no sentence
   says which files of a local dependency are its tree: what the snapshot
   captured, or every regular file under its directory.
-- **Ruling (integrator, put to Hannah).** The tree of a local dependency is
+- **Ruling (integrator, confirmed by Hannah).** The tree of a local dependency is
   what the snapshot captured for it: its `project.vibon` and the modules of
   the library target the key binds, each at its path relative to the
   dependency's directory, hashed as the chapter frames a content hash. A
@@ -510,7 +512,7 @@ published format.
   reaches: the fixture's `@notes` recipe reads the arguments, so every run
   has a `@startup` host event of `env.readArgs`, and the recorded symbols
   are `fs.readText` alone.
-- **Ruling (integrator, put to Hannah).** The symbols are the host
+- **Ruling (integrator, confirmed by Hannah).** The symbols are the host
   operations of the members reachable from the entry, together with the
   host operations the startup plan performs, sorted by their bytes. The
   derived minor is the greatest `since` among all of them.
@@ -888,8 +890,9 @@ published format.
   `@tool.incompatibleArtifact` to M4, and `vibra build` is not in this
   milestone. A corpus case needs an operation, and no operation reaches a
   build.
-- **Ruling (integrator).** The first three are produced by the build
-  pipeline's library entry and held by host tests of `vibra-build`, each
+- **Ruling (integrator).** The first three, and `@tool.buildFileFailed`
+  for a file of the build that cannot be read or written (ruled by Hannah),
+  are produced by the build pipeline's library entry and held by host tests of `vibra-build`, each
   naming "the exact target and toolchain" in its message; the fourth is
   produced by the launcher and held by host tests of the bridge and by the
   linked executable. No corpus case expects any of the four in this

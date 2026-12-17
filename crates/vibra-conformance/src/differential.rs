@@ -750,15 +750,10 @@ impl Executables {
     }
 }
 
-/// The text of a build that failed, which starts with the failure's code when
-/// the registry has one.
+/// The text of a build that failed, which starts with the failure's code.
 fn build_failure(error: &BuildError) -> String {
-    match error.diagnostic("", "") {
-        Some(diagnostic) => {
-            format!("the build failed: {} {error}", diagnostic.code().as_atom())
-        }
-        None => format!("the build failed: {error}"),
-    }
+    let code = error.diagnostic("", "").code();
+    format!("the build failed: {} {error}", code.as_atom())
 }
 
 /// Runs a harness executable once, in the world whose document `world` holds

@@ -113,8 +113,7 @@ Read: all exit 0. Platforms: the three, every row.
 ## Stays unavailable
 
 Plans in generated code (20); lowering a procedure (24); a plan stored in
-a module value, passed across an actor, or with a cleanup, each a row of
-the gap inventory.
+a module value or passed across an actor, each a row of the gap inventory.
 
 ## Excluded
 
