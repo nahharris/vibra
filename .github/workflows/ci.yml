@@ -57,6 +57,10 @@ jobs:
       - name: Fetch locked dependencies
         run: cargo fetch --locked
 
+      - name: Check release design handoffs
+        if: matrix.os == 'ubuntu-latest'
+        run: python3 docs/roadmap/check_design.py
+
       # Formatting and documentation do not depend on the platform, so one
       # operating system checks them.
       - name: Formatting

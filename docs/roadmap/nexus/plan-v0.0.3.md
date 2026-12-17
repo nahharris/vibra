@@ -32,8 +32,8 @@ against, **careful** where a wrong choice is not caught by a test.
 Ids X3-01 to X3-07 belong to code that is already in the workspace
 ([README.md](README.md#what-exists-now)). They are not reused.
 
-X3-08 depends only on the v0.0.2 slice and can run beside the M1 packages;
-its platform columns fill as each M1 package lands.
+X3-08 feasibility work can run beside M1. Integrate the ports after the
+M1 exit and the M2 status contract. Rerun the full matrix on that base.
 
 ## X3-08 · Linux and macOS paths
 
@@ -96,8 +96,9 @@ it; move the inventory rows.
 | X3-29 | Plans and startup, completed | plans stored in values and returned; plans through interface values with their rows, one whose receiver is a grant or a package's own type among them; `requires … else` per `await`; record and tuple grant parameters; every provider of the binding table; reverse release after a failed startup | X2-02, X2-03 |
 
 Follow the [M1 step table](../v0.0.3/m1/README.md#step-table). Pull scalar
-observation forward so every slice has executable evidence. Integrate
-serially because the verifier, runtime, harness and inventories are shared.
+observation forward so every slice has executable evidence. Use the
+table’s direct blockers. Coordinate shared verifier and inventory edits
+at integration and rerun the affected comparisons on the merged tree.
 
 **M1 exit.** Every executable case of the corpus is `matched` in the
 `stepper` and `windows` columns, unbounded and with quota 1. The demo is one

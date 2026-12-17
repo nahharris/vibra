@@ -14,7 +14,7 @@ The work packages are X3-23 to X3-27 of the
    and a link failure are structured diagnostics. Lowering and code
    generation acquire nothing: files, tools, and dependencies are found by
    the build driver only.
-2. **Inputs and manifest.** The canonical build record of the
+2. **Inputs and manifest.** The [approved design for `@build.v3`](../contracts.md#c4-build-record-and-publication) requires a specification update to the
    [programs chapter](../../../spec/04-programs-and-packages.md#build-products):
    source and dependency identities; claim, witness, approval, and policy
    identities; registry, driver, and tool versions; target, CPU baseline,
@@ -119,20 +119,21 @@ cannot change the binary digest.
 
 ## Step table
 
-Proposed order for `v0.0.3/m3`. Follow the [session procedure](../handoff.md#start-a-session)
-and [contract queue](../contracts.md). Each step depends on the previous
-merge. The last step records the exit evidence. No gate is claimed.
+Draft for `v0.0.3/m3`. [Session procedure](../handoff.md#start-a-session)
+and [decision state](../contracts.md) apply. IDs are stable references.
+Use the first eligible row, including when its blockers have higher IDs.
+The final row requires every branch of this graph.
 
-| Step | Package | Guide | Status | PR and merge |
-| --- | --- | --- | --- | --- |
-| 01 | X3-23 | [Freeze the build contract](steps.md#build-and-provenance) | not started | — |
-| 02 | X3-23 | [Build a binary](steps.md#build-and-provenance) | not started | — |
-| 03 | X3-23 | [Identity and admission audit](steps.md#build-and-provenance) | not started | — |
-| 04 | X3-24 | [Windows reproduction](steps.md#reproduction-and-install) | not started | — |
-| 05 | X3-24 | [Linux reproduction](steps.md#reproduction-and-install) | not started | — |
-| 06 | X3-24 | [macOS reproduction](steps.md#reproduction-and-install) | not started | — |
-| 07 | X3-25 | [Package and install](steps.md#reproduction-and-install) | not started | — |
-| 08 | X3-26 | [Qualification text](steps.md#cutover) | not started | — |
-| 09 | X3-26 | [Required jobs](steps.md#cutover) | not started | — |
-| 10 | X3-26 | [Published inventory](steps.md#cutover) | not started | — |
-| 11 | X3-27 | [Release audit](steps.md#cutover) | not started | — |
+| Step | Package | Guide | Blocked by | Status | PR and merge |
+| --- | --- | --- | --- | --- | --- |
+| 01 | X3-23 | [Freeze the build contract](steps/01.md) | — | not started | — |
+| 02 | X3-23 | [Build a binary](steps/02.md) | 01 | not started | — |
+| 03 | X3-23 | [Identity and admission audit](steps/03.md) | 02 | not started | — |
+| 04 | X3-24 | [Windows reproduction](steps/04.md) | 02 | not started | — |
+| 05 | X3-24 | [Linux reproduction](steps/05.md) | 02 | not started | — |
+| 06 | X3-24 | [macOS reproduction](steps/06.md) | 02 | not started | — |
+| 07 | X3-25 | [Package and install](steps/07.md) | 04, 05, 06 | not started | — |
+| 08 | X3-26 | [Qualification text](steps/08.md) | 03, 07 | not started | — |
+| 09 | X3-26 | [Required jobs](steps/09.md) | 08 | not started | — |
+| 10 | X3-26 | [Published inventory](steps/10.md) | 09 | not started | — |
+| 11 | X3-27 | [Release audit](steps/11.md) | 10 | not started | — |

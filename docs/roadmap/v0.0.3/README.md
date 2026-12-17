@@ -13,8 +13,9 @@ interpreter is the semantic reference and the engine of `run`, `test`, and
 
 ## Design handoff
 
-**Draft for review.** Read the [implementation handoff](handoff.md) and
-[contract queue](contracts.md) first. Track each PR in its milestone table.
+**Step breakdown open for review.** Start with the [user stories and design](design.md).
+Resume decisions in the [contract queue](contracts.md). Use the
+[implementation handoff](handoff.md) for accepted work. Track each PR in its milestone table.
 The Nexus numbers map those steps back to the original packages.
 
 | Planned integration branch | First assignment |

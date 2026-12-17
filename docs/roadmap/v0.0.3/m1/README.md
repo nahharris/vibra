@@ -103,7 +103,7 @@ Linux and macOS, `vibra build`, an optimizer, and concurrency.
 
 ### Inherited gap ownership
 
-This map partitions the 336 M1 rows at M4 exit. Use the live TSV for
+This map partitions the 335 M1 rows after the [M4 rulings](../contracts.md#c2-continuations-and-release-lines). Use the live TSV for
 status. A range owns the full family, including cases exposed by later
 combinations. Keep narrower refusal checks until the last subform works.
 
@@ -113,7 +113,7 @@ combinations. Keep narrower refusal checks until the last subform works.
 | intrinsic | 240 | 04–08 numeric (209) and char (2), 34–41 list (6), dict (3), str (8) and bytes (6), 45 assert (3), 48 grant (3) |
 | nativeRow | 38 | 08 numeric (20), 34–37 list (3), dict (1), str (8) and bytes (6) |
 | hostOperation | 6 | 47 stdin text and bytes, 48 metadata stat, 50 both clocks and random bytes |
-| coverage | 8 | 29/54 indirect, cross-module, closure and interface tail calls, widening and cleanup, 12/44 interface round-trip and callable error |
+| coverage | 7 | 29/54 indirect, cross-module, closure and interface tail calls and widening, 12/44 interface round-trip and callable error |
 | operation | 2 | 03–44 interpret and 46 workspaceTest |
 | suite | 19 | Successors below |
 
@@ -136,69 +136,70 @@ obsolete source surface or a zero-divisor trap.
 
 ## Step table
 
-Proposed order for `v0.0.3/m1`. Follow the [session procedure](../handoff.md#start-a-session)
-and [contract queue](../contracts.md). Each step depends on the previous
-merge. The last step records the exit evidence. No gate is claimed.
+Draft for `v0.0.3/m1`. [Session procedure](../handoff.md#start-a-session)
+and [decision state](../contracts.md) apply. IDs are stable references.
+Use the first eligible row, including when its blockers have higher IDs.
+The final row requires every branch of this graph.
 
-| Step | Package | Guide | Status | PR and merge |
-| --- | --- | --- | --- | --- |
-| 01 | prep | [Review M4 obligations](steps.md#foundation) | not started | — |
-| 02 | prep | [Bound process runs](steps.md#foundation) | not started | — |
-| 03 | X3-18 | [Scalar observation](steps.md#foundation) | not started | — |
-| 04 | X3-10 | [Integer primitives](steps.md#integers-and-text) | not started | — |
-| 05 | X3-10 | [Checked arithmetic](steps.md#integers-and-text) | not started | — |
-| 06 | X3-10 | [Integer conversions](steps.md#integers-and-text) | not started | — |
-| 07 | X3-10 | [Floating point](steps.md#integers-and-text) | not started | — |
-| 08 | X3-10 | [Number and character conversion](steps.md#integers-and-text) | not started | — |
-| 09 | X3-11 | [Products](steps.md#values-and-branches) | not started | — |
-| 10 | X3-11 | [Variants](steps.md#values-and-branches) | not started | — |
-| 11 | X3-11 | [Wrappers](steps.md#values-and-branches) | not started | — |
-| 12 | X3-11 | [Interface packing](steps.md#values-and-branches) | not started | — |
-| 13 | X3-11 | [Projections](steps.md#values-and-branches) | not started | — |
-| 14 | X3-11 | [Private representation](steps.md#values-and-branches) | not started | — |
-| 15 | X3-11 | [Proved invariants](steps.md#values-and-branches) | not started | — |
-| 16 | X3-11 | [Fallible invariants](steps.md#values-and-branches) | not started | — |
-| 17 | X3-11 | [Ingress validation](steps.md#values-and-branches) | not started | — |
-| 18 | X3-12 | [Match](steps.md#values-and-branches) | not started | — |
-| 19 | X3-12 | [Destructuring](steps.md#values-and-branches) | not started | — |
-| 20 | X3-12 | [Fallback](steps.md#values-and-branches) | not started | — |
-| 21 | X3-12 | [Propagation](steps.md#values-and-branches) | not started | — |
-| 22 | X3-12 | [Divergence](steps.md#values-and-branches) | not started | — |
-| 23 | X3-13 | [Descriptors](steps.md#types-and-calls) | not started | — |
-| 24 | X3-13 | [Generic activations](steps.md#types-and-calls) | not started | — |
-| 25 | X3-13 | [Captured values](steps.md#types-and-calls) | not started | — |
-| 26 | X3-13 | [Generic callables](steps.md#types-and-calls) | not started | — |
-| 27 | X3-14 | [Labels and defaults](steps.md#types-and-calls) | not started | — |
-| 28 | X3-14 | [Operand order](steps.md#types-and-calls) | not started | — |
-| 29 | X3-14 | [Callable header](steps.md#types-and-calls) | not started | — |
-| 30 | X3-15 | [Static members](steps.md#types-and-calls) | not started | — |
-| 31 | X3-15 | [Dynamic members](steps.md#types-and-calls) | not started | — |
-| 32 | X3-15 | [Destination dispatch](steps.md#types-and-calls) | not started | — |
-| 33 | X3-15 | [Default members](steps.md#types-and-calls) | not started | — |
-| 34 | X3-16 | [Lists](steps.md#containers) | not started | — |
-| 35 | X3-16 | [Dictionaries](steps.md#containers) | not started | — |
-| 36 | X3-16 | [Strings](steps.md#containers) | not started | — |
-| 37 | X3-16 | [Bytes](steps.md#containers) | not started | — |
-| 38 | X3-16 | [Lookup](steps.md#containers) | not started | — |
-| 39 | X3-16 | [Iteration](steps.md#containers) | not started | — |
-| 40 | X3-16 | [Adapters](steps.md#containers) | not started | — |
-| 41 | X3-16 | [Left fold](steps.md#containers) | not started | — |
-| 42 | X3-17 | [Lazy globals](steps.md#globals-and-tests) | not started | — |
-| 43 | X3-17 | [Indirect initialization](steps.md#globals-and-tests) | not started | — |
-| 44 | X3-18 | [Observation closure](steps.md#globals-and-tests) | not started | — |
-| 45 | X3-18 | [Assertions](steps.md#globals-and-tests) | not started | — |
-| 46 | X3-18 | [Test execution](steps.md#globals-and-tests) | not started | — |
-| 47 | X3-19 | [Streams](steps.md#host-boundary) | not started | — |
-| 48 | X3-19 | [Directories](steps.md#host-boundary) | not started | — |
-| 49 | X3-19 | [Environment](steps.md#host-boundary) | not started | — |
-| 50 | X3-19 | [Time and randomness](steps.md#host-boundary) | not started | — |
-| 51 | X3-19 | [Host failure matrix](steps.md#host-boundary) | not started | — |
-| 52 | X3-28 | [Callable guards](steps.md#guards-and-plans) | not started | — |
-| 53 | X3-28 | [Conversion and proof](steps.md#guards-and-plans) | not started | — |
-| 54 | X3-28 | [Tail matrix](steps.md#guards-and-plans) | not started | — |
-| 55 | X3-29 | [Stored plans](steps.md#guards-and-plans) | not started | — |
-| 56 | X3-29 | [Interface plans](steps.md#guards-and-plans) | not started | — |
-| 57 | X3-29 | [Invocation guards](steps.md#guards-and-plans) | not started | — |
-| 58 | X3-29 | [Grant shapes](steps.md#guards-and-plans) | not started | — |
-| 59 | X3-29 | [Startup matrix](steps.md#guards-and-plans) | not started | — |
-| 60 | exit | [Windows qualification](steps.md#exit) | not started | — |
+| Step | Package | Guide | Blocked by | Status | PR and merge |
+| --- | --- | --- | --- | --- | --- |
+| 01 | prep | [Review M4 obligations](steps/01.md) | — | not started | — |
+| 02 | prep | [Bound process runs](steps/02.md) | — | not started | — |
+| 03 | X3-18 | [Scalar observation](steps/03.md) | 01, 02 | not started | — |
+| 04 | X3-10 | [Integer primitives](steps/04.md) | 03 | not started | — |
+| 05 | X3-10 | [Checked arithmetic](steps/05.md) | 04 | not started | — |
+| 06 | X3-10 | [Integer conversions](steps/06.md) | 05 | not started | — |
+| 07 | X3-10 | [Floating point](steps/07.md) | 03 | not started | — |
+| 08 | X3-10 | [Number and character conversion](steps/08.md) | 04, 07 | not started | — |
+| 09 | X3-11 | [Products](steps/09.md) | 03 | not started | — |
+| 10 | X3-11 | [Variants](steps/10.md) | 03 | not started | — |
+| 11 | X3-11 | [Wrappers](steps/11.md) | 03 | not started | — |
+| 12 | X3-11 | [Interface packing](steps/12.md) | 11 | not started | — |
+| 13 | X3-11 | [Projections](steps/13.md) | 09 | not started | — |
+| 14 | X3-11 | [Private representation](steps/14.md) | 13 | not started | — |
+| 15 | X3-11 | [Proved invariants](steps/15.md) | 11 | not started | — |
+| 16 | X3-11 | [Fallible invariants](steps/16.md) | 10, 11 | not started | — |
+| 17 | X3-11 | [Ingress validation](steps/17.md) | 14, 15, 16 | not started | — |
+| 18 | X3-12 | [Match](steps/18.md) | 09, 10, 34 | not started | — |
+| 19 | X3-12 | [Destructuring](steps/19.md) | 13, 18 | not started | — |
+| 20 | X3-12 | [Fallback](steps/20.md) | 19 | not started | — |
+| 21 | X3-12 | [Propagation](steps/21.md) | 10 | not started | — |
+| 22 | X3-12 | [Divergence](steps/22.md) | 10, 21 | not started | — |
+| 23 | X3-13 | [Descriptors](steps/23.md) | 09 | not started | — |
+| 24 | X3-13 | [Generic activations](steps/24.md) | 23 | not started | — |
+| 25 | X3-13 | [Captured values](steps/25.md) | 24 | not started | — |
+| 26 | X3-13 | [Generic callables](steps/26.md) | 25 | not started | — |
+| 27 | X3-14 | [Labels and defaults](steps/27.md) | 03 | not started | — |
+| 28 | X3-14 | [Operand order](steps/28.md) | 25, 27 | not started | — |
+| 29 | X3-14 | [Callable header](steps/29.md) | 26, 28 | not started | — |
+| 30 | X3-15 | [Static members](steps/30.md) | 24 | not started | — |
+| 31 | X3-15 | [Dynamic members](steps/31.md) | 12, 30 | not started | — |
+| 32 | X3-15 | [Destination dispatch](steps/32.md) | 06, 30 | not started | — |
+| 33 | X3-15 | [Default members](steps/33.md) | 30 | not started | — |
+| 34 | X3-16 | [Lists](steps/34.md) | 04 | not started | — |
+| 35 | X3-16 | [Dictionaries](steps/35.md) | 09, 34 | not started | — |
+| 36 | X3-16 | [Strings](steps/36.md) | 08, 34 | not started | — |
+| 37 | X3-16 | [Bytes](steps/37.md) | 34 | not started | — |
+| 38 | X3-16 | [Lookup](steps/38.md) | 10, 35, 36, 37 | not started | — |
+| 39 | X3-16 | [Iteration](steps/39.md) | 38 | not started | — |
+| 40 | X3-16 | [Adapters](steps/40.md) | 25, 39 | not started | — |
+| 41 | X3-16 | [Left fold](steps/41.md) | 25, 39 | not started | — |
+| 42 | X3-17 | [Lazy globals](steps/42.md) | 03 | not started | — |
+| 43 | X3-17 | [Indirect initialization](steps/43.md) | 25, 42 | not started | — |
+| 44 | X3-18 | [Observation closure](steps/44.md) | 31, 35, 55 | not started | — |
+| 45 | X3-18 | [Assertions](steps/45.md) | 44 | not started | — |
+| 46 | X3-18 | [Test execution](steps/46.md) | 45 | not started | — |
+| 47 | X3-19 | [Streams](steps/47.md) | 36, 37 | not started | — |
+| 48 | X3-19 | [Directories](steps/48.md) | 36, 37 | not started | — |
+| 49 | X3-19 | [Environment](steps/49.md) | 34, 36 | not started | — |
+| 50 | X3-19 | [Time and randomness](steps/50.md) | 04, 37 | not started | — |
+| 51 | X3-19 | [Host failure matrix](steps/51.md) | 47, 48, 49, 50 | not started | — |
+| 52 | X3-28 | [Callable guards](steps/52.md) | 25, 31 | not started | — |
+| 53 | X3-28 | [Conversion and proof](steps/53.md) | 52 | not started | — |
+| 54 | X3-28 | [Tail matrix](steps/54.md) | 20, 22, 29, 31, 38, 53, 56 | not started | — |
+| 55 | X3-29 | [Stored plans](steps/55.md) | 09, 25 | not started | — |
+| 56 | X3-29 | [Interface plans](steps/56.md) | 31, 55 | not started | — |
+| 57 | X3-29 | [Invocation guards](steps/57.md) | 53, 55 | not started | — |
+| 58 | X3-29 | [Grant shapes](steps/58.md) | 09 | not started | — |
+| 59 | X3-29 | [Startup matrix](steps/59.md) | 51, 58 | not started | — |
+| 60 | exit | [Windows qualification](steps/60.md) | 17, 32, 33, 40, 41, 43, 46, 54, 57, 59 | not started | — |

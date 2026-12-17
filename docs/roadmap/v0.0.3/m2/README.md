@@ -11,8 +11,8 @@ The work packages are X3-08 and X3-20 to X3-22 of the
 
 1. **Linux and macOS paths.** Code generation for both architectures, the
    link driver and runtime archive for each target, and the filesystem
-   adapter for each under the scope-policy contract. X3-08 depends only on
-   the v0.0.2 slice and may run beside M1.
+   adapter for each under the scope-policy contract. X3-08 feasibility work on
+   the v0.0.2 slice may run beside M1.
 2. **Real processes.** On each target's own runner: executable and working
    paths with spaces and non-ASCII characters; arguments, including an empty
    one and a non-ASCII one; exact standard output and error bytes; standard
@@ -93,22 +93,23 @@ concurrency. [M3](../m3/README.md) packages what is qualified here.
 
 ## Step table
 
-Proposed order for `v0.0.3/m2`. Follow the [session procedure](../handoff.md#start-a-session)
-and [contract queue](../contracts.md). Each step depends on the previous
-merge. The last step records the exit evidence. No gate is claimed.
+Draft for `v0.0.3/m2`. [Session procedure](../handoff.md#start-a-session)
+and [decision state](../contracts.md) apply. IDs are stable references.
+Use the first eligible row, including when its blockers have higher IDs.
+The final row requires every branch of this graph.
 
-| Step | Package | Guide | Status | PR and merge |
-| --- | --- | --- | --- | --- |
-| 01 | X3-08 | [Exit status contract](steps.md#real-targets) | not started | — |
-| 02 | X3-08 | [Linux process](steps.md#real-targets) | not started | — |
-| 03 | X3-08 | [macOS process](steps.md#real-targets) | not started | — |
-| 04 | X3-08 | [Platform inventory](steps.md#real-targets) | not started | — |
-| 05 | X3-20 | [Process I/O](steps.md#real-targets) | not started | — |
-| 06 | X3-20 | [Directory authority](steps.md#real-targets) | not started | — |
-| 07 | X3-20 | [Startup and broker](steps.md#real-targets) | not started | — |
-| 08 | X3-21 | [Activation bounds](steps.md#limits-and-audit) | not started | — |
-| 09 | X3-21 | [Memory events](steps.md#limits-and-audit) | not started | — |
-| 10 | X3-21 | [Yield and work](steps.md#limits-and-audit) | not started | — |
-| 11 | X3-21 | [Driver case contract](steps.md#limits-and-audit) | not started | — |
-| 12 | X3-21 | [Driver diagnostics](steps.md#limits-and-audit) | not started | — |
-| 13 | X3-22 | [Three-target qualification](steps.md#limits-and-audit) | not started | — |
+| Step | Package | Guide | Blocked by | Status | PR and merge |
+| --- | --- | --- | --- | --- | --- |
+| 01 | X3-08 | [Exit status contract](steps/01.md) | — | not started | — |
+| 02 | X3-08 | [Linux process](steps/02.md) | 01 | not started | — |
+| 03 | X3-08 | [macOS process](steps/03.md) | 01 | not started | — |
+| 04 | X3-08 | [Platform inventory](steps/04.md) | 02, 03 | not started | — |
+| 05 | X3-20 | [Process I/O](steps/05.md) | 02, 03 | not started | — |
+| 06 | X3-20 | [Directory authority](steps/06.md) | 02, 03 | not started | — |
+| 07 | X3-20 | [Startup and broker](steps/07.md) | 02, 03 | not started | — |
+| 08 | X3-21 | [Activation bounds](steps/08.md) | 02, 03 | not started | — |
+| 09 | X3-21 | [Memory events](steps/09.md) | 02, 03 | not started | — |
+| 10 | X3-21 | [Yield and work](steps/10.md) | 04 | not started | — |
+| 11 | X3-21 | [Driver case contract](steps/11.md) | — | not started | — |
+| 12 | X3-21 | [Driver diagnostics](steps/12.md) | 02, 03, 11 | not started | — |
+| 13 | X3-22 | [Three-target qualification](steps/13.md) | 05, 06, 07, 08, 09, 10, 12 | not started | — |

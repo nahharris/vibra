@@ -1,11 +1,35 @@
 # Contract review queue
 
-Read alongside the [M4 open items](../v0.0.2/m4/exit.md#open-with-the-owner).
-C1 records an existing format. C2–C6 are proposals for owner review. No
-ruling or specification change is implied. In each applicable prerequisite
-PR record the decision, reviewer, linked spec diff, registry and schema
-fixtures, affected steps and counterexample here. An unresolved question
-blocks the listed behavior. Recheck the current tree for intervening rulings.
+The release owner answered two design rounds on 2026-12-17. This records
+design direction. The [M4 follow-up](https://github.com/nahharris/vibra/pull/450)
+at `c3bb8b20` carries the earlier M4 rulings. Check the actual integration
+base before relying on them. Record normative changes and test evidence
+separately from owner decisions.
+
+## Decision round
+
+| ID | State | Depends on | Decision and reason | Affected work |
+| --- | --- | --- | --- | --- |
+| T1 | accepted | — | Use the conformance runner and launched processes. Inject faults below them only where source cannot exercise the condition. | [Test seams](design.md#testing-decisions), all milestones |
+| C1 | existing | — | Preserve the current inventory encoding. Audit completed and partial cases. | M1 01, 03 |
+| C2a | accepted | — | Reboxing leaves work after a call. Follow M4’s removal of the independent cleanup obligation. | M1 01, 54 |
+| C2b | accepted | — | Preserve the uncoded release log line and original status per M4. | M1 01, 59 |
+| C6 | accepted | — | Preserve all application bytes. Distinguish colliding outcomes under the harness. | M2 01–03 |
+| C3 | accepted | — | Distinguish toolchain and file failures. Use a controlled driver adapter before CLI exposure. | M2 11–12, M3 01 |
+| C4 | accepted | — | Version the expanded manifest and retain the portable preimage. The closed v2 record lacks required provenance. | M3 01–03 |
+| C6.1 | accepted | C6 | Use 101–104 on Linux and macOS. Keep Windows at 1001–1004. | M2 01 |
+| C3.1 | accepted | C3 | Report a missing SDK separately from an installed but incompatible toolchain. | M2 11 |
+| C3.2 | proposed | C3.1 | Review the two new spellings, process-spawn classification and controlled case fields. | M2 11 |
+| C4.1 | accepted | C4, C3 | Use `@build.v3` with target evidence and platform provenance. Preserve the last valid generation. | M3 01–03 |
+| C4.2 | proposed | C4.1 | Freeze ordering, preimages, output selection and publication recovery vectors. | M3 01 |
+| C5 | waiting | T1, C6.1, C3.2, C4.2 | Review cutover with actual target and install evidence. | M3 08–11 |
+
+**Breakdown open by owner request, round two, 2026-12-17.** Review the
+[M1](m1/README.md#step-table), [M2](m2/README.md#step-table) and
+[M3](m3/README.md#step-table) drafts for step size, missing edges and
+splits. Review M1 03’s private observation protocol and M3 02’s publication
+scope first. No step is approved for implementation by this record.
+C3.2 and C4.2 remain specification drafting work. C5 needs measured evidence.
 
 ## C1 Inventory
 
@@ -19,63 +43,72 @@ always needs its own owner. M1 infrastructure owns these checks.
 
 ## C2 Continuations and release lines
 
-**M1 prerequisite for the tail matrix and launcher comparisons.** B-12 in
-[M4](../v0.0.2/m4/evidence/fix-breadth.md#tabled) concerns chapter 07
-item 13. Chapter 06 [tail calls](../../spec/06-runtime.md#tail-calls)
-defines remaining work, but gives no independent source cleanup construct.
-Propose to define cleanup by an actual outstanding continuation, with
-result reboxing as the concrete test. An ordinary frame drop can be done
-on replacement. Grant release after entry belongs to the launcher. Neither
-alone inhibits a tail call. Review chapters 06 and 07 together, update
-`ITEM_13` and the coverage key with a positive and negative witness. If
-cleanup requires a distinct operation, specify that operation first. Do
-not close the gap with an unreachable synthetic source case.
+At [M4 follow-up](https://github.com/nahharris/vibra/pull/450) the owner
+settled Q6, Q23–25, A-16 and the separate cleanup obligation. Verify the
+resulting 06 and 07 wording and inventory on main in M1 01. If still
+outstanding, coordinate with M4 instead of duplicating its changes.
 
-For [Q6](../v0.0.2/m4/spec-questions.md#q6-what-a-built-executable-writes-for-its-own-endings)
-propose keeping a failed release as an uncoded log line after any ending
-diagnostic. Keep the original exit status and stdout. Check two failed
-releases in reverse acquisition order after both success and failure.
-Reconcile 05 streams, 06 entry outcome and 07 before changing output.
-Review Q23's executable-case definition against the current corpus.
-Keep the current definition pending any approved change. Check A-16's
-fixture fields against the [M4 record](../v0.0.2/m4/evidence/fix-rebase.md#tabled-with-owners)
-before using them as an oracle.
+Under [tail calls](../../spec/06-runtime.md#tail-calls), an interface
+member result that must be reboxed has a continuation. Compare a direct
+tail call with the same call requiring reboxing, including a returned
+await. A proved and erased guard adds no work. Neither ordinary frame
+release nor post-entry grant release creates a source cleanup construct.
+A failed grant release logs an uncoded line after any ending diagnostic.
+Test reverse order after success and failure with unchanged status and
+stdout. Confirm A-16’s default redaction and free startup message before
+asserting the fixture.
 
 ## C6 Eight-bit exit status
 
 **M2 prerequisite before either port.** [06 Entry outcome](../../spec/06-runtime.md#entry-outcome)
 leaves Linux and macOS open. Preserve every application U8 unchanged.
-Propose explicit 101, 102, 103 and 104 for trap, memory exhaustion, failed
-startup and refused admission respectively. Windows retains 1001–1004.
-Use a table per platform, never an implicit cast of a Windows status.
-These values are suggestions for review, not reserved application codes.
+The owner selected this mapping for the specification prerequisite.
+
+| Ending | Linux and macOS | Windows |
+| --- | ---: | ---: |
+| Defect trap | 101 | 1001 |
+| Memory exhaustion | 102 | 1002 |
+| Failed startup | 103 | 1003 |
+| Refused admission | 104 | 1004 |
+
+Map explicitly. Application return 102 and runtime memory exhaustion both
+produce 102 on Linux and macOS. The harness must identify different endings.
 
 There are 260 distinguishable outcomes and only 256 normal statuses.
 A parent cannot infer the ending from the byte alone. Program stderr is
 also untrusted. Preserve the diagnostic line for people and compare the
 structured ending under the harness. Keep signal termination distinct from
-normal process exit. If disjoint machine-readable system outcomes are
-required, review an additional channel before implementation. Update 06,
-07, launcher tests, manual and platform gates together. Exercise all 256
+normal process exit. Update 06, 07, launcher tests, manual and platform gates together. Exercise all 256
 returns, all four failures, deliberate collisions and signal termination.
 
 ## C3 Tool failures
 
 **M2 prerequisite for build failure cases, M3 for publication.**
 [Chapter 07](../../spec/07-diagnostics-and-conformance.md#diagnostics-are-a-language-surface)
-assigns no-location errors for unsupported target, missing linker, failed
-link and incompatible artifact. A missing SDK, mismatched pinned version
-and a build-file read or write failure (M4 Q-06) need explicit mappings.
-Propose distinct toolchain mismatch and build I/O errors, both without
-source locations, with target and toolchain context. Assign spellings and
-levels in the registry only after review. Define missing SDK versus missing
-linker and process-spawn versus nonzero link exit. Add negative and recovery
-vectors to 05, 07, schema and registry tests.
+and the M4 rulings cover the existing cases. The owner chose separate
+categories for a missing SDK and an incompatible version. C3.2 proposes
+the spellings below. Both new entries would be `@error` without a source
+location. Keep the target and toolchain in diagnostic context.
+
+| Single fault | Diagnostic | Authority |
+| --- | --- | --- |
+| Unsupported triple | `@tool.unsupportedTarget` | 07 |
+| Linker absent | `@tool.missingLinkTool` | 07 |
+| Required SDK absent | `@tool.missingSdk` | Proposed spelling |
+| Present SDK, compiler or linker fails version pin | `@tool.incompatibleToolchain` | Proposed spelling |
+| Build file or directory cannot be read or written | `@tool.buildFileFailed` | M4 follow-up |
+| Linker runs and fails | `@tool.linkFailed` | 07 |
+| Runtime refuses incompatible artifact | `@tool.incompatibleArtifact` | 07 |
+
+Distinguish an absent SDK from an unreadable file inside a selected SDK.
+Settle failure precedence and process-spawn errors before implementation.
+For each vector repair only the injected fault and require a successful
+retry. Update 05, 07, schema and registry tests together.
 
 M2 needs a real corpus path to the driver before the public command ships.
 Specify the case input, controlled tool selection, expected envelope,
-operation/profile and fixture isolation in 07. Prefer a test-only driver
-adapter over a public command switch. Test an absent tool, an incompatible
+operation/profile and fixture isolation in 07. Use a test-only driver
+adapter. Test an absent tool, an incompatible
 descriptor before startup and a linker returning failure. Never accept a
 shell command from a case. M3 repeats these through the CLI.
 
@@ -87,17 +120,24 @@ Including the manifest would require its own digest. Resolve this explicitly
 as final payload files only, excluding the manifest, scratch files and
 post-build signatures. Pin the output root, relative names, collisions,
 replacement, interrupted publication and nullable failure fields in 04/05.
-Propose a confined per-target and triple directory, staging both files on
-the same volume, verifying both before publication and reporting success
-only after reopening the pair. Test failure after each write and rename,
+Preserve the last valid generation until its replacement is complete.
+Reject a mixed pair on recovery. For C4.2 propose a confined directory per
+target and triple. Stage both files in a private generation on the same
+volume, verify both, then publish a single generation selection under a
+writer lock. Readers resolve the selection once and validate both digests
+against that generation’s evidence. Reopen before returning success. Test failure after each write and rename,
 a stale previous pair, concurrent builders and a substituted parent.
-Specify how readers reject a mixed pair and how a retry recovers. Two
-renames alone give no atomic pair guarantee.
+Before selection changes, a reader must still see the previous pair.
+Afterwards it must see the complete new pair. On restart reject a damaged
+selection and check the previous generation before reuse. Keep a reader’s
+generation alive until it releases it. Specify the target-specific selection
+primitive and interrupted-first-build behavior in the contract PR.
+Two independent file renames cannot establish this property.
 
 The closed `@build.v2` lacks the explicit provenance requested by M3.
 [05](../../spec/05-tooling.md#schemas-delivery-and-exclusions) requires a
-new major for changed fields. Propose one successor manifest with the
-existing portable preimage retained unchanged, independently versioned
+new major for changed fields. Use `@build.v3` with the
+unchanged `@buildIdentity.v2` portable preimage, independently versioned
 policy, approval, claim and witness references, and a platform section
 for CPU, ABI, origin table, archive, object, linker, SDK, flags and ordered
 link inputs. Define the selected claim/witness set, ordering, absence and
@@ -109,9 +149,8 @@ symbol and unused module fixtures. No new dependency acquisition.
 Review 04, 05, 06 admission and 07 together, including the version of any
 changed JSON result, canonical examples, unknown fields, duplicate keys,
 wrong major and byte-for-byte decode/encode. Replace the affected spelling
-in one change. No alternate writer or compatibility decoder. If review
-keeps v2 unchanged, reconcile the roadmap's provenance requirement before
-implementation. The system launcher must work without reading a sidecar.
+in one change. No alternate writer or compatibility decoder. The system
+launcher must work without reading a sidecar.
 
 ## C5 Qualification
 

@@ -26,6 +26,11 @@ record of the redesign debate; it is not normative. Use the
 [Nexus plan](nexus/README.md) holds the design and work packages of the
 native compiler and runtime, which span v0.0.2 M4 through v0.0.4.
 
+## Planning a release
+
+Start with the [design workflow](design.md). It covers owner decisions,
+the release design, and review of the steps before implementation.
+
 ## Roadmap rules
 
 1. A milestone's exit gate is evidenced before the next milestone's gate is

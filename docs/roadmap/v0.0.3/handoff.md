@@ -2,9 +2,19 @@
 
 **Proposed design for review.** The release [gate](README.md#release-gate)
 and the three milestone READMEs define scope. Each tracking row links to a
-guide. Read its section, the common procedure below and the corresponding
+guide. Read the brief, the common procedure below and the corresponding
 [Nexus validation lines](../nexus/plan-v0.0.3.md) together. Step numbers
 are local to a milestone. X3 numbers remain stable across the release.
+
+## Resume design
+
+Draft based on main at `23e6d6e1`. The owner accepted the [test seams](design.md#testing-decisions)
+and left all three breakdowns open for review. Resume at the
+[decision round](contracts.md#decision-round). Check M1 03 and M3 02
+for scope, then verify the graph with `python docs/roadmap/check_design.py`.
+After scope and breakdown approval, [M1](m1/README.md#step-table) 01 checks
+the M4 rulings against the integration base. Step 02 is independent test
+infrastructure. Nothing in this draft starts implementation.
 
 ## Start a session
 
@@ -13,10 +23,12 @@ are local to a milestone. X3 numbers remain stable across the release.
    [decisions](../nexus/decisions.md) and [review queue](contracts.md).
    Check the current spec and integration tip against the linked guide.
 2. Start with [M1](m1/README.md#step-table), then [M2](m2/README.md#step-table),
-   then [M3](m3/README.md#step-table). The default prerequisite of each row is
-   the previous row merged. Step 01 needs approved milestone scope and the
-   prior exit on refreshed main. Check actual PRs and ancestry. The only
-   optional overlap is the X3-08 investigation described in M2.
+   then [M3](m3/README.md#step-table). Require approved milestone scope
+   and the prior exit on refreshed main. Use the table’s direct blockers
+   and contract queue. Check actual PRs and ancestry. Work within a milestone
+   may overlap where prerequisites permit. Recheck shared inventory and
+   verifier edits after merging. Only X3-08 investigation may overlap M1
+   across milestones.
 3. Use one branch and PR per step from refreshed `origin/v0.0.3/mN`.
    Follow the execution model for bootstrap, standing draft and integration.
    Mark the row in progress with branch and PR. In the completing PR mark
@@ -30,8 +42,10 @@ are local to a milestone. X3 numbers remain stable across the release.
 ## One vertical change
 
 Paths in guides start at `crates/vibra-<crate>/src/` unless qualified.
-Each row's second column gives the ordered change after writing failing
-tests. The last column adds required probes to this shared matrix.
+Each brief gives the change and probes after writing failing tests.
+Resolve `tests/it/coverage` under `crates/vibra-conformance/`.
+For paths beginning with docs or .github, start at the repository root.
+Apply the relevant rows of this matrix.
 
 - **Reference.** Hand-derive an accepted case under `conformance/cases` and
   a focused Rust failure path. Run the interpreter first. Check the nearest
@@ -74,7 +88,9 @@ tests. The last column adds required probes to this shared matrix.
 
 At [M4 exit](../v0.0.2/m4/exit.md#handoff-to-v003-m1), 19 of 361 executable
 cases matched on Windows and the stepper. Of 425 capability rows, 336 had
-M1 as first owner, 88 M2 and one M3. Recount at every handoff. These are
+M1 as first owner, 88 M2 and one M3. The [M4 follow-up](https://github.com/nahharris/vibra/pull/450)
+removes the cleanup row, yielding 424 total and 335 M1 at `c3bb8b20`.
+Recount at every handoff. These are
 different denominators. Neither count is a coverage target.
 
 - [Parity](../../../conformance/native-parity.tsv) follows accepted
@@ -93,6 +109,24 @@ different denominators. Neither count is a coverage target.
   closing any row completely, use the existing all-supported
   representation in [C1](contracts.md#c1-inventory). Track newly exposed
   gaps by capability and named step in the PR. Exit sweeps include new rows.
+
+### Partial capabilities
+
+At M4, `parity.rs` collects detailed usage mainly for workspace runs.
+For each new root collect the actual reachable uses from checked evidence.
+Treat missing preparation evidence as a failed comparison. Cover the
+stepper separately. A pending cell with an agreeing run stays pending
+until the inventory is updated. A mismatch still fails.
+
+In M1 03 extend the coverage audit so a supported subcase can be measured
+while the residual refusal remains explicit. Give accepted and residual
+subcases distinct tested predicates and keys if the old key conflates them.
+Preserve the old obligation and account for both directions in the audit.
+For example, constructing a scalar record at 09 does not prove a record
+holding a plan at 55. A probe of the latter must still fail closed until
+that step. Likewise test the later interface-plan and closure combinations.
+Recompute operation reachability whenever an argument type becomes available.
+Update the frozen M4 truth checks alongside each change.
 
 ## Verification and handback
 
