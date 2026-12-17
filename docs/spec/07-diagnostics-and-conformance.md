@@ -133,6 +133,7 @@ its level MUST agree with it.
 | `@tool.unsupportedTarget` | `@error` |
 | `@tool.missingLinkTool` | `@error` |
 | `@tool.linkFailed` | `@error` |
+| `@tool.buildFileFailed` | `@error` |
 | `@tool.incompatibleArtifact` | `@error` |
 | `@test.conflictingFixture` | `@error` |
 
@@ -449,6 +450,7 @@ change to this table, with a positive case and a nearest negative case.
 | a build for a platform the toolchain does not emit | `@tool.unsupportedTarget`, no location |
 | a missing platform linker | `@tool.missingLinkTool`, no location |
 | a failed link step | `@tool.linkFailed`, no location |
+| a file or directory of a build that cannot be read or written | `@tool.buildFileFailed`, no location |
 | an artifact whose ABI, registry, or identities the runtime cannot admit | `@tool.incompatibleArtifact`, no location |
 | a [conflicting fixture](04-programs-and-packages.md#test-worlds-and-grants) of `TestWorld.directory`: a `files` key that is empty or a proper prefix of another key | `@test.conflictingFixture`, the `await` of the call; the test is `@test.invalid` |
 
@@ -1078,7 +1080,7 @@ These are minimum obligations. None of these tests exists yet.
     stack frame per activation. Unbounded recursion ends in the memory host
     event. Deep release is iterative; live and peak storage are accounted at
     counts that differ by ten; module values initialize once per run. A
-    pending `ensures … else`, widening, or cleanup prevents a tail transfer.
+    pending `ensures … else` or widening prevents a tail transfer.
     A built executable on Windows exits with the four fixed statuses for its
     own endings and passes application codes through; invocation ordinals
     and source origins agree across executors; an interface value round

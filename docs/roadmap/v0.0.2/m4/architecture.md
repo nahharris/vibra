@@ -625,7 +625,7 @@ directory (`target/nexus-system`, and `target/nexus-harness` with the
 | Source | Item | Where it is met |
 | --- | --- | --- |
 | [owner table](../m0/owners.md), "Native execution slice" | the slice | steps 02 to 38; the table's row names the cases |
-| owner table, `@tool.unsupportedTarget`, `@tool.missingLinkTool`, `@tool.linkFailed` | the build pipeline's refusals | step 26, host-only ([Q18](spec-questions.md#q18-the-build-diagnostics-without-a-build-command)) |
+| owner table, `@tool.unsupportedTarget`, `@tool.missingLinkTool`, `@tool.linkFailed`, `@tool.buildFileFailed` | the build pipeline's refusals | step 26, host-only ([Q18](spec-questions.md#q18-the-build-diagnostics-without-a-build-command)) |
 | owner table, `@tool.incompatibleArtifact` | admission | steps 18 and 23 |
 | [M1 architecture](../m1/architecture.md), decision 5 | the five `-v1` crates and the native track's move | steps 02, 05, 07 |
 | [M0 native contract](../m0/native-contract.md), section 4 | `Array` to `List`, `Union` removed, the two traps, the plan kind, the grant operand, the entry with parameters, the entry contract in place of the error-variant flag, the launcher's statuses, startup before the entry, the harness observation | steps 02, 05, 15, 17, 18, 21, 23 |

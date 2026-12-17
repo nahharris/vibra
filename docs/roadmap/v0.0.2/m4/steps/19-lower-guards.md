@@ -79,7 +79,7 @@ crate's build until the lowering says what it does with it.
 | `ATK-native-guard-no-trap` | negative | every lowered function of the guard positions, read for a trap terminator and for an edge from a false guard into the body | none of either; the false edge reaches only the consequence and a Return | 02 Guards with `else` |
 | `ATK-native-bare-guard-no-code` | positive | a source whose bare guard is discharged at its call and the same source with the guard removed, both checked and lowered whole | the two lowered programs, the caller and every reachable function, are equal once origins are erased | 06: "An obligation that is unproved or unsupported MUST NOT become a run-time assertion." |
 | a checked function is read whole | negative | the lowering's source, read for its pattern of `CheckedFunction`; in the report, the build with one field added to the type | one pattern, every field named, no rest pattern; the build fails at that pattern | questions, Q13 |
-| `ATK-native-exit-guard-once` | negative | a body whose candidate fails the exit guard, with a consequence that would fail it too; a predicate that counts its evaluations through a `fn` the test can observe | the consequence is returned; the predicate ran once | 07: "A pending `ensures … else`, widening, or cleanup prevents a tail transfer." |
+| `ATK-native-exit-guard-once` | negative | a body whose candidate fails the exit guard, with a consequence that would fail it too; a predicate that counts its evaluations through a `fn` the test can observe | the consequence is returned; the predicate ran once | 07: "A pending `ensures … else` or widening prevents a tail transfer." |
 | each position, stepped | positive | one program per positive position | the interpreter's value at both quotas | 07 Differential execution |
 | a wrapper with an invariant | positive | a valid and an invalid path list through the construction | `ok` around the wrapper; `err` around the consequence | 02 Type invariants |
 | an intrinsic outside the rows | negative | a program that calls another registered row | refused under the row's name before any instruction | 06 Native execution |
@@ -104,7 +104,7 @@ Read: all exit 0. Platforms: the three, every row.
 ## Stays unavailable
 
 Guards on a procedure's plan before step 24; a guard on a callable type's
-value, widening, and cleanup, each a row of the gap inventory.
+value and widening, each a row of the gap inventory.
 
 ## Excluded
 

@@ -423,7 +423,6 @@ coverage	storageAccounting	supported	gap	gap	v0.0.3-m2
 coverage	moduleValueOnce	supported	gap	gap	v0.0.3-m2
 coverage	pendingEnsuresElse	supported	gap	gap	v0.0.3-m2
 coverage	pendingWidening	gap	gap	gap	v0.0.3-m1
-coverage	pendingCleanup	gap	gap	gap	v0.0.3-m1
 coverage	exitStatuses	supported	gap	gap	v0.0.3-m2
 coverage	applicationCodes	supported	gap	gap	v0.0.3-m2
 coverage	invocationOrdinals	supported	gap	gap	v0.0.3-m2

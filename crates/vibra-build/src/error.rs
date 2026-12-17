@@ -98,11 +98,8 @@ impl BuildError {
     /// What the toolchain got wrong about a checked program is a defect of the
     /// toolchain, under the code of an invalid checked program, and never a
     /// refusal of the program.
-    ///
-    /// `None` for [`BuildError::Io`]: the registry has no code for a file of
-    /// the build that could not be read or written.
     #[must_use]
-    pub fn diagnostic(&self, target: &str, triple: &str) -> Option<Diagnostic> {
+    pub fn diagnostic(&self, target: &str, triple: &str) -> Diagnostic {
         let code = match self {
             Self::Unsupported { .. } | Self::Emit(EmitError::UnsupportedTarget(_)) => {
                 DiagnosticCode::ToolUnsupportedTarget
@@ -126,7 +123,7 @@ impl BuildError {
                 | EmitError::Backend(_)
                 | EmitError::Contract(_),
             ) => DiagnosticCode::RuntimeInvalidCheckedProgram,
-            Self::Io { .. } => return None,
+            Self::Io { .. } => DiagnosticCode::ToolBuildFileFailed,
         };
         let profile = if code == DiagnosticCode::ToolUnavailable {
             format!("outside the profile `{PROFILE}`: ")
@@ -142,10 +139,10 @@ impl BuildError {
             origin.map_or(ByteSpan::empty_at(0), vibra_ir::SourceOrigin::span),
             build_message(target, triple, format_args!("{profile}{self}")),
         );
-        Some(match origin {
+        match origin {
             Some(origin) => diagnostic.with_source_id(origin.source_id()),
             None => diagnostic,
-        })
+        }
     }
 }
 

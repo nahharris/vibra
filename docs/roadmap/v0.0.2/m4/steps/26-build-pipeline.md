@@ -60,16 +60,17 @@ Proposed: `vibra_build::build_target`, `vibra_build::build_object`;
    written. A failure leaves no output unless the operating system refuses
    removal. If the previous executable cannot be removed, the build stops
    before writing a new one. File errors name the target, triple and
-   toolchain and have no registered diagnostic code.
+   toolchain and are `@tool.buildFileFailed`, with no location.
 3. `BuildError::diagnostic`: a refused form or operation is
    `@tool.unavailable`, naming the form and the profile; a triple the
    generator does not emit or the host cannot link is
    `@tool.unsupportedTarget`; a linker or SDK that discovery does not
    find is `@tool.missingLinkTool`, with the places searched; a link
-   command that fails is `@tool.linkFailed`, with its status and output.
-   Each names the exact target and toolchain. A refused form carries its
-   source and span, the call's for an operation or intrinsic. The three
-   platform and linker diagnostics have no location.
+   command that fails is `@tool.linkFailed`, with its status and output;
+   a file of the build that cannot be read or written is
+   `@tool.buildFileFailed`. Each names the exact target and toolchain. A
+   refused form carries its source and span, the call's for an operation or
+   intrinsic. The other diagnostics have no location.
 
 ## Positions
 
@@ -92,7 +93,7 @@ Proposed: `vibra_build::build_target`, `vibra_build::build_object`;
 ## Diagnostics and schema changes
 
 `@tool.unsupportedTarget`, `@tool.missingLinkTool`, `@tool.linkFailed`,
-and `@tool.unavailable` are produced by `vibra-build` as diagnostics
+`@tool.buildFileFailed`, and `@tool.unavailable` are produced by `vibra-build` as diagnostics
 values. No command prints them in this release, and no schema changes.
 
 ## Validation

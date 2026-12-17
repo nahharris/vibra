@@ -65,7 +65,7 @@ Crates: `vibra-lower`.
 | a guard runs per invocation | positive | the third position | the consequence at the first `await`, the body's value at the second | 06 Callable contract execution |
 | a bare guard of a procedure adds no code | positive | the fourth position | the two lowered programs are equal once origins are erased, and end alike at both quotas | 06: "An obligation that is unproved or unsupported MUST NOT become a run-time assertion." |
 | a tail `await` is a TailCall | positive | the positive tail position, 100,000 awaits deep | completes with one frame; the parents are the reference's | 06 Tail calls |
-| a pending exit guard prevents it | negative | the tail position under an exit guard | a Call, then the exit block | 07: "A pending `ensures … else`, widening, or cleanup prevents a tail transfer." |
+| a pending exit guard prevents it | negative | the tail position under an exit guard | a Call, then the exit block | 07: "A pending `ensures … else` or widening prevents a tail transfer." |
 | each position, stepped | positive | one program per positive position | the interpreter's value and ordinals at both quotas | 07 Differential execution |
 | a stored plan is refused | negative | a plan placed in a record | refused under the form's name before any instruction | 06 Native execution |
 

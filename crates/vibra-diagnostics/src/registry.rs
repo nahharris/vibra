@@ -476,6 +476,8 @@ diagnostic_registry! {
         "the platform linker is missing";
     ToolLinkFailed => "@tool.linkFailed", Tool, Error, None,
         "a link step failed";
+    ToolBuildFileFailed => "@tool.buildFileFailed", Tool, Error, None,
+        "a file or directory of a build cannot be read or written";
     ToolIncompatibleArtifact => "@tool.incompatibleArtifact", Tool, Error, None,
         "the runtime cannot admit an artifact's ABI, registry, or identities";
     TestConflictingFixture => "@test.conflictingFixture", Test, Error, None,
@@ -518,7 +520,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     /// The count of the specification table.
-    const REGISTERED_CODES: usize = 120;
+    const REGISTERED_CODES: usize = 121;
 
     #[test]
     fn the_registry_has_every_code_in_the_specification_table() {

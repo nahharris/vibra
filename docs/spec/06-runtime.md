@@ -1486,7 +1486,7 @@ steps that came before them. Its persistent format is `@auditTrace.v2`:
 | `target` | optional atom | the binary target; absent for a test or an evaluation |
 | `drivers` | list of `{provider: Atom version: Str}` sorted by the UTF-8 bytes of the provider's spelling, then of the version, each pair once | every driver bound in the run; `provider` is `@hostWorld.v2` for a fake world's driver; `version` is the release of the toolchain that ships the driver, the fake world's included. The trace of every test item lists the world driver, whether or not the test ran |
 | `policies` | dict from `Str` [policy hash](03-effects.md#the-wire-form) to the normalized `@scopePolicy.v1` document | every policy a grant projection refers to |
-| `redaction` | atom | `@none`, or the redaction profile applied |
+| `redaction` | atom | the redaction profile applied, and `@none` when no profile is applied |
 | `events` | list of event records | in completion order |
 
 A trace is read under the

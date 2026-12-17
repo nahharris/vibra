@@ -570,7 +570,7 @@ pub struct AuditTrace {
     pub drivers: Vec<DriverIdentity>,
     /// Every policy a projection refers to, by its hash, in its normal form.
     pub policies: BTreeMap<String, Policy>,
-    /// `@none`, or the redaction profile applied.
+    /// The redaction profile applied, and `@none` when no profile is applied.
     pub redaction: String,
     /// The events, in completion order.
     pub events: Vec<Event>,

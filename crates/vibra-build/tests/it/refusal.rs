@@ -44,7 +44,7 @@ fn entries(tree: &Tree) -> Vec<String> {
 /// and to the exact target and toolchain, and answers its message.
 #[track_caller]
 fn diagnosed(error: &BuildError, triple: &str, code: DiagnosticCode) -> String {
-    let diagnostic = error.diagnostic("@app", triple).expect("a diagnostic");
+    let diagnostic = error.diagnostic("@app", triple);
     assert_eq!(diagnostic.code(), code, "{error}");
     if code == DiagnosticCode::ToolUnavailable {
         assert_eq!(diagnostic.source_id(), Some("src/app/main.vib"));
@@ -149,7 +149,7 @@ fn unavailable_points_to_the_literal_or_call_in_the_source() {
             &source,
         );
         let error = build_object(&prepared, WINDOWS).expect_err(form);
-        let diagnostic = error.diagnostic("@app", WINDOWS).unwrap();
+        let diagnostic = error.diagnostic("@app", WINDOWS);
         assert_eq!(diagnostic.code(), DiagnosticCode::ToolUnavailable);
         assert!(diagnostic.message().contains(name), "{diagnostic:?}");
         let start = source.find(form).unwrap();
@@ -164,7 +164,9 @@ fn unavailable_points_to_the_literal_or_call_in_the_source() {
 
 fn file_failure(error: &BuildError, action: &str) {
     assert!(matches!(error, BuildError::Io { action: found, .. } if *found == action));
-    assert_eq!(error.diagnostic("@app", WINDOWS), None);
+    let diagnostic = error.diagnostic("@app", WINDOWS);
+    assert_eq!(diagnostic.code(), DiagnosticCode::ToolBuildFileFailed);
+    assert_eq!(diagnostic.source_id(), None);
     let message = error.to_string();
     for part in ["`@app`", WINDOWS, "@toolchain.v2", "0.0.2", action] {
         assert!(message.contains(part), "missing {part} in {message}");
@@ -346,5 +348,5 @@ fn a_defect_of_the_toolchain_is_no_refusal() {
         path: "x".into(),
         message: "denied".to_owned(),
     };
-    assert_eq!(unwritten.diagnostic("@app", WINDOWS), None);
+    diagnosed(&unwritten, WINDOWS, DiagnosticCode::ToolBuildFileFailed);
 }

@@ -281,7 +281,7 @@ fn tail_awaits_run_in_constant_space() {
 }
 
 /// `docs/spec/07-diagnostics-and-conformance.md`: "A pending `ensures …
-/// else`, widening, or cleanup prevents a tail transfer."
+/// else` or widening prevents a tail transfer."
 #[test]
 fn a_pending_exit_guard_prevents_the_tail_transfer() {
     let source = position("awaited under a pending exit guard").source();

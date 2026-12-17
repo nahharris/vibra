@@ -111,12 +111,11 @@ const ITEM_13: &[Part] = &[
     ),
     Glue("A pending"),
     Requirement(
-        "`ensures … else`,",
+        "`ensures … else`",
         "pendingEnsuresElse",
         &["a_pending_exit_guard_prevents_the_tail_transfer"],
     ),
-    Requirement("widening,", "pendingWidening", &[]),
-    Requirement("or cleanup", "pendingCleanup", &[]),
+    Requirement("or widening", "pendingWidening", &[]),
     Glue("prevents a tail transfer. A built executable on Windows"),
     Requirement(
         "exits with the four fixed statuses for its own endings",

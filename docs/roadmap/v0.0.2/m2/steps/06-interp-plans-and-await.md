@@ -59,7 +59,7 @@ max_continuation_depth, peak_live_bytes}`.
    `invoke`. On return the continuation restores `caller`. Invariant:
    each `await` enters the callee once, with its entry and exit guards.
 3. An `Await` that is the operand of a `return` in tail position reuses
-   the activation unless a pending `ensures … else`, widening, or cleanup
+   the activation unless a pending `ensures … else` or widening
    forbids it, as for a call. It pushes no continuation: it replaces the
    current `Invocation` by the new ordinal, with the ordinal it replaces
    as `parent`. The restoration boundary of the nearest non-tail `await`
