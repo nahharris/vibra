@@ -62,3 +62,53 @@ exactly-once external behavior or of durability across a crash.
 
 Remote targets, cross-compilation as a product, an optimizer, and
 concurrency. [M3](../m3/README.md) packages what is qualified here.
+
+## Design decisions and gate map
+
+- **01–04** qualify the [three named triples](../README.md#supported-targets).
+  X3-08 feasibility probes may overlap M1 on disposable branches. Integrate
+  from the exited M1 tree and rerun the complete inventory. Bind each
+  profile to object format, architecture, baseline CPU, ABI, runtime archive
+  flavor, SDK or sysroot, driver and ordered inputs. Reject a mismatched
+  tuple before linking. Record the actual resolved versions on the runner.
+  Reuse the same profile for codegen, admission and M3 pinning so these
+  cannot silently select different hosts.
+- **05–07** prove real process and driver behavior separately from the
+  harness. Keep foreign filesystem operations inside `vibra-fs-scope`.
+  Resolve relative to acquired directory handles, validate each component
+  and fail closed if containment cannot be guaranteed. Include substitution
+  during traversal. Compare deterministic fixtures exactly. For clocks
+  and random sources assert the specified properties on real drivers and
+  exact values in scripted worlds. Never substitute a fake for process proof.
+- **08–12** separate language memory exhaustion, tool limits, process
+  deadlines and injected defects. Vary one bound at a time. A larger
+  budget can complete a finite computation, never a recursion without a
+  base case. Keep the test-only build adapter behind C3.
+- **13** repeats the M1 demo on all hosts, then injects a bad host reply
+  at a known site to check trap and origin. Record each platform's
+  baseline metrics above using the same fixture, iterations and profile.
+  Refresh verifier, bridge, filesystem and driver audits with tested versus
+  trusted assumptions. Attach source maps, approval/repair regression logs,
+  both suites and the full parity inventory. No speed threshold.
+
+## Step table
+
+Proposed order for `v0.0.3/m2`. Follow the [session procedure](../handoff.md#start-a-session)
+and [contract queue](../contracts.md). Each step depends on the previous
+merge. The last step records the exit evidence. No gate is claimed.
+
+| Step | Package | Guide | Status | PR and merge |
+| --- | --- | --- | --- | --- |
+| 01 | X3-08 | [Exit status contract](steps.md#real-targets) | not started | — |
+| 02 | X3-08 | [Linux process](steps.md#real-targets) | not started | — |
+| 03 | X3-08 | [macOS process](steps.md#real-targets) | not started | — |
+| 04 | X3-08 | [Platform inventory](steps.md#real-targets) | not started | — |
+| 05 | X3-20 | [Process I/O](steps.md#real-targets) | not started | — |
+| 06 | X3-20 | [Directory authority](steps.md#real-targets) | not started | — |
+| 07 | X3-20 | [Startup and broker](steps.md#real-targets) | not started | — |
+| 08 | X3-21 | [Activation bounds](steps.md#limits-and-audit) | not started | — |
+| 09 | X3-21 | [Memory events](steps.md#limits-and-audit) | not started | — |
+| 10 | X3-21 | [Yield and work](steps.md#limits-and-audit) | not started | — |
+| 11 | X3-21 | [Driver case contract](steps.md#limits-and-audit) | not started | — |
+| 12 | X3-21 | [Driver diagnostics](steps.md#limits-and-audit) | not started | — |
+| 13 | X3-22 | [Three-target qualification](steps.md#limits-and-audit) | not started | — |

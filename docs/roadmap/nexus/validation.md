@@ -23,7 +23,8 @@ for Nexus, rules of [AGENTS.md](../../../AGENTS.md) and the
 4. **Every comparison runs twice:** unbounded, and with quota 1.
 5. **Extending the execution IR is four parts in one change:** the
    instruction, its verification rule and tests, the stepper, the generator.
-6. **`unsafe` lives in `vibra-nexus-bridge` only.**
+6. **The bridge and file-scope adapter are the only permitted locations for
+   unsafe and foreign-ABI operations under chapter 06.**
 7. **Nothing is advertised early.** No CLI command, schema field, or profile
    mentions native execution before X3-23, or concurrency before X4-S1 is
    approved.
@@ -65,7 +66,7 @@ cargo test --locked --offline -p vibra-nexus-eval --test it
 
 ## Baseline
 
-There is no baseline for the redesigned language yet.
+For v0.0.3 start with the [M4 measurements](../v0.0.2/m4/exit.md).
 [v0.0.2 M0](../v0.0.2/m0/README.md) records the state of both suites before
 any code changes, and X2-01 records the first baseline of the native track.
 From then on, a package that changes none of the recorded numbers says so,

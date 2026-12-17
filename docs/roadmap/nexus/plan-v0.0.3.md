@@ -1,6 +1,8 @@
 # v0.0.3 work packages
 
-Read [README.md](README.md#how-to-delegate-a-work-package) first. These are
+Start with the [post-M4 handoff](../v0.0.3/handoff.md). The milestone
+tables refine package boundaries, order and prerequisites. Use the tables
+for delegation and tracking. These are
 the packages of [v0.0.3](../v0.0.3/README.md): the whole language on native
 code (M1), three platforms (M2), and build with cutover (M3). Decisions (N*)
 are in [decisions.md](decisions.md), and the commands and standing rules in
@@ -36,6 +38,7 @@ its platform columns fill as each M1 package lands.
 ## X3-08 · Linux and macOS paths
 
 **Milestone:** M2. **Depends:** X2-04, and a CI runner per target (O7).
+Resolve [C6](../v0.0.3/contracts.md#c6-eight-bit-exit-status) before porting.
 **Decisions:** N38.
 
 **Tasks:** enable the `x86` and `arm64` features of `cranelift-codegen`
@@ -47,16 +50,14 @@ filesystem adapter for each target under the contract of N43.
 that target's runner; the fixture of X2-04 agrees with the interpreter on
 each; the `linux` and `macos` columns of the inventory move for the cases
 already matched on Windows; a target without a runner stays
-`pending X3-08`. Emitting an object for a target from another machine is not
+`pending v0.0.3-m2`. Emitting an object for a target from another machine is not
 evidence that the target runs.
 
 ## X3-10 to X3-19, X3-28, X3-29 · The whole language
 
 **Milestone:** M1. One package per feature, each split into the sub-items
 listed, one PR each. Every package has the same shape and the same
-validation, so it is stated once. The features are those of the rewritten
-language; the "port from" column names code written for the earlier surface
-that solves the same problem and is a starting point, not an oracle.
+validation, so it is stated once. Historical port references identify problems only. Use current checked IR and the active specification.
 
 **Shape of each PR:** extend the execution IR if the feature needs a new
 instruction (the four-part rule of
@@ -94,10 +95,9 @@ it; move the inventory rows.
 | X3-28 | Guards, completed | guards on anonymous callables and interface members; a guarded callable converted to a callable type keeping its checks; a proven `… else` guard removed without a change of type; the tail-position table of the runtime chapter, row by row | X2-02 |
 | X3-29 | Plans and startup, completed | plans stored in values and returned; plans through interface values with their rows, one whose receiver is a grant or a package's own type among them; `requires … else` per `await`; record and tuple grant parameters; every provider of the binding table; reverse release after a failed startup | X2-02, X2-03 |
 
-X3-10 to X3-13 are ordered. X3-14 to X3-19 depend on X3-13 and are otherwise
-independent of each other, so they can run in parallel on separate branches;
-the inventory file is the one shared file, and a rebase resolves it row by
-row. X3-28 and X3-29 come last, because they combine the others.
+Follow the [M1 step table](../v0.0.3/m1/README.md#step-table). Pull scalar
+observation forward so every slice has executable evidence. Integrate
+serially because the verifier, runtime, harness and inventories are shared.
 
 **M1 exit.** Every executable case of the corpus is `matched` in the
 `stepper` and `windows` columns, unbounded and with quota 1. The demo is one
@@ -127,12 +127,13 @@ run.
 
 - `non_tail_recursion_a_hundred_thousand_deep_completes_natively` on a thread
   whose stack is 256 KiB, per target.
-- `a_recursion_with_no_base_case_is_the_host_event_natively`, exit code 3,
-  and the same case with a larger limit completes.
+- `a_recursion_with_no_base_case_is_the_host_event_natively`, with the
+  platform's memory status under chapter 06. A separate finite case
+  exhausts a small budget and completes with a larger one.
 - `yield_everywhere`: the whole executable corpus with quota 1 equals the
   unbounded run on result, trap, origin, and audit trace, on the stepper and
   on each target. Zero differences is the criterion.
-- `a_long_primitive_charges_its_work`: concatenating two arrays of 100,000
+- `a_long_primitive_charges_its_work`: concatenating two lists of 100,000
   elements charges at least 100,000 units and the run still yields no later
   than the next checkpoint.
 - One conformance case per `@tool.*` build diagnostic (unsupported
@@ -170,9 +171,13 @@ involved.
 **Validation:**
 
 - `vibra build` and its JSON envelope validate against the published schema;
-  the CLI and MCP agree on the facts.
+  the CLI agrees with the workspace engine. Chapter 05 lists no MCP build tool.
 - The manifest decodes with the project's `.vibon` data decoder and
   round-trips canonically.
+- Apply the [identity checks](../v0.0.3/m3/README.md#identity-checks) to
+  the following test names. Use a byte-changing source edit and effective
+  platform changes. Separate visibility of policy does not imply an
+  unchanged revision.
 - `a_source_change_moves_the_semantic_identity_and_the_artifact_hash`;
   `a_linker_flag_change_moves_only_the_artifact_identity`;
   `an_abi_bump_moves_only_the_artifact_identity`;

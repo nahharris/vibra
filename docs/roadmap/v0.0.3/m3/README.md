@@ -69,3 +69,70 @@ The release is complete only with all three targets.
 
 A public native-library ABI, a foreign function interface, a package
 registry, a debugger, and service recovery.
+
+## Design decisions and gate map
+
+- **01–03** start at `workspace::run::prepare_target` in the workspace
+  crate. Pair the resulting checked target with its original snapshot in
+  `PreparedBuild`. Pass immutable data to `build_object`. Only the driver
+  discovers tools and calls `link_object`. Reject the wrong archive by
+  content digest and build profile, including harness versus system, even
+  with a newer timestamp (M4 B-11). Resolve [C4](../contracts.md#c4-build-record-and-publication)
+  before exposing any new fields. Keep the CLI usable without link tools
+  for interpreter operations.
+- **04–06** compare raw bytes of the executable and manifest separately.
+  After dependency fetch, disable network access, isolate output and cache
+  roots, change checkout lengths and rebuild from scratch. Record the first
+  differing offset, object and archive hashes and resolved inputs on
+  mismatch. Never normalize the files being compared. If signing changes
+  bytes, identify the signed distribution separately in release evidence.
+- **07** starts from the [v0.0.2 gate](../../v0.0.2/README.md#release-gate).
+  Preserve its failing test, query, preview, apply, retest and negative
+  approval controls. Build the repaired target offline. Move the product
+  to a clean Windows runtime location without the source or toolchain.
+  Check arguments, redirected streams, files, required refusal, optional
+  absence, typed failure and process exit against frozen expectations.
+- **08–11** require the matrix before qualification, then repeat it on the
+  final candidate. Publish per-target logs, both suite counts, manifest
+  round-trips, byte comparisons, clean-machine transcript and audit links
+  here. Verify claims against the installed command inventory.
+
+### Identity checks
+
+Compute the portable preimage before emission. Hash final executable bytes
+after link. Only then assemble the manifest. No executable byte depends on
+its own digest. Runtime admission uses embedded requirements before startup.
+Distribution verification checks the file against the manifest independently.
+
+| Mutation | Expected observation |
+| --- | --- |
+| Move checkout only | Same revision, portable identity and output bytes |
+| Edit a contributing comment | Revision and semantic identity change. Check the exact emitted bytes independently. |
+| Change a target pin or ABI alone | Portable inputs unchanged. Platform provenance changes. A changed binary has a different artifact digest. |
+| Change a policy or approval file | Its own identity and workspace revision change, so semantic identity also changes. Verify admission again. |
+| Tamper with one executable byte | Digest mismatch before distribution. Do not execute the damaged file. |
+
+A separate policy identity lets reviewers see why the input changed.
+[Revision framing](../../../spec/05-tooling.md#snapshot-claim-and-witness-identity)
+includes policy and approval records. A linker option with no byte effect
+cannot change the binary digest.
+
+## Step table
+
+Proposed order for `v0.0.3/m3`. Follow the [session procedure](../handoff.md#start-a-session)
+and [contract queue](../contracts.md). Each step depends on the previous
+merge. The last step records the exit evidence. No gate is claimed.
+
+| Step | Package | Guide | Status | PR and merge |
+| --- | --- | --- | --- | --- |
+| 01 | X3-23 | [Freeze the build contract](steps.md#build-and-provenance) | not started | — |
+| 02 | X3-23 | [Build a binary](steps.md#build-and-provenance) | not started | — |
+| 03 | X3-23 | [Identity and admission audit](steps.md#build-and-provenance) | not started | — |
+| 04 | X3-24 | [Windows reproduction](steps.md#reproduction-and-install) | not started | — |
+| 05 | X3-24 | [Linux reproduction](steps.md#reproduction-and-install) | not started | — |
+| 06 | X3-24 | [macOS reproduction](steps.md#reproduction-and-install) | not started | — |
+| 07 | X3-25 | [Package and install](steps.md#reproduction-and-install) | not started | — |
+| 08 | X3-26 | [Qualification text](steps.md#cutover) | not started | — |
+| 09 | X3-26 | [Required jobs](steps.md#cutover) | not started | — |
+| 10 | X3-26 | [Published inventory](steps.md#cutover) | not started | — |
+| 11 | X3-27 | [Release audit](steps.md#cutover) | not started | — |
