@@ -21,6 +21,12 @@ target the active specification.
 If active documents disagree, stop and correct the specification before
 implementing either interpretation.
 
+## Design sessions
+
+Before designing or revising a release, milestone or feature, follow the
+[design workflow](docs/roadmap/design.md). Resume from the recorded open
+decisions. Keep the design and its implementation handoff in the repository.
+
 ## Specification changes
 
 - State observable behavior with MUST, SHOULD, and MAY as defined by the

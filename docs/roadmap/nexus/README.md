@@ -33,6 +33,12 @@ things a program author meets (N50).
 
 ## What exists now
 
+For v0.0.3 use the [M4 exit record](../v0.0.2/m4/exit.md) and the
+[step handoff](../v0.0.3/handoff.md). The inventory below describes the
+starting point before X2-01.
+
+### Pre-M4 inventory
+
 These crates are in the workspace and covered by the architecture test. They
 were built before the language was redesigned (N41), no command of the CLI
 reaches them, and none of them is evidence for a gate. Package X2-01

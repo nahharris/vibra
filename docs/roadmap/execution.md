@@ -12,6 +12,11 @@ contains, the roadmap wins and this document is corrected.
 Future sessions picking up an active milestone should read this document
 first, then that milestone's step plan.
 
+For design work, follow the [design workflow](design.md). For a release
+with explicit blockers, "earliest" means the lowest numbered eligible step.
+A smaller number alone creates no dependency. Verify prerequisite merges and
+approved contracts at the current integration tip.
+
 ## Start every implementation session here
 
 1. Read `AGENTS.md`, the charter, the active milestone in its release

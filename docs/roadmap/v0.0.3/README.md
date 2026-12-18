@@ -11,6 +11,19 @@ interpreter is the semantic reference and the engine of `run`, `test`, and
 | M2 | [Three platforms](m2/README.md) | Real processes on Windows x64, Linux x86-64, and macOS arm64 match the interpreter, with no pending case. |
 | M3 | [Build, distribution, and cutover](m3/README.md) | `vibra build` with a manifest, byte-identical rebuilds, a clean-machine install, and native execution as a qualified profile. |
 
+## Design handoff
+
+**Step breakdown open for review.** Start with the [user stories and design](design.md).
+Resume decisions in the [contract queue](contracts.md). Use the
+[implementation handoff](handoff.md) for accepted work. Track each PR in its milestone table.
+The Nexus numbers map those steps back to the original packages.
+
+| Planned integration branch | First assignment |
+| --- | --- |
+| [v0.0.3/m1](m1/README.md#step-table) | Review inherited M4 obligations and bound the native test process |
+| [v0.0.3/m2](m2/README.md#step-table) | Settle eight-bit process outcomes before porting |
+| [v0.0.3/m3](m3/README.md#step-table) | Freeze build provenance and publication |
+
 ## Starting point
 
 [v0.0.2](../v0.0.2/README.md) supplies the language on the interpreter, with
@@ -22,9 +35,8 @@ the whole language and to three platforms.
 The [Nexus plan](../nexus/README.md) holds the design and the work packages.
 It cannot override the [specification](../../spec/00-charter.md).
 
-Native crates are already in the workspace, built before the language was
-redesigned. Their presence is not evidence: every behavior is qualified
-through the current corpus.
+The [M4 exit record](../v0.0.2/m4/exit.md) identifies the measured slice,
+unavailable paths and remaining audits. Recheck after final v0.0.2 tweaks.
 
 Source files and immutable snapshots stay the authority. The portable
 identity of a build is computed from a closed snapshot with its pinned

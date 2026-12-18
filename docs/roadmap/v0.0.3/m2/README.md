@@ -11,8 +11,8 @@ The work packages are X3-08 and X3-20 to X3-22 of the
 
 1. **Linux and macOS paths.** Code generation for both architectures, the
    link driver and runtime archive for each target, and the filesystem
-   adapter for each under the scope-policy contract. X3-08 depends only on
-   the v0.0.2 slice and may run beside M1.
+   adapter for each under the scope-policy contract. X3-08 feasibility work on
+   the v0.0.2 slice may run beside M1.
 2. **Real processes.** On each target's own runner: executable and working
    paths with spaces and non-ASCII characters; arguments, including an empty
    one and a non-ASCII one; exact standard output and error bytes; standard
@@ -62,3 +62,54 @@ exactly-once external behavior or of durability across a crash.
 
 Remote targets, cross-compilation as a product, an optimizer, and
 concurrency. [M3](../m3/README.md) packages what is qualified here.
+
+## Design decisions and gate map
+
+- **01–04** qualify the [three named triples](../README.md#supported-targets).
+  X3-08 feasibility probes may overlap M1 on disposable branches. Integrate
+  from the exited M1 tree and rerun the complete inventory. Bind each
+  profile to object format, architecture, baseline CPU, ABI, runtime archive
+  flavor, SDK or sysroot, driver and ordered inputs. Reject a mismatched
+  tuple before linking. Record the actual resolved versions on the runner.
+  Reuse the same profile for codegen, admission and M3 pinning so these
+  cannot silently select different hosts.
+- **05–07** prove real process and driver behavior separately from the
+  harness. Keep foreign filesystem operations inside `vibra-fs-scope`.
+  Resolve relative to acquired directory handles, validate each component
+  and fail closed if containment cannot be guaranteed. Include substitution
+  during traversal. Compare deterministic fixtures exactly. For clocks
+  and random sources assert the specified properties on real drivers and
+  exact values in scripted worlds. Never substitute a fake for process proof.
+- **08–12** separate language memory exhaustion, tool limits, process
+  deadlines and injected defects. Vary one bound at a time. A larger
+  budget can complete a finite computation, never a recursion without a
+  base case. Keep the test-only build adapter behind C3.
+- **13** repeats the M1 demo on all hosts, then injects a bad host reply
+  at a known site to check trap and origin. Record each platform's
+  baseline metrics above using the same fixture, iterations and profile.
+  Refresh verifier, bridge, filesystem and driver audits with tested versus
+  trusted assumptions. Attach source maps, approval/repair regression logs,
+  both suites and the full parity inventory. No speed threshold.
+
+## Step table
+
+Draft for `v0.0.3/m2`. [Session procedure](../handoff.md#start-a-session)
+and [decision state](../contracts.md) apply. IDs are stable references.
+Use the first eligible row, including when its blockers have higher IDs.
+The final row requires every branch of this graph.
+
+| Step | Package | Guide | Blocked by | Status | PR and merge |
+| --- | --- | --- | --- | --- | --- |
+| 01 | X3-08 | [Exit status contract](steps/01.md) | — | not started | — |
+| 02 | X3-08 | [Linux process](steps/02.md) | 01 | not started | — |
+| 03 | X3-08 | [macOS process](steps/03.md) | 01 | not started | — |
+| 04 | X3-08 | [Platform inventory](steps/04.md) | 02, 03 | not started | — |
+| 05 | X3-20 | [Process I/O](steps/05.md) | 02, 03 | not started | — |
+| 06 | X3-20 | [Directory authority](steps/06.md) | 02, 03 | not started | — |
+| 07 | X3-20 | [Startup and broker](steps/07.md) | 02, 03 | not started | — |
+| 08 | X3-21 | [Activation bounds](steps/08.md) | 02, 03 | not started | — |
+| 09 | X3-21 | [Memory events](steps/09.md) | 02, 03 | not started | — |
+| 10 | X3-21 | [Yield and work](steps/10.md) | 04 | not started | — |
+| 11 | X3-21 | [Driver case contract](steps/11.md) | — | not started | — |
+| 12 | X3-21 | [Driver diagnostics](steps/12.md) | 02, 03, 11 | not started | — |
+| 13 | X3-22 | [Three-target qualification](steps/13.md) | 05, 06, 07, 08, 09, 10, 12 | not started | — |

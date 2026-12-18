@@ -14,7 +14,7 @@ The work packages are X3-23 to X3-27 of the
    and a link failure are structured diagnostics. Lowering and code
    generation acquire nothing: files, tools, and dependencies are found by
    the build driver only.
-2. **Inputs and manifest.** The canonical build record of the
+2. **Inputs and manifest.** The [approved design for `@build.v3`](../contracts.md#c4-build-record-and-publication) requires a specification update to the
    [programs chapter](../../../spec/04-programs-and-packages.md#build-products):
    source and dependency identities; claim, witness, approval, and policy
    identities; registry, driver, and tool versions; target, CPU baseline,
@@ -69,3 +69,71 @@ The release is complete only with all three targets.
 
 A public native-library ABI, a foreign function interface, a package
 registry, a debugger, and service recovery.
+
+## Design decisions and gate map
+
+- **01–03** start at `workspace::run::prepare_target` in the workspace
+  crate. Pair the resulting checked target with its original snapshot in
+  `PreparedBuild`. Pass immutable data to `build_object`. Only the driver
+  discovers tools and calls `link_object`. Reject the wrong archive by
+  content digest and build profile, including harness versus system, even
+  with a newer timestamp (M4 B-11). Resolve [C4](../contracts.md#c4-build-record-and-publication)
+  before exposing any new fields. Keep the CLI usable without link tools
+  for interpreter operations.
+- **04–06** compare raw bytes of the executable and manifest separately.
+  After dependency fetch, disable network access, isolate output and cache
+  roots, change checkout lengths and rebuild from scratch. Record the first
+  differing offset, object and archive hashes and resolved inputs on
+  mismatch. Never normalize the files being compared. If signing changes
+  bytes, identify the signed distribution separately in release evidence.
+- **07** starts from the [v0.0.2 gate](../../v0.0.2/README.md#release-gate).
+  Preserve its failing test, query, preview, apply, retest and negative
+  approval controls. Build the repaired target offline. Move the product
+  to a clean Windows runtime location without the source or toolchain.
+  Check arguments, redirected streams, files, required refusal, optional
+  absence, typed failure and process exit against frozen expectations.
+- **08–11** require the matrix before qualification, then repeat it on the
+  final candidate. Publish per-target logs, both suite counts, manifest
+  round-trips, byte comparisons, clean-machine transcript and audit links
+  here. Verify claims against the installed command inventory.
+
+### Identity checks
+
+Compute the portable preimage before emission. Hash final executable bytes
+after link. Only then assemble the manifest. No executable byte depends on
+its own digest. Runtime admission uses embedded requirements before startup.
+Distribution verification checks the file against the manifest independently.
+
+| Mutation | Expected observation |
+| --- | --- |
+| Move checkout only | Same revision, portable identity and output bytes |
+| Edit a contributing comment | Revision and semantic identity change. Check the exact emitted bytes independently. |
+| Change a target pin or ABI alone | Portable inputs unchanged. Platform provenance changes. A changed binary has a different artifact digest. |
+| Change a policy or approval file | Its own identity and workspace revision change, so semantic identity also changes. Verify admission again. |
+| Tamper with one executable byte | Digest mismatch before distribution. Do not execute the damaged file. |
+
+A separate policy identity lets reviewers see why the input changed.
+[Revision framing](../../../spec/05-tooling.md#snapshot-claim-and-witness-identity)
+includes policy and approval records. A linker option with no byte effect
+cannot change the binary digest.
+
+## Step table
+
+Draft for `v0.0.3/m3`. [Session procedure](../handoff.md#start-a-session)
+and [decision state](../contracts.md) apply. IDs are stable references.
+Use the first eligible row, including when its blockers have higher IDs.
+The final row requires every branch of this graph.
+
+| Step | Package | Guide | Blocked by | Status | PR and merge |
+| --- | --- | --- | --- | --- | --- |
+| 01 | X3-23 | [Freeze the build contract](steps/01.md) | — | not started | — |
+| 02 | X3-23 | [Build a binary](steps/02.md) | 01 | not started | — |
+| 03 | X3-23 | [Identity and admission audit](steps/03.md) | 02 | not started | — |
+| 04 | X3-24 | [Windows reproduction](steps/04.md) | 02 | not started | — |
+| 05 | X3-24 | [Linux reproduction](steps/05.md) | 02 | not started | — |
+| 06 | X3-24 | [macOS reproduction](steps/06.md) | 02 | not started | — |
+| 07 | X3-25 | [Package and install](steps/07.md) | 04, 05, 06 | not started | — |
+| 08 | X3-26 | [Qualification text](steps/08.md) | 03, 07 | not started | — |
+| 09 | X3-26 | [Required jobs](steps/09.md) | 08 | not started | — |
+| 10 | X3-26 | [Published inventory](steps/10.md) | 09 | not started | — |
+| 11 | X3-27 | [Release audit](steps/11.md) | 10 | not started | — |

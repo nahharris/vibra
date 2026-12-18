@@ -36,6 +36,7 @@ illustrative.
 - [v0.0.4 (planned, dependencies and local concurrency)](roadmap/v0.0.4/README.md)
 - [v0.0.5 (planned, services and recovery)](roadmap/v0.0.5/README.md)
 - [Nexus implementation plan (v0.0.2 M4 to v0.0.4)](roadmap/nexus/README.md)
+- [Release and milestone design](roadmap/design.md)
 - [Milestone execution model](roadmap/execution.md)
 - [Milestone 1 step plan](roadmap/v0.0.1/m1/execution.md)
 - [Milestone 2 step plan](roadmap/v0.0.1/m2/execution.md)
