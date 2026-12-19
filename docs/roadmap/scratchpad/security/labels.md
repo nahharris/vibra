@@ -1,5 +1,8 @@
 # Can refinements carry security labels?
 
+Follow-up: [Liquid Information Flow Control through opaque callbacks](lifty.md)
+tests the owner's callback proposal against captured writers and shared limits.
+
 Research note, 2026-12-19. The [blue-sky draft](../blue-sky/spec/03-types.md#labels)
 proposed lifting labels through applications and conditions, checking
 destinations and declaring releases. [Debate decision D5](../blue-sky/debate/ledger.md)

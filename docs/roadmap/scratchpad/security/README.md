@@ -203,6 +203,9 @@ A source package cannot declare a new host binding today.
 
 ### Secrets and observations come first
 
+[Opaque callbacks and Lifty](lifty.md) explores how to process a secret
+without giving the caller unrestricted access to the result.
+
 See [Can refinements carry security labels?](labels.md) for the earlier
 blue-sky proposal, the D5 deferral and a concrete two-run test.
 
