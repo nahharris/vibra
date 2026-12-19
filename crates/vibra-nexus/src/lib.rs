@@ -6,8 +6,8 @@
 //! whatever runs the program's code:
 //!
 //! - a [`Context`] is one isolated execution: its value [`Store`], its runtime
-//!   frames, its module values, its trap record, and the host context it was
-//!   made on. Nothing of one context is visible to another;
+//!   frames, its module values, its [`TypeTable`], its trap record, and the
+//!   host context it was made on. Nothing of one context is visible to another;
 //! - [`Code`] is what executes a program one **step** at a time. A step runs
 //!   the top frame from its resume point to the next checkpoint and reports a
 //!   [`Step`]. The reference stepper of `vibra-nexus-eval` implements it over
@@ -39,6 +39,7 @@ mod intrinsic;
 pub mod reply;
 pub mod store;
 pub mod tree;
+pub mod types;
 
 use vibra_ir::external::host::{HOST_REGISTRY_MINOR, host_row};
 
@@ -46,6 +47,7 @@ pub use arith::IntOp;
 pub use context::{Context, Halt, Invocation, ScalarOp, Stats, Trap};
 pub use intrinsic::INTRINSICS;
 pub use store::{Cell, Ref, Store, StoreError};
+pub use types::{TypeFault, TypeNode, TypeRule, TypeTable};
 
 /// The version of the boundary between generated code and this runtime.
 ///
@@ -53,7 +55,7 @@ pub use store::{Cell, Ref, Store, StoreError};
 /// toolchain release. Before the first alpha it changes with any change to a
 /// transfer, a layout, or a status code, and a program built for another
 /// version is refused by [`admit`].
-pub const ABI_VERSION: u32 = 5;
+pub const ABI_VERSION: u32 = 6;
 
 /// The most slots a function's frame may declare. A program that declares a
 /// larger frame is refused at admission, before any of it runs. It is a

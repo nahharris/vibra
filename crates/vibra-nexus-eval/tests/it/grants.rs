@@ -774,6 +774,7 @@ fn atk_native_grant_forged() {
             globals: 0,
             params: &leaf,
             origins: &[],
+            types: vibra_nexus::TypeTable::empty(),
         };
         let mut host = Refusing::default();
         let entered = match run.enter(&[bound("@dir", DIR)], 1, &mut host) {

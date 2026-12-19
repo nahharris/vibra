@@ -115,11 +115,17 @@ fn audit(source: &str) -> Vec<String> {
         }
         seen_arms.extend(arms);
     }
-    // Entry parameters have no arm. Await has two nested callee arms,
-    // checked above and against the methods of their own row below.
+    // Entry parameters and the type table have no arm. Await has two nested
+    // callee arms, checked above and against the methods of their own row
+    // below.
     let stepped: Vec<&str> = STEPPED
         .iter()
-        .filter(|kind| !matches!(kind, InstKind::EntryParams | InstKind::Await))
+        .filter(|kind| {
+            !matches!(
+                kind,
+                InstKind::EntryParams | InstKind::Await | InstKind::Types
+            )
+        })
         .map(|kind| kind.name())
         .collect();
     if seen_arms != stepped {
@@ -162,9 +168,12 @@ fn the_table_has_one_row_for_each_stepped_kind() {
     for (kind, methods) in METHODS {
         let distinct: BTreeSet<&str> = methods.iter().copied().collect();
         assert_eq!(distinct.len(), methods.len(), "{kind:?}");
-        // Only a jump and the parameters of the entry, which have no arm,
-        // are no call of the context.
-        let no_call = matches!(kind, InstKind::Jump | InstKind::EntryParams);
+        // Only a jump, and the parameters of the entry and the type table,
+        // which have no arm, are no call of the context.
+        let no_call = matches!(
+            kind,
+            InstKind::Jump | InstKind::EntryParams | InstKind::Types
+        );
         assert_eq!(methods.is_empty(), no_call, "{kind:?}");
     }
     let intrinsic = METHODS

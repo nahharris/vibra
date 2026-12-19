@@ -219,6 +219,16 @@ actual type arguments.
 
 The first native profile passes type descriptors at run time. A later
 optimization MAY specialize instead, only if no observation changes.
+
+The **type table** of a program is the list of the type descriptions its
+descriptors refer to. An entry is a form of the
+[type chapter](02-type-system.md#structural-types), what distinguishes two
+types of that form (an atom, the field or label names, an effect row, or the
+identity of a declaration), and its component types, each an earlier entry.
+No two entries are equal, so one type is one entry. An executable artifact
+carries the type table of its program, and the table is well formed when it
+satisfies those rules and nests no deeper than the type chapter allows.
+
 Dispatch through an interface value MUST keep the concrete implementation,
 within the restrictions of the
 [type chapter](02-type-system.md#interface-values): the call unboxes the

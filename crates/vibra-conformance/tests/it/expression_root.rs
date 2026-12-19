@@ -291,6 +291,7 @@ fn root_of(code: &dyn Code) -> Root<'_> {
         quota: UNBOUNDED,
         globals: 0,
         origins: &[],
+        types: vibra_nexus::TypeTable::empty(),
     }
 }
 

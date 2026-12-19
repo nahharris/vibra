@@ -21,7 +21,7 @@ use vibra_ir::arena::{class, kind};
 use vibra_ir::authority::{Entered, Entry, GrantToken, HostContext};
 use vibra_ir::{SourceOrigin, Trap};
 
-use crate::{Cell, Code, Context, Halt, Outcome, run};
+use crate::{Cell, Code, Context, Halt, Outcome, TypeTable, run};
 
 /// One parameter of a program's entry: the leaf of the launch plan it is
 /// bound to, spelled as a binding spells it.
@@ -59,6 +59,9 @@ pub struct Run<'c> {
     pub params: &'c [EntryParam],
     /// The origin table: a trap's origin ordinal `n` names `origins[n - 1]`.
     pub origins: &'c [SourceOrigin],
+    /// The type table of the program, installed in the context before the
+    /// first step.
+    pub types: &'c TypeTable,
 }
 
 impl std::fmt::Debug for Run<'_> {
@@ -162,6 +165,7 @@ impl Run<'_> {
     ) -> Result<(), Unfilled> {
         ctx.record_startup_reads(first_invocation)?;
         ctx.set_origins(self.origins)?;
+        ctx.set_types(self.types)?;
         ctx.enter(self.entry, self.slots)?;
         for (slot, param) in (0_u32..).zip(self.params) {
             let bound = bindings
@@ -269,6 +273,8 @@ pub struct Root<'c> {
     pub globals: u32,
     /// The origin table, as for [`Run::origins`].
     pub origins: &'c [SourceOrigin],
+    /// The type table, as for [`Run::types`].
+    pub types: &'c TypeTable,
 }
 
 impl std::fmt::Debug for Root<'_> {
@@ -321,6 +327,7 @@ impl Root<'_> {
             globals: self.globals,
             params: &[],
             origins: self.origins,
+            types: self.types,
         };
         let stopped = match run.complete(ctx, &[], 1) {
             Ok(()) => return Rooted::Returned(ctx.take_result()),
@@ -454,6 +461,7 @@ mod tests {
             globals: 0,
             params,
             origins: &[],
+            types: TypeTable::empty(),
         }
     }
 
@@ -506,6 +514,40 @@ mod tests {
 
     const fn recorded(trap: Trap) -> Option<crate::Trap> {
         Some(crate::Trap { trap, origin: 0 })
+    }
+
+    /// The context of a run holds the run's type table before the first
+    /// step, and a root's does too.
+    #[test]
+    fn the_type_table_is_installed_before_the_first_step() {
+        use std::cell::Cell as Seen;
+
+        use crate::types::{TypeNode, form};
+
+        let node = |form, first, count| TypeNode {
+            form,
+            head: 0,
+            first,
+            count,
+        };
+        let nodes = vec![node(form::I32, 0, 0), node(form::LIST, 0, 1)];
+        let table = TypeTable::new(nodes, vec![0]).unwrap();
+        let steps = Seen::new(0_u32);
+        let code = Hand {
+            end: |ctx: &mut Context<'_>| {
+                assert_eq!(ctx.types(), &table, "at step {}", steps.get());
+                steps.set(steps.get() + 1);
+                exit_code_of(ctx, 0)
+            },
+        };
+        let mut run = run_of(&code, &[]);
+        run.types = &table;
+        let mut host = Refusing::default();
+        let mut ctx = Context::new(LIMIT, 0, &mut host);
+        assert!(ctx.types().is_empty(), "a new context holds no type");
+        assert_eq!(run.enter_in(&mut ctx, &[]), Entered::Returned(0));
+        assert_eq!(steps.get(), 1);
+        assert_eq!(ctx.types(), &table);
     }
 
     #[test]
@@ -873,6 +915,7 @@ mod tests {
             quota: UNBOUNDED,
             globals: 0,
             origins: &[],
+            types: TypeTable::empty(),
         }
     }
 

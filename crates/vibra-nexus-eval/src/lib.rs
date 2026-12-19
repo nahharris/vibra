@@ -33,6 +33,7 @@ use vibra_nexus::entry::{EntryParam, Root, Run};
 use vibra_nexus::reply::ReplyShape;
 use vibra_nexus::{
     ABI_VERSION, Code, Context, Halt, INTRINSICS, IntOp, Requirements, ScalarOp, Step,
+    TypeFault, TypeNode, TypeTable,
 };
 
 /// The kinds the stepper executes. [`Evaluator::new`] rejects a program that
@@ -40,6 +41,8 @@ use vibra_nexus::{
 ///
 /// `EntryParams` is the kind of a program whose entry has parameters. It is
 /// no instruction: [`Evaluator::entry`] fills the parameters before the first
+/// step. `Types` is the kind of a program with a type table, which is no
+/// instruction either: the context of a run holds the table before the first
 /// step.
 pub const STEPPED: &[InstKind] = &[
     InstKind::Scalar,
@@ -65,12 +68,13 @@ pub const STEPPED: &[InstKind] = &[
     InstKind::Trap,
     InstKind::EntryParams,
     InstKind::Await,
+    InstKind::Types,
 ];
 
 /// The methods of [`Context`] the arm of each kind of [`STEPPED`] calls, by
 /// name, in the order of [`STEPPED`]. A kind whose arm chooses between two
 /// methods lists both. `Jump`, which only names the next block, lists none,
-/// and so does `EntryParams`, which has no arm.
+/// and so do `EntryParams` and `Types`, which have no arm.
 ///
 /// An arm reaches the context only through `via!`, which names the arm's kind
 /// and the method and compiles only when this table lists the method under
@@ -101,6 +105,7 @@ pub const METHODS: &[(InstKind, &[&str])] = &[
     (InstKind::Trap, &["trap"]),
     (InstKind::EntryParams, &[]),
     (InstKind::Await, &["await_plan", "tail_await"]),
+    (InstKind::Types, &[]),
 ];
 
 const fn same(left: &[u8], right: &[u8]) -> bool {
@@ -188,6 +193,10 @@ pub enum EvalError {
     /// The row is named here by its wire symbol, such as `str.length`, and the
     /// program is rejected whole.
     UnsupportedIntrinsic(String),
+    /// The runtime refuses the type table of a verified program: the verifier
+    /// and the runtime disagree about the canonical rules, which is a defect
+    /// of the toolchain.
+    Types(TypeFault),
 }
 
 impl From<VerifyError> for EvalError {
@@ -196,10 +205,33 @@ impl From<VerifyError> for EvalError {
     }
 }
 
+/// The type table of `program` as the runtime holds it: the nodes in index
+/// order, each with its form's code, over the component lists end to end.
+///
+/// # Errors
+///
+/// The canonical rule the table breaks. None for a verified program.
+pub fn type_table(program: &Program) -> Result<TypeTable, TypeFault> {
+    let mut nodes = Vec::with_capacity(program.types.len());
+    let mut components = Vec::new();
+    for node in &program.types {
+        nodes.push(TypeNode {
+            form: node.form.code(),
+            head: node.head,
+            first: u32::try_from(components.len()).unwrap_or(u32::MAX),
+            count: u32::try_from(node.components.len()).unwrap_or(u32::MAX),
+        });
+        components.extend(node.components.iter().map(|component| component.0));
+    }
+    TypeTable::new(nodes, components)
+}
+
 /// A verified program, ready to step.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Evaluator<'p> {
     program: Verified<'p>,
+    /// The program's type table, which each run installs in its context.
+    types: TypeTable,
 }
 
 type Done<T> = Result<T, Halt>;
@@ -255,7 +287,10 @@ impl<'p> Evaluator<'p> {
             });
         match unsupported {
             Some(row) => Err(EvalError::UnsupportedIntrinsic(row.symbol())),
-            None => Ok(Self { program }),
+            None => Ok(Self {
+                program,
+                types: type_table(held).map_err(EvalError::Types)?,
+            }),
         }
     }
 
@@ -311,6 +346,7 @@ impl<'p> Evaluator<'p> {
             globals: u32::try_from(program.globals.len()).unwrap_or(u32::MAX),
             params,
             origins: &program.origins,
+            types: &self.types,
         }
     }
 
@@ -332,10 +368,18 @@ impl<'p> Evaluator<'p> {
             quota,
             globals: u32::try_from(program.globals.len()).unwrap_or(u32::MAX),
             origins: &program.origins,
+            types: &self.types,
         })
     }
 
-    /// Pushes the entry frame and fills none of its parameters.
+    /// The program's type table, as each run installs it.
+    #[must_use]
+    pub const fn types(&self) -> &TypeTable {
+        &self.types
+    }
+
+    /// Installs the origins and the type table, pushes the entry frame and
+    /// fills none of its parameters.
     ///
     /// # Errors
     ///
@@ -345,6 +389,7 @@ impl<'p> Evaluator<'p> {
         let entry = program.entry;
         let slots = program.function(entry).map_or(0, |entry| entry.slots);
         ctx.set_origins(&program.origins)?;
+        ctx.set_types(&self.types)?;
         ctx.enter(entry.0, slots)
     }
 

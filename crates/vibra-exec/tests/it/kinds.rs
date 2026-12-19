@@ -46,11 +46,22 @@ fn name(kind: &VerifyErrorKind) -> &'static str {
         VerifyErrorKind::ConsumedTwice(_) => "ConsumedTwice",
         VerifyErrorKind::ReadOfEmpty(_) => "ReadOfEmpty",
         VerifyErrorKind::WriteOfFull(_) => "WriteOfFull",
+        VerifyErrorKind::UnknownTypeComponent { .. } => "UnknownTypeComponent",
+        VerifyErrorKind::UnknownTypeHead { .. } => "UnknownTypeHead",
+        VerifyErrorKind::InvalidTypeHead { .. } => "InvalidTypeHead",
+        VerifyErrorKind::DuplicateTypeHead { .. } => "DuplicateTypeHead",
+        VerifyErrorKind::ForwardTypeComponent { .. } => "ForwardTypeComponent",
+        VerifyErrorKind::TypeComponentCount { .. } => "TypeComponentCount",
+        VerifyErrorKind::TypeHeadNumber { .. } => "TypeHeadNumber",
+        VerifyErrorKind::TypeHeadMismatch { .. } => "TypeHeadMismatch",
+        VerifyErrorKind::TypeParamPosition { .. } => "TypeParamPosition",
+        VerifyErrorKind::TypeTooDeep { .. } => "TypeTooDeep",
+        VerifyErrorKind::DuplicateType { .. } => "DuplicateType",
     }
 }
 
 /// Every name [`name`] can answer: one per variant.
-pub(crate) const NAMES: [&str; 26] = [
+pub(crate) const NAMES: [&str; 37] = [
     "NoFunctions",
     "MissingRoot",
     "RootTakesOperands",
@@ -77,6 +88,17 @@ pub(crate) const NAMES: [&str; 26] = [
     "ConsumedTwice",
     "ReadOfEmpty",
     "WriteOfFull",
+    "UnknownTypeComponent",
+    "UnknownTypeHead",
+    "InvalidTypeHead",
+    "DuplicateTypeHead",
+    "ForwardTypeComponent",
+    "TypeComponentCount",
+    "TypeHeadNumber",
+    "TypeHeadMismatch",
+    "TypeParamPosition",
+    "TypeTooDeep",
+    "DuplicateType",
 ];
 
 fn tail_call(callee: FuncId, args: Vec<Slot>) -> Terminator {
@@ -253,7 +275,15 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
         function(2, false, 2, vec![block(Vec::new(), ret(0))]),
     ]);
 
-    vec![
+    // The violations of VT1, each on a program that verifies but for its
+    // type table.
+    let tables = super::types::refused_tables().into_iter().map(
+        |(_, nodes, heads, rejection)| {
+            (super::types::with_table(nodes, heads), rejection)
+        },
+    );
+
+    let mut rejected = vec![
         (program(Vec::new()), VerifyErrorKind::NoFunctions),
         (missing_root, VerifyErrorKind::MissingRoot(FuncId(9))),
         (
@@ -360,7 +390,9 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
             entry(1, vec![block(vec![scalar(0, 0), scalar(0, 1)], ret(0))]),
             VerifyErrorKind::WriteOfFull(Slot(0)),
         ),
-    ]
+    ];
+    rejected.extend(tables);
+    rejected
 }
 
 #[test]

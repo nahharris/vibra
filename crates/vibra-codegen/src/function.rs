@@ -77,7 +77,8 @@ pub const fn op_code(op: ScalarOp) -> u32 {
 /// calls, by name, in the order of that list. A kind whose arm chooses between
 /// two routines lists both. `Jump`, which is a jump inside the step function,
 /// lists none, and so does `EntryParams`, which has no arm: the parameters of
-/// the entry are slots of its frame, and no code is emitted for them. `Await`
+/// the entry are slots of its frame, and no code is emitted for them, and
+/// `Types`, whose table is two tables of the descriptor. `Await`
 /// is a Call or a TailCall whose callee is a plan, so its two routines are
 /// named in the arms of those two terminators, under the plan callee.
 ///
@@ -114,6 +115,7 @@ pub const CALLS: &[(InstKind, &[&str])] = &[
     (InstKind::Trap, &["nexus_trap"]),
     (InstKind::EntryParams, &[]),
     (InstKind::Await, &["nexus_await", "nexus_tail_await"]),
+    (InstKind::Types, &[]),
 ];
 
 const fn same(left: &[u8], right: &[u8]) -> bool {

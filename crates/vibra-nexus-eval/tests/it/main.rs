@@ -30,6 +30,7 @@ mod methods;
 mod plans;
 #[path = "../support/stepper.rs"]
 mod stepper;
+mod types;
 
 use stepper::{LIMIT, MIB, Refusing, block, drop, function, origin, ret};
 

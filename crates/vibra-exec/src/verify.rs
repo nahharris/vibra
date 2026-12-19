@@ -23,6 +23,15 @@
 //!   branch or switch selector, object read, indirect callee, and direct call
 //!   argument agrees with the cell class required of it across copies, moves,
 //!   transfers, and control-flow joins;
+//! - **VT1** the type table satisfies the canonical rules of
+//!   `docs/roadmap/v0.0.3/m1/design/descriptors.md`: every component and
+//!   head row a node names exists, each head row is canonical and stands
+//!   once, every component precedes its node, each node has the component
+//!   count and the head its form or its head row fixes, a parameter's
+//!   position is below [`crate::MAX_TYPE_PARAMS`], no node nests more than
+//!   [`crate::MAX_TYPE_DEPTH`] levels, and no two nodes are equal. It is
+//!   checked from the table alone, before any state is allocated for a
+//!   function;
 //! - **V5** no operand list that is consumed names a slot twice; and
 //! - **V6** on every path, a slot is full where it is read and empty where it
 //!   is written.
@@ -57,9 +66,11 @@ use std::rc::Rc;
 use vibra_ir::external::CompilerIntrinsic;
 use vibra_ir::external::host::{HostOp, HostType};
 
+use crate::types::{TableFault, check_table};
 use crate::{
     Block, BlockId, Callee, FuncId, Function, HOST_ROWS, Inst, MAX_SLOTS, ObjectKind,
-    OriginId, Program, ReplyShape, ScalarClass, Slot, Terminator, intrinsic_rule,
+    OriginId, Program, ReplyShape, ScalarClass, Slot, Terminator, TypeRef,
+    intrinsic_rule,
 };
 
 /// The cell class of a value in execution IR.
@@ -203,6 +214,134 @@ pub enum VerifyErrorKind {
     ReadOfEmpty(Slot),
     /// V6: a write of a slot that is not empty on every path.
     WriteOfFull(Slot),
+    /// VT1: a component past the type table.
+    UnknownTypeComponent {
+        /// The node.
+        node: TypeRef,
+        /// The component it names.
+        component: TypeRef,
+    },
+    /// VT1: a head row past the table of head rows.
+    UnknownTypeHead {
+        /// The node.
+        node: TypeRef,
+        /// The head row it names.
+        head: u32,
+    },
+    /// VT1: a head row that is not canonical: an atom that is not spelled as
+    /// one, a record without a field, names that are no identifiers, repeat,
+    /// or are out of canonical order, or a row out of canonical order.
+    InvalidTypeHead {
+        /// The head row.
+        head: u32,
+    },
+    /// VT1: a head row equal to an earlier one.
+    DuplicateTypeHead {
+        /// The head row.
+        head: u32,
+        /// The earlier row it equals.
+        first: u32,
+    },
+    /// VT1: a component that is its node or follows it.
+    ForwardTypeComponent {
+        /// The node.
+        node: TypeRef,
+        /// The component, which is not below the node.
+        component: TypeRef,
+    },
+    /// VT1: a node whose form fixes another component count.
+    TypeComponentCount {
+        /// The node.
+        node: TypeRef,
+        /// The count its form takes.
+        expected: usize,
+        /// The count it has.
+        found: usize,
+    },
+    /// VT1: a head that is not the number the form requires: the component
+    /// count of a tuple, and zero for a scalar form and a list.
+    TypeHeadNumber {
+        /// The node.
+        node: TypeRef,
+        /// The head its form requires.
+        expected: u32,
+        /// The head it has.
+        found: u32,
+    },
+    /// VT1: a node whose form or component count is not that of its head row.
+    TypeHeadMismatch {
+        /// The node.
+        node: TypeRef,
+        /// The head row it names.
+        head: u32,
+    },
+    /// VT1: a parameter at or past [`crate::MAX_TYPE_PARAMS`].
+    TypeParamPosition {
+        /// The node.
+        node: TypeRef,
+        /// The position it names.
+        position: u32,
+    },
+    /// VT1: a node nested more than [`crate::MAX_TYPE_DEPTH`] levels.
+    TypeTooDeep {
+        /// The node.
+        node: TypeRef,
+    },
+    /// VT1: a node equal to an earlier one.
+    DuplicateType {
+        /// The node.
+        node: TypeRef,
+        /// The earlier node it equals.
+        first: TypeRef,
+    },
+}
+
+impl From<TableFault> for VerifyErrorKind {
+    fn from(fault: TableFault) -> Self {
+        match fault {
+            TableFault::UnknownComponent { node, component } => {
+                Self::UnknownTypeComponent { node, component }
+            }
+            TableFault::UnknownHead { node, head } => {
+                Self::UnknownTypeHead { node, head }
+            }
+            TableFault::InvalidHead { head } => Self::InvalidTypeHead { head },
+            TableFault::DuplicateHead { head, first } => {
+                Self::DuplicateTypeHead { head, first }
+            }
+            TableFault::ForwardComponent { node, component } => {
+                Self::ForwardTypeComponent { node, component }
+            }
+            TableFault::ComponentCount {
+                node,
+                expected,
+                found,
+            } => Self::TypeComponentCount {
+                node,
+                expected,
+                found,
+            },
+            TableFault::HeadNumber {
+                node,
+                expected,
+                found,
+            } => Self::TypeHeadNumber {
+                node,
+                expected,
+                found,
+            },
+            TableFault::HeadMismatch { node, head } => {
+                Self::TypeHeadMismatch { node, head }
+            }
+            TableFault::ParamPosition { node, position } => {
+                Self::TypeParamPosition { node, position }
+            }
+            TableFault::TooDeep { node } => Self::TypeTooDeep { node },
+            TableFault::Duplicate { node, first } => {
+                Self::DuplicateType { node, first }
+            }
+        }
+    }
 }
 
 impl VerifyErrorKind {
@@ -239,6 +378,17 @@ impl VerifyErrorKind {
             Self::ConsumedTwice(_) => "ConsumedTwice",
             Self::ReadOfEmpty(_) => "ReadOfEmpty",
             Self::WriteOfFull(_) => "WriteOfFull",
+            Self::UnknownTypeComponent { .. } => "UnknownTypeComponent",
+            Self::UnknownTypeHead { .. } => "UnknownTypeHead",
+            Self::InvalidTypeHead { .. } => "InvalidTypeHead",
+            Self::DuplicateTypeHead { .. } => "DuplicateTypeHead",
+            Self::ForwardTypeComponent { .. } => "ForwardTypeComponent",
+            Self::TypeComponentCount { .. } => "TypeComponentCount",
+            Self::TypeHeadNumber { .. } => "TypeHeadNumber",
+            Self::TypeHeadMismatch { .. } => "TypeHeadMismatch",
+            Self::TypeParamPosition { .. } => "TypeParamPosition",
+            Self::TypeTooDeep { .. } => "TypeTooDeep",
+            Self::DuplicateType { .. } => "DuplicateType",
         }
     }
 }
@@ -556,7 +706,7 @@ impl FunctionSummary {
     }
 }
 
-/// Verifies `program` against V1 to V6.
+/// Verifies `program` against V1 to V6 and VT1.
 ///
 /// # Errors
 ///
@@ -602,6 +752,9 @@ pub fn verify(program: &Program) -> Result<(), VerifyError> {
             }));
         }
     }
+    // VT1 reads the two tables alone, and comes before any state of a function.
+    check_table(&program.types, &program.type_heads)
+        .map_err(|fault| root(fault.into()))?;
     // Check frame bounds before allocating per-parameter summaries so V2 stays
     // bounded on untrusted inputs.
     for (index, function) in program.functions.iter().enumerate() {

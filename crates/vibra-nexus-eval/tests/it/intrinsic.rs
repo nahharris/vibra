@@ -683,6 +683,9 @@ fn random_programs_over_the_rows_step_to_their_results() {
             Err(EvalError::Unsupported(kind)) => {
                 panic!("seed {seed:#x}: `{kind}` is a stepped kind")
             }
+            Err(EvalError::Types(fault)) => {
+                panic!("seed {seed:#x}: the runtime refuses a verified table: {fault}")
+            }
             Ok(_) => {
                 let ran = catch_unwind(AssertUnwindSafe(|| {
                     execute(&mutant, LIMIT, UNBOUNDED)

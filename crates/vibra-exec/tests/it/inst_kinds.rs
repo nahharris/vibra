@@ -105,12 +105,17 @@ fn every_instruction_and_terminator_has_one_kind() {
     assert_eq!(terminators.len(), 9, "the terminators: {terminators:?}");
     declared.extend(terminators);
     // One kind per variant, under the variant's own name, in declaration
-    // order, then the entry parameters and a plan callee under either call.
+    // order, then the entry parameters, a plan callee under either call, and
+    // the type table.
     assert_eq!(
         variants(IR_SOURCE, "Callee"),
         ["Direct", "Indirect", "Plan"]
     );
-    declared.extend(["EntryParams".to_owned(), "Await".to_owned()]);
+    declared.extend([
+        "EntryParams".to_owned(),
+        "Await".to_owned(),
+        "Types".to_owned(),
+    ]);
     assert_eq!(names(InstKind::ALL), declared);
     assert_eq!(variants(KINDS_SOURCE, "InstKind"), declared);
     assert_eq!(listed(KINDS_SOURCE), declared);
@@ -1114,6 +1119,19 @@ fn atk_native_verify_host() {
     }
 }
 
+/// The violations of the type table's rule, which is no part of a function.
+fn type_cases() -> Vec<Case> {
+    super::types::refused_tables()
+        .into_iter()
+        .map(|(_, nodes, heads, rejection)| Case {
+            kind: InstKind::Types,
+            rejection,
+            program: super::types::with_table(nodes, heads),
+            at: (None, None),
+        })
+        .collect()
+}
+
 #[test]
 fn the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule() {
     // One row per kind, and every name is a rejection the verifier has.
@@ -1143,7 +1161,8 @@ fn the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule()
         .chain(terminator_cases())
         .chain(entry_param_cases())
         .chain(plan_cases())
-        .chain(host_cases());
+        .chain(host_cases())
+        .chain(type_cases());
     for case in cases {
         let Case {
             kind,
@@ -1154,7 +1173,7 @@ fn the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule()
         let error = verify(&program).expect_err("the case is invalid");
         assert_eq!(error.kind, rejection, "{kind:?}:\n{program}");
         assert_eq!((error.function, error.block), at, "{kind:?}:\n{program}");
-        if kind != InstKind::EntryParams {
+        if !matches!(kind, InstKind::EntryParams | InstKind::Types) {
             assert_eq!(at, FIRST_BLOCK, "{kind:?}:\n{program}");
         }
         assert!(program.kinds().contains(&kind));

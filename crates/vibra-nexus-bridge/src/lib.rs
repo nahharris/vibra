@@ -65,7 +65,7 @@
 //! refused. `T[len @ ptr]` is a [`VibraTable`]: `ptr` (8 bytes) then `len`
 //! (8 bytes, a count of elements); `ptr` may be null only when `len` is zero.
 //!
-//! `VibraProgram`, 192 bytes, alignment 8, found under the symbol
+//! `VibraProgram`, 224 bytes, alignment 8, found under the symbol
 //! `vibra_program`:
 //!
 //! | Offset | Size | Field | Meaning |
@@ -86,6 +86,8 @@
 //! | 144 | 16 | `origins` | `u8[len @ ptr]`: the origin table, as [`launch_data::encode_origins`] writes it; ordinal *n* is row *n - 1*, ordinal 0 is no origin |
 //! | 160 | 16 | `launch_record` | `u8[len @ ptr]`: the launch record, as [`launch_data::encode`] writes it |
 //! | 176 | 16 | `params` | `VibraParam[len @ ptr]`: the entry's parameters, in order |
+//! | 192 | 16 | `types` | `VibraType[len @ ptr]`: the nodes of the type table, in index order, at most 2^24 |
+//! | 208 | 16 | `type_components` | `u32[len @ ptr]`: the component lists of all nodes, end to end, at most 2^24 |
 //!
 //! `VibraFunction`, 24 bytes, alignment 8: offset 0, 8 bytes, `step` (a
 //! non-null [`VibraStep`]); 8, 4, `slots` (at most [`MAX_FRAME_SLOTS`], 65 536);
@@ -102,6 +104,15 @@
 //! `some` and 24, 4, `none` (the two variant indices of an optional leaf's
 //! `Option`, `0` and `1` in either order; zero for a required leaf); 28, 4,
 //! `reserved`.
+//!
+//! `VibraType`, 16 bytes, alignment 4: offset 0, 4, `form` (a code of
+//! [`vibra_nexus::types::form`], `0` to `24`); 4, 4, `head` (a head row for
+//! the forms `15` and `18` to `23`, the component count of a tuple, the
+//! position of a parameter, zero for every other form); 8, 4, `first` (the
+//! position of the node's first component in `type_components`); 12, 4,
+//! `count` (the number of components). A component is the index of an earlier
+//! node. A program without a type has two empty tables. The object holds no
+//! head row and no name of a type.
 //!
 //! A frame is `[parameters][environment][everything else]`; slot indices are
 //! within `slots`. Operand lists cross as a pointer to `u32` slot indices and a
@@ -125,6 +136,7 @@
 //! | [`Fact::Abi`] | `abi` is [`ABI_VERSION`] |
 //! | [`Fact::Registry`] | `registry_major` is the runtime's, `registry_minor` is not above it, and every symbol is a registry row |
 //! | [`Fact::Counts`] | the two counts are those of the tables, and the function, module value, and constant tables are well formed: a step and at least one block for each function, an `env` of `0` or `1`, a frame that holds the operands and at most [`MAX_FRAME_SLOTS`] slots, an entry and initializers that are functions, initializers that take no operand, and constants of a defined kind |
+//! | [`Fact::Types`] | `types` and `type_components` have at most 2^24 elements each, checked before either address is read; every `form` is a code of the table of forms; the component lists tile `type_components` (the first node starts at 0, each starts where the one before it ends, the last ends at the table's length); and the canonical rules hold: every component is below its node, a form without components has none, a list and an intent have one, a tuple's head is its count, a scalar form and a list have head 0, a parameter's position is below [`MAX_FRAME_SLOTS`], two nodes with one head row have one form and one count, no node nests more than 64 levels, and no two nodes are equal |
 //! | [`Fact::Target`] | `triple` and `baseline` are those the archive was built for |
 //! | [`Fact::Origins`] | `origins_digest` is the digest of `origins`, which decodes |
 //! | [`Fact::LaunchRecord`] | `launch_record` decodes, and each recipe identity is that of its recipe |

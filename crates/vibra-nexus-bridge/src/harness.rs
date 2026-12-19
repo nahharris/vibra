@@ -289,6 +289,7 @@ fn run_root(
         quota,
         globals: u32::try_from(image.globals.len()).unwrap_or(u32::MAX),
         origins: &image.origins,
+        types: &image.types,
     };
     let mut host = NoHost;
     let mut ctx = Context::new(limit, image.globals.len(), &mut host);

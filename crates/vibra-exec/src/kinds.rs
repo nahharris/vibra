@@ -16,7 +16,7 @@ use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
 use crate::{
     Block, BlockId, Callee, ConstId, Constant, EntryParam, FuncId, Function, GlobalId,
     Inst, ObjectKind, OriginId, Program, ReplyShape, ScalarClass, ScalarOp, Slot,
-    Terminator,
+    Terminator, TypeForm, TypeNode, TypeRef,
 };
 
 /// A kind of instruction or terminator, or a property of a program that an
@@ -70,6 +70,9 @@ pub enum InstKind {
     EntryParams,
     /// A [`Callee::Plan`] under a Call or TailCall.
     Await,
+    /// A type table: a non-empty [`Program::types`] or
+    /// [`Program::type_heads`].
+    Types,
 }
 
 impl Inst {
@@ -182,6 +185,7 @@ impl InstKind {
         Self::Trap,
         Self::EntryParams,
         Self::Await,
+        Self::Types,
     ];
 
     /// The kind's name, as an executor that does not support it reports it:
@@ -212,6 +216,7 @@ impl InstKind {
             Self::Trap => "Trap",
             Self::EntryParams => "EntryParams",
             Self::Await => "Await",
+            Self::Types => "Types",
         }
     }
 
@@ -603,6 +608,23 @@ impl InstKind {
                     },
                 )],
             ),
+            // The table of `List(I32)`: the element, then the list.
+            Self::Types => entry(1, vec![block(vec![i64_scalar(0)], ret(0))])
+                .with_types(
+                    vec![
+                        TypeNode {
+                            form: TypeForm::I32,
+                            head: 0,
+                            components: Vec::new(),
+                        },
+                        TypeNode {
+                            form: TypeForm::List,
+                            head: 0,
+                            components: vec![TypeRef(0)],
+                        },
+                    ],
+                    Vec::new(),
+                ),
             // An entry with one required leaf, which it returns.
             Self::EntryParams => Program::new(
                 vec![Function::new(
@@ -790,6 +812,22 @@ pub const RULES: &[(InstKind, &[&str])] = &[
             "ReadOfEmpty",
             "WriteOfFull",
             "UnknownBlock",
+        ],
+    ),
+    (
+        InstKind::Types,
+        &[
+            "UnknownTypeComponent",
+            "UnknownTypeHead",
+            "InvalidTypeHead",
+            "DuplicateTypeHead",
+            "ForwardTypeComponent",
+            "TypeComponentCount",
+            "TypeHeadNumber",
+            "TypeHeadMismatch",
+            "TypeParamPosition",
+            "TypeTooDeep",
+            "DuplicateType",
         ],
     ),
 ];

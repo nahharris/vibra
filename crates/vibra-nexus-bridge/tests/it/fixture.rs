@@ -23,7 +23,7 @@ use vibra_nexus_bridge as bridge;
 use vibra_nexus_bridge::{
     CLASS_I64, CONSTANT_STR, Generated, KIND_LIST, KIND_TUPLE, KIND_VARIANT,
     KIND_WRAPPER, OP_I64_ADD, OP_I64_EQ, OP_I64_SUB, VibraConstant, VibraFunction,
-    VibraParam, VibraProgram, VibraStep, VibraTable, admit,
+    VibraParam, VibraProgram, VibraStep, VibraTable, VibraType, admit,
 };
 
 use crate::sys::{self, Ctx, block, ok, status};
@@ -76,6 +76,9 @@ pub struct Fixture {
     pub origins: Vec<u8>,
     pub launch_record: Vec<u8>,
     pub params: Vec<VibraParam>,
+    /// The type table, and the component lists of its nodes end to end.
+    pub types: Vec<VibraType>,
+    pub type_components: Vec<u32>,
     /// The entry's parameters as they were given: `params` addresses their
     /// names.
     leaves: Vec<EntryParam>,
@@ -88,6 +91,16 @@ pub fn function(step: VibraStep, slots: u32, params: u32, env: bool) -> VibraFun
         params,
         env: u32::from(env),
         blocks: 8,
+    }
+}
+
+/// A node of a type table.
+pub const fn node(form: u32, head: u32, first: u32, count: u32) -> VibraType {
+    VibraType {
+        form,
+        head,
+        first,
+        count,
     }
 }
 
@@ -172,6 +185,8 @@ impl Fixture {
             origins: Vec::new(),
             launch_record: launch_data::encode(&record(Vec::new())).into_bytes(),
             params: Vec::new(),
+            types: Vec::new(),
+            type_components: Vec::new(),
             leaves: Vec::new(),
         }
         .origins(&[])
@@ -247,6 +262,8 @@ impl Fixture {
             origins: VibraTable::new(&self.origins),
             launch_record: VibraTable::new(&self.launch_record),
             params: VibraTable::new(&self.params),
+            types: VibraTable::new(&self.types),
+            type_components: VibraTable::new(&self.type_components),
         }
     }
 }

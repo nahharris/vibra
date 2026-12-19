@@ -1,0 +1,15 @@
+1-system-archive exit=0 (log not kept)
+2-harness-archive exit=0 (log not kept)
+3-build exit=0 (44 passed)
+4-differential exit=101 (38 passed, 2 failed: the_whole_corpus_is_classified and every_windows_cell_says_what_native_code_did, both at the stale-cell assertion for V2-TYPE-GENERIC-depth-associated-within and V2-TYPE-GENERIC-depth-written-bound-within, which match while the inventory says pending; no case failed)
+5-coverage exit=0 (26 passed)
+6-workspace exit=101, run with --no-fail-fast (3716 passed, 2 failed, 6 ignored: the same two tests)
+7-corpus exit=0 (1762 passed, 0 failed, 0 unknown, 0 unavailable; stepper and native 26 matched, 2 pending, 341 unavailable, 0 failed)
+8-fmt exit=0
+9-clippy exit=0
+10-clippy-linux exit=0
+11-doc exit=0
+12-boundary exit=0 (46 passed)
+13-rerun-nexus-exec exit=0 (vibra-nexus 68 passed, vibra-exec 55 passed)
+git-diff-check exit=0
+tested SHA 8cdf1dd0 for 1 to 7; 7a6a3044 for 8 to 13, which differs from it in two test-only lint changes (vibra-nexus types tests, vibra-exec tests/it/types.rs)

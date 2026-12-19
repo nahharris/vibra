@@ -59,6 +59,7 @@ impl Generated {
             globals: u32::try_from(self.globals()).unwrap_or(u32::MAX),
             params: self.admitted.entry_params(),
             origins: self.admitted.origins(),
+            types: self.admitted.types(),
         }
     }
 }

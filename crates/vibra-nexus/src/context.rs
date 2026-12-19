@@ -35,6 +35,7 @@ use vibra_ir::external::host::HostOp;
 use crate::arith::{self, IntOp};
 use crate::reply::{self, ReplyShape};
 use crate::store::{Cell, FUNCTION_HEADER, Store, StoreError};
+use crate::types::TypeTable;
 
 /// The bytes one frame and one of its slots count against the memory limit.
 const FRAME_BYTES: u64 = std::mem::size_of::<Frame>() as u64;
@@ -168,6 +169,9 @@ pub struct Context<'h> {
     broker: &'h mut dyn HostContext,
     /// An await's ordinal names the source span sent to the broker.
     origins: Vec<SourceOrigin>,
+    /// The type descriptions of the program. Like the origin table, they are
+    /// program structure and are not charged to the memory limit.
+    types: TypeTable,
     #[cfg(test)]
     pub(crate) resume_probe: Option<&'h std::cell::Cell<u32>>,
     /// Quota charged by the step in progress, beyond the checkpoint itself.
@@ -204,6 +208,7 @@ impl<'h> Context<'h> {
             trap: None,
             broker: host,
             origins: Vec::new(),
+            types: TypeTable::default(),
             #[cfg(test)]
             resume_probe: None,
             charge: 0,
@@ -223,6 +228,25 @@ impl<'h> Context<'h> {
             .map_err(|_| Halt::Exhausted)?;
         self.origins.extend_from_slice(origins);
         Ok(())
+    }
+
+    /// Installs the type table of a run: the nodes of the program, which the
+    /// stepper takes from its verified program and the bridge from the object
+    /// it admitted. It is installed once, before the first step, and is not
+    /// charged to the memory limit.
+    ///
+    /// # Errors
+    ///
+    /// Exhaustion if the host cannot hold the table.
+    pub fn set_types(&mut self, types: &TypeTable) -> Done<()> {
+        self.types = types.try_clone().ok_or(Halt::Exhausted)?;
+        Ok(())
+    }
+
+    /// The type table of the run.
+    #[must_use]
+    pub const fn types(&self) -> &TypeTable {
+        &self.types
     }
 
     /// The value store, for the instructions that build and read values.
