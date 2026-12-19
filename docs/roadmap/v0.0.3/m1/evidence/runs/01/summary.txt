@@ -1,0 +1,10 @@
+1-system-archive exit=0 wall=2s
+2-harness-archive exit=0 wall=3s
+3-build exit=0 wall=869s
+4-differential exit=0 wall=119s
+5-coverage exit=0 wall=20s
+6-workspace exit=0 wall=1635s
+7-corpus exit=0 wall=178s
+8-fmt exit=1 wall=7s
+9-clippy exit=0 wall=48s
+10-clippy-linux exit=0 wall=116s

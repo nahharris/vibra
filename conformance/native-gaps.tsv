@@ -5,7 +5,8 @@
 # A cell is `supported` or `gap`. The owner is the milestone of v0.0.3 that owes
 # the earliest gap of the row: the Windows gap when there is one, else the gap on
 # Linux and macOS, which is v0.0.3-m2's in every row. Where the owner is
-# v0.0.3-m3, Linux and macOS wait for it too.
+# v0.0.3-m3, Linux and macOS wait for it too. A row supported on every platform
+# has no owner: its last field is empty, after the tab.
 #
 # - The form rows `Expr::WidenToInterface` and `non-static contract call`
 #   include a receiver that holds either a grant or a value of a package's own

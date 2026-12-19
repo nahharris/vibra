@@ -1,0 +1,5 @@
+$ cargo clippy --locked --offline --workspace --all-targets --all-features --target x86_64-unknown-linux-gnu --target-dir target/linux-lint -- -D warnings
+    Checking vibra-nexus-bridge v0.0.1 (<repo>\crates\vibra-nexus-bridge)
+    Checking vibra-conformance v0.0.1 (<repo>\crates\vibra-conformance)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.85s
+exit code: 0

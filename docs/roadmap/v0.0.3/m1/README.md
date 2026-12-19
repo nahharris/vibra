@@ -216,7 +216,7 @@ The final row requires every branch of this graph.
 
 | Step | Package | Guide | Blocked by | Status | PR and merge |
 | --- | --- | --- | --- | --- | --- |
-| 01 | prep | [Review M4 obligations](steps/01.md) | — | in progress | — |
+| 01 | prep | [Review M4 obligations](steps/01.md) | — | landed | [evidence](evidence/01-m4-obligations.md) |
 | 02 | prep | [Bound process runs](steps/02.md) | — | in progress | — |
 | 61 | X3-18 | [Expression root](steps/61.md) | 01 | not started | — |
 | 03 | X3-18 | [Scalar observation](steps/03.md) | 01, 02, 61 | not started | — |

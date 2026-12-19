@@ -870,8 +870,9 @@ pub struct GapRow {
     pub linux: Support,
     /// Support on macOS.
     pub macos: Support,
-    /// The milestone that owes the row's gap, one of [`GAP_OWNERS`]. Only a
-    /// row without a gap may have none.
+    /// The milestone that owes the row's gap, one of [`GAP_OWNERS`]. A row
+    /// has one exactly when it has a gap: a row supported on every platform
+    /// leaves the field empty, keeping its tab.
     pub owner: Option<&'static str>,
 }
 
@@ -905,8 +906,8 @@ impl Gaps {
     /// # Errors
     ///
     /// Returns [`ParityError::Invalid`] on a malformed header or row, an
-    /// unknown kind, cell or owner, a name listed twice under one kind, and a
-    /// gap without an owner.
+    /// unknown kind, cell or owner, a name listed twice under one kind, a
+    /// gap without an owner, and an owner on a row without a gap.
     pub fn parse(text: &str) -> Result<Self, ParityError> {
         let mut rows = BTreeMap::new();
         let mut in_rows = false;
@@ -1006,11 +1007,16 @@ fn parse_gap_row(line: &str) -> Result<GapRow, String> {
     let windows = cell(Column::Windows, windows)?;
     let linux = cell(Column::Linux, linux)?;
     let macos = cell(Column::Macos, macos)?;
+    let has_gap = [windows, linux, macos].contains(&Support::Gap);
     let owner = if owner.is_empty() {
-        if [windows, linux, macos].contains(&Support::Gap) {
+        if has_gap {
             return Err(format!("the gap of {kind} `{name}` has no owner"));
         }
         None
+    } else if !has_gap {
+        return Err(format!(
+            "{kind} `{name}` has no gap, so it names no owner, not `{owner}`"
+        ));
     } else {
         let known = GAP_OWNERS.iter().copied().find(|known| known == owner);
         Some(known.ok_or_else(|| {

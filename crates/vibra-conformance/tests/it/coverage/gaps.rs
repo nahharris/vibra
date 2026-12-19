@@ -1045,6 +1045,43 @@ fn line_of(text: &str, kind: GapKind, name: &str) -> usize {
         .expect("the row is a line")
 }
 
+/// The rows whose Windows gap is v0.0.3-m2's and not v0.0.3-m1's: each needs a
+/// second platform or a host event.
+const WINDOWS_GAPS_OF_M2: &[(GapKind, &str)] = &[
+    (GapKind::Coverage, "nonTailRecursion"),
+    (GapKind::Coverage, "memoryHostEvent"),
+    (
+        GapKind::Suite,
+        "the_output_path_may_contain_spaces_and_non_ascii",
+    ),
+];
+
+/// Every row whose owner is not the one its kind and cells call for: the
+/// command waits for the build's milestone, a row supported on Windows for the
+/// platforms', and a Windows gap is v0.0.3-m1's unless [`WINDOWS_GAPS_OF_M2`]
+/// gives it to the platforms'. A row with no gap has no owner, as the reader
+/// holds.
+fn misowned(gaps: &Gaps) -> Vec<(GapKind, String)> {
+    gaps.rows()
+        .filter(|row| {
+            let Some(owner) = row.owner else {
+                return false;
+            };
+            let expected = if row.kind == GapKind::Command {
+                NATIVE_BUILD_OWNER
+            } else if row.windows == Support::Supported
+                || WINDOWS_GAPS_OF_M2.contains(&(row.kind, row.name.as_str()))
+            {
+                NATIVE_POSIX_OWNER
+            } else {
+                NATIVE_WINDOWS_OWNER
+            };
+            owner != expected
+        })
+        .map(|row| (row.kind, row.name.clone()))
+        .collect()
+}
+
 /// Every gap names a milestone of v0.0.3, and the reader refuses a copy whose
 /// gap has no owner or one that does not exist.
 #[test]
@@ -1081,15 +1118,11 @@ fn every_gap_has_an_owner() {
     // command for the build's. A refused constructor waits with the intrinsic
     // that packs it.
     let gaps = parse(&text);
-    for row in gaps.rows() {
-        let owner = row.owner.expect("every row has a gap");
-        if row.windows == Support::Supported {
-            assert_eq!(owner, NATIVE_POSIX_OWNER, "{row:?}");
-        }
-        assert_eq!(
-            owner == NATIVE_BUILD_OWNER,
-            row.kind == GapKind::Command,
-            "{row:?}"
+    assert_eq!(misowned(&gaps), []);
+    for &(kind, name) in WINDOWS_GAPS_OF_M2 {
+        assert!(
+            gaps.get(kind, name).is_some(),
+            "a row for the {kind} `{name}`"
         );
     }
     for (constructor, intrinsic) in [
@@ -1105,8 +1138,9 @@ fn every_gap_has_an_owner() {
 }
 
 /// The reader refuses a name listed twice, an unknown kind, an unknown cell, a
-/// row of another width, an empty name, and a file without its header. A row
-/// without a gap needs no owner.
+/// row of another width, an empty name, an owner on a row without a gap, and a
+/// file without its header. A row without a gap needs no owner, and still has
+/// six fields.
 #[test]
 fn the_reader_refuses_a_malformed_row() {
     let file = |rows: &str| format!("# A note.\n{GAPS_HEADER}\n{rows}");
@@ -1138,6 +1172,16 @@ fn the_reader_refuses_a_malformed_row() {
             3,
             "the gap of form `a` has no owner",
         ),
+        (
+            "form\ta\tsupported\tsupported\tsupported\tv0.0.3-m2\n".to_owned(),
+            3,
+            "form `a` has no gap, so it names no owner, not `v0.0.3-m2`",
+        ),
+        (
+            "form\ta\tsupported\tsupported\tsupported\n".to_owned(),
+            3,
+            "a row has six tab-separated fields, not 5",
+        ),
     ] {
         assert_eq!(refusal(&file(&rows)), (line, message.to_owned()));
     }
@@ -1150,6 +1194,114 @@ fn the_reader_refuses_a_malformed_row() {
     // One name under two kinds is two rows.
     let two = file(&format!("{good}intrinsic\ta\tgap\tgap\tgap\tv0.0.3-m1\n"));
     assert_eq!(parse(&two).rows().count(), 2);
+}
+
+/// The rows of `text` after its header.
+fn row_lines(text: &str) -> BTreeSet<String> {
+    text.lines()
+        .skip_while(|line| *line != GAPS_HEADER)
+        .skip(1)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Each row of `gaps` written back in the file's form.
+fn written(gaps: &Gaps) -> BTreeSet<String> {
+    gaps.rows()
+        .map(|row| {
+            let cells = [row.windows, row.linux, row.macos].map(Support::as_str);
+            format!(
+                "{}\t{}\t{}\t{}",
+                row.kind,
+                row.name,
+                cells.join("\t"),
+                row.owner.unwrap_or_default()
+            )
+        })
+        .collect()
+}
+
+/// C1 of the v0.0.3 decisions: what the reader reads is the file's text, row
+/// for row, and a row supported on every platform keeps its sixth field empty
+/// after the tab. Without the tab, or with an owner, the row is refused at its
+/// line.
+#[test]
+fn a_completed_row_round_trips_with_an_empty_owner() {
+    let text = text();
+    assert_eq!(written(&parse(&text)), row_lines(&text));
+
+    let (kind, name) = (GapKind::Form, form::LITERAL);
+    let line = line_of(&text, kind, name);
+    let old = fields(&text, kind, name);
+    let supported = Support::Supported.as_str();
+    let completed = [old[0], old[1], supported, supported, supported, ""];
+    let copy = with_row(&text, kind, name, Some(&completed));
+    assert!(copy.contains(&format!("{}\n", completed.join("\t"))));
+    let gaps = parse(&copy);
+    let row = gaps.get(kind, name).expect("the completed row is read");
+    assert_eq!(row.owner, None);
+    assert_eq!(written(&gaps), row_lines(&copy));
+    assert_eq!(misowned(&gaps), []);
+
+    let untabbed = with_row(&text, kind, name, Some(&completed[..5]));
+    assert_eq!(
+        refusal(&untabbed),
+        (line, "a row has six tab-separated fields, not 5".to_owned())
+    );
+    for &owner in GAP_OWNERS {
+        let named = [old[0], old[1], supported, supported, supported, owner];
+        let copy = with_row(&text, kind, name, Some(&named));
+        assert_eq!(
+            refusal(&copy),
+            (
+                line,
+                format!(
+                    "form `{name}` has no gap, so it names no owner, not `{owner}`"
+                )
+            )
+        );
+    }
+}
+
+/// C1 of the v0.0.3 decisions: when a step closes a row's Windows gap, the row
+/// passes to v0.0.3-m2, which owes Linux and macOS. A row left with
+/// v0.0.3-m1, a Windows gap of v0.0.3-m1 given to v0.0.3-m2, a gap of
+/// [`WINDOWS_GAPS_OF_M2`] given to v0.0.3-m1, and a row supported on Windows
+/// given back to v0.0.3-m1 are each reported, alone, by kind and name.
+#[test]
+fn the_owner_moves_to_m2_with_the_windows_cell() {
+    let text = text();
+    assert_eq!(misowned(&parse(&text)), []);
+    let (gap, supported) = (Support::Gap.as_str(), Support::Supported.as_str());
+
+    let (kind, name) = (GapKind::Form, form::MATCH);
+    let old = fields(&text, kind, name);
+    assert_eq!(old[2..], [gap, gap, gap, NATIVE_WINDOWS_OWNER]);
+    for (windows, owner, reported) in [
+        (supported, NATIVE_WINDOWS_OWNER, true),
+        (supported, NATIVE_POSIX_OWNER, false),
+        (gap, NATIVE_POSIX_OWNER, true),
+    ] {
+        let row = [old[0], old[1], windows, gap, gap, owner];
+        let copy = with_row(&text, kind, name, Some(&row));
+        let expected = if reported {
+            vec![(kind, name.to_owned())]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(misowned(&parse(&copy)), expected, "{windows} {owner}");
+    }
+
+    for (kind, name) in [
+        (GapKind::Coverage, "nonTailRecursion"),
+        (GapKind::Form, form::LITERAL),
+    ] {
+        let mut row = fields(&text, kind, name);
+        assert_eq!(row[5], NATIVE_POSIX_OWNER);
+        row[5] = NATIVE_WINDOWS_OWNER;
+        let copy = with_row(&text, kind, name, Some(&row));
+        assert_eq!(misowned(&parse(&copy)), [(kind, name.to_owned())]);
+    }
 }
 
 /// What the lowering of the previous checked IR admitted or refused by name,
