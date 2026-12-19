@@ -141,7 +141,7 @@ V2-PROJECT-test-order	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-passes	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-reductions-limit	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-reductions-other-items-run	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-PROJECT-test-reductions-within	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-PROJECT-test-reductions-within	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-stops-at-failure	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-takes-renamed	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-unobservable	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
@@ -150,7 +150,18 @@ V2-RUNTIME-anon-proc-captures	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3
 V2-RUNTIME-await-twice-two-events	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-await-unbounded	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-callback-awaited	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-checked	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-checked	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-checked-div-min	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-checked-div-zero	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-checked-neg	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-checked-product	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-checked-rem-min	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-checked-rem-negative	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-checked-rem-zero	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-checked-shift-floor	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-checked-shift-overflow	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-checked-shift-width	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-checked-zero-all	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-closure-captures-value	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-ensures-else-on-await	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-float-nan-observed	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2

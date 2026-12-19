@@ -1008,16 +1008,50 @@ fn compare_answers_less_equal_and_greater_on_every_executor() {
         })
         .collect();
     assert_eq!(variants.len(), 3, "the three orderings are declared");
+    check_integer_documents(
+        cases,
+        "compare_answers_less_equal_and_greater_on_every_executor",
+    );
+}
+
+#[test]
+fn checked_arithmetic_returns_typed_results_on_every_executor() {
+    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let cases = [
+        "V2-RUNTIME-checked",
+        "V2-RUNTIME-checked-zero-all",
+        "V2-RUNTIME-checked-div-zero",
+        "V2-RUNTIME-checked-div-min",
+        "V2-RUNTIME-checked-rem-min",
+        "V2-RUNTIME-checked-rem-negative",
+        "V2-RUNTIME-checked-rem-zero",
+        "V2-RUNTIME-checked-shift-width",
+        "V2-RUNTIME-checked-shift-overflow",
+        "V2-RUNTIME-checked-shift-floor",
+        "V2-RUNTIME-checked-product",
+        "V2-RUNTIME-checked-neg",
+    ]
+    .into_iter()
+    .map(|id| {
+        let case = committed(&corpus, id);
+        let document = case.read_file("result.vibon").expect("the document reads");
+        (case, document.trim_end().to_owned())
+    })
+    .collect();
+    check_integer_documents(
+        cases,
+        "checked_arithmetic_returns_typed_results_on_every_executor",
+    );
+}
+
+fn check_integer_documents(cases: Vec<(Case, String)>, name: &'static str) {
     for (case, document) in &cases {
         matches_document(case, document);
     }
     if let Err(reason) = native_target() {
-        return crate::differential::not_run(
-            "compare_answers_less_equal_and_greater_on_every_executor",
-            reason,
-        );
+        return crate::differential::not_run(name, reason);
     }
-    let directory = scratch_directory("native-integers");
+    let directory = scratch_directory(name);
     let mut executables = Executables::new(directory.clone());
     for (case, document) in &cases {
         let id = &case.manifest().id;
@@ -1050,6 +1084,10 @@ fn the_checker_rejects_what_an_integer_type_has_no_operation_for() {
     let mut programs = Vec::new();
     for unsigned in ["U8", "U16", "U32", "U64"] {
         let literal = format!("1{}", unsigned.to_lowercase());
+        programs.push((
+            format!("use @std.core.ArithmeticError enduse\nfn f returns r: Result({unsigned} ArithmeticError) do return {unsigned}.negChecked({literal}) endfn\n"),
+            "@name.unknownSymbol",
+        ));
         programs.push((
             format!(
                 "fn f returns r: {unsigned} do return {unsigned}.neg({literal}) endfn\n"

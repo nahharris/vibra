@@ -1,0 +1,37 @@
+use @std.core.ArithmeticError enduse
+
+fn main
+  returns r: {Result(I8 ArithmeticError)
+              Result(I8 ArithmeticError)
+              Result(I16 ArithmeticError)
+              Result(I16 ArithmeticError)
+              Result(I32 ArithmeticError)
+              Result(I32 ArithmeticError)
+              Result(I64 ArithmeticError)
+              Result(I64 ArithmeticError)
+              Result(U8 ArithmeticError)
+              Result(U8 ArithmeticError)
+              Result(U16 ArithmeticError)
+              Result(U16 ArithmeticError)
+              Result(U32 ArithmeticError)
+              Result(U32 ArithmeticError)
+              Result(U64 ArithmeticError)
+              Result(U64 ArithmeticError)}
+  do
+    return {I8.divChecked(1i8 0i8)
+            I8.remChecked(1i8 0i8)
+            I16.divChecked(1i16 0i16)
+            I16.remChecked(1i16 0i16)
+            I32.divChecked(1i32 0i32)
+            I32.remChecked(1i32 0i32)
+            I64.divChecked(1i64 0i64)
+            I64.remChecked(1i64 0i64)
+            U8.divChecked(1u8 0u8)
+            U8.remChecked(1u8 0u8)
+            U16.divChecked(1u16 0u16)
+            U16.remChecked(1u16 0u16)
+            U32.divChecked(1u32 0u32)
+            U32.remChecked(1u32 0u32)
+            U64.divChecked(1u64 0u64)
+            U64.remChecked(1u64 0u64)}
+endfn

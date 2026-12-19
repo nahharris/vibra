@@ -182,6 +182,14 @@ const REMAINDER: &str = "docs/roadmap/nexus/x2-01-remainder.md";
 /// assert the same of the current code. Every other test of the list is a row.
 const HOMES: &[(&str, &[&str])] = &[
     (
+        "division_and_remainder_test_the_divisor_and_trap_with_no_origin",
+        &["checked_arithmetic_at_each_width", "atk_native_trap_origin"],
+    ),
+    (
+        "a_zero_divisor_traps_in_every_executor_for_every_type",
+        &["checked_arithmetic_returns_typed_results_on_every_executor"],
+    ),
+    (
         "code_that_cannot_run_is_lowered_and_discarded",
         &[
             "divergence_only_continuing_arms_supply_a_value",

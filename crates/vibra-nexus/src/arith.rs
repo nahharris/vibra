@@ -1,10 +1,10 @@
-//! The integer operations of the unchecked family, written once.
+//! Plain and checked integer operations.
 //!
 //! `docs/spec/06-runtime.md`, "Integer operations", defines the plain integer
 //! operations: a result past the type saturates at its nearest bound, so
 //! overflow never wraps. This module is the only place the
 //! runtime computes them. The reference stepper and generated code both reach it
-//! through [`crate::Context::scalar_op`], so the two cannot disagree.
+//! through [`crate::Context::scalar_op`] and [`crate::Context::intrinsic`].
 //!
 //! # Representation
 //!
@@ -14,11 +14,9 @@
 //! holding all 64 bits. This is the representation the lowering writes for a
 //! literal.
 //!
-//! Every operation decodes its operands to their exact integer in an `i128`,
-//! which holds any value of any integer type and any product of two of them
-//! once saturated, computes the exact result of the specification, and clamps
-//! it to the bounds of the type. There is no per-width code and no carry trick,
-//! so a width cannot be wrong on its own.
+//! Operands widen to `i128`. Plain operations clamp to the type bounds.
+//! Checked operations test the exact result before encoding. A product
+//! beyond `i128` also exceeds every integer type.
 //!
 //! # What has no answer
 //!
@@ -33,7 +31,7 @@
 //! and is distinct from this internal scalar operation.
 
 use vibra_ir::arena::class;
-use vibra_ir::external::IntegerType;
+use vibra_ir::external::{IntegerOp, IntegerType};
 
 use crate::store::Cell;
 
@@ -114,13 +112,73 @@ fn decode(cell: Cell, integer: IntegerType) -> Option<i128> {
 }
 
 /// The cell for `value`, which lies in the range of `integer`.
-fn encode(integer: IntegerType, value: i128) -> Option<Cell> {
+pub(crate) fn encode(integer: IntegerType, value: i128) -> Option<Cell> {
     if integer.bits() == 64 {
         let bits = u64::try_from(value & i128::from(u64::MAX)).ok()?;
         Some(Cell::i64(bits))
     } else {
         let bits = u32::try_from(value & i128::from(u32::MAX)).ok()?;
         Some(Cell::i32(bits))
+    }
+}
+
+/// Declaration indices of the cases of the checked library type.
+pub(crate) enum ArithmeticError {
+    Overflow = 0,
+    DivisionByZero = 1,
+    InvalidShift = 2,
+}
+
+/// A malformed operand has no answer. Arithmetic failures are ordinary
+/// values. Widening before division makes even I64::MIN / -1 representable.
+pub(crate) fn checked(
+    op: IntegerOp,
+    integer: IntegerType,
+    left: Cell,
+    right: Option<Cell>,
+) -> Option<Result<Cell, ArithmeticError>> {
+    use ArithmeticError::{DivisionByZero, InvalidShift, Overflow};
+    let a = decode(left, integer)?;
+    let exact = match (op, right) {
+        (IntegerOp::NegChecked, None) if integer.is_signed() => -a,
+        (IntegerOp::ShiftLeftChecked | IntegerOp::ShiftRightChecked, Some(cell)) => {
+            let amount = u32::try_from(decode(cell, IntegerType::U32)?).ok()?;
+            if amount >= integer.bits() {
+                return Some(Err(InvalidShift));
+            }
+            // A U64 shifted by at most 63 still fits in signed i128.
+            if op == IntegerOp::ShiftLeftChecked {
+                a << amount
+            } else {
+                a >> amount
+            }
+        }
+        (_, Some(cell)) => {
+            let b = decode(cell, integer)?;
+            match op {
+                IntegerOp::AddChecked => a + b,
+                IntegerOp::SubChecked => a - b,
+                IntegerOp::MulChecked => {
+                    let Some(product) = a.checked_mul(b) else {
+                        return Some(Err(Overflow));
+                    };
+                    product
+                }
+                IntegerOp::DivChecked | IntegerOp::RemChecked if b == 0 => {
+                    return Some(Err(DivisionByZero));
+                }
+                IntegerOp::DivChecked => a.checked_div(b)?,
+                IntegerOp::RemChecked => a.checked_rem(b)?,
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+    let (low, high) = integer.range();
+    if (low..=high).contains(&exact) {
+        Some(Ok(encode(integer, exact)?))
+    } else {
+        Some(Err(Overflow))
     }
 }
 

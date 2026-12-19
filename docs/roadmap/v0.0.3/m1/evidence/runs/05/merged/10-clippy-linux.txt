@@ -1,0 +1,6 @@
+    Checking vibra-lower v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-lower)
+    Checking vibra-nexus-eval v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-nexus-eval)
+    Checking vibra-exec v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-exec)
+    Checking vibra-build v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-build)
+    Checking vibra-conformance v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-conformance)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 30.27s

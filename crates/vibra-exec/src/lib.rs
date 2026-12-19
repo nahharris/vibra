@@ -98,7 +98,7 @@ macro_rules! integer_rows {
 /// integer rows of `docs/spec/06-runtime.md`, "Integer operations", for each
 /// type of [`IntegerType::ALL`] in order: `add`, `sub`, `mul`, `neg` for a signed
 /// type, `shiftLeft`, `shiftRight`, `equal` (but for `U8`, listed already) and
-/// `compare`.
+/// `compare`, followed by the checked integer rows in ABI order.
 pub const INTRINSIC_ROWS: &[CompilerIntrinsic] = integer_rows! {
     I8: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
     I16: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
@@ -108,6 +108,14 @@ pub const INTRINSIC_ROWS: &[CompilerIntrinsic] = integer_rows! {
     U16: Add Sub Mul ShiftLeft ShiftRight Equal Compare;
     U32: Add Sub Mul ShiftLeft ShiftRight Equal Compare;
     U64: Add Sub Mul ShiftLeft ShiftRight Equal Compare;
+    I8: AddChecked SubChecked MulChecked DivChecked RemChecked NegChecked ShiftLeftChecked ShiftRightChecked;
+    I16: AddChecked SubChecked MulChecked DivChecked RemChecked NegChecked ShiftLeftChecked ShiftRightChecked;
+    I32: AddChecked SubChecked MulChecked DivChecked RemChecked NegChecked ShiftLeftChecked ShiftRightChecked;
+    I64: AddChecked SubChecked MulChecked DivChecked RemChecked NegChecked ShiftLeftChecked ShiftRightChecked;
+    U8: AddChecked SubChecked MulChecked DivChecked RemChecked ShiftLeftChecked ShiftRightChecked;
+    U16: AddChecked SubChecked MulChecked DivChecked RemChecked ShiftLeftChecked ShiftRightChecked;
+    U32: AddChecked SubChecked MulChecked DivChecked RemChecked ShiftLeftChecked ShiftRightChecked;
+    U64: AddChecked SubChecked MulChecked DivChecked RemChecked ShiftLeftChecked ShiftRightChecked;
 };
 
 /// What [`verify`] requires of an [`Inst::Intrinsic`] over one row of
@@ -168,7 +176,18 @@ pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
                 }
                 IntegerOp::ShiftLeft | IntegerOp::ShiftRight => (amount, value),
                 IntegerOp::Equal => (pair, BOOL),
-                IntegerOp::Compare => (pair, ExpectedClass::Object),
+                IntegerOp::NegChecked if integer.is_signed() => {
+                    (if wide { &[W64] } else { &[W32] }, ExpectedClass::Object)
+                }
+                IntegerOp::ShiftLeftChecked | IntegerOp::ShiftRightChecked => {
+                    (amount, ExpectedClass::Object)
+                }
+                IntegerOp::AddChecked
+                | IntegerOp::SubChecked
+                | IntegerOp::MulChecked
+                | IntegerOp::DivChecked
+                | IntegerOp::RemChecked
+                | IntegerOp::Compare => (pair, ExpectedClass::Object),
                 _ => return None,
             };
             Some(IntrinsicRule { operands, result })

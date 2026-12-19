@@ -4,7 +4,7 @@
 //! The reference stepper and generated code both reach it, so the two cannot
 //! disagree on a row, and it holds no algorithm of its own: `fs.validNames` is
 //! [`vibra_ir::names::valid_names`], the function the reference interpreter's
-//! row and the broker call, and every integer row is [`crate::arith::apply`],
+//! row and the broker call, and every integer row uses [`crate::arith`],
 //! the one place the runtime computes an integer operation.
 //!
 //! # Assertions
@@ -65,7 +65,7 @@ macro_rules! integer_rows {
 }
 
 /// The rows [`Context::intrinsic`] executes: `fs.validNames`, the three
-/// assertions, and the plain integer operations of `docs/spec/06-runtime.md`, "Integer operations", with
+/// assertions, and the plain and checked integer operations of `docs/spec/06-runtime.md`, "Integer operations", with
 /// `equal` and `compare`, for every integer type. An executor rejects a
 /// program that holds any other row, by the row's name, before it runs any of
 /// it.
@@ -81,6 +81,14 @@ pub const INTRINSICS: &[CompilerIntrinsic] = integer_rows! {
     U16: Add Sub Mul ShiftLeft ShiftRight Equal Compare;
     U32: Add Sub Mul ShiftLeft ShiftRight Equal Compare;
     U64: Add Sub Mul ShiftLeft ShiftRight Equal Compare;
+    I8: AddChecked SubChecked MulChecked DivChecked RemChecked NegChecked ShiftLeftChecked ShiftRightChecked;
+    I16: AddChecked SubChecked MulChecked DivChecked RemChecked NegChecked ShiftLeftChecked ShiftRightChecked;
+    I32: AddChecked SubChecked MulChecked DivChecked RemChecked NegChecked ShiftLeftChecked ShiftRightChecked;
+    I64: AddChecked SubChecked MulChecked DivChecked RemChecked NegChecked ShiftLeftChecked ShiftRightChecked;
+    U8: AddChecked SubChecked MulChecked DivChecked RemChecked ShiftLeftChecked ShiftRightChecked;
+    U16: AddChecked SubChecked MulChecked DivChecked RemChecked ShiftLeftChecked ShiftRightChecked;
+    U32: AddChecked SubChecked MulChecked DivChecked RemChecked ShiftLeftChecked ShiftRightChecked;
+    U64: AddChecked SubChecked MulChecked DivChecked RemChecked ShiftLeftChecked ShiftRightChecked;
 };
 
 /// The index of each case of `Ordering` in its declaration.
@@ -164,6 +172,8 @@ impl Context<'_> {
                 Cell::i32(u32::from(valid))
             }
             (CompilerIntrinsic::Integer(integer, op), operands) => {
+                // Validate the destination before allocating an owned result.
+                self.slot(dst)?;
                 self.integer(integer, op, operands)?
             }
             _ => return Err(self.trap(Trap::InvalidCheckedProgram, 0)),
@@ -171,7 +181,7 @@ impl Context<'_> {
         self.set_slot(dst, result)
     }
 
-    /// The plain integer row `op` at `integer` over the borrowed slots
+    /// The integer row `op` at `integer` over the borrowed slots
     /// `operands`, which [`INTRINSICS`] lists.
     fn integer(
         &mut self,
@@ -227,6 +237,15 @@ impl Context<'_> {
                     _ => None,
                 }
             }
+            (_, [left, rest @ ..]) if rest.len() <= 1 => {
+                let left = self.slot(*left)?;
+                let right = rest.first().map(|slot| self.slot(*slot)).transpose()?;
+                if let Some(outcome) = arith::checked(op, integer, left, right) {
+                    let built = arithmetic_result(self.store(), outcome);
+                    return self.check(built);
+                }
+                None
+            }
             _ => None,
         };
         match answer {
@@ -234,6 +253,32 @@ impl Context<'_> {
             None => Err(self.trap(Trap::InvalidCheckedProgram, 0)),
         }
     }
+}
+
+/// Result.ok(value) or Result.err(error), in library declaration order.
+/// Until set_cell transfers ownership, each allocation belongs to this call.
+fn arithmetic_result(
+    store: &mut Store,
+    outcome: Result<Cell, arith::ArithmeticError>,
+) -> Result<Cell, StoreError> {
+    let outer =
+        store.alloc(kind::VARIANT, STRIDE_CELLS, 1, u32::from(outcome.is_err()))?;
+    let payload = match outcome {
+        Ok(value) => value,
+        Err(error) => match store.alloc(kind::VARIANT, STRIDE_CELLS, 0, error as u32) {
+            Ok(inner) => Cell::reference(inner),
+            Err(failure) => {
+                store.release(outer)?;
+                return Err(failure);
+            }
+        },
+    };
+    if let Err(failure) = store.set_cell(outer, 0, payload) {
+        store.drop_cell(payload)?;
+        store.release(outer)?;
+        return Err(failure);
+    }
+    Ok(Cell::reference(outer))
 }
 
 /// The strings of the `List(Str)` in `list`, in order.
@@ -570,7 +615,7 @@ mod tests {
         match row {
             VALID_NAMES | ASSERT_TRUE | ASSERT_FALSE => 1,
             ASSERT_EQUAL => 2,
-            CompilerIntrinsic::Integer(_, IntegerOp::Neg) => 1,
+            CompilerIntrinsic::Integer(_, IntegerOp::Neg | IntegerOp::NegChecked) => 1,
             CompilerIntrinsic::Integer(
                 _,
                 IntegerOp::Add
@@ -579,6 +624,13 @@ mod tests {
                 | IntegerOp::ShiftLeft
                 | IntegerOp::ShiftRight
                 | IntegerOp::Equal
+                | IntegerOp::AddChecked
+                | IntegerOp::SubChecked
+                | IntegerOp::MulChecked
+                | IntegerOp::DivChecked
+                | IntegerOp::RemChecked
+                | IntegerOp::ShiftLeftChecked
+                | IntegerOp::ShiftRightChecked
                 | IntegerOp::Compare,
             ) => 2,
             other => panic!("`{}` has no test of its own", other.symbol()),
@@ -762,7 +814,10 @@ mod tests {
                         let class = match row {
                             CompilerIntrinsic::Integer(
                                 _,
-                                IntegerOp::ShiftLeft | IntegerOp::ShiftRight,
+                                IntegerOp::ShiftLeft
+                                | IntegerOp::ShiftRight
+                                | IntegerOp::ShiftLeftChecked
+                                | IntegerOp::ShiftRightChecked,
                             ) if slot == 1 => class::I32,
                             CompilerIntrinsic::Integer(integer, _) => {
                                 class_of(*integer)
@@ -794,7 +849,23 @@ mod tests {
                                     class: class_of(integer),
                                     bits: 0,
                                 };
-                                assert_eq!(ctx.slot(DST).unwrap(), zero);
+                                if row.symbol().ends_with("Checked") {
+                                    let expected = if matches!(
+                                        row,
+                                        CompilerIntrinsic::Integer(
+                                            _,
+                                            IntegerOp::DivChecked
+                                                | IntegerOp::RemChecked
+                                        )
+                                    ) {
+                                        Err(1)
+                                    } else {
+                                        Ok(zero)
+                                    };
+                                    assert_eq!(read_checked(ctx), expected);
+                                } else {
+                                    assert_eq!(ctx.slot(DST).unwrap(), zero);
+                                }
                             }
                             ASSERT_TRUE | ASSERT_FALSE | ASSERT_EQUAL => {
                                 assert_eq!(ctx.slot(DST).unwrap(), VOID);
@@ -826,8 +897,26 @@ mod tests {
         }
     }
 
+    fn read_checked(ctx: &mut Context<'_>) -> Result<Cell, u32> {
+        let result = ctx.slot(DST).unwrap().as_ref().unwrap();
+        let store = ctx.store();
+        assert_eq!(store.kind(result).unwrap(), kind::VARIANT);
+        assert_eq!(store.len(result).unwrap(), 1);
+        let payload = store.cell(result, 0).unwrap();
+        match store.variant(result).unwrap() {
+            0 => Ok(payload),
+            1 => {
+                let error = payload.as_ref().unwrap();
+                assert_eq!(store.kind(error).unwrap(), kind::VARIANT);
+                assert_eq!(store.len(error).unwrap(), 0);
+                Err(store.variant(error).unwrap())
+            }
+            tag => panic!("unexpected Result tag {tag}"),
+        }
+    }
+
     /// Runs the integer row `row` over the cells `operands` and answers what
-    /// it wrote: the scalar, or the index of the case of an `Ordering`.
+    /// it wrote: a scalar success or the index of an error or ordering.
     fn run_integer(row: CompilerIntrinsic, operands: &[Cell]) -> Result<Cell, u32> {
         in_frame(|ctx| {
             let mut slots = Vec::new();
@@ -835,12 +924,19 @@ mod tests {
                 ctx.scalar(slot, cell.class, cell.bits).unwrap();
                 slots.push(slot);
             }
+            let before = ctx.store().live_size();
             ctx.intrinsic(row, &slots, DST, 0).unwrap();
             for (slot, cell) in slots.iter().zip(operands) {
                 assert_eq!(ctx.slot(*slot).unwrap(), *cell, "operands are borrowed");
             }
             assert_eq!(ctx.take_charge(), 0, "an integer row is not long work");
             let result = ctx.slot(DST).unwrap();
+            if row.symbol().ends_with("Checked") {
+                let answer = read_checked(ctx);
+                ctx.drop_slot(DST).unwrap();
+                assert_eq!(ctx.store().live_size(), before);
+                return answer;
+            }
             if matches!(row, CompilerIntrinsic::Integer(_, IntegerOp::Compare)) {
                 for case in [LESS, EQUAL, GREATER] {
                     if is_order(ctx, DST, case) {
@@ -887,7 +983,16 @@ mod tests {
                         assert_eq!(got, Err(case), "{vector:?}");
                         orders.insert((integer.bits(), integer.is_signed(), case));
                     }
-                    (_, Outcome::Value(want)) => {
+                    (_, Outcome::Err(error)) => {
+                        let tag = match *error {
+                            "overflow" => 0,
+                            "divisionByZero" => 1,
+                            "invalidShift" => 2,
+                            other => panic!("{other}"),
+                        };
+                        assert_eq!(got, Err(tag), "{vector:?}");
+                    }
+                    (_, Outcome::Ok(want) | Outcome::Value(want)) => {
                         assert_eq!(got, Ok(sample(want)), "{vector:?}");
                     }
                     other => panic!("unaccounted vector {other:?}"),
@@ -992,7 +1097,74 @@ mod tests {
         }
     }
 
-    /// The object of an `Ordering` is the one allocation of an integer row:
+    #[test]
+    fn checked_arithmetic_at_each_width() {
+        for ty in IntegerType::ALL {
+            let cell = |n| arith::encode(ty, n).unwrap();
+            let run = |op, a, b| {
+                run_integer(CompilerIntrinsic::Integer(ty, op), &[cell(a), b])
+            };
+            let (low, high) = ty.range();
+            for op in [IntegerOp::DivChecked, IntegerOp::RemChecked] {
+                assert_eq!(run(op, high, cell(0)), Err(1));
+            }
+            for op in [IntegerOp::ShiftLeftChecked, IntegerOp::ShiftRightChecked] {
+                assert_eq!(run(op, 0, Cell::i32(ty.bits())), Err(2));
+                assert_eq!(run(op, 0, Cell::i32(u32::MAX)), Err(2));
+            }
+            assert_eq!(run(IntegerOp::ShiftLeftChecked, high, Cell::i32(1)), Err(0));
+            assert_eq!(run(IntegerOp::MulChecked, high, cell(high)), Err(0));
+            if ty.is_signed() {
+                assert_eq!(run(IntegerOp::DivChecked, low, cell(-1)), Err(0));
+                assert_eq!(run(IntegerOp::RemChecked, low, cell(-1)), Ok(cell(0)));
+                assert_eq!(run(IntegerOp::RemChecked, -7, cell(3)), Ok(cell(-1)));
+                assert_eq!(run(IntegerOp::DivChecked, -7, cell(3)), Ok(cell(-2)));
+                assert_eq!(
+                    run(IntegerOp::ShiftRightChecked, -7, Cell::i32(1)),
+                    Ok(cell(-4))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn checked_arithmetic_releases_a_partial_result_before_retry() {
+        let mut host = Refusing::default();
+        let mut ctx = Context::new(LIMIT, 0, &mut host);
+        ctx.enter(0, SLOTS).unwrap();
+        let baseline = ctx.store().live_size();
+        let row = CompilerIntrinsic::Integer(IntegerType::I32, IntegerOp::DivChecked);
+        let prepare = |ctx: &mut Context<'_>| {
+            ctx.scalar(0, class::I32, 1).unwrap();
+            ctx.scalar(1, class::I32, 0).unwrap();
+        };
+        prepare(&mut ctx);
+        ctx.intrinsic(row, &[0, 1], DST, 0).unwrap();
+        let fits = ctx.store().live_size();
+        ctx.drop_slot(DST).unwrap();
+        assert_eq!(ctx.store().live_size(), baseline);
+        let mut host = Refusing::default();
+        let mut ctx = Context::new(fits, 0, &mut host);
+        ctx.enter(0, SLOTS).unwrap();
+        prepare(&mut ctx);
+        let held = ctx
+            .store()
+            .alloc(kind::VARIANT, STRIDE_CELLS, 0, 0)
+            .unwrap();
+        let before = ctx.store().live_size();
+        assert_eq!(ctx.intrinsic(row, &[0, 1], DST, 0), Err(Halt::Exhausted));
+        assert_eq!(ctx.store().peak_size(), fits);
+        assert_eq!(ctx.store().live_size(), before);
+        assert_eq!(ctx.slot(DST).unwrap(), Cell::EMPTY);
+        assert_eq!(ctx.trap_record(), None);
+        ctx.store().release(held).unwrap();
+        ctx.intrinsic(row, &[0, 1], DST, 0).unwrap();
+        assert_eq!(read_checked(&mut ctx), Err(1));
+        ctx.drop_slot(DST).unwrap();
+        assert_eq!(ctx.store().live_size(), baseline);
+    }
+
+    /// The object of an `Ordering` is the one allocation of a comparison:
     /// a store that admits nothing more ends the run with the host event, and
     /// the destination stays empty.
     #[test]
@@ -1040,8 +1212,8 @@ mod tests {
                 "assert.equal"
             ]
         );
-        assert_eq!(symbols.len(), 5 + 59);
-        assert!(!symbols.contains(&"i32.addChecked".to_owned()));
+        assert_eq!(symbols.len(), 5 + 59 + 60);
+        assert!(symbols.contains(&"i32.addChecked".to_owned()));
         let mut others = CompilerIntrinsic::all();
         others.push(CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Neg));
         others.push(CompilerIntrinsic::Convert(IntegerType::U8, IntegerType::U8));
@@ -1074,6 +1246,16 @@ mod tests {
             ctx.scalar(0, class::I32, 1).unwrap();
             ctx.scalar(1, class::I32, 1).unwrap();
             assert_eq!(ctx.intrinsic(U8_EQUAL, &[0, 1], SLOTS, 0), Err(Halt::Trap));
+            assert_eq!(ctx.trap_record(), Some(DEFECT));
+        });
+        in_frame(|ctx| {
+            ctx.scalar(0, class::I32, 1).unwrap();
+            ctx.scalar(1, class::I32, 0).unwrap();
+            let before = ctx.store().live_size();
+            let row =
+                CompilerIntrinsic::Integer(IntegerType::I32, IntegerOp::DivChecked);
+            assert_eq!(ctx.intrinsic(row, &[0, 1], SLOTS, 0), Err(Halt::Trap));
+            assert_eq!(ctx.store().live_size(), before);
             assert_eq!(ctx.trap_record(), Some(DEFECT));
         });
     }

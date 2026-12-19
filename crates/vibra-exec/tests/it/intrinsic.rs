@@ -59,7 +59,12 @@ fn owed(row: CompilerIntrinsic) -> (Vec<ExpectedClass>, ExpectedClass) {
         "neg" if signed => (vec![t], t),
         "shiftLeft" | "shiftRight" => (vec![t, W32], t),
         "equal" => (vec![t, t], BOOL),
-        "compare" => (vec![t, t], ExpectedClass::Object),
+        "negChecked" if signed => (vec![t], ExpectedClass::Object),
+        "shiftLeftChecked" | "shiftRightChecked" => {
+            (vec![t, W32], ExpectedClass::Object)
+        }
+        "addChecked" | "subChecked" | "mulChecked" | "divChecked" | "remChecked"
+        | "compare" => (vec![t, t], ExpectedClass::Object),
         _ => panic!("`{symbol}` has a rule and no programs in this suite"),
     }
 }
@@ -438,7 +443,7 @@ fn the_result_of_a_row_has_the_class_of_its_rule() {
             other => panic!("{}: no result is {other:?}", row.symbol()),
         }
     }
-    assert_eq!(objects, 8, "one `compare` for each integer type");
+    assert_eq!(objects, 8 + 60, "eight orderings and sixty checked results");
 }
 
 /// The class of an operand is checked through a call: a function that passes
@@ -533,6 +538,22 @@ fn the_rows_with_a_rule_are_those_of_the_slice() {
         }
     }
     assert_eq!(integers.len(), 59);
+    for owner in ["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64"] {
+        for member in [
+            "add",
+            "sub",
+            "mul",
+            "div",
+            "rem",
+            "neg",
+            "shiftLeft",
+            "shiftRight",
+        ] {
+            if member != "neg" || owner.starts_with('i') {
+                integers.push(format!("{owner}.{member}Checked"));
+            }
+        }
+    }
     assert_eq!(symbols[5..], integers[..]);
     for row in CompilerIntrinsic::all() {
         assert_eq!(

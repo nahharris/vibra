@@ -1,0 +1,5 @@
+use @std.core.ArithmeticError enduse
+
+fn main returns r: Result(U8 ArithmeticError) do
+  return U8.shiftLeftChecked(128u8 1u32)
+endfn

@@ -1,0 +1,15 @@
+   Compiling vibra-nexus v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-nexus)
+   Compiling vibra-nexus-eval v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-nexus-eval)
+   Compiling vibra-nexus-bridge v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-nexus-bridge)
+   Compiling vibra-codegen v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-codegen)
+   Compiling vibra-build v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-build)
+   Compiling vibra-conformance v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-conformance)
+    Finished `test` profile [optimized + debuginfo] target(s) in 11.88s
+     Running tests\it\main.rs (target\debug\deps\it-55943e0f7773d62e.exe)
+
+running 3 tests
+test expression_root::the_checker_rejects_what_an_integer_type_has_no_operation_for ... ok
+test differential::atk_native_trap_origin ... ok
+test expression_root::checked_arithmetic_returns_typed_results_on_every_executor ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 278 filtered out; finished in 21.48s

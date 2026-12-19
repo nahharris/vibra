@@ -668,6 +668,17 @@ V2-RUNTIME-float-ops	active	06-runtime.md#floating-point-operations
 V2-RUNTIME-float-nan-observed	active	06-runtime.md#floating-point-operations
 V2-RUNTIME-saturating	active	06-runtime.md#integer-operations
 V2-RUNTIME-checked	active	06-runtime.md#integer-operations
+V2-RUNTIME-checked-div-min	active	06-runtime.md#integer-operations
+V2-RUNTIME-checked-div-zero	active	06-runtime.md#integer-operations
+V2-RUNTIME-checked-neg	active	06-runtime.md#integer-operations
+V2-RUNTIME-checked-product	active	06-runtime.md#integer-operations
+V2-RUNTIME-checked-rem-min	active	06-runtime.md#integer-operations
+V2-RUNTIME-checked-rem-negative	active	06-runtime.md#integer-operations
+V2-RUNTIME-checked-rem-zero	active	06-runtime.md#integer-operations
+V2-RUNTIME-checked-shift-floor	active	06-runtime.md#integer-operations
+V2-RUNTIME-checked-shift-overflow	active	06-runtime.md#integer-operations
+V2-RUNTIME-checked-shift-width	active	06-runtime.md#integer-operations
+V2-RUNTIME-checked-zero-all	active	06-runtime.md#integer-operations
 V2-RUNTIME-integer-compare-less	active	06-runtime.md#integer-operations
 V2-RUNTIME-integer-compare-equal	active	06-runtime.md#integer-operations
 V2-RUNTIME-integer-compare-greater	active	06-runtime.md#integer-operations

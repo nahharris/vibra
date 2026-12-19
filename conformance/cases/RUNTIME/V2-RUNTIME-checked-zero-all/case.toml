@@ -1,0 +1,12 @@
+id = "V2-RUNTIME-checked-zero-all"
+rule = "V2-RUNTIME-checked-zero-all"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#integer-operations: division and remainder by zero return divisionByZero at every integer width"
+
+[inputs]
+source = "main.vib"
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

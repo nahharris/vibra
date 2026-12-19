@@ -1,0 +1,12 @@
+id = "V2-RUNTIME-checked-shift-overflow"
+rule = "V2-RUNTIME-checked-shift-overflow"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#integer-operations: U8.shiftLeftChecked(128u8 1u32) returns overflow"
+
+[inputs]
+source = "main.vib"
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

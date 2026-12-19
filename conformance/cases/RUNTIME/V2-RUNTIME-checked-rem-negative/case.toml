@@ -1,0 +1,12 @@
+id = "V2-RUNTIME-checked-rem-negative"
+rule = "V2-RUNTIME-checked-rem-negative"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#integer-operations: I16.remChecked(-7i16 3i16) returns -1i16"
+
+[inputs]
+source = "main.vib"
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

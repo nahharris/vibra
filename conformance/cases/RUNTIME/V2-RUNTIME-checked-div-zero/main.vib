@@ -1,0 +1,5 @@
+use @std.core.ArithmeticError enduse
+
+fn main returns r: Result(I32 ArithmeticError) do
+  return I32.divChecked(1i32 0i32)
+endfn

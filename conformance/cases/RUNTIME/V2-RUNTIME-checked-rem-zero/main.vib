@@ -1,0 +1,5 @@
+use @std.core.ArithmeticError enduse
+
+fn main returns r: Result(U64 ArithmeticError) do
+  return U64.remChecked(1u64 0u64)
+endfn

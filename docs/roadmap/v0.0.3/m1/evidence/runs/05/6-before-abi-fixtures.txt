@@ -1,0 +1,2847 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling smallvec v1.15.2
+   Compiling hashbrown v0.16.1
+   Compiling serde v1.0.229
+   Compiling stable_deref_trait v1.2.1
+   Compiling autocfg v1.5.1
+   Compiling writeable v0.6.4
+   Compiling litemap v0.8.3
+   Compiling icu_properties_data v2.3.0
+   Compiling utf8_iter v1.0.4
+   Compiling icu_normalizer_data v2.3.0
+   Compiling zerocopy v0.8.56
+   Compiling regalloc2 v0.15.2
+   Compiling ref-cast v1.0.27
+   Compiling parking_lot_core v0.9.12
+   Compiling aho-corasick v1.1.5
+   Compiling ahash v0.8.12
+   Compiling object v0.40.0
+   Compiling regex-syntax v0.8.11
+   Compiling scopeguard v1.2.0
+   Compiling once_cell v1.21.4
+   Compiling vibra-host v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-host)
+   Compiling borrow-or-share v0.2.4
+   Compiling bit-vec v0.8.0
+   Compiling lock_api v0.4.14
+   Compiling unicode-general-category v1.1.0
+   Compiling lazy_static v1.5.0
+   Compiling vsimd v0.8.0
+   Compiling bit-set v0.8.0
+   Compiling percent-encoding v2.3.2
+   Compiling outref v0.5.2
+   Compiling base64 v0.22.1
+   Compiling gimli v0.33.0
+   Compiling num-cmp v0.1.0
+   Compiling bytecount v0.6.9
+   Compiling vibra-actors v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-actors)
+   Compiling vibra-types v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-types)
+   Compiling vibra-resolve v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-resolve)
+   Compiling vibra-fs-scope v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-fs-scope)
+   Compiling uuid-simd v0.8.0
+   Compiling vibra-native v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-native)
+   Compiling vibra-exec v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-exec)
+   Compiling num-traits v0.2.19
+   Compiling syn v3.0.4
+   Compiling syn v2.0.119
+   Compiling regex-automata v0.4.18
+   Compiling vibra-workspace v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-workspace)
+   Compiling synstructure v0.13.2
+   Compiling parking_lot v0.12.5
+   Compiling cranelift-codegen v0.136.2
+   Compiling num-integer v0.1.47
+   Compiling num-complex v0.4.6
+   Compiling regex v1.13.1
+   Compiling fancy-regex v0.16.2
+   Compiling num-bigint v0.4.8
+   Compiling num-iter v0.1.46
+   Compiling vibra-nexus v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-nexus)
+   Compiling vibra-interp v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-interp)
+   Compiling vibra-fmt v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-fmt)
+   Compiling num-rational v0.4.2
+   Compiling vibra-ir v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-ir)
+   Compiling num v0.4.3
+   Compiling fraction v0.15.4
+   Compiling vibra-syntax v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-syntax)
+   Compiling vibra-diagnostics v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-diagnostics)
+   Compiling zerofrom-derive v0.1.7
+   Compiling serde_derive v1.0.229
+   Compiling yoke-derive v0.8.2
+   Compiling zerovec-derive v0.11.6
+   Compiling displaydoc v0.2.7
+   Compiling ref-cast-impl v1.0.27
+   Compiling cranelift-module v0.136.2
+   Compiling cranelift-object v0.136.2
+   Compiling vibra-nexus-bridge v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-nexus-bridge)
+   Compiling cranelift-frontend v0.136.2
+   Compiling zerofrom v0.1.8
+   Compiling vibra-nexus-eval v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-nexus-eval)
+   Compiling yoke v0.8.3
+   Compiling zerovec v0.11.8
+   Compiling vibra-codegen v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-codegen)
+   Compiling zerotrie v0.2.5
+   Compiling tinystr v0.8.4
+   Compiling potential_utf v0.1.6
+   Compiling icu_locale_core v2.3.0
+   Compiling icu_collections v2.3.0
+   Compiling vibra-build v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-build)
+   Compiling icu_provider v2.3.1
+   Compiling icu_normalizer v2.3.0
+   Compiling icu_properties v2.3.0
+   Compiling idna_adapter v1.2.2
+   Compiling idna v1.1.0
+   Compiling fluent-uri v0.4.1
+   Compiling email_address v0.2.9
+   Compiling vibra-conformance v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-conformance)
+   Compiling referencing v0.35.0
+   Compiling jsonschema v0.35.0
+   Compiling vibra-schema v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-schema)
+   Compiling vibra-cli v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-cli)
+   Compiling vibra-lower v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-lower)
+    Finished `test` profile [optimized + debuginfo] target(s) in 4m 49s
+     Running unittests src\lib.rs (target\debug\deps\vibra_actors-57eb868574812bc7.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\it\main.rs (target\debug\deps\it-34dc6f773daab582.exe)
+
+running 15 tests
+test kernel::a_receive_on_an_empty_mailbox_parks_and_a_delivery_wakes_it ... ok
+test kernel::a_mailbox_at_its_bound_refuses_the_next_send_and_accepts_after_a_delivery ... ok
+test kernel::a_second_reply_to_one_slot_is_refused_and_the_first_stands ... ok
+test kernel::a_send_to_an_exited_actor_is_refused_as_exited ... ok
+test kernel::a_slot_whose_message_was_never_received_closes_when_the_receiver_exits ... ok
+test kernel::a_waiter_is_woken_with_exit_when_its_actor_exits ... ok
+test kernel::a_wait_times_out_at_its_virtual_deadline_and_not_before ... ok
+test kernel::an_invalid_request_is_a_typed_error_and_poisons_the_kernel ... ok
+test kernel::a_decision_that_cannot_be_taken_is_a_typed_error_and_changes_nothing ... ok
+test replay::a_schedule_that_names_a_non_runnable_actor_is_an_invalid_replay ... ok
+test replay::a_schedule_with_decisions_left_over_or_missing_is_not_a_replay ... ok
+test replay::a_recorded_schedule_replays_to_the_same_event_record ... ok
+test kernel::messages_from_one_sender_arrive_in_send_order ... ok
+test kernel::one_actor_runs_one_handler_at_a_time ... ok
+test invariants::ten_thousand_seeded_schedules_keep_the_invariants ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+     Running unittests src\lib.rs (target\debug\deps\vibra_build-42ad5f6ab02627e9.exe)
+
+running 3 tests
+test pipeline::tests::an_origin_table_the_runtime_does_not_read_is_refused ... ok
+test pipeline::tests::a_list_of_the_ceilings_symbols_fails_the_build ... ok
+test pipeline::tests::the_descriptors_list_adds_what_startup_performs ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s
+
+     Running tests\it\main.rs (target\debug\deps\it-a66a8f3a4b4cd8e9.exe)
+
+running 45 tests
+test command::vswhere_and_reg_output_are_read_as_documented ... ok
+test command::a_host_has_a_native_target_or_the_reason_it_has_none ... ok
+test command::an_argument_with_spaces_or_non_ascii_stays_one_element ... ok
+test command::the_command_is_a_pure_function_of_its_inputs ... ok
+test command::an_archive_is_a_path_or_the_command_that_builds_it ... ok
+test command::the_link_command_is_the_recorded_literal_list ... ok
+test command::the_linker_environment_is_the_temporary_directory_only ... ok
+test command::the_system_libraries_are_those_rustc_reports_for_the_archive ... ok
+test linked::the_line_of_a_test_that_did_not_run_names_the_test ... ok
+test refusal::a_defect_of_the_toolchain_is_no_refusal ... ok
+test discovery::the_missing_tool_error_says_what_was_looked_for_and_where ... ok
+test refusal::a_linker_that_is_not_found_is_named_with_the_places_searched ... ok
+test discovery::the_sdk_falls_back_to_the_standard_place_under_the_program_directory ... ok
+test discovery::the_default_toolset_wins_and_the_highest_sdk_is_chosen_numerically ... ok
+test discovery::without_a_default_file_the_highest_toolset_is_chosen_numerically ... ok
+test discovery::the_linker_is_found_without_path ... ok
+test object::the_leaves_have_the_entrys_order_and_the_plan_that_of_startup ... ok
+test refusal::file_failure_removing_the_previous_executable ... ok
+test refusal::a_refused_form_is_unavailable_and_emits_nothing ... ok
+test refusal::a_link_that_fails_has_its_status_and_output_and_leaves_no_executable ... ok
+test refusal::unavailable_points_to_the_literal_or_call_in_the_source ... ok
+test root::the_object_of_a_root_holds_its_record_where_a_target_holds_a_launch_record ... ok
+test refusal::file_failure_creating_the_work_directory ... ok
+test refusal::a_triple_that_is_not_built_is_an_unsupported_target ... ok
+test unsupported::this_host_links_for_windows ... ok
+test unsupported::a_triple_no_host_links_is_unsupported_and_nothing_is_written ... ok
+test root::a_program_that_is_no_root_has_no_root_object ... ok
+test linked::the_build_links ... ok
+test executable::atk_native_not_run_reason ... ok
+test root::the_object_of_every_slice_case_is_unchanged ... ok
+test executable::the_executable_runs_alone_in_an_empty_directory ... ok
+test executable::both_reads_succeed_within_a_limit_of_two_on_the_system ... ok
+test object::atk_native_object_deterministic ... ok
+test linked::the_harness_executable_fails_for_its_own_input ... ok
+test executable::a_refused_descriptor_starts_nothing ... ok
+test executable::atk_native_system_ignores_environment ... ok
+test linked::a_linked_executable_ends_in_the_trap_and_the_span_of_its_origin ... ok
+test object::the_fixtures_object_is_admitted ... ok
+test object::atk_native_symbols_equal ... ok
+test root::a_test_table_is_refused_by_the_system_archive_and_run_by_the_harness ... ok
+test root::a_linked_root_is_refused_by_the_system_archive_and_run_by_the_harness ... ok
+test linked::the_first_executable_exits_with_the_programs_code ... ok
+test executable::atk_native_exit_status_linked ... ok
+test executable::the_cases_exit_as_their_expectations_say ... ok
+test executable::native_tail_awaits_reuse_their_activation ... ok
+
+test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 31.54s
+
+     Running unittests examples\build_project.rs (target\debug\examples\build_project-b765aac0580202bc.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\vibra_cli-958a31e1758917f5.exe)
+
+running 8 tests
+test check::tests::the_status_mapping_covers_the_four_statuses ... ok
+test render::tests::a_trap_that_cannot_be_serialized_writes_nothing_to_standard_output ... ok
+test test::tests::a_trapped_test_is_a_trap_record_and_the_suite_traps ... ok
+test test::tests::the_payload_renders_the_approvals_of_the_run ... ok
+test test::tests::an_exhausted_item_names_its_limit ... ok
+test render::tests::a_document_that_fails_its_schema_is_a_trap_with_exit_5 ... ok
+test run::tests::a_failed_release_is_one_line_on_standard_error ... ok
+test run::tests::trap_is_exit_5_with_its_trap_record ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.06s
+
+     Running unittests src\main.rs (target\debug\deps\vibra-cd0173381bf4351f.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\it\main.rs (target\debug\deps\it-c1c49ecf1689fb56.exe)
+
+running 418 tests
+test approval::atk_approval_dependency_fault_position ... ok
+test approval::atk_fix_identity_lint_digest_operand ... ok
+test approval::atk_fix_identity_digest_operand ... ok
+test approval::atk_approval_decode_fault_position ... ok
+test approval::atk_approval_test_limit_fault_states ... ok
+test approval::atk_approval_fmt_syntax_only_states ... ok
+test approval::atk_approval_expected_current ... ok
+test approval::atk_approval_byte_cause_decides_unchecked ... ok
+test approval::atk_approval_expected_void ... ok
+test approval::atk_approval_expected_missing ... ok
+test approval::atk_approval_expected_binding ... ok
+test approval::atk_pin_empty_voids_not_admission ... ok
+test approval::atk_test_selected_run_admitted ... ok
+test approval::atk_approval_expected_replaced ... ok
+test approval::atk_fix_identity_lint_preconditions_together ... ok
+test approval::atk_fix_identity_failed_capture_expected_revision ... ok
+test approval::atk_test_whole_suite_admitted ... ok
+test approval::run_stale_approval_refused ... ok
+test approval::atk_fix_identity_failed_capture_no_revision ... ok
+test approval::atk_fix_identity_lint_failed_capture ... ok
+test approval::atk_test_stale_unpinned_runs ... ok
+test approval::atk_approval_test_parse_error_states ... ok
+test approve::not_a_target ... ok
+test approval::atk_fix_identity_approval_file_hash ... ok
+test approval::atk_fix_identity_fmt_incomplete ... ok
+test approve::atk_approve_code_under_repair_shown ... ok
+test approval::atk_approval_envelope_names_identity ... ok
+test approve::atk_approve_refused_on_error ... ok
+test approve::approve_presents_beside_an_error_in_tests ... ok
+test approval::atk_pin_run_target_mismatch ... ok
+test approve_write::atk_approve_write_creates_directory_once ... ok
+test approve_write::atk_approve_write_move_failed ... ok
+test approve_write::atk_approve_write_refused_on_dependency_error ... ok
+test approve_write::atk_approve_write_refused_on_error ... ok
+test approve_write::atk_approve_write_expected_mismatch ... ok
+test approval::atk_approval_expected_absent_without_option ... ok
+test approve_write::atk_approve_write_creates_document ... ok
+test approve_write::help_lists_the_write ... ok
+test approve::atk_approve_from_project_alone ... ok
+test approve_write::atk_approve_write_preview_agrees ... ok
+test approve_write::atk_approve_write_refused_on_test_error ... ok
+test approve_write::atk_approve_write_refused_on_other_target_error ... ok
+test check::check_bin_target_missing_recipe ... ok
+test check::check_bin_target_passed ... ok
+test check::check_no_project ... ok
+test check::check_json_related_spans_in_a_project_file_and_a_library_module ... ok
+test check::check_covers_tests ... ok
+test check::check_passed ... ok
+test approve::presents_the_gate_program ... ok
+test check::check_target_is_path ... ok
+test approval::atk_fix_identity_refusal_one_position ... ok
+test check::check_unknown_target ... ok
+test check::the_readme_shows_the_checked_example ... ok
+test approval::atk_fix_identity_pin_beside_capture_fault ... ok
+test check::check_test_takes_another_type ... ok
+test check::check_revision_stable ... ok
+test check::examples_check ... ok
+test coordination::check_holds_the_root_then_both_packages_and_releases_once ... ok
+test check::check_diagnostics ... ok
+test approval::atk_run_pin_admits_snapshot ... ok
+test check::check_json_related_span_in_a_library_module ... ok
+test edit_apply::atk_edit_apply_expect_revision ... ok
+test check::check_sends_the_obligations_and_an_unestablished_one_is_unknown ... ok
+test approve_write::atk_approve_write_two_targets ... ok
+test approve_write::atk_approve_write_renewal_keeps_other_errors ... ok
+test edit_apply::atk_coordination_fmt_syntax_only_holds_unheld_invalid ... ok
+test approve_write::atk_approve_write_pinned_renewal_refused ... ok
+test approve_write::atk_approve_write_expect_revision ... ok
+test edit_apply::atk_edit_apply_path_dependency_under_dep ... ok
+test approval::atk_fix_identity_pinned_file_gone ... ok
+test edit_apply::atk_fix_edit_cross_two_sections_stale_revision ... ok
+test edit_apply::atk_fix_edit_envelope_unchecked_before_the_check ... ok
+test approval::atk_approval_matrix ... ok
+test approval::atk_fix_identity_preconditions_together ... ok
+test edit_apply::atk_fix_edit_fmt_closed_directories_are_the_roots ... ok
+test edit_apply::atk_fix_edit_fmt_closed_directories_preview ... ok
+test approve_write::atk_approve_write_renewal ... ok
+test edit_apply::atk_fix_edit_fmt_follows_no_link ... ok
+test approve_write::atk_approve_write_through_publisher ... ok
+test edit_apply::atk_edit_apply_with_resulting_diagnostics ... ok
+test edit_apply::atk_fix_edit_fmt_link_refused_as_an_edit_is ... ok
+test edit_apply::atk_fix_edit_preview_decides_the_revision ... ok
+test edit_apply::atk_fix_edit_insert_into_an_empty_dependency_unit ... ok
+test approve::atk_approve_state_and_identity ... ok
+test edit_apply::atk_edit_apply_directory_flush_failed ... ok
+test edit_apply::a_written_plan_is_ok_with_its_revision ... ok
+test edit_apply::atk_fix_edit_not_the_result ... ok
+test edit_apply::atk_fix_edit_rejected_module_name_is_invalid_input ... ok
+test approve_write::atk_approve_write_oversized_refused ... ok
+test edit_apply::atk_fix_edit_section_text_carries_no_member ... ok
+test edit_apply::atk_fix_edit_replace_creates_nothing ... ok
+test edit_apply::atk_edit_apply_move_failed_after_another ... ok
+test edit_apply::atk_fmt_write_path_dependency_under_dep ... ok
+test edit_apply::atk_fmt_write_path_dependency_under_dep_syntax_only ... ok
+test edit_apply::atk_fix_edit_cross_fmt_link_stale_pin ... ok
+test edit_apply::atk_coordination_busy_lines ... ok
+test edit_apply::atk_fix_edit_fmt_refused_canonical ... ok
+test edit_apply::atk_fmt_write_through_apply ... ok
+test edit_apply::atk_fix_edit_cross_absent_module_stale_pin ... ok
+test edit_apply::every_command_that_takes_the_hold_has_its_busy_forms ... ok
+test edit_apply::atk_fmt_write_under_dep_closed ... ok
+test edit_apply::atk_fix_edit_preview_creates_nothing ... ok
+test edit_apply::atk_fix_edit_fmt_preview_stale_pin ... ok
+test edit_apply::atk_fix_edit_two_absent_sections_one_plan ... ok
+test edit_apply::atk_fix_edit_pin_before_the_plan ... ok
+test edit_apply::atk_fmt_write_standalone_stale_pin_refused ... ok
+test edit_fix::a_check_envelope_carries_the_fixes ... ok
+test edit_fix::help_lists_edit_fix_as_supported ... ok
+test edit_apply::atk_output_bound_applied_edit ... ok
+test edit_imports::a_path_that_is_no_local_module_is_invalid_input ... ok
+test edit_fix::a_subject_without_exactly_one_safe_fix_is_invalid_input ... ok
+test edit_fix::a_fix_is_previewed ... ok
+test edit_imports::a_sorted_block_is_the_empty_plan ... ok
+test edit_imports::help_lists_edit_imports_as_supported ... ok
+test edit_apply::atk_fix_edit_approve_preview_decides ... ok
+test edit_imports::a_human_preview_writes_nothing ... ok
+test edit_operations::a_composed_rejection_is_rendered ... ok
+test edit_operations::a_parse_error_renders_in_the_text ... ok
+test edit_fix::a_plan_with_a_fix_is_the_same_in_either_order ... ok
+test edit_imports::the_imports_are_previewed ... ok
+test edit_apply::atk_fmt_write_standalone_vibon ... ok
+test edit_operations::a_syntax_rejection_names_the_text ... ok
+test edit_operations::a_plan_of_two_inserts_is_one_preview ... ok
+test edit_operations::help_lists_the_written_edits ... ok
+test edit_apply::atk_fmt_write_unpinned_voids ... ok
+test edit_operations::nesting_slots_return_the_plan ... ok
+test edit_operations::ill_formed_operands_are_invalid_input ... ok
+test edit_operations::a_resulting_error_returns_the_plan ... ok
+test edit_operations::an_equal_text_is_an_empty_preview ... ok
+test edit_apply::atk_fix_edit_approve_envelope_one_snapshot ... ok
+test edit_rename::a_line_no_rename_takes_is_invalid_input ... ok
+test edit_operations::the_human_report_is_a_unified_diff ... ok
+test edit_operations::a_plan_with_a_rename_is_planned ... ok
+test approval::atk_approval_state_stated ... ok
+test edit_rename::help_lists_edit_rename_as_supported ... ok
+test approve_write::atk_approve_write_not_by_plan ... ok
+test edit_rename::atk_edit_rename_apply_one_module ... ok
+test edit_rename::a_rename_is_previewed ... ok
+test edit_operations::a_body_replaced_is_previewed ... ok
+test edit_apply::atk_fmt_write_pinned_denied ... ok
+test endings::atk_schema_every_ending_listed ... ok
+test edit_rename::a_collision_is_a_resulting_diagnostic ... ok
+test edit_apply::atk_fix_edit_refused_with_no_document ... ok
+test edit_operations::write_applies_the_plan_the_preview_shows ... ok
+test endings::atk_schema_every_ending_program_failed ... ok
+test endings::atk_schema_every_ending_edit_over_unavailable_check ... ok
+test edit_apply::atk_fmt_write_project_file_voids ... ok
+test endings::atk_schema_every_ending_invalid_input ... ok
+test edit_rename::atk_edit_rename_apply_several ... ok
+test edit_apply::every_line_over_a_held_package_is_busy ... ok
+test endings::atk_schema_every_ending_test_failed ... ok
+test edit_apply::atk_fix_edit_written_without_snapshot ... ok
+test edit_fix::atk_edit_fix_pinned_denied ... ok
+test eval::a_bad_subject_or_argument_is_invalid_input ... ok
+test endings::atk_schema_every_ending_diagnostics ... ok
+test eval::a_refuted_requires_is_diagnostics ... ok
+test endings::atk_schema_every_ending_unavailable ... ok
+test eval::a_result_that_cannot_be_shown_is_an_observation_error ... ok
+test eval::a_shown_result_is_ok ... ok
+test edit_rename::the_casing_convention_is_no_refusal ... ok
+test eval::a_workspace_that_does_not_check_is_diagnostics ... ok
+test edit_imports::atk_edit_imports_pinned_denied ... ok
+test eval::the_human_report_writes_the_value ... ok
+test edit_apply::atk_fix_edit_envelope_one_snapshot ... ok
+test edit_apply::atk_fix_edit_preview_decides_the_pin ... ok
+test examples::gate_pure_tests ... ok
+test edit_apply::atk_coordination_fmt_syntax_only_holds ... ok
+test exit::exit_table ... ok
+test exit::json_single_document ... ok
+test eval::the_signature_query_gives_the_argument_of_eval ... ok
+test eval::memory_exhaustion_is_an_operational_failure ... ok
+test exit::the_binary_writes_one_envelope_and_exits_with_its_result ... ok
+test fix_breadth::atk_fix_breadth_missing_import_assert_bound ... ok
+test examples::pilot_pure_tests ... ok
+test endings::atk_schema_every_ending_q50_fmt ... ok
+test endings::atk_schema_every_ending_q50_approve ... ok
+test examples::pilot_controls_rejected ... ok
+test endings::atk_schema_every_ending_operational_failure ... ok
+test fix_breadth::atk_fix_breadth_missing_import_beside_errors ... ok
+test eval::a_discharge_stopped_by_its_limit_names_compile_time_reductions ... ok
+test fix_breadth::atk_fix_breadth_missing_import_lint ... ok
+test edit_apply::atk_fix_edit_stale_pin_renders_everywhere ... ok
+test eval::a_reached_reduction_limit_is_unknown ... ok
+test edit_rename::atk_edit_rename_pinned_denied ... ok
+test edit_fix::atk_edit_fix_apply ... ok
+test fix_breadth::atk_fix_breadth_render_std_related ... ok
+test fix_breadth::v2_tool_fix_rename_effects_entry ... ok
+test fix_breadth::v2_tool_fix_rename_entry_whole_document ... ok
+test fix_breadth::v2_tool_fix_imports_insert_use_invalid ... ok
+test fmt::fmt_escape ... ok
+test fmt::fmt_extension ... ok
+test fmt::fmt_missing_file ... ok
+test fmt::fmt_of_a_file_that_is_not_utf8_plans_no_edit ... ok
+test fix_breadth::v2_tool_fix_rename_entry_voids ... ok
+test fmt::fmt_preview_in_human_format_prints_the_text ... ok
+test fmt::fmt_preview_leaves_file ... ok
+test fmt::fmt_write_is_refused_by_a_semantic_error ... ok
+test fix_breadth::atk_fix_breadth_render_std_related_lint ... ok
+test fix_breadth::v2_tool_fix_rename_path_dependency ... ok
+test fmt::fmt_write ... ok
+test fix_breadth::v2_tool_fix_rename_path_dependency_chain ... ok
+test gate::no_grant_from_a_row ... ok
+test gate::no_grant_from_data ... ok
+test fix_breadth::v2_tool_fix_rename_entry ... ok
+test gate::rejection_cyclic_binding ... ok
+test fix_breadth::v2_tool_fix_rename_path_dependency_voids ... ok
+test gate::rejection_entry_row_outside_the_admission_ceiling ... ok
+test gate::optional_absent ... ok
+test gate::run ... ok
+test gate::rejection_operation_outside_a_ceiling ... ok
+test edit_imports::atk_edit_imports_apply ... ok
+test gate::rejection_missing_binding ... ok
+test gate::tests_take_only_the_world ... ok
+test gate::showing_optional_present ... ok
+test gate::showing_exhausted_shared_limit ... ok
+test gate::the_world_case_runs_the_release_program ... ok
+test help::help_json ... ok
+test help::help_marks_unavailable ... ok
+test help::help_names_what_it_supports_and_nothing_else ... ok
+test help::help_spellings ... ok
+test help::help_takes_no_arguments ... ok
+test invalid_input::a_global_option_is_accepted_in_either_order ... ok
+test invalid_input::a_group_needs_a_known_subcommand ... ok
+test invalid_input::a_missing_operand_or_command_is_invalid_input ... ok
+test endings::atk_schema_every_ending_trap ... ok
+test invalid_input::a_valid_line_follows_an_invalid_one ... ok
+test invalid_input::alias_rejected ... ok
+test invalid_input::an_option_needs_its_value ... ok
+test invalid_input::extra_positional ... ok
+test invalid_input::global_after_command ... ok
+test invalid_input::only_run_accepts_the_separator ... ok
+test invalid_input::recovery_after_bad_global ... ok
+test invalid_input::repeated_global ... ok
+test invalid_input::repeated_single_option_after_the_command ... ok
+test invalid_input::unknown_command ... ok
+test invalid_input::unknown_option ... ok
+test inventory::every_parsed_command_has_an_inventory_row ... ok
+test inventory::inventory_derived_from_the_profiles ... ok
+test inventory::the_capabilities_are_the_rows ... ok
+test inventory::the_envelope_schema_names_exactly_the_commands_of_the_inventory ... ok
+test inventory::the_expectations_belong_to_their_lines ... ok
+test inventory::the_inventory_has_one_row_per_line_of_the_command_surface ... ok
+test inventory::no_command_names_a_profile_by_hand ... ok
+test inventory::the_operation_table_is_the_profile_table_of_the_chapter_and_help ... ok
+test inventory::the_new_rows_name_their_operations_and_help_is_unchanged ... ok
+test gate::showing_required_fails_startup ... ok
+test inventory::the_written_edit_lines_are_answered_as_their_previews ... ok
+test limits::an_exhausted_run_keeps_a_greater_result ... ok
+test gate::showing_typed_denial ... ok
+test gate::showing_the_callback_row ... ok
+test examples::gate_pure_format ... ok
+test gate::showing_the_callback_cannot_read ... ok
+test limits::check_names_the_proof_derivation_limit ... ok
+test gate::the_committed_approval_is_current ... ok
+test fix_breadth::atk_fix_breadth_render_std_related_tree ... ok
+test gate::the_same_program_under_a_world ... ok
+test endings::atk_schema_every_ending_q50_edit ... ok
+test endings::atk_schema_every_ending_exhausted ... ok
+test endings::atk_schema_every_ending_ok ... ok
+test lint::help_lists_lint_as_supported ... ok
+test lint::a_fix_after_a_trailing_comment_keeps_the_blank_line ... ok
+test fix_breadth::v2_tool_fix_rename_guard_shapes ... ok
+test fix_breadth::v2_tool_fix_rename_aliases ... ok
+test lint::two_tests_of_one_module_make_one_edit ... ok
+test lint::v2_tool_lint_clean ... ok
+test fmt::canonical_sources_are_reported_unchanged ... ok
+test lint::atk_lint_write ... ok
+test lint::v2_tool_lint_pinned_voids ... ok
+test nesting::a_project_file_past_the_limit_is_the_limit_alone ... ok
+test gate::check_format_and_test ... ok
+test fix_breadth::v2_tool_fix_imports_insert_composed ... ok
+test lint::v2_tool_lint_unsafe_left ... ok
+test lint::atk_lint_write_several ... ok
+test endings::atk_schema_every_ending_q50_lint ... ok
+test lint::v2_tool_lint_target ... ok
+test output_bound::atk_output_bound_oversized_item ... ok
+test output_bound::atk_output_bound_oversized_scalar ... ok
+test nesting::every_command_answers_a_module_past_the_limit_with_its_document ... ok
+test output_bound::fits_measures_without_writing ... ok
+test nesting::check_passes_at_exactly_the_limit_of_do_blocks ... ok
+test nesting::fmt_formats_a_captured_module_far_past_the_limit ... ok
+test output_bound::every_exhausted_form_fits_and_validates ... ok
+test lint::v2_tool_lint_two_fixes ... ok
+test query_effects::a_rejected_body_shows_no_rows ... ok
+test query_expansions::an_unknown_expansion_is_invalid_input ... ok
+test output_bound::a_formatted_module_past_the_bound_is_exhausted ... ok
+test lint::v2_tool_lint_target_verdict ... ok
+test query_expansions::an_expansion_past_the_bound_is_the_exhausted_envelope ... ok
+test query_expansions::a_member_through_its_interface_s_path_is_closed ... ok
+test lint::atk_lint_write_writes_no_approval ... ok
+test query_effects::the_target_names_the_policies_a_run_records ... ok
+test limits::test_names_the_compile_time_reduction_limit ... ok
+test query_index::beside_a_module_that_does_not_parse_no_list_is_stated ... ok
+test limits::run_names_the_compile_time_reduction_limit ... ok
+test query_structural::an_offset_outside_the_source_or_inside_a_character_is_invalid_input ... ok
+test query_semantic::one_node_holds_three_statuses ... ok
+test query_subject::a_fault_or_a_limit_answers_before_the_subject ... ok
+test query_index::an_index_past_the_bound_is_the_exhausted_envelope ... ok
+test query_subject::a_subject_that_selects_nothing_is_invalid_input ... ok
+test query_subject::an_ambiguous_subject_is_one_invalid_plan ... ok
+test query_structural::every_record_validates ... ok
+test query_subject::help_lists_query_as_supported ... ok
+test query_subject::the_human_report_names_the_subject ... ok
+test query_subject::a_member_has_one_shape_at_every_kind_of_subject ... ok
+test lint::atk_lint_write_pinned_denied ... ok
+test reference::an_unknown_kind_is_invalid_input ... ok
+test reference::atk_reference_readme_kinds ... ok
+test nesting::check_answers_a_million_nested_brackets ... ok
+test reference::docs_reference_holds_the_readme_alone ... ok
+test reference::readme_names_every_kind ... ok
+test reference::the_chapter_states_each_document ... ok
+test lint::one_lint_repairs_every_repeat_of_a_row ... ok
+test query_subject::the_options_come_from_the_closed_table ... ok
+test reference::the_grammar_is_the_tables_of_the_reader ... ok
+test reference::the_commands_are_the_capabilities_of_help ... ok
+test reference::the_kinds_are_the_operands_of_the_surface ... ok
+test reference::each_vibon_document_decodes_under_its_schema ... ok
+test reference::the_diagnostics_are_the_registry_in_order ... ok
+test reference::the_reference_reads_no_workspace ... ok
+test reference_card::a_defective_table_is_refused ... ok
+test reference_card::a_source_without_a_final_line_break_keeps_its_fence_alone ... ok
+test reference_card::atk_reference_card_lists_from_data ... ok
+test reference::the_schemas_are_the_embedded_schemas ... ok
+test reference::the_safe_capabilities_and_edit_fix_are_the_registry_s ... ok
+test reference_card::card_lists_from_data ... ok
+test reference_card::every_example_ends_with_one_line_break ... ok
+test reference_card::every_example_file_is_registered_and_embedded ... ok
+test reference_card::every_fence_of_the_card_stands_alone ... ok
+test reference_card::every_code_block_is_an_accepted_example ... ok
+test reference_card::the_card_follows_the_grammar_data ... ok
+test reference::the_human_format_prints_the_text_alone ... ok
+test reference_card::the_card_is_answered_as_markdown ... ok
+test reference_card::the_examples_are_answered ... ok
+test lint::atk_lint_write_oversized_refused ... ok
+test reference_card::the_template_spells_no_list ... ok
+test query_index::every_index_envelope_validates ... ok
+test lint::a_preview_is_refused_where_its_write_would_be ... ok
+NOT RUN: directory target, other platforms (this platform has a driver)
+test run_command::directory_target_other_platforms ... ok
+test reference_card::atk_reference_example_verdicts ... ok
+test query_index::a_plan_beside_a_module_that_does_not_parse_is_incomplete ... ok
+test reference_card::the_pilot_shapes_are_negative_examples ... ok
+test query_subject::an_answer_validates_and_names_its_revision ... ok
+test run_command::arguments_after_the_separator ... ok
+test run_command::no_permission_flag ... ok
+test reference_card::the_card_says_where_await_is_valid ... ok
+test run_command::no_world_switch ... ok
+test run_command::hello_json ... ok
+test run_command::hello_human ... ok
+test run_command::separator_on_another_command ... ok
+test query_index::an_entry_whose_effects_do_not_parse_has_no_claim ... ok
+test limits::check_names_the_compile_time_reduction_limit ... ok
+test run_command::only_caller_of_the_system_launch ... ok
+test run_command::directory_target ... ok
+test run_command::required_refused ... ok
+test run_command::observation_error_code_in_json ... ok
+test run_command::invalid_utf8_output_json ... ok
+test run_command::the_launch_scanner_sees_both_spellings_and_the_system_driver ... ok
+test run_command::the_launch_scanner_tells_a_construction_from_a_pattern ... ok
+test run_command::stdin_passes_through ... ok
+test reference_card::examples_give_registered_verdicts ... ok
+test run_command::non_zero_code ... ok
+test run_command::unknown_target ... ok
+test run_command::static_error ... ok
+test test_command::test_all_pass ... ok
+test test_command::test_conflicting_fixture ... ok
+test run_command::separator_with_nothing_after_it ... ok
+test test_command::test_failure ... ok
+test query_effects::every_envelope_validates ... ok
+test run_command::stdin_file_is_positioned_after_the_bytes_delivered ... ok
+test test_command::test_empty_suite ... ok
+test test_command::check_and_test_over_atom_parts_validate ... ok
+test test_command::test_gate_selector_runs_one_item ... ok
+test run_command::exhaustion ... ok
+test test_command::test_parse_error_first ... ok
+test test_command::test_module_as_value_invalid ... ok
+test test_command::test_invalid_selection ... ok
+test test_command::test_gate_structured_failure ... ok
+test test_command::test_observation_error ... ok
+test test_command::test_selector_atom_not_tests_invalid ... ok
+test test_command::test_selector_atom_old_form_invalid ... ok
+test test_command::test_order ... ok
+test test_command::test_selector_atom_word_last_invalid ... ok
+test test_command::test_selector_no_module ... ok
+test test_command::test_precedence_unavailable_over_failed ... ok
+test test_command::test_selector_no_test ... ok
+test test_command::test_selector_malformed ... ok
+test run_command::target_then_separator ... ok
+test eval::every_argument_and_the_call_draw_on_one_budget ... ok
+test test_command::test_without_a_project_is_not_found ... ok
+test test_command::test_selector_escaped_name ... ok
+test unavailable::every_edit_subcommand_plans_through_the_table ... ok
+test unavailable::the_expectations_are_grammar_and_unavailable_lines_stay_unavailable ... ok
+test unavailable::the_program_arguments_of_run_are_every_token_after_the_separator ... ok
+test unavailable::unavailable_command ... ok
+test test_command::test_human_report ... ok
+test test_command::test_trace_per_item ... ok
+test test_command::test_selector ... ok
+test test_command::test_trace_origin_in_a_library_module ... ok
+test unavailable::unavailable_in_human_format_is_one_line_on_standard_error ... ok
+test unavailable::unavailable_each ... ok
+test test_command::test_selector_parses_one_module ... ok
+test unavailable::well_formed_lines_with_operands_and_options_are_unavailable ... ok
+test test_command::test_unavailable_item ... ok
+test unavailable::check_under_a_pin_with_no_approval_is_refused ... ok
+test test_command::test_selector_atom_accepted ... ok
+test test_command::test_approvals_rendered ... ok
+test query_index::an_entry_whose_closure_does_not_parse_has_no_claim ... ok
+test run_command::stdin_pipe_scalar_split_across_writes ... ok
+test query_expansions::every_envelope_validates ... ok
+test test_command::test_memory_exhausted ... ok
+test limits::an_exhausted_envelope_keeps_every_limit_and_the_suite_result ... ok
+test nesting::check_answers_each_probe_with_a_document ... ok
+test query_semantic::every_envelope_validates ... ok
+test run_command::stdin_pipe_slow_producer ... ok
+test fix_breadth::v2_tool_fix_imports_beside_errors ... ok
+test endings::every_preview_at_the_exit_leaves_the_tree ... ok
+test read_only::atk_read_only_tree_unchanged ... ok
+test limits::test_names_the_test_reduction_limit ... ok
+
+test result: ok. 418 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 94.88s
+
+     Running unittests src\lib.rs (target\debug\deps\vibra_codegen-33e3c37b9263197f.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\it\main.rs (target\debug\deps\it-8d4aa0b1c04ea930.exe)
+
+running 39 tests
+test clif::a_host_transfer_is_one_call_followed_by_the_return_to_the_dispatcher ... ok
+test clif::the_demo_main_is_the_fixture_main ... ok
+test clif::an_intrinsic_is_one_call_with_its_row_and_its_slots ... ok
+test clif::the_emitted_entry_holds_its_parameters_as_slots_and_calls_no_routine_for_them ... ok
+test admitted::the_leaves_of_the_slice_are_admitted_with_their_recipes ... ok
+test object_shape::a_frame_at_the_bound_is_emitted_and_a_frame_over_it_never_reaches_the_generator ... ok
+test clif::a_trap_keeps_its_number ... ok
+test clif::a_plan_is_one_call_with_its_function_and_its_captures ... ok
+test clif::an_await_is_followed_by_the_return_to_the_dispatcher ... ok
+test determinism::an_unsupported_triple_is_an_error ... ok
+test clif::the_generator_holds_no_trap_number ... ok
+test admitted::a_changed_type_table_of_a_built_object_is_refused ... ok
+test admitted::a_list_that_lacks_an_operation_of_a_body_is_refused ... ok
+test object_shape::the_descriptor_layout_is_the_bridges ... ok
+test object_shape::the_object_is_in_the_format_of_its_target ... ok
+test routine_table::a_table_that_leaves_the_stepper_is_reported ... ok
+test routine_table::atk_native_routine_table ... ok
+test object_shape::no_generated_function_calls_another_generated_function ... ok
+test totality::a_row_the_bridge_lacks_anywhere_refuses_the_whole_program ... ok
+test routine_table::an_arm_that_leaves_the_table_is_reported ... ok
+test totality::atk_native_instruction_parts ... ok
+test clif::the_generated_ir_matches_the_fixture_shape ... ok
+test routine_table::every_arm_calls_exactly_the_routines_the_table_lists_for_its_kind ... ok
+test determinism::the_inputs_reach_the_object_and_only_they_and_the_program_and_target_do ... ok
+test routine_table::the_table_has_one_row_for_each_generated_kind ... ok
+test routine_table::no_code_is_emitted_for_the_parameters_of_the_entry ... ok
+test object_shape::the_descriptor_bytes_decode_to_the_program ... ok
+test object_shape::atk_native_imports_closed ... ok
+test totality::the_kind_lists_nest ... ok
+test totality::every_kind_emits_or_is_rejected_by_name ... ok
+test totality::every_scalar_operation_the_stepper_runs_is_generated ... ok
+test object_shape::the_object_defines_exactly_the_expected_symbols ... ok
+test object_shape::the_undefined_symbols_are_exactly_the_routines_the_program_needs ... ok
+test admitted::the_generator_copies_the_inputs_and_reads_none_of_them ... ok
+test totality::every_row_is_generated_or_refused_by_name ... ok
+test determinism::emission_is_byte_identical_across_processes ... ok
+test admitted::the_emitted_descriptor_is_admitted ... ok
+test admitted::a_size_over_the_bound_of_its_decoder_is_not_emitted ... ok
+test determinism::emission_is_byte_identical_across_runs ... ok
+
+test result: ok. 39 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.47s
+
+     Running unittests src\lib.rs (target\debug\deps\vibra_conformance-6aff73b21e4418ad.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\fuzz.rs (target\debug\deps\fuzz-a2f4f04a860dbf6f.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\conformance.rs (target\debug\deps\vibra_conformance-d38de5ce3064a969.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\it\main.rs (target\debug\deps\it-a93cc35436dd40c3.exe)
+
+running 281 tests
+test architecture_boundary::a_forbidden_arrow_is_reported ... ok
+test architecture_boundary::an_undescribed_crate_is_reported ... ok
+test architecture_boundary::a_missing_crate_is_reported ... ok
+test architecture_boundary::a_host_context_impl_outside_tests_is_reported ... ok
+test architecture_boundary::a_filesystem_reference_is_reported ... ok
+test architecture_boundary::a_thread_or_clock_reference_in_the_actor_kernel_is_reported ... ok
+test architecture_boundary::a_disallowed_vibra_ir_module_in_the_bridge_is_reported ... ok
+test architecture_boundary::a_v1_reference_is_found_in_manifest_source_and_lock ... ok
+test architecture_boundary::a_test_edge_that_becomes_a_production_edge_is_seen ... ok
+test ambient_reads::atk_ambient_read_outside_system ... ok
+test ambient_reads::atk_read_after_a_test_only_item ... ok
+test architecture_boundary::an_unused_permitted_arrow_is_reported ... ok
+test architecture_boundary::disguised_dependency_and_alias_violations_are_reported ... ok
+test ambient_reads::an_ambient_read_is_reported_and_comments_and_test_modules_are_not ... ok
+test ambient_reads::the_runner_starts_only_the_executable_of_a_case ... ok
+test ambient_reads::the_host_system_drivers_read_the_process ... ok
+test architecture_boundary::the_interpreter_and_the_checker_do_not_reach_the_host ... ok
+test architecture_boundary::the_unsafe_scan_reads_code_only ... ok
+test ambient_reads::the_tooling_exceptions_and_the_provider_crate_exist_and_the_provider_does_read ... ok
+test architecture_boundary::the_actor_kernel_has_no_unsafe_no_thread_and_no_clock ... ok
+test ambient_reads::the_emitter_the_checker_and_the_interpreter_are_scanned ... ok
+test coverage::gaps::a_completed_row_round_trips_with_an_empty_owner ... ok
+test architecture_boundary::the_workspace_excludes_the_archived_tree ... ok
+test architecture_boundary::the_lock_file_holds_one_cranelift_and_the_generator_pins_it ... ok
+test ambient_reads::the_build_driver_reads_the_machine_in_one_module ... ok
+test architecture_boundary::the_unsafe_crates_restate_the_workspace_lints ... ok
+test architecture_boundary::semantic_crates_do_not_touch_the_filesystem ... ok
+test architecture_boundary::shipped_crates_do_not_depend_on_their_build_checkout ... ok
+test coverage::gaps::every_gap_has_an_owner ... ok
+test architecture_boundary::every_platform_decision_of_a_test_reads_the_capability ... ok
+test coverage::gaps::the_old_constructs_are_named ... ok
+test coverage::gaps::the_owner_moves_to_m2_with_the_windows_cell ... ok
+test coverage::gaps::the_reader_refuses_a_malformed_row ... ok
+test architecture_boundary::a_test_edge_is_no_production_edge ... ok
+test ambient_reads::the_host_reads_ambient_state_only_in_its_system_drivers ... ok
+test architecture_boundary::the_bridge_carries_no_compiler_ir ... ok
+test architecture_boundary::every_crate_directory_has_exactly_one_row ... ok
+test architecture_boundary::the_dependency_graph_is_acyclic_and_cli_and_workspace_reach_no_native_crate ... ok
+test architecture_boundary::workspace_matches_the_declared_architecture ... ok
+test architecture_boundary::no_crate_depends_on_the_archived_tree ... ok
+test ambient_reads::no_crate_that_checks_lowers_or_executes_a_program_reads_ambient_state ... ok
+test architecture_boundary::a_hostless_crate_depending_on_the_host_is_reported ... ok
+test architecture_boundary::only_codegen_depends_on_cranelift ... ok
+test architecture_boundary::atk_native_authority_single_path ... ok
+test architecture_boundary::only_the_bridge_and_the_file_scope_adapter_contain_unsafe ... ok
+test architecture_boundary::no_v1_crates_remain ... ok
+test coverage::m3::m3_no_unavailable_m3_form ... ok
+test coverage::gaps::item_13_is_itemised ... ok
+test coverage::gaps::every_test_of_the_remainder_list_is_a_row_or_has_a_home ... ok
+test coverage::m3::m3_diagnostics_have_cases ... ok
+test coverage::m4::m4_harness_step_rows_resolve_when_landed ... ok
+test coverage::m3::m3_coverage_14 ... ok
+test coverage::m3::m3_owner_forms_have_cases ... ok
+test diagnostic_registry::the_registry_is_in_specification_table_order ... ok
+test coverage::m2::m2_owner_gap_detected ... ok
+test diagnostic_registry::two_codes_have_fix_capability_safe_and_every_other_none ... ok
+test diagnostic_registry::no_code_is_spelled_with_a_hyphen ... ok
+test diagnostic_registry::every_domain_is_the_first_component_of_its_code_with_the_specified_counts ... ok
+test diagnostic_registry::the_registry_and_the_specification_table_have_the_same_codes ... ok
+test coverage::m4::m4_audit_rejects_unannotated_atk_helper ... ok
+test coverage::m3::m3_owner_gap_detected ... ok
+test coverage::m3::m3_evidence_rows_have_cases ... ok
+test differential::atk_differential_first_difference ... ok
+test coverage::m4::m4_coverage ... ok
+test coverage::m2::m2_coverage ... ok
+test coverage::m4::m4_audit_reports_gaps ... ok
+test coverage::gaps::what_is_no_answer_for_an_operation_is_an_error ... ok
+test deep_nesting::deeply_nested_source_and_data_survive ... ok
+test differential::a_failed_match_fails_the_runner ... ok
+test differential::a_missing_executor_is_reported ... ok
+test coverage::m1::m1_coverage ... ok
+test coverage::gaps::a_host_operation_is_supported_exactly_when_a_program_can_perform_it ... ok
+test differential::every_answer_of_the_observer_is_judged ... ok
+test differential::atk_parity_matched_must_match ... ok
+test differential::each_runner_removes_a_directory_of_its_own ... ok
+test differential::observation_comparison_decodes_under_target_run_schema ... ok
+test differential::executable_case_membership_is_independent_of_expected_result ... ok
+test coverage::gaps::a_form_is_supported_exactly_when_the_slice_has_it ... ok
+test coverage::gaps::atk_native_gaps_complete_and_true ... ok
+test differential::one_comparison_agrees_between_runner_and_differential_compare ... ok
+test differential::runner_command_reports_mismatch_path_and_observation_error ... ok
+test differential::submission::a_malformed_line_of_counters_is_no_list ... ok
+test differential::a_case_a_limit_decides_is_not_started ... ok
+test differential::a_build_without_its_tools_is_a_failure ... ok
+test differential::a_row_of_a_case_that_is_not_executable_fails_the_runner ... ok
+test differential::atk_native_trap_origin ... ok
+test differential::a_cell_is_held_to_what_the_stepper_did ... ok
+test coverage::gaps::the_cells_are_true_where_the_stepper_is_asked ... ok
+test differential::the_executables_carry_the_deadline_of_their_processes ... ok
+test differential::a_malformed_output_is_a_failure ... ok
+test differential::the_interpreter_is_run_once ... ok
+test differential::a_run_without_a_document_to_compare_is_no_match ... ok
+test differential::atk_parity_inventory_complete ... ok
+test differential::a_wedged_child_fails_its_comparison_and_the_next_matches ... ok
+test differential::each_run_has_a_fresh_world ... ok
+test effect_rows::a_case_line_is_read_with_its_modules ... ok
+test effect_rows::the_row_comparison_embeds_every_accepted_effect_case ... ok
+test encoding_readback::every_scalar_type_reads_back ... ok
+test encoding_readback::every_scalar_value_reads_back ... ok
+test encoding_readback::every_structural_type_reads_back ... ok
+test encoding_readback::every_value_example_reads_back ... ok
+test encoding_readback::the_chapter_type_examples_read_back ... ok
+test encoding_readback::the_chapter_value_examples_read_back ... ok
+test encoding_readback::the_signature_and_implementation_records_read_back ... ok
+test engine_reads::atk_engine_reads_enumerated ... ok
+test engine_reads::the_engine_reads_the_filesystem_through_the_one_tree ... ok
+test engine_writes::atk_edit_apply_no_create_no_remove ... ok
+test engine_writes::atk_edit_writers_enumerated ... ok
+test differential::the_runner_executor_lines_follow_executor_all ... ok
+test expression_root::a_frame_that_is_not_the_roots_is_a_named_failure ... ok
+test expression_root::a_hand_built_root_is_rendered_at_its_checked_type ... ok
+test differential::atk_stepper_quota_invariance ... ok
+test expression_root::a_bool_a_str_and_a_void_root_match_hand_written_documents ... ok
+test expression_root::a_leaf_of_an_unknown_index_and_a_leaf_at_a_value_fail_the_harness ... ok
+test expression_root::a_hand_built_root_that_traps_is_unknown_on_the_stepper_and_windows ... ok
+test expression_root::a_result_past_the_limit_of_nodes_is_a_failure_of_the_harness ... ok
+test expression_root::a_refused_form_and_an_unsupported_result_type_are_named ... ok
+test expression_root::a_root_of_three_descriptors_shows_three_leaves_on_the_stepper ... ok
+test expression_root::a_root_of_another_value_differs_inside_the_document ... ok
+test expression_root::a_root_that_traps_is_observed_with_its_diagnostic_and_no_value ... ok
+test expression_root::a_source_root_under_a_budget_too_small_is_the_host_event ... ok
+test expression_root::a_product_of_the_wrong_kind_or_arity_is_a_named_failure ... ok
+test expression_root::a_type_that_is_not_converted_is_refused_before_a_value_exists ... ok
+test expression_root::a_tree_that_does_not_fit_the_checked_type_is_a_named_failure ... ok
+test expression_root::a_widening_after_a_call_keeps_the_call_out_of_tail_position ... ok
+slice_agrees: V2-RUNTIME-slice-exit-guard-replaces interpreter unbounded: agrees
+test expression_root::an_interface_node_is_converted_at_the_type_its_leaf_names ... ok
+slice_agrees: V2-RUNTIME-slice-file-missing interpreter unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-guard-refuses interpreter unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-invalid-path interpreter unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-limit-exact interpreter unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-optional-absent interpreter unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-reads-twice interpreter unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-required-refused interpreter unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-tail-await interpreter unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-exit-guard-replaces stepper unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-exit-guard-replaces stepper one: agrees
+test coverage::gaps::a_product_is_supported_and_its_residue_is_refused_by_name ... ok
+slice_agrees: V2-RUNTIME-slice-file-missing stepper unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-file-missing stepper one: agrees
+long primitive: V2-RUNTIME-slice-reads-twice: 15 steps
+slice_agrees: V2-RUNTIME-slice-guard-refuses stepper unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-guard-refuses stepper one: agrees
+slice_agrees: V2-RUNTIME-slice-invalid-path stepper unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-invalid-path stepper one: agrees
+slice_agrees: V2-RUNTIME-slice-limit-exact stepper unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-limit-exact stepper one: agrees
+slice_agrees: V2-RUNTIME-slice-optional-absent stepper unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-optional-absent stepper one: agrees
+slice_agrees: V2-RUNTIME-slice-reads-twice stepper unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-reads-twice stepper one: agrees
+slice_agrees: V2-RUNTIME-slice-required-refused stepper unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-required-refused stepper one: agrees
+slice_agrees: V2-RUNTIME-slice-tail-await stepper unbounded: agrees
+long primitive: V2-RUNTIME-slice-invalid-path: 3 steps
+test differential::submission::a_long_primitive_charges_after_it_completes ... ok
+slice_agrees: V2-RUNTIME-slice-tail-await stepper one: agrees
+test differential::atk_native_quota_invariance ... ok
+test coverage::gaps::parity_agrees_with_the_gaps has been running for over 60 seconds
+test differential::observe_handles_executable_cases_without_document ... ok
+test differential::submission::a_refused_dispatch_is_in_the_list ... ok
+slice_agrees: V2-RUNTIME-slice-exit-guard-replaces native unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-exit-guard-replaces native one: agrees
+yields: V2-RUNTIME-slice-exit-guard-replaces: 28 [Call, Return, Global, Return, Await, Await, Host, Return, Return, Call, Call, TailCall, Return, Return, Await, Await, Host, Return, Return, Call, Call, TailCall, Return, Return, TailCall, Call, TailCall, Return]
+yields: V2-RUNTIME-slice-file-missing: 14 [Call, Return, Global, Return, Await, Await, Host, Return, Return, Call, Call, TailCall, Return, Return]
+slice_agrees: V2-RUNTIME-slice-file-missing native unbounded: agrees
+exhaustion: small.vibon under 65536 on the interpreter: status None, [Dispatch { op: FsReadText, invocation: 4, room: 63019 }, Dispatch { op: FsReadText, invocation: 6, room: 62995 }]
+exhaustion: small.vibon under 65536 on the stepper at unbounded: status None, [Dispatch { op: FsReadText, invocation: 4, room: 64400 }, Dispatch { op: FsReadText, invocation: 6, room: 64336 }]
+exhaustion: small.vibon under 65536 on the stepper at one: status None, [Dispatch { op: FsReadText, invocation: 4, room: 64400 }, Dispatch { op: FsReadText, invocation: 6, room: 64336 }]
+exhaustion: small.vibon under 65536 on the executable at unbounded: status Some(0), [Dispatch { op: FsReadText, invocation: 4, room: 64400 }, Dispatch { op: FsReadText, invocation: 6, room: 64336 }]
+exhaustion: small.vibon under 65536 on the executable at one: status Some(0), [Dispatch { op: FsReadText, invocation: 4, room: 64400 }, Dispatch { op: FsReadText, invocation: 6, room: 64336 }]
+slice_agrees: V2-RUNTIME-slice-file-missing native one: agrees
+yields: V2-RUNTIME-slice-guard-refuses: 11 [Call, Return, Global, Return, Await, Return, Call, Call, TailCall, Return, Return]
+yields: V2-RUNTIME-slice-invalid-path: 2 [Call, Return]
+yields: V2-RUNTIME-slice-limit-exact: 28 [Call, Return, Global, Return, Await, Await, Host, Return, Return, Call, Call, TailCall, Return, Return, Await, Await, Host, Return, Return, Call, Call, TailCall, Return, Return, TailCall, Call, TailCall, Return]
+yields: V2-RUNTIME-slice-optional-absent: 0 []
+exhaustion: large.vibon under 65536 on the interpreter: status None, [Dispatch { op: FsReadText, invocation: 4, room: 63019 }]
+exhaustion: large.vibon under 65536 on the stepper at unbounded: status None, [Dispatch { op: FsReadText, invocation: 4, room: 64400 }]
+exhaustion: large.vibon under 65536 on the stepper at one: status None, [Dispatch { op: FsReadText, invocation: 4, room: 64400 }]
+exhaustion: large.vibon under 65536 on the executable at unbounded: status Some(1002), [Dispatch { op: FsReadText, invocation: 4, room: 64400 }]
+exhaustion: large.vibon under 65536 on the executable at one: status Some(1002), [Dispatch { op: FsReadText, invocation: 4, room: 64400 }]
+yields: V2-RUNTIME-slice-reads-twice: 28 [Call, Return, Global, Return, Await, Await, Host, Return, Return, Call, Call, TailCall, Return, Return, Await, Await, Host, Return, Return, Call, Call, TailCall, Return, Return, TailCall, Call, TailCall, Return]
+yields: V2-RUNTIME-slice-required-refused: 0 []
+yields: V2-RUNTIME-slice-tail-await: 30 [Call, Return, Global, Return, Await, Await, TailAwait, Host, Return, Return, Call, Call, TailCall, Return, Return, Await, Await, TailAwait, Host, Return, Return, Call, Call, TailCall, Return, Return, TailCall, Call, TailCall, Return]
+test differential::submission::atk_native_yield_every_checkpoint ... ok
+slice_agrees: V2-RUNTIME-slice-guard-refuses native unbounded: agrees
+submissions: V2-RUNTIME-slice-exit-guard-replaces on the interpreter: [Dispatch { op: FsReadText, invocation: 4, room: 268432939 }, Dispatch { op: FsReadText, invocation: 6, room: 268432915 }]
+submissions: V2-RUNTIME-slice-exit-guard-replaces on the stepper at unbounded: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }, Dispatch { op: FsReadText, invocation: 6, room: 268434256 }]
+submissions: V2-RUNTIME-slice-exit-guard-replaces on the stepper at one: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }, Dispatch { op: FsReadText, invocation: 6, room: 268434256 }]
+submissions: V2-RUNTIME-slice-exit-guard-replaces on the executable at unbounded: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }, Dispatch { op: FsReadText, invocation: 6, room: 268434256 }]
+submissions: V2-RUNTIME-slice-exit-guard-replaces on the executable at one: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }, Dispatch { op: FsReadText, invocation: 6, room: 268434256 }]
+exhaustion: large.vibon under 8 on the interpreter: status None, []
+exhaustion: large.vibon under 8 on the stepper at unbounded: status None, []
+exhaustion: large.vibon under 8 on the stepper at one: status None, []
+exhaustion: large.vibon under 8 on the executable at unbounded: status Some(1002), []
+exhaustion: large.vibon under 8 on the executable at one: status Some(1002), []
+slice_agrees: V2-RUNTIME-slice-guard-refuses native one: agrees
+test differential::submission::atk_native_exhaustion_kind ... ok
+test differential::atk_differential_no_regeneration has been running for over 60 seconds
+test differential::submission::a_native_run_is_held_to_its_quota ... ok
+slice_agrees: V2-RUNTIME-slice-invalid-path native unbounded: agrees
+test differential::one_build_per_case ... ok
+slice_agrees: V2-RUNTIME-slice-invalid-path native one: agrees
+submissions: V2-RUNTIME-slice-file-missing on the interpreter: [Dispatch { op: FsReadText, invocation: 4, room: 268432939 }]
+submissions: V2-RUNTIME-slice-file-missing on the stepper at unbounded: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }]
+submissions: V2-RUNTIME-slice-file-missing on the stepper at one: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }]
+submissions: V2-RUNTIME-slice-file-missing on the executable at unbounded: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }]
+submissions: V2-RUNTIME-slice-file-missing on the executable at one: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }]
+test differential::two_imports_share_one_initializer_in_the_lowered_program ... ok
+slice_agrees: V2-RUNTIME-slice-limit-exact native unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-limit-exact native one: agrees
+test differential::submission::the_exact_limit_on_the_executable ... ok
+submissions: V2-RUNTIME-slice-guard-refuses on the interpreter: []
+submissions: V2-RUNTIME-slice-guard-refuses on the stepper at unbounded: []
+submissions: V2-RUNTIME-slice-guard-refuses on the stepper at one: []
+submissions: V2-RUNTIME-slice-guard-refuses on the executable at unbounded: []
+test differential::every_windows_cell_says_what_native_code_did has been running for over 60 seconds
+submissions: V2-RUNTIME-slice-guard-refuses on the executable at one: []
+test differential::the_whole_corpus_is_classified ... ok
+slice_agrees: V2-RUNTIME-slice-optional-absent native unbounded: agrees
+submissions: V2-RUNTIME-slice-invalid-path on the interpreter: []
+slice_agrees: V2-RUNTIME-slice-optional-absent native one: agrees
+submissions: V2-RUNTIME-slice-invalid-path on the stepper at unbounded: []
+submissions: V2-RUNTIME-slice-invalid-path on the stepper at one: []
+submissions: V2-RUNTIME-slice-invalid-path on the executable at unbounded: []
+submissions: V2-RUNTIME-slice-invalid-path on the executable at one: []
+test differential::slice_agrees has been running for over 60 seconds
+slice_agrees: V2-RUNTIME-slice-reads-twice native unbounded: agrees
+submissions: V2-RUNTIME-slice-limit-exact on the interpreter: [Dispatch { op: FsReadText, invocation: 4, room: 268432939 }, Dispatch { op: FsReadText, invocation: 6, room: 268432915 }]
+slice_agrees: V2-RUNTIME-slice-reads-twice native one: agrees
+submissions: V2-RUNTIME-slice-limit-exact on the stepper at unbounded: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }, Dispatch { op: FsReadText, invocation: 6, room: 268434256 }]
+submissions: V2-RUNTIME-slice-limit-exact on the stepper at one: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }, Dispatch { op: FsReadText, invocation: 6, room: 268434256 }]
+submissions: V2-RUNTIME-slice-limit-exact on the executable at unbounded: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }, Dispatch { op: FsReadText, invocation: 6, room: 268434256 }]
+submissions: V2-RUNTIME-slice-limit-exact on the executable at one: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }, Dispatch { op: FsReadText, invocation: 6, room: 268434256 }]
+slice_agrees: V2-RUNTIME-slice-required-refused native unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-required-refused native one: agrees
+submissions: V2-RUNTIME-slice-optional-absent on the interpreter: []
+submissions: V2-RUNTIME-slice-optional-absent on the stepper at unbounded: []
+submissions: V2-RUNTIME-slice-optional-absent on the stepper at one: []
+submissions: V2-RUNTIME-slice-optional-absent on the executable at unbounded: []
+submissions: V2-RUNTIME-slice-optional-absent on the executable at one: []
+test differential::submission::atk_native_submit_once_quota_one has been running for over 60 seconds
+slice_agrees: V2-RUNTIME-slice-tail-await native unbounded: agrees
+slice_agrees: V2-RUNTIME-slice-tail-await native one: agrees
+test differential::slice_agrees ... ok
+submissions: V2-RUNTIME-slice-reads-twice on the interpreter: [Dispatch { op: FsReadText, invocation: 4, room: 268432939 }, Dispatch { op: FsReadText, invocation: 6, room: 268432915 }]
+submissions: V2-RUNTIME-slice-reads-twice on the stepper at unbounded: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }, Dispatch { op: FsReadText, invocation: 6, room: 268434256 }]
+submissions: V2-RUNTIME-slice-reads-twice on the stepper at one: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }, Dispatch { op: FsReadText, invocation: 6, room: 268434256 }]
+submissions: V2-RUNTIME-slice-reads-twice on the executable at unbounded: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }, Dispatch { op: FsReadText, invocation: 6, room: 268434256 }]
+submissions: V2-RUNTIME-slice-reads-twice on the executable at one: [Dispatch { op: FsReadText, invocation: 4, room: 268434320 }, Dispatch { op: FsReadText, invocation: 6, room: 268434256 }]
+test differential::the_interpreter_column_agrees_on_every_workspace_run_case has been running for over 60 seconds
+test expression_root::the_checker_rejects_what_an_integer_type_has_no_operation_for ... ok
+test expression_root::linked_hand_built_roots_agree_with_the_stepper ... ok
+submissions: V2-RUNTIME-slice-required-refused on the interpreter: []
+submissions: V2-RUNTIME-slice-required-refused on the stepper at unbounded: []
+submissions: V2-RUNTIME-slice-required-refused on the stepper at one: []
+submissions: V2-RUNTIME-slice-required-refused on the executable at unbounded: []
+submissions: V2-RUNTIME-slice-required-refused on the executable at one: []
+test differential::the_status_of_a_native_run_is_the_one_of_its_ending has been running for over 60 seconds
+test differential::the_status_of_a_native_run_is_the_one_of_its_ending ... ok
+submissions: V2-RUNTIME-slice-tail-await on the interpreter: [Dispatch { op: FsReadText, invocation: 5, room: 268432939 }, Dispatch { op: FsReadText, invocation: 8, room: 268432915 }]
+submissions: V2-RUNTIME-slice-tail-await on the stepper at unbounded: [Dispatch { op: FsReadText, invocation: 5, room: 268434320 }, Dispatch { op: FsReadText, invocation: 8, room: 268434256 }]
+submissions: V2-RUNTIME-slice-tail-await on the stepper at one: [Dispatch { op: FsReadText, invocation: 5, room: 268434320 }, Dispatch { op: FsReadText, invocation: 8, room: 268434256 }]
+submissions: V2-RUNTIME-slice-tail-await on the executable at unbounded: [Dispatch { op: FsReadText, invocation: 5, room: 268434320 }, Dispatch { op: FsReadText, invocation: 8, room: 268434256 }]
+submissions: V2-RUNTIME-slice-tail-await on the executable at one: [Dispatch { op: FsReadText, invocation: 5, room: 268434320 }, Dispatch { op: FsReadText, invocation: 8, room: 268434256 }]
+test differential::submission::atk_native_submit_once_quota_one ... ok
+test expression_root::a_root_that_exhausts_a_small_limit_is_the_host_event_without_a_document ... ok
+test expression_root::the_trap_of_a_root_names_its_origin ... ok
+test expression_root::variant_tags_and_fields_follow_the_checked_declaration ... ok
+test expression_root::wrappers_require_one_cell_and_the_checked_representation ... ok
+test facts_cost::recording_the_facts_costs_less_than_a_fifth ... ignored, a bound on times: run alone, never beside the whole suite
+test host_testing_feature::atk_second_testing_enabler ... ok
+test host_testing_feature::atk_seventh_hook_outside_the_gate ... ok
+test host_testing_feature::only_the_hosts_own_tests_enable_its_testing_feature ... ok
+test host_testing_feature::the_test_hooks_are_compiled_only_under_the_feature ... ok
+test differential::the_interpreter_column_agrees_on_every_workspace_run_case ... ok
+test host_transfer::a_list_in_place_of_text_traps_at_the_same_await ... ok
+test host_transfer::atk_native_grant_stale_matches_the_interpreter_for_the_same_token ... ok
+test host_transfer::the_stepper_agrees_with_the_interpreter ... ok
+test expression_root::an_injected_frame_is_read_under_its_closed_schema has been running for over 60 seconds
+test expression_root::checked_arithmetic_returns_typed_results_on_every_executor has been running for over 60 seconds
+test expression_root::compare_answers_less_equal_and_greater_on_every_executor has been running for over 60 seconds
+test expression_root::an_injected_frame_is_read_under_its_closed_schema ... ok
+test interpret::an_interpret_run_that_traps_is_unknown_with_the_trap_diagnostic ... ok
+test expression_root::divergence_matches_on_both_executors has been running for over 60 seconds
+test expression_root::fallible_invariants_match_on_both_executors has been running for over 60 seconds
+test expression_root::interface_values_match_on_both_executors has been running for over 60 seconds
+test expression_root::native_code_refuses_a_root_as_the_stepper_does_and_builds_nothing has been running for over 60 seconds
+test expression_root::nested_wrappers_and_widening_match_on_both_executors has been running for over 60 seconds
+test expression_root::product_roots_match_on_native_code_at_both_quotas has been running for over 60 seconds
+test expression_root::product_roots_match_their_documents_on_the_stepper has been running for over 60 seconds
+test expression_root::fallible_invariants_match_on_both_executors ... ok
+test expression_root::divergence_matches_on_both_executors ... ok
+test expression_root::propagation_matches_on_both_executors has been running for over 60 seconds
+test expression_root::selected_arms_match_on_both_executors has been running for over 60 seconds
+test expression_root::native_code_refuses_a_root_as_the_stepper_does_and_builds_nothing ... ok
+test expression_root::selected_variants_match_on_both_executors has been running for over 60 seconds
+test expression_root::compare_answers_less_equal_and_greater_on_every_executor ... ok
+test expression_root::propagation_matches_on_both_executors ... ok
+test expression_root::nested_wrappers_and_widening_match_on_both_executors ... ok
+test lowered_host::a_read_end_to_end ... ok
+test lowered_host::an_unused_model_leaves_grant_dispatch_static ... ok
+test lowered_host::a_reply_matches_the_patterns_of_the_checked_error_type ... ok
+test expression_root::product_roots_match_their_documents_on_the_stepper ... ok
+test manifest::a_case_directory_must_be_named_by_its_identity ... ok
+test manifest::a_case_identity_is_its_rule_or_the_rule_and_a_further_suffix ... ok
+test manifest::a_case_two_levels_deep_is_found_and_a_stray_entry_is_an_error ... ok
+test manifest::a_case_under_its_prefix_directory_loads ... ok
+test manifest::a_case_under_the_wrong_prefix_directory_is_a_corpus_error_naming_both ... ok
+test manifest::a_case_whose_rule_is_retired_or_absent_fails_the_load_naming_the_case ... ok
+test manifest::a_code_outside_the_registry_is_rejected ... ok
+test manifest::a_fix_on_a_code_without_fix_capability_is_rejected ... ok
+test manifest::a_host_world_belongs_only_to_run_and_test_cases ... ok
+test manifest::a_kebab_case_operation_is_an_unknown_operation ... ok
+test manifest::a_kebab_case_profile_is_an_unknown_profile ... ok
+test manifest::a_level_that_differs_from_the_registry_is_rejected ... ok
+test manifest::a_reader_case_declares_exactly_one_document ... ok
+test manifest::an_empty_corpus_root_loads_as_empty_without_a_rule_index ... ok
+test manifest::an_unknown_key_anywhere_is_an_error ... ok
+test manifest::an_unknown_key_in_expect_is_an_error_naming_the_key ... ok
+test expression_root::interface_values_match_on_both_executors ... ok
+test manifest::every_operation_spelling_is_accepted ... ok
+test manifest::every_profile_spelling_is_accepted ... ok
+test manifest::every_verdict_decodes_and_another_is_rejected ... ok
+test manifest::interpret_states_a_result_or_an_unshowable_value ... ok
+test manifest::malformed_identities_are_rejected ... ok
+test manifest::manifest_a_profile_with_no_operation_of_its_own ... ok
+test manifest::manifest_another_profile ... ok
+test manifest::manifest_keys_belong_to_their_operations ... ok
+test manifest::manifest_keys_of_query_eval_and_edit_decode ... ok
+test manifest::manifest_the_profile_of_the_operation ... ok
+test expression_root::selected_variants_match_on_both_executors ... ok
+test manifest::the_committed_rule_index_has_its_header_and_decodes ... ok
+test manifest::the_expectation_keys_decode ... ok
+test manifest::the_handler_constructs_no_system_launch ... ok
+test manifest::the_host_event_key_is_camel_case ... ok
+test expression_root::the_committed_exhaustion_case_is_the_host_event_on_every_path has been running for over 60 seconds
+test manifest::every_edit_kind_is_planned_through_the_table ... ok
+test manifest::the_rule_index_decodes_its_header_and_rows ... ok
+test manifest::the_new_handlers_run_their_cases ... ok
+test manifest::the_world_path_is_a_relative_file_of_the_case ... ok
+test manifest::well_formed_identities_are_accepted ... ok
+test name_profile::a_second_definition_is_seen ... ok
+test name_profile::the_name_profile_has_one_definition_beside_the_adapter_s_own ... ok
+test plan_ordinals::ordinals_follow_the_reference ... ok
+test process::a_cut_frame_is_returned_as_written ... ok
+test expression_root::the_interned_result_type_of_every_root_is_its_checked_type has been running for over 60 seconds
+test lowered_plans::a_deep_tail_chain_follows_the_reference ... ok
+test process::a_flood_of_standard_error_does_not_block_the_child ... ok
+test process::a_healthy_child_ends_with_both_streams ... ok
+test process::a_stream_past_the_capture_is_counted_and_not_kept ... ok
+test process::an_absent_program_does_not_start ... ok
+test process::child ... ok
+test projection::a_deep_document_projects_without_recursion ... ok
+test projection::atk_projection_boundary_numbers ... ok
+test projection::atk_projection_empty_object ... ok
+test projection::atk_projection_out_of_domain_refused ... ok
+test projection::atk_projection_reordered_keys ... ok
+test projection::the_projection_compares_as_values ... ok
+test projection::the_projection_follows_its_table ... ok
+test rules_directory::rules_bad_header_in_a_directory_file ... ok
+test rules_directory::rules_duplicate_across_files ... ok
+test rules_directory::rules_duplicate_across_files_names_the_later_file_in_byte_order ... ok
+test rules_directory::rules_empty_file ... ok
+test rules_directory::rules_no_directory ... ok
+test rules_directory::rules_not_a_tsv ... ok
+test rules_directory::rules_two_files ... ok
+test rules_directory::rules_two_files_a_case_may_address_a_rule_of_the_directory ... ok
+test runner::a_case_with_no_handler_is_unavailable_and_fails_the_run ... ok
+test runner::a_diagnostic_span_mismatch_fails_and_reports_both_spans ... ok
+test expression_root::the_literal_suffix_case_matches_on_the_stepper_at_both_quotas has been running for over 60 seconds
+test runner::a_malformed_world_fails_its_case_and_no_other ... ok
+test runner::a_matching_observation_passes_and_counts_as_passed ... ok
+test runner::a_mismatched_verdict_fails ... ok
+test runner::a_missing_or_different_snapshot_fails ... ok
+test runner::a_narrower_profile_does_not_run_a_broader_case ... ok
+test expression_root::checked_arithmetic_returns_typed_results_on_every_executor ... ok
+test runner::a_stated_empty_fix_list_fails_when_a_fix_is_offered ... ok
+test runner::an_empty_corpus_fails_the_run ... ok
+test expression_root::the_scalar_roots_match_on_native_code_at_both_quotas has been running for over 60 seconds
+test runner::a_tree_snapshot_is_compared_as_a_decoded_value ... ok
+test runner::an_unknown_observation_is_counted_unknown_not_passed ... ok
+test runner::the_binary_takes_only_root_and_rejects_an_unknown_option ... ok
+test interpret::a_value_through_an_interface_value_is_not_checked_again ... ok
+test runner::each_fault_of_a_malformed_world_is_reported_once_at_its_document ... ok
+test runner::the_runner_says_what_is_not_compared_on_native ... ok
+test spec_examples::an_unclosed_fence_runs_to_the_end_of_the_file ... ok
+test runner::two_closest_handlers_are_a_failure_not_a_choice ... ok
+test spec_examples::every_fenced_block_of_the_toolchain_skill_is_read ... ok
+test spec_examples::the_scanner_tracks_tilde_fences_and_matching_delimiters ... ok
+test runner::the_standard_dispatcher_runs_each_case_by_its_operation ... ok
+test spec_examples::every_fenced_block_of_the_specification_is_read ... ok
+test test_root::a_frame_that_is_not_the_tables_fails_the_harness ... ok
+test index_integrity::every_from_names_an_identity_a_record_states has been running for over 60 seconds
+test test_root::an_equality_of_another_type_refuses_the_case_by_name ... ok
+test expression_root::the_literal_suffix_case_matches_on_the_stepper_at_both_quotas ... ok
+test test_root::a_trap_and_a_memory_event_end_only_their_own_test ... ok
+test expression_root::selected_arms_match_on_both_executors ... ok
+test test_root::the_types_the_process_compares_are_the_types_it_renders ... ok
+test test_root_callers::atk_test_root_called_by_a_target_path ... ok
+test test_root::a_test_that_takes_its_world_or_a_refused_form_refuses_the_case_by_name ... ok
+test test_root_callers::only_the_test_runner_and_the_conformance_runner_issue_a_test_root ... ok
+test test_root::every_assertion_passes_and_fails_as_the_hand_written_run_says ... ok
+test process::a_hanging_child_is_killed_at_its_deadline_and_the_next_runs ... ok
+test lowered_plans::lowered_positions_follow_the_reference ... ok
+test test_root::module_values_are_initialized_again_in_each_test ... ok
+test test_root::interface_values_are_equal_by_held_type_and_held_value ... ok
+test expression_root::product_roots_match_on_native_code_at_both_quotas ... ok
+test interpret::the_non_tail_recursion_keeps_one_activation_per_call ... ok
+test interpret::the_tail_call_through_a_closure_runs_at_depth_one ... ok
+test interpret::the_tail_call_through_a_field_runs_at_depth_one ... ok
+test manifest::the_target_run_observation_is_compared_without_failure_messages ... ok
+test manifest::manifest_the_profile_of_the_operation_in_the_whole_corpus ... ok
+test interpret::every_interpret_module_set_holds_the_functions_of_std_bool has been running for over 60 seconds
+test interpret::every_interpret_module_set_holds_the_functions_of_std_bool ... ok
+test interpret::the_tail_loop_runs_at_depth_one ... ok
+test expression_root::the_scalar_roots_match_on_native_code_at_both_quotas ... ok
+test expression_root::the_interned_result_type_of_every_root_is_its_checked_type ... ok
+test expression_root::the_committed_exhaustion_case_is_the_host_event_on_every_path ... ok
+test index_integrity::every_from_names_an_identity_a_record_states ... ok
+test differential::atk_differential_no_regeneration ... ok
+test differential::every_windows_cell_says_what_native_code_did ... ok
+test coverage::gaps::parity_agrees_with_the_gaps ... ok
+
+test result: ok. 280 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 632.94s
+
+     Running unittests src\lib.rs (target\debug\deps\vibra_diagnostics-49c249939b449cdd.exe)
+
+running 47 tests
+test diagnostic::tests::a_diagnostic_keeps_its_code_span_and_message ... ok
+test diagnostic::tests::a_fix_can_declare_itself_unsafe_to_apply ... ok
+test diagnostic::tests::a_registered_fix_is_offered_for_a_safe_code_alone ... ok
+test diagnostic::tests::a_safe_fix_records_its_expected_revision ... ok
+test diagnostic::tests::the_level_comes_from_the_registry_and_cannot_be_set ... ok
+test diagnostic::tests::two_codes_are_registered_as_fixable ... ok
+test line_index::tests::a_combining_mark_counts_as_its_own_column ... ok
+test line_index::tests::a_lone_carriage_return_is_ordinary_content ... ok
+test line_index::tests::a_newline_starts_the_next_line ... ok
+test registry::tests::a_code_displays_as_its_atom ... ok
+test line_index::tests::position_display_is_line_colon_column ... ok
+test line_index::tests::positions_agree_with_the_lines_of_a_multiline_unicode_document ... ok
+test line_index::tests::the_empty_document_starts_at_line_one_column_one ... ok
+test line_index::tests::an_astral_scalar_counts_as_one_column ... ok
+test line_index::tests::an_offset_inside_a_scalar_is_attributed_to_its_start ... ok
+test line_index::tests::carriage_return_before_newline_is_part_of_the_terminator ... ok
+test line_index::tests::the_first_byte_is_line_one_column_one ... ok
+test line_index::tests::columns_count_scalars_not_bytes ... ok
+test diagnostic::tests::a_source_identity_is_carried_to_the_primary_and_related_spans ... ok
+test diagnostic::tests::diagnostics_compare_by_value ... ok
+test diagnostic::tests::related_spans_and_notes_accumulate_in_order ... ok
+test line_index::tests::an_offset_past_the_end_clamps_to_the_end ... ok
+test registry::tests::a_code_round_trips_through_its_atom_spelling ... ok
+test registry::tests::an_unregistered_code_does_not_parse ... ok
+test registry::tests::every_code_domain_matches_the_first_component_of_its_spelling ... ok
+test registry::tests::every_code_has_a_nonempty_summary ... ok
+test registry::tests::levels_and_capabilities_serialize_as_their_atoms ... ok
+test registry::tests::the_registry_has_every_code_in_the_specification_table ... ok
+test span::tests::a_sized_span_ends_after_its_length ... ok
+test registry::tests::exactly_three_codes_are_warnings ... ok
+test registry::tests::exactly_two_codes_have_fix_capability_safe ... ok
+test span::tests::a_span_converts_into_a_range ... ok
+test span::tests::a_sized_span_saturates_rather_than_overflowing ... ok
+test span::tests::a_span_reports_its_bounds_and_length ... ok
+test span::tests::an_empty_span_covers_nothing ... ok
+test span::tests::an_inverted_range_becomes_empty_rather_than_panicking ... ok
+test registry::tests::every_code_is_spelled_as_an_atom_of_two_camel_case_components ... ok
+test registry::tests::every_code_spelling_is_unique ... ok
+test registry::tests::every_domain_has_a_code ... ok
+test span::tests::span_containment_admits_the_boundaries ... ok
+test span::tests::text_refuses_a_span_that_leaves_the_document ... ok
+test span::tests::text_refuses_a_span_that_splits_a_scalar ... ok
+test span::tests::text_returns_the_covered_source ... ok
+test span::tests::containment_is_half_open ... ok
+test span::tests::debug_output_is_compact ... ok
+test span::tests::joining_covers_both_operands_in_either_order ... ok
+test span::tests::joining_disjoint_spans_covers_the_gap_between_them ... ok
+
+test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running unittests src\lib.rs (target\debug\deps\vibra_exec-0999ac6d336646ba.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\it\main.rs (target\debug\deps\it-4eb349779d267115.exe)
+
+running 62 tests
+test a_well_formed_program_verifies ... ok
+test classes::a_chain_of_plans_that_answer_plans_reaches_a_fixed_point ... ok
+test a_frame_larger_than_the_bound_is_rejected_without_allocating_it ... ok
+test classes::a_descriptor_is_copied_moved_dropped_stored_passed_and_returned ... ok
+test grants::an_entry_with_parameters_and_a_grant_in_any_transfer_verify ... ok
+test classes::a_parameter_that_joins_in_a_loop_is_held_to_its_use ... ok
+test classes::a_plan_has_no_parts_to_read ... ok
+test classes::a_plan_keeps_the_class_of_its_answer_on_its_way_to_the_await ... ok
+test divergence_dead_definition_cannot_supply_a_live_read ... ok
+test classes::a_parameter_keeps_its_class_at_a_join ... ok
+test classes::a_parameter_packed_as_a_descriptor_is_held_to_it_at_the_call ... ok
+test classes::a_tail_call_answers_what_its_callee_returns ... ok
+test classes::an_interface_value_is_built_of_the_held_value_and_a_descriptor ... ok
+test classes::an_answered_parameter_has_the_class_of_its_argument ... ok
+test classes::an_option_of_the_entry_has_the_two_indices_of_an_option ... ok
+test classes::every_parameter_that_reaches_a_join_is_held_to_its_use ... ok
+test classes::a_descriptor_is_no_operand_of_a_scalar_operation_a_branch_or_an_object_read ... ok
+test classes::a_descriptor_passed_to_a_function_is_held_to_the_use_of_its_parameter ... ok
+test classes::a_function_that_answers_its_parameter_serves_every_class ... ok
+test grants::atk_native_verify_grant ... ok
+test inst_kinds::a_program_holds_the_kinds_of_its_instructions_and_terminators ... ok
+test inst_kinds::atk_native_verify_host ... ok
+test inst_kinds::atk_native_verify_plan ... ok
+test inst_kinds::the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule ... ok
+test inst_kinds::every_kind_has_its_example ... ok
+test inst_kinds::every_instruction_and_terminator_has_one_kind ... ok
+test inst_kinds::only_the_granted_host_form_is_declared_and_there_is_no_union ... ok
+test intrinsic::a_registered_row_without_a_rule_is_checked_for_occupancy_only ... ok
+test intrinsic::a_plan_is_no_operand_of_assert_equal ... ok
+test intrinsic::an_operand_class_is_owed_by_the_caller_of_a_function_that_passes_its_parameter ... ok
+test intrinsic::a_value_that_names_no_row_is_rejected ... ok
+test kinds::every_verify_error_kind_has_a_rejected_program ... ok
+test intrinsic::the_result_of_a_row_has_the_class_of_its_rule ... ok
+test intrinsic::the_rows_with_a_rule_are_those_of_the_slice ... ok
+test intrinsic::the_example_of_the_intrinsic_kind_uses_a_row_with_a_rule ... ok
+test text::an_entry_without_parameters_prints_no_params_section ... ok
+test text::text_form_is_deterministic ... ok
+test text::every_scalar_operation_prints_its_own_line ... ok
+test types::a_repeated_type_is_one_index_and_distinct_types_differ ... ok
+test types::a_tuple_of_one_list_twice_adds_three_nodes ... ok
+test types::a_form_has_the_code_of_the_design ... ok
+test types::every_interned_type_resolves_to_the_type_it_came_from ... ok
+test intrinsic::atk_native_verify_intrinsic ... ok
+test types::the_head_rows_stand_once_and_hold_what_names_a_type ... ok
+test v2_a_function_has_reachable_blocks_and_a_frame_for_its_operands ... ok
+test v3_every_name_exists ... ok
+test v4_operand_counts_and_environments_agree ... ok
+test verified_wraps_exactly_the_programs_that_verify ... ok
+test types::the_verifier_refuses_each_rejection_vector_by_its_own_rule ... ok
+test v1_roots_exist_and_take_only_the_entry_parameters ... ok
+test v4_scalar_classes_are_checked_through_transfers_and_joins ... ok
+test v5_a_consumed_operand_is_named_once ... ok
+test v6_a_loop_reaches_a_fixed_point ... ok
+test v6_a_slot_is_full_where_read_and_empty_where_written ... ok
+test v6_paths_that_disagree_leave_a_slot_unusable_until_it_is_dropped ... ok
+test types::the_interner_builds_no_table_the_verifier_refuses ... ok
+test types::the_limits_of_the_table_are_accepted_at_the_bound ... ok
+test types::the_table_is_held_before_any_function ... ok
+test fuzz::verify_never_panics_on_a_mutated_intrinsic ... ok
+test types::resolving_refuses_what_is_no_table ... ok
+test fuzz::verify_never_panics_on_mutated_programs ... ok
+test fuzz::verify_never_panics_on_a_mutated_type_table ... ok
+
+test result: ok. 62 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.37s
+
+     Running unittests src\lib.rs (target\debug\deps\vibra_fmt-9262ab817e4a12f0.exe)
+
+running 21 tests
+test source::tests::a_comment_breaks_the_declaration_and_moves_with_its_section ... ok
+test layout::tests::a_comment_breaks_its_group_and_every_group_around_it ... ok
+test source::tests::a_comment_inside_a_section_stays_with_its_token ... ok
+test source::tests::a_declaration_that_does_not_fit_has_one_section_per_line ... ok
+test source::tests::a_short_type_with_visibility_breaks ... ok
+test source::tests::an_anonymous_callable_breaks_like_a_declaration ... ok
+test source::tests::an_interface_member_with_takes_and_returns_breaks ... ok
+test layout::tests::a_force_breaks_every_group_around_it_and_writes_nothing ... ok
+test layout::tests::a_group_that_does_not_fit_is_one_entry_per_line ... ok
+test layout::tests::a_group_that_fits_is_one_line ... ok
+test layout::tests::exactly_the_limit_fits ... ok
+test source::tests::a_case_list_always_breaks ... ok
+test source::tests::a_callable_body_is_two_steps_in_and_empty_sections_are_removed ... ok
+test source::tests::a_declaration_with_only_of_stays_on_one_line ... ok
+test source::tests::a_nested_let_breaks_the_declaration ... ok
+test source::tests::a_guard_else_breaks_one_step_in_only_when_the_guard_does_not_fit ... ok
+test source::tests::members_follow_the_sections_and_do_comes_last ... ok
+test source::tests::of_leaves_the_opener_line_only_when_it_does_not_fit ... ok
+test source::tests::an_operand_keeps_its_token_order_and_its_anonymous_constructs ... ok
+test source::tests::sections_are_written_in_the_canonical_order ... ok
+test source::tests::the_comments_of_a_removed_empty_section_move_to_what_follows_it ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\it\main.rs (target\debug\deps\it-7ac1a39588893652.exe)
+
+running 64 tests
+test data::comments_stay_where_they_were_written ... ok
+test data::nothing_is_reordered_respelled_or_suffixed ... ok
+test data::whitespace_between_tokens_is_one_space_and_none_inside_brackets ... ok
+test expr::a_nested_let_breaks_every_construct_around_it ... ok
+test expr::a_value_that_fits_is_one_line ... ok
+test expr::comments_between_statements_are_kept ... ok
+test atom::layout_inside_a_part_is_removed ... ok
+test atom::a_comment_inside_a_part_moves_before_the_atom ... ok
+test atom::an_atom_is_printed_as_its_canonical_text ... ok
+test corpus::a_moved_section_keeps_the_tokens_and_a_lost_token_does_not ... ok
+test data::a_multi_line_string_breaks_its_form_and_keeps_its_bytes ... ok
+test data::a_recovered_document_is_returned_byte_for_byte ... ok
+test expr::a_comment_inside_any_group_is_laid_out ... ok
+test expr::a_let_keeps_else_at_the_end_of_the_initializer_line ... ok
+test expr::a_module_value_with_sections_is_one_line_when_it_fits ... ok
+test expr::a_multiline_match_has_each_case_one_step_in ... ok
+test expr::a_multiline_if_keeps_then_on_the_condition_line_and_else_alone ... ok
+test data::a_form_that_does_not_fit_is_one_entry_per_line ... ok
+test data::a_form_that_fits_is_one_line_and_keeps_its_spellings ... ok
+test fragment::an_atom_with_an_escape ... ok
+test fragment::an_atom_with_value_parts ... ok
+test fragment::an_escape_stays ... ok
+test fragment::layout_is_dropped ... ok
+test fragment::origin_to_ordinal ... ok
+test expr::only_a_document_with_a_diagnostic_is_returned_unchanged ... ok
+test expr::overflowing_arguments_are_one_per_line ... ok
+test expr::the_formatter_never_reorders_arguments_fields_entries_or_statements ... ok
+test fragment::a_recovered_document ... ok
+test fragment::a_multi_line_doc_string_keeps_its_line_endings ... ok
+test fragment::an_expression_node ... ok
+test fragment::application_and_projection ... ok
+test fragment::brackets_and_colons ... ok
+test fragment::doc_indentation_differs ... ok
+test fragment::a_comment_is_dropped ... ok
+test fragment::a_doc_string_stays ... ok
+test fragment::a_line_ending_inside_a_string ... ok
+test fragment::the_witness_vectors_body ... ok
+test source::a_callable_is_laid_out_section_by_section ... ok
+test source::a_block_in_a_guard_stays_in_the_guard ... ok
+test types::a_case_list_always_breaks ... ok
+test types::a_comment_breaks_the_type_and_stays_with_its_part ... ok
+test types::a_comment_inside_a_type_expression_breaks_its_bracket_form ... ok
+test source::a_use_is_one_line_with_one_trailing_newline ... ok
+test source::a_recovered_document_is_returned_byte_for_byte ... ok
+test source::the_formatter_moves_no_top_level_form ... ok
+test source::top_level_forms_are_separated_by_one_blank_line ... ok
+test types::a_standard_library_type_is_formatted_too ... ok
+test types::a_type_that_does_not_fit_has_one_part_per_line ... ok
+test types::a_type_that_fits_is_one_line ... ok
+test types::a_type_with_a_fault_is_returned_byte_for_byte ... ok
+test source::an_empty_module_formats_to_nothing ... ok
+test source::comments_stay_on_their_line_or_before_the_next_form ... ok
+test source::crlf_line_endings_become_lf ... ok
+test types::an_empty_given_is_removed ... ok
+test types::impl_blocks_and_associated_types_are_members ... ok
+test types::type_expressions_are_spaced_canonically ... ok
+test types::a_type_with_a_section_other_than_of_is_on_several_lines ... ok
+test types::sections_take_the_canonical_order_and_cases_keep_theirs ... ok
+test fragment::deep_nesting ... ok
+test types::deep_type_nesting_is_laid_out_without_recursion ... ok
+test expr::nested_anonymous_callables_and_types_are_formatted_on_a_small_stack ... ok
+test expr::deep_nesting_is_formatted_without_recursion ... ok
+test fragment::every_impl_target_has_one_text_from_the_formatter_and_the_reader ... ok
+test corpus::every_corpus_input_formats_idempotently_and_keeps_its_tokens ... ok
+
+test result: ok. 64 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.16s
+
+     Running unittests src\lib.rs (target\debug\deps\vibra_fs_scope-1e2c13c2d39e63aa.exe)
+
+running 6 tests
+test name::tests::a_character_with_a_long_uppercase_is_kept ... ok
+test name::tests::every_rejected_shape_is_denied ... ok
+test name::tests::plain_names_pass ... ok
+test name::tests::the_empty_request_is_valid ... ok
+test windows::tests::a_root_is_held_only_on_a_local_volume_that_reports_its_name ... ok
+test windows::tests::no_handle_is_inheritable ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests\it\main.rs (target\debug\deps\it-991c048bc8145247.exe)
+
+running 91 tests
+test attacks::alternate_stream ... ok
+test attacks::absolute_path_is_denied ... ok
+test attacks::a_hard_link_to_an_outside_file_reports_its_count ... ok
+test attacks::create_with_a_refused_leaf ... ok
+test attacks::atk_fs_replace_no_truncate ... ok
+test attacks::a_stem_in_simple_uppercase ... ok
+test attacks::atk_fs_case_alias ... ok
+test attacks::atk_fs_root_renamed ... ok
+test attacks::a_trailing_dot_or_space_is_denied ... ok
+test attacks::create_at_the_empty_path ... ok
+test attacks::atk_fs_file_symlink ... ok
+test attacks::atk_fs_create_over_alias ... ok
+test attacks::create_through_a_dangling_symlink_is_refused ... ok
+test attacks::each_reserved_stem ... ok
+test attacks::a_named_stream_is_denied ... ok
+test attacks::drive_relative_path_is_denied ... ok
+test attacks::missing_parent ... ok
+test attacks::every_operation_checks_every_name ... ok
+test attacks::list_a_file ... ok
+test attacks::dot_dot_escape_is_denied ... ok
+test attacks::replace_the_empty_path ... ok
+test attacks::name_profile ... ok
+test attacks::unc_path_is_denied ... ok
+test attacks::intermediate_symlink ... ok
+test attacks::a_separator_inside_a_component_is_denied ... ok
+test attacks::stat_a_link ... ok
+test children::a_stray_start_is_reported ... ok
+test attacks::verbatim_prefix_is_denied ... ok
+test controls::a_missing_root_is_not_found ... ok
+test attacks::read_the_empty_path ... ok
+test attacks::read_a_directory ... ok
+test controls::a_read_stops_at_its_count ... ok
+test controls::a_root_that_is_a_file_is_refused ... ok
+test controls::create_a_new_file ... ok
+test controls::a_failed_walk_reports_the_directories_it_opened ... ok
+test children::every_child_starts_through_start_child ... ok
+test controls::no_handle_kept_child ... ignored, run by `no_handle_kept` in a child process
+test controls::near_a_reserved_stem ... ok
+test controls::a_created_file_is_written_in_its_parent ... ok
+test controls::link_count_two ... ok
+test controls::link_count_one ... ok
+test controls::list_a_subdirectory ... ok
+test controls::the_empty_path_names_the_root ... ok
+test controls::the_parent_is_reported_before_creation ... ok
+test controls::stat_a_file ... ok
+test controls::stat_a_directory ... ok
+test controls::read_a_file ... ok
+test attacks::a_device_name_is_denied_and_nothing_is_created ... ok
+test publish::atk_publish_lock_identity ... ok
+test publish::atk_publish_hard_link_refused ... ok
+test publish::atk_publish_read_only_destination ... ok
+test publish::atk_publish_reader_keeps_old_bytes ... ok
+test publish::capability ... ok
+test publish::atk_publish_remove_follows_no_link ... ok
+test publish::child_process_helper ... ok
+test attacks::create_below_a_link ... ok
+test controls::opens_nested_directories_to_depth_three ... ok
+test publish::atk_publish_rename_needs_publish_creation ... ok
+test publish::atk_publish_symlink_refused ... ok
+test attacks::atk_fs_junction ... ok
+test publish::atk_publish_directory_created_once ... ok
+NOT RUN ATK-posix-create-no-replace: the adapter of this platform makes no POSIX call; the Windows rows of step 05 hold
+test seam::atk_posix_create_no_replace ... ok
+test publish::rename_into_another_directory_refused ... ok
+test publish::atk_publish_rename_no_replace ... ok
+test publish::directory_flush ... ok
+test publish::reserved_name_exists ... ok
+test publish::the_kept_handle_is_the_destination ... ok
+test publish::publish_creates ... ok
+test attacks::list_through_a_junction ... ok
+test publish::publish_replaces ... ok
+test attacks::a_root_that_is_a_junction_is_denied ... ok
+NOT RUN ATK-posix-cross-device-refused: the adapter of this platform makes no POSIX call; the Windows rows of step 05 hold
+NOT RUN ATK-posix-durability-calls: the adapter of this platform makes no POSIX call; the Windows rows of step 05 hold
+NOT RUN ATK-posix-exchange-undetected-recorded: the adapter of this platform makes no POSIX call; the Windows rows of step 05 hold
+NOT RUN ATK-posix-rename-needs-publish-creation: the adapter of this platform makes no POSIX call; the Windows rows of step 05 hold
+test seam::atk_posix_cross_device_refused ... ok
+NOT RUN ATK-posix-reserved-source-exchanged-identity: the adapter of this platform makes no POSIX call; the Windows rows of step 05 hold
+test seam::atk_posix_durability_calls ... ok
+NOT RUN ATK-posix-independent-scan: the adapter of this platform makes no POSIX call; the Windows rows of step 05 hold
+test seam::atk_posix_exchange_undetected_recorded ... ok
+test seam::atk_posix_rename_needs_publish_creation ... ok
+NOT RUN ATK-posix-remove-swapped-entry: the adapter of this platform makes no POSIX call; the Windows rows of step 05 hold
+test seam::atk_posix_reserved_source_exchanged_identity ... ok
+NOT RUN ATK-posix-seam-every-branch: the adapter of this platform makes no POSIX call; the Windows rows of step 05 hold
+test seam::atk_posix_independent_scan ... ok
+test seam::atk_posix_remove_swapped_entry ... ok
+test seam::atk_posix_seam_every_branch ... ok
+NOT RUN ATK-posix-uncertain-name-fails-closed: the adapter of this platform makes no POSIX call; the Windows rows of step 05 hold
+test seam::atk_posix_uncertain_name_fails_closed ... ok
+test publish::atk_publish_preflight_refusals ... ok
+test attacks::atk_fs_create_parent_swapped ... ok
+test controls::list_sorted ... ok
+test publish::atk_publish_alias_refused ... ok
+test publish::atk_publish_failure_before_rename ... ok
+test controls::a_root_on_a_remote_volume_is_unsupported ... ok
+test publish::atk_publish_lock_shared_exclusive ... ok
+test attacks::atk_fs_short_name ... ok
+test controls::replace_writes_in_place ... ok
+test attacks::atk_fs_swapped_junction ... ok
+test controls::no_handle_kept ... ok
+
+test result: ok. 90 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 3.23s
+
+     Running unittests src\lib.rs (target\debug\deps\vibra_host-8beeb5c2a647fa59.exe)
+
+running 7 tests
+test system::streams::tests::a_pipe_has_no_known_size ... ok
+test random::tests::splitmix64_vectors_for_a_second_seed ... ok
+test random::tests::splitmix64_vectors_for_seed_zero ... ok
+test random::tests::the_state_continues_across_calls_and_discards_unused_bytes ... ok
+test system::streams::tests::a_regular_file_reports_what_remains ... ok
+test system::fs::tests::each_adapter_error_has_its_case ... ok
+test system::fs::tests::a_failure_keeps_its_progress ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\it\main.rs (target\debug\deps\it-12636b3ac12454c8.exe)
+
+running 369 tests
+test broker::a_call_while_an_event_is_pending ... ok
+test broker::a_childs_own_limit ... ok
+test broker::a_driver_out_of_memory_is_memory_exhaustion ... ok
+test broker::a_permitted_read_completes_with_a_receipt_and_charges_its_size ... ok
+test broker::atk_policy_ancestor_dropped ... ok
+test broker::atk_counter_overflow ... ok
+test broker::atk_counter_partial_known ... ok
+test broker::atk_counter_size_refusal_holds_no_invocation ... ok
+test broker::atk_driver_ignores_gate ... ok
+test broker::atk_foreign_grant ... ok
+test broker::atk_forged_token ... ok
+test broker::atk_narrow_other_resource ... ok
+test broker::atk_counter_partial_unknown ... ok
+test broker::atk_driver_completion_class ... ok
+test broker::atk_counter_refund_unknown ... ok
+test broker::atk_counter_reservation_all_or_none ... ok
+test broker::atk_gate_create_on_real_parent ... ok
+test broker::atk_narrow_broader_policy ... ok
+test broker::atk_gate_replace_without_link_count ... ok
+test broker::a_receipt_of_another_context ... ok
+test broker::an_error_below_an_unpermitted_directory_is_denied ... ok
+test broker::atk_counter_invalid_text_charged ... ok
+test broker::atk_reserved_names_in_any_case_through_the_broker ... ok
+test broker::atk_stale_derived_grant ... ok
+test broker::atk_stale_grant ... ok
+test broker::consistent_completions_keep_their_class ... ok
+test broker::refund_when_known_unused ... ok
+test broker::gate_a_write_either_way ... ok
+test broker::env_name_inside_the_set ... ok
+test broker::env_name_outside_the_set ... ok
+test broker::gate_found_action ... ok
+test broker::gate_hard_link ... ok
+test broker::progress_above_the_reservation ... ok
+test broker::read_at_the_byte_limit ... ok
+test broker::read_of_a_hard_link ... ok
+test broker::gate_real_name_fails ... ok
+test broker::limit_with_none_leaves_the_bound ... ok
+test broker::limit_keeps_the_smaller ... ok
+test broker::limit_exceeded_dispatches_nothing ... ok
+test broker::metadata_counts_an_invocation_only ... ok
+test broker::read_over_the_byte_limit ... ok
+test broker::denied_before_the_adapter ... ok
+test broker::restrict_empty_suffix_is_an_invalid_policy ... ok
+test broker::result_above_the_room ... ok
+test broker::restrict_too_complex ... ok
+test broker::stdin_known_size_empty_at_zero ... ok
+test broker::stdin_known_size_over ... ok
+test broker::stdin_unsized_a_remaining_bound_below_the_count ... ok
+test broker::stdin_unsized_a_short_count ... ok
+test broker::stdin_unsized_nothing_remains ... ok
+test broker::stdin_unsized_within_the_count ... ok
+test broker::sub_of_a_missing_directory ... ok
+test broker::stdin_known_size_within ... ok
+test broker::stdin_text_unsized_below_one_scalar ... ok
+test broker::stdin_unsized_a_count_above_the_bound ... ok
+test broker::sub_rebases ... ok
+test broker::stdin_known_size_below_the_count ... ok
+test broker::settlement_reaches_every_ancestor ... ok
+test broker::siblings_share_the_parent ... ok
+test broker::write_with_neither_action ... ok
+test broker::wrong_operation_for_the_grant ... ok
+test broker::write_reserves_its_size ... ok
+test broker::the_parent_stays_valid ... ok
+test broker::sub_too_complex ... ok
+test fs::a_driver_where_the_adapter_is ... ok
+test fs::names_agree_with_the_adapter ... ok
+test fs::no_remove_and_no_rename ... ok
+test fs::on_disk::alias_that_passes ... ok
+test fs::on_disk::acquisition_failure ... ok
+test fs::on_disk::atk_fs_alias_name ... ok
+test fs::on_disk::atk_fs_create_denied_on_real_parent ... ok
+test fs::on_disk::acquisition_refusals ... ok
+test fs::on_disk::a_name_the_filesystem_cannot_interpret ... ok
+test fs::on_disk::denied_leaves_no_trace_on_disk ... ok
+test fs::on_disk::atk_fs_hard_link_replace ... ok
+test fs::on_disk::identity_and_release ... ok
+test fs::on_disk::create_exclusive ... ok
+test fs::on_disk::atk_fs_no_normalized_name ... ok
+test fs::on_disk::create_over_an_alias ... ok
+test fs::on_disk::create_in_the_checked_parent ... ok
+test fs::on_disk::no_parent_creation ... ok
+test fs::on_disk::a_missing_entry_below_a_permitted_directory_is_not_found ... ok
+test fs::on_disk::hard_link_read ... ok
+test fs::on_disk::invalid_text ... ok
+test fs::on_disk::each_operation ... ok
+test fs::on_disk::create_loses_a_race ... ok
+test fs::on_disk::atk_fs_existence_below_a_case_alias ... ok
+test fs::on_disk::read_a_directory ... ok
+test fs::on_disk::read_text_row ... ok
+test fs::the_mutation_scan_finds_each_form ... ok
+test fs::on_disk::list_needs_a_directory_rule ... ok
+test launch::refused_admission_starts_nothing ... ok
+test fs::on_disk::read_over_the_limit ... ok
+test fs::on_disk::symlink_leaf ... ok
+test launch::each_shared_ending_has_its_diagnostic ... ok
+test fs::on_disk::replace_only_new_file ... ok
+test launch::stopped_startup_never_enters_and_releases_every_acquisition ... ok
+test launch::the_sequence_scan_sees_paths_bare_names_globs_and_aliases ... ok
+test launch::watched_and_plain_runs_agree_including_a_refused_dispatch ... ok
+test fs::on_disk::stat_a_link ... ok
+test launch_data::a_reserved_word_names_no_leaf ... ok
+test launch_data::a_whole_rewrite_decodes_the_new_recipe ... ok
+test launch_data::an_origin_table_round_trips_in_the_order_of_its_rows ... ok
+test launch::the_reader_reads_what_the_writer_wrote ... ok
+test launch_data::capture_requires_one_matching_binding_per_parameter ... ok
+test launch_data::canonical_record_preserves_the_project_recipes_and_startup_order ... ok
+test launch_data::atk_native_launch_record_tampered ... ok
+test fs::on_disk::root_renamed ... ok
+test launch_data::constraints_override_name_order_but_keep_the_written_after_list ... ok
+test launch_data::decoded_plan_starts_as_the_original ... ok
+test fs::on_disk::sub_walks_from_the_root ... ok
+test launch_data::envelope_before_any_recipe ... ok
+test launch_data::recipe_decoder_requires_the_exact_canonical_bytes ... ok
+test launch_data::origin_bytes_that_are_not_the_canonical_table_are_refused ... ok
+test launch_data::parameter_order_survives_while_startup_orders_independent_leaves_by_name ... ok
+test fs::on_disk::a_root_that_is_a_junction_fails ... ok
+test launch_data::permuted_leaves_decode_to_a_different_shape_for_admission_to_refuse ... ok
+test launch_data::the_origins_digest_is_the_sha256_of_the_bytes_alone ... ok
+test launch_data::missing_or_cyclic_dependencies_reach_startup_admission_with_every_leaf ... ok
+test launch_data::no_ambient_read ... ok
+test policy::a_file_rule_children_is_one_further_name ... ok
+test policy::a_file_rule_grants_no_listing ... ok
+test policy::a_file_rule_names_its_fields_together ... ok
+test policy::a_directory_rule_tree_is_the_prefix_and_below ... ok
+test policy::a_directory_rule_children_is_one_name_further ... ok
+test policy::a_directory_rule_self_is_the_prefix ... ok
+test policy::a_file_rule_permits_only_its_actions ... ok
+test fs::on_disk::create_below_a_short_name_parent ... ok
+test policy::a_prefix_is_compared_by_names ... ok
+test policy::a_file_rule_tree_is_any_positive_number_of_names ... ok
+test policy::a_missing_field_is_an_error ... ok
+test policy::a_policy_of_depth_64_is_accepted_and_65_is_too_complex ... ok
+test policy::a_relative_path_checks_every_name ... ok
+test policy::a_suffix_accepts_exact_scalars_at_the_end ... ok
+test policy::an_empty_all_of_permits ... ok
+test policy::a_prefix_name_outside_the_profile_is_an_error ... ok
+test fs::on_disk::atk_fs_existence_below_a_short_name ... ok
+test policy::an_empty_any_of_permits_nothing ... ok
+test policy::an_empty_suffix_is_an_error ... ok
+test policy::a_policy_of_4096_nodes_and_entries_is_accepted ... ok
+test policy::atk_policy_rule_fields_crossed ... ok
+test policy::a_policy_of_4097_nodes_and_entries_is_too_complex ... ok
+test fs::on_disk::short_name_row ... ok
+test policy::an_unknown_field_is_an_error ... ok
+test policy::an_unknown_kind_is_an_error ... ok
+test policy::an_unknown_version_is_an_error ... ok
+test policy::decode_a_file_rule ... ok
+test policy::equal_meanings_may_hash_differently ... ok
+test policy::equal_normal_forms_have_one_hash ... ok
+test policy::each_narrowing_of_the_ancestry_adds_one_level ... ok
+test policy::exact_names ... ok
+test policy::name_tests_combine_with_all_of_and_any_of ... ok
+test policy::normalize_flattens_nested_wrappers_of_one_kind ... ok
+test policy::none_permits_nothing ... ok
+test policy::normalize_keeps_the_order_of_a_prefix ... ok
+test policy::normalize_name_tests_like_expressions ... ok
+test policy::normalize_removes_duplicates_and_single_item_wrappers ... ok
+test policy::normalize_sorts_sets ... ok
+test fs::on_disk::junction_component ... ok
+test fs::on_disk::replace_in_place ... ok
+test policy::stat_covers_the_kind_of_its_rule ... ok
+test policy::the_family_http_is_reserved ... ok
+test policy::the_hash_is_sha256_over_the_canonical_bytes ... ok
+test fs::on_disk::list_sorted ... ok
+test recipe::a_directory_without_a_policy ... ok
+test recipe::a_policy_on_another_provider ... ok
+test recipe::a_resource_of_a_kind_the_provider_does_not_accept ... ok
+test recipe::a_source_that_is_no_leaf ... ok
+test recipe::a_variable_outside_the_sources_names ... ok
+test recipe::a_policy_with_another_root ... ok
+test policy::the_count_is_taken_after_normalization ... ok
+test recipe::a_provider_that_cannot_issue_the_type ... ok
+test recipe::a_recipe_with_reordered_policy_items_has_one_identity ... ok
+test recipe::after_lacks_the_source ... ok
+test recipe::an_after_cycle_is_reported_at_the_later_edge ... ok
+test recipe::after_names_leaves_once ... ok
+test recipe::an_argument_source_of_the_wrong_type ... ok
+test recipe::the_chapters_example_recipes_have_these_bytes_and_identities ... ok
+test recipe::every_provider_validates_each_grant_type_and_resource_kind ... ok
+test recipe::the_identity_covers_the_limits_and_after ... ok
+test recipe::the_provider_table_is_the_chapters ... ok
+test recipe::the_resource_records_write_kind_first ... ok
+test root_data::a_frame_is_read_as_written_on_one_line ... ok
+test root_data::a_root_record_is_read_as_written_and_is_no_launch_record ... ok
+test recipe::the_order_follows_after ... ok
+test recipe::the_order_is_by_spelling ... ok
+test recipe::the_order_recomputes_readiness_after_each_leaf ... ok
+test root_data::the_status_of_an_ending_is_fixed ... ok
+test root_data::a_test_frame_has_one_report_for_each_test_of_its_table ... ok
+test startup::a_failed_release_is_one_log_line ... ok
+test startup::a_plan_names_the_operations_its_startup_performs ... ok
+test root_data::the_host_of_a_root_refuses_every_request ... ok
+test root_data::bytes_that_are_no_root_record_are_rejected_by_their_field ... ok
+test startup::a_refusal_of_a_never_refusing_issuer_is_a_failure ... ok
+test startup::a_source_leaf_is_never_bound_absent ... ok
+test launch_data::policy_shapes_and_normal_form_boundaries ... ok
+test startup::a_startup_read_is_committed_after_use ... ok
+test startup::arguments_that_are_not_unicode_are_a_failure ... ok
+test startup::admission_order ... ok
+test startup::admission_without_a_driver ... ok
+test startup::all_acquired ... ok
+test startup::a_variable_that_is_not_unicode_is_a_refusal ... ok
+test startup::admission_finds_missing_extra_and_optionality ... ok
+test startup::an_unused_grant_is_admitted ... ok
+test startup::atk_acquire_then_fail_leaks_nothing ... ok
+test launch_data::bounds_before_allocation ... ok
+test startup::atk_admit_entry_row_outside_ceiling ... ok
+test startup::atk_admit_leaf_interface_mismatch ... ok
+test startup::atk_admit_startup_read_outside_ceiling ... ok
+test startup::atk_startup_failure_not_none ... ok
+test startup::atk_startup_read_malformed_reply ... ok
+test startup::atk_plan_provider_mismatch ... ok
+test startup::atk_released_derived_grant ... ok
+test startup::atk_released_grant ... ok
+test startup::atk_trap_during_startup ... ok
+test startup::each_directory_refusal ... ok
+test startup::order_by_spelling ... ok
+test startup::release_invalidates_first ... ok
+test startup::release_appends_nothing ... ok
+test startup::recipe_identity_of_each_binding ... ok
+test startup::projection_of_a_leaf ... ok
+test startup::release_on_drop ... ok
+test startup::refused_optional ... ok
+test startup::refused_required ... ok
+test startup::release_after_a_failed_startup ... ok
+test startup::the_next_invocation ... ok
+test startup::unlisted_read_error ... ok
+test startup::v2_grant_release_order ... ok
+test startup::v2_grant_release_status ... ok
+test startup::v2_grant_startup_failed_optional ... ok
+test system::argument_not_unicode ... ok
+test startup::startup_invocations ... ok
+test startup::v2_grant_startup_read_counts ... ok
+test startup::v2_grant_startup_read_limit_fails ... ok
+test system::atk_driver_absent_at_admission ... ok
+test system::atk_posix_directory_leaf_admitted ... ok
+test system::arguments_exact ... ok
+test system::construction_reads_nothing ... ok
+test startup::v2_grant_startup_order_permuted ... ok
+test system::identities ... ok
+test launch_data::atk_native_recipe_roundtrip ... ok
+test system::random_allocation_refused_is_memory_exhaustion ... ok
+test launch::atk_launch_sequence_single ... ok
+test system::random_huge_count ... ok
+test system::stdin_by_count_a_pipe ... ok
+test system::random_over_the_limit ... ok
+test system::stdin_a_file_of_known_size ... ok
+test system::random_count ... ok
+test system::stdin_an_empty_file_at_zero ... ok
+test system::atk_no_process_exit ... ok
+test system::stdin_invalid_text ... ok
+test system::stdin_past_the_limit_a_pipe ... ok
+test system::stdin_read_error ... ok
+test system::stdin_release_gives_back_the_kept_bytes ... ok
+test system::monotonic_clock_process ... ok
+test system::stdin_text_window_inside_a_scalar ... ok
+test system::stdin_within_the_limit_a_pipe ... ok
+test system::stdin_text_scalar_cut_off_by_the_end ... ok
+test system::stdin_text_unsized_below_one_scalar ... ok
+test system::stdin_text ... ok
+test system::stdin_text_at_a_scalar_boundary ... ok
+test system::stdin_text_below_a_scalar ... ok
+test system::stdout_closed ... ok
+test system::variable_absent ... ok
+test system::variable_name_unholdable ... ok
+test system::variable_not_unicode ... ok
+test system::wall_clock_process ... ok
+test test_world::a_conflicting_fixture_issues_nothing ... ok
+test test_world::a_context_over_another_driver_has_no_test_root ... ok
+test system::stdout_partial_failure_known ... ok
+test system::stdout_partial_failure_unknown ... ok
+test system::stdout_whole_value ... ok
+test system::stream_absent ... ok
+test system::the_process_end_scan_finds_each_form ... ok
+test system::variable_present ... ok
+test trace::a_completed_denial_is_one_event ... ok
+test trace::a_directory_grant_projects_the_hash_of_its_normal_form ... ok
+test trace::a_denial_before_the_adapter_appends_nothing ... ok
+test test_world::a_foreign_world_and_its_grants_are_invalid_host_values ... ok
+test test_world::a_member_with_arguments_it_does_not_take_is_an_invalid_host_value ... ok
+test test_world::members_share_the_environment_clocks_and_random_and_make_new_streams ... ok
+test test_world::the_test_root_performs_no_host_operation ... ok
+test trace::a_failed_leaf_records_its_failure ... ok
+test trace::a_grant_at_its_bound_appends_nothing ... ok
+test test_world::atk_test_world_op_on_leaf ... ok
+test test_world::directory_issues_six_roots_in_field_name_order ... ok
+test test_world::each_directory_root_has_the_policy_of_the_chapter ... ok
+test trace::a_size_refusal_at_the_gate_has_no_receipt_and_no_event ... ok
+test trace::a_limited_grant_projects_the_bound_it_sets ... ok
+test trace::a_refused_optional_leaf_has_no_grant_and_no_failure ... ok
+test trace::a_startup_read_has_no_parent ... ok
+test trace::a_stream_grant_projects_no_policy_and_no_limits ... ok
+test trace::a_restricted_grant_projects_its_effective_policy ... ok
+test trace::an_acquired_leaf_is_the_startup_event_of_the_example ... ok
+test trace::a_trace_round_trips ... ok
+test trace::an_event_names_the_bound_driver ... ok
+test trace::an_unknown_field_of_a_host_event_is_rejected ... ok
+test trace::every_rule_after_restrict_and_sub_names_the_leaf ... ok
+test root_data::bytes_that_are_no_frame_are_rejected_by_their_field ... ok
+test trace::every_rule_of_a_test_world_grant_names_the_test_world ... ok
+test trace::narrowing_keeps_the_origin_and_the_root ... ok
+test trace::atk_trace_uncommitted_no_event ... ok
+test trace::events_are_in_completion_order ... ok
+test trace::one_completed_call_is_the_host_event_of_the_example ... ok
+test trace::the_declaration_identity_holds_the_chapter_test_vector ... ok
+test trace::an_unknown_kind_is_kept_as_opaque_data ... ok
+test trace::an_unknown_outcome_is_one_event ... ok
+test trace::an_unknown_source_origin_is_absent ... ok
+test trace::atk_trace_commit_once ... ok
+test trace::two_roots_have_two_ordinals ... ok
+test world::a_refused_create_leaves_the_copy ... ok
+test world::a_refused_replace_leaves_the_copy ... ok
+test trace::atk_trace_decode_grants_nothing ... ok
+test trace::the_drivers_are_sorted_by_provider ... ok
+test trace::the_fields_of_a_host_event_are_in_the_chapter_order ... ok
+test world::arguments ... ok
+test trace::the_json_projection_gives_each_field_its_own_member ... ok
+test world::atk_no_redispatch_on_error ... ok
+test world::atk_driver_error_not_fault ... ok
+test world::absent_file ... ok
+test world::clock_with_one_member ... ok
+test world::clock_with_no_member ... ok
+test world::fixed_path_relative ... ok
+test world::gate_before_content ... ok
+test world::implied_ancestors ... ok
+test world::progress_is_measured ... ok
+test world::file_and_directory_conflict ... ok
+test world::fixed_path_absent ... ok
+test world::list ... ok
+test world::list_a_file ... ok
+test world::monotonic_clock ... ok
+test world::monotonic_overflow ... ok
+test world::path_not_canonical ... ok
+test world::decode_the_example ... ok
+test world::decode_the_minimum ... ok
+test world::random_vector ... ok
+test world::read_bytes ... ok
+test world::root_as_a_file ... ok
+test world::read_text ... ok
+test world::read_invalid_text ... ok
+test world::random_zero ... ok
+test world::stat ... ok
+test world::stdin_text_takes_whole_scalars ... ok
+test world::read_a_directory ... ok
+test world::stdin_reports_its_size ... ok
+test world::stdin_text_below_a_scalar ... ok
+test world::stdin_by_count ... ok
+test world::stdin_invalid_text ... ok
+test world::stdin_once ... ok
+test world::stdout_order ... ok
+test world::wall_clock ... ok
+test world::the_worlds_identity ... ok
+test world::write_creates ... ok
+test world::write_replaces ... ok
+test world::unknown_field ... ok
+test world::unholdable_name ... ok
+test world::unsuffixed_integer ... ok
+test world::variable_present_absent ... ok
+test root_data::a_record_whose_table_does_not_fit_its_root_is_rejected ... ok
+test world::version_1 ... ok
+test world::write_without_a_parent ... ok
+test root_data::a_test_frame_whose_reports_do_not_fit_its_table_is_rejected ... ok
+test policy::a_deep_expression_is_walked_without_recursion ... ok
+test broker::deep_ancestry ... ok
+test root_data::a_test_record_names_its_table_in_discovery_order ... ok
+test policy::a_deep_input_of_single_item_wrappers_normalizes_to_its_item ... ok
+test launch_data::the_bounds_of_an_origin_table_are_checked_before_its_rows ... ok
+test broker::counters_against_a_model ... ok
+test policy::a_deep_input_is_too_complex_without_overflow ... ok
+
+test result: ok. 369 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.58s
+
+     Running unittests src\lib.rs (target\debug\deps\vibra_interp-3dd45f2fcf3aef90.exe)
+
+running 11 tests
+test host::tests::host_body_with_a_model_receiver ... ok
+test host::tests::commit_follows_the_continuation ... ok
+test evaluate::tests::a_member_of_the_world_is_charged_the_call_and_the_data_it_places ... ok
+test evaluate::tests::a_read_is_charged_the_call_and_each_byte_read ... ok
+test host::tests::a_narrowing_intrinsic_with_a_model_receiver ... ok
+test host::tests::a_narrowing_without_a_context_is_unavailable ... ok
+test intrinsics::tests::the_grant_rows_are_not_pure_rows ... ok
+test plan::tests::a_host_body_without_a_context_is_unavailable ... ok
+test evaluate::tests::a_write_is_charged_the_call_and_each_byte_written ... ok
+test evaluate::tests::the_data_returned_is_charged_and_the_names_of_resources_are_not ... ok
+test host::tests::a_host_built_value_is_accounted_whole ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\it\main.rs (target\debug\deps\it-8e638c1d46ba5e86.exe)
+
+running 377 tests
+test evaluation::ensures_else_checks_the_candidate_once_and_returns_the_consequence_unchecked ... ok
+test evaluation::declared_constructions_evaluate_operands_in_written_order ... ok
+test evaluation::evaluation_order_is_callee_positional_then_labelled_as_written ... ok
+test evaluation::let_else_runs_only_the_fallback_when_the_pattern_fails ... ok
+test evaluation::a_bare_where_leaves_no_check ... ok
+test evaluation::a_folded_false_requires_still_evaluates_the_arguments ... ok
+test evaluation::an_unwritten_label_takes_the_callees_default ... ok
+test evaluation::let_else_binds_on_a_match_and_runs_only_the_fallback_otherwise ... ok
+test depth::an_ordinary_call_of_a_closure_returns_to_its_caller ... ok
+test evaluation::a_module_value_is_evaluated_once ... ok
+test depth::a_try_keeps_a_call_out_of_tail_position ... ok
+test evaluation::match_runs_the_first_arm_that_matches ... ok
+test evaluation::match_takes_products_and_lists_apart ... ok
+test evaluation::products_evaluate_operands_in_written_order ... ok
+test evaluation::try_propagates_err_and_unwraps_ok ... ok
+test evaluation::reading_a_module_value_during_its_evaluation_traps ... ok
+test depth::a_pending_ensures_keeps_a_call_out_of_tail_position ... ok
+test evaluation::requires_else_skips_the_body_and_the_ensures ... ok
+test host::a_host_call ... ok
+test host::a_fault_of_the_commit_is_the_trap ... ok
+test host::a_forwarding_model_narrows_its_grant ... ok
+test host::a_refusal_the_operation_never_gives_is_the_trap ... ok
+test host::a_reply_the_budget_cannot_hold_is_the_host_event ... ok
+test evaluation::try_propagates_none_and_unwraps_some ... ok
+test evaluation::v9_a_call_through_a_closure_value_binds_its_defaults ... ok
+test evaluation::where_else_gives_a_result ... ok
+test host::an_entry_argument_that_does_not_fit_is_the_trap ... ok
+test host::an_error_of_another_type_is_a_reply_of_the_wrong_shape ... ok
+test host::an_error_reply ... ok
+test host::atk_encode_grant ... ok
+test host::entry_result ... ok
+test host::fault_from_context ... ok
+test host::first_invocation_of_an_entry ... ok
+test host::atk_exhaustion_in_the_window_before_the_commit ... ok
+test host::each_argument_form ... ok
+test host::each_result_form ... ok
+test host::entry_arguments ... ok
+test host::atk_trap_on_each_side_of_the_commit ... ok
+test host::atk_ambient_read_in_interp ... ok
+test host::atk_broker_no_charge_without_await ... ok
+test host::grant_receiver_through_interface_value ... ok
+test host::grant_captured_in_a_closure ... ok
+test host::invalid_path_from_a_narrowing_is_the_trap ... ok
+test host::invocation_and_parent ... ok
+test host::limit_on_a_grant ... ok
+test depth::unbounded_recursion_is_memory_exhaustion_a_host_event ... ok
+test host::parent_across_a_tail_await ... ok
+test host::reply_of_wrong_shape ... ok
+test host::narrowing_on_a_model ... ok
+test host::no_context ... ok
+test host::restrict_on_a_grant ... ok
+test host::the_room_of_a_request ... ok
+test host::v2_runtime_await_twice_two_events ... ok
+test host::memory_fault ... ok
+test host::model_receiver ... ok
+test host::narrowing_is_no_invocation ... ok
+test host::restrict_refused ... ok
+test host::source_origin ... ok
+test host::sub_on_a_grant ... ok
+test host::test_world_output ... ok
+test host::test_world_row ... ok
+test intrinsics::a_grant_row_without_a_context_is_no_value ... ok
+test intrinsics::assert_equal ... ok
+test intrinsics::assert_equal_of_an_unobservable_operand_is_an_observation_failure ... ok
+test intrinsics::assert_false ... ok
+test intrinsics::assert_true ... ok
+test intrinsics::an_assertion_in_a_run_or_an_evaluation_is_an_invalid_checked_program ... ok
+test intrinsics::bytes_from_list ... ok
+test intrinsics::bytes_to_list ... ok
+test intrinsics::dict_entries ... ok
+test intrinsics::dict_from_list ... ok
+test intrinsics::dict_next ... ok
+test intrinsics::char_to_u32 ... ok
+test intrinsics::bytes_length ... ok
+test intrinsics::char_from_u32 ... ok
+test intrinsics::bytes_slice ... ok
+test intrinsics::bytes_equal ... ok
+test intrinsics::bytes_concat ... ok
+test intrinsics::every_registry_row_has_a_test_named_after_its_wire_symbol ... ok
+test intrinsics::f32_equal ... ok
+test intrinsics::f32_add ... ok
+test intrinsics::f32_div ... ok
+test intrinsics::f32_mul ... ok
+test intrinsics::f32_neg ... ok
+test intrinsics::f32_compare_total ... ok
+test intrinsics::f32_sub ... ok
+test intrinsics::f64_sub ... ok
+test intrinsics::f64_neg ... ok
+test intrinsics::f64_compare_total ... ok
+test intrinsics::f64_add ... ok
+test intrinsics::f32_parse ... ok
+test intrinsics::f32_to_str ... ok
+test intrinsics::f64_mul ... ok
+test intrinsics::grant_limit ... ok
+test intrinsics::f64_to_str ... ok
+test intrinsics::f64_div ... ok
+test intrinsics::f64_parse ... ok
+test intrinsics::grant_sub ... ok
+test intrinsics::grant_restrict ... ok
+test intrinsics::f64_equal ... ok
+test intrinsics::i16_add ... ok
+test intrinsics::i16_add_checked ... ok
+test intrinsics::fs_valid_names ... ok
+test intrinsics::i16_neg ... ok
+test intrinsics::i16_neg_checked ... ok
+test intrinsics::i16_parse ... ok
+test intrinsics::i16_mul_checked ... ok
+test intrinsics::i16_rem_checked ... ok
+test intrinsics::i16_compare ... ok
+test intrinsics::i16_div_checked ... ok
+test intrinsics::i16_mul ... ok
+test intrinsics::i16_shift_left ... ok
+test intrinsics::i16_to_i32 ... ok
+test intrinsics::i16_to_i64 ... ok
+test intrinsics::i16_equal ... ok
+test intrinsics::i16_shift_left_checked ... ok
+test intrinsics::i16_to_u8 ... ok
+test intrinsics::i16_sub_checked ... ok
+test intrinsics::i16_to_u32 ... ok
+test intrinsics::i16_to_u16 ... ok
+test intrinsics::i16_to_i8 ... ok
+test intrinsics::i16_to_u64 ... ok
+test intrinsics::i16_to_str ... ok
+test intrinsics::i16_shift_right_checked ... ok
+test intrinsics::i16_sub ... ok
+test intrinsics::i32_add ... ok
+test intrinsics::i16_shift_right ... ok
+test intrinsics::i32_add_checked ... ok
+test intrinsics::i32_equal ... ok
+test intrinsics::i32_mul ... ok
+test intrinsics::i32_div_checked ... ok
+test intrinsics::i32_mul_checked ... ok
+test intrinsics::i32_neg ... ok
+test intrinsics::i32_compare ... ok
+test intrinsics::i32_neg_checked ... ok
+test intrinsics::i32_parse ... ok
+test intrinsics::i32_shift_left ... ok
+test intrinsics::i32_shift_left_checked ... ok
+test intrinsics::i32_shift_right ... ok
+test intrinsics::i32_shift_right_checked ... ok
+test intrinsics::i32_sub ... ok
+test intrinsics::i32_to_i16 ... ok
+test intrinsics::i32_to_i64 ... ok
+test intrinsics::i32_to_i8 ... ok
+test intrinsics::i32_to_str ... ok
+test intrinsics::i32_sub_checked ... ok
+test intrinsics::i32_to_u16 ... ok
+test intrinsics::i32_to_u32 ... ok
+test intrinsics::i32_to_u64 ... ok
+test intrinsics::i32_rem_checked ... ok
+test intrinsics::i64_add ... ok
+test intrinsics::i32_to_u8 ... ok
+test intrinsics::i64_add_checked ... ok
+test intrinsics::i64_compare ... ok
+test intrinsics::i64_equal ... ok
+test intrinsics::i64_div_checked ... ok
+test intrinsics::i64_neg_checked ... ok
+test intrinsics::i64_mul ... ok
+test intrinsics::i64_neg ... ok
+test intrinsics::i64_shift_left ... ok
+test intrinsics::i64_rem_checked ... ok
+test intrinsics::i64_mul_checked ... ok
+test intrinsics::i64_shift_left_checked ... ok
+test intrinsics::i64_parse ... ok
+test intrinsics::i64_shift_right ... ok
+test intrinsics::i64_to_i32 ... ok
+test intrinsics::i64_to_i8 ... ok
+test intrinsics::i64_to_str ... ok
+test intrinsics::i64_to_u32 ... ok
+test intrinsics::i64_to_u64 ... ok
+test intrinsics::i64_shift_right_checked ... ok
+test intrinsics::i64_to_u8 ... ok
+test intrinsics::i64_to_i16 ... ok
+test intrinsics::i64_sub_checked ... ok
+test intrinsics::i64_to_u16 ... ok
+test intrinsics::i64_sub ... ok
+test intrinsics::i8_add ... ok
+test intrinsics::i8_add_checked ... ok
+test intrinsics::i8_neg ... ok
+test intrinsics::i8_neg_checked ... ok
+test intrinsics::i8_parse ... ok
+test intrinsics::i8_mul ... ok
+test intrinsics::i8_mul_checked ... ok
+test intrinsics::i8_shift_left ... ok
+test intrinsics::i8_equal ... ok
+test intrinsics::i8_div_checked ... ok
+test intrinsics::i8_sub ... ok
+test intrinsics::i8_shift_left_checked ... ok
+test intrinsics::i8_sub_checked ... ok
+test intrinsics::i8_shift_right ... ok
+test intrinsics::i8_shift_right_checked ... ok
+test intrinsics::i8_to_i16 ... ok
+test intrinsics::i8_to_i64 ... ok
+test intrinsics::i8_to_i32 ... ok
+test intrinsics::i8_rem_checked ... ok
+test intrinsics::i8_compare ... ok
+test depth::a_tail_call_of_a_contract_member_replaces_the_activation ... ok
+test intrinsics::list_next ... ok
+test intrinsics::list_slice ... ok
+test intrinsics::str_concat ... ok
+test intrinsics::i8_to_str ... ok
+test intrinsics::i8_to_u16 ... ok
+test intrinsics::i8_to_u32 ... ok
+test intrinsics::i8_to_u64 ... ok
+test intrinsics::list_fold ... ok
+test intrinsics::list_length ... ok
+test intrinsics::i8_to_u8 ... ok
+test intrinsics::list_append ... ok
+test intrinsics::list_concat ... ok
+test intrinsics::str_equal ... ok
+test intrinsics::str_from_chars ... ok
+test intrinsics::str_to_chars ... ok
+test intrinsics::str_to_utf8 ... ok
+test intrinsics::str_from_utf8 ... ok
+test intrinsics::str_length ... ok
+test intrinsics::str_slice ... ok
+test intrinsics::u16_add ... ok
+test intrinsics::u16_compare ... ok
+test intrinsics::u16_div_checked ... ok
+test intrinsics::u16_equal ... ok
+test intrinsics::u16_mul ... ok
+test intrinsics::u16_mul_checked ... ok
+test intrinsics::u16_add_checked ... ok
+test intrinsics::u16_shift_left_checked ... ok
+test intrinsics::u16_shift_right ... ok
+test intrinsics::u16_parse ... ok
+test intrinsics::u16_shift_left ... ok
+test intrinsics::u16_rem_checked ... ok
+test intrinsics::u16_shift_right_checked ... ok
+test intrinsics::u16_sub ... ok
+test intrinsics::u16_sub_checked ... ok
+test intrinsics::u16_to_u32 ... ok
+test intrinsics::u16_to_u64 ... ok
+test intrinsics::u16_to_i16 ... ok
+test intrinsics::u16_to_i32 ... ok
+test intrinsics::u16_to_i8 ... ok
+test intrinsics::u16_to_i64 ... ok
+test intrinsics::u16_to_str ... ok
+test intrinsics::u16_to_u8 ... ok
+test intrinsics::u32_add ... ok
+test intrinsics::u32_shift_right ... ok
+test intrinsics::u32_shift_right_checked ... ok
+test intrinsics::u32_add_checked ... ok
+test intrinsics::u32_compare ... ok
+test intrinsics::u32_div_checked ... ok
+test intrinsics::u32_equal ... ok
+test intrinsics::u32_mul ... ok
+test intrinsics::u32_shift_left ... ok
+test intrinsics::u32_shift_left_checked ... ok
+test intrinsics::u32_mul_checked ... ok
+test intrinsics::u32_parse ... ok
+test intrinsics::u32_rem_checked ... ok
+test intrinsics::u32_sub ... ok
+test intrinsics::u32_to_str ... ok
+test intrinsics::u32_sub_checked ... ok
+test intrinsics::u32_to_i16 ... ok
+test intrinsics::u32_to_u16 ... ok
+test intrinsics::u32_to_u64 ... ok
+test intrinsics::u32_to_i32 ... ok
+test intrinsics::u32_to_i64 ... ok
+test intrinsics::u32_to_i8 ... ok
+test intrinsics::u64_shift_left_checked ... ok
+test intrinsics::u64_add ... ok
+test intrinsics::u64_add_checked ... ok
+test intrinsics::u64_compare ... ok
+test intrinsics::u64_div_checked ... ok
+test intrinsics::u64_equal ... ok
+test intrinsics::u32_to_u8 ... ok
+test intrinsics::u64_rem_checked ... ok
+test intrinsics::u64_shift_left ... ok
+test intrinsics::u64_mul ... ok
+test intrinsics::u64_mul_checked ... ok
+test intrinsics::u64_parse ... ok
+test intrinsics::u64_shift_right ... ok
+test intrinsics::u64_shift_right_checked ... ok
+test intrinsics::u64_sub ... ok
+test intrinsics::u64_sub_checked ... ok
+test intrinsics::u64_to_i8 ... ok
+test intrinsics::u64_to_str ... ok
+test intrinsics::u64_to_i16 ... ok
+test intrinsics::u64_to_i32 ... ok
+test intrinsics::u64_to_i64 ... ok
+test intrinsics::u64_to_u16 ... ok
+test intrinsics::u64_to_u8 ... ok
+test intrinsics::u64_to_u32 ... ok
+test intrinsics::u8_shift_left ... ok
+test intrinsics::u8_shift_left_checked ... ok
+test intrinsics::u8_shift_right ... ok
+test intrinsics::u8_add ... ok
+test intrinsics::u8_add_checked ... ok
+test intrinsics::u8_compare ... ok
+test intrinsics::u8_div_checked ... ok
+test intrinsics::u8_parse ... ok
+test intrinsics::u8_rem_checked ... ok
+test intrinsics::u8_equal ... ok
+test intrinsics::u8_mul ... ok
+test intrinsics::u8_mul_checked ... ok
+test intrinsics::u8_shift_right_checked ... ok
+test intrinsics::u8_to_i64 ... ok
+test intrinsics::u8_to_i8 ... ok
+test intrinsics::u8_sub ... ok
+test intrinsics::u8_sub_checked ... ok
+test intrinsics::u8_to_i16 ... ok
+test intrinsics::u8_to_i32 ... ok
+test intrinsics::u8_to_str ... ok
+test observation::an_interface_value_is_observed_with_its_held_observation ... ok
+test intrinsics::u8_to_u32 ... ok
+test intrinsics::u8_to_u64 ... ok
+test observation::a_declared_record_is_observed_canonically ... ok
+test observation::a_dict_is_in_key_order_with_the_later_duplicate_value ... ok
+test observation::a_float_parse_that_rounds_to_infinity_is_out_of_range ... ok
+test intrinsics::u8_to_u16 ... ok
+test observation::a_wrapper_is_observed_canonically ... ok
+test observation::an_interface_value_holding_a_closure_is_an_observation_error ... ok
+test observation::a_lookup_out_of_range_or_of_a_missing_key_is_none ... ok
+test observation::a_non_finite_float_is_observed_as_the_non_finite_record ... ok
+test observation::a_variant_is_observed_canonically ... ok
+test observation::checked_arithmetic_gives_results ... ok
+test observation::float_text_is_canonical ... ok
+test plans::a_plan_captured_by_a_closure ... ok
+test plans::a_plan_through_a_record ... ok
+test observation::nan_is_canonical_for_comparison_and_observation ... ok
+test observation::saturating_arithmetic_clamps ... ok
+test observation::structural_keys_order_component_wise ... ok
+test plans::a_plan_as_a_result_has_no_observation ... ok
+test plans::a_plan_behind_an_interface_value_has_no_observation ... ok
+test plans::a_tail_await_has_its_parent ... ok
+test plans::atk_interp_await_in_pure_frame ... ok
+test plans::await_runs ... ok
+test plans::await_twice ... ok
+test plans::build_does_not_run ... ok
+test plans::ensures_else_runs_on_await ... ok
+test plans::requires_else_runs_on_each_await ... ok
+test plans::operands_are_evaluated_in_written_order_at_application ... ok
+test plans::requires_else_does_not_run_at_build ... ok
+test soundness::v10_a_frame_larger_than_the_budget_is_not_built ... ok
+test soundness::v10_the_largest_slot_count_validates_and_exhausts_the_budget ... ok
+test soundness::v11_a_self_result_as_deep_as_the_bound_is_reboxed_on_a_small_stack ... ok
+test soundness::v2_a_compound_input_larger_than_the_budget_exhausts_it ... ok
+test soundness::v4_a_constant_breaking_its_invariant_is_rejected ... ok
+test soundness::v4_a_default_breaking_its_invariant_is_rejected ... ok
+test soundness::v2_a_literal_larger_than_the_budget_exhausts_it ... ok
+test soundness::v2_an_input_larger_than_the_budget_exhausts_it ... ok
+test soundness::v4_an_input_breaking_its_invariant_is_an_invalid_host_value ... ok
+test soundness::v4_an_input_interface_or_function_value_fits_its_type ... ok
+test soundness::v7_a_value_no_arm_matches_is_a_defect ... ok
+test soundness::v8_a_constant_dict_out_of_key_order_is_rejected ... ok
+test soundness::v8_an_input_dict_out_of_key_order_is_an_invalid_host_value ... ok
+test test_limits::a_probed_body_runs_within_its_limits ... ok
+test depth::a_tail_call_through_a_closure_replaces_the_activation ... ok
+test tests_and_dispatch::a_default_member_runs_with_its_calls_receiver ... ok
+test tests_and_dispatch::a_self_result_is_reboxed ... ok
+test tests_and_dispatch::a_proc_is_unavailable ... ok
+test test_limits::a_memory_budget_alone_bounds_no_work ... ok
+test test_limits::the_reduction_limit_is_exact ... ok
+test tests_and_dispatch::an_interface_value_carries_its_implementation ... ok
+test tests_and_dispatch::an_evaluation_that_exhausts_its_memory_reaches_the_memory_limit ... ok
+test tests_and_dispatch::dispatch_selects_the_implementation_of_the_receivers_type ... ok
+test plans::unbounded_await_recursion_exhausts_memory ... ok
+test tests_and_dispatch::the_reduction_count_is_the_evaluation_limit ... ok
+test soundness::v11_an_evaluation_with_a_type_too_deep_is_rejected ... ok
+test plans::tail_awaits_fit_a_small_budget ... ok
+test plans::return_await_in_tail_position_reuses_the_activation ... ok
+test host::deep_await_chain ... ok
+test depth::a_tail_call_through_an_interface_value_replaces_the_activation ... ok
+test plans::plan_memory_is_accounted ... ok
+test soundness::v11_an_evaluation_of_a_deep_expression_runs_on_a_small_stack ... ok
+test depth::a_tail_call_of_a_function_held_in_a_field_replaces_the_activation ... ok
+test depth::non_tail_recursion_100_000_deep_fits_64_mib ... ok
+test soundness::v11_a_deep_body_is_checked_and_run_on_a_small_stack ... ok
+test deep::a_value_200_000_deep_round_trips_through_an_evaluation ... ok
+test host::an_exhaustion_after_the_commit_keeps_the_event ... ok
+test plans::non_tail_awaits_100_000_deep_run_on_a_small_stack ... ok
+test depth::a_million_tail_calls_run_in_one_activation ... ok
+test deep::a_result_200_000_deep_is_observed_compared_and_dropped ... ok
+test test_limits::a_long_pure_loop_reaches_the_work_limit ... ok
+test deep::assert_equal_compares_values_200_000_deep ... ok
+
+test result: ok. 377 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.37s
+
+     Running unittests src\lib.rs (target\debug\deps\vibra_ir-613a6e916a6bad16.exe)
+
+running 10 tests
+test arena::tree::tests::a_list_no_walk_gives_is_no_tree ... ok
+test arena::tree::tests::a_list_of_nodes_is_a_tree_when_every_node_is_held_once ... ok
+test external::native::tests::a_row_that_applies_a_function_value_is_not_native ... ok
+test types::tests::a_singleton_is_validated_by_the_parts_of_its_canonical_text ... ok
+test types::tests::an_entity_path_stays_word_only ... ok
+test external::native::tests::every_native_row_is_a_pure_row_of_the_registry_once ... ok
+test external::vectors::tests::total_order_by_sign_and_magnitude_is_the_standard_total_order ... ok
+test names::tests::a_list_is_valid_when_every_name_is ... ok
+test names::tests::each_rule_names_the_first_it_breaks ... ok
+test external::vectors::tests::the_assembled_text_follows_the_chapter_and_agrees_with_the_debug_format ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests\it\main.rs (target\debug\deps\it-e23292777783f20a.exe)
+
+running 147 tests
+test effects::an_origin_absent ... ok
+test effects::an_implementation_without_the_host_bound_member_is_rejected ... ok
+test effects::an_origin_known ... ok
+test effects::await_in_a_fn_closure_inside_a_procedure ... ok
+test effects::await_in_a_procedure ... ok
+test effects::await_in_a_test_context ... ok
+test effects::a_call_on_a_grant_names_the_host_bound_member ... ok
+test effects::a_row_entry_that_is_no_root ... ok
+test effects::a_call_on_an_interface_value_is_dynamic_beside_an_implementation ... ok
+test effects::a_call_on_an_interface_value_without_a_host_binding_has_no_static_target ... ok
+test effects::an_implementation_supplies_the_host_bound_member ... ok
+test effects::atk_ir_await_in_fn ... ok
+test effects::atk_ir_await_outside_row ... ok
+test effects::atk_ir_grant_constant ... ok
+test effects::atk_ir_host_body_wrong_owner ... ok
+test effects::atk_ir_row_widened_at_call ... ok
+test effects::building_contributes_nothing ... ok
+test effects::await_of_a_non_plan ... ok
+test effects::a_grant_dict_key ... ok
+test effects::a_plan_constant ... ok
+test effects::a_procedure_context_that_states_another_row ... ok
+test effects::host_body_on_its_owner ... ok
+test effects::host_body_with_an_additive_row ... ok
+test encode::a_bound_writes_its_interface_key_and_choices ... ok
+test encode::a_bytes_value_is_the_bytes_record ... ok
+test effects::row_of_a_callback ... ok
+test encode::a_bool_is_a_variant_of_the_type_playing_bool ... ok
+test effects::host_body_wrong_signature ... ok
+test effects::recursive_constant_types_follow_representations_but_skip_callable_signatures ... ok
+test effects::row_contained ... ok
+test encode::a_closure_has_no_encoding ... ok
+test encode::a_declared_type_writes_its_arguments ... ok
+test encode::a_misplaced_open_form_is_rejected_in_a_record ... ok
+test encode::a_proc_and_an_intent_write_their_row_even_when_empty ... ok
+test encode::a_dict_lists_its_entries_in_key_order_as_tuples ... ok
+test encode::a_fn_has_its_labels_as_a_dict ... ok
+test encode::a_list_is_the_list_record_with_its_element ... ok
+test encode::a_list_keeps_its_order ... ok
+test encode::a_record_has_declaration_order_when_declared_and_name_order_otherwise ... ok
+test encode::a_row_sorts_its_roots_by_path ... ok
+test encode::an_interface_value_type_fixes_every_choice ... ok
+test encode::an_implementation_record_has_binders_contract_receiver_and_choices ... ok
+test encode::a_string_and_a_char_are_their_shortest_literals ... ok
+test encode::a_structural_record_has_its_fields_in_canonical_name_order ... ok
+test encode::a_structural_tuple_lists_its_components ... ok
+test encode::a_tuple_has_a_type_only_when_declared ... ok
+test encode::a_value_that_does_not_fit_its_type_is_a_mismatch ... ok
+test encode::an_interface_value_holding_a_closure_has_no_encoding ... ok
+test encode::an_atom_singleton_names_its_atom ... ok
+test encode::a_variant_has_a_payload_only_for_a_case_with_fields ... ok
+test encode::a_wrapper_holds_its_representation ... ok
+test encode::an_open_form_in_a_type_document_is_rejected ... ok
+test encode::every_nan_is_the_one_canonical_nan ... ok
+test encode::every_scalar_is_its_bare_wire_atom ... ok
+test encode::scalars_have_their_suffix_and_floats_their_canonical_text ... ok
+test encode::the_chapter_declared_example_is_byte_equal ... ok
+test encode::the_chapter_value_examples_are_byte_equal ... ok
+test encode::the_signature_record_of_iter_next_has_its_receiver_self_and_item ... ok
+test instantiation::a_contract_call_instantiates_the_member_it_selects ... ok
+test encode::the_chapter_signature_record_of_first_is_byte_equal ... ok
+test encode::the_chapter_type_document_example_is_byte_equal ... ok
+test instantiation::a_function_that_calls_itself_at_a_type_around_its_parameter_is_rejected ... ok
+test instantiation::a_function_that_calls_itself_at_its_parameter_or_a_closed_type_is_accepted ... ok
+test instantiation::a_function_value_and_a_closure_body_are_instantiations ... ok
+test instantiation::an_expanding_instantiation_outside_a_cycle_is_accepted ... ok
+test instantiation::a_cycle_closed_at_a_closed_type_is_accepted ... ok
+test instantiation::an_implementation_binder_is_fixed_by_its_key_or_a_bound_label ... ok
+test registry::fs_valid_names_is_the_one_total_row ... ok
+test registry::host::a_changed_result_type_is_one_violation_naming_the_symbol ... ok
+test registry::every_symbol_is_a_lower_case_owner_and_a_camel_case_member ... ok
+test registry::host::a_major_1_spelling_is_no_row ... ok
+test registry::host::a_removed_or_added_entry_is_a_violation_and_a_next_minor_is_not ... ok
+test registry::every_integer_type_is_sampled_at_each_of_its_bounds ... ok
+test instantiation::the_evidence_for_a_bound_instantiates_the_selected_implementation ... ok
+test instantiation::selection_fixes_a_binder_from_the_choice_of_a_bound ... ok
+test instantiation::two_functions_that_reach_each_other_around_a_parameter_are_rejected ... ok
+test registry::host::an_added_test_world_row_is_a_next_minor_as_an_added_host_row_is ... ok
+test registry::host::each_test_world_row_is_owned_by_test_world_in_std_test ... ok
+test registry::host::every_host_row_is_once_and_since_zero ... ok
+test registry::host::each_error_type_has_its_own_cases_then_the_four_shared_ones ... ok
+test registry::host::each_host_row_has_the_owner_parameters_and_result_of_the_chapter ... ok
+test registry::host::one_owner_per_operation_and_one_operation_per_owner ... ok
+test registry::host::the_derived_minor_of_no_symbol_and_of_all_rows_is_zero ... ok
+test registry::host::the_snapshot_is_the_table ... ok
+test registry::host::the_two_tables_are_disjoint ... ok
+test registry::host::the_stdin_rows_take_a_count ... ok
+test registry::only_the_three_assertion_rows_are_impure ... ok
+test registry::the_deleted_rows_are_absent ... ok
+test shape::a_call_with_the_wrong_arity_is_rejected ... ok
+test registry::the_three_grant_rows_have_the_chapter_s_signatures ... ok
+test shape::a_construction_under_an_invariant_with_a_consequence_is_a_result ... ok
+test registry::the_float_rows_observe_one_nan_and_the_canonical_text ... ok
+test shape::a_slot_read_at_another_type_or_past_the_frame_is_rejected ... ok
+test registry::the_table_holds_the_examples_the_chapter_gives ... ok
+test registry::the_snapshot_is_the_table ... ok
+test shape::a_contract_call_with_other_choices_is_rejected ... ok
+test shape::a_default_outside_a_label_and_a_return_outside_a_callable_are_misplaced ... ok
+test shape::a_let_whose_body_reads_an_unset_slot_is_rejected ... ok
+test shape::a_slot_is_unset_again_after_its_let ... ok
+test shape::a_contract_call_selects_the_implementation_and_its_choices ... ok
+test registry::the_rows_with_vectors_are_the_number_char_text_and_bytes_rows ... ok
+test shape::an_if_needs_a_bool_condition ... ok
+test shape::an_implementation_member_of_the_wrong_type_is_rejected ... ok
+test shape::an_initializer_cycle_through_a_stored_closure_is_found ... ok
+test shape::an_initializer_cycle_through_a_function_names_one_global ... ok
+test shape::mutually_recursive_functions_are_not_a_cycle ... ok
+test shape::a_well_formed_set_is_accepted_and_runs_from_its_entry ... ok
+test shape::an_entry_that_takes_inputs_or_does_not_exist_is_rejected ... ok
+test shape::an_external_function_has_its_row_signature ... ok
+test soundness::a_bounded_declared_type_is_applied_only_where_its_bound_holds ... ok
+test shape::overlapping_implementations_are_rejected ... ok
+test shape::static_contract_flow_only_enters_the_selected_member ... ok
+test shape::the_bodies_an_entry_reaches_are_listed_once_in_one_order ... ok
+test soundness::a_default_may_hold_a_function_value ... ok
+test soundness::a_default_is_closed_at_never_at_every_open_form ... ok
+test soundness::a_dict_built_from_a_list_needs_an_ordered_key ... ok
+test soundness::a_default_is_a_constant_expression_in_form ... ok
+test soundness::v10_the_largest_slot_count_validates_without_allocating ... ok
+test soundness::v11_a_value_formats_as_derived ... ok
+test soundness::v12_a_closure_guard_is_checked_in_its_activation ... ok
+test soundness::v1_a_boxed_call_names_the_interface_and_choices_of_its_receiver ... ok
+test soundness::a_sequence_compares_link_by_link ... ok
+test soundness::two_function_defaults_are_the_same_by_form ... ok
+test soundness::a_generic_default_is_closed_at_never ... ok
+test soundness::v1_a_widened_type_parameter_needs_its_bound ... ok
+test soundness::an_instantiation_of_a_dict_built_from_a_list_needs_an_ordered_key ... ok
+test soundness::an_open_key_of_a_dict_built_from_a_list_reads_the_callers_bound ... ok
+test soundness::v1_a_widening_needs_an_implementation ... ok
+test soundness::v1_a_widening_takes_the_choices_of_the_selected_implementation ... ok
+test soundness::v3_a_function_value_satisfies_the_bounds_of_its_instantiation ... ok
+test soundness::v3_a_dict_key_implements_ordered ... ok
+test soundness::v3_a_generic_call_satisfies_the_bound_of_each_binder ... ok
+test soundness::v3_a_lookup_needs_an_ordered_key ... ok
+test soundness::v3_an_open_contract_call_needs_bound_evidence ... ok
+test soundness::v5_an_implementation_does_not_supply_a_default_member ... ok
+test soundness::v9_a_closure_carries_a_default_for_each_label ... ok
+test soundness::v6_recursion_through_an_indirection_is_accepted ... ok
+test soundness::v9_a_function_carries_a_default_for_each_label ... ok
+test soundness::v6_a_declaration_holding_itself_inline_is_rejected ... ok
+test there_are_two_traps_with_their_atoms ... ok
+test effects::deep_body ... ok
+test registry::every_vector_fits_its_row ... ok
+test soundness::v11_a_type_nested_deeper_than_the_bound_is_rejected ... ok
+test registry::the_rows_are_sorted_by_symbol_bytes_and_each_symbol_resolves ... ok
+test soundness::v11_deep_values_patterns_trees_and_types_are_handled_on_a_small_stack ... ok
+test soundness::v11_a_body_nested_100_000_deep_validates_on_a_small_stack ... ok
+test soundness::v11_a_sequence_100_000_long_costs_no_stack ... ok
+
+test result: ok. 147 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.74s
+
+     Running unittests src\lib.rs (target\debug\deps\vibra_lower-416197b36f5ee0d7.exe)
+
+running 11 tests
+test tests::every_form_is_named_through_the_constants ... ok
+test tests::the_operands_of_a_product_are_its_cells_one_for_one ... ok
+test tests::the_walk_meets_the_forms_that_are_never_first ... ok
+test tests::unsupported_intrinsic_refused_before_emission ... ok
+test tests::the_walk_follows_the_reachable_bodies_in_order ... ok
+test atk_native_refused_before_lowering ... ok
+test a_plan_in_a_record_is_refused_before_lowering ... ok
+test an_uncovered_operation_is_refused_before_emission ... ok
+test model_dispatch_depends_on_reachable_widening ... ok
+test packed_constructors_are_refused_before_emission ... ok
+test packed_patterns_and_dict_are_refused_but_package_wrappers_lower ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.24s
+
+     Running tests\it\main.rs (target\debug\deps\it-7d16d61db5e0fbcc.exe)
+
+running 96 tests
+test closed::a_variant_without_a_name_is_reported ... ok
+test closed::atk_native_form_list_closed ... ok
+test closed::checked_function_is_read_whole ... ok
+test closed::the_list_is_closed ... ok
+test first_forms_and_refusals ... ok
+test host::an_error_type_without_the_registered_cases_is_refused ... ok
+test atk_native_lower_iterative ... ok
+test guards::bare_guard_at_plan_construction ... ok
+test guards::nested_consequence_preserves_order ... ok
+test guards::propagation_checks_the_failure_candidate_once_before_replacing_it ... ok
+test host::an_entry_parameter_that_is_no_leaf_is_refused ... ok
+test host::a_test_world_member_and_a_narrowing_are_refused_under_their_symbols ... ok
+test guards::fallible_record_exposes_only_the_declared_error ... ok
+test host::a_host_member_is_one_transfer_on_its_receiver ... ok
+test guards::wrapper_with_constant_consequence ... ok
+test host::a_call_a_model_could_receive_is_refused ... ok
+test host::constants_cannot_smuggle_a_model_through_a_wrapper ... ok
+test matches::a_non_exhaustive_match_is_refused_by_the_checker ... ok
+test host::another_number_of_leaves_is_an_error ... ok
+test matches::an_exhausted_subject_is_a_defect_never_a_value ... ok
+test guards::atk_native_bare_guard_no_code ... ok
+test guards::atk_native_guard_no_trap ... ok
+test host::the_shape_follows_the_checked_type ... ok
+test guards::nested_entry_guards_stop_at_first_failure ... ok
+test plans::a_pending_exit_guard_prevents_the_tail_transfer ... ok
+test guards::bare_guard_of_a_procedure_adds_no_code ... ok
+test matches::literal_constant_and_list_patterns_are_refused_by_name ... ok
+test matches::the_subject_is_evaluated_once ... ok
+test guards::atk_native_exit_guard_once ... ok
+test plans::propagation_inspects_an_await_before_running_the_next_plan ... ok
+test guards::entry_failure_skips_body_and_exit ... ok
+test products::a_constant_product_is_built_in_storage_order ... ok
+test plans::a_guard_runs_at_each_await ... ok
+test plans::a_stored_plan_is_refused ... ok
+test guards::invariant_checks_the_raw_path ... ok
+test plans::divergence_selects_only_the_live_procedure ... ok
+test host::the_fixture_lowers_whole ... ok
+test products::a_binding_read_twice_fills_two_cells ... ok
+test products::an_operand_that_returns_ends_the_product_early ... ok
+test products::fallible_invariants_run_once_in_written_order ... ok
+test matches::a_failed_arm_releases_what_it_read ... ok
+test plans::built_once_awaited_twice ... ok
+test plans::a_tail_await_is_a_tail_call ... ok
+test source::a_nested_variant_literal_keeps_its_discriminants ... ok
+test matches::bodies_join_where_they_complete ... ok
+test source::a_constant_pattern_in_a_callee_is_refused ... ok
+test slice_irrefutable_let_is_a_one_arm_match_distinguished_from_multi_arm_match ... ok
+test host::the_entry_parameters_equal_the_shape ... ok
+test source::a_supplied_label_does_not_emit_its_default ... ok
+test products::a_tuple_is_stored_by_index ... ok
+test host::an_uncovered_operation_is_refused_under_its_symbol ... ok
+test products::the_empty_tuple_is_no_void ... ok
+test matches::a_later_arm_reads_the_payload_an_earlier_nested_test_rejected ... ok
+test products::products_nest ... ok
+test source::an_omitted_list_default_is_the_checked_constant ... ok
+test products::a_product_with_an_invariant_is_refused_by_name ... ok
+test plans::tail_awaits_run_in_constant_space ... ok
+test source::divergence_preflight_visits_a_cold_callee ... ok
+test plans::construction_emits_no_transfer ... ok
+test source::a_widening_of_an_open_held_type_is_refused_by_name ... ok
+test source::divergence_omits_the_guard_when_no_arm_returns_a_candidate ... ok
+test source::exhausting_memory_while_materializing_a_default_releases_staged_values ... ok
+test source::divergence_only_continuing_arms_supply_a_value ... ok
+test source::an_if_checks_both_edges_but_runs_only_one ... ok
+test source::divergence_skips_the_never_arm_when_projecting_a_pattern ... ok
+test source::case_and_label_order_and_checked_origins ... ok
+test matches::products_and_bool_cases_are_tested ... ok
+test source::atom_constants_keep_the_checked_value_part ... ok
+test guards::bare_invariant_leaves_only_the_wrapper ... ok
+test source::dynamic_contract_reaches_implementations_and_default ... ok
+test source::omitted_defaults_fill_in_canonical_label_order ... ok
+test source::propagation_inspects_a_final_call_and_unwraps_pattern_subjects ... ok
+test source::tail_transfer_has_constant_space ... ok
+test products::operands_run_in_written_order_and_land_in_their_cells ... ok
+test the_refusal_is_the_first_form ... ok
+test unreachable_forms_do_not_refuse ... ok
+test source::propagation_rejects_unknown_tags_and_missing_payloads ... ok
+test plans::an_entry_that_is_a_procedure ... ok
+test source::nested_case_tests_share_a_fallback ... ok
+test source::two_reads_enter_one_initializer ... ok
+test source::omitted_and_supplied_labelled_defaults ... ok
+test source::a_widening_of_a_closed_type_is_the_operand_its_descriptor_and_the_build ... ok
+test products::a_record_is_stored_by_its_type_and_not_as_written ... ok
+test products::a_generic_record_is_stored_as_declared ... ok
+test guards::both_body_returns_use_one_exit ... ok
+test plans::each_position_steps_to_its_value_and_invocations ... ok
+test source::residual_default_shapes_keep_their_own_refusal ... ok
+test source::call_positions_and_fallback ... ok
+test source::a_supplied_label_skips_a_default_that_reads_a_module_value ... ok
+test source::checked_boolean_literals_and_prelude_values ... ok
+test source::refuses_unsupported_subforms ... ok
+test host::the_symbols_are_the_reachable_operations ... ok
+test source::static_contract_reaches_only_u8_equality ... ok
+test source::values_alone_and_nested ... ok
+test source::forms_in_each_position ... ok
+test source::integers_at_their_limits_through_every_row ... ok
+
+test result: ok. 96 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 54.27s
+
+     Running unittests src\lib.rs (target\debug\deps\vibra_native-9614ad03cc6f52f9.exe)
+
+running 6 tests
+test number::tests::every_nan_is_written_as_nan_whatever_its_sign_and_payload ... ok
+test tests::a_slice_is_none_when_start_exceeds_end_or_end_exceeds_the_length ... ok
+test tests::concat_and_append_keep_the_order_of_their_units ... ok
+test number::tests::integer_text_follows_the_grammar_and_the_type_range ... ok
+test number::tests::the_float_grammar_has_a_digit_before_the_point_and_a_fraction_or_exponent ... ok
+test tests::utf8_agrees_with_the_standard_library_on_every_scalar_and_on_ill_formed_input ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+     Running tests\it\main.rs (target\debug\deps\it-ce1a02f456c27911.exe)
+
+running 10 tests
+test arena_natives::a_row_measures_with_no_destination_and_fills_the_one_it_is_given ... ok
+test arena_natives::a_partial_row_measures_minus_one_when_it_has_no_object ... ok
+test arena_natives::an_operand_that_is_not_an_object_of_the_row_is_a_fault_and_never_a_read ... ok
+test arena_natives::building_a_list_takes_one_dup_for_each_reference_it_copies ... ok
+test number_natives::a_destination_outside_the_memory_or_missing_is_a_fault_and_never_a_write ... ok
+test arena_natives::every_row_of_the_table_is_implemented ... ok
+test number_natives::a_float_is_read_from_its_cell_and_a_nan_of_any_sign_and_payload_is_nan ... ok
+test number_natives::an_integer_is_read_from_its_cell_by_its_type ... ok
+test number_natives::parse_writes_the_cell_of_the_type_and_answers_a_status ... ok
+test native_vectors::native_vectors ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running unittests src\lib.rs (target\debug\deps\vibra_nexus-a5a2f18b4e98659c.exe)
+
+running 82 tests
+test arith::tests::the_exceptional_inputs_follow_the_specification ... ok
+test arith::tests::shrinking_to_one_vector_per_pair_fails_the_size_safeguard ... ok
+test entry::tests::a_descriptor_names_a_closed_node_and_is_a_scalar_for_every_transfer ... ok
+test entry::tests::a_completed_run_answers_the_code_in_the_wrapper_and_releases_it ... ok
+test entry::tests::a_build_of_the_sealed_kind_and_a_read_of_its_cell_are_defects ... ok
+test entry::tests::a_leaf_startup_did_not_bind_is_the_trap_of_an_invalid_host_value ... ok
+test entry::tests::a_forged_interface_value_is_the_defect_trap_and_takes_nothing ... ok
+test entry::tests::a_root_that_stops_answers_the_ending_and_releases_its_frames ... ok
+test entry::tests::a_module_value_is_what_a_root_leaves_live ... ok
+test entry::tests::a_scalar_is_of_a_scalar_class_and_never_a_descriptor_or_a_reference ... ok
+test entry::tests::a_value_that_is_no_grant_is_an_invalid_host_value ... ok
+test entry::tests::a_grant_the_entry_returns_is_no_exit_code_and_stays_the_result ... ok
+test entry::tests::a_run_steps_code_that_is_no_execution_ir_and_keeps_nothing_between_calls ... ok
+test entry::tests::an_installed_grant_answers_its_token_and_only_a_sealed_object_does ... ok
+test entry::tests::a_descriptor_past_the_table_or_of_an_open_node_is_the_defect_trap ... ok
+test entry::tests::a_tail_await_keeps_captured_references_after_releasing_the_plan ... ok
+test entry::tests::a_root_steps_at_any_quota_to_the_same_ending ... ok
+test entry::tests::a_root_hands_back_a_result_that_is_no_exit_code_and_the_entry_still_traps ... ok
+test entry::tests::a_non_plan_traps_at_the_await_without_changing_the_frame ... ok
+test entry::tests::an_interface_value_holds_a_value_and_the_descriptor_of_its_type ... ok
+test entry::tests::a_zero_entry_ordinal_is_an_invalid_host_value_before_any_step ... ok
+test arith::tests::what_has_no_answer_is_none ... ok
+test entry::tests::atk_native_plan_immutable ... ok
+test entry::tests::exhaustion_does_not_leak_a_copy_of_a_capture ... ok
+test entry::tests::no_byte_of_a_token_is_written_into_the_arena ... ok
+test intrinsic::tests::a_bool_assertion_holds_or_records_its_row_and_its_origin ... ok
+test entry::tests::the_type_table_is_installed_before_the_first_step ... ok
+test intrinsic::tests::a_comparison_that_cannot_allocate_is_the_host_event ... ok
+test entry::tests::ordinary_transfers_inherit_the_await_including_its_origin ... ok
+test entry::tests::the_store_neither_builds_nor_writes_nor_reads_the_sealed_kind ... ok
+test intrinsic::tests::a_slot_outside_the_frame_is_a_toolchain_defect ... ok
+test intrinsic::tests::an_operand_that_is_no_value_of_the_row_is_a_toolchain_defect ... ok
+test intrinsic::tests::assert_equal_compares_the_trees_of_its_operands ... ok
+test intrinsic::tests::checked_arithmetic_releases_a_partial_result_before_retry ... ok
+test intrinsic::tests::checked_arithmetic_at_each_width ... ok
+test intrinsic::tests::a_row_runs_over_exactly_its_operand_count ... ok
+test intrinsic::tests::the_first_failure_is_the_one_recorded ... ok
+test intrinsic::tests::a_row_outside_the_list_is_a_toolchain_defect ... ok
+test intrinsic::tests::u8_equal_compares_two_bytes ... ok
+test intrinsic::tests::the_limits_of_every_width_follow_the_specification ... ok
+test intrinsic::tests::valid_names_answers_the_profile_of_every_name ... ok
+test intrinsic::tests::valid_names_charges_a_unit_for_each_name_and_each_character ... ok
+test reply::tests::a_case_absent_from_the_shape_is_a_defect ... ok
+test reply::tests::a_bad_or_unaffordable_reply_never_advances_or_commits ... ok
+test reply::tests::atk_native_commit_after_advance ... ok
+test reply::tests::exhaustion_returns_every_part_of_a_list_or_result ... ok
+test store::tests::a_block_that_exactly_fills_the_limit_runs_and_one_byte_under_does_not ... ok
+test reply::tests::atk_native_grant_stale_index ... ok
+test store::tests::a_freed_block_serves_the_next_request_of_its_class ... ok
+test store::tests::a_released_handle_is_a_fault_and_never_a_value ... ok
+test store::tests::blocks_are_the_smallest_power_of_two_class_from_32_bytes ... ok
+test store::tests::a_wide_value_releases_every_child ... ok
+test store::tests::dup_and_drop_balance_to_a_live_size_equal_to_the_start ... ok
+test store::tests::dup_and_release_balance_to_an_empty_store ... ok
+test store::tests::every_object_kind_is_built_and_read_back_through_the_native_arena ... ok
+test store::tests::a_store_that_ran_out_of_memory_recovers_when_values_are_released ... ok
+test store::tests::payload_sizes_follow_the_stride ... ok
+test store::tests::the_free_list_serves_its_own_class_and_only_partly_satisfies_a_larger_request ... ok
+test store::tests::the_limit_is_the_host_event_and_a_freed_byte_is_usable_again ... ok
+test store::tests::the_native_arena_reads_a_store_value ... ok
+test store::tests::the_peak_is_monotone_and_at_least_the_live_size ... ok
+test tree::tests::a_descriptor_is_a_leaf_that_names_its_index_wherever_it_is_held ... ok
+test tree::tests::a_scalar_is_its_class_and_its_bits ... ok
+test tree::tests::a_function_a_plan_and_a_grant_are_their_kind_alone ... ok
+test tree::tests::a_shared_value_is_walked_once_for_each_cell_that_holds_it ... ok
+test tree::tests::a_tree_past_the_limit_is_no_tree_and_a_shared_value_counts_for_each_cell ... ok
+test tree::tests::an_object_is_its_kind_its_variant_and_its_cells_in_order ... ok
+test tree::tests::text_and_bytes_are_their_content ... ok
+test tree::tests::what_the_arena_does_not_have_is_a_fault_and_never_a_node ... ok
+test types::tests::a_canonical_table_is_taken_and_read_back ... ok
+test types::tests::a_fault_names_the_node_and_both_values ... ok
+test types::tests::each_rule_refuses_its_vector ... ok
+test store::tests::running_out_of_memory_is_the_host_event_and_never_a_defect ... ok
+test store::tests::a_worklist_that_grows_past_a_page_releases_and_returns_every_byte ... ok
+test store::tests::an_allocating_loop_has_a_live_size_that_does_not_grow_with_its_iterations ... ok
+test store::tests::a_value_nested_a_hundred_thousand_deep_releases_without_stack ... ok
+test store::tests::a_value_nested_deep_releases_with_bounded_stack ... ok
+test store::tests::the_largest_size_class_is_allocated_or_exhausts_and_nothing_above_it_exists ... ok
+test intrinsic::tests::u8_equal_agrees_with_the_vectors_of_the_registry ... ok
+test arith::tests::every_vector_of_the_plain_integer_operations_matches ... ok
+test intrinsic::tests::every_vector_of_every_integer_row_matches_through_the_context ... ok
+test tree::tests::a_value_nested_to_any_depth_is_walked_compared_and_dropped_with_no_stack ... ok
+
+test result: ok. 82 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running unittests src\lib.rs (target\debug\deps\vibra_nexus_bridge-44fadfffbd4fd234.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\it\main.rs (target\debug\deps\it-7a08ccaaa85d9ea8.exe)
+
+running 118 tests
+test admission::a_program_naming_an_unknown_symbol_is_refused_by_the_launcher ... ok
+test admission::a_refusal_shows_the_value_found_and_the_value_wanted ... ok
+test admission::an_entry_out_of_range_is_refused ... ok
+test admission::an_admitted_program_runs_and_its_code_is_the_status ... ok
+test admission::an_admitted_type_table_is_the_objects_node_for_node ... ok
+test admission::a_function_without_a_step_or_with_a_bad_environment_flag_is_refused ... ok
+test admission::a_changed_descriptor_is_admitted_only_when_every_fact_holds ... FAILED
+test admission::a_null_or_empty_function_table_is_refused ... ok
+test admission::a_recipe_the_broker_cannot_decode_is_refused_before_any_driver ... ok
+test admission::a_descriptor_of_the_old_layout_is_refused_by_its_version ... FAILED
+test admission::a_program_built_for_another_abi_is_refused_by_the_launcher ... FAILED
+test admission::a_registry_minor_above_the_runtimes_is_refused_by_the_launcher ... ok
+test admission::an_admitted_program_owns_what_its_descriptor_carried ... ok
+test admission::the_context_of_an_admitted_program_holds_its_type_table ... ok
+test admission::an_initializer_out_of_range_or_taking_operands_is_refused ... ok
+test admission::a_type_table_that_is_not_canonical_is_refused_by_its_node ... ok
+test admission::an_oversized_frame_is_refused ... ok
+test admission::constants_symbols_and_origins_are_validated ... ok
+test admission::an_entry_taking_operands_is_refused ... ok
+test admission::a_length_is_checked_before_its_address_is_read ... ok
+test demo::a_function_value_called_with_another_arity_is_a_toolchain_defect ... ok
+test boundary::a_number_of_the_boundary_belongs_to_its_version ... ok
+test admission::the_previous_abi_is_refused_before_any_code_runs ... FAILED
+test demo::a_module_value_is_initialized_once_however_often_it_is_read ... ok
+test demo::an_initializer_has_the_frame_its_function_declares ... ok
+test admission::a_parameter_row_is_required_or_optional_and_nothing_else ... ok
+test exit_codes::no_retired_spelling_or_status_is_left ... ok
+test exit_codes::no_source_outside_the_harness_has_its_own_status ... ok
+test admission::the_entry_has_the_leaves_of_its_launch_record ... ok
+test demo::a_host_transfer_answers_the_same_on_generated_code_and_on_the_stepper ... ok
+test demo::the_proof_cases_give_the_same_results_at_a_quota_of_one_and_unbounded ... ok
+test exit_codes::the_form_of_the_line_is_checked ... ok
+test hygiene::atk_native_bridge_no_ambient ... ok
+test exit_codes::no_variant_of_a_result_decides_how_an_entry_ended ... ok
+test hygiene::atk_native_profile_separate ... ok
+test hygiene::no_unversioned_record_or_numbered_origin_is_left ... ok
+test hygiene::each_routine_calls_the_methods_its_entry_names ... ok
+test hygiene::a_host_request_is_made_in_one_place ... ok
+test demo::the_bridge_drives_the_demo ... ok
+test hygiene::nothing_but_the_routines_and_main_is_exported ... ok
+test hygiene::the_descriptor_has_the_documented_layout ... ok
+test hygiene::the_bridge_holds_no_authority ... ok
+test hygiene::the_launcher_symbol_and_the_wait_status_are_what_the_generator_expects ... ok
+test hygiene::atk_native_trap_codes_closed ... ok
+test admission::atk_native_admission_table ... ok
+test demo::the_demo_performs_its_host_transfer_once_at_every_quota ... ok
+test hygiene::no_error_variant_flag_is_left ... ok
+test hygiene::the_routine_table_is_the_set_of_exported_symbols ... ok
+test launch::a_failed_release_is_a_line_after_the_endings_and_changes_no_status ... ok
+test launch::a_provider_the_driver_lacks_is_refused_at_the_targets_name ... ok
+test launch::a_plan_with_no_startup_order_is_refused_by_startup_admission ... ok
+test launch::a_step_that_claims_a_return_is_the_defect_trap ... ok
+test launch::harness::the_harness_writes_the_one_document_of_a_run_at_both_quotas ... ok
+test launch::the_system_profile_reads_the_arguments_for_a_leaf_that_grants_them ... ok
+test misuse::a_block_past_the_running_functions_blocks_is_a_toolchain_defect ... ok
+test launch::a_returned_code_leaves_nothing_live ... ok
+test launch::harness::a_list_that_lacks_the_startup_operation_is_refused ... ok
+test launch::harness::the_harness_observes_a_trap_and_a_return_as_every_executor_does ... ok
+test misuse::a_null_handle_is_a_trap_status_and_a_known_pattern_is_a_defect ... ok
+test misuse::a_misused_row_is_a_defect_that_leaves_the_store_unchanged ... FAILED
+test launch::harness::an_operation_the_list_lacks_is_a_defect_that_reaches_no_driver ... ok
+test launch::atk_native_origin_record ... ok
+test misuse::a_descriptor_is_written_by_nexus_type_alone_and_of_a_closed_node ... ok
+test misuse::a_traps_number_has_one_definition ... ok
+test hygiene::one_entry_path ... ok
+test misuse::an_unlisted_operation_is_a_defect_that_reaches_no_driver ... ok
+test misuse::each_row_answers_over_valid_operands ... ok
+test misuse::a_kind_no_build_has_is_refused ... ok
+test ops::a_row_number_is_the_position_of_the_row_the_context_executes ... ok
+test ops::an_operation_number_is_the_position_of_the_operation_the_verifier_admits ... ok
+test misuse::the_targets_of_a_switch_have_a_bound_of_their_own ... ok
+test misuse::the_dispatcher_calls_no_step_at_a_block_its_function_lacks ... ok
+test ops::the_four_original_codes_keep_their_values ... ok
+test root::harness::a_root_record_the_harness_does_not_admit_is_refused_before_any_step ... ok
+test misuse::each_routine_of_plans_takes_valid_arguments ... ok
+test root::harness::a_root_that_returns_writes_the_tree_of_its_result_at_both_quotas ... ok
+test ops::every_code_that_decodes_is_the_code_of_its_operation ... ok
+test ops::every_operation_has_one_code_and_decodes_back ... ok
+test root::harness::a_root_that_stops_writes_a_frame_with_its_diagnostic_and_no_payload ... ok
+test launch::harness::the_harness_reports_the_dispatches_of_the_entry ... ok
+test root::harness::what_a_root_leaves_is_what_its_module_values_keep ... ok
+test root::harness::the_status_of_a_returned_root_is_zero_whatever_it_returned ... ok
+test root::harness::a_test_table_the_harness_does_not_admit_is_refused_before_any_step ... ok
+test root::harness::no_argument_and_no_input_names_a_root ... ok
+test launch::harness::the_limit_is_the_second_argument ... ok
+test stepper::a_grant_read_as_a_tuple_is_the_same_defect_both_ways ... ok
+test root::the_system_profile_refuses_the_object_of_a_root_at_its_launch_record ... ok
+test root::harness::a_test_table_reports_each_test_and_ends_returned ... ok
+test misuse::a_misused_plan_is_a_defect_that_leaves_the_store_unchanged ... ok
+test stepper::an_operand_that_is_no_byte_is_the_same_defect_on_both ... ok
+test stepper::a_released_grant_leaves_nothing_live_both_ways ... ok
+test demo::exhausting_the_limit_is_the_host_event_and_a_larger_limit_recovers ... ok
+test stepper::nested_awaits_past_the_limit_are_exhaustion_on_both ... ok
+test stepper::a_tuple_awaited_is_the_same_defect_on_both ... ok
+test stepper::a_grant_survives_every_transfer_both_ways ... ok
+test misuse::a_misused_host_transfer_is_a_defect_that_reaches_no_driver ... ok
+test stepper::the_launcher_binds_the_leaf_of_an_admitted_entry ... ok
+test stepper::a_required_leaf_with_no_binding_stops_both_before_any_step ... ok
+test stepper::the_launcher_refuses_an_entry_that_declares_a_parameter ... ok
+test stepper::each_parameter_is_the_grant_of_its_own_leaf_both_ways ... ok
+test stepper::the_routine_answers_u8_equal_as_the_stepper_does ... ok
+test misuse::random_misuse_never_panics_and_leaves_the_context_consistent ... ok
+test launch::atk_native_admission_before_startup ... ok
+test stepper::an_optional_leaf_is_some_or_none_both_ways ... ok
+test stepper::a_long_row_charges_the_same_quota_through_the_routine ... ok
+test launch::harness::the_harnesss_own_failure_is_no_ending_of_a_program ... ok
+test stepper::a_run_ends_the_same_on_generated_code_and_on_the_stepper ... ok
+test stepper::the_routine_answers_valid_names_as_the_stepper_does ... ok
+test demo::non_tail_recursion_is_bounded_by_memory_and_uses_no_native_stack ... ok
+test demo::a_host_transfer_fails_the_same_on_generated_code_and_on_the_stepper ... ok
+test root::harness::a_shared_value_counts_for_each_cell_and_a_tree_past_the_limit_has_no_frame ... ok
+test stepper::a_plan_runs_the_same_on_generated_code_and_on_the_stepper ... ok
+test admission::the_first_mismatch_is_the_earlier_fact ... ok
+test demo::bounded_tail_transfers_keep_the_frame_count_and_the_live_size_bounded ... ok
+test stepper::an_await_takes_no_native_frame ... ok
+test launch::atk_native_release_every_ending ... ok
+test exit_codes::every_ending_of_an_executable_writes_its_one_line ... ok
+test exit_codes::atk_native_exit_status_table ... ok
+
+failures:
+
+---- admission::a_changed_descriptor_is_admitted_only_when_every_fact_holds stdout ----
+
+thread 'admission::a_changed_descriptor_is_admitted_only_when_every_fact_holds' (41124) panicked at crates\vibra-nexus-bridge\tests\it\admission.rs:1607:5:
+assertion failed: every_fact_holds(&fuzzed())
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- admission::a_descriptor_of_the_old_layout_is_refused_by_its_version stdout ----
+
+thread 'admission::a_descriptor_of_the_old_layout_is_refused_by_its_version' (23612) panicked at crates\vibra-nexus-bridge\tests\it\admission.rs:1161:9:
+assertion `left == right` failed: the flag 0
+  left: Abi(Mismatch { what: "the version", found: "2", wanted: "11" })
+ right: Abi(Mismatch { what: "the version", found: "2", wanted: "10" })
+
+---- admission::a_program_built_for_another_abi_is_refused_by_the_launcher stdout ----
+
+thread 'admission::a_program_built_for_another_abi_is_refused_by_the_launcher' (15796) panicked at crates\vibra-nexus-bridge\tests\it\admission.rs:43:5:
+assertion `left == right` failed
+  left: Abi(Mismatch { what: "the version", found: "12", wanted: "11" })
+ right: Abi(Mismatch { what: "the version", found: "11", wanted: "10" })
+
+---- admission::the_previous_abi_is_refused_before_any_code_runs stdout ----
+
+thread 'admission::the_previous_abi_is_refused_before_any_code_runs' (25792) panicked at crates\vibra-nexus-bridge\tests\it\admission.rs:60:5:
+assertion `left == right` failed
+  left: Abi(Mismatch { what: "the version", found: "9", wanted: "11" })
+ right: Abi(Mismatch { what: "the version", found: "9", wanted: "10" })
+
+---- misuse::a_misused_row_is_a_defect_that_leaves_the_store_unchanged stdout ----
+
+thread 'misuse::a_misused_row_is_a_defect_that_leaves_the_store_unchanged' (48488) panicked at crates\vibra-nexus-bridge\tests\it\misuse.rs:883:5:
+assertion `left == right` failed
+  left: (0, 1, 124)
+ right: (0, 1, 64)
+
+
+failures:
+    admission::a_changed_descriptor_is_admitted_only_when_every_fact_holds
+    admission::a_descriptor_of_the_old_layout_is_refused_by_its_version
+    admission::a_program_built_for_another_abi_is_refused_by_the_launcher
+    admission::the_previous_abi_is_refused_before_any_code_runs
+    misuse::a_misused_row_is_a_defect_that_leaves_the_store_unchanged
+
+test result: FAILED. 113 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.57s
+
+error: test failed, to rerun pass `-p vibra-nexus-bridge --test it`
