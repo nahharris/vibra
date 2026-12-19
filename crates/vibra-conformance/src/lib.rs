@@ -46,6 +46,7 @@ pub mod projection;
 mod query;
 mod reader;
 mod resolve;
+pub mod root;
 mod rules;
 pub mod runner;
 mod standard;

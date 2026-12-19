@@ -39,6 +39,12 @@ use crate::targets::{leaves, project, target};
 
 /// A case every executor runs.
 const RUN_CASE: &str = "V2-RUNTIME-slice-reads-twice";
+/// An `interpret` case whose every form the slice has, and whose result type
+/// the harness renders.
+const ROOT_CASE: &str = "V2-TYPE-INFER-literal-suffix";
+/// The operation the stepper runs as a root and the linked process does not
+/// run yet: of it alone the stepper says nothing of native code.
+const ROOT_OPERATION: &str = "interpret";
 
 /// A piece of item 13.
 enum Part {
@@ -416,13 +422,15 @@ fn case(id: &str) -> &'static Case {
 }
 
 /// The executable operations of the corpus, each with one of its cases:
-/// [`RUN_CASE`] for its own operation, so that no form of the case decides what
-/// an executor says of the operation, and the first case for another. The
+/// [`RUN_CASE`] and [`ROOT_CASE`] for their own operations, so that no form of
+/// the case decides what an executor says of the operation, and the first case
+/// for another. The
 /// parity inventory lists every executable case, so its rows name them all.
 fn executable_operations() -> BTreeMap<&'static str, &'static Case> {
     let inventory = Inventory::from_path(parity_path()).expect("the inventory reads");
     let mut operations = BTreeMap::new();
-    for case in std::iter::once(case(RUN_CASE)).chain(World::get().corpus.cases()) {
+    let chosen = [case(RUN_CASE), case(ROOT_CASE)];
+    for case in chosen.into_iter().chain(World::get().corpus.cases()) {
         let manifest = case.manifest();
         if inventory.get(&manifest.id).is_some() {
             operations
@@ -513,7 +521,10 @@ fn lists() -> Lists {
 
 /// What the code answers when it is asked whether a cell is true.
 struct Truth {
+    /// The executor that was asked.
+    asked: Executor,
     commands: BTreeMap<String, bool>,
+    /// Whether the executor that was asked runs each operation.
     operations: BTreeMap<&'static str, bool>,
     /// The host operations a program of the slice can perform.
     performed: BTreeSet<&'static str>,
@@ -532,8 +543,8 @@ impl Truth {
     }
 
     /// Asks `executor` for the operations it runs. The stepper answers for
-    /// native code, because the two refuse an operation in one place, before
-    /// either looks at the case.
+    /// native code where the two refuse an operation in one place, before
+    /// either looks at the case: every operation but [`ROOT_OPERATION`].
     fn asking(executor: Executor) -> Self {
         let directory = scratch_directory("operations");
         let mut executables = Executables::new(directory.clone());
@@ -546,6 +557,7 @@ impl Truth {
             .collect();
         std::fs::remove_dir_all(directory).expect("the executable is removed");
         Self {
+            asked: executor,
             commands: build_commands(),
             operations,
             performed: performed(),
@@ -584,6 +596,11 @@ impl Truth {
                 requirements()
                     .any(|(required, tests)| required == name && !tests.is_empty()),
             ),
+            GapKind::Operation
+                if self.asked == Executor::Stepper && name == ROOT_OPERATION =>
+            {
+                None
+            }
             GapKind::Operation => self.operations.get(name).copied(),
             GapKind::Command => self.commands.get(name).copied(),
             GapKind::Suite => Some(false),
@@ -903,21 +920,39 @@ fn a_form_is_supported_exactly_when_the_slice_has_it() {
 
 /// A host without a native target asks the stepper, and every host takes that
 /// path here: it contradicts no cell of the file, and it says of each operation
-/// what native code does.
+/// what native code does, but of the one it runs as a root, which the linked
+/// process does not run yet: of that one it says nothing.
 #[test]
 fn the_cells_are_true_where_the_stepper_is_asked() {
     let truth = Truth::asking(Executor::Stepper);
     assert_eq!(faults(&parse(&text()), &lists(), &truth), []);
-    assert_eq!(
-        truth.operations,
+    let operations = |root: bool| {
         BTreeMap::from([
-            ("interpret", false),
+            (ROOT_OPERATION, root),
             ("workspaceRun", true),
             ("workspaceTest", false),
         ])
+    };
+    assert_eq!(truth.operations, operations(true));
+    assert_eq!(
+        truth.supported(GapKind::Operation, ROOT_OPERATION, Column::Windows),
+        None
     );
+    for (name, runs) in operations(true) {
+        if name != ROOT_OPERATION {
+            assert_eq!(
+                truth.supported(GapKind::Operation, name, Column::Windows),
+                Some(runs)
+            );
+        }
+    }
     if native_target().is_ok() {
-        assert_eq!(Truth::asking(Executor::Native).operations, truth.operations);
+        let native = Truth::asking(Executor::Native);
+        assert_eq!(native.operations, operations(false));
+        assert_eq!(
+            native.supported(GapKind::Operation, ROOT_OPERATION, Column::Windows),
+            Some(false)
+        );
     }
 }
 

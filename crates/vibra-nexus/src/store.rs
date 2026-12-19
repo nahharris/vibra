@@ -606,6 +606,36 @@ impl Store {
         )
     }
 
+    /// The bytes of the blocks `roots` reach, each block once at its block
+    /// size: what [`Store::live_size`] is when nothing but `roots` holds a
+    /// value and no frame is charged. A sealed value is counted as any other.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Fault`] for a handle that names no live value.
+    pub fn reachable_size(&self, roots: impl IntoIterator<Item = Cell>) -> Done<u64> {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut pending: Vec<Ref> =
+            roots.into_iter().filter_map(Cell::as_ref).collect();
+        let mut size = 0_u64;
+        while let Some(block) = pending.pop() {
+            if !seen.insert(block.0) {
+                continue;
+            }
+            self.live_count(block)?;
+            size += u64::from(self.load32(Self::field(block, header::BLOCK_SIZE))?);
+            if u32::from(self.load8(Self::field(block, header::STRIDE))?)
+                == STRIDE_CELLS
+            {
+                let len = self.load32(Self::field(block, header::LEN))?;
+                for index in 0..len {
+                    pending.extend(self.read_cell(block, len, index)?.as_ref());
+                }
+            }
+        }
+        Ok(size)
+    }
+
     /// A new chars-layout value of `kind` (a `Str` or an atom) holding `text`.
     ///
     /// # Errors

@@ -24,6 +24,7 @@ mod effect_rows;
 mod encoding_readback;
 mod engine_reads;
 mod engine_writes;
+mod expression_root;
 mod facts_cost;
 mod host_testing_feature;
 mod host_transfer;

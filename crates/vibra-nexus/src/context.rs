@@ -260,6 +260,38 @@ impl<'h> Context<'h> {
         std::mem::replace(&mut self.result, Cell::EMPTY)
     }
 
+    /// Releases every frame, innermost first, with what its slots still own:
+    /// what a run that stopped before its end leaves. A module value whose
+    /// initializer was running is unread again.
+    pub(crate) fn unwind(&mut self) -> Done<()> {
+        while !self.frames.is_empty() {
+            let frame = self.pop_frame()?;
+            let index = frame
+                .global
+                .map(|global| usize::try_from(global).unwrap_or(usize::MAX));
+            if let Some(state) = index.and_then(|index| self.globals.get_mut(index)) {
+                *state = Global::Unread;
+            }
+        }
+        Ok(())
+    }
+
+    /// The bytes the module values keep: the blocks the initialized ones
+    /// reach, each once. With no frame, no grant and no result held, it is
+    /// [`Context::live_size`].
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Fault`] for a module value that names no live value.
+    pub fn retained(&self) -> Result<u64, StoreError> {
+        self.store.reachable_size(self.globals.iter().filter_map(
+            |global| match global {
+                Global::Ready(cell) => Some(*cell),
+                Global::Unread | Global::Evaluating => None,
+            },
+        ))
+    }
+
     /// The trap that stopped the program, if one did.
     #[must_use]
     pub const fn trap_record(&self) -> Option<Trap> {

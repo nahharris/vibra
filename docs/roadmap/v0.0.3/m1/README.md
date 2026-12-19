@@ -221,7 +221,7 @@ The final row requires every branch of this graph.
 | --- | --- | --- | --- | --- | --- |
 | 01 | prep | [Review M4 obligations](steps/01.md) | — | landed | [evidence](evidence/01-m4-obligations.md) |
 | 02 | prep | [Bound process runs](steps/02.md) | — | landed | evidence in the step commit |
-| 61 | X3-18 | [Expression root](steps/61.md) | 01 | not started | — |
+| 61 | X3-18 | [Expression root](steps/61.md) | 01 | landed | [evidence](evidence/61-expression-root.md) |
 | 03 | X3-18 | [Scalar observation](steps/03.md) | 01, 02, 61 | not started | — |
 | 62 | X3-18 | [Test root](steps/62.md) | 03 | not started | — |
 | 04 | X3-10 | [Integer primitives](steps/04.md) | 03 | not started | — |

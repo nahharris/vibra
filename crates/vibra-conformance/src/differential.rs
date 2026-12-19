@@ -12,6 +12,11 @@
 //! by the name of the refused form. A program that lowers is compared, whatever
 //! its inventory cell says.
 //!
+//! For an `interpret` case the stepper runs the expression root instead
+//! ([`crate::root`]): the checked program the interpreter runs, lowered and
+//! verified, whose result it renders as `@value.v2` at the checked type. A
+//! root of a type it does not render yet is unavailable, by that name.
+//!
 //! The native arm builds the same target against the `harness` archive, once
 //! per case ([`Executables`]), and runs the executable once per quota
 //! ([`run_native`]) with the case's world on its standard input. What it
@@ -47,7 +52,7 @@ use vibra_syntax::{DataNode, DataValue};
 use vibra_workspace::run::{PreparedTarget, RunOutcome, prepare_target};
 
 use crate::corpus::{Case, Corpus};
-use crate::interpret::InterpretHandler;
+use crate::interpret::{INTERPRET_BUDGET, InterpretHandler};
 use crate::manifest::{ExpectedDiagnostic, Verdict};
 use crate::observation;
 use crate::parity::{Cell, ExecutableIndex, Inventory};
@@ -55,6 +60,7 @@ use crate::process::{self, Ended, Limits, RunError, SHOWN_TAIL};
 use crate::profile::{
     CaseObservation, ConformanceOperation, HandlerError, ProfileHandler,
 };
+use crate::root::run_stepper_root;
 use crate::runner::{CaseStatus, RunReport, same_document, same_observation};
 use crate::workspace_run::{WorkspaceRunHandler, verdict};
 use crate::workspace_test::WorkspaceTestHandler;
@@ -421,8 +427,8 @@ fn missing_reason(executor: Executor) -> Option<&'static str> {
 ///
 /// The interpreter runs the case under its world once and ignores `quota`,
 /// because it has no scheduler. The stepper and native code run a
-/// `workspaceRun` case and answer [`Observed::Unavailable`] for the other
-/// operations. Each call reads the world from the case's files again, so no two
+/// `workspaceRun` case, the stepper also the root of an `interpret` case, and
+/// each answers [`Observed::Unavailable`] for the other operations. Each call reads the world from the case's files again, so no two
 /// runs share one. Native code alone uses `executables`, which holds what it
 /// built of the case at an earlier call. This function never modifies any file
 /// under the corpus root.
@@ -484,16 +490,7 @@ pub fn observe(
 /// check ended the run: no executor has a part in such a run, so it is an
 /// observation of none.
 fn prepare(case: &Case) -> Result<PreparedTarget, HandlerError> {
-    let ended = |diagnostics: &[Diagnostic]| {
-        let codes: Vec<&str> = diagnostics
-            .iter()
-            .map(|diagnostic| diagnostic.code().as_atom())
-            .collect();
-        HandlerError::new(format!(
-            "the check ended the run before any executor had a part: {}",
-            codes.join(", ")
-        ))
-    };
+    let ended = check_ended;
     let snapshot = case
         .snapshot()?
         .map_err(|diagnostics| ended(&diagnostics))?;
@@ -502,8 +499,21 @@ fn prepare(case: &Case) -> Result<PreparedTarget, HandlerError> {
         .map_err(|outcome| ended(&outcome.diagnostics))
 }
 
+/// What is wrong with a case whose check, with `diagnostics`, ended the run.
+fn check_ended(diagnostics: &[Diagnostic]) -> HandlerError {
+    let codes: Vec<&str> = diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.code().as_atom())
+        .collect();
+    HandlerError::new(format!(
+        "the check ended the run before any executor had a part: {}",
+        codes.join(", ")
+    ))
+}
+
 /// The answer of the stepper and of native code for an operation they do not
-/// run, if `case` has one.
+/// run, if `case` has one. The stepper asks it after the `interpret` case it
+/// does run.
 fn unavailable_operation(case: &Case, executor: &str) -> Option<Observed> {
     let operation = case.manifest().operation;
     (operation != ConformanceOperation::WorkspaceRun).then(|| {
@@ -515,6 +525,9 @@ fn unavailable_operation(case: &Case, executor: &str) -> Option<Observed> {
 
 /// The stepper's arm of [`observe`].
 fn observe_stepper(case: &Case, quota: Quota) -> Result<Observed, HandlerError> {
+    if case.manifest().operation == ConformanceOperation::Interpret {
+        return observe_stepper_root(case, quota);
+    }
     if let Some(unavailable) = unavailable_operation(case, "stepper") {
         return Ok(unavailable);
     }
@@ -537,6 +550,40 @@ fn observe_stepper(case: &Case, quota: Quota) -> Result<Observed, HandlerError> 
             Ok(Observed::Unavailable(refusal.to_string()))
         }
         Err(StepperError::Defect(reason)) => Err(HandlerError::new(reason)),
+    }
+}
+
+/// The stepper's answer for an `interpret` case: the source is checked as the
+/// `interpret` handler checks it, and the program that handler runs is the
+/// root. A lowering that refuses it and a result type that is not rendered are
+/// unavailable, each by its name.
+///
+/// # Errors
+///
+/// Returns [`HandlerError`] when the case's source does not load, when the
+/// check ended the run, and for every answer of the root that is neither an
+/// observation nor unavailable: a trap, a result that does not fit its checked
+/// type, a defect of the toolchain.
+fn observe_stepper_root(case: &Case, quota: Quota) -> Result<Observed, HandlerError> {
+    let source_id =
+        case.manifest().inputs.source.as_deref().ok_or_else(|| {
+            HandlerError::new("an interpret case declares one source")
+        })?;
+    let source = case.read_file(source_id)?;
+    let (check, program) = vibra_types::interpret_program(source_id, &source);
+    let program = program.ok_or_else(|| check_ended(check.diagnostics()))?;
+    let ran = run_stepper_root(
+        &program,
+        quota.checkpoints(),
+        INTERPRET_BUDGET,
+        check.diagnostics().to_vec(),
+    );
+    match ran {
+        Ok(observation) => Ok(Observed::Observation(Box::new(observation))),
+        Err(error) if error.is_unavailable() => {
+            Ok(Observed::Unavailable(error.to_string()))
+        }
+        Err(error) => Err(HandlerError::new(error.to_string())),
     }
 }
 
@@ -1047,14 +1094,18 @@ pub fn compare_for(
 /// Returns `Ok(None)` when every declared expectation matches, and
 /// `Ok(Some(mismatch))` naming `executor`, `quota`, and the first differing
 /// field when any declared expectation disagrees. For the stepper and native
-/// code `Ok(None)` also says that a document was compared: the interpreter
-/// alone is held to no more than what a case declares.
+/// code `Ok(None)` also says that a document was compared, or that the run
+/// ended in the host event the case expects and so has no value to compare:
+/// the interpreter alone is held to no more than what a case declares.
 ///
 /// # Errors
 ///
 /// Returns an error message when `case` declares no document and `executor` is
-/// not the interpreter, when reading a declared snapshot file fails, and when a
-/// compared document is invalid under its schema or VIBON grammar.
+/// not the interpreter, unless the case expects a host event and the
+/// observation has no document; when reading a declared snapshot file fails,
+/// and when a compared document is invalid under its schema or VIBON grammar.
+/// The error comes before any field is compared, and an observation without
+/// the document its case declares differs at the document.
 pub fn compare_observation(
     case: &Case,
     executor: Executor,
@@ -1069,6 +1120,40 @@ pub fn compare_observation(
             difference,
         }))
     };
+
+    // What there is to compare is settled before any field is: a run that
+    // cannot be compared is an error whatever else it differs in, and a run
+    // without the document its case declares differs at the document.
+    let declared = match expected_document_spec(case) {
+        Some((key, Some(path))) => Some((key, path)),
+        _ if executor == Executor::Interpreter => None,
+        // The ending is explicit: the host event the case expects, compared
+        // below, and a host event establishes no value.
+        Some((_, None))
+            if expected.host_event.is_some() && observation.document.is_none() =>
+        {
+            None
+        }
+        Some((key, None)) => {
+            return Err(format!(
+                "the case declares no `expect.{key}`, so there is no document to \
+                 compare the run with"
+            ));
+        }
+        None => {
+            return Err(format!(
+                "operation `{}` has no document to compare",
+                case.manifest().operation
+            ));
+        }
+    };
+    if let (Some((key, path)), None) = (declared, &observation.document) {
+        return mismatch(Difference {
+            path: key.to_owned(),
+            expected: Some(format!("<{key} document `{path}`>")),
+            observed: None,
+        });
+    }
 
     if expected.verdict != observation.verdict {
         return mismatch(Difference {
@@ -1090,32 +1175,13 @@ pub fn compare_observation(
         return mismatch(difference);
     }
 
-    let (key, path) = match expected_document_spec(case) {
-        Some((key, Some(path))) => (key, path),
-        _ if executor == Executor::Interpreter => return Ok(None),
-        Some((key, None)) => {
-            return Err(format!(
-                "the case declares no `expect.{key}`, so there is no document to \
-                 compare the run with"
-            ));
-        }
-        None => {
-            return Err(format!(
-                "operation `{}` has no document to compare",
-                case.manifest().operation
-            ));
-        }
+    let (Some((key, path)), Some(actual)) = (declared, observation.document.as_deref())
+    else {
+        return Ok(None);
     };
     let snapshot = case
         .read_bytes(path)
         .map_err(|error| format!("{key} snapshot `{path}` cannot be read: {error}"))?;
-    let Some(actual) = observation.document.as_deref() else {
-        return mismatch(Difference {
-            path: key.to_owned(),
-            expected: Some(format!("<{key} document `{path}`>")),
-            observed: None,
-        });
-    };
     let difference = if key == "targetRun" {
         compare_with_path(Some(path), &snapshot, actual)?
     } else if same_document(path, &snapshot, actual)? {

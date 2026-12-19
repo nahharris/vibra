@@ -29,7 +29,7 @@ use vibra_exec::{
 };
 use vibra_ir::Trap;
 use vibra_ir::arena::{class, kind};
-use vibra_nexus::entry::{EntryParam, Run};
+use vibra_nexus::entry::{EntryParam, Root, Run};
 use vibra_nexus::reply::ReplyShape;
 use vibra_nexus::{
     ABI_VERSION, Code, Context, Halt, INTRINSICS, IntOp, Requirements, ScalarOp, Step,
@@ -312,6 +312,27 @@ impl<'p> Evaluator<'p> {
             params,
             origins: &program.origins,
         }
+    }
+
+    /// The program as the root of a harness over this stepper: its entry
+    /// function, whose result is handed back at whatever type it has. `None`
+    /// for a program whose entry takes a parameter, which only a launch
+    /// fills.
+    #[must_use]
+    pub fn root(&self, quota: u64) -> Option<Root<'_>> {
+        let program = self.program.program();
+        if !program.entry_params.is_empty() {
+            return None;
+        }
+        let entry = program.entry;
+        Some(Root {
+            code: self,
+            function: entry.0,
+            slots: program.function(entry).map_or(0, |entry| entry.slots),
+            quota,
+            globals: u32::try_from(program.globals.len()).unwrap_or(u32::MAX),
+            origins: &program.origins,
+        })
     }
 
     /// Pushes the entry frame and fills none of its parameters.

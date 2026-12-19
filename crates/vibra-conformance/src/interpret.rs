@@ -48,6 +48,15 @@ pub(crate) fn check_verdict(diagnostics: &[Diagnostic]) -> Verdict {
     }
 }
 
+/// What is wrong with a run of an `interpret` case that ended with `code`,
+/// which is no result and no host event: no executor's handler observes it.
+pub(crate) fn unobserved_ending(code: DiagnosticCode) -> String {
+    format!(
+        "the run ended with {}, which this handler does not observe yet",
+        code.as_atom()
+    )
+}
+
 /// The `interpret` handler: checks the case's source and runs it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct InterpretHandler;
@@ -75,10 +84,7 @@ impl ProfileHandler for InterpretHandler {
                 observation.diagnostics.push(error.diagnostic());
             }
             Some(Err(error)) => {
-                return Err(HandlerError::new(format!(
-                    "the run ended with {}, which this handler does not observe yet",
-                    error.code().as_atom()
-                )));
+                return Err(HandlerError::new(unobserved_ending(error.code())));
             }
         }
         Ok(observation)

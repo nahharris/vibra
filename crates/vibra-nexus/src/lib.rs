@@ -19,7 +19,9 @@
 //!   left off; and
 //! - [`entry::Run`] is the run of a program's entry over any [`Code`]: it
 //!   fills the entry's parameters with the grants startup bound and maps the
-//!   end of the program to an ending of `vibra_ir::authority::Entered`.
+//!   end of the program to an ending of `vibra_ir::authority::Entered`. An
+//!   [`entry::Root`] is the run of a harness root, whose result is handed back
+//!   as a cell, and [`tree::walk`] gives the structural tree of such a result.
 //!
 //! Frames never live on the native stack: a non-tail call pushes a runtime
 //! frame and returns to the dispatcher, a tail transfer replaces the current
@@ -36,6 +38,7 @@ pub mod entry;
 mod intrinsic;
 pub mod reply;
 pub mod store;
+pub mod tree;
 
 use vibra_ir::external::host::{HOST_REGISTRY_MINOR, host_row};
 

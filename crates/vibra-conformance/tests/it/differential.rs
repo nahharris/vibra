@@ -2035,8 +2035,12 @@ fn refused_form(reason: &str) -> Option<&'static str> {
         })
 }
 
-/// Every row of the parity inventory on the stepper is a match or a refusal by
-/// a name of the lowering's own list, none fails, and each cell says which.
+/// How the answer of a root starts whose result type is not rendered yet.
+const NOT_OBSERVED: &str = "not observed: a result of type ";
+
+/// Every row of the parity inventory on the stepper is a match, a refusal by
+/// a name of the lowering's own list, or a root whose result type is not
+/// rendered; none fails, and each cell says which.
 #[test]
 fn the_whole_corpus_is_classified() {
     let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
@@ -2053,14 +2057,22 @@ fn the_whole_corpus_is_classified() {
             Judged::Failed(failure) => failures.push(failure.to_string()),
             Judged::Unavailable(reason) => {
                 let operation = corpus_case(&corpus, id).manifest().operation;
-                if operation == ConformanceOperation::WorkspaceRun {
-                    assert!(refused_form(reason).is_some(), "{id}: {reason}");
-                } else {
-                    assert_eq!(
+                match operation {
+                    ConformanceOperation::WorkspaceRun => {
+                        assert!(refused_form(reason).is_some(), "{id}: {reason}");
+                    }
+                    // A root is refused as a target is, or for the type of a
+                    // result that is not rendered yet.
+                    ConformanceOperation::Interpret => assert!(
+                        refused_form(reason).is_some()
+                            || reason.starts_with(NOT_OBSERVED),
+                        "{id}: {reason}"
+                    ),
+                    _ => assert_eq!(
                         reason,
                         &format!("the stepper does not run operation `{operation}`"),
                         "{id}"
-                    );
+                    ),
                 }
                 *refusals.entry(reason.clone()).or_default() += 1;
             }
@@ -2365,15 +2377,31 @@ fn a_run_without_a_document_to_compare_is_no_match() {
         assert_eq!(difference.observed, None, "{failure}");
     }
 
-    // A case of another operation, whose whole expectation is a host event.
+    // A case of another operation, whose whole expectation is a host event:
+    // a run that ended in the event has no value, and nothing is missing. A
+    // run that left a document has nothing to be compared with.
     let exhausted = corpus_case(&corpus, "V2-RUNTIME-memory-exhausted");
-    let judged = judge(exhausted, Executor::Stepper, |case, _, quota| {
-        observe(case, Executor::Interpreter, quota)
-    });
-    let Judged::Failed(failure) = judged else {
-        panic!("{judged:?}")
+    let ended = match observe(exhausted, Executor::Interpreter, Quota::Unbounded) {
+        Ok(Observed::Observation(observation)) => *observation,
+        other => panic!("{other:?}"),
     };
-    assert!(failure.reason.contains("no `expect.result`"), "{failure}");
+    assert_eq!(ended.document, None);
+    for (document, compared) in [(None, true), (Some("void".to_owned()), false)] {
+        let judged = judge(exhausted, Executor::Stepper, |_, _, _| {
+            Ok(Observed::Observation(Box::new(Observation {
+                document: document.clone(),
+                ..ended.clone()
+            })))
+        });
+        match judged {
+            Judged::Matched => assert!(compared, "a document was not compared"),
+            Judged::Failed(failure) => {
+                assert!(!compared, "{failure}");
+                assert!(failure.reason.contains("no `expect.result`"), "{failure}");
+            }
+            Judged::Unavailable(reason) => panic!("{reason}"),
+        }
+    }
 }
 
 /// 07 Differential execution: an executable case is one "whose program the
