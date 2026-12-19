@@ -216,9 +216,10 @@ pub(crate) enum ConstantData {
     Bytes(Vec<u8>),
 }
 
-/// A program that passed admission, as safe owned data.
+/// The functions and the data of an admitted object, as safe owned data: what
+/// its steps run on, whatever the record field of the descriptor holds.
 #[derive(Debug)]
-pub struct Admitted {
+pub(crate) struct Image {
     pub(crate) functions: Vec<FunctionInfo>,
     pub(crate) entry: u32,
     pub(crate) globals: Vec<u32>,
@@ -227,6 +228,12 @@ pub struct Admitted {
     /// The operations of the required host symbols: the only ones the program
     /// may ask for.
     pub(crate) operations: BTreeSet<HostOp>,
+}
+
+/// A program that passed admission, as safe owned data.
+#[derive(Debug)]
+pub struct Admitted {
+    pub(crate) image: Image,
     params: Vec<EntryParam>,
     record: LaunchRecord,
     plan: BindingPlan,
@@ -237,13 +244,13 @@ impl Admitted {
     /// The origin table: ordinal `n` names row `n - 1`.
     #[must_use]
     pub fn origins(&self) -> &[SourceOrigin] {
-        &self.origins
+        &self.image.origins
     }
 
     /// The number of module values of the program.
     #[must_use]
     pub fn globals(&self) -> usize {
-        self.globals.len()
+        self.image.globals.len()
     }
 
     /// The entry's parameters, in order: the leaves of [`Self::shape`], each
@@ -617,12 +624,14 @@ impl Established {
             ))
         })?;
         Ok(Admitted {
-            functions: self.functions,
-            entry,
-            globals: self.globals,
-            constants: self.constants,
-            origins: self.origins,
-            operations: self.operations,
+            image: Image {
+                functions: self.functions,
+                entry,
+                globals: self.globals,
+                constants: self.constants,
+                origins: self.origins,
+                operations: self.operations,
+            },
             params: self.params,
             record,
             plan,
@@ -836,4 +845,114 @@ pub unsafe fn admit(program: *const VibraProgram) -> Result<Admitted, Refusal> {
     // address of a whole descriptor of this version.
     let entry = unsafe { (*program).entry };
     established.admitted(entry)
+}
+
+/// The facts a root shares with an entry, in the order of
+/// [`ADMISSION_FACTS`]: every fact before the one of the record field.
+#[cfg(feature = "harness")]
+const SHARED_FACTS: [Fact; 5] = [
+    Fact::Abi,
+    Fact::Registry,
+    Fact::Counts,
+    Fact::Target,
+    Fact::Origins,
+];
+
+/// Admits the object of a root: one whose record field holds a root record
+/// where the object of a binary holds its launch record.
+///
+/// The facts a root shares with an entry are checked first, in their order.
+/// `Ok(None)` says that this is no object of a root, and nothing more: one of
+/// those facts does not hold, or the record field holds no root record. Such
+/// an object is admitted or refused as the object of a binary, by [`admit`].
+///
+/// Once the record field holds a root record, of whatever version, the object
+/// is a root's or is refused, and is never launched. The record is read at the
+/// fact of the launch record. A root has no host and no startup, so its list
+/// of host symbols is empty, which is the fact of the policy requirements. Its
+/// entry function takes no operand and no environment and has no parameter
+/// row, which is the fact of the entry's shape.
+///
+/// # Errors
+///
+/// The first of those three facts that does not hold.
+///
+/// # Safety
+///
+/// As [`admit`].
+#[cfg(feature = "harness")]
+pub(crate) unsafe fn admit_root(
+    program: *const VibraProgram,
+) -> Result<Option<(Image, vibra_host::root_data::RootRecord)>, Refusal> {
+    use vibra_host::root_data::{decode_record, is_root_record};
+
+    let mut established = Established::default();
+    for fact in SHARED_FACTS {
+        // SAFETY: forwarded; the caller's contract is that of `admit`.
+        if unsafe { established.check(fact, program) }.is_err() {
+            return Ok(None);
+        }
+    }
+    // SAFETY: the version holds, so `program` is the address of a whole
+    // descriptor of this version.
+    let program = unsafe { &*program };
+    let what = "the root record";
+    // SAFETY: the caller's contract covers every table of the descriptor.
+    let read = unsafe { read(&program.launch_record, what, bound(MAX_RECORD_BYTES)) };
+    let bytes = match read {
+        Ok(bytes) if is_root_record(bytes) => bytes,
+        _ => return Ok(None),
+    };
+    let record = decode_record(bytes).map_err(|field| {
+        Refusal::LaunchRecord(Mismatch::new(
+            what,
+            format_args!("bytes whose {field} is rejected"),
+            "a canonical root record",
+        ))
+    })?;
+    if let Some(op) = established.operations.iter().next() {
+        return Err(Refusal::Policy(Mismatch::new(
+            "the required host symbols",
+            format_args!("`{}`", op.symbol()),
+            "no symbol: a root has no host",
+        )));
+    }
+    let shape = |found: &str, wanted: &str| {
+        Err(Refusal::EntryShape(Mismatch::new(
+            "the root", found, wanted,
+        )))
+    };
+    if program.params.len != 0 {
+        return Err(Refusal::EntryShape(Mismatch::new(
+            "the entry's parameter table",
+            format_args!("{} rows", program.params.len),
+            "no row: a root takes no parameter",
+        )));
+    }
+    match established.function(program.entry) {
+        Some(root) if root.params != 0 => {
+            return shape(
+                "a function that takes operands",
+                "a function that takes none",
+            );
+        }
+        Some(root) if root.env => {
+            return shape(
+                "a function that takes an environment",
+                "a function that takes none",
+            );
+        }
+        _ => {}
+    }
+    Ok(Some((
+        Image {
+            functions: established.functions,
+            entry: program.entry,
+            globals: established.globals,
+            constants: established.constants,
+            origins: established.origins,
+            operations: established.operations,
+        },
+        record,
+    )))
 }

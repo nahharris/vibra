@@ -44,7 +44,7 @@ use crate::support::{rules, scratch_directory, workspace_root, write};
 mod submission;
 
 /// What a test that needs an executable writes on a platform without one.
-fn not_run(what: &str, reason: &str) {
+pub(crate) fn not_run(what: &str, reason: &str) {
     uncaptured(&format!("{what}: NOT RUN: {reason}"));
 }
 
@@ -975,9 +975,17 @@ fn atk_differential_no_regeneration() {
             .iter()
             .copied()
             .find(|case| {
+                let id = case.manifest().id.as_str();
                 case.manifest().operation == operation
-                    && (operation != ConformanceOperation::WorkspaceRun
-                        || case.manifest().id == "V2-RUNTIME-slice-reads-twice")
+                    && match operation {
+                        ConformanceOperation::WorkspaceRun => {
+                            id == "V2-RUNTIME-slice-reads-twice"
+                        }
+                        ConformanceOperation::Interpret => {
+                            id == "V2-TYPE-INFER-literal-suffix"
+                        }
+                        _ => true,
+                    }
             })
             .expect("probe case for operation");
         for &quota in Executor::Native.quotas() {
@@ -986,7 +994,11 @@ fn atk_differential_no_regeneration() {
                 .expect("observe runs");
             let expected = match (native_target(), operation) {
                 (Err(reason), _) => Observed::Missing(reason.to_owned()),
-                (Ok(_), ConformanceOperation::WorkspaceRun) => {
+                (
+                    Ok(_),
+                    ConformanceOperation::WorkspaceRun
+                    | ConformanceOperation::Interpret,
+                ) => {
                     assert!(observed.document().is_some(), "{observed:?}");
                     continue;
                 }

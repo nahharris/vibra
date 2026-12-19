@@ -11,7 +11,7 @@ use vibra_nexus::{Code, Context, Step};
 use crate::abi::{
     NexusContext, STATUS_CONTINUE, STATUS_DONE, STATUS_EXHAUSTED, STATUS_TRAP,
 };
-use crate::admission::Admitted;
+use crate::admission::{Admitted, Image};
 use crate::routines::Session;
 
 /// An admitted program, ready to step.
@@ -48,15 +48,12 @@ impl Generated {
     /// ordinal, are those the descriptor carried.
     #[must_use]
     pub fn entry(&self, quota: u64, limit: u64) -> Run<'_> {
-        let entry = self.admitted.entry;
-        let slots = usize::try_from(entry)
-            .ok()
-            .and_then(|entry| self.admitted.functions.get(entry))
-            .map_or(0, |entry| entry.slots);
+        let image = &self.admitted.image;
+        let entry = image.entry;
         Run {
-            code: self,
+            code: image,
             entry,
-            slots,
+            slots: image.entry_slots(),
             quota,
             limit,
             globals: u32::try_from(self.globals()).unwrap_or(u32::MAX),
@@ -68,13 +65,29 @@ impl Generated {
 
 impl Code for Generated {
     fn step(&self, ctx: &mut Context<'_>) -> Step {
+        self.admitted.image.step(ctx)
+    }
+}
+
+impl Image {
+    /// The slots of the frame of the entry function.
+    pub(crate) fn entry_slots(&self) -> u32 {
+        usize::try_from(self.entry)
+            .ok()
+            .and_then(|entry| self.functions.get(entry))
+            .map_or(0, |entry| entry.slots)
+    }
+}
+
+impl Code for Image {
+    fn step(&self, ctx: &mut Context<'_>) -> Step {
         let (function, resume) = match (ctx.function(), ctx.resume()) {
             (Ok(function), Ok(resume)) => (function, resume),
             _ => return Step::Trap,
         };
         let info = usize::try_from(function)
             .ok()
-            .and_then(|index| self.admitted.functions.get(index));
+            .and_then(|index| self.functions.get(index));
         let step = info
             .filter(|info| resume < info.blocks)
             .map(|info| info.step);
@@ -82,10 +95,7 @@ impl Code for Generated {
             ctx.trap(Trap::InvalidCheckedProgram, 0);
             return Step::Trap;
         };
-        let mut session = Session {
-            ctx,
-            code: &self.admitted,
-        };
+        let mut session = Session { ctx, code: self };
         let handle = std::ptr::from_mut(&mut session).cast::<NexusContext>();
         // SAFETY: `step` is a step function of the admitted program, which the
         // code generator guarantees follows the contract of

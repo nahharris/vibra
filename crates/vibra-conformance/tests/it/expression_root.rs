@@ -6,18 +6,34 @@
 //! "Differential execution". The documents here are written by hand, in the
 //! canonical form of the encoder, and never taken from a run.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
+use vibra_build::{
+    ArchiveProfile, BuildOptions, Toolchain, archive, build_root_program, native_target,
+};
 use vibra_conformance::differential::{
     self, Executables, Executor, Judged, Observation, Observed, Quota,
-    compare_observation, judge,
+    compare_observation, judge, native_root_frame, run_native_root,
 };
-use vibra_conformance::root::{Rendering, RootError, observe_root};
+use vibra_conformance::process::DEFAULT_DEADLINE;
+use vibra_conformance::root::{
+    Rendering, RootError, frame_observation, observe_root, stepper_frame,
+};
 use vibra_conformance::{
     Case, Corpus, HandlerError, INTERPRET_BUDGET, Verdict, corpus_root,
 };
 use vibra_diagnostics::ByteSpan;
+use vibra_exec::{
+    Block, BlockId, ConstId, Constant, FuncId, Function, Inst, ObjectKind, OriginId,
+    Program, ScalarClass, Slot, Terminator, verified,
+};
+use vibra_host::root_data::{
+    Frame, FrameDiagnostic, FrameDispatch, RootCounters, RootEnding, RootKind,
+    decode_frame, encode_frame,
+};
 use vibra_interp::MemoryBudget;
+use vibra_ir::arena::tree::{Node, Tree};
 use vibra_ir::arena::{class, kind};
 use vibra_ir::authority::{
     GrantToken, HostCompletion, HostContext, HostFault, HostRequest, Issued,
@@ -26,7 +42,9 @@ use vibra_ir::authority::{
 use vibra_ir::external::host::TestWorldOp;
 use vibra_ir::{CheckedProgram, SourceOrigin, Trap, Type, Value};
 use vibra_nexus::entry::{Root, Rooted};
+use vibra_nexus::tree::NODE_LIMIT;
 use vibra_nexus::{Code, Context, Halt, Step, UNBOUNDED};
+use vibra_nexus_eval::Evaluator;
 use vibra_types::interpret_program;
 
 use crate::support::{rules, scratch_directory, write};
@@ -444,24 +462,124 @@ fn a_type_that_is_not_converted_is_refused_before_a_value_exists() {
     }
 }
 
-/// A trap is the error the `interpret` handler gives for an ending it does
-/// not observe, and no observation.
+/// The integrator's ruling for step 03: a failure without a value is a
+/// complete frame, so a root that traps is an observation on every executor
+/// that has a frame. Its verdict is `unknown`, it has no document and no host
+/// event, and its one diagnostic is the trap's, at its origin.
 #[test]
-fn a_root_that_traps_is_an_ending_no_handler_observes() {
-    let error = observed_by_hand("U8", LIMIT, |ctx| {
-        ctx.constant_text(1, kind::STR, "held")?;
-        Err(ctx.trap(Trap::InvalidHostValue, 0))
-    })
-    .expect_err("a trap is no observation");
-    assert!(matches!(error, RootError::Trapped(_)), "{error:?}");
+fn a_root_that_traps_is_observed_with_its_diagnostic_and_no_value() {
+    let origins = [SourceOrigin::new("main.vib", ByteSpan::new(3, 9))];
+    for (ordinal, origin) in [(1, Some(&origins[0])), (0, None)] {
+        let program = returning("U8");
+        let rendering = Rendering::of_entry(&program).expect("the type is converted");
+        let code = Hand {
+            end: |ctx: &mut Context<'_>| {
+                ctx.constant_text(1, kind::STR, "held")?;
+                Err(ctx.trap(Trap::InvalidHostValue, ordinal))
+            },
+        };
+        let root = Root {
+            origins: &origins,
+            ..root_of(&code)
+        };
+        let frame = stepper_frame(&root, MemoryBudget::new(LIMIT)).expect("a frame");
+        assert_eq!(frame.ending, RootEnding::Trap);
+        assert_eq!(frame.payload, None);
+        assert_eq!(
+            frame.diagnostics,
+            [FrameDiagnostic::trap(
+                Trap::InvalidHostValue,
+                origin.cloned()
+            )]
+        );
+        // The frame the harness writes of such a run decodes to this one.
+        let line = encode_frame(&frame);
+        assert_eq!(decode_frame(line.as_bytes()), Ok(frame.clone()));
+
+        let observation =
+            frame_observation(&frame, &rendering, Vec::new()).expect("observed");
+        assert_eq!(observation.verdict, Verdict::Unknown);
+        assert_eq!(observation.host_event, None);
+        assert_eq!(observation.document, None);
+        let diagnostics = observation.diagnostics.as_deref().expect("diagnostics");
+        let [diagnostic] = diagnostics else {
+            panic!("{diagnostics:?}")
+        };
+        assert_eq!(diagnostic.code().as_atom(), "@runtime.invalidHostValue");
+        assert_eq!(diagnostic.source_id(), origin.map(SourceOrigin::source_id));
+        assert_eq!(
+            diagnostic.primary_span(),
+            origin.map_or(ByteSpan::empty_at(0), SourceOrigin::span)
+        );
+    }
+}
+
+/// The integrator's ruling for step 03: the walk has a limit of nodes, a value
+/// that several cells hold counts once for each, and a result past the limit
+/// is a failure of the harness, which no executor reports as an ending.
+#[test]
+fn a_result_past_the_limit_of_nodes_is_a_failure_of_the_harness() {
+    let doubled = |doublings: u32| {
+        move |ctx: &mut Context<'_>| {
+            ctx.scalar(1, class::I32, 5)?;
+            for _ in 0..doublings {
+                ctx.copy(2, 1)?;
+                ctx.build(1, kind::TUPLE, 0, &[1, 2])?;
+            }
+            Ok(1)
+        }
+    };
+    let code = Hand { end: doubled(3) };
+    let frame =
+        stepper_frame(&root_of(&code), MemoryBudget::new(LIMIT)).expect("a frame");
+    assert_eq!(frame.payload.expect("a tree").nodes().len(), 15);
+
+    let error = observed_by_hand("U8", LIMIT, doubled(20)).expect_err("past the limit");
+    assert_eq!(error, RootError::Limit);
     assert!(!error.is_unavailable());
     assert_eq!(
         error.to_string(),
-        "the run ended with @runtime.invalidHostValue, which this handler does not \
-         observe yet"
+        format!("the result has more than {NODE_LIMIT} nodes, which no frame holds")
     );
 }
 
+/// A frame that is not one of an expression root is no observation of one.
+#[test]
+fn a_frame_that_is_not_the_roots_is_a_named_failure() {
+    let program = returning("U8");
+    let rendering = Rendering::of_entry(&program).expect("the type is converted");
+    let code = Hand {
+        end: |ctx: &mut Context<'_>| {
+            ctx.scalar(1, class::I32, 7)?;
+            Ok(1)
+        },
+    };
+    let frame =
+        stepper_frame(&root_of(&code), MemoryBudget::new(LIMIT)).expect("a frame");
+    assert!(frame_observation(&frame, &rendering, Vec::new()).is_ok());
+
+    let mut dispatched = frame.clone();
+    dispatched.dispatches.push(FrameDispatch {
+        symbol: "fs.readText".to_owned(),
+        invocation: 1,
+        room: 0,
+    });
+    let mut leaked = frame;
+    leaked.counters.live = 16;
+    for (frame, reason) in [
+        (dispatched, "it holds a dispatch of `fs.readText`"),
+        (
+            leaked,
+            "the run left 16 bytes live, and its module values keep 0",
+        ),
+    ] {
+        let error = frame_observation(&frame, &rendering, Vec::new())
+            .expect_err("not the frame of this root");
+        assert!(matches!(error, RootError::Frame(_)), "{error:?}");
+        assert!(!error.is_unavailable());
+        assert!(error.to_string().contains(reason), "{error}");
+    }
+}
 /// Memory exhaustion is the host event, with verdict `unknown`, its
 /// diagnostic and no document. It matches a case that expects the event and
 /// declares no document, differs at the document from a case that expects a
@@ -652,4 +770,687 @@ fn the_trap_of_a_root_names_its_origin() {
         assert_eq!(ctx.live_size(), 0);
         assert_eq!(ctx.retained(), Ok(0));
     }
+}
+
+// --- The native process -------------------------------------------------------
+
+/// What native code answers for `case`, with executables of its own.
+fn observe_native(
+    executables: &mut Executables,
+) -> impl FnMut(&Case, Executor, Quota) -> Result<Observed, HandlerError> + '_ {
+    |case, executor, quota| differential::observe(case, executor, quota, executables)
+}
+
+/// The acceptance of step 03: `V2-TYPE-INFER-literal-suffix` and a `Bool`, a
+/// `Str` and a `Void` root match on native code at both quotas, with the
+/// document the stepper has, from one executable for each case.
+#[test]
+fn the_scalar_roots_match_on_native_code_at_both_quotas() {
+    if let Err(reason) = native_target() {
+        return crate::differential::not_run(
+            "the_scalar_roots_match_on_native_code_at_both_quotas",
+            reason,
+        );
+    }
+    let committed_corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let scratch_cases = [
+        (
+            "V2-RUNTIME-native-root-bool-true",
+            "fn main returns r: Bool do return Bool.true() endfn\n",
+            bool_document("true"),
+        ),
+        (
+            "V2-RUNTIME-native-root-bool-false",
+            "fn main returns r: Bool do return Bool.false() endfn\n",
+            bool_document("false"),
+        ),
+        (
+            "V2-RUNTIME-native-root-str",
+            "fn main returns r: Str do return \"warm\" endfn\n",
+            STR_WARM.to_owned(),
+        ),
+        (
+            "V2-RUNTIME-native-root-void",
+            "fn main returns r: Void do return void endfn\n",
+            VOID.to_owned(),
+        ),
+    ]
+    .map(|(id, source, document)| (with_result(id, source, &document), document));
+    let mut cases = vec![(
+        committed(&committed_corpus, LITERAL_SUFFIX),
+        U8_SEVEN.to_owned(),
+    )];
+    cases.extend(
+        scratch_cases
+            .iter()
+            .map(|(corpus, document)| (only(corpus).clone(), document.clone())),
+    );
+
+    let directory = scratch_directory("native-roots");
+    let mut executables = Executables::new(directory.clone());
+    for (case, document) in &cases {
+        let id = &case.manifest().id;
+        for &quota in Quota::ALL {
+            let observed =
+                differential::observe(case, Executor::Native, quota, &mut executables);
+            let Ok(Observed::Observation(observation)) = observed else {
+                panic!("{id} at {quota}: {observed:?}")
+            };
+            assert_eq!(observation.verdict, Verdict::Accepted, "{id} at {quota}");
+            assert_eq!(observation.host_event, None, "{id} at {quota}");
+            assert_eq!(observation.diagnostics.as_deref(), Some(&[][..]), "{id}");
+            assert_eq!(
+                observation.document.as_deref(),
+                Some(document.as_str()),
+                "{id}"
+            );
+            let process = observation.process.as_ref().expect("a process ran");
+            assert_eq!(process.status, 0, "{id} at {quota}");
+            assert_eq!(process.stderr, "", "{id} at {quota}");
+            // The same value on the stepper.
+            assert_eq!(ran(case, quota).document, observation.document, "{id}");
+        }
+        let judged = judge(case, Executor::Native, observe_native(&mut executables));
+        assert!(matches!(judged, Judged::Matched), "{id}: {judged:?}");
+    }
+    // One executable for each case, and one process for each quota of each
+    // observation: two observed, two judged.
+    assert_eq!(executables.builds(), cases.len());
+    assert_eq!(executables.runs(), cases.len() * 4);
+    drop(executables);
+    std::fs::remove_dir_all(&directory).expect("the executables are removed");
+}
+
+/// A root native code does not run is unavailable for the reason the stepper
+/// gives, and nothing is built for it.
+#[test]
+fn native_code_refuses_a_root_as_the_stepper_does_and_builds_nothing() {
+    if let Err(reason) = native_target() {
+        return crate::differential::not_run(
+            "native_code_refuses_a_root_as_the_stepper_does_and_builds_nothing",
+            reason,
+        );
+    }
+    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let directory = scratch_directory("native-refused");
+    let mut executables = Executables::new(directory.clone());
+    for id in [
+        "V2-TYPE-GENERIC-fn-inferred-result",
+        "V2-TYPE-NOMINAL-recursive-list",
+        EXHAUSTED,
+    ] {
+        let case = committed(&corpus, id);
+        let stepper = refused(&case);
+        for &quota in Quota::ALL {
+            let observed =
+                differential::observe(&case, Executor::Native, quota, &mut executables);
+            let Ok(Observed::Unavailable(reason)) = observed else {
+                panic!("{id} at {quota}: {observed:?}")
+            };
+            assert_eq!(reason, stepper, "{id} at {quota}");
+        }
+    }
+    assert_eq!((executables.builds(), executables.runs()), (0, 0));
+    std::fs::remove_dir_all(&directory).expect("the directory is removed");
+}
+
+/// A program that writes `output` and ends with `status`, whatever it is
+/// given: a command file, which the platform with a native target runs.
+fn stand_in(directory: &std::path::Path, output: &str, status: i32) -> PathBuf {
+    std::fs::write(directory.join("output.txt"), output).expect("the output");
+    let text = format!("@type \"%~dp0output.txt\"\r\n@exit /b {status}\r\n");
+    let program = directory.join("program.cmd");
+    std::fs::write(&program, text).expect("the program");
+    program
+}
+
+/// The frame of the literal-suffix root, written by hand in the one layout.
+const SEVEN_FRAME: &str = "{format: @rootFrame.v1 root: @expression ending: @returned \
+    diagnostics: [] counters: {yields: 0u64 peakFrames: 1u64 tailTransfers: 0u64 \
+    peakLive: 64u64 live: 0u64 retained: 0u64} dispatches: [] payload: [{node: @scalar \
+    class: 0u8 bits: 7u64}]}";
+
+const COUNTERS: RootCounters = RootCounters {
+    yields: 0,
+    peak_frames: 1,
+    tail_transfers: 0,
+    peak_live: 64,
+    live: 0,
+    retained: 0,
+};
+
+/// The frame of a run that ended as `ending` with `diagnostics` and `payload`.
+fn frame_of(
+    ending: RootEnding,
+    diagnostics: Vec<FrameDiagnostic>,
+    payload: Option<Tree>,
+) -> Frame {
+    Frame {
+        root: RootKind::Expression,
+        ending,
+        diagnostics,
+        counters: COUNTERS,
+        dispatches: Vec::new(),
+        payload,
+    }
+}
+
+/// The acceptance of step 03, with frames no run wrote: a complete frame of a
+/// failure matches the case that expects its host event and no result, and
+/// every frame that is not exactly one valid frame of this root, with the
+/// status of its ending, is a failure of the comparison and never a match.
+#[test]
+fn an_injected_frame_is_read_under_its_closed_schema() {
+    if let Err(reason) = native_target() {
+        return crate::differential::not_run(
+            "an_injected_frame_is_read_under_its_closed_schema",
+            reason,
+        );
+    }
+    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let seven_case = committed(&corpus, LITERAL_SUFFIX);
+    let exhausted_case = committed(&corpus, EXHAUSTED);
+    let seven_program = returning("U8");
+    let rendering = Rendering::of_entry(&seven_program).expect("`U8` is converted");
+    let directory = scratch_directory("injected-frame");
+    let judged = |case: &Case, output: &str, status: i32| {
+        let program = stand_in(&directory, output, status);
+        judge(case, Executor::Native, |_, _, quota| {
+            run_native_root(&program, &rendering, Vec::new(), quota, DEFAULT_DEADLINE)
+                .map(|observation| Observed::Observation(Box::new(observation)))
+        })
+    };
+
+    // The frame written by hand is the one the encoder writes.
+    let scalar =
+        |bits| Tree::new(vec![Node::Scalar { class: 0, bits }]).expect("a tree");
+    let seven = frame_of(RootEnding::Returned, Vec::new(), Some(scalar(7)));
+    assert_eq!(encode_frame(&seven), SEVEN_FRAME);
+    let matched = judged(&seven_case, &format!("{SEVEN_FRAME}\n"), 0);
+    assert!(matches!(matched, Judged::Matched), "{matched:?}");
+
+    // A complete failure frame: the expected host event, and no result.
+    let exhausted_frame = encode_frame(&frame_of(
+        RootEnding::MemoryExhausted,
+        vec![FrameDiagnostic::memory_exhausted()],
+        None,
+    ));
+    assert!(!exhausted_frame.contains("payload"), "{exhausted_frame}");
+    let matched = judged(&exhausted_case, &format!("{exhausted_frame}\n"), 1002);
+    assert!(matches!(matched, Judged::Matched), "{matched:?}");
+    // The same frame is no match of a case that expects a result,
+    let Judged::Failed(failure) =
+        judged(&seven_case, &format!("{exhausted_frame}\n"), 1002)
+    else {
+        panic!("a failure frame matched a result")
+    };
+    assert!(failure.reason.contains("result"), "{failure}");
+    // and a result is none of the case that expects the event.
+    let unexpected = judged(&exhausted_case, &format!("{SEVEN_FRAME}\n"), 0);
+    assert!(matches!(unexpected, Judged::Failed(_)), "{unexpected:?}");
+    // Another value differs inside the document.
+    let eight =
+        encode_frame(&frame_of(RootEnding::Returned, Vec::new(), Some(scalar(8))));
+    let Judged::Failed(failure) = judged(&seven_case, &format!("{eight}\n"), 0) else {
+        panic!("another value matched")
+    };
+    assert!(failure.reason.contains("value"), "{failure}");
+    // A tree that is no value of the checked type is a failure by its name.
+    let wide = encode_frame(&frame_of(
+        RootEnding::Returned,
+        Vec::new(),
+        Some(scalar(256)),
+    ));
+    let Judged::Failed(failure) = judged(&seven_case, &format!("{wide}\n"), 0) else {
+        panic!("a misfit matched")
+    };
+    assert!(
+        failure
+            .reason
+            .contains("the result does not fit its checked type"),
+        "{failure}"
+    );
+
+    let trap = FrameDiagnostic::trap(Trap::InvalidHostValue, None);
+    let with = |edit: &dyn Fn(&mut Frame)| {
+        let mut frame = seven.clone();
+        edit(&mut frame);
+        format!("{}\n", encode_frame(&frame))
+    };
+    let payload_at = SEVEN_FRAME.find(" payload: ").expect("a payload");
+    let cut_payload = SEVEN_FRAME.get(..payload_at + 20).expect("a prefix");
+    let target_run = "{format: @targetRun.v2 result: @ok applicationCode: 7u8}";
+    let rejected_record = "the standard output is no frame: its record is rejected";
+    let rejected_payload = "the standard output is no frame: its payload is rejected";
+    let rejected_diagnostics =
+        "the standard output is no frame: its diagnostics is rejected";
+    let cases: Vec<(&str, String, i32, &str)> = vec![
+        (
+            "a missing frame",
+            String::new(),
+            0,
+            "the executable wrote no frame",
+        ),
+        (
+            "a second frame",
+            format!("{SEVEN_FRAME}\n{SEVEN_FRAME}\n"),
+            0,
+            "the standard output is not one frame on one line",
+        ),
+        (
+            "a frame with no line end",
+            SEVEN_FRAME.to_owned(),
+            0,
+            "the frame on the standard output has no line end",
+        ),
+        (
+            "a line after the frame with no line end",
+            format!("{SEVEN_FRAME}\nx"),
+            0,
+            "the frame on the standard output has no line end",
+        ),
+        (
+            "another version",
+            format!(
+                "{}\n",
+                SEVEN_FRAME.replace("@rootFrame.v1", "@rootFrame.v2")
+            ),
+            0,
+            rejected_record,
+        ),
+        (
+            "an unknown field",
+            format!(
+                "{}\n",
+                SEVEN_FRAME.replace(" dispatches: []", " dispatches: [] extra: 1u64")
+            ),
+            0,
+            rejected_record,
+        ),
+        (
+            "a field that is absent",
+            format!("{}\n", SEVEN_FRAME.replace(" dispatches: []", "")),
+            0,
+            rejected_record,
+        ),
+        (
+            "another root",
+            format!(
+                "{}\n",
+                SEVEN_FRAME.replace("root: @expression", "root: @tests")
+            ),
+            0,
+            "the standard output is no frame: its root is rejected",
+        ),
+        (
+            "the document of another operation",
+            format!("{target_run}\n"),
+            7,
+            rejected_record,
+        ),
+        (
+            "a missing diagnostic",
+            with(&|frame| {
+                frame.ending = RootEnding::Trap;
+                frame.payload = None;
+            }),
+            1001,
+            rejected_diagnostics,
+        ),
+        (
+            "a diagnostic beside a result",
+            with(&|frame| frame.diagnostics = vec![trap.clone()]),
+            0,
+            rejected_payload,
+        ),
+        (
+            "a value beside a failed ending",
+            with(&|frame| {
+                frame.ending = RootEnding::Trap;
+                frame.diagnostics = vec![trap.clone()];
+            }),
+            1001,
+            rejected_payload,
+        ),
+        (
+            "a value beside exhaustion",
+            with(&|frame| {
+                frame.ending = RootEnding::MemoryExhausted;
+                frame.diagnostics = vec![FrameDiagnostic::memory_exhausted()];
+            }),
+            1002,
+            rejected_payload,
+        ),
+        (
+            "a returned ending without a value",
+            with(&|frame| frame.payload = None),
+            0,
+            rejected_payload,
+        ),
+        (
+            "a truncated payload",
+            format!("{cut_payload}\n"),
+            0,
+            rejected_record,
+        ),
+        (
+            "a spelling that is not the canonical one",
+            format!(
+                "{}\n",
+                SEVEN_FRAME.replace("diagnostics: []", "diagnostics:  []")
+            ),
+            0,
+            "the standard output is no frame: its canonical spelling is rejected",
+        ),
+        (
+            "a status that is not the ending's",
+            format!("{SEVEN_FRAME}\n"),
+            3,
+            "the status is 3, and that of the frame's ending, `@returned`, is 0",
+        ),
+        (
+            "the status of another ending",
+            format!("{exhausted_frame}\n"),
+            1001,
+            "the status is 1001, and that of the frame's ending, `@memoryExhausted`, is 1002",
+        ),
+        (
+            "a nonempty dispatch list",
+            with(&|frame| {
+                frame.dispatches.push(FrameDispatch {
+                    symbol: "fs.readText".to_owned(),
+                    invocation: 1,
+                    room: 0,
+                });
+            }),
+            0,
+            "it holds a dispatch of `fs.readText`, and an expression root has no host",
+        ),
+        (
+            "yields of a run that is not unbounded",
+            with(&|frame| frame.counters.yields = 2),
+            0,
+            "it did not run at the quota `unbounded` the process was given",
+        ),
+        (
+            "a run that left a value live",
+            with(&|frame| frame.counters.live = 16),
+            0,
+            "the run left 16 bytes live, and its module values keep 0",
+        ),
+    ];
+    for (what, output, status, reason) in cases {
+        let Judged::Failed(failure) = judged(&seven_case, &output, status) else {
+            panic!("{what}: no failure for `{output}`")
+        };
+        assert_eq!(failure.case_id, LITERAL_SUFFIX, "{what}");
+        assert_eq!(failure.executor, Executor::Native, "{what}");
+        assert_eq!(failure.quota, Quota::Unbounded, "{what}");
+        assert!(failure.reason.contains(reason), "{what}: {failure}");
+    }
+    // A prefix of the frame at every tenth byte, with and without a line end;
+    // the codec's own test reads every one.
+    for end in (1..SEVEN_FRAME.len()).step_by(10) {
+        let prefix = SEVEN_FRAME.get(..end).expect("the frame is ASCII");
+        for output in [prefix.to_owned(), format!("{prefix}\n")] {
+            let program = stand_in(&directory, &output, 0);
+            let error = run_native_root(
+                &program,
+                &rendering,
+                Vec::new(),
+                Quota::One,
+                DEFAULT_DEADLINE,
+            )
+            .expect_err("a cut frame is no frame");
+            assert!(error.to_string().contains("frame"), "{end}: {error}");
+        }
+    }
+    std::fs::remove_dir_all(&directory).expect("the stand-in is removed");
+
+    // No process at all is a failure too.
+    let absent = directory.join("absent.exe");
+    let error = run_native_root(
+        &absent,
+        &rendering,
+        Vec::new(),
+        Quota::One,
+        DEFAULT_DEADLINE,
+    )
+    .expect_err("no such program");
+    assert!(error.to_string().contains("did not run"), "{error}");
+}
+
+// --- Hand-built programs, linked ----------------------------------------------
+
+/// The program of one function `main` of `slots` slots and `blocks`, which is
+/// a root: it takes nothing.
+fn hand_program(slots: u32, blocks: Vec<Block>) -> Program {
+    Program::new(
+        vec![Function::new("main", 0, false, slots, blocks)],
+        FuncId(0),
+    )
+}
+
+fn block(insts: Vec<Inst>, term: Terminator) -> Block {
+    Block { insts, term }
+}
+
+fn scalar_inst(dst: u32, class: ScalarClass, bits: u64) -> Inst {
+    Inst::Scalar {
+        dst: Slot(dst),
+        class,
+        bits,
+    }
+}
+
+fn build_inst(dst: u32, kind: ObjectKind, variant: u32, cells: &[u32]) -> Inst {
+    Inst::Build {
+        dst: Slot(dst),
+        kind,
+        variant,
+        cells: cells.iter().copied().map(Slot).collect(),
+    }
+}
+
+/// Programs written in the execution IR by hand, each with a name: results of
+/// every kind of node a program builds, a value two cells share, a branch,
+/// and a trap with and without an origin.
+fn hand_built() -> Vec<(&'static str, Program)> {
+    let returns = |slot| Terminator::Return { value: Slot(slot) };
+    let origins = vec![
+        SourceOrigin::new("app/main.vib", ByteSpan::new(3, 9)),
+        SourceOrigin::new("app/main.vib", ByteSpan::new(20, 34)),
+    ];
+    let trap = |origin| {
+        let term = Terminator::Trap {
+            trap: Trap::InvalidHostValue,
+            origin: OriginId(origin),
+        };
+        hand_program(1, vec![block(Vec::new(), term)]).with_origins(origins.clone())
+    };
+    vec![
+        (
+            "a scalar",
+            hand_program(
+                1,
+                vec![block(vec![scalar_inst(0, ScalarClass::I32, 7)], returns(0))],
+            ),
+        ),
+        (
+            "a wide scalar",
+            hand_program(
+                1,
+                vec![block(
+                    vec![scalar_inst(0, ScalarClass::I64, u64::MAX)],
+                    returns(0),
+                )],
+            ),
+        ),
+        (
+            "text",
+            hand_program(
+                1,
+                vec![block(
+                    vec![Inst::Constant {
+                        dst: Slot(0),
+                        constant: ConstId(0),
+                    }],
+                    returns(0),
+                )],
+            )
+            .with_constants(vec![Constant::Str("warm \u{e9}\n\"".to_owned())]),
+        ),
+        (
+            "bytes and an atom in a record",
+            hand_program(
+                3,
+                vec![block(
+                    vec![
+                        Inst::Constant {
+                            dst: Slot(0),
+                            constant: ConstId(0),
+                        },
+                        Inst::Constant {
+                            dst: Slot(1),
+                            constant: ConstId(1),
+                        },
+                        build_inst(2, ObjectKind::Record, 0, &[0, 1]),
+                    ],
+                    returns(2),
+                )],
+            )
+            .with_constants(vec![
+                Constant::Bytes(vec![0, 255, 16]),
+                Constant::Atom("app.kind".to_owned()),
+            ]),
+        ),
+        (
+            "an enum in a wrapper in a tuple, shared by two cells",
+            hand_program(
+                4,
+                vec![block(
+                    vec![
+                        scalar_inst(0, ScalarClass::I32, 5),
+                        build_inst(1, ObjectKind::Enum, 2, &[0]),
+                        build_inst(0, ObjectKind::Wrapper, 0, &[1]),
+                        Inst::Copy {
+                            dst: Slot(1),
+                            src: Slot(0),
+                        },
+                        build_inst(2, ObjectKind::List, 0, &[]),
+                        build_inst(3, ObjectKind::Tuple, 0, &[0, 1, 2]),
+                    ],
+                    returns(3),
+                )],
+            ),
+        ),
+        (
+            "the arm a branch selects",
+            hand_program(
+                2,
+                vec![
+                    block(
+                        vec![scalar_inst(0, ScalarClass::I32, 0)],
+                        Terminator::Branch {
+                            cond: Slot(0),
+                            then_block: BlockId(1),
+                            else_block: BlockId(2),
+                        },
+                    ),
+                    block(vec![scalar_inst(1, ScalarClass::I32, 11)], returns(1)),
+                    block(
+                        vec![scalar_inst(1, ScalarClass::I32, 22)],
+                        Terminator::Jump(BlockId(3)),
+                    ),
+                    block(Vec::new(), returns(1)),
+                ],
+            ),
+        ),
+        ("a trap at the second origin", trap(2)),
+        ("a trap without an origin", trap(0)),
+    ]
+}
+
+/// The successor of `linked_hand_built_programs_agree_with_the_stepper`:
+/// programs written by hand in the execution IR, each stepped as a root and
+/// linked against the `harness` archive, say the same in their frames at both
+/// quotas: the ending, its diagnostic with its origin, and the tree of the
+/// result, node for node. The same under a limit that admits no frame.
+#[test]
+fn linked_hand_built_roots_agree_with_the_stepper() {
+    let target = match native_target() {
+        Ok(target) => target,
+        Err(reason) => {
+            return crate::differential::not_run(
+                "linked_hand_built_roots_agree_with_the_stepper",
+                reason,
+            );
+        }
+    };
+    let toolchain = Toolchain::from_machine().expect("the linker of this machine");
+    let archive = archive(ArchiveProfile::Harness).expect("the harness archive");
+    let directory = scratch_directory("hand-built-roots");
+    let mut endings = BTreeSet::new();
+    let mut kinds = BTreeSet::new();
+    for (index, (name, program)) in hand_built().into_iter().enumerate() {
+        let options = BuildOptions {
+            triple: target.triple().to_owned(),
+            toolchain: toolchain.clone(),
+            archive: archive.clone(),
+            work_dir: directory.join(format!("{index}-work")),
+            output: directory.join(format!("{index}.exe")),
+        };
+        let built = build_root_program(&program, RootKind::Expression, name, &options)
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        let code = Evaluator::from_verified(verified(&program).expect("it verifies"))
+            .unwrap_or_else(|error| panic!("{name}: {error:?}"));
+        for &quota in Quota::ALL {
+            for budget in [INTERPRET_BUDGET, MemoryBudget::new(0)] {
+                let checkpoints = match quota {
+                    Quota::Unbounded => UNBOUNDED,
+                    Quota::One => 1,
+                };
+                let root = code.root(checkpoints).expect("the entry takes nothing");
+                let stepped = stepper_frame(&root, budget)
+                    .unwrap_or_else(|error| panic!("{name}: {error}"));
+                let (linked, process) = native_root_frame(
+                    &built.executable,
+                    quota,
+                    budget,
+                    DEFAULT_DEADLINE,
+                )
+                .unwrap_or_else(|error| panic!("{name} at {quota}: {error}"));
+                let what = format!("{name} at {quota} under {} bytes", budget.bytes);
+                assert_eq!(linked.root, stepped.root, "{what}");
+                assert_eq!(linked.ending, stepped.ending, "{what}");
+                assert_eq!(linked.diagnostics, stepped.diagnostics, "{what}");
+                assert_eq!(linked.payload, stepped.payload, "{what}");
+                assert_eq!(linked.dispatches, stepped.dispatches, "{what}");
+                for frame in [&linked, &stepped] {
+                    assert_eq!(frame.counters.live, frame.counters.retained, "{what}");
+                }
+                assert_eq!(process.status, linked.ending.status(), "{what}");
+                if budget.bytes == 0 {
+                    assert_eq!(linked.ending, RootEnding::MemoryExhausted, "{what}");
+                }
+                endings.insert(linked.ending);
+                for node in linked.payload.iter().flat_map(Tree::nodes) {
+                    kinds.insert(match node {
+                        Node::Scalar { .. } => "scalar",
+                        Node::Object { .. } => "object",
+                        Node::Text { .. } => "text",
+                        Node::Bytes { .. } => "bytes",
+                        Node::Opaque { .. } => "opaque",
+                    });
+                }
+            }
+        }
+    }
+    // Every ending was compared, and every kind of node a program builds.
+    assert_eq!(endings.len(), RootEnding::ALL.len());
+    assert_eq!(
+        kinds.into_iter().collect::<Vec<_>>(),
+        ["bytes", "object", "scalar", "text"]
+    );
+    std::fs::remove_dir_all(&directory).expect("the executables are removed");
 }

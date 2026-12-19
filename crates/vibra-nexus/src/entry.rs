@@ -889,7 +889,9 @@ mod tests {
         let ended = root_of(&code).enter_in(&mut ctx);
         let tree = match &ended {
             Rooted::Returned(cell) => {
-                let tree = crate::tree::walk(ctx.store(), *cell).unwrap();
+                let tree =
+                    crate::tree::walk(ctx.store(), *cell, crate::tree::NODE_LIMIT)
+                        .unwrap();
                 ctx.store().drop_cell(*cell).unwrap();
                 Some(tree)
             }

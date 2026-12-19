@@ -222,10 +222,10 @@ The final row requires every branch of this graph.
 | 01 | prep | [Review M4 obligations](steps/01.md) | — | landed | [evidence](evidence/01-m4-obligations.md) |
 | 02 | prep | [Bound process runs](steps/02.md) | — | landed | evidence in the step commit |
 | 61 | X3-18 | [Expression root](steps/61.md) | 01 | landed | [evidence](evidence/61-expression-root.md) |
-| 03 | X3-18 | [Scalar observation](steps/03.md) | 01, 02, 61 | not started | — |
+| 03 | X3-18 | [Scalar observation](steps/03.md) | 01, 02, 61 | landed | [evidence](evidence/03-scalar-observation.md) |
 | 62 | X3-18 | [Test root](steps/62.md) | 03 | not started | — |
 | 04 | X3-10 | [Integer primitives](steps/04.md) | 03 | not started | — |
-| 05 | X3-10 | [Checked arithmetic](steps/05.md) | 04 | not started | — |
+| 05 | X3-10 | [Checked arithmetic](steps/05.md) | 04, 72 | not started | — |
 | 06 | X3-10 | [Integer conversions](steps/06.md) | 05 | not started | — |
 | 07 | X3-10 | [Floating point](steps/07.md) | 04 | not started | — |
 | 08 | X3-10 | [Number and character conversion](steps/08.md) | 05, 07 | not started | — |
@@ -289,4 +289,5 @@ The final row requires every branch of this graph.
 | 69 | X3-13 | [Descriptor rulings](steps/69.md) | 01 | landed | [evidence](evidence/runs/69/summary.txt) |
 | 70 | X3-13 | [Depth closure](steps/70.md) | 69 | landed | [evidence](evidence/runs/70/summary.txt) |
 | 71 | X3-18 | [Unshowable expectation](steps/71.md) | 01 | not started | — |
+| 72 | X3-18 | [Interpret endings](steps/72.md) | 03, 71 | not started | — |
 | 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67 | not started | — |

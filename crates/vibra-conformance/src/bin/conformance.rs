@@ -25,10 +25,12 @@ use vibra_conformance::parity::{self, Inventory, PARITY_FILE_NAME, ParityError};
 use vibra_conformance::process;
 use vibra_conformance::{CaseStatus, ConformanceRunner, Corpus, standard_dispatcher};
 
-/// What a match of the `native` executor does not say: an executable writes its
-/// diagnostics as text for a person, so the comparison does not read them.
-const NOT_COMPARED_ON_NATIVE: &str = "not compared on native: the diagnostics of a \
-     run, each with its code, level, source and span";
+/// What a match of the `native` executor does not say of a `workspaceRun` case:
+/// its executable writes its diagnostics as text for a person, so the
+/// comparison does not read them. The frame of an `interpret` root holds its
+/// diagnostics, which are compared.
+const NOT_COMPARED_ON_NATIVE: &str = "not compared on native for a workspaceRun case: \
+     the diagnostics of a run, each with its code, level, source and span";
 
 fn main() -> ExitCode {
     match run() {

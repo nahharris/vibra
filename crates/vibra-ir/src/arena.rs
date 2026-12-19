@@ -9,6 +9,8 @@
 //! on `vibra-ir` and on neither each other. No offset of this module reaches
 //! typed IR, a canonical encoding, an audit event, or a snapshot.
 
+pub mod tree;
+
 /// The object header: 24 bytes at the start of every arena block.
 pub mod header {
     /// The header's size in bytes.

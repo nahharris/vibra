@@ -26,6 +26,16 @@
 //! [`Executables`], through [`crate::process::run`]: one that does not end in
 //! time is killed and reaped and fails its comparison, whatever it wrote, and
 //! the next process starts afresh.
+//!
+//! For an `interpret` case the native arm builds the root the stepper runs,
+//! with no prepared target ([`vibra_build::build_root`]), and runs it with the
+//! quota and the budget of the case as its arguments and with no input
+//! ([`run_native_root`]). What it reads is the one frame the process writes,
+//! under the closed schema of [`vibra_host::root_data`]: the status of the
+//! process must be the one of the frame's ending, and its yields those of the
+//! quota. The frame is read as the stepper's own is, by one conversion at the
+//! checked type, so a value has one reading whichever executor made it. The
+//! standard error of such a process is kept for a person and never parsed.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -34,8 +44,8 @@ use std::process::Command;
 use std::time::Duration;
 
 use vibra_build::{
-    ArchiveProfile, BuildError, BuildOptions, Toolchain, archive, build_target,
-    native_target,
+    ArchiveProfile, BuildError, BuildOptions, Toolchain, archive, build_root,
+    build_target, native_target,
 };
 use vibra_diagnostics::{Diagnostic, DiagnosticCode};
 use vibra_exec::{HOST_ROWS, verified};
@@ -43,8 +53,10 @@ use vibra_host::driver::Driver;
 use vibra_host::launch::{
     CommandResult, DecodedTargetRun, Dispatch, Watched, decode_target_run,
 };
+use vibra_host::root_data::{Frame, RootKind, decode_frame};
 use vibra_host::world::WorldDriver;
 use vibra_interp::MemoryBudget;
+use vibra_ir::CheckedProgram;
 use vibra_lower::{LowerError, Refusal, lower_with_leaves};
 use vibra_nexus::UNBOUNDED;
 use vibra_nexus_eval::Evaluator;
@@ -60,7 +72,7 @@ use crate::process::{self, Ended, Limits, RunError, SHOWN_TAIL};
 use crate::profile::{
     CaseObservation, ConformanceOperation, HandlerError, ProfileHandler,
 };
-use crate::root::run_stepper_root;
+use crate::root::{Rendering, frame_observation, lowered_root, run_stepper_root};
 use crate::runner::{CaseStatus, RunReport, same_document, same_observation};
 use crate::workspace_run::{WorkspaceRunHandler, verdict};
 use crate::workspace_test::WorkspaceTestHandler;
@@ -427,9 +439,9 @@ fn missing_reason(executor: Executor) -> Option<&'static str> {
 ///
 /// The interpreter runs the case under its world once and ignores `quota`,
 /// because it has no scheduler. The stepper and native code run a
-/// `workspaceRun` case, the stepper also the root of an `interpret` case, and
-/// each answers [`Observed::Unavailable`] for the other operations. Each call reads the world from the case's files again, so no two
-/// runs share one. Native code alone uses `executables`, which holds what it
+/// `workspaceRun` case and the root of an `interpret` case, and each answers
+/// [`Observed::Unavailable`] for the other operations. Each call reads the
+/// world from the case's files again, so no two runs share one. Native code alone uses `executables`, which holds what it
 /// built of the case at an earlier call. This function never modifies any file
 /// under the corpus root.
 ///
@@ -512,8 +524,8 @@ fn check_ended(diagnostics: &[Diagnostic]) -> HandlerError {
 }
 
 /// The answer of the stepper and of native code for an operation they do not
-/// run, if `case` has one. The stepper asks it after the `interpret` case it
-/// does run.
+/// run, if `case` has one. Each asks it after the `interpret` case, whose root
+/// it does run.
 fn unavailable_operation(case: &Case, executor: &str) -> Option<Observed> {
     let operation = case.manifest().operation;
     (operation != ConformanceOperation::WorkspaceRun).then(|| {
@@ -565,19 +577,9 @@ fn observe_stepper(case: &Case, quota: Quota) -> Result<Observed, HandlerError> 
 /// observation nor unavailable: a trap, a result that does not fit its checked
 /// type, a defect of the toolchain.
 fn observe_stepper_root(case: &Case, quota: Quota) -> Result<Observed, HandlerError> {
-    let source_id =
-        case.manifest().inputs.source.as_deref().ok_or_else(|| {
-            HandlerError::new("an interpret case declares one source")
-        })?;
-    let source = case.read_file(source_id)?;
-    let (check, program) = vibra_types::interpret_program(source_id, &source);
-    let program = program.ok_or_else(|| check_ended(check.diagnostics()))?;
-    let ran = run_stepper_root(
-        &program,
-        quota.checkpoints(),
-        INTERPRET_BUDGET,
-        check.diagnostics().to_vec(),
-    );
+    let (diagnostics, program) = expression_root(case)?;
+    let ran =
+        run_stepper_root(&program, quota.checkpoints(), INTERPRET_BUDGET, diagnostics);
     match ran {
         Ok(observation) => Ok(Observed::Observation(Box::new(observation))),
         Err(error) if error.is_unavailable() => {
@@ -585,6 +587,27 @@ fn observe_stepper_root(case: &Case, quota: Quota) -> Result<Observed, HandlerEr
         }
         Err(error) => Err(HandlerError::new(error.to_string())),
     }
+}
+
+/// The expression root of an `interpret` case: the diagnostics of the check of
+/// its source, as the `interpret` handler checks it, and the program that
+/// handler runs.
+///
+/// # Errors
+///
+/// Returns [`HandlerError`] when the case's source does not load, and when the
+/// check ended the run.
+fn expression_root(
+    case: &Case,
+) -> Result<(Vec<Diagnostic>, CheckedProgram), HandlerError> {
+    let source_id =
+        case.manifest().inputs.source.as_deref().ok_or_else(|| {
+            HandlerError::new("an interpret case declares one source")
+        })?;
+    let source = case.read_file(source_id)?;
+    let (check, program) = vibra_types::interpret_program(source_id, &source);
+    let program = program.ok_or_else(|| check_ended(check.diagnostics()))?;
+    Ok((check.diagnostics().to_vec(), program))
 }
 
 /// Why the stepper did not run a target.
@@ -658,6 +681,9 @@ fn observe_native(
     quota: Quota,
     executables: &mut Executables,
 ) -> Result<Observed, HandlerError> {
+    if case.manifest().operation == ConformanceOperation::Interpret {
+        return observe_native_root(case, quota, executables);
+    }
     if let Some(unavailable) = unavailable_operation(case, "native executor") {
         return Ok(unavailable);
     }
@@ -674,6 +700,41 @@ fn observe_native(
     executables.runs += 1;
     run_native(&executable, &world, quota, executables.deadline)
         .map(|observation| Observed::Observation(Box::new(observation)))
+}
+
+/// The native answer for an `interpret` case: the root the stepper runs, built
+/// against the `harness` archive once and run once per quota, under the budget
+/// of every `interpret` case and with no input. What is unavailable is decided
+/// before anything is built, as the stepper decides it and in its order.
+///
+/// # Errors
+///
+/// Returns [`HandlerError`] when the case's source does not load, when the
+/// check ended the run, when the root cannot be built, and when
+/// [`run_native_root`] does.
+fn observe_native_root(
+    case: &Case,
+    quota: Quota,
+    executables: &mut Executables,
+) -> Result<Observed, HandlerError> {
+    let (diagnostics, program) = expression_root(case)?;
+    let rendering = match lowered_root(&program) {
+        Ok((_, rendering)) => rendering,
+        Err(error) if error.is_unavailable() => {
+            return Ok(Observed::Unavailable(error.to_string()));
+        }
+        Err(error) => return Err(HandlerError::new(error.to_string())),
+    };
+    let executable = executables.root_of(case, &program)?;
+    executables.runs += 1;
+    run_native_root(
+        &executable,
+        &rendering,
+        diagnostics,
+        quota,
+        executables.deadline,
+    )
+    .map(|observation| Observed::Observation(Box::new(observation)))
 }
 
 /// The document of the default world, in which a case that declares none runs.
@@ -793,20 +854,48 @@ impl Executables {
         Ok(self.tools.insert((toolchain, archive)).clone())
     }
 
-    fn build(&mut self, case: &Case) -> Result<Built, HandlerError> {
-        let prepared = prepare(case)?;
+    /// The executable of the expression root `program` of `case`, which is
+    /// built if it was not yet. A build that fails is an error and is not
+    /// kept.
+    fn root_of(
+        &mut self,
+        case: &Case,
+        program: &CheckedProgram,
+    ) -> Result<PathBuf, HandlerError> {
+        if let Some(Built::Executable(executable)) = self.built.get(case.directory()) {
+            return Ok(executable.clone());
+        }
+        let options = self.options(case)?;
+        let name = &case.manifest().id;
+        let built = build_root(program, RootKind::Expression, name, &options)
+            .map_err(|error| HandlerError::new(build_failure(&error)))?;
+        self.builds += 1;
+        self.built.insert(
+            case.directory().to_path_buf(),
+            Built::Executable(built.executable.clone()),
+        );
+        Ok(built.executable)
+    }
+
+    /// The options of the next build, which is that of `case`.
+    fn options(&mut self, case: &Case) -> Result<BuildOptions, HandlerError> {
         let target = native_target().map_err(HandlerError::new)?;
         let (toolchain, archive) = self.tools()?;
         let directory =
             self.directory
                 .join(format!("{}-{}", self.builds, case.manifest().id));
-        let options = BuildOptions {
+        Ok(BuildOptions {
             triple: target.triple().to_owned(),
             toolchain,
             archive,
             work_dir: directory.join("work"),
             output: directory.join("program.exe"),
-        };
+        })
+    }
+
+    fn build(&mut self, case: &Case) -> Result<Built, HandlerError> {
+        let prepared = prepare(case)?;
+        let options = self.options(case)?;
         match build_target(&prepared, &options) {
             Ok(built) => {
                 self.builds += 1;
@@ -844,12 +933,21 @@ pub fn run_native(
     quota: Quota,
     deadline: Duration,
 ) -> Result<Observation, HandlerError> {
-    let ran = process::run(
-        Command::new(executable).arg(quota.as_str()),
-        world,
-        Limits::within(deadline),
-    )
-    .map_err(|error| {
+    let ran = bounded(executable, &[quota.as_str()], world, deadline)?;
+    process_observation(&ran, quota).map_err(|reason| left(&ran, &reason))
+}
+
+/// One bounded run of `executable` with `arguments` and `input`: the one
+/// place a process of the harness is started.
+fn bounded(
+    executable: &Path,
+    arguments: &[&str],
+    input: &[u8],
+    deadline: Duration,
+) -> Result<Ended, HandlerError> {
+    let mut command = Command::new(executable);
+    let command = command.args(arguments);
+    process::run(command, input, Limits::within(deadline)).map_err(|error| {
         HandlerError::new(match error {
             RunError::Start(error) => format!(
                 "the executable `{}` did not run: {error}",
@@ -857,19 +955,120 @@ pub fn run_native(
             ),
             error => format!("the executable `{}`: {error}", executable.display()),
         })
-    })?;
-    process_observation(&ran, quota).map_err(|reason| {
-        HandlerError::new(format!(
-            "{reason}; the process ended with {}, and its standard error is: {}",
-            ran.status,
-            ran.stderr.shown(SHOWN_TAIL)
-        ))
     })
 }
 
-/// What a harness process asked to run at `quota` observed, or what is wrong
-/// with what it left.
-fn process_observation(ran: &Ended, quota: Quota) -> Result<Observation, String> {
+/// The failure of a process whose leavings are wrong for `reason`, with how it
+/// ended and the end of its standard error, for a person.
+fn left(ran: &Ended, reason: &str) -> HandlerError {
+    HandlerError::new(format!(
+        "{reason}; the process ended with {}, and its standard error is: {}",
+        ran.status,
+        ran.stderr.shown(SHOWN_TAIL)
+    ))
+}
+
+/// Runs the harness executable of an expression root once, at `quota`, under
+/// the budget of every `interpret` case and with an empty standard input, and
+/// reads what it observed from the one frame it writes. The frame is read as
+/// the stepper's is ([`frame_observation`]): the tree of a result is rendered
+/// by `rendering`, and the diagnostics of the frame follow `diagnostics`, those
+/// of the check. The standard error is never parsed: it is kept for a person.
+///
+/// # Errors
+///
+/// Returns [`HandlerError`] when the process does not start, when it does not
+/// end within `deadline` (it is then killed and reaped, and nothing it wrote is
+/// observed), when either of its streams is longer than a run keeps, when its
+/// standard output is anything but one frame on one line that a line feed
+/// ends, when the frame is not valid under its closed schema, when it is not
+/// the frame of an expression root or holds a dispatch, when its status is not
+/// the one of the frame's ending, when its yields are not those of a run at
+/// `quota`, and when the tree of its result is no value of the checked type.
+pub fn run_native_root(
+    executable: &Path,
+    rendering: &Rendering<'_>,
+    diagnostics: Vec<Diagnostic>,
+    quota: Quota,
+    deadline: Duration,
+) -> Result<Observation, HandlerError> {
+    let (frame, process) =
+        native_root_frame(executable, quota, INTERPRET_BUDGET, deadline)?;
+    let mut observation =
+        frame_observation(&frame, rendering, diagnostics).map_err(|error| {
+            HandlerError::new(format!(
+                "{error}; the process ended with the status {}, and its standard \
+                 error is: {}",
+                process.status, process.stderr
+            ))
+        })?;
+    observation.process = Some(process);
+    Ok(observation)
+}
+
+/// Runs the harness executable of a root once, at `quota`, in a context that
+/// admits the bytes of `budget` and with an empty standard input, and answers
+/// the one frame it wrote and how its process ended.
+///
+/// # Errors
+///
+/// As [`run_native_root`], but for what the reading of the frame as an
+/// observation refuses: every failure of the process and of its frame.
+pub fn native_root_frame(
+    executable: &Path,
+    quota: Quota,
+    budget: MemoryBudget,
+    deadline: Duration,
+) -> Result<(Frame, Process), HandlerError> {
+    let limit = budget.bytes.to_string();
+    let ran = bounded(executable, &[quota.as_str(), &limit], b"", deadline)?;
+    let (frame, status) =
+        root_frame(&ran, quota).map_err(|reason| left(&ran, &reason))?;
+    let process = Process {
+        status,
+        yields: Some(frame.counters.yields),
+        stderr: String::from_utf8_lossy(&ran.stderr.bytes).into_owned(),
+    };
+    Ok((frame, process))
+}
+/// The frame a harness process asked to run a root at `quota` wrote, and its
+/// status, or what is wrong with what it left.
+fn root_frame(ran: &Ended, quota: Quota) -> Result<(Frame, i32), String> {
+    whole(ran)?;
+    if ran.stdout.bytes.is_empty() {
+        return Err("the executable wrote no frame".to_owned());
+    }
+    let line = ran
+        .stdout
+        .bytes
+        .strip_suffix(b"\n")
+        .ok_or("the frame on the standard output has no line end")?;
+    if line.contains(&b'\n') {
+        return Err("the standard output is not one frame on one line".to_owned());
+    }
+    let frame = decode_frame(line).map_err(|error| {
+        format!(
+            "the standard output is no frame: its {} is rejected",
+            error.0
+        )
+    })?;
+    let status = ran
+        .status
+        .code()
+        .ok_or("the process ended without a status")?;
+    if status != frame.ending.status() {
+        return Err(format!(
+            "the status is {status}, and that of the frame's ending, `{}`, is {}",
+            frame.ending.as_atom(),
+            frame.ending.status()
+        ));
+    }
+    held_to(quota, frame.counters.yields, frame.dispatches.len())?;
+    Ok((frame, status))
+}
+
+/// Holds both streams of a process to what a run keeps.
+fn whole(ran: &Ended) -> Result<(), String> {
     for (name, stream) in [("output", &ran.stdout), ("error", &ran.stderr)] {
         if !stream.is_whole() {
             return Err(format!(
@@ -878,6 +1077,13 @@ fn process_observation(ran: &Ended, quota: Quota) -> Result<Observation, String>
             ));
         }
     }
+    Ok(())
+}
+
+/// What a harness process asked to run at `quota` observed, or what is wrong
+/// with what it left.
+fn process_observation(ran: &Ended, quota: Quota) -> Result<Observation, String> {
+    whole(ran)?;
     if ran.stdout.bytes.is_empty() {
         return Err("the executable wrote no document".to_owned());
     }

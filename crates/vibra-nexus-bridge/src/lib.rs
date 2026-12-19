@@ -148,6 +148,45 @@
 //! error: see the documentation of the `harness` module. The shipped `system`
 //! launcher does not contain any of it.
 //!
+//! ## The root record and the frame
+//!
+//! The harness also runs the object of a *harness root*: an object whose
+//! `launch_record` field holds a root record where a binary's holds its launch
+//! record. Both layouts are private to the toolchain's own tests. They are
+//! written here once, and [`vibra_host::root_data`] is their one codec. Each is
+//! one VIBON record in its canonical spelling, and a reader refuses any other
+//! spelling, any other version, and any field it does not know.
+//!
+//! The root record, at most 256 bytes:
+//!
+//! ```text
+//! {format: @rootRecord.v1 root: @expression}
+//! ```
+//!
+//! `root` is the kind of the root; `@expression` is the only one. The entry of
+//! such an object takes no operand and no environment, `params` and `symbols`
+//! are empty, and every other field of the descriptor is as for a binary. To
+//! [`admit`], and so to the `system` profile, the record is no launch record:
+//! the object is refused at [`Fact::LaunchRecord`], before any step.
+//!
+//! The frame, one line of standard output ended by one line feed:
+//!
+//! | Field | Value |
+//! | --- | --- |
+//! | `format` | `@rootFrame.v1` |
+//! | `root` | the `root` of the record |
+//! | `ending` | `@returned`, status 0; `@trap`, 1001; `@memoryExhausted`, 1002 |
+//! | `diagnostics` | a list of `{code level origin}`: the code and its level, and the origin `{sourceId start end}` when the ending has one. Empty for `@returned`; the one of the trap for `@trap`; the one of the host event, without origin, for `@memoryExhausted` |
+//! | `counters` | `{yields peakFrames tailTransfers peakLive live retained}`, each a `u64`: of the context when the run ended and its result was released; `retained` is what the module values keep |
+//! | `dispatches` | a list of `{op invocation room}`: the host operations the run submitted. A root has no host, so the list is empty |
+//! | `payload` | present exactly for `@returned`: the structural tree of the result, a list of nodes whose first is the result |
+//!
+//! A node is `{node: @scalar class bits}`, `{node: @object kind variant first
+//! count}` (its cells are the `count` nodes from `first`), `{node: @text kind
+//! text}`, `{node: @bytes kind bytes}` (lowercase hexadecimal) or `{node:
+//! @opaque kind}`. Every node but the first is a cell of exactly one object,
+//! and a value that several cells hold is written once for each.
+//!
 //! # Safety argument
 //!
 //! `unsafe` is used for four things only, each a single operation with a

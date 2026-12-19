@@ -20,6 +20,31 @@
 //! - **Status.** [`crate::exit_status`] of the ending. An input that is no
 //!   world, or an argument the harness does not know, is no ending of a
 //!   program, since none was admitted: the status is [`HARNESS_FAILURE`].
+//!
+//! # A root
+//!
+//! An object whose record field holds a root record is no program to launch:
+//! it has no startup, no bindings and no host. The harness admits it
+//! (`admit_root`), runs its entry function as a [`Root`] under the same two
+//! arguments, and says what the run did in one frame. Which root an object
+//! holds is read from its record and from nothing else: no argument names
+//! one, and the standard input of a root is empty.
+//!
+//! - **Standard output.** One frame on one line, as
+//!   [`vibra_host::root_data::encode_frame`] writes it: the root, the ending,
+//!   the diagnostic of an ending that is no return, the counters, the
+//!   dispatches, and, for a root that returned, the structural tree of its
+//!   result. A refused object has none, and neither has a run the harness
+//!   cannot report.
+//! - **Standard error.** For a person: the diagnostic of the ending, as
+//!   [`crate::launch`] writes one. No reader parses it.
+//! - **Status.** Zero for a root that returned, whatever it returned, and the
+//!   fixed status of the ending otherwise
+//!   ([`vibra_host::root_data::RootEnding::status`]). A root record that is
+//!   refused has the status of a refused descriptor. An input that is not
+//!   empty, a result with more nodes than [`NODE_LIMIT`], and a result or a
+//!   store the harness cannot read are failures of the harness:
+//!   [`HARNESS_FAILURE`], and no frame.
 
 use std::convert::Infallible;
 use std::ffi::OsString;
@@ -29,15 +54,21 @@ use std::ops::Range;
 use vibra_host::driver::Driver;
 use vibra_host::launch::{Dispatch, Observation, Watched, document, observed};
 use vibra_host::recipe::BindingPlan;
+use vibra_host::root_data::{
+    Frame, FrameDiagnostic, NoHost, RootCounters, RootEnding, RootRecord, encode_frame,
+};
 use vibra_host::world::{HostWorld, Output, WorldDriver, decode_world};
 use vibra_ir::authority::HostContext;
 use vibra_ir::authority::{Entered, Entry, GrantToken};
-use vibra_nexus::entry::Run;
+use vibra_nexus::entry::{Root, Rooted, Run};
+use vibra_nexus::tree::{NODE_LIMIT, WalkError, walk};
 use vibra_nexus::{Context, Stats, UNBOUNDED};
 
 use crate::abi::VibraProgram;
+use crate::admission::{Image, admit_root};
 use crate::launcher::{
-    Ended, Exit, Left, SYSTEM_MEMORY_LIMIT, exit_status, launch, write_line,
+    Ended, Exit, INCOMPATIBLE_ARTIFACT, Left, SYSTEM_MEMORY_LIMIT, exit_status, launch,
+    write_line,
 };
 
 /// The status of the harness for a failure of its own: outside the
@@ -226,9 +257,113 @@ fn read_world(input: &mut dyn Read) -> Result<HostWorld, String> {
     })
 }
 
-/// Runs `program` in the world `stdin` holds, under the controls `arguments`
-/// give, and answers the status of the process. `arguments` are those of the
-/// process without the path of the executable.
+/// Holds the standard input of a root empty.
+fn no_input(input: &mut dyn Read) -> Result<(), String> {
+    let mut first = [0_u8; 1];
+    match input.read(&mut first) {
+        Ok(0) => Ok(()),
+        Ok(_) => Err("a root reads no input, and the standard input holds some".into()),
+        Err(error) => Err(format!("the standard input cannot be read: {error}")),
+    }
+}
+
+/// Runs the root `image` holds, with `quota` checkpoints for one call of the
+/// dispatcher and in a context that admits `limit` bytes, on a host that
+/// refuses every request. Writes the frame of the run to `stdout` and answers
+/// the status of its ending.
+///
+/// # Errors
+///
+/// What the harness cannot report of a run, which then has no frame.
+fn run_root(
+    image: &Image,
+    record: RootRecord,
+    (quota, limit): (u64, u64),
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> Result<i32, String> {
+    let root = Root {
+        code: image,
+        function: image.entry,
+        slots: image.entry_slots(),
+        quota,
+        globals: u32::try_from(image.globals.len()).unwrap_or(u32::MAX),
+        origins: &image.origins,
+    };
+    let mut host = NoHost;
+    let mut ctx = Context::new(limit, image.globals.len(), &mut host);
+    let (ending, diagnostics, payload) = match root.enter_in(&mut ctx) {
+        Rooted::Returned(cell) => {
+            let tree = walk(ctx.store(), cell, NODE_LIMIT);
+            let dropped = ctx.store().drop_cell(cell);
+            match (tree, dropped) {
+                (Ok(tree), Ok(())) => (RootEnding::Returned, Vec::new(), Some(tree)),
+                (Err(WalkError::Limit), _) => {
+                    return Err(format!(
+                        "the result of the root has more than {NODE_LIMIT} nodes"
+                    ));
+                }
+                _ => {
+                    return Err(
+                        "the result of the root is no value of the store".into()
+                    );
+                }
+            }
+        }
+        Rooted::Trap {
+            trap,
+            origin,
+            message,
+        } => {
+            let mut line = format!("{} {message}", trap.atom());
+            if let Some(origin) = &origin {
+                let Range { start, end } = origin.span().into();
+                line.push_str(&format!(" {}:{start}..{end}", origin.source_id()));
+            }
+            write_line(stderr, &line);
+            let diagnostic = FrameDiagnostic::trap(trap, origin);
+            (RootEnding::Trap, vec![diagnostic], None)
+        }
+        Rooted::MemoryExhausted => {
+            let diagnostic = FrameDiagnostic::memory_exhausted();
+            write_line(
+                stderr,
+                &format!(
+                    "{} the root exhausted its memory",
+                    diagnostic.code.as_atom()
+                ),
+            );
+            (RootEnding::MemoryExhausted, vec![diagnostic], None)
+        }
+    };
+    let stats = ctx.stats();
+    let retained = ctx
+        .retained()
+        .map_err(|_| "the module values of the run cannot be measured")?;
+    let frame = Frame {
+        root: record.root,
+        ending,
+        diagnostics,
+        counters: RootCounters {
+            yields: stats.yields,
+            peak_frames: u64::try_from(stats.max_depth).unwrap_or(u64::MAX),
+            tail_transfers: stats.tail_transfers,
+            peak_live: ctx.peak_size(),
+            live: ctx.live_size(),
+            retained,
+        },
+        dispatches: Vec::new(),
+        payload,
+    };
+    // As for a document: nothing else would flush the frame.
+    let _ = writeln!(stdout, "{}", encode_frame(&frame)).and_then(|()| stdout.flush());
+    Ok(ending.status())
+}
+
+/// Runs `program` under the controls `arguments` give, and answers the status
+/// of the process: a program in the world `stdin` holds, and a root with an
+/// empty `stdin`. `arguments` are those of the process without the path of
+/// the executable.
 ///
 /// # Safety
 ///
@@ -240,14 +375,31 @@ pub unsafe fn launch_harness(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> i32 {
-    let given = controls(arguments)
-        .and_then(|controls| read_world(stdin).map(|world| (controls, world)));
-    let (controls, world) = match given {
-        Ok(given) => given,
-        Err(reason) => {
-            write_line(stderr, &format!("the harness ran no program: {reason}"));
-            return HARNESS_FAILURE;
+    let failed = |stderr: &mut dyn Write, reason: String| {
+        write_line(stderr, &format!("the harness ran no program: {reason}"));
+        HARNESS_FAILURE
+    };
+    let controls = match controls(arguments) {
+        Ok(controls) => controls,
+        Err(reason) => return failed(stderr, reason),
+    };
+    // SAFETY: forwarded; the caller's contract is that of `launch`, which is
+    // that of admission.
+    match unsafe { admit_root(program) } {
+        Ok(None) => {}
+        Ok(Some((image, record))) => {
+            let ran = no_input(stdin)
+                .and_then(|()| run_root(&image, record, controls, stdout, stderr));
+            return ran.unwrap_or_else(|reason| failed(stderr, reason));
         }
+        Err(refusal) => {
+            write_line(stderr, &format!("{INCOMPATIBLE_ARTIFACT} {refusal}"));
+            return exit_status(&Exit::Refused(refusal));
+        }
+    }
+    let world = match read_world(stdin) {
+        Ok(world) => world,
+        Err(reason) => return failed(stderr, reason),
     };
     let driver = |_: &BindingPlan| WorldDriver::new(&world);
     // SAFETY: forwarded; the caller's contract is that of `launch`.

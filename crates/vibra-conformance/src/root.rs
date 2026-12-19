@@ -1,6 +1,12 @@
 //! The expression root: the function of an `interpret` case, run by an
 //! executor other than the interpreter and observed as `@value.v2`.
 //!
+//! Every such executor says what the run did in one frame
+//! ([`vibra_host::root_data::Frame`]): the stepper makes its own here
+//! ([`stepper_frame`]), and the linked process writes one, which
+//! [`crate::differential::run_native_root`] reads. [`frame_observation`] is
+//! the one reading of a frame, whoever made it.
+//!
 //! `docs/roadmap/v0.0.3/m1/README.md`, "Harness roots and private
 //! observation". The root is the checked program of the case, the one the
 //! interpreter runs. It lowers and verifies as any program, and Nexus hands
@@ -16,32 +22,31 @@
 //! The types a [`Rendering`] converts are decided before anything runs, so a
 //! root of another type is unavailable whole, by the name of its type, and no
 //! value is ever guessed. A tree that does not fit its type is a failure of
-//! the harness and no observation.
+//! the harness and no observation, and so is a result of more nodes than a
+//! frame holds ([`NODE_LIMIT`]), which is no error of the language.
 //!
 //! The root has no host: it is given one that refuses every request.
 
 use std::fmt;
 
-use vibra_diagnostics::{Diagnostic, DiagnosticCode};
+use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 use vibra_exec::verified;
-use vibra_interp::{MemoryBudget, RuntimeError};
-use vibra_ir::arena::{class, kind};
-use vibra_ir::authority::{
-    GrantToken, HostCompletion, HostContext, HostFault, HostRequest, Issued,
-    NarrowRequest, Narrowed, Receipt,
+use vibra_host::root_data::{
+    Frame, FrameDiagnostic, NoHost, RootCounters, RootEnding, RootKind,
 };
-use vibra_ir::external::host::TestWorldOp;
+use vibra_interp::MemoryBudget;
+use vibra_ir::arena::{class, kind};
 use vibra_ir::{
     CheckedModuleSet, CheckedProgram, Library, ObservedValue, Type, TypeBody, Value,
 };
 use vibra_lower::{LowerError, Refusal, lower};
 use vibra_nexus::Context;
 use vibra_nexus::entry::{Root, Rooted};
-use vibra_nexus::tree::{Node, Tree, walk};
+use vibra_nexus::tree::{NODE_LIMIT, Node, Tree, WalkError, walk};
 use vibra_nexus_eval::Evaluator;
 
 use crate::differential::Observation;
-use crate::interpret::{check_verdict, unobserved_ending};
+use crate::interpret::check_verdict;
 use crate::manifest::Verdict;
 
 /// Why a root has no observation.
@@ -53,9 +58,12 @@ pub enum RootError {
     /// The checked result type of the root is one no [`Rendering`] converts
     /// yet. The root is unavailable, and nothing of it ran.
     NotObserved(Type),
-    /// The run ended in a trap, which has this code. No handler of an
-    /// `interpret` case observes that ending.
-    Trapped(DiagnosticCode),
+    /// The result has more nodes than a frame holds ([`NODE_LIMIT`]): a
+    /// failure of the harness and no error of the language.
+    Limit,
+    /// The frame of the run is not one of this root, or says what no run of
+    /// an expression root does; the text says what.
+    Frame(String),
     /// The tree of the result does not fit the checked result type: a failure
     /// of the harness.
     Misfit {
@@ -86,7 +94,13 @@ impl fmt::Display for RootError {
             Self::NotObserved(ty) => {
                 write!(formatter, "not observed: a result of type {ty}")
             }
-            Self::Trapped(code) => formatter.write_str(&unobserved_ending(*code)),
+            Self::Limit => write!(
+                formatter,
+                "the result has more than {NODE_LIMIT} nodes, which no frame holds"
+            ),
+            Self::Frame(reason) => {
+                write!(formatter, "the frame is not the root's: {reason}")
+            }
             Self::Misfit { expected, found } => write!(
                 formatter,
                 "the result does not fit its checked type: expected a value of \
@@ -275,112 +289,179 @@ fn described(node: &Node) -> String {
     }
 }
 
-/// The host of a root: it refuses every request, so a root that makes one
-/// traps, and holds nothing a request could reach.
-#[derive(Clone, Copy, Debug, Default)]
-struct NoHost;
-
-impl NoHost {
-    fn refuse<T>() -> Result<T, HostFault> {
-        Err(HostFault::InvalidHostValue(
-            "a harness root has no host".to_owned(),
-        ))
-    }
-}
-
-impl HostContext for NoHost {
-    fn host(&mut self, _: HostRequest<'_>) -> Result<HostCompletion, HostFault> {
-        Self::refuse()
-    }
-
-    fn commit(&mut self, _: Receipt) -> Result<(), HostFault> {
-        Self::refuse()
-    }
-
-    fn narrow(&mut self, _: NarrowRequest<'_>) -> Result<Narrowed, HostFault> {
-        Self::refuse()
-    }
-
-    fn test_world(
-        &mut self,
-        _: TestWorldOp,
-        _: GrantToken,
-        _: &[Value],
-        _: u64,
-    ) -> Result<Issued, HostFault> {
-        Self::refuse()
-    }
-}
-
-/// Runs `root` in a fresh context that admits the bytes of `budget`, on a host
-/// that refuses every request, and reads what it observed as the `interpret`
-/// handler reads the interpreter's: the `@value.v2` document of a result,
-/// rendered by `rendering`, or the host event of memory exhaustion, with
-/// verdict `unknown`, its diagnostic after `diagnostics`, and no document.
+/// What the run of a root did, as the frame of a harness process says it:
+/// `root` entered in a fresh context that admits the bytes of `budget`, on a
+/// host that refuses every request. The stepper has no process, so its frame
+/// is made here, of the same parts and by the same walk as the one the
+/// harness archive writes.
 ///
 /// # Errors
 ///
-/// [`RootError::Trapped`] for a run that ended in a trap,
-/// [`RootError::Misfit`] for a result that is no value of the type of
-/// `rendering`, and [`RootError::Defect`] for a result the store does not hold
-/// and for a run after which the live size is not what the module values keep.
-pub fn observe_root(
+/// [`RootError::Limit`] for a result of more nodes than
+/// [`NODE_LIMIT`], and [`RootError::Defect`] for a result the store does not
+/// hold and for module values that cannot be measured.
+pub fn stepper_frame(
     root: &Root<'_>,
-    rendering: &Rendering<'_>,
     budget: MemoryBudget,
-    mut diagnostics: Vec<Diagnostic>,
-) -> Result<Observation, RootError> {
+) -> Result<Frame, RootError> {
     let mut host = NoHost;
     let globals = usize::try_from(root.globals).unwrap_or(usize::MAX);
     let mut ctx = Context::new(budget.bytes, globals, &mut host);
-    let tree = match root.enter_in(&mut ctx) {
+    let (ending, diagnostics, payload) = match root.enter_in(&mut ctx) {
         Rooted::Returned(cell) => {
-            let tree = walk(ctx.store(), cell);
+            let tree = walk(ctx.store(), cell, NODE_LIMIT);
             let dropped = ctx.store().drop_cell(cell);
-            let held = tree.and_then(|tree| dropped.map(|()| tree));
-            Some(held.map_err(|_| {
-                RootError::Defect("the result is no value of the store".to_owned())
-            })?)
+            match (tree, dropped) {
+                (Ok(tree), Ok(())) => (RootEnding::Returned, Vec::new(), Some(tree)),
+                (Err(WalkError::Limit), _) => return Err(RootError::Limit),
+                _ => {
+                    return Err(RootError::Defect(
+                        "the result is no value of the store".to_owned(),
+                    ));
+                }
+            }
         }
-        Rooted::MemoryExhausted => None,
-        Rooted::Trap { trap, .. } => return Err(RootError::Trapped(trap.code())),
+        Rooted::Trap { trap, origin, .. } => (
+            RootEnding::Trap,
+            vec![FrameDiagnostic::trap(trap, origin)],
+            None,
+        ),
+        Rooted::MemoryExhausted => (
+            RootEnding::MemoryExhausted,
+            vec![FrameDiagnostic::memory_exhausted()],
+            None,
+        ),
     };
-    let live = ctx.live_size();
-    if ctx.retained() != Ok(live) {
-        return Err(RootError::Defect(format!(
-            "the run left {live} bytes live, and its module values keep {:?}",
-            ctx.retained()
+    let stats = ctx.stats();
+    let retained = ctx.retained().map_err(|_| {
+        RootError::Defect("the module values of the run cannot be measured".to_owned())
+    })?;
+    Ok(Frame {
+        root: RootKind::Expression,
+        ending,
+        diagnostics,
+        counters: RootCounters {
+            yields: stats.yields,
+            peak_frames: u64::try_from(stats.max_depth).unwrap_or(u64::MAX),
+            tail_transfers: stats.tail_transfers,
+            peak_live: ctx.peak_size(),
+            live: ctx.live_size(),
+            retained,
+        },
+        dispatches: Vec::new(),
+        payload,
+    })
+}
+
+/// The diagnostic of the conformance harness for one of a frame: its code at
+/// its origin, or at no location for one without. A frame carries no message,
+/// and no comparison reads one.
+fn frame_diagnostic(diagnostic: &FrameDiagnostic) -> Diagnostic {
+    let message = "the run of the root ended here";
+    match &diagnostic.origin {
+        Some(origin) => Diagnostic::new(diagnostic.code, origin.span(), message)
+            .with_source_id(origin.source_id()),
+        None => Diagnostic::new(diagnostic.code, ByteSpan::empty_at(0), message),
+    }
+}
+
+/// Reads the frame of an expression root as the `interpret` handler reads the
+/// interpreter's run, for every executor that has a frame:
+///
+/// - a root that returned observes the `@value.v2` document of its tree,
+///   rendered by `rendering`, with the verdict of the check;
+/// - memory exhaustion is the host event, with verdict `unknown`, its
+///   diagnostic after `diagnostics`, and no document; and
+/// - a trap is a failure without a value: verdict `unknown`, the diagnostic
+///   of the trap after `diagnostics`, no host event, and no document.
+///
+/// `diagnostics` are those of the check, which the observation reports first.
+///
+/// # Errors
+///
+/// [`RootError::Frame`] for a frame of another root, one that holds a
+/// dispatch, and one whose run left more live than its module values keep;
+/// [`RootError::Misfit`] for a tree that is no value of the type of
+/// `rendering`.
+pub fn frame_observation(
+    frame: &Frame,
+    rendering: &Rendering<'_>,
+    mut diagnostics: Vec<Diagnostic>,
+) -> Result<Observation, RootError> {
+    if frame.root != RootKind::Expression {
+        return Err(RootError::Frame(format!(
+            "it is the frame of the root `{}`, and the case has an expression root",
+            frame.root.as_atom()
         )));
     }
-    let observation = |verdict, host_event, diagnostics, document| Observation {
+    if let Some(dispatch) = frame.dispatches.first() {
+        return Err(RootError::Frame(format!(
+            "it holds a dispatch of `{}`, and an expression root has no host",
+            dispatch.symbol
+        )));
+    }
+    let RootCounters { live, retained, .. } = frame.counters;
+    if live != retained {
+        return Err(RootError::Frame(format!(
+            "the run left {live} bytes live, and its module values keep {retained}"
+        )));
+    }
+    let document = match (&frame.ending, &frame.payload) {
+        (RootEnding::Returned, Some(tree)) => Some(rendering.document(tree)?),
+        _ => None,
+    };
+    let (verdict, host_event) = match frame.ending {
+        RootEnding::Returned => (check_verdict(&diagnostics), None),
+        RootEnding::Trap => (Verdict::Unknown, None),
+        RootEnding::MemoryExhausted => (
+            Verdict::Unknown,
+            Some(DiagnosticCode::RuntimeMemoryExhausted),
+        ),
+    };
+    diagnostics.extend(frame.diagnostics.iter().map(frame_diagnostic));
+    Ok(Observation {
         verdict,
         host_event,
         diagnostics: Some(diagnostics),
         document,
         dispatches: None,
         process: None,
-    };
-    match tree {
-        Some(tree) => {
-            let document = rendering.document(&tree)?;
-            Ok(observation(
-                check_verdict(&diagnostics),
-                None,
-                diagnostics,
-                Some(document),
-            ))
+    })
+}
+
+/// [`stepper_frame`], then [`frame_observation`].
+///
+/// # Errors
+///
+/// As the two.
+pub fn observe_root(
+    root: &Root<'_>,
+    rendering: &Rendering<'_>,
+    budget: MemoryBudget,
+    diagnostics: Vec<Diagnostic>,
+) -> Result<Observation, RootError> {
+    frame_observation(&stepper_frame(root, budget)?, rendering, diagnostics)
+}
+
+/// Lowers `program`, the checked program of an `interpret` case, for an
+/// executor, after the decision that every such executor makes first and in
+/// this order: a lowering that refuses the program, then a result type that is
+/// not converted. Nothing runs.
+///
+/// # Errors
+///
+/// [`RootError::Refused`] and [`RootError::NotObserved`], and
+/// [`RootError::Defect`] for a lowering that fails otherwise.
+pub fn lowered_root(
+    program: &CheckedProgram,
+) -> Result<(vibra_exec::Program, Rendering<'_>), RootError> {
+    let lowered = lower(program).map_err(|error| match error {
+        LowerError::Refused(refusal, _) => RootError::Refused(refusal),
+        LowerError::LeafCount { .. } | LowerError::Malformed(_) => {
+            RootError::Defect(format!("the lowering failed: {error}"))
         }
-        None => {
-            let exhausted = RuntimeError::MemoryExhausted { budget };
-            diagnostics.push(exhausted.diagnostic());
-            Ok(observation(
-                Verdict::Unknown,
-                Some(exhausted.code()),
-                diagnostics,
-                None,
-            ))
-        }
-    }
+    })?;
+    Ok((lowered, Rendering::of_entry(program)?))
 }
 
 /// Lowers and verifies `program`, the checked program of an `interpret` case,
@@ -400,13 +481,7 @@ pub fn run_stepper_root(
     budget: MemoryBudget,
     diagnostics: Vec<Diagnostic>,
 ) -> Result<Observation, RootError> {
-    let lowered = lower(program).map_err(|error| match error {
-        LowerError::Refused(refusal, _) => RootError::Refused(refusal),
-        LowerError::LeafCount { .. } | LowerError::Malformed(_) => {
-            RootError::Defect(format!("the lowering failed: {error}"))
-        }
-    })?;
-    let rendering = Rendering::of_entry(program)?;
+    let (lowered, rendering) = lowered_root(program)?;
     let lowered = verified(&lowered).map_err(|error| {
         RootError::Defect(format!("the lowered program does not verify: {error:?}"))
     })?;

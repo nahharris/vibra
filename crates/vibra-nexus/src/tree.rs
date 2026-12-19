@@ -1,99 +1,53 @@
-//! The structural tree of a stored value: what one walk of the store gives of
-//! a result, for whoever renders it at its checked type.
+//! The walk of a stored value into its structural tree
+//! ([`vibra_ir::arena::tree`]): what the store holds of a result, for whoever
+//! renders it at its checked type.
 //!
-//! A stored value carries its class and its kind and no nominal identity, so
-//! the tree says what the store holds and nothing of what it means: a scalar
-//! by class and bits, an object by kind, variant index and cells, text and
-//! bytes by content, and a function, a plan or a grant by kind alone. The
-//! stepper and a linked process walk a result with this one function, and the
-//! reader of the tree decides, with the checked type, which value it is.
-//!
-//! A tree is flat: its nodes are in one list and an object names its cells by
-//! their places in it. Walking, comparing and dropping a value nested to any
-//! depth therefore uses no stack. A value two cells share is walked once for
-//! each, as an encoding writes it.
+//! The stepper and a linked process walk a result with this one function, and
+//! the reader of the tree decides, with the checked type, which value it is.
+//! A value two cells share is walked once for each cell that holds it, as an
+//! encoding writes it, so a tree can have many more nodes than the store has
+//! values. The walk therefore stops at a limit of nodes, [`NODE_LIMIT`] for
+//! both executors, and a value past it has no tree: that is a failure of the
+//! harness that asked, and no ending of the program.
 
-use std::ops::Range;
-
+pub use vibra_ir::arena::tree::{Node, Tree};
 use vibra_ir::arena::{class, kind};
 
 use crate::{Cell, Store, StoreError};
 
-/// One node of a [`Tree`].
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Node {
-    /// A scalar: the class byte of `vibra_ir::arena::class` and the bits.
-    Scalar {
-        /// The class byte.
-        class: u8,
-        /// The bits of the cell.
-        bits: u64,
-    },
-    /// A value of the cells layout that is not sealed: a tuple, a list, a
-    /// dict, a record, a variant or a wrapper.
-    Object {
-        /// The kind code of `vibra_ir::arena::kind`.
-        kind: u8,
-        /// The variant word: the case index of a variant.
-        variant: u32,
-        /// The places of the cells in [`Tree::nodes`], in order.
-        cells: Range<usize>,
-    },
-    /// A value of the chars layout, a `Str` or an atom, by its content.
-    Text {
-        /// The kind code.
-        kind: u8,
-        /// The scalars, as text.
-        text: String,
-    },
-    /// A value of the bytes layout, by its content.
-    Bytes {
-        /// The kind code.
-        kind: u8,
-        /// The bytes.
-        bytes: Vec<u8>,
-    },
-    /// A function, a plan or a grant: its kind, and nothing it holds.
-    Opaque {
-        /// The kind code.
-        kind: u8,
-    },
+/// The most nodes of a tree a harness walks. Each cell that holds a shared
+/// value counts the nodes of that value again.
+pub const NODE_LIMIT: usize = 1 << 20;
+
+/// Why a value has no tree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WalkError {
+    /// The store does not hold the value as a value: a class or a kind the
+    /// arena does not have, or a handle that names no live value.
+    Fault,
+    /// The tree has more nodes than the limit of the walk.
+    Limit,
 }
 
-/// The structural tree of one value.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Tree {
-    nodes: Vec<Node>,
-}
-
-impl Tree {
-    /// The place of the walked value itself in [`Tree::nodes`].
-    pub const ROOT: usize = 0;
-
-    /// Every node: the walked value at [`Tree::ROOT`], and the cells of each
-    /// object side by side.
-    #[must_use]
-    pub fn nodes(&self) -> &[Node] {
-        &self.nodes
-    }
-
-    /// The node at `place`.
-    #[must_use]
-    pub fn node(&self, place: usize) -> Option<&Node> {
-        self.nodes.get(place)
+impl From<StoreError> for WalkError {
+    fn from(_: StoreError) -> Self {
+        Self::Fault
     }
 }
-
-/// Walks the value `root` holds in `store`. The walk borrows: it takes and
-/// drops no reference.
+/// Walks the value `root` holds in `store` into a tree of at most `limit`
+/// nodes. The walk borrows: it takes and drops no reference.
 ///
 /// # Errors
 ///
-/// [`StoreError::Fault`] for a class or a kind the arena does not have and for
+/// [`WalkError::Fault`] for a class or a kind the arena does not have and for
 /// a handle that names no live value: what the tree would say of them is a
-/// guess.
-pub fn walk(store: &Store, root: Cell) -> Result<Tree, StoreError> {
+/// guess. [`WalkError::Limit`] for a value whose tree has more than `limit`
+/// nodes, each cell that holds a shared value counted.
+pub fn walk(store: &Store, root: Cell, limit: usize) -> Result<Tree, WalkError> {
     const UNWALKED: Node = Node::Scalar { class: 0, bits: 0 };
+    if limit == 0 {
+        return Err(WalkError::Limit);
+    }
     let mut nodes = vec![UNWALKED];
     let mut pending = vec![(Tree::ROOT, root)];
     while let Some((place, cell)) = pending.pop() {
@@ -103,7 +57,7 @@ pub fn walk(store: &Store, root: Cell) -> Result<Tree, StoreError> {
                 bits: cell.bits,
             },
             class::REF => {
-                let value = cell.as_ref().ok_or(StoreError::Fault)?;
+                let value = cell.as_ref().ok_or(WalkError::Fault)?;
                 match store.kind(value)? {
                     kind @ (kind::ATOM | kind::STR) => Node::Text {
                         kind,
@@ -120,7 +74,13 @@ pub fn walk(store: &Store, root: Cell) -> Result<Tree, StoreError> {
                     | kind::VARIANT
                     | kind::WRAPPER) => {
                         let first = nodes.len();
-                        for index in 0..store.len(value)? {
+                        let len = store.len(value)?;
+                        // Held to the limit before a node is made for a cell.
+                        let room = limit.saturating_sub(first);
+                        if usize::try_from(len).map_or(true, |len| len > room) {
+                            return Err(WalkError::Limit);
+                        }
+                        for index in 0..len {
                             pending.push((nodes.len(), store.cell(value, index)?));
                             nodes.push(UNWALKED);
                         }
@@ -133,16 +93,15 @@ pub fn walk(store: &Store, root: Cell) -> Result<Tree, StoreError> {
                     kind @ (kind::FUNCTION | kind::GRANT | kind::PLAN) => {
                         Node::Opaque { kind }
                     }
-                    _ => return Err(StoreError::Fault),
+                    _ => return Err(WalkError::Fault),
                 }
             }
-            _ => return Err(StoreError::Fault),
+            _ => return Err(WalkError::Fault),
         };
-        *nodes.get_mut(place).ok_or(StoreError::Fault)? = node;
+        *nodes.get_mut(place).ok_or(WalkError::Fault)? = node;
     }
-    Ok(Tree { nodes })
+    Tree::new(nodes).ok_or(WalkError::Fault)
 }
-
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 mod tests {
@@ -152,6 +111,11 @@ mod tests {
     use crate::Ref;
 
     const LIMIT: u64 = 64 * 1024 * 1024;
+
+    /// The walk under the limit of a harness.
+    fn walk(store: &Store, root: Cell) -> Result<Tree, WalkError> {
+        super::walk(store, root, NODE_LIMIT)
+    }
 
     fn object(store: &mut Store, kind: u8, variant: u32, cells: &[Cell]) -> Ref {
         let len = u32::try_from(cells.len()).unwrap();
@@ -305,6 +269,46 @@ mod tests {
     }
 
     #[test]
+    fn a_tree_past_the_limit_is_no_tree_and_a_shared_value_counts_for_each_cell() {
+        let mut store = Store::new(LIMIT);
+        assert_eq!(super::walk(&store, Cell::i32(1), 0), Err(WalkError::Limit));
+        assert!(super::walk(&store, Cell::i32(1), 1).is_ok());
+        // One list of three cells, held by both cells of a pair: nine nodes,
+        // of which the store holds two objects.
+        let list = object(
+            &mut store,
+            kind::LIST,
+            0,
+            &[Cell::i32(1), Cell::i32(2), Cell::i32(3)],
+        );
+        store.dup(list).unwrap();
+        let pair = object(
+            &mut store,
+            kind::TUPLE,
+            0,
+            &[Cell::reference(list), Cell::reference(list)],
+        );
+        let live = store.live_size();
+        let root = Cell::reference(pair);
+        assert_eq!(super::walk(&store, root, 9).unwrap().nodes().len(), 9);
+        for limit in [1, 2, 3, 5, 6, 8] {
+            assert_eq!(
+                super::walk(&store, root, limit),
+                Err(WalkError::Limit),
+                "{limit}"
+            );
+        }
+        assert_eq!(store.live_size(), live);
+        // A fault below the limit is a fault, and one past it is not reached.
+        let held = store.new_text(kind::STR, "held").unwrap();
+        let stale = object(&mut store, kind::TUPLE, 0, &[Cell::reference(held)]);
+        store.release(held).unwrap();
+        let stale = Cell::reference(stale);
+        assert_eq!(super::walk(&store, stale, 2), Err(WalkError::Fault));
+        assert_eq!(super::walk(&store, stale, 1), Err(WalkError::Limit));
+    }
+
+    #[test]
     fn a_function_a_plan_and_a_grant_are_their_kind_alone() {
         let mut store = Store::new(LIMIT);
         let captured = store.new_text(kind::STR, "captured").unwrap();
@@ -336,24 +340,24 @@ mod tests {
     #[test]
     fn what_the_arena_does_not_have_is_a_fault_and_never_a_node() {
         let mut store = Store::new(LIMIT);
-        assert_eq!(walk(&store, scalar(5, 0)), Err(StoreError::Fault));
-        assert_eq!(walk(&store, scalar(255, 7)), Err(StoreError::Fault));
+        assert_eq!(walk(&store, scalar(5, 0)), Err(WalkError::Fault));
+        assert_eq!(walk(&store, scalar(255, 7)), Err(WalkError::Fault));
         // A reference to nothing, and one to a released value.
-        assert_eq!(walk(&store, scalar(class::REF, 0)), Err(StoreError::Fault));
+        assert_eq!(walk(&store, scalar(class::REF, 0)), Err(WalkError::Fault));
         let text = store.new_text(kind::STR, "gone").unwrap();
         store.release(text).unwrap();
-        assert_eq!(walk(&store, Cell::reference(text)), Err(StoreError::Fault));
+        assert_eq!(walk(&store, Cell::reference(text)), Err(WalkError::Fault));
         // A kind after the last one, in the cells layout.
         let unknown = store.alloc(12, STRIDE_CELLS, 0, 0).unwrap();
         assert_eq!(
             walk(&store, Cell::reference(unknown)),
-            Err(StoreError::Fault)
+            Err(WalkError::Fault)
         );
         // A stale handle below a live object.
         let held = store.new_text(kind::STR, "held").unwrap();
         let tuple = object(&mut store, kind::TUPLE, 0, &[Cell::reference(held)]);
         store.release(held).unwrap();
-        assert_eq!(walk(&store, Cell::reference(tuple)), Err(StoreError::Fault));
+        assert_eq!(walk(&store, Cell::reference(tuple)), Err(WalkError::Fault));
     }
 
     #[test]

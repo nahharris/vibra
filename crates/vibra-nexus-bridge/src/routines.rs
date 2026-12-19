@@ -49,7 +49,7 @@ use crate::abi::{
     KIND_VARIANT, KIND_WRAPPER, NexusContext, STATUS_CONTINUE, STATUS_DONE,
     STATUS_EXHAUSTED, STATUS_PROCEED, STATUS_TRAP, decode_scalar_op, trap_of_number,
 };
-use crate::admission::{Admitted, ConstantData, FunctionInfo};
+use crate::admission::{ConstantData, FunctionInfo, Image};
 
 type Done<T> = Result<T, Halt>;
 
@@ -222,7 +222,7 @@ pub const ROUTINES: &[Routine] = &[
 /// the dispatcher's stack for one step, and `*mut NexusContext` is its address.
 pub(crate) struct Session<'a, 'h> {
     pub(crate) ctx: &'a mut Context<'h>,
-    pub(crate) code: &'a Admitted,
+    pub(crate) code: &'a Image,
 }
 
 const fn halt_status(halt: Halt) -> u32 {

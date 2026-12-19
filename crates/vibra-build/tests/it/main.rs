@@ -32,4 +32,5 @@ mod image;
 mod linked;
 mod object;
 mod refusal;
+mod root;
 mod unsupported;

@@ -40,11 +40,13 @@ use crate::targets::{leaves, project, target};
 /// A case every executor runs.
 const RUN_CASE: &str = "V2-RUNTIME-slice-reads-twice";
 /// An `interpret` case whose every form the slice has, and whose result type
-/// the harness renders.
+/// the harness renders: the control case of its operation, as [`RUN_CASE`] is
+/// of `workspaceRun`.
 const ROOT_CASE: &str = "V2-TYPE-INFER-literal-suffix";
-/// The operation the stepper runs as a root and the linked process does not
-/// run yet: of it alone the stepper says nothing of native code.
+/// The operation whose root the stepper and the linked process both run.
 const ROOT_OPERATION: &str = "interpret";
+/// An `interpret` case whose root reaches a form the slice does not have.
+const REFUSED_ROOT_CASE: &str = "V2-RUNTIME-memory-exhausted";
 
 /// A piece of item 13.
 enum Part {
@@ -181,15 +183,28 @@ const HOMES: &[(&str, &[&str])] = &[
         "a_truncated_dump_is_unobserved_never_matched",
         &["a_malformed_output_is_a_failure"],
     ),
+    // The two sources of a value are the store of the stepper and the frame of
+    // a linked process, read by one conversion at the checked type.
+    (
+        "the_two_sources_read_the_same_value",
+        &["the_scalar_roots_match_on_native_code_at_both_quotas"],
+    ),
     (
         "a_dump_that_was_cut_off_is_not_observable",
-        &["a_malformed_output_is_a_failure"],
+        &[
+            "a_malformed_output_is_a_failure",
+            "an_injected_frame_is_read_under_its_closed_schema",
+        ],
     ),
     (
         "a_linked_demo_runs_as_an_exe",
         &["the_cases_exit_as_their_expectations_say"],
     ),
     ("linked_programs_agree_with_the_stepper", &["slice_agrees"]),
+    (
+        "linked_hand_built_programs_agree_with_the_stepper",
+        &["linked_hand_built_roots_agree_with_the_stepper"],
+    ),
     (
         "a_link_failure_reports_the_command_and_the_linker_output",
         &["a_link_that_fails_has_its_status_and_output_and_leaves_no_executable"],
@@ -521,8 +536,6 @@ fn lists() -> Lists {
 
 /// What the code answers when it is asked whether a cell is true.
 struct Truth {
-    /// The executor that was asked.
-    asked: Executor,
     commands: BTreeMap<String, bool>,
     /// Whether the executor that was asked runs each operation.
     operations: BTreeMap<&'static str, bool>,
@@ -543,8 +556,9 @@ impl Truth {
     }
 
     /// Asks `executor` for the operations it runs. The stepper answers for
-    /// native code where the two refuse an operation in one place, before
-    /// either looks at the case: every operation but [`ROOT_OPERATION`].
+    /// native code: the two run the same operations, each the control case of
+    /// its operation, and refuse every other in one place, before either looks
+    /// at the case.
     fn asking(executor: Executor) -> Self {
         let directory = scratch_directory("operations");
         let mut executables = Executables::new(directory.clone());
@@ -557,7 +571,6 @@ impl Truth {
             .collect();
         std::fs::remove_dir_all(directory).expect("the executable is removed");
         Self {
-            asked: executor,
             commands: build_commands(),
             operations,
             performed: performed(),
@@ -596,11 +609,6 @@ impl Truth {
                 requirements()
                     .any(|(required, tests)| required == name && !tests.is_empty()),
             ),
-            GapKind::Operation
-                if self.asked == Executor::Stepper && name == ROOT_OPERATION =>
-            {
-                None
-            }
             GapKind::Operation => self.operations.get(name).copied(),
             GapKind::Command => self.commands.get(name).copied(),
             GapKind::Suite => Some(false),
@@ -920,38 +928,43 @@ fn a_form_is_supported_exactly_when_the_slice_has_it() {
 
 /// A host without a native target asks the stepper, and every host takes that
 /// path here: it contradicts no cell of the file, and it says of each operation
-/// what native code does, but of the one it runs as a root, which the linked
-/// process does not run yet: of that one it says nothing.
+/// what native code does. Both run a `workspaceRun` case and the root of an
+/// `interpret` case, each named by the control case of its operation, and
+/// neither runs a test.
 #[test]
 fn the_cells_are_true_where_the_stepper_is_asked() {
     let truth = Truth::asking(Executor::Stepper);
     assert_eq!(faults(&parse(&text()), &lists(), &truth), []);
-    let operations = |root: bool| {
-        BTreeMap::from([
-            (ROOT_OPERATION, root),
-            ("workspaceRun", true),
-            ("workspaceTest", false),
-        ])
-    };
-    assert_eq!(truth.operations, operations(true));
-    assert_eq!(
-        truth.supported(GapKind::Operation, ROOT_OPERATION, Column::Windows),
-        None
-    );
-    for (name, runs) in operations(true) {
-        if name != ROOT_OPERATION {
-            assert_eq!(
-                truth.supported(GapKind::Operation, name, Column::Windows),
-                Some(runs)
-            );
-        }
+    let operations = BTreeMap::from([
+        (ROOT_OPERATION, true),
+        ("workspaceRun", true),
+        ("workspaceTest", false),
+    ]);
+    assert_eq!(truth.operations, operations);
+    for (&name, &runs) in &operations {
+        assert_eq!(
+            truth.supported(GapKind::Operation, name, Column::Windows),
+            Some(runs)
+        );
     }
+    let controls = executable_operations();
+    assert_eq!(controls[ROOT_OPERATION].manifest().id, ROOT_CASE);
+    assert_eq!(controls["workspaceRun"].manifest().id, RUN_CASE);
     if native_target().is_ok() {
         let native = Truth::asking(Executor::Native);
-        assert_eq!(native.operations, operations(false));
+        assert_eq!(native.operations, operations);
+        assert_eq!(faults(&parse(&text()), &lists(), &native), []);
+        // The row of the operation is held both ways: a gap where native code
+        // runs the root is as untrue as support where it does not.
+        let gap =
+            inverted(&text(), GapKind::Operation, ROOT_OPERATION, Column::Windows);
         assert_eq!(
-            native.supported(GapKind::Operation, ROOT_OPERATION, Column::Windows),
-            Some(false)
+            faults(&parse(&gap), &lists(), &native),
+            [Fault::Untrue(
+                GapKind::Operation,
+                ROOT_OPERATION.to_owned(),
+                Column::Windows
+            )]
         );
     }
 }
@@ -1057,6 +1070,26 @@ fn what_is_no_answer_for_an_operation_is_an_error() {
     let error = runs(case(RUN_CASE), Executor::Native, &mut no_tools())
         .expect_err("a missing tool is no answer");
     assert!(error.contains(reason), "{error}");
+
+    // The same for the operation of a root: a case refused for a form says
+    // nothing of `interpret`, on either executor, and builds nothing; the
+    // control case decides the row, and needs the tools on native code.
+    let refused = case(REFUSED_ROOT_CASE);
+    let error = runs(refused, Executor::Stepper, &mut no_tools())
+        .expect_err("a refused form is no answer");
+    assert!(error.contains("not lowered: "), "{error}");
+    assert_eq!(
+        runs(case(ROOT_CASE), Executor::Stepper, &mut no_tools()),
+        Ok(true)
+    );
+    let error = runs(case(ROOT_CASE), Executor::Native, &mut no_tools())
+        .expect_err("a missing tool is no answer");
+    assert!(error.contains(reason), "{error}");
+    if native_target().is_ok() {
+        let error = runs(refused, Executor::Native, &mut no_tools())
+            .expect_err("a refused form is no answer");
+        assert!(error.contains("not lowered: "), "{error}");
+    }
 }
 
 /// The line and the message of the reader's refusal of `text`.
@@ -1712,22 +1745,69 @@ fn parity_agrees_with_the_gaps() {
     }
 
     // An operation native code does not run decides alone.
-    for operation in [
-        ConformanceOperation::Interpret,
-        ConformanceOperation::WorkspaceTest,
+    let operation = ConformanceOperation::WorkspaceTest;
+    let case = executable_operations()[operation.as_str()];
+    let id = case.manifest().id.as_str();
+    assert_eq!(
+        marked(id, &[Column::Windows]).conflicts_with(&gaps, &index),
+        [conflict(
+            id,
+            Column::Windows,
+            GapKind::Operation,
+            operation.as_str()
+        )]
+    );
+
+    // An `interpret` case uses its operation and what its root reaches. Its
+    // matched cell conflicts while the row of the operation is a gap,
+    assert!(
+        inventory
+            .get(ROOT_CASE)
+            .is_some_and(|row| row.windows.is_matched())
+    );
+    let unrun = inverted(&text(), GapKind::Operation, ROOT_OPERATION, Column::Windows);
+    let conflicts = inventory.conflicts_with(&parse(&unrun), &index);
+    let expected = conflict(
+        ROOT_CASE,
+        Column::Windows,
+        GapKind::Operation,
+        ROOT_OPERATION,
+    );
+    assert!(conflicts.contains(&expected), "{expected}: {conflicts:?}");
+    assert!(conflicts.iter().all(|found| {
+        found.kind == GapKind::Operation && found.name == ROOT_OPERATION
+    }));
+    // and while a form its root reaches is one: the root is a literal.
+    let unlowered = inverted(&text(), GapKind::Form, form::LITERAL, Column::Windows);
+    let conflicts = inventory.conflicts_with(&parse(&unlowered), &index);
+    let expected = conflict(ROOT_CASE, Column::Windows, GapKind::Form, form::LITERAL);
+    assert!(conflicts.contains(&expected), "{expected}: {conflicts:?}");
+    // On a platform where all is a gap, both are named.
+    let conflicts = marked(ROOT_CASE, &[Column::Linux]).conflicts_with(&gaps, &index);
+    for (kind, name) in [
+        (GapKind::Operation, ROOT_OPERATION),
+        (GapKind::Form, form::LITERAL),
     ] {
-        let case = executable_operations()[operation.as_str()];
-        let id = case.manifest().id.as_str();
-        assert_eq!(
-            marked(id, &[Column::Windows]).conflicts_with(&gaps, &index),
-            [conflict(
-                id,
-                Column::Windows,
-                GapKind::Operation,
-                operation.as_str()
-            )]
-        );
+        let expected = conflict(ROOT_CASE, Column::Linux, kind, name);
+        assert!(conflicts.contains(&expected), "{expected}: {conflicts:?}");
     }
+    // A case refused for a form conflicts at the form, and leaves the row of
+    // the operation decided: the operation is supported, and is not named.
+    let conflicts =
+        marked(REFUSED_ROOT_CASE, &[Column::Windows]).conflicts_with(&gaps, &index);
+    assert!(!conflicts.is_empty());
+    assert!(
+        conflicts.iter().all(|found| {
+            found.case_id == REFUSED_ROOT_CASE
+                && found.listed
+                && found.kind != GapKind::Operation
+        }),
+        "{conflicts:?}"
+    );
+    assert!(
+        conflicts.iter().any(|found| found.kind == GapKind::Form),
+        "{conflicts:?}"
+    );
 
     // A use the gap inventory does not list is no support.
     let shorter = with_row(&text(), GapKind::Form, form::LET_ELSE, None);

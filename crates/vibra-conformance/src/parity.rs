@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use vibra_workspace::identity::build::required_symbols;
+use vibra_workspace::identity::build::{reachable_symbols, required_symbols};
 
 use crate::corpus::{Case, Corpus, workspace_root};
 use crate::manifest::Verdict;
@@ -682,12 +682,19 @@ impl Inventory {
 /// rows and the host operations its program reaches, and the interface, the
 /// provider and the resource kind of each grant leaf.
 ///
-/// An `interpret` or `workspaceTest` case has its operation alone: while no
-/// native executor runs the operation, nothing below it decides.
+/// An `interpret` case uses its operation and what its root reaches: the
+/// forms, the `@compiler` rows and the host operations of the program the
+/// operation runs. A root has no grant leaf. A `workspaceTest` case has its
+/// operation alone: while no native executor runs the operation, nothing below
+/// it decides.
 fn uses(case: &Case) -> BTreeSet<(GapKind, String)> {
     let operation = case.manifest().operation;
     let mut uses =
         BTreeSet::from([(GapKind::Operation, operation.as_str().to_owned())]);
+    if operation == ConformanceOperation::Interpret {
+        uses.extend(root_uses(case));
+        return uses;
+    }
     if operation != ConformanceOperation::WorkspaceRun {
         return uses;
     }
@@ -726,6 +733,41 @@ fn uses(case: &Case) -> BTreeSet<(GapKind, String)> {
             (GapKind::Provider, leaf.resource.kind().atom().to_owned()),
         ]);
     }
+    uses
+}
+
+/// What the root of an `interpret` case reaches: nothing for a case whose
+/// source does not read or whose check accepts no program, which is no
+/// executable case.
+fn root_uses(case: &Case) -> BTreeSet<(GapKind, String)> {
+    let mut uses = BTreeSet::new();
+    let Some(source_id) = case.manifest().inputs.source.as_deref() else {
+        return uses;
+    };
+    let Ok(source) = case.read_file(source_id) else {
+        return uses;
+    };
+    let (_, Some(root)) = vibra_types::interpret_program(source_id, &source) else {
+        return uses;
+    };
+    let program = vibra_lower::uses(&root);
+    uses.extend(
+        program
+            .forms
+            .into_iter()
+            .map(|form| (GapKind::Form, form.to_owned())),
+    );
+    uses.extend(
+        program
+            .intrinsics
+            .into_iter()
+            .map(|row| (GapKind::Intrinsic, row.symbol())),
+    );
+    uses.extend(
+        reachable_symbols(&root)
+            .into_iter()
+            .map(|symbol| (GapKind::HostOperation, symbol.to_owned())),
+    );
     uses
 }
 
