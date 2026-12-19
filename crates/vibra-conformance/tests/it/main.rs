@@ -34,6 +34,7 @@ mod lowered_plans;
 mod manifest;
 mod name_profile;
 mod plan_ordinals;
+mod process;
 mod projection;
 mod rules_directory;
 mod runner;

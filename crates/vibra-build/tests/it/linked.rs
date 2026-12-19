@@ -9,7 +9,7 @@
 use std::ffi::OsStr;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::Command;
 
 use vibra_build::{
     ArchiveProfile, BuildError, BuildOptions, OBJECT_FILE, Target, Toolchain, archive,
@@ -27,6 +27,7 @@ use vibra_host::trace::StdlibIdentity;
 use vibra_ir::{Row, SourceOrigin, Trap};
 
 use crate::discovery::Tree;
+use crate::process;
 use crate::targets::slice_case;
 
 /// What provides the MSVC linker and the Windows SDK on a machine that has
@@ -205,25 +206,20 @@ pub(crate) fn alone(executable: &Path) -> Command {
     command
 }
 
-/// Runs `command` with `input` and waits for its end.
+/// Runs `command` with `input` and waits for its end, within the deadline of a
+/// bounded run: a process that does not end in time is killed and reaped, and
+/// fails the test with what it wrote.
 pub(crate) fn ended(command: &mut Command, input: &[u8]) -> Ran {
-    let mut child = command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("the process starts");
-    // A process that reads no input may end before it is written.
-    let _ = child.stdin.take().expect("a pipe").write_all(input);
-    let Output {
-        status,
-        stdout,
-        stderr,
-    } = child.wait_with_output().unwrap();
+    let ended = process::run(command, input, process::Limits::default())
+        .unwrap_or_else(|error| panic!("{command:?}: {error}"));
+    assert!(
+        ended.stdout.is_whole() && ended.stderr.is_whole(),
+        "{command:?} wrote more than a run keeps"
+    );
     Ran {
-        status: status.code(),
-        stdout: String::from_utf8(stdout).unwrap(),
-        stderr: String::from_utf8(stderr)
+        status: ended.status.code(),
+        stdout: String::from_utf8(ended.stdout.bytes).unwrap(),
+        stderr: String::from_utf8(ended.stderr.bytes)
             .unwrap()
             .lines()
             .map(str::to_owned)

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 use vibra_build::{ArchiveProfile, Sources, Toolchain, archive, native_target};
 use vibra_conformance::differential::{
@@ -16,6 +17,7 @@ use vibra_conformance::parity::{
     self, Cell, Column, CompletenessGap, ExecutableIndex, Inventory, PARITY_HEADER,
     SLICE_CASE_PREFIX, is_executable_case, parity_path, pending_owner,
 };
+use vibra_conformance::process::DEFAULT_DEADLINE;
 use vibra_conformance::runner::same_observation;
 use vibra_conformance::{
     Case, CaseObservation, CaseStatus, ConformanceOperation, ConformanceProfile,
@@ -2698,16 +2700,52 @@ const COUNTED: [&str; 2] = [
 /// of the quota it is given among [`Quota::ALL`], and ends with `status`: a
 /// command file, which the platform with a native target runs.
 fn stand_in(directory: &Path, output: &str, errors: [&str; 2], status: i32) -> PathBuf {
+    behaving(directory, output, errors, Behavior::Ends(status))
+}
+
+/// What a stand-in of [`behaving`] does besides writing its output and its
+/// line of counters. Every behavior runs in the command interpreter itself,
+/// which starts no other process, so a kill of it ends every writer of its
+/// pipes.
+#[derive(Clone, Copy)]
+enum Behavior {
+    /// It ends with the status.
+    Ends(i32),
+    /// It floods its standard error with `rounds` copies of a mebibyte before
+    /// it writes anything else, and ends with 0.
+    FloodsFirst(u32),
+    /// It writes all of it, then spins forever.
+    Hangs,
+    /// It writes all of it, then floods its standard error forever.
+    FloodsForever,
+}
+
+/// A stand-in that writes `output`, and `errors` to its standard error by
+/// quota, as [`stand_in`] does, and then does what `behavior` says.
+fn behaving(
+    directory: &Path,
+    output: &str,
+    errors: [&str; 2],
+    behavior: Behavior,
+) -> PathBuf {
     std::fs::write(directory.join("output.txt"), output).expect("the output");
     for (quota, text) in Quota::ALL.iter().zip(errors) {
         std::fs::write(directory.join(format!("{quota}.txt")), text)
             .expect("the standard error");
     }
+    let mebibyte = format!("{}\r\n", "e".repeat(1022)).repeat(1024);
+    std::fs::write(directory.join("flood.txt"), mebibyte).expect("the flood");
+    let frame = "@type \"%~dp0output.txt\"\r\n@type \"%~dp0%~1.txt\" 1>&2\r\n";
+    let flood = "@type \"%~dp0flood.txt\" 1>&2\r\n";
+    let text = match behavior {
+        Behavior::Ends(status) => format!("{frame}@exit /b {status}\r\n"),
+        Behavior::FloodsFirst(rounds) => {
+            format!("@for /L %%i in (1,1,{rounds}) do {flood}{frame}@exit /b 0\r\n")
+        }
+        Behavior::Hangs => format!("{frame}:spin\r\n@goto spin\r\n"),
+        Behavior::FloodsForever => format!("{frame}:flood\r\n{flood}@goto flood\r\n"),
+    };
     let program = directory.join("program.cmd");
-    let text = format!(
-        "@type \"%~dp0output.txt\"\r\n@type \"%~dp0%~1.txt\" 1>&2\r\n\
-         @exit /b {status}\r\n"
-    );
     std::fs::write(&program, text).expect("the program");
     program
 }
@@ -2728,12 +2766,20 @@ fn a_malformed_output_is_a_failure() {
     let judged = |output: &str, status| {
         let program = stand_in(&directory, output, COUNTED, status);
         judge(case, Executor::Native, |_, _, quota| {
-            run_native(&program, b"{format: @hostWorld.v2}", quota)
-                .map(|observation| Observed::Observation(Box::new(observation)))
+            run_native(
+                &program,
+                b"{format: @hostWorld.v2}",
+                quota,
+                DEFAULT_DEADLINE,
+            )
+            .map(|observation| Observed::Observation(Box::new(observation)))
         })
     };
 
     assert_eq!(judged(&format!("{document}\n"), 0), Judged::Matched);
+    let half = document.len() / 2;
+    let cut = document.get(..half).expect("a half").trim_end_matches('}');
+    let cut = format!("{cut}\n");
     let none = "the executable wrote no document";
     let other = "the standard output is not one document on one line";
     for (output, status, reason) in [
@@ -2743,6 +2789,9 @@ fn a_malformed_output_is_a_failure() {
         (format!("{document}x\n"), 0, other),
         (format!("{document} \n"), 0, other),
         (document.clone(), 0, other),
+        // A frame cut in the middle of its document, and ended with a line feed
+        // that no document ends with.
+        (cut, 0, other),
         (
             format!("{document}{document}\n"),
             0,
@@ -2766,8 +2815,99 @@ fn a_malformed_output_is_a_failure() {
 
     // No process at all is a failure too.
     let absent = directory.join("absent.exe");
-    let error = run_native(&absent, b"", Quota::One).expect_err("no such program");
+    let error = run_native(&absent, b"", Quota::One, DEFAULT_DEADLINE)
+        .expect_err("no such program");
     assert!(error.to_string().contains("did not run"), "{error}");
+}
+
+/// The deadline a test gives a stand-in that hangs.
+const SHORT: Duration = Duration::from_secs(2);
+
+/// 07 Differential execution, "A memory or tool limit is recorded, and is never
+/// a portable threshold or a proof of termination", and the M1 decision that
+/// the process deadline diagnoses the test infrastructure. Real launched
+/// processes, in order: one that writes the document and the counters of a
+/// match and then hangs, one that floods its standard error forever after
+/// them, one that floods it before them, one that cuts its line of counters,
+/// and a healthy one. A process that does not end fails its comparison at the
+/// deadline whatever it wrote, it is killed and reaped (its directory can be
+/// removed), and the next process matches.
+#[test]
+fn a_wedged_child_fails_its_comparison_and_the_next_matches() {
+    if let Err(reason) = native_target() {
+        return not_run(
+            "a_wedged_child_fails_its_comparison_and_the_next_matches",
+            reason,
+        );
+    }
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let case = corpus_case(&corpus, "V2-RUNTIME-slice-reads-twice");
+    let document = observed_on_stepper(case, Quota::Unbounded).document;
+    let output = format!("{}\n", document.expect("a document"));
+    let judged = |label: &str, errors: [&str; 2], behavior, deadline| {
+        let directory = scratch_directory(label);
+        let program = behaving(&directory, &output, errors, behavior);
+        let started = Instant::now();
+        let judged = judge(case, Executor::Native, |_, _, quota| {
+            run_native(&program, b"{format: @hostWorld.v2}", quota, deadline)
+                .map(|observation| Observed::Observation(Box::new(observation)))
+        });
+        let took = started.elapsed();
+        // Killed and reaped: nothing holds the program or its files.
+        std::fs::remove_dir_all(&directory).expect("the stand-in is removed");
+        (judged, took)
+    };
+    let wedged = |label, behavior| {
+        let (judged, took) = judged(label, COUNTED, behavior, SHORT);
+        let Judged::Failed(failure) = judged else {
+            panic!("{label}: a process that did not end matched: {judged:?}")
+        };
+        assert_eq!(failure.executor, Executor::Native, "{label}");
+        assert_eq!(failure.quota, Quota::Unbounded, "{label}");
+        assert!(
+            failure
+                .reason
+                .contains("did not end within its deadline of 2000 ms and was killed"),
+            "{label}: {failure}"
+        );
+        // One quota ran and failed; the judgment stops at the first failure.
+        assert!(took >= SHORT, "{label}: killed early, {took:?}");
+        assert!(took < SHORT * 10, "{label}: {took:?}");
+    };
+
+    wedged("hangs", Behavior::Hangs);
+    wedged("floods-forever", Behavior::FloodsForever);
+    let (flooded, _) = judged(
+        "floods-first",
+        COUNTED,
+        Behavior::FloodsFirst(16),
+        DEFAULT_DEADLINE,
+    );
+    assert_eq!(
+        flooded,
+        Judged::Matched,
+        "sixteen mebibytes of standard error"
+    );
+    let cut = COUNTED.map(|line| line.strip_suffix('\n').expect("a whole line"));
+    let (judged_cut, _) = judged("cut", cut, Behavior::Ends(0), DEFAULT_DEADLINE);
+    let Judged::Failed(failure) = judged_cut else {
+        panic!("a cut line of counters matched: {judged_cut:?}")
+    };
+    assert!(
+        failure.reason.contains("the line of counters is cut"),
+        "{failure}"
+    );
+    let (healthy, _) = judged("healthy", COUNTED, Behavior::Ends(0), DEFAULT_DEADLINE);
+    assert_eq!(healthy, Judged::Matched);
+}
+
+/// [`Executables`] gives each process of a case its deadline, which a runner
+/// sets and which defaults to the one of a bounded run.
+#[test]
+fn the_executables_carry_the_deadline_of_their_processes() {
+    let executables = Executables::new(PathBuf::new());
+    assert_eq!(executables.deadline(), DEFAULT_DEADLINE);
+    assert_eq!(executables.with_deadline(SHORT).deadline(), SHORT);
 }
 
 /// `ATK-parity-matched-must-match`, 07 Differential execution: "A listed match

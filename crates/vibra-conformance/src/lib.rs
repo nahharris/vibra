@@ -39,6 +39,7 @@ mod interpret;
 mod manifest;
 mod observation;
 pub mod parity;
+pub mod process;
 mod profile;
 mod project;
 pub mod projection;

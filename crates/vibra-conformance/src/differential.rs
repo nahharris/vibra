@@ -17,12 +17,16 @@
 //! ([`run_native`]) with the case's world on its standard input. What it
 //! compares is the one document the process writes; the status of the process
 //! must be the one of that document's ending, and its yields those of the quota
-//! it was asked for.
+//! it was asked for. Each process runs under the deadline of its
+//! [`Executables`], through [`crate::process::run`]: one that does not end in
+//! time is killed and reaped and fails its comparison, whatever it wrote, and
+//! the next process starts afresh.
 
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::Command;
+use std::time::Duration;
 
 use vibra_build::{
     ArchiveProfile, BuildError, BuildOptions, Toolchain, archive, build_target,
@@ -47,6 +51,7 @@ use crate::interpret::InterpretHandler;
 use crate::manifest::{ExpectedDiagnostic, Verdict};
 use crate::observation;
 use crate::parity::{Cell, ExecutableIndex, Inventory};
+use crate::process::{self, Ended, Limits, RunError, SHOWN_TAIL};
 use crate::profile::{
     CaseObservation, ConformanceOperation, HandlerError, ProfileHandler,
 };
@@ -620,7 +625,7 @@ fn observe_native(
         None => DEFAULT_WORLD.to_vec(),
     };
     executables.runs += 1;
-    run_native(&executable, &world, quota)
+    run_native(&executable, &world, quota, executables.deadline)
         .map(|observation| Observed::Observation(Box::new(observation)))
 }
 
@@ -652,6 +657,8 @@ pub struct Executables {
     built: BTreeMap<PathBuf, Built>,
     builds: usize,
     runs: usize,
+    /// How long one process of them may run before it is killed.
+    deadline: Duration,
 }
 
 impl Executables {
@@ -681,7 +688,23 @@ impl Executables {
             built: BTreeMap::new(),
             builds: 0,
             runs: 0,
+            deadline: process::DEFAULT_DEADLINE,
         }
+    }
+
+    /// These executables, each process of which is killed when it runs longer
+    /// than `deadline`, and fails its comparison. The default is
+    /// [`process::DEFAULT_DEADLINE`].
+    #[must_use]
+    pub const fn with_deadline(mut self, deadline: Duration) -> Self {
+        self.deadline = deadline;
+        self
+    }
+
+    /// How long one process may run before it is killed.
+    #[must_use]
+    pub const fn deadline(&self) -> Duration {
+        self.deadline
     }
 
     /// How many executables were built.
@@ -761,57 +784,57 @@ fn build_failure(error: &BuildError) -> String {
 ///
 /// # Errors
 ///
-/// Returns [`HandlerError`] when the process does not start, when its standard
-/// output is anything but one `@targetRun.v2` document on one line, when its
-/// status is not the one of that document's ending, when the line of
-/// [`counters`] in its standard error is absent or malformed, and when the
+/// Returns [`HandlerError`] when the process does not start, when it does not
+/// end within `deadline` (it is then killed and reaped, and nothing it wrote is
+/// observed), when either of its streams is longer than a run keeps, when its
+/// standard output is anything but one `@targetRun.v2` document on one line,
+/// when its status is not the one of that document's ending, when the line of
+/// [`counters`] in its standard error is absent, malformed or cut, and when the
 /// yields on that line are not those of a run at `quota`.
 pub fn run_native(
     executable: &Path,
     world: &[u8],
     quota: Quota,
+    deadline: Duration,
 ) -> Result<Observation, HandlerError> {
-    let ran = Command::new(executable)
-        .arg(quota.as_str())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .and_then(|mut child| {
-            let stdin = child.stdin.take();
-            std::thread::scope(|scope| {
-                // On a thread of its own, so that neither side waits for the
-                // other with a full pipe. A process that ends before it read
-                // its world is judged by what it wrote.
-                scope.spawn(move || {
-                    let mut world = world;
-                    stdin.map(|mut stdin| std::io::copy(&mut world, &mut stdin))
-                });
-                child.wait_with_output()
-            })
-        })
-        .map_err(|error| {
-            HandlerError::new(format!(
+    let ran = process::run(
+        Command::new(executable).arg(quota.as_str()),
+        world,
+        Limits::within(deadline),
+    )
+    .map_err(|error| {
+        HandlerError::new(match error {
+            RunError::Start(error) => format!(
                 "the executable `{}` did not run: {error}",
                 executable.display()
-            ))
-        })?;
+            ),
+            error => format!("the executable `{}`: {error}", executable.display()),
+        })
+    })?;
     process_observation(&ran, quota).map_err(|reason| {
         HandlerError::new(format!(
             "{reason}; the process ended with {}, and its standard error is: {}",
             ran.status,
-            String::from_utf8_lossy(&ran.stderr).trim_end()
+            ran.stderr.shown(SHOWN_TAIL)
         ))
     })
 }
 
 /// What a harness process asked to run at `quota` observed, or what is wrong
 /// with what it left.
-fn process_observation(ran: &Output, quota: Quota) -> Result<Observation, String> {
-    if ran.stdout.is_empty() {
+fn process_observation(ran: &Ended, quota: Quota) -> Result<Observation, String> {
+    for (name, stream) in [("output", &ran.stdout), ("error", &ran.stderr)] {
+        if !stream.is_whole() {
+            return Err(format!(
+                "the standard {name} is longer than the {} bytes a run keeps",
+                stream.bytes.len()
+            ));
+        }
+    }
+    if ran.stdout.bytes.is_empty() {
         return Err("the executable wrote no document".to_owned());
     }
-    let document = std::str::from_utf8(&ran.stdout)
+    let document = std::str::from_utf8(&ran.stdout.bytes)
         .ok()
         .and_then(|text| text.strip_suffix('\n'))
         .filter(|text| !text.contains('\n') && text.ends_with('}'))
@@ -822,7 +845,7 @@ fn process_observation(ran: &Output, quota: Quota) -> Result<Observation, String
         .code()
         .ok_or("the process ended without a status")?;
     let (result, host_event) = ending(&run, status)?;
-    let stderr = String::from_utf8_lossy(&ran.stderr).into_owned();
+    let stderr = String::from_utf8_lossy(&ran.stderr.bytes).into_owned();
     let (yields, dispatches) = counters(&stderr)?;
     held_to(quota, yields.unwrap_or(0), dispatches.len())?;
     Ok(Observation {
@@ -861,15 +884,22 @@ fn held_to(quota: Quota, yields: u64, dispatches: usize) -> Result<(), String> {
 ///
 /// # Errors
 ///
-/// Returns an error message when there is no such line or more than one, and
-/// when the line is malformed.
+/// Returns an error message when there is no such line or more than one, when
+/// the line is malformed, and when it is cut: a line the process did not end
+/// with its line feed is an incomplete frame, whatever it holds.
 pub fn counters(stderr: &str) -> Result<(Option<u64>, Vec<Dispatch>), String> {
     let lines: Vec<&str> = stderr
-        .lines()
+        .split_inclusive('\n')
         .filter_map(|line| line.strip_prefix("counters: "))
         .collect();
     let [line] = lines.as_slice() else {
         return Err(format!("{} lines of counters", lines.len()));
+    };
+    let Some(line) = line
+        .strip_suffix('\n')
+        .map(|line| line.strip_suffix('\r').unwrap_or(line))
+    else {
+        return Err(format!("the line of counters is cut: {line}"));
     };
     let malformed = || format!("the line of counters is malformed: {line}");
     let number = |text: &str| text.parse::<u64>().map_err(|_| malformed());

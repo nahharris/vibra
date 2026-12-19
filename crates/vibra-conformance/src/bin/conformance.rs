@@ -1,4 +1,5 @@
-//! The conformance runner's command line: `vibra-conformance [--root <dir>]`.
+//! The conformance runner's command line:
+//! `vibra-conformance [--root <dir>] [--deadline <seconds>]`.
 //!
 //! It runs every case of the corpus, prints one line per case, one count line
 //! per profile, one per executor of the differential harness, the total, and one
@@ -10,14 +11,18 @@
 //! On a platform with a native target it links the executables of the cases the
 //! lowering accepts, which needs the linker and the `harness` archive: without
 //! one of them those cases fail. They are built in a directory of this process
-//! in the system's temporary directory, which is removed at the end.
+//! in the system's temporary directory, which is removed at the end. Each
+//! process of them that runs longer than the deadline, 120 seconds unless
+//! `--deadline` gives another, is killed and fails its case on `native`.
 
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::time::Duration;
 
 use vibra_conformance::differential::{self, Executables, ExecutorReport};
 use vibra_conformance::parity::{self, Inventory, PARITY_FILE_NAME, ParityError};
+use vibra_conformance::process;
 use vibra_conformance::{CaseStatus, ConformanceRunner, Corpus, standard_dispatcher};
 
 /// What a match of the `native` executor does not say: an executable writes its
@@ -36,7 +41,7 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), String> {
-    let root = parse_options(std::env::args_os().skip(1))?;
+    let Options { root, deadline } = parse_options(std::env::args_os().skip(1))?;
     let corpus = Corpus::discover(&root).map_err(|error| error.to_string())?;
     if corpus.is_empty() {
         return Err("corpus is empty".to_owned());
@@ -48,7 +53,7 @@ fn run() -> Result<(), String> {
         &corpus,
         &report,
         &inventory,
-        &mut Executables::new(work.0.clone()),
+        &mut Executables::new(work.0.clone()).with_deadline(deadline),
     );
     drop(work);
     for case in report.cases() {
@@ -142,14 +147,35 @@ fn read_inventory(corpus_root: &std::path::Path) -> Result<Inventory, String> {
     }
 }
 
-/// The corpus root: the one `--root <dir>` option, or the workspace's corpus.
-fn parse_options<I>(mut arguments: I) -> Result<PathBuf, String>
+/// What the command line gives.
+struct Options {
+    /// The corpus root: the one `--root <dir>` option, or the workspace's
+    /// corpus.
+    root: PathBuf,
+    /// How long one linked executable may run: the one `--deadline <seconds>`
+    /// option, or [`process::DEFAULT_DEADLINE`].
+    deadline: Duration,
+}
+
+/// The options of the command line.
+fn parse_options<I>(mut arguments: I) -> Result<Options, String>
 where
     I: Iterator<Item = std::ffi::OsString>,
 {
     let mut root = None;
+    let mut deadline = None;
     while let Some(argument) = arguments.next() {
-        if argument == "--root" {
+        if argument == "--deadline" {
+            let seconds = arguments
+                .next()
+                .and_then(|seconds| seconds.to_str()?.parse::<u64>().ok())
+                .filter(|seconds| *seconds > 0)
+                .ok_or("--deadline requires a positive whole number of seconds")?;
+            if deadline.is_some() {
+                return Err("--deadline is given more than once".to_owned());
+            }
+            deadline = Some(Duration::from_secs(seconds));
+        } else if argument == "--root" {
             let Some(path) = arguments.next() else {
                 return Err("--root requires a path".to_owned());
             };
@@ -166,5 +192,8 @@ where
             ));
         }
     }
-    Ok(root.unwrap_or_else(vibra_conformance::corpus_root))
+    Ok(Options {
+        root: root.unwrap_or_else(vibra_conformance::corpus_root),
+        deadline: deadline.unwrap_or(process::DEFAULT_DEADLINE),
+    })
 }
