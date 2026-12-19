@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-module-value-diamond"
+rule = "V2-RUNTIME-module-value-diamond"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "06-runtime.md#module-value-initialization: two modules read the same public value through a forward reference"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"
+targetRun = "target-run.vibon"

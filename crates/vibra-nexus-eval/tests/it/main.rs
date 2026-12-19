@@ -22,6 +22,7 @@ use vibra_nexus::{
 };
 use vibra_nexus_eval::{EvalError, Evaluator, STEPPED, runtime_op};
 
+mod globals;
 mod grants;
 mod host;
 mod intrinsic;

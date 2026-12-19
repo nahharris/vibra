@@ -1734,3 +1734,4 @@ V2-RUNTIME-slice-required-refused	active	06-runtime.md#entry-outcome
 V2-RUNTIME-slice-optional-absent	active	04-programs-and-packages.md#startup-order
 V2-RUNTIME-slice-limit-exact	active	06-runtime.md#host-calls
 V2-TOOL-interpret-unshowable	active	07-diagnostics-and-conformance.md#case-operations-and-inputs
+V2-RUNTIME-module-value-diamond	active	06-runtime.md#module-value-initialization

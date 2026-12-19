@@ -3138,3 +3138,38 @@ fn each_runner_removes_a_directory_of_its_own() {
         .count();
     assert_eq!(left, 0, "a runner left its directory");
 }
+
+#[test]
+fn two_imports_share_one_initializer_in_the_lowered_program() {
+    let corpus = Corpus::discover(corpus_root()).unwrap();
+    let case = corpus
+        .cases()
+        .iter()
+        .find(|case| case.manifest().id == "V2-RUNTIME-module-value-diamond")
+        .unwrap();
+    let target = prepared(case);
+    let program = vibra_lower::lower_with_leaves(&target.program, &["out"]).unwrap();
+    // Each reader, common.message and the forward declaration have one
+    // initializer each. Only common.message has two incoming reads.
+    assert_eq!(program.globals.len(), 4);
+    let mut reads = vec![0; program.globals.len()];
+    for function in &program.functions {
+        for block in &function.blocks {
+            if let vibra_exec::Terminator::Global { global, .. } = block.term {
+                reads[global.index()] += 1;
+            }
+        }
+    }
+    reads.sort_unstable();
+    assert_eq!(reads, [1, 1, 1, 2]);
+    for quota in Quota::ALL {
+        let observation = observed_on_stepper(case, *quota);
+        assert_eq!(
+            compare(
+                &expected_target_run(case),
+                observation.document.as_deref().unwrap()
+            ),
+            Ok(None)
+        );
+    }
+}

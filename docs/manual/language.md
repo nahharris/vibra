@@ -20,7 +20,7 @@ Declare a nominal type with `type`. A wrapper such as `type Celsius of I32 endty
 
 ## Binding and branching
 
-A local `let pattern be expression endlet` evaluates its expression once and introduces immutable names. Write a type after the pattern when the binding needs an expected type. Names may not shadow visible names. A module-level `let` has a written type and a pure initializer. Module values are lazy and their dependencies must be acyclic.
+A local `let pattern be expression endlet` evaluates its expression once and introduces immutable names. Write a type after the pattern when the binding needs an expected type. Names may not shadow visible names. A module-level `let` has a written type and a pure initializer. The first read initializes the value once per run. Every module that imports it shares that value. You can refer to a later declaration as long as the dependencies form no cycle.
 
 Use positional patterns for tuples, field patterns for records, and named constructor patterns for variants and wrappers. A list pattern matches the stated length. `_` ignores a value. A constant module value can match its value in a pattern. A refutable binding needs an `else` that leaves the enclosing body. See the checked examples for valid bindings and patterns. [Bindings](../../crates/vibra-cli/reference/examples/bindings.vib), [patterns](../../crates/vibra-cli/reference/examples/patterns.vib)
 
