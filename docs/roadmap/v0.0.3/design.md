@@ -30,13 +30,13 @@ and [M3](m3/README.md#step-table) for the PRs and final evidence.
 | ID | User outcome | Proof |
 | --- | --- | --- |
 | 1 | As a programmer I can trust arithmetic at the limits because division by zero returns the same typed error everywhere. | M1 03–08 |
-| 2 | As a library author I can keep private invariants intact across construction, patterns and early returns. | M1 09–22 |
+| 2 | As a library author I can keep private invariants intact across construction, patterns and early returns. | M1 09–22, 63 |
 | 3 | As a caller I can pass closures and interface values without losing captures, type choices or operand order. | M1 23–33 |
 | 4 | As a collection user I get stable key order, lazy adapters and a strict left fold even across yields. | M1 34–41 |
-| 5 | As a test author I can distinguish a failed assertion, an unobservable value and a missing test run. | M1 42–46 |
+| 5 | As a test author I can distinguish a failed assertion, an unobservable value and a missing test run. | M1 42–46, 62 |
 | 6 | As a grant issuer I can check that narrowing preserves shared limits and a yield never repeats a write. | M1 47–51, M2 06–07 |
 | 7 | As a programmer I can await one stored plan twice and see each invocation check its own guards. | M1 52–59 |
-| 8 | As a maintainer I can reproduce a disagreement by case, executor and quota and see the first differing field. | M1 01–03, 60, M2 04, 10 |
+| 8 | As a maintainer I can reproduce a disagreement by case, executor and quota and see the first differing field. | M1 01–03, 60–62, M2 04, 10 |
 | 9 | As a CLI caller I can pass empty and Unicode arguments, pipe exact bytes and receive my program’s exit code on each target. | M2 01–05 |
 | 10 | As an operator I can distinguish a controlled runtime limit from a deadline imposed by the test runner. | M1 02, M2 08–10 |
 | 11 | As a builder I can correct an unsupported target or broken toolchain without mistaking stale output for a new build. | M2 11–12, M3 01–02 |
@@ -44,7 +44,7 @@ and [M3](m3/README.md#step-table) for the PRs and final evidence.
 | 13 | As a release engineer I can move a checkout, disconnect the network and reproduce both unsigned files. | M3 04–06 |
 | 14 | As a recipient I can run the repaired program on clean Windows without the compiler, source or Rust. | M3 07 |
 | 15 | As an agent I can still run tests and evaluate expressions without a linker, and discover which commands actually ship. | M3 02, 08–10 |
-| 16 | As a release reviewer I can reject a missing platform even when every other job passes. | M1 60, M2 13, M3 09–11 |
+| 16 | As a release reviewer I can reject a missing platform even when every other job passes. | M1 60, 64–67, M2 13, M3 09–11 |
 
 ## Implementation decisions
 

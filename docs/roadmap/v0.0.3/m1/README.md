@@ -63,27 +63,37 @@ Linux and macOS, `vibra build`, an optimizer, and concurrency.
 
 ## Design decisions and gate map
 
-- **01–03 establish the comparison first.** M4's workspace run path
-  cannot observe an arbitrary scalar result. Pull the minimum of X3-18
-  forward. Use a harness-only root with an explicit checked result type,
-  leaving the system entry unchanged. Add observation for each new value
-  in its own step. Keep a source-level workspace run as a second witness
-  where available. The process deadline diagnoses the test infrastructure,
-  never language nontermination.
-- **04–22 cover scalars, products, invariants and control flow.** Use
-  resolved concrete selections for early conversions and fixed payload
-  shapes for checked carriers. Reuse the same descriptor representation
-  when 23 adds parameter substitution. Never choose an implementation by
-  spelling. Recheck early vectors through generic calls at 24 and 32.
+- **01–03, 61 and 62 establish the comparison first.** M4's workspace run
+  path cannot observe an arbitrary scalar result, and the stepper and
+  native code refuse `interpret` and `workspaceTest` by operation. Pull the
+  minimum of X3-18 forward. 61 roots a checked expression on the stepper,
+  03 carries that root through a linked harness process, and 62 does both
+  for the tests of a workspace. Each root is harness-only with an explicit
+  checked result type and leaves the system entry unchanged. See
+  [harness roots](#harness-roots-and-private-observation). Add observation
+  for each new value in its own step. Keep a source-level workspace run as
+  a second witness where available. The process deadline diagnoses the
+  test infrastructure, never language nontermination.
+- **04–22 and 63 cover scalars, products, invariants and control flow.**
+  Use resolved concrete selections for early conversions. 04 fixes the
+  carrier of a fieldless result such as `Ordering` and 05 the carrier of a
+  result with a payload; 06 to 08 reuse both. 23 interns closed type
+  descriptions, 12 holds one beside a packed value, and 24 adds parameter
+  substitution to the same representation. Never choose an implementation
+  by spelling. Recheck early vectors through generic calls at 24 and 32.
 - **23–33 cover generics, calls and interfaces.** A callable retains code
   identity, captures and creator evidence. At invocation add call evidence.
   Stage callee and operands before transferring ownership. Keep the result
   continuation only when the checker requires post-call work. This avoids
   both evaluating operands twice and retaining caller chains on tail calls.
-- **34–46 cover collections, globals and test operations.** A suspended
-  adapter holds its iterator state in the context. A module root is absent,
-  initializing or ready within one execution. Publish a value only on
-  successful return. Do not share roots across worlds or turn a rejected
+- **34–46 cover collections, globals and test operations.** `Iter`, its
+  adapters and `fold` are library source over interface values, default
+  members and patterns, so 39 to 41 wait for those steps. A suspended
+  adapter holds its iterator state in the context. An instruction never
+  transfers control, so a registry row that calls a callable back runs as
+  frames of the dispatcher and not as one instruction. A module root is
+  absent, initializing or ready within one execution. Publish a value only
+  on successful return. Do not share roots across worlds or turn a rejected
   cycle into a lazy program. Keep harness test selection and assertion data
   out of the system launcher.
 - **47–59 close host, guard and plan combinations.** Preserve the five
@@ -91,15 +101,63 @@ Linux and macOS, `vibra build`, an optimizer, and concurrency.
   state per await, advance the resume point before a committed result can
   yield and release acquired leaves on every ending. No second broker or
   unchecked short path for a statically known host member.
-- **60 closes every exit clause above.** In one two-module fixture pass a
-  callback across the import edge to avoid a cycle. Use an optional grant,
-  two awaits of one stored plan, a failing guard returning its consequence
-  and a scoped file action. Freeze both present and refused optional worlds,
-  predicted event order, origins, status and final file bytes before running.
-  Tabulate each verifier guarantee against its generator use and a malformed
-  program. Inventory every bridge unsafe site with caller, validated range,
-  lifetime, aliasing and unwind assumptions and test. Record admission
-  mutations, both suites and per-column totals here.
+- **64–67 and 60 close every exit clause above.** 64 builds the demo: in
+  one two-module fixture pass a callback across the import edge to avoid a
+  cycle. Use an optional grant, two awaits of one stored plan, a failing
+  guard returning its consequence and a scoped file action. Freeze both
+  present and refused optional worlds, predicted event order, origins,
+  status and final file bytes before running. 65 mutates admission for
+  every root. 66 tabulates each verifier guarantee against its generator
+  use and a malformed program. 67 inventories every bridge unsafe site
+  with caller, validated range, lifetime, aliasing and unwind assumptions
+  and test. 60 runs the registered sweep and records both suites and
+  per-column totals here.
+
+### Harness roots and private observation
+
+Proposed for owner review with [03](steps/03.md). Names in backticks that
+the code does not have yet are proposals.
+
+- **Three roots.** The entry of a binary, a checked expression, and the
+  selected tests of a workspace. An expression root is the
+  `CheckedProgram` of the first function without parameters of an
+  `interpret` case. It lowers and verifies as any program. Its result is
+  no `ExitCode`, so Nexus hands the result cell to the caller of the root,
+  and the entry keeps its own ending.
+- **The object keeps its layout.** A harness root uses `VibraProgram` and
+  `ABI_VERSION` unchanged. Its record field holds a private root record
+  where an entry holds its launch record. The system archive therefore
+  refuses it at the launch record fact, before startup, with code it
+  already has. The harness archive reads the root from that record and
+  never from an argument, the environment or its input.
+- **One frame per process.** Standard output holds exactly one frame: a
+  closed VIBON record on one line, with a private format tag and version,
+  the root, the ending, the diagnostics by code, level and origin, the
+  counters, the dispatches, and the payload. A reader refuses another
+  version, an unknown field and a frame that does not end its line. The
+  status of the process must be the one of the frame's ending.
+- **A failure without a value is a complete frame.** An ending that
+  returned has its payload and any other ending has none. A frame that
+  breaks this, an absent or cut frame, a second frame and a passed
+  deadline are failures of the harness, whatever the status, and are never
+  compared with an expectation.
+- **Values are rendered at the checked type.** A stored value carries its
+  class and kind and no nominal identity. One walk of the store gives a
+  structural tree: a scalar by class and bits, an object by kind, variant
+  index and cells, text and bytes by content, and a function, plan or
+  grant by kind alone. The runner converts the tree at the checked result
+  type and writes `@value.v2` with the encoder the interpreter uses. A
+  tree that does not fit its type is a failure of the harness. Both the
+  stepper and the process use this walk. Each later step adds its kind.
+- **Private.** The frame and the root record are no schema of
+  `vibra-schema`, no chapter of the specification, no line of the command
+  inventory and no part of the manual. The writer is compiled only into
+  the harness archive.
+- **Inventory.** An `operation` row is supported once an executor runs the
+  operation's root, as for `workspaceRun`, and names a control case of the
+  slice. A case reports the forms and rows its own root reaches. A form
+  that lowers only in part keeps a refused name of its own for the rest,
+  with a row and its owning step.
 
 ### Inherited gap ownership
 
@@ -109,13 +167,23 @@ combinations. Keep narrower refusal checks until the last subform works.
 
 | Kind | Count | Steps and selectors |
 | --- | ---: | --- |
-| form | 23 | 04–08 other literals, 09–13 tuple, record, if, atom widening and fields, 12/31/56 interface widening and non-static calls, 18/21 match, other patterns and try, 25–29 function, closure, capture, value call and default, 35–38 dict, Str, Bytes and lookup, 51 both unsupported registry categories, 58 record entry |
-| intrinsic | 240 | 04–08 numeric (209) and char (2), 34–41 list (6), dict (3), str (8) and bytes (6), 45 assert (3), 48 grant (3) |
+| form | 23 | 04, 07, 08 and 11 other literals (integers, floats, characters and atoms; a compound constant with its aggregate), 09–13 tuple, record, if, atom widening and fields, 12/31/56 interface widening and non-static calls, 18/63/19/21 match, other patterns and try, 25–29 function, closure, capture, value call and default, 35–38 dict, Str, Bytes and lookup, 51 unsupported host operation, the later of 41 and 48 unsupported intrinsic, 58 record entry |
+| intrinsic | 240 | 04–08 numeric (209) and char (2), 34–41 list (6), dict (3), str (8) and bytes (6), 62 assert (3), 48 grant (3) |
 | nativeRow | 38 | 08 numeric (20), 34–37 list (3), dict (1), str (8) and bytes (6) |
-| hostOperation | 6 | 47 stdin text and bytes, 48 metadata stat, 50 both clocks and random bytes |
+| hostOperation | 6 | 04 stdin text and bytes and random bytes, which a program can perform once a `U64` operand lowers; 47 and 50 keep their behavior. 48 metadata stat, 50 both clocks |
 | coverage | 7 | 29/54 indirect, cross-module, closure and interface tail calls and widening, 12/44 interface round-trip and callable error |
-| operation | 2 | 03–44 interpret and 46 workspaceTest |
+| operation | 2 | 03 interpret and 62 workspaceTest, each with its first measured case |
 | suite | 19 | Successors below |
+
+A cell follows the predicate of `coverage/gaps.rs`, not the step that
+finishes the family. A matched Windows cell of the parity inventory
+conflicts with any gap its case uses, the operation included. A form row
+is supported when its name is in the slice of the lowering. A `coverage`
+row closes by naming its tests in the item's table, and a `suite` row by
+naming its successor and leaving the file. The two residual registry
+names leave the lowering's vocabulary with their last unsupported row.
+A row that a step exposes joins the inventory with its owner: 62 adds the
+six rows of the test-world registry, and 46 closes them.
 
 Keep the 85 Windows capabilities already supported under regression.
 M2 owns those on the other platforms plus the output path, non-tail
@@ -124,12 +192,12 @@ recursion and memory event. M3 alone owns the build command across targets.
 ### Inherited suite ownership
 
 Use the [gap inventory](../../../../conformance/native-gaps.tsv) and
-`coverage/gaps.rs` successor map. Steps 02–03 take the world-path,
+`coverage/gaps.rs` successor map. Steps 02, 61 and 03 take the world-path,
 two-source and hand-built suites. Steps 04–08 take integer operations,
 comparison, balance, checker refusals and both former trap tests. Steps
 10 and 22 take branch selection and dead code. Steps 25–29 take closures,
 function values, indirect order and depth. Step 54 takes all callee kinds.
-Step 60 takes the three fixture/template suites with a current-language
+Step 64 takes the three fixture/template suites with a current-language
 1,000-round demo and a typed division variant. M2 takes the output path.
 Retain the historical test keys for traceability. Never recreate an
 obsolete source surface or a zero-divisor trap.
@@ -137,7 +205,9 @@ obsolete source surface or a zero-divisor trap.
 ## Step table
 
 Draft for `v0.0.3/m1`. [Session procedure](../handoff.md#start-a-session)
-and [decision state](../contracts.md) apply. IDs are stable references.
+and [decision state](../contracts.md) apply. IDs are stable references:
+a split keeps the ID of the row that carries the original gate and adds
+IDs after the last one, since the design check accepts digits alone.
 Use the first eligible row, including when its blockers have higher IDs.
 The final row requires every branch of this graph.
 
@@ -145,22 +215,25 @@ The final row requires every branch of this graph.
 | --- | --- | --- | --- | --- | --- |
 | 01 | prep | [Review M4 obligations](steps/01.md) | — | in progress | — |
 | 02 | prep | [Bound process runs](steps/02.md) | — | in progress | — |
-| 03 | X3-18 | [Scalar observation](steps/03.md) | 01, 02 | not started | — |
+| 61 | X3-18 | [Expression root](steps/61.md) | 01 | not started | — |
+| 03 | X3-18 | [Scalar observation](steps/03.md) | 01, 02, 61 | not started | — |
+| 62 | X3-18 | [Test root](steps/62.md) | 03 | not started | — |
 | 04 | X3-10 | [Integer primitives](steps/04.md) | 03 | not started | — |
 | 05 | X3-10 | [Checked arithmetic](steps/05.md) | 04 | not started | — |
 | 06 | X3-10 | [Integer conversions](steps/06.md) | 05 | not started | — |
-| 07 | X3-10 | [Floating point](steps/07.md) | 03 | not started | — |
-| 08 | X3-10 | [Number and character conversion](steps/08.md) | 04, 07 | not started | — |
+| 07 | X3-10 | [Floating point](steps/07.md) | 04 | not started | — |
+| 08 | X3-10 | [Number and character conversion](steps/08.md) | 05, 07 | not started | — |
 | 09 | X3-11 | [Products](steps/09.md) | 03 | not started | — |
 | 10 | X3-11 | [Variants](steps/10.md) | 03 | not started | — |
 | 11 | X3-11 | [Wrappers](steps/11.md) | 03 | not started | — |
-| 12 | X3-11 | [Interface packing](steps/12.md) | 11 | not started | — |
+| 12 | X3-11 | [Interface packing](steps/12.md) | 11, 23 | not started | — |
 | 13 | X3-11 | [Projections](steps/13.md) | 09 | not started | — |
 | 14 | X3-11 | [Private representation](steps/14.md) | 13 | not started | — |
 | 15 | X3-11 | [Proved invariants](steps/15.md) | 11 | not started | — |
 | 16 | X3-11 | [Fallible invariants](steps/16.md) | 10, 11 | not started | — |
 | 17 | X3-11 | [Ingress validation](steps/17.md) | 14, 15, 16 | not started | — |
-| 18 | X3-12 | [Match](steps/18.md) | 09, 10, 34 | not started | — |
+| 18 | X3-12 | [Match](steps/18.md) | 09, 10 | not started | — |
+| 63 | X3-12 | [Literal and list patterns](steps/63.md) | 18, 34 | not started | — |
 | 19 | X3-12 | [Destructuring](steps/19.md) | 13, 18 | not started | — |
 | 20 | X3-12 | [Fallback](steps/20.md) | 19 | not started | — |
 | 21 | X3-12 | [Propagation](steps/21.md) | 10 | not started | — |
@@ -181,16 +254,16 @@ The final row requires every branch of this graph.
 | 36 | X3-16 | [Strings](steps/36.md) | 08, 34 | not started | — |
 | 37 | X3-16 | [Bytes](steps/37.md) | 34 | not started | — |
 | 38 | X3-16 | [Lookup](steps/38.md) | 10, 35, 36, 37 | not started | — |
-| 39 | X3-16 | [Iteration](steps/39.md) | 38 | not started | — |
-| 40 | X3-16 | [Adapters](steps/40.md) | 25, 39 | not started | — |
-| 41 | X3-16 | [Left fold](steps/41.md) | 25, 39 | not started | — |
+| 39 | X3-16 | [Iteration](steps/39.md) | 30, 38 | not started | — |
+| 40 | X3-16 | [Adapters](steps/40.md) | 20, 25, 31, 33, 39 | not started | — |
+| 41 | X3-16 | [Left fold](steps/41.md) | 18, 25, 33, 39 | not started | — |
 | 42 | X3-17 | [Lazy globals](steps/42.md) | 03 | not started | — |
 | 43 | X3-17 | [Indirect initialization](steps/43.md) | 25, 42 | not started | — |
 | 44 | X3-18 | [Observation closure](steps/44.md) | 31, 35, 55 | not started | — |
-| 45 | X3-18 | [Assertions](steps/45.md) | 44 | not started | — |
-| 46 | X3-18 | [Test execution](steps/46.md) | 45 | not started | — |
+| 45 | X3-18 | [Assertions](steps/45.md) | 44, 62 | not started | — |
+| 46 | X3-18 | [Test execution](steps/46.md) | 13, 27, 35, 62 | not started | — |
 | 47 | X3-19 | [Streams](steps/47.md) | 36, 37 | not started | — |
-| 48 | X3-19 | [Directories](steps/48.md) | 36, 37 | not started | — |
+| 48 | X3-19 | [Directories](steps/48.md) | 13, 36, 37 | not started | — |
 | 49 | X3-19 | [Environment](steps/49.md) | 34, 36 | not started | — |
 | 50 | X3-19 | [Time and randomness](steps/50.md) | 04, 37 | not started | — |
 | 51 | X3-19 | [Host failure matrix](steps/51.md) | 47, 48, 49, 50 | not started | — |
@@ -200,6 +273,10 @@ The final row requires every branch of this graph.
 | 55 | X3-29 | [Stored plans](steps/55.md) | 09, 25 | not started | — |
 | 56 | X3-29 | [Interface plans](steps/56.md) | 31, 55 | not started | — |
 | 57 | X3-29 | [Invocation guards](steps/57.md) | 53, 55 | not started | — |
-| 58 | X3-29 | [Grant shapes](steps/58.md) | 09 | not started | — |
+| 58 | X3-29 | [Grant shapes](steps/58.md) | 13 | not started | — |
 | 59 | X3-29 | [Startup matrix](steps/59.md) | 51, 58 | not started | — |
-| 60 | exit | [Windows qualification](steps/60.md) | 17, 32, 33, 40, 41, 43, 46, 54, 57, 59 | not started | — |
+| 64 | exit | [Demo fixture](steps/64.md) | 54, 57, 59 | not started | — |
+| 65 | exit | [Admission rejections](steps/65.md) | 46, 59 | not started | — |
+| 66 | exit | [Verifier audit](steps/66.md) | 17, 32, 33, 40, 41, 43, 45, 46, 54, 57, 59, 63 | not started | — |
+| 67 | exit | [Bridge audit](steps/67.md) | 17, 32, 33, 40, 41, 43, 45, 46, 54, 57, 59, 63 | not started | — |
+| 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67 | not started | — |
