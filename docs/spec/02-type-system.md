@@ -300,22 +300,35 @@ a parameter or result type of depth 64 makes it 65 deep, which is
 
 The limit binds every closed type an instantiation makes too. A call or a
 reference that is an instantiation, as [Generics](#generics) counts them,
-and a widening to an interface value type, which instantiates each member
-of the implementation it selects, give each type parameter of what they
-instantiate a type argument. A type argument that mentions no type
-parameter of the callable it is written in is closed; one that mentions
-such a parameter carries the closed types that parameter is given. Once its
-type parameters are replaced by closed types, an instantiated callable's
-own type, the type of each expression in its body, and each type argument
-it gives MUST nest at most 64 levels. The instantiations of a checked
-program form a finite graph, so the checker decides this before any
-execution: a closed type argument under which a type of the callable it
-instantiates, or of a callable reached from it through further
-instantiations, nests deeper is `@type.depthExceeded` at the call, the
-reference, or the widening that gives it. Of generic functions `wN(T)` that
-each take `x: T` and call the next with `[x]`, a chain of 63 called at
-`I32` is accepted, and a chain of 64 is rejected at that call, since the
-last function's own type is then 65 levels deep.
+gives each type parameter of what it instantiates a type argument.
+Replacing `Self` and the associated types in an interface member by the
+receiver's type and the implementation's choices is an instantiation too.
+The call that selects an implementation gives them to the member it calls,
+and a widening to an interface value type gives them, with the
+implementation's type arguments, to each member of the implementation it
+selects. Either counts a default member the implementation does not supply
+the same as one it does. A construction of a type that states an invariant
+gives the type's parameters to the invariant, and a written bound gives
+them to the members of the implementation that satisfies it. Each body the
+checker checks counts as a callable's: a function's, an invariant, an
+abstract member's guards and labelled defaults, and a written bound. A type
+argument that mentions no type parameter, `Self`, or associated type of the
+body it is written in is closed; one that mentions such a parameter carries
+the closed types that parameter is given. Once its type parameters, and
+`Self` and the associated types in an interface member, are replaced by
+closed types, an instantiated callable's own type, the type of each
+expression in its body, and each type argument it gives MUST nest at most
+64 levels. The instantiations of a checked program form a finite graph, so
+the checker decides this before any execution: a closed type argument under
+which a type of the callable it instantiates, or of a callable reached from
+it through further instantiations, nests deeper is `@type.depthExceeded` at
+the call, the reference, the widening, the construction, or the written
+type that gives it. Of generic functions `wN(T)` that each take `x: T` and
+call the next with `[x]`, a chain of 63 called at `I32` is accepted, and a
+chain of 64 is rejected at that call, since the last function's own type is
+then 65 levels deep. Of a default member that holds `[[x]]` for `x: Self`,
+taken by `Box(T)`, a widening of a `Box` around a type 61 levels deep is
+accepted, and one around a type 62 levels deep is rejected at the widening.
 
 The limit is part of the language and is the same in every tool.
 

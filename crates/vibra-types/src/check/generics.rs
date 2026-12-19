@@ -20,15 +20,42 @@ use super::declare::Program;
 /// One type parameter: a function and the parameter's position.
 pub(crate) type Param = (usize, usize);
 
+/// A body the checker checks with type parameters open, which an
+/// instantiation gives closed types: the slots of its depth bound are its
+/// type parameters, then, where `Self` is open, `Self` and each associated
+/// type of its interface in declaration order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Body {
+    /// A function, by program index: its body, the guards and defaults it
+    /// holds, and the contract guards checked under its substitution.
+    Function(usize),
+    /// A type, by program index: its invariant and the written bounds in its
+    /// declaration.
+    Type(usize),
+    /// An interface, by program index: the written bounds in its header.
+    Interface(usize),
+    /// An abstract member of an interface, by the interface's program index
+    /// and the member's position: its guards and labelled defaults.
+    Member(usize, usize),
+}
+
 /// What one record of a body's instantiation list notes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Noted {
     /// A call of, or a reference to, the generic function: an instantiation
-    /// as "Generics" counts them.
+    /// as "Generics" counts them. Its arguments may go on past the
+    /// function's type parameters to `Self` and the associated types of a
+    /// default member, which only the depth bound reads.
     Instantiation(usize),
     /// A widening that selects an implementation and so instantiates this
-    /// member of it.
-    Widening(usize),
+    /// body of it.
+    Widening(Body),
+    /// A call that selects an implementation and so instantiates this body
+    /// of its interface.
+    Selection(Body),
+    /// A construction of this type, by program index, which instantiates its
+    /// invariant.
+    Construction(usize),
     /// A type that mentions a type parameter and that the body holds: the
     /// record's one type argument.
     Held,

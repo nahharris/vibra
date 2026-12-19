@@ -288,7 +288,7 @@ Resolution reads only the captured source graph.
 | a literal that does not fit its type | `@type.numericOutOfRange`, the literal |
 | a module value whose initializer reaches itself | `@type.initializerCycle`, the `let`, related along the cycle |
 | a declared type whose expansion repeats | `@type.infiniteSize`, the whole declaration whose expansion first repeats, `type` to `endtype` |
-| a type nested more than 64 levels, a declared callable's own type and a closed type an instantiation makes included | `@type.depthExceeded`, the written type, the expression whose type it is, a callable's deepest written parameter or result type, or the call, reference, or widening that gives the closed type argument |
+| a type nested more than 64 levels, a declared callable's own type and a closed type an instantiation makes included | `@type.depthExceeded`, the written type, the expression whose type it is, a callable's deepest written parameter or result type, or the call, reference, widening, construction, or written type that gives the closed type argument |
 | a generic callable that reaches itself at a type built around one of its own type parameters | `@type.expandingInstantiation`, the call or callable reference with the expanding type argument, related along the cycle |
 | an inadmissible dict key type | `@type.invalidDictKey`, the key type, or the first key when none is written |
 | `try` on a wrong carrier, in a callable with another carrier, or directly in a test | `@type.invalidTry`, the `try` |

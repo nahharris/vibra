@@ -28,7 +28,7 @@ use super::contract::{
     Predicate, Site, anonymous_entries,
 };
 use super::cycle::initializer_cycles;
-use super::declare::{BoundData, Entity, FnData, Program, TypeKind};
+use super::declare::{BoundData, Entity, FnData, InterfaceData, Program, TypeKind};
 use super::depth;
 use super::effects;
 use super::expr::{
@@ -36,7 +36,7 @@ use super::expr::{
     fallible_construction,
 };
 use super::generics::{
-    Instantiation, Noted, expanding_instantiations, expanding_params,
+    Body, Instantiation, Noted, expanding_instantiations, expanding_params,
 };
 use super::obligation::Obligation;
 use super::testing::{self, TestFaults};
@@ -58,8 +58,10 @@ pub(crate) struct Pass {
     instantiations: Vec<Instantiation>,
     /// Every instantiation and widening of every body, for the depth bound.
     depth_sites: Vec<depth::Site>,
-    /// Each open type a function's body holds, by program index.
-    held: Vec<(usize, Type)>,
+    /// Each open type a body holds.
+    held: Vec<(Body, Type)>,
+    /// The number of type parameters of each function, by program index.
+    binder_counts: Vec<usize>,
     /// The diagnostics of the labelled defaults of abstract contract
     /// members, which no function holds, and of the invariants of local
     /// types.
@@ -112,7 +114,6 @@ fn check_bodies(
     documents: &[Document],
     layout: &Layout,
 ) -> Pass {
-    let (guard_faults, contracts) = abstract_guards(program, documents, layout);
     let mut pass = Pass {
         functions: BTreeMap::new(),
         values: BTreeMap::new(),
@@ -122,21 +123,33 @@ fn check_bodies(
         instantiations: Vec::new(),
         depth_sites: Vec::new(),
         held: Vec::new(),
-        contract: [abstract_defaults(program, documents, layout), guard_faults]
-            .concat(),
+        binder_counts: program
+            .functions
+            .iter()
+            .map(|data| data.binders.len())
+            .collect(),
+        contract: Vec::new(),
         invariants: BTreeMap::new(),
-        contracts,
+        contracts: BTreeMap::new(),
         errors: BTreeMap::new(),
         sites: Vec::new(),
         unchecked: Vec::new(),
         host_defaults: BTreeMap::new(),
     };
+    let (guard_faults, contracts) =
+        abstract_guards(program, documents, layout, &mut pass);
+    let default_faults = abstract_defaults(program, documents, layout, &mut pass);
+    pass.contract = [default_faults, guard_faults].concat();
+    pass.contracts = contracts;
     invariants(program, documents, layout, &mut pass);
     for (index, data) in program.functions.iter().enumerate() {
         if !program.supported_fn(index) || data.external.is_some() {
             continue;
         }
-        if let Some(defaults) = host_defaults(program, documents, layout, data) {
+        if let Some((defaults, records)) =
+            host_defaults(program, documents, layout, data)
+        {
+            pass.note(Some(Body::Function(index)), true, records);
             pass.host_defaults.insert(index, defaults);
             continue;
         }
@@ -169,9 +182,16 @@ fn check_bodies(
             checker.callable(signature, &patterns, &labelled, scope, &views, body);
         // The sites a contract guard copied into an implementation states
         // span the interface's module.
+        let contract_module = data
+            .implements
+            .and_then(|interface| program.interfaces.get(interface))
+            .map_or(data.module, |interface| interface.module);
         let mut contract_sites = Vec::new();
+        let mut contract_records = 0..0;
+        let mut differing_records = Vec::new();
         if let Some(interface) = data.implements {
             let mark = checker.sites.len();
+            let records = checker.instantiations.len();
             if let Some((guards, slot_count)) = contract_guards(
                 program,
                 documents,
@@ -184,6 +204,7 @@ fn check_bodies(
                 checked.slot_count = slot_count;
             }
             contract_sites = checker.sites.split_off(mark);
+            contract_records = records..checker.instantiations.len();
             let differing = differing_defaults(
                 program,
                 documents,
@@ -192,7 +213,8 @@ fn check_bodies(
                 interface,
                 &checked.defaults,
             );
-            checker.diagnostics.extend(differing);
+            checker.diagnostics.extend(differing.0);
+            differing_records = differing.1;
         }
         pass.functions.insert(index, checked);
         pass.sites.extend(
@@ -201,44 +223,37 @@ fn check_bodies(
                 .drain(..)
                 .map(|site| (data.module, Owner::Function(index), site)),
         );
-        let contract_module = data
-            .implements
-            .and_then(|interface| program.interfaces.get(interface))
-            .map_or(data.module, |interface| interface.module);
         pass.sites.extend(
             contract_sites
                 .into_iter()
                 .map(|site| (contract_module, Owner::Function(index), site)),
         );
-        for (noted, arguments, span) in checker.instantiations.drain(..) {
-            match noted {
-                Noted::Held => pass
-                    .held
-                    .extend(arguments.into_iter().map(|ty| (index, ty))),
-                Noted::Instantiation(callee) => {
-                    pass.instantiations.push(Instantiation {
-                        caller: index,
-                        callee,
-                        arguments: arguments.clone(),
-                        span,
-                    });
-                    pass.depth_sites.push(depth::Site {
-                        caller: Some(index),
-                        module: data.module,
-                        noted,
-                        arguments,
-                        span,
-                    });
-                }
-                Noted::Widening(_) => pass.depth_sites.push(depth::Site {
-                    caller: Some(index),
-                    module: data.module,
-                    noted,
-                    arguments,
-                    span,
-                }),
-            }
-        }
+        let records = std::mem::take(&mut checker.instantiations);
+        let records = records
+            .into_iter()
+            .enumerate()
+            .map(|(at, (noted, arguments, span))| {
+                // The records of the contract guards and defaults span the
+                // interface's module.
+                let module = if contract_records.contains(&at) {
+                    contract_module
+                } else {
+                    data.module
+                };
+                (module, noted, arguments, span)
+            })
+            .collect::<Vec<_>>();
+        pass.note(Some(Body::Function(index)), true, records);
+        pass.note(
+            Some(Body::Function(index)),
+            false,
+            differing_records
+                .into_iter()
+                .map(|(noted, arguments, span)| {
+                    (contract_module, noted, arguments, span)
+                })
+                .collect(),
+        );
         pass.faults.insert(
             Target::Function(index),
             std::mem::take(&mut checker.diagnostics),
@@ -310,14 +325,66 @@ fn check_bodies(
     pass
 }
 
-/// Takes the instantiations and widenings of a module value's initializer
-/// or a test's body, in `module`, for the depth bound: no type parameter is
-/// in scope there, so every type argument they give is closed.
+/// One record of a body's instantiation list.
+type Noting = (Noted, Vec<Type>, ByteSpan);
+
+/// One record of a body's instantiation list, with the module its span is
+/// in.
+type Record = (usize, Noted, Vec<Type>, ByteSpan);
+
+/// One checked labelled default, by its label.
+type Labelled = (String, Node);
+
+/// The records of a checker that all span `module`.
+fn records_in(module: usize, checker: &mut BodyChecker<'_, '_>) -> Vec<Record> {
+    checker
+        .instantiations
+        .drain(..)
+        .map(|(noted, arguments, span)| (module, noted, arguments, span))
+        .collect()
+}
+
+/// Takes the records of a module value's initializer or a test's body, in
+/// `module`, for the depth bound: no type parameter is in scope there, so
+/// every type argument they give is closed.
 fn closed_sites(pass: &mut Pass, module: usize, checker: &mut BodyChecker<'_, '_>) {
-    for (noted, arguments, span) in checker.instantiations.drain(..) {
-        if noted != Noted::Held {
-            pass.depth_sites.push(depth::Site {
-                caller: None,
+    let records = records_in(module, checker);
+    pass.note(None, false, records);
+}
+
+impl Pass {
+    /// Hands the records of a body checked as `caller`, or of a module
+    /// value, a test, or a written bound at module level when it is `None`,
+    /// to the depth bound; with `generics`, the instantiations of a function
+    /// body to the expanding-instantiation check too.
+    fn note(&mut self, caller: Option<Body>, generics: bool, records: Vec<Record>) {
+        for (module, noted, arguments, span) in records {
+            match noted {
+                Noted::Held => {
+                    if let Some(caller) = caller {
+                        self.held
+                            .extend(arguments.into_iter().map(|ty| (caller, ty)));
+                    }
+                    continue;
+                }
+                Noted::Instantiation(callee) if generics => {
+                    if let Some(Body::Function(caller)) = caller {
+                        // `Self` and the associated types past a default
+                        // member's own parameters are the depth bound's.
+                        let count =
+                            self.binder_counts.get(callee).copied().unwrap_or(0);
+                        self.instantiations.push(Instantiation {
+                            caller,
+                            callee,
+                            arguments: arguments.iter().take(count).cloned().collect(),
+                            span,
+                        });
+                    }
+                }
+                _ => {}
+            }
+            self.depth_sites.push(depth::Site {
+                caller,
                 module,
                 noted,
                 arguments,
@@ -359,6 +426,8 @@ fn invariants(
         };
         let mut checker = BodyChecker::new(program, layout, data.module, text);
         let found = checker.invariant(section, &representation, data);
+        let records = records_in(data.module, &mut checker);
+        pass.note(Some(Body::Type(index)), false, records);
         if let Some(error) = found.error {
             pass.errors.insert(index, error);
         }
@@ -381,15 +450,30 @@ fn invariants(
     }
 }
 
+/// The body of the member `name` of `interface`, the interface at `index`.
+fn member_body(
+    interface: &InterfaceData<'_>,
+    index: usize,
+    name: &str,
+) -> Option<Body> {
+    interface
+        .members
+        .iter()
+        .position(|member| member.name == name)
+        .map(|member| Body::Member(index, member))
+}
+
 /// The `@type.unsatisfiedBound` of every written application of a bounded
 /// interface whose argument does not satisfy its parameter's bound: an
 /// interface type, an interface value type, a bound, and an `impl` target,
 /// the standard library's included. Each is decided where it is written,
-/// with the type parameters and bounds in scope there.
+/// with the type parameters and bounds in scope there. The implementations
+/// it selects go to the depth bound as records of the body around it.
 fn written_bounds(
     program: &Program<'_>,
     documents: &[Document],
     layout: &Layout,
+    pass: &mut Pass,
 ) -> Vec<Diagnostic> {
     let goals = program.goals.borrow().clone();
     let mut diagnostics: Vec<Diagnostic> = Vec::new();
@@ -397,9 +481,11 @@ fn written_bounds(
         let Some(text) = documents.get(goal.module).and_then(Document::text) else {
             continue;
         };
-        let scope = scope_at(program, goal.module, goal.application);
+        let (scope, body) = scope_at(program, goal.module, goal.application);
         let mut checker = BodyChecker::new(program, layout, goal.module, text);
         checker.written_bounds(goal, scope);
+        let records = records_in(goal.module, &mut checker);
+        pass.note(body, false, records);
         for diagnostic in checker.diagnostics {
             if !diagnostics.contains(&diagnostic) {
                 diagnostics.push(diagnostic);
@@ -411,17 +497,23 @@ fn written_bounds(
 
 /// The type parameters, bounds, `Self`, and associated names in scope at
 /// `span` of `module`: those of the innermost function, interface member,
-/// interface, or type written around it; none at module level.
-fn scope_at(program: &Program<'_>, module: usize, span: ByteSpan) -> CallableScope {
+/// interface, or type written around it, with that body; none at module
+/// level.
+fn scope_at(
+    program: &Program<'_>,
+    module: usize,
+    span: ByteSpan,
+) -> (CallableScope, Option<Body>) {
     let inside =
         |outer: ByteSpan| outer.start() <= span.start() && span.end() <= outer.end();
     let function = program
         .functions
         .iter()
-        .filter(|data| data.module == module && inside(data.view.node().span()))
-        .min_by_key(|data| data.view.node().span().len());
-    if let Some(data) = function {
-        return CallableScope {
+        .enumerate()
+        .filter(|(_, data)| data.module == module && inside(data.view.node().span()))
+        .min_by_key(|(_, data)| data.view.node().span().len());
+    if let Some((index, data)) = function {
+        let scope = CallableScope {
             binders: data.binders.clone(),
             bounds: data.bounds.clone(),
             self_type: data.self_type.clone(),
@@ -429,6 +521,7 @@ fn scope_at(program: &Program<'_>, module: usize, span: ByteSpan) -> CallableSco
             self_interface: data.contract,
             result_span: None,
         };
+        return (scope, Some(Body::Function(index)));
     }
     let interface = program
         .interfaces
@@ -443,11 +536,19 @@ fn scope_at(program: &Program<'_>, module: usize, span: ByteSpan) -> CallableSco
             .find(|view| inside(view.node().span()))
             .and_then(|view| view.name())
             .and_then(|name| data.member(name.text()));
-        let (binders, bounds) = match member {
-            Some(member) => (member.binders.clone(), member.bounds.clone()),
-            None => (data.params.clone(), data.bounds.clone()),
+        let (binders, bounds, body) = match member {
+            Some(member) => (
+                member.binders.clone(),
+                member.bounds.clone(),
+                member_body(data, index, &member.name),
+            ),
+            None => (
+                data.params.clone(),
+                data.bounds.clone(),
+                Some(Body::Interface(index)),
+            ),
         };
-        return CallableScope {
+        let scope = CallableScope {
             binders,
             bounds,
             self_type: Some(Type::SelfType),
@@ -455,32 +556,37 @@ fn scope_at(program: &Program<'_>, module: usize, span: ByteSpan) -> CallableSco
             self_interface: Some(index),
             result_span: None,
         };
+        return (scope, body);
     }
     let owner = program
         .types
         .iter()
-        .find(|data| data.module == module && inside(data.view.node().span()));
+        .enumerate()
+        .find(|(_, data)| data.module == module && inside(data.view.node().span()));
     match owner {
-        Some(data) => CallableScope {
-            binders: data.params.clone(),
-            bounds: data.bounds.clone(),
-            self_type: data.self_type(),
-            ..CallableScope::default()
-        },
-        None => CallableScope::default(),
+        Some((index, data)) => {
+            let scope = CallableScope {
+                binders: data.params.clone(),
+                bounds: data.bounds.clone(),
+                self_type: data.self_type(),
+                ..CallableScope::default()
+            };
+            (scope, Some(Body::Type(index)))
+        }
+        None => (CallableScope::default(), None),
     }
 }
 
 /// The labelled defaults of the function `data` when it is an interface
 /// member bound with `external @host` that has labelled parameters, checked
 /// as a contract member's are with `Self` open. `None` for any other
-/// function.
+/// function. With them, the records they hand the depth bound.
 fn host_defaults(
     program: &Program<'_>,
     documents: &[Document],
     layout: &Layout,
     data: &FnData<'_>,
-) -> Option<Vec<(String, Node)>> {
+) -> Option<(Vec<Labelled>, Vec<Record>)> {
     let labelled = data.view.labelled();
     if labelled.is_empty() || data.view.external()?.tag()?.text() != "@host" {
         return None;
@@ -502,16 +608,19 @@ fn host_defaults(
         self_interface: data.contract,
         result_span: None,
     };
-    Some(checker.contract_defaults(signature, &patterns, &labelled, scope))
+    let defaults = checker.contract_defaults(signature, &patterns, &labelled, scope);
+    Some((defaults, records_in(data.module, &mut checker)))
 }
 
 /// The diagnostics of the labelled defaults of every abstract member of an
 /// interface outside the embedded library, each checked once as a constant
 /// of its label's type with the interface's parameters and `Self` open.
+/// Their records go to the depth bound as the member's.
 fn abstract_defaults(
     program: &Program<'_>,
     documents: &[Document],
     layout: &Layout,
+    pass: &mut Pass,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for (index, interface) in program.interfaces.iter().enumerate() {
@@ -548,6 +657,9 @@ fn abstract_defaults(
             };
             checker.contract_defaults(&member.signature, &patterns, &labelled, scope);
             diagnostics.append(&mut checker.diagnostics);
+            let records = records_in(interface.module, &mut checker);
+            let body = member_body(interface, index, &member.name);
+            pass.note(body, false, records);
         }
     }
     diagnostics
@@ -556,11 +668,13 @@ fn abstract_defaults(
 /// The diagnostics of the parameter patterns and the guards of every
 /// abstract member of an interface outside the embedded library, each
 /// checked once with the interface's parameters and `Self` open, and the
-/// checked guards of each member that has any.
+/// checked guards of each member that has any. Their records go to the
+/// depth bound as the member's.
 fn abstract_guards(
     program: &Program<'_>,
     documents: &[Document],
     layout: &Layout,
+    pass: &mut Pass,
 ) -> (Vec<Diagnostic>, BTreeMap<(usize, String), ContractGuard>) {
     let mut diagnostics = Vec::new();
     let mut contracts = BTreeMap::new();
@@ -609,8 +723,11 @@ fn abstract_guards(
                 &views,
             );
             diagnostics.append(&mut checker.diagnostics);
-            // The defaults' own faults are reported where they are checked
-            // for their diagnostics.
+            let records = records_in(interface.module, &mut checker);
+            let body = member_body(interface, index, &member.name);
+            pass.note(body, false, records);
+            // The defaults' own faults, and their records, are taken where
+            // they are checked for their diagnostics.
             let defaults = checker.contract_defaults(
                 &member.signature,
                 &patterns,
@@ -618,6 +735,7 @@ fn abstract_guards(
                 scope,
             );
             checker.diagnostics.clear();
+            checker.instantiations.clear();
             let Some(guards) = guards.filter(|guards| guards.entry.is_some()) else {
                 continue;
             };
@@ -751,7 +869,8 @@ fn contract_guards<'a>(
 /// the same when they denote the same value: equal constants, or the same
 /// checked form for defaults that hold a function value
 /// (`docs/spec/02-type-system.md`, "Constant expressions and constant
-/// patterns").
+/// patterns"). With them, the records of the contract's defaults, in the
+/// interface's module.
 fn differing_defaults(
     program: &Program<'_>,
     documents: &[Document],
@@ -759,9 +878,9 @@ fn differing_defaults(
     data: &FnData<'_>,
     interface: usize,
     defaults: &[(String, Node)],
-) -> Vec<Diagnostic> {
+) -> (Vec<Diagnostic>, Vec<Noting>) {
     let Some(interface_data) = program.interfaces.get(interface) else {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     };
     let contract = interface_data
         .view
@@ -775,7 +894,7 @@ fn differing_defaults(
             .get(interface_data.module)
             .and_then(Document::text),
     ) else {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     };
     let declared = contract.labelled();
     let patterns = contract
@@ -794,6 +913,7 @@ fn differing_defaults(
     // The contract's own faults are reported where it is declared.
     let mut checker = BodyChecker::new(program, layout, interface_data.module, text);
     let expected = checker.contract_defaults(signature, &patterns, &declared, scope);
+    let records = std::mem::take(&mut checker.instantiations);
     let mut faults = Vec::new();
     for (name, _, written) in data.view.labelled() {
         let label = name.text();
@@ -823,7 +943,7 @@ fn differing_defaults(
             ));
         }
     }
-    faults
+    (faults, records)
 }
 
 fn module_of(program: &Program<'_>, target: Target) -> Option<usize> {
@@ -1087,7 +1207,7 @@ pub(crate) fn check_program(
         };
         key(left).cmp(&key(right))
     });
-    diagnostics.extend(written_bounds(&program, documents, &layout));
+    diagnostics.extend(written_bounds(&program, documents, &layout, &mut pass));
     diagnostics.extend(initializer_cycles(&program, &pass.references));
     let expanding = expanding_instantiations(&program, &pass.instantiations);
     let cycles = if expanding.is_empty() {

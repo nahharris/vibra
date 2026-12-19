@@ -287,5 +287,5 @@ The final row requires every branch of this graph.
 | 66 | exit | [Verifier audit](steps/66.md) | 17, 32, 33, 40, 41, 43, 45, 46, 54, 57, 59, 63 | not started | — |
 | 67 | exit | [Bridge audit](steps/67.md) | 17, 32, 33, 40, 41, 43, 45, 46, 54, 57, 59, 63 | not started | — |
 | 69 | X3-13 | [Descriptor rulings](steps/69.md) | 01 | landed | [evidence](evidence/runs/69/summary.txt) |
-| 70 | X3-13 | [Depth closure](steps/70.md) | 69 | not started | — |
+| 70 | X3-13 | [Depth closure](steps/70.md) | 69 | landed | [evidence](evidence/runs/70/summary.txt) |
 | 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67 | not started | — |

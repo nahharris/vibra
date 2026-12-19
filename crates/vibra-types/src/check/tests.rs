@@ -553,6 +553,216 @@ fn widening_instantiates_the_members_it_selects() {
     );
 }
 
+/// A closed type `levels` deep: `levels - 1` lists around `I32`.
+fn deep(levels: usize) -> String {
+    format!(
+        "{}I32{}",
+        "List(".repeat(levels - 1),
+        ")".repeat(levels - 1)
+    )
+}
+
+/// Substituting `Self` by the receiver's type is an instantiation: a
+/// default member the implementation does not supply, built around `Self`,
+/// bounds what the widened value may hold, at the widening, and a valid
+/// following form is still checked.
+#[test]
+fn a_default_member_instantiates_self() {
+    let declarations = "interface Grow fn grow takes {x: Self} returns r: U8 do let y be [[x]] endlet return 0u8 endfn endinterface\n\
+                        type Box(T) of {item: T}\n  impl Grow endimpl\nendtype\n";
+    let program = |levels: usize, after: &str| {
+        format!(
+            "fn main returns r: U8 do let v: {} be [] endlet \
+             let g: Grow be Box(item: v) endlet {after} endfn\n{declarations}",
+            deep(levels)
+        )
+    };
+    let source = program(61, "return Grow.grow(g)");
+    assert_eq!(run(&source).as_deref(), Ok(value("u8", "0u8").as_str()));
+    let source = format!(
+        "{}fn after returns r: U8 do return 1i32 endfn\n",
+        program(62, "return Grow.grow(g)")
+    );
+    assert_eq!(
+        faults(&source),
+        [
+            (
+                DiagnosticCode::TypeDepthExceeded,
+                at(&source, "Box(item: v)", 0)
+            ),
+            (DiagnosticCode::TypeMismatch, at(&source, "1i32", 0)),
+        ]
+    );
+    // A call that selects the implementation gives `Self` too.
+    let source = format!(
+        "fn main returns r: U8 do let v: {} be [] endlet return Grow.grow(Box(item: v)) endfn\n{declarations}",
+        deep(62)
+    );
+    assert_eq!(
+        faults(&source),
+        [(
+            DiagnosticCode::TypeDepthExceeded,
+            at(&source, "Grow.grow(Box(item: v))", 0)
+        )]
+    );
+}
+
+/// An associated type is a slot of the bound like `Self`: a default member
+/// that builds a deeper type around it bounds the choice an implementation
+/// makes.
+#[test]
+fn a_default_member_instantiates_its_associated_types() {
+    let declarations = "interface Hold type Item endtype fn hold takes {x: Self} returns r: U8 do let y: List(List(Item)) be [] endlet return 0u8 endfn endinterface\n\
+                        type Box of U8\n  impl Hold type Item of ITEM endtype endimpl\nendtype\n";
+    let program = |levels: usize| {
+        format!(
+            "fn main returns r: U8 do return Hold.hold(Box(0u8)) endfn\n{}",
+            declarations.replace("ITEM", &deep(levels))
+        )
+    };
+    assert_eq!(faults(&program(62)), []);
+    let source = program(63);
+    assert_eq!(
+        faults(&source),
+        [(
+            DiagnosticCode::TypeDepthExceeded,
+            at(&source, "Hold.hold(Box(0u8))", 0)
+        )]
+    );
+}
+
+/// A construction instantiates the type's invariant: a predicate that
+/// builds a deeper type around the type's parameter bounds what the
+/// construction may give it, at the construction.
+#[test]
+fn a_construction_instantiates_the_invariant() {
+    let declarations = "type Flagged(T) of {flag: Bool item: T} \
+                        where fn takes {f: {flag: Bool item: T}} returns ok: Bool do return keep(Wrap(inner: f)) endfn endtype\n\
+                        type Wrap(U) of {inner: U} endtype\n\
+                        fn keep(K) takes {x: K} returns ok: Bool do return true endfn\n";
+    let program = |levels: usize| {
+        format!(
+            "fn main returns r: U8 do let v: {} be [] endlet \
+             let w be Flagged(flag: Bool.true() item: v) endlet return 0u8 endfn\n{declarations}",
+            deep(levels)
+        )
+    };
+    assert_eq!(
+        run(&program(61)).as_deref(),
+        Ok(value("u8", "0u8").as_str())
+    );
+    let source = program(62);
+    assert_eq!(
+        faults(&source),
+        [(
+            DiagnosticCode::TypeDepthExceeded,
+            at(&source, "Flagged(flag: Bool.true() item: v)", 0)
+        )]
+    );
+}
+
+/// An abstract member's labelled defaults are instantiated at `Self` where
+/// an implementation is selected: a default that instantiates a generic
+/// function at `Self` bounds the receiver.
+#[test]
+fn an_abstract_default_instantiates_self() {
+    let declarations = "interface Pick fn pick takes {x: Self} labelled {f: Fn({Self} U8) be wrap} returns r: U8 endfn endinterface\n\
+                        fn wrap(T) takes {x: T} returns r: U8 do let y be [[x]] endlet return 0u8 endfn\n\
+                        type Box(T) of {item: T}\n  impl Pick\n    \
+                        fn pick takes {x: Self} labelled {f: Fn({Self} U8) be wrap} returns r: U8 do return 0u8 endfn\n  \
+                        endimpl\nendtype\n";
+    let program = |levels: usize| {
+        format!(
+            "fn main returns r: U8 do let v: {} be [] endlet return Pick.pick(Box(item: v)) endfn\n{declarations}",
+            deep(levels)
+        )
+    };
+    assert_eq!(
+        run(&program(61)).as_deref(),
+        Ok(value("u8", "0u8").as_str())
+    );
+    let source = program(62);
+    assert_eq!(
+        faults(&source),
+        [(
+            DiagnosticCode::TypeDepthExceeded,
+            at(&source, "Pick.pick(Box(item: v))", 0)
+        )]
+    );
+}
+
+/// A contract member's guards are instantiated where an implementation is
+/// selected, as the abstract member's and as the implementation's: a guard
+/// that instantiates a generic function at `Self` bounds the receiver, at a
+/// call and at a widening.
+#[test]
+fn guards_instantiate_self() {
+    let declarations = "interface Check fn check takes {x: Self} returns r: U8 requires deep(x) endfn endinterface\n\
+                        fn deep(T) takes {x: T} returns ok: Bool do return keep(Wrap(inner: Wrap(inner: x))) endfn\n\
+                        type Wrap(U) of {inner: U} endtype\n\
+                        fn keep(K) takes {x: K} returns ok: Bool do return true endfn\n\
+                        type Box(T) of {item: T}\n  impl Check\n    \
+                        fn check takes {x: Self} returns r: U8 do return 0u8 endfn\n  \
+                        endimpl\nendtype\n";
+    let call = |levels: usize| {
+        format!(
+            "fn main returns r: U8 do let v: {} be [] endlet return Check.check(Box(item: v)) endfn\n{declarations}",
+            deep(levels)
+        )
+    };
+    assert_eq!(run(&call(60)).as_deref(), Ok(value("u8", "0u8").as_str()));
+    let source = call(61);
+    assert_eq!(
+        faults(&source),
+        [(
+            DiagnosticCode::TypeDepthExceeded,
+            at(&source, "Check.check(Box(item: v))", 0)
+        )]
+    );
+    let widening = |levels: usize| {
+        format!(
+            "fn main returns r: U8 do let v: {} be [] endlet let c: Check be Box(item: v) endlet return 0u8 endfn\n{declarations}",
+            deep(levels)
+        )
+    };
+    assert_eq!(faults(&widening(60)), []);
+    let source = widening(61);
+    assert_eq!(
+        faults(&source),
+        [(
+            DiagnosticCode::TypeDepthExceeded,
+            at(&source, "Box(item: v)", 0)
+        )]
+    );
+}
+
+/// A written application of a bounded type selects the implementation that
+/// satisfies the bound and instantiates its members, at the written type.
+#[test]
+fn a_written_bound_instantiates_the_implementation() {
+    let declarations = "interface Grow fn grow takes {x: Self} returns r: U8 endfn endinterface\n\
+                        type Box(E) of {item: E}\n  impl Grow\n    \
+                        fn grow takes {x: Self} returns r: U8 do let y be [[[x]]] endlet return 0u8 endfn\n  \
+                        endimpl\nendtype\n\
+                        type Holder(T) of {item: T} given {T: Grow} endtype\n";
+    let program = |levels: usize| {
+        format!(
+            "fn main returns r: U8 do let h: List(Holder(Box({}))) be [] endlet return 0u8 endfn\n{declarations}",
+            deep(levels)
+        )
+    };
+    assert_eq!(
+        run(&program(60)).as_deref(),
+        Ok(value("u8", "0u8").as_str())
+    );
+    let source = program(61);
+    let written = format!("Holder(Box({}))", deep(61));
+    assert_eq!(
+        faults(&source),
+        [(DiagnosticCode::TypeDepthExceeded, at(&source, &written, 0))]
+    );
+}
+
 /// The seams of step 02 (architecture, "The seams of step 02"):
 /// `record_choice` is given, for one application whose implementation's
 /// bound rests on two more, one call from `contract_target` and three from

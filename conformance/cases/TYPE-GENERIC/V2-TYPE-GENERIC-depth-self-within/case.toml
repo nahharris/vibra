@@ -1,0 +1,12 @@
+id = "V2-TYPE-GENERIC-depth-self-within"
+rule = "V2-TYPE-GENERIC-depth-self-within"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#structural-types: a default member the implementation does not supply builds a list of lists around Self; a Box of a type 61 levels deep, widened and called, gives Self a type 62 deep and makes one 64 deep, within the limit"
+
+[inputs]
+source = "main.vib"
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

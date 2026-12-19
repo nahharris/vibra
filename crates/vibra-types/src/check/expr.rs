@@ -42,7 +42,7 @@ use super::facts::{self, ExprInputs, NodeKey};
 use super::generics::Noted;
 use super::literal::{self, LiteralFault};
 use super::pattern::{Coverage, LimitReached, Pat};
-use dispatch::{Dispatch, mentions_binder};
+use dispatch::Dispatch;
 pub(crate) use guards::{GuardViews, fallible_construction};
 use patterns::pattern_span;
 
@@ -1666,11 +1666,12 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
     }
 
     /// Notes `ty`, the type of an expression just checked, when it mentions
-    /// a type parameter: each instantiation of the body replaces it by a
-    /// closed type that MUST nest at most [`Type::MAX_DEPTH`] levels
-    /// (`docs/spec/02-type-system.md`, "Structural types").
+    /// a type parameter, `Self`, or an associated type: each instantiation
+    /// of the body replaces it by a closed type that MUST nest at most
+    /// [`Type::MAX_DEPTH`] levels (`docs/spec/02-type-system.md`,
+    /// "Structural types").
     fn note_held(&mut self, ty: Option<&Type>) {
-        let Some(ty) = ty.filter(|ty| mentions_binder(ty)) else {
+        let Some(ty) = ty.filter(|ty| ty.is_open()) else {
             return;
         };
         let repeated = self.instantiations.last().is_some_and(|(noted, held, _)| {
@@ -3963,6 +3964,17 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 })
             }
             Callee::Construct(ty) => {
+                // A construction instantiates the type's invariant.
+                if !type_arguments.is_empty()
+                    && complete_arguments
+                    && program.types.get(ty).is_some_and(|data| data.invariant)
+                {
+                    self.instantiations.push((
+                        Noted::Construction(ty),
+                        type_arguments.clone(),
+                        application,
+                    ));
+                }
                 // The constructor of a `where … else` returns a `Result`; the
                 // construction itself is of the type.
                 let value_type = match program.types.get(ty) {

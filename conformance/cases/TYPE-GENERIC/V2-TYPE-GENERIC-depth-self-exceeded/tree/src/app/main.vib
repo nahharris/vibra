@@ -1,0 +1,16 @@
+fn main returns r: U8 do
+  let v: List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(I32))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) be [] endlet
+  let g: Grow be Box(item: v) endlet
+  let h: Grow be Box(item: 1i32) endlet
+  return Grow.grow(h)
+endfn
+interface Grow
+  fn grow takes {x: Self} returns r: U8 do
+    let y be [[x]] endlet
+    return 0u8
+  endfn
+endinterface
+
+type Box(T) of {item: T}
+  impl Grow endimpl
+endtype
