@@ -888,3 +888,14 @@ fn v4_scalar_classes_are_checked_through_transfers_and_joins() {
     ]);
     assert_eq!(verify(&polymorphic_identity), Ok(()));
 }
+
+#[test]
+fn divergence_dead_definition_cannot_supply_a_live_read() {
+    let mut program = join(Vec::new());
+    let blocks = &mut program.functions[0].blocks;
+    blocks[1].term = ret(1);
+    blocks[3].term = ret(1);
+    assert_eq!(rejected(&program), VerifyErrorKind::ReadOfEmpty(Slot(1)));
+    program.functions[0].blocks[3].term = ret(0);
+    assert_eq!(verify(&program), Ok(()));
+}

@@ -96,7 +96,7 @@ struct Frame<'a> {
     free: Vec<Slot>,
     carrier: Option<(u32, u32, bool)>,
     /// Set only while lowering the body, never inside either guard.
-    exit: Option<(BlockId, Slot)>,
+    exit: Option<(Option<BlockId>, Slot)>,
     bindings: BTreeMap<usize, Slot>,
     /// The join of each `match` of several arms, once a body reaches it.
     joins: Vec<Option<BlockId>>,
@@ -108,12 +108,18 @@ enum Input<'a> {
     Host(HostOp, ReplyShape, &'a SourceOrigin),
 }
 
+enum Continuation {
+    Tail,
+    Resume,
+    Diverge,
+}
+
 enum Task<'a> {
     Eval(&'a Node, Slot),
     Drop(&'a Node, Slot),
     Bind(&'a Node, usize, Slot, &'a Node, Slot),
     Build(&'a Node, Slot, ObjectKind, u32, Vec<Slot>),
-    Call(&'a Node, Slot, FuncId, Vec<Slot>),
+    Call(&'a Node, Slot, FuncId, Vec<Slot>, Continuation),
     Plan(&'a Node, Slot, FuncId, Vec<Slot>),
     /// Awaits a plan in a temporary of the `await` itself.
     Await(&'a Node, Slot, Slot),
@@ -261,7 +267,8 @@ impl<'a> Frame<'a> {
         }
         let dst = frame.slot()?;
         if exit.is_some() {
-            frame.exit = Some((frame.block()?, dst));
+            // A body that never returns has no candidate and no guard edge.
+            frame.exit = Some((None, dst));
         }
         match body {
             Input::Source(node) => {
@@ -290,9 +297,8 @@ impl<'a> Frame<'a> {
                 frame.return_value(origin, dst)?;
             }
         }
-        if let Some(exit) = exit {
-            let (block, candidate) =
-                frame.exit.take().ok_or(Malformed("missing exit"))?;
+        if let (Some(exit), Some((Some(block), candidate))) = (exit, frame.exit.take())
+        {
             frame.current = Some(block);
             // A return can leave any subset of the body's temporaries live.
             // Only parameters and the candidate survive as guard bindings.
@@ -333,7 +339,15 @@ impl<'a> Frame<'a> {
     }
 
     fn return_value(&mut self, origin: &SourceOrigin, value: Slot) -> Result<()> {
-        if let Some((block, candidate)) = self.exit {
+        if let Some((pending, candidate)) = self.exit {
+            let block = match pending {
+                Some(block) => block,
+                None => {
+                    let block = self.block()?;
+                    self.exit = Some((Some(block), candidate));
+                    block
+                }
+            };
             if value != candidate {
                 self.open.origins.push(origin.clone());
                 self.open.insts.push(Inst::Move {
@@ -564,10 +578,9 @@ impl<'a> Frame<'a> {
                 }
             }
             Task::Validate(node, dst, raw, ty) => self.validate(node, dst, raw, ty)?,
-            Task::Call(node, dst, function, args) => {
+            Task::Call(node, dst, function, args, next) => {
                 self.free.extend(&args);
-                let tail = matches!(node.expr, Expr::TailCall { .. });
-                self.transfer(node, dst, Callee::Direct(function), args, tail)?;
+                self.transfer(node, dst, Callee::Direct(function), args, next)?;
             }
             Task::Plan(node, dst, function, captures) => {
                 self.free.extend(&captures);
@@ -822,13 +835,17 @@ impl<'a> Frame<'a> {
                 omitted.sort_by_key(|(position, _)| *position);
                 operands.extend(omitted);
                 // Applying a procedure enters nothing, in any position.
-                let builds_plan = matches!(ty, Type::Proc(_));
-                self.operands(operands, work, |args| {
-                    if builds_plan {
-                        Task::Plan(node, dst, function, args)
-                    } else {
-                        Task::Call(node, dst, function, args)
-                    }
+                let next = match &ty {
+                    Type::Proc(_) => None,
+                    Type::Fn(sig) => Some(self.continuation(
+                        matches!(node.expr, Expr::TailCall { .. }),
+                        sig.result == Type::Never,
+                    )),
+                    _ => return Err(Malformed("expected a callable")),
+                };
+                self.operands(operands, work, |args| match next {
+                    None => Task::Plan(node, dst, function, args),
+                    Some(next) => Task::Call(node, dst, function, args, next),
                 })?;
             }
             Expr::Await { plan } => {
@@ -1135,17 +1152,27 @@ impl<'a> Frame<'a> {
         );
     }
 
-    /// Enters `callee`. A transfer whose value is the activation's own
-    /// replaces it, unless an exit guard still has to read that value.
+    // A checked tail marker alone says nothing about the result type.
+    // A pending guard keeps the frame even for a final call.
+    fn continuation(&self, tail: bool, diverges: bool) -> Continuation {
+        if tail && self.exit.is_none() {
+            Continuation::Tail
+        } else if diverges {
+            Continuation::Diverge
+        } else {
+            Continuation::Resume
+        }
+    }
+
     fn transfer(
         &mut self,
         node: &Node,
         dst: Slot,
         callee: Callee,
         args: Vec<Slot>,
-        tail: bool,
+        next: Continuation,
     ) -> Result<()> {
-        if tail && self.exit.is_none() {
+        if matches!(next, Continuation::Tail) {
             return self.end(&node.origin, Terminator::TailCall { callee, args });
         }
         let resume = self.block()?;
@@ -1159,6 +1186,17 @@ impl<'a> Frame<'a> {
             },
         )?;
         self.current = Some(resume);
+        // Non-tail calls still own a frame. The IR requires a resume
+        // target, but a Never callee cannot supply a value there.
+        if matches!(next, Continuation::Diverge) {
+            self.end(
+                &node.origin,
+                Terminator::Trap {
+                    trap: vibra_ir::Trap::InvalidCheckedProgram,
+                    origin: OriginId::NONE,
+                },
+            )?;
+        }
         Ok(())
     }
 
@@ -1172,7 +1210,10 @@ impl<'a> Frame<'a> {
     ) -> Result<()> {
         // The origin is assigned when the blocks are flattened.
         let origin = OriginId::NONE;
-        self.transfer(node, dst, Callee::Plan { plan, origin }, Vec::new(), tail)
+        let diverges =
+            matches!(layout::subject_type(self.program, node), Some(Type::Never));
+        let next = self.continuation(tail, diverges);
+        self.transfer(node, dst, Callee::Plan { plan, origin }, Vec::new(), next)
     }
 
     fn binding(&self, index: usize) -> Result<Slot> {

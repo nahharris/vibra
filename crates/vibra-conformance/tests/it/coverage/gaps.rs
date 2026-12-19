@@ -181,6 +181,15 @@ const REMAINDER: &str = "docs/roadmap/nexus/x2-01-remainder.md";
 /// assert the same of the current code. Every other test of the list is a row.
 const HOMES: &[(&str, &[&str])] = &[
     (
+        "code_that_cannot_run_is_lowered_and_discarded",
+        &[
+            "divergence_only_continuing_arms_supply_a_value",
+            "divergence_dead_definition_cannot_supply_a_live_read",
+            "divergence_selects_only_the_live_procedure",
+            "divergence_matches_on_both_executors",
+        ],
+    ),
+    (
         "an_if_evaluates_only_the_selected_arm",
         &[
             "selected_variants_match_on_both_executors",

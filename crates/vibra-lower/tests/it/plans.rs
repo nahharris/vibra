@@ -413,3 +413,36 @@ fn propagation_inspects_an_await_before_running_the_next_plan() {
         );
     }
 }
+
+#[test]
+fn divergence_selects_only_the_live_procedure() {
+    let code = lower_source(
+        "fn loopForever returns r: Never do return loopForever() endfn
+         proc spin returns r: Never do return loopForever() endproc
+         proc selected returns r: U8 do return 7u8 endproc
+         proc sample returns r: List(U8) do
+           let x be if false then await spin() else await selected() endif endlet
+           return [x]
+         endproc",
+    );
+    for quota in [1, UNBOUNDED] {
+        let run = stepped(&code, quota);
+        assert_eq!(run.bytes, [7]);
+        assert_eq!(
+            run.visits
+                .iter()
+                .map(|v| v.name.as_str())
+                .collect::<Vec<_>>(),
+            ["sample", "selected"]
+        );
+    }
+    let sample = named(&code, "sample");
+    assert_eq!(
+        sample
+            .blocks
+            .iter()
+            .filter(|b| matches!(b.term, Terminator::Trap { .. }))
+            .count(),
+        1
+    );
+}

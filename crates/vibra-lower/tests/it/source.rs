@@ -133,6 +133,87 @@ pub(super) fn agrees(source: &str, expected: Value) -> Program {
 }
 
 #[test]
+fn divergence_only_continuing_arms_supply_a_value() {
+    let program = agrees(
+        "fn spin returns r: Never do return spin() endfn
+         fn sample returns r: U8 ensures false else 9u8 do
+           let x be if false then spin() else 3u8 endif endlet
+           return x
+         endfn",
+        Value::U8(9),
+    );
+    let blocks = &program.functions[0].blocks;
+    let resume = blocks
+        .iter()
+        .find_map(|b| match b.term {
+            Terminator::Call { resume, .. } => Some(resume),
+            _ => None,
+        })
+        .expect("non-tail spin");
+
+    let impossible = &blocks[resume.index()];
+    assert!(impossible.insts.is_empty());
+    assert!(matches!(impossible.term, Terminator::Trap { .. }));
+    let spin = program
+        .functions
+        .iter()
+        .find(|f| f.name.ends_with(".spin"))
+        .unwrap();
+    assert_eq!(spin.blocks.len(), 1);
+    assert!(matches!(spin.blocks[0].term, Terminator::TailCall { .. }));
+}
+
+#[test]
+fn divergence_omits_the_guard_when_no_arm_returns_a_candidate() {
+    let (_, checked) = checked(
+        "fn spin returns r: Never do return spin() endfn
+         fn sample returns r: U8 ensures false else 9u8 do
+           if true then spin() else spin() endif
+         endfn",
+    );
+    let program = lower(&checked).unwrap();
+    verified(&program).unwrap();
+    let blocks = &program.functions[0].blocks;
+    assert_eq!(
+        blocks
+            .iter()
+            .filter(|b| matches!(b.term, Terminator::Call { .. }))
+            .count(),
+        2
+    );
+    assert!(
+        !blocks
+            .iter()
+            .any(|b| matches!(b.term, Terminator::Return { .. } | Terminator::Jump(_)))
+    );
+}
+
+#[test]
+fn divergence_skips_the_never_arm_when_projecting_a_pattern() {
+    agrees(
+        "fn spin returns r: Never do return spin() endfn
+         fn sample returns r: U8 do
+           let Option.some(value: x) be if false then spin() else Option.some(value: 8u8) endif
+           else return 0u8 endlet
+           return x
+         endfn",
+        Value::U8(8),
+    );
+}
+
+#[test]
+fn divergence_preflight_visits_a_cold_callee() {
+    let (_, program) = checked(
+        "fn spin returns r: Never do
+           let [n] be [1u8] else return spin() endlet
+           return spin()
+         endfn
+         fn sample returns r: U8 do if true then return 2u8 else spin() endif endfn",
+    );
+    assert_eq!(super::refusal(&program), form::OTHER_PATTERN);
+}
+
+#[test]
 fn propagation_rejects_unknown_tags_and_missing_payloads() {
     use vibra_exec::{Inst, ObjectKind};
     use vibra_nexus::entry::{Root, Rooted};

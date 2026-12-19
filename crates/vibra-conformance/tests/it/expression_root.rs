@@ -322,6 +322,11 @@ fn selected_variants_match_on_both_executors() {
 }
 
 #[test]
+fn divergence_matches_on_both_executors() {
+    check_roots("never-roots", &["V2-TYPE-CONTROL-never-join"]);
+}
+
+#[test]
 fn propagation_matches_on_both_executors() {
     check_roots("try-roots", &["V2-TYPE-CONTROL-try-call"]);
 }

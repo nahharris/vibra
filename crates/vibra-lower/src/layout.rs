@@ -629,99 +629,103 @@ pub(super) fn type_of(set: &CheckedModuleSet, node: &Node) -> Option<Type> {
 
 /// Follow only the expression that supplies the subject's value. Unsupported
 /// operands have their own refusal in the walk.
-fn subject_type(program: &CheckedProgram, mut node: &Node) -> Option<Type> {
+pub(super) fn subject_type(program: &CheckedProgram, mut node: &Node) -> Option<Type> {
     let set = program.module_set();
-    // Unwrap plans and carriers from the inside out. An alternative
-    // restores the enclosing projections before following its own branch.
-    enum Projection {
+    // Unwrap plans and carriers from the inside out. Keep alternatives
+    // on the same stack so they retain only their enclosing projections.
+    enum Projection<'a> {
         Await,
         Try,
+        Alternative(&'a Node),
     }
     let mut projections = Vec::new();
-    // A nested sequence can leave the activation before it supplies
-    // a subject. Keep the other arm and its enclosing projection depth.
-    let mut alternatives = Vec::new();
-    let mut ty = loop {
-        match &node.expr {
-            Expr::If {
-                then_branch,
-                else_branch,
-                ..
-            } => {
-                let Some(other) = else_branch else {
-                    break Type::Void;
-                };
-                alternatives.push((other.as_ref(), projections.len()));
-                node = then_branch;
-            }
-            Expr::Return(_) | Expr::TailCall { .. } => {
-                let (other, depth) = alternatives.pop()?;
-                projections.truncate(depth);
-                node = other;
-            }
-            Expr::Sequence(nodes) => node = nodes.last()?,
-            Expr::Let { body, .. } | Expr::LetElse { body, .. } => node = body,
-            Expr::Await { plan } => {
-                projections.push(Projection::Await);
-                node = plan;
-            }
-            Expr::Try(value) => {
-                projections.push(Projection::Try);
-                node = value;
-            }
-            Expr::Construct { value_type, .. } => {
-                break match fallible(set, value_type) {
-                    Some((_, error)) => result_type(set, value_type, error)?,
-                    None => value_type.clone(),
-                };
-            }
-            Expr::Intrinsic {
-                intrinsic,
-                type_arguments,
-                ..
-            } => {
-                break intrinsic
-                    .row()
-                    .result
-                    .instantiate(set.library(), type_arguments)
-                    .ok()?;
-            }
-            Expr::Match { value_type, .. } | Expr::Variable { value_type, .. } => {
-                break value_type.clone();
-            }
-            Expr::WidenAtom(_) => break Type::Atom,
-            Expr::Global(id) => break set.globals().get(*id)?.value_type.clone(),
-            Expr::Literal(value) => break value.value_type().clone(),
-            Expr::Call { target, .. } => match callee(program, target)?.1 {
-                Type::Fn(ref signature) => break signature.result.clone(),
-                Type::Proc(ref signature) => {
-                    break Type::Intent(Box::new(IntentType {
-                        result: signature.result.clone(),
-                        effects: signature.effects.clone(),
-                    }));
+    'search: loop {
+        let mut ty = loop {
+            match &node.expr {
+                Expr::If {
+                    then_branch,
+                    else_branch,
+                    ..
+                } => {
+                    let Some(other) = else_branch else {
+                        break Type::Void;
+                    };
+                    projections.push(Projection::Alternative(other));
+                    node = then_branch;
                 }
+                Expr::Return(_) | Expr::TailCall { .. } => break Type::Never,
+                Expr::Sequence(nodes) => node = nodes.last()?,
+                Expr::Let { body, .. } | Expr::LetElse { body, .. } => node = body,
+                Expr::Await { plan } => {
+                    projections.push(Projection::Await);
+                    node = plan;
+                }
+                Expr::Try(value) => {
+                    projections.push(Projection::Try);
+                    node = value;
+                }
+                Expr::Construct { value_type, .. } => {
+                    break match fallible(set, value_type) {
+                        Some((_, error)) => result_type(set, value_type, error)?,
+                        None => value_type.clone(),
+                    };
+                }
+                Expr::Intrinsic {
+                    intrinsic,
+                    type_arguments,
+                    ..
+                } => {
+                    break intrinsic
+                        .row()
+                        .result
+                        .instantiate(set.library(), type_arguments)
+                        .ok()?;
+                }
+                Expr::Match { value_type, .. } | Expr::Variable { value_type, .. } => {
+                    break value_type.clone();
+                }
+                Expr::WidenAtom(_) => break Type::Atom,
+                Expr::Global(id) => break set.globals().get(*id)?.value_type.clone(),
+                Expr::Literal(value) => break value.value_type().clone(),
+                Expr::Call { target, .. } => match callee(program, target)?.1 {
+                    Type::Fn(ref signature) => break signature.result.clone(),
+                    Type::Proc(ref signature) => {
+                        break Type::Intent(Box::new(IntentType {
+                            result: signature.result.clone(),
+                            effects: signature.effects.clone(),
+                        }));
+                    }
+                    _ => return None,
+                },
                 _ => return None,
-            },
-            _ => return None,
-        }
-    };
-    for projection in projections.into_iter().rev() {
-        ty = match projection {
-            Projection::Await => {
-                let Type::Intent(ref intent) = ty else {
-                    return None;
-                };
-                intent.result.clone()
             }
-            Projection::Try => set
-                .library()
-                .arguments_of(Library::Option, &ty)
-                .or_else(|| set.library().arguments_of(Library::Result, &ty))?
-                .first()?
-                .clone(),
         };
+        while let Some(projection) = projections.pop() {
+            if ty == Type::Never {
+                if let Projection::Alternative(other) = projection {
+                    node = other;
+                    continue 'search;
+                }
+                continue;
+            }
+            ty = match projection {
+                Projection::Alternative(_) => continue,
+                Projection::Await => {
+                    let Type::Intent(ref intent) = ty else {
+                        return None;
+                    };
+                    intent.result.clone()
+                }
+                Projection::Try => set
+                    .library()
+                    .arguments_of(Library::Option, &ty)
+                    .or_else(|| set.library().arguments_of(Library::Result, &ty))?
+                    .first()?
+                    .clone(),
+            };
+        }
+        return Some(ty);
     }
-    Some(ty)
 }
 
 /// The checker requires the operand and the enclosing result to use the
