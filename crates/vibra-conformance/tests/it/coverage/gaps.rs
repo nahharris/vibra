@@ -1210,7 +1210,10 @@ fn what_is_no_answer_for_an_operation_is_an_error() {
     let refused = case("V2-RUNTIME-run-stdin");
     let error = runs(refused, Executor::Stepper, &mut no_tools())
         .expect_err("a refused form is no answer");
-    assert!(error.contains(&format!("not lowered: {}", form::OTHER_LITERAL)), "{error}");
+    assert!(
+        error.contains(&format!("not lowered: {}", form::OTHER_LITERAL)),
+        "{error}"
+    );
 
     let reason = native_target().err().unwrap_or("@tool.missingLinkTool");
     let error = runs(case(RUN_CASE), Executor::Native, &mut no_tools())
