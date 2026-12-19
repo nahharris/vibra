@@ -266,7 +266,7 @@ The final row requires every branch of this graph.
 | 41 | X3-16 | [Left fold](steps/41.md) | 18, 25, 33, 39 | not started | — |
 | 42 | X3-17 | [Lazy globals](steps/42.md) | 03 | not started | — |
 | 43 | X3-17 | [Indirect initialization](steps/43.md) | 25, 42 | not started | — |
-| 44 | X3-18 | [Observation closure](steps/44.md) | 31, 35, 55 | not started | — |
+| 44 | X3-18 | [Observation closure](steps/44.md) | 31, 35, 55, 71 | not started | — |
 | 45 | X3-18 | [Assertions](steps/45.md) | 44, 62 | not started | — |
 | 46 | X3-18 | [Test execution](steps/46.md) | 13, 27, 35, 62 | not started | — |
 | 47 | X3-19 | [Streams](steps/47.md) | 36, 37 | not started | — |
@@ -288,4 +288,5 @@ The final row requires every branch of this graph.
 | 67 | exit | [Bridge audit](steps/67.md) | 17, 32, 33, 40, 41, 43, 45, 46, 54, 57, 59, 63 | not started | — |
 | 69 | X3-13 | [Descriptor rulings](steps/69.md) | 01 | landed | [evidence](evidence/runs/69/summary.txt) |
 | 70 | X3-13 | [Depth closure](steps/70.md) | 69 | landed | [evidence](evidence/runs/70/summary.txt) |
+| 71 | X3-18 | [Unshowable expectation](steps/71.md) | 01 | not started | — |
 | 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67 | not started | — |
