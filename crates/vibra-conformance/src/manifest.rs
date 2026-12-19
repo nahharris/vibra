@@ -487,17 +487,26 @@ fn check_shape(
     Ok(())
 }
 
+/// Whether a path a case names fails to be a relative path inside the case.
+/// A case is read on every platform, so its paths are `/`-separated and the
+/// check is the same everywhere: a drive (`C:`) or a backslash refuses the
+/// path even where the host would read it as a relative name.
+fn leaves_the_case(file: &str) -> bool {
+    file.is_empty()
+        || file.contains(':')
+        || file.contains('\\')
+        || Path::new(file).components().any(|component| {
+            matches!(
+                component,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        })
+}
+
 /// A file a case names under `inputs` beside its tree: relative to the case
 /// and confined to it, and a `.vibon` document.
 fn validate_case_file(key: &str, file: &str) -> Result<(), ManifestError> {
-    let path = Path::new(file);
-    let escapes = path.components().any(|component| {
-        matches!(
-            component,
-            Component::ParentDir | Component::RootDir | Component::Prefix(_)
-        )
-    });
-    if file.is_empty() || escapes || !file.ends_with(".vibon") {
+    if leaves_the_case(file) || !file.ends_with(".vibon") {
         return Err(ManifestError::Invalid(format!(
             "{key} input `{file}` must be a relative `.vibon` file of the case"
         )));
@@ -638,15 +647,7 @@ fn validate_host_world(
              workspaceTest run in a host world"
         )));
     }
-    let path = Path::new(world);
-    if world.is_empty()
-        || path.components().any(|component| {
-            matches!(
-                component,
-                Component::ParentDir | Component::RootDir | Component::Prefix(_)
-            )
-        })
-    {
+    if leaves_the_case(world) {
         return Err(ManifestError::Invalid(format!(
             "hostWorld input `{world}` must be a relative file of the case"
         )));
