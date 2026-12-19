@@ -205,9 +205,11 @@ fn index(
                 _ => {
                     let definition =
                         set.types().definition(id).ok_or_else(unsupported)?;
-                    if args.len() != definition.parameters().len()
-                        || definition.invariant().is_some()
-                    {
+                    // A value of a type with an invariant is its
+                    // representation: a bare `where` was proved where it was
+                    // built, and a `where … else` value exists only where its
+                    // predicate held.
+                    if args.len() != definition.parameters().len() {
                         return Err(unsupported());
                     }
                     match definition.body() {

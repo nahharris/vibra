@@ -412,11 +412,11 @@ fn fallible_invariants_run_once_in_written_order() {
     );
 }
 
-/// A product whose type states an invariant is refused by a name of its own,
-/// when bare, record or tuple: no executor builds one
-/// without its check. The same type without the invariant lowers.
+/// A product whose type states an invariant with a consequence lowers,
+/// record or tuple: the predicate runs and its true edge builds the value.
+/// The same type without the invariant lowers to the same result.
 #[test]
-fn a_product_with_an_invariant_is_refused_by_name() {
+fn a_product_with_a_fallible_invariant_lowers() {
     let predicates = "fn small takes {raw: {low: U8 high: U8}} returns ok: Bool do return Bool.true() endfn
         fn both takes {raw: {U8 U8}} returns ok: Bool do return Bool.true() endfn";
     for (declaration, construction) in [
@@ -425,15 +425,7 @@ fn a_product_with_an_invariant_is_refused_by_name() {
             "let _ be Range(low: 1u8 high: 2u8) endlet",
         ),
         (
-            "type Range of {low: U8 high: U8} where small endtype",
-            "let _ be Range(low: 1u8 high: 2u8) endlet",
-        ),
-        (
             "type Pair of {U8 U8} where both else 7u8 endtype",
-            "let _ be Pair(1u8 2u8) endlet",
-        ),
-        (
-            "type Pair of {U8 U8} where both endtype",
             "let _ be Pair(1u8 2u8) endlet",
         ),
     ] {
@@ -443,21 +435,13 @@ fn a_product_with_an_invariant_is_refused_by_name() {
                 fn sample returns r: U8 do {construction} return 1u8 endfn"
             )
         };
-        let refused = checked(&source(declaration)).1;
-        if declaration.contains(" else ") {
-            assert_eq!(stepped(&lower(&refused).unwrap()).0, Scalar(1));
-            continue;
-        }
-        assert_eq!(
-            super::refusal(&refused),
-            form::PRODUCT_INVARIANT,
-            "{declaration}"
-        );
+        let fallible = lower(&checked(&source(declaration)).1).unwrap();
+        assert_eq!(stepped(&fallible).0, Scalar(1), "{declaration}");
         let (plain, _) = declaration.split_once(" where").unwrap();
         let lowered = lower(&checked(&source(&format!("{plain} endtype"))).1).unwrap();
         assert_eq!(stepped(&lowered).0, Scalar(1));
     }
-    assert!(form::REFUSED.contains(&form::PRODUCT_INVARIANT));
+    assert!(form::SLICE.contains(&form::INVARIANT));
     assert!(form::SLICE.contains(&form::CONSTRUCTION_TUPLE));
     assert!(form::SLICE.contains(&form::CONSTRUCTION_RECORD));
 }
@@ -518,4 +502,154 @@ fn a_constant_product_is_built_in_storage_order() {
         Value::Tuple(vec![Value::U8(1), Value::Char('a')]),
     );
     assert_eq!(super::refusal(&held), form::OTHER_LITERAL);
+}
+
+/// The lowered program of `sample` in `source`, what its run holds and the
+/// functions of `app.core` it entered, in order.
+fn entered(source: &str) -> (Program, Held, Vec<String>) {
+    let program =
+        lower(&checked(source).1).unwrap_or_else(|error| panic!("{source}\n{error}"));
+    let (held, entered) = stepped(&program);
+    (program, held, entered)
+}
+
+/// The instructions and terminators of `program`, without the origins, which
+/// name the source bytes of each node.
+fn code(program: &Program) -> String {
+    let mut program = program.clone();
+    program.origins.clear();
+    program.to_string()
+}
+
+/// A bare `where` is discharged by the checker (`docs/spec/02-type-system.md`,
+/// "Bare guards": "A discharged guard leaves no code"), so a construction of a
+/// wrapper, a declared tuple or a declared record under one lowers to the code
+/// of the same type without it: no call of the predicate, no branch, no trap,
+/// and the predicate is not in the program. Each operand is evaluated once, in
+/// written order ("Type invariants": "constructor arguments are evaluated once
+/// in written order"), and the record keeps the order of its declaration.
+#[test]
+fn a_proved_invariant_leaves_no_predicate_and_one_evaluation_of_each_operand() {
+    let calls = "fn one returns r: U8 do return 1u8 endfn
+        fn two returns r: U8 do return 2u8 endfn";
+    let named = "fn ordered takes {r: {high: U8 low: U8}} returns ok: Bool do
+          return Ordered.lessOrEqual(r.low r.high)
+        endfn
+        fn small takes {n: U8} returns ok: Bool do return Ordered.less(n 9u8) endfn";
+    let always =
+        "where fn takes {p: {U8 U8}} returns ok: Bool do return Bool.true() endfn";
+    let anywhere = "where fn takes {r: {high: U8 low: U8}} returns ok: Bool do return Bool.true() endfn";
+    let pair = tuple(vec![Scalar(2), Scalar(1)]);
+    // Declared against the canonical order of its names.
+    let range = record(vec![Scalar(2), Scalar(1)]);
+    for (declaration, invariant, result, expression, expected, run) in [
+        (
+            "type Small of U8 _ endtype",
+            "where small",
+            "Small",
+            "Small(2u8)",
+            Object(kind::WRAPPER, vec![Scalar(2)]),
+            vec!["sample"],
+        ),
+        (
+            "type Range of {high: U8 low: U8} _ endtype",
+            "where ordered",
+            "Range",
+            "Range(low: 1u8 high: 2u8)",
+            range.clone(),
+            vec!["sample"],
+        ),
+        (
+            "type Pair of {U8 U8} _ endtype",
+            always,
+            "Pair",
+            "Pair(two() one())",
+            pair,
+            vec!["sample", "two", "one"],
+        ),
+        (
+            "type Range of {high: U8 low: U8} _ endtype",
+            anywhere,
+            "Range",
+            "Range(low: one() high: two())",
+            range,
+            vec!["sample", "one", "two"],
+        ),
+    ] {
+        let source = |declaration: String| {
+            format!(
+                "{calls}\n{named}\n{declaration}
+                fn sample returns r: {result} do return {expression} endfn"
+            )
+        };
+        let proved = source(declaration.replace('_', invariant));
+        let plain = source(declaration.replace('_', ""));
+        let (bare, held, functions) = entered(&proved);
+        assert_eq!(held, expected, "{proved}");
+        assert_eq!(functions, run, "{proved}");
+        assert!(
+            !bare
+                .functions
+                .iter()
+                .any(|f| f.name.contains("ordered") || f.name.contains("small")),
+            "{bare}"
+        );
+        let (unchecked, ..) = entered(&plain);
+        assert_eq!(code(&bare), code(&unchecked), "{proved}");
+    }
+}
+
+/// The checker proves the construction or refuses the program: a bare `where`
+/// it cannot establish is `@contract.unproved` and never reaches the lowering,
+/// and one it refutes is `@contract.refuted`. Its proved twin lowers with no
+/// check, as above.
+#[test]
+fn an_unproved_or_refuted_invariant_is_no_program_to_lower() {
+    use crate::support::refused_by_checker;
+
+    let declarations = "type Range of {high: U8 low: U8} where ordered endtype
+        fn ordered takes {r: {high: U8 low: U8}} returns ok: Bool do
+          return Ordered.lessOrEqual(r.low r.high)
+        endfn";
+    let unproved = format!(
+        "{declarations}
+        fn make takes {{low: U8 high: U8}} returns r: Range do
+          return Range(low: low high: high)
+        endfn
+        fn sample returns r: Range do return make(1u8 2u8) endfn"
+    );
+    assert!(refused_by_checker(&unproved).contains("ContractUnproved"));
+    let refuted = format!(
+        "{declarations}
+        fn sample returns r: Range do return Range(low: 2u8 high: 1u8) endfn"
+    );
+    assert!(refused_by_checker(&refuted).contains("ContractRefuted"));
+    let proved = format!(
+        "{declarations}
+        fn sample returns r: Range do return Range(low: 1u8 high: 2u8) endfn"
+    );
+    let (program, held, _) = entered(&proved);
+    assert_eq!(held, record(vec![Scalar(2), Scalar(1)]));
+    assert_eq!(builds(&program), [(ObjectKind::Record, 2)]);
+}
+
+/// A constant of a product type whose `where` is bare has a layout: the
+/// consequence of a wrapper's `where … else` may be one, and it is built in
+/// the order of its declaration where the predicate fails.
+#[test]
+fn a_constant_of_a_product_with_a_bare_invariant_is_built() {
+    let declarations = "type Problem of {code: U8 at: U8} where fn takes {p: {at: U8 code: U8}} returns ok: Bool do return Bool.true() endfn endtype
+        type Good of U8 where accepted else Problem(at: 3u8 code: 7u8) endtype
+        fn accepted takes {n: U8} returns ok: Bool do return Equatable.equal(n 1u8) endfn";
+    let source = format!(
+        "{declarations}
+        fn sample returns r: Problem do
+          match Good(2u8)
+            case Result.ok(value: _) return Problem(at: 0u8 code: 0u8)
+            case Result.err(error: e) return e
+          endmatch
+        endfn"
+    );
+    let (_, held, _) = entered(&source);
+    assert_eq!(held, record(vec![Scalar(7), Scalar(3)]));
 }

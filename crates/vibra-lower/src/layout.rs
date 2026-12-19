@@ -270,8 +270,8 @@ pub(super) fn holds_plan(set: &CheckedModuleSet, ty: &Type) -> bool {
 
 /// Literals and guard consequences are checked constants. Walk each value in
 /// layout order, including any nested tuples, records, cases, lists or
-/// wrappers of the slice. A product whose type states an invariant has no
-/// layout here.
+/// wrappers of the slice. A product whose type states an invariant with a
+/// consequence has no layout here; the checker admits no constant of one.
 pub(super) enum Piece<'a> {
     Leaf(Literal<'a>),
     Object(ObjectKind, u32, usize),
@@ -305,7 +305,7 @@ pub(super) fn constant_pieces<'a>(
                 pending.push((repr.instantiate(args), inner));
             }
             (_, Value::Tuple(_) | Value::Record(_)) => {
-                if definition(set, &ty).is_some_and(|d| d.invariant().is_some()) {
+                if fallible(set, &ty).is_some() {
                     return None;
                 }
                 let product = product(set, &ty)?;

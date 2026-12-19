@@ -36,10 +36,13 @@ V2-CONTRACT-rule2-invariant	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-unused-effect-test	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-where-anonymous-guards-ok	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-where-bare-branch	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-CONTRACT-where-bare-construction	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-CONTRACT-where-bare-construction	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-CONTRACT-where-bare-record-proved	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-CONTRACT-where-bare-tuple-operands	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-where-else	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-CONTRACT-where-else-record-boundary	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-where-else-products	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-CONTRACT-where-generic-bare	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-CONTRACT-where-generic-bare	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-where-generic-else	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-where-pattern-infallible	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-EFFECT-await-in-test	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
@@ -306,7 +309,7 @@ V2-TYPE-GENERIC-depth-instantiation-within	matched	matched	pending v0.0.3-m2	pen
 V2-TYPE-GENERIC-depth-recursion-within	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-GENERIC-depth-self-within	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-GENERIC-depth-associated-within	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-TYPE-GENERIC-depth-invariant-within	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-GENERIC-depth-invariant-within	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-GENERIC-depth-abstract-default-within	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-GENERIC-depth-guard-within	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-GENERIC-depth-written-bound-within	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2

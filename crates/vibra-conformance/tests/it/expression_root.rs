@@ -251,18 +251,17 @@ fn a_refused_form_and_an_unsupported_result_type_are_named() {
     let reason = refused(only(&literal));
     assert!(reason.starts_with("not lowered: "), "{reason}");
 
-    // A type with an invariant is not converted, so neither is the result of
-    // its construction, though the program lowers.
-    let invariant = with_result(
+    // A `Char` is not converted, so neither is a result that can hold one,
+    // though the program lowers.
+    let unconverted = with_result(
         "V2-RUNTIME-root-not-observed",
-        "type Good of U8 where fn takes {n: U8} returns b: Bool do return Bool.true() endfn \
-         else 0i32 endtype\nfn main returns r: Result(Good I32) do return Good(7u8) endfn\n",
+        "fn main returns r: Option(Char) do return Option.none() endfn\n",
         U8_SEVEN,
     );
-    let reason = refused(only(&invariant));
+    let reason = refused(only(&unconverted));
     assert!(
         reason.starts_with("not observed: a result of type ")
-            && reason.contains("Good"),
+            && reason.contains("Char"),
         "{reason}"
     );
 }
@@ -336,7 +335,13 @@ fn divergence_matches_on_both_executors() {
 
 #[test]
 fn fallible_invariants_match_on_both_executors() {
-    check_roots("fallible-roots", &["V2-CONTRACT-where-else-products"]);
+    check_roots(
+        "fallible-roots",
+        &[
+            "V2-CONTRACT-where-else-products",
+            "V2-CONTRACT-where-else-record-boundary",
+        ],
+    );
 }
 
 #[test]
@@ -395,11 +400,35 @@ fn wrappers_require_one_cell_and_the_checked_representation() {
             ));
         }
     }
-    let checked = program("type Good of U8 where fn takes {n: U8} returns b: Bool do return Bool.true() endfn endtype
+    // A bare `where` was proved where the value was built, and a `where …
+    // else` value exists only where its predicate held: either value is its
+    // representation.
+    let bare = program("type Good of U8 where fn takes {n: U8} returns b: Bool do return Bool.true() endfn endtype
         fn main returns r: Good do return Good(1u8) endfn");
-    assert!(
-        matches!(Rendering::of_entry(&checked), Err(RootError::NotObserved(ty)) if ty.to_string() == "Good")
-    );
+    let one = Tree::new(vec![
+        Node::Object {
+            kind: kind::WRAPPER,
+            variant: 0,
+            cells: 1..2,
+        },
+        Node::Scalar {
+            class: class::I32,
+            bits: 1,
+        },
+    ])
+    .expect("tree");
+    let document = Rendering::of_entry(&bare)
+        .expect("a bare invariant is converted")
+        .document(&one)
+        .expect("encoded");
+    assert!(document.contains("path: @app.main.Good "), "{document}");
+    let fallible = program("type Good of U8 where fn takes {n: U8} returns b: Bool do return Bool.true() endfn else 0u8 endtype
+        fn main returns r: Good do let Result.ok(value: good) be Good(1u8) endlet return good endfn");
+    let document = Rendering::of_entry(&fallible)
+        .expect("a fallible invariant is converted")
+        .document(&one)
+        .expect("encoded");
+    assert!(document.contains("path: @app.main.Good "), "{document}");
 }
 
 fn check_roots(label: &str, ids: &[&str]) {
@@ -1638,7 +1667,8 @@ fn fields(fields: &[(&str, Value)]) -> Value {
 /// The product roots: an id, the source, and the value its root returns,
 /// written by hand from the source. A declared record is declared against the
 /// canonical order of its names and written against its declaration, so each
-/// of the three orders is a different one.
+/// of the three orders is a different one. The `proved` roots build a type
+/// with a bare `where`, which leaves no check: the value is its representation.
 fn product_roots() -> Vec<(&'static str, String, Value)> {
     let named = "type Named of {name: Str at: {U8 U8}} endtype\n";
     vec![
@@ -1698,6 +1728,33 @@ fn product_roots() -> Vec<(&'static str, String, Value)> {
                 ]),
                 fields(&[("a", Value::Tuple(Vec::new())), ("z", Value::bool(true))]),
             ]),
+        ),
+        (
+            "V2-RUNTIME-root-proved-wrapper",
+            product_source(
+                "type Small of U8 where fn takes {n: U8} returns ok: Bool do return Ordered.less(n 9u8) endfn endtype\n",
+                "Small",
+                "Small(2u8)",
+            ),
+            Value::Wrapper(Box::new(Value::U8(2))),
+        ),
+        (
+            "V2-RUNTIME-root-proved-record",
+            product_source(
+                "type Range of {high: U8 low: U8} where fn takes {r: {high: U8 low: U8}} returns ok: Bool do return Ordered.lessOrEqual(r.low r.high) endfn endtype\n",
+                "Range",
+                "Range(low: 1u8 high: 2u8)",
+            ),
+            fields(&[("high", Value::U8(2)), ("low", Value::U8(1))]),
+        ),
+        (
+            "V2-RUNTIME-root-proved-tuple",
+            product_source(
+                "type Pair of {U8 Str} where fn takes {p: {U8 Str}} returns ok: Bool do return Bool.true() endfn endtype\n",
+                "Pair",
+                "Pair(1u8 \"x\")",
+            ),
+            Value::Tuple(vec![Value::U8(1), text("x")]),
         ),
     ]
 }

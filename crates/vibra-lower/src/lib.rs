@@ -136,7 +136,10 @@ forms! {
         /// A `match` of one arm whose pattern cannot fail (the checked IR form of
         /// an irrefutable destructuring `let`).
         MATCH_ONE_ARM = "one-arm irrefutable match";
-        /// A construction of a type with an invariant.
+        /// A construction of a type with an invariant: a wrapper, or a tuple
+        /// or record whose `where` is bare. A bare `where` is proved by the
+        /// checker and leaves no code; the operands are evaluated once, in
+        /// written order, as for a type without one.
         INVARIANT = "construction with invariant";
         /// Building a plan by application.
         PROCEDURE_CALL = "procedure call";
@@ -163,9 +166,6 @@ forms! {
         /// wrapper fragment: a literal or constant, a list, or a packed
         /// `Str` or `Bytes` wrapper.
         OTHER_PATTERN = "other pattern";
-        /// The construction of a tuple or a record whose type states a
-        /// bare invariant.
-        PRODUCT_INVARIANT = "product with invariant";
         /// The construction of a tuple or a record that can hold a plan.
         PRODUCT_PLAN = "plan held in a product";
         /// A contract call that cannot name a single member statically.
@@ -762,27 +762,31 @@ impl<'p> Walk<'p> {
                         _ => {}
                     }
                 }
-                let invariant = layout::definition(self.set, value_type)
-                    .and_then(|d| d.invariant())
-                    .is_some();
-                if matches!(
+                let product = matches!(
                     construction,
                     Construction::Tuple(_) | Construction::Record(_)
-                ) {
-                    if layout::holds_plan(self.set, value_type) {
-                        items.insert(2, form(form::PRODUCT_PLAN));
-                    }
-                    if invariant && layout::fallible(self.set, value_type).is_none() {
-                        items.insert(2, form(form::PRODUCT_INVARIANT));
-                    }
-                }
-                if invariant {
-                    items.insert(2, form(form::INVARIANT));
+                );
+                let mut extra = Vec::new();
+                if layout::definition(self.set, value_type)
+                    .is_some_and(|d| d.invariant().is_some())
+                {
+                    // A bare `where` was discharged by the checker and leaves
+                    // no code; a `where … else` runs its predicate once and
+                    // returns the declared error when it fails. Wrappers and
+                    // products alike.
+                    extra.push(form::INVARIANT);
                     if let Some((_, error)) = layout::fallible(self.set, value_type)
                         && layout::constant_pieces(self.set, error).is_none()
                     {
-                        items.insert(3, form(form::OTHER_LITERAL));
+                        extra.push(form::OTHER_LITERAL);
                     }
+                }
+                // No executor has stored a plan in a product.
+                if product && layout::holds_plan(self.set, value_type) {
+                    extra.push(form::PRODUCT_PLAN);
+                }
+                for (at, name) in extra.into_iter().enumerate() {
+                    items.insert(2 + at, form(name));
                 }
             }
             Expr::Field { record, field: _ } => {

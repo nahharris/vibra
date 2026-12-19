@@ -16,9 +16,9 @@
 #   its activation is the row `widening of an open held type`, and a call
 #   through the value is the row `non-static contract call`.
 # - The form rows `Construction::Tuple` and `Construction::Record` say that a
-#   tuple or a record of values is built. One whose type states a bare invariant is
-#   the row `product with invariant`, and one that can hold a plan is the row
-#   `plan held in a product`.
+#   tuple or a record of values is built. One whose type states an invariant,
+#   bare or with an `else`, is the row `construction with invariant` too, and one
+#   that can hold a plan is the row `plan held in a product`.
 # - The form row `Expr::Closure` includes a closure over a plan, and
 #   `Expr::Function` a procedure used as a value.
 # - The form rows `Bytes constructor` and `Str constructor` have the owner of
@@ -82,7 +82,6 @@ form	Construction::Dict	gap	gap	gap	v0.0.3-m1
 form	CallTarget::Value	gap	gap	gap	v0.0.3-m1
 form	other literal	gap	gap	gap	v0.0.3-m1
 form	other pattern	gap	gap	gap	v0.0.3-m1
-form	product with invariant	gap	gap	gap	v0.0.3-m1
 form	plan held in a product	gap	gap	gap	v0.0.3-m1
 form	non-static contract call	gap	gap	gap	v0.0.3-m1
 form	widening of an open held type	gap	gap	gap	v0.0.3-m1

@@ -138,11 +138,10 @@ fn first_forms_and_refusals() {
     );
 }
 
-const SUBFORMS: [&str; 16] = [
+const SUBFORMS: [&str; 15] = [
     form::OTHER_LITERAL,
     form::OTHER_PATTERN,
     form::INVARIANT,
-    form::PRODUCT_INVARIANT,
     form::PRODUCT_PLAN,
     form::DYNAMIC_CONTRACT,
     form::OPEN_WIDENING,

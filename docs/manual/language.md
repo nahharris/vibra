@@ -18,7 +18,7 @@ Give empty lists `[]` and dictionaries `[:]` an expected type, for example throu
 
 Declare a nominal type with `type`. A wrapper such as `type Celsius of I32 endtype` is built with `Celsius(21i32)`. A named record uses field labels at construction. A variant type uses constructors named after the type and case, such as `Greeting.named(name: "Ada")`. Cases with no fields still use parentheses. Keep representation visibility in mind when publishing types across modules. Recursive declarations must have a finite representation according to the type checker. [Type system](../spec/02-type-system.md)
 
-When you pass an atom singleton to a wrapper whose representation is `Atom`, the constructor widens it without changing its value. In the [nested wrapper example](../../conformance/cases/TYPE-NOMINAL/V2-TYPE-NOMINAL-nested-atom/main.vib), the native test harness returns a `Box` containing a `Rank` containing `@rank."A"`. It can show these wrappers when their contents are supported and they have no `where` clause.
+When you pass an atom singleton to a wrapper whose representation is `Atom`, the constructor widens it without changing its value. In the [nested wrapper example](../../conformance/cases/TYPE-NOMINAL/V2-TYPE-NOMINAL-nested-atom/main.vib), the native test harness returns a `Box` containing a `Rank` containing `@rank."A"`. It can show these wrappers when their contents are supported and any `where` clause has no `else`.
 
 ## Binding and branching
 

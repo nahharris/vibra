@@ -999,10 +999,10 @@ fn a_field_read_is_supported_and_its_neighbours_stay_gaps() {
 /// A tuple and a record lower in part (`handoff.md`, "Partial capabilities"):
 /// one of values is in the slice, and the rest keeps a refused name of its
 /// own with a row. Each is probed here with the program that is its
-/// predicate: a product of values lowers, one whose type states an invariant
-/// is refused by `product with invariant` only when bare, and one
-/// that can hold a plan by `plan held in a product`, directly or through a
-/// type it names. Each of the four cells inverted is untrue.
+/// predicate: a product of values lowers, and so does one whose type states an
+/// invariant, bare or with an `else` (`construction with invariant`), and one
+/// that can hold a plan is refused by `plan held in a product`, directly or
+/// through a type it names. Each of the four cells inverted is untrue.
 #[test]
 fn a_product_is_supported_and_its_residue_is_refused_by_name() {
     let lowered = |declarations: &str, body: &str| {
@@ -1039,11 +1039,7 @@ fn a_product_is_supported_and_its_residue_is_refused_by_name() {
             format!("type Range of {{low: U8 high: U8}} {invariant} endtype");
         assert_eq!(
             lowered(&declared, "let _ be Range(high: 2u8 low: 1u8) endlet"),
-            if invariant.contains(" else ") {
-                Ok(())
-            } else {
-                refused(form::PRODUCT_INVARIANT)
-            },
+            Ok(()),
             "{invariant}"
         );
     }
@@ -1066,7 +1062,7 @@ fn a_product_is_supported_and_its_residue_is_refused_by_name() {
     for (name, cell) in [
         (form::CONSTRUCTION_TUPLE, Support::Supported),
         (form::CONSTRUCTION_RECORD, Support::Supported),
-        (form::PRODUCT_INVARIANT, Support::Gap),
+        (form::INVARIANT, Support::Supported),
         (form::PRODUCT_PLAN, Support::Gap),
     ] {
         let row = gaps.get(GapKind::Form, name).expect("a row");
@@ -1693,7 +1689,6 @@ const OLD_CONSTRUCTS: &[(&str, &[(GapKind, &str)])] = &[
         "a record and its projection",
         &[
             (GapKind::Form, "Construction::Record"),
-            (GapKind::Form, "product with invariant"),
             (GapKind::Form, "plan held in a product"),
             (GapKind::Form, "Expr::Field"),
         ],
@@ -1704,7 +1699,6 @@ const OLD_CONSTRUCTS: &[(&str, &[(GapKind, &str)])] = &[
         "a tuple and its projection",
         &[
             (GapKind::Form, "Construction::Tuple"),
-            (GapKind::Form, "product with invariant"),
             (GapKind::Form, "plan held in a product"),
             (GapKind::Form, "other pattern"),
         ],
@@ -1885,8 +1879,8 @@ fn parity_agrees_with_the_gaps() {
         "a matched cell was checked"
     );
 
-    // Its root builds a product whose type states an invariant.
-    let refused = "V2-TYPE-GENERIC-depth-invariant-within";
+    // Its root calls a contract member through a type parameter.
+    let refused = "V2-CONTRACT-member-requires-open";
     let conflict = |id: &str, column, kind, name: &str| GapConflict {
         case_id: id.to_owned(),
         column,
@@ -1901,13 +1895,13 @@ fn parity_agrees_with_the_gaps() {
             refused,
             Column::Windows,
             GapKind::Form,
-            form::PRODUCT_INVARIANT
+            form::DYNAMIC_CONTRACT
         )]
     );
     assert_eq!(
         conflicts[0].to_string(),
-        "native-parity.tsv row `V2-TYPE-GENERIC-depth-invariant-within` column \
-         `windows` is matched, and the case uses the form `product with invariant`, \
+        "native-parity.tsv row `V2-CONTRACT-member-requires-open` column \
+         `windows` is matched, and the case uses the form `non-static contract call`, \
          which native-gaps.tsv marks a gap there"
     );
     // Every refused form is named, not the first alone: the case calls

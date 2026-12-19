@@ -1,0 +1,12 @@
+id = "V2-CONTRACT-where-bare-tuple-operands"
+rule = "V2-CONTRACT-where-bare-tuple-operands"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#type-invariants: a construction of a declared tuple with a bare where evaluates each argument once in written order, and its components are the values in that order"
+
+[inputs]
+source = "main.vib"
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"
