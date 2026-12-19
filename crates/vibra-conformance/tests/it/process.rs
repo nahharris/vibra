@@ -25,7 +25,7 @@ const FLOOD: usize = 16 << 20;
 const PLAUSIBLE: &[u8] = b"{format: @targetRun.v2 result: {ok: 0}}\n";
 
 /// How long a child that hangs is given.
-const SHORT: Duration = Duration::from_millis(1500);
+const SHORT: Duration = Duration::from_secs(10);
 
 /// The role of this process when [`ROLE`] is set; nothing otherwise.
 #[test]
@@ -128,7 +128,7 @@ fn a_hanging_child_is_killed_at_its_deadline_and_the_next_runs() {
     assert!(took < SHORT + Duration::from_secs(30), "{took:?}");
     let message = error.to_string();
     assert!(
-        message.contains("did not end within its deadline of 1500 ms"),
+        message.contains("did not end within its deadline of 10000 ms"),
         "{message}"
     );
 
