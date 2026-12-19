@@ -734,7 +734,10 @@ fn the_types_the_process_compares_are_the_types_it_renders() {
         let mut observed = 0;
         for (_, ty) in &types {
             let compares = equality_observes(set, ty);
-            assert_eq!(compares, Rendering::at(set, ty).is_ok(), "{ty:?}");
+            // Every type the process compares is one the runner renders; the
+            // walk may render more (step 10 added variants and lists) until
+            // step 45 lifts the equality to every kind it renders.
+            assert!(!compares || Rendering::at(set, ty).is_ok(), "{ty:?}");
             observed += usize::from(compares);
         }
         assert_eq!(observed, 4);

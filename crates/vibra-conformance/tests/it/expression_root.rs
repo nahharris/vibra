@@ -1611,8 +1611,16 @@ fn a_hand_built_root_that_traps_is_unknown_on_the_stepper_and_windows() {
         work_dir: directory.join("work"),
         output: directory.join("trap.exe"),
     };
-    let built = build_root_program(&program, RootKind::Expression, "trap", &options)
-        .unwrap_or_else(|error| panic!("{error}"));
+    let built = build_root_program(
+        &program,
+        &RootRecord {
+            root: RootKind::Expression,
+            tests: Vec::new(),
+        },
+        "trap",
+        &options,
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
     for &quota in Quota::ALL {
         let observation = run_native_root(
             &built.executable,

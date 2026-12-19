@@ -2872,6 +2872,8 @@ fn a_malformed_output_is_a_failure() {
 
 /// The deadline a test gives a stand-in that hangs.
 const SHORT: Duration = Duration::from_secs(2);
+/// A deadline for children that end by themselves, roomy enough for a busy machine.
+const ROOMY: Duration = Duration::from_secs(600);
 
 /// 07 Differential execution, "A memory or tool limit is recorded, and is never
 /// a portable threshold or a proof of termination", and the M1 decision that
@@ -2927,19 +2929,15 @@ fn a_wedged_child_fails_its_comparison_and_the_next_matches() {
 
     wedged("hangs", Behavior::Hangs);
     wedged("floods-forever", Behavior::FloodsForever);
-    let (flooded, _) = judged(
-        "floods-first",
-        COUNTED,
-        Behavior::FloodsFirst(16),
-        DEFAULT_DEADLINE,
-    );
+    let (flooded, _) =
+        judged("floods-first", COUNTED, Behavior::FloodsFirst(16), ROOMY);
     assert_eq!(
         flooded,
         Judged::Matched,
         "sixteen mebibytes of standard error"
     );
     let cut = COUNTED.map(|line| line.strip_suffix('\n').expect("a whole line"));
-    let (judged_cut, _) = judged("cut", cut, Behavior::Ends(0), DEFAULT_DEADLINE);
+    let (judged_cut, _) = judged("cut", cut, Behavior::Ends(0), ROOMY);
     let Judged::Failed(failure) = judged_cut else {
         panic!("a cut line of counters matched: {judged_cut:?}")
     };
