@@ -247,6 +247,39 @@ fn an_interpret_run_that_traps_is_unknown_with_the_trap_diagnostic() {
     assert_eq!(observed.verdict, Verdict::Accepted);
 }
 
+/// 07 "Case operations and inputs": the first function with no parameters is
+/// called. Its name has no part in the choice, so a function named `main` is
+/// entered only when no function without parameters precedes it. A function
+/// that takes a parameter is never the root, wherever it stands, and a call
+/// enters the function it names in every order.
+#[test]
+fn the_root_is_the_first_function_without_parameters() {
+    let result = |text: &str| match interpret("main.vib", text, INTERPRET_BUDGET).run {
+        Some(Ok(execution)) => execution.canonical,
+        other => panic!("the source did not run to a result: {other:?}"),
+    };
+    let shown =
+        |value: &str| format!("{{format: @value.v2 typeInfo: @u8 value: {value}}}");
+    let main = "fn main returns r: U8 do\n  let {_ b} be {first() second()} endlet\n  return b\nendfn\n";
+    let first = "fn first returns r: U8 do return 1u8 endfn\n";
+    let second = "fn second returns r: U8 do return 2u8 endfn\n";
+    // `first` is the root: `main` is never entered.
+    assert_eq!(result(&format!("{first}{second}{main}")), shown("1u8"));
+    assert_eq!(result(&format!("{first}{main}{second}")), shown("1u8"));
+    // `second` is the root.
+    assert_eq!(result(&format!("{second}{first}{main}")), shown("2u8"));
+    // `main` is the root, and its second call enters `second`.
+    assert_eq!(result(&format!("{main}{first}{second}")), shown("2u8"));
+
+    // Callees that take a parameter precede `main` and are not roots: `main`
+    // is called, and each call enters the function it names.
+    let takes = "fn first takes {x: U8} returns r: U8 do return 1u8 endfn\n\
+                 fn second takes {x: U8} returns r: U8 do return 2u8 endfn\n\
+                 fn main returns r: U8 do\n  let {a b} be {first(7u8) second(7u8)} endlet\n  return ";
+    assert_eq!(result(&format!("{takes}a\nendfn\n")), shown("1u8"));
+    assert_eq!(result(&format!("{takes}b\nendfn\n")), shown("2u8"));
+}
+
 fn trap_code(trap: Trap) -> vibra_diagnostics::DiagnosticCode {
     trap.code()
 }

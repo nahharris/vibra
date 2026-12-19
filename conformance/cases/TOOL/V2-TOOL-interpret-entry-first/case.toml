@@ -1,0 +1,12 @@
+id = "V2-TOOL-interpret-entry-first"
+rule = "V2-TOOL-interpret-entry"
+profile = "interpreterV2"
+operation = "interpret"
+description = "07-diagnostics-and-conformance.md#case-operations-and-inputs: the first function with no parameters is called, whatever its name: first precedes main, so the result is first's 1u8 and main is never entered"
+
+[inputs]
+source = "main.vib"
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"
