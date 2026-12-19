@@ -927,7 +927,8 @@ fn a_form_is_supported_exactly_when_the_slice_has_it() {
     for (name, cell) in [
         (form::LITERAL, Support::Supported),
         (form::IF, Support::Supported),
-        (form::MATCH, Support::Gap),
+        (form::MATCH, Support::Supported),
+        (form::LOOKUP, Support::Gap),
     ] {
         assert_eq!(
             gaps.get(GapKind::Form, name).map(|row| row.windows),
@@ -1045,15 +1046,27 @@ fn a_product_is_supported_and_its_residue_is_refused_by_name() {
         form::CONSTRUCTION_TUPLE,
         Column::Windows,
     );
-    assert_eq!(
-        inventory.conflicts_with(&parse(&unbuilt), &index),
-        ["V2-TYPE-CONTROL-try-call", PRODUCT_CASE].map(|id| GapConflict {
-            case_id: id.to_owned(),
-            column: Column::Windows,
-            kind: GapKind::Form,
-            name: form::CONSTRUCTION_TUPLE.to_owned(),
-            listed: true,
-        })
+    // Every other matched case that builds a tuple conflicts too, and nothing
+    // else does.
+    let conflicts = inventory.conflicts_with(&parse(&unbuilt), &index);
+    let expected = GapConflict {
+        case_id: PRODUCT_CASE.to_owned(),
+        column: Column::Windows,
+        kind: GapKind::Form,
+        name: form::CONSTRUCTION_TUPLE.to_owned(),
+        listed: true,
+    };
+    assert!(conflicts.contains(&expected), "{conflicts:?}");
+    assert!(
+        conflicts.iter().all(|conflict| {
+            conflict.column == Column::Windows
+                && conflict.kind == GapKind::Form
+                && conflict.name == form::CONSTRUCTION_TUPLE
+                && inventory
+                    .get(&conflict.case_id)
+                    .is_some_and(|row| row.windows.is_matched())
+        }),
+        "{conflicts:?}"
     );
 }
 
@@ -1192,11 +1205,12 @@ fn what_is_no_answer_for_an_operation_is_an_error() {
             || Err(String::new()),
         )
     };
-    // Its entry is a `match` of two arms over an optional grant.
-    let refused = case("V2-RUNTIME-run-optional-absent");
+    // Its entry reads standard input through `io.readAllText`, which has a
+    // `U64` literal.
+    let refused = case("V2-RUNTIME-run-stdin");
     let error = runs(refused, Executor::Stepper, &mut no_tools())
         .expect_err("a refused form is no answer");
-    assert!(error.contains("not lowered: Expr::Match"), "{error}");
+    assert!(error.contains(&format!("not lowered: {}", form::OTHER_LITERAL)), "{error}");
 
     let reason = native_target().err().unwrap_or("@tool.missingLinkTool");
     let error = runs(case(RUN_CASE), Executor::Native, &mut no_tools())
@@ -1287,13 +1301,13 @@ fn misowned(gaps: &Gaps) -> Vec<(GapKind, String)> {
 #[test]
 fn every_gap_has_an_owner() {
     let text = text();
-    let (kind, name) = (GapKind::Form, form::MATCH);
+    let (kind, name) = (GapKind::Form, form::LOOKUP);
     let line = line_of(&text, kind, name);
     for (owner, message) in [
-        ("", "the gap of form `Expr::Match` has no owner"),
+        ("", "the gap of form `Expr::Lookup` has no owner"),
         (
             "v0.0.3-m4",
-            "form `Expr::Match`: the owner `v0.0.3-m4` is no milestone of v0.0.3",
+            "form `Expr::Lookup`: the owner `v0.0.3-m4` is no milestone of v0.0.3",
         ),
     ] {
         let mut row = fields(&text, kind, name);
@@ -1474,7 +1488,7 @@ fn the_owner_moves_to_m2_with_the_windows_cell() {
     assert_eq!(misowned(&parse(&text)), []);
     let (gap, supported) = (Support::Gap.as_str(), Support::Supported.as_str());
 
-    let (kind, name) = (GapKind::Form, form::MATCH);
+    let (kind, name) = (GapKind::Form, form::LOOKUP);
     let old = fields(&text, kind, name);
     assert_eq!(old[2..], [gap, gap, gap, NATIVE_WINDOWS_OWNER]);
     for (windows, owner, reported) in [
@@ -1811,8 +1825,8 @@ fn parity_agrees_with_the_gaps() {
         "a matched cell was checked"
     );
 
-    // Its entry is one `match` of two arms over an optional grant.
-    let refused = "V2-RUNTIME-run-optional-absent";
+    // Its root builds a product whose type states an invariant.
+    let refused = "V2-TYPE-GENERIC-depth-invariant-within";
     let conflict = |id: &str, column, kind, name: &str| GapConflict {
         case_id: id.to_owned(),
         column,
@@ -1827,24 +1841,24 @@ fn parity_agrees_with_the_gaps() {
             refused,
             Column::Windows,
             GapKind::Form,
-            form::MATCH
+            form::PRODUCT_INVARIANT
         )]
     );
     assert_eq!(
         conflicts[0].to_string(),
-        "native-parity.tsv row `V2-RUNTIME-run-optional-absent` column `windows` is \
-         matched, and the case uses the form `Expr::Match`, which native-gaps.tsv \
-         marks a gap there"
+        "native-parity.tsv row `V2-TYPE-GENERIC-depth-invariant-within` column \
+         `windows` is matched, and the case uses the form `product with invariant`, \
+         which native-gaps.tsv marks a gap there"
     );
     // Every refused form is named, not the first alone: the case calls
     // `io.readAllText`, whose body reads standard input and has a `try`, a `U64`
-    // literal, a `match` and `Str.concat`.
+    // literal, a literal pattern and `Str.concat`.
     let several = "V2-RUNTIME-run-stdin";
     assert_eq!(
         marked(several, &[Column::Windows]).conflicts_with(&gaps, &index),
         [
-            (GapKind::Form, form::MATCH),
             (GapKind::Form, form::OTHER_LITERAL),
+            (GapKind::Form, form::OTHER_PATTERN),
             (GapKind::Form, form::OTHER_INTRINSIC),
             (GapKind::Intrinsic, "str.concat"),
             (GapKind::HostOperation, "io.stdinText"),

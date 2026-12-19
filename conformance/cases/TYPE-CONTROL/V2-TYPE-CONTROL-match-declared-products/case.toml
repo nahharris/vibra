@@ -1,0 +1,12 @@
+id = "V2-TYPE-CONTROL-match-declared-products"
+rule = "V2-TYPE-CONTROL-match-declared-products"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#evaluation: a declared tuple pattern tests its components by position, and a later arm reads the first component"
+
+[inputs]
+source = "main.vib"
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

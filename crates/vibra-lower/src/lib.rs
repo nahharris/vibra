@@ -82,6 +82,9 @@ forms! {
         LET = "Expr::Let";
         /// A refutable `let … else`.
         LET_ELSE = "Expr::LetElse";
+        /// A `match` of two or more arms, or one whose pattern can fail: its
+        /// arms are tried in order on one subject.
+        MATCH = "Expr::Match";
         /// An `if`.
         IF = "Expr::If";
         /// A construction.
@@ -141,8 +144,6 @@ forms! {
         CLOSURE = "Expr::Closure";
         /// A read of the environment of the closure being run.
         CAPTURED = "Expr::Captured";
-        /// A `match` of two or more arms, or one whose pattern can fail.
-        MATCH = "Expr::Match";
         /// A field read of a record.
         FIELD = "Expr::Field";
         /// A lookup by application.
@@ -157,7 +158,9 @@ forms! {
         CALL_TARGET_VALUE = "CallTarget::Value";
         /// A constant with a value outside the supported layouts.
         OTHER_LITERAL = "other literal";
-        /// A pattern outside the case and wrapper fragment.
+        /// A pattern outside the discard, binding, tuple, record, case and
+        /// wrapper fragment: a literal or constant, a list, or a packed
+        /// `Str` or `Bytes` wrapper.
         OTHER_PATTERN = "other pattern";
         /// The construction of a tuple or a record whose type states an
         /// invariant.
@@ -699,11 +702,13 @@ impl<'p> Walk<'p> {
                     form::MATCH
                 };
                 items.push(form(kind));
-                if let [arm] = arms.as_slice()
-                    && kind == form::MATCH_ONE_ARM
-                    && !layout::supported_pattern(self.program, subject, &arm.pattern)
-                {
-                    items.push(form(form::OTHER_PATTERN));
+                // Every arm is looked at, a later one and one whose body no
+                // value reaches included: one refusal for each arm whose
+                // pattern does not lower.
+                for arm in arms {
+                    if !layout::supported_pattern(self.program, subject, &arm.pattern) {
+                        items.push(form(form::OTHER_PATTERN));
+                    }
                 }
                 items.push(Item::Node(subject));
                 items.extend(arms.iter().map(|arm| Item::Node(&arm.body)));
@@ -1599,14 +1604,20 @@ fn atk_native_refused_before_lowering() {
     };
     use vibra_ir::{Library, ModuleSetParts};
     let make = |name, body| function(name, signature(vec![], Type::Void), body, 0);
+    // A constant pattern, which no executor tests before step 63.
     let third = node(Expr::Match {
         subject: Box::new(void()),
         arms: vec![
             MatchArm {
+                pattern: Pattern::Literal(
+                    vibra_ir::Constant::new(Type::Void, vibra_ir::Value::Void).unwrap(),
+                ),
+                body: void(),
+            },
+            MatchArm {
                 pattern: Pattern::Discard,
-                body: void()
-            };
-            2
+                body: void(),
+            },
         ],
         value_type: Type::Void,
     });
@@ -1636,7 +1647,7 @@ fn atk_native_refused_before_lowering() {
     assert_eq!(count, 0);
     assert_eq!(
         result.map_err(reason),
-        Err(Refusal::NotLowered(form::MATCH))
+        Err(Refusal::NotLowered(form::OTHER_PATTERN))
     );
 }
 

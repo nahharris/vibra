@@ -1,0 +1,13 @@
+fn main returns r: U8 do return pick({1u8 {x: 2u8 y: Option.some(value: 3u8)}}) endfn
+fn pick takes {pair: {U8 {x: U8 y: Option(U8)}}} returns r: U8 do
+  match pair
+    case {_ {y: Option.none()}}
+      return again(0u8)
+    case {_ {y: Option.some(value: c)}}
+      return c
+  endmatch
+endfn
+fn again takes {n: U8} returns r: U8 do
+  let x be again(n) endlet
+  return x
+endfn

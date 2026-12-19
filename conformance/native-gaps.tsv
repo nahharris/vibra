@@ -66,7 +66,7 @@ form	procedure body	supported	gap	gap	v0.0.3-m2
 form	Expr::Function	gap	gap	gap	v0.0.3-m1
 form	Expr::Closure	gap	gap	gap	v0.0.3-m1
 form	Expr::Captured	gap	gap	gap	v0.0.3-m1
-form	Expr::Match	gap	gap	gap	v0.0.3-m1
+form	Expr::Match	supported	gap	gap	v0.0.3-m2
 form	Expr::If	supported	gap	gap	v0.0.3-m2
 form	Expr::Field	gap	gap	gap	v0.0.3-m1
 form	Expr::Lookup	gap	gap	gap	v0.0.3-m1

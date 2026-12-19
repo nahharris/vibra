@@ -62,6 +62,18 @@ pub(super) fn checked(source: &str) -> (WorkspaceCapture, CheckedProgram) {
     (capture, program)
 }
 
+/// What the checker reports for the module `source`, which it refuses.
+#[allow(dead_code)]
+pub(super) fn refused_by_checker(source: &str) -> String {
+    let capture = captured(source, None);
+    let snapshot = capture
+        .snapshot()
+        .unwrap_or_else(|| panic!("{:?}", capture.diagnostics()));
+    let check = check_snapshot(snapshot, None, &Expectations::default());
+    assert!(check.has_errors(), "{source}");
+    format!("{:?}", check.diagnostics())
+}
+
 /// The program whose entry is a test body that awaits the procedure `sample`
 /// of the module `source`, which is public.
 #[allow(dead_code)]

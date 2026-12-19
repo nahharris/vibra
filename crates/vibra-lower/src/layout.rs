@@ -617,10 +617,36 @@ pub(super) fn pattern_parts(
                     pending.push((sub, field_ty.instantiate(args), reads));
                 }
             }
-            Pattern::Tuple(_)
-            | Pattern::Record(_)
-            | Pattern::Literal(_)
-            | Pattern::List(_) => return None,
+            Pattern::Tuple(components) => {
+                let product = product(set, &ty)?;
+                if product.names.is_some() || components.len() != product.types.len() {
+                    return None;
+                }
+                for (index, (sub, cell_ty)) in
+                    components.iter().zip(&product.types).enumerate()
+                {
+                    parts.push(Part::Read {
+                        parent,
+                        index: u32::try_from(index).ok()?,
+                    });
+                    reads += 1;
+                    pending.push((sub, cell_ty.clone(), reads));
+                }
+            }
+            Pattern::Record(fields) => {
+                let product = product(set, &ty)?;
+                let names = product.names.as_ref()?;
+                for (name, sub) in fields {
+                    let index = names.iter().position(|cell| cell == name)?;
+                    parts.push(Part::Read {
+                        parent,
+                        index: u32::try_from(index).ok()?,
+                    });
+                    reads += 1;
+                    pending.push((sub, product.types.get(index)?.clone(), reads));
+                }
+            }
+            Pattern::Literal(_) | Pattern::List(_) => return None,
         }
     }
     Some(parts)

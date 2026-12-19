@@ -1,0 +1,12 @@
+id = "V2-TYPE-CONTROL-match-first-arm"
+rule = "V2-TYPE-CONTROL-match-first-arm"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#evaluation: where two arms match the subject, the first runs and the other body does not"
+
+[inputs]
+source = "main.vib"
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

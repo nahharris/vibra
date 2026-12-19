@@ -359,9 +359,8 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
                     subject: Box::new(int(0)),
                     arms: vec![
                         MatchArm {
-                            pattern: Pattern::Literal(
-                                Constant::new(Type::I32, Value::I32(0)).unwrap(),
-                            ),
+                            pattern: Pattern::Discard,
+
                             body: int(1),
                         },
                         MatchArm {

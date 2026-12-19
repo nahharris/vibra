@@ -279,7 +279,7 @@ fn values_alone_and_nested() {
             "do return [x x]",
             "do if Bool.false() then match true case true void case _ void endmatch endif return [x x]",
         );
-        assert_eq!(super::refusal(&checked(&negative).1), form::MATCH);
+        assert_eq!(super::refusal(&checked(&negative).1), form::OTHER_PATTERN);
     }
 }
 
@@ -298,7 +298,7 @@ fn an_if_checks_both_edges_but_runs_only_one() {
     );
     let source = "fn sample returns r: U8 do return if true then 1u8 else
         match false case true 2u8 case _ 3u8 endmatch endif endfn";
-    assert_eq!(super::refusal(&checked(source).1), form::MATCH);
+    assert_eq!(super::refusal(&checked(source).1), form::OTHER_PATTERN);
 }
 
 #[test]
@@ -335,10 +335,10 @@ fn tail_transfer_has_constant_space() {
 }
 
 #[test]
-fn multi_arm_match_in_callee_is_refused() {
+fn a_constant_pattern_in_a_callee_is_refused() {
     let (_, checked) = checked("fn select takes {x: Bool} returns r: U8 do return match x case true 1u8 case false 2u8 endmatch endfn
         fn sample returns r: U8 do return select(Bool.true()) endfn");
-    assert_eq!(super::refusal(&checked), form::MATCH);
+    assert_eq!(super::refusal(&checked), form::OTHER_PATTERN);
 }
 
 const CORE: &str = "
@@ -369,7 +369,7 @@ fn both(source: &str, expected: Value) -> Program {
     );
     assert_eq!(
         super::refusal(&checked(&negative).1),
-        form::MATCH,
+        form::OTHER_PATTERN,
         "{negative}"
     );
     program

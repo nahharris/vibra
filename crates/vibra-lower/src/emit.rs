@@ -9,7 +9,7 @@ use vibra_exec::{
 };
 use vibra_ir::{
     Body, CallTarget, CheckedModuleSet, CheckedProgram, Construction, Expr,
-    FunctionBody, Guard, Node, Pattern, SourceOrigin, Type,
+    FunctionBody, Guard, MatchArm, Node, Pattern, SourceOrigin, Type,
     external::{CompilerIntrinsic, IntegerType, host::HostOp},
 };
 
@@ -93,6 +93,8 @@ struct Frame<'a> {
     /// Set only while lowering the body, never inside either guard.
     exit: Option<(BlockId, Slot)>,
     bindings: BTreeMap<usize, Slot>,
+    /// The join of each `match` of several arms, once a body reaches it.
+    joins: Vec<Option<BlockId>>,
 }
 
 enum Input<'a> {
@@ -125,9 +127,44 @@ enum Task<'a> {
     Else(&'a Node, Slot, BlockId, Option<&'a Node>),
     Join(&'a Node, BlockId),
     Success(BlockId, Open),
-    Matched(&'a Node, Slot, Vec<Slot>, Vec<(usize, Slot)>, &'a Node),
+    /// Installs the bindings, then releases the cells, all but the kept one
+    /// to the free list, and runs the body into the destination.
+    Matched(
+        &'a Node,
+        Slot,
+        Slot,
+        Vec<Slot>,
+        Vec<(usize, Slot)>,
+        &'a Node,
+    ),
+    /// Tries the arm of a `match` at the index.
+    Arm(MatchState<'a>, usize),
+    /// Leaves a matched body for the join of its `match`.
+    ArmEnd(&'a Node, usize),
+    /// The block an arm's failed tests reach: releases the arm's own cells
+    /// and tries the next arm, or stops at an impossible subject.
+    ArmFailed(MatchState<'a>, usize, BlockId, Vec<Slot>),
+    /// Continues at the join of a `match`, if a body reaches it, and frees
+    /// the subject's slot.
+    MatchEnd(usize, Slot),
     Restore(&'a Node, usize, Option<Slot>, Slot),
     Return(&'a Node, Slot),
+}
+
+/// What every arm of one `match` of several arms shares.
+#[derive(Clone, Copy)]
+struct MatchState<'a> {
+    /// The `match`.
+    node: &'a Node,
+    /// The destination of the `match`, which the matched body writes.
+    dst: Slot,
+    /// The slot that holds the subject until an arm consumes it.
+    subject: Slot,
+    /// The subject's expression, which gives its type.
+    subject_node: &'a Node,
+    arms: &'a [MatchArm],
+    /// The index of the `match`'s join in `Frame::joins`.
+    join: usize,
 }
 
 /// Whether the value about to be written is the operand of a `return` with
@@ -207,6 +244,7 @@ impl Frame<'_> {
             carrier,
             exit: None,
             bindings: (0..params).map(|i| (Slot(i).index(), Slot(i))).collect(),
+            joins: Vec::new(),
         };
         if let Some(guard) = entry {
             frame.guard(guard)?;
@@ -264,12 +302,19 @@ impl Frame<'_> {
                     *origin = OriginId(index(origins.len() + offset + 1)?);
                 }
             }
-            if let Terminator::Call { callee, .. } | Terminator::TailCall { callee, .. } =
-                &mut block.term
-                && let Callee::Plan { origin, .. } = callee
-            {
-                // The span of the terminator is the last of the block.
-                *origin = OriginId(index(origins.len() + spans.len())?);
+            // The span of the terminator is the last of the block.
+            let last = OriginId(index(origins.len() + spans.len())?);
+            match &mut block.term {
+                Terminator::Call {
+                    callee: Callee::Plan { origin, .. },
+                    ..
+                }
+                | Terminator::TailCall {
+                    callee: Callee::Plan { origin, .. },
+                    ..
+                }
+                | Terminator::Trap { origin, .. } => *origin = last,
+                _ => {}
             }
             origins.extend(spans);
             blocks.push(block);
@@ -400,7 +445,52 @@ impl Frame<'_> {
                 }
                 self.current = Some(join);
             }
+            // A body that leaves the activation has no edge to the join.
+            // Allocate the join when the first body falls through.
+            Task::ArmEnd(node, join) => {
+                if self.current.is_some() {
+                    let target = match self.joins.get(join).copied().flatten() {
+                        Some(target) => target,
+                        None => {
+                            let target = self.block()?;
+                            *self
+                                .joins
+                                .get_mut(join)
+                                .ok_or(Malformed("missing match join"))? = Some(target);
+                            target
+                        }
+                    };
+                    self.end(&node.origin, Terminator::Jump(target))?;
+                }
+            }
+            Task::ArmFailed(state, arm, fail, cells) => {
+                let node = state.node;
+                self.current = Some(fail);
+                // A test can fail before later cells are read. Drop
+                // reconciles their full and empty states without a read.
+                for slot in cells {
+                    self.emit(node, Inst::Drop { slot });
+                }
+                if arm + 1 < state.arms.len() {
+                    work.push(Task::Arm(state, arm + 1));
+                } else {
+                    // The checker proved the arms cover the subject: a
+                    // subject no arm matches is a defect, never a value.
+                    self.end(
+                        &node.origin,
+                        Terminator::Trap {
+                            trap: vibra_ir::Trap::InvalidCheckedProgram,
+                            origin: OriginId::NONE,
+                        },
+                    )?;
+                }
+            }
+            Task::MatchEnd(join, subject) => {
+                self.current = self.joins.get(join).copied().flatten();
+                self.free.push(subject);
+            }
             _ if self.current.is_none() => {}
+            Task::Arm(state, arm) => self.arm(state, arm, work)?,
             Task::Branch(node, dst, then_branch, alternative) => {
                 let then_block = self.block()?;
                 let else_block = self.block()?;
@@ -417,7 +507,7 @@ impl Frame<'_> {
                 work.push(Task::Else(node, dst, else_block, alternative));
                 work.push(Task::Eval(then_branch, dst));
             }
-            Task::Matched(node, dst, cells, bindings, body) => {
+            Task::Matched(node, dst, kept, cells, bindings, body) => {
                 for (index, src) in bindings {
                     let slot = self.slot()?;
                     self.emit(node, Inst::Move { dst: slot, src });
@@ -426,7 +516,7 @@ impl Frame<'_> {
                 // Drop accepts an empty slot too, including a moved binding.
                 for cell in cells {
                     self.emit(node, Inst::Drop { slot: cell });
-                    if cell != dst {
+                    if cell != kept {
                         self.free.push(cell);
                     }
                 }
@@ -703,6 +793,26 @@ impl Frame<'_> {
                     body,
                 ));
                 work.push(Task::Eval(value, dst));
+            }
+            Expr::Match { subject, arms, .. }
+                if !super::is_one_arm_irrefutable(arms) =>
+            {
+                // The subject is evaluated once into a slot of its own, which
+                // every arm tests in turn and the matched one consumes.
+                let slot = self.slot()?;
+                let join = self.joins.len();
+                self.joins.push(None);
+                work.push(Task::MatchEnd(join, slot));
+                let state = MatchState {
+                    node,
+                    dst,
+                    subject: slot,
+                    subject_node: subject,
+                    arms,
+                    join,
+                };
+                work.push(Task::Arm(state, 0));
+                work.push(Task::Eval(subject, slot));
             }
             Expr::Match { subject, arms, .. } => {
                 let [arm] = arms.as_slice() else {
@@ -1055,7 +1165,90 @@ impl Frame<'_> {
         body: &'n Node,
         work: &mut Vec<Task<'n>>,
     ) -> Result<()> {
-        let mut cells = vec![dst];
+        let Projection {
+            mut cells,
+            bindings,
+            failure,
+            scratch,
+        } = self.project(node, dst, parts)?;
+        cells.extend(scratch);
+        if let Some(fail) = failure {
+            let fallback = fallback.ok_or(Malformed("missing fallback"))?;
+            let success = self
+                .current
+                .replace(fail)
+                .ok_or(Malformed("missing success block"))?;
+            // Keep the reads after the last test on the success edge.
+            let open = std::mem::take(&mut self.open);
+            // A test can fail before later cells are read. Drop reconciles
+            // their full and empty incoming states without a read.
+            for slot in &cells {
+                self.emit(node, Inst::Drop { slot: *slot });
+            }
+            work.push(Task::Matched(node, dst, dst, cells, bindings, body));
+            work.push(Task::Success(success, open));
+            work.push(Task::Return(fallback, dst));
+            work.push(Task::Eval(fallback, dst));
+        } else {
+            work.push(Task::Matched(node, dst, dst, cells, bindings, body));
+        }
+        Ok(())
+    }
+
+    /// Tries the arm `arms[arm]` on the subject in `subject`. Its tests
+    /// branch to a block of this arm alone, which releases what the arm read
+    /// and tries the next arm on the same subject; the bindings are made only
+    /// on the edge where every test held.
+    fn arm<'n>(
+        &mut self,
+        state: MatchState<'n>,
+        arm: usize,
+        work: &mut Vec<Task<'n>>,
+    ) -> Result<()> {
+        let MatchState {
+            node,
+            dst,
+            subject,
+            subject_node,
+            arms,
+            join,
+        } = state;
+        let MatchArm { pattern, body } =
+            arms.get(arm).ok_or(Malformed("missing arm"))?;
+        let parts = layout::pattern_parts(self.program, subject_node, pattern, true)
+            .ok_or(Malformed("unsupported pattern"))?;
+        let Projection {
+            mut cells,
+            bindings,
+            failure,
+            scratch,
+        } = self.project(node, subject, parts)?;
+        // The subject stays for the next arm: only what this arm read and
+        // computed is its own.
+        cells.remove(0);
+        cells.extend(scratch);
+        if let Some(fail) = failure {
+            work.push(Task::ArmFailed(state, arm, fail, cells.clone()));
+        }
+        // An irrefutable arm is the last the checker admits.
+        work.push(Task::ArmEnd(node, join));
+        let mut released = cells.clone();
+        released.push(subject);
+        work.push(Task::Matched(node, dst, subject, released, bindings, body));
+        Ok(())
+    }
+
+    /// Stages the parts of a pattern over the subject in `subject`: the
+    /// cells read, the subject first, the bindings, the block every failed
+    /// test branches to, and the scratch of the tests. The current block is
+    /// the edge on which every test held.
+    fn project(
+        &mut self,
+        node: &Node,
+        subject: Slot,
+        parts: Vec<Part>,
+    ) -> Result<Projection> {
+        let mut cells = vec![subject];
         let mut bindings = Vec::new();
         let mut failure = None;
         let mut scratch = Vec::new();
@@ -1121,27 +1314,19 @@ impl Frame<'_> {
                 }
             }
         }
-        cells.extend(scratch);
-        if let Some(fail) = failure {
-            let fallback = fallback.ok_or(Malformed("missing fallback"))?;
-            let success = self
-                .current
-                .replace(fail)
-                .ok_or(Malformed("missing success block"))?;
-            // Keep the reads after the last test on the success edge.
-            let open = std::mem::take(&mut self.open);
-            // A test can fail before later cells are read. Drop reconciles
-            // their full and empty incoming states without a read.
-            for slot in &cells {
-                self.emit(node, Inst::Drop { slot: *slot });
-            }
-            work.push(Task::Matched(node, dst, cells, bindings, body));
-            work.push(Task::Success(success, open));
-            work.push(Task::Return(fallback, dst));
-            work.push(Task::Eval(fallback, dst));
-        } else {
-            work.push(Task::Matched(node, dst, cells, bindings, body));
-        }
-        Ok(())
+        Ok(Projection {
+            cells,
+            bindings,
+            failure,
+            scratch,
+        })
     }
+}
+
+/// What [`Frame::project`] staged.
+struct Projection {
+    cells: Vec<Slot>,
+    bindings: Vec<(usize, Slot)>,
+    failure: Option<BlockId>,
+    scratch: Vec<Slot>,
 }

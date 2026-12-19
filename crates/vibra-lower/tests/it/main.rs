@@ -16,6 +16,7 @@ mod fixtures;
 mod closed;
 mod guards;
 mod host;
+mod matches;
 mod plans;
 mod products;
 mod programs;
@@ -230,7 +231,7 @@ fn unreachable_forms_do_not_refuse() {
 
     let set = literal_entry.module_set().clone();
     let match_entry = CheckedProgram::for_entry(set, 0).unwrap();
-    assert_eq!(refusal(&match_entry), form::MATCH);
+    assert_eq!(refusal(&match_entry), form::OTHER_PATTERN);
 }
 
 #[test]
@@ -288,8 +289,10 @@ fn slice_irrefutable_let_is_a_one_arm_match_distinguished_from_multi_arm_match()
     );
     assert!(form::SLICE.contains(&form::MATCH_ONE_ARM));
     assert_eq!(refusal(&one_arm), form::OTHER_LITERAL);
-    assert_eq!(refusal(&two_arm), form::MATCH);
-    assert_eq!(refusal(&refutable_one_arm), form::MATCH);
+    // Both are matches of the slice, refused for their literal pattern.
+    assert!(form::SLICE.contains(&form::MATCH));
+    assert_eq!(refusal(&two_arm), form::OTHER_PATTERN);
+    assert_eq!(refusal(&refutable_one_arm), form::OTHER_PATTERN);
     assert_ne!(refusal(&one_arm), refusal(&two_arm));
 }
 

@@ -1,0 +1,12 @@
+id = "V2-TYPE-CONTROL-match-later-arm"
+rule = "V2-TYPE-CONTROL-match-later-arm"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#evaluation: a later arm tests the subject as it was after an earlier arm's nested test failed, and no other body runs"
+
+[inputs]
+source = "main.vib"
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"
