@@ -143,6 +143,9 @@ Building a plan is pure, but selecting which plan to build can carry a bit.
 
 ### One surprising observer in Vibra
 
+See [Who pays and who can observe?](identity.md) for budget isolation,
+identity verification and the allocation experiment.
+
 [Grant limits](../../../spec/03-effects.md#limits) are shared through
 ancestors. Give A and B different directories under a parent with one
 invocation remaining. If A uses its child only when a private bit is set,
