@@ -1,7 +1,9 @@
 # Authentication, authorization and cryptography in Vibra
 
 Unscheduled research · 2026-12-19 · reviewed against `1413e191362a7f4dd9f72aa3c16b587dc2f4785f`.
-Names below are sketches. No release commitment or new syntax.
+**Candidate for v0.0.6, timing and scope TBD.** The [release map](../../README.md)
+assigns no milestone to this work. Names below are sketches. The active
+specification and the blue-sky D5 deferral remain unchanged.
 
 **Start with a protected operation.** Suppose a report service holds write
 access to tenants A and B. Alice may publish only to A. The checker can
@@ -22,6 +24,57 @@ The first two are current mechanisms. The last three are research questions.
 A positive policy answer cannot widen the target's rights. A broad grant
 cannot stand in for the caller's permission. Some applications need no
 principal at all, for example a CLI given a single output directory.
+
+## What belongs in Vibra and what belongs in an application?
+
+**Prioritize a narrow language guarantee.** A programmer should be able to
+process a protected value without accidentally exposing it through a
+return value, an effect or tooling. The application decides who may see
+the result. The compiler and runtime need trustworthy descriptions of
+the inputs, destinations and observers to enforce that decision.
+
+| Concern | Language and checker | Runtime, standard library and trusted adapters | Application and deployment |
+| --- | --- | --- | --- |
+| Authentication | Reuse private representations and typed outcomes | Validate credentials with maintained protocol libraries and bind an opaque session to the channel | Choose issuers, audiences, assurance requirements, session lifetime and revocation policy |
+| Authorization | Reuse effect ceilings, explicit grants and brands | Enforce scope and limits on the bound resource at use | Define principals, tenants, roles, relationships, policy engine and consistency requirements. Keep raw grants behind the operation. |
+| Secret handling | Investigate a transitive ban on encoding protected values and exposing them in generic diagnostics | Provide opaque transformations, protected input and safe trace projections from the first read | Classify data, define authorized audiences and approve deliberate disclosures |
+| Callback confinement | Check effects, captured authority and protected results, including errors and deferred work | Mediate indirect operations and verify dynamic destinations at every execution | Select allowed operations and supply trusted resource-to-audience mappings |
+| Data labels and refinements | Explore proving that every observer satisfies a reader predicate | Supply current facts for checks that depend on live state | Define reader predicates and how facts such as membership are maintained |
+| Cryptography | Reuse types and effects. Keep algorithms out of the grammar. | Use maintained libraries for pure operations and separate grants for protected key operations | Select trust anchors, key purposes, rotation, recovery and storage policies |
+| Budget isolation | Keep ordinary narrowing semantics | Test fixed allocations first. Consider an atomic broker operation for dynamic partitions. | Choose isolation boundaries and provision capacity, including external quotas and audit access |
+
+These are recommended responsibilities. Only the mechanisms identified
+as existing below are assumed available. A trusted adapter may be supplied
+by a deployment. Trusting an adapter requires reviewing its behavior,
+including logs and failures. An interface declaration alone cannot do that.
+
+### Suggested order of investigation
+
+1. **Application fixture today.** Model a two-tenant report service with
+   synthetic identity facts, private brands and test-world grants. Try
+   bypassing the mediator, changing the destination and reusing a plan.
+   Keep authentication protocols and tenant vocabulary in application code.
+2. **First candidate for language work.** Test opaque secrets with pure
+   transformations, protected results and trusted delivery. Include
+   compiler diagnostics, provider traces and assertion failures. A private
+   wrapper that still encodes its contents fails this test.
+3. **Expand only on evidence.** If handlers need multiple effects inside
+   callbacks, evaluate capture checking and runtime mediation. If fixed
+   allocations cannot support dynamic admission, evaluate partitioning.
+   If useful safe flows are rejected, try refinement-backed audience
+   checks before committing to general label syntax or automated repair.
+
+### Research and reproducible examples
+
+| Question | Read | Run with Python 3 from this directory |
+| --- | --- | --- |
+| When does an approval go stale? | [Authorization at use](#why-the-check-belongs-inside-the-operation) | `python -B authority.py` |
+| Can refinements express confidentiality? | [Labels, prior D5 decision and two-run criterion](labels.md) | Proposed checker experiment only |
+| Can an opaque callback leak through a captured grant or plan? | [Lifty and callback confinement](lifty.md) | `python -B callbacks.py` |
+| How do we bind identity and prevent quota leaks? | [Identity and budget isolation](identity.md) | `python -B budgets.py` |
+
+The scripts exercise small models with synthetic inputs. They neither
+authenticate real users nor establish a security guarantee for Vibra.
 
 ## What we can try with existing semantics
 
