@@ -1455,3 +1455,128 @@ fn linked_hand_built_roots_agree_with_the_stepper() {
     );
     std::fs::remove_dir_all(&directory).expect("the executables are removed");
 }
+
+/// 07 "Case operations and inputs": a hand-built `interpret` root that traps
+/// is observed as verdict `unknown` with the trap's diagnostic on the
+/// stepper and on Windows, at both quotas. A case that expects a result
+/// from it differs at the verdict.
+#[test]
+fn a_hand_built_root_that_traps_is_unknown_on_the_stepper_and_windows() {
+    let origins = [SourceOrigin::new("main.vib", ByteSpan::new(3, 9))];
+    let program = hand_program(
+        1,
+        vec![block(
+            Vec::new(),
+            Terminator::Trap {
+                trap: Trap::InvalidHostValue,
+                origin: OriginId(1),
+            },
+        )],
+    )
+    .with_origins(origins.to_vec());
+    let checked = returning("U8");
+    let rendering =
+        Rendering::at(checked.module_set(), &Type::U8).expect("U8 is converted");
+
+    let expects_result = with_result(
+        "V2-RUNTIME-root-trap-expects-result",
+        "fn main returns r: U8 do return 7u8 endfn\n",
+        U8_SEVEN,
+    );
+    let expects_result = only(&expects_result);
+
+    for &quota in Quota::ALL {
+        let checkpoints = match quota {
+            Quota::Unbounded => UNBOUNDED,
+            Quota::One => 1,
+        };
+        let code = Evaluator::from_verified(verified(&program).expect("it verifies"))
+            .unwrap_or_else(|error| panic!("{error:?}"));
+        let root = code.root(checkpoints).expect("the entry takes nothing");
+        let frame = stepper_frame(&root, INTERPRET_BUDGET).expect("a frame");
+        let observation =
+            frame_observation(&frame, &rendering, Vec::new()).expect("observed");
+        assert_trap_observation(&observation, quota, "stepper");
+        let mismatch =
+            compare_observation(expects_result, Executor::Stepper, quota, &observation)
+                .expect("the run compares")
+                .expect("the run differs");
+        assert_eq!(mismatch.difference.path, "verdict", "stepper at {quota}");
+    }
+
+    let target = match native_target() {
+        Ok(target) => target,
+        Err(reason) => {
+            return crate::differential::not_run(
+                "a_hand_built_root_that_traps_is_unknown_on_the_stepper_and_windows",
+                reason,
+            );
+        }
+    };
+    let toolchain = Toolchain::from_machine().expect("the linker of this machine");
+    let archive = archive(ArchiveProfile::Harness).expect("the harness archive");
+    let directory = scratch_directory("hand-built-trap-root");
+    let options = BuildOptions {
+        triple: target.triple().to_owned(),
+        toolchain,
+        archive,
+        work_dir: directory.join("work"),
+        output: directory.join("trap.exe"),
+    };
+    let built = build_root_program(&program, RootKind::Expression, "trap", &options)
+        .unwrap_or_else(|error| panic!("{error}"));
+    for &quota in Quota::ALL {
+        let observation = run_native_root(
+            &built.executable,
+            &rendering,
+            Vec::new(),
+            quota,
+            DEFAULT_DEADLINE,
+        )
+        .unwrap_or_else(|error| panic!("native at {quota}: {error}"));
+        assert_trap_observation(&observation, quota, "native");
+        let mismatch =
+            compare_observation(expects_result, Executor::Native, quota, &observation)
+                .expect("the run compares")
+                .expect("the run differs");
+        assert_eq!(mismatch.difference.path, "verdict", "native at {quota}");
+    }
+    std::fs::remove_dir_all(&directory).expect("the executable is removed");
+}
+
+fn assert_trap_observation(observation: &Observation, quota: Quota, executor: &str) {
+    assert_eq!(
+        observation.verdict,
+        Verdict::Unknown,
+        "{executor} at {quota}"
+    );
+    assert_eq!(observation.host_event, None, "{executor} at {quota}");
+    assert_eq!(observation.document, None, "{executor} at {quota}");
+    let diagnostics = observation
+        .diagnostics
+        .as_deref()
+        .unwrap_or_else(|| panic!("{executor} at {quota}: diagnostics"));
+    let [diagnostic] = diagnostics else {
+        panic!("{executor} at {quota}: {diagnostics:?}")
+    };
+    assert_eq!(
+        diagnostic.code().as_atom(),
+        "@runtime.invalidHostValue",
+        "{executor} at {quota}"
+    );
+    assert_eq!(
+        diagnostic.level(),
+        vibra_diagnostics::Level::Error,
+        "{executor} at {quota}"
+    );
+    assert_eq!(
+        diagnostic.source_id(),
+        Some("main.vib"),
+        "{executor} at {quota}"
+    );
+    assert_eq!(
+        diagnostic.primary_span(),
+        ByteSpan::new(3, 9),
+        "{executor} at {quota}"
+    );
+}

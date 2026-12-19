@@ -453,6 +453,42 @@ fn a_reader_case_declares_exactly_one_document() {
     assert!(error_of(&two).contains("exactly one document"));
 }
 
+/// The successor of `the_world_path_is_a_relative_vibon_file_of_the_case`:
+/// the world path of a case is a relative file of the case, outside the
+/// source tree, never absolute and never through a parent. No extension is
+/// required.
+#[test]
+fn the_world_path_is_a_relative_file_of_the_case() {
+    let base = manifest_of_operation("workspaceRun");
+    let with_world = |world: &str| {
+        base.replace(
+            "[inputs]\n",
+            &format!("[inputs]\nhostWorld = \"{world}\"\n"),
+        )
+    };
+
+    for accepted in ["world.vibon", "world", "worlds/host"] {
+        let case = CaseManifest::from_str(&with_world(accepted))
+            .unwrap_or_else(|error| panic!("{accepted}: {error}"));
+        assert_eq!(case.inputs.host_world.as_deref(), Some(accepted));
+    }
+
+    for refused in [
+        "/world.vibon",
+        "C:/world.vibon",
+        "../world.vibon",
+        "workspace/../world.vibon",
+        "workspace/world.vibon",
+    ] {
+        let error = error_of(&with_world(refused));
+        assert!(
+            error.contains("relative file of the case")
+                || error.contains("must not be inside the confined tree"),
+            "{refused}: {error}"
+        );
+    }
+}
+
 /// 07 "Case operations and inputs": "`workspaceRun` and `workspaceTest` may name
 /// one `@hostWorld.v2` document". Every other operation refuses one, and neither
 /// of the two needs one.

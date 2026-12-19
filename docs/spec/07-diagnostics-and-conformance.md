@@ -571,7 +571,9 @@ this specification. They are never regenerated from an engine's output.
   as for the [command status](05-tooling.md#versioned-envelope-and-results);
   and `refuted` otherwise. An `interpret` run that ends in a host event is
   `unknown`, and the case observes the event and its diagnostic, which has
-  no location.
+  no location. An `interpret` run that ends in a trap is `unknown`, and the
+  case observes the trap's diagnostic by its code, its level and its origin,
+  and no result.
 - `workspaceRun` and `workspaceTest` may name one `@hostWorld.v2`
   document, inside the case directory and outside the source tree. Without
   it the default deterministic world applies. Every test and every executor

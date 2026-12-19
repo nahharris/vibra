@@ -451,4 +451,3 @@ suite	each_operation_lowers_balanced_and_answers_in_both_executors	gap	gap	gap	v
 suite	division_and_remainder_test_the_divisor_and_trap_with_no_origin	gap	gap	gap	v0.0.3-m1
 suite	a_zero_divisor_traps_in_every_executor_for_every_type	gap	gap	gap	v0.0.3-m1
 suite	the_checker_still_rejects_what_has_no_such_operation	gap	gap	gap	v0.0.3-m1
-suite	the_world_path_is_a_relative_vibon_file_of_the_case	gap	gap	gap	v0.0.3-m1

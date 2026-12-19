@@ -7,7 +7,9 @@
 //! parameters in the reference interpreter, and the case observes the
 //! `@value.v2` document of the result. A run that ends with a host event
 //! establishes no result: its verdict is `unknown`, and it observes the
-//! event and its diagnostic.
+//! event and its diagnostic. A run that ends in a trap is `unknown`, and
+//! the case observes the trap's diagnostic by its code, its level and its
+//! origin, and no result.
 
 use vibra_diagnostics::{Diagnostic, DiagnosticCode, only_unavailable};
 use vibra_interp::{MemoryBudget, RuntimeError};
@@ -69,6 +71,50 @@ fn unshowable(error: &RuntimeError, origin: &SourceOrigin) -> Diagnostic {
         .with_source_id(origin.source_id())
 }
 
+/// Observes one interpretation of an `interpret` case: the check, then the
+/// run when the check accepted the source and it has an entry.
+///
+/// # Errors
+///
+/// [`HandlerError`] when a run that returned has no root function, and when
+/// the run ended in a way this handler does not observe.
+pub fn observe_interpretation(
+    outcome: &vibra_types::Interpretation,
+) -> Result<CaseObservation, HandlerError> {
+    let check = &outcome.check;
+    let mut observation = CaseObservation::new(check_verdict(check.diagnostics()));
+    observation.diagnostics = check.diagnostics().to_vec();
+    match &outcome.run {
+        None => {}
+        Some(Ok(execution)) => observation.result = Some(execution.canonical.clone()),
+        Some(Err(error)) if error.is_host_event() => {
+            observation.verdict = Verdict::Unknown;
+            observation.host_event = Some(error.code());
+            observation.diagnostics.push(error.diagnostic());
+        }
+        Some(Err(error)) if error.code() == DiagnosticCode::ToolUnsupportedValue => {
+            let root = check
+                .module_set()
+                .zip(check.entry())
+                .and_then(|(set, entry)| set.functions().get(entry))
+                .ok_or_else(|| {
+                    HandlerError::new("a run that returned has a root function")
+                })?;
+            observation
+                .diagnostics
+                .push(unshowable(error, &root.origin));
+        }
+        Some(Err(error)) if error.trap().is_some() => {
+            observation.verdict = Verdict::Unknown;
+            observation.diagnostics.push(error.diagnostic());
+        }
+        Some(Err(error)) => {
+            return Err(HandlerError::new(unobserved_ending(error.code())));
+        }
+    }
+    Ok(observation)
+}
+
 /// The `interpret` handler: checks the case's source and runs it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct InterpretHandler;
@@ -84,35 +130,6 @@ impl ProfileHandler for InterpretHandler {
         })?;
         let source = case.read_file(source_id)?;
         let outcome = interpret(source_id, &source, INTERPRET_BUDGET);
-        let check = &outcome.check;
-        let mut observation = CaseObservation::new(check_verdict(check.diagnostics()));
-        observation.diagnostics = check.diagnostics().to_vec();
-        match outcome.run {
-            None => {}
-            Some(Ok(execution)) => observation.result = Some(execution.canonical),
-            Some(Err(error)) if error.is_host_event() => {
-                observation.verdict = Verdict::Unknown;
-                observation.host_event = Some(error.code());
-                observation.diagnostics.push(error.diagnostic());
-            }
-            Some(Err(error))
-                if error.code() == DiagnosticCode::ToolUnsupportedValue =>
-            {
-                let root = check
-                    .module_set()
-                    .zip(check.entry())
-                    .and_then(|(set, entry)| set.functions().get(entry))
-                    .ok_or_else(|| {
-                        HandlerError::new("a run that returned has a root function")
-                    })?;
-                observation
-                    .diagnostics
-                    .push(unshowable(&error, &root.origin));
-            }
-            Some(Err(error)) => {
-                return Err(HandlerError::new(unobserved_ending(error.code())));
-            }
-        }
-        Ok(observation)
+        observe_interpretation(&outcome)
     }
 }

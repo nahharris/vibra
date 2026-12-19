@@ -1301,17 +1301,20 @@ pub fn compare_for(
 /// `Ok(Some(mismatch))` naming `executor`, `quota`, and the first differing
 /// field when any declared expectation disagrees. For the stepper and native
 /// code `Ok(None)` also says that a document was compared, or that the run
-/// ended in the host event the case expects and so has no value to compare:
-/// the interpreter alone is held to no more than what a case declares.
+/// ended in the host event the case expects, or in a trap, and so has no
+/// value to compare: the interpreter alone is held to no more than what a
+/// case declares.
 ///
 /// # Errors
 ///
 /// Returns an error message when `case` declares no document and `executor` is
-/// not the interpreter, unless the case expects a host event and the
-/// observation has no document; when reading a declared snapshot file fails,
-/// and when a compared document is invalid under its schema or VIBON grammar.
-/// The error comes before any field is compared, and an observation without
-/// the document its case declares differs at the document.
+/// not the interpreter, unless the case expects a host event, or the
+/// observation is a trap, and the observation has no document; when reading
+/// a declared snapshot file fails, and when a compared document is invalid
+/// under its schema or VIBON grammar. The error comes before any field is
+/// compared, except that a trap whose verdict differs from the case's is
+/// reported at the verdict; otherwise an observation without the document
+/// its case declares differs at the document.
 pub fn compare_observation(
     case: &Case,
     executor: Executor,
@@ -1327,16 +1330,27 @@ pub fn compare_observation(
         }))
     };
 
+    // A trap establishes no result. A case that expects another verdict
+    // differs there, before the missing document of a result it declared.
+    if ended_in_trap(observation) && expected.verdict != observation.verdict {
+        return mismatch(Difference {
+            path: "verdict".to_owned(),
+            expected: Some(expected.verdict.to_string()),
+            observed: Some(observation.verdict.to_string()),
+        });
+    }
+
     // What there is to compare is settled before any field is: a run that
     // cannot be compared is an error whatever else it differs in, and a run
     // without the document its case declares differs at the document.
     let declared = match expected_document_spec(case) {
         Some((key, Some(path))) => Some((key, path)),
         _ if executor == Executor::Interpreter => None,
-        // The ending is explicit: the host event the case expects, compared
-        // below, and a host event establishes no value.
+        // The ending is explicit: the host event the case expects, or a
+        // trap, compared below, and neither establishes a value.
         Some((_, None))
-            if expected.host_event.is_some() && observation.document.is_none() =>
+            if observation.document.is_none()
+                && (expected.host_event.is_some() || ended_in_trap(observation)) =>
         {
             None
         }
@@ -1761,6 +1775,23 @@ where
 /// The key under which a case of this operation declares the document of its
 /// run, and the path it declares, if it does. `None` for an operation whose
 /// cases run nothing.
+/// Whether `observation` is a trap: verdict `unknown`, no host event, no
+/// document, and a trap diagnostic.
+fn ended_in_trap(observation: &Observation) -> bool {
+    observation.document.is_none()
+        && observation.host_event.is_none()
+        && observation.verdict == Verdict::Unknown
+        && observation.diagnostics.as_ref().is_some_and(|diagnostics| {
+            diagnostics.iter().any(|diagnostic| {
+                matches!(
+                    diagnostic.code(),
+                    DiagnosticCode::RuntimeInvalidCheckedProgram
+                        | DiagnosticCode::RuntimeInvalidHostValue
+                )
+            })
+        })
+}
+
 fn expected_document_spec(case: &Case) -> Option<(&'static str, Option<&str>)> {
     let expect = &case.manifest().expectations;
     match case.manifest().operation {

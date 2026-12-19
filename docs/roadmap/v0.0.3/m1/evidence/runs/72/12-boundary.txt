@@ -1,0 +1,54 @@
+   Compiling vibra-conformance v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-72\crates\vibra-conformance)
+    Finished `test` profile [optimized + debuginfo] target(s) in 13.47s
+     Running tests\it\main.rs (target\debug\deps\it-afd413e1cad971b1.exe)
+
+running 46 tests
+test ambient_reads::an_ambient_read_is_reported_and_comments_and_test_modules_are_not ... ok
+test ambient_reads::atk_ambient_read_outside_system ... ok
+test architecture_boundary::a_missing_crate_is_reported ... ok
+test architecture_boundary::a_disallowed_vibra_ir_module_in_the_bridge_is_reported ... ok
+test ambient_reads::atk_read_after_a_test_only_item ... ok
+test architecture_boundary::an_unused_permitted_arrow_is_reported ... ok
+test architecture_boundary::a_host_context_impl_outside_tests_is_reported ... ok
+test architecture_boundary::a_v1_reference_is_found_in_manifest_source_and_lock ... ok
+test architecture_boundary::a_test_edge_that_becomes_a_production_edge_is_seen ... ok
+test architecture_boundary::a_thread_or_clock_reference_in_the_actor_kernel_is_reported ... ok
+test architecture_boundary::a_filesystem_reference_is_reported ... ok
+test architecture_boundary::an_undescribed_crate_is_reported ... ok
+test architecture_boundary::a_forbidden_arrow_is_reported ... ok
+test architecture_boundary::disguised_dependency_and_alias_violations_are_reported ... ok
+test ambient_reads::the_emitter_the_checker_and_the_interpreter_are_scanned ... ok
+test ambient_reads::the_build_driver_reads_the_machine_in_one_module ... ok
+test architecture_boundary::a_test_edge_is_no_production_edge ... ok
+test architecture_boundary::the_actor_kernel_has_no_unsafe_no_thread_and_no_clock ... ok
+test ambient_reads::the_host_system_drivers_read_the_process ... ok
+test architecture_boundary::the_interpreter_and_the_checker_do_not_reach_the_host ... ok
+test ambient_reads::the_runner_starts_only_the_executable_of_a_case ... ok
+test architecture_boundary::the_unsafe_scan_reads_code_only ... ok
+test architecture_boundary::the_workspace_excludes_the_archived_tree ... ok
+test architecture_boundary::every_crate_directory_has_exactly_one_row ... ok
+test architecture_boundary::the_unsafe_crates_restate_the_workspace_lints ... ok
+test architecture_boundary::the_lock_file_holds_one_cranelift_and_the_generator_pins_it ... ok
+test diagnostic_registry::every_domain_is_the_first_component_of_its_code_with_the_specified_counts ... ok
+test diagnostic_registry::no_code_is_spelled_with_a_hyphen ... ok
+test diagnostic_registry::the_registry_and_the_specification_table_have_the_same_codes ... ok
+test diagnostic_registry::two_codes_have_fix_capability_safe_and_every_other_none ... ok
+test architecture_boundary::no_crate_depends_on_the_archived_tree ... ok
+test architecture_boundary::only_codegen_depends_on_cranelift ... ok
+test diagnostic_registry::the_registry_is_in_specification_table_order ... ok
+test architecture_boundary::the_bridge_carries_no_compiler_ir ... ok
+test architecture_boundary::the_dependency_graph_is_acyclic_and_cli_and_workspace_reach_no_native_crate ... ok
+test architecture_boundary::a_hostless_crate_depending_on_the_host_is_reported ... ok
+test ambient_reads::the_host_reads_ambient_state_only_in_its_system_drivers ... ok
+test ambient_reads::the_tooling_exceptions_and_the_provider_crate_exist_and_the_provider_does_read ... ok
+test architecture_boundary::workspace_matches_the_declared_architecture ... ok
+test architecture_boundary::atk_native_authority_single_path ... ok
+test architecture_boundary::every_platform_decision_of_a_test_reads_the_capability ... ok
+test architecture_boundary::semantic_crates_do_not_touch_the_filesystem ... ok
+test architecture_boundary::shipped_crates_do_not_depend_on_their_build_checkout ... ok
+test ambient_reads::no_crate_that_checks_lowers_or_executes_a_program_reads_ambient_state ... ok
+test architecture_boundary::no_v1_crates_remain ... ok
+test architecture_boundary::only_the_bridge_and_the_file_scope_adapter_contain_unsafe ... ok
+
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 205 filtered out; finished in 0.50s
+

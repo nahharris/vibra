@@ -206,6 +206,10 @@ const HOMES: &[(&str, &[&str])] = &[
         &["linked_hand_built_roots_agree_with_the_stepper"],
     ),
     (
+        "the_world_path_is_a_relative_vibon_file_of_the_case",
+        &["the_world_path_is_a_relative_file_of_the_case"],
+    ),
+    (
         "a_link_failure_reports_the_command_and_the_linker_output",
         &["a_link_that_fails_has_its_status_and_output_and_leaves_no_executable"],
     ),

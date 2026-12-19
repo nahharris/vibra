@@ -289,5 +289,5 @@ The final row requires every branch of this graph.
 | 69 | X3-13 | [Descriptor rulings](steps/69.md) | 01 | landed | [evidence](evidence/runs/69/summary.txt) |
 | 70 | X3-13 | [Depth closure](steps/70.md) | 69 | landed | [evidence](evidence/runs/70/summary.txt) |
 | 71 | X3-18 | [Unshowable expectation](steps/71.md) | 01 | landed | [evidence](evidence/runs/71/summary.txt) |
-| 72 | X3-18 | [Interpret endings](steps/72.md) | 03, 71 | not started | — |
+| 72 | X3-18 | [Interpret endings](steps/72.md) | 03, 71 | landed | [evidence](evidence/runs/72/summary.txt) |
 | 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67 | not started | — |
