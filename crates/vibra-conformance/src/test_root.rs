@@ -314,7 +314,7 @@ fn rendered(
                 origin.span()
             ))
         })?;
-    let rendering = Rendering::at(&plan.set, ty)?;
+    let rendering = Rendering::at(&plan.set, ty)?.over(&plan.lowered);
     let encoded = |tree: &Tree| {
         let value = rendering.value(tree)?;
         encode_value(&value, ty, plan.set.types()).map_err(|error| RootError::Misfit {

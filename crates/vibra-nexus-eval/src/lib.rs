@@ -489,6 +489,7 @@ impl<'p> Evaluator<'p> {
                     ObjectKind::Record => kind::RECORD,
                     ObjectKind::Enum => kind::VARIANT,
                     ObjectKind::Wrapper => kind::WRAPPER,
+                    ObjectKind::Interface => kind::INTERFACE,
                     // The sealed kind, which verification rejects: no
                     // instruction makes a grant.
                     _ => return Err(defect(ctx)),

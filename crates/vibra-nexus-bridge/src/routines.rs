@@ -46,8 +46,8 @@ use vibra_nexus::reply::ReplyShape;
 use vibra_nexus::{Cell, Context, Halt};
 
 use crate::abi::{
-    CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, KIND_LIST, KIND_RECORD, KIND_TUPLE,
-    KIND_VARIANT, KIND_WRAPPER, NexusContext, STATUS_CONTINUE, STATUS_DONE,
+    CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, KIND_INTERFACE, KIND_LIST, KIND_RECORD,
+    KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER, NexusContext, STATUS_CONTINUE, STATUS_DONE,
     STATUS_EXHAUSTED, STATUS_FAILED, STATUS_PROCEED, STATUS_TRAP, decode_scalar_op,
     trap_of_number,
 };
@@ -418,6 +418,7 @@ const fn object_kind(code: u32) -> Option<u8> {
         KIND_RECORD => Some(kind::RECORD),
         KIND_VARIANT => Some(kind::VARIANT),
         KIND_WRAPPER => Some(kind::WRAPPER),
+        KIND_INTERFACE => Some(kind::INTERFACE),
         _ => None,
     }
 }

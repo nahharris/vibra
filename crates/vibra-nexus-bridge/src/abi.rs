@@ -198,6 +198,9 @@ pub const KIND_RECORD: u32 = 2;
 pub const KIND_VARIANT: u32 = 3;
 /// `nexus_build` kind: wrapper.
 pub const KIND_WRAPPER: u32 = 4;
+/// `nexus_build` kind: interface value (the held value, then the descriptor
+/// of its type).
+pub const KIND_INTERFACE: u32 = 5;
 
 /// `nexus_trap` number: the trap of a program the toolchain should have
 /// refused.

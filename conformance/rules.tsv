@@ -613,6 +613,9 @@ V2-TYPE-INTERFACE-widen-container	active	02-type-system.md#widening
 V2-TYPE-INTERFACE-widen-inferred-not-written	active	02-type-system.md#widening
 V2-TYPE-INTERFACE-widen-atom	active	02-type-system.md#widening
 V2-TYPE-INTERFACE-any	active	02-type-system.md#interface-values
+V2-TYPE-INTERFACE-any-holds-u8	active	02-type-system.md#interface-values
+V2-TYPE-INTERFACE-any-list-held-types	active	02-type-system.md#interface-values
+V2-TYPE-INTERFACE-any-after-call	active	02-type-system.md#interface-values
 V2-TYPE-INTERFACE-equatable-tuple	active	02-type-system.md#dict-keys-equality-and-order
 V2-TYPE-GENERIC-bound-satisfied	active	02-type-system.md#bounds
 V2-TYPE-GENERIC-bound-unsatisfied	active	02-type-system.md#bounds

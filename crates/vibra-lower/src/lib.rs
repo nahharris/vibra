@@ -99,6 +99,8 @@ forms! {
         RETURN = "Expr::Return";
         /// A `try`.
         TRY = "Expr::Try";
+        /// A value of a closed type widened to an interface value type.
+        WIDEN_TO_INTERFACE = "Expr::WidenToInterface";
         /// An atom-singleton value widened to `Atom`.
         WIDEN_ATOM = "Expr::WidenAtom";
         /// The callee's default for a labelled argument not written.
@@ -150,8 +152,6 @@ forms! {
         FIELD = "Expr::Field";
         /// A lookup by application.
         LOOKUP = "Expr::Lookup";
-        /// A value widened to an interface value type.
-        WIDEN_TO_INTERFACE = "Expr::WidenToInterface";
         /// The construction of a dict.
         CONSTRUCTION_DICT = "Construction::Dict";
         /// A call of a callable value.
@@ -169,6 +169,9 @@ forms! {
         PRODUCT_PLAN = "plan held in a product";
         /// A contract call that cannot name a single member statically.
         DYNAMIC_CONTRACT = "non-static contract call";
+        /// A widening to an interface value type of a value whose type is open
+        /// in a type parameter of its activation.
+        OPEN_WIDENING = "widening of an open held type";
         /// An intrinsic application or body outside the execution rows.
         OTHER_INTRINSIC = "unsupported intrinsic";
         /// A host member outside the execution rows, or whose checked error type
@@ -278,8 +281,9 @@ pub fn lower(program: &CheckedProgram) -> Result<Program, LowerError> {
 ///
 /// The table is a function of the program. A type is interned with
 /// [`TypeInterner`], which gives a component an index before the type that
-/// holds it, and the types are interned in a fixed order: the result type of
-/// the root is the one type of this table. Only a closed type is interned,
+/// holds it, and the types are interned in a fixed order: the held type of
+/// each widening to an interface value type, in the order the functions are
+/// emitted, then the result type of the root. Only a closed type is interned,
 /// one that mentions no type parameter.
 ///
 /// # Errors
@@ -288,7 +292,8 @@ pub fn lower(program: &CheckedProgram) -> Result<Program, LowerError> {
 /// function with a result and for a result type that is not closed or that
 /// the table cannot hold.
 pub fn lower_root(program: &CheckedProgram) -> Result<(Program, TypeRef), LowerError> {
-    let lowered = lower(program)?;
+    let mut interner = TypeInterner::new();
+    let lowered = lower_into(program, &[], || {}, &mut interner)?;
     let signature = program
         .module_set()
         .functions()
@@ -299,7 +304,6 @@ pub fn lower_root(program: &CheckedProgram) -> Result<(Program, TypeRef), LowerE
         Some(Type::Proc(signature)) => &signature.result,
         _ => return Err(LowerError::Malformed("the root is no function")),
     };
-    let mut interner = TypeInterner::new();
     let index = interner.intern(result).map_err(|_| {
         LowerError::Malformed("the result type of the root is not held")
     })?;
@@ -337,10 +341,24 @@ fn lower_counted(
     leaves: &[&str],
     allocated: impl FnMut(),
 ) -> Result<Program, LowerError> {
+    let mut types = TypeInterner::new();
+    let lowered = lower_into(program, leaves, allocated, &mut types)?;
+    let (nodes, heads) = types.finish();
+    Ok(lowered.with_types(nodes, heads))
+}
+
+/// [`lower_with_leaves`] without its type table: the types the functions
+/// name are interned in `types`, in the order the functions are emitted.
+fn lower_into(
+    program: &CheckedProgram,
+    leaves: &[&str],
+    allocated: impl FnMut(),
+    types: &mut TypeInterner,
+) -> Result<Program, LowerError> {
     let bodies = program.reachable();
     preflight(program, &bodies, Roots::Entry)?;
     let params = entry_params(program, leaves)?;
-    let lowered = emit::program(program, &bodies, allocated)?;
+    let lowered = emit::program(program, &bodies, allocated, types)?;
     Ok(lowered.with_entry_params(params))
 }
 
@@ -373,7 +391,10 @@ pub fn lower_tests(program: &CheckedProgram) -> Result<Program, LowerError> {
             ));
         }
     }
-    emit::program(program, &bodies, || {})
+    let mut types = TypeInterner::new();
+    let lowered = emit::program(program, &bodies, || {}, &mut types)?;
+    let (nodes, heads) = types.finish();
+    Ok(lowered.with_types(nodes, heads))
 }
 
 /// Whether `assert.equal` at `ty` is lowered: whether the process compares two
@@ -813,7 +834,15 @@ impl<'p> Walk<'p> {
                 value,
                 value_type: _,
             } => {
-                items.extend([form(form::WIDEN_TO_INTERFACE), Item::Node(value)]);
+                items.push(form(form::WIDEN_TO_INTERFACE));
+                // The descriptor of the held type is a node of the program's
+                // table, which holds closed types alone.
+                if layout::type_of(self.set, value)
+                    .is_some_and(|held| !held.is_closed())
+                {
+                    items.push(form(form::OPEN_WIDENING));
+                }
+                items.push(Item::Node(value));
             }
             Expr::WidenAtom(value) => {
                 items.extend([form(form::WIDEN_ATOM), Item::Node(value)]);

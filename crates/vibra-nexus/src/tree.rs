@@ -72,7 +72,8 @@ pub fn walk(store: &Store, root: Cell, limit: usize) -> Result<Tree, WalkError> 
                     | kind::DICT
                     | kind::RECORD
                     | kind::VARIANT
-                    | kind::WRAPPER) => {
+                    | kind::WRAPPER
+                    | kind::INTERFACE) => {
                         let first = nodes.len();
                         let len = store.len(value)?;
                         // Held to the limit before a node is made for a cell.
@@ -381,7 +382,7 @@ mod tests {
         store.release(text).unwrap();
         assert_eq!(walk(&store, Cell::reference(text)), Err(WalkError::Fault));
         // A kind after the last one, in the cells layout.
-        let unknown = store.alloc(12, STRIDE_CELLS, 0, 0).unwrap();
+        let unknown = store.alloc(13, STRIDE_CELLS, 0, 0).unwrap();
         assert_eq!(
             walk(&store, Cell::reference(unknown)),
             Err(WalkError::Fault)

@@ -38,10 +38,12 @@ pub(super) fn is_bool(set: &CheckedModuleSet, ty: &Type) -> bool {
 
 /// Whether the process compares two values of `ty` kind by kind, as the
 /// value walk reads them, and so as their canonical encodings compare: `U8`,
-/// `Void`, and the library's `Bool` and `Str`.
+/// `Void`, the library's `Bool` and `Str`, and an interface value type, whose
+/// values are equal when their descriptors are one index and their held
+/// values are equal.
 pub(super) fn observed(set: &CheckedModuleSet, ty: &Type) -> bool {
     match ty {
-        Type::U8 | Type::Void => true,
+        Type::U8 | Type::Void | Type::Any | Type::Interface(..) => true,
         Type::Declared(id, arguments) if arguments.is_empty() => matches!(
             set.library().library_of(id),
             Some(Library::Bool | Library::Str)
@@ -432,6 +434,197 @@ pub(super) fn entry_leaves(
             Some(Some((case(set, ty, "some")?.0, case(set, ty, "none")?.0)))
         })
         .collect()
+}
+
+/// The type a callable of type `callee` gives where it is applied: its
+/// result, or the plan the application of a procedure builds.
+fn applied(callee: &Type) -> Option<Type> {
+    match callee {
+        Type::Fn(signature) => Some(signature.result.clone()),
+        Type::Proc(signature) => Some(Type::Intent(Box::new(IntentType {
+            result: signature.result.clone(),
+            effects: signature.effects.clone(),
+        }))),
+        _ => None,
+    }
+}
+
+/// The type of a call's callee at the call's substitution.
+fn callee_type(set: &CheckedModuleSet, target: &CallTarget) -> Option<Type> {
+    match target {
+        CallTarget::Direct {
+            function,
+            type_arguments,
+        } => {
+            let signature = &set.functions().get(*function)?.signature;
+            Some(signature.type_info().instantiate(type_arguments))
+        }
+        CallTarget::Value(callee) => type_of(set, callee),
+        CallTarget::Contract(call) => {
+            let member = set
+                .interfaces()
+                .get(&call.interface)?
+                .member(&call.member)?;
+            let mut binders = call.arguments.clone();
+            binders.extend_from_slice(&call.member_arguments);
+            Some(member.signature.type_info().substitute(&Substitution {
+                binders: &binders,
+                self_type: Some(&call.receiver),
+                associated: Some(&call.choices),
+            }))
+        }
+    }
+}
+
+/// The static type of `node`, open in the type parameters of its
+/// activation: the type a widening of the node holds. Every node of a checked
+/// program has one, and the operands it depends on are followed with a work
+/// list. `None` for a node that is not what the checker produces.
+pub(super) fn type_of(set: &CheckedModuleSet, node: &Node) -> Option<Type> {
+    /// What is left to work out once the type of an operand is known.
+    enum Pending<'n> {
+        Else(&'n Node),
+        Field(&'n str),
+        Lookup,
+        Try,
+        Applied,
+        Awaited,
+    }
+    let library = set.library();
+    let mut pending = Vec::new();
+    let mut expr = &node.expr;
+    loop {
+        let mut ty = loop {
+            match expr {
+                Expr::Sequence(statements) => expr = &statements.last()?.expr,
+                Expr::Let { body, .. } | Expr::LetElse { body, .. } => {
+                    expr = &body.expr;
+                }
+                Expr::If {
+                    then_branch,
+                    else_branch: Some(else_branch),
+                    ..
+                } => {
+                    pending.push(Pending::Else(else_branch));
+                    expr = &then_branch.expr;
+                }
+                Expr::Field { record, field } => {
+                    pending.push(Pending::Field(field));
+                    expr = &record.expr;
+                }
+                Expr::Lookup { collection, .. } => {
+                    pending.push(Pending::Lookup);
+                    expr = &collection.expr;
+                }
+                Expr::Try(value) => {
+                    pending.push(Pending::Try);
+                    expr = &value.expr;
+                }
+                Expr::Call {
+                    target: CallTarget::Value(callee),
+                    ..
+                }
+                | Expr::TailCall {
+                    target: CallTarget::Value(callee),
+                    ..
+                } => {
+                    pending.push(Pending::Applied);
+                    expr = &callee.expr;
+                }
+                Expr::Await { plan } => {
+                    pending.push(Pending::Awaited);
+                    expr = &plan.expr;
+                }
+                Expr::Literal(constant) => break constant.value_type().clone(),
+                Expr::Intrinsic {
+                    intrinsic,
+                    type_arguments,
+                    ..
+                } => {
+                    break intrinsic
+                        .row()
+                        .result
+                        .instantiate(library, type_arguments)
+                        .ok()?;
+                }
+                Expr::Variable { value_type, .. }
+                | Expr::Captured { value_type, .. }
+                | Expr::Match { value_type, .. }
+                | Expr::WidenToInterface { value_type, .. }
+                | Expr::Default(value_type) => break value_type.clone(),
+                Expr::Global(id) => break set.globals().get(*id)?.value_type.clone(),
+                Expr::Function {
+                    function,
+                    type_arguments,
+                } => {
+                    let signature = &set.functions().get(*function)?.signature;
+                    break signature.type_info().instantiate(type_arguments);
+                }
+                Expr::Closure { closure, .. } => break closure.value_type.clone(),
+                Expr::If { .. } => break Type::Void,
+                Expr::Construct { value_type, .. } => {
+                    break match fallible(set, value_type) {
+                        Some((_, error)) => result_type(set, value_type, error)?,
+                        None => value_type.clone(),
+                    };
+                }
+                Expr::Call { target, .. } | Expr::TailCall { target, .. } => {
+                    break applied(&callee_type(set, target)?)?;
+                }
+                Expr::Return(_) => break Type::Never,
+                Expr::WidenAtom(_) => break Type::Atom,
+            }
+        };
+        loop {
+            match pending.pop() {
+                None => return Some(ty),
+                Some(Pending::Else(else_branch)) => {
+                    // A branch that leaves the activation gives no value: the
+                    // other one gives the type.
+                    if ty == Type::Never {
+                        expr = &else_branch.expr;
+                        break;
+                    }
+                }
+                Some(Pending::Field(field)) => {
+                    let product = product(set, &ty)?;
+                    let cell =
+                        product.names.as_ref()?.iter().position(|n| n == field)?;
+                    ty = product.types.get(cell)?.clone();
+                }
+                Some(Pending::Lookup) => {
+                    let item = if let Type::List(element) = &ty {
+                        element.as_ref().clone()
+                    } else if library.arguments_of(Library::Str, &ty).is_some() {
+                        Type::Char
+                    } else if library.arguments_of(Library::Bytes, &ty).is_some() {
+                        Type::U8
+                    } else {
+                        let [_, value] = library.arguments_of(Library::Dict, &ty)?
+                        else {
+                            return None;
+                        };
+                        value.clone()
+                    };
+                    ty = library.declared(Library::Option, vec![item]).ok()?;
+                }
+                Some(Pending::Try) => {
+                    ty = library
+                        .arguments_of(Library::Option, &ty)
+                        .or_else(|| library.arguments_of(Library::Result, &ty))?
+                        .first()?
+                        .clone();
+                }
+                Some(Pending::Applied) => ty = applied(&ty)?,
+                Some(Pending::Awaited) => {
+                    let Type::Intent(intent) = &ty else {
+                        return None;
+                    };
+                    ty = intent.result.clone();
+                }
+            }
+        }
+    }
 }
 
 /// Follow only the expression that supplies the subject's value. Unsupported

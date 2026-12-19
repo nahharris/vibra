@@ -155,8 +155,11 @@ The expectation shape of an `interpret` case whose value cannot be shown
   program's type table. The runner converts the tree at the checked result
   type and writes `@value.v2` with the encoder the interpreter uses. A
   tree that does not fit its type is a failure of the harness, and so is a
-  descriptor whose index the program does not hold. Both the stepper and
-  the process use this walk. Each later step adds its kind.
+  descriptor whose index the program does not hold. An interface value
+  is an object of its own kind with two cells, the held value and the
+  descriptor of its type: the runner resolves the descriptor in the
+  program's type table and converts the held value at that type. Both the
+  stepper and the process use this walk. Each later step adds its kind.
 - **Private.** The frame and the root record are no schema of
   `vibra-schema`, no chapter of the specification, no line of the command
   inventory and no part of the manual. The writer is compiled only into
@@ -175,7 +178,7 @@ combinations. Keep narrower refusal checks until the last subform works.
 
 | Kind | Count | Steps and selectors |
 | --- | ---: | --- |
-| form | 23 | 04, 07, 08 and 11 other literals (integers, floats, characters and atoms; a compound constant with its aggregate), 09–13 tuple, record, if, atom widening and fields, 15/16 product with invariant, 55 plan held in a product, 12/31/56 interface widening and non-static calls, 18/63/19/21 match, other patterns and try, 25–29 function, closure, capture, value call and default, 35–38 dict, Str, Bytes and lookup, 51 unsupported host operation, the later of 41 and 48 unsupported intrinsic, 58 record entry |
+| form | 23 | 04, 07, 08 and 11 other literals (integers, floats, characters and atoms; a compound constant with its aggregate), 09–13 tuple, record, if, atom widening and fields, 15/16 product with invariant, 55 plan held in a product, 12/24/31/56 interface widening, its open held type and non-static calls, 18/63/19/21 match, other patterns and try, 25–29 function, closure, capture, value call and default, 35–38 dict, Str, Bytes and lookup, 51 unsupported host operation, the later of 41 and 48 unsupported intrinsic, 58 record entry |
 | intrinsic | 240 | 04–08 numeric (209) and char (2), 34–41 list (6), dict (3), str (8) and bytes (6), 62 assert (3), 48 grant (3) |
 | nativeRow | 38 | 08 numeric (20), 34–37 list (3), dict (1), str (8) and bytes (6) |
 | hostOperation | 6 | 04 stdin text and bytes and random bytes, which a program can perform once a `U64` operand lowers; 47 and 50 keep their behavior. 48 metadata stat, 50 both clocks |
@@ -234,7 +237,7 @@ The final row requires every branch of this graph.
 | 09 | X3-11 | [Products](steps/09.md) | 03 | landed | [evidence](evidence/09-products.md) |
 | 10 | X3-11 | [Variants](steps/10.md) | 03 | landed | [evidence](evidence/10-variants.md) |
 | 11 | X3-11 | [Wrappers](steps/11.md) | 03 | landed | [evidence](evidence/11-wrappers.md) |
-| 12 | X3-11 | [Interface packing](steps/12.md) | 11, 68, 69, 70 | not started | — |
+| 12 | X3-11 | [Interface packing](steps/12.md) | 11, 68, 69, 70 | landed | [evidence](evidence/12-interface-packing.md) |
 | 13 | X3-11 | [Projections](steps/13.md) | 09 | not started | — |
 | 14 | X3-11 | [Private representation](steps/14.md) | 13 | not started | — |
 | 15 | X3-11 | [Proved invariants](steps/15.md) | 09, 11 | not started | — |

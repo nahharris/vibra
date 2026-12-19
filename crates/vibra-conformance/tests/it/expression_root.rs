@@ -1936,7 +1936,83 @@ fn hand_built() -> Vec<(&'static str, Program)> {
         ("a trap at the second origin", trap(2)),
         ("a trap without an origin", trap(0)),
         (DESCRIPTORS, descriptors_program()),
+        (INTERFACES, interfaces_program()),
     ]
+}
+
+const INTERFACES: &str = "one held value at two held types";
+
+/// `docs/roadmap/v0.0.3/m1/design/descriptors.md`, "Interface values": a
+/// root that returns a tuple of two interface values that hold the same
+/// scalar, the first at `I32` and the second at `List(I32)`, over the table
+/// of [`descriptors_program`].
+fn interfaces_program() -> Program {
+    let descriptor = |dst: u32, ty: u32| Inst::Type {
+        dst: Slot(dst),
+        ty: TypeRef(ty),
+    };
+    let table = descriptors_program();
+    hand_program(
+        5,
+        vec![block(
+            vec![
+                scalar_inst(0, ScalarClass::I32, 200),
+                descriptor(1, 0),
+                build_inst(2, ObjectKind::Interface, 0, &[0, 1]),
+                scalar_inst(0, ScalarClass::I32, 200),
+                descriptor(1, 1),
+                build_inst(3, ObjectKind::Interface, 0, &[0, 1]),
+                build_inst(4, ObjectKind::Tuple, 0, &[2, 3]),
+            ],
+            Terminator::Return { value: Slot(4) },
+        )],
+    )
+    .with_types(table.types, table.type_heads)
+}
+
+/// The frame of [`interfaces_program`] returned two interface nodes, each
+/// the held scalar and the leaf of its type.
+fn assert_two_interfaces(frame: &Frame, what: &str) {
+    assert_eq!(frame.ending, RootEnding::Returned, "{what}");
+    let tree = frame.payload.as_ref().expect("a returned root has a tree");
+    let held = Node::Scalar {
+        class: class::I32,
+        bits: 200,
+    };
+    let mut nodes = tree.nodes().to_vec();
+    // The two interface nodes, whatever order the walk numbered their cells.
+    let cells = |node: &Node| match node {
+        Node::Object {
+            kind: kind::INTERFACE,
+            variant: 0,
+            cells,
+        } if cells.len() == 2 => cells.clone(),
+        other => panic!("{what}: {other:?}"),
+    };
+    assert_eq!(
+        nodes.remove(0),
+        Node::Object {
+            kind: kind::TUPLE,
+            variant: 0,
+            cells: 1..3,
+        },
+        "{what}"
+    );
+    for (node, index) in [(1, 0), (2, 1)] {
+        let cells = cells(tree.node(node).expect("an interface node"));
+        assert_eq!(tree.node(cells.start), Some(&held), "{what}");
+        assert_eq!(
+            tree.node(cells.start + 1),
+            Some(&Node::Type { index }),
+            "{what}"
+        );
+    }
+    assert_eq!(tree.nodes().len(), 7, "{what}");
+    assert_eq!(frame.counters.live, frame.counters.retained, "{what}");
+    assert_eq!(
+        decode_frame(encode_frame(frame).as_bytes()).as_ref(),
+        Ok(frame)
+    );
 }
 
 const DESCRIPTORS: &str = "the descriptors of three types";
@@ -2252,6 +2328,12 @@ fn linked_hand_built_roots_agree_with_the_stepper() {
                     assert_three_leaves(&linked, &format!("linked: {what}"));
                     assert_three_leaves(&stepped, &format!("stepped: {what}"));
                 }
+                // Guide 12: the pairing of a held value with its type, and
+                // one held value at two types, in a linked process.
+                if name == INTERFACES && budget.bytes != 0 {
+                    assert_two_interfaces(&linked, &format!("linked: {what}"));
+                    assert_two_interfaces(&stepped, &format!("stepped: {what}"));
+                }
                 endings.insert(linked.ending);
                 for node in linked.payload.iter().flat_map(Tree::nodes) {
                     kinds.insert(match node {
@@ -2406,4 +2488,245 @@ fn assert_trap_observation(observation: &Observation, quota: Quota, executor: &s
         ByteSpan::new(3, 9),
         "{executor} at {quota}"
     );
+}
+
+const ANY_BYTE: &str = "{format: @value.v2 typeInfo: @any value: {kind: @interface held: \
+                        {format: @value.v2 typeInfo: @u8 value: 200u8}}}";
+
+/// Guide 12, the first acceptance line: the `U8` 200 widened to `Any`, a list
+/// of two interface values with different held types, and a value widened
+/// after the call that gives it, each against a document written from the
+/// runtime chapter's "Values", on the interpreter, the stepper and Windows at
+/// both quotas. Each source formats once and rechecks.
+#[test]
+fn interface_values_match_on_both_executors() {
+    check_roots(
+        "interface-roots",
+        &[
+            "V2-TYPE-INTERFACE-any-holds-u8",
+            "V2-TYPE-INTERFACE-any-list-held-types",
+            "V2-TYPE-INTERFACE-any-after-call",
+        ],
+    );
+}
+
+/// The index of the node of `lowered` that is `ty`.
+fn node_of(lowered: &Program, ty: &Type) -> u32 {
+    (0..u32::try_from(lowered.types.len()).expect("a table"))
+        .find(|index| lowered.resolve_type(TypeRef(*index)).as_ref() == Ok(ty))
+        .unwrap_or_else(|| panic!("the table holds `{ty}`"))
+}
+
+/// An object of `kind` and `variant` over `cells`, none of which is an
+/// object.
+fn flat(kind: u8, variant: u32, cells: &[Node]) -> Tree {
+    let mut nodes = vec![Node::Object {
+        kind,
+        variant,
+        cells: 1..1 + cells.len(),
+    }];
+    nodes.extend(cells.iter().cloned());
+    Tree::new(nodes).expect("a tree")
+}
+
+/// Guide 12, the second acceptance line, for the harness: an interface node
+/// is two cells, a value and the leaf of its type, and it is converted at the
+/// type the leaf names. A frame whose interface node names an index no table
+/// holds fails the harness, and so does every node that is no such pairing.
+/// None of them is an observation.
+#[test]
+fn an_interface_node_is_converted_at_the_type_its_leaf_names() {
+    let program = self::program("fn main returns r: Any do return 200u8 endfn\n");
+    let (lowered, rendering) = lowered_root(&program).expect("the root lowers");
+    // The table holds the held type of the widening and the result type.
+    assert_eq!(lowered.types.len(), 2);
+    let (byte_type, any_type) =
+        (node_of(&lowered, &Type::U8), node_of(&lowered, &Type::Any));
+    let byte = Node::Scalar {
+        class: class::I32,
+        bits: 200,
+    };
+    let leaf = |index: u32| Node::Type { index };
+    let framed = |tree: Tree| {
+        let frame = frame_of(RootEnding::Returned, Vec::new(), Some(tree));
+        // The frame is one a process can write: it is read back first.
+        let read = decode_frame(encode_frame(&frame).as_bytes()).expect("a frame");
+        frame_observation(&read, &rendering, Vec::new())
+    };
+
+    // The control: the runtime chapter's example.
+    let good = flat(kind::INTERFACE, 0, &[byte.clone(), leaf(byte_type)]);
+    assert_eq!(
+        rendering.value(&good),
+        Ok(Value::Interface {
+            held_type: Type::U8,
+            held: Box::new(Value::U8(200)),
+        })
+    );
+    let observed = framed(good).expect("observed");
+    assert_eq!(
+        observed.document.as_deref().map(str::trim_end),
+        Some(ANY_BYTE)
+    );
+
+    // An index no table holds.
+    for index in [2, u32::MAX] {
+        let forged = flat(kind::INTERFACE, 0, &[byte.clone(), leaf(index)]);
+        let error = framed(forged).expect_err("no node of the program");
+        assert!(matches!(error, RootError::Frame(_)), "{error:?}");
+        assert!(!error.is_unavailable());
+        assert!(
+            error.to_string().contains("and the program holds 2 types"),
+            "{error}"
+        );
+    }
+
+    // A node that is no pairing of a value with the leaf of its type: one
+    // cell, three, the leaf first, a value second, another variant, another
+    // kind, and a held value that is no value of the type the leaf names.
+    let text = Node::Text {
+        kind: kind::STR,
+        text: "warm".to_owned(),
+    };
+    for (what, forged) in [
+        (
+            "one cell",
+            flat(kind::INTERFACE, 0, std::slice::from_ref(&byte)),
+        ),
+        (
+            "the leaf alone",
+            flat(kind::INTERFACE, 0, &[leaf(byte_type)]),
+        ),
+        (
+            "three cells",
+            flat(
+                kind::INTERFACE,
+                0,
+                &[byte.clone(), leaf(byte_type), leaf(byte_type)],
+            ),
+        ),
+        (
+            "the leaf first",
+            flat(kind::INTERFACE, 0, &[leaf(byte_type), byte.clone()]),
+        ),
+        (
+            "a scalar second",
+            flat(kind::INTERFACE, 0, &[byte.clone(), byte.clone()]),
+        ),
+        (
+            "another variant",
+            flat(kind::INTERFACE, 1, &[byte.clone(), leaf(byte_type)]),
+        ),
+        (
+            "a tuple",
+            flat(kind::TUPLE, 0, &[byte.clone(), leaf(byte_type)]),
+        ),
+        (
+            "a wrapper",
+            flat(kind::WRAPPER, 0, &[byte.clone(), leaf(byte_type)]),
+        ),
+        (
+            "a held value of another type",
+            flat(kind::INTERFACE, 0, &[text, leaf(byte_type)]),
+        ),
+        // The held type is an interface value type, and the held value none.
+        (
+            "a held type that is `Any`",
+            flat(kind::INTERFACE, 0, &[byte.clone(), leaf(any_type)]),
+        ),
+        (
+            "the held value alone",
+            Tree::new(vec![byte.clone()]).expect("a tree"),
+        ),
+    ] {
+        let error = framed(forged).expect_err(what);
+        assert!(
+            matches!(error, RootError::Misfit { .. }),
+            "{what}: {error:?}"
+        );
+        assert!(!error.is_unavailable(), "{what}");
+    }
+
+    // A held type the conversion does not read is known only where the value
+    // is: the root is unavailable by the name of that type, and no value is
+    // guessed.
+    let other = hand_program(
+        1,
+        vec![block(
+            vec![scalar_inst(0, ScalarClass::I32, 0)],
+            Terminator::Return { value: Slot(0) },
+        )],
+    )
+    .with_types(
+        vec![TypeNode {
+            form: TypeForm::I32,
+            head: 0,
+            components: Vec::new(),
+        }],
+        Vec::new(),
+    );
+    let over_other = Rendering::of_entry(&program)
+        .expect("`Any` is converted")
+        .over(&other);
+    let held_i32 = flat(kind::INTERFACE, 0, &[byte, leaf(0)]);
+    let error = over_other.value(&held_i32).expect_err("not converted");
+    assert_eq!(error, RootError::NotObserved(Type::I32));
+    assert!(error.is_unavailable());
+}
+
+/// Guide 12, the third acceptance line. A call whose result is widened is no
+/// tail call: the widening is its continuation, so the caller's frame stays
+/// while the callee runs. The same chain of calls without the widening
+/// replaces each frame.
+#[test]
+fn a_widening_after_a_call_keeps_the_call_out_of_tail_position() {
+    let chain = |result: &str| {
+        self::program(&format!(
+            "fn main returns r: {result} do return first() endfn\n\
+             fn first returns r: U8 do return second() endfn\n\
+             fn second returns r: U8 do return third() endfn\n\
+             fn third returns r: U8 do return 7u8 endfn\n"
+        ))
+    };
+    let counted = |program: &CheckedProgram, checkpoints: u64| {
+        let (lowered, _) = lowered_root(program).expect("the root lowers");
+        let code = Evaluator::from_verified(verified(&lowered).expect("it verifies"))
+            .unwrap_or_else(|error| panic!("{error:?}"));
+        let root = code.root(checkpoints).expect("the entry takes nothing");
+        let frame = stepper_frame(&root, INTERPRET_BUDGET).expect("a frame");
+        assert_eq!(frame.ending, RootEnding::Returned);
+        assert_eq!(frame.counters.live, frame.counters.retained);
+        (frame.counters.peak_frames, frame.counters.tail_transfers)
+    };
+    let (plain, widened) = (chain("U8"), chain("Any"));
+    for checkpoints in [UNBOUNDED, 1] {
+        // Three tail calls in one frame.
+        assert_eq!(counted(&plain, checkpoints), (1, 3), "{checkpoints}");
+        // The call of `main` returns to the widening: two frames, and the
+        // two calls below it are still tail calls.
+        assert_eq!(counted(&widened, checkpoints), (2, 2), "{checkpoints}");
+    }
+
+    // Each link of this chain widens the result of the next: every call
+    // returns to its widening, so the frames grow with the chain.
+    let nested = |links: usize| {
+        let mut source = String::from(
+            "type Box of Any endtype\n\
+             fn main returns r: Any do return link0() endfn\n",
+        );
+        for link in 0..links {
+            source.push_str(&format!(
+                "fn link{link} returns r: Box do return Box(link{}()) endfn\n",
+                link + 1
+            ));
+        }
+        source.push_str(&format!(
+            "fn link{links} returns r: Box do return Box(7u8) endfn\n"
+        ));
+        self::program(&source)
+    };
+    for links in [1, 4, 16] {
+        let expected = u64::try_from(links).expect("a count") + 2;
+        assert_eq!(counted(&nested(links), UNBOUNDED), (expected, 0), "{links}");
+    }
 }

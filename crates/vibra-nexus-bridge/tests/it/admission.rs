@@ -42,19 +42,19 @@ fn a_program_built_for_another_abi_is_refused_by_the_launcher() {
     program.functions = vec![];
     assert_eq!(
         refused(&program),
-        Refusal::Abi(Mismatch::new("the version", 9, 8))
+        Refusal::Abi(Mismatch::new("the version", 10, 9))
     );
 }
 
-/// The ABI before this one: its list of routines is shorter by `nexus_type`,
-/// and no cell of its store has the class of a type descriptor.
-const PREVIOUS_ABI: u32 = 7;
+/// The ABI before this one: its `nexus_build` has no kind of an interface
+/// value.
+const PREVIOUS_ABI: u32 = 8;
 
 /// A descriptor of the previous ABI is refused before any code runs, whether
 /// or not the rest of it would pass.
 #[test]
 fn the_previous_abi_is_refused_before_any_code_runs() {
-    let refusal = Refusal::Abi(Mismatch::new("the version", 7, 8));
+    let refusal = Refusal::Abi(Mismatch::new("the version", 8, 9));
     // A whole program, which would run if it were admitted.
     let mut program = demo();
     program.abi = PREVIOUS_ABI;
@@ -1161,7 +1161,7 @@ fn a_descriptor_of_the_old_layout_is_refused_by_its_version() {
         assert_eq!(size_of_val(&old), 96);
         assert_eq!(
             refused_descriptor(std::ptr::from_ref(&old).cast()),
-            Refusal::Abi(Mismatch::new("the version", 2, 8)),
+            Refusal::Abi(Mismatch::new("the version", 2, 9)),
             "the flag {flag}"
         );
     }
@@ -1586,7 +1586,7 @@ fn every_fact_holds(fixture: &Fixture) -> bool {
         .iter()
         .map(|leaf| (leaf.name.as_str(), leaf.optional));
     let entry = row(fixture.entry).is_some_and(|row| row.params == 2 && row.env == 0);
-    fixture.abi == 8
+    fixture.abi == 9
         && registry
         && counts
         && types_hold(&fixture.types, &fixture.type_components)

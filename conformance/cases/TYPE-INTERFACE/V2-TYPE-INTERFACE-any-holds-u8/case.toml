@@ -1,0 +1,12 @@
+id = "V2-TYPE-INTERFACE-any-holds-u8"
+rule = "V2-TYPE-INTERFACE-any-holds-u8"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#interface-values, 06-runtime.md#values: a U8 widened to Any keeps U8 as its held type"
+
+[inputs]
+source = "main.vib"
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

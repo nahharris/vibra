@@ -1194,6 +1194,19 @@ impl Checker<'_> {
                         found: cells.len(),
                     });
                 }
+                // An interface value is the held value and the descriptor of
+                // its type, and nothing else: the descriptor is held to its
+                // class on every path, before the cells are taken.
+                if *kind == ObjectKind::Interface {
+                    let [_, descriptor] = cells.as_slice() else {
+                        return Err(VerifyErrorKind::Arity {
+                            expected: 2,
+                            found: cells.len(),
+                        });
+                    };
+                    let info = read(state, *descriptor)?;
+                    self.require_class(*descriptor, info, ExpectedClass::Type)?;
+                }
                 consume(state, cells)?;
                 write(state, *dst, self.known(ClassMask::OBJECT))
             }

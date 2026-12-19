@@ -895,3 +895,154 @@ fn a_descriptor_passed_to_a_function_is_held_to_the_use_of_its_parameter() {
         );
     }
 }
+
+fn interface(dst: u32, cells: &[u32]) -> Inst {
+    Inst::Build {
+        dst: Slot(dst),
+        kind: ObjectKind::Interface,
+        variant: 0,
+        cells: cells.iter().copied().map(Slot).collect(),
+    }
+}
+
+/// `docs/roadmap/v0.0.3/m1/design/descriptors.md`, "Interface values": an
+/// interface value is built of exactly two cells, the held value and then the
+/// descriptor of its type, whatever the held value is. A forged pairing, of
+/// another count or with anything but a descriptor second, is refused before
+/// a cell is taken.
+#[test]
+fn an_interface_value_is_built_of_the_held_value_and_a_descriptor() {
+    let ends = |insts: Vec<Inst>| {
+        typed(program(vec![function(
+            0,
+            false,
+            4,
+            vec![block(insts, ret(3))],
+        )]))
+    };
+    let refused = |kind: VerifyErrorKind| {
+        Err(VerifyError {
+            function: Some(FuncId(0)),
+            block: Some(BlockId(0)),
+            kind,
+        })
+    };
+    let arity = |found: usize| refused(VerifyErrorKind::Arity { expected: 2, found });
+
+    // A scalar, an object and a descriptor that came through a copy.
+    assert_eq!(
+        verify(&ends(vec![
+            int32(0, 200),
+            descriptor(1),
+            interface(3, &[0, 1])
+        ])),
+        Ok(())
+    );
+    assert_eq!(
+        verify(&ends(vec![
+            tuple(0),
+            descriptor(2),
+            copy(1, 2),
+            Inst::Drop { slot: Slot(2) },
+            interface(3, &[0, 1])
+        ])),
+        Ok(())
+    );
+
+    // One cell, the held value or the descriptor alone; none; three.
+    assert_eq!(
+        verify(&ends(vec![int32(0, 200), interface(3, &[0])])),
+        arity(1)
+    );
+    assert_eq!(
+        verify(&ends(vec![descriptor(0), interface(3, &[0])])),
+        arity(1)
+    );
+    assert_eq!(verify(&ends(vec![interface(3, &[])])), arity(0));
+    assert_eq!(
+        verify(&ends(vec![
+            int32(0, 200),
+            descriptor(1),
+            descriptor(2),
+            interface(3, &[0, 1, 2])
+        ])),
+        arity(3)
+    );
+
+    // A scalar second, an object second, and the two cells in the other
+    // order.
+    assert_eq!(
+        verify(&ends(vec![
+            int32(0, 200),
+            int32(1, 1),
+            interface(3, &[0, 1])
+        ])),
+        refused(VerifyErrorKind::ClassMismatch {
+            slot: Slot(1),
+            expected: ExpectedClass::Type,
+            found: ValueClass::Scalar(ScalarClass::I32),
+        })
+    );
+    assert_eq!(
+        verify(&ends(vec![int32(0, 200), tuple(1), interface(3, &[0, 1])])),
+        refused(VerifyErrorKind::ClassMismatch {
+            slot: Slot(1),
+            expected: ExpectedClass::Type,
+            found: ValueClass::Ref,
+        })
+    );
+    assert_eq!(
+        verify(&ends(vec![
+            descriptor(0),
+            int32(1, 200),
+            interface(3, &[0, 1])
+        ])),
+        refused(VerifyErrorKind::ClassMismatch {
+            slot: Slot(1),
+            expected: ExpectedClass::Type,
+            found: ValueClass::Scalar(ScalarClass::I32),
+        })
+    );
+
+    // A descriptor that is not there: the slot is empty.
+    assert_eq!(
+        verify(&ends(vec![int32(0, 200), interface(3, &[0, 1])])),
+        refused(VerifyErrorKind::ReadOfEmpty(Slot(1)))
+    );
+}
+
+/// A parameter that a function packs as the descriptor of an interface value
+/// is held to that class at every direct call.
+#[test]
+fn a_parameter_packed_as_a_descriptor_is_held_to_it_at_the_call() {
+    let callee = function(
+        2,
+        false,
+        3,
+        vec![block(vec![interface(2, &[0, 1])], ret(2))],
+    );
+    let caller = |second: Inst| {
+        function(
+            0,
+            false,
+            2,
+            vec![block(vec![int32(0, 200), second], tail(direct(1), &[0, 1]))],
+        )
+    };
+    assert_eq!(
+        verify(&typed(program(vec![caller(descriptor(1)), callee.clone()]))),
+        Ok(())
+    );
+    assert_eq!(
+        verify(&typed(program(vec![caller(int32(1, 1)), callee]))),
+        Err(VerifyError {
+            function: Some(FuncId(0)),
+            block: Some(BlockId(0)),
+            kind: VerifyErrorKind::ClassMismatch {
+                slot: Slot(1),
+                expected: ExpectedClass::Type,
+                found: ValueClass::Scalar(ScalarClass::I32),
+            },
+        })
+    );
+}

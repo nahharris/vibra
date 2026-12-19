@@ -19,9 +19,13 @@
 //!
 //! Two values of a type the walk renders have the same canonical encoding
 //! exactly when they have the same tree: a `Bool`, a `U8` or a `Void` is one
-//! scalar, and a `Str` one text node. The lowering refuses `assert.equal` at
-//! every other type, so no other kind is compared here yet: a later kind comes
-//! with its comparison.
+//! scalar, and a `Str` one text node. An interface value is an object of two
+//! cells, the held value and the descriptor of its type, and a descriptor is
+//! a leaf of its index: two interface values have one tree when their
+//! descriptors are one index and their held values have one tree, so equal
+//! values of different types are unequal. The lowering refuses `assert.equal`
+//! at every other type, so no other kind is compared here yet: a later kind
+//! comes with its comparison.
 //!
 //! # Representation
 //!

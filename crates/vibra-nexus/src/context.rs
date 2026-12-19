@@ -1212,7 +1212,9 @@ impl<'h> Context<'h> {
     ///
     /// The host event when the limit does not admit the object, a trap for
     /// slots the frame does not hold, and the trap of a toolchain defect for
-    /// the sealed kind `GRANT`, which only [`Context::install_grant`] makes.
+    /// the sealed kind `GRANT`, which only [`Context::install_grant`] makes,
+    /// and for an interface value (`INTERFACE`) that is not two cells with a
+    /// type descriptor second: nothing is taken from the frame then.
     pub fn build(
         &mut self,
         dst: u32,
@@ -1220,6 +1222,16 @@ impl<'h> Context<'h> {
         variant: u32,
         cells: &[u32],
     ) -> Done<()> {
+        if kind == kind::INTERFACE {
+            // The held value, then the descriptor of its type. A descriptor
+            // names a closed node of the table by construction.
+            let [_, descriptor] = cells else {
+                return Err(self.defect());
+            };
+            if self.slot(*descriptor)?.as_type().is_none() {
+                return Err(self.defect());
+            }
+        }
         let taken = self.take_slots(cells)?;
         let store = &mut self.store;
         let built = (|| {

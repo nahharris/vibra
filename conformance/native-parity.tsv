@@ -319,6 +319,9 @@ V2-TYPE-INFER-literal-expected	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.
 V2-TYPE-INFER-literal-suffix	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INFER-member-value	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INFER-written-never-binds	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-INTERFACE-any-after-call	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-INTERFACE-any-holds-u8	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-INTERFACE-any-list-held-types	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INTERFACE-assoc-any-choice	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INTERFACE-assoc-bound-parameter	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INTERFACE-assoc-once	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2

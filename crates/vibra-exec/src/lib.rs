@@ -224,6 +224,9 @@ pub enum ObjectKind {
     Enum,
     /// A wrapper-type value: one cell.
     Wrapper,
+    /// An interface value: two cells, the held value and then the descriptor
+    /// of its closed type.
+    Interface,
     /// A sealed grant, which only the runtime makes: [`verify`] rejects an
     /// [`Inst::Build`] that names it.
     Grant,

@@ -93,4 +93,8 @@ pub mod kind {
     pub const GRANT: u8 = 10;
     /// An immutable intent: function, frame size, arity, then captured operands.
     pub const PLAN: u8 = 11;
+    /// An interface value: two cells, the held value and the descriptor of
+    /// its closed type (a cell of the class [`super::class::TYPE`]). It holds no
+    /// selected implementation.
+    pub const INTERFACE: u8 = 12;
 }

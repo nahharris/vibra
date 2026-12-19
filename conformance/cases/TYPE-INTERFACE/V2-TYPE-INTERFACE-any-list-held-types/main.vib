@@ -1,0 +1,7 @@
+fn main
+  returns r: List(Any)
+  do
+    let a: Any be 200u8 endlet
+    let b: Any be {1u8 2u8} endlet
+    return [a b]
+endfn

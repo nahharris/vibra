@@ -416,7 +416,9 @@ mod tests {
     use vibra_ir::external::host::TestWorldOp;
 
     use super::*;
+    use crate::tree::{NODE_LIMIT, Node, walk};
     use crate::{Step, UNBOUNDED};
+    use vibra_ir::external::CompilerIntrinsic;
 
     /// A host that grants nothing and counts what it is asked.
     #[derive(Default)]
@@ -658,6 +660,104 @@ mod tests {
             assert_eq!(ctx.type_descriptor(0, index), Err(Halt::Trap), "{index}");
             assert_eq!(ctx.trap_record(), defect);
             assert_eq!(ctx.slot(0), Ok(Cell::EMPTY), "nothing was written");
+        }
+    }
+
+    /// `docs/roadmap/v0.0.3/m1/design/descriptors.md`, "Interface values": an
+    /// interface value is the held value and the descriptor of its type. It
+    /// takes both cells, reads them back, compares by both, and releases the
+    /// held value with itself.
+    #[test]
+    fn an_interface_value_holds_a_value_and_the_descriptor_of_its_type() {
+        let mut host = Refusing::default();
+        let mut ctx = Context::new(LIMIT, 0, &mut host);
+        ctx.set_types(&descriptor_table()).unwrap();
+        ctx.enter(0, 6).unwrap();
+        let frames = ctx.live_size();
+        let pack = |ctx: &mut Context<'_>, dst: u32, text: &str, ty: u32| {
+            ctx.constant_text(4, kind::STR, text)?;
+            ctx.type_descriptor(5, ty)?;
+            ctx.build(dst, kind::INTERFACE, 0, &[4, 5])
+        };
+        pack(&mut ctx, 0, "held", 0).unwrap();
+        assert_eq!(ctx.slot(4), Ok(Cell::EMPTY), "the held value was taken");
+        assert_eq!(ctx.slot(5), Ok(Cell::EMPTY), "the descriptor was taken");
+        let value = ctx.slot(0).unwrap().as_ref().unwrap();
+        assert_eq!(ctx.store().kind(value), Ok(kind::INTERFACE));
+        assert_eq!(ctx.store().len(value), Ok(2));
+        ctx.cell(1, 0, 1).unwrap();
+        assert_eq!(ctx.slot(1).unwrap().as_type(), Some(0));
+        ctx.drop_slot(1).unwrap();
+        let packed = ctx.slot(0).unwrap();
+        let tree = walk(ctx.store(), packed, NODE_LIMIT).unwrap();
+        assert_eq!(
+            tree.nodes(),
+            [
+                Node::Object {
+                    kind: kind::INTERFACE,
+                    variant: 0,
+                    cells: 1..3
+                },
+                Node::Text {
+                    kind: kind::STR,
+                    text: "held".to_owned()
+                },
+                Node::Type { index: 0 },
+            ]
+        );
+
+        // Guide 12, the fourth acceptance line: `assert.equal` holds for two
+        // interface values of one held type that hold equal values, and fails
+        // for equal held values of two types and for two values of one type.
+        let equal = CompilerIntrinsic::AssertEqual;
+        pack(&mut ctx, 1, "held", 0).unwrap();
+        assert_eq!(ctx.intrinsic(equal, &[0, 1], 3, 0), Ok(()));
+        ctx.drop_slot(3).unwrap();
+        ctx.drop_slot(1).unwrap();
+        for (text, ty) in [("held", 1), ("other", 0)] {
+            pack(&mut ctx, 1, text, ty).unwrap();
+            assert_eq!(
+                ctx.intrinsic(equal, &[0, 1], 3, 7),
+                Err(Halt::Failed),
+                "{text} at {ty}"
+            );
+            let failure = ctx.failure().expect("a failure");
+            assert_eq!((failure.row, failure.origin), (equal, 7));
+            let (expected, actual) = failure.operands.clone().expect("two trees");
+            assert_eq!(expected, tree);
+            assert_ne!(actual, tree);
+            ctx.drop_slot(1).unwrap();
+        }
+        ctx.drop_slot(0).unwrap();
+        assert_eq!(ctx.live_size(), frames, "the held value went with it");
+    }
+
+    /// A forged pairing is the defect trap, and takes nothing from the frame:
+    /// one cell, three, a scalar or a reference second, and the two cells in
+    /// the other order.
+    #[test]
+    fn a_forged_interface_value_is_the_defect_trap_and_takes_nothing() {
+        for forged in [&[0][..], &[1], &[], &[0, 1, 1], &[0, 2], &[0, 3], &[1, 0]] {
+            let mut host = Refusing::default();
+            let mut ctx = Context::new(LIMIT, 0, &mut host);
+            ctx.set_types(&descriptor_table()).unwrap();
+            ctx.enter(0, 5).unwrap();
+            ctx.scalar(0, class::I32, 200).unwrap();
+            ctx.type_descriptor(1, 0).unwrap();
+            ctx.scalar(2, class::I32, 9).unwrap();
+            ctx.constant_text(3, kind::STR, "no type").unwrap();
+            let live = ctx.live_size();
+            assert_eq!(
+                ctx.build(4, kind::INTERFACE, 0, forged),
+                Err(Halt::Trap),
+                "{forged:?}"
+            );
+            assert_eq!(ctx.trap_record(), recorded(Trap::InvalidCheckedProgram));
+            assert_eq!(ctx.slot(4), Ok(Cell::EMPTY), "nothing was written");
+            assert_eq!(ctx.live_size(), live, "nothing was allocated or dropped");
+            for slot in 0..4 {
+                assert_ne!(ctx.slot(slot), Ok(Cell::EMPTY), "{forged:?}: {slot}");
+            }
         }
     }
 

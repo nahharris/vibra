@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use vibra_exec::{
     Block, BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst, IntOp,
     ObjectKind, OriginId, Program, ReplyShape, ScalarClass, ScalarOp, Slot, Terminator,
+    TypeInterner, TypeRef,
 };
 use vibra_ir::{
     Body, CallTarget, CheckedModuleSet, CheckedProgram, Construction, Expr,
@@ -36,6 +37,7 @@ pub(super) fn program(
     program: &CheckedProgram,
     bodies: &[Body],
     mut allocated: impl FnMut(),
+    types: &mut TypeInterner,
 ) -> Result<Program> {
     let mut constants = Vec::new();
     let mut origins = Vec::new();
@@ -63,6 +65,7 @@ pub(super) fn program(
             *body,
             &mut constants,
             &mut origins,
+            types,
         )?);
     }
     Ok(Program::new(functions, FuncId(0))
@@ -84,6 +87,8 @@ struct Frame<'a> {
     set: &'a CheckedModuleSet,
     ids: &'a Ids,
     constants: &'a mut Vec<Constant>,
+    /// The type table of the program: a type a body names is a node of it.
+    types: &'a mut TypeInterner,
     blocks: Vec<Option<(Block, Vec<SourceOrigin>)>>,
     current: Option<BlockId>,
     open: Open,
@@ -113,6 +118,9 @@ enum Task<'a> {
     /// Awaits a plan in a temporary of the `await` itself.
     Await(&'a Node, Slot, Slot),
     Try(&'a Node, Slot, Slot),
+    /// Packs the held value in the second slot with the descriptor of its
+    /// closed type into an interface value.
+    Widen(&'a Node, Slot, Slot, TypeRef),
     Validate(&'a Node, Slot, Slot, &'a Type),
     Intrinsic(&'a Node, Slot, CompilerIntrinsic, Vec<Slot>),
     Pattern(
@@ -186,6 +194,7 @@ impl<'a> Frame<'a> {
         body: Body,
         constants: &mut Vec<Constant>,
         origins: &mut Vec<SourceOrigin>,
+        types: &mut TypeInterner,
     ) -> Result<Function> {
         let set = program.module_set();
         let mut carrier = None;
@@ -236,6 +245,7 @@ impl<'a> Frame<'a> {
             set,
             ids,
             constants,
+            types,
             blocks: vec![None],
             current: Some(BlockId(0)),
             open: Open::default(),
@@ -588,6 +598,26 @@ impl<'a> Frame<'a> {
                 self.pattern(node, dst, parts, fallback, body, work)?;
             }
             Task::Try(node, dst, operand) => self.propagate(node, dst, operand)?,
+            Task::Widen(node, dst, held, ty) => {
+                let descriptor = self.slot()?;
+                self.emit(
+                    node,
+                    Inst::Type {
+                        dst: descriptor,
+                        ty,
+                    },
+                );
+                self.emit(
+                    node,
+                    Inst::Build {
+                        dst,
+                        kind: ObjectKind::Interface,
+                        variant: 0,
+                        cells: vec![held, descriptor],
+                    },
+                );
+                self.free.extend([held, descriptor]);
+            }
             Task::Return(node, value) => self.return_value(&node.origin, value)?,
         }
         Ok(())
@@ -611,6 +641,22 @@ impl<'a> Frame<'a> {
                 self.operands(arguments.iter().enumerate().collect(), work, |args| {
                     Task::Intrinsic(node, dst, *intrinsic, args)
                 })?;
+            }
+            // The held type survives the conversion: the value is packed with
+            // the descriptor of its checked type once it exists, so a call
+            // that gives it returns here first and is no tail call.
+            Expr::WidenToInterface { value, .. } => {
+                let held = layout::type_of(self.set, value)
+                    .ok_or(Malformed("a widening of a value without a type"))?;
+                if !held.is_closed() {
+                    return Err(Malformed("a widening of an open held type"));
+                }
+                let ty = self.types.intern(&held).map_err(|_| {
+                    Malformed("the held type of a widening is not held")
+                })?;
+                let operand = self.slot()?;
+                work.push(Task::Widen(node, dst, operand, ty));
+                work.push(Task::Eval(value, operand));
             }
             // Widening changes only the checked view of the same atom.
             Expr::WidenAtom(value) => work.push(Task::Eval(value, dst)),

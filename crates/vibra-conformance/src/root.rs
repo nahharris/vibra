@@ -58,8 +58,10 @@ pub enum RootError {
     /// The lowering refused the program; the refusal names the form. The root
     /// is unavailable.
     Refused(Refusal),
-    /// The checked result type of the root is one no [`Rendering`] converts
-    /// yet. The root is unavailable, and nothing of it ran.
+    /// A type no [`Rendering`] converts yet. Of the checked result type of
+    /// the root, it is found before anything runs. Of the type an interface
+    /// value of the result holds, it is found when the result is converted,
+    /// since only the value names it. Either way the root is unavailable.
     NotObserved(Type),
     /// A test of a test table is unavailable by the check of its selection,
     /// which the text names: the case is unavailable whole, and nothing of it
@@ -86,8 +88,10 @@ pub enum RootError {
 }
 
 impl RootError {
-    /// Whether the executor refused the root whole, before any of it ran: the
-    /// answer is unavailable, and every other is a failure.
+    /// Whether the executor has no observation of the root and is not at
+    /// fault: the lowering refused it or a test of it is unavailable, before
+    /// any of it ran, or a type of its result is not converted yet. The answer
+    /// is unavailable, and every other is a failure.
     #[must_use]
     pub const fn is_unavailable(&self) -> bool {
         matches!(
@@ -147,6 +151,102 @@ enum Shape {
     /// order the store keeps them: the canonical order of the names for a
     /// structural record, and the order of its declaration for a declared one.
     Record(Vec<(String, Type)>),
+    /// An object of the kind `INTERFACE` with two cells: the held value, and
+    /// the descriptor leaf of its type. The held type is the node the leaf
+    /// names, so it is known only where the value is.
+    Interface,
+}
+
+/// Adds to `shapes` how a tree is read at `root` and at every type a value
+/// of it holds by its type.
+///
+/// # Errors
+///
+/// [`RootError::NotObserved`], of `root`, if any of them lacks a rendering.
+fn index(
+    set: &CheckedModuleSet,
+    root: &Type,
+    shapes: &mut HashMap<Type, Shape>,
+) -> Result<(), RootError> {
+    // Index closed types once. A list can refer back to a variant
+    // already visited, even though the stored result is finite.
+    let mut pending = vec![root.clone()];
+    while let Some(ty) = pending.pop() {
+        if shapes.contains_key(&ty) {
+            continue;
+        }
+        let unsupported = || RootError::NotObserved(root.clone());
+        ty.check_depth().map_err(|_| unsupported())?;
+        let shape = match &ty {
+            Type::U8 => Shape::U8,
+            Type::Void => Shape::Void,
+            Type::Atom | Type::AtomSingleton(_) => Shape::Atom,
+            Type::Any | Type::Interface(..) => Shape::Interface,
+            Type::List(element) => {
+                pending.push(element.as_ref().clone());
+                Shape::List(element.as_ref().clone())
+            }
+            Type::Declared(id, args) => match set.library().library_of(id) {
+                Some(Library::Str) => Shape::Str,
+                // These library wrappers have dedicated storage layouts.
+                Some(Library::Bytes | Library::Dict) => return Err(unsupported()),
+                Some(Library::Bool) => {
+                    Shape::Bool(bool_cases(set, &ty).ok_or_else(unsupported)?)
+                }
+                _ => {
+                    let definition =
+                        set.types().definition(id).ok_or_else(unsupported)?;
+                    if args.len() != definition.parameters().len()
+                        || definition.invariant().is_some()
+                    {
+                        return Err(unsupported());
+                    }
+                    match definition.body() {
+                        TypeBody::Variant(cases) => {
+                            let mut cases = cases.clone();
+                            for case in &mut cases {
+                                for (_, field) in &mut case.fields {
+                                    *field = field.instantiate(args);
+                                    pending.push(field.clone());
+                                }
+                            }
+                            Shape::Variant(cases)
+                        }
+                        TypeBody::Tuple(types) => {
+                            let types: Vec<Type> =
+                                types.iter().map(|ty| ty.instantiate(args)).collect();
+                            pending.extend(types.iter().cloned());
+                            Shape::Tuple(types)
+                        }
+                        TypeBody::Record(fields) => {
+                            let fields: Vec<(String, Type)> = fields
+                                .iter()
+                                .map(|(name, ty)| (name.clone(), ty.instantiate(args)))
+                                .collect();
+                            pending.extend(fields.iter().map(|(_, ty)| ty.clone()));
+                            Shape::Record(fields)
+                        }
+                        TypeBody::Wrapper(inner) => {
+                            let inner = inner.instantiate(args);
+                            pending.push(inner.clone());
+                            Shape::Wrapper(inner)
+                        }
+                    }
+                }
+            },
+            Type::Tuple(types) => {
+                pending.extend(types.iter().cloned());
+                Shape::Tuple(types.clone())
+            }
+            Type::Record(fields) => {
+                pending.extend(fields.entries().iter().map(|(_, ty)| ty.clone()));
+                Shape::Record(fields.entries().to_vec())
+            }
+            _ => return Err(unsupported()),
+        };
+        shapes.insert(ty, shape);
+    }
+    Ok(())
 }
 
 /// The conversion of a structural tree at one checked type, which is closed
@@ -171,88 +271,8 @@ impl<'s> Rendering<'s> {
     ///
     /// [`RootError::NotObserved`] if any reachable field type lacks a rendering.
     pub fn at(set: &'s CheckedModuleSet, value_type: &Type) -> Result<Self, RootError> {
-        // Index closed types once. A list can refer back to a variant
-        // already visited, even though the stored result is finite.
         let mut shapes = HashMap::new();
-        let mut pending = vec![value_type.clone()];
-        while let Some(ty) = pending.pop() {
-            if shapes.contains_key(&ty) {
-                continue;
-            }
-            let unsupported = || RootError::NotObserved(value_type.clone());
-            ty.check_depth().map_err(|_| unsupported())?;
-            let shape = match &ty {
-                Type::U8 => Shape::U8,
-                Type::Void => Shape::Void,
-                Type::Atom | Type::AtomSingleton(_) => Shape::Atom,
-                Type::List(element) => {
-                    pending.push(element.as_ref().clone());
-                    Shape::List(element.as_ref().clone())
-                }
-                Type::Declared(id, args) => match set.library().library_of(id) {
-                    Some(Library::Str) => Shape::Str,
-                    // These library wrappers have dedicated storage layouts.
-                    Some(Library::Bytes | Library::Dict) => return Err(unsupported()),
-                    Some(Library::Bool) => {
-                        Shape::Bool(bool_cases(set, &ty).ok_or_else(unsupported)?)
-                    }
-                    _ => {
-                        let definition =
-                            set.types().definition(id).ok_or_else(unsupported)?;
-                        if args.len() != definition.parameters().len()
-                            || definition.invariant().is_some()
-                        {
-                            return Err(unsupported());
-                        }
-                        match definition.body() {
-                            TypeBody::Variant(cases) => {
-                                let mut cases = cases.clone();
-                                for case in &mut cases {
-                                    for (_, field) in &mut case.fields {
-                                        *field = field.instantiate(args);
-                                        pending.push(field.clone());
-                                    }
-                                }
-                                Shape::Variant(cases)
-                            }
-                            TypeBody::Tuple(types) => {
-                                let types: Vec<Type> = types
-                                    .iter()
-                                    .map(|ty| ty.instantiate(args))
-                                    .collect();
-                                pending.extend(types.iter().cloned());
-                                Shape::Tuple(types)
-                            }
-                            TypeBody::Record(fields) => {
-                                let fields: Vec<(String, Type)> = fields
-                                    .iter()
-                                    .map(|(name, ty)| {
-                                        (name.clone(), ty.instantiate(args))
-                                    })
-                                    .collect();
-                                pending.extend(fields.iter().map(|(_, ty)| ty.clone()));
-                                Shape::Record(fields)
-                            }
-                            TypeBody::Wrapper(inner) => {
-                                let inner = inner.instantiate(args);
-                                pending.push(inner.clone());
-                                Shape::Wrapper(inner)
-                            }
-                        }
-                    }
-                },
-                Type::Tuple(types) => {
-                    pending.extend(types.iter().cloned());
-                    Shape::Tuple(types.clone())
-                }
-                Type::Record(fields) => {
-                    pending.extend(fields.entries().iter().map(|(_, ty)| ty.clone()));
-                    Shape::Record(fields.entries().to_vec())
-                }
-                _ => return Err(unsupported()),
-            };
-            shapes.insert(ty, shape);
-        }
+        index(set, value_type, &mut shapes)?;
         Ok(Self {
             set,
             value_type: value_type.clone(),
@@ -303,16 +323,30 @@ impl<'s> Rendering<'s> {
     /// # Errors
     ///
     /// [`RootError::Misfit`] for a tree that is no value of the type. A
-    /// descriptor leaf is no value of any type that is converted: no value of
-    /// the language holds a descriptor yet.
+    /// descriptor leaf is a value of no type: only an interface node holds
+    /// one, as its second cell, and the node is converted at the type the
+    /// leaf names. As [`leaves`] for a leaf that names no closed type of the
+    /// table this conversion is [over](Rendering::over), and
+    /// [`RootError::NotObserved`], of the held type, for an interface value
+    /// that holds a value of a type that is not converted: the held type is
+    /// known only where the value is.
     pub fn value(&self, tree: &Tree) -> Result<Value, RootError> {
         enum Read<'a> {
             At(usize, &'a Type),
+            /// The held value is read: the interface value of this held type.
+            Interface(&'a Type),
             Variant(&'a vibra_ir::Case),
             List(usize),
             Wrapper,
             Tuple(usize),
             Record(&'a [(String, Type)]),
+        }
+        // The type each leaf names, and how a tree is read at it: a held
+        // type is a type of the table and of no declaration of the result.
+        let held: HashMap<u32, Type> = self.leaves(tree)?.into_iter().collect();
+        let mut held_shapes = HashMap::new();
+        for ty in held.values() {
+            index(self.set, ty, &mut held_shapes)?;
         }
         let mut pending = vec![Read::At(Tree::ROOT, &self.value_type)];
         let mut values = Vec::new();
@@ -330,6 +364,16 @@ impl<'s> Rendering<'s> {
                     values.push(Value::Variant {
                         case: case.name.clone(),
                         fields,
+                    });
+                    continue;
+                }
+                Read::Interface(held_type) => {
+                    let held = values
+                        .pop()
+                        .ok_or_else(|| RootError::Defect("empty interface".into()))?;
+                    values.push(Value::Interface {
+                        held_type: held_type.clone(),
+                        held: Box::new(held),
                     });
                     continue;
                 }
@@ -374,7 +418,28 @@ impl<'s> Rendering<'s> {
                 }
                 _ => None,
             };
-            let value = match self.shapes.get(ty).ok_or_else(misfit)? {
+            let shape = self.shapes.get(ty).or_else(|| held_shapes.get(ty));
+            let value = match shape.ok_or_else(misfit)? {
+                Shape::Interface => {
+                    let Some(Node::Object {
+                        kind: kind::INTERFACE,
+                        variant: 0,
+                        cells,
+                    }) = node
+                    else {
+                        return Err(misfit());
+                    };
+                    if cells.len() != 2 {
+                        return Err(misfit());
+                    }
+                    let Some(Node::Type { index }) = tree.node(cells.start + 1) else {
+                        return Err(misfit());
+                    };
+                    let held_type = held.get(index).ok_or_else(misfit)?;
+                    pending.push(Read::Interface(held_type));
+                    pending.push(Read::At(cells.start, held_type));
+                    continue;
+                }
                 Shape::Variant(cases) => {
                     let Some(Node::Object {
                         kind: kind::VARIANT,

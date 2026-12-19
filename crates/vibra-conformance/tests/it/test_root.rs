@@ -390,6 +390,69 @@ fn an_equality_of_another_type_refuses_the_case_by_name() {
     );
 }
 
+/// The text of the interface value that holds `value` at the type `ty`.
+fn held(ty: &str, value: &str) -> String {
+    format!(
+        "{{kind: @interface held: {{format: @value.v2 typeInfo: {ty} value: {value}}}}}"
+    )
+}
+
+/// Step 12's `assert.equal`: two interface values that hold equal values of
+/// one type are equal, two that hold different values of one type are not,
+/// and two whose held values are stored alike at different types (`0u8` and
+/// `void` are one scalar) are not, since their descriptors differ. A failure
+/// shows each operand with the type it holds.
+#[test]
+fn interface_values_are_equal_by_held_type_and_held_value() {
+    let source = "use @std.assert enduse\n\
+                  \n\
+                  test \"one type\" do\n  \
+                    let a: Any be 7u8 endlet\n  \
+                    let b: Any be 7u8 endlet\n  \
+                    assert.equal(a b)\n\
+                  endtest\n\
+                  \n\
+                  test \"one type differs\" do\n  \
+                    let c: Any be 7u8 endlet\n  \
+                    let d: Any be 8u8 endlet\n  \
+                    assert.equal(c d)\n\
+                  endtest\n\
+                  \n\
+                  test \"other type\" do\n  \
+                    let e: Any be 0u8 endlet\n  \
+                    let f: Any be void endlet\n  \
+                    assert.equal(e f)\n\
+                  endtest\n";
+    let corpus = scratch(
+        "V2-PROJECT-test-root-interface-equality",
+        source,
+        &[
+            ("one type", Item::Passed),
+            (
+                "one type differs",
+                Item::Unequal(
+                    "assert.equal(c d)",
+                    held("@u8", "7u8"),
+                    held("@u8", "8u8"),
+                ),
+            ),
+            (
+                "other type",
+                Item::Unequal(
+                    "assert.equal(e f)",
+                    held("@u8", "0u8"),
+                    held("@void", "void"),
+                ),
+            ),
+        ],
+        "@command.testFailed",
+    );
+    matched_everywhere(
+        only(&corpus),
+        "interface_values_are_equal_by_held_type_and_held_value",
+    );
+}
+
 /// A test that takes its world and a test over a refused form each make the
 /// whole case unavailable, by name, though the case's other test is one the
 /// process runs.

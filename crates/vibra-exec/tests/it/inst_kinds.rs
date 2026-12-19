@@ -138,7 +138,15 @@ fn only_the_granted_host_form_is_declared_and_there_is_no_union() {
     );
     assert_eq!(
         variants(IR_SOURCE, "ObjectKind"),
-        ["Tuple", "List", "Record", "Enum", "Wrapper", "Grant"]
+        [
+            "Tuple",
+            "List",
+            "Record",
+            "Enum",
+            "Wrapper",
+            "Interface",
+            "Grant"
+        ]
     );
     for kind in InstKind::ALL {
         let text = kind.example().to_string();

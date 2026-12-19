@@ -59,6 +59,8 @@ A `fn` is pure. Give its positional parameters in `takes`, optional named parame
 
 Named functions can be used as values. An anonymous `fn` can capture names in scope. An interface names operations that different types can implement. A nested `impl` supplies those operations, and a bound lets generic code use them. Use calls on the interface owner, such as `Equatable.equal(a b)`, or dispatch through an interface value where the type permits it. See the standard library for actual interfaces, implementations, and bounds. [Type system](../spec/02-type-system.md), [standard library manifest](../../stdlib/manifest.vibon)
 
+A value given where an interface value type such as `Any` is expected becomes an interface value that remembers the type it holds. In the [list example](../../conformance/cases/TYPE-INTERFACE/V2-TYPE-INTERFACE-any-list-held-types/main.vib), the native test harness returns a `U8` and a tuple held as `Any` in one list, each shown with its own type. It does this when the held type has no type parameter left open.
+
 Repeat a pure operation with recursion or `Iter.fold`. A tail-recursive helper carries the next state in its arguments. A fold carries an accumulator and can take an anonymous function. The checked inventory example uses `Iter.fold` to sum item counts, shows a labelled default, and handles an empty list through `try`. [Inventory example](../../crates/vibra-cli/reference/examples/inventory.vib)
 
 A generic function can require an interface. Here `given` lets the body

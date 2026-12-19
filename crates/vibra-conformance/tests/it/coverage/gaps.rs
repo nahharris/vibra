@@ -1628,6 +1628,7 @@ const OLD_CONSTRUCTS: &[(&str, &[(GapKind, &str)])] = &[
         "a widening",
         &[
             (GapKind::Form, "Expr::WidenToInterface"),
+            (GapKind::Form, "widening of an open held type"),
             (GapKind::Form, "Expr::WidenAtom"),
         ],
     ),

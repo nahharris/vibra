@@ -8,7 +8,7 @@ use vibra_nexus_bridge as bridge;
 /// of one table and an archive built with those of another disagree without an
 /// error, so the two must not have one version.
 const NUMBERS: &[(&str, u32)] = &[
-    ("ABI_VERSION", 8),
+    ("ABI_VERSION", 9),
     // The statuses.
     ("STATUS_CONTINUE", 0),
     ("STATUS_DONE", 1),
@@ -35,6 +35,7 @@ const NUMBERS: &[(&str, u32)] = &[
     ("KIND_RECORD", 2),
     ("KIND_VARIANT", 3),
     ("KIND_WRAPPER", 4),
+    ("KIND_INTERFACE", 5),
     // The operations of `nexus_op`, and the parts of the code of one at an
     // integer type.
     ("OP_I64_ADD", 0),
@@ -107,7 +108,7 @@ fn numbers() -> Vec<(String, u32)> {
     numbers.extend(constants(&named!(
         CONSTANT_STR CONSTANT_BYTES CONSTANT_ATOM
         CLASS_I32 CLASS_I64 CLASS_F32 CLASS_F64
-        KIND_TUPLE KIND_LIST KIND_RECORD KIND_VARIANT KIND_WRAPPER
+        KIND_TUPLE KIND_LIST KIND_RECORD KIND_VARIANT KIND_WRAPPER KIND_INTERFACE
         OP_I64_ADD OP_I64_SUB OP_I64_EQ OP_I64_LT_S
         OP_INT_ADD OP_INT_SUB OP_INT_MUL OP_INT_DIV OP_INT_REM
         OP_INT_SHIFT_LEFT OP_INT_SHIFT_RIGHT OP_INT_EQUAL OP_INT_LESS

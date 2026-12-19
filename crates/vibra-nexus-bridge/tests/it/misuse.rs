@@ -13,9 +13,10 @@ use vibra_nexus::entry::Run;
 use vibra_nexus::{Cell, Code, Context, Outcome, Step, Trap, UNBOUNDED};
 use vibra_nexus_bridge::{
     CLASS_I32, CONSTANT_ATOM, CONSTANT_BYTES, CONSTANT_STR, Generated, HOST_OPERATIONS,
-    KIND_LIST, KIND_RECORD, KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER, MAX_SWITCH_TARGETS,
-    STATUS_CONTINUE, STATUS_FAILED, STATUS_TRAP, TRAP_INVALID_CHECKED_PROGRAM,
-    TRAP_INVALID_HOST_VALUE, admit, int_op_code, trap_number, trap_of_number,
+    KIND_INTERFACE, KIND_LIST, KIND_RECORD, KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER,
+    MAX_SWITCH_TARGETS, STATUS_CONTINUE, STATUS_FAILED, STATUS_TRAP,
+    TRAP_INVALID_CHECKED_PROGRAM, TRAP_INVALID_HOST_VALUE, admit, int_op_code,
+    trap_number, trap_of_number,
 };
 
 use crate::fixture::{Fixture, LIMIT, Refusing, function, outcome, text};
@@ -239,6 +240,13 @@ extern "C" fn descriptor_step(ctx: Ctx, _resume: u32) -> u32 {
                 sys::ok(sys::cell(ctx, 4, 6, 2))?;
                 sys::ok(sys::drop_slot(ctx, 4))?;
                 sys::ok(sys::drop_slot(ctx, 6))?;
+                // An interface value takes a value and a descriptor.
+                sys::ok(sys::scalar(ctx, 4, CLASS_I32, 200))?;
+                sys::ok(sys::type_descriptor(ctx, 5, 1))?;
+                sys::ok(sys::build(ctx, 6, KIND_INTERFACE, 0, &[4, 5]))?;
+                sys::ok(sys::cell(ctx, 4, 6, 1))?;
+                sys::ok(sys::drop_slot(ctx, 4))?;
+                sys::ok(sys::drop_slot(ctx, 6))?;
             }
             // A scalar of the class of a descriptor.
             1 => tried(sys::scalar(ctx, 4, CLASS_TYPE, 1))?,
@@ -249,7 +257,24 @@ extern "C" fn descriptor_step(ctx: Ctx, _resume: u32) -> u32 {
             4 => tried(sys::type_descriptor(ctx, 4, 2))?,
             5 => tried(sys::type_descriptor(ctx, 4, 3))?,
             // A destination outside the frame.
-            _ => tried(sys::type_descriptor(ctx, 99, 1))?,
+            6 => tried(sys::type_descriptor(ctx, 99, 1))?,
+            // An interface value with a scalar where its descriptor goes.
+            7 => {
+                sys::ok(sys::scalar(ctx, 4, CLASS_I32, 200))?;
+                sys::ok(sys::scalar(ctx, 5, CLASS_I32, 1))?;
+                tried(sys::build(ctx, 6, KIND_INTERFACE, 0, &[4, 5]))?;
+            }
+            // An interface value of the descriptor alone, and of three cells.
+            8 => {
+                sys::ok(sys::type_descriptor(ctx, 5, 1))?;
+                tried(sys::build(ctx, 6, KIND_INTERFACE, 0, &[5]))?;
+            }
+            _ => {
+                sys::ok(sys::scalar(ctx, 4, CLASS_I32, 200))?;
+                sys::ok(sys::type_descriptor(ctx, 5, 1))?;
+                sys::ok(sys::type_descriptor(ctx, 7, 1))?;
+                tried(sys::build(ctx, 6, KIND_INTERFACE, 0, &[4, 5, 7]))?;
+            }
         }
         sys::ok(sys::scalar(ctx, 0, CLASS_I32, 0))?;
         sys::ok(sys::build(ctx, 0, KIND_WRAPPER, 0, &[0]))?;
@@ -261,6 +286,8 @@ extern "C" fn descriptor_step(ctx: Ctx, _resume: u32) -> u32 {
 /// `nexus_type` writes the class of a descriptor, of a closed node the table
 /// holds. `nexus_scalar` with the code of that class, and `nexus_type` past
 /// the table or over an open node, record the defect trap and write nothing.
+/// "Interface values": `nexus_build` makes an interface value of a value and
+/// a descriptor, and a forged pairing is the defect trap.
 #[test]
 fn a_descriptor_is_written_by_nexus_type_alone_and_of_a_closed_node() {
     let run = |case: u32| {
@@ -275,7 +302,7 @@ fn a_descriptor_is_written_by_nexus_type_alone_and_of_a_closed_node() {
     assert_eq!(status, STATUS_CONTINUE);
     assert_eq!(ran.outcome, Outcome::Completed);
     assert_eq!(ran.live, 0, "a descriptor holds nothing a release follows");
-    for case in 1..7 {
+    for case in 1..10 {
         let (ran, status) = run(case);
         assert_eq!(status, STATUS_TRAP, "case {case}");
         assert_eq!(ran.outcome, DEFECT, "case {case}");
@@ -555,12 +582,13 @@ fn built(kind: u32) -> (Outcome, u32, u64) {
     )
 }
 
-/// The union kind is no kind of the arena: a program that names the code it
-/// had is defective, and the build is refused before anything is allocated.
+/// A code that is no kind of `nexus_build` is refused before anything is
+/// allocated, and so is an interface value of one cell: a program that names
+/// either is defective.
 #[test]
-fn the_union_kind_is_refused() {
-    // The code the union kind had, the one after the five kinds that stay.
-    const UNION: u32 = 5;
+fn a_kind_no_build_has_is_refused() {
+    // The code after the last kind.
+    const UNKNOWN: u32 = 6;
     let kinds = [
         KIND_TUPLE,
         KIND_LIST,
@@ -579,10 +607,13 @@ fn the_union_kind_is_refused() {
         // 8-byte cell: 40 bytes, in a 64-byte block.
         assert_eq!(rise, 64, "kind {kind}");
     }
-    let (outcome, status, rise) = built(UNION);
-    assert_eq!(outcome, DEFECT);
-    assert_eq!(status, STATUS_TRAP);
-    assert_eq!(rise, 0, "nothing was allocated");
+    assert_eq!(KIND_INTERFACE, 5);
+    for kind in [KIND_INTERFACE, UNKNOWN, u32::MAX] {
+        let (outcome, status, rise) = built(kind);
+        assert_eq!(outcome, DEFECT, "kind {kind}");
+        assert_eq!(status, STATUS_TRAP, "kind {kind}");
+        assert_eq!(rise, 0, "kind {kind}: nothing was allocated");
+    }
 }
 
 /// An entry that passes `TRAP_NUMBER` to `nexus_trap` at origin 1.

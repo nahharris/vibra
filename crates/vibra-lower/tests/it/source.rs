@@ -36,6 +36,13 @@ fn compare(ctx: &mut Context<'_>, expected: &Value) {
                 assert_eq!(ctx.store().kind(object).unwrap(), kind::WRAPPER);
                 pending.push((ctx.store().cell(object, 0).unwrap(), inner));
             }
+            Value::Interface { held, .. } => {
+                let object = cell.as_ref().unwrap();
+                assert_eq!(ctx.store().kind(object).unwrap(), kind::INTERFACE);
+                assert_eq!(ctx.store().len(object).unwrap(), 2);
+                assert!(ctx.store().cell(object, 1).unwrap().as_type().is_some());
+                pending.push((ctx.store().cell(object, 0).unwrap(), held));
+            }
             Value::List(items) => {
                 let object = cell.as_ref().unwrap();
                 assert_eq!(ctx.store().kind(object).unwrap(), kind::LIST);
@@ -873,4 +880,55 @@ fn refuses_unsupported_subforms() {
         let (_, program) = checked(&format!("{CORE}\n{source}"));
         assert_eq!(super::refusal(&program), reason, "{source}");
     }
+}
+
+/// A widening of a value whose type is closed is the operand, then the
+/// descriptor of the operand's checked type, then the build of the two
+/// (`docs/spec/02-type-system.md`, "Interface values"): the value holds what
+/// it was given and the type table holds the held type.
+#[test]
+fn a_widening_of_a_closed_type_is_the_operand_its_descriptor_and_the_build() {
+    use vibra_exec::{Inst, ObjectKind};
+    let program = agrees(
+        "fn sample returns r: Any do return 200u8 endfn",
+        Value::Interface {
+            held_type: Type::U8,
+            held: Box::new(Value::U8(200)),
+        },
+    );
+    let insts = &program.functions[0].blocks[0].insts;
+    let [
+        ..,
+        Inst::Type {
+            dst: descriptor,
+            ty,
+        },
+        Inst::Build {
+            kind,
+            variant,
+            cells,
+            ..
+        },
+    ] = insts.as_slice()
+    else {
+        panic!("{insts:?}")
+    };
+    assert_eq!((*kind, *variant), (ObjectKind::Interface, 0));
+    assert_eq!(cells.len(), 2);
+    assert_eq!(cells[1], *descriptor);
+    // The operand was evaluated before its descriptor was written.
+    assert!(insts.len() >= 3, "{insts:?}");
+    assert!(ty.index() < program.types.len());
+}
+
+/// A widening of a value whose type is open in a type parameter of its
+/// activation is refused by name before anything is emitted, though the
+/// widening of a closed type beside it is in the slice.
+#[test]
+fn a_widening_of_an_open_held_type_is_refused_by_name() {
+    let (_, program) = checked(
+        "fn wrap(T) takes {x: T} returns r: Any do return x endfn
+         fn sample returns r: Any do return wrap(1u8) endfn",
+    );
+    assert_eq!(super::refusal(&program), form::OPEN_WIDENING);
 }

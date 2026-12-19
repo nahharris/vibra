@@ -28,11 +28,11 @@ use vibra_ir::external::{CompilerIntrinsic, IntegerType};
 use vibra_nexus_bridge::{
     CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, HOST_OPERATIONS, INT_TYPE_I8,
     INT_TYPE_I16, INT_TYPE_I32, INT_TYPE_I64, INT_TYPE_U8, INT_TYPE_U16, INT_TYPE_U32,
-    INT_TYPE_U64, INTRINSICS, KIND_LIST, KIND_RECORD, KIND_TUPLE, KIND_VARIANT,
-    KIND_WRAPPER, MAX_SWITCH_TARGETS, OP_I64_ADD, OP_I64_EQ, OP_I64_LT_S, OP_I64_SUB,
-    OP_INT_ADD, OP_INT_DIV, OP_INT_EQUAL, OP_INT_LESS, OP_INT_MUL, OP_INT_REM,
-    OP_INT_SHIFT_LEFT, OP_INT_SHIFT_RIGHT, OP_INT_SUB, STATUS_PROCEED, int_op_code,
-    trap_number,
+    INT_TYPE_U64, INTRINSICS, KIND_INTERFACE, KIND_LIST, KIND_RECORD, KIND_TUPLE,
+    KIND_VARIANT, KIND_WRAPPER, MAX_SWITCH_TARGETS, OP_I64_ADD, OP_I64_EQ, OP_I64_LT_S,
+    OP_I64_SUB, OP_INT_ADD, OP_INT_DIV, OP_INT_EQUAL, OP_INT_LESS, OP_INT_MUL,
+    OP_INT_REM, OP_INT_SHIFT_LEFT, OP_INT_SHIFT_RIGHT, OP_INT_SUB, STATUS_PROCEED,
+    int_op_code, trap_number,
 };
 
 use crate::error::EmitError;
@@ -521,6 +521,7 @@ impl Translator<'_, '_, '_> {
                     ObjectKind::Record => KIND_RECORD,
                     ObjectKind::Enum => KIND_VARIANT,
                     ObjectKind::Wrapper => KIND_WRAPPER,
+                    ObjectKind::Interface => KIND_INTERFACE,
                     _ => return Err(EmitError::Unsupported("an object kind")),
                 };
                 let (cells, length) = self.list(&slots(cells))?;
