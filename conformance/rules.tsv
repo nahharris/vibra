@@ -423,6 +423,7 @@ V2-TYPE-NOMINAL-variant-fieldless-args	active	02-type-system.md#application
 V2-TYPE-NOMINAL-same-shape-different-type	active	02-type-system.md#declared-types
 V2-TYPE-NOMINAL-not-applicable	active	02-type-system.md#application
 V2-TYPE-NOMINAL-field-read	active	01-source-language.md#names-and-paths
+V2-TYPE-NOMINAL-field-read-str	active	01-source-language.md#names-and-paths
 V2-TYPE-NOMINAL-unknown-record-field	active	01-source-language.md#names-and-paths
 V2-TYPE-NOMINAL-structural-record-order	active	02-type-system.md#structural-types
 V2-TYPE-NOMINAL-tuple-arity	active	02-type-system.md#structural-types

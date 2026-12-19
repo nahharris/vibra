@@ -1702,6 +1702,133 @@ fn product_roots() -> Vec<(&'static str, String, Value)> {
     ]
 }
 
+/// Field-read roots: a declared `Str` field, a structural field written
+/// against canonical order, a nested read, and a read of a temporary.
+fn field_roots() -> Vec<(&'static str, String, Value)> {
+    vec![
+        (
+            "V2-RUNTIME-root-field-str",
+            product_source(
+                "type User of {name: Str city: Str} endtype\n",
+                "Str",
+                "User(city: \"York\" name: \"Ada\").name",
+            ),
+            text("Ada"),
+        ),
+        (
+            "V2-RUNTIME-root-field-structural",
+            product_source("", "Str", "{b: \"x\" a: \"y\"}.b"),
+            text("x"),
+        ),
+        (
+            "V2-RUNTIME-root-field-nested",
+            product_source(
+                "type Inner of {city: Str} endtype\ntype Outer of {inner: Inner} endtype\n",
+                "Str",
+                "Outer(inner: Inner(city: \"York\")).inner.city",
+            ),
+            text("York"),
+        ),
+        (
+            "V2-RUNTIME-root-field-temporary",
+            "type User of {name: Str} endtype\nfn take takes {s: Str} returns r: Str do return s endfn\nfn main returns r: Str do return take(User(name: \"held\").name) endfn\n"
+                .to_owned(),
+            text("held"),
+        ),
+    ]
+}
+
+/// The acceptance of step 13 on the stepper: a `Str` field read matches its
+/// document at both quotas, including a nested read and a read of a
+/// temporary. The integer cases the guide names stay pending for 04.
+#[test]
+fn field_roots_match_their_documents_on_the_stepper() {
+    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let ada = "{format: @value.v2 typeInfo: {kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []} value: \"Ada\"}";
+    let x = "{format: @value.v2 typeInfo: {kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []} value: \"x\"}";
+    matches_document(&committed(&corpus, "V2-TYPE-NOMINAL-field-read-str"), ada);
+    matches_document(&committed(&corpus, "V2-TYPE-NOMINAL-field-read"), ada);
+    matches_document(
+        &committed(&corpus, "V2-TYPE-NOMINAL-structural-record-order"),
+        x,
+    );
+    for (id, source, value) in field_roots() {
+        let document = document_at(&source, value);
+        let corpus = with_result(id, &source, &document);
+        matches_document(only(&corpus), &document);
+    }
+}
+
+/// The same on native code.
+#[test]
+fn field_roots_match_on_native_code_at_both_quotas() {
+    if let Err(reason) = native_target() {
+        return crate::differential::not_run(
+            "field_roots_match_on_native_code_at_both_quotas",
+            reason,
+        );
+    }
+    let committed_corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let ada = "{format: @value.v2 typeInfo: {kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []} value: \"Ada\"}";
+    let x = "{format: @value.v2 typeInfo: {kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []} value: \"x\"}";
+    let mut cases = vec![
+        (
+            committed(&committed_corpus, "V2-TYPE-NOMINAL-field-read-str"),
+            ada.to_owned(),
+        ),
+        (
+            committed(&committed_corpus, "V2-TYPE-NOMINAL-field-read"),
+            ada.to_owned(),
+        ),
+        (
+            committed(&committed_corpus, "V2-TYPE-NOMINAL-structural-record-order"),
+            x.to_owned(),
+        ),
+    ];
+    let scratch_cases: Vec<(Corpus, String)> = field_roots()
+        .into_iter()
+        .map(|(id, source, value)| {
+            let document = document_at(&source, value);
+            (
+                with_result(&id.replace("root", "native-root"), &source, &document),
+                document,
+            )
+        })
+        .collect();
+    cases.extend(
+        scratch_cases
+            .iter()
+            .map(|(corpus, document)| (only(corpus).clone(), document.clone())),
+    );
+    let directory = scratch_directory("native-field-roots");
+    let mut executables = Executables::new(directory.clone());
+    for (case, document) in &cases {
+        let id = &case.manifest().id;
+        for &quota in Quota::ALL {
+            let observed =
+                differential::observe(case, Executor::Native, quota, &mut executables);
+            let Ok(Observed::Observation(observation)) = observed else {
+                panic!("{id} at {quota}: {observed:?}")
+            };
+            assert_eq!(observation.verdict, Verdict::Accepted, "{id} at {quota}");
+            assert_eq!(observation.host_event, None, "{id} at {quota}");
+            assert_eq!(observation.diagnostics.as_deref(), Some(&[][..]), "{id}");
+            assert_eq!(
+                observation.document.as_deref().map(str::trim_end),
+                Some(document.as_str()),
+                "{id}"
+            );
+            let process = observation.process.as_ref().expect("a process ran");
+            assert_eq!(process.status, 0, "{id} at {quota}");
+            assert_eq!(process.stderr, "", "{id} at {quota}");
+        }
+        let judged = judge(case, Executor::Native, observe_native(&mut executables));
+        assert!(matches!(judged, Judged::Matched), "{id}: {judged:?}");
+    }
+    drop(executables);
+    std::fs::remove_dir_all(&directory).expect("the executables are removed");
+}
+
 /// The acceptance of step 09 on the stepper: `V2-TYPE-NOMINAL-empty-tuple` and
 /// a root of each product match their documents at both quotas, and the
 /// interpreter matches the same documents.

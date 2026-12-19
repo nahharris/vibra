@@ -28,6 +28,7 @@ mod host;
 mod intrinsic;
 mod methods;
 mod plans;
+mod projections;
 #[path = "../support/stepper.rs"]
 mod stepper;
 mod types;

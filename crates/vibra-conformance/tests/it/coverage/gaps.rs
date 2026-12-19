@@ -970,6 +970,32 @@ fn a_form_is_supported_exactly_when_the_slice_has_it() {
     }
 }
 
+/// A field read is in the slice. `other pattern` and `entry parameter that is
+/// a record` stay gaps: neither follows from field access.
+#[test]
+fn a_field_read_is_supported_and_its_neighbours_stay_gaps() {
+    let text = text();
+    let lists = lists();
+    let truth = Truth::asking(Executor::Stepper);
+    let gaps = parse(&text);
+    let row = gaps.get(GapKind::Form, form::FIELD).expect("a row");
+    assert_eq!(row.windows, Support::Supported);
+    assert_eq!(row.owner, Some(NATIVE_POSIX_OWNER));
+    let untrue = inverted(&text, GapKind::Form, form::FIELD, Column::Windows);
+    assert_eq!(
+        faults(&parse(&untrue), &lists, &truth),
+        [Fault::Untrue(
+            GapKind::Form,
+            form::FIELD.to_owned(),
+            Column::Windows
+        )]
+    );
+    for name in [form::OTHER_PATTERN, form::ENTRY_RECORD] {
+        let row = gaps.get(GapKind::Form, name).expect("a row");
+        assert_eq!(row.windows, Support::Gap, "{name}");
+    }
+}
+
 /// A tuple and a record lower in part (`handoff.md`, "Partial capabilities"):
 /// one of values is in the slice, and the rest keeps a refused name of its
 /// own with a row. Each is probed here with the program that is its

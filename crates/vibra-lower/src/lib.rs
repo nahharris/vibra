@@ -89,6 +89,8 @@ forms! {
         IF = "Expr::If";
         /// A construction.
         CONSTRUCT = "Expr::Construct";
+        /// A field read of a record.
+        FIELD = "Expr::Field";
         /// A call that is not in tail position.
         CALL = "Expr::Call";
         /// A call in tail position.
@@ -148,8 +150,6 @@ forms! {
         CLOSURE = "Expr::Closure";
         /// A read of the environment of the closure being run.
         CAPTURED = "Expr::Captured";
-        /// A field read of a record.
-        FIELD = "Expr::Field";
         /// A lookup by application.
         LOOKUP = "Expr::Lookup";
         /// The construction of a dict.

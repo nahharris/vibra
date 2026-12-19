@@ -124,6 +124,9 @@ enum Task<'a> {
     /// Awaits a plan in a temporary of the `await` itself.
     Await(&'a Node, Slot, Slot),
     Try(&'a Node, Slot, Slot),
+    /// Reads cell `index` of the record in the temporary into `dst`, then
+    /// drops the temporary. The projected value keeps its own reference.
+    Project(&'a Node, Slot, Slot, u32),
     /// Packs the held value in the second slot with the descriptor of its
     /// closed type into an interface value.
     Widen(&'a Node, Slot, Slot, TypeRef),
@@ -613,6 +616,11 @@ impl<'a> Frame<'a> {
                 self.pattern(node, dst, parts, fallback, body, work)?;
             }
             Task::Try(node, dst, operand) => self.propagate(node, dst, operand)?,
+            Task::Project(node, dst, object, index) => {
+                self.emit(node, Inst::Cell { dst, object, index });
+                self.emit(node, Inst::Drop { slot: object });
+                self.free.push(object);
+            }
             Task::Widen(node, dst, held, ty) => {
                 let descriptor = self.slot()?;
                 self.emit(
@@ -902,6 +910,19 @@ impl<'a> Frame<'a> {
                     &arm.body,
                 ));
                 work.push(Task::Eval(subject, dst));
+            }
+            Expr::Field { record, field } => {
+                // The receiver is evaluated once into a temporary. The field
+                // is resolved on the checked type of that receiver, including
+                // a call and a chained read, and a missing name is refused
+                // before the index is used.
+                let ty = layout::subject_type(self.program, record)
+                    .ok_or(Malformed("untyped field receiver"))?;
+                let (index, _) = layout::field(self.set, &ty, field)
+                    .ok_or(Malformed("unknown field"))?;
+                let object = self.slot()?;
+                work.push(Task::Project(node, dst, object, index));
+                work.push(Task::Eval(record, object));
             }
             Expr::Default(_) => {
                 return Err(Malformed("a default outside a labelled argument"));

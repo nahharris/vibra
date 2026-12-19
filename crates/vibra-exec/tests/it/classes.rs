@@ -9,7 +9,7 @@ use vibra_exec::{
 };
 use vibra_ir::external::CompilerIntrinsic;
 
-use super::{block, function, program, ret, scalar};
+use super::{block, entry, function, program, ret, scalar};
 
 const INT64: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I64);
 
@@ -877,6 +877,93 @@ fn a_descriptor_is_no_operand_of_a_scalar_operation_a_branch_or_an_object_read()
 }
 
 /// A parameter that a caller answers with a descriptor is held to the use the
+/// A scalar is no object, so `Inst::Cell` of it is a class mismatch. An
+/// index the object does not have is left to the runtime: the verifier
+/// records `ANY` of the cell and does not establish bounds.
+#[test]
+fn a_cell_read_requires_an_object_and_leaves_the_index_to_the_runtime() {
+    let scalar_receiver = entry(
+        2,
+        vec![block(
+            vec![
+                int32(0, 1),
+                Inst::Cell {
+                    dst: Slot(1),
+                    object: Slot(0),
+                    index: 0,
+                },
+            ],
+            ret(1),
+        )],
+    );
+    assert_eq!(
+        verify(&scalar_receiver),
+        Err(VerifyError {
+            function: Some(FuncId(0)),
+            block: Some(BlockId(0)),
+            kind: VerifyErrorKind::ClassMismatch {
+                slot: Slot(0),
+                expected: ExpectedClass::Object,
+                found: ValueClass::Scalar(ScalarClass::I32),
+            },
+        })
+    );
+
+    let unread = entry(
+        3,
+        vec![block(
+            vec![
+                int32(0, 1),
+                Inst::Build {
+                    dst: Slot(1),
+                    kind: ObjectKind::Tuple,
+                    variant: 0,
+                    cells: vec![Slot(0)],
+                },
+                Inst::Cell {
+                    dst: Slot(2),
+                    object: Slot(1),
+                    index: 9,
+                },
+            ],
+            ret(2),
+        )],
+    );
+    assert_eq!(verify(&unread), Ok(()), "{unread}");
+}
+
+/// The cell of an object is `ANY`. A later use that requires an integer
+/// scalar, such as a branch, still verifies: the runtime holds the class.
+#[test]
+fn a_projected_cell_is_accepted_where_an_integer_scalar_is_required() {
+    let code = function(
+        0,
+        false,
+        4,
+        vec![
+            block(
+                vec![
+                    int32(0, 1),
+                    Inst::Build {
+                        dst: Slot(1),
+                        kind: ObjectKind::Tuple,
+                        variant: 0,
+                        cells: vec![Slot(0)],
+                    },
+                    Inst::Cell {
+                        dst: Slot(2),
+                        object: Slot(1),
+                        index: 0,
+                    },
+                ],
+                branch(2, 1, 1),
+            ),
+            block(vec![scalar(3, 4)], ret(3)),
+        ],
+    );
+    assert_eq!(verify(&program(vec![code])), Ok(()));
+}
+
 /// callee makes of it, as a parameter of any other class is.
 #[test]
 fn a_descriptor_passed_to_a_function_is_held_to_the_use_of_its_parameter() {

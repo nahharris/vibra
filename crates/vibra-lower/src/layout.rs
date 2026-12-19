@@ -207,6 +207,23 @@ impl Product {
     }
 }
 
+/// The storage index and instantiated type of `name` on the record `ty`.
+/// `None` when `ty` is no record, or when it has no field of that name: a
+/// missing field is rejected before any index is taken.
+pub(super) fn field(
+    set: &CheckedModuleSet,
+    ty: &Type,
+    name: &str,
+) -> Option<(u32, Type)> {
+    let product = product(set, ty)?;
+    let names = product.names.as_ref()?;
+    let index = names.iter().position(|cell| cell == name)?;
+    Some((
+        u32::try_from(index).ok()?,
+        product.types.get(index)?.clone(),
+    ))
+}
+
 /// Whether a value of `ty` can hold a plan in a cell: the type, a component
 /// of it, or the representation of a declared type it names is an `Intent`.
 /// An interface value says nothing of what it holds, and a callable holds no
@@ -684,6 +701,7 @@ pub(super) fn subject_type(program: &CheckedProgram, mut node: &Node) -> Option<
     enum Projection<'a> {
         Await,
         Try,
+        Field(String),
         Alternative(&'a Node),
     }
     let mut projections = Vec::new();
@@ -711,6 +729,10 @@ pub(super) fn subject_type(program: &CheckedProgram, mut node: &Node) -> Option<
                 Expr::Try(value) => {
                     projections.push(Projection::Try);
                     node = value;
+                }
+                Expr::Field { record, field } => {
+                    projections.push(Projection::Field(field.clone()));
+                    node = record;
                 }
                 Expr::Construct { value_type, .. } => {
                     break match fallible(set, value_type) {
@@ -770,6 +792,7 @@ pub(super) fn subject_type(program: &CheckedProgram, mut node: &Node) -> Option<
                     .or_else(|| set.library().arguments_of(Library::Result, &ty))?
                     .first()?
                     .clone(),
+                Projection::Field(name) => field(set, &ty, &name)?.1,
             };
         }
         return Some(ty);

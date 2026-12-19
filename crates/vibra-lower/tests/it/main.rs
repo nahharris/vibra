@@ -20,6 +20,7 @@ mod matches;
 mod plans;
 mod products;
 mod programs;
+mod projections;
 mod source;
 // Checked sources and the positions of a plan, shared with `vibra-conformance`.
 #[path = "../support/plans.rs"]
