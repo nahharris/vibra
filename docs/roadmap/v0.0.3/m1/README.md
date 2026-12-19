@@ -1,6 +1,6 @@
 # v0.0.3 M1: the whole language on native code
 
-**Planned.** Widen the native slice of
+**In progress** on the integration branch `v0.0.3/m1`. Widen the native slice of
 [v0.0.2 M4](../../v0.0.2/m4/README.md) until every form of the supported
 language lowers, verifies, steps, and runs as generated code on Windows, in
 agreement with the interpreter.
@@ -143,8 +143,8 @@ The final row requires every branch of this graph.
 
 | Step | Package | Guide | Blocked by | Status | PR and merge |
 | --- | --- | --- | --- | --- | --- |
-| 01 | prep | [Review M4 obligations](steps/01.md) | — | not started | — |
-| 02 | prep | [Bound process runs](steps/02.md) | — | not started | — |
+| 01 | prep | [Review M4 obligations](steps/01.md) | — | in progress | — |
+| 02 | prep | [Bound process runs](steps/02.md) | — | in progress | — |
 | 03 | X3-18 | [Scalar observation](steps/03.md) | 01, 02 | not started | — |
 | 04 | X3-10 | [Integer primitives](steps/04.md) | 03 | not started | — |
 | 05 | X3-10 | [Checked arithmetic](steps/05.md) | 04 | not started | — |
