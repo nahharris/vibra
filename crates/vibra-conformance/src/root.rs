@@ -138,6 +138,13 @@ enum Shape {
     List(Type),
     /// Text of the kind `STR`.
     Str,
+    /// An object of the kind `TUPLE` with one cell for each component, in
+    /// order: a structural tuple or a declared one.
+    Tuple(Vec<Type>),
+    /// An object of the kind `RECORD` with one cell for each field, in the
+    /// order the store keeps them: the canonical order of the names for a
+    /// structural record, and the order of its declaration for a declared one.
+    Record(Vec<(String, Type)>),
 }
 
 /// The conversion of a structural tree at one checked type, which is closed
@@ -187,19 +194,47 @@ impl<'s> Rendering<'s> {
                         {
                             return Err(unsupported());
                         }
-                        let TypeBody::Variant(cases) = definition.body() else {
-                            return Err(unsupported());
-                        };
-                        let mut cases = cases.clone();
-                        for case in &mut cases {
-                            for (_, field) in &mut case.fields {
-                                *field = field.instantiate(args);
-                                pending.push(field.clone());
+                        match definition.body() {
+                            TypeBody::Variant(cases) => {
+                                let mut cases = cases.clone();
+                                for case in &mut cases {
+                                    for (_, field) in &mut case.fields {
+                                        *field = field.instantiate(args);
+                                        pending.push(field.clone());
+                                    }
+                                }
+                                Shape::Variant(cases)
                             }
+                            TypeBody::Tuple(types) => {
+                                let types: Vec<Type> = types
+                                    .iter()
+                                    .map(|ty| ty.instantiate(args))
+                                    .collect();
+                                pending.extend(types.iter().cloned());
+                                Shape::Tuple(types)
+                            }
+                            TypeBody::Record(fields) => {
+                                let fields: Vec<(String, Type)> = fields
+                                    .iter()
+                                    .map(|(name, ty)| {
+                                        (name.clone(), ty.instantiate(args))
+                                    })
+                                    .collect();
+                                pending.extend(fields.iter().map(|(_, ty)| ty.clone()));
+                                Shape::Record(fields)
+                            }
+                            TypeBody::Wrapper(_) => return Err(unsupported()),
                         }
-                        Shape::Variant(cases)
                     }
                 },
+                Type::Tuple(types) => {
+                    pending.extend(types.iter().cloned());
+                    Shape::Tuple(types.clone())
+                }
+                Type::Record(fields) => {
+                    pending.extend(fields.entries().iter().map(|(_, ty)| ty.clone()));
+                    Shape::Record(fields.entries().to_vec())
+                }
                 _ => return Err(unsupported()),
             };
             shapes.insert(ty, shape);
@@ -247,6 +282,8 @@ impl<'s> Rendering<'s> {
             At(usize, &'a Type),
             Variant(&'a vibra_ir::Case),
             List(usize),
+            Tuple(usize),
+            Record(&'a [(String, Type)]),
         }
         let mut pending = vec![Read::At(Tree::ROOT, &self.value_type)];
         let mut values = Vec::new();
@@ -270,6 +307,21 @@ impl<'s> Rendering<'s> {
                 Read::List(count) => {
                     let items = values.split_off(values.len() - count);
                     values.push(Value::List(items));
+                    continue;
+                }
+                Read::Tuple(count) => {
+                    let items = values.split_off(values.len() - count);
+                    values.push(Value::Tuple(items));
+                    continue;
+                }
+                Read::Record(fields) => {
+                    let start = values.len() - fields.len();
+                    let fields = fields
+                        .iter()
+                        .zip(values.drain(start..))
+                        .map(|((name, _), value)| (name.clone(), value))
+                        .collect();
+                    values.push(Value::Record(fields));
                     continue;
                 }
             };
@@ -322,6 +374,52 @@ impl<'s> Rendering<'s> {
                     pending.push(Read::List(cells.len()));
                     pending.extend(
                         cells.clone().rev().map(|index| Read::At(index, element)),
+                    );
+                    continue;
+                }
+                // A product is an object of its kind with one cell for each
+                // component, in the order the store keeps them.
+                Shape::Tuple(types) => {
+                    let Some(Node::Object {
+                        kind: kind::TUPLE,
+                        variant: 0,
+                        cells,
+                    }) = node
+                    else {
+                        return Err(misfit());
+                    };
+                    if cells.len() != types.len() {
+                        return Err(misfit());
+                    }
+                    pending.push(Read::Tuple(types.len()));
+                    pending.extend(
+                        cells
+                            .clone()
+                            .zip(types)
+                            .rev()
+                            .map(|(index, ty)| Read::At(index, ty)),
+                    );
+                    continue;
+                }
+                Shape::Record(fields) => {
+                    let Some(Node::Object {
+                        kind: kind::RECORD,
+                        variant: 0,
+                        cells,
+                    }) = node
+                    else {
+                        return Err(misfit());
+                    };
+                    if cells.len() != fields.len() {
+                        return Err(misfit());
+                    }
+                    pending.push(Read::Record(fields));
+                    pending.extend(
+                        cells
+                            .clone()
+                            .zip(fields)
+                            .rev()
+                            .map(|(index, (_, ty))| Read::At(index, ty)),
                     );
                     continue;
                 }

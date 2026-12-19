@@ -40,7 +40,7 @@ use vibra_ir::authority::{
     NarrowRequest, Narrowed, Receipt,
 };
 use vibra_ir::external::host::TestWorldOp;
-use vibra_ir::{CheckedProgram, SourceOrigin, Trap, Type, Value};
+use vibra_ir::{CheckedProgram, ObservedValue, SourceOrigin, Trap, Type, Value};
 use vibra_nexus::entry::{Root, Rooted};
 use vibra_nexus::tree::NODE_LIMIT;
 use vibra_nexus::{Code, Context, Halt, Step, UNBOUNDED};
@@ -534,7 +534,10 @@ fn a_tree_that_does_not_fit_the_checked_type_is_a_named_failure() {
 #[test]
 fn a_type_that_is_not_converted_is_refused_before_a_value_exists() {
     let program = returning("U8");
-    for ty in [Type::I32, Type::U64, Type::F64] {
+    // A product that holds a type that is not converted is not converted
+    // either, and is named whole.
+    let holding = Type::Tuple(vec![Type::U8, Type::Tuple(vec![Type::I32])]);
+    for ty in [Type::I32, Type::U64, Type::F64, holding] {
         let error =
             Rendering::at(program.module_set(), &ty).expect_err("not converted");
         assert_eq!(error, RootError::NotObserved(ty.clone()));
@@ -1299,6 +1302,372 @@ fn an_injected_frame_is_read_under_its_closed_schema() {
     )
     .expect_err("no such program");
     assert!(error.to_string().contains("did not run"), "{error}");
+}
+
+// --- Products -----------------------------------------------------------------
+
+const STR_TYPE: &str = "{kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []}";
+
+/// `fn main` returning `expression` at the type `result`, after
+/// `declarations`.
+fn product_source(declarations: &str, result: &str, expression: &str) -> String {
+    format!("{declarations}fn main returns r: {result} do return {expression} endfn\n")
+}
+
+/// The `@value.v2` document of `value`, written by hand, at the checked result
+/// type of `source`: the encoder of the interpreter writes it, so the identity
+/// of a declared type is the one the type table gives and no executor's.
+fn document_at(source: &str, value: Value) -> String {
+    let program = program(source);
+    let rendering = Rendering::of_entry(&program).expect("the type is converted");
+    ObservedValue::new(rendering.value_type().clone(), value)
+        .encode(program.module_set().types())
+        .expect("the value is one of the type")
+        .trim_end()
+        .to_owned()
+}
+
+fn text(value: &str) -> Value {
+    Value::Str(value.to_owned())
+}
+
+fn fields(fields: &[(&str, Value)]) -> Value {
+    Value::Record(
+        fields
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), value.clone()))
+            .collect(),
+    )
+}
+
+/// The product roots: an id, the source, and the value its root returns,
+/// written by hand from the source. A declared record is declared against the
+/// canonical order of its names and written against its declaration, so each
+/// of the three orders is a different one.
+fn product_roots() -> Vec<(&'static str, String, Value)> {
+    let named = "type Named of {name: Str at: {U8 U8}} endtype\n";
+    vec![
+        (
+            "V2-RUNTIME-root-tuple",
+            product_source("", "{U8 Str}", "{7u8 \"warm\"}"),
+            Value::Tuple(vec![Value::U8(7), text("warm")]),
+        ),
+        (
+            "V2-RUNTIME-root-empty-beside-void",
+            product_source("", "{{} Void}", "{{} void}"),
+            Value::Tuple(vec![Value::Tuple(Vec::new()), Value::Void]),
+        ),
+        (
+            "V2-RUNTIME-root-record-reversed",
+            product_source("", "{a: U8 b: Str}", "{b: \"warm\" a: 7u8}"),
+            fields(&[("a", Value::U8(7)), ("b", text("warm"))]),
+        ),
+        (
+            "V2-RUNTIME-root-declared-tuple",
+            product_source(
+                "type Pair of {U8 Str} endtype\n",
+                "Pair",
+                "Pair(1u8 \"x\")",
+            ),
+            Value::Tuple(vec![Value::U8(1), text("x")]),
+        ),
+        (
+            "V2-RUNTIME-root-declared-record",
+            product_source(
+                "type User of {name: Str id: U8} endtype\n",
+                "User",
+                "User(id: 1u8 name: \"Ada\")",
+            ),
+            fields(&[("name", text("Ada")), ("id", Value::U8(1))]),
+        ),
+        (
+            "V2-RUNTIME-root-generic-record",
+            product_source(
+                "type Box(T) of {item: T} endtype\n",
+                "Box(U8)",
+                "Box(item: 1u8)",
+            ),
+            fields(&[("item", Value::U8(1))]),
+        ),
+        (
+            "V2-RUNTIME-root-nested-products",
+            product_source(
+                named,
+                "{Named {z: Bool a: {}}}",
+                "{Named(at: {3u8 4u8} name: \"n\") {z: Bool.true() a: {}}}",
+            ),
+            Value::Tuple(vec![
+                fields(&[
+                    ("name", text("n")),
+                    ("at", Value::Tuple(vec![Value::U8(3), Value::U8(4)])),
+                ]),
+                fields(&[("a", Value::Tuple(Vec::new())), ("z", Value::bool(true))]),
+            ]),
+        ),
+    ]
+}
+
+/// The acceptance of step 09 on the stepper: `V2-TYPE-NOMINAL-empty-tuple` and
+/// a root of each product match their documents at both quotas, and the
+/// interpreter matches the same documents.
+#[test]
+fn product_roots_match_their_documents_on_the_stepper() {
+    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let empty = committed(&corpus, EMPTY_TUPLE);
+    assert_eq!(
+        empty
+            .read_file("result.vibon")
+            .expect("the document reads")
+            .trim_end(),
+        EMPTY_TUPLE_DOCUMENT
+    );
+    matches_document(&empty, EMPTY_TUPLE_DOCUMENT);
+
+    // Two documents written out whole: a structural tuple, and a structural
+    // record whose value was written against the canonical order.
+    let tuple = format!(
+        "{{format: @value.v2 typeInfo: {{kind: @tuple arguments: [@u8 {STR_TYPE}]}} \
+         value: {{kind: @tuple values: [7u8 \"warm\"]}}}}"
+    );
+    let record = format!(
+        "{{format: @value.v2 typeInfo: {{kind: @record fields: {{a: @u8 b: {STR_TYPE}}}}} \
+         value: {{kind: @record fields: {{a: 7u8 b: \"warm\"}}}}}}"
+    );
+    for (id, source, value) in product_roots() {
+        let document = document_at(&source, value);
+        match id {
+            "V2-RUNTIME-root-tuple" => assert_eq!(document, tuple),
+            "V2-RUNTIME-root-record-reversed" => assert_eq!(document, record),
+            _ => {}
+        }
+        let corpus = with_result(id, &source, &document);
+        matches_document(only(&corpus), &document);
+    }
+}
+
+const EMPTY_TUPLE: &str = "V2-TYPE-NOMINAL-empty-tuple";
+const EMPTY_TUPLE_DOCUMENT: &str = "{format: @value.v2 typeInfo: {kind: @tuple arguments: []} value: {kind: @tuple values: []}}";
+
+/// The same on native code: one executable for each case, the document of the
+/// stepper at both quotas, status zero and nothing on standard error.
+#[test]
+fn product_roots_match_on_native_code_at_both_quotas() {
+    if let Err(reason) = native_target() {
+        return crate::differential::not_run(
+            "product_roots_match_on_native_code_at_both_quotas",
+            reason,
+        );
+    }
+    let committed_corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let scratch_cases: Vec<(Corpus, String)> = product_roots()
+        .into_iter()
+        .map(|(id, source, value)| {
+            let document = document_at(&source, value);
+            (
+                with_result(&id.replace("root", "native-root"), &source, &document),
+                document,
+            )
+        })
+        .collect();
+    let mut cases = vec![(
+        committed(&committed_corpus, EMPTY_TUPLE),
+        EMPTY_TUPLE_DOCUMENT.to_owned(),
+    )];
+    cases.extend(
+        scratch_cases
+            .iter()
+            .map(|(corpus, document)| (only(corpus).clone(), document.clone())),
+    );
+    let directory = scratch_directory("native-product-roots");
+    let mut executables = Executables::new(directory.clone());
+    for (case, document) in &cases {
+        let id = &case.manifest().id;
+        for &quota in Quota::ALL {
+            let observed =
+                differential::observe(case, Executor::Native, quota, &mut executables);
+            let Ok(Observed::Observation(observation)) = observed else {
+                panic!("{id} at {quota}: {observed:?}")
+            };
+            assert_eq!(observation.verdict, Verdict::Accepted, "{id} at {quota}");
+            assert_eq!(observation.host_event, None, "{id} at {quota}");
+            assert_eq!(observation.diagnostics.as_deref(), Some(&[][..]), "{id}");
+            assert_eq!(
+                observation.document.as_deref().map(str::trim_end),
+                Some(document.as_str()),
+                "{id}"
+            );
+            let process = observation.process.as_ref().expect("a process ran");
+            assert_eq!(process.status, 0, "{id} at {quota}");
+            assert_eq!(process.stderr, "", "{id} at {quota}");
+            assert_eq!(ran(case, quota).document, observation.document, "{id}");
+        }
+        let judged = judge(case, Executor::Native, observe_native(&mut executables));
+        assert!(matches!(judged, Judged::Matched), "{id}: {judged:?}");
+    }
+    assert_eq!(executables.builds(), cases.len());
+    assert_eq!(executables.runs(), cases.len() * 4);
+    drop(executables);
+    std::fs::remove_dir_all(&directory).expect("the executables are removed");
+}
+
+/// What a root written by hand is observed as at the result type of `source`.
+fn observed_at(
+    source: &str,
+    end: impl Fn(&mut Context<'_>) -> Result<u32, Halt>,
+) -> Result<Observation, RootError> {
+    let program = program(source);
+    let rendering = Rendering::of_entry(&program).expect("the type is converted");
+    let code = Hand { end };
+    observe_root(
+        &root_of(&code),
+        &rendering,
+        MemoryBudget::new(LIMIT),
+        Vec::new(),
+    )
+}
+
+/// The children of a product are walked at their instantiated types: an
+/// object of another kind, of another number of cells, of a variant word, and
+/// a cell that is no value of its component are each a misfit, named by what
+/// the store holds. The empty tuple and `void` are no value of each other's
+/// type.
+#[test]
+fn a_product_of_the_wrong_kind_or_arity_is_a_named_failure() {
+    type End = fn(&mut Context<'_>) -> Result<u32, Halt>;
+    /// Slot 3 holds an object of `kind` and `variant` over a 7 and "warm".
+    fn pair(ctx: &mut Context<'_>, kind: u8, variant: u32) -> Result<u32, Halt> {
+        ctx.scalar(1, class::I32, 7)?;
+        ctx.constant_text(2, kind::STR, "warm")?;
+        ctx.build(3, kind, variant, &[1, 2])?;
+        Ok(3)
+    }
+    let tuple: End = |ctx| pair(ctx, kind::TUPLE, 0);
+    let record: End = |ctx| pair(ctx, kind::RECORD, 0);
+    let list: End = |ctx| pair(ctx, kind::LIST, 0);
+    let tagged: End = |ctx| pair(ctx, kind::TUPLE, 1);
+    let swapped: End = |ctx| {
+        ctx.constant_text(1, kind::STR, "warm")?;
+        ctx.scalar(2, class::I32, 7)?;
+        ctx.build(3, kind::TUPLE, 0, &[1, 2])?;
+        Ok(3)
+    };
+    let single: End = |ctx| {
+        ctx.scalar(1, class::I32, 7)?;
+        ctx.build(3, kind::TUPLE, 0, &[1])?;
+        Ok(3)
+    };
+    let triple: End = |ctx| {
+        ctx.scalar(1, class::I32, 7)?;
+        ctx.constant_text(2, kind::STR, "warm")?;
+        ctx.scalar(0, class::I32, 7)?;
+        ctx.build(3, kind::TUPLE, 0, &[1, 2, 0])?;
+        Ok(3)
+    };
+    let empty: End = |ctx| {
+        ctx.build(3, kind::TUPLE, 0, &[])?;
+        Ok(3)
+    };
+    let zero: End = |ctx| {
+        ctx.scalar(1, class::I32, 0)?;
+        Ok(1)
+    };
+    let a_tuple = product_source("", "{U8 Str}", "{7u8 \"warm\"}");
+    let a_record = product_source("", "{a: U8 b: Str}", "{a: 7u8 b: \"warm\"}");
+    let a_declared = product_source(
+        "type User of {id: U8 name: Str} endtype\n",
+        "User",
+        "User(id: 7u8 name: \"warm\")",
+    );
+    let nothing = product_source("", "{}", "{}");
+    let void = product_source("", "Void", "void");
+
+    // The controls: each type takes the object of its kind.
+    for (source, end) in [
+        (&a_tuple, tuple),
+        (&a_record, record),
+        (&a_declared, record),
+        (&nothing, empty),
+        (&void, zero),
+    ] {
+        let observation = observed_at(source, end).expect("the value fits");
+        assert!(observation.document.is_some(), "{source}");
+    }
+    let two = "with 2 cells";
+    for (source, end, found) in [
+        (
+            &a_tuple,
+            record,
+            format!("an object of kind 6, variant 0, {two}"),
+        ),
+        (
+            &a_tuple,
+            list,
+            format!("an object of kind 4, variant 0, {two}"),
+        ),
+        (
+            &a_tuple,
+            tagged,
+            format!("an object of kind 3, variant 1, {two}"),
+        ),
+        (
+            &a_tuple,
+            single,
+            "an object of kind 3, variant 0, with 1 cells".to_owned(),
+        ),
+        (
+            &a_tuple,
+            triple,
+            "an object of kind 3, variant 0, with 3 cells".to_owned(),
+        ),
+        (
+            &a_tuple,
+            zero,
+            "a scalar of class 0 with the bits 0x0".to_owned(),
+        ),
+        (&a_tuple, swapped, "text of kind 1 of 4 scalars".to_owned()),
+        (
+            &a_record,
+            tuple,
+            format!("an object of kind 3, variant 0, {two}"),
+        ),
+        (
+            &a_record,
+            swapped,
+            "an object of kind 3, variant 0, with 2 cells".to_owned(),
+        ),
+        (
+            &a_declared,
+            tuple,
+            format!("an object of kind 3, variant 0, {two}"),
+        ),
+        (
+            &a_declared,
+            single,
+            "an object of kind 3, variant 0, with 1 cells".to_owned(),
+        ),
+        (
+            &nothing,
+            zero,
+            "a scalar of class 0 with the bits 0x0".to_owned(),
+        ),
+        (
+            &nothing,
+            single,
+            "an object of kind 3, variant 0, with 1 cells".to_owned(),
+        ),
+        (
+            &void,
+            empty,
+            "an object of kind 3, variant 0, with 0 cells".to_owned(),
+        ),
+    ] {
+        let error = observed_at(source, end).expect_err("no value of the type");
+        let RootError::Misfit { found: held, .. } = &error else {
+            panic!("{source}: {error:?}")
+        };
+        assert_eq!(held, &found, "{source}");
+        assert!(!error.is_unavailable(), "{source}: a misfit is a failure");
+    }
 }
 
 // --- Hand-built programs, linked ----------------------------------------------

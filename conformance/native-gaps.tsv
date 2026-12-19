@@ -11,9 +11,12 @@
 # - The form rows `Expr::WidenToInterface` and `non-static contract call`
 #   include a receiver that holds either a grant or a value of a package's own
 #   type (X3-15), and the plans built from one (X3-29).
-# - The form row `Construction::Record` includes a plan held in a record,
-#   `Expr::Closure` a closure over a plan, and `Expr::Function` a procedure used
-#   as a value.
+# - The form rows `Construction::Tuple` and `Construction::Record` say that a
+#   tuple or a record of values is built. One whose type states an invariant is
+#   the row `product with invariant`, and one that can hold a plan is the row
+#   `plan held in a product`.
+# - The form row `Expr::Closure` includes a closure over a plan, and
+#   `Expr::Function` a procedure used as a value.
 # - The form rows `Bytes constructor` and `Str constructor` have the owner of
 #   the intrinsics that pack them, `bytes.fromList` and `str.fromChars`.
 # - A nativeRow is a routine of the library; its intrinsic row says whether the
@@ -43,6 +46,8 @@ form	Expr::Call	supported	gap	gap	v0.0.3-m2
 form	Expr::TailCall	supported	gap	gap	v0.0.3-m2
 form	Expr::Await	supported	gap	gap	v0.0.3-m2
 form	Expr::Return	supported	gap	gap	v0.0.3-m2
+form	Construction::Tuple	supported	gap	gap	v0.0.3-m2
+form	Construction::Record	supported	gap	gap	v0.0.3-m2
 form	Construction::Wrapper	supported	gap	gap	v0.0.3-m2
 form	Construction::Case	supported	gap	gap	v0.0.3-m2
 form	Construction::List	supported	gap	gap	v0.0.3-m2
@@ -69,12 +74,12 @@ form	Expr::Try	gap	gap	gap	v0.0.3-m1
 form	Expr::WidenToInterface	gap	gap	gap	v0.0.3-m1
 form	Expr::WidenAtom	gap	gap	gap	v0.0.3-m1
 form	Expr::Default	gap	gap	gap	v0.0.3-m1
-form	Construction::Tuple	gap	gap	gap	v0.0.3-m1
-form	Construction::Record	gap	gap	gap	v0.0.3-m1
 form	Construction::Dict	gap	gap	gap	v0.0.3-m1
 form	CallTarget::Value	gap	gap	gap	v0.0.3-m1
 form	other literal	gap	gap	gap	v0.0.3-m1
 form	other pattern	gap	gap	gap	v0.0.3-m1
+form	product with invariant	gap	gap	gap	v0.0.3-m1
+form	plan held in a product	gap	gap	gap	v0.0.3-m1
 form	non-static contract call	gap	gap	gap	v0.0.3-m1
 form	unsupported intrinsic	gap	gap	gap	v0.0.3-m1
 form	unsupported host operation	gap	gap	gap	v0.0.3-m1

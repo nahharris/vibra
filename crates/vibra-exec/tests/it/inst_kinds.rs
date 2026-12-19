@@ -479,6 +479,18 @@ fn instruction_cases() -> Vec<Case> {
             build(3, &[0, 0]),
             VerifyErrorKind::ConsumedTwice(Slot(0)),
         ),
+        // A record no more than a tuple: no cell of a product is a slot that
+        // another cell of it already took.
+        inst_case(
+            1,
+            Inst::Build {
+                dst: Slot(3),
+                kind: ObjectKind::Record,
+                variant: 0,
+                cells: vec![Slot(0), Slot(0)],
+            },
+            VerifyErrorKind::ConsumedTwice(Slot(0)),
+        ),
         inst_case(1, build(3, &[9]), unknown_slot()),
         inst_case(1, build(3, &[2]), read_of_empty()),
         inst_case(2, build(1, &[0]), write_of_full()),

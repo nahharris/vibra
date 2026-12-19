@@ -43,6 +43,8 @@ const RUN_CASE: &str = "V2-RUNTIME-slice-reads-twice";
 /// the harness renders: the control case of its operation, as [`RUN_CASE`] is
 /// of `workspaceRun`.
 const ROOT_CASE: &str = "V2-TYPE-INFER-literal-suffix";
+/// An `interpret` case whose root builds a product: the empty tuple.
+const PRODUCT_CASE: &str = "V2-TYPE-NOMINAL-empty-tuple";
 /// A `workspaceTest` case whose tests reach only what the slice has: the
 /// control case of its operation.
 const TEST_CASE: &str = "V2-PROJECT-test-order";
@@ -943,6 +945,118 @@ fn a_form_is_supported_exactly_when_the_slice_has_it() {
     }
 }
 
+/// A tuple and a record lower in part (`handoff.md`, "Partial capabilities"):
+/// one of values is in the slice, and the rest keeps a refused name of its
+/// own with a row. Each is probed here with the program that is its
+/// predicate: a product of values lowers, one whose type states an invariant
+/// is refused by `product with invariant`, bare or with a consequence, and one
+/// that can hold a plan by `plan held in a product`, directly or through a
+/// type it names. Each of the four cells inverted is untrue.
+#[test]
+fn a_product_is_supported_and_its_residue_is_refused_by_name() {
+    let lowered = |declarations: &str, body: &str| {
+        let target = target(
+            &project("", "[:]"),
+            &format!(
+                "use @std.process.ExitCode enduse
+                fn holds takes {{raw: {{low: U8 high: U8}}}} returns ok: Bool
+                  do return Bool.true() endfn
+                proc work returns r: U8 do return 1u8 endproc
+                {declarations}
+                proc main returns code: ExitCode
+                  do {body} return ExitCode(0u8) endproc"
+            ),
+        );
+        lower_with_leaves(&target.program, &leaves(&target))
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    };
+    let refused = |name: &str| Err(format!("not lowered: {name}"));
+    let plain = "type Range of {low: U8 high: U8} endtype";
+    for body in [
+        "let _ be {1u8 \"a\"} endlet",
+        "let _ be {} endlet",
+        "let _ be {b: 1u8 a: {2u8 3u8}} endlet",
+        "let _ be Range(high: 2u8 low: 1u8) endlet",
+        // A plan alone is in the slice.
+        "let _ be work() endlet",
+    ] {
+        assert_eq!(lowered(plain, body), Ok(()), "{body}");
+    }
+    for invariant in ["where holds", "where holds else 7u8"] {
+        let declared =
+            format!("type Range of {{low: U8 high: U8}} {invariant} endtype");
+        assert_eq!(
+            lowered(&declared, "let _ be Range(high: 2u8 low: 1u8) endlet"),
+            refused(form::PRODUCT_INVARIANT),
+            "{invariant}"
+        );
+    }
+    let held = "type Held of {plan: Intent(U8)} endtype
+        type Job of Intent(U8) endtype";
+    for body in [
+        "let _ be {plan: work()} endlet",
+        "let _ be {1u8 work()} endlet",
+        "let _ be Held(plan: work()) endlet",
+        "let _ be {job: Job(work())} endlet",
+        "let _ be {jobs: [work()]} endlet",
+    ] {
+        assert_eq!(lowered(held, body), refused(form::PRODUCT_PLAN), "{body}");
+    }
+
+    let text = text();
+    let lists = lists();
+    let truth = Truth::asking(Executor::Stepper);
+    let gaps = parse(&text);
+    for (name, cell) in [
+        (form::CONSTRUCTION_TUPLE, Support::Supported),
+        (form::CONSTRUCTION_RECORD, Support::Supported),
+        (form::PRODUCT_INVARIANT, Support::Gap),
+        (form::PRODUCT_PLAN, Support::Gap),
+    ] {
+        let row = gaps.get(GapKind::Form, name).expect("a row");
+        assert_eq!(row.windows, cell, "{name}");
+        let owner = if cell == Support::Gap {
+            NATIVE_WINDOWS_OWNER
+        } else {
+            NATIVE_POSIX_OWNER
+        };
+        assert_eq!(row.owner, Some(owner), "{name}");
+        let untrue = inverted(&text, GapKind::Form, name, Column::Windows);
+        assert_eq!(
+            faults(&parse(&untrue), &lists, &truth),
+            [Fault::Untrue(
+                GapKind::Form,
+                name.to_owned(),
+                Column::Windows
+            )]
+        );
+    }
+
+    // The matched cell of a case that builds a product holds while the row of
+    // its form is supported, and conflicts with a copy where it is a gap.
+    let index = ExecutableIndex::from_corpus(&World::get().corpus);
+    let inventory = Inventory::from_path(parity_path()).expect("the inventory reads");
+    let row = inventory.get(PRODUCT_CASE).expect("a row");
+    assert!(row.windows.is_matched() && row.stepper.is_matched());
+    let unbuilt = inverted(
+        &text,
+        GapKind::Form,
+        form::CONSTRUCTION_TUPLE,
+        Column::Windows,
+    );
+    assert_eq!(
+        inventory.conflicts_with(&parse(&unbuilt), &index),
+        [GapConflict {
+            case_id: PRODUCT_CASE.to_owned(),
+            column: Column::Windows,
+            kind: GapKind::Form,
+            name: form::CONSTRUCTION_TUPLE.to_owned(),
+            listed: true,
+        }]
+    );
+}
+
 /// A host without a native target asks the stepper, and every host takes that
 /// path here: it contradicts no cell of the file, and it says of each operation
 /// what native code does. Both run a `workspaceRun` case, the root of an
@@ -1505,6 +1619,8 @@ const OLD_CONSTRUCTS: &[(&str, &[(GapKind, &str)])] = &[
         "a record and its projection",
         &[
             (GapKind::Form, "Construction::Record"),
+            (GapKind::Form, "product with invariant"),
+            (GapKind::Form, "plan held in a product"),
             (GapKind::Form, "Expr::Field"),
         ],
     ),
@@ -1514,6 +1630,8 @@ const OLD_CONSTRUCTS: &[(&str, &[(GapKind, &str)])] = &[
         "a tuple and its projection",
         &[
             (GapKind::Form, "Construction::Tuple"),
+            (GapKind::Form, "product with invariant"),
+            (GapKind::Form, "plan held in a product"),
             (GapKind::Form, "other pattern"),
         ],
     ),

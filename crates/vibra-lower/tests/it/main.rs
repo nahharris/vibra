@@ -17,6 +17,7 @@ mod closed;
 mod guards;
 mod host;
 mod plans;
+mod products;
 mod programs;
 mod source;
 // Checked sources and the positions of a plan, shared with `vibra-conformance`.
@@ -131,10 +132,12 @@ fn first_forms_and_refusals() {
     );
 }
 
-const SUBFORMS: [&str; 13] = [
+const SUBFORMS: [&str; 15] = [
     form::OTHER_LITERAL,
     form::OTHER_PATTERN,
     form::INVARIANT,
+    form::PRODUCT_INVARIANT,
+    form::PRODUCT_PLAN,
     form::DYNAMIC_CONTRACT,
     form::PROCEDURE_CALL,
     form::PROCEDURE_BODY,

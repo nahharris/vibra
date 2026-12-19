@@ -4,9 +4,9 @@
 use vibra_exec::{HOST_ROWS, ObjectKind, ReplyShape};
 use vibra_ir::external::host::HostOp;
 use vibra_ir::{
-    CallTarget, Case, CheckedModuleSet, CheckedProgram, Constant, Expr, HostBinding,
-    IntentType, Library, NamedTypes, Node, Pattern, Substitution, Type, TypeBody,
-    TypeDefinition, Value,
+    CallTarget, Case, CheckedModuleSet, CheckedProgram, Constant, Construction, Expr,
+    HostBinding, IntentType, Library, NamedTypes, Node, Pattern, Substitution, Type,
+    TypeBody, TypeDefinition, Value,
 };
 
 pub(super) enum Literal<'a> {
@@ -70,8 +70,139 @@ pub(super) fn case<'a>(
     Some((u32::try_from(index).ok()?, case))
 }
 
-/// Literals and guard consequences are checked constants. Walk each value in layout
-/// order, including any nested cases, lists or wrappers of the slice.
+/// A product type as the store holds it: its kind and its components in
+/// storage order. A tuple is stored by index, a structural record in the
+/// canonical order of its names, and a declared record in the order of its
+/// declaration.
+pub(super) struct Product {
+    pub(super) kind: ObjectKind,
+    /// The name of each cell of a record, in storage order.
+    names: Option<Vec<String>>,
+    /// The instantiated type of each cell, in storage order.
+    types: Vec<Type>,
+}
+
+pub(super) fn product(set: &CheckedModuleSet, ty: &Type) -> Option<Product> {
+    let record = |fields: &[(String, Type)], args: &[Type]| Product {
+        kind: ObjectKind::Record,
+        names: Some(fields.iter().map(|(name, _)| name.clone()).collect()),
+        types: fields.iter().map(|(_, ty)| ty.instantiate(args)).collect(),
+    };
+    let tuple = |types: &[Type], args: &[Type]| Product {
+        kind: ObjectKind::Tuple,
+        names: None,
+        types: types.iter().map(|ty| ty.instantiate(args)).collect(),
+    };
+    match ty {
+        Type::Tuple(types) => Some(tuple(types, &[])),
+        Type::Record(fields) => Some(record(fields.entries(), &[])),
+        Type::Declared(_, args) => match definition(set, ty)?.body() {
+            TypeBody::Tuple(types) => Some(tuple(types, args)),
+            TypeBody::Record(fields) => Some(record(fields, args)),
+            TypeBody::Wrapper(_) | TypeBody::Variant(_) => None,
+        },
+        _ => None,
+    }
+}
+
+impl Product {
+    /// The cell of each operand of `construction`, in written order, when the
+    /// operands are the cells of the product one for one: every component of
+    /// a tuple in order, and every field of a record once by its name.
+    pub(super) fn operands<'n>(
+        &self,
+        construction: &'n Construction,
+    ) -> Option<Vec<(usize, &'n Node)>> {
+        let operands: Vec<(usize, &Node)> = match (construction, &self.names) {
+            (Construction::Tuple(operands), None) => {
+                operands.iter().enumerate().collect()
+            }
+            (Construction::Record(fields), Some(names)) => fields
+                .iter()
+                .map(|(name, node)| {
+                    Some((names.iter().position(|cell| cell == name)?, node))
+                })
+                .collect::<Option<_>>()?,
+            _ => return None,
+        };
+        let mut filled = vec![false; self.types.len()];
+        for (cell, _) in &operands {
+            if std::mem::replace(filled.get_mut(*cell)?, true) {
+                return None;
+            }
+        }
+        filled.iter().all(|filled| *filled).then_some(operands)
+    }
+
+    /// The value and the type of each cell of the constant `value`, in
+    /// storage order, when the value is one of the product.
+    fn cells<'v>(&self, value: &'v Value) -> Option<Vec<(Type, &'v Value)>> {
+        let values: Vec<&Value> = match (value, &self.names) {
+            (Value::Tuple(values), None) => values.iter().collect(),
+            (Value::Record(fields), Some(names)) if fields.len() == names.len() => {
+                names
+                    .iter()
+                    .map(|name| {
+                        let (_, value) = fields.iter().find(|(key, _)| key == name)?;
+                        Some(value)
+                    })
+                    .collect::<Option<_>>()?
+            }
+            _ => return None,
+        };
+        (values.len() == self.types.len())
+            .then(|| self.types.iter().cloned().zip(values).collect())
+    }
+}
+
+/// Whether a value of `ty` can hold a plan in a cell: the type, a component
+/// of it, or the representation of a declared type it names is an `Intent`.
+/// An interface value says nothing of what it holds, and a callable holds no
+/// plan before it is applied.
+pub(super) fn holds_plan(set: &CheckedModuleSet, ty: &Type) -> bool {
+    let mut seen = Vec::new();
+    let mut pending = vec![ty.clone()];
+    while let Some(ty) = pending.pop() {
+        match &ty {
+            Type::Intent(_) => return true,
+            Type::List(element) => pending.push(element.as_ref().clone()),
+            Type::Tuple(types) => pending.extend(types.iter().cloned()),
+            Type::Record(fields) => {
+                pending.extend(fields.entries().iter().map(|(_, ty)| ty.clone()));
+            }
+            Type::Declared(id, args) => {
+                pending.extend(args.iter().cloned());
+                if seen.contains(id) {
+                    continue;
+                }
+                seen.push(id.clone());
+                match set.types().definition(id).map(TypeDefinition::body) {
+                    Some(TypeBody::Tuple(types)) => {
+                        pending.extend(types.iter().cloned());
+                    }
+                    Some(TypeBody::Record(fields)) => {
+                        pending.extend(fields.iter().map(|(_, ty)| ty.clone()));
+                    }
+                    Some(TypeBody::Wrapper(inner)) => pending.push(inner.clone()),
+                    Some(TypeBody::Variant(cases)) => pending.extend(
+                        cases
+                            .iter()
+                            .flat_map(|case| &case.fields)
+                            .map(|(_, ty)| ty.clone()),
+                    ),
+                    None => {}
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Literals and guard consequences are checked constants. Walk each value in
+/// layout order, including any nested tuples, records, cases, lists or
+/// wrappers of the slice. A product whose type states an invariant has no
+/// layout here.
 pub(super) enum Piece<'a> {
     Leaf(Literal<'a>),
     Object(ObjectKind, u32, usize),
@@ -103,6 +234,15 @@ pub(super) fn constant_pieces<'a>(
                 };
                 pieces.push(Piece::Object(ObjectKind::Wrapper, 0, 1));
                 pending.push((repr.instantiate(args), inner));
+            }
+            (_, Value::Tuple(_) | Value::Record(_)) => {
+                if definition(set, &ty).is_some_and(|d| d.invariant().is_some()) {
+                    return None;
+                }
+                let product = product(set, &ty)?;
+                let cells = product.cells(value)?;
+                pieces.push(Piece::Object(product.kind, 0, cells.len()));
+                pending.extend(cells.into_iter().rev());
             }
             (Type::List(element), Value::List(values)) => {
                 pieces.push(Piece::Object(ObjectKind::List, 0, values.len()));

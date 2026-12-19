@@ -603,7 +603,24 @@ impl Frame<'_> {
                         }
                         (ObjectKind::Enum, variant, operands)
                     }
-                    _ => return Err(Malformed("unexpected construction")),
+                    Construction::Tuple(_) | Construction::Record(_) => {
+                        // The preflight refuses a product that states an
+                        // invariant: none is built without its check.
+                        if layout::definition(self.set, value_type)
+                            .is_some_and(|d| d.invariant().is_some())
+                        {
+                            return Err(Malformed("unchecked product with invariant"));
+                        }
+                        let product = layout::product(self.set, value_type)
+                            .ok_or(Malformed("expected a product type"))?;
+                        let operands = product.operands(construction).ok_or(
+                            Malformed("the operands are not the cells of the product"),
+                        )?;
+                        (product.kind, 0, operands)
+                    }
+                    Construction::Dict(_) => {
+                        return Err(Malformed("unexpected construction"));
+                    }
                 };
                 self.operands(operands, work, |cells| {
                     Task::Build(node, dst, kind, variant, cells)
@@ -792,7 +809,7 @@ impl Frame<'_> {
     }
 
     /// Reverse layout order puts operands before their parent. Pop them in
-    /// declaration order when building the object.
+    /// storage order when building the object.
     fn constant(
         &mut self,
         node: &Node,

@@ -94,6 +94,10 @@ forms! {
         AWAIT = "Expr::Await";
         /// A `return`.
         RETURN = "Expr::Return";
+        /// The construction of a tuple.
+        CONSTRUCTION_TUPLE = "Construction::Tuple";
+        /// The construction of a record.
+        CONSTRUCTION_RECORD = "Construction::Record";
         /// The construction of a wrapper.
         CONSTRUCTION_WRAPPER = "Construction::Wrapper";
         /// The construction of a case of a variant type.
@@ -147,10 +151,6 @@ forms! {
         WIDEN_ATOM = "Expr::WidenAtom";
         /// The callee's default for a labelled argument not written.
         DEFAULT = "Expr::Default";
-        /// The construction of a tuple.
-        CONSTRUCTION_TUPLE = "Construction::Tuple";
-        /// The construction of a record.
-        CONSTRUCTION_RECORD = "Construction::Record";
         /// The construction of a dict.
         CONSTRUCTION_DICT = "Construction::Dict";
         /// A call of a callable value.
@@ -159,6 +159,11 @@ forms! {
         OTHER_LITERAL = "other literal";
         /// A pattern outside the case and wrapper fragment.
         OTHER_PATTERN = "other pattern";
+        /// The construction of a tuple or a record whose type states an
+        /// invariant.
+        PRODUCT_INVARIANT = "product with invariant";
+        /// The construction of a tuple or a record that can hold a plan.
+        PRODUCT_PLAN = "plan held in a product";
         /// A contract call that cannot name a single member statically.
         DYNAMIC_CONTRACT = "non-static contract call";
         /// An intrinsic application or body outside the execution rows.
@@ -687,10 +692,23 @@ impl<'p> Walk<'p> {
                         _ => {}
                     }
                 }
-                if layout::definition(self.set, value_type)
+                let invariant = layout::definition(self.set, value_type)
                     .and_then(|d| d.invariant())
-                    .is_some()
-                {
+                    .is_some();
+                if matches!(
+                    construction,
+                    Construction::Tuple(_) | Construction::Record(_)
+                ) {
+                    // A product lowers without a check, so one that states an
+                    // invariant is refused whole, and so is one that can hold
+                    // a plan, which no executor has stored in a product.
+                    if layout::holds_plan(self.set, value_type) {
+                        items.insert(2, form(form::PRODUCT_PLAN));
+                    }
+                    if invariant {
+                        items.insert(2, form(form::PRODUCT_INVARIANT));
+                    }
+                } else if invariant {
                     items.insert(2, form(form::INVARIANT));
                     if let Some((_, error)) = layout::fallible(self.set, value_type)
                         && layout::constant_pieces(self.set, error).is_none()
@@ -1414,6 +1432,72 @@ mod tests {
         );
     }
 
+    /// The operands of a product are its cells one for one, whatever order
+    /// they are written in: a field left out, a field written twice, a field
+    /// the type does not have, and a component too few or too many are each
+    /// no bijection, and nothing is emitted for them.
+    #[test]
+    fn the_operands_of_a_product_are_its_cells_one_for_one() {
+        let set = CheckedModuleSet::try_new(vibra_ir::ModuleSetParts {
+            library: fixtures::library_without(&[
+                vibra_ir::Library::Iter,
+                vibra_ir::Library::Equatable,
+                vibra_ir::Library::Ordered,
+                vibra_ir::Library::Encodable,
+            ]),
+            types: library_definitions(),
+            ..vibra_ir::ModuleSetParts::default()
+        })
+        .unwrap();
+        let cells = |ty: &Type, construction: &Construction| {
+            let product = super::layout::product(&set, ty).unwrap();
+            let operands = product.operands(construction)?;
+            Some(operands.iter().map(|(cell, _)| *cell).collect::<Vec<_>>())
+        };
+        let record = |names: &[&str]| {
+            Construction::Record(
+                names
+                    .iter()
+                    .map(|name| ((*name).to_owned(), int(1)))
+                    .collect(),
+            )
+        };
+        let tuple = |count: usize| Construction::Tuple(vec![int(1); count]);
+
+        let fields = Type::Record(fixtures::named(vec![
+            ("b", Type::I32),
+            ("a", Type::I32),
+            ("c", Type::I32),
+        ]));
+        assert_eq!(
+            cells(&fields, &record(&["a", "b", "c"])),
+            Some(vec![0, 1, 2])
+        );
+        assert_eq!(
+            cells(&fields, &record(&["c", "a", "b"])),
+            Some(vec![2, 0, 1])
+        );
+        for names in [
+            &["a", "b"][..],
+            &["a", "b", "b"],
+            &["a", "b", "c", "c"],
+            &["a", "b", "d"],
+            &[],
+        ] {
+            assert_eq!(cells(&fields, &record(names)), None, "{names:?}");
+        }
+        assert_eq!(cells(&fields, &tuple(3)), None);
+
+        let components = Type::Tuple(vec![Type::I32; 3]);
+        assert_eq!(cells(&components, &tuple(3)), Some(vec![0, 1, 2]));
+        assert_eq!(cells(&components, &tuple(2)), None);
+        assert_eq!(cells(&components, &tuple(4)), None);
+        assert_eq!(cells(&components, &record(&["a", "b", "c"])), None);
+        assert_eq!(cells(&Type::Tuple(Vec::new()), &tuple(0)), Some(Vec::new()));
+        assert!(super::layout::product(&set, &Type::I32).is_none());
+        assert!(super::layout::product(&set, &Type::list(Type::I32)).is_none());
+    }
+
     #[test]
     fn unsupported_intrinsic_refused_before_emission() {
         let row = CompilerIntrinsic::StrEqual;
@@ -1513,8 +1597,9 @@ fn atk_native_refused_before_lowering() {
     );
 }
 
-/// A plan is in the slice and a record is not: a record of a plan is refused
-/// before an execution function exists, and the plan alone is lowered.
+/// A plan is in the slice and so is a record, and a record that holds a plan is
+/// not: it is refused by its own name before an execution function exists, and
+/// the plan alone is lowered.
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 #[test]
@@ -1545,11 +1630,7 @@ fn a_plan_in_a_record_is_refused_before_lowering() {
         )]),
     });
     for (value, functions, expected) in [
-        (
-            record,
-            0,
-            Some(Refusal::NotLowered(form::CONSTRUCTION_RECORD)),
-        ),
+        (record, 0, Some(Refusal::NotLowered(form::PRODUCT_PLAN))),
         (call(0, Vec::new()), 2, None),
     ] {
         let body = node(Expr::Let {

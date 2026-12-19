@@ -347,7 +347,7 @@ fn a_stored_plan_is_refused() {
         "let _ be {plan: leaf(1u8)} endlet",
         "let plan be leaf(1u8) endlet let _ be Held(plan: plan) endlet",
     ] {
-        assert_eq!(refusal(&program(stored)), form::CONSTRUCTION_RECORD);
+        assert_eq!(refusal(&program(stored)), form::PRODUCT_PLAN);
     }
     lowered(&program("let _ be leaf(1u8) endlet"));
 }
