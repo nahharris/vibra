@@ -18,7 +18,21 @@ use vibra_ir::Type;
 use super::declare::Program;
 
 /// One type parameter: a function and the parameter's position.
-type Param = (usize, usize);
+pub(crate) type Param = (usize, usize);
+
+/// What one record of a body's instantiation list notes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Noted {
+    /// A call of, or a reference to, the generic function: an instantiation
+    /// as "Generics" counts them.
+    Instantiation(usize),
+    /// A widening that selects an implementation and so instantiates this
+    /// member of it.
+    Widening(usize),
+    /// A type that mentions a type parameter and that the body holds: the
+    /// record's one type argument.
+    Held,
+}
 
 /// One instantiation inside a generic body: the function whose body holds
 /// it, the function it instantiates, its type arguments, and where.
@@ -70,12 +84,8 @@ fn path(start: Param, goal: Param, edges: &[Edge]) -> Option<Vec<usize>> {
     None
 }
 
-/// The diagnostics of every cycle of instantiations that expands a type
-/// parameter.
-pub(crate) fn expanding_instantiations(
-    program: &Program<'_>,
-    sites: &[Instantiation],
-) -> Vec<Diagnostic> {
+/// The edges `(caller, i)` to `(callee, j)` of `sites`.
+fn edges(program: &Program<'_>, sites: &[Instantiation]) -> Vec<Edge> {
     let generic = |function: usize| {
         program
             .functions
@@ -97,6 +107,38 @@ pub(crate) fn expanding_instantiations(
             }
         }
     }
+    edges
+}
+
+/// The type parameters on a cycle of instantiations that expands one of
+/// them: the cycles [`expanding_instantiations`] reports.
+pub(crate) fn expanding_params(
+    program: &Program<'_>,
+    sites: &[Instantiation],
+) -> BTreeSet<Param> {
+    let edges = edges(program, sites);
+    let mut params = BTreeSet::new();
+    for edge in edges.iter().filter(|edge| edge.expanding) {
+        if let Some(back) = path(edge.to, edge.from, &edges) {
+            params.insert(edge.from);
+            params.insert(edge.to);
+            params.extend(
+                back.iter()
+                    .filter_map(|step| edges.get(*step))
+                    .map(|step| step.to),
+            );
+        }
+    }
+    params
+}
+
+/// The diagnostics of every cycle of instantiations that expands a type
+/// parameter.
+pub(crate) fn expanding_instantiations(
+    program: &Program<'_>,
+    sites: &[Instantiation],
+) -> Vec<Diagnostic> {
+    let edges = edges(program, sites);
     let module_of = |site: usize| {
         sites
             .get(site)

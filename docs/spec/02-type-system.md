@@ -296,8 +296,28 @@ choice of an associated type. A written type nested deeper, and an
 expression whose type is, is `@type.depthExceeded` at the type or the
 expression. A declared callable's own type is a type of the program too, so
 a parameter or result type of depth 64 makes it 65 deep, which is
-`@type.depthExceeded` at the deepest written parameter or result type. The
-limit is part of the language and is the same in every tool.
+`@type.depthExceeded` at the deepest written parameter or result type.
+
+The limit binds every closed type an instantiation makes too. A call or a
+reference that is an instantiation, as [Generics](#generics) counts them,
+and a widening to an interface value type, which instantiates each member
+of the implementation it selects, give each type parameter of what they
+instantiate a type argument. A type argument that mentions no type
+parameter of the callable it is written in is closed; one that mentions
+such a parameter carries the closed types that parameter is given. Once its
+type parameters are replaced by closed types, an instantiated callable's
+own type, the type of each expression in its body, and each type argument
+it gives MUST nest at most 64 levels. The instantiations of a checked
+program form a finite graph, so the checker decides this before any
+execution: a closed type argument under which a type of the callable it
+instantiates, or of a callable reached from it through further
+instantiations, nests deeper is `@type.depthExceeded` at the call, the
+reference, or the widening that gives it. Of generic functions `wN(T)` that
+each take `x: T` and call the next with `[x]`, a chain of 63 called at
+`I32` is accepted, and a chain of 64 is rejected at that call, since the
+last function's own type is then 65 levels deep.
+
+The limit is part of the language and is the same in every tool.
 
 An anonymous type has no owner: it declares no members and receives no
 `impl`. It conforms to `Any`, under the structural rule of

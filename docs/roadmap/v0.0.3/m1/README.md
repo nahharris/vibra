@@ -232,7 +232,7 @@ The final row requires every branch of this graph.
 | 09 | X3-11 | [Products](steps/09.md) | 03 | not started | — |
 | 10 | X3-11 | [Variants](steps/10.md) | 03 | not started | — |
 | 11 | X3-11 | [Wrappers](steps/11.md) | 03 | not started | — |
-| 12 | X3-11 | [Interface packing](steps/12.md) | 11, 68, 69 | not started | — |
+| 12 | X3-11 | [Interface packing](steps/12.md) | 11, 68, 69, 70 | not started | — |
 | 13 | X3-11 | [Projections](steps/13.md) | 09 | not started | — |
 | 14 | X3-11 | [Private representation](steps/14.md) | 13 | not started | — |
 | 15 | X3-11 | [Proved invariants](steps/15.md) | 09, 11 | not started | — |
@@ -286,5 +286,6 @@ The final row requires every branch of this graph.
 | 65 | exit | [Admission rejections](steps/65.md) | 46, 59 | not started | — |
 | 66 | exit | [Verifier audit](steps/66.md) | 17, 32, 33, 40, 41, 43, 45, 46, 54, 57, 59, 63 | not started | — |
 | 67 | exit | [Bridge audit](steps/67.md) | 17, 32, 33, 40, 41, 43, 45, 46, 54, 57, 59, 63 | not started | — |
-| 69 | X3-13 | [Descriptor rulings](steps/69.md) | 01 | not started | — |
+| 69 | X3-13 | [Descriptor rulings](steps/69.md) | 01 | landed | [evidence](evidence/runs/69/summary.txt) |
+| 70 | X3-13 | [Depth closure](steps/70.md) | 69 | not started | — |
 | 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67 | not started | — |

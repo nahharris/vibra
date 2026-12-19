@@ -29,12 +29,15 @@ use super::contract::{
 };
 use super::cycle::initializer_cycles;
 use super::declare::{BoundData, Entity, FnData, Program, TypeKind};
+use super::depth;
 use super::effects;
 use super::expr::{
     BodyChecker, CallableScope, Checked, GuardViews, Layout, Reference, Target,
     fallible_construction,
 };
-use super::generics::{Instantiation, expanding_instantiations};
+use super::generics::{
+    Instantiation, Noted, expanding_instantiations, expanding_params,
+};
 use super::obligation::Obligation;
 use super::testing::{self, TestFaults};
 use super::{CheckResult, CheckedTest};
@@ -51,8 +54,12 @@ pub(crate) struct Pass {
     pub(crate) faults: BTreeMap<Target, Vec<Diagnostic>>,
     /// The references of each declaration.
     pub(crate) references: BTreeMap<Target, Vec<Reference>>,
-    /// Every instantiation of a generic function inside a body.
+    /// Every instantiation of a generic function inside a function body.
     instantiations: Vec<Instantiation>,
+    /// Every instantiation and widening of every body, for the depth bound.
+    depth_sites: Vec<depth::Site>,
+    /// Each open type a function's body holds, by program index.
+    held: Vec<(usize, Type)>,
     /// The diagnostics of the labelled defaults of abstract contract
     /// members, which no function holds, and of the invariants of local
     /// types.
@@ -113,6 +120,8 @@ fn check_bodies(
         faults: BTreeMap::new(),
         references: BTreeMap::new(),
         instantiations: Vec::new(),
+        depth_sites: Vec::new(),
+        held: Vec::new(),
         contract: [abstract_defaults(program, documents, layout), guard_faults]
             .concat(),
         invariants: BTreeMap::new(),
@@ -201,15 +210,35 @@ fn check_bodies(
                 .into_iter()
                 .map(|site| (contract_module, Owner::Function(index), site)),
         );
-        pass.instantiations
-            .extend(checker.instantiations.drain(..).map(
-                |(callee, arguments, span)| Instantiation {
-                    caller: index,
-                    callee,
+        for (noted, arguments, span) in checker.instantiations.drain(..) {
+            match noted {
+                Noted::Held => pass
+                    .held
+                    .extend(arguments.into_iter().map(|ty| (index, ty))),
+                Noted::Instantiation(callee) => {
+                    pass.instantiations.push(Instantiation {
+                        caller: index,
+                        callee,
+                        arguments: arguments.clone(),
+                        span,
+                    });
+                    pass.depth_sites.push(depth::Site {
+                        caller: Some(index),
+                        module: data.module,
+                        noted,
+                        arguments,
+                        span,
+                    });
+                }
+                Noted::Widening(_) => pass.depth_sites.push(depth::Site {
+                    caller: Some(index),
+                    module: data.module,
+                    noted,
                     arguments,
                     span,
-                },
-            ));
+                }),
+            }
+        }
         pass.faults.insert(
             Target::Function(index),
             std::mem::take(&mut checker.diagnostics),
@@ -234,6 +263,7 @@ fn check_bodies(
         let written = data.view.written_type().map(|written| written.span());
         let checked = checker.initializer(ty, value, written);
         pass.values.insert(index, checked);
+        closed_sites(&mut pass, data.module, &mut checker);
         pass.sites.extend(
             checker
                 .sites
@@ -263,6 +293,7 @@ fn check_bodies(
         let checked =
             checker.test_body(body, effects::procs::test_world(program, data));
         pass.tests.insert(index, checked);
+        closed_sites(&mut pass, data.module, &mut checker);
         pass.sites.extend(
             checker
                 .sites
@@ -277,6 +308,23 @@ fn check_bodies(
             .insert(Target::Test(index), std::mem::take(&mut checker.references));
     }
     pass
+}
+
+/// Takes the instantiations and widenings of a module value's initializer
+/// or a test's body, in `module`, for the depth bound: no type parameter is
+/// in scope there, so every type argument they give is closed.
+fn closed_sites(pass: &mut Pass, module: usize, checker: &mut BodyChecker<'_, '_>) {
+    for (noted, arguments, span) in checker.instantiations.drain(..) {
+        if noted != Noted::Held {
+            pass.depth_sites.push(depth::Site {
+                caller: None,
+                module,
+                noted,
+                arguments,
+                span,
+            });
+        }
+    }
 }
 
 /// The representation of a type with a body this checker reads: the type a
@@ -1041,7 +1089,21 @@ pub(crate) fn check_program(
     });
     diagnostics.extend(written_bounds(&program, documents, &layout));
     diagnostics.extend(initializer_cycles(&program, &pass.references));
-    diagnostics.extend(expanding_instantiations(&program, &pass.instantiations));
+    let expanding = expanding_instantiations(&program, &pass.instantiations);
+    let cycles = if expanding.is_empty() {
+        BTreeSet::new()
+    } else {
+        expanding_params(&program, &pass.instantiations)
+    };
+    diagnostics.extend(expanding);
+    let deep = depth::deep_instantiations(
+        &program,
+        &pass.depth_sites,
+        &pass.held,
+        &cycles,
+        &diagnostics,
+    );
+    diagnostics.extend(deep);
     diagnostics.sort_by(|left, right| {
         let order = |diagnostic: &Diagnostic| {
             let module = program

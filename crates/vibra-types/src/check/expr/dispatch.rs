@@ -32,6 +32,7 @@ use crate::check::callables::{mark_tail, substitute_with};
 use crate::check::declare::{BoundData, BoundGoal, GoalHead, key_diagnostic};
 use crate::check::effects;
 use crate::check::facts::{self, ChoiceInputs, ChoiceView, NodeKey};
+use crate::check::generics::Noted;
 use crate::check::interfaces::same_head;
 
 /// The most goals one search for evidence visits.
@@ -268,7 +269,7 @@ fn may_select(arguments: &[Type], count: usize, actual: &[Type], open: usize) ->
 }
 
 /// Whether `ty` mentions a type parameter.
-fn mentions_binder(ty: &Type) -> bool {
+pub(super) fn mentions_binder(ty: &Type) -> bool {
     let mut found = false;
     ty.visit(&mut |inner| found |= matches!(inner, Type::Binder(_)));
     found
@@ -1181,7 +1182,11 @@ impl<'a> BodyChecker<'_, 'a> {
                     Some(View::Selected(..) | View::Evidence | View::Public)
                 )
             {
-                self.instantiations.push((function, binders, application));
+                self.instantiations.push((
+                    Noted::Instantiation(function),
+                    binders,
+                    application,
+                ));
             }
         }
         // Through scoped evidence or an interface value the implementation
@@ -1223,7 +1228,11 @@ impl<'a> BodyChecker<'_, 'a> {
                     .collect::<Vec<_>>();
                 binders.extend(member_arguments.iter().cloned());
                 if !binders.is_empty() {
-                    self.instantiations.push((function, binders, application));
+                    self.instantiations.push((
+                        Noted::Instantiation(function),
+                        binders,
+                        application,
+                    ));
                 }
             }
         }
@@ -1377,7 +1386,7 @@ impl<'a> BodyChecker<'_, 'a> {
                             });
                         if fits && !binders.is_empty() {
                             self.instantiations.push((
-                                *function,
+                                Noted::Instantiation(*function),
                                 binders.clone(),
                                 application,
                             ));
@@ -1587,6 +1596,7 @@ impl<'a> BodyChecker<'_, 'a> {
                     );
                     return None;
                 }
+                self.note_widening(&evidence.view, span);
                 node.map(|node| {
                     self.node(
                         IrExpr::WidenToInterface {
@@ -1598,6 +1608,36 @@ impl<'a> BodyChecker<'_, 'a> {
                 })
             }
             _ => self.conform(expected, actual, node, span, code),
+        }
+    }
+
+    /// Notes the widening at `span` that selects the implementation `view`
+    /// names: it instantiates each member of that implementation at the
+    /// types the implementation's parameters take. A member's own type
+    /// parameters are fixed at each call through the interface value, which
+    /// the widening does not see, and are noted as `Never`, as a call
+    /// through an interface value notes the parameters it does not see
+    /// (`docs/spec/02-type-system.md`, "Structural types").
+    fn note_widening(&mut self, view: &View, span: ByteSpan) {
+        let View::Selected(index, binders) = view else {
+            return;
+        };
+        let Some(binders) = binders.iter().cloned().collect::<Option<Vec<_>>>() else {
+            return;
+        };
+        let Some(implementation) = self.program.impls.get(*index) else {
+            return;
+        };
+        for (_, function) in &implementation.members {
+            let Some(data) = self.program.functions.get(*function) else {
+                continue;
+            };
+            let mut arguments = binders.clone();
+            arguments.resize(data.binders.len().max(binders.len()), Type::Never);
+            if !arguments.is_empty() {
+                self.instantiations
+                    .push((Noted::Widening(*function), arguments, span));
+            }
         }
     }
 
@@ -1768,8 +1808,11 @@ impl<'a> BodyChecker<'_, 'a> {
             span,
         });
         if !type_arguments.is_empty() {
-            self.instantiations
-                .push((function, type_arguments.clone(), span));
+            self.instantiations.push((
+                Noted::Instantiation(function),
+                type_arguments.clone(),
+                span,
+            ));
         }
         let node =
             self.layout

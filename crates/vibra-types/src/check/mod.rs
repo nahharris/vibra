@@ -23,6 +23,7 @@ mod contract;
 mod ctfe;
 mod cycle;
 mod declare;
+mod depth;
 mod effects;
 mod expr;
 mod facts;

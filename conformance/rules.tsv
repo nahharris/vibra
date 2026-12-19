@@ -451,6 +451,9 @@ V2-TYPE-GENERIC-expanding-direct	active	02-type-system.md#generics
 V2-TYPE-GENERIC-expanding-mutual	active	02-type-system.md#generics
 V2-TYPE-GENERIC-recursion-same-parameter	active	02-type-system.md#generics
 V2-TYPE-GENERIC-recursion-closed	active	02-type-system.md#generics
+V2-TYPE-GENERIC-depth-instantiation-exceeded	active	02-type-system.md#structural-types
+V2-TYPE-GENERIC-depth-instantiation-within	active	02-type-system.md#structural-types
+V2-TYPE-GENERIC-depth-recursion-within	active	02-type-system.md#structural-types
 V2-TYPE-NOMINAL-depth-limit	active	02-type-system.md#recursive-types
 V2-TYPE-NOMINAL-depth-exceeded	active	02-type-system.md#recursive-types
 V2-TYPE-NOMINAL-recursive-list	active	02-type-system.md#recursive-types
