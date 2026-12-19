@@ -257,7 +257,7 @@ The final row requires every branch of this graph.
 | 32 | X3-15 | [Destination dispatch](steps/32.md) | 06, 30 | not started | — |
 | 33 | X3-15 | [Default members](steps/33.md) | 30 | not started | — |
 | 34 | X3-16 | [Lists](steps/34.md) | 04 | not started | — |
-| 35 | X3-16 | [Dictionaries](steps/35.md) | 09, 34 | not started | — |
+| 35 | X3-16 | [Dictionaries](steps/35.md) | 09, 34, 30 | not started | — |
 | 36 | X3-16 | [Strings](steps/36.md) | 08, 34 | not started | — |
 | 37 | X3-16 | [Bytes](steps/37.md) | 34 | not started | — |
 | 38 | X3-16 | [Lookup](steps/38.md) | 10, 35, 36, 37 | not started | — |
