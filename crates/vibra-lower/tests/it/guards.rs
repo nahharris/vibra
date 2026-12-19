@@ -76,6 +76,30 @@ const ENTRY: &str = "
       do return body() endfn";
 
 #[test]
+fn propagation_checks_the_failure_candidate_once_before_replacing_it() {
+    let source = "
+        fn absent returns r: Option(U8) do return Option.none() endfn
+        fn later returns r: U8 do return 1u8 endfn
+        fn accept takes {candidate: Option(List(U8))} returns b: Bool do
+          return false
+        endfn
+        fn replace returns r: Option(List(U8)) do
+          return Option.some(value: [9u8])
+        endfn
+        fn sample returns r: Option(List(U8))
+          ensures accept(r) else replace()
+          do return Option.some(value: [3u8 try absent() later()]) endfn";
+    let program = agrees(
+        source,
+        Value::Variant {
+            case: "some".into(),
+            fields: vec![("value".into(), Value::List(vec![Value::U8(9)]))],
+        },
+    );
+    calls(&program, &["sample", "absent", "accept", "replace"]);
+}
+
+#[test]
 fn atk_native_guard_no_trap() {
     for (arg, result, last) in [(0, 7, "denied"), (1, 2, "body")] {
         let source = format!(

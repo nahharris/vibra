@@ -125,6 +125,93 @@ pub(super) fn agrees(source: &str, expected: Value) -> Program {
 }
 
 #[test]
+fn propagation_rejects_unknown_tags_and_missing_payloads() {
+    use vibra_exec::{Inst, ObjectKind};
+    use vibra_nexus::entry::{Root, Rooted};
+    for (ty, constructor, malformed) in [
+        ("Option(U8)", "Option.none()", 2),
+        ("Option(U8)", "Option.none()", 1),
+        ("Result(U8 U8)", "Result.err(error: 7u8)", 1),
+    ] {
+        let source = format!(
+            "fn sample returns r: {ty} do let x: {ty} be {constructor} endlet
+             let _ be try x endlet return x endfn"
+        );
+        let (_, checked) = checked(&source);
+        let mut program = lower(&checked).unwrap();
+        let build = program.functions[0]
+            .blocks
+            .iter_mut()
+            .flat_map(|b| &mut b.insts)
+            .find(|i| {
+                matches!(
+                    i,
+                    Inst::Build {
+                        kind: ObjectKind::Enum,
+                        ..
+                    }
+                )
+            })
+            .unwrap();
+        let Inst::Build { variant, cells, .. } = build else {
+            unreachable!()
+        };
+        *variant = malformed;
+        // A missing error must not leave its former input live. Preserve
+        // instruction ordinals while removing the scalar producer too.
+        if let Some(slot) = cells.pop() {
+            let producer = program.functions[0].blocks[0]
+                .insts
+                .iter_mut()
+                .find(|i| matches!(i, Inst::Scalar { dst, .. } if *dst == slot))
+                .unwrap();
+            *producer = Inst::Drop { slot };
+        }
+        let code = Evaluator::from_verified(verified(&program).unwrap()).unwrap();
+        for quota in [1, UNBOUNDED] {
+            let mut host = Refusing;
+            let mut ctx = Context::new(LIMIT, code.globals(), &mut host);
+            let root = Root {
+                code: &code,
+                function: 0,
+                slots: program.functions[0].slots,
+                quota,
+                globals: 0,
+                origins: &program.origins,
+                types: vibra_nexus::TypeTable::empty(),
+            };
+            assert!(matches!(
+                root.enter_in(&mut ctx),
+                Rooted::Trap {
+                    trap: vibra_ir::Trap::InvalidCheckedProgram,
+                    ..
+                }
+            ));
+            assert_eq!(ctx.live_size(), 0);
+        }
+    }
+}
+
+#[test]
+fn propagation_inspects_a_final_call_and_unwraps_pattern_subjects() {
+    let source = "
+        fn nested returns r: Option(Option(U8)) do
+          return Option.some(value: Option.some(value: 8u8))
+        endfn
+        fn sample returns r: Option(U8) do
+          let Option.some(value: _) be try nested() else return Option.none() endlet
+          return try nested()
+        endfn";
+    agrees(
+        source,
+        Value::Variant {
+            case: "some".into(),
+            fields: vec![("value".into(), Value::U8(8))],
+        },
+    );
+}
+
+#[test]
 fn atom_constants_keep_the_checked_value_part() {
     for (literal, expected) in [
         (r#"@a."\u{41}""#, r#"a."A""#),

@@ -383,3 +383,33 @@ fn an_entry_that_is_a_procedure() {
         }
     }
 }
+
+#[test]
+fn propagation_inspects_an_await_before_running_the_next_plan() {
+    let code = lower_source(
+        "
+        proc first takes {pass: Bool} returns r: Option(U8) do
+          if pass then return Option.some(value: 3u8) else return Option.none() endif
+        endproc
+        proc later returns r: U8 do return 5u8 endproc
+        proc attempt takes {pass: Bool} returns r: Option(List(U8)) do
+          return Option.some(value: [1u8 try await first(pass) await later()])
+        endproc
+        proc sample returns r: List(U8) do
+          let Option.none() be await attempt(false) else return [] endlet
+          let Option.some(value: xs) be await attempt(true) else return [] endlet
+          return xs
+        endproc",
+    );
+    for quota in [1, UNBOUNDED] {
+        let run = stepped(&code, quota);
+        assert_eq!(run.bytes, [1, 3, 5]);
+        assert_eq!(
+            run.visits
+                .iter()
+                .map(|v| v.name.as_str())
+                .collect::<Vec<_>>(),
+            ["sample", "attempt", "first", "attempt", "first", "later"]
+        );
+    }
+}

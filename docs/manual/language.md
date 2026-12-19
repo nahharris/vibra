@@ -32,6 +32,8 @@ Use `if … then … endif` to guard statements. When an `if` supplies a value, 
 
 A callable returns with `return expression`. A statement expression must produce `Void` or leave the body. Use `let _ be … endlet` for an intentional discard. Use `try` to unwrap success and return early on absence or error when the enclosing result can carry that failure. A result with a different error type is handled by matching and constructing the caller’s error. [Branches](../../crates/vibra-cli/reference/examples/branches.vib), [inventory example](../../crates/vibra-cli/reference/examples/inventory.vib)
 
+The operand of `try` runs once. A failure skips the remaining operands and statements in this callable. An `ensures … else` guard still checks the failure and can replace it. For example, a function returning `Result(U8 Str)` can use `try` on a `Result(Bool Str)`. It gets a `Bool` on success and passes the original `Str` error to its exit guard on failure.
+
 This function looks up the first item. On an empty list, `try` returns
 `Option.none()` from the function. Otherwise, the function wraps the
 first item's count in `Option.some`.

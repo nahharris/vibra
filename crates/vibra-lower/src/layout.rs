@@ -421,11 +421,15 @@ pub(super) fn entry_leaves(
 /// operands have their own refusal in the walk.
 fn subject_type(program: &CheckedProgram, mut node: &Node) -> Option<Type> {
     let set = program.module_set();
-    // The awaits passed on the way: the type is the result of that many
-    // plans, one inside the other.
-    let mut awaits = 0_usize;
+    // Unwrap plans and carriers from the inside out. An alternative
+    // restores the enclosing projections before following its own branch.
+    enum Projection {
+        Await,
+        Try,
+    }
+    let mut projections = Vec::new();
     // A nested sequence can leave the activation before it supplies
-    // a subject. Keep the other arm and its enclosing await depth.
+    // a subject. Keep the other arm and its enclosing projection depth.
     let mut alternatives = Vec::new();
     let mut ty = loop {
         match &node.expr {
@@ -437,17 +441,23 @@ fn subject_type(program: &CheckedProgram, mut node: &Node) -> Option<Type> {
                 let Some(other) = else_branch else {
                     break Type::Void;
                 };
-                alternatives.push((other.as_ref(), awaits));
+                alternatives.push((other.as_ref(), projections.len()));
                 node = then_branch;
             }
             Expr::Return(_) | Expr::TailCall { .. } => {
-                (node, awaits) = alternatives.pop()?;
+                let (other, depth) = alternatives.pop()?;
+                projections.truncate(depth);
+                node = other;
             }
             Expr::Sequence(nodes) => node = nodes.last()?,
             Expr::Let { body, .. } | Expr::LetElse { body, .. } => node = body,
             Expr::Await { plan } => {
-                awaits += 1;
+                projections.push(Projection::Await);
                 node = plan;
+            }
+            Expr::Try(value) => {
+                projections.push(Projection::Try);
+                node = value;
             }
             Expr::Construct { value_type, .. } => {
                 break match fallible(set, value_type) {
@@ -485,13 +495,51 @@ fn subject_type(program: &CheckedProgram, mut node: &Node) -> Option<Type> {
             _ => return None,
         }
     };
-    for _ in 0..awaits {
-        let Type::Intent(ref intent) = ty else {
-            return None;
+    for projection in projections.into_iter().rev() {
+        ty = match projection {
+            Projection::Await => {
+                let Type::Intent(ref intent) = ty else {
+                    return None;
+                };
+                intent.result.clone()
+            }
+            Projection::Try => set
+                .library()
+                .arguments_of(Library::Option, &ty)
+                .or_else(|| set.library().arguments_of(Library::Result, &ty))?
+                .first()?
+                .clone(),
         };
-        ty = intent.result.clone();
     }
     Some(ty)
+}
+
+/// The checker requires the operand and the enclosing result to use the
+/// same declaration. The success type can differ without changing the tags.
+pub(super) fn carrier(
+    set: &CheckedModuleSet,
+    callable: &Type,
+) -> Option<(u32, u32, bool)> {
+    let result = match callable {
+        Type::Fn(sig) => &sig.result,
+        Type::Proc(sig) => &sig.result,
+        _ => return None,
+    };
+    let (success, failure, has_error) = if set
+        .library()
+        .arguments_of(Library::Option, result)
+        .is_some()
+    {
+        ("some", "none", false)
+    } else {
+        set.library().arguments_of(Library::Result, result)?;
+        ("ok", "err", true)
+    };
+    Some((
+        case(set, result, success)?.0,
+        case(set, result, failure)?.0,
+        has_error,
+    ))
 }
 
 /// A parent is the subject (cell zero) or the result of an earlier read.

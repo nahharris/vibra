@@ -1047,13 +1047,13 @@ fn a_product_is_supported_and_its_residue_is_refused_by_name() {
     );
     assert_eq!(
         inventory.conflicts_with(&parse(&unbuilt), &index),
-        [GapConflict {
-            case_id: PRODUCT_CASE.to_owned(),
+        ["V2-TYPE-CONTROL-try-call", PRODUCT_CASE].map(|id| GapConflict {
+            case_id: id.to_owned(),
             column: Column::Windows,
             kind: GapKind::Form,
             name: form::CONSTRUCTION_TUPLE.to_owned(),
             listed: true,
-        }]
+        })
     );
 }
 
@@ -1844,7 +1844,6 @@ fn parity_agrees_with_the_gaps() {
         marked(several, &[Column::Windows]).conflicts_with(&gaps, &index),
         [
             (GapKind::Form, form::MATCH),
-            (GapKind::Form, form::TRY),
             (GapKind::Form, form::OTHER_LITERAL),
             (GapKind::Form, form::OTHER_INTRINSIC),
             (GapKind::Intrinsic, "str.concat"),
@@ -1926,6 +1925,17 @@ fn parity_agrees_with_the_gaps() {
     let conflicts = inventory.conflicts_with(&parse(&unlowered), &index);
     let expected = conflict(ROOT_CASE, Column::Windows, GapKind::Form, form::LITERAL);
     assert!(conflicts.contains(&expected), "{expected}: {conflicts:?}");
+    for name in [form::TRY, form::EXIT_GUARD] {
+        let missing = inverted(&text(), GapKind::Form, name, Column::Windows);
+        let conflicts = inventory.conflicts_with(&parse(&missing), &index);
+        let expected = conflict(
+            "V2-TYPE-CONTROL-try-call",
+            Column::Windows,
+            GapKind::Form,
+            name,
+        );
+        assert!(conflicts.contains(&expected), "{expected}: {conflicts:?}");
+    }
     // The singleton is inferred before it reaches Rank's written Atom slot.
     // Both the wrapper and the widening are necessary to claim this result.
     for name in [form::CONSTRUCTION_WRAPPER, form::WIDEN_ATOM] {

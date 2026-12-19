@@ -89,6 +89,7 @@ struct Frame<'a> {
     open: Open,
     slots: u32,
     free: Vec<Slot>,
+    carrier: Option<(u32, u32, bool)>,
     /// Set only while lowering the body, never inside either guard.
     exit: Option<(BlockId, Slot)>,
     bindings: BTreeMap<usize, Slot>,
@@ -109,6 +110,7 @@ enum Task<'a> {
     Plan(&'a Node, Slot, FuncId, Vec<Slot>),
     /// Awaits a plan in a temporary of the `await` itself.
     Await(&'a Node, Slot, Slot),
+    Try(&'a Node, Slot, Slot),
     Validate(&'a Node, Slot, Slot, &'a Type),
     Intrinsic(&'a Node, Slot, CompilerIntrinsic, Vec<Slot>),
     Pattern(
@@ -149,12 +151,14 @@ impl Frame<'_> {
         origins: &mut Vec<SourceOrigin>,
     ) -> Result<Function> {
         let set = program.module_set();
+        let mut carrier = None;
         let (name, body, params, entry, exit) = match body {
             Body::Function(id) => {
                 let function = set
                     .functions()
                     .get(id)
                     .ok_or(Malformed("unknown function"))?;
+                carrier = layout::carrier(set, function.signature.type_info());
                 let params = layout::inputs(function.signature.type_info())
                     .ok_or(Malformed("expected a callable"))?;
                 let body = match &function.body {
@@ -200,6 +204,7 @@ impl Frame<'_> {
             open: Open::default(),
             slots: params,
             free: Vec::new(),
+            carrier,
             exit: None,
             bindings: (0..params).map(|i| (Slot(i).index(), Slot(i))).collect(),
         };
@@ -486,6 +491,7 @@ impl Frame<'_> {
                 .ok_or(Malformed("unsupported pattern"))?;
                 self.pattern(node, dst, parts, fallback, body, work)?;
             }
+            Task::Try(node, dst, operand) => self.propagate(node, dst, operand)?,
             Task::Return(node, value) => self.return_value(&node.origin, value)?,
         }
         Ok(())
@@ -538,6 +544,11 @@ impl Frame<'_> {
             Expr::Variable { slot, .. } => {
                 let src = self.binding(*slot)?;
                 self.emit(node, Inst::Copy { dst, src });
+            }
+            Expr::Try(value) => {
+                let operand = self.slot()?;
+                work.push(Task::Try(node, dst, operand));
+                work.push(Task::Eval(value, operand));
             }
             Expr::Return(value) => {
                 work.push(Task::Return(node, dst));
@@ -709,6 +720,74 @@ impl Frame<'_> {
             }
             _ => return Err(Malformed("unexpected expression after preflight")),
         }
+        Ok(())
+    }
+
+    fn propagate(&mut self, node: &Node, dst: Slot, operand: Slot) -> Result<()> {
+        let (success, failure, has_error) =
+            self.carrier.ok_or(Malformed("try outside carrier"))?;
+        let tag = self.slot()?;
+        self.emit(
+            node,
+            Inst::Variant {
+                dst: tag,
+                object: operand,
+            },
+        );
+        let resume = self.block()?;
+        let propagate = self.block()?;
+        let invalid = self.block()?;
+        let targets = match (success, failure) {
+            (0, 1) => vec![resume, propagate],
+            (1, 0) => vec![propagate, resume],
+            _ => return Err(Malformed("invalid carrier layout")),
+        };
+        self.end(
+            &node.origin,
+            Terminator::Switch {
+                value: tag,
+                targets,
+                default: invalid,
+            },
+        )?;
+        self.current = Some(invalid);
+        self.end(
+            &node.origin,
+            Terminator::Trap {
+                trap: vibra_ir::Trap::InvalidCheckedProgram,
+                origin: OriginId::NONE,
+            },
+        )?;
+
+        self.current = Some(propagate);
+        // A Result must actually contain its error. Keep the original
+        // carrier as the candidate, including the error's identity.
+        if has_error {
+            self.emit(
+                node,
+                Inst::Cell {
+                    dst,
+                    object: operand,
+                    index: 0,
+                },
+            );
+            self.emit(node, Inst::Drop { slot: dst });
+        }
+        self.return_value(&node.origin, operand)?;
+
+        self.current = Some(resume);
+        self.emit(
+            node,
+            Inst::Cell {
+                dst,
+                object: operand,
+                index: 0,
+            },
+        );
+        for slot in [operand, tag] {
+            self.emit(node, Inst::Drop { slot });
+        }
+        self.free.extend([operand, tag]);
         Ok(())
     }
 

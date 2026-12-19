@@ -1,0 +1,17 @@
+fn main returns r: {Result(U8 U8) Result(U8 U8) Result(U8 U8)} do
+  return {convert(true) convert(false) guarded()}
+endfn
+
+fn source takes {pass: Bool} returns r: Result(Str U8) do
+  if pass then return Result.ok(value: "yes") else return Result.err(error: 7u8) endif
+endfn
+
+fn convert takes {pass: Bool} returns r: Result(U8 U8) do
+  let _ be try source(pass) endlet
+  return Result.ok(value: 3u8)
+endfn
+
+fn guarded returns r: Result(U8 U8) ensures false else Result.err(error: 9u8) do
+  let _ be try source(false) endlet
+  return Result.ok(value: 1u8)
+endfn
