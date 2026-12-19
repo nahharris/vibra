@@ -563,6 +563,7 @@ fn a_host_request_is_made_in_one_place() {
             "nexus_variant",
             "nexus_function",
             "nexus_plan",
+            "nexus_type",
             "nexus_branch",
             "nexus_switch",
         ]

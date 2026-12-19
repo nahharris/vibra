@@ -116,12 +116,13 @@ fn every_node() -> Frame {
         Node::Object {
             kind: 6,
             variant: 0,
-            cells: 1..6,
+            cells: 1..7,
         },
         Node::Scalar {
             class: 1,
             bits: u64::MAX,
         },
+        Node::Type { index: u32::MAX },
         Node::Text {
             kind: 1,
             text: "é\n\"quoted\" \u{1F600}\r}".to_owned(),
@@ -134,7 +135,7 @@ fn every_node() -> Frame {
         Node::Object {
             kind: 7,
             variant: u32::MAX,
-            cells: 6..6,
+            cells: 7..7,
         },
     ])
 }
@@ -170,6 +171,12 @@ fn a_frame_is_read_as_written_on_one_line() {
          counters: {yields: 3u64 peakFrames: 2u64 tailTransfers: 1u64 peakLive: \
          4096u64 live: 64u64 retained: 64u64} dispatches: [] payload: [{node: \
          @scalar class: 0u8 bits: 7u64}]}"
+    );
+    // The leaf of a type descriptor is its index and nothing else.
+    let leaf = encode_frame(&returned(vec![Node::Type { index: 3 }]));
+    assert!(
+        leaf.ends_with(" payload: [{node: @type index: 3u32}]}"),
+        "{leaf}"
     );
     assert_eq!(
         encode_frame(&stopped(
@@ -229,6 +236,32 @@ fn bytes_that_are_no_frame_are_rejected_by_their_field() {
         (altered(&good, " live:", " spare: 0u64 live:"), "record"),
         (
             altered(&good, " bits: 7u64", " bits: 7u64 more: 0u8"),
+            "record",
+        ),
+        // A descriptor leaf without its index, with an index of another
+        // width, with one no `u32` holds, and with a field of another node.
+        (
+            altered(&good, "@scalar class: 0u8 bits: 7u64", "@type"),
+            "record",
+        ),
+        (
+            altered(&good, "@scalar class: 0u8 bits: 7u64", "@type index: 3u64"),
+            "record",
+        ),
+        (
+            altered(
+                &good,
+                "@scalar class: 0u8 bits: 7u64",
+                "@type index: 4294967296u32",
+            ),
+            "record",
+        ),
+        (
+            altered(
+                &good,
+                "@scalar class: 0u8 bits: 7u64",
+                "@type index: 3u32 kind: 0u8",
+            ),
             "record",
         ),
         // A missing field.

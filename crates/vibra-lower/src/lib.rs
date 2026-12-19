@@ -43,7 +43,7 @@ mod layout;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use vibra_exec::{EntryParam, INTRINSIC_ROWS, Program};
+use vibra_exec::{EntryParam, INTRINSIC_ROWS, Program, TypeInterner, TypeRef};
 use vibra_ir::external::CompilerIntrinsic;
 use vibra_ir::{
     Body, CallTarget, CheckedFunction, CheckedModuleSet, CheckedProgram, ClosureBody,
@@ -266,6 +266,49 @@ impl std::error::Error for LowerError {}
 /// Those of [`lower_with_leaves`] for no leaf.
 pub fn lower(program: &CheckedProgram) -> Result<Program, LowerError> {
     lower_with_leaves(program, &[])
+}
+
+/// Lowers `program`, the checked program of an expression root, to execution
+/// IR whose type table holds the checked result type of the root, and answers
+/// the index of that type beside it. The functions, constants and origins are
+/// those of [`lower`]: only the table differs.
+///
+/// The table is a function of the program. A type is interned with
+/// [`TypeInterner`], which gives a component an index before the type that
+/// holds it, and the types are interned in a fixed order: the result type of
+/// the root is the one type of this table. Only a closed type is interned,
+/// one that mentions no type parameter.
+///
+/// # Errors
+///
+/// Those of [`lower`], and [`LowerError::Malformed`] for a root that is no
+/// function with a result and for a result type that is not closed or that
+/// the table cannot hold.
+pub fn lower_root(program: &CheckedProgram) -> Result<(Program, TypeRef), LowerError> {
+    let lowered = lower(program)?;
+    let signature = program
+        .module_set()
+        .functions()
+        .get(program.entry())
+        .map(|function| function.signature.type_info());
+    let result = match signature {
+        Some(Type::Fn(signature)) => &signature.result,
+        Some(Type::Proc(signature)) => &signature.result,
+        _ => return Err(LowerError::Malformed("the root is no function")),
+    };
+    let mut interner = TypeInterner::new();
+    let index = interner.intern(result).map_err(|_| {
+        LowerError::Malformed("the result type of the root is not held")
+    })?;
+    let (nodes, heads) = interner.finish();
+    let lowered = lowered.with_types(nodes, heads);
+    let closed = lowered.type_arities().get(index.index()) == Some(&0);
+    if !closed {
+        return Err(LowerError::Malformed(
+            "the result type of the root is not closed",
+        ));
+    }
+    Ok((lowered, index))
 }
 
 /// Lowers `program` to execution IR. `leaves` names the grant leaf of each

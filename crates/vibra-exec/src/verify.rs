@@ -23,7 +23,9 @@
 //!   every parameter of the entry holds a reference; and every operand,
 //!   branch or switch selector, object read, indirect callee, and direct call
 //!   argument agrees with the cell class required of it across copies, moves,
-//!   transfers, and control-flow joins;
+//!   transfers, and control-flow joins. A type descriptor is a class of its
+//!   own: it is no scalar, no integer, no reference, no object, no plan, and
+//!   no value that is compared;
 //! - **VT1** the type table satisfies the canonical rules of
 //!   `docs/roadmap/v0.0.3/m1/design/descriptors.md`: every component and
 //!   head row a node names exists, each head row is canonical and stands
@@ -33,6 +35,8 @@
 //!   [`crate::MAX_TYPE_DEPTH`] levels, and no two nodes are equal. It is
 //!   checked from the table alone, before any state is allocated for a
 //!   function;
+//! - **VT2** an [`Inst::Type`] names a node of the type table that exists and
+//!   is closed: no parameter is reachable from it;
 //! - **V5** no operand list that is consumed names a slot twice; and
 //! - **V6** on every path, a slot is full where it is read and empty where it
 //!   is written.
@@ -81,6 +85,8 @@ pub enum ValueClass {
     Scalar(ScalarClass),
     /// A reference to an arena object.
     Ref,
+    /// A type descriptor: the index of a closed node of the type table.
+    Type,
 }
 
 impl ValueClass {
@@ -88,6 +94,7 @@ impl ValueClass {
         match self {
             Self::Scalar(class) => ClassMask::from_scalar(class),
             Self::Ref => ClassMask::REF,
+            Self::Type => ClassMask::TYPE,
         }
     }
 }
@@ -108,6 +115,8 @@ pub enum ExpectedClass {
     /// A value that can be compared: a scalar of any class, or a reference to
     /// an object that is no plan.
     Value,
+    /// A type descriptor.
+    Type,
 }
 
 impl ExpectedClass {
@@ -119,6 +128,7 @@ impl ExpectedClass {
             Self::Object => ClassMask::OBJECT,
             Self::Plan => ClassMask::PLAN,
             Self::Ref => ClassMask::REF,
+            Self::Type => ClassMask::TYPE,
         }
     }
 }
@@ -299,6 +309,16 @@ pub enum VerifyErrorKind {
         /// The earlier node it equals.
         first: TypeRef,
     },
+    /// VT2: a descriptor of a node the type table does not hold.
+    UnknownType(TypeRef),
+    /// VT2: a descriptor of a node that is not closed.
+    OpenType {
+        /// The node.
+        node: TypeRef,
+        /// Its arity: one more than the highest parameter position reachable
+        /// from it.
+        arity: u32,
+    },
 }
 
 impl From<TableFault> for VerifyErrorKind {
@@ -394,6 +414,8 @@ impl VerifyErrorKind {
             Self::TypeParamPosition { .. } => "TypeParamPosition",
             Self::TypeTooDeep { .. } => "TypeTooDeep",
             Self::DuplicateType { .. } => "DuplicateType",
+            Self::UnknownType(_) => "UnknownType",
+            Self::OpenType { .. } => "OpenType",
         }
     }
 }
@@ -433,11 +455,19 @@ impl ClassMask {
     const OBJECT: Self = Self(1 << 4);
     const PLAN: Self = Self(1 << 5);
     const REF: Self = Self(Self::OBJECT.0 | Self::PLAN.0);
+    /// A type descriptor, which is none of the classes above.
+    const TYPE: Self = Self(1 << 6);
     const INT_SCALAR: Self = Self(Self::I32.0 | Self::I64.0);
     const VALUE: Self =
         Self(Self::I32.0 | Self::I64.0 | Self::F32.0 | Self::F64.0 | Self::OBJECT.0);
-    const ALL: Self =
-        Self(Self::I32.0 | Self::I64.0 | Self::F32.0 | Self::F64.0 | Self::REF.0);
+    const ALL: Self = Self(
+        Self::I32.0
+            | Self::I64.0
+            | Self::F32.0
+            | Self::F64.0
+            | Self::REF.0
+            | Self::TYPE.0,
+    );
 
     const fn from_scalar(class: ScalarClass) -> Self {
         match class {
@@ -477,6 +507,8 @@ impl ClassMask {
             Some(ValueClass::Scalar(ScalarClass::F64))
         } else if (self.0 & Self::REF.0) != 0 {
             Some(ValueClass::Ref)
+        } else if (self.0 & Self::TYPE.0) != 0 {
+            Some(ValueClass::Type)
         } else {
             None
         }
@@ -713,7 +745,7 @@ impl FunctionSummary {
     }
 }
 
-/// Verifies `program` against V1 to V6 and VT1.
+/// Verifies `program` against V1 to V6, VT1 and VT2.
 ///
 /// # Errors
 ///
@@ -791,6 +823,8 @@ pub fn verify(program: &Program) -> Result<(), VerifyError> {
     // because what is observed of a value only grows.
     let mut summaries: Vec<FunctionSummary> =
         program.functions.iter().map(FunctionSummary::new).collect();
+    // VT2 asks of a node only whether a parameter is reachable from it.
+    let arities = program.type_arities();
     loop {
         let mut changed = false;
         for (index, function) in program.functions.iter().enumerate() {
@@ -803,6 +837,7 @@ pub fn verify(program: &Program) -> Result<(), VerifyError> {
                 function,
                 id,
                 summaries: &summaries,
+                arities: &arities,
                 own_summary: &mut next_summary,
                 infos: Infos::default(),
             }
@@ -852,6 +887,8 @@ struct Checker<'p> {
     function: &'p Function,
     id: FuncId,
     summaries: &'p [FunctionSummary],
+    /// The arity of each node of the type table.
+    arities: &'p [u32],
     own_summary: &'p mut FunctionSummary,
     infos: Infos,
 }
@@ -1199,6 +1236,16 @@ impl Checker<'_> {
                 }
                 consume(state, captures)?;
                 write(state, *dst, self.known(ClassMask::OBJECT))
+            }
+            Inst::Type { dst, ty } => {
+                match self.arities.get(ty.index()).copied() {
+                    None => return Err(VerifyErrorKind::UnknownType(*ty)),
+                    Some(0) => {}
+                    Some(arity) => {
+                        return Err(VerifyErrorKind::OpenType { node: *ty, arity });
+                    }
+                }
+                write(state, *dst, self.known(ClassMask::TYPE))
             }
         }
     }

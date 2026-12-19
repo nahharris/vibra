@@ -580,6 +580,107 @@ mod tests {
         assert_eq!(ctx.types(), &table);
     }
 
+    /// The table of `I32`, `List(I32)`, a parameter and a list of it.
+    fn descriptor_table() -> TypeTable {
+        use crate::types::form;
+        let node = |form, first, count| crate::TypeNode {
+            form,
+            head: 0,
+            first,
+            count,
+        };
+        TypeTable::new(
+            vec![
+                node(form::I32, 0, 0),
+                node(form::LIST, 0, 1),
+                node(form::PARAM, 1, 0),
+                node(form::LIST, 1, 1),
+            ],
+            vec![0, 2],
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_descriptor_names_a_closed_node_and_is_a_scalar_for_every_transfer() {
+        let table = descriptor_table();
+        assert!(table.is_closed(0) && table.is_closed(1));
+        assert!(!table.is_closed(2) && !table.is_closed(3) && !table.is_closed(4));
+        let mut host = Refusing::default();
+        let mut ctx = Context::new(LIMIT, 0, &mut host);
+        ctx.set_types(&table).unwrap();
+        ctx.enter(0, 4).unwrap();
+        let frames = ctx.live_size();
+        ctx.type_descriptor(0, 1).unwrap();
+        let descriptor = ctx.slot(0).unwrap();
+        assert_eq!((descriptor.class, descriptor.bits), (class::TYPE, 1));
+        assert_eq!(descriptor.as_type(), Some(1));
+        assert_eq!(descriptor.as_ref(), None);
+        // It copies, moves and drops as a scalar: nothing is counted.
+        ctx.copy(1, 0).unwrap();
+        ctx.move_slot(2, 1).unwrap();
+        assert_eq!(ctx.slot(1), Ok(Cell::EMPTY));
+        assert_eq!(ctx.slot(2), Ok(descriptor));
+        ctx.drop_slot(2).unwrap();
+        assert_eq!(ctx.live_size(), frames);
+        // An object holds one in a cell and reads it back.
+        ctx.copy(1, 0).unwrap();
+        ctx.build(2, kind::TUPLE, 0, &[1]).unwrap();
+        ctx.cell(3, 2, 0).unwrap();
+        assert_eq!(ctx.slot(3), Ok(descriptor));
+        ctx.drop_slot(3).unwrap();
+        ctx.drop_slot(2).unwrap();
+        assert_eq!(ctx.live_size(), frames);
+        assert_eq!(ctx.ret(0), Ok(true));
+        assert_eq!(ctx.result(), descriptor);
+        assert_eq!(ctx.live_size(), 0);
+        assert_eq!(ctx.trap_record(), None);
+    }
+
+    #[test]
+    fn a_descriptor_past_the_table_or_of_an_open_node_is_the_defect_trap() {
+        let defect = recorded(Trap::InvalidCheckedProgram);
+        // Past the table, a parameter, a node that reaches one, and any
+        // index of a context without a table.
+        for (table, index) in [
+            (Some(descriptor_table()), 4),
+            (Some(descriptor_table()), u32::MAX),
+            (Some(descriptor_table()), 2),
+            (Some(descriptor_table()), 3),
+            (None, 0),
+        ] {
+            let mut host = Refusing::default();
+            let mut ctx = Context::new(LIMIT, 0, &mut host);
+            if let Some(table) = &table {
+                ctx.set_types(table).unwrap();
+            }
+            ctx.enter(0, 1).unwrap();
+            assert_eq!(ctx.type_descriptor(0, index), Err(Halt::Trap), "{index}");
+            assert_eq!(ctx.trap_record(), defect);
+            assert_eq!(ctx.slot(0), Ok(Cell::EMPTY), "nothing was written");
+        }
+    }
+
+    #[test]
+    fn a_scalar_is_of_a_scalar_class_and_never_a_descriptor_or_a_reference() {
+        for refused in [class::TYPE, class::REF, 6, u8::MAX] {
+            let mut host = Refusing::default();
+            let mut ctx = Context::new(LIMIT, 0, &mut host);
+            ctx.set_types(&descriptor_table()).unwrap();
+            ctx.enter(0, 1).unwrap();
+            assert_eq!(ctx.scalar(0, refused, 0), Err(Halt::Trap), "{refused}");
+            assert_eq!(ctx.trap_record(), recorded(Trap::InvalidCheckedProgram));
+            assert_eq!(ctx.slot(0), Ok(Cell::EMPTY));
+        }
+        let mut host = Refusing::default();
+        let mut ctx = Context::new(LIMIT, 0, &mut host);
+        ctx.enter(0, 1).unwrap();
+        for accepted in [class::I32, class::I64, class::F32, class::F64] {
+            ctx.scalar(0, accepted, 3).unwrap();
+            ctx.drop_slot(0).unwrap();
+        }
+    }
+
     #[test]
     fn atk_native_plan_immutable() {
         use crate::StoreError;

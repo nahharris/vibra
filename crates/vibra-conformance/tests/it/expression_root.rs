@@ -18,7 +18,8 @@ use vibra_conformance::differential::{
 };
 use vibra_conformance::process::DEFAULT_DEADLINE;
 use vibra_conformance::root::{
-    Rendering, RootError, frame_observation, observe_root, stepper_frame,
+    Rendering, RootError, frame_observation, held_to, leaves, lowered_root,
+    observe_root, result_type, stepper_frame,
 };
 use vibra_conformance::{
     Case, Corpus, HandlerError, INTERPRET_BUDGET, Verdict, corpus_root,
@@ -26,7 +27,8 @@ use vibra_conformance::{
 use vibra_diagnostics::ByteSpan;
 use vibra_exec::{
     Block, BlockId, ConstId, Constant, FuncId, Function, Inst, ObjectKind, OriginId,
-    Program, ScalarClass, Slot, Terminator, verified,
+    Program, ScalarClass, Slot, Terminator, TypeForm, TypeNode, TypeRef, verified,
+    verify,
 };
 use vibra_host::root_data::{
     Frame, FrameDiagnostic, FrameDispatch, RootCounters, RootEnding, RootKind,
@@ -1883,7 +1885,246 @@ fn hand_built() -> Vec<(&'static str, Program)> {
         ),
         ("a trap at the second origin", trap(2)),
         ("a trap without an origin", trap(0)),
+        (DESCRIPTORS, descriptors_program()),
     ]
+}
+
+const DESCRIPTORS: &str = "the descriptors of three types";
+
+/// `docs/roadmap/v0.0.3/m1/design/descriptors.md`, "Test vectors": a root
+/// that returns a tuple of the descriptors of `I32`, `List(I32)` and
+/// `List(I32)`, over the table of `I32` (0) and `List(I32)` (1).
+fn descriptors_program() -> Program {
+    let descriptor = |dst: u32, ty: u32| Inst::Type {
+        dst: Slot(dst),
+        ty: TypeRef(ty),
+    };
+    hand_program(
+        4,
+        vec![block(
+            vec![
+                descriptor(0, 0),
+                descriptor(1, 1),
+                descriptor(2, 1),
+                build_inst(3, ObjectKind::Tuple, 0, &[0, 1, 2]),
+            ],
+            Terminator::Return { value: Slot(3) },
+        )],
+    )
+    .with_types(
+        vec![
+            TypeNode {
+                form: TypeForm::I32,
+                head: 0,
+                components: Vec::new(),
+            },
+            TypeNode {
+                form: TypeForm::List,
+                head: 0,
+                components: vec![TypeRef(0)],
+            },
+        ],
+        Vec::new(),
+    )
+}
+
+/// The frame of [`descriptors_program`] returned a tuple of three leaves, the
+/// last two with one index, and each leaf resolves to its type.
+fn assert_three_leaves(frame: &Frame, what: &str) {
+    assert_eq!(frame.ending, RootEnding::Returned, "{what}");
+    let tree = frame.payload.as_ref().expect("a returned root has a tree");
+    assert_eq!(
+        tree.nodes(),
+        [
+            Node::Object {
+                kind: kind::TUPLE,
+                variant: 0,
+                cells: 1..4,
+            },
+            Node::Type { index: 0 },
+            Node::Type { index: 1 },
+            Node::Type { index: 1 },
+        ],
+        "{what}"
+    );
+    let program = descriptors_program();
+    let list = Type::List(Box::new(Type::I32));
+    assert_eq!(
+        leaves(tree, &program.types, &program.type_heads),
+        Ok(vec![(0, Type::I32), (1, list.clone()), (1, list)]),
+        "{what}"
+    );
+    assert_eq!(frame.counters.live, frame.counters.retained, "{what}");
+    // The frame the process writes holds the leaves: it reads back as it is.
+    assert_eq!(
+        decode_frame(encode_frame(frame).as_bytes()).as_ref(),
+        Ok(frame)
+    );
+}
+
+/// Guide 68, the first acceptance line, on the stepper: at both quotas.
+#[test]
+fn a_root_of_three_descriptors_shows_three_leaves_on_the_stepper() {
+    let program = descriptors_program();
+    let code = Evaluator::from_verified(verified(&program).expect("it verifies"))
+        .unwrap_or_else(|error| panic!("{error:?}"));
+    for checkpoints in [UNBOUNDED, 1] {
+        let root = code.root(checkpoints).expect("the entry takes nothing");
+        let frame = stepper_frame(&root, INTERPRET_BUDGET).expect("a frame");
+        assert_three_leaves(&frame, &format!("the stepper at {checkpoints}"));
+    }
+}
+
+/// Guide 68, the fourth acceptance line: a frame whose leaf names an index
+/// the program does not hold fails the harness, and so does a leaf where a
+/// checked type expects a value. Neither is an observation, and neither is
+/// unavailable.
+#[test]
+fn a_leaf_of_an_unknown_index_and_a_leaf_at_a_value_fail_the_harness() {
+    let program = returning("U8");
+    let (lowered, rendering) = lowered_root(&program).expect("the root lowers");
+    // The table of the root holds its result type and no other.
+    assert_eq!(lowered.types.len(), 1);
+    let framed = |nodes: Vec<Node>| {
+        let tree = Tree::new(nodes).expect("a tree");
+        let frame = frame_of(RootEnding::Returned, Vec::new(), Some(tree));
+        // The frame is one a process can write: it is read back first.
+        let read = decode_frame(encode_frame(&frame).as_bytes()).expect("a frame");
+        frame_observation(&read, &rendering, Vec::new())
+    };
+
+    // The control: the value of the type.
+    let seven = Node::Scalar {
+        class: class::I32,
+        bits: 7,
+    };
+    let observed = framed(vec![seven.clone()]).expect("observed");
+    assert_eq!(
+        observed.document.as_deref().map(str::trim_end),
+        Some(U8_SEVEN)
+    );
+
+    // A leaf of an index past the table, as the root and in a cell.
+    let pair = |second: Node| {
+        vec![
+            Node::Object {
+                kind: kind::TUPLE,
+                variant: 0,
+                cells: 1..3,
+            },
+            seven.clone(),
+            second,
+        ]
+    };
+    for nodes in [
+        vec![Node::Type { index: 1 }],
+        pair(Node::Type { index: 1 }),
+        vec![Node::Type { index: u32::MAX }],
+    ] {
+        let error = framed(nodes).expect_err("no node of the program");
+        assert!(matches!(error, RootError::Frame(_)), "{error:?}");
+        assert!(!error.is_unavailable());
+        assert!(
+            error.to_string().contains("and the program holds 1 types"),
+            "{error}"
+        );
+    }
+
+    // A leaf of a node the program holds, where the type expects a value.
+    let error = framed(vec![Node::Type { index: 0 }]).expect_err("no value");
+    assert_eq!(
+        error,
+        RootError::Misfit {
+            expected: Type::U8,
+            found: "the descriptor of the type 0".to_owned(),
+        }
+    );
+    assert!(!error.is_unavailable());
+
+    // The same in a cell of a product.
+    let source = product_source("", "{U8 U8}", "{7u8 7u8}");
+    let program = self::program(&source);
+    let (_, rendering) = lowered_root(&program).expect("the root lowers");
+    let tree = Tree::new(pair(seven.clone())).expect("a tree");
+    assert!(rendering.value(&tree).is_ok());
+    let tree = Tree::new(pair(Node::Type { index: 0 })).expect("a tree");
+    assert_eq!(rendering.leaves(&tree), Ok(vec![(0, Type::U8)]));
+    assert!(
+        matches!(
+            rendering.value(&tree),
+            Err(RootError::Misfit { ref found, .. }) if found == "the descriptor of the type 0"
+        ),
+        "{:?}",
+        rendering.value(&tree)
+    );
+
+    // A conversion over no program holds no type, so any leaf fails it.
+    let bare = Rendering::of_entry(&program).expect("the type is converted");
+    assert!(matches!(bare.leaves(&tree), Err(RootError::Frame(_))));
+}
+
+/// Guide 68, the third acceptance line: for every `interpret` case the
+/// lowering accepts, and for the product roots of this file, the interned
+/// result type of the root resolves to the checked result type. With one head
+/// row swapped the comparison fails, and it passes again when restored.
+#[test]
+fn the_interned_result_type_of_every_root_is_its_checked_type() {
+    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let mut sources: Vec<(String, String)> = corpus
+        .cases()
+        .iter()
+        .filter(|case| {
+            case.manifest().operation
+                == vibra_conformance::ConformanceOperation::Interpret
+        })
+        .filter_map(|case| {
+            let source = case.manifest().inputs.source.as_deref()?;
+            Some((case.manifest().id.clone(), case.read_file(source).ok()?))
+        })
+        .collect();
+    let committed = sources.len();
+    assert!(committed > 0);
+    sources.extend(
+        product_roots()
+            .into_iter()
+            .map(|(id, source, _)| (id.to_owned(), source)),
+    );
+
+    let (mut accepted, mut accepted_committed, mut swapped) = (0, 0, 0);
+    for (position, (id, source)) in sources.iter().enumerate() {
+        let (_, Some(program)) = interpret_program("main.vib", source) else {
+            continue;
+        };
+        let (mut lowered, index) = match vibra_lower::lower_root(&program) {
+            Ok(lowered) => lowered,
+            Err(vibra_lower::LowerError::Refused(..)) => continue,
+            Err(error) => panic!("{id}: {error}"),
+        };
+        accepted += 1;
+        accepted_committed += usize::from(position < committed);
+        let checked =
+            result_type(&program).unwrap_or_else(|error| panic!("{id}: {error}"));
+        assert_eq!(verify(&lowered), Ok(()), "{id}");
+        assert_eq!(held_to(&lowered, index, checked), Ok(()), "{id}");
+        assert_eq!(lowered.resolve_type(index).as_ref(), Ok(checked), "{id}");
+        // The table is the result type and what it is made of, and no more.
+        assert_eq!(index.index() + 1, lowered.types.len(), "{id}");
+
+        if lowered.type_heads.len() >= 2 {
+            lowered.type_heads.swap(0, 1);
+            let error = held_to(&lowered, index, checked).expect_err("another type");
+            assert!(matches!(error, RootError::Defect(_)), "{id}: {error:?}");
+            lowered.type_heads.swap(0, 1);
+            assert_eq!(held_to(&lowered, index, checked), Ok(()), "{id}");
+            swapped += 1;
+        }
+    }
+    assert!(accepted_committed > 0, "no committed case lowers");
+    assert!(swapped > 0, "no root has two head rows to swap");
+    println!(
+        "{accepted} roots lower ({accepted_committed} of {committed} committed interpret \
+         cases); {swapped} have two head rows and were swapped"
+    );
 }
 
 /// The successor of `linked_hand_built_programs_agree_with_the_stepper`:
@@ -1956,6 +2197,11 @@ fn linked_hand_built_roots_agree_with_the_stepper() {
                 if budget.bytes == 0 {
                     assert_eq!(linked.ending, RootEnding::MemoryExhausted, "{what}");
                 }
+                // Guide 68, the first acceptance line, in a linked process.
+                if name == DESCRIPTORS && budget.bytes != 0 {
+                    assert_three_leaves(&linked, &format!("linked: {what}"));
+                    assert_three_leaves(&stepped, &format!("stepped: {what}"));
+                }
                 endings.insert(linked.ending);
                 for node in linked.payload.iter().flat_map(Tree::nodes) {
                     kinds.insert(match node {
@@ -1964,6 +2210,7 @@ fn linked_hand_built_roots_agree_with_the_stepper() {
                         Node::Text { .. } => "text",
                         Node::Bytes { .. } => "bytes",
                         Node::Opaque { .. } => "opaque",
+                        Node::Type { .. } => "type",
                     });
                 }
             }
@@ -1973,7 +2220,7 @@ fn linked_hand_built_roots_agree_with_the_stepper() {
     assert_eq!(endings.len(), RootEnding::ALL.len());
     assert_eq!(
         kinds.into_iter().collect::<Vec<_>>(),
-        ["bytes", "object", "scalar", "text"]
+        ["bytes", "object", "scalar", "text", "type"]
     );
     std::fs::remove_dir_all(&directory).expect("the executables are removed");
 }

@@ -108,6 +108,26 @@ impl Cell {
         }
     }
 
+    /// A type descriptor: the node `index` of the type table of the context.
+    /// Only [`crate::Context::type_descriptor`] makes one for a program, of
+    /// an index it checked.
+    pub(crate) const fn descriptor(index: u32) -> Self {
+        Self {
+            class: class::TYPE,
+            bits: index as u64,
+        }
+    }
+
+    /// The index of the node the cell names, when it holds a type descriptor.
+    #[must_use]
+    pub fn as_type(self) -> Option<u32> {
+        if self.class == class::TYPE {
+            u32::try_from(self.bits).ok()
+        } else {
+            None
+        }
+    }
+
     /// The value the cell refers to, when it holds a reference.
     #[must_use]
     pub fn as_ref(self) -> Option<Ref> {

@@ -120,6 +120,10 @@ fn everything() -> Program {
                         function: FuncId(1),
                         captures: vec![Slot(0)],
                     },
+                    Inst::Type {
+                        dst: Slot(5),
+                        ty: TypeRef(1),
+                    },
                 ],
                 term: Terminator::Branch {
                     cond: Slot(0),
@@ -250,6 +254,7 @@ fn f0 "main" params=0 env=false slots=6
     s5 = cell s4 .0
     s3 = variant s4
     s1 = function f1 [s0]
+    s5 = type t1
     branch s0 then b1 else b2
   b1:
     switch s0 [b2, b3] default b3
@@ -447,6 +452,16 @@ fn changes() -> Vec<(&'static str, Change)> {
         ("function value captures", |p| {
             if let Inst::Function { captures, .. } = first_inst(p, 10) {
                 captures.push(Slot(2));
+            }
+        }),
+        ("descriptor destination", |p| {
+            if let Inst::Type { dst, .. } = first_inst(p, 11) {
+                *dst = Slot(4);
+            }
+        }),
+        ("descriptor node", |p| {
+            if let Inst::Type { ty, .. } = first_inst(p, 11) {
+                *ty = TypeRef(0);
             }
         }),
         ("branch else", |p| {

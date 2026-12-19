@@ -11,7 +11,7 @@ use vibra_host::launch_data::{
 use vibra_host::root_data::{RootKind, RootRecord, decode_record, encode_record};
 use vibra_ir::external::host::{HostOp, host_row};
 use vibra_ir::{CheckedProgram, SourceOrigin};
-use vibra_lower::{lower, lower_tests, lower_with_leaves};
+use vibra_lower::{lower_root, lower_tests, lower_with_leaves};
 use vibra_workspace::identity::build::{reachable_symbols, required_symbols};
 use vibra_workspace::run::PreparedTarget;
 
@@ -139,7 +139,8 @@ pub fn build_object(
 
 /// The object of a harness root for `triple`: `program`, the checked program
 /// whose entry is the root, or whose roots are the tests of a test table,
-/// lowered without a leaf, verified, and emitted with the record of `root`
+/// lowered without a leaf ([`lower_root`] for an expression, whose type table
+/// holds its checked result type), verified, and emitted with the record of `root`
 /// where the object of a target holds its launch record, and with the lowered
 /// program's origin table. The record of a test table names the function of
 /// each test, in the order of the roots. No target is prepared, since a root
@@ -164,7 +165,9 @@ pub fn build_root_object(
 ) -> Result<Object, BuildError> {
     Target::new(triple).map_err(|_| unsupported(triple))?;
     let (lowered, tests) = match root {
-        RootKind::Expression => (lower(program), Vec::new()),
+        RootKind::Expression => {
+            (lower_root(program).map(|(lowered, _)| lowered), Vec::new())
+        }
         RootKind::Test => {
             let tests = (0..program.roots().len())
                 .map(u32::try_from)

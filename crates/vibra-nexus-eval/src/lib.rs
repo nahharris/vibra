@@ -57,6 +57,7 @@ pub const STEPPED: &[InstKind] = &[
     InstKind::Variant,
     InstKind::Function,
     InstKind::Plan,
+    InstKind::Type,
     InstKind::Jump,
     InstKind::Branch,
     InstKind::Switch,
@@ -94,6 +95,7 @@ pub const METHODS: &[(InstKind, &[&str])] = &[
     (InstKind::Variant, &["variant_of"]),
     (InstKind::Function, &["make_function"]),
     (InstKind::Plan, &["plan"]),
+    (InstKind::Type, &["type_descriptor"]),
     (InstKind::Jump, &[]),
     (InstKind::Branch, &["branch"]),
     (InstKind::Switch, &["switch"]),
@@ -525,6 +527,7 @@ impl<'p> Evaluator<'p> {
                 let frame = self.function(ctx, *function)?.slots;
                 via!(ctx, Plan, plan(dst.0, function.0, frame, &slots(captures)))
             }
+            Inst::Type { dst, ty } => via!(ctx, Type, type_descriptor(dst.0, ty.0)),
             // A kind outside `STEPPED`, which `Evaluator::new` rejects.
             _ => Err(defect(ctx)),
         }

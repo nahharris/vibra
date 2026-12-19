@@ -96,6 +96,9 @@ pub fn walk(store: &Store, root: Cell, limit: usize) -> Result<Tree, WalkError> 
                     _ => return Err(WalkError::Fault),
                 }
             }
+            class::TYPE => Node::Type {
+                index: cell.as_type().ok_or(WalkError::Fault)?,
+            },
             _ => return Err(WalkError::Fault),
         };
         *nodes.get_mut(place).ok_or(WalkError::Fault)? = node;
@@ -338,9 +341,39 @@ mod tests {
     }
 
     #[test]
+    fn a_descriptor_is_a_leaf_that_names_its_index_wherever_it_is_held() {
+        let mut store = Store::new(LIMIT);
+        assert_eq!(
+            walk(&store, Cell::descriptor(7)).unwrap().nodes(),
+            [Node::Type { index: 7 }]
+        );
+        let pair = object(
+            &mut store,
+            kind::TUPLE,
+            0,
+            &[Cell::descriptor(0), Cell::descriptor(u32::MAX)],
+        );
+        let live = store.live_size();
+        let tree = walk(&store, Cell::reference(pair)).unwrap();
+        assert_eq!(
+            tree.nodes()[1..],
+            [Node::Type { index: 0 }, Node::Type { index: u32::MAX }]
+        );
+        // A descriptor is a scalar for release: the object alone is freed.
+        assert_eq!(store.live_size(), live);
+        store.release(pair).unwrap();
+        assert_eq!(store.live_size(), 0);
+    }
+
+    #[test]
     fn what_the_arena_does_not_have_is_a_fault_and_never_a_node() {
         let mut store = Store::new(LIMIT);
-        assert_eq!(walk(&store, scalar(5, 0)), Err(WalkError::Fault));
+        assert_eq!(walk(&store, scalar(6, 0)), Err(WalkError::Fault));
+        // A descriptor whose index is no index of any table.
+        assert_eq!(
+            walk(&store, scalar(class::TYPE, 1 << 32)),
+            Err(WalkError::Fault)
+        );
         assert_eq!(walk(&store, scalar(255, 7)), Err(WalkError::Fault));
         // A reference to nothing, and one to a released value.
         assert_eq!(walk(&store, scalar(class::REF, 0)), Err(WalkError::Fault));

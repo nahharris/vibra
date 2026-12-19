@@ -778,6 +778,26 @@ fn build(
     }
 }
 
+/// The arity of each node of `nodes`, in index order: one more than the
+/// highest parameter position reachable from it, and zero for a closed node.
+pub(crate) fn arities(nodes: &[TypeNode]) -> Vec<u32> {
+    let mut arities: Vec<u32> = Vec::with_capacity(nodes.len());
+    for node in nodes {
+        let own = if node.form == TypeForm::Param {
+            node.head.saturating_add(1)
+        } else {
+            0
+        };
+        let arity = node
+            .components
+            .iter()
+            .filter_map(|component| arities.get(component.index()).copied())
+            .fold(own, u32::max);
+        arities.push(arity);
+    }
+    arities
+}
+
 /// A violation of rule VT1, before it is a
 /// [`VerifyErrorKind`](crate::VerifyErrorKind).
 pub(crate) enum TableFault {

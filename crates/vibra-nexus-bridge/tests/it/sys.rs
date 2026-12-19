@@ -157,6 +157,11 @@ pub fn plan(ctx: Ctx, dst: u32, function: u32, captures: &[u32]) -> u32 {
     unsafe { bridge::nexus_plan(ctx, dst, function, ptr(captures), count(captures)) }
 }
 
+pub fn type_descriptor(ctx: Ctx, dst: u32, index: u32) -> u32 {
+    // SAFETY: `ctx` is the running step's handle.
+    unsafe { bridge::nexus_type(ctx, dst, index) }
+}
+
 /// `nexus_plan` with a null capture pointer beside `count`.
 pub fn plan_of_null(ctx: Ctx, dst: u32, function: u32, count: u32) -> u32 {
     // SAFETY: `ctx` is the running step's handle. The routine refuses a null

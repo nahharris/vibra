@@ -48,6 +48,8 @@ pub enum InstKind {
     Function,
     /// [`Inst::Plan`].
     Plan,
+    /// [`Inst::Type`].
+    Type,
     /// [`Terminator::Jump`].
     Jump,
     /// [`Terminator::Branch`].
@@ -92,6 +94,7 @@ impl Inst {
             Self::Variant { .. } => InstKind::Variant,
             Self::Function { .. } => InstKind::Function,
             Self::Plan { .. } => InstKind::Plan,
+            Self::Type { .. } => InstKind::Type,
         }
     }
 }
@@ -153,6 +156,22 @@ fn entry(slots: u32, blocks: Vec<Block>) -> Program {
     )
 }
 
+/// The table of `List(I32)`: the element, then the list.
+fn list_of_i32() -> Vec<TypeNode> {
+    vec![
+        TypeNode {
+            form: TypeForm::I32,
+            head: 0,
+            components: Vec::new(),
+        },
+        TypeNode {
+            form: TypeForm::List,
+            head: 0,
+            components: vec![TypeRef(0)],
+        },
+    ]
+}
+
 /// A function of one operand that returns it.
 fn identity() -> Function {
     Function::new("identity", 1, false, 1, vec![block(Vec::new(), ret(0))])
@@ -174,6 +193,7 @@ impl InstKind {
         Self::Variant,
         Self::Function,
         Self::Plan,
+        Self::Type,
         Self::Jump,
         Self::Branch,
         Self::Switch,
@@ -205,6 +225,7 @@ impl InstKind {
             Self::Variant => "Variant",
             Self::Function => "Function",
             Self::Plan => "Plan",
+            Self::Type => "Type",
             Self::Jump => "Jump",
             Self::Branch => "Branch",
             Self::Switch => "Switch",
@@ -610,21 +631,19 @@ impl InstKind {
             ),
             // The table of `List(I32)`: the element, then the list.
             Self::Types => entry(1, vec![block(vec![i64_scalar(0)], ret(0))])
-                .with_types(
-                    vec![
-                        TypeNode {
-                            form: TypeForm::I32,
-                            head: 0,
-                            components: Vec::new(),
-                        },
-                        TypeNode {
-                            form: TypeForm::List,
-                            head: 0,
-                            components: vec![TypeRef(0)],
-                        },
-                    ],
-                    Vec::new(),
-                ),
+                .with_types(list_of_i32(), Vec::new()),
+            // The descriptor of `List(I32)`.
+            Self::Type => entry(
+                1,
+                vec![block(
+                    vec![Inst::Type {
+                        dst: Slot(0),
+                        ty: TypeRef(1),
+                    }],
+                    ret(0),
+                )],
+            )
+            .with_types(list_of_i32(), Vec::new()),
             // An entry with one required leaf, which it returns.
             Self::EntryParams => Program::new(
                 vec![Function::new(
@@ -728,6 +747,10 @@ pub const RULES: &[(InstKind, &[&str])] = &[
             "ReadOfEmpty",
             "WriteOfFull",
         ],
+    ),
+    (
+        InstKind::Type,
+        &["UnknownType", "OpenType", "UnknownSlot", "WriteOfFull"],
     ),
     (InstKind::Jump, &["UnknownBlock"]),
     (

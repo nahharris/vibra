@@ -14,7 +14,10 @@
 //! the node, the value found and the value wanted.
 //!
 //! [`Context::set_types`](crate::Context::set_types) installs a table before
-//! the first step. Nothing reads it yet.
+//! the first step, and
+//! [`Context::type_descriptor`](crate::Context::type_descriptor) writes the
+//! descriptor of one of its closed nodes: a cell of the class `TYPE` that
+//! holds the node's index.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -197,11 +200,15 @@ const fn fixed_count(code: u32) -> Option<u32> {
 pub struct TypeTable {
     nodes: Vec<TypeNode>,
     components: Vec<u32>,
+    /// For each node, whether no parameter is reachable from it. It follows
+    /// from the two lists above.
+    closed: Vec<bool>,
 }
 
 static EMPTY: TypeTable = TypeTable {
     nodes: Vec::new(),
     components: Vec::new(),
+    closed: Vec::new(),
 };
 
 fn wide(number: u32) -> usize {
@@ -273,8 +280,26 @@ impl TypeTable {
                 format_args!("the {next} of its types"),
             ));
         }
-        let table = Self { nodes, components };
+        let mut table = Self {
+            nodes,
+            components,
+            closed: Vec::new(),
+        };
         table.canonical()?;
+        // In index order every component is decided before its node.
+        let mut closed: Vec<bool> = Vec::new();
+        closed
+            .try_reserve_exact(table.nodes.len())
+            .map_err(|_| table.too_large())?;
+        for (index, node) in table.nodes.iter().enumerate() {
+            let open = node.form == form::PARAM
+                || table
+                    .components_at(index)
+                    .iter()
+                    .any(|component| closed.get(wide(*component)) != Some(&true));
+            closed.push(!open);
+        }
+        table.closed = closed;
         Ok(table)
     }
 
@@ -407,6 +432,13 @@ impl TypeTable {
         self.nodes.get(wide(index))
     }
 
+    /// Whether the table holds a node at `index` that is closed: no parameter
+    /// is reachable from it, so it describes one type.
+    #[must_use]
+    pub fn is_closed(&self, index: u32) -> bool {
+        self.closed.get(wide(index)) == Some(&true)
+    }
+
     /// The components of the node at `index`, and none for an index past the
     /// table.
     #[must_use]
@@ -433,7 +465,14 @@ impl TypeTable {
         let mut components = Vec::new();
         components.try_reserve_exact(self.components.len()).ok()?;
         components.extend_from_slice(&self.components);
-        Some(Self { nodes, components })
+        let mut closed = Vec::new();
+        closed.try_reserve_exact(self.closed.len()).ok()?;
+        closed.extend_from_slice(&self.closed);
+        Some(Self {
+            nodes,
+            components,
+            closed,
+        })
     }
 }
 

@@ -55,6 +55,9 @@ fn value(slot: u32, class: ValueClass) -> Inst {
             variant: 0,
             cells: Vec::new(),
         },
+        // No row owes or answers a descriptor, and the programs of this file
+        // carry no type table to name one of.
+        ValueClass::Type => panic!("no program of this suite writes a descriptor"),
     }
 }
 
@@ -68,6 +71,7 @@ fn fitting(class: ExpectedClass) -> ValueClass {
         ExpectedClass::Ref | ExpectedClass::Object | ExpectedClass::Plan => {
             ValueClass::Ref
         }
+        ExpectedClass::Type => ValueClass::Type,
     }
 }
 

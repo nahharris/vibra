@@ -484,6 +484,15 @@ pub enum Inst {
         /// Consumed operands, in parameter order.
         captures: Vec<Slot>,
     },
+    /// Writes the descriptor of a closed type: a cell of its own class that
+    /// holds the index of the node, which only this instruction writes.
+    Type {
+        /// The slot written.
+        dst: Slot,
+        /// The node of [`Program::types`], from which no parameter is
+        /// reachable.
+        ty: TypeRef,
+    },
 }
 
 /// What a call invokes.
@@ -771,6 +780,15 @@ impl Program {
     #[must_use]
     pub fn type_node(&self, id: TypeRef) -> Option<&TypeNode> {
         self.types.get(id.index())
+    }
+
+    /// For each node of the type table, in index order, its arity: one more
+    /// than the highest parameter position reachable from it, and zero for a
+    /// closed node. A component that does not precede its node, which rule
+    /// VT1 of [`verify`] refuses, counts as closed.
+    #[must_use]
+    pub fn type_arities(&self) -> Vec<u32> {
+        types::arities(&self.types)
     }
 
     /// The type the node `id` of the type table describes.

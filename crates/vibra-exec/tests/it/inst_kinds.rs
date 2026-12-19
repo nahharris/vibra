@@ -8,7 +8,8 @@ use std::collections::BTreeSet;
 use vibra_exec::{
     Block, BlockId, Callee, ConstId, Constant, EntryParam, ExpectedClass, FuncId,
     Function, GlobalId, Inst, InstKind, IntOp, ObjectKind, OriginId, Program, RULES,
-    ScalarClass, ScalarOp, Slot, Terminator, ValueClass, VerifyErrorKind, verify,
+    ScalarClass, ScalarOp, Slot, Terminator, TypeForm, TypeNode, TypeRef, ValueClass,
+    VerifyErrorKind, verify,
 };
 use vibra_ir::Trap;
 use vibra_ir::external::host::HostOp;
@@ -100,7 +101,7 @@ fn names(kinds: &[InstKind]) -> Vec<String> {
 #[test]
 fn every_instruction_and_terminator_has_one_kind() {
     let mut declared = variants(IR_SOURCE, "Inst");
-    assert_eq!(declared.len(), 12, "the instructions: {declared:?}");
+    assert_eq!(declared.len(), 13, "the instructions: {declared:?}");
     let terminators = variants(IR_SOURCE, "Terminator");
     assert_eq!(terminators.len(), 9, "the terminators: {terminators:?}");
     declared.extend(terminators);
@@ -557,7 +558,57 @@ fn instruction_cases() -> Vec<Case> {
         inst_case(1, function(3, 2, &[9]), unknown_slot()),
         inst_case(1, function(3, 2, &[2]), read_of_empty()),
         inst_case(2, function(1, 2, &[0]), write_of_full()),
+        typed(inst_case(
+            0,
+            descriptor(0, 4),
+            VerifyErrorKind::UnknownType(TypeRef(4)),
+        )),
+        typed(inst_case(
+            0,
+            descriptor(0, 2),
+            VerifyErrorKind::OpenType {
+                node: TypeRef(2),
+                arity: 1,
+            },
+        )),
+        typed(inst_case(
+            0,
+            descriptor(0, 3),
+            VerifyErrorKind::OpenType {
+                node: TypeRef(3),
+                arity: 1,
+            },
+        )),
+        typed(inst_case(0, descriptor(9, 1), unknown_slot())),
+        typed(inst_case(2, descriptor(1, 1), write_of_full())),
     ]
+}
+
+fn descriptor(dst: u32, ty: u32) -> Inst {
+    Inst::Type {
+        dst: Slot(dst),
+        ty: TypeRef(ty),
+    }
+}
+
+/// `case` over the table of `I32` (0), `List(I32)` (1), the first type
+/// parameter (2) and a list of it (3): two closed nodes and two open ones.
+fn typed(mut case: Case) -> Case {
+    let node = |form, components: &[u32]| TypeNode {
+        form,
+        head: 0,
+        components: components.iter().copied().map(TypeRef).collect(),
+    };
+    case.program = case.program.with_types(
+        vec![
+            node(TypeForm::I32, &[]),
+            node(TypeForm::List, &[0]),
+            node(TypeForm::Param, &[]),
+            node(TypeForm::List, &[2]),
+        ],
+        Vec::new(),
+    );
+    case
 }
 
 fn terminator_cases() -> Vec<Case> {

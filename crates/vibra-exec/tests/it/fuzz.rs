@@ -323,7 +323,8 @@ fn operand(body: &mut Body, rng: &mut Rng, class: ExpectedClass) -> Option<Slot>
             }
         }
         ExpectedClass::IntScalar => body.some_int(rng),
-        ExpectedClass::Plan => None, // No intrinsic takes a plan.
+        // No intrinsic takes a plan or a descriptor.
+        ExpectedClass::Plan | ExpectedClass::Type => None,
         // The model holds no plan, so every full slot holds a value.
         ExpectedClass::Value => match body.pick_matching(rng, |_| true) {
             Some(slot) => Some(slot),
@@ -372,6 +373,8 @@ fn ruled_intrinsic(body: &mut Body, context: &Context, rng: &mut Rng) {
         let class = match rule.result {
             ValueClass::Scalar(class) => FuzzClass::Scalar(class),
             ValueClass::Ref => FuzzClass::Ref,
+            // No row answers a descriptor, and the model writes none.
+            ValueClass::Type => return,
         };
         body.set(dst, Some(class));
     }

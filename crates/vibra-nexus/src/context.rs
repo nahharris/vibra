@@ -27,7 +27,7 @@
 //! as a grant and is none is [`vibra_ir::Trap::InvalidHostValue`].
 
 use vibra_ir::SourceOrigin;
-use vibra_ir::arena::{STRIDE_CELLS, kind};
+use vibra_ir::arena::{STRIDE_CELLS, class, kind};
 use vibra_ir::authority::{GrantToken, HostContext, HostFault, HostRequest};
 use vibra_ir::external::IntegerType;
 use vibra_ir::external::host::HostOp;
@@ -947,13 +947,35 @@ impl<'h> Context<'h> {
         }
     }
 
-    /// Writes a scalar of arena class `class` to `dst`.
+    /// Writes a scalar of arena class `class` to `dst`: one of the four
+    /// scalar classes of a value.
     ///
     /// # Errors
     ///
-    /// A trap for a slot outside the frame.
+    /// A trap for a slot outside the frame, and the trap of a toolchain
+    /// defect for any other class: a reference is made by what builds its
+    /// value, and a type descriptor by [`Context::type_descriptor`] alone.
     pub fn scalar(&mut self, dst: u32, class: u8, bits: u64) -> Done<()> {
+        if !matches!(class, class::I32 | class::I64 | class::F32 | class::F64) {
+            return Err(self.defect());
+        }
         self.set_slot(dst, Cell { class, bits })
+    }
+
+    /// Writes to `dst` the descriptor of node `index` of the type table of
+    /// the run: a cell of the class `TYPE` that holds the index. Every such
+    /// cell of a context therefore names a closed node of its table.
+    ///
+    /// # Errors
+    ///
+    /// A trap for a slot outside the frame, and the trap of a toolchain
+    /// defect for an index the table does not hold and for a node that is
+    /// not closed, which verification rules out.
+    pub fn type_descriptor(&mut self, dst: u32, index: u32) -> Done<()> {
+        if !self.types.is_closed(index) {
+            return Err(self.defect());
+        }
+        self.set_slot(dst, Cell::descriptor(index))
     }
 
     /// Builds a text object of arena kind `kind` (`STR` or `ATOM`) and writes a

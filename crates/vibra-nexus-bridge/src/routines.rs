@@ -209,6 +209,11 @@ pub const ROUTINES: &[Routine] = &[
         methods: &["plan"],
     },
     Routine {
+        name: "nexus_type",
+        signature: "uint32_t nexus_type(NexusContext *, uint32_t dst, uint32_t index)",
+        methods: &["type_descriptor"],
+    },
+    Routine {
         name: "nexus_branch",
         signature: "uint64_t nexus_branch(NexusContext *, uint32_t cond, uint32_t then_block, uint32_t else_block)",
         methods: &["branch"],
@@ -947,6 +952,25 @@ pub unsafe extern "C" fn nexus_plan(
         let captures = session.operands(captures, count)?;
         let info = session.direct(function, captures.len())?;
         session.ctx.plan(dst, function, info.slots, captures)?;
+        Ok(STATUS_CONTINUE)
+    })
+}
+
+/// Writes the descriptor of node `index` of the program's type table to the
+/// empty slot `dst`: a cell of class `TYPE` that holds the index. An `index`
+/// the table does not hold, and the index of an open node, are defects.
+///
+/// # Safety
+///
+/// The contract of the module.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nexus_type(
+    ctx: *mut NexusContext,
+    dst: u32,
+    index: u32,
+) -> u32 {
+    routine(ctx, |session| {
+        session.ctx.type_descriptor(dst, index)?;
         Ok(STATUS_CONTINUE)
     })
 }

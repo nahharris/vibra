@@ -462,6 +462,10 @@ fn write_node(out: &mut String, node: &Node) {
             out.push_str(" @opaque");
             kind(out, code);
         }
+        Node::Type { index } => {
+            out.push_str(" @type");
+            field(out, "index", &number(index, "u32"));
+        }
     }
     out.push('}');
 }
@@ -652,6 +656,10 @@ fn frame_schema() -> Schema {
                     ],
                 ),
                 node("@opaque", vec![required("kind", u8_slot())]),
+                node(
+                    "@type",
+                    vec![required("index", Slot::Integer(IntegerSuffix::U32))],
+                ),
             ],
         )))
     };
@@ -740,6 +748,9 @@ fn read_node(node: &TypedNode) -> Result<Node, FrameError> {
         },
         "@opaque" => Node::Opaque {
             kind: integer(node, "kind")?,
+        },
+        "@type" => Node::Type {
+            index: integer(node, "index")?,
         },
         _ => return Err(FrameError("node")),
     })

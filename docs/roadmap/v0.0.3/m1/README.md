@@ -150,11 +150,13 @@ The expectation shape of an `interpret` case whose value cannot be shown
 - **Values are rendered at the checked type.** A stored value carries its
   class and kind and no nominal identity. One walk of the store gives a
   structural tree: a scalar by class and bits, an object by kind, variant
-  index and cells, text and bytes by content, and a function, plan or
-  grant by kind alone. The runner converts the tree at the checked result
+  index and cells, text and bytes by content, a function, plan or
+  grant by kind alone, and a type descriptor by its index into the
+  program's type table. The runner converts the tree at the checked result
   type and writes `@value.v2` with the encoder the interpreter uses. A
-  tree that does not fit its type is a failure of the harness. Both the
-  stepper and the process use this walk. Each later step adds its kind.
+  tree that does not fit its type is a failure of the harness, and so is a
+  descriptor whose index the program does not hold. Both the stepper and
+  the process use this walk. Each later step adds its kind.
 - **Private.** The frame and the root record are no schema of
   `vibra-schema`, no chapter of the specification, no line of the command
   inventory and no part of the manual. The writer is compiled only into
@@ -245,7 +247,7 @@ The final row requires every branch of this graph.
 | 21 | X3-12 | [Propagation](steps/21.md) | 10 | not started | — |
 | 22 | X3-12 | [Divergence](steps/22.md) | 10, 21 | not started | — |
 | 23 | X3-13 | [Descriptors](steps/23.md) | 03 | landed | [evidence](evidence/23-descriptors.md) |
-| 68 | X3-13 | [Descriptor values](steps/68.md) | 09, 23 | not started | — |
+| 68 | X3-13 | [Descriptor values](steps/68.md) | 09, 23 | landed | [evidence](evidence/68-descriptor-values.md) |
 | 24 | X3-13 | [Generic activations](steps/24.md) | 68 | not started | — |
 | 25 | X3-13 | [Captured values](steps/25.md) | 24 | not started | — |
 | 26 | X3-13 | [Generic callables](steps/26.md) | 25 | not started | — |

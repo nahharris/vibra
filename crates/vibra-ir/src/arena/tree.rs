@@ -4,7 +4,8 @@
 //! A stored value carries its class and its kind and no nominal identity, so
 //! the tree says what the arena holds and nothing of what it means: a scalar
 //! by class and bits, an object by kind, variant index and cells, text and
-//! bytes by content, and a function, a plan or a grant by kind alone. The
+//! bytes by content, a function, a plan or a grant by kind alone, and a type
+//! descriptor by the index it holds. The
 //! runtime walks a value into a tree, a harness process writes the tree into
 //! its private frame, and the reader of the frame decides, with the checked
 //! type, which value it is. The type is here because those three depend on
@@ -54,6 +55,12 @@ pub enum Node {
     Opaque {
         /// The kind code.
         kind: u8,
+    },
+    /// A type descriptor: a cell of the class [`super::class::TYPE`], by the
+    /// index it holds into the type table of its context.
+    Type {
+        /// The index of the node.
+        index: u32,
     },
 }
 

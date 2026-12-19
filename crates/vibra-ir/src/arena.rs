@@ -59,6 +59,10 @@ pub mod class {
     pub const F64: u8 = 3;
     /// A reference to an arena value: the referenced offset in the low 32 bits.
     pub const REF: u8 = 4;
+    /// A type descriptor: an index into the type table of the context, in the
+    /// low 32 bits. A scalar for release: it has no reference count, and a
+    /// release never follows it. Only the runtime writes the class.
+    pub const TYPE: u8 = 5;
 }
 
 /// The kind codes, in the order of the specification's "Value arena".

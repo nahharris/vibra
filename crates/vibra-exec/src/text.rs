@@ -22,10 +22,11 @@
 //!     t0 i32 0 []
 //!     t1 list 0 [t0]
 //!     t2 record h0 [t0, t1]
-//! fn f0 "main" params=2 env=false slots=4
+//! fn f0 "main" params=2 env=false slots=5
 //!   b0:
 //!     s2 = scalar I64 7
 //!     s3 = const c0
+//!     s4 = type t1
 //!     return s3
 //! ```
 //!
@@ -233,6 +234,7 @@ fn inst_text(f: &mut Formatter<'_>, inst: &Inst) -> fmt::Result {
             write!(f, "{} = plan f{} ", slot(*dst), function.0)?;
             slots(f, captures)
         }
+        Inst::Type { dst, ty } => write!(f, "{} = type t{}", slot(*dst), ty.0),
     }
 }
 

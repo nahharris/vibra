@@ -182,6 +182,7 @@ fn the_table_has_one_row_for_each_stepped_kind() {
         .map(|(_, methods)| *methods);
     assert_eq!(intrinsic, Some(&["intrinsic"][..]));
     assert!(METHODS.contains(&(InstKind::Plan, &["plan"][..])));
+    assert!(METHODS.contains(&(InstKind::Type, &["type_descriptor"][..])));
     assert!(METHODS.contains(&(InstKind::Await, &["await_plan", "tail_await"][..])));
 }
 

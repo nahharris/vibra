@@ -1,0 +1,14 @@
+1-system-archive exit=0 (log not kept)
+2-harness-archive exit=0 (log not kept)
+3-build exit=0 (48 passed: 3 unit, 45 integration)
+4-differential exit=0 (41 passed, 0 failed)
+5-coverage exit=0 (27 passed, 0 failed)
+6-workspace exit=0, run with --no-fail-fast (3774 passed, 0 failed, 6 ignored). A first run of the same command ended with exit -1 and a log cut inside the last test binary (vibra-workspace tests/it), with no failed test in it; this is the second run, whole
+7-corpus exit=0 (1766 passed, 0 failed, 0 unknown, 0 unavailable; interpreter 373 matched; stepper and native 42 matched, 0 pending, 331 unavailable, 0 failed)
+8-fmt exit=0
+9-clippy exit=0
+10-clippy-linux exit=0
+11-doc exit=0 (RUSTDOCFLAGS=-D warnings)
+12-boundary exit=0 (46 passed)
+git-diff-check exit=0
+tested SHA b25405d0 for all (1 to 5 and 7 ran on its tree before the commit was made: it differs from 3ac1486e in one documentation comment of vibra-nexus-bridge and one README row)

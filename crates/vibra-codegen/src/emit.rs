@@ -111,6 +111,7 @@ pub const GENERATED: &[InstKind] = &[
     InstKind::Variant,
     InstKind::Function,
     InstKind::Plan,
+    InstKind::Type,
     InstKind::Jump,
     InstKind::Branch,
     InstKind::Switch,

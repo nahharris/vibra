@@ -101,6 +101,7 @@ pub const CALLS: &[(InstKind, &[&str])] = &[
     (InstKind::Variant, &["nexus_variant"]),
     (InstKind::Function, &["nexus_function"]),
     (InstKind::Plan, &["nexus_plan"]),
+    (InstKind::Type, &["nexus_type"]),
     (InstKind::Jump, &[]),
     (InstKind::Branch, &["nexus_branch"]),
     (InstKind::Switch, &["nexus_switch"]),
@@ -562,6 +563,10 @@ impl Translator<'_, '_, '_> {
                     routine!(Plan, "nexus_plan"),
                     &[ctx, dst, function, captures, length],
                 )
+            }
+            Inst::Type { dst, ty } => {
+                let (dst, index) = (self.imm32(dst.0), self.imm32(ty.0));
+                self.checked(routine!(Type, "nexus_type"), &[ctx, dst, index])
             }
             // A kind outside `GENERATED`, which emission refuses before it
             // translates anything.

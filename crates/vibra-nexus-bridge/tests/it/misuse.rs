@@ -125,7 +125,7 @@ extern "C" fn fuzz_step(ctx: Ctx, _resume: u32) -> u32 {
     };
     for _ in 0..8 {
         let count = below(12);
-        match below(25) {
+        match below(26) {
             0 => note(sys::call(ctx, below(6), list(count), slot(), block())),
             1 => note(sys::call_value(ctx, slot(), list(count), slot(), block())),
             2 => note(sys::tail_call(ctx, below(6), list(count))),
@@ -150,6 +150,7 @@ extern "C" fn fuzz_step(ctx: Ctx, _resume: u32) -> u32 {
             21 => note(sys::await_plan(ctx, slot(), below(4), slot(), block())),
             22 => note(sys::tail_await(ctx, slot(), below(4))),
             23 => note(fuzz_host(ctx, list(count), &operands)),
+            24 => note(sys::type_descriptor(ctx, slot(), below(6))),
             _ => note(sys::ret(std::ptr::null_mut(), 0)),
         }
     }
@@ -188,10 +189,102 @@ fn program() -> Fixture {
         text(CONSTANT_BYTES, "bytes"),
         text(CONSTANT_ATOM, "atom"),
     ];
+    (fixture.types, fixture.type_components) = descriptor_table();
     fixture.origins(&[
         crate::fixture::origin("a.vib", 0, 1),
         crate::fixture::origin("a.vib", 1, 2),
     ])
+}
+
+/// The table of `I32` (0), `List(I32)` (1), the first type parameter (2) and
+/// a list of it (3): two closed nodes and two open ones.
+fn descriptor_table() -> (Vec<vibra_nexus_bridge::VibraType>, Vec<u32>) {
+    use vibra_nexus::types::form;
+    (
+        vec![
+            crate::fixture::node(form::I32, 0, 0, 0),
+            crate::fixture::node(form::LIST, 0, 0, 1),
+            crate::fixture::node(form::PARAM, 0, 1, 0),
+            crate::fixture::node(form::LIST, 0, 1, 1),
+        ],
+        vec![0, 2],
+    )
+}
+
+thread_local! {
+    /// What the next `descriptor_step` does.
+    static DESCRIPTOR_CASE: Counter<u32> = const { Counter::new(0) };
+    /// What the routine under test answered the last `descriptor_step`.
+    static DESCRIPTOR_STATUS: Counter<u32> = const { Counter::new(u32::MAX) };
+}
+
+/// The class code of a descriptor, which is no class of `nexus_scalar`.
+const CLASS_TYPE: u32 = 5;
+
+/// One use of a descriptor, selected by `DESCRIPTOR_CASE`, then an `ExitCode`.
+extern "C" fn descriptor_step(ctx: Ctx, _resume: u32) -> u32 {
+    let tried = |status: u32| {
+        DESCRIPTOR_STATUS.with(|cell| cell.set(status));
+        sys::ok(status)
+    };
+    sys::status((|| {
+        match DESCRIPTOR_CASE.with(Counter::get) {
+            // A descriptor of a closed node, which every transfer takes.
+            0 => {
+                sys::ok(sys::type_descriptor(ctx, 4, 0))?;
+                tried(sys::type_descriptor(ctx, 5, 1))?;
+                sys::ok(sys::copy(ctx, 6, 5))?;
+                sys::ok(sys::move_slot(ctx, 7, 6))?;
+                sys::ok(sys::build(ctx, 6, KIND_TUPLE, 0, &[4, 5, 7]))?;
+                sys::ok(sys::cell(ctx, 4, 6, 2))?;
+                sys::ok(sys::drop_slot(ctx, 4))?;
+                sys::ok(sys::drop_slot(ctx, 6))?;
+            }
+            // A scalar of the class of a descriptor.
+            1 => tried(sys::scalar(ctx, 4, CLASS_TYPE, 1))?,
+            // A node past the table, by one and by far.
+            2 => tried(sys::type_descriptor(ctx, 4, 4))?,
+            3 => tried(sys::type_descriptor(ctx, 4, u32::MAX))?,
+            // An open node: the parameter, and a list of it.
+            4 => tried(sys::type_descriptor(ctx, 4, 2))?,
+            5 => tried(sys::type_descriptor(ctx, 4, 3))?,
+            // A destination outside the frame.
+            _ => tried(sys::type_descriptor(ctx, 99, 1))?,
+        }
+        sys::ok(sys::scalar(ctx, 0, CLASS_I32, 0))?;
+        sys::ok(sys::build(ctx, 0, KIND_WRAPPER, 0, &[0]))?;
+        Ok(sys::ret(ctx, 0))
+    })())
+}
+
+/// `docs/roadmap/v0.0.3/m1/design/descriptors.md`, "Descriptor values": only
+/// `nexus_type` writes the class of a descriptor, of a closed node the table
+/// holds. `nexus_scalar` with the code of that class, and `nexus_type` past
+/// the table or over an open node, record the defect trap and write nothing.
+#[test]
+fn a_descriptor_is_written_by_nexus_type_alone_and_of_a_closed_node() {
+    let run = |case: u32| {
+        DESCRIPTOR_CASE.with(|cell| cell.set(case));
+        DESCRIPTOR_STATUS.with(|cell| cell.set(u32::MAX));
+        let mut fixture = Fixture::new(vec![function(descriptor_step, 8, 0, false)]);
+        (fixture.types, fixture.type_components) = descriptor_table();
+        let ran = crate::fixture::run_bridge(&fixture, LIMIT, UNBOUNDED);
+        (ran, DESCRIPTOR_STATUS.with(Counter::get))
+    };
+    let (ran, status) = run(0);
+    assert_eq!(status, STATUS_CONTINUE);
+    assert_eq!(ran.outcome, Outcome::Completed);
+    assert_eq!(ran.live, 0, "a descriptor holds nothing a release follows");
+    for case in 1..7 {
+        let (ran, status) = run(case);
+        assert_eq!(status, STATUS_TRAP, "case {case}");
+        assert_eq!(ran.outcome, DEFECT, "case {case}");
+        assert_eq!(ran.requests, 0, "case {case}");
+    }
+    assert_eq!(
+        sys::type_descriptor(std::ptr::null_mut(), 0, 0),
+        STATUS_TRAP
+    );
 }
 
 #[test]

@@ -213,9 +213,12 @@
 //!
 //! A node is `{node: @scalar class bits}`, `{node: @object kind variant first
 //! count}` (its cells are the `count` nodes from `first`), `{node: @text kind
-//! text}`, `{node: @bytes kind bytes}` (lowercase hexadecimal) or `{node:
-//! @opaque kind}`. Every node but the first is a cell of exactly one object,
-//! and a value that several cells hold is written once for each.
+//! text}`, `{node: @bytes kind bytes}` (lowercase hexadecimal), `{node:
+//! @opaque kind}` or `{node: @type index}`, the leaf of a type descriptor:
+//! the index of a node of the program's type table, which the reader holds to
+//! the table of the program it built. Every node but the first is a cell of
+//! exactly one object, and a value that several cells hold is written once
+//! for each.
 //!
 //! # Safety argument
 //!

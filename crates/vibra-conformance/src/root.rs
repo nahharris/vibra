@@ -31,7 +31,7 @@ use std::collections::HashMap;
 use std::fmt;
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
-use vibra_exec::{FuncId, verified};
+use vibra_exec::{FuncId, TypeHead, TypeNode, TypeRef, verified};
 use vibra_host::root_data::{
     Frame, FrameDiagnostic, FrameFailure, NoHost, RootCounters, RootEnding, RootKind,
     TestEnding, TestReport, TestTable,
@@ -42,7 +42,7 @@ use vibra_ir::{
     CheckedModuleSet, CheckedProgram, Library, ObservedValue, Trap, Type, TypeBody,
     Value,
 };
-use vibra_lower::{LowerError, Refusal, lower};
+use vibra_lower::{LowerError, Refusal, lower_root};
 use vibra_nexus::Context;
 use vibra_nexus::entry::{Root, Rooted};
 use vibra_nexus::tree::{NODE_LIMIT, Node, Tree, WalkError, walk};
@@ -156,6 +156,11 @@ pub struct Rendering<'s> {
     set: &'s CheckedModuleSet,
     value_type: Type,
     shapes: HashMap<Type, Shape>,
+    /// The type table of the lowered program whose results are converted,
+    /// and its head rows: what a descriptor leaf of a tree names a node of.
+    /// Empty until [`Rendering::over`].
+    types: Vec<TypeNode>,
+    heads: Vec<TypeHead>,
 }
 
 impl<'s> Rendering<'s> {
@@ -252,7 +257,29 @@ impl<'s> Rendering<'s> {
             set,
             value_type: value_type.clone(),
             shapes,
+            types: Vec::new(),
+            heads: Vec::new(),
         })
+    }
+
+    /// This conversion, of the results of `lowered`: a descriptor leaf of a
+    /// tree names a node of the type table of `lowered`.
+    #[must_use]
+    pub fn over(mut self, lowered: &vibra_exec::Program) -> Self {
+        self.types.clone_from(&lowered.types);
+        self.heads.clone_from(&lowered.type_heads);
+        self
+    }
+
+    /// The type each descriptor leaf of `tree` names, in the order of the
+    /// nodes of `tree`, by the table of the program this conversion is
+    /// [over](Rendering::over).
+    ///
+    /// # Errors
+    ///
+    /// As [`leaves`].
+    pub fn leaves(&self, tree: &Tree) -> Result<Vec<(u32, Type)>, RootError> {
+        leaves(tree, &self.types, &self.heads)
     }
 
     /// The conversion at the result type of the entry of `program`.
@@ -262,17 +289,7 @@ impl<'s> Rendering<'s> {
     /// As [`Rendering::at`], and [`RootError::Defect`] for an entry that is no
     /// function with a result.
     pub fn of_entry(program: &'s CheckedProgram) -> Result<Self, RootError> {
-        let set: &CheckedModuleSet = program.module_set();
-        let signature = set
-            .functions()
-            .get(program.entry())
-            .map(|function| function.signature.type_info());
-        match signature {
-            Some(Type::Fn(signature)) => Self::at(set, &signature.result),
-            _ => Err(RootError::Defect(
-                "the root is no function with a result".to_owned(),
-            )),
-        }
+        Self::at(program.module_set(), result_type(program)?)
     }
 
     /// The type the conversion is at.
@@ -285,7 +302,9 @@ impl<'s> Rendering<'s> {
     ///
     /// # Errors
     ///
-    /// [`RootError::Misfit`] for a tree that is no value of the type.
+    /// [`RootError::Misfit`] for a tree that is no value of the type. A
+    /// descriptor leaf is no value of any type that is converted: no value of
+    /// the language holds a descriptor yet.
     pub fn value(&self, tree: &Tree) -> Result<Value, RootError> {
         enum Read<'a> {
             At(usize, &'a Type),
@@ -506,6 +525,26 @@ impl<'s> Rendering<'s> {
     }
 }
 
+/// The checked result type of the entry of `program`, the root of an
+/// expression.
+///
+/// # Errors
+///
+/// [`RootError::Defect`] for an entry that is no function with a result.
+pub fn result_type(program: &CheckedProgram) -> Result<&Type, RootError> {
+    let signature = program
+        .module_set()
+        .functions()
+        .get(program.entry())
+        .map(|function| function.signature.type_info());
+    match signature {
+        Some(Type::Fn(signature)) => Ok(&signature.result),
+        _ => Err(RootError::Defect(
+            "the root is no function with a result".to_owned(),
+        )),
+    }
+}
+
 /// The names of the cases of the type playing `@bool`, in declared order, when
 /// none of them has a field.
 fn bool_cases(set: &CheckedModuleSet, ty: &Type) -> Option<Vec<String>> {
@@ -543,6 +582,72 @@ fn described(node: &Node) -> String {
             format!("bytes of kind {kind}, {} of them", bytes.len())
         }
         Node::Opaque { kind } => format!("a sealed value of kind {kind}"),
+        Node::Type { index } => format!("the descriptor of the type {index}"),
+    }
+}
+
+/// The type each descriptor leaf of `tree` names, in the order of the nodes
+/// of `tree`: the node of its index in `types`, the type table of the program
+/// that ran, resolved with the head rows `heads`.
+///
+/// # Errors
+///
+/// [`RootError::Frame`] for a leaf whose index `types` does not hold, whose
+/// node is open, or whose node does not resolve: the frame of another
+/// program, or of a runtime that wrote a descriptor it never checked.
+pub fn leaves(
+    tree: &Tree,
+    types: &[TypeNode],
+    heads: &[TypeHead],
+) -> Result<Vec<(u32, Type)>, RootError> {
+    let mut found = Vec::new();
+    for node in tree.nodes() {
+        let Node::Type { index } = node else {
+            continue;
+        };
+        let id = TypeRef(*index);
+        if types.get(id.index()).is_none() {
+            return Err(RootError::Frame(format!(
+                "a leaf names the type {index}, and the program holds {} types",
+                types.len()
+            )));
+        }
+        let ty = vibra_exec::resolve_type(id, |node| types.get(node.index()), heads)
+            .map_err(|error| {
+                RootError::Frame(format!(
+                    "a leaf names the type {index}, which does not resolve: {error:?}"
+                ))
+            })?;
+        if !ty.is_closed() {
+            return Err(RootError::Frame(format!(
+                "a leaf names the type {index}, which is open"
+            )));
+        }
+        found.push((*index, ty));
+    }
+    Ok(found)
+}
+
+/// Holds node `index` of the type table of `lowered` to `expected`, the
+/// checked result type of the root `lowered` was lowered from: the node
+/// resolves, and to that type.
+///
+/// # Errors
+///
+/// [`RootError::Defect`] otherwise: the table is not the program's.
+pub fn held_to(
+    lowered: &vibra_exec::Program,
+    index: TypeRef,
+    expected: &Type,
+) -> Result<(), RootError> {
+    match lowered.resolve_type(index) {
+        Ok(found) if found == *expected => Ok(()),
+        Ok(found) => Err(RootError::Defect(format!(
+            "the root's interned result type resolves to `{found}`, and its checked result type is `{expected}`"
+        ))),
+        Err(error) => Err(RootError::Defect(format!(
+            "the root's interned result type does not resolve: {error:?}"
+        ))),
     }
 }
 
@@ -758,7 +863,11 @@ pub fn frame_observation(
         )));
     }
     let document = match (&frame.ending, &frame.payload) {
-        (RootEnding::Returned, Some(tree)) => Some(rendering.document(tree)?),
+        (RootEnding::Returned, Some(tree)) => {
+            // The index of a leaf is checked before the tree is converted.
+            rendering.leaves(tree)?;
+            Some(rendering.document(tree)?)
+        }
         _ => None,
     };
     let (verdict, host_event) = match frame.ending {
@@ -797,22 +906,27 @@ pub fn observe_root(
 /// Lowers `program`, the checked program of an `interpret` case, for an
 /// executor, after the decision that every such executor makes first and in
 /// this order: a lowering that refuses the program, then a result type that is
-/// not converted. Nothing runs.
+/// not converted. Nothing runs. The type table of the lowered program holds
+/// the checked result type of the root, and the index the lowering answers
+/// for it is held to that type ([`held_to`]) before any tree is converted.
 ///
 /// # Errors
 ///
 /// [`RootError::Refused`] and [`RootError::NotObserved`], and
-/// [`RootError::Defect`] for a lowering that fails otherwise.
+/// [`RootError::Defect`] for a lowering that fails otherwise and for an
+/// interned result type that is not the checked one.
 pub fn lowered_root(
     program: &CheckedProgram,
 ) -> Result<(vibra_exec::Program, Rendering<'_>), RootError> {
-    let lowered = lower(program).map_err(|error| match error {
+    let (lowered, index) = lower_root(program).map_err(|error| match error {
         LowerError::Refused(refusal, _) => RootError::Refused(refusal),
         LowerError::LeafCount { .. } | LowerError::Malformed(_) => {
             RootError::Defect(format!("the lowering failed: {error}"))
         }
     })?;
-    Ok((lowered, Rendering::of_entry(program)?))
+    held_to(&lowered, index, result_type(program)?)?;
+    let rendering = Rendering::of_entry(program)?.over(&lowered);
+    Ok((lowered, rendering))
 }
 
 /// Lowers and verifies `program`, the checked program of an `interpret` case,

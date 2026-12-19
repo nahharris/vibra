@@ -137,6 +137,7 @@ fn atk_native_routine_table() {
     );
     assert_eq!(through(InstKind::Host), ["host"]);
     assert_eq!(through(InstKind::Plan), ["plan"]);
+    assert_eq!(through(InstKind::Type), ["type_descriptor"]);
     assert_eq!(through(InstKind::Await), ["await_plan", "tail_await"]);
     assert_eq!(through(InstKind::Jump), [""; 0]);
     assert_eq!(through(InstKind::EntryParams), [""; 0]);
