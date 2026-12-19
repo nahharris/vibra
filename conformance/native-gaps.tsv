@@ -24,8 +24,9 @@
 #   operation: the execution IR has it, and the program can make a value of each
 #   of its argument types. The three that take a `U64` are gaps because no such
 #   program has one (the form row `other literal`).
-# - The operations of the test-world registry have no row: only a test body
-#   reaches them, so they are part of the operation `workspaceTest`.
+# - The six operations of the test-world registry are hostOperation rows: the
+#   lowering refuses a call of one by its row, and step 46 of v0.0.3-m1 lifts
+#   them with the test world's members.
 # - SYSTEM_MEMORY_LIMIT, the 256 MiB a built executable may hold
 #   (crates/vibra-nexus-bridge/src/launcher.rs), is the toolchain's choice. No
 #   chapter states it, so it is no gap and has no row.
@@ -78,11 +79,13 @@ form	non-static contract call	gap	gap	gap	v0.0.3-m1
 form	unsupported intrinsic	gap	gap	gap	v0.0.3-m1
 form	unsupported host operation	gap	gap	gap	v0.0.3-m1
 form	entry parameter that is a record	gap	gap	gap	v0.0.3-m1
+form	assert.equal of another type	gap	gap	gap	v0.0.3-m1
+form	test that takes its world	gap	gap	gap	v0.0.3-m1
 form	Bytes constructor	gap	gap	gap	v0.0.3-m1
 form	Str constructor	gap	gap	gap	v0.0.3-m1
-intrinsic	assert.equal	gap	gap	gap	v0.0.3-m1
-intrinsic	assert.false	gap	gap	gap	v0.0.3-m1
-intrinsic	assert.true	gap	gap	gap	v0.0.3-m1
+intrinsic	assert.equal	supported	gap	gap	v0.0.3-m2
+intrinsic	assert.false	supported	gap	gap	v0.0.3-m2
+intrinsic	assert.true	supported	gap	gap	v0.0.3-m2
 intrinsic	bytes.concat	gap	gap	gap	v0.0.3-m1
 intrinsic	bytes.equal	gap	gap	gap	v0.0.3-m1
 intrinsic	bytes.fromList	gap	gap	gap	v0.0.3-m1
@@ -377,6 +380,12 @@ hostOperation	env.readArgs	supported	gap	gap	v0.0.3-m2
 hostOperation	time.nowWall	gap	gap	gap	v0.0.3-m1
 hostOperation	time.nowMonotonic	gap	gap	gap	v0.0.3-m1
 hostOperation	random.generateBytes	gap	gap	gap	v0.0.3-m1
+hostOperation	testWorld.directory	gap	gap	gap	v0.0.3-m1
+hostOperation	testWorld.streams	gap	gap	gap	v0.0.3-m1
+hostOperation	testWorld.environment	gap	gap	gap	v0.0.3-m1
+hostOperation	testWorld.clocks	gap	gap	gap	v0.0.3-m1
+hostOperation	testWorld.random	gap	gap	gap	v0.0.3-m1
+hostOperation	testWorld.output	gap	gap	gap	v0.0.3-m1
 interface	@std.io.StdinText	supported	gap	gap	v0.0.3-m2
 interface	@std.io.StdinBytes	supported	gap	gap	v0.0.3-m2
 interface	@std.io.StdoutText	supported	gap	gap	v0.0.3-m2
@@ -432,7 +441,7 @@ coverage	interfaceValueRoundTrip	gap	gap	gap	v0.0.3-m1
 coverage	callableObservationError	gap	gap	gap	v0.0.3-m1
 operation	interpret	supported	gap	gap	v0.0.3-m2
 operation	workspaceRun	supported	gap	gap	v0.0.3-m2
-operation	workspaceTest	gap	gap	gap	v0.0.3-m1
+operation	workspaceTest	supported	gap	gap	v0.0.3-m2
 command	build	gap	gap	gap	v0.0.3-m3
 suite	the_output_path_may_contain_spaces_and_non_ascii	gap	gap	gap	v0.0.3-m2
 suite	an_indirect_call_evaluates_its_callee_once_before_its_operands	gap	gap	gap	v0.0.3-m1

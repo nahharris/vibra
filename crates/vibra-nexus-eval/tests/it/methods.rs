@@ -221,7 +221,11 @@ fn an_arm_that_leaves_the_table_is_reported() {
     );
 
     let unlisted = changed(
-        "via!(ctx, Intrinsic, intrinsic(*intrinsic, &slots(args), dst.0))",
+        "via!(
+                ctx,
+                Intrinsic,
+                intrinsic(*intrinsic, &slots(args), dst.0, origin.0)
+            )",
         "via!(ctx, Intrinsic, copy(dst.0, dst.0))",
     );
     assert_eq!(

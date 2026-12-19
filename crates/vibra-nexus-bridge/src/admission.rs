@@ -949,7 +949,7 @@ const SHARED_FACTS: [Fact; 6] = [
 pub(crate) unsafe fn admit_root(
     program: *const VibraProgram,
 ) -> Result<Option<(Image, vibra_host::root_data::RootRecord)>, Refusal> {
-    use vibra_host::root_data::{decode_record, is_root_record};
+    use vibra_host::root_data::{RootKind, decode_record, is_root_record};
 
     let mut established = Established::default();
     for fact in SHARED_FACTS {
@@ -994,20 +994,34 @@ pub(crate) unsafe fn admit_root(
             "no row: a root takes no parameter",
         )));
     }
-    match established.function(program.entry) {
-        Some(root) if root.params != 0 => {
-            return shape(
-                "a function that takes operands",
-                "a function that takes none",
-            );
+    // The entry of an expression root, and every test of a test table, is a
+    // root function: one of the program, which takes nothing.
+    let roots = match record.root {
+        RootKind::Expression => vec![program.entry],
+        RootKind::Test => record.tests.clone(),
+    };
+    for function in roots {
+        match established.function(function) {
+            Some(root) if root.params != 0 => {
+                return shape(
+                    "a function that takes operands",
+                    "a function that takes none",
+                );
+            }
+            Some(root) if root.env => {
+                return shape(
+                    "a function that takes an environment",
+                    "a function that takes none",
+                );
+            }
+            Some(_) => {}
+            None => {
+                return shape(
+                    "a test the program does not have",
+                    "a function of the program",
+                );
+            }
         }
-        Some(root) if root.env => {
-            return shape(
-                "a function that takes an environment",
-                "a function that takes none",
-            );
-        }
-        _ => {}
     }
     Ok(Some((
         Image {

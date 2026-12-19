@@ -40,4 +40,5 @@ mod projection;
 mod rules_directory;
 mod runner;
 mod spec_examples;
+mod test_root;
 mod test_root_callers;

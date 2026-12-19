@@ -1,0 +1,326 @@
+//! The test root: the tests of a `workspaceTest` case, run by an executor
+//! other than the interpreter and observed as `@testRun.v2`.
+//!
+//! `docs/roadmap/v0.0.3/m1/README.md`, "Harness roots and private
+//! observation". Discovery, selection, the check and the document are the
+//! runner's ([`vibra_workspace::run_tests_with`]); an executor here runs the
+//! checked tests of the selection as one table of roots, each in a fresh
+//! context of its own on a host that refuses every request, and says what
+//! each test did in one frame ([`vibra_host::root_data::TestTable`]). The
+//! stepper makes the frame in process, and the linked harness writes it.
+//! [`executed`] is the one reading of such a frame, whoever made it.
+//!
+//! A case is run whole or not at all: a test the check made unavailable, a
+//! test whose closure reaches a form the lowering refuses, and an
+//! `assert.equal` at a type the process does not compare make the whole case
+//! unavailable, by name, and nothing of it runs.
+//!
+//! An assertion that does not hold reports its row and the origin of its
+//! call, and for `assert.equal` the structural trees of both operands. They
+//! are rendered here at the type the call compares at, which the lowering
+//! reads off the checked call ([`vibra_lower::equality_types`]), and written
+//! with the encoder the interpreter uses for the failure record.
+
+use std::sync::Arc;
+
+use vibra_exec::verified;
+use vibra_host::root_data::{Frame, RootCounters, RootKind, TestEnding, TestReport};
+use vibra_interp::MemoryBudget;
+use vibra_ir::external::CompilerIntrinsic;
+use vibra_ir::{
+    CheckedModuleSet, CheckedProgram, SourceOrigin, Trap, Type, encode_value,
+};
+use vibra_lower::{LowerError, equality_types, lower_tests};
+use vibra_nexus::tree::Tree;
+use vibra_nexus_eval::Evaluator;
+use vibra_workspace::{
+    Executed, FailureKind, Limit, Planned, Suite, TestAssertionFailure, TestOutcome,
+};
+
+use crate::root::{Rendering, RootError, stepper_test_frame};
+
+/// The tests of a suite as one table of roots, lowered: what every executor
+/// other than the interpreter runs.
+#[derive(Debug)]
+pub struct TestTablePlan {
+    set: Arc<CheckedModuleSet>,
+    program: CheckedProgram,
+    lowered: vibra_exec::Program,
+    equality: Vec<(SourceOrigin, Type)>,
+}
+
+impl TestTablePlan {
+    /// The checked program whose roots are the tests, in discovery order.
+    #[must_use]
+    pub const fn program(&self) -> &CheckedProgram {
+        &self.program
+    }
+
+    /// The lowered table, which every executor other than the interpreter
+    /// runs.
+    #[must_use]
+    pub const fn lowered(&self) -> &vibra_exec::Program {
+        &self.lowered
+    }
+
+    /// The table of the record: the function of the `n`-th test is `n`.
+    #[must_use]
+    pub fn table(&self) -> Vec<u32> {
+        (0..self.program.roots().len())
+            .map(|test| u32::try_from(test).unwrap_or(u32::MAX))
+            .collect()
+    }
+}
+
+/// The plan of the tests of `suite`, decided before anything runs and in this
+/// order: a test the check made unavailable, then the first refusal of the
+/// lowering. `None` for a suite with no test, which runs nothing.
+///
+/// # Errors
+///
+/// [`RootError::Unavailable`] and [`RootError::Refused`], each naming why the
+/// case is unavailable whole, and [`RootError::Defect`] for a suite the check
+/// made no program of.
+pub fn plan(suite: &Suite<'_>) -> Result<Option<TestTablePlan>, RootError> {
+    let mut functions = Vec::with_capacity(suite.tests.len());
+    for test in suite.tests {
+        match &test.planned {
+            Planned::Run(function) => functions.push(*function),
+            Planned::Unavailable(diagnostic) => {
+                return Err(RootError::Unavailable(format!(
+                    "the test `{}` is unavailable: {}",
+                    test.selector,
+                    diagnostic.message()
+                )));
+            }
+        }
+    }
+    if functions.is_empty() {
+        return Ok(None);
+    }
+    let set = suite.set.ok_or_else(|| {
+        RootError::Defect("the check made no set of the tests".into())
+    })?;
+    let program =
+        CheckedProgram::for_roots(Arc::clone(set), &functions).map_err(|error| {
+            RootError::Defect(format!("the tests are no roots: {error}"))
+        })?;
+    let lowered = lower_tests(&program).map_err(|error| match error {
+        LowerError::Refused(refusal, _) => RootError::Refused(refusal),
+        LowerError::LeafCount { .. } | LowerError::Malformed(_) => {
+            RootError::Defect(format!("the lowering failed: {error}"))
+        }
+    })?;
+    let equality = equality_types(&program);
+    Ok(Some(TestTablePlan {
+        set: Arc::clone(set),
+        program,
+        lowered,
+        equality,
+    }))
+}
+
+/// Runs the tests of `suite` on the stepper, with `quota` checkpoints for one
+/// call of the dispatcher and each in a context that admits the bytes of
+/// `budget`, and answers one [`Executed`] for each, in order.
+///
+/// # Errors
+///
+/// As [`plan`] and [`executed`], and [`RootError::Defect`] for a lowered
+/// program that cannot be stepped.
+pub fn run_stepper_tests(
+    suite: &Suite<'_>,
+    quota: u64,
+    budget: MemoryBudget,
+) -> Result<Vec<Executed>, RootError> {
+    let Some(plan) = plan(suite)? else {
+        return Ok(Vec::new());
+    };
+    let lowered = verified(&plan.lowered).map_err(|error| {
+        RootError::Defect(format!("the lowered program does not verify: {error:?}"))
+    })?;
+    let code = Evaluator::from_verified(lowered).map_err(|error| {
+        RootError::Defect(format!("the stepper rejects the program: {error:?}"))
+    })?;
+    let frame = stepper_test_frame(&code, &plan.table(), quota, budget)?;
+    executed(&frame, &plan, suite, quota)
+}
+
+/// Reads the frame of the test table of `plan` as the runner reads the
+/// interpreter's runs of the same tests, for every executor that has a frame:
+/// a test that passed, an assertion that did not hold with its failure, a
+/// trap with its trap and origin, and memory exhaustion, each with the trace
+/// of a test that reached no host.
+///
+/// # Errors
+///
+/// [`RootError::Frame`] for a frame of another root or of another table, one
+/// with a report too few or too many, a report that holds a dispatch, whose
+/// run left more live than its module values keep, or that yielded in a run
+/// without a quota, and a failure with no origin or whose call compares at no
+/// type the plan knows; [`RootError::Misfit`] for a tree that is no value of
+/// that type.
+pub fn executed(
+    frame: &Frame,
+    plan: &TestTablePlan,
+    suite: &Suite<'_>,
+    quota: u64,
+) -> Result<Vec<Executed>, RootError> {
+    let fault = |reason: String| Err(RootError::Frame(reason));
+    if frame.root != RootKind::Test {
+        return fault(format!(
+            "it is the frame of the root `{}`, and the case has a test table",
+            frame.root.as_atom()
+        ));
+    }
+    let Some(tests) = &frame.tests else {
+        return fault("it has no report".to_owned());
+    };
+    let table = plan.table();
+    if tests.table != table {
+        return fault(format!(
+            "it reports the table {:?}, and the case's is {table:?}",
+            tests.table
+        ));
+    }
+    if tests.reports.len() != table.len() {
+        return fault(format!(
+            "it has {} reports for {} tests",
+            tests.reports.len(),
+            table.len()
+        ));
+    }
+    tests
+        .reports
+        .iter()
+        .map(|report| {
+            Ok(Executed {
+                outcome: outcome(report, plan, quota)?,
+                instrumentation: None,
+                trace: suite.empty_trace(),
+            })
+        })
+        .collect()
+}
+
+/// How the test of `report` ended, as the runner states it.
+fn outcome(
+    report: &TestReport,
+    plan: &TestTablePlan,
+    quota: u64,
+) -> Result<TestOutcome, RootError> {
+    let fault = |reason: String| Err(RootError::Frame(reason));
+    if let Some(dispatch) = report.dispatches.first() {
+        return fault(format!(
+            "a test holds a dispatch of `{}`, and a test root has no host",
+            dispatch.symbol
+        ));
+    }
+    let RootCounters {
+        live,
+        retained,
+        yields,
+        ..
+    } = report.counters;
+    // A test that did not complete abandons the frames it held, so only one
+    // that passed is held to releasing all but its module values.
+    if report.ending == TestEnding::Passed && live != retained {
+        return fault(format!(
+            "a test left {live} bytes live, and its module values keep {retained}"
+        ));
+    }
+    if quota == vibra_nexus::UNBOUNDED && yields != 0 {
+        return fault(format!(
+            "a test yielded {yields} times in a run without a quota"
+        ));
+    }
+    Ok(
+        match (
+            report.ending,
+            &report.failure,
+            report.diagnostics.as_slice(),
+        ) {
+            (TestEnding::Passed, None, []) => TestOutcome::Passed,
+            (TestEnding::Failed, Some(failure), []) => {
+                let Some(origin) = failure.origin.clone() else {
+                    return fault(format!(
+                        "the failure of `{}` has no origin",
+                        failure.row.symbol()
+                    ));
+                };
+                let (expected, actual) = match &failure.operands {
+                    Some((expected, actual)) => {
+                        let (expected, actual) =
+                            rendered(plan, &origin, expected, actual)?;
+                        (Some(expected), Some(actual))
+                    }
+                    None => (None, None),
+                };
+                TestOutcome::AssertionFailed(TestAssertionFailure {
+                    kind: FailureKind::Assertion,
+                    assertion: failure.row.symbol(),
+                    expected,
+                    actual,
+                    origin,
+                })
+            }
+            (TestEnding::Trap, None, [diagnostic]) => {
+                let trap = Trap::ALL
+                    .iter()
+                    .copied()
+                    .find(|trap| trap.code() == diagnostic.code)
+                    .ok_or_else(|| {
+                        RootError::Frame(format!(
+                            "a test trapped with `{}`, which is no trap",
+                            diagnostic.code.as_atom()
+                        ))
+                    })?;
+                TestOutcome::Trap {
+                    trap,
+                    origin: diagnostic.origin.clone(),
+                }
+            }
+            (TestEnding::MemoryExhausted, None, [_]) => {
+                TestOutcome::Exhausted(Limit::Memory)
+            }
+            (ending, ..) => {
+                return fault(format!(
+                    "the report of a test that ended `{}` does not agree with it",
+                    ending.as_atom()
+                ));
+            }
+        },
+    )
+}
+
+/// The canonical value encodings of the two operands of the `assert.equal`
+/// called at `origin`, rendered at the type the call compares at.
+fn rendered(
+    plan: &TestTablePlan,
+    origin: &SourceOrigin,
+    expected: &Tree,
+    actual: &Tree,
+) -> Result<(String, String), RootError> {
+    let ty = plan
+        .equality
+        .iter()
+        .find(|(at, _)| at == origin)
+        .map(|(_, ty)| ty)
+        .ok_or_else(|| {
+            RootError::Frame(format!(
+                "no call of `{}` is at {}:{:?}",
+                CompilerIntrinsic::AssertEqual.symbol(),
+                origin.source_id(),
+                origin.span()
+            ))
+        })?;
+    let rendering = Rendering::at(&plan.set, ty)?;
+    let encoded = |tree: &Tree| {
+        let value = rendering.value(tree)?;
+        encode_value(&value, ty, plan.set.types()).map_err(|error| RootError::Misfit {
+            expected: ty.clone(),
+            found: error.to_string(),
+        })
+    };
+    Ok((encoded(expected)?, encoded(actual)?))
+}

@@ -1,0 +1,17 @@
+01-system	0	2s	cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
+02-harness	0	1s	cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
+03-build	0	59s	cargo test --locked --offline -p vibra-build --all-features
+04-differential	0	400s	cargo test --locked --offline -p vibra-conformance --all-features differential
+05-coverage	0	81s	cargo test --locked --offline -p vibra-conformance --all-features coverage
+06-workspace	0	945s	cargo test --locked --offline --workspace --all-targets --all-features
+07-corpus	0	1251s	cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases
+08-fmt	0	20s	cargo fmt --all --check
+09-clippy	101	40s	cargo clippy --locked --offline --workspace --all-targets --all-features -- -D warnings
+10-clippy-linux	101	39s	cargo clippy --locked --offline --workspace --all-targets --all-features --target x86_64-unknown-linux-gnu --target-dir target/linux-lint -- -D warnings
+09-clippy-rerun	0		after 1c8a948b
+10-clippy-linux-rerun	0		after 1c8a948b
+08-fmt-rerun	0		after 1c8a948b
+11-doc	0		RUSTDOCFLAGS=-D warnings cargo doc --locked --offline --workspace --no-deps --all-features
+12-boundary	0		cargo test -p vibra-conformance --test it -- architecture_boundary:: diagnostic_registry:: evidence:: ambient_reads::
+13-rerun-lower	0		cargo test -p vibra-lower --all-features, after 1c8a948b
+13-rerun-conformance	0		cargo test -p vibra-conformance --test it -- test_root:: the_whole_corpus_is_classified refused, after 1c8a948b

@@ -30,7 +30,7 @@ use vibra_exec::{
 };
 use vibra_host::root_data::{
     Frame, FrameDiagnostic, FrameDispatch, RootCounters, RootEnding, RootKind,
-    decode_frame, encode_frame,
+    RootRecord, decode_frame, encode_frame,
 };
 use vibra_interp::MemoryBudget;
 use vibra_ir::arena::tree::{Node, Tree};
@@ -361,6 +361,7 @@ impl<F: Fn(&mut Context<'_>) -> Result<u32, Halt>> Code for Hand<F> {
             Ok(false) => Step::Continue,
             Err(Halt::Trap) => Step::Trap,
             Err(Halt::Exhausted) => Step::Exhausted,
+            Err(Halt::Failed) => Step::Failed,
         }
     }
 }
@@ -1011,6 +1012,7 @@ fn frame_of(
         counters: COUNTERS,
         dispatches: Vec::new(),
         payload,
+        tests: None,
     }
 }
 
@@ -1479,8 +1481,16 @@ fn linked_hand_built_roots_agree_with_the_stepper() {
             work_dir: directory.join(format!("{index}-work")),
             output: directory.join(format!("{index}.exe")),
         };
-        let built = build_root_program(&program, RootKind::Expression, name, &options)
-            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        let built = build_root_program(
+            &program,
+            &RootRecord {
+                root: RootKind::Expression,
+                tests: Vec::new(),
+            },
+            name,
+            &options,
+        )
+        .unwrap_or_else(|error| panic!("{name}: {error}"));
         let code = Evaluator::from_verified(verified(&program).expect("it verifies"))
             .unwrap_or_else(|error| panic!("{name}: {error:?}"));
         for &quota in Quota::ALL {

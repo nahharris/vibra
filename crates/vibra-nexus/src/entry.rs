@@ -139,9 +139,19 @@ impl Run<'_> {
             }
             Err(Unfilled::Halt(Halt::Exhausted)) => Outcome::MemoryExhausted,
             Err(Unfilled::Halt(Halt::Trap)) => Outcome::Trapped(recorded(ctx)),
+            Err(Unfilled::Halt(Halt::Failed)) => Outcome::Failed,
         };
         match outcome {
             Outcome::Completed => Ok(()),
+            // Only a test holds an assertion, and the checker admits no test
+            // as the entry of a program. A [`Root`] reads the failure itself.
+            Outcome::Failed => Err(Entered::Trap {
+                trap: Trap::InvalidCheckedProgram,
+                origin: ctx
+                    .failure()
+                    .and_then(|failure| self.origin(failure.origin)),
+                message: "an assertion ran outside the body of a test".to_owned(),
+            }),
             Outcome::Trapped(trap) => Err(Entered::Trap {
                 trap: trap.trap,
                 origin: self.origin(trap.origin),
@@ -289,12 +299,23 @@ impl std::fmt::Debug for Root<'_> {
     }
 }
 
-/// The three endings of a [`Root`].
+/// The four endings of a [`Root`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Rooted {
     /// The root returned this cell, which its caller now owns: it reads the
     /// value in the store of the context and then drops the cell there.
     Returned(Cell),
+    /// An assertion did not hold, which ends the root of a test: the row, the
+    /// origin of its call, and the trees of the two operands of `assert.equal`,
+    /// expected first.
+    Failed {
+        /// The assertion row.
+        row: vibra_ir::external::CompilerIntrinsic,
+        /// Where the assertion was called, when known.
+        origin: Option<SourceOrigin>,
+        /// The operands of `assert.equal`; `None` for the other two rows.
+        operands: Option<(crate::tree::Tree, crate::tree::Tree)>,
+    },
     /// A trap.
     Trap {
         /// The trap.
@@ -334,6 +355,14 @@ impl Root<'_> {
             Err(stopped) => stopped,
         };
         let unwound = ctx.unwind();
+        // A failure halts at once, so a recorded one is what stopped the root.
+        if let (Some(failure), Ok(())) = (ctx.failure().cloned(), &unwound) {
+            return Rooted::Failed {
+                row: failure.row,
+                origin: run.origin(failure.origin),
+                operands: failure.operands,
+            };
+        }
         match (stopped, unwound) {
             (
                 Entered::Trap {
@@ -447,6 +476,7 @@ mod tests {
                 Ok(false) => Step::Continue,
                 Err(Halt::Trap) => Step::Trap,
                 Err(Halt::Exhausted) => Step::Exhausted,
+                Err(Halt::Failed) => Step::Failed,
             }
         }
     }
@@ -1138,6 +1168,7 @@ mod tests {
                     Ok(false) => Step::Continue,
                     Err(Halt::Trap) => Step::Trap,
                     Err(Halt::Exhausted) => Step::Exhausted,
+                    Err(Halt::Failed) => Step::Failed,
                 }
             }
         }

@@ -17,6 +17,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use vibra_ir::{Body, CheckedProgram, FunctionBody, HostBinding};
 
 use vibra_workspace::identity::build::{reachable_symbols, required_symbols};
 
@@ -684,15 +687,18 @@ impl Inventory {
 ///
 /// An `interpret` case uses its operation and what its root reaches: the
 /// forms, the `@compiler` rows and the host operations of the program the
-/// operation runs. A root has no grant leaf. A `workspaceTest` case has its
-/// operation alone: while no native executor runs the operation, nothing below
-/// it decides.
+/// operation runs. A root has no grant leaf. A `workspaceTest` case uses its
+/// operation and what its table of tests reaches, as [`test_uses`] says.
 fn uses(case: &Case) -> BTreeSet<(GapKind, String)> {
     let operation = case.manifest().operation;
     let mut uses =
         BTreeSet::from([(GapKind::Operation, operation.as_str().to_owned())]);
     if operation == ConformanceOperation::Interpret {
         uses.extend(root_uses(case));
+        return uses;
+    }
+    if operation == ConformanceOperation::WorkspaceTest {
+        uses.extend(test_uses(case));
         return uses;
     }
     if operation != ConformanceOperation::WorkspaceRun {
@@ -769,6 +775,77 @@ fn root_uses(case: &Case) -> BTreeSet<(GapKind, String)> {
             .map(|symbol| (GapKind::HostOperation, symbol.to_owned())),
     );
     uses
+}
+
+/// What the table of tests of a `workspaceTest` case reaches: the tests the
+/// runner selects and checks, as one program whose roots they are, with the
+/// forms and the `@compiler` rows the lowering of a table walks, the host
+/// operations and the operations of the test world. A test the check makes
+/// unavailable adds nothing: it makes the case unavailable whole.
+fn test_uses(case: &Case) -> BTreeSet<(GapKind, String)> {
+    let mut uses = BTreeSet::new();
+    let Ok(Ok(snapshot)) = case.snapshot() else {
+        return uses;
+    };
+    let mut program = None;
+    let _ = vibra_workspace::run_tests_with(
+        &snapshot,
+        None,
+        &vibra_workspace::Expectations::default(),
+        |suite| {
+            let functions: Vec<_> = suite
+                .tests
+                .iter()
+                .filter_map(|test| match test.planned {
+                    vibra_workspace::Planned::Run(function) => Some(function),
+                    vibra_workspace::Planned::Unavailable(_) => None,
+                })
+                .collect();
+            program = suite.set.and_then(|set| {
+                CheckedProgram::for_roots(Arc::clone(set), &functions).ok()
+            });
+            Err::<Vec<vibra_workspace::Executed>, ()>(())
+        },
+    );
+    let Some(program) = program else {
+        return uses;
+    };
+    let reached = vibra_lower::test_uses(&program);
+    uses.extend(
+        reached
+            .forms
+            .into_iter()
+            .map(|form| (GapKind::Form, form.to_owned())),
+    );
+    uses.extend(
+        reached
+            .intrinsics
+            .into_iter()
+            .map(|row| (GapKind::Intrinsic, row.symbol())),
+    );
+    uses.extend(
+        reachable_symbols(&program)
+            .into_iter()
+            .chain(world_symbols(&program))
+            .map(|symbol| (GapKind::HostOperation, symbol.to_owned())),
+    );
+    uses
+}
+
+/// The operations of the test world that `program` reaches.
+fn world_symbols(program: &CheckedProgram) -> BTreeSet<&'static str> {
+    let functions = program.module_set().functions();
+    program
+        .reachable()
+        .into_iter()
+        .filter_map(|body| match body {
+            Body::Function(index) => match &functions.get(index)?.body {
+                FunctionBody::Host(HostBinding::TestWorld(op)) => Some(op.symbol()),
+                _ => None,
+            },
+            Body::Global(_) | Body::Closure(_) => None,
+        })
+        .collect()
 }
 
 /// A `matched` cell of the parity inventory whose case uses what the gap

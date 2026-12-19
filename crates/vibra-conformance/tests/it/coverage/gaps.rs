@@ -27,7 +27,7 @@ use vibra_conformance::{Case, ConformanceOperation, workspace_root};
 use vibra_exec::INTRINSIC_ROWS;
 use vibra_host::recipe::{PROVIDERS, Provider};
 use vibra_host::system::has_driver;
-use vibra_ir::external::host::{HostInterface, HostOp, HostType};
+use vibra_ir::external::host::{HostInterface, HostOp, HostType, TestWorldOp};
 use vibra_ir::external::{CompilerIntrinsic, NATIVE_ROWS};
 use vibra_lower::{LowerError, form, lower_with_leaves};
 use vibra_workspace::run::prepare_target;
@@ -43,6 +43,9 @@ const RUN_CASE: &str = "V2-RUNTIME-slice-reads-twice";
 /// the harness renders: the control case of its operation, as [`RUN_CASE`] is
 /// of `workspaceRun`.
 const ROOT_CASE: &str = "V2-TYPE-INFER-literal-suffix";
+/// A `workspaceTest` case whose tests reach only what the slice has: the
+/// control case of its operation.
+const TEST_CASE: &str = "V2-PROJECT-test-order";
 /// The operation whose root the stepper and the linked process both run.
 const ROOT_OPERATION: &str = "interpret";
 /// An `interpret` case whose root reaches a form the slice does not have.
@@ -448,14 +451,14 @@ fn case(id: &str) -> &'static Case {
 }
 
 /// The executable operations of the corpus, each with one of its cases:
-/// [`RUN_CASE`] and [`ROOT_CASE`] for their own operations, so that no form of
-/// the case decides what an executor says of the operation, and the first case
-/// for another. The
-/// parity inventory lists every executable case, so its rows name them all.
+/// [`RUN_CASE`], [`ROOT_CASE`] and [`TEST_CASE`] for their own operations, so
+/// that no form of the case decides what an executor says of the operation,
+/// and the first case for another. The parity inventory lists every
+/// executable case, so its rows name them all.
 fn executable_operations() -> BTreeMap<&'static str, &'static Case> {
     let inventory = Inventory::from_path(parity_path()).expect("the inventory reads");
     let mut operations = BTreeMap::new();
-    let chosen = [case(RUN_CASE), case(ROOT_CASE)];
+    let chosen = [case(RUN_CASE), case(ROOT_CASE), case(TEST_CASE)];
     for case in chosen.into_iter().chain(World::get().corpus.cases()) {
         let manifest = case.manifest();
         if inventory.get(&manifest.id).is_some() {
@@ -508,7 +511,9 @@ fn enumeration(kind: GapKind) -> Vec<String> {
         GapKind::NativeRow => NATIVE_ROWS.iter().map(|row| row.name()).collect(),
         GapKind::HostOperation => HostOp::ALL
             .iter()
-            .map(|operation| operation.symbol().to_owned())
+            .map(|operation| operation.symbol())
+            .chain(TestWorldOp::ALL.iter().map(|operation| operation.symbol()))
+            .map(str::to_owned)
             .collect(),
         GapKind::Interface => HostInterface::ALL
             .iter()
@@ -940,9 +945,9 @@ fn a_form_is_supported_exactly_when_the_slice_has_it() {
 
 /// A host without a native target asks the stepper, and every host takes that
 /// path here: it contradicts no cell of the file, and it says of each operation
-/// what native code does. Both run a `workspaceRun` case and the root of an
-/// `interpret` case, each named by the control case of its operation, and
-/// neither runs a test.
+/// what native code does. Both run a `workspaceRun` case, the root of an
+/// `interpret` case and the tests of a `workspaceTest` case, each named by the
+/// control case of its operation.
 #[test]
 fn the_cells_are_true_where_the_stepper_is_asked() {
     let truth = Truth::asking(Executor::Stepper);
@@ -950,7 +955,7 @@ fn the_cells_are_true_where_the_stepper_is_asked() {
     let operations = BTreeMap::from([
         (ROOT_OPERATION, true),
         ("workspaceRun", true),
-        ("workspaceTest", false),
+        ("workspaceTest", true),
     ]);
     assert_eq!(truth.operations, operations);
     for (&name, &runs) in &operations {
@@ -962,6 +967,7 @@ fn the_cells_are_true_where_the_stepper_is_asked() {
     let controls = executable_operations();
     assert_eq!(controls[ROOT_OPERATION].manifest().id, ROOT_CASE);
     assert_eq!(controls["workspaceRun"].manifest().id, RUN_CASE);
+    assert_eq!(controls["workspaceTest"].manifest().id, TEST_CASE);
     if native_target().is_ok() {
         let native = Truth::asking(Executor::Native);
         assert_eq!(native.operations, operations);
@@ -1756,19 +1762,27 @@ fn parity_agrees_with_the_gaps() {
         assert!(conflicts.contains(&expected), "{expected}: {conflicts:?}");
     }
 
-    // An operation native code does not run decides alone.
+    // A `workspaceTest` case uses its operation and what its tests reach:
+    // its matched cell agrees with the file, and on a platform where all is
+    // a gap, both the operation and the assertion row are named.
     let operation = ConformanceOperation::WorkspaceTest;
-    let case = executable_operations()[operation.as_str()];
-    let id = case.manifest().id.as_str();
-    assert_eq!(
-        marked(id, &[Column::Windows]).conflicts_with(&gaps, &index),
-        [conflict(
-            id,
-            Column::Windows,
-            GapKind::Operation,
-            operation.as_str()
-        )]
+    assert!(
+        inventory
+            .get(TEST_CASE)
+            .is_some_and(|row| row.windows.is_matched())
     );
+    assert_eq!(
+        marked(TEST_CASE, &[Column::Windows]).conflicts_with(&gaps, &index),
+        []
+    );
+    let conflicts = marked(TEST_CASE, &[Column::Linux]).conflicts_with(&gaps, &index);
+    for (kind, name) in [
+        (GapKind::Operation, operation.as_str()),
+        (GapKind::Intrinsic, "assert.true"),
+    ] {
+        let expected = conflict(TEST_CASE, Column::Linux, kind, name);
+        assert!(conflicts.contains(&expected), "{expected}: {conflicts:?}");
+    }
 
     // An `interpret` case uses its operation and what its root reaches. Its
     // matched cell conflicts while the row of the operation is a gap,

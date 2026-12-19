@@ -44,7 +44,7 @@ pub mod types;
 use vibra_ir::external::host::{HOST_REGISTRY_MINOR, host_row};
 
 pub use arith::IntOp;
-pub use context::{Context, Halt, Invocation, ScalarOp, Stats, Trap};
+pub use context::{Context, Failure, Halt, Invocation, ScalarOp, Stats, Trap};
 pub use intrinsic::INTRINSICS;
 pub use store::{Cell, Ref, Store, StoreError};
 pub use types::{TypeFault, TypeNode, TypeRule, TypeTable};
@@ -55,7 +55,7 @@ pub use types::{TypeFault, TypeNode, TypeRule, TypeTable};
 /// toolchain release. Before the first alpha it changes with any change to a
 /// transfer, a layout, or a status code, and a program built for another
 /// version is refused by [`admit`].
-pub const ABI_VERSION: u32 = 6;
+pub const ABI_VERSION: u32 = 7;
 
 /// The most slots a function's frame may declare. A program that declares a
 /// larger frame is refused at admission, before any of it runs. It is a
@@ -78,6 +78,8 @@ pub enum Step {
     Trap,
     /// The context's memory limit was reached: the host event.
     Exhausted,
+    /// An assertion did not hold; the context recorded the failure.
+    Failed,
 }
 
 /// What executes a program, one step at a time.
@@ -102,6 +104,8 @@ pub enum Outcome {
     Trapped(Trap),
     /// Memory exhaustion, the host event.
     MemoryExhausted,
+    /// An assertion did not hold: [`Context::failure`] says which.
+    Failed,
 }
 
 /// The dispatcher: steps `code` until the program ends or `quota` checkpoints
@@ -132,6 +136,7 @@ pub fn run(ctx: &mut Context<'_>, code: &dyn Code, quota: u64) -> Outcome {
                 }));
             }
             Step::Exhausted => return Outcome::MemoryExhausted,
+            Step::Failed => return Outcome::Failed,
         }
     }
 }

@@ -131,7 +131,7 @@ fn first_forms_and_refusals() {
     );
 }
 
-const SUBFORMS: [&str; 11] = [
+const SUBFORMS: [&str; 13] = [
     form::OTHER_LITERAL,
     form::OTHER_PATTERN,
     form::INVARIANT,
@@ -141,6 +141,8 @@ const SUBFORMS: [&str; 11] = [
     form::OTHER_INTRINSIC,
     form::OTHER_HOST,
     form::ENTRY_RECORD,
+    form::OTHER_EQUALITY,
+    form::TEST_WORLD,
     form::BYTES_CONSTRUCTOR,
     form::STR_CONSTRUCTOR,
 ];

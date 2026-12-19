@@ -50,6 +50,7 @@ pub mod root;
 mod rules;
 pub mod runner;
 mod standard;
+pub mod test_root;
 mod workspace_check;
 mod workspace_run;
 mod workspace_test;

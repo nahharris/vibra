@@ -31,14 +31,16 @@ use std::collections::HashMap;
 use std::fmt;
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
-use vibra_exec::verified;
+use vibra_exec::{FuncId, verified};
 use vibra_host::root_data::{
-    Frame, FrameDiagnostic, NoHost, RootCounters, RootEnding, RootKind,
+    Frame, FrameDiagnostic, FrameFailure, NoHost, RootCounters, RootEnding, RootKind,
+    TestEnding, TestReport, TestTable,
 };
 use vibra_interp::MemoryBudget;
 use vibra_ir::arena::{class, kind};
 use vibra_ir::{
-    CheckedModuleSet, CheckedProgram, Library, ObservedValue, Type, TypeBody, Value,
+    CheckedModuleSet, CheckedProgram, Library, ObservedValue, Trap, Type, TypeBody,
+    Value,
 };
 use vibra_lower::{LowerError, Refusal, lower};
 use vibra_nexus::Context;
@@ -59,6 +61,10 @@ pub enum RootError {
     /// The checked result type of the root is one no [`Rendering`] converts
     /// yet. The root is unavailable, and nothing of it ran.
     NotObserved(Type),
+    /// A test of a test table is unavailable by the check of its selection,
+    /// which the text names: the case is unavailable whole, and nothing of it
+    /// ran.
+    Unavailable(String),
     /// The result has more nodes than a frame holds ([`NODE_LIMIT`]): a
     /// failure of the harness and no error of the language.
     Limit,
@@ -84,7 +90,10 @@ impl RootError {
     /// answer is unavailable, and every other is a failure.
     #[must_use]
     pub const fn is_unavailable(&self) -> bool {
-        matches!(self, Self::Refused(_) | Self::NotObserved(_))
+        matches!(
+            self,
+            Self::Refused(_) | Self::NotObserved(_) | Self::Unavailable(_)
+        )
     }
 }
 
@@ -95,6 +104,7 @@ impl fmt::Display for RootError {
             Self::NotObserved(ty) => {
                 write!(formatter, "not observed: a result of type {ty}")
             }
+            Self::Unavailable(reason) => formatter.write_str(reason),
             Self::Limit => write!(
                 formatter,
                 "the result has more than {NODE_LIMIT} nodes, which no frame holds"
@@ -396,11 +406,73 @@ fn described(node: &Node) -> String {
     }
 }
 
+/// How the run of one root function ended, as a frame reports it.
+enum Ending {
+    Returned(Tree),
+    Failed(FrameFailure),
+    Trap(FrameDiagnostic),
+    MemoryExhausted,
+}
+
+/// Runs `root` in a fresh context that admits the bytes of `budget`, on a host
+/// that refuses every request, and answers how it ended and what its context
+/// counted, as the harness archive runs one.
+fn run_root(
+    root: &Root<'_>,
+    budget: MemoryBudget,
+) -> Result<(Ending, RootCounters), RootError> {
+    let mut host = NoHost;
+    let globals = usize::try_from(root.globals).unwrap_or(usize::MAX);
+    let mut ctx = Context::new(budget.bytes, globals, &mut host);
+    let ending = match root.enter_in(&mut ctx) {
+        Rooted::Returned(cell) => {
+            let tree = walk(ctx.store(), cell, NODE_LIMIT);
+            let dropped = ctx.store().drop_cell(cell);
+            match (tree, dropped) {
+                (Ok(tree), Ok(())) => Ending::Returned(tree),
+                (Err(WalkError::Limit), _) => return Err(RootError::Limit),
+                _ => {
+                    return Err(RootError::Defect(
+                        "the result is no value of the store".to_owned(),
+                    ));
+                }
+            }
+        }
+        Rooted::Failed {
+            row,
+            origin,
+            operands,
+        } => Ending::Failed(FrameFailure {
+            row,
+            origin,
+            operands,
+        }),
+        Rooted::Trap { trap, origin, .. } => {
+            Ending::Trap(FrameDiagnostic::trap(trap, origin))
+        }
+        Rooted::MemoryExhausted => Ending::MemoryExhausted,
+    };
+    let stats = ctx.stats();
+    let retained = ctx.retained().map_err(|_| {
+        RootError::Defect("the module values of the run cannot be measured".to_owned())
+    })?;
+    let counters = RootCounters {
+        yields: stats.yields,
+        peak_frames: u64::try_from(stats.max_depth).unwrap_or(u64::MAX),
+        tail_transfers: stats.tail_transfers,
+        peak_live: ctx.peak_size(),
+        live: ctx.live_size(),
+        retained,
+    };
+    Ok((ending, counters))
+}
+
 /// What the run of a root did, as the frame of a harness process says it:
 /// `root` entered in a fresh context that admits the bytes of `budget`, on a
 /// host that refuses every request. The stepper has no process, so its frame
 /// is made here, of the same parts and by the same walk as the one the
-/// harness archive writes.
+/// harness archive writes. An assertion runs only in the body of a test: in an
+/// expression root it is a defect, as the interpreter decides.
 ///
 /// # Errors
 ///
@@ -411,55 +483,85 @@ pub fn stepper_frame(
     root: &Root<'_>,
     budget: MemoryBudget,
 ) -> Result<Frame, RootError> {
-    let mut host = NoHost;
-    let globals = usize::try_from(root.globals).unwrap_or(usize::MAX);
-    let mut ctx = Context::new(budget.bytes, globals, &mut host);
-    let (ending, diagnostics, payload) = match root.enter_in(&mut ctx) {
-        Rooted::Returned(cell) => {
-            let tree = walk(ctx.store(), cell, NODE_LIMIT);
-            let dropped = ctx.store().drop_cell(cell);
-            match (tree, dropped) {
-                (Ok(tree), Ok(())) => (RootEnding::Returned, Vec::new(), Some(tree)),
-                (Err(WalkError::Limit), _) => return Err(RootError::Limit),
-                _ => {
-                    return Err(RootError::Defect(
-                        "the result is no value of the store".to_owned(),
-                    ));
-                }
-            }
-        }
-        Rooted::Trap { trap, origin, .. } => (
+    let (ending, counters) = run_root(root, budget)?;
+    let (ending, diagnostics, payload) = match ending {
+        Ending::Returned(tree) => (RootEnding::Returned, Vec::new(), Some(tree)),
+        Ending::Failed(FrameFailure { origin, .. }) => (
             RootEnding::Trap,
-            vec![FrameDiagnostic::trap(trap, origin)],
+            vec![FrameDiagnostic::trap(Trap::InvalidCheckedProgram, origin)],
             None,
         ),
-        Rooted::MemoryExhausted => (
+        Ending::Trap(diagnostic) => (RootEnding::Trap, vec![diagnostic], None),
+        Ending::MemoryExhausted => (
             RootEnding::MemoryExhausted,
             vec![FrameDiagnostic::memory_exhausted()],
             None,
         ),
     };
-    let stats = ctx.stats();
-    let retained = ctx.retained().map_err(|_| {
-        RootError::Defect("the module values of the run cannot be measured".to_owned())
-    })?;
     Ok(Frame {
         root: RootKind::Expression,
         ending,
         diagnostics,
-        counters: RootCounters {
-            yields: stats.yields,
-            peak_frames: u64::try_from(stats.max_depth).unwrap_or(u64::MAX),
-            tail_transfers: stats.tail_transfers,
-            peak_live: ctx.peak_size(),
-            live: ctx.live_size(),
-            retained,
-        },
+        counters,
         dispatches: Vec::new(),
         payload,
+        tests: None,
     })
 }
 
+/// The frame of the test table `code` holds, run on the stepper as the
+/// harness archive runs one: each of the tests `table` names, in its order,
+/// in a fresh context of its own that admits the bytes of `budget`, with
+/// `quota` checkpoints for one call of the dispatcher, whatever the test
+/// before it did.
+///
+/// # Errors
+///
+/// [`RootError::Defect`] for a test the program does not have or that takes
+/// a parameter, and as [`stepper_frame`] for each test.
+pub fn stepper_test_frame(
+    code: &Evaluator,
+    table: &[u32],
+    quota: u64,
+    budget: MemoryBudget,
+) -> Result<Frame, RootError> {
+    let mut reports = Vec::with_capacity(table.len());
+    for test in table {
+        let root = code.root_at(FuncId(*test), quota).ok_or_else(|| {
+            RootError::Defect(format!("the test function {test} is no root"))
+        })?;
+        let (ending, counters) = run_root(&root, budget)?;
+        let (ending, diagnostics, failure) = match ending {
+            Ending::Returned(_) => (TestEnding::Passed, Vec::new(), None),
+            Ending::Failed(failure) => (TestEnding::Failed, Vec::new(), Some(failure)),
+            Ending::Trap(diagnostic) => (TestEnding::Trap, vec![diagnostic], None),
+            Ending::MemoryExhausted => (
+                TestEnding::MemoryExhausted,
+                vec![FrameDiagnostic::memory_exhausted()],
+                None,
+            ),
+        };
+        reports.push(TestReport {
+            ending,
+            diagnostics,
+            counters,
+            dispatches: Vec::new(),
+            failure,
+        });
+    }
+    Ok(Frame {
+        root: RootKind::Test,
+        ending: RootEnding::Returned,
+        diagnostics: Vec::new(),
+        counters: RootCounters::default(),
+        dispatches: Vec::new(),
+        payload: None,
+        tests: Some(TestTable {
+            table: table.to_vec(),
+            reports,
+        }),
+    })
+}
 /// The diagnostic of the conformance harness for one of a frame: its code at
 /// its origin, or at no location for one without. A frame carries no message,
 /// and no comparison reads one.
@@ -507,8 +609,10 @@ pub fn frame_observation(
             dispatch.symbol
         )));
     }
+    // A run that did not return abandons the frames it held, so only one that
+    // returned is held to releasing all but its module values.
     let RootCounters { live, retained, .. } = frame.counters;
-    if live != retained {
+    if frame.ending == RootEnding::Returned && live != retained {
         return Err(RootError::Frame(format!(
             "the run left {live} bytes live, and its module values keep {retained}"
         )));

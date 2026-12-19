@@ -14,7 +14,7 @@ use vibra_nexus::{Cell, Code, Context, Outcome, Step, Trap, UNBOUNDED};
 use vibra_nexus_bridge::{
     CLASS_I32, CONSTANT_ATOM, CONSTANT_BYTES, CONSTANT_STR, Generated, HOST_OPERATIONS,
     KIND_LIST, KIND_RECORD, KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER, MAX_SWITCH_TARGETS,
-    STATUS_CONTINUE, STATUS_PROCEED, STATUS_TRAP, TRAP_INVALID_CHECKED_PROGRAM,
+    STATUS_CONTINUE, STATUS_FAILED, STATUS_TRAP, TRAP_INVALID_CHECKED_PROGRAM,
     TRAP_INVALID_HOST_VALUE, admit, int_op_code, trap_number, trap_of_number,
 };
 
@@ -104,7 +104,7 @@ fn block() -> u32 {
 /// Records one routine's answer: a status of the closed set.
 fn note(status: u32) {
     CALLS.with(|calls| calls.set(calls.get() + 1));
-    if status > STATUS_PROCEED {
+    if status > STATUS_FAILED {
         BAD.with(|bad| bad.set(bad.get() + 1));
     }
 }
@@ -756,7 +756,7 @@ fn each_row_answers_over_valid_operands() {
 fn a_misused_row_is_a_defect_that_leaves_the_store_unchanged() {
     let (valid_names, u8_equal) = (row("fs.validNames"), row("u8.equal"));
     let rows = u32::try_from(vibra_nexus_bridge::INTRINSICS.len()).unwrap();
-    assert_eq!((valid_names, u8_equal, rows), (0, 1, 2));
+    assert_eq!((valid_names, u8_equal, rows), (0, 1, 5));
     let null = |row: u32, count: u32| Probe {
         row,
         operands: None,

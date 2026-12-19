@@ -79,6 +79,9 @@ pub use verify::{
 pub const INTRINSIC_ROWS: &[CompilerIntrinsic] = &[
     CompilerIntrinsic::FsValidNames,
     CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Equal),
+    CompilerIntrinsic::AssertTrue,
+    CompilerIntrinsic::AssertFalse,
+    CompilerIntrinsic::AssertEqual,
 ];
 
 /// What [`verify`] requires of an [`Inst::Intrinsic`] over one row of
@@ -95,12 +98,27 @@ pub struct IntrinsicRule {
 /// The rule of `row`, and `None` for a row outside [`INTRINSIC_ROWS`].
 ///
 /// A `Bool` is an `I32` cell holding `0` or `1`, a `U8` an `I32` cell holding
-/// the value zero-extended, and a `List` a reference.
+/// the value zero-extended, a `Void` the `I32` zero, and a `List` a reference.
+///
+/// The three assertion rows end the running test when they do not hold, and
+/// answer `Void` when they do. `assert.equal` compares two values of one
+/// checked type, which may be of any class but a plan.
 #[must_use]
 pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
     const BYTE: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I32);
     const BOOL: ValueClass = ValueClass::Scalar(ScalarClass::I32);
+    const VOID: ValueClass = ValueClass::Scalar(ScalarClass::I32);
     match row {
+        CompilerIntrinsic::AssertTrue | CompilerIntrinsic::AssertFalse => {
+            Some(IntrinsicRule {
+                operands: &[BYTE],
+                result: VOID,
+            })
+        }
+        CompilerIntrinsic::AssertEqual => Some(IntrinsicRule {
+            operands: &[ExpectedClass::Value, ExpectedClass::Value],
+            result: VOID,
+        }),
         CompilerIntrinsic::FsValidNames => Some(IntrinsicRule {
             operands: &[ExpectedClass::Ref],
             result: BOOL,

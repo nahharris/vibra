@@ -5,13 +5,16 @@
 
 use vibra_build::{
     ArchiveProfile, BuildError, Target, build_object, build_root, build_root_object,
+    build_root_program,
 };
 use vibra_codegen::{Inputs, emit};
-use vibra_exec::verified;
+use vibra_exec::{
+    Block, FuncId, Function, Inst, Program, ScalarClass, Slot, Terminator, verified,
+};
 use vibra_host::launch::LaunchInputs;
 use vibra_host::launch_data::{LaunchRecord, encode, encode_origins, origins_digest};
 use vibra_host::root_data::{
-    Frame, RootEnding, RootKind, RootRecord, decode_frame, decode_record,
+    Frame, RootEnding, RootKind, RootRecord, TestEnding, decode_frame, decode_record,
     encode_record, is_root_record,
 };
 use vibra_ir::arena::tree::Node;
@@ -57,11 +60,18 @@ fn the_object_of_a_root_holds_its_record_where_a_target_holds_a_launch_record() 
     assert!(is_root_record(&found.launch_record));
     assert_eq!(
         decode_record(&found.launch_record),
-        Ok(RootRecord { root: EXPRESSION })
+        Ok(RootRecord {
+            root: EXPRESSION,
+            tests: Vec::new(),
+        })
     );
     assert_eq!(
         found.launch_record,
-        encode_record(&RootRecord { root: EXPRESSION }).into_bytes()
+        encode_record(&RootRecord {
+            root: EXPRESSION,
+            tests: Vec::new(),
+        })
+        .into_bytes()
     );
     assert!(found.symbols.is_empty() && found.params.is_empty());
     let origins = lower(&prepared.program).unwrap().origins;
@@ -231,6 +241,107 @@ fn a_linked_root_is_refused_by_the_system_archive_and_run_by_the_harness() {
             ran.stderr[0].starts_with(diagnostic.code.as_atom()),
             "{:?}",
             ran.stderr
+        );
+    }
+}
+
+/// A table of two tests written in the execution IR: each returns a scalar,
+/// and neither takes anything.
+fn two_tests() -> Program {
+    let test = |name: &str, bits| {
+        let block = Block {
+            insts: vec![Inst::Scalar {
+                dst: Slot(0),
+                class: ScalarClass::I32,
+                bits,
+            }],
+            term: Terminator::Return { value: Slot(0) },
+        };
+        Function::new(name, 0, false, 1, vec![block])
+    };
+    Program::new(vec![test("first", 1), test("second", 2)], FuncId(0))
+}
+
+/// The M1 README, "Harness roots and private observation": the `system`
+/// archive refuses an object that holds a table of tests at the launch record
+/// fact, as it refuses an expression root; the `harness` archive runs every
+/// test of the table, in the table's order, and no argument or input selects
+/// one.
+#[test]
+fn a_test_table_is_refused_by_the_system_archive_and_run_by_the_harness() {
+    let tree = Tree::new("test-root");
+    let program = two_tests();
+    let record = RootRecord {
+        root: RootKind::Test,
+        tests: vec![1, 0],
+    };
+
+    let Some((_, options)) = native(&tree.path("system"), ArchiveProfile::System)
+    else {
+        return;
+    };
+    let built = build_root_program(&program, &record, "tests", &options).unwrap();
+    let ran = run(&built.executable, &["one"], b"");
+    assert_eq!(ran.status, Some(1004), "{:?}", ran.stderr);
+    assert_eq!(ran.stdout, "");
+    let [line] = ran.stderr.as_slice() else {
+        panic!("{:?}", ran.stderr);
+    };
+    assert!(
+        line.starts_with("@tool.incompatibleArtifact launch record: "),
+        "{line}"
+    );
+
+    let (_, options) = native(&tree.path("harness"), ArchiveProfile::Harness).unwrap();
+    let built = build_root_program(&program, &record, "tests", &options).unwrap();
+    for quota in ["one", "unbounded"] {
+        let ran = run(&built.executable, &[quota], b"");
+        assert_eq!(ran.status, Some(0), "{:?}", ran.stderr);
+        assert_eq!(ran.stderr, Vec::<String>::new());
+        let frame = frame(&ran.stdout);
+        assert_eq!(frame.root, RootKind::Test);
+        assert_eq!(frame.ending, RootEnding::Returned);
+        assert_eq!(frame.payload, None);
+        let table = frame.tests.expect("the reports of the table");
+        assert_eq!(table.table, [1, 0]);
+        assert_eq!(table.reports.len(), 2);
+        for report in &table.reports {
+            assert_eq!(report.ending, TestEnding::Passed);
+            assert_eq!(report.failure, None);
+            assert_eq!(report.counters.live, report.counters.retained);
+        }
+    }
+
+    // No argument and no input selects a test, or names a table.
+    for (arguments, input) in [
+        (&["one", "65536", "0"][..], &b""[..]),
+        (&["0"], b""),
+        (
+            &["one"],
+            b"{format: @rootRecord.v1 root: @test tests: [0u32]}",
+        ),
+    ] {
+        let ran = run(&built.executable, arguments, input);
+        assert_eq!(ran.status, Some(1000), "{arguments:?}: {:?}", ran.stderr);
+        assert_eq!(ran.stdout, "", "{arguments:?}");
+    }
+
+    // A table that names a function the program does not have, an empty
+    // table and one that repeats a test make no object.
+    for (tests, what) in [
+        (vec![2], "a root is no function of the program"),
+        (vec![], "the record names no table of tests"),
+        (vec![0, 0], "the record names no table of tests"),
+    ] {
+        let record = RootRecord {
+            root: RootKind::Test,
+            tests,
+        };
+        let error =
+            build_root_program(&program, &record, "tests", &options).expect_err(what);
+        assert!(
+            matches!(error, BuildError::Root(found) if found == what),
+            "{error}"
         );
     }
 }

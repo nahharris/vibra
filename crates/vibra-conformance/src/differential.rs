@@ -62,6 +62,7 @@ use vibra_nexus::UNBOUNDED;
 use vibra_nexus_eval::Evaluator;
 use vibra_syntax::{DataNode, DataValue};
 use vibra_workspace::run::{PreparedTarget, RunOutcome, prepare_target};
+use vibra_workspace::{Executed, Suite, run_tests_with};
 
 use crate::corpus::{Case, Corpus};
 use crate::interpret::{INTERPRET_BUDGET, InterpretHandler};
@@ -72,10 +73,13 @@ use crate::process::{self, Ended, Limits, RunError, SHOWN_TAIL};
 use crate::profile::{
     CaseObservation, ConformanceOperation, HandlerError, ProfileHandler,
 };
-use crate::root::{Rendering, frame_observation, lowered_root, run_stepper_root};
+use crate::root::{
+    Rendering, RootError, frame_observation, lowered_root, run_stepper_root,
+};
 use crate::runner::{CaseStatus, RunReport, same_document, same_observation};
+use crate::test_root::{self, run_stepper_tests};
 use crate::workspace_run::{WorkspaceRunHandler, verdict};
-use crate::workspace_test::WorkspaceTestHandler;
+use crate::workspace_test::{WorkspaceTestHandler, test_run_observation};
 
 /// One executor of the differential harness.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -537,8 +541,15 @@ fn unavailable_operation(case: &Case, executor: &str) -> Option<Observed> {
 
 /// The stepper's arm of [`observe`].
 fn observe_stepper(case: &Case, quota: Quota) -> Result<Observed, HandlerError> {
-    if case.manifest().operation == ConformanceOperation::Interpret {
-        return observe_stepper_root(case, quota);
+    match case.manifest().operation {
+        ConformanceOperation::Interpret => return observe_stepper_root(case, quota),
+        ConformanceOperation::WorkspaceTest => {
+            return observe_tests(case, |suite| {
+                run_stepper_tests(suite, quota.checkpoints(), MemoryBudget::DEFAULT)
+                    .map(|executed| (executed, None))
+            });
+        }
+        _ => {}
     }
     if let Some(unavailable) = unavailable_operation(case, "stepper") {
         return Ok(unavailable);
@@ -587,6 +598,110 @@ fn observe_stepper_root(case: &Case, quota: Quota) -> Result<Observed, HandlerEr
         }
         Err(error) => Err(HandlerError::new(error.to_string())),
     }
+}
+
+/// The answer of an executor other than the interpreter for a `workspaceTest`
+/// case: the runner discovers, selects and checks the tests as for the
+/// interpreter and writes the `@testRun.v2` document, and `execute` runs the
+/// checked tests, answering how each ended and the process that ran them, if
+/// one did. A case the executor refuses whole is unavailable, by its reason.
+///
+/// # Errors
+///
+/// Returns [`HandlerError`] when the case's tree does not load, when the
+/// selection is invalid, and for every answer of `execute` that is neither
+/// an observation nor unavailable.
+fn observe_tests(
+    case: &Case,
+    execute: impl FnOnce(&Suite<'_>) -> Result<(Vec<Executed>, Option<Process>), RootError>,
+) -> Result<Observed, HandlerError> {
+    let snapshot = match case.snapshot()? {
+        Ok(snapshot) => snapshot,
+        Err(diagnostics) => {
+            return Ok(Observed::Observation(Box::new(
+                Observation::from_case_observation(
+                    CaseObservation::refuted(diagnostics),
+                    None,
+                ),
+            )));
+        }
+    };
+    let mut process = None;
+    let ran = run_tests_with(
+        &snapshot,
+        None,
+        &vibra_workspace::Expectations::default(),
+        |suite| {
+            execute(suite).map(|(executed, ran)| {
+                process = ran;
+                executed
+            })
+        },
+    )?;
+    match ran {
+        Ok(run) => {
+            let mut observation = test_run_observation(&run);
+            let document = observation.test_run.take();
+            let mut observation =
+                Observation::from_case_observation(observation, document);
+            observation.process = process;
+            Ok(Observed::Observation(Box::new(observation)))
+        }
+        Err(error) if error.is_unavailable() => {
+            Ok(Observed::Unavailable(error.to_string()))
+        }
+        Err(error) => Err(HandlerError::new(error.to_string())),
+    }
+}
+
+/// The native answer for a `workspaceTest` case: the tests the stepper runs,
+/// as one test table built against the `harness` archive once and run once
+/// per quota, each test under the memory budget of one item and with no
+/// input. What is unavailable is decided before anything is built, as the
+/// stepper decides it and in its order.
+fn observe_native_tests(
+    case: &Case,
+    quota: Quota,
+    executables: &mut Executables,
+) -> Result<Observed, HandlerError> {
+    observe_tests(case, |suite| {
+        let Some(plan) = test_root::plan(suite)? else {
+            return Ok((Vec::new(), None));
+        };
+        let failed = |error: HandlerError| RootError::Defect(error.to_string());
+        let executable = executables
+            .root_of(case, plan.program(), RootKind::Test)
+            .map_err(failed)?;
+        executables.runs += 1;
+        let (frame, process) = native_root_frame(
+            &executable,
+            quota,
+            MemoryBudget::DEFAULT,
+            executables.deadline,
+        )
+        .map_err(failed)?;
+        let executed = test_root::executed(&frame, &plan, suite, quota.checkpoints())
+            .map_err(|error| {
+            RootError::Defect(format!(
+                "{error}; the process ended with the status {}, and its standard \
+                     error is: {}",
+                process.status, process.stderr
+            ))
+        })?;
+        let yields = frame
+            .tests
+            .iter()
+            .flat_map(|tests| &tests.reports)
+            .map(|report| report.counters.yields)
+            .sum();
+        Ok((
+            executed,
+            Some(Process {
+                yields: Some(yields),
+                ..process
+            }),
+        ))
+    })
 }
 
 /// The expression root of an `interpret` case: the diagnostics of the check of
@@ -681,8 +796,14 @@ fn observe_native(
     quota: Quota,
     executables: &mut Executables,
 ) -> Result<Observed, HandlerError> {
-    if case.manifest().operation == ConformanceOperation::Interpret {
-        return observe_native_root(case, quota, executables);
+    match case.manifest().operation {
+        ConformanceOperation::Interpret => {
+            return observe_native_root(case, quota, executables);
+        }
+        ConformanceOperation::WorkspaceTest => {
+            return observe_native_tests(case, quota, executables);
+        }
+        _ => {}
     }
     if let Some(unavailable) = unavailable_operation(case, "native executor") {
         return Ok(unavailable);
@@ -725,7 +846,7 @@ fn observe_native_root(
         }
         Err(error) => return Err(HandlerError::new(error.to_string())),
     };
-    let executable = executables.root_of(case, &program)?;
+    let executable = executables.root_of(case, &program, RootKind::Expression)?;
     executables.runs += 1;
     run_native_root(
         &executable,
@@ -854,20 +975,21 @@ impl Executables {
         Ok(self.tools.insert((toolchain, archive)).clone())
     }
 
-    /// The executable of the expression root `program` of `case`, which is
-    /// built if it was not yet. A build that fails is an error and is not
-    /// kept.
+    /// The executable of the root `program` of `case`, an expression root or a
+    /// test table, which is built if it was not yet. A build that fails is an
+    /// error and is not kept.
     fn root_of(
         &mut self,
         case: &Case,
         program: &CheckedProgram,
+        root: RootKind,
     ) -> Result<PathBuf, HandlerError> {
         if let Some(Built::Executable(executable)) = self.built.get(case.directory()) {
             return Ok(executable.clone());
         }
         let options = self.options(case)?;
         let name = &case.manifest().id;
-        let built = build_root(program, RootKind::Expression, name, &options)
+        let built = build_root(program, root, name, &options)
             .map_err(|error| HandlerError::new(build_failure(&error)))?;
         self.builds += 1;
         self.built.insert(

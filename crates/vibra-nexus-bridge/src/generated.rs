@@ -9,7 +9,8 @@ use vibra_nexus::entry::Run;
 use vibra_nexus::{Code, Context, Step};
 
 use crate::abi::{
-    NexusContext, STATUS_CONTINUE, STATUS_DONE, STATUS_EXHAUSTED, STATUS_TRAP,
+    NexusContext, STATUS_CONTINUE, STATUS_DONE, STATUS_EXHAUSTED, STATUS_FAILED,
+    STATUS_TRAP,
 };
 use crate::admission::{Admitted, Image};
 use crate::routines::Session;
@@ -73,10 +74,16 @@ impl Code for Generated {
 impl Image {
     /// The slots of the frame of the entry function.
     pub(crate) fn entry_slots(&self) -> u32 {
-        usize::try_from(self.entry)
+        self.slots_of(self.entry)
+    }
+
+    /// The slots of the frame of `function`, or none for a function the
+    /// program does not have.
+    pub(crate) fn slots_of(&self, function: u32) -> u32 {
+        usize::try_from(function)
             .ok()
-            .and_then(|entry| self.functions.get(entry))
-            .map_or(0, |entry| entry.slots)
+            .and_then(|function| self.functions.get(function))
+            .map_or(0, |function| function.slots)
     }
 }
 
@@ -109,6 +116,7 @@ impl Code for Image {
             STATUS_DONE => Step::Done,
             STATUS_TRAP => Step::Trap,
             STATUS_EXHAUSTED => Step::Exhausted,
+            STATUS_FAILED => Step::Failed,
             // `STATUS_WAIT` is reserved for v0.0.4, and no other value is a
             // status: a step that answers one is a defect of the generator.
             _ => {

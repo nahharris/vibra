@@ -8,8 +8,8 @@ use vibra_exec::{
     ObjectKind, OriginId, Program, ReplyShape, ScalarClass, ScalarOp, Slot, Terminator,
 };
 use vibra_ir::{
-    Body, CheckedModuleSet, CheckedProgram, Construction, Expr, FunctionBody, Guard,
-    Node, Pattern, SourceOrigin, Type,
+    Body, CallTarget, CheckedModuleSet, CheckedProgram, Construction, Expr,
+    FunctionBody, Guard, Node, Pattern, SourceOrigin, Type,
     external::{CompilerIntrinsic, IntegerType, host::HostOp},
 };
 
@@ -610,6 +610,17 @@ impl Frame<'_> {
                 })?;
             }
             Expr::Call { target, arguments } | Expr::TailCall { target, arguments } => {
+                // An assertion is applied at its call, as the interpreter
+                // applies it, so that its failure has the origin of the call.
+                if let CallTarget::Direct { function, .. } = target
+                    && let Some(row) = super::assertion(self.set, *function)
+                {
+                    let operands = arguments.positional.iter().enumerate().collect();
+                    self.operands(operands, work, |args| {
+                        Task::Intrinsic(node, dst, row, args)
+                    })?;
+                    return Ok(());
+                }
                 let (id, ty) = layout::callee(self.program, target)
                     .ok_or(Malformed("unknown callee"))?;
                 let inputs =

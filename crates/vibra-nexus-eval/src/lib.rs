@@ -360,11 +360,23 @@ impl<'p> Evaluator<'p> {
         if !program.entry_params.is_empty() {
             return None;
         }
-        let entry = program.entry;
+        self.root_at(program.entry, quota)
+    }
+
+    /// The root that the function `function` of the program is, with `quota`
+    /// checkpoints for one call of the dispatcher: a test of a test table.
+    /// `None` for a function the program does not have or that takes a
+    /// parameter.
+    #[must_use]
+    pub fn root_at(&self, function: FuncId, quota: u64) -> Option<Root<'_>> {
+        let program = self.program.program();
+        let info = program
+            .function(function)
+            .filter(|info| info.params == 0 && !info.env)?;
         Some(Root {
             code: self,
-            function: entry.0,
-            slots: program.function(entry).map_or(0, |entry| entry.slots),
+            function: function.0,
+            slots: info.slots,
             quota,
             globals: u32::try_from(program.globals.len()).unwrap_or(u32::MAX),
             origins: &program.origins,
@@ -457,8 +469,12 @@ impl<'p> Evaluator<'p> {
                 dst,
                 intrinsic,
                 args,
-                ..
-            } => via!(ctx, Intrinsic, intrinsic(*intrinsic, &slots(args), dst.0)),
+                origin,
+            } => via!(
+                ctx,
+                Intrinsic,
+                intrinsic(*intrinsic, &slots(args), dst.0, origin.0)
+            ),
             Inst::Build {
                 dst,
                 kind,
@@ -647,6 +663,7 @@ impl Code for Evaluator<'_> {
             Ok(step) => step,
             Err(Halt::Trap) => Step::Trap,
             Err(Halt::Exhausted) => Step::Exhausted,
+            Err(Halt::Failed) => Step::Failed,
         }
     }
 }

@@ -489,22 +489,23 @@ impl Translator<'_, '_, '_> {
                 let (left, right) = (self.imm32(left.0), self.imm32(right.0));
                 self.checked(routine!(Op, "nexus_op"), &[ctx, dst, op, left, right])
             }
-            // The origin of the instruction is not passed: the context's
-            // method takes none, as in the stepper's arm.
+            // The origin of the instruction is passed, as in the stepper's
+            // arm: the failure of an assertion row records it.
             Inst::Intrinsic {
                 dst,
                 intrinsic,
                 args,
-                ..
+                origin,
             } => {
                 let Some(row) = row_number(*intrinsic) else {
                     return Err(EmitError::UnsupportedIntrinsic(intrinsic.symbol()));
                 };
                 let (operands, length) = self.list(&slots(args))?;
                 let (row, dst) = (self.imm32(row), self.imm32(dst.0));
+                let origin = self.imm32(origin.0);
                 self.checked(
                     routine!(Intrinsic, "nexus_intrinsic"),
-                    &[ctx, row, operands, length, dst],
+                    &[ctx, row, operands, length, dst, origin],
                 )
             }
             Inst::Build {

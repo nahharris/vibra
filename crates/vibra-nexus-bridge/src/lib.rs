@@ -44,7 +44,8 @@
 //! of a module value), and returns a status: [`STATUS_CONTINUE`] `0` (the
 //! context has a frame to continue), [`STATUS_DONE`] `1` (the entry returned),
 //! [`STATUS_TRAP`] `2` (a trap is recorded), [`STATUS_EXHAUSTED`] `3` (the host
-//! event), and `4`, [`STATUS_WAIT`], reserved for v0.0.4 and never answered
+//! event), [`STATUS_FAILED`] `6` (an assertion did not hold and its failure is
+//! recorded), and `4`, [`STATUS_WAIT`], reserved for v0.0.4 and never answered
 //! today. An `await` is a call or a tail call whose callee is a plan, through
 //! [`nexus_await`] or [`nexus_tail_await`]. A step keeps nothing outside the context. Quota is a runtime control
 //! that generated code never sees.
@@ -169,17 +170,21 @@
 //! one VIBON record in its canonical spelling, and a reader refuses any other
 //! spelling, any other version, and any field it does not know.
 //!
-//! The root record, at most 256 bytes:
+//! The root record, at most as long as a launch record:
 //!
 //! ```text
 //! {format: @rootRecord.v1 root: @expression}
+//! {format: @rootRecord.v1 root: @test tests: [3u32 0u32 7u32]}
 //! ```
 //!
-//! `root` is the kind of the root; `@expression` is the only one. The entry of
-//! such an object takes no operand and no environment, `params` and `symbols`
-//! are empty, and every other field of the descriptor is as for a binary. To
-//! [`admit`], and so to the `system` profile, the record is no launch record:
-//! the object is refused at [`Fact::LaunchRecord`], before any step.
+//! `root` is the kind of the root. An `@expression` root runs the entry. A
+//! `@test` root is a table of tests: `tests`, present exactly for it, lists the
+//! function of each test in discovery order, at least one, at most 65536, and
+//! none twice. Each root takes no operand and no environment, `params` and
+//! `symbols` are empty, and every other field of the descriptor is as for a
+//! binary. No argument and no input selects a root or a test. To [`admit`], and
+//! so to the `system` profile, the record is no launch record: the object is
+//! refused at [`Fact::LaunchRecord`], before any step.
 //!
 //! The frame, one line of standard output ended by one line feed:
 //!
@@ -191,7 +196,20 @@
 //! | `diagnostics` | a list of `{code level origin}`: the code and its level, and the origin `{sourceId start end}` when the ending has one. Empty for `@returned`; the one of the trap for `@trap`; the one of the host event, without origin, for `@memoryExhausted` |
 //! | `counters` | `{yields peakFrames tailTransfers peakLive live retained}`, each a `u64`: of the context when the run ended and its result was released; `retained` is what the module values keep |
 //! | `dispatches` | a list of `{op invocation room}`: the host operations the run submitted. A root has no host, so the list is empty |
-//! | `payload` | present exactly for `@returned`: the structural tree of the result, a list of nodes whose first is the result |
+//! | `payload` | present exactly for `@returned` of an expression root: the structural tree of the result, a list of nodes whose first is the result |
+//! | `table` | present exactly for a test table: its `tests`, as the record lists them |
+//! | `reports` | present exactly for a test table: one report for each test of `table`, in its order |
+//!
+//! The frame of a test table ends `@returned`, status 0, whatever its tests
+//! did, with no diagnostic, zero counters and no dispatch: each test runs in a
+//! context of its own, and what it did is in its report, `{ending diagnostics
+//! counters dispatches failure}`. `ending` is `@passed`, `@failed` (an
+//! assertion did not hold), `@trap` or `@memoryExhausted`; `diagnostics`,
+//! `counters` and `dispatches` are those of the test, as for an expression
+//! root. `failure` is present exactly for `@failed`: `{row origin expected
+//! actual}`, the assertion row's symbol, the origin of its call when it has
+//! one, and for `assert.equal` alone the trees of both operands, expected
+//! first.
 //!
 //! A node is `{node: @scalar class bits}`, `{node: @object kind variant first
 //! count}` (its cells are the `count` nodes from `first`), `{node: @text kind

@@ -166,6 +166,7 @@ fn host_rows_are_exactly_the_operations_the_argument_reader_and_reply_writer_cov
                 assert_eq!(driver.commits, 0);
             }
             Err(Halt::Exhausted) => panic!("unexpected exhaustion for {op:?}"),
+            Err(Halt::Failed) => panic!("a host transfer is no assertion: {op:?}"),
         }
     }
     assert_eq!(covered, HOST_ROWS);

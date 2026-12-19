@@ -13,6 +13,7 @@ use crate::launch::{Profile, Script, launched};
 fn rooted(mut fixture: Fixture) -> Fixture {
     fixture.launch_record = encode_record(&RootRecord {
         root: RootKind::Expression,
+        tests: Vec::new(),
     })
     .into_bytes();
     fixture
@@ -312,6 +313,7 @@ mod harness {
     fn no_argument_and_no_input_names_a_root() {
         let record = encode_record(&RootRecord {
             root: RootKind::Expression,
+            tests: Vec::new(),
         });
         let world = b"{format: @hostWorld.v2}";
         // A root given an argument or an input: the failure is the harness's.
@@ -414,6 +416,115 @@ mod harness {
                 line.contains(&format!("more than {NODE_LIMIT} nodes")),
                 "{line}"
             );
+        }
+    }
+
+    /// `fixture` as the object of a table of tests: the functions `tests`.
+    fn tested(mut fixture: Fixture, tests: Vec<u32>) -> Fixture {
+        fixture.launch_record = encode_record(&RootRecord {
+            root: RootKind::Test,
+            tests,
+        })
+        .into_bytes();
+        fixture
+    }
+
+    /// The M1 README, "Harness roots and private observation": a test table
+    /// runs each test in a context of its own, and its frame ends `@returned`
+    /// with status 0 whatever the test did; what the test did is its report,
+    /// and what it writes to standard error names it.
+    #[test]
+    fn a_test_table_reports_each_test_and_ends_returned() {
+        use vibra_host::root_data::TestEnding;
+
+        let at = origin("app/main.vib", 3, 9);
+        for quota in QUOTAS {
+            for (fixture, arguments, ending, diagnostics) in [
+                (
+                    tested(fixture::entry_code(7), vec![0]),
+                    vec![quota],
+                    TestEnding::Passed,
+                    Vec::new(),
+                ),
+                (
+                    tested(fixture::entry_trap(Trap::InvalidHostValue), vec![0]),
+                    vec![quota],
+                    TestEnding::Trap,
+                    vec![FrameDiagnostic::trap(
+                        Trap::InvalidHostValue,
+                        Some(at.clone()),
+                    )],
+                ),
+                (
+                    tested(fixture::deep(100_000), vec![0]),
+                    vec![quota, "65536"],
+                    TestEnding::MemoryExhausted,
+                    vec![FrameDiagnostic::memory_exhausted()],
+                ),
+            ] {
+                let (status, stdout, stderr) = process(&fixture, &arguments, b"");
+                assert_eq!(status, 0, "{stderr:?}");
+                let frame = frame(&stdout);
+                assert_eq!(frame.root, RootKind::Test);
+                assert_eq!(frame.ending, RootEnding::Returned);
+                assert_eq!(frame.diagnostics, []);
+                assert_eq!(frame.payload, None);
+                let table = frame.tests.expect("the reports of the table");
+                assert_eq!(table.table, [0]);
+                let [report] = table.reports.as_slice() else {
+                    panic!("{:?}", table.reports);
+                };
+                assert_eq!(report.ending, ending);
+                assert_eq!(report.diagnostics, diagnostics);
+                assert_eq!(report.failure, None);
+                assert_eq!(report.dispatches, []);
+                if ending == TestEnding::Passed {
+                    assert!(stderr.is_empty(), "{stderr:?}");
+                } else {
+                    let [line] = stderr.as_slice() else {
+                        panic!("{stderr:?}");
+                    };
+                    assert!(line.starts_with("test 0: "), "{line}");
+                }
+            }
+        }
+    }
+
+    /// A table that names a function the program does not have, or one that
+    /// takes an operand, and a test record with no table, are refused before
+    /// any step, as an expression root is.
+    #[test]
+    fn a_test_table_the_harness_does_not_admit_is_refused_before_any_step() {
+        let mut no_table = fixture::entry_code(0);
+        no_table.launch_record = b"{format: @rootRecord.v1 root: @test}".to_vec();
+        for (fixture, fact, found) in [
+            (no_table, "launch record", "bytes whose tests is rejected"),
+            (
+                tested(fixture::entry_code(0), vec![4]),
+                "entry's shape",
+                "a test the program does not have",
+            ),
+            (
+                tested(fixture::entry_declaring_a_parameter(), vec![0]),
+                "entry's shape",
+                "a function that takes operands",
+            ),
+        ] {
+            for quota in QUOTAS {
+                let before = steps();
+                let (status, stdout, stderr) = process(&fixture, &[quota], b"");
+                assert_eq!(status, 1004, "{stderr:?}");
+                assert_eq!(stdout, "");
+                assert_eq!(steps(), before);
+                let [line] = stderr.as_slice() else {
+                    panic!("{stderr:?}");
+                };
+                assert!(
+                    line.starts_with(&format!("@tool.incompatibleArtifact {fact}: ")),
+                    "{line}"
+                );
+                assert!(line.contains(found), "{line}");
+            }
         }
     }
 }

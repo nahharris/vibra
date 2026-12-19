@@ -251,7 +251,9 @@ fn every_row_is_stepped_or_refused_by_name() {
         );
         refused += 1;
     }
-    assert_eq!(refused, CompilerIntrinsic::all().len() - 2);
+    // `u8.equal`, `fs.validNames` and the three assertion rows are stepped.
+    assert_eq!(INTRINSICS.len(), 5);
+    assert_eq!(refused, CompilerIntrinsic::all().len() - INTRINSICS.len());
     assert!(Evaluator::new(&valid_names(&["a"])).is_ok());
     assert!(Evaluator::new(&u8_equal(1, 1)).is_ok());
 }

@@ -168,6 +168,11 @@ forms! {
         OTHER_HOST = "unsupported host operation";
         /// An entry parameter that is a record of grant leaves.
         ENTRY_RECORD = "entry parameter that is a record";
+        /// An `assert.equal` at a type whose values the process does not
+        /// compare: all but `Bool`, `U8`, `Str` and `Void`.
+        OTHER_EQUALITY = "assert.equal of another type";
+        /// A test that takes its `TestWorld`.
+        TEST_WORLD = "test that takes its world";
         /// Packs a list of bytes into the library's byte buffer.
         BYTES_CONSTRUCTOR = "Bytes constructor";
         /// Packs a list of characters into the library's string.
@@ -185,6 +190,8 @@ pub enum Refusal {
     UnsupportedIntrinsic(CompilerIntrinsic),
     /// The specific registry row refused as [`form::OTHER_HOST`].
     UnsupportedHost(HostBinding),
+    /// The type of an `assert.equal` refused as [`form::OTHER_EQUALITY`].
+    UnobservedEquality(Box<Type>),
 }
 
 /// Why a checked program was not lowered.
@@ -222,6 +229,9 @@ impl fmt::Display for Refusal {
                     form::OTHER_HOST,
                     row.symbol()
                 )
+            }
+            Self::UnobservedEquality(ty) => {
+                write!(formatter, "not lowered: {} `{ty}`", form::OTHER_EQUALITY)
             }
         }
     }
@@ -277,10 +287,61 @@ fn lower_counted(
     allocated: impl FnMut(),
 ) -> Result<Program, LowerError> {
     let bodies = program.reachable();
-    preflight(program, &bodies)?;
+    preflight(program, &bodies, Roots::Entry)?;
     let params = entry_params(program, leaves)?;
     let lowered = emit::program(program, &bodies, allocated)?;
     Ok(lowered.with_entry_params(params))
+}
+
+/// Lowers the test table `program`, whose roots are the tests of a workspace
+/// in discovery order, to execution IR whose functions start with one for
+/// each test, in that order: the function of the `n`-th test is `FuncId(n)`.
+/// A test calls an assertion of the `@compiler` registry at the origin of its
+/// call.
+///
+/// # Errors
+///
+/// A refusal, for the first form the walk meets outside the slice in any test
+/// or what one reaches, as for [`lower`]; then [`form::TEST_WORLD`] for the
+/// first test that takes its `TestWorld` and calls no member of it the walk
+/// refused first. [`LowerError::Malformed`] if an invariant of checked IR is
+/// violated.
+pub fn lower_tests(program: &CheckedProgram) -> Result<Program, LowerError> {
+    let bodies = program.reachable();
+    preflight(program, &bodies, Roots::Tests)?;
+    let set = program.module_set();
+    for root in program.roots() {
+        let function = set
+            .functions()
+            .get(*root)
+            .ok_or(LowerError::Malformed("unknown test"))?;
+        if takes_parameters(function.signature.type_info()) {
+            return Err(LowerError::Refused(
+                Refusal::NotLowered(form::TEST_WORLD),
+                function.origin.clone(),
+            ));
+        }
+    }
+    emit::program(program, &bodies, || {})
+}
+
+/// Whether `assert.equal` at `ty` is lowered: whether the process compares two
+/// values of `ty` kind by kind, as the value walk reads them, which is
+/// comparing their canonical encodings. It is so for `Bool`, `U8`, `Str` and
+/// `Void`.
+#[must_use]
+pub fn equality_observes(set: &CheckedModuleSet, ty: &Type) -> bool {
+    layout::observed(set, ty)
+}
+
+/// What the roots of a program are to the walk.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Roots {
+    /// The entry of a binary or of an expression, which takes the grant
+    /// leaves of its caller.
+    Entry,
+    /// Tests, which take their `TestWorld` and nothing else.
+    Tests,
 }
 
 /// The parameters of the entry, each with its leaf's name.
@@ -311,8 +372,12 @@ fn entry_params(
         .collect())
 }
 
-fn preflight(program: &CheckedProgram, bodies: &[Body]) -> Result<(), LowerError> {
-    let mut walk = Walk::new(program, bodies);
+fn preflight(
+    program: &CheckedProgram,
+    bodies: &[Body],
+    roots: Roots,
+) -> Result<(), LowerError> {
+    let mut walk = Walk::new(program, bodies, roots);
     while let Some(item) = walk.next() {
         let reason = match item {
             Ok(name) if form::REFUSED.contains(&name) => Refusal::NotLowered(name),
@@ -341,8 +406,46 @@ pub struct Uses {
 /// hides what comes after it; this goes to the end.
 #[must_use]
 pub fn uses(program: &CheckedProgram) -> Uses {
+    uses_of(program, Roots::Entry)
+}
+
+/// [`uses`] of the test table `program`, as [`lower_tests`] walks it, with
+/// [`form::TEST_WORLD`] when a test takes its `TestWorld`.
+#[must_use]
+pub fn test_uses(program: &CheckedProgram) -> Uses {
+    let mut uses = uses_of(program, Roots::Tests);
+    let set = program.module_set();
+    let takes_world = program.roots().iter().any(|root| {
+        set.functions()
+            .get(*root)
+            .is_some_and(|function| takes_parameters(function.signature.type_info()))
+    });
+    if takes_world {
+        uses.forms.insert(form::TEST_WORLD);
+    }
+    uses
+}
+
+/// The type each call of `assert.equal` in the test table `program` compares
+/// at, with the origin of the call, in the order of the walk: the type at which
+/// the operands of a failure at that origin are rendered.
+#[must_use]
+pub fn equality_types(program: &CheckedProgram) -> Vec<(SourceOrigin, Type)> {
     let bodies = program.reachable();
-    let mut walk = Walk::new(program, &bodies);
+    let mut walk = Walk::new(program, &bodies, Roots::Tests);
+    let mut types = Vec::new();
+    while let Some(item) = walk.step() {
+        if let Item::Equality(ty, origin) = item {
+            types.push((origin.clone(), ty.clone()));
+        }
+        walk.answer(item);
+    }
+    types
+}
+
+fn uses_of(program: &CheckedProgram, roots: Roots) -> Uses {
+    let bodies = program.reachable();
+    let mut walk = Walk::new(program, &bodies, roots);
     let mut uses = Uses::default();
     while let Some(item) = walk.step() {
         if let Item::Row(row) = item {
@@ -361,6 +464,9 @@ pub fn uses(program: &CheckedProgram) -> Uses {
             Some(Err(Refusal::UnsupportedHost(_))) => {
                 uses.forms.insert(form::OTHER_HOST);
             }
+            Some(Err(Refusal::UnobservedEquality(_))) => {
+                uses.forms.insert(form::OTHER_EQUALITY);
+            }
             None => {}
         }
     }
@@ -374,6 +480,9 @@ enum Item<'p> {
     Row(CompilerIntrinsic),
     /// A host row and the type of the member bound to it.
     Host(HostBinding, &'p Type),
+    /// The operand type of a call of `assert.equal`, and the origin of the
+    /// call.
+    Equality(&'p Type, &'p SourceOrigin),
     Node(&'p Node),
 }
 
@@ -382,6 +491,7 @@ enum Item<'p> {
 struct Walk<'p> {
     set: &'p CheckedModuleSet,
     program: &'p CheckedProgram,
+    roots: Roots,
     /// The bodies still to walk, first first: what the entry reaches.
     bodies: std::slice::Iter<'p, Body>,
     /// The items of the bodies walked so far, next last.
@@ -393,10 +503,11 @@ struct Walk<'p> {
 }
 
 impl<'p> Walk<'p> {
-    fn new(program: &'p CheckedProgram, bodies: &'p [Body]) -> Self {
+    fn new(program: &'p CheckedProgram, bodies: &'p [Body], roots: Roots) -> Self {
         Self {
             set: program.module_set(),
             program,
+            roots,
             bodies: bodies.iter(),
             origin: None,
             calls: BTreeMap::new(),
@@ -417,10 +528,12 @@ impl<'p> Walk<'p> {
                     self.origin = Some(
                         self.calls.get(&index).copied().unwrap_or(&function.origin),
                     );
+                    // A test is no entry: it takes its world or nothing, and
+                    // `lower_tests` decides which after the walk.
                     function_items(
                         self.set,
                         function,
-                        index == self.program.entry(),
+                        self.roots == Roots::Entry && index == self.program.entry(),
                         &mut items,
                     );
                 }
@@ -460,6 +573,8 @@ impl<'p> Walk<'p> {
             Item::Host(row, member) => layout::host(self.set, row, member)
                 .is_none()
                 .then_some(Err(Refusal::UnsupportedHost(row))),
+            Item::Equality(ty, _) => (!layout::observed(self.set, ty))
+                .then(|| Err(Refusal::UnobservedEquality(Box::new(ty.clone())))),
             Item::Node(node) => {
                 self.open(node);
                 None
@@ -823,9 +938,19 @@ fn call_items<'p>(
 ) {
     match target {
         CallTarget::Direct {
-            function: _,
-            type_arguments: _,
-        } => items.extend([Item::Form(form::CALL_TARGET_DIRECT), Item::Form(call)]),
+            function,
+            type_arguments,
+        } => {
+            items.extend([Item::Form(form::CALL_TARGET_DIRECT), Item::Form(call)]);
+            // An assertion is applied at the call, which compares at the type
+            // the call names.
+            if assertion(program.module_set(), *function)
+                == Some(CompilerIntrinsic::AssertEqual)
+                && let Some(ty) = type_arguments.first()
+            {
+                items.push(Item::Equality(ty, origin));
+            }
+        }
         CallTarget::Value(callee) => items.extend([
             Item::Form(form::CALL_TARGET_VALUE),
             Item::Form(call),
@@ -845,6 +970,24 @@ fn call_items<'p>(
             }
             None => items.push(Item::Form(form::DYNAMIC_CONTRACT)),
         }
+    }
+}
+
+/// The assertion row the function `function` of `set` is bound to, if it is
+/// bound to one.
+fn assertion(set: &CheckedModuleSet, function: usize) -> Option<CompilerIntrinsic> {
+    match set.functions().get(function).map(|function| &function.body) {
+        Some(FunctionBody::Intrinsic { intrinsic, .. })
+            if matches!(
+                intrinsic,
+                CompilerIntrinsic::AssertTrue
+                    | CompilerIntrinsic::AssertFalse
+                    | CompilerIntrinsic::AssertEqual
+            ) =>
+        {
+            Some(*intrinsic)
+        }
+        _ => None,
     }
 }
 
@@ -1092,9 +1235,10 @@ mod tests {
         })
         .unwrap();
         let program = CheckedProgram::for_entry(set, 0).unwrap();
-        let forms: Vec<&str> = Walk::new(&program, &program.reachable())
-            .collect::<Result<_, _>>()
-            .unwrap();
+        let forms: Vec<&str> =
+            Walk::new(&program, &program.reachable(), super::Roots::Entry)
+                .collect::<Result<_, _>>()
+                .unwrap();
         assert_eq!(
             forms,
             [
@@ -1208,7 +1352,8 @@ mod tests {
         .unwrap();
         let program = CheckedProgram::for_entry(set, 1).unwrap();
         let reached = program.reachable();
-        let mut walk = Walk::new(&program, &reached).collect::<Vec<_>>();
+        let mut walk =
+            Walk::new(&program, &reached, super::Roots::Entry).collect::<Vec<_>>();
         assert_eq!(
             walk.pop(),
             Some(Err(super::Refusal::UnsupportedIntrinsic(

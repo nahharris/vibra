@@ -18,11 +18,15 @@ use super::{block, entry, function, program, rejected, ret};
 
 const BYTE: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I32);
 const BOOL: ValueClass = ValueClass::Scalar(ScalarClass::I32);
+const VOID: ValueClass = ValueClass::Scalar(ScalarClass::I32);
 
 /// What the registry and the cell layout say of each row with a rule, written
 /// here by hand and not read from the crate: `fs.validNames` is
-/// `Fn({List(Str)} Bool)` and `u8.equal` is `Fn({U8 U8} Bool)`; a `List` is a
-/// reference, a `U8` an `I32` cell, and a `Bool` an `I32` cell of `0` or `1`.
+/// `Fn({List(Str)} Bool)`, `u8.equal` is `Fn({U8 U8} Bool)`, `assert.true` and
+/// `assert.false` are `Fn({Bool} Void)`, and `assert.equal` is
+/// `Fn({T T} Void)` for an encodable `T`; a `List` is a reference, a `U8` an
+/// `I32` cell, a `Bool` an `I32` cell of `0` or `1`, a `Void` the `I32` zero,
+/// and an encodable value any cell that is no plan.
 ///
 /// A row of `INTRINSIC_ROWS` this table does not name stops every test of
 /// this file, so a row cannot gain a rule without its programs.
@@ -30,6 +34,8 @@ fn owed(row: CompilerIntrinsic) -> (Vec<ExpectedClass>, ValueClass) {
     match row.symbol().as_str() {
         "fs.validNames" => (vec![ExpectedClass::Ref], BOOL),
         "u8.equal" => (vec![BYTE, BYTE], BOOL),
+        "assert.true" | "assert.false" => (vec![BYTE], VOID),
+        "assert.equal" => (vec![ExpectedClass::Value, ExpectedClass::Value], VOID),
         other => panic!("`{other}` has a rule and no programs in this suite"),
     }
 }
@@ -56,15 +62,23 @@ fn value(slot: u32, class: ValueClass) -> Inst {
 fn fitting(class: ExpectedClass) -> ValueClass {
     match class {
         ExpectedClass::Scalar(class) => ValueClass::Scalar(class),
-        ExpectedClass::IntScalar => ValueClass::Scalar(ScalarClass::I32),
+        ExpectedClass::IntScalar | ExpectedClass::Value => {
+            ValueClass::Scalar(ScalarClass::I32)
+        }
         ExpectedClass::Ref | ExpectedClass::Object | ExpectedClass::Plan => {
             ValueClass::Ref
         }
     }
 }
 
-/// The value classes that violate `class`: every class but the one owed.
+/// The value classes that violate `class`: every class but the one owed. A
+/// value of any class but a plan fits [`ExpectedClass::Value`], and `value`
+/// makes no plan, so none of them violates it: see
+/// [`a_plan_is_no_operand_of_assert_equal`].
 fn unfitting(class: ExpectedClass) -> Vec<ValueClass> {
+    if class == ExpectedClass::Value {
+        return Vec::new();
+    }
     [
         ValueClass::Scalar(ScalarClass::I32),
         ValueClass::Scalar(ScalarClass::I64),
@@ -230,22 +244,23 @@ fn atk_native_verify_intrinsic() {
 
             // The class is the value's, wherever it was written: a scalar
             // moved into the operand's slot is still a scalar.
-            let wrong = unfitting(*class)[0];
-            let mut setup = case.operands();
-            setup[position] = value(case.spare(), wrong);
-            setup.push(Inst::Move {
-                dst: slot,
-                src: Slot(case.spare()),
-            });
-            assert_rejected(
-                &case.program(setup, case.args()),
-                &VerifyErrorKind::ClassMismatch {
-                    slot,
-                    expected: *class,
-                    found: wrong,
-                },
-                &format!("{name}: a moved {wrong:?} at operand {position}"),
-            );
+            if let Some(&wrong) = unfitting(*class).first() {
+                let mut setup = case.operands();
+                setup[position] = value(case.spare(), wrong);
+                setup.push(Inst::Move {
+                    dst: slot,
+                    src: Slot(case.spare()),
+                });
+                assert_rejected(
+                    &case.program(setup, case.args()),
+                    &VerifyErrorKind::ClassMismatch {
+                        slot,
+                        expected: *class,
+                        found: wrong,
+                    },
+                    &format!("{name}: a moved {wrong:?} at operand {position}"),
+                );
+            }
 
             // A consumed operand reused: the operand was moved away, so its
             // slot is empty where the instruction reads it.
@@ -398,9 +413,18 @@ fn an_operand_class_is_owed_by_the_caller_of_a_function_that_passes_its_paramete
 /// registry, and each rule is what the registry's signature and the cell
 /// layout give.
 #[test]
-fn the_rows_with_a_rule_are_the_two_of_the_slice() {
+fn the_rows_with_a_rule_are_those_of_the_slice() {
     let symbols: Vec<String> = INTRINSIC_ROWS.iter().map(|row| row.symbol()).collect();
-    assert_eq!(symbols, ["fs.validNames", "u8.equal"]);
+    assert_eq!(
+        symbols,
+        [
+            "fs.validNames",
+            "u8.equal",
+            "assert.true",
+            "assert.false",
+            "assert.equal"
+        ]
+    );
     for row in CompilerIntrinsic::all() {
         assert_eq!(
             intrinsic_rule(row).is_some(),
@@ -522,4 +546,54 @@ fn a_registered_row_without_a_rule_is_checked_for_occupancy_only() {
         &VerifyErrorKind::WriteOfFull(Slot(0)),
         "a full destination",
     );
+}
+
+/// `assert.equal` compares two values of one encodable type, which may be of
+/// any class but a plan: a plan at either operand is rejected as a reference
+/// where a value is owed, and a scalar beside a list is accepted.
+#[test]
+fn a_plan_is_no_operand_of_assert_equal() {
+    let with = |plan_at: Option<usize>| {
+        let mut insts = vec![
+            value(0, ValueClass::Scalar(ScalarClass::I32)),
+            value(1, ValueClass::Ref),
+        ];
+        if let Some(position) = plan_at {
+            insts[position] = Inst::Plan {
+                dst: Slot(slot_of(position)),
+                function: FuncId(1),
+                captures: Vec::new(),
+            };
+        }
+        insts.push(Inst::Intrinsic {
+            dst: Slot(2),
+            intrinsic: CompilerIntrinsic::AssertEqual,
+            args: vec![Slot(0), Slot(1)],
+            origin: OriginId::NONE,
+        });
+        program(vec![
+            function(0, false, 3, vec![block(insts, ret(2))]),
+            function(
+                0,
+                false,
+                1,
+                vec![block(
+                    vec![value(0, ValueClass::Scalar(ScalarClass::I32))],
+                    ret(0),
+                )],
+            ),
+        ])
+    };
+    assert_accepted(&with(None), "a scalar and a list");
+    for position in [0, 1] {
+        assert_rejected(
+            &with(Some(position)),
+            &VerifyErrorKind::ClassMismatch {
+                slot: Slot(slot_of(position)),
+                expected: ExpectedClass::Value,
+                found: ValueClass::Ref,
+            },
+            &format!("a plan at operand {position}"),
+        );
+    }
 }

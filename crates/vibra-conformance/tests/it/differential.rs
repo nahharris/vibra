@@ -984,7 +984,7 @@ fn atk_differential_no_regeneration() {
                         ConformanceOperation::Interpret => {
                             id == "V2-TYPE-INFER-literal-suffix"
                         }
-                        _ => true,
+                        _ => id == "V2-PROJECT-test-order",
                     }
             })
             .expect("probe case for operation");
@@ -994,17 +994,10 @@ fn atk_differential_no_regeneration() {
                 .expect("observe runs");
             let expected = match (native_target(), operation) {
                 (Err(reason), _) => Observed::Missing(reason.to_owned()),
-                (
-                    Ok(_),
-                    ConformanceOperation::WorkspaceRun
-                    | ConformanceOperation::Interpret,
-                ) => {
+                (Ok(_), _) => {
                     assert!(observed.document().is_some(), "{observed:?}");
                     continue;
                 }
-                (Ok(_), _) => Observed::Unavailable(format!(
-                    "the native executor does not run operation `{operation}`"
-                )),
             };
             assert_eq!(observed, expected, "{operation} at {quota}");
         }
@@ -2031,16 +2024,22 @@ fn stale_cells(
 }
 
 /// The name the lowering's list gives a refusal, without the registry row
-/// that the two kinds of unsupported row add.
+/// that the two kinds of unsupported row add or the type an unobserved
+/// equality adds.
 fn refused_form(reason: &str) -> Option<&'static str> {
+    const NAMED: [&str; 3] = [
+        form::OTHER_INTRINSIC,
+        form::OTHER_HOST,
+        form::OTHER_EQUALITY,
+    ];
     let reason = reason.strip_prefix("not lowered: ")?;
     form::REFUSED
         .iter()
         .copied()
         .find(|&name| match reason.strip_prefix(name) {
-            Some("") => ![form::OTHER_INTRINSIC, form::OTHER_HOST].contains(&name),
+            Some("") => !NAMED.contains(&name),
             Some(row) => {
-                [form::OTHER_INTRINSIC, form::OTHER_HOST].contains(&name)
+                NAMED.contains(&name)
                     && row.strip_prefix(' ').is_some_and(|row| !row.is_empty())
             }
             None => false,
@@ -2049,6 +2048,10 @@ fn refused_form(reason: &str) -> Option<&'static str> {
 
 /// How the answer of a root starts whose result type is not rendered yet.
 const NOT_OBSERVED: &str = "not observed: a result of type ";
+
+/// How the answer of a table of tests starts one of whose tests is
+/// unavailable.
+const UNAVAILABLE_TEST: &str = "the test `";
 
 /// Every row of the parity inventory on the stepper is a match, a refusal by
 /// a name of the lowering's own list, or a root whose result type is not
@@ -2078,6 +2081,13 @@ fn the_whole_corpus_is_classified() {
                     ConformanceOperation::Interpret => assert!(
                         refused_form(reason).is_some()
                             || reason.starts_with(NOT_OBSERVED),
+                        "{id}: {reason}"
+                    ),
+                    // A table of tests is refused whole when one of its
+                    // tests is unavailable or reaches a refused form.
+                    ConformanceOperation::WorkspaceTest => assert!(
+                        refused_form(reason).is_some()
+                            || reason.starts_with(UNAVAILABLE_TEST),
                         "{id}: {reason}"
                     ),
                     _ => assert_eq!(

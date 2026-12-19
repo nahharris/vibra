@@ -23,8 +23,9 @@
 //!   routines are nevertheless memory-safe when the rule is broken.
 //! - No routine panics or unwinds. A routine answers `STATUS_CONTINUE` when it
 //!   completed, [`STATUS_TRAP`] when a trap was recorded, and
-//!   [`STATUS_EXHAUSTED`] at the host event. Exceptions are documented on the
-//!   routine.
+//!   [`STATUS_EXHAUSTED`] at the host event, and [`nexus_intrinsic`] answers
+//!   [`STATUS_FAILED`] when an assertion did not hold. Exceptions are
+//!   documented on the routine.
 //!
 //! # The list
 //!
@@ -47,7 +48,8 @@ use vibra_nexus::{Cell, Context, Halt};
 use crate::abi::{
     CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, KIND_LIST, KIND_RECORD, KIND_TUPLE,
     KIND_VARIANT, KIND_WRAPPER, NexusContext, STATUS_CONTINUE, STATUS_DONE,
-    STATUS_EXHAUSTED, STATUS_PROCEED, STATUS_TRAP, decode_scalar_op, trap_of_number,
+    STATUS_EXHAUSTED, STATUS_FAILED, STATUS_PROCEED, STATUS_TRAP, decode_scalar_op,
+    trap_of_number,
 };
 use crate::admission::{ConstantData, FunctionInfo, Image};
 
@@ -178,7 +180,7 @@ pub const ROUTINES: &[Routine] = &[
     },
     Routine {
         name: "nexus_intrinsic",
-        signature: "uint32_t nexus_intrinsic(NexusContext *, uint32_t row, const uint32_t *operands, uint32_t count, uint32_t dst)",
+        signature: "uint32_t nexus_intrinsic(NexusContext *, uint32_t row, const uint32_t *operands, uint32_t count, uint32_t dst, uint32_t origin)",
         methods: &["intrinsic"],
     },
     Routine {
@@ -229,6 +231,7 @@ const fn halt_status(halt: Halt) -> u32 {
     match halt {
         Halt::Trap => STATUS_TRAP,
         Halt::Exhausted => STATUS_EXHAUSTED,
+        Halt::Failed => STATUS_FAILED,
     }
 }
 
@@ -806,6 +809,9 @@ pub unsafe extern "C" fn nexus_op(
 /// in [`INTRINSICS`]. A number past that list, an operand count that is not
 /// the row's, an operand that is no value of the row's parameter, and a `dst`
 /// that holds anything but the 32-bit zero an empty slot holds are defects.
+/// `origin` is the origin ordinal of the call, which the failure of an
+/// assertion row records; an assertion that does not hold answers
+/// [`STATUS_FAILED`].
 ///
 /// # Safety
 ///
@@ -817,6 +823,7 @@ pub unsafe extern "C" fn nexus_intrinsic(
     operands: *const u32,
     count: u32,
     dst: u32,
+    origin: u32,
 ) -> u32 {
     routine(ctx, |session| {
         let operands = session.operands(operands, count)?;
@@ -825,7 +832,8 @@ pub unsafe extern "C" fn nexus_intrinsic(
             return Err(session.defect());
         };
         let dst = session.empty(dst)?;
-        session.ctx.intrinsic(row, operands, dst)?;
+        let origin = session.origin(origin)?;
+        session.ctx.intrinsic(row, operands, dst, origin)?;
         Ok(STATUS_CONTINUE)
     })
 }

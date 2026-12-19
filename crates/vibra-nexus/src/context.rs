@@ -112,6 +112,20 @@ pub struct Trap {
     pub origin: u32,
 }
 
+/// An assertion that did not hold, as the context records it: the row, the
+/// ordinal of its origin, and, for `assert.equal`, the structural trees of its
+/// two operands, expected first, as [`crate::tree::walk`] reads them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Failure {
+    /// The assertion row.
+    pub row: vibra_ir::external::CompilerIntrinsic,
+    /// The origin ordinal in the program's origin table, `0` for no origin.
+    pub origin: u32,
+    /// The trees of the two operands of `assert.equal`; `None` for the other
+    /// two rows, which have one operand and no value to show.
+    pub operands: Option<(crate::tree::Tree, crate::tree::Tree)>,
+}
+
 /// Why a transfer did not complete. The detail is recorded in the context.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Halt {
@@ -119,6 +133,9 @@ pub enum Halt {
     Trap,
     /// The memory limit was reached: the host event.
     Exhausted,
+    /// An assertion did not hold: the failure was recorded. Only the body of
+    /// a test holds an assertion, and the failure ends that test alone.
+    Failed,
 }
 
 /// Counters a test or a baseline reads. They have no effect on a run.
@@ -165,6 +182,7 @@ pub struct Context<'h> {
     grants: Vec<GrantToken>,
     result: Cell,
     trap: Option<Trap>,
+    failure: Option<Failure>,
     /// The authority a host operation of this context passes.
     broker: &'h mut dyn HostContext,
     /// An await's ordinal names the source span sent to the broker.
@@ -206,6 +224,7 @@ impl<'h> Context<'h> {
             grants: Vec::new(),
             result: Cell::EMPTY,
             trap: None,
+            failure: None,
             broker: host,
             origins: Vec::new(),
             types: TypeTable::default(),
@@ -340,6 +359,21 @@ impl<'h> Context<'h> {
 
     pub(crate) const fn note_yield(&mut self) {
         self.stats.yields = self.stats.yields.saturating_add(1);
+    }
+
+    /// The assertion that stopped the program, if one did.
+    #[must_use]
+    pub const fn failure(&self) -> Option<&Failure> {
+        self.failure.as_ref()
+    }
+
+    /// Records the failure of an assertion and answers the halt that reports
+    /// it. Nothing runs after it, so a context records one at most.
+    pub fn fail(&mut self, failure: Failure) -> Halt {
+        if self.failure.is_none() && self.trap.is_none() {
+            self.failure = Some(failure);
+        }
+        Halt::Failed
     }
 
     /// Records a trap and answers the halt that reports it.

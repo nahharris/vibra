@@ -34,6 +34,20 @@ pub(super) fn is_bool(set: &CheckedModuleSet, ty: &Type) -> bool {
     set.library().arguments_of(Library::Bool, ty).is_some()
 }
 
+/// Whether the process compares two values of `ty` kind by kind, as the
+/// value walk reads them, and so as their canonical encodings compare: `U8`,
+/// `Void`, and the library's `Bool` and `Str`.
+pub(super) fn observed(set: &CheckedModuleSet, ty: &Type) -> bool {
+    match ty {
+        Type::U8 | Type::Void => true,
+        Type::Declared(id, arguments) if arguments.is_empty() => matches!(
+            set.library().library_of(id),
+            Some(Library::Bool | Library::Str)
+        ),
+        _ => false,
+    }
+}
+
 pub(super) fn definition<'a>(
     set: &'a CheckedModuleSet,
     ty: &Type,

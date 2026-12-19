@@ -211,9 +211,11 @@ fn intrinsic_calls(
             }
             let (arguments, _) = rest.split_once(')')?;
             let passed: Vec<&str> = arguments.split(", ").collect();
-            let [_ctx, row, operands, count, dst] = passed.as_slice() else {
-                panic!("`{line}` does not pass a row, a list, a count, and a slot");
+            let [_ctx, row, operands, count, dst, origin] = passed.as_slice() else {
+                panic!("`{line}` does not pass a row, a list, a count, a slot and an origin");
             };
+            // The origin is a constant ordinal, 0 for a row that has none.
+            constant(origin, line);
             let global = addresses
                 .get(operands)
                 .unwrap_or_else(|| panic!("`{operands}` is no address: {line}"));

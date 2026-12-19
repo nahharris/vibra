@@ -104,11 +104,15 @@ pub enum ExpectedClass {
     Object,
     /// A reference to a plan. Unknown references are checked on transfer.
     Plan,
+    /// A value that can be compared: a scalar of any class, or a reference to
+    /// an object that is no plan.
+    Value,
 }
 
 impl ExpectedClass {
     const fn mask(self) -> ClassMask {
         match self {
+            Self::Value => ClassMask::VALUE,
             Self::Scalar(class) => ClassMask::from_scalar(class),
             Self::IntScalar => ClassMask::INT_SCALAR,
             Self::Object => ClassMask::OBJECT,
@@ -429,6 +433,8 @@ impl ClassMask {
     const PLAN: Self = Self(1 << 5);
     const REF: Self = Self(Self::OBJECT.0 | Self::PLAN.0);
     const INT_SCALAR: Self = Self(Self::I32.0 | Self::I64.0);
+    const VALUE: Self =
+        Self(Self::I32.0 | Self::I64.0 | Self::F32.0 | Self::F64.0 | Self::OBJECT.0);
     const ALL: Self =
         Self(Self::I32.0 | Self::I64.0 | Self::F32.0 | Self::F64.0 | Self::REF.0);
 
