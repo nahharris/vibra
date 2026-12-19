@@ -67,6 +67,21 @@ pub use verify::{
     ExpectedClass, ValueClass, Verified, VerifyError, VerifyErrorKind, verified, verify,
 };
 
+/// The rows of [`INTRINSIC_ROWS`]: the two of the slice, the three assertion
+/// rows, then the integer rows listed by type.
+macro_rules! integer_rows {
+    ($($integer:ident: $($op:ident)*;)*) => {
+        &[
+            CompilerIntrinsic::FsValidNames,
+            CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Equal),
+            CompilerIntrinsic::AssertTrue,
+            CompilerIntrinsic::AssertFalse,
+            CompilerIntrinsic::AssertEqual,
+            $($(CompilerIntrinsic::Integer(IntegerType::$integer, IntegerOp::$op),)*)*
+        ]
+    };
+}
+
 /// The rows of the `@compiler` registry whose [`Inst::Intrinsic`] has a rule:
 /// [`verify`] checks the operand count and the cell class of each operand of
 /// one of these rows, and knows the class of its result.
@@ -76,13 +91,24 @@ pub use verify::{
 /// is known of its operand count or of a cell class. An executor that has no
 /// implementation of a row rejects a program that holds it before running
 /// any of it.
-pub const INTRINSIC_ROWS: &[CompilerIntrinsic] = &[
-    CompilerIntrinsic::FsValidNames,
-    CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Equal),
-    CompilerIntrinsic::AssertTrue,
-    CompilerIntrinsic::AssertFalse,
-    CompilerIntrinsic::AssertEqual,
-];
+///
+/// The list keeps the position of every row it held before: a row is added at
+/// its end, so the number generated code passes for a row never changes.
+/// After `fs.validNames`, `u8.equal` and the three assertion rows come the plain
+/// integer rows of `docs/spec/06-runtime.md`, "Integer operations", for each
+/// type of [`IntegerType::ALL`] in order: `add`, `sub`, `mul`, `neg` for a signed
+/// type, `shiftLeft`, `shiftRight`, `equal` (but for `U8`, listed already) and
+/// `compare`.
+pub const INTRINSIC_ROWS: &[CompilerIntrinsic] = integer_rows! {
+    I8: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
+    I16: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
+    I32: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
+    I64: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
+    U8: Add Sub Mul ShiftLeft ShiftRight Compare;
+    U16: Add Sub Mul ShiftLeft ShiftRight Equal Compare;
+    U32: Add Sub Mul ShiftLeft ShiftRight Equal Compare;
+    U64: Add Sub Mul ShiftLeft ShiftRight Equal Compare;
+};
 
 /// What [`verify`] requires of an [`Inst::Intrinsic`] over one row of
 /// [`INTRINSIC_ROWS`], and what it knows of the result.
@@ -91,27 +117,31 @@ pub struct IntrinsicRule {
     /// The cell class of each operand, in the registry's parameter order. Its
     /// length is the operand count.
     pub operands: &'static [ExpectedClass],
-    /// The cell class of the result.
-    pub result: ValueClass,
+    /// The class of the cell the row writes: a scalar class, or
+    /// [`ExpectedClass::Object`] for a reference to an object that is no plan.
+    pub result: ExpectedClass,
 }
 
 /// The rule of `row`, and `None` for a row outside [`INTRINSIC_ROWS`].
 ///
-/// A `Bool` is an `I32` cell holding `0` or `1`, a `U8` an `I32` cell holding
-/// the value zero-extended, a `Void` the `I32` zero, and a `List` a reference.
+/// A `Bool` is an `I32` cell holding `0` or `1`, a `Void` the `I32` zero, and a
+/// `List` a reference. An integer type of at most 32 bits is an `I32` cell and a
+/// 64-bit one an `I64` cell; the amount of a shift is a `U32`, so an `I32` cell. An
+/// `Ordering` is a reference to the object of its case, which has no cell.
 ///
 /// The three assertion rows end the running test when they do not hold, and
 /// answer `Void` when they do. `assert.equal` compares two values of one
 /// checked type, which may be of any class but a plan.
 #[must_use]
 pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
-    const BYTE: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I32);
-    const BOOL: ValueClass = ValueClass::Scalar(ScalarClass::I32);
-    const VOID: ValueClass = ValueClass::Scalar(ScalarClass::I32);
+    const W32: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I32);
+    const W64: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I64);
+    const BOOL: ExpectedClass = W32;
+    const VOID: ExpectedClass = W32;
     match row {
         CompilerIntrinsic::AssertTrue | CompilerIntrinsic::AssertFalse => {
             Some(IntrinsicRule {
-                operands: &[BYTE],
+                operands: &[W32],
                 result: VOID,
             })
         }
@@ -123,11 +153,25 @@ pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
             operands: &[ExpectedClass::Ref],
             result: BOOL,
         }),
-        CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Equal) => {
-            Some(IntrinsicRule {
-                operands: &[BYTE, BYTE],
-                result: BOOL,
-            })
+        CompilerIntrinsic::Integer(integer, op) => {
+            let wide = integer.bits() == 64;
+            let (value, pair, amount): (_, &[ExpectedClass], &[ExpectedClass]) = if wide
+            {
+                (W64, &[W64, W64], &[W64, W32])
+            } else {
+                (W32, &[W32, W32], &[W32, W32])
+            };
+            let (operands, result): (&[ExpectedClass], _) = match op {
+                IntegerOp::Add | IntegerOp::Sub | IntegerOp::Mul => (pair, value),
+                IntegerOp::Neg if integer.is_signed() => {
+                    (if wide { &[W64] } else { &[W32] }, value)
+                }
+                IntegerOp::ShiftLeft | IntegerOp::ShiftRight => (amount, value),
+                IntegerOp::Equal => (pair, BOOL),
+                IntegerOp::Compare => (pair, ExpectedClass::Object),
+                _ => return None,
+            };
+            Some(IntrinsicRule { operands, result })
         }
         _ => None,
     }

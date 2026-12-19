@@ -15,8 +15,7 @@ use vibra_exec::{
     Block, BlockId, Callee, ConstId, Constant, ExpectedClass, FuncId, Function,
     GlobalId, INTRINSIC_ROWS, Inst, InstKind, ObjectKind, OriginId, Program, RULES,
     ScalarClass, ScalarOp, Slot, Terminator, TypeForm, TypeHead, TypeInterner,
-    TypeNode, TypeRef, ValueClass, VerifyErrorKind, intrinsic_rule, resolve_type,
-    verify,
+    TypeNode, TypeRef, VerifyErrorKind, intrinsic_rule, resolve_type, verify,
 };
 use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
 use vibra_ir::{SourceOrigin, Trap};
@@ -370,11 +369,11 @@ fn ruled_intrinsic(body: &mut Body, context: &Context, rng: &mut Rng) {
             args,
             origin: context.origin(rng),
         });
+        // The model holds no plan, so a reference it writes is an object.
         let class = match rule.result {
-            ValueClass::Scalar(class) => FuzzClass::Scalar(class),
-            ValueClass::Ref => FuzzClass::Ref,
-            // No row answers a descriptor, and the model writes none.
-            ValueClass::Type => return,
+            ExpectedClass::Scalar(class) => FuzzClass::Scalar(class),
+            ExpectedClass::Object => FuzzClass::Ref,
+            other => panic!("no rule writes {other:?}"),
         };
         body.set(dst, Some(class));
     }

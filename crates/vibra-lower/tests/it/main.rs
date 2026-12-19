@@ -34,8 +34,8 @@ use std::collections::BTreeSet;
 use vibra_ir::{CheckedProgram, Expr, MatchArm, Pattern, Type};
 use vibra_lower::{LowerError, Refusal, form, lower};
 
-use crate::fixtures::{function, int, node, signature};
-use crate::programs::{main_function, parts, program};
+use crate::fixtures::{function, node, signature};
+use crate::programs::{lit, main_function, parts, program};
 
 fn reason(error: LowerError) -> Refusal {
     let LowerError::Refused(reason, _) = error else {
@@ -88,7 +88,7 @@ const NEVER_FIRST: [(&str, &str); 9] = [
 ];
 
 /// Every program whose first form we can construct. If that form is
-/// admitted, check the exact later refusal (these fixtures use I32).
+/// admitted, check the exact later refusal (these fixtures use `Char`, whose literal the slice refuses).
 #[test]
 fn first_forms_and_refusals() {
     let programs = programs::first_forms();
@@ -100,13 +100,11 @@ fn first_forms_and_refusals() {
             continue;
         }
         if *name == form::INTRINSIC {
-            use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
             assert_eq!(
                 lower(program).map_err(reason),
-                Err(Refusal::UnsupportedIntrinsic(CompilerIntrinsic::Integer(
-                    IntegerType::I32,
-                    IntegerOp::Equal
-                )))
+                Err(Refusal::UnsupportedIntrinsic(
+                    vibra_ir::external::CompilerIntrinsic::CharToU32
+                ))
             );
             continue;
         }
@@ -158,13 +156,13 @@ const SUBFORMS: [&str; 16] = [
     form::STR_CONSTRUCTOR,
 ];
 
-/// A program whose first reachable form is an I32 literal is refused for the
+/// A program whose first reachable form is a `Char` literal is refused for the
 /// literal, and for nothing after it.
 #[test]
 fn the_refusal_is_the_first_form() {
-    let literal_then_match = node(Expr::Sequence(vec![int(1), a_match()]));
+    let literal_then_match = node(Expr::Sequence(vec![lit(1), a_match()]));
     assert_eq!(
-        refusal(&program(parts(), main_function(Type::I32, int(1), 0))),
+        refusal(&program(parts(), main_function(Type::Char, lit(1), 0))),
         form::OTHER_LITERAL
     );
     // The sequence is met before the literal it holds, and the literal
@@ -172,7 +170,7 @@ fn the_refusal_is_the_first_form() {
     assert_eq!(
         refusal(&program(
             parts(),
-            main_function(Type::I32, literal_then_match, 0)
+            main_function(Type::Char, literal_then_match, 0)
         )),
         form::OTHER_LITERAL
     );
@@ -181,33 +179,33 @@ fn the_refusal_is_the_first_form() {
 /// `match 0 { 0 => 1, _ => 2 }`.
 fn a_match() -> vibra_ir::Node {
     node(Expr::Match {
-        subject: Box::new(int(0)),
+        subject: Box::new(lit(0)),
         arms: vec![
             MatchArm {
                 pattern: Pattern::Literal(
-                    vibra_ir::Constant::new(Type::I32, vibra_ir::Value::I32(0))
+                    vibra_ir::Constant::new(Type::Char, vibra_ir::Value::Char('0'))
                         .unwrap(),
                 ),
-                body: int(1),
+                body: lit(1),
             },
             MatchArm {
                 pattern: Pattern::Discard,
-                body: int(2),
+                body: lit(2),
             },
         ],
-        value_type: Type::I32,
+        value_type: Type::Char,
     })
 }
 
 /// `match 0 { _ => 1 }`.
 fn a_one_arm_match() -> vibra_ir::Node {
     node(Expr::Match {
-        subject: Box::new(int(0)),
+        subject: Box::new(lit(0)),
         arms: vec![MatchArm {
             pattern: Pattern::Discard,
-            body: int(1),
+            body: lit(1),
         }],
-        value_type: Type::I32,
+        value_type: Type::Char,
     })
 }
 
@@ -221,13 +219,13 @@ fn unreachable_forms_do_not_refuse() {
         let mut parts = parts();
         parts.functions.push(function(
             "unreachable",
-            signature(Vec::new(), Type::I32),
+            signature(Vec::new(), Type::Char),
             a_match(),
             0,
         ));
         parts
     };
-    let literal_entry = program(beside(), main_function(Type::I32, int(1), 0));
+    let literal_entry = program(beside(), main_function(Type::Char, lit(1), 0));
     assert_eq!(refusal(&literal_entry), form::OTHER_LITERAL);
 
     let set = literal_entry.module_set().clone();
@@ -268,22 +266,22 @@ fn slice_irrefutable_let_is_a_one_arm_match_distinguished_from_multi_arm_match()
         arms[0].pattern
     );
 
-    let one_arm = program(parts(), main_function(Type::I32, a_one_arm_match(), 0));
-    let two_arm = program(parts(), main_function(Type::I32, a_match(), 0));
+    let one_arm = program(parts(), main_function(Type::Char, a_one_arm_match(), 0));
+    let two_arm = program(parts(), main_function(Type::Char, a_match(), 0));
     let refutable_one_arm = program(
         parts(),
         main_function(
-            Type::I32,
+            Type::Char,
             node(Expr::Match {
-                subject: Box::new(int(0)),
+                subject: Box::new(lit(0)),
                 arms: vec![MatchArm {
                     pattern: Pattern::Literal(
-                        vibra_ir::Constant::new(Type::I32, vibra_ir::Value::I32(0))
+                        vibra_ir::Constant::new(Type::Char, vibra_ir::Value::Char('0'))
                             .unwrap(),
                     ),
-                    body: int(1),
+                    body: lit(1),
                 }],
-                value_type: Type::I32,
+                value_type: Type::Char,
             }),
             0,
         ),

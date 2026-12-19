@@ -156,7 +156,8 @@ forms! {
         CONSTRUCTION_DICT = "Construction::Dict";
         /// A call of a callable value.
         CALL_TARGET_VALUE = "CallTarget::Value";
-        /// A constant with a value outside the supported layouts.
+        /// A constant with a value outside the supported layouts: other than a
+        /// Bool, an integer, a Str, Void, or a case, list or wrapper of those.
         OTHER_LITERAL = "other literal";
         /// A pattern outside the discard, binding, tuple, record, case and
         /// wrapper fragment: a literal or constant, a list, or a packed
@@ -1347,11 +1348,9 @@ mod tests {
                 // The module value it reads, then the functions it enters, by
                 // index.
                 form::LITERAL,
-                form::OTHER_LITERAL,
                 form::VARIABLE,
                 form::BODY_EXPR,
                 form::LITERAL,
-                form::OTHER_LITERAL,
                 form::BODY_EXPR,
             ]
         );
@@ -1461,9 +1460,7 @@ mod tests {
                 form::CONSTRUCTION_TUPLE,
                 form::CONSTRUCT,
                 form::LITERAL,
-                form::OTHER_LITERAL,
                 form::LITERAL,
-                form::OTHER_LITERAL,
                 form::LET,
                 // The call of the closure: its target, the call, then the
                 // closure with its capture, its default, and its body.
@@ -1471,17 +1468,14 @@ mod tests {
                 form::CALL,
                 form::CLOSURE,
                 form::LITERAL,
-                form::OTHER_LITERAL,
                 form::LITERAL,
-                form::OTHER_LITERAL,
                 form::CAPTURED,
                 form::LITERAL,
-                form::OTHER_LITERAL,
                 form::DEFAULT,
                 form::CALL_TARGET_DIRECT,
                 form::TAIL_CALL,
+                // A list constant of integers is a literal of the slice.
                 form::LITERAL,
-                form::OTHER_LITERAL,
                 form::BODY_EXPR,
                 // The function the entry enters.
                 form::BODY_INTRINSIC,

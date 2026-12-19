@@ -245,17 +245,25 @@ fn a_root_of_another_value_differs_inside_the_document() {
 fn a_refused_form_and_an_unsupported_result_type_are_named() {
     let literal = with_result(
         "V2-RUNTIME-root-refused",
-        "fn main returns r: I32 do return 7i32 endfn\n",
-        "{format: @value.v2 typeInfo: @i32 value: 7i32}",
+        "fn main returns r: U8 do let c be 'a' endlet return 7u8 endfn\n",
+        U8_SEVEN,
     );
     let reason = refused(only(&literal));
     assert!(reason.starts_with("not lowered: "), "{reason}");
 
-    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
-    let option = committed(&corpus, "V2-TYPE-GENERIC-fn-inferred-result");
-    assert_eq!(
-        refused(&option),
-        "not observed: a result of type Option(I32)"
+    // A type with an invariant is not converted, so neither is the result of
+    // its construction, though the program lowers.
+    let invariant = with_result(
+        "V2-RUNTIME-root-not-observed",
+        "type Good of U8 where fn takes {n: U8} returns b: Bool do return Bool.true() endfn \
+         else 0i32 endtype\nfn main returns r: Result(Good I32) do return Good(7u8) endfn\n",
+        U8_SEVEN,
+    );
+    let reason = refused(only(&invariant));
+    assert!(
+        reason.starts_with("not observed: a result of type ")
+            && reason.contains("Good"),
+        "{reason}"
     );
 }
 
@@ -663,8 +671,8 @@ fn a_type_that_is_not_converted_is_refused_before_a_value_exists() {
     let program = returning("U8");
     // A product that holds a type that is not converted is not converted
     // either, and is named whole.
-    let holding = Type::Tuple(vec![Type::U8, Type::Tuple(vec![Type::I32])]);
-    for ty in [Type::I32, Type::U64, Type::F64, holding] {
+    let holding = Type::Tuple(vec![Type::U8, Type::Tuple(vec![Type::Char])]);
+    for ty in [Type::F32, Type::F64, Type::Char, holding] {
         let error =
             Rendering::at(program.module_set(), &ty).expect_err("not converted");
         assert_eq!(error, RootError::NotObserved(ty.clone()));
@@ -879,13 +887,170 @@ fn a_root_that_exhausts_a_small_limit_is_the_host_event_without_a_document() {
     assert!(matches!(judged, Judged::Matched), "{judged:?}");
 }
 
-/// The committed case of memory exhaustion is not lowered yet: its answer is
-/// the refusal, and never a match by default.
+/// The acceptance of step 04: the committed case of memory exhaustion, an
+/// `I32` addition over a non-tail recursion, ends in the host event on the
+/// stepper and on native code at both quotas: verdict `unknown`, the event, its
+/// one diagnostic and no document.
 #[test]
-fn the_committed_exhaustion_case_is_refused_by_its_form() {
+fn the_committed_exhaustion_case_is_the_host_event_on_every_path() {
     let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
-    let reason = refused(&committed(&corpus, EXHAUSTED));
-    assert!(reason.starts_with("not lowered: "), "{reason}");
+    let case = committed(&corpus, EXHAUSTED);
+    let exhausted = |observation: &Observation, what: &str| {
+        assert_eq!(observation.verdict, Verdict::Unknown, "{what}");
+        assert_eq!(
+            observation.host_event.map(|code| code.as_atom()),
+            Some("@runtime.memoryExhausted"),
+            "{what}"
+        );
+        assert_eq!(observation.document, None, "{what}");
+        let diagnostics = observation.diagnostics.as_deref().expect("diagnostics");
+        let [diagnostic] = diagnostics else {
+            panic!("{what}: {diagnostics:?}")
+        };
+        assert_eq!(
+            diagnostic.code().as_atom(),
+            "@runtime.memoryExhausted",
+            "{what}"
+        );
+    };
+    for &quota in Quota::ALL {
+        exhausted(&ran(&case, quota), &format!("the stepper at {quota}"));
+    }
+    for executor in [Executor::Interpreter, Executor::Stepper] {
+        let judged = judge(&case, executor, observe);
+        assert!(matches!(judged, Judged::Matched), "{executor}: {judged:?}");
+    }
+    if let Err(reason) = native_target() {
+        return crate::differential::not_run(
+            "the_committed_exhaustion_case_is_the_host_event_on_every_path",
+            reason,
+        );
+    }
+    let directory = scratch_directory("native-exhausted");
+    let mut executables = Executables::new(directory.clone());
+    for &quota in Quota::ALL {
+        let observed =
+            differential::observe(&case, Executor::Native, quota, &mut executables);
+        let Ok(Observed::Observation(observation)) = observed else {
+            panic!("native code at {quota}: {observed:?}")
+        };
+        exhausted(&observation, &format!("native code at {quota}"));
+    }
+    let judged = judge(&case, Executor::Native, observe_native(&mut executables));
+    assert!(matches!(judged, Judged::Matched), "{judged:?}");
+    drop(executables);
+    std::fs::remove_dir_all(&directory).expect("the executables are removed");
+}
+
+/// The committed integer cases of step 04, with the document each declares:
+/// the three orderings, equality and negation at a signed minimum, and shifts
+/// past the width. The documents are written by hand in the cases.
+const INTEGER_CASES: [&str; 7] = [
+    "V2-RUNTIME-integer-compare-less",
+    "V2-RUNTIME-integer-compare-equal",
+    "V2-RUNTIME-integer-compare-greater",
+    "V2-RUNTIME-integer-equal",
+    "V2-RUNTIME-integer-neg-minimum",
+    "V2-RUNTIME-integer-shift-zero",
+    "V2-RUNTIME-integer-shift-right-negative",
+];
+
+/// The successor of `compare_answers_less_equal_and_greater_in_every_executor`:
+/// each integer case has its declared document in the interpreter, on the
+/// stepper and on native code, at both quotas. An `Ordering` is the case of its
+/// declaration, read by index.
+#[test]
+fn compare_answers_less_equal_and_greater_on_every_executor() {
+    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let cases: Vec<(Case, String)> = INTEGER_CASES
+        .iter()
+        .map(|id| {
+            let case = committed(&corpus, id);
+            let document = case.read_file("result.vibon").expect("the document reads");
+            (case, document.trim_end().to_owned())
+        })
+        .collect();
+    let variants: BTreeSet<&str> = cases
+        .iter()
+        .filter_map(|(_, document)| {
+            ["less", "equal", "greater"].into_iter().find(|variant| {
+                document.ends_with(&format!(" variant: @{variant}}}}}"))
+            })
+        })
+        .collect();
+    assert_eq!(variants.len(), 3, "the three orderings are declared");
+    for (case, document) in &cases {
+        matches_document(case, document);
+    }
+    if let Err(reason) = native_target() {
+        return crate::differential::not_run(
+            "compare_answers_less_equal_and_greater_on_every_executor",
+            reason,
+        );
+    }
+    let directory = scratch_directory("native-integers");
+    let mut executables = Executables::new(directory.clone());
+    for (case, document) in &cases {
+        let id = &case.manifest().id;
+        for &quota in Quota::ALL {
+            let observed =
+                differential::observe(case, Executor::Native, quota, &mut executables);
+            let Ok(Observed::Observation(observation)) = observed else {
+                panic!("{id} at {quota}: {observed:?}")
+            };
+            assert_eq!(observation.verdict, Verdict::Accepted, "{id} at {quota}");
+            assert_eq!(
+                observation.document.as_deref(),
+                Some(document.as_str()),
+                "{id} at {quota}"
+            );
+        }
+        let judged = judge(case, Executor::Native, observe_native(&mut executables));
+        assert!(matches!(judged, Judged::Matched), "{id}: {judged:?}");
+    }
+    drop(executables);
+    std::fs::remove_dir_all(&directory).expect("the executables are removed");
+}
+
+/// The successor of `the_checker_still_rejects_what_has_no_such_operation`:
+/// negation is a member of the signed types only, and both operands of an
+/// operation have the one type of its receiver, so the check refuses each
+/// program below with the code the specification names.
+#[test]
+fn the_checker_rejects_what_an_integer_type_has_no_operation_for() {
+    let mut programs = Vec::new();
+    for unsigned in ["U8", "U16", "U32", "U64"] {
+        let literal = format!("1{}", unsigned.to_lowercase());
+        programs.push((
+            format!(
+                "fn f returns r: {unsigned} do return {unsigned}.neg({literal}) endfn\n"
+            ),
+            "@name.unknownSymbol",
+        ));
+    }
+    for (receiver, operand) in [("I32", "1u8"), ("U64", "1i64"), ("I8", "1i16")] {
+        let literal = format!("1{}", receiver.to_lowercase());
+        programs.push((
+            format!(
+                "fn f returns r: {receiver} do return {receiver}.add({literal} {operand}) endfn\n"
+            ),
+            "@type.argumentMismatch",
+        ));
+    }
+    programs.push((
+        "fn f returns r: U32 do return U32.shiftLeft(1u32 1u8) endfn\n".to_owned(),
+        "@type.argumentMismatch",
+    ));
+    for (source, code) in programs {
+        let (check, program) = interpret_program("main.vib", &source);
+        assert!(program.is_none(), "{source}");
+        let codes: Vec<&str> = check
+            .diagnostics()
+            .iter()
+            .map(|diagnostic| diagnostic.code().as_atom())
+            .collect();
+        assert_eq!(codes, [code], "{source}");
+    }
 }
 
 /// A source root under a budget its own frame exceeds: the stepper answers
@@ -1088,7 +1253,10 @@ fn native_code_refuses_a_root_as_the_stepper_does_and_builds_nothing() {
     let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
     let directory = scratch_directory("native-refused");
     let mut executables = Executables::new(directory.clone());
-    for id in ["V2-TYPE-GENERIC-fn-inferred-result", EXHAUSTED] {
+    for id in [
+        "V2-CONTRACT-anonymous-requires-ok",
+        "V2-CONTRACT-anonymous-ensures-ok",
+    ] {
         let case = committed(&corpus, id);
         let stepper = refused(&case);
         for &quota in Quota::ALL {
@@ -2669,7 +2837,7 @@ fn an_interface_node_is_converted_at_the_type_its_leaf_names() {
     )
     .with_types(
         vec![TypeNode {
-            form: TypeForm::I32,
+            form: TypeForm::Char,
             head: 0,
             components: Vec::new(),
         }],
@@ -2678,9 +2846,9 @@ fn an_interface_node_is_converted_at_the_type_its_leaf_names() {
     let over_other = Rendering::of_entry(&program)
         .expect("`Any` is converted")
         .over(&other);
-    let held_i32 = flat(kind::INTERFACE, 0, &[byte, leaf(0)]);
-    let error = over_other.value(&held_i32).expect_err("not converted");
-    assert_eq!(error, RootError::NotObserved(Type::I32));
+    let held_char = flat(kind::INTERFACE, 0, &[byte, leaf(0)]);
+    let error = over_other.value(&held_char).expect_err("not converted");
+    assert_eq!(error, RootError::NotObserved(Type::Char));
     assert!(error.is_unavailable());
 }
 

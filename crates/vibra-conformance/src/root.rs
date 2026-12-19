@@ -38,6 +38,7 @@ use vibra_host::root_data::{
 };
 use vibra_interp::MemoryBudget;
 use vibra_ir::arena::{class, kind};
+use vibra_ir::external::IntegerType;
 use vibra_ir::{
     CheckedModuleSet, CheckedProgram, Library, ObservedValue, Trap, Type, TypeBody,
     Value,
@@ -131,8 +132,9 @@ impl std::error::Error for RootError {}
 /// How a tree is read at one checked type.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Shape {
-    /// A scalar of the 32-bit slot that is no more than 255.
-    U8,
+    /// A scalar of an integer type: an `I32` cell holding the value sign- or
+    /// zero-extended for a type of at most 32 bits, an `I64` cell for one of 64.
+    Integer(IntegerType),
     /// The scalar zero.
     Void,
     /// A scalar of the 32-bit slot: the index of the case, whose names these
@@ -178,7 +180,14 @@ fn index(
         let unsupported = || RootError::NotObserved(root.clone());
         ty.check_depth().map_err(|_| unsupported())?;
         let shape = match &ty {
-            Type::U8 => Shape::U8,
+            Type::I8 => Shape::Integer(IntegerType::I8),
+            Type::I16 => Shape::Integer(IntegerType::I16),
+            Type::I32 => Shape::Integer(IntegerType::I32),
+            Type::I64 => Shape::Integer(IntegerType::I64),
+            Type::U8 => Shape::Integer(IntegerType::U8),
+            Type::U16 => Shape::Integer(IntegerType::U16),
+            Type::U32 => Shape::Integer(IntegerType::U32),
+            Type::U64 => Shape::Integer(IntegerType::U64),
             Type::Void => Shape::Void,
             Type::Atom | Type::AtomSingleton(_) => Shape::Atom,
             Type::Any | Type::Interface(..) => Shape::Interface,
@@ -503,6 +512,12 @@ impl<'s> Rendering<'s> {
                     );
                     continue;
                 }
+                Shape::Integer(integer) => match node {
+                    Some(Node::Scalar { class, bits }) => {
+                        integer_value(*integer, *class, *bits)
+                    }
+                    _ => None,
+                },
                 // A product is an object of its kind with one cell for each
                 // component, in the order the store keeps them.
                 Shape::Tuple(types) => {
@@ -549,9 +564,6 @@ impl<'s> Rendering<'s> {
                     );
                     continue;
                 }
-                Shape::U8 => small(u64::from(u8::MAX))
-                    .and_then(|bits| u8::try_from(bits).ok())
-                    .map(Value::U8),
                 Shape::Void => small(0).map(|_| Value::Void),
                 Shape::Bool(cases) => small(u64::from(u32::MAX))
                     .and_then(|index| cases.get(usize::try_from(index).ok()?))
@@ -623,6 +635,32 @@ fn bool_cases(set: &CheckedModuleSet, ty: &Type) -> Option<Vec<String>> {
         .iter()
         .map(|case| case.fields.is_empty().then(|| case.name.clone()))
         .collect()
+}
+
+/// The value of `integer` a scalar of `class` holding `bits` is, or `None` when
+/// the scalar is no value of the type: another class, or bits that are not
+/// the value extended as the type's layout says.
+fn integer_value(integer: IntegerType, class: u8, bits: u64) -> Option<Value> {
+    let wide = integer.bits() == 64;
+    let exact = match (wide, integer.is_signed()) {
+        (true, true) if class == class::I64 => i128::from(bits.cast_signed()),
+        (true, false) if class == class::I64 => i128::from(bits),
+        (false, true) if class == class::I32 => {
+            i128::from(u32::try_from(bits).ok()?.cast_signed())
+        }
+        (false, false) if class == class::I32 => i128::from(u32::try_from(bits).ok()?),
+        _ => return None,
+    };
+    Some(match integer {
+        IntegerType::I8 => Value::I8(i8::try_from(exact).ok()?),
+        IntegerType::I16 => Value::I16(i16::try_from(exact).ok()?),
+        IntegerType::I32 => Value::I32(i32::try_from(exact).ok()?),
+        IntegerType::I64 => Value::I64(i64::try_from(exact).ok()?),
+        IntegerType::U8 => Value::U8(u8::try_from(exact).ok()?),
+        IntegerType::U16 => Value::U16(u16::try_from(exact).ok()?),
+        IntegerType::U32 => Value::U32(u32::try_from(exact).ok()?),
+        IntegerType::U64 => Value::U64(u64::try_from(exact).ok()?),
+    })
 }
 
 /// What a node is, for a person: its layout, and no more of its content than

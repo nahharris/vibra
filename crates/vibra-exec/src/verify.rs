@@ -89,16 +89,6 @@ pub enum ValueClass {
     Type,
 }
 
-impl ValueClass {
-    const fn mask(self) -> ClassMask {
-        match self {
-            Self::Scalar(class) => ClassMask::from_scalar(class),
-            Self::Ref => ClassMask::REF,
-            Self::Type => ClassMask::TYPE,
-        }
-    }
-}
-
 /// The cell class an instruction or terminator requires of an operand.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ExpectedClass {

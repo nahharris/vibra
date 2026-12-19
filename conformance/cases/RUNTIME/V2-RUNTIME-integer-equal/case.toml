@@ -1,0 +1,12 @@
+id = "V2-RUNTIME-integer-equal"
+rule = "V2-RUNTIME-integer-equal"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#integer-operations: Equatable.equal on an integer type is numeric equality, here of the minimum of I32 with itself"
+
+[inputs]
+source = "main.vib"
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

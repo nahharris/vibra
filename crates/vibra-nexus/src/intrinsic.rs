@@ -4,8 +4,8 @@
 //! The reference stepper and generated code both reach it, so the two cannot
 //! disagree on a row, and it holds no algorithm of its own: `fs.validNames` is
 //! [`vibra_ir::names::valid_names`], the function the reference interpreter's
-//! row and the broker call, and `u8.equal` is the comparison of
-//! [`crate::arith::apply`], the one a scalar operation at `U8` computes.
+//! row and the broker call, and every integer row is [`crate::arith::apply`],
+//! the one place the runtime computes an integer operation.
 //!
 //! # Assertions
 //!
@@ -30,12 +30,17 @@
 //! # Representation
 //!
 //! A `List` is a reference to an object of kind `LIST` whose cells are its
-//! elements, a `str` a reference to an object of kind `STR`, a `U8` an `I32`
-//! cell holding the value zero-extended, a `Bool` an `I32` cell holding `0`
-//! for `false` and `1` for `true`, and a `Void` the `I32` zero.
+//! elements, a `str` a reference to an object of kind `STR`, a `Bool` an `I32`
+//! cell holding `0` for `false` and `1` for `true`, and a `Void` the `I32` zero. An integer is the
+//! cell [`crate::arith`] describes: a type of at most 32 bits an `I32` cell
+//! holding the value sign- or zero-extended, a 64-bit one an `I64` cell. An
+//! `Ordering` is a reference to an object of kind `VARIANT` that has no cell,
+//! whose variant is the index of its case in the declaration the checked
+//! module set holds for the type, which is `less`, `equal`, `greater`
+//! (`vibra_ir`'s check of the library types), so `0`, `1` and `2`.
 
 use vibra_ir::Trap;
-use vibra_ir::arena::kind;
+use vibra_ir::arena::{STRIDE_CELLS, kind};
 use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
 use vibra_ir::names;
 
@@ -44,17 +49,44 @@ use crate::context::{Context, Failure, Halt};
 use crate::store::{Cell, Store, StoreError};
 use crate::tree::{NODE_LIMIT, walk};
 
-/// The rows [`Context::intrinsic`] executes: `fs.validNames`, `u8.equal` and
-/// the three assertions. An executor rejects a program that holds any other
-/// row, by the row's name, before it runs any of it. Generated code names a
-/// row by its position here, so a row is added at the end.
-pub const INTRINSICS: &[CompilerIntrinsic] = &[
-    CompilerIntrinsic::FsValidNames,
-    CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Equal),
-    CompilerIntrinsic::AssertTrue,
-    CompilerIntrinsic::AssertFalse,
-    CompilerIntrinsic::AssertEqual,
-];
+/// The rows of [`INTRINSICS`]: the two of the slice, the three assertion
+/// rows, then the integer rows listed by type.
+macro_rules! integer_rows {
+    ($($integer:ident: $($op:ident)*;)*) => {
+        &[
+            CompilerIntrinsic::FsValidNames,
+            CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Equal),
+            CompilerIntrinsic::AssertTrue,
+            CompilerIntrinsic::AssertFalse,
+            CompilerIntrinsic::AssertEqual,
+            $($(CompilerIntrinsic::Integer(IntegerType::$integer, IntegerOp::$op),)*)*
+        ]
+    };
+}
+
+/// The rows [`Context::intrinsic`] executes: `fs.validNames`, the three
+/// assertions, and the plain integer operations of `docs/spec/06-runtime.md`, "Integer operations", with
+/// `equal` and `compare`, for every integer type. An executor rejects a
+/// program that holds any other row, by the row's name, before it runs any of
+/// it.
+///
+/// A row's position is the number generated code passes for it, so a row is
+/// added at the end and never moves.
+pub const INTRINSICS: &[CompilerIntrinsic] = integer_rows! {
+    I8: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
+    I16: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
+    I32: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
+    I64: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
+    U8: Add Sub Mul ShiftLeft ShiftRight Compare;
+    U16: Add Sub Mul ShiftLeft ShiftRight Equal Compare;
+    U32: Add Sub Mul ShiftLeft ShiftRight Equal Compare;
+    U64: Add Sub Mul ShiftLeft ShiftRight Equal Compare;
+};
+
+/// The index of each case of `Ordering` in its declaration.
+const LESS: u32 = 0;
+const EQUAL: u32 = 1;
+const GREATER: u32 = 2;
 
 impl Context<'_> {
     /// Runs the compiler row `row` over the borrowed slots `operands` of the
@@ -81,6 +113,9 @@ impl Context<'_> {
         dst: u32,
         origin: u32,
     ) -> Result<(), Halt> {
+        if !INTRINSICS.contains(&row) {
+            return Err(self.trap(Trap::InvalidCheckedProgram, 0));
+        }
         let result = match (row, operands) {
             (
                 CompilerIntrinsic::AssertTrue | CompilerIntrinsic::AssertFalse,
@@ -128,20 +163,76 @@ impl Context<'_> {
                 self.add_charge(work(&names));
                 Cell::i32(u32::from(valid))
             }
-            (
-                CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Equal),
-                [left, right],
-            ) => {
-                let left = self.slot(*left)?;
-                let right = self.slot(*right)?;
-                match arith::apply(IntOp::Equal, IntegerType::U8, left, right) {
-                    Some(cell) => cell,
-                    None => return Err(self.trap(Trap::InvalidCheckedProgram, 0)),
-                }
+            (CompilerIntrinsic::Integer(integer, op), operands) => {
+                self.integer(integer, op, operands)?
             }
             _ => return Err(self.trap(Trap::InvalidCheckedProgram, 0)),
         };
         self.set_slot(dst, result)
+    }
+
+    /// The plain integer row `op` at `integer` over the borrowed slots
+    /// `operands`, which [`INTRINSICS`] lists.
+    fn integer(
+        &mut self,
+        integer: IntegerType,
+        op: IntegerOp,
+        operands: &[u32],
+    ) -> Result<Cell, Halt> {
+        let binary = match op {
+            IntegerOp::Add => Some(IntOp::Add),
+            IntegerOp::Sub => Some(IntOp::Sub),
+            IntegerOp::Mul => Some(IntOp::Mul),
+            IntegerOp::ShiftLeft => Some(IntOp::ShiftLeft),
+            IntegerOp::ShiftRight => Some(IntOp::ShiftRight),
+            IntegerOp::Equal => Some(IntOp::Equal),
+            _ => None,
+        };
+        let answer = match (op, operands) {
+            (_, [left, right]) if binary.is_some() => {
+                let left = self.slot(*left)?;
+                let right = self.slot(*right)?;
+                binary.and_then(|op| arith::apply(op, integer, left, right))
+            }
+            // `neg` is `0 - value`, which saturates the signed minimum to the
+            // maximum (06 "Integer operations").
+            (IntegerOp::Neg, [value]) => {
+                let value = self.slot(*value)?;
+                let zero = if integer.bits() == 64 {
+                    Cell::i64(0)
+                } else {
+                    Cell::i32(0)
+                };
+                arith::apply(IntOp::Sub, integer, zero, value)
+            }
+            (IntegerOp::Compare, [left, right]) => {
+                let left = self.slot(*left)?;
+                let right = self.slot(*right)?;
+                let less = arith::apply(IntOp::Less, integer, left, right);
+                let equal = arith::apply(IntOp::Equal, integer, left, right);
+                match (less, equal) {
+                    (Some(less), Some(equal)) => {
+                        let case = if less.bits == 1 {
+                            LESS
+                        } else if equal.bits == 1 {
+                            EQUAL
+                        } else {
+                            GREATER
+                        };
+                        let built =
+                            self.store().alloc(kind::VARIANT, STRIDE_CELLS, 0, case);
+                        let value = self.check(built)?;
+                        return Ok(Cell::reference(value));
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        match answer {
+            Some(cell) => Ok(cell),
+            None => Err(self.trap(Trap::InvalidCheckedProgram, 0)),
+        }
     }
 }
 
@@ -473,24 +564,44 @@ mod tests {
         }
     }
 
-    /// The operand counts each row of [`INTRINSICS`] is run with.
+    /// The operand counts each row of [`INTRINSICS`] is run with, written from
+    /// the signatures of 06 "Integer operations".
     fn operand_count(row: CompilerIntrinsic) -> usize {
         match row {
             VALID_NAMES | ASSERT_TRUE | ASSERT_FALSE => 1,
-            U8_EQUAL | ASSERT_EQUAL => 2,
+            ASSERT_EQUAL => 2,
+            CompilerIntrinsic::Integer(_, IntegerOp::Neg) => 1,
+            CompilerIntrinsic::Integer(
+                _,
+                IntegerOp::Add
+                | IntegerOp::Sub
+                | IntegerOp::Mul
+                | IntegerOp::ShiftLeft
+                | IntegerOp::ShiftRight
+                | IntegerOp::Equal
+                | IntegerOp::Compare,
+            ) => 2,
             other => panic!("`{}` has no test of its own", other.symbol()),
         }
     }
 
-    /// What a row answers over operands that are all the byte `0`, the empty
-    /// list for `fs.validNames` and the byte `1` for `assert.true`: `true` for
-    /// the two rows with a `Bool`, and `Void` for the three assertions, which
-    /// all hold.
-    fn holding_answer(row: CompilerIntrinsic) -> Cell {
-        match row {
-            VALID_NAMES | U8_EQUAL => TRUE,
-            _ => VOID,
+    /// The class of the cell of a value of `integer`.
+    fn class_of(integer: IntegerType) -> u8 {
+        if integer.bits() == 64 {
+            class::I64
+        } else {
+            class::I32
         }
+    }
+
+    /// Whether the slot `slot` holds the `Ordering` whose case has index
+    /// `case`: a `VARIANT` object without a cell.
+    fn is_order(ctx: &mut Context<'_>, slot: u32, case: u32) -> bool {
+        let value = ctx.slot(slot).unwrap().as_ref().expect("a reference");
+        let store = ctx.store();
+        store.kind(value).unwrap() == kind::VARIANT
+            && store.len(value).unwrap() == 0
+            && store.variant(value).unwrap() == case
     }
 
     const ASSERT_TRUE: CompilerIntrinsic = CompilerIntrinsic::AssertTrue;
@@ -643,15 +754,26 @@ mod tests {
                 let operands: Vec<u32> = (0..count)
                     .map(|slot| u32::try_from(slot).unwrap())
                     .collect();
-                // Bytes in every slot but the first of `fs.validNames`, which
-                // holds an empty list, and of `assert.true`, which holds `1`.
+                // Zeros of the row's type in every slot, but an empty list in
+                // the first of `fs.validNames`, a `U32` amount in the second of a
+                // shift, and `1` in the first of `assert.true`.
                 let prepare = |ctx: &mut Context<'_>| {
                     for slot in 0..3 {
+                        let class = match row {
+                            CompilerIntrinsic::Integer(
+                                _,
+                                IntegerOp::ShiftLeft | IntegerOp::ShiftRight,
+                            ) if slot == 1 => class::I32,
+                            CompilerIntrinsic::Integer(integer, _) => {
+                                class_of(*integer)
+                            }
+                            _ => class::I32,
+                        };
                         if *row == VALID_NAMES && slot == 0 {
                             ctx.build(0, kind::LIST, 0, &[]).unwrap();
                         } else {
                             let bits = u64::from(*row == ASSERT_TRUE && slot == 0);
-                            ctx.scalar(slot, class::I32, bits).unwrap();
+                            ctx.scalar(slot, class, bits).unwrap();
                         }
                     }
                 };
@@ -659,7 +781,26 @@ mod tests {
                     in_frame(|ctx| {
                         prepare(ctx);
                         assert_eq!(ctx.intrinsic(*row, &operands, DST, 0), Ok(()));
-                        assert_eq!(ctx.slot(DST).unwrap(), holding_answer(*row));
+                        match *row {
+                            VALID_NAMES
+                            | CompilerIntrinsic::Integer(_, IntegerOp::Equal) => {
+                                assert_eq!(ctx.slot(DST).unwrap(), TRUE);
+                            }
+                            CompilerIntrinsic::Integer(_, IntegerOp::Compare) => {
+                                assert!(is_order(ctx, DST, EQUAL), "{}", row.symbol());
+                            }
+                            CompilerIntrinsic::Integer(integer, _) => {
+                                let zero = Cell {
+                                    class: class_of(integer),
+                                    bits: 0,
+                                };
+                                assert_eq!(ctx.slot(DST).unwrap(), zero);
+                            }
+                            ASSERT_TRUE | ASSERT_FALSE | ASSERT_EQUAL => {
+                                assert_eq!(ctx.slot(DST).unwrap(), VOID);
+                            }
+                            other => panic!("{other:?}"),
+                        }
                     });
                 } else {
                     let what = format!("{} over {count} operands", row.symbol());
@@ -669,14 +810,228 @@ mod tests {
         }
     }
 
+    /// The cell of an integer sample of the registry.
+    fn sample(value: &Value) -> Cell {
+        let narrow = |value: i32| Cell::i32(value.cast_unsigned());
+        match value {
+            Value::I8(value) => narrow(i32::from(*value)),
+            Value::I16(value) => narrow(i32::from(*value)),
+            Value::I32(value) => narrow(*value),
+            Value::U8(value) => Cell::i32(u32::from(*value)),
+            Value::U16(value) => Cell::i32(u32::from(*value)),
+            Value::U32(value) => Cell::i32(*value),
+            Value::I64(value) => Cell::i64(value.cast_unsigned()),
+            Value::U64(value) => Cell::i64(*value),
+            other => panic!("{other:?} is not an integer sample"),
+        }
+    }
+
+    /// Runs the integer row `row` over the cells `operands` and answers what
+    /// it wrote: the scalar, or the index of the case of an `Ordering`.
+    fn run_integer(row: CompilerIntrinsic, operands: &[Cell]) -> Result<Cell, u32> {
+        in_frame(|ctx| {
+            let mut slots = Vec::new();
+            for (slot, cell) in (0_u32..).zip(operands) {
+                ctx.scalar(slot, cell.class, cell.bits).unwrap();
+                slots.push(slot);
+            }
+            ctx.intrinsic(row, &slots, DST, 0).unwrap();
+            for (slot, cell) in slots.iter().zip(operands) {
+                assert_eq!(ctx.slot(*slot).unwrap(), *cell, "operands are borrowed");
+            }
+            assert_eq!(ctx.take_charge(), 0, "an integer row is not long work");
+            let result = ctx.slot(DST).unwrap();
+            if matches!(row, CompilerIntrinsic::Integer(_, IntegerOp::Compare)) {
+                for case in [LESS, EQUAL, GREATER] {
+                    if is_order(ctx, DST, case) {
+                        return Err(case);
+                    }
+                }
+                panic!("{}: no case of `Ordering`", row.symbol());
+            }
+            Ok(result)
+        })
+    }
+
+    /// Every sample vector of the registry for every integer row of
+    /// [`INTRINSICS`], run through [`Context::intrinsic`]: the operation the
+    /// stepper and generated code both reach. Each row has vectors, the three
+    /// orderings are each answered for every type, and every type is run.
+    #[test]
+    fn every_vector_of_every_integer_row_matches_through_the_context() {
+        let mut orders = std::collections::BTreeSet::new();
+        for row in INTRINSICS {
+            let CompilerIntrinsic::Integer(integer, op) = *row else {
+                continue;
+            };
+            let mut ran = 0;
+            for vector in row.vectors() {
+                let operands: Vec<Cell> = vector.operands.iter().map(sample).collect();
+                let got = run_integer(*row, &operands);
+                match (op, &vector.outcome) {
+                    (IntegerOp::Equal, Outcome::Value(want)) => {
+                        let want = if *want == Value::bool(true) {
+                            TRUE
+                        } else {
+                            FALSE
+                        };
+                        assert_eq!(got, Ok(want), "{vector:?}");
+                    }
+                    (IntegerOp::Compare, Outcome::Order(order)) => {
+                        let case = match *order {
+                            "less" => LESS,
+                            "equal" => EQUAL,
+                            "greater" => GREATER,
+                            other => panic!("{other}"),
+                        };
+                        assert_eq!(got, Err(case), "{vector:?}");
+                        orders.insert((integer.bits(), integer.is_signed(), case));
+                    }
+                    (_, Outcome::Value(want)) => {
+                        assert_eq!(got, Ok(sample(want)), "{vector:?}");
+                    }
+                    other => panic!("unaccounted vector {other:?}"),
+                }
+                ran += 1;
+            }
+            assert!(ran > 0, "`{}` has no vector", row.symbol());
+        }
+        assert_eq!(orders.len(), 8 * 3, "every ordering at every type");
+    }
+
+    /// 06 "Integer operations" at the limits, written from the table for every
+    /// width: the minimum negates to the maximum, zero shifted by any amount
+    /// stays zero, an amount of at least the width gives zero or -1 to the
+    /// right and saturates to the left, and a sum past a bound clamps.
+    #[test]
+    fn the_limits_of_every_width_follow_the_specification() {
+        let row = |integer, op| CompilerIntrinsic::Integer(integer, op);
+        let cell = |integer: IntegerType, value: i128| {
+            let bits = if integer.bits() == 64 {
+                u64::try_from(value & i128::from(u64::MAX)).unwrap()
+            } else {
+                u64::try_from(value & i128::from(u32::MAX)).unwrap()
+            };
+            Cell {
+                class: class_of(integer),
+                bits,
+            }
+        };
+        let amount = |value: u32| Cell::i32(value);
+        for integer in IntegerType::ALL {
+            let (low, high) = integer.range();
+            let width = integer.bits();
+            let int = |value| cell(integer, value);
+            if integer.is_signed() {
+                assert_eq!(
+                    run_integer(row(integer, IntegerOp::Neg), &[int(low)]),
+                    Ok(int(high)),
+                    "{integer:?} neg min"
+                );
+                assert_eq!(
+                    run_integer(row(integer, IntegerOp::Neg), &[int(high)]),
+                    Ok(int(-high)),
+                    "{integer:?} neg max"
+                );
+                for shift in [width, width + 1, 1000, u32::MAX] {
+                    assert_eq!(
+                        run_integer(
+                            row(integer, IntegerOp::ShiftRight),
+                            &[int(low), amount(shift)]
+                        ),
+                        Ok(int(-1)),
+                        "{integer:?} min >> {shift}"
+                    );
+                    assert_eq!(
+                        run_integer(
+                            row(integer, IntegerOp::ShiftLeft),
+                            &[int(-1), amount(shift)]
+                        ),
+                        Ok(int(low)),
+                        "{integer:?} -1 << {shift}"
+                    );
+                }
+            }
+            for shift in [0, 1, width - 1, width, width + 1, 1000, u32::MAX] {
+                for op in [IntegerOp::ShiftLeft, IntegerOp::ShiftRight] {
+                    assert_eq!(
+                        run_integer(row(integer, op), &[int(0), amount(shift)]),
+                        Ok(int(0)),
+                        "{integer:?} 0 {op:?} {shift}"
+                    );
+                }
+            }
+            for shift in [width, width + 1, 1000, u32::MAX] {
+                assert_eq!(
+                    run_integer(
+                        row(integer, IntegerOp::ShiftRight),
+                        &[int(high), amount(shift)]
+                    ),
+                    Ok(int(0)),
+                    "{integer:?} max >> {shift}"
+                );
+                assert_eq!(
+                    run_integer(
+                        row(integer, IntegerOp::ShiftLeft),
+                        &[int(1), amount(shift)]
+                    ),
+                    Ok(int(high)),
+                    "{integer:?} 1 << {shift}"
+                );
+            }
+            let add = row(integer, IntegerOp::Add);
+            let sub = row(integer, IntegerOp::Sub);
+            let mul = row(integer, IntegerOp::Mul);
+            assert_eq!(run_integer(add, &[int(high), int(1)]), Ok(int(high)));
+            assert_eq!(run_integer(sub, &[int(low), int(1)]), Ok(int(low)));
+            assert_eq!(run_integer(mul, &[int(high), int(high)]), Ok(int(high)));
+            let compare = row(integer, IntegerOp::Compare);
+            assert_eq!(run_integer(compare, &[int(low), int(high)]), Err(LESS));
+            assert_eq!(run_integer(compare, &[int(high), int(high)]), Err(EQUAL));
+            assert_eq!(run_integer(compare, &[int(high), int(low)]), Err(GREATER));
+        }
+    }
+
+    /// The object of an `Ordering` is the one allocation of an integer row:
+    /// a store that admits nothing more ends the run with the host event, and
+    /// the destination stays empty.
+    #[test]
+    fn a_comparison_that_cannot_allocate_is_the_host_event() {
+        let compare = CompilerIntrinsic::Integer(IntegerType::I32, IntegerOp::Compare);
+        let add = CompilerIntrinsic::Integer(IntegerType::I32, IntegerOp::Add);
+        // The comparison at `limit`, in a frame that holds `1` and `2`, or
+        // `None` when the frame itself does not fit.
+        let at = |limit: u64, row: CompilerIntrinsic| {
+            let mut host = Refusing::default();
+            let mut ctx = Context::new(limit, 0, &mut host);
+            ctx.enter(0, SLOTS).ok()?;
+            ctx.scalar(0, class::I32, 1).unwrap();
+            ctx.scalar(1, class::I32, 2).unwrap();
+            let answer = ctx.intrinsic(row, &[0, 1], DST, 0);
+            Some((answer, ctx.slot(DST).unwrap(), ctx.trap_record()))
+        };
+        let fits = (0..1_000_000_u64)
+            .find(|limit| matches!(at(*limit, compare), Some((Ok(()), _, _))))
+            .expect("a comparison fits some limit");
+        let (answer, dst, trap) = at(fits - 1, compare).expect("the frame fits");
+        assert_eq!(answer, Err(Halt::Exhausted));
+        assert_eq!(dst, Cell::EMPTY);
+        assert_eq!(trap, None);
+        // Arithmetic allocates nothing, so it still runs there.
+        let (answer, dst, _) = at(fits - 1, add).expect("the frame fits");
+        assert_eq!(answer, Ok(()));
+        assert_eq!(dst, Cell::i32(3));
+    }
+
     /// [`INTRINSICS`] is exactly what the method runs: every other row of the
     /// registry, and every value that names no row, is a toolchain defect
     /// whatever its operand count.
     #[test]
     fn a_row_outside_the_list_is_a_toolchain_defect() {
         let symbols: Vec<String> = INTRINSICS.iter().map(|row| row.symbol()).collect();
+        // The rows held before keep their positions; 59 integer rows follow.
         assert_eq!(
-            symbols,
+            symbols[..5],
             [
                 "fs.validNames",
                 "u8.equal",
@@ -685,6 +1040,8 @@ mod tests {
                 "assert.equal"
             ]
         );
+        assert_eq!(symbols.len(), 5 + 59);
+        assert!(!symbols.contains(&"i32.addChecked".to_owned()));
         let mut others = CompilerIntrinsic::all();
         others.push(CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Neg));
         others.push(CompilerIntrinsic::Convert(IntegerType::U8, IntegerType::U8));

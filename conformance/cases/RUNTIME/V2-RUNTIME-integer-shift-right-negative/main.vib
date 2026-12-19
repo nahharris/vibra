@@ -1,0 +1,1 @@
+fn main returns r: I64 do return I64.shiftRight(-9223372036854775808i64 64u32) endfn

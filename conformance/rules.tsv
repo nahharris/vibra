@@ -667,6 +667,15 @@ V2-RUNTIME-float-ops	active	06-runtime.md#floating-point-operations
 V2-RUNTIME-float-nan-observed	active	06-runtime.md#floating-point-operations
 V2-RUNTIME-saturating	active	06-runtime.md#integer-operations
 V2-RUNTIME-checked	active	06-runtime.md#integer-operations
+V2-RUNTIME-integer-compare-less	active	06-runtime.md#integer-operations
+V2-RUNTIME-integer-compare-equal	active	06-runtime.md#integer-operations
+V2-RUNTIME-integer-compare-greater	active	06-runtime.md#integer-operations
+V2-RUNTIME-integer-equal	active	06-runtime.md#integer-operations
+V2-RUNTIME-integer-neg-minimum	active	06-runtime.md#integer-operations
+V2-RUNTIME-integer-shift-zero	active	06-runtime.md#integer-operations
+V2-RUNTIME-integer-shift-right-negative	active	06-runtime.md#integer-operations
+V2-RUNTIME-integer-neg-unsigned	active	06-runtime.md#integer-operations
+V2-RUNTIME-integer-operand-class	active	06-runtime.md#integer-operations
 V2-TYPE-INTERFACE-iter-collect	active	02-type-system.md#iteration
 V2-TYPE-INTERFACE-iter-fold	active	02-type-system.md#iteration
 V2-TYPE-INTERFACE-iter-fold-empty	active	02-type-system.md#iteration

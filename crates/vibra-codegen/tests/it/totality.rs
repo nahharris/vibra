@@ -6,7 +6,8 @@
 
 use vibra_codegen::{CALLS, EmitError, GENERATED, emit};
 use vibra_exec::{
-    ConstId, Constant, Inst, InstKind, RULES, ScalarClass, ScalarOp, Slot, verified,
+    ConstId, Constant, ExpectedClass, Inst, InstKind, RULES, ScalarClass, ScalarOp,
+    Slot, intrinsic_rule, verified,
 };
 use vibra_ir::external::CompilerIntrinsic;
 use vibra_nexus_bridge::ROUTINES;
@@ -127,13 +128,57 @@ fn every_row_is_generated_or_refused_by_name() {
         }
         refused += 1;
     }
-    // `u8.equal`, `fs.validNames` and the three assertion rows run.
+    // `u8.equal`, `fs.validNames`, the three assertion rows and the 59 plain
+    // integer rows run.
     assert_eq!(refused, rows.len() - vibra_nexus_bridge::INTRINSICS.len());
-    assert_eq!(vibra_nexus_bridge::INTRINSICS.len(), 5);
+    assert_eq!(vibra_nexus_bridge::INTRINSICS.len(), 5 + 59);
     let both = crate::programs::compiler_rows();
     let proof = verified(&both).expect("verified");
     for target in TARGETS {
         let result = emit(proof, &target, &inputs(&both));
+        assert!(result.is_ok(), "{:?}", result.err());
+    }
+    // Every integer row the bridge runs, each over scalars of the classes its
+    // rule owes, in one program.
+    let mut functions = vec![function(
+        "main",
+        0,
+        false,
+        1,
+        vec![block(vec![scalar(0, 0)], ret(0))],
+    )];
+    for row in vibra_nexus_bridge::INTRINSICS {
+        if !matches!(row, CompilerIntrinsic::Integer(..)) {
+            continue;
+        }
+        let rule = intrinsic_rule(*row).expect("a row the bridge runs has a rule");
+        let mut insts = Vec::new();
+        let mut operands = Vec::new();
+        for (slot, class) in (0_u32..).zip(rule.operands) {
+            let ExpectedClass::Scalar(class) = class else {
+                panic!("{}: an integer row takes scalars", row.symbol());
+            };
+            insts.push(Inst::Scalar {
+                dst: Slot(slot),
+                class: *class,
+                bits: 1,
+            });
+            operands.push(slot);
+        }
+        let dst = u32::try_from(operands.len()).unwrap();
+        insts.push(crate::programs::intrinsic(dst, *row, &operands));
+        functions.push(function(
+            &row.symbol(),
+            0,
+            false,
+            dst + 1,
+            vec![block(insts, ret(dst))],
+        ));
+    }
+    let every = program(functions);
+    let proof = verified(&every).expect("every integer row verifies");
+    for target in TARGETS {
+        let result = emit(proof, &target, &inputs(&every));
         assert!(result.is_ok(), "{:?}", result.err());
     }
 }

@@ -19,6 +19,13 @@ fn compare(ctx: &mut Context<'_>, expected: &Value) {
     while let Some((cell, value)) = pending.pop() {
         match value {
             Value::U8(n) => assert_eq!(cell, Cell::i32(u32::from(*n))),
+            Value::U16(n) => assert_eq!(cell, Cell::i32(u32::from(*n))),
+            Value::U32(n) => assert_eq!(cell, Cell::i32(*n)),
+            Value::I8(n) => assert_eq!(cell, Cell::i32(i32::from(*n).cast_unsigned())),
+            Value::I16(n) => assert_eq!(cell, Cell::i32(i32::from(*n).cast_unsigned())),
+            Value::I32(n) => assert_eq!(cell, Cell::i32(n.cast_unsigned())),
+            Value::I64(n) => assert_eq!(cell, Cell::i64(n.cast_unsigned())),
+            Value::U64(n) => assert_eq!(cell, Cell::i64(*n)),
             Value::Void => assert_eq!(cell, Cell::i32(0)),
             Value::Atom(text) => {
                 let object = cell.as_ref().unwrap();
@@ -55,8 +62,9 @@ fn compare(ctx: &mut Context<'_>, expected: &Value) {
                 let object = cell.as_ref().unwrap();
                 assert_eq!(ctx.store().kind(object).unwrap(), kind::VARIANT);
                 let index = match case.as_str() {
-                    "none" | "ok" => 0,
-                    "some" | "err" => 1,
+                    "none" | "ok" | "less" => 0,
+                    "some" | "err" | "equal" => 1,
+                    "greater" => 2,
                     "invalidPath" => 4,
                     _ => panic!("{case}"),
                 };
@@ -130,6 +138,140 @@ pub(super) fn agrees(source: &str, expected: Value) -> Program {
         assert!(!origin.span().text(text).unwrap().is_empty());
     }
     program
+}
+
+/// `docs/spec/06-runtime.md`, "Integer operations", at the limits of every
+/// width, lowered from source and run on the stepper at a quota of one and
+/// unbounded, each held to the interpreter and to the value written here: a
+/// literal at each minimum and maximum, the plain operations clamped, zero and
+/// every value shifted past the width, the signed minimum negated, equality,
+/// and the three orderings.
+#[test]
+fn integers_at_their_limits_through_every_row() {
+    let ordering = |case: &str| Value::Variant {
+        case: case.into(),
+        fields: vec![],
+    };
+    let mut cases: Vec<(String, String, Value)> = vec![
+        ("I8".into(), "-128i8".into(), Value::I8(i8::MIN)),
+        ("I8".into(), "127i8".into(), Value::I8(i8::MAX)),
+        ("I16".into(), "-32768i16".into(), Value::I16(i16::MIN)),
+        ("I32".into(), "-2147483648i32".into(), Value::I32(i32::MIN)),
+        (
+            "I64".into(),
+            "-9223372036854775808i64".into(),
+            Value::I64(i64::MIN),
+        ),
+        (
+            "I64".into(),
+            "9223372036854775807i64".into(),
+            Value::I64(i64::MAX),
+        ),
+        ("U16".into(), "65535u16".into(), Value::U16(u16::MAX)),
+        ("U32".into(), "4294967295u32".into(), Value::U32(u32::MAX)),
+        (
+            "U64".into(),
+            "18446744073709551615u64".into(),
+            Value::U64(u64::MAX),
+        ),
+        ("U64".into(), "0u64".into(), Value::U64(0)),
+    ];
+    // Each type: its spelling, suffix, minimum and maximum.
+    let types: [(&str, &str, i128, i128); 8] = [
+        ("I8", "i8", i8::MIN.into(), i8::MAX.into()),
+        ("I16", "i16", i16::MIN.into(), i16::MAX.into()),
+        ("I32", "i32", i32::MIN.into(), i32::MAX.into()),
+        ("I64", "i64", i64::MIN.into(), i64::MAX.into()),
+        ("U8", "u8", 0, u8::MAX.into()),
+        ("U16", "u16", 0, u16::MAX.into()),
+        ("U32", "u32", 0, u32::MAX.into()),
+        ("U64", "u64", 0, u64::MAX.into()),
+    ];
+    for (ty, suffix, low, high) in types {
+        let value = |n: i128| -> Value {
+            match ty {
+                "I8" => Value::I8(i8::try_from(n).unwrap()),
+                "I16" => Value::I16(i16::try_from(n).unwrap()),
+                "I32" => Value::I32(i32::try_from(n).unwrap()),
+                "I64" => Value::I64(i64::try_from(n).unwrap()),
+                "U8" => Value::U8(u8::try_from(n).unwrap()),
+                "U16" => Value::U16(u16::try_from(n).unwrap()),
+                "U32" => Value::U32(u32::try_from(n).unwrap()),
+                _ => Value::U64(u64::try_from(n).unwrap()),
+            }
+        };
+        let lit = |n: i128| format!("{n}{suffix}");
+        let width = if suffix.ends_with("64") {
+            64
+        } else {
+            suffix[1..].parse::<u32>().unwrap()
+        };
+        let mut push = |expr: String, expected: Value| {
+            cases.push((ty.to_owned(), expr, expected));
+        };
+        push(format!("{ty}.add({} {})", lit(high), lit(1)), value(high));
+        push(format!("{ty}.sub({} {})", lit(low), lit(1)), value(low));
+        push(
+            format!("{ty}.mul({} {})", lit(high), lit(high)),
+            value(high),
+        );
+        push(format!("{ty}.add({} {})", lit(2), lit(3)), value(5));
+        for amount in [width, 4_294_967_295] {
+            push(format!("{ty}.shiftLeft({} {amount}u32)", lit(0)), value(0));
+            push(format!("{ty}.shiftRight({} {amount}u32)", lit(0)), value(0));
+            push(
+                format!("{ty}.shiftLeft({} {amount}u32)", lit(1)),
+                value(high),
+            );
+            push(
+                format!("{ty}.shiftRight({} {amount}u32)", lit(high)),
+                value(0),
+            );
+        }
+        push(format!("{ty}.shiftLeft({} 1u32)", lit(3)), value(6));
+        push(format!("{ty}.shiftRight({} 1u32)", lit(7)), value(3));
+        if low < 0 {
+            push(format!("{ty}.neg({})", lit(low)), value(high));
+            push(format!("{ty}.neg({})", lit(high)), value(-high));
+            push(
+                format!("{ty}.shiftRight({} {width}u32)", lit(low)),
+                value(-1),
+            );
+            push(
+                format!("{ty}.shiftLeft({} {width}u32)", lit(-1)),
+                value(low),
+            );
+        }
+        push(
+            format!("Equatable.equal({} {})", lit(high), lit(high)),
+            Value::bool(true),
+        );
+        push(
+            format!("Equatable.equal({} {})", lit(low), lit(high)),
+            Value::bool(false),
+        );
+        for (left, right, case) in [
+            (low, high, "less"),
+            (high, high, "equal"),
+            (high, low, "greater"),
+        ] {
+            push(
+                format!("Ordered.compare({} {})", lit(left), lit(right)),
+                ordering(case),
+            );
+        }
+    }
+    for (ty, expr, expected) in cases {
+        let ty = if expr.starts_with("Equatable") {
+            "Bool"
+        } else if expr.starts_with("Ordered") {
+            "Ordering"
+        } else {
+            ty.as_str()
+        };
+        let source = format!("fn sample returns r: {ty} do return {expr} endfn");
+        agrees(&source, expected);
+    }
 }
 
 #[test]
@@ -951,10 +1093,10 @@ fn residual_default_shapes_keep_their_own_refusal() {
 #[test]
 fn refuses_unsupported_subforms() {
     for (source, reason) in [
-        ("fn sample returns r: I32 do return 0i32 endfn", form::OTHER_LITERAL),
+        ("fn sample returns r: Char do return 'a' endfn", form::OTHER_LITERAL),
         ("fn sample returns r: U8 do let [n] be [1u8] else return 3u8 endlet return n endfn", form::OTHER_PATTERN),
-        ("type Good of U8 where fn takes {n: U8} returns b: Bool do return Bool.true() endfn else 0i32 endtype
-          fn sample returns r: Result(Good I32) do return Good(1u8) endfn", form::OTHER_LITERAL),
+        ("type Good of U8 where fn takes {n: U8} returns b: Bool do return Bool.true() endfn else 'a' endtype
+          fn sample returns r: Result(Good Char) do return Good(1u8) endfn", form::OTHER_LITERAL),
         ("fn generic(T) takes {x: T} returns r: U8 given {T: Read} do return Read.get(x) endfn
           fn sample returns r: U8 do return generic(Box(4u8)) endfn", form::DYNAMIC_CONTRACT),
     ] {

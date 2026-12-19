@@ -2073,6 +2073,9 @@ fn the_whole_corpus_is_classified() {
             Judged::Unavailable(reason) => {
                 let operation = corpus_case(&corpus, id).manifest().operation;
                 match operation {
+                    // A case the reference ends at a reduction limit is not
+                    // started, whatever its operation.
+                    _ if reason == differential::LIMIT_DECIDED => {}
                     ConformanceOperation::WorkspaceRun => {
                         assert!(refused_form(reason).is_some(), "{id}: {reason}");
                     }
@@ -2663,7 +2666,7 @@ fn one_build_per_case() {
     };
     assert_eq!(built(&native), (9, 18, 9));
 
-    for id in ["V2-RUNTIME-run-stdin", "V2-RUNTIME-memory-exhausted"] {
+    for id in ["V2-RUNTIME-run-stdin", "V2-CONTRACT-anonymous-requires-ok"] {
         for &quota in Quota::ALL {
             let observed =
                 native.observe(corpus_case(&corpus, id), Executor::Native, quota);
@@ -2676,6 +2679,30 @@ fn one_build_per_case() {
     assert_eq!(built(&native), (9, 18, 9));
 }
 
+/// A case the reference ends at a reduction limit is not started on the
+/// stepper or on native code, which count no reductions: the test that awaits
+/// itself without end would never return there. It is unavailable at both
+/// quotas, for the one reason, and nothing is built for it.
+#[test]
+fn a_case_a_limit_decides_is_not_started() {
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let case = corpus_case(&corpus, "V2-PROJECT-test-exhausted-after-failed");
+    let mut native = Native::new("limit-decided");
+    for executor in [Executor::Stepper, Executor::Native] {
+        for &quota in Quota::ALL {
+            let observed = native.observe(case, executor, quota);
+            assert!(
+                matches!(&observed, Ok(Observed::Unavailable(reason))
+                    if reason == differential::LIMIT_DECIDED),
+                "{executor} at {quota}: {observed:?}"
+            );
+        }
+    }
+    assert_eq!(
+        (native.executables.builds(), native.executables.runs()),
+        (0, 0)
+    );
+}
 /// 06 Entry outcome: an executable "passes application codes 0 to 255 unchanged
 /// and exits with one of four fixed values for its own endings", 1003 for a
 /// startup that a leaf stopped. No case of the slice ends otherwise.

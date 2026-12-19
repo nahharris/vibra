@@ -981,8 +981,8 @@ impl<'a> Frame<'a> {
 
     fn literal(&mut self, node: &Node, dst: Slot, literal: Literal<'_>) -> Result<()> {
         let value = match literal {
-            Literal::Scalar(bits) => {
-                self.scalar(node, dst, bits);
+            Literal::Scalar(class, bits) => {
+                self.emit(node, Inst::Scalar { dst, class, bits });
                 return Ok(());
             }
             Literal::Text(text) => Constant::Str(text.to_owned()),

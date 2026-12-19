@@ -1,0 +1,1 @@
+fn main returns r: I16 do return I16.neg(-32768i16) endfn

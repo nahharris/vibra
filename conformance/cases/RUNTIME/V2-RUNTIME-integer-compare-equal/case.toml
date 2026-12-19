@@ -1,0 +1,12 @@
+id = "V2-RUNTIME-integer-compare-equal"
+rule = "V2-RUNTIME-integer-compare-equal"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#integer-operations: Ordered.compare on an integer type answers equal for equal operands, here the maximum of U64 twice"
+
+[inputs]
+source = "main.vib"
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

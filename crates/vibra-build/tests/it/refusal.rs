@@ -114,7 +114,7 @@ fn a_refused_form_is_unavailable_and_emits_nothing() {
 #[test]
 fn unavailable_points_to_the_literal_or_call_in_the_source() {
     for (statement, form, name) in [
-        ("let _ be 1i32 endlet", "1i32", form::OTHER_LITERAL),
+        ("let _ be 'a' endlet", "'a'", form::OTHER_LITERAL),
         (
             "let _ be MonotonicClock.read(clock) endlet",
             "MonotonicClock.read(clock)",

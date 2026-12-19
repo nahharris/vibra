@@ -512,10 +512,10 @@ fn a_constant_product_is_built_in_storage_order() {
     assert_eq!(stepped(&empty).0, tuple(Vec::new()));
     assert_eq!(builds(&empty), [(ObjectKind::Tuple, 0)]);
 
-    // An `I32` is no constant of the slice, alone or held.
+    // A `Char` is no constant of the slice, alone or held.
     let held = of(
-        Type::Tuple(vec![Type::U8, Type::I32]),
-        Value::Tuple(vec![Value::U8(1), Value::I32(1)]),
+        Type::Tuple(vec![Type::U8, Type::Char]),
+        Value::Tuple(vec![Value::U8(1), Value::Char('a')]),
     );
     assert_eq!(super::refusal(&held), form::OTHER_LITERAL);
 }

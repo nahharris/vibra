@@ -372,11 +372,11 @@ fn an_equality_of_another_type_refuses_the_case_by_name() {
                   \n\
                   test \"bool\" do assert.true(true) endtest\n\
                   \n\
-                  test \"wide\" do assert.equal(1i32 1i32) endtest\n";
+                  test \"letter\" do assert.equal('a' 'a') endtest\n";
     let corpus = scratch(
         "V2-PROJECT-test-root-other-equality",
         source,
-        &[("bool", Item::Passed), ("wide", Item::Passed)],
+        &[("bool", Item::Passed), ("letter", Item::Passed)],
         "@command.ok",
     );
     let case = only(&corpus);
@@ -386,7 +386,7 @@ fn an_equality_of_another_type_refuses_the_case_by_name() {
     ));
     assert_eq!(
         refused_whole(case, "an_equality_of_another_type_refuses_the_case_by_name"),
-        "not lowered: assert.equal of another type `I32`"
+        "not lowered: assert.equal of another type `Char`"
     );
 }
 
@@ -485,14 +485,14 @@ fn a_test_that_takes_its_world_or_a_refused_form_refuses_the_case_by_name() {
                 \n\
                 test \"plain\" do assert.true(true) endtest\n\
                 \n\
-                test \"counted\" do\n  \
-                  let count: U64 be 1u64 endlet\n  \
+                test \"lettered\" do\n  \
+                  let letter: Char be 'a' endlet\n  \
                   assert.true(true)\n\
                 endtest\n";
     let corpus = scratch(
         "V2-PROJECT-test-root-refused-form",
         form,
-        &[("plain", Item::Passed), ("counted", Item::Passed)],
+        &[("plain", Item::Passed), ("lettered", Item::Passed)],
         "@command.ok",
     );
     let case = only(&corpus);
@@ -771,7 +771,8 @@ fn the_types_the_process_compares_are_the_types_it_renders() {
                     assert.equal(\"warm\" \"warm\")\n  \
                     assert.equal(1i32 1i32)\n  \
                     assert.equal(1u64 1u64)\n  \
-                    assert.equal([1u8] [1u8])\n\
+                    assert.equal([1u8] [1u8])\n  \
+                    assert.equal('a' 'a')\n\
                   endtest\n";
     let corpus = scratch(
         "V2-PROJECT-test-root-compared-types",
@@ -793,7 +794,7 @@ fn the_types_the_process_compares_are_the_types_it_renders() {
         let program = CheckedProgram::for_roots(std::sync::Arc::clone(set), &functions)
             .expect("the tests are roots");
         let types = equality_types(&program);
-        assert_eq!(types.len(), 7, "{types:?}");
+        assert_eq!(types.len(), 8, "{types:?}");
         let mut observed = 0;
         for (_, ty) in &types {
             let compares = equality_observes(set, ty);
@@ -803,7 +804,7 @@ fn the_types_the_process_compares_are_the_types_it_renders() {
             assert!(!compares || Rendering::at(set, ty).is_ok(), "{ty:?}");
             observed += usize::from(compares);
         }
-        assert_eq!(observed, 4);
+        assert_eq!(observed, 7);
         Err(())
     });
     assert!(matches!(ran, Ok(Err(()))));

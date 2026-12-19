@@ -1,0 +1,12 @@
+id = "V2-RUNTIME-integer-compare-less"
+rule = "V2-RUNTIME-integer-compare-less"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#integer-operations: Ordered.compare on an integer type answers less for a smaller left operand, here the minimum of I8 against its maximum"
+
+[inputs]
+source = "main.vib"
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

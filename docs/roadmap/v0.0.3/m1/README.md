@@ -229,7 +229,7 @@ The final row requires every branch of this graph.
 | 61 | X3-18 | [Expression root](steps/61.md) | 01 | landed | [evidence](evidence/61-expression-root.md) |
 | 03 | X3-18 | [Scalar observation](steps/03.md) | 01, 02, 61 | landed | [evidence](evidence/03-scalar-observation.md) |
 | 62 | X3-18 | [Test root](steps/62.md) | 03 | landed | [evidence](evidence/62-test-root.md) |
-| 04 | X3-10 | [Integer primitives](steps/04.md) | 03 | not started | — |
+| 04 | X3-10 | [Integer primitives](steps/04.md) | 03 | landed | [evidence](evidence/04-integer-primitives.md) |
 | 05 | X3-10 | [Checked arithmetic](steps/05.md) | 04, 72 | not started | — |
 | 06 | X3-10 | [Integer conversions](steps/06.md) | 05 | not started | — |
 | 07 | X3-10 | [Floating point](steps/07.md) | 04 | not started | — |

@@ -1,7 +1,7 @@
 //! Decisions shared by admission and emission. All names and indices come
 //! from the checked module set, including those of the standard library.
 
-use vibra_exec::{HOST_ROWS, ObjectKind, ReplyShape};
+use vibra_exec::{HOST_ROWS, ObjectKind, ReplyShape, ScalarClass};
 use vibra_ir::external::host::HostOp;
 use vibra_ir::{
     CallTarget, Case, CheckedModuleSet, CheckedProgram, Constant, Construction, Expr,
@@ -9,10 +9,36 @@ use vibra_ir::{
     TypeBody, TypeDefinition, Value,
 };
 
+/// A constant the lowering writes: a scalar cell of a class and its bits, or
+/// text.
 pub(super) enum Literal<'a> {
-    Scalar(u32),
+    Scalar(ScalarClass, u64),
     Text(&'a str),
     Atom(&'a str),
+}
+
+/// The cell of a 32-bit carrier holding `bits`.
+fn narrow(bits: u32) -> Literal<'static> {
+    Literal::Scalar(ScalarClass::I32, u64::from(bits))
+}
+
+/// The cell of an integer of the checked width: a type of at most 32 bits is
+/// an `I32` cell holding the value sign-extended when signed and
+/// zero-extended when not, a 64-bit type an `I64` cell holding its two's
+/// complement bits. This is the representation of `vibra_nexus::arith`, so
+/// every minimum, maximum and the `U64` maximum keep their value.
+fn integer(value: &Value) -> Option<Literal<'static>> {
+    Some(match *value {
+        Value::I8(value) => narrow(i32::from(value).cast_unsigned()),
+        Value::I16(value) => narrow(i32::from(value).cast_unsigned()),
+        Value::I32(value) => narrow(value.cast_unsigned()),
+        Value::U8(value) => narrow(u32::from(value)),
+        Value::U16(value) => narrow(u32::from(value)),
+        Value::U32(value) => narrow(value),
+        Value::I64(value) => Literal::Scalar(ScalarClass::I64, value.cast_unsigned()),
+        Value::U64(value) => Literal::Scalar(ScalarClass::I64, value),
+        _ => return None,
+    })
 }
 
 fn scalar_or_text<'a>(
@@ -20,13 +46,15 @@ fn scalar_or_text<'a>(
     ty: &Type,
     value: &'a Value,
 ) -> Option<Literal<'a>> {
+    if let Some(integer) = integer(value) {
+        return Some(integer);
+    }
     match value {
-        Value::U8(value) => Some(Literal::Scalar(u32::from(*value))),
-        Value::Void => Some(Literal::Scalar(0)),
+        Value::Void => Some(narrow(0)),
         Value::Atom(name) => Some(Literal::Atom(name)),
         Value::Str(text) => Some(Literal::Text(text)),
         Value::Variant { case, .. } if is_bool(set, ty) => {
-            Some(Literal::Scalar(self::case(set, ty, case)?.0))
+            Some(narrow(self::case(set, ty, case)?.0))
         }
         _ => None,
     }
@@ -37,13 +65,24 @@ pub(super) fn is_bool(set: &CheckedModuleSet, ty: &Type) -> bool {
 }
 
 /// Whether the process compares two values of `ty` kind by kind, as the
-/// value walk reads them, and so as their canonical encodings compare: `U8`,
-/// `Void`, the library's `Bool` and `Str`, and an interface value type, whose
-/// values are equal when their descriptors are one index and their held
-/// values are equal.
+/// value walk reads them, and so as their canonical encodings compare: every
+/// integer type, `Void`, the library's `Bool` and `Str`, a list of one of
+/// these, and an interface value type, whose values are equal when their
+/// descriptors are one index and their held values are equal.
 pub(super) fn observed(set: &CheckedModuleSet, ty: &Type) -> bool {
     match ty {
-        Type::U8 | Type::Void | Type::Any | Type::Interface(..) => true,
+        Type::List(element) => observed(set, element),
+        Type::I8
+        | Type::I16
+        | Type::I32
+        | Type::I64
+        | Type::U8
+        | Type::U16
+        | Type::U32
+        | Type::U64
+        | Type::Void
+        | Type::Any
+        | Type::Interface(..) => true,
         Type::Declared(id, arguments) if arguments.is_empty() => matches!(
             set.library().library_of(id),
             Some(Library::Bool | Library::Str)

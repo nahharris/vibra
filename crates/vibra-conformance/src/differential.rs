@@ -467,6 +467,9 @@ pub fn observe(
     }
     match executor {
         Executor::Interpreter => {}
+        Executor::Stepper | Executor::Native if reaches_a_limit(case) => {
+            return Ok(Observed::Unavailable(LIMIT_DECIDED.to_owned()));
+        }
         Executor::Stepper => return observe_stepper(case, quota),
         Executor::Native => return observe_native(case, quota, executables),
     }
@@ -496,6 +499,21 @@ pub fn observe(
             "operation `{operation}` is not executable"
         ))),
     }
+}
+
+/// Why the stepper and native code do not run a case a limit decides.
+pub const LIMIT_DECIDED: &str = "its outcome is decided by a reduction limit of the profile \
+     `m1Default`, which neither the stepper nor native code counts";
+
+/// Whether the reference ends `case` at a limit of the published profile: its
+/// expectations hold `@tool.limitExceeded`. Such a run may never end on an
+/// executor that does not count reductions, so it is not started there.
+fn reaches_a_limit(case: &Case) -> bool {
+    case.manifest()
+        .expectations
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.code == DiagnosticCode::ToolLimitExceeded)
 }
 
 /// The target of `case` checked and prepared as `vibra run` does.

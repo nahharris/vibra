@@ -50,8 +50,9 @@ const PRODUCT_CASE: &str = "V2-TYPE-NOMINAL-empty-tuple";
 const TEST_CASE: &str = "V2-PROJECT-test-order";
 /// The operation whose root the stepper and the linked process both run.
 const ROOT_OPERATION: &str = "interpret";
-/// An `interpret` case whose root reaches a form the slice does not have.
-const REFUSED_ROOT_CASE: &str = "V2-RUNTIME-memory-exhausted";
+/// An `interpret` case whose root reaches a form the slice does not have: its
+/// entry passes an anonymous function.
+const REFUSED_ROOT_CASE: &str = "V2-CONTRACT-anonymous-requires-ok";
 
 /// A piece of item 13.
 enum Part {
@@ -434,6 +435,20 @@ const HOMES: &[(&str, &[&str])] = &[
     (
         "a_malformed_world_fails_its_case_and_not_the_corpus",
         &["a_malformed_world_fails_its_case_and_no_other"],
+    ),
+    // The three orderings at every width, in the runtime and through the
+    // lowering on both executors of the slice.
+    (
+        "compare_answers_less_equal_and_greater_in_every_executor",
+        &[
+            "compare_answers_less_equal_and_greater_on_every_executor",
+            "every_vector_of_every_integer_row_matches_through_the_context",
+            "integers_at_their_limits_through_every_row",
+        ],
+    ),
+    (
+        "the_checker_still_rejects_what_has_no_such_operation",
+        &["the_checker_rejects_what_an_integer_type_has_no_operation_for"],
     ),
 ];
 
@@ -1128,9 +1143,9 @@ fn the_cells_are_true_where_the_stepper_is_asked() {
 }
 
 /// A host operation is supported when a program of the slice can perform it, not
-/// when only the execution IR has its row: no program of the slice writes the
-/// count a read of standard input takes, so each such read is a gap, and the
-/// bytes of a write come from a file that was read.
+/// when only the execution IR has its row: the count a read of standard input
+/// takes is a `U64` literal, which the slice writes, so each such read is
+/// supported, and the bytes of a write come from a file that was read.
 #[test]
 fn a_host_operation_is_supported_exactly_when_a_program_can_perform_it() {
     let truth = Truth::asking(Executor::Stepper);
@@ -1182,8 +1197,10 @@ fn a_host_operation_is_supported_exactly_when_a_program_can_perform_it() {
         "@host.io.stdin",
         "let _ be await StdinBytes.read(stream 10u64) endlet",
     );
-    assert_eq!(read, Err(format!("not lowered: {}", form::OTHER_LITERAL)));
-    assert!(!truth.performed.contains("io.stdinBytes"));
+    assert_eq!(read, Ok(()));
+    for operation in ["io.stdinBytes", "io.stdinText", "random.generateBytes"] {
+        assert!(truth.performed.contains(operation), "{operation}");
+    }
 
     let counted = HostOp::ALL.into_iter().filter(|operation| {
         let mut parameters = operation.row().parameters.iter();
@@ -1219,12 +1236,12 @@ fn what_is_no_answer_for_an_operation_is_an_error() {
         )
     };
     // Its entry reads standard input through `io.readAllText`, which has a
-    // `U64` literal.
+    // literal pattern.
     let refused = case("V2-RUNTIME-run-stdin");
     let error = runs(refused, Executor::Stepper, &mut no_tools())
         .expect_err("a refused form is no answer");
     assert!(
-        error.contains(&format!("not lowered: {}", form::OTHER_LITERAL)),
+        error.contains(&format!("not lowered: {}", form::OTHER_PATTERN)),
         "{error}"
     );
 
@@ -1868,17 +1885,15 @@ fn parity_agrees_with_the_gaps() {
          which native-gaps.tsv marks a gap there"
     );
     // Every refused form is named, not the first alone: the case calls
-    // `io.readAllText`, whose body reads standard input and has a `try`, a `U64`
-    // literal, a literal pattern and `Str.concat`.
+    // `io.readAllText`, whose body reads standard input and has a `try`, a
+    // literal pattern and `Str.concat`.
     let several = "V2-RUNTIME-run-stdin";
     assert_eq!(
         marked(several, &[Column::Windows]).conflicts_with(&gaps, &index),
         [
-            (GapKind::Form, form::OTHER_LITERAL),
             (GapKind::Form, form::OTHER_PATTERN),
             (GapKind::Form, form::OTHER_INTRINSIC),
             (GapKind::Intrinsic, "str.concat"),
-            (GapKind::HostOperation, "io.stdinText"),
         ]
         .map(|(kind, name)| conflict(several, Column::Windows, kind, name))
     );

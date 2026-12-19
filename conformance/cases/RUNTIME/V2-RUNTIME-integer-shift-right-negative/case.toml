@@ -1,0 +1,12 @@
+id = "V2-RUNTIME-integer-shift-right-negative"
+rule = "V2-RUNTIME-integer-shift-right-negative"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#integer-operations: shiftRight by an amount of at least the width gives -1 for a negative value"
+
+[inputs]
+source = "main.vib"
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

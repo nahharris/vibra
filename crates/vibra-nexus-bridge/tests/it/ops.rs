@@ -71,7 +71,8 @@ fn every_code_that_decodes_is_the_code_of_its_operation() {
 /// A compiler row crosses to `nexus_intrinsic` as its position in the bridge's
 /// list, which is the list of the rows the context executes: `fs.validNames`
 /// is row 0, `u8.equal` row 1, and the three assertions rows 2 to 4, and a
-/// later row takes the next number.
+/// later row takes the next number: the plain integer rows follow, the last
+/// `u64.compare` at 63.
 #[test]
 fn a_row_number_is_the_position_of_the_row_the_context_executes() {
     assert_eq!(vibra_nexus_bridge::INTRINSICS, vibra_nexus::INTRINSICS);
@@ -80,7 +81,7 @@ fn a_row_number_is_the_position_of_the_row_the_context_executes() {
         .map(|row| row.symbol())
         .collect::<Vec<_>>();
     assert_eq!(
-        symbols,
+        symbols[..5],
         [
             "fs.validNames",
             "u8.equal",
@@ -92,6 +93,8 @@ fn a_row_number_is_the_position_of_the_row_the_context_executes() {
     assert_eq!(crate::fixture::row("fs.validNames"), 0);
     assert_eq!(crate::fixture::row("u8.equal"), 1);
     assert_eq!(crate::fixture::row("assert.equal"), 4);
+    assert_eq!(crate::fixture::row("i8.add"), 5);
+    assert_eq!(crate::fixture::row("u64.compare"), 63);
 }
 
 /// An operation of the host registry crosses to `nexus_host` as its position in
