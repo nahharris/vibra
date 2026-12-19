@@ -1032,3 +1032,39 @@ fn every_edit_kind_is_planned_through_the_table() {
     assert_eq!(empty.verdict, Verdict::Refuted);
     assert!(empty.edit.is_none(), "{empty:?}");
 }
+
+/// An `interpret` manifest with `expect` lines after its verdict.
+fn interpreted(expect: &str) -> String {
+    format!(
+        "id = \"V2-TOOL-x\"\nrule = \"V2-TOOL-x\"\nprofile = \"interpreterV2\"\n\
+         operation = \"interpret\"\n\n[inputs]\nsource = \"main.vib\"\n\n\
+         [expect]\nverdict = \"accepted\"\n{expect}"
+    )
+}
+
+/// `docs/spec/07-diagnostics-and-conformance.md`, "Case operations and
+/// inputs": an `interpret` case whose result cannot be shown expects
+/// `@tool.unsupportedValue` and no `result`, a shown one its `result`; a case
+/// that states both is malformed.
+#[test]
+fn interpret_states_a_result_or_an_unshowable_value() {
+    let unshowable = "[[expect.diagnostics]]\ncode = \"@tool.unsupportedValue\"\n\
+                      level = \"@error\"\nsource = \"main.vib\"\n\
+                      span = { start = 0, end = 4 }\n";
+    let shown = "result = \"result.vibon\"\n";
+    let manifest = CaseManifest::from_str(&interpreted(unshowable))
+        .expect("an unshowable expectation decodes");
+    assert_eq!(manifest.expectations.result, None);
+    assert_eq!(manifest.expectations.diagnostics.len(), 1);
+    let manifest = CaseManifest::from_str(&interpreted(shown))
+        .expect("a shown expectation decodes");
+    assert_eq!(
+        manifest.expectations.result.as_deref(),
+        Some("result.vibon")
+    );
+    let error = error_of(&interpreted(&format!("{shown}{unshowable}")));
+    assert!(
+        error.contains("at most one of `result` and `@tool.unsupportedValue`"),
+        "{error}"
+    );
+}

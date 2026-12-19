@@ -122,7 +122,7 @@ Accepted by the owner on 2026-12-19 (decisions O1 to O7 of the plan check),
 built by [61](steps/61.md), [03](steps/03.md) and [62](steps/62.md). Names in
 backticks that the code does not have yet are proposals.
 The expectation shape of an `interpret` case whose value cannot be shown
-(O8) is settled in chapter 07 before [44](steps/44.md).
+(O8) is settled in chapter 07, [case operations and inputs](../../../spec/07-diagnostics-and-conformance.md#case-operations-and-inputs).
 
 - **Three roots.** The entry of a binary, a checked expression, and the
   selected tests of a workspace. An expression root is the
@@ -288,6 +288,6 @@ The final row requires every branch of this graph.
 | 67 | exit | [Bridge audit](steps/67.md) | 17, 32, 33, 40, 41, 43, 45, 46, 54, 57, 59, 63 | not started | — |
 | 69 | X3-13 | [Descriptor rulings](steps/69.md) | 01 | landed | [evidence](evidence/runs/69/summary.txt) |
 | 70 | X3-13 | [Depth closure](steps/70.md) | 69 | landed | [evidence](evidence/runs/70/summary.txt) |
-| 71 | X3-18 | [Unshowable expectation](steps/71.md) | 01 | not started | — |
+| 71 | X3-18 | [Unshowable expectation](steps/71.md) | 01 | landed | [evidence](evidence/runs/71/summary.txt) |
 | 72 | X3-18 | [Interpret endings](steps/72.md) | 03, 71 | not started | — |
 | 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67 | not started | — |

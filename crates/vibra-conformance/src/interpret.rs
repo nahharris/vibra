@@ -10,7 +10,8 @@
 //! event and its diagnostic.
 
 use vibra_diagnostics::{Diagnostic, DiagnosticCode, only_unavailable};
-use vibra_interp::MemoryBudget;
+use vibra_interp::{MemoryBudget, RuntimeError};
+use vibra_ir::SourceOrigin;
 use vibra_types::interpret;
 
 use crate::corpus::Case;
@@ -57,6 +58,17 @@ pub(crate) fn unobserved_ending(code: DiagnosticCode) -> String {
     )
 }
 
+/// The diagnostic of a root whose result `error` says cannot be shown
+/// (`docs/spec/07-diagnostics-and-conformance.md`, "Case operations and
+/// inputs"): `@tool.unsupportedValue` at `origin`, where the root function
+/// was declared. The run returned, so the case keeps the verdict of its check
+/// and observes no document.
+fn unshowable(error: &RuntimeError, origin: &SourceOrigin) -> Diagnostic {
+    let message = error.diagnostic().message().to_owned();
+    Diagnostic::new(error.code(), origin.span(), message)
+        .with_source_id(origin.source_id())
+}
+
 /// The `interpret` handler: checks the case's source and runs it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct InterpretHandler;
@@ -82,6 +94,20 @@ impl ProfileHandler for InterpretHandler {
                 observation.verdict = Verdict::Unknown;
                 observation.host_event = Some(error.code());
                 observation.diagnostics.push(error.diagnostic());
+            }
+            Some(Err(error))
+                if error.code() == DiagnosticCode::ToolUnsupportedValue =>
+            {
+                let root = check
+                    .module_set()
+                    .zip(check.entry())
+                    .and_then(|(set, entry)| set.functions().get(entry))
+                    .ok_or_else(|| {
+                        HandlerError::new("a run that returned has a root function")
+                    })?;
+                observation
+                    .diagnostics
+                    .push(unshowable(&error, &root.origin));
             }
             Some(Err(error)) => {
                 return Err(HandlerError::new(unobserved_ending(error.code())));

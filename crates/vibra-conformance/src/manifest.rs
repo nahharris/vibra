@@ -575,8 +575,9 @@ fn check_operation_keys(
 
 /// `query` and `index` are expectations of a `query` case, `eval` and
 /// `observationError` of an `eval` case, and `edit` of an `edit` case. An
-/// `eval` case states at most one of `eval` and `observationError`: its
-/// result is shown or it is not.
+/// `eval` case states at most one of `eval` and `observationError`, and an
+/// `interpret` case at most one of `result` and the diagnostic
+/// `@tool.unsupportedValue`: its result is shown or it is not.
 fn check_expectation_keys(
     operation: ConformanceOperation,
     expectations: &CaseExpectations,
@@ -602,6 +603,19 @@ fn check_expectation_keys(
     if expectations.eval.is_some() && expectations.observation_error.is_some() {
         return Err(ManifestError::Invalid(
             "an `eval` case states at most one of `eval` and `observationError`"
+                .to_owned(),
+        ));
+    }
+    if operation == ConformanceOperation::Interpret
+        && expectations.result.is_some()
+        && expectations
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == DiagnosticCode::ToolUnsupportedValue)
+    {
+        return Err(ManifestError::Invalid(
+            "an `interpret` case states at most one of `result` and \
+             `@tool.unsupportedValue`: its result is shown or it is not"
                 .to_owned(),
         ));
     }

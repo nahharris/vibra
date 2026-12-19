@@ -1,0 +1,5 @@
+fn main returns r: Any do
+  let held: {run: Fn({} I32) label: I32} be {run: one label: 1i32} endlet
+  return held.label
+endfn
+fn one returns r: I32 do return 1i32 endfn

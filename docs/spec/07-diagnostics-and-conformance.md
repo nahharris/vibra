@@ -446,7 +446,7 @@ change to this table, with a positive case and a nearest negative case.
 | a plan that is ambiguous or overlapping: two operations whose slots nest or overlap, or a subject one of whose parts selects several candidates and no ordinal settles which | `@tool.invalidPlan`, no location; for an ambiguous subject, one related span per candidate in source order |
 | an MCP or tool action the server's permissions, or an approval the caller pinned, deny | `@tool.actionDenied`, no location; for a pinned approval, related to every voiding cause in the order of the approval's `causes` list |
 | a tool limit reached, with an unknown, incomplete status | `@tool.limitExceeded`; the predicate when the limit stopped an obligation, whose status is then `unknown` and which gets no `@contract.unproved`; for [source nesting](05-tooling.md#program-arguments-execution-and-evaluation), the first token in source order nested more than the limit, the document's only diagnostic; for a test item that exhausts its work, attributed to the item; otherwise no location |
-| a value that cannot be shown: a function, a plan, or a grant, including one an interface value holds | `@tool.unsupportedValue`, the observed expression when one exists |
+| a value that cannot be shown: a function, a plan, or a grant, including one an interface value holds | `@tool.unsupportedValue`, the observed expression when one exists; for the root of an [`interpret` case](#case-operations-and-inputs), its whole declaration |
 | a build for a platform the toolchain does not emit | `@tool.unsupportedTarget`, no location |
 | a missing platform linker | `@tool.missingLinkTool`, no location |
 | a failed link step | `@tool.linkFailed`, no location |
@@ -557,6 +557,14 @@ this specification. They are never regenerated from an engine's output.
   exception to the entry contract of a binary. A source that checks and
   declares no function without parameters is `@tool.unavailable` at offset
   0 of the source.
+- An `interpret` case's expectation `result` is the `@value.v2` document of
+  the root's result. A result that cannot be shown, one that holds a
+  function, a plan, or a grant, has no document: the root returned, so the
+  verdict is the check's, and the run adds one diagnostic,
+  `@tool.unsupportedValue` at the whole declaration of the root, after the
+  check's. Such a case expects that diagnostic with its level and span and
+  states no `result`; a case that states both is malformed. Every executor
+  of the case is compared with that expectation.
 - The observed verdict of a check is `accepted` with no error;
   `unsupported` when every error is `@tool.unavailable`; otherwise
   `unknown` when an error is `@contract.unproved` or `@tool.limitExceeded`,
