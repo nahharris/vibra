@@ -31,7 +31,7 @@ and [M3](m3/README.md#step-table) for the PRs and final evidence.
 | --- | --- | --- |
 | 1 | As a programmer I can trust arithmetic at the limits because division by zero returns the same typed error everywhere. | M1 03–08 |
 | 2 | As a library author I can keep private invariants intact across construction, patterns and early returns. | M1 09–22, 63 |
-| 3 | As a caller I can pass closures and interface values without losing captures, type choices or operand order. | M1 23–33 |
+| 3 | As a caller I can pass closures and interface values without losing captures, type choices or operand order. | M1 23–33, 68 |
 | 4 | As a collection user I get stable key order, lazy adapters and a strict left fold even across yields. | M1 34–41 |
 | 5 | As a test author I can distinguish a failed assertion, an unobservable value and a missing test run. | M1 42–46, 62 |
 | 6 | As a grant issuer I can check that narrowing preserves shared limits and a yield never repeats a write. | M1 47–51, M2 06–07 |

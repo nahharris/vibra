@@ -77,11 +77,14 @@ Linux and macOS, `vibra build`, an optimizer, and concurrency.
 - **04–22 and 63 cover scalars, products, invariants and control flow.**
   Use resolved concrete selections for early conversions. 04 fixes the
   carrier of a fieldless result such as `Ordering` and 05 the carrier of a
-  result with a payload; 06 to 08 reuse both. 23 interns closed type
-  descriptions, 12 holds one beside a packed value, and 24 adds parameter
-  substitution to the same representation. Never choose an implementation
-  by spelling. Recheck early vectors through generic calls at 24 and 32.
-- **23–33 cover generics, calls and interfaces.** A callable retains code
+  result with a payload; 06 to 08 reuse both. 23 lands the type table,
+  its place in the object and its admission fact, 68 makes a closed type a
+  value of a slot, 12 holds one beside a packed value, and 24 adds
+  parameter substitution to the same representation, as the
+  [descriptor design](design/descriptors.md) decides. Never choose an
+  implementation by spelling. Recheck early vectors through generic calls
+  at 24 and 32.
+- **23–33 and 68 cover generics, calls and interfaces.** A callable retains code
   identity, captures and creator evidence. At invocation add call evidence.
   Stage callee and operands before transferring ownership. Keep the result
   continuation only when the checker requires post-call work. This avoids
@@ -229,7 +232,7 @@ The final row requires every branch of this graph.
 | 09 | X3-11 | [Products](steps/09.md) | 03 | not started | — |
 | 10 | X3-11 | [Variants](steps/10.md) | 03 | not started | — |
 | 11 | X3-11 | [Wrappers](steps/11.md) | 03 | not started | — |
-| 12 | X3-11 | [Interface packing](steps/12.md) | 11, 23 | not started | — |
+| 12 | X3-11 | [Interface packing](steps/12.md) | 11, 68 | not started | — |
 | 13 | X3-11 | [Projections](steps/13.md) | 09 | not started | — |
 | 14 | X3-11 | [Private representation](steps/14.md) | 13 | not started | — |
 | 15 | X3-11 | [Proved invariants](steps/15.md) | 11 | not started | — |
@@ -241,8 +244,9 @@ The final row requires every branch of this graph.
 | 20 | X3-12 | [Fallback](steps/20.md) | 19 | not started | — |
 | 21 | X3-12 | [Propagation](steps/21.md) | 10 | not started | — |
 | 22 | X3-12 | [Divergence](steps/22.md) | 10, 21 | not started | — |
-| 23 | X3-13 | [Descriptors](steps/23.md) | 09 | not started | — |
-| 24 | X3-13 | [Generic activations](steps/24.md) | 23 | not started | — |
+| 23 | X3-13 | [Descriptors](steps/23.md) | 03 | not started | — |
+| 68 | X3-13 | [Descriptor values](steps/68.md) | 09, 23 | not started | — |
+| 24 | X3-13 | [Generic activations](steps/24.md) | 68 | not started | — |
 | 25 | X3-13 | [Captured values](steps/25.md) | 24 | not started | — |
 | 26 | X3-13 | [Generic callables](steps/26.md) | 25 | not started | — |
 | 27 | X3-14 | [Labels and defaults](steps/27.md) | 03 | not started | — |
