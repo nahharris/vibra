@@ -17,6 +17,7 @@ mod closed;
 mod guards;
 mod host;
 mod plans;
+mod products;
 mod programs;
 mod source;
 // Checked sources and the positions of a plan, shared with `vibra-conformance`.
@@ -91,6 +92,12 @@ const NEVER_FIRST: [(&str, &str); 9] = [
 fn first_forms_and_refusals() {
     let programs = programs::first_forms();
     for (name, program) in &programs {
+        if *name == form::WIDEN_ATOM {
+            let code = lower(program).expect("widening preserves the singleton");
+            assert_eq!(code.constants, [vibra_exec::Constant::Atom("a".into())]);
+            vibra_exec::verified(&code).expect("verified widening");
+            continue;
+        }
         if *name == form::INTRINSIC {
             use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
             assert_eq!(
@@ -131,16 +138,20 @@ fn first_forms_and_refusals() {
     );
 }
 
-const SUBFORMS: [&str; 11] = [
+const SUBFORMS: [&str; 15] = [
     form::OTHER_LITERAL,
     form::OTHER_PATTERN,
     form::INVARIANT,
+    form::PRODUCT_INVARIANT,
+    form::PRODUCT_PLAN,
     form::DYNAMIC_CONTRACT,
     form::PROCEDURE_CALL,
     form::PROCEDURE_BODY,
     form::OTHER_INTRINSIC,
     form::OTHER_HOST,
     form::ENTRY_RECORD,
+    form::OTHER_EQUALITY,
+    form::TEST_WORLD,
     form::BYTES_CONSTRUCTOR,
     form::STR_CONSTRUCTOR,
 ];

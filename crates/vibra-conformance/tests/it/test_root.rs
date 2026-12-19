@@ -1,0 +1,747 @@
+//! The test root: a `workspaceTest` case on the stepper and in a linked
+//! harness, observed as the `@testRun.v2` document of the runner.
+//!
+//! `docs/roadmap/v0.0.3/m1/README.md`, "Harness roots and private
+//! observation", `docs/spec/04-programs-and-packages.md`, "Tests" and
+//! "Assertions", `docs/spec/06-runtime.md`, "Test assertions", and
+//! `docs/spec/07-diagnostics-and-conformance.md`, "Differential execution".
+//! The documents here are written by hand, in the canonical form of the
+//! encoder, and never taken from a run; the one value read from the tree is
+//! its revision, which chapter 04 states as a function of the snapshot.
+
+use std::path::PathBuf;
+
+use vibra_build::{
+    ArchiveProfile, BuildOptions, Toolchain, archive, build_root_program, native_target,
+};
+use vibra_conformance::differential::{
+    self, Executables, Executor, Judged, Observed, Quota, judge, native_root_frame,
+};
+use vibra_conformance::process::DEFAULT_DEADLINE;
+use vibra_conformance::root::{Rendering, RootError, stepper_test_frame};
+use vibra_conformance::test_root::{executed, plan};
+use vibra_conformance::{Case, Corpus, HandlerError, INTERPRET_BUDGET};
+use vibra_diagnostics::ByteSpan;
+use vibra_exec::{
+    Block, FuncId, Function, Inst, ObjectKind, OriginId, Program, ScalarClass, Slot,
+    Terminator, verified,
+};
+use vibra_host::root_data::{
+    Frame, RootKind, RootRecord, TestEnding, decode_frame, encode_frame,
+};
+use vibra_interp::MemoryBudget;
+use vibra_ir::external::CompilerIntrinsic;
+use vibra_ir::{CheckedProgram, SourceOrigin, Trap};
+use vibra_lower::{equality_observes, equality_types};
+use vibra_nexus::UNBOUNDED;
+use vibra_nexus_eval::Evaluator;
+use vibra_workspace::{
+    Discovery, Expectations, Mode, RealTree, SourceSnapshot, run_tests_with,
+    workspace_revision,
+};
+
+use crate::support::{rules, scratch_directory, write};
+
+const PROJECT: &str = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}";
+const BOOL_TYPE: &str = "{kind: @declared path: @std.bool.Bool seed: \"sha256:4268661a9b49c6b0bb8e217b87210f192a927e613ae076c3286270365f3334c7\" arguments: []}";
+/// The one test file of a scratch case.
+const TESTS: &str = "tests/t.vib";
+
+/// `text` as a canonical string: in quotes, with a quote and a backslash
+/// escaped. The texts here hold no other character that is escaped.
+fn quoted(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// The canonical text of the `Bool` whose case is `case`.
+fn bool_text(case: &str) -> String {
+    format!("{{kind: @enum typeInfo: {BOOL_TYPE} variant: @{case}}}")
+}
+
+/// What one test of a hand-written run says.
+enum Item<'a> {
+    Passed,
+    /// A false `assert.true` or `assert.false`: the row and its call.
+    Failed(&'a str, &'a str),
+    /// A false `assert.equal`: its call, expected then actual.
+    Unequal(&'a str, String, String),
+}
+
+/// A scratch corpus of one `workspaceTest` case `id` whose one test file is
+/// `source`, and whose `@testRun.v2` is written by hand from `items`: each
+/// test's name and what it says, with the suite result `result`.
+fn scratch(id: &str, source: &str, items: &[(&str, Item<'_>)], result: &str) -> Corpus {
+    // A failed assertion refutes the suite (chapter 05, `"TestItem`").
+    let verdict = if result == "@command.testFailed" {
+        "refuted"
+    } else {
+        "accepted"
+    };
+    let base = scratch_directory(id);
+    write(&base, "rules.tsv", &rules(&[(id, "active")]));
+    let directory = format!("cases/PROJECT/{id}");
+    write(
+        &base,
+        &format!("{directory}/case.toml"),
+        &format!(
+            "id = \"{id}\"\n\
+             rule = \"{id}\"\n\
+             profile = \"interpreterV2\"\n\
+             operation = \"workspaceTest\"\n\
+             description = \"04-programs-and-packages.md#tests\"\n\
+             \n\
+             [inputs]\n\
+             tree = \"tree\"\n\
+             project = \"tree/project.vibon\"\n\
+             \n\
+             [expect]\n\
+             verdict = \"{verdict}\"\n\
+             testRun = \"test-run.vibon\"\n"
+        ),
+    );
+    write(&base, &format!("{directory}/tree/project.vibon"), PROJECT);
+    write(
+        &base,
+        &format!("{directory}/tree/src/app/main.vib"),
+        "fn one returns r: U8 do return 1u8 endfn\n",
+    );
+    write(&base, &format!("{directory}/tree/{TESTS}"), source);
+    // The document needs the revision of the tree it describes, so it is
+    // written once the tree is.
+    write(&base, &format!("{directory}/test-run.vibon"), "{}\n");
+    let corpus =
+        Corpus::discover(base.join("cases")).expect("the scratch corpus loads");
+    let revision = revision(only(&corpus));
+    let trace = format!(
+        "{{format: @auditTrace.v2 revision: \"{revision}\" drivers: [{{provider: \
+         @hostWorld.v2 version: \"0.0.2\"}}] policies: [:] redaction: @none events: []}}"
+    );
+    let span = |call: &str| {
+        let start = source.find(call).unwrap_or_else(|| panic!("`{call}`"));
+        assert_eq!(source.matches(call).count(), 1, "`{call}` once");
+        format!(
+            "primarySpan: {{sourceId: \"{TESTS}\" start: {start}u64 end: {}u64}}",
+            start + call.len()
+        )
+    };
+    let tests: Vec<String> = items
+        .iter()
+        .map(|(name, item)| {
+            let name = format!("@tests.t.{}", quoted(name));
+            match item {
+                Item::Passed => {
+                    format!("    {{name: {name} result: @test.passed auditTrace: {trace}}}")
+                }
+                Item::Failed(row, call) => format!(
+                    "    {{name: {name} result: @test.assertionFailed failure: {{kind: \
+                     @assertion assertion: \"{row}\" {}}} auditTrace: {trace}}}",
+                    span(call)
+                ),
+                Item::Unequal(call, expected, actual) => format!(
+                    "    {{name: {name} result: @test.assertionFailed failure: {{kind: \
+                     @assertion assertion: \"assert.equal\" expected: {} actual: {} {}}} \
+                     auditTrace: {trace}}}",
+                    quoted(expected),
+                    quoted(actual),
+                    span(call)
+                ),
+            }
+        })
+        .collect();
+    let document = format!(
+        "{{\n  format: @testRun.v2\n  result: {result}\n  tests: [\n{}\n  ]\n}}\n",
+        tests.join("\n")
+    );
+    write(&base, &format!("{directory}/test-run.vibon"), &document);
+    Corpus::discover(base.join("cases")).expect("the scratch corpus loads")
+}
+
+/// The tree of `case`, captured as the runner captures it.
+fn snapshot(case: &Case) -> SourceSnapshot {
+    let tree = case
+        .tree_directory()
+        .expect("the tree is named")
+        .expect("the case has a tree");
+    let captured = SourceSnapshot::capture(
+        &RealTree::new(),
+        &tree,
+        Discovery::Exact,
+        Mode::Shared,
+    );
+    if let Some(hold) = captured.hold {
+        hold.release();
+    }
+    captured.snapshot.expect("the snapshot is captured")
+}
+
+/// The revision of the tree of `case`.
+fn revision(case: &Case) -> String {
+    workspace_revision(&snapshot(case).revision_records()).expect("a revision")
+}
+
+fn only(corpus: &Corpus) -> &Case {
+    let [case] = corpus.cases() else {
+        panic!("the corpus has one case")
+    };
+    case
+}
+
+/// What an executor of this process answers for `case`.
+fn observe(
+    case: &Case,
+    executor: Executor,
+    quota: Quota,
+) -> Result<Observed, HandlerError> {
+    let mut none = Executables::new(PathBuf::new());
+    differential::observe(case, executor, quota, &mut none)
+}
+
+/// Every executor this host has matches `case`: the interpreter, the stepper
+/// at both quotas and, with a native target, the linked harness at both.
+fn matched_everywhere(case: &Case, name: &str) {
+    for executor in [Executor::Interpreter, Executor::Stepper] {
+        let judged = judge(case, executor, observe);
+        assert!(matches!(judged, Judged::Matched), "{executor}: {judged:?}");
+    }
+    if let Err(reason) = native_target() {
+        return crate::differential::not_run(name, reason);
+    }
+    let directory = scratch_directory(&format!("{name}-native"));
+    let mut executables = Executables::new(directory.clone());
+    let judged = judge(case, Executor::Native, |case, executor, quota| {
+        differential::observe(case, executor, quota, &mut executables)
+    });
+    assert!(matches!(judged, Judged::Matched), "native: {judged:?}");
+    // One executable, run once at each quota.
+    assert_eq!((executables.builds(), executables.runs()), (1, 2));
+    drop(executables);
+    std::fs::remove_dir_all(&directory).expect("the executable is removed");
+}
+
+/// The reason the stepper and the linked harness give for refusing `case`,
+/// the same at both quotas; native code builds nothing for it.
+fn refused_whole(case: &Case, name: &str) -> String {
+    let mut reasons = Vec::new();
+    for &quota in Quota::ALL {
+        match observe(case, Executor::Stepper, quota) {
+            Ok(Observed::Unavailable(reason)) => reasons.push(reason),
+            other => panic!("the stepper at {quota}: {other:?}"),
+        }
+    }
+    assert_eq!(reasons[0], reasons[1]);
+    if native_target().is_ok() {
+        let directory = scratch_directory(&format!("{name}-native"));
+        let mut executables = Executables::new(directory.clone());
+        for &quota in Quota::ALL {
+            let observed =
+                differential::observe(case, Executor::Native, quota, &mut executables);
+            let Ok(Observed::Unavailable(reason)) = observed else {
+                panic!("native code at {quota}: {observed:?}")
+            };
+            assert_eq!(reason, reasons[0], "{quota}");
+        }
+        assert_eq!((executables.builds(), executables.runs()), (0, 0));
+        drop(executables);
+        std::fs::remove_dir_all(&directory).expect("the directory is removed");
+    }
+    reasons.swap_remove(0)
+}
+
+/// Step 62's first acceptance item, and the agreement of the second: a
+/// passing and a failing `assert.true`, `assert.false` and `assert.equal`
+/// over `Bool`, `U8` and `Str`, mixed in one suite, each failure with its row,
+/// the span of its call and, for `assert.equal`, the canonical text of both
+/// operands. Every executor writes the hand-written run, at both quotas.
+#[test]
+fn every_assertion_passes_and_fails_as_the_hand_written_run_says() {
+    let source = "use @std.assert enduse\n\
+                  \n\
+                  test \"true holds\" do assert.true(true) endtest\n\
+                  \n\
+                  test \"true fails\" do assert.true(false) endtest\n\
+                  \n\
+                  test \"false holds\" do assert.false(false) endtest\n\
+                  \n\
+                  test \"false fails\" do assert.false(true) endtest\n\
+                  \n\
+                  test \"bool equal\" do assert.equal(true true) endtest\n\
+                  \n\
+                  test \"bool differs\" do assert.equal(true false) endtest\n\
+                  \n\
+                  test \"u8 equal\" do assert.equal(7u8 7u8) endtest\n\
+                  \n\
+                  test \"u8 differs\" do assert.equal(7u8 8u8) endtest\n\
+                  \n\
+                  test \"str equal\" do assert.equal(\"warm\" \"warm\") endtest\n\
+                  \n\
+                  test \"str differs\" do assert.equal(\"warm\" \"cold\") endtest\n";
+    let corpus = scratch(
+        "V2-PROJECT-test-root-assertions",
+        source,
+        &[
+            ("true holds", Item::Passed),
+            (
+                "true fails",
+                Item::Failed("assert.true", "assert.true(false)"),
+            ),
+            ("false holds", Item::Passed),
+            (
+                "false fails",
+                Item::Failed("assert.false", "assert.false(true)"),
+            ),
+            ("bool equal", Item::Passed),
+            (
+                "bool differs",
+                Item::Unequal(
+                    "assert.equal(true false)",
+                    bool_text("true"),
+                    bool_text("false"),
+                ),
+            ),
+            ("u8 equal", Item::Passed),
+            (
+                "u8 differs",
+                Item::Unequal("assert.equal(7u8 8u8)", "7u8".into(), "8u8".into()),
+            ),
+            ("str equal", Item::Passed),
+            (
+                "str differs",
+                Item::Unequal(
+                    "assert.equal(\"warm\" \"cold\")",
+                    quoted("warm"),
+                    quoted("cold"),
+                ),
+            ),
+        ],
+        "@command.testFailed",
+    );
+    matched_everywhere(
+        only(&corpus),
+        "every_assertion_passes_and_fails_as_the_hand_written_run_says",
+    );
+}
+
+/// Module values are initialized again in each test: two tests read one, and
+/// each runs in a fresh context that initializes it, so their reports count
+/// the same work and each keeps the value after its run.
+#[test]
+fn module_values_are_initialized_again_in_each_test() {
+    let source = "use @std.assert enduse\n\
+                  \n\
+                  let greeting: Str be \"warm\" endlet\n\
+                  \n\
+                  test \"reads\" do assert.equal(\"warm\" greeting) endtest\n\
+                  \n\
+                  test \"reads again\" do assert.equal(\"warm\" greeting) endtest\n";
+    let corpus = scratch(
+        "V2-PROJECT-test-root-fresh-module-values",
+        source,
+        &[("reads", Item::Passed), ("reads again", Item::Passed)],
+        "@command.ok",
+    );
+    let case = only(&corpus);
+    matched_everywhere(case, "module_values_are_initialized_again_in_each_test");
+
+    let snapshot = snapshot(case);
+    let ran = run_tests_with(&snapshot, None, &Expectations::default(), |suite| {
+        let plan = plan(suite).expect("the tests lower").expect("two tests");
+        let code = Evaluator::from_verified(verified(plan.lowered()).unwrap()).unwrap();
+        for quota in [UNBOUNDED, 1] {
+            let frame =
+                stepper_test_frame(&code, &plan.table(), quota, INTERPRET_BUDGET)
+                    .unwrap();
+            let table = frame.tests.expect("a table");
+            let [reads, again] = table.reports.as_slice() else {
+                panic!("{:?}", table.reports)
+            };
+            assert_eq!(reads.counters, again.counters, "at {quota}");
+            assert!(reads.counters.retained > 0, "{:?}", reads.counters);
+        }
+        Err(())
+    });
+    // The closure ran: the runner hands on what it answers.
+    assert!(matches!(ran, Ok(Err(()))));
+}
+
+/// An `assert.equal` at a type the process does not compare refuses the whole
+/// case by the name of its form and the type, though its other test is one
+/// the process runs.
+#[test]
+fn an_equality_of_another_type_refuses_the_case_by_name() {
+    let source = "use @std.assert enduse\n\
+                  \n\
+                  test \"bool\" do assert.true(true) endtest\n\
+                  \n\
+                  test \"wide\" do assert.equal(1i32 1i32) endtest\n";
+    let corpus = scratch(
+        "V2-PROJECT-test-root-other-equality",
+        source,
+        &[("bool", Item::Passed), ("wide", Item::Passed)],
+        "@command.ok",
+    );
+    let case = only(&corpus);
+    assert!(matches!(
+        judge(case, Executor::Interpreter, observe),
+        Judged::Matched
+    ));
+    assert_eq!(
+        refused_whole(case, "an_equality_of_another_type_refuses_the_case_by_name"),
+        "not lowered: assert.equal of another type `I32`"
+    );
+}
+
+/// A test that takes its world and a test over a refused form each make the
+/// whole case unavailable, by name, though the case's other test is one the
+/// process runs.
+#[test]
+fn a_test_that_takes_its_world_or_a_refused_form_refuses_the_case_by_name() {
+    let world = "use @std.assert enduse\n\
+                 \n\
+                 use @std.test.TestWorld enduse\n\
+                 \n\
+                 test \"plain\" do assert.true(true) endtest\n\
+                 \n\
+                 test \"worldly\" takes {world: TestWorld} do assert.true(true) endtest\n";
+    let corpus = scratch(
+        "V2-PROJECT-test-root-world",
+        world,
+        &[("plain", Item::Passed), ("worldly", Item::Passed)],
+        "@command.ok",
+    );
+    let case = only(&corpus);
+    assert!(matches!(
+        judge(case, Executor::Interpreter, observe),
+        Judged::Matched
+    ));
+    assert_eq!(
+        refused_whole(case, "a_test_that_takes_its_world"),
+        "not lowered: test that takes its world"
+    );
+
+    let form = "use @std.assert enduse\n\
+                \n\
+                test \"plain\" do assert.true(true) endtest\n\
+                \n\
+                test \"counted\" do\n  \
+                  let count: U64 be 1u64 endlet\n  \
+                  assert.true(true)\n\
+                endtest\n";
+    let corpus = scratch(
+        "V2-PROJECT-test-root-refused-form",
+        form,
+        &[("plain", Item::Passed), ("counted", Item::Passed)],
+        "@command.ok",
+    );
+    let case = only(&corpus);
+    assert!(matches!(
+        judge(case, Executor::Interpreter, observe),
+        Judged::Matched
+    ));
+    assert_eq!(
+        refused_whole(case, "a_test_over_a_refused_form"),
+        "not lowered: other literal"
+    );
+}
+
+// --- Hand-built tables ---------------------------------------------------------
+
+const LIMIT: MemoryBudget = MemoryBudget::new(1 << 16);
+
+/// A table written in the execution IR: a test that passes, one that traps,
+/// one whose `assert.true` is false, one that builds until its memory is
+/// exhausted, and one more that passes. Checked source cannot trap, so the
+/// trap is written here.
+fn hand_table() -> Program {
+    let scalar = |dst, bits| Inst::Scalar {
+        dst: Slot(dst),
+        class: ScalarClass::I32,
+        bits,
+    };
+    let returns = |slot| Terminator::Return { value: Slot(slot) };
+    let block = |insts, term| Block { insts, term };
+    let passes = |name: &str| {
+        Function::new(
+            name,
+            0,
+            false,
+            1,
+            vec![block(vec![scalar(0, 0)], returns(0))],
+        )
+    };
+    let traps = Function::new(
+        "traps",
+        0,
+        false,
+        1,
+        vec![block(
+            Vec::new(),
+            Terminator::Trap {
+                trap: Trap::InvalidHostValue,
+                origin: OriginId(1),
+            },
+        )],
+    );
+    let fails = Function::new(
+        "fails",
+        0,
+        false,
+        2,
+        vec![block(
+            vec![
+                scalar(0, 0),
+                Inst::Intrinsic {
+                    dst: Slot(1),
+                    intrinsic: CompilerIntrinsic::AssertTrue,
+                    args: vec![Slot(0)],
+                    origin: OriginId(2),
+                },
+            ],
+            returns(1),
+        )],
+    );
+    // Each pass wraps the list it has in a list of one.
+    let exhausts = Function::new(
+        "exhausts",
+        0,
+        false,
+        1,
+        vec![
+            block(
+                vec![Inst::Build {
+                    dst: Slot(0),
+                    kind: ObjectKind::List,
+                    variant: 0,
+                    cells: Vec::new(),
+                }],
+                Terminator::Jump(vibra_exec::BlockId(1)),
+            ),
+            block(
+                vec![Inst::Build {
+                    dst: Slot(0),
+                    kind: ObjectKind::List,
+                    variant: 0,
+                    cells: vec![Slot(0)],
+                }],
+                Terminator::Jump(vibra_exec::BlockId(1)),
+            ),
+        ],
+    );
+    Program::new(
+        vec![
+            passes("passes"),
+            traps,
+            fails,
+            exhausts,
+            passes("passes after"),
+        ],
+        FuncId(0),
+    )
+    .with_origins(vec![
+        SourceOrigin::new("tests/t.vib", ByteSpan::new(3, 9)),
+        SourceOrigin::new("tests/t.vib", ByteSpan::new(20, 34)),
+    ])
+}
+
+/// What each report of `frame` ended with.
+fn endings(frame: &Frame) -> Vec<TestEnding> {
+    let table = frame.tests.as_ref().expect("a table");
+    table.reports.iter().map(|report| report.ending).collect()
+}
+
+/// A trap and a memory event each end their own test, and the test after
+/// each still runs: on the stepper and in the linked harness, at both quotas,
+/// with the same reports, report for report.
+#[test]
+fn a_trap_and_a_memory_event_end_only_their_own_test() {
+    let program = hand_table();
+    let table = vec![0, 1, 2, 3, 4];
+    let code = Evaluator::from_verified(verified(&program).expect("it verifies"))
+        .expect("an evaluator");
+    let expected = [
+        TestEnding::Passed,
+        TestEnding::Trap,
+        TestEnding::Failed,
+        TestEnding::MemoryExhausted,
+        TestEnding::Passed,
+    ];
+    let stepped: Vec<Frame> = Quota::ALL
+        .iter()
+        .map(|&quota| {
+            let checkpoints = match quota {
+                Quota::Unbounded => UNBOUNDED,
+                Quota::One => 1,
+            };
+            let frame = stepper_test_frame(&code, &table, checkpoints, LIMIT).unwrap();
+            assert_eq!(endings(&frame), expected, "{quota}");
+            let reports = &frame.tests.as_ref().unwrap().reports;
+            let failure = reports[2].failure.as_ref().expect("the failure");
+            assert_eq!(failure.row, CompilerIntrinsic::AssertTrue);
+            assert_eq!(
+                failure.origin,
+                Some(SourceOrigin::new("tests/t.vib", ByteSpan::new(20, 34)))
+            );
+            assert_eq!(failure.operands, None);
+            let [trap] = reports[1].diagnostics.as_slice() else {
+                panic!("{:?}", reports[1].diagnostics)
+            };
+            assert_eq!(trap.code, Trap::InvalidHostValue.code());
+            assert_eq!(
+                trap.origin,
+                Some(SourceOrigin::new("tests/t.vib", ByteSpan::new(3, 9)))
+            );
+            frame
+        })
+        .collect();
+
+    let Ok(target) = native_target() else {
+        return crate::differential::not_run(
+            "a_trap_and_a_memory_event_end_only_their_own_test",
+            "no native target",
+        );
+    };
+    let toolchain = Toolchain::from_machine().expect("the linker of this machine");
+    let directory = scratch_directory("hand-built-tests");
+    let options = BuildOptions {
+        triple: target.triple().to_owned(),
+        toolchain,
+        archive: archive(ArchiveProfile::Harness).expect("the harness archive"),
+        work_dir: directory.join("work"),
+        output: directory.join("tests.exe"),
+    };
+    let record = RootRecord {
+        root: RootKind::Test,
+        tests: table.clone(),
+    };
+    let built = build_root_program(&program, &record, "tests", &options).unwrap();
+    for (&quota, stepped) in Quota::ALL.iter().zip(&stepped) {
+        let (linked, process) =
+            native_root_frame(&built.executable, quota, LIMIT, DEFAULT_DEADLINE)
+                .unwrap_or_else(|error| panic!("{quota}: {error}"));
+        assert_eq!(process.status, 0, "{quota}");
+        assert_eq!(linked.root, RootKind::Test);
+        let (linked, stepped) = (
+            linked.tests.as_ref().unwrap(),
+            stepped.tests.as_ref().unwrap(),
+        );
+        assert_eq!(linked.table, table);
+        for (index, (linked, stepped)) in
+            linked.reports.iter().zip(&stepped.reports).enumerate()
+        {
+            let what = format!("test {index} at {quota}");
+            assert_eq!(linked.ending, stepped.ending, "{what}");
+            assert_eq!(linked.diagnostics, stepped.diagnostics, "{what}");
+            assert_eq!(linked.failure, stepped.failure, "{what}");
+            assert_eq!(linked.dispatches, stepped.dispatches, "{what}");
+            if linked.ending == TestEnding::Passed {
+                assert_eq!(linked.counters.live, linked.counters.retained, "{what}");
+            }
+        }
+        assert_eq!(linked.reports.len(), expected.len());
+    }
+    std::fs::remove_dir_all(&directory).expect("the executable is removed");
+}
+
+/// A frame that does not report the table the case ran fails the harness: a
+/// cut frame does not decode, and a frame of another table, of fewer reports
+/// or of another root is no answer for the case.
+#[test]
+fn a_frame_that_is_not_the_tables_fails_the_harness() {
+    let source = "use @std.assert enduse\n\
+                  \n\
+                  test \"one\" do assert.true(true) endtest\n\
+                  \n\
+                  test \"two\" do assert.false(false) endtest\n";
+    let corpus = scratch(
+        "V2-PROJECT-test-root-frames",
+        source,
+        &[("one", Item::Passed), ("two", Item::Passed)],
+        "@command.ok",
+    );
+    let snapshot = snapshot(only(&corpus));
+    let ran = run_tests_with(&snapshot, None, &Expectations::default(), |suite| {
+        let plan = plan(suite).expect("the tests lower").expect("two tests");
+        let code = Evaluator::from_verified(verified(plan.lowered()).unwrap()).unwrap();
+        let frame =
+            stepper_test_frame(&code, &plan.table(), UNBOUNDED, INTERPRET_BUDGET)
+                .unwrap();
+        assert!(executed(&frame, &plan, suite, UNBOUNDED).is_ok());
+
+        // A cut frame is no frame.
+        let text = encode_frame(&frame);
+        let cut = &text.as_bytes()[..text.len() - 2];
+        assert!(decode_frame(cut).is_err());
+
+        // Another table, one report fewer, and another root.
+        let mut other = frame.clone();
+        other.tests.as_mut().unwrap().table = vec![1, 0];
+        let mut fewer = frame.clone();
+        let tests = fewer.tests.as_mut().unwrap();
+        tests.table.pop();
+        tests.reports.pop();
+        let mut expression = frame.clone();
+        expression.root = RootKind::Expression;
+        expression.tests = None;
+        for (what, wrong) in [
+            ("another table", other),
+            ("fewer reports", fewer),
+            ("another root", expression),
+        ] {
+            let error = executed(&wrong, &plan, suite, UNBOUNDED).expect_err(what);
+            assert!(matches!(error, RootError::Frame(_)), "{what}: {error}");
+        }
+        Err(())
+    });
+    assert!(matches!(ran, Ok(Err(()))));
+}
+
+/// The lowering compares in the process exactly the types the harness
+/// renders: an `assert.equal` the lowering takes has operands whose trees
+/// [`Rendering::at`] converts, and one it refuses has a type it does not.
+#[test]
+fn the_types_the_process_compares_are_the_types_it_renders() {
+    let source = "use @std.assert enduse\n\
+                  \n\
+                  test \"types\" do\n  \
+                    assert.equal(7u8 7u8)\n  \
+                    assert.equal(void void)\n  \
+                    assert.equal(true true)\n  \
+                    assert.equal(\"warm\" \"warm\")\n  \
+                    assert.equal(1i32 1i32)\n  \
+                    assert.equal(1u64 1u64)\n  \
+                    assert.equal([1u8] [1u8])\n\
+                  endtest\n";
+    let corpus = scratch(
+        "V2-PROJECT-test-root-compared-types",
+        source,
+        &[("types", Item::Passed)],
+        "@command.ok",
+    );
+    let snapshot = snapshot(only(&corpus));
+    let ran = run_tests_with(&snapshot, None, &Expectations::default(), |suite| {
+        let set = suite.set.expect("a checked set");
+        let functions: Vec<usize> = suite
+            .tests
+            .iter()
+            .map(|test| match test.planned {
+                vibra_workspace::Planned::Run(function) => function,
+                vibra_workspace::Planned::Unavailable(_) => panic!("{}", test.selector),
+            })
+            .collect();
+        let program = CheckedProgram::for_roots(std::sync::Arc::clone(set), &functions)
+            .expect("the tests are roots");
+        let types = equality_types(&program);
+        assert_eq!(types.len(), 7, "{types:?}");
+        let mut observed = 0;
+        for (_, ty) in &types {
+            let compares = equality_observes(set, ty);
+            // Every type the process compares is one the runner renders; the
+            // walk may render more (step 10 added variants and lists) until
+            // step 45 lifts the equality to every kind it renders.
+            assert!(!compares || Rendering::at(set, ty).is_ok(), "{ty:?}");
+            observed += usize::from(compares);
+        }
+        assert_eq!(observed, 4);
+        Err(())
+    });
+    assert!(matches!(ran, Ok(Err(()))));
+}

@@ -1,0 +1,11 @@
+use @greeting.left enduse
+
+use @greeting.right enduse
+
+fn hello
+  returns text: Str
+  visibility @public
+  do
+    let _ be left.message endlet
+    return right.message
+endfn

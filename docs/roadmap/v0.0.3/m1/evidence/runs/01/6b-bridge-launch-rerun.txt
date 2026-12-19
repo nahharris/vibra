@@ -1,0 +1,33 @@
+$ cargo test --locked --offline -p vibra-nexus-bridge --all-features --test it launch
+   Compiling vibra-nexus-bridge v0.0.1 (<repo>\crates\vibra-nexus-bridge)
+    Finished `test` profile [optimized + debuginfo] target(s) in 5.18s
+     Running tests\it\main.rs (target\debug\deps\it-4c3b853c494f6e3b.exe)
+
+running 23 tests
+test hygiene::the_launcher_symbol_and_the_wait_status_are_what_the_generator_expects ... ok
+test admission::a_program_built_for_another_abi_is_refused_by_the_launcher ... ok
+test admission::a_registry_minor_above_the_runtimes_is_refused_by_the_launcher ... ok
+test admission::a_program_naming_an_unknown_symbol_is_refused_by_the_launcher ... ok
+test launch::the_system_profile_reads_the_arguments_for_a_leaf_that_grants_them ... ok
+test launch::harness::the_harness_writes_the_one_document_of_a_run_at_both_quotas ... ok
+test launch::a_provider_the_driver_lacks_is_refused_at_the_targets_name ... ok
+test launch::a_step_that_claims_a_return_is_the_defect_trap ... ok
+test stepper::the_launcher_binds_the_leaf_of_an_admitted_entry ... ok
+test launch::harness::the_harness_observes_a_trap_and_a_return_as_every_executor_does ... ok
+test stepper::the_launcher_refuses_an_entry_that_declares_a_parameter ... ok
+test launch::harness::a_list_that_lacks_the_startup_operation_is_refused ... ok
+test launch::a_plan_with_no_startup_order_is_refused_by_startup_admission ... ok
+test launch::a_returned_code_leaves_nothing_live ... ok
+test launch::a_failed_release_is_a_line_after_the_endings_and_changes_no_status ... ok
+test launch::harness::an_operation_the_list_lacks_is_a_defect_that_reaches_no_driver ... ok
+test launch::atk_native_origin_record ... ok
+test launch::harness::the_harness_reports_the_dispatches_of_the_entry ... ok
+test admission::the_entry_has_the_leaves_of_its_launch_record ... ok
+test launch::atk_native_admission_before_startup ... ok
+test launch::harness::the_limit_is_the_second_argument ... ok
+test launch::harness::the_harnesss_own_failure_is_no_ending_of_a_program ... ok
+test launch::atk_native_release_every_ending ... ok
+
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 81 filtered out; finished in 0.48s
+
+exit code: 0

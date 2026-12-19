@@ -1,7 +1,7 @@
 //! The exported surface: symbol hygiene, the descriptor's layout, the launcher
 //! profiles, and what the sources of the native crates may not hold.
 
-use std::mem::{offset_of, size_of};
+use std::mem::{align_of, offset_of, size_of};
 use std::path::{Path, PathBuf};
 
 use vibra_diagnostics::DiagnosticCode;
@@ -9,7 +9,7 @@ use vibra_ir::Trap;
 use vibra_nexus::{Outcome, UNBOUNDED};
 use vibra_nexus_bridge::{
     ROUTINES, VibraConstant, VibraFunction, VibraParam, VibraProgram, VibraTable,
-    exit_status,
+    VibraType, exit_status,
 };
 
 use crate::fixture::{self, Fixture, LIMIT, run_bridge};
@@ -237,7 +237,7 @@ fn the_descriptor_has_the_documented_layout() {
     assert_eq!(size_of::<VibraTable<u8>>(), 16);
     assert_eq!(offset_of!(VibraTable<u8>, len), 8);
 
-    assert_eq!(size_of::<VibraProgram>(), 192);
+    assert_eq!(size_of::<VibraProgram>(), 224);
     assert_eq!(offset_of!(VibraProgram, abi), 0);
     assert_eq!(offset_of!(VibraProgram, registry_major), 4);
     assert_eq!(offset_of!(VibraProgram, registry_minor), 8);
@@ -254,6 +254,16 @@ fn the_descriptor_has_the_documented_layout() {
     assert_eq!(offset_of!(VibraProgram, origins), 144);
     assert_eq!(offset_of!(VibraProgram, launch_record), 160);
     assert_eq!(offset_of!(VibraProgram, params), 176);
+    assert_eq!(offset_of!(VibraProgram, types), 192);
+    assert_eq!(offset_of!(VibraProgram, type_components), 208);
+
+    assert_eq!(size_of::<VibraType>(), 16);
+    assert_eq!(align_of::<VibraType>(), 4);
+    assert_eq!(offset_of!(VibraType, form), 0);
+    assert_eq!(offset_of!(VibraType, head), 4);
+    assert_eq!(offset_of!(VibraType, first), 8);
+    assert_eq!(offset_of!(VibraType, count), 12);
+
     assert_eq!(size_of::<VibraFunction>(), 24);
     assert_eq!(offset_of!(VibraFunction, step), 0);
     assert_eq!(offset_of!(VibraFunction, slots), 8);
@@ -553,6 +563,7 @@ fn a_host_request_is_made_in_one_place() {
             "nexus_variant",
             "nexus_function",
             "nexus_plan",
+            "nexus_type",
             "nexus_branch",
             "nexus_switch",
         ]

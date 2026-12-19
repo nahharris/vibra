@@ -16,23 +16,36 @@
 //!     c0 str "hi"
 //!   origins
 //!     o1 "a.vib" 0..4
-//! fn f0 "main" params=2 env=false slots=4
+//!   heads
+//!     h0 record ["a", "b"]
+//!   types
+//!     t0 i32 0 []
+//!     t1 list 0 [t0]
+//!     t2 record h0 [t0, t1]
+//! fn f0 "main" params=2 env=false slots=5
 //!   b0:
 //!     s2 = scalar I64 7
 //!     s3 = const c0
+//!     s4 = type t1
 //!     return s3
 //! ```
 //!
 //! The `params` section lists the entry's parameters, `p<n>` being the
 //! parameter in slot `n` of the entry; a program whose entry has none prints
-//! no such section.
+//! no such section. The `heads` and `types` sections list the head rows and
+//! the nodes of the type table, and a program without one prints neither. A
+//! node prints its form, its head, as `h<n>` when it names a head row, and
+//! its components.
 //! Slots print as `s<n>`, blocks as `b<n>`, functions as `f<n>`, constants as
 //! `c<n>`, module values as `g<n>`, and origin ordinals as `o<n>`, where `o0`
-//! is "no origin". An indirect callee prints as `*s<n>`.
+//! is "no origin", and type nodes as `t<n>`. An indirect callee prints as
+//! `*s<n>`.
 
 use std::fmt::{self, Display, Formatter};
 
-use crate::{Callee, Constant, Function, Inst, OriginId, Program, Slot, Terminator};
+use crate::{
+    Callee, Constant, Function, Inst, OriginId, Program, Slot, Terminator, TypeHead,
+};
 
 impl Display for Program {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -67,10 +80,77 @@ impl Display for Program {
                 origin.span()
             )?;
         }
+        if !self.type_heads.is_empty() {
+            writeln!(f, "  heads")?;
+        }
+        for (index, head) in self.type_heads.iter().enumerate() {
+            write!(f, "    h{index} ")?;
+            head_text(f, head)?;
+            writeln!(f)?;
+        }
+        if !self.types.is_empty() {
+            writeln!(f, "  types")?;
+        }
+        for (index, node) in self.types.iter().enumerate() {
+            write!(f, "    t{index} {} ", node.form.name())?;
+            if node.form.has_head_row() {
+                write!(f, "h{} ", node.head)?;
+            } else {
+                write!(f, "{} ", node.head)?;
+            }
+            list(f, node.components.iter().map(|id| format!("t{}", id.0)))?;
+            writeln!(f)?;
+        }
         for (index, function) in self.functions.iter().enumerate() {
             function_text(f, index, function)?;
         }
         Ok(())
+    }
+}
+
+fn head_text(f: &mut Formatter<'_>, head: &TypeHead) -> fmt::Result {
+    let entities = |f: &mut Formatter<'_>, effects: &[vibra_ir::EntityRef]| {
+        list(
+            f,
+            effects
+                .iter()
+                .map(|entity| format!("{:?} {:?}", entity.path(), entity.seed())),
+        )
+    };
+    match head {
+        TypeHead::AtomSingleton(text) => write!(f, "atomSingleton {text:?}"),
+        TypeHead::Record(names) => write!(f, "record {names:?}"),
+        TypeHead::Fn { positional, labels } => {
+            write!(f, "fn positional={positional} {labels:?}")
+        }
+        TypeHead::Proc {
+            positional,
+            labels,
+            effects,
+        } => {
+            write!(f, "proc positional={positional} {labels:?} ")?;
+            entities(f, effects)
+        }
+        TypeHead::Intent { effects } => {
+            write!(f, "intent ")?;
+            entities(f, effects)
+        }
+        TypeHead::Declared { entity, arguments } => write!(
+            f,
+            "declared {:?} {:?} arguments={arguments}",
+            entity.path(),
+            entity.seed()
+        ),
+        TypeHead::Interface {
+            entity,
+            positional,
+            associated,
+        } => write!(
+            f,
+            "interface {:?} {:?} positional={positional} {associated:?}",
+            entity.path(),
+            entity.seed()
+        ),
     }
 }
 
@@ -154,6 +234,7 @@ fn inst_text(f: &mut Formatter<'_>, inst: &Inst) -> fmt::Result {
             write!(f, "{} = plan f{} ", slot(*dst), function.0)?;
             slots(f, captures)
         }
+        Inst::Type { dst, ty } => write!(f, "{} = type t{}", slot(*dst), ty.0),
     }
 }
 

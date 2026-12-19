@@ -17,8 +17,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use vibra_workspace::identity::build::required_symbols;
+use vibra_ir::{Body, CheckedProgram, FunctionBody, HostBinding};
+
+use vibra_workspace::identity::build::{reachable_symbols, required_symbols};
 
 use crate::corpus::{Case, Corpus, workspace_root};
 use crate::manifest::Verdict;
@@ -682,12 +685,22 @@ impl Inventory {
 /// rows and the host operations its program reaches, and the interface, the
 /// provider and the resource kind of each grant leaf.
 ///
-/// An `interpret` or `workspaceTest` case has its operation alone: while no
-/// native executor runs the operation, nothing below it decides.
+/// An `interpret` case uses its operation and what its root reaches: the
+/// forms, the `@compiler` rows and the host operations of the program the
+/// operation runs. A root has no grant leaf. A `workspaceTest` case uses its
+/// operation and what its table of tests reaches, as [`test_uses`] says.
 fn uses(case: &Case) -> BTreeSet<(GapKind, String)> {
     let operation = case.manifest().operation;
     let mut uses =
         BTreeSet::from([(GapKind::Operation, operation.as_str().to_owned())]);
+    if operation == ConformanceOperation::Interpret {
+        uses.extend(root_uses(case));
+        return uses;
+    }
+    if operation == ConformanceOperation::WorkspaceTest {
+        uses.extend(test_uses(case));
+        return uses;
+    }
     if operation != ConformanceOperation::WorkspaceRun {
         return uses;
     }
@@ -727,6 +740,112 @@ fn uses(case: &Case) -> BTreeSet<(GapKind, String)> {
         ]);
     }
     uses
+}
+
+/// What the root of an `interpret` case reaches: nothing for a case whose
+/// source does not read or whose check accepts no program, which is no
+/// executable case.
+fn root_uses(case: &Case) -> BTreeSet<(GapKind, String)> {
+    let mut uses = BTreeSet::new();
+    let Some(source_id) = case.manifest().inputs.source.as_deref() else {
+        return uses;
+    };
+    let Ok(source) = case.read_file(source_id) else {
+        return uses;
+    };
+    let (_, Some(root)) = vibra_types::interpret_program(source_id, &source) else {
+        return uses;
+    };
+    let program = vibra_lower::uses(&root);
+    uses.extend(
+        program
+            .forms
+            .into_iter()
+            .map(|form| (GapKind::Form, form.to_owned())),
+    );
+    uses.extend(
+        program
+            .intrinsics
+            .into_iter()
+            .map(|row| (GapKind::Intrinsic, row.symbol())),
+    );
+    uses.extend(
+        reachable_symbols(&root)
+            .into_iter()
+            .map(|symbol| (GapKind::HostOperation, symbol.to_owned())),
+    );
+    uses
+}
+
+/// What the table of tests of a `workspaceTest` case reaches: the tests the
+/// runner selects and checks, as one program whose roots they are, with the
+/// forms and the `@compiler` rows the lowering of a table walks, the host
+/// operations and the operations of the test world. A test the check makes
+/// unavailable adds nothing: it makes the case unavailable whole.
+fn test_uses(case: &Case) -> BTreeSet<(GapKind, String)> {
+    let mut uses = BTreeSet::new();
+    let Ok(Ok(snapshot)) = case.snapshot() else {
+        return uses;
+    };
+    let mut program = None;
+    let _ = vibra_workspace::run_tests_with(
+        &snapshot,
+        None,
+        &vibra_workspace::Expectations::default(),
+        |suite| {
+            let functions: Vec<_> = suite
+                .tests
+                .iter()
+                .filter_map(|test| match test.planned {
+                    vibra_workspace::Planned::Run(function) => Some(function),
+                    vibra_workspace::Planned::Unavailable(_) => None,
+                })
+                .collect();
+            program = suite.set.and_then(|set| {
+                CheckedProgram::for_roots(Arc::clone(set), &functions).ok()
+            });
+            Err::<Vec<vibra_workspace::Executed>, ()>(())
+        },
+    );
+    let Some(program) = program else {
+        return uses;
+    };
+    let reached = vibra_lower::test_uses(&program);
+    uses.extend(
+        reached
+            .forms
+            .into_iter()
+            .map(|form| (GapKind::Form, form.to_owned())),
+    );
+    uses.extend(
+        reached
+            .intrinsics
+            .into_iter()
+            .map(|row| (GapKind::Intrinsic, row.symbol())),
+    );
+    uses.extend(
+        reachable_symbols(&program)
+            .into_iter()
+            .chain(world_symbols(&program))
+            .map(|symbol| (GapKind::HostOperation, symbol.to_owned())),
+    );
+    uses
+}
+
+/// The operations of the test world that `program` reaches.
+fn world_symbols(program: &CheckedProgram) -> BTreeSet<&'static str> {
+    let functions = program.module_set().functions();
+    program
+        .reachable()
+        .into_iter()
+        .filter_map(|body| match body {
+            Body::Function(index) => match &functions.get(index)?.body {
+                FunctionBody::Host(HostBinding::TestWorld(op)) => Some(op.symbol()),
+                _ => None,
+            },
+            Body::Global(_) | Body::Closure(_) => None,
+        })
+        .collect()
 }
 
 /// A `matched` cell of the parity inventory whose case uses what the gap
@@ -870,8 +989,9 @@ pub struct GapRow {
     pub linux: Support,
     /// Support on macOS.
     pub macos: Support,
-    /// The milestone that owes the row's gap, one of [`GAP_OWNERS`]. Only a
-    /// row without a gap may have none.
+    /// The milestone that owes the row's gap, one of [`GAP_OWNERS`]. A row
+    /// has one exactly when it has a gap: a row supported on every platform
+    /// leaves the field empty, keeping its tab.
     pub owner: Option<&'static str>,
 }
 
@@ -905,8 +1025,8 @@ impl Gaps {
     /// # Errors
     ///
     /// Returns [`ParityError::Invalid`] on a malformed header or row, an
-    /// unknown kind, cell or owner, a name listed twice under one kind, and a
-    /// gap without an owner.
+    /// unknown kind, cell or owner, a name listed twice under one kind, a
+    /// gap without an owner, and an owner on a row without a gap.
     pub fn parse(text: &str) -> Result<Self, ParityError> {
         let mut rows = BTreeMap::new();
         let mut in_rows = false;
@@ -1006,11 +1126,16 @@ fn parse_gap_row(line: &str) -> Result<GapRow, String> {
     let windows = cell(Column::Windows, windows)?;
     let linux = cell(Column::Linux, linux)?;
     let macos = cell(Column::Macos, macos)?;
+    let has_gap = [windows, linux, macos].contains(&Support::Gap);
     let owner = if owner.is_empty() {
-        if [windows, linux, macos].contains(&Support::Gap) {
+        if has_gap {
             return Err(format!("the gap of {kind} `{name}` has no owner"));
         }
         None
+    } else if !has_gap {
+        return Err(format!(
+            "{kind} `{name}` has no gap, so it names no owner, not `{owner}`"
+        ));
     } else {
         let known = GAP_OWNERS.iter().copied().find(|known| known == owner);
         Some(known.ok_or_else(|| {

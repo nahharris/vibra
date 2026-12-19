@@ -7,7 +7,7 @@ use std::mem::{offset_of, size_of};
 
 use vibra_nexus_bridge::{
     ABI_VERSION, NexusContext, OwnedProgram, PROGRAM_SYMBOL, STATUS_WAIT,
-    VibraConstant, VibraFunction, VibraParam, VibraProgram, VibraTable,
+    VibraConstant, VibraFunction, VibraParam, VibraProgram, VibraTable, VibraType,
 };
 
 /// `IMAGE_REL_AMD64_ADDR64`: the 64-bit address of the symbol plus the value
@@ -159,6 +159,8 @@ pub(crate) fn descriptor(bytes: &[u8]) -> OwnedProgram {
             origins: VibraTable::EMPTY,
             launch_record: VibraTable::EMPTY,
             params: VibraTable::EMPTY,
+            types: VibraTable::EMPTY,
+            type_components: VibraTable::EMPTY,
         },
         functions: rows(
             offset_of!(VibraProgram, functions),
@@ -219,5 +221,21 @@ pub(crate) fn descriptor(bytes: &[u8]) -> OwnedProgram {
                 (param, image.data(row + offset_of!(VibraParam, leaf)))
             })
             .collect(),
+        types: rows(offset_of!(VibraProgram, types), size_of::<VibraType>())
+            .into_iter()
+            .map(|row| VibraType {
+                form: image.u32(row + offset_of!(VibraType, form)),
+                head: image.u32(row + offset_of!(VibraType, head)),
+                first: image.u32(row + offset_of!(VibraType, first)),
+                count: image.u32(row + offset_of!(VibraType, count)),
+            })
+            .collect(),
+        type_components: rows(
+            offset_of!(VibraProgram, type_components),
+            size_of::<u32>(),
+        )
+        .into_iter()
+        .map(|row| image.u32(row))
+        .collect(),
     }
 }

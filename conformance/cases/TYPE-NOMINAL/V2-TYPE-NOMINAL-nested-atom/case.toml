@@ -1,0 +1,12 @@
+id = "V2-TYPE-NOMINAL-nested-atom"
+rule = "V2-TYPE-NOMINAL-nested-atom"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#declared-types: nested wrappers preserve both declarations and widen a singleton at the inner constructor"
+
+[inputs]
+source = "main.vib"
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

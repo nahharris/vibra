@@ -453,6 +453,42 @@ fn a_reader_case_declares_exactly_one_document() {
     assert!(error_of(&two).contains("exactly one document"));
 }
 
+/// The successor of `the_world_path_is_a_relative_vibon_file_of_the_case`:
+/// the world path of a case is a relative file of the case, outside the
+/// source tree, never absolute and never through a parent. No extension is
+/// required.
+#[test]
+fn the_world_path_is_a_relative_file_of_the_case() {
+    let base = manifest_of_operation("workspaceRun");
+    let with_world = |world: &str| {
+        base.replace(
+            "[inputs]\n",
+            &format!("[inputs]\nhostWorld = \"{world}\"\n"),
+        )
+    };
+
+    for accepted in ["world.vibon", "world", "worlds/host"] {
+        let case = CaseManifest::from_str(&with_world(accepted))
+            .unwrap_or_else(|error| panic!("{accepted}: {error}"));
+        assert_eq!(case.inputs.host_world.as_deref(), Some(accepted));
+    }
+
+    for refused in [
+        "/world.vibon",
+        "C:/world.vibon",
+        "../world.vibon",
+        "workspace/../world.vibon",
+        "workspace/world.vibon",
+    ] {
+        let error = error_of(&with_world(refused));
+        assert!(
+            error.contains("relative file of the case")
+                || error.contains("must not be inside the confined tree"),
+            "{refused}: {error}"
+        );
+    }
+}
+
 /// 07 "Case operations and inputs": "`workspaceRun` and `workspaceTest` may name
 /// one `@hostWorld.v2` document". Every other operation refuses one, and neither
 /// of the two needs one.
@@ -1031,4 +1067,40 @@ fn every_edit_kind_is_planned_through_the_table() {
     let empty = vibra_conformance::edit::answer(&capture, &[]).expect("an observation");
     assert_eq!(empty.verdict, Verdict::Refuted);
     assert!(empty.edit.is_none(), "{empty:?}");
+}
+
+/// An `interpret` manifest with `expect` lines after its verdict.
+fn interpreted(expect: &str) -> String {
+    format!(
+        "id = \"V2-TOOL-x\"\nrule = \"V2-TOOL-x\"\nprofile = \"interpreterV2\"\n\
+         operation = \"interpret\"\n\n[inputs]\nsource = \"main.vib\"\n\n\
+         [expect]\nverdict = \"accepted\"\n{expect}"
+    )
+}
+
+/// `docs/spec/07-diagnostics-and-conformance.md`, "Case operations and
+/// inputs": an `interpret` case whose result cannot be shown expects
+/// `@tool.unsupportedValue` and no `result`, a shown one its `result`; a case
+/// that states both is malformed.
+#[test]
+fn interpret_states_a_result_or_an_unshowable_value() {
+    let unshowable = "[[expect.diagnostics]]\ncode = \"@tool.unsupportedValue\"\n\
+                      level = \"@error\"\nsource = \"main.vib\"\n\
+                      span = { start = 0, end = 4 }\n";
+    let shown = "result = \"result.vibon\"\n";
+    let manifest = CaseManifest::from_str(&interpreted(unshowable))
+        .expect("an unshowable expectation decodes");
+    assert_eq!(manifest.expectations.result, None);
+    assert_eq!(manifest.expectations.diagnostics.len(), 1);
+    let manifest = CaseManifest::from_str(&interpreted(shown))
+        .expect("a shown expectation decodes");
+    assert_eq!(
+        manifest.expectations.result.as_deref(),
+        Some("result.vibon")
+    );
+    let error = error_of(&interpreted(&format!("{shown}{unshowable}")));
+    assert!(
+        error.contains("at most one of `result` and `@tool.unsupportedValue`"),
+        "{error}"
+    );
 }

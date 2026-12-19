@@ -1,0 +1,18 @@
+id = "V2-TYPE-GENERIC-depth-guard-exceeded"
+rule = "V2-TYPE-GENERIC-depth-guard-exceeded"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "02-type-system.md#structural-types: a contract guard is instantiated where an implementation is selected: one that instantiates a function wrapping Self twice makes, from a Box of a type 61 levels deep, a type 65 deep; the call is rejected, and the following call within the limit is still checked"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@type.depthExceeded"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 422, end = 447 }

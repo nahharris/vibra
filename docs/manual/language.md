@@ -18,15 +18,21 @@ Give empty lists `[]` and dictionaries `[:]` an expected type, for example throu
 
 Declare a nominal type with `type`. A wrapper such as `type Celsius of I32 endtype` is built with `Celsius(21i32)`. A named record uses field labels at construction. A variant type uses constructors named after the type and case, such as `Greeting.named(name: "Ada")`. Cases with no fields still use parentheses. Keep representation visibility in mind when publishing types across modules. Recursive declarations must have a finite representation according to the type checker. [Type system](../spec/02-type-system.md)
 
+When you pass an atom singleton to a wrapper whose representation is `Atom`, the constructor widens it without changing its value. In the [nested wrapper example](../../conformance/cases/TYPE-NOMINAL/V2-TYPE-NOMINAL-nested-atom/main.vib), the native test harness returns a `Box` containing a `Rank` containing `@rank."A"`. It can show these wrappers when their contents are supported and they have no `where` clause.
+
 ## Binding and branching
 
-A local `let pattern be expression endlet` evaluates its expression once and introduces immutable names. Write a type after the pattern when the binding needs an expected type. Names may not shadow visible names. A module-level `let` has a written type and a pure initializer. Module values are lazy and their dependencies must be acyclic.
+A local `let pattern be expression endlet` evaluates its expression once and introduces immutable names. Write a type after the pattern when the binding needs an expected type. Names may not shadow visible names. A module-level `let` has a written type and a pure initializer. The first read initializes the value once per run. Every module that imports it shares that value. You can refer to a later declaration as long as the dependencies form no cycle.
 
 Use positional patterns for tuples, field patterns for records, and named constructor patterns for variants and wrappers. A list pattern matches the stated length. `_` ignores a value. A constant module value can match its value in a pattern. A refutable binding needs an `else` that leaves the enclosing body. See the checked examples for valid bindings and patterns. [Bindings](../../crates/vibra-cli/reference/examples/bindings.vib), [patterns](../../crates/vibra-cli/reference/examples/patterns.vib)
+
+The native test harness preserves case names and field order, including when two cases have the same fields. It checks both branches of an `if` before running the program. Only the selected branch runs. See the [recursive tree](../../conformance/cases/TYPE-NOMINAL/V2-TYPE-NOMINAL-recursive-list/main.vib) and [conditional evaluation](../../conformance/cases/TYPE-CONTROL/V2-TYPE-CONTROL-if-selected-variant/main.vib) examples.
 
 Use `if … then … endif` to guard statements. When an `if` supplies a value, write an `else` and make both branches agree on the type. Conditions are `Bool`. Ordinary calls such as `Bool.and` evaluate their arguments, so use a branch when evaluation itself must be conditional. A `match` takes the first matching arm and must cover all possibilities. A `do … enddo` expression gives a branch room for local bindings before its final value.
 
 A callable returns with `return expression`. A statement expression must produce `Void` or leave the body. Use `let _ be … endlet` for an intentional discard. Use `try` to unwrap success and return early on absence or error when the enclosing result can carry that failure. A result with a different error type is handled by matching and constructing the caller’s error. [Branches](../../crates/vibra-cli/reference/examples/branches.vib), [inventory example](../../crates/vibra-cli/reference/examples/inventory.vib)
+
+The operand of `try` runs once. A failure skips the remaining operands and statements in this callable. An `ensures … else` guard still checks the failure and can replace it. For example, a function returning `Result(U8 Str)` can use `try` on a `Result(Bool Str)`. It gets a `Bool` on success and passes the original `Str` error to its exit guard on failure.
 
 This function looks up the first item. On an empty list, `try` returns
 `Option.none()` from the function. Otherwise, the function wraps the

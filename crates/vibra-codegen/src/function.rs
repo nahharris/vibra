@@ -77,7 +77,8 @@ pub const fn op_code(op: ScalarOp) -> u32 {
 /// calls, by name, in the order of that list. A kind whose arm chooses between
 /// two routines lists both. `Jump`, which is a jump inside the step function,
 /// lists none, and so does `EntryParams`, which has no arm: the parameters of
-/// the entry are slots of its frame, and no code is emitted for them. `Await`
+/// the entry are slots of its frame, and no code is emitted for them, and
+/// `Types`, whose table is two tables of the descriptor. `Await`
 /// is a Call or a TailCall whose callee is a plan, so its two routines are
 /// named in the arms of those two terminators, under the plan callee.
 ///
@@ -100,6 +101,7 @@ pub const CALLS: &[(InstKind, &[&str])] = &[
     (InstKind::Variant, &["nexus_variant"]),
     (InstKind::Function, &["nexus_function"]),
     (InstKind::Plan, &["nexus_plan"]),
+    (InstKind::Type, &["nexus_type"]),
     (InstKind::Jump, &[]),
     (InstKind::Branch, &["nexus_branch"]),
     (InstKind::Switch, &["nexus_switch"]),
@@ -114,6 +116,7 @@ pub const CALLS: &[(InstKind, &[&str])] = &[
     (InstKind::Trap, &["nexus_trap"]),
     (InstKind::EntryParams, &[]),
     (InstKind::Await, &["nexus_await", "nexus_tail_await"]),
+    (InstKind::Types, &[]),
 ];
 
 const fn same(left: &[u8], right: &[u8]) -> bool {
@@ -487,22 +490,23 @@ impl Translator<'_, '_, '_> {
                 let (left, right) = (self.imm32(left.0), self.imm32(right.0));
                 self.checked(routine!(Op, "nexus_op"), &[ctx, dst, op, left, right])
             }
-            // The origin of the instruction is not passed: the context's
-            // method takes none, as in the stepper's arm.
+            // The origin of the instruction is passed, as in the stepper's
+            // arm: the failure of an assertion row records it.
             Inst::Intrinsic {
                 dst,
                 intrinsic,
                 args,
-                ..
+                origin,
             } => {
                 let Some(row) = row_number(*intrinsic) else {
                     return Err(EmitError::UnsupportedIntrinsic(intrinsic.symbol()));
                 };
                 let (operands, length) = self.list(&slots(args))?;
                 let (row, dst) = (self.imm32(row), self.imm32(dst.0));
+                let origin = self.imm32(origin.0);
                 self.checked(
                     routine!(Intrinsic, "nexus_intrinsic"),
-                    &[ctx, row, operands, length, dst],
+                    &[ctx, row, operands, length, dst, origin],
                 )
             }
             Inst::Build {
@@ -559,6 +563,10 @@ impl Translator<'_, '_, '_> {
                     routine!(Plan, "nexus_plan"),
                     &[ctx, dst, function, captures, length],
                 )
+            }
+            Inst::Type { dst, ty } => {
+                let (dst, index) = (self.imm32(dst.0), self.imm32(ty.0));
+                self.checked(routine!(Type, "nexus_type"), &[ctx, dst, index])
             }
             // A kind outside `GENERATED`, which emission refuses before it
             // translates anything.

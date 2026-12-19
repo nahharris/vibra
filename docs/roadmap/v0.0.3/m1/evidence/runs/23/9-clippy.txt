@@ -1,0 +1,8 @@
+    Checking vibra-build v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-23\crates\vibra-build)
+    Checking vibra-lower v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-23\crates\vibra-lower)
+    Checking vibra-codegen v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-23\crates\vibra-codegen)
+    Checking vibra-workspace v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-23\crates\vibra-workspace)
+    Checking vibra-exec v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-23\crates\vibra-exec)
+    Checking vibra-cli v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-23\crates\vibra-cli)
+    Checking vibra-conformance v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-23\crates\vibra-conformance)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 23.56s

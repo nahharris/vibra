@@ -89,8 +89,21 @@ pub fn op(ctx: Ctx, dst: u32, op: u32, left: u32, right: u32) -> u32 {
 }
 
 pub fn intrinsic(ctx: Ctx, row: u32, operands: &[u32], dst: u32) -> u32 {
+    intrinsic_at(ctx, row, operands, dst, 0)
+}
+
+/// `nexus_intrinsic` at the origin ordinal `origin`.
+pub fn intrinsic_at(
+    ctx: Ctx,
+    row: u32,
+    operands: &[u32],
+    dst: u32,
+    origin: u32,
+) -> u32 {
     // SAFETY: `ctx` is the running step's handle; `operands` outlives the call.
-    unsafe { bridge::nexus_intrinsic(ctx, row, ptr(operands), count(operands), dst) }
+    unsafe {
+        bridge::nexus_intrinsic(ctx, row, ptr(operands), count(operands), dst, origin)
+    }
 }
 
 /// `nexus_intrinsic` with the operand pointer and the count given apart, for
@@ -114,7 +127,7 @@ pub fn intrinsic_raw(
     // SAFETY: `ctx` is the running step's handle. The pointer addresses
     // `count` readable `u32` that outlive the call, or is null, and the
     // routine refuses a null pointer before it reads through it.
-    unsafe { bridge::nexus_intrinsic(ctx, row, pointer, count, dst) }
+    unsafe { bridge::nexus_intrinsic(ctx, row, pointer, count, dst, 0) }
 }
 
 pub fn build(ctx: Ctx, dst: u32, kind: u32, variant: u32, cells: &[u32]) -> u32 {
@@ -142,6 +155,11 @@ pub fn function(ctx: Ctx, dst: u32, function: u32, captures: &[u32]) -> u32 {
 pub fn plan(ctx: Ctx, dst: u32, function: u32, captures: &[u32]) -> u32 {
     // SAFETY: `ctx` is the running step's handle; `captures` outlives the call.
     unsafe { bridge::nexus_plan(ctx, dst, function, ptr(captures), count(captures)) }
+}
+
+pub fn type_descriptor(ctx: Ctx, dst: u32, index: u32) -> u32 {
+    // SAFETY: `ctx` is the running step's handle.
+    unsafe { bridge::nexus_type(ctx, dst, index) }
 }
 
 /// `nexus_plan` with a null capture pointer beside `count`.

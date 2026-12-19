@@ -224,8 +224,8 @@ fn the_runner_says_what_is_not_compared_on_native() {
     assert!(total.starts_with("conformance total: "), "{stdout}");
     assert_eq!(
         *note,
-        "not compared on native: the diagnostics of a run, each with its code, level, \
-         source and span"
+        "not compared on native for a workspaceRun case: the diagnostics of a run, \
+         each with its code, level, source and span"
     );
 }
 

@@ -43,7 +43,7 @@ mod layout;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use vibra_exec::{EntryParam, INTRINSIC_ROWS, Program};
+use vibra_exec::{EntryParam, INTRINSIC_ROWS, Program, TypeInterner, TypeRef};
 use vibra_ir::external::CompilerIntrinsic;
 use vibra_ir::{
     Body, CallTarget, CheckedFunction, CheckedModuleSet, CheckedProgram, ClosureBody,
@@ -82,6 +82,8 @@ forms! {
         LET = "Expr::Let";
         /// A refutable `let … else`.
         LET_ELSE = "Expr::LetElse";
+        /// An `if`.
+        IF = "Expr::If";
         /// A construction.
         CONSTRUCT = "Expr::Construct";
         /// A call that is not in tail position.
@@ -92,6 +94,14 @@ forms! {
         AWAIT = "Expr::Await";
         /// A `return`.
         RETURN = "Expr::Return";
+        /// A `try`.
+        TRY = "Expr::Try";
+        /// An atom-singleton value widened to `Atom`.
+        WIDEN_ATOM = "Expr::WidenAtom";
+        /// The construction of a tuple.
+        CONSTRUCTION_TUPLE = "Construction::Tuple";
+        /// The construction of a record.
+        CONSTRUCTION_RECORD = "Construction::Record";
         /// The construction of a wrapper.
         CONSTRUCTION_WRAPPER = "Construction::Wrapper";
         /// The construction of a case of a variant type.
@@ -133,32 +143,27 @@ forms! {
         CAPTURED = "Expr::Captured";
         /// A `match` of two or more arms, or one whose pattern can fail.
         MATCH = "Expr::Match";
-        /// An `if`.
-        IF = "Expr::If";
         /// A field read of a record.
         FIELD = "Expr::Field";
         /// A lookup by application.
         LOOKUP = "Expr::Lookup";
-        /// A `try`.
-        TRY = "Expr::Try";
         /// A value widened to an interface value type.
         WIDEN_TO_INTERFACE = "Expr::WidenToInterface";
-        /// An atom-singleton value widened to `Atom`.
-        WIDEN_ATOM = "Expr::WidenAtom";
         /// The callee's default for a labelled argument not written.
         DEFAULT = "Expr::Default";
-        /// The construction of a tuple.
-        CONSTRUCTION_TUPLE = "Construction::Tuple";
-        /// The construction of a record.
-        CONSTRUCTION_RECORD = "Construction::Record";
         /// The construction of a dict.
         CONSTRUCTION_DICT = "Construction::Dict";
         /// A call of a callable value.
         CALL_TARGET_VALUE = "CallTarget::Value";
-        /// A constant other than a Bool, U8, Str or Void.
+        /// A constant with a value outside the supported layouts.
         OTHER_LITERAL = "other literal";
         /// A pattern outside the case and wrapper fragment.
         OTHER_PATTERN = "other pattern";
+        /// The construction of a tuple or a record whose type states an
+        /// invariant.
+        PRODUCT_INVARIANT = "product with invariant";
+        /// The construction of a tuple or a record that can hold a plan.
+        PRODUCT_PLAN = "plan held in a product";
         /// A contract call that cannot name a single member statically.
         DYNAMIC_CONTRACT = "non-static contract call";
         /// An intrinsic application or body outside the execution rows.
@@ -168,6 +173,11 @@ forms! {
         OTHER_HOST = "unsupported host operation";
         /// An entry parameter that is a record of grant leaves.
         ENTRY_RECORD = "entry parameter that is a record";
+        /// An `assert.equal` at a type whose values the process does not
+        /// compare: all but `Bool`, `U8`, `Str` and `Void`.
+        OTHER_EQUALITY = "assert.equal of another type";
+        /// A test that takes its `TestWorld`.
+        TEST_WORLD = "test that takes its world";
         /// Packs a list of bytes into the library's byte buffer.
         BYTES_CONSTRUCTOR = "Bytes constructor";
         /// Packs a list of characters into the library's string.
@@ -185,6 +195,8 @@ pub enum Refusal {
     UnsupportedIntrinsic(CompilerIntrinsic),
     /// The specific registry row refused as [`form::OTHER_HOST`].
     UnsupportedHost(HostBinding),
+    /// The type of an `assert.equal` refused as [`form::OTHER_EQUALITY`].
+    UnobservedEquality(Box<Type>),
 }
 
 /// Why a checked program was not lowered.
@@ -223,6 +235,9 @@ impl fmt::Display for Refusal {
                     row.symbol()
                 )
             }
+            Self::UnobservedEquality(ty) => {
+                write!(formatter, "not lowered: {} `{ty}`", form::OTHER_EQUALITY)
+            }
         }
     }
 }
@@ -253,6 +268,49 @@ pub fn lower(program: &CheckedProgram) -> Result<Program, LowerError> {
     lower_with_leaves(program, &[])
 }
 
+/// Lowers `program`, the checked program of an expression root, to execution
+/// IR whose type table holds the checked result type of the root, and answers
+/// the index of that type beside it. The functions, constants and origins are
+/// those of [`lower`]: only the table differs.
+///
+/// The table is a function of the program. A type is interned with
+/// [`TypeInterner`], which gives a component an index before the type that
+/// holds it, and the types are interned in a fixed order: the result type of
+/// the root is the one type of this table. Only a closed type is interned,
+/// one that mentions no type parameter.
+///
+/// # Errors
+///
+/// Those of [`lower`], and [`LowerError::Malformed`] for a root that is no
+/// function with a result and for a result type that is not closed or that
+/// the table cannot hold.
+pub fn lower_root(program: &CheckedProgram) -> Result<(Program, TypeRef), LowerError> {
+    let lowered = lower(program)?;
+    let signature = program
+        .module_set()
+        .functions()
+        .get(program.entry())
+        .map(|function| function.signature.type_info());
+    let result = match signature {
+        Some(Type::Fn(signature)) => &signature.result,
+        Some(Type::Proc(signature)) => &signature.result,
+        _ => return Err(LowerError::Malformed("the root is no function")),
+    };
+    let mut interner = TypeInterner::new();
+    let index = interner.intern(result).map_err(|_| {
+        LowerError::Malformed("the result type of the root is not held")
+    })?;
+    let (nodes, heads) = interner.finish();
+    let lowered = lowered.with_types(nodes, heads);
+    let closed = lowered.type_arities().get(index.index()) == Some(&0);
+    if !closed {
+        return Err(LowerError::Malformed(
+            "the result type of the root is not closed",
+        ));
+    }
+    Ok((lowered, index))
+}
+
 /// Lowers `program` to execution IR. `leaves` names the grant leaf of each
 /// parameter of the entry, in order, as the binding plan spells it.
 ///
@@ -277,10 +335,61 @@ fn lower_counted(
     allocated: impl FnMut(),
 ) -> Result<Program, LowerError> {
     let bodies = program.reachable();
-    preflight(program, &bodies)?;
+    preflight(program, &bodies, Roots::Entry)?;
     let params = entry_params(program, leaves)?;
     let lowered = emit::program(program, &bodies, allocated)?;
     Ok(lowered.with_entry_params(params))
+}
+
+/// Lowers the test table `program`, whose roots are the tests of a workspace
+/// in discovery order, to execution IR whose functions start with one for
+/// each test, in that order: the function of the `n`-th test is `FuncId(n)`.
+/// A test calls an assertion of the `@compiler` registry at the origin of its
+/// call.
+///
+/// # Errors
+///
+/// A refusal, for the first form the walk meets outside the slice in any test
+/// or what one reaches, as for [`lower`]; then [`form::TEST_WORLD`] for the
+/// first test that takes its `TestWorld` and calls no member of it the walk
+/// refused first. [`LowerError::Malformed`] if an invariant of checked IR is
+/// violated.
+pub fn lower_tests(program: &CheckedProgram) -> Result<Program, LowerError> {
+    let bodies = program.reachable();
+    preflight(program, &bodies, Roots::Tests)?;
+    let set = program.module_set();
+    for root in program.roots() {
+        let function = set
+            .functions()
+            .get(*root)
+            .ok_or(LowerError::Malformed("unknown test"))?;
+        if takes_parameters(function.signature.type_info()) {
+            return Err(LowerError::Refused(
+                Refusal::NotLowered(form::TEST_WORLD),
+                function.origin.clone(),
+            ));
+        }
+    }
+    emit::program(program, &bodies, || {})
+}
+
+/// Whether `assert.equal` at `ty` is lowered: whether the process compares two
+/// values of `ty` kind by kind, as the value walk reads them, which is
+/// comparing their canonical encodings. It is so for `Bool`, `U8`, `Str` and
+/// `Void`.
+#[must_use]
+pub fn equality_observes(set: &CheckedModuleSet, ty: &Type) -> bool {
+    layout::observed(set, ty)
+}
+
+/// What the roots of a program are to the walk.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Roots {
+    /// The entry of a binary or of an expression, which takes the grant
+    /// leaves of its caller.
+    Entry,
+    /// Tests, which take their `TestWorld` and nothing else.
+    Tests,
 }
 
 /// The parameters of the entry, each with its leaf's name.
@@ -311,8 +420,12 @@ fn entry_params(
         .collect())
 }
 
-fn preflight(program: &CheckedProgram, bodies: &[Body]) -> Result<(), LowerError> {
-    let mut walk = Walk::new(program, bodies);
+fn preflight(
+    program: &CheckedProgram,
+    bodies: &[Body],
+    roots: Roots,
+) -> Result<(), LowerError> {
+    let mut walk = Walk::new(program, bodies, roots);
     while let Some(item) = walk.next() {
         let reason = match item {
             Ok(name) if form::REFUSED.contains(&name) => Refusal::NotLowered(name),
@@ -341,8 +454,46 @@ pub struct Uses {
 /// hides what comes after it; this goes to the end.
 #[must_use]
 pub fn uses(program: &CheckedProgram) -> Uses {
+    uses_of(program, Roots::Entry)
+}
+
+/// [`uses`] of the test table `program`, as [`lower_tests`] walks it, with
+/// [`form::TEST_WORLD`] when a test takes its `TestWorld`.
+#[must_use]
+pub fn test_uses(program: &CheckedProgram) -> Uses {
+    let mut uses = uses_of(program, Roots::Tests);
+    let set = program.module_set();
+    let takes_world = program.roots().iter().any(|root| {
+        set.functions()
+            .get(*root)
+            .is_some_and(|function| takes_parameters(function.signature.type_info()))
+    });
+    if takes_world {
+        uses.forms.insert(form::TEST_WORLD);
+    }
+    uses
+}
+
+/// The type each call of `assert.equal` in the test table `program` compares
+/// at, with the origin of the call, in the order of the walk: the type at which
+/// the operands of a failure at that origin are rendered.
+#[must_use]
+pub fn equality_types(program: &CheckedProgram) -> Vec<(SourceOrigin, Type)> {
     let bodies = program.reachable();
-    let mut walk = Walk::new(program, &bodies);
+    let mut walk = Walk::new(program, &bodies, Roots::Tests);
+    let mut types = Vec::new();
+    while let Some(item) = walk.step() {
+        if let Item::Equality(ty, origin) = item {
+            types.push((origin.clone(), ty.clone()));
+        }
+        walk.answer(item);
+    }
+    types
+}
+
+fn uses_of(program: &CheckedProgram, roots: Roots) -> Uses {
+    let bodies = program.reachable();
+    let mut walk = Walk::new(program, &bodies, roots);
     let mut uses = Uses::default();
     while let Some(item) = walk.step() {
         if let Item::Row(row) = item {
@@ -361,6 +512,9 @@ pub fn uses(program: &CheckedProgram) -> Uses {
             Some(Err(Refusal::UnsupportedHost(_))) => {
                 uses.forms.insert(form::OTHER_HOST);
             }
+            Some(Err(Refusal::UnobservedEquality(_))) => {
+                uses.forms.insert(form::OTHER_EQUALITY);
+            }
             None => {}
         }
     }
@@ -374,6 +528,9 @@ enum Item<'p> {
     Row(CompilerIntrinsic),
     /// A host row and the type of the member bound to it.
     Host(HostBinding, &'p Type),
+    /// The operand type of a call of `assert.equal`, and the origin of the
+    /// call.
+    Equality(&'p Type, &'p SourceOrigin),
     Node(&'p Node),
 }
 
@@ -382,6 +539,7 @@ enum Item<'p> {
 struct Walk<'p> {
     set: &'p CheckedModuleSet,
     program: &'p CheckedProgram,
+    roots: Roots,
     /// The bodies still to walk, first first: what the entry reaches.
     bodies: std::slice::Iter<'p, Body>,
     /// The items of the bodies walked so far, next last.
@@ -393,10 +551,11 @@ struct Walk<'p> {
 }
 
 impl<'p> Walk<'p> {
-    fn new(program: &'p CheckedProgram, bodies: &'p [Body]) -> Self {
+    fn new(program: &'p CheckedProgram, bodies: &'p [Body], roots: Roots) -> Self {
         Self {
             set: program.module_set(),
             program,
+            roots,
             bodies: bodies.iter(),
             origin: None,
             calls: BTreeMap::new(),
@@ -417,10 +576,12 @@ impl<'p> Walk<'p> {
                     self.origin = Some(
                         self.calls.get(&index).copied().unwrap_or(&function.origin),
                     );
+                    // A test is no entry: it takes its world or nothing, and
+                    // `lower_tests` decides which after the walk.
                     function_items(
                         self.set,
                         function,
-                        index == self.program.entry(),
+                        self.roots == Roots::Entry && index == self.program.entry(),
                         &mut items,
                     );
                 }
@@ -460,6 +621,8 @@ impl<'p> Walk<'p> {
             Item::Host(row, member) => layout::host(self.set, row, member)
                 .is_none()
                 .then_some(Err(Refusal::UnsupportedHost(row))),
+            Item::Equality(ty, _) => (!layout::observed(self.set, ty))
+                .then(|| Err(Refusal::UnobservedEquality(Box::new(ty.clone())))),
             Item::Node(node) => {
                 self.open(node);
                 None
@@ -475,7 +638,7 @@ impl<'p> Walk<'p> {
         match &node.expr {
             Expr::Literal(constant) => {
                 items.push(form(form::LITERAL));
-                if layout::literal(self.set, constant).is_none() {
+                if layout::constant_pieces(self.set, constant).is_none() {
                     items.push(form(form::OTHER_LITERAL));
                 }
             }
@@ -572,13 +735,26 @@ impl<'p> Walk<'p> {
                         _ => {}
                     }
                 }
-                if layout::definition(self.set, value_type)
+                let invariant = layout::definition(self.set, value_type)
                     .and_then(|d| d.invariant())
-                    .is_some()
-                {
+                    .is_some();
+                if matches!(
+                    construction,
+                    Construction::Tuple(_) | Construction::Record(_)
+                ) {
+                    // A product lowers without a check, so one that states an
+                    // invariant is refused whole, and so is one that can hold
+                    // a plan, which no executor has stored in a product.
+                    if layout::holds_plan(self.set, value_type) {
+                        items.insert(2, form(form::PRODUCT_PLAN));
+                    }
+                    if invariant {
+                        items.insert(2, form(form::PRODUCT_INVARIANT));
+                    }
+                } else if invariant {
                     items.insert(2, form(form::INVARIANT));
                     if let Some((_, error)) = layout::fallible(self.set, value_type)
-                        && layout::consequence(self.set, error).is_none()
+                        && layout::constant_pieces(self.set, error).is_none()
                     {
                         items.insert(3, form(form::OTHER_LITERAL));
                     }
@@ -823,9 +999,19 @@ fn call_items<'p>(
 ) {
     match target {
         CallTarget::Direct {
-            function: _,
-            type_arguments: _,
-        } => items.extend([Item::Form(form::CALL_TARGET_DIRECT), Item::Form(call)]),
+            function,
+            type_arguments,
+        } => {
+            items.extend([Item::Form(form::CALL_TARGET_DIRECT), Item::Form(call)]);
+            // An assertion is applied at the call, which compares at the type
+            // the call names.
+            if assertion(program.module_set(), *function)
+                == Some(CompilerIntrinsic::AssertEqual)
+                && let Some(ty) = type_arguments.first()
+            {
+                items.push(Item::Equality(ty, origin));
+            }
+        }
         CallTarget::Value(callee) => items.extend([
             Item::Form(form::CALL_TARGET_VALUE),
             Item::Form(call),
@@ -845,6 +1031,24 @@ fn call_items<'p>(
             }
             None => items.push(Item::Form(form::DYNAMIC_CONTRACT)),
         }
+    }
+}
+
+/// The assertion row the function `function` of `set` is bound to, if it is
+/// bound to one.
+fn assertion(set: &CheckedModuleSet, function: usize) -> Option<CompilerIntrinsic> {
+    match set.functions().get(function).map(|function| &function.body) {
+        Some(FunctionBody::Intrinsic { intrinsic, .. })
+            if matches!(
+                intrinsic,
+                CompilerIntrinsic::AssertTrue
+                    | CompilerIntrinsic::AssertFalse
+                    | CompilerIntrinsic::AssertEqual
+            ) =>
+        {
+            Some(*intrinsic)
+        }
+        _ => None,
     }
 }
 
@@ -1092,9 +1296,10 @@ mod tests {
         })
         .unwrap();
         let program = CheckedProgram::for_entry(set, 0).unwrap();
-        let forms: Vec<&str> = Walk::new(&program, &program.reachable())
-            .collect::<Result<_, _>>()
-            .unwrap();
+        let forms: Vec<&str> =
+            Walk::new(&program, &program.reachable(), super::Roots::Entry)
+                .collect::<Result<_, _>>()
+                .unwrap();
         assert_eq!(
             forms,
             [
@@ -1208,7 +1413,8 @@ mod tests {
         .unwrap();
         let program = CheckedProgram::for_entry(set, 1).unwrap();
         let reached = program.reachable();
-        let mut walk = Walk::new(&program, &reached).collect::<Vec<_>>();
+        let mut walk =
+            Walk::new(&program, &reached, super::Roots::Entry).collect::<Vec<_>>();
         assert_eq!(
             walk.pop(),
             Some(Err(super::Refusal::UnsupportedIntrinsic(
@@ -1267,6 +1473,72 @@ mod tests {
             ),
             "{items:?}"
         );
+    }
+
+    /// The operands of a product are its cells one for one, whatever order
+    /// they are written in: a field left out, a field written twice, a field
+    /// the type does not have, and a component too few or too many are each
+    /// no bijection, and nothing is emitted for them.
+    #[test]
+    fn the_operands_of_a_product_are_its_cells_one_for_one() {
+        let set = CheckedModuleSet::try_new(vibra_ir::ModuleSetParts {
+            library: fixtures::library_without(&[
+                vibra_ir::Library::Iter,
+                vibra_ir::Library::Equatable,
+                vibra_ir::Library::Ordered,
+                vibra_ir::Library::Encodable,
+            ]),
+            types: library_definitions(),
+            ..vibra_ir::ModuleSetParts::default()
+        })
+        .unwrap();
+        let cells = |ty: &Type, construction: &Construction| {
+            let product = super::layout::product(&set, ty).unwrap();
+            let operands = product.operands(construction)?;
+            Some(operands.iter().map(|(cell, _)| *cell).collect::<Vec<_>>())
+        };
+        let record = |names: &[&str]| {
+            Construction::Record(
+                names
+                    .iter()
+                    .map(|name| ((*name).to_owned(), int(1)))
+                    .collect(),
+            )
+        };
+        let tuple = |count: usize| Construction::Tuple(vec![int(1); count]);
+
+        let fields = Type::Record(fixtures::named(vec![
+            ("b", Type::I32),
+            ("a", Type::I32),
+            ("c", Type::I32),
+        ]));
+        assert_eq!(
+            cells(&fields, &record(&["a", "b", "c"])),
+            Some(vec![0, 1, 2])
+        );
+        assert_eq!(
+            cells(&fields, &record(&["c", "a", "b"])),
+            Some(vec![2, 0, 1])
+        );
+        for names in [
+            &["a", "b"][..],
+            &["a", "b", "b"],
+            &["a", "b", "c", "c"],
+            &["a", "b", "d"],
+            &[],
+        ] {
+            assert_eq!(cells(&fields, &record(names)), None, "{names:?}");
+        }
+        assert_eq!(cells(&fields, &tuple(3)), None);
+
+        let components = Type::Tuple(vec![Type::I32; 3]);
+        assert_eq!(cells(&components, &tuple(3)), Some(vec![0, 1, 2]));
+        assert_eq!(cells(&components, &tuple(2)), None);
+        assert_eq!(cells(&components, &tuple(4)), None);
+        assert_eq!(cells(&components, &record(&["a", "b", "c"])), None);
+        assert_eq!(cells(&Type::Tuple(Vec::new()), &tuple(0)), Some(Vec::new()));
+        assert!(super::layout::product(&set, &Type::I32).is_none());
+        assert!(super::layout::product(&set, &Type::list(Type::I32)).is_none());
     }
 
     #[test]
@@ -1368,8 +1640,9 @@ fn atk_native_refused_before_lowering() {
     );
 }
 
-/// A plan is in the slice and a record is not: a record of a plan is refused
-/// before an execution function exists, and the plan alone is lowered.
+/// A plan is in the slice and so is a record, and a record that holds a plan is
+/// not: it is refused by its own name before an execution function exists, and
+/// the plan alone is lowered.
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 #[test]
@@ -1400,11 +1673,7 @@ fn a_plan_in_a_record_is_refused_before_lowering() {
         )]),
     });
     for (value, functions, expected) in [
-        (
-            record,
-            0,
-            Some(Refusal::NotLowered(form::CONSTRUCTION_RECORD)),
-        ),
+        (record, 0, Some(Refusal::NotLowered(form::PRODUCT_PLAN))),
         (call(0, Vec::new()), 2, None),
     ] {
         let body = node(Expr::Let {

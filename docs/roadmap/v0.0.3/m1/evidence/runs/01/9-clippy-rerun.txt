@@ -1,0 +1,5 @@
+$ cargo clippy --locked --offline --workspace --all-targets --all-features -- -D warnings
+    Checking vibra-nexus-bridge v0.0.1 (<repo>\crates\vibra-nexus-bridge)
+    Checking vibra-conformance v0.0.1 (<repo>\crates\vibra-conformance)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.85s
+exit code: 0

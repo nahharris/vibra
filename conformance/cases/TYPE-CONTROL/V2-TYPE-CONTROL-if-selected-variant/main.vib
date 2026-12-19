@@ -1,0 +1,8 @@
+fn main returns r: Bool do
+  if false then return again(true) endif
+  return if true then Bool.false() else again(false) endif
+endfn
+fn again takes {b: Bool} returns r: Bool do
+  let x be again(b) endlet
+  return x
+endfn

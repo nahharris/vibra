@@ -127,7 +127,9 @@ fn every_row_is_generated_or_refused_by_name() {
         }
         refused += 1;
     }
-    assert_eq!(refused, rows.len() - 2);
+    // `u8.equal`, `fs.validNames` and the three assertion rows run.
+    assert_eq!(refused, rows.len() - vibra_nexus_bridge::INTRINSICS.len());
+    assert_eq!(vibra_nexus_bridge::INTRINSICS.len(), 5);
     let both = crate::programs::compiler_rows();
     let proof = verified(&both).expect("verified");
     for target in TARGETS {
@@ -193,8 +195,8 @@ fn every_scalar_operation_the_stepper_runs_is_generated() {
 
 /// The kinds no routine is called for, each with the line of the generator's
 /// source that emits it: a jump inside the step function, and the parameters of
-/// the entry, which are rows of the descriptor.
-const INLINE: [(&str, &str, &str); 2] = [
+/// the entry and the type table, which are rows of the descriptor.
+const INLINE: [(&str, &str, &str); 3] = [
     (
         "Jump",
         include_str!("../../src/function.rs"),
@@ -204,6 +206,11 @@ const INLINE: [(&str, &str, &str); 2] = [
         "EntryParams",
         include_str!("../../src/descriptor.rs"),
         "    for (position, param) in program.entry_params.iter().enumerate() {",
+    ),
+    (
+        "Types",
+        include_str!("../../src/descriptor.rs"),
+        "    for (position, node) in program.types.iter().enumerate() {",
     ),
 ];
 

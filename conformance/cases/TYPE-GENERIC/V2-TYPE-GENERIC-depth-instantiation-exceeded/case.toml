@@ -1,0 +1,18 @@
+id = "V2-TYPE-GENERIC-depth-instantiation-exceeded"
+rule = "V2-TYPE-GENERIC-depth-instantiation-exceeded"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "02-type-system.md#structural-types: a chain of 65 generic functions that each call the next with their parameter wrapped in a list makes, from a call at I32, a closed type deeper than 64 levels; the call that gives the closed type argument is rejected, and the following call within the limit is still checked"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@type.depthExceeded"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 36, end = 45 }

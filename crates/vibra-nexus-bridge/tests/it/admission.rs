@@ -10,15 +10,18 @@ use vibra_host::recipe::{self, LeafName, PROVIDERS};
 use vibra_ir::authority::Entered;
 use vibra_ir::external::host::{HostInterface, host_row};
 use vibra_ir::{EntityRef, Row};
+use vibra_nexus::TypeNode;
 use vibra_nexus::entry::EntryParam;
+use vibra_nexus::types::{MAX_TYPE_DEPTH, form};
 use vibra_nexus_bridge::{
     ADMISSION_FACTS, ARCHIVE_BASELINE, ARCHIVE_TRIPLE, Admitted, CONSTANT_BYTES,
-    CONSTANT_STR, Exit, Fact, MAX_DATA_LEN, MAX_TABLE_LEN, Mismatch, Refusal,
-    VibraConstant, VibraProgram, VibraTable, admit, exit_status, launch_system,
+    CONSTANT_STR, Exit, Fact, Generated, MAX_DATA_LEN, MAX_TABLE_LEN, Mismatch,
+    Refusal, VibraConstant, VibraProgram, VibraTable, VibraType, admit, exit_status,
+    launch_system,
 };
 
 use crate::fixture::{
-    self, Fixture, Hold, optional, origin, record, recorded_leaf, required, steps,
+    self, Fixture, Hold, node, optional, origin, record, recorded_leaf, required, steps,
 };
 use crate::launch::{Log, Script, launched_descriptor, profiles};
 
@@ -39,18 +42,19 @@ fn a_program_built_for_another_abi_is_refused_by_the_launcher() {
     program.functions = vec![];
     assert_eq!(
         refused(&program),
-        Refusal::Abi(Mismatch::new("the version", 6, 5))
+        Refusal::Abi(Mismatch::new("the version", 9, 8))
     );
 }
 
-/// The ABI before this one: its list of routines is shorter.
-const PREVIOUS_ABI: u32 = 4;
+/// The ABI before this one: its list of routines is shorter by `nexus_type`,
+/// and no cell of its store has the class of a type descriptor.
+const PREVIOUS_ABI: u32 = 7;
 
 /// A descriptor of the previous ABI is refused before any code runs, whether
 /// or not the rest of it would pass.
 #[test]
 fn the_previous_abi_is_refused_before_any_code_runs() {
-    let refusal = Refusal::Abi(Mismatch::new("the version", 4, 5));
+    let refusal = Refusal::Abi(Mismatch::new("the version", 7, 8));
     // A whole program, which would run if it were admitted.
     let mut program = demo();
     program.abi = PREVIOUS_ABI;
@@ -351,10 +355,11 @@ fn constants_symbols_and_origins_are_validated() {
 
 /// The facts admission checks, in their order, by the names a refusal gives
 /// them.
-pub const FACTS: [(&str, Fact); 8] = [
+pub const FACTS: [(&str, Fact); 9] = [
     ("runtime ABI", Fact::Abi),
     ("registry", Fact::Registry),
     ("function and block counts", Fact::Counts),
+    ("type table", Fact::Types),
     ("target and CPU profile", Fact::Target),
     ("source-origin mapping", Fact::Origins),
     ("launch record", Fact::LaunchRecord),
@@ -371,13 +376,34 @@ fn without_a_row(list: &[Fact]) -> Vec<&'static str> {
         .collect()
 }
 
+/// The node of `I32` at the start of a table.
+const I32_NODE: VibraType = node(form::I32, 0, 0, 0);
+
+/// `I32` under `lists` nested lists.
+fn chain(lists: u32) -> (Vec<VibraType>, Vec<u32>) {
+    let mut nodes = vec![I32_NODE];
+    let mut components = Vec::new();
+    for below in 0..lists {
+        nodes.push(node(form::LIST, 0, below, 1));
+        components.push(below);
+    }
+    (nodes, components)
+}
+
 /// A program with something of every fact: it names symbols, and it has a
-/// constant, origins, and two leaves, the second optional.
+/// constant, the types `I32`, `List(I32)` and `{I32 List(I32)}`, origins, and
+/// two leaves, the second optional.
 pub fn whole() -> Fixture {
     let mut fixture = fixture::two(0)
         .symbols(&["env.readArgs", "io.stdoutText"])
         .origins(&[origin("app/main.vib", 3, 9), origin("app/main.vib", 20, 21)]);
     fixture.constants = vec![fixture::text(CONSTANT_STR, "text")];
+    fixture.types = vec![
+        I32_NODE,
+        node(form::LIST, 0, 0, 1),
+        node(form::TUPLE, 2, 1, 2),
+    ];
+    fixture.type_components = vec![0, 0, 1];
     fixture
 }
 
@@ -462,6 +488,50 @@ pub fn breaks(fact: Fact) -> Vec<Break> {
             ("a function too few", |it| it.function_count = Some(0)),
             ("a block too many", |it| it.block_count = Some(9)),
             ("a block too few", |it| it.block_count = Some(7)),
+        ],
+        Fact::Types => vec![
+            ("a form no code names", |it| it.types[1].form = form::COUNT),
+            ("a gap before a component list", |it| it.types[1].first = 1),
+            ("a component list that overlaps", |it| it.types[2].first = 0),
+            ("a count past the component table", |it| {
+                it.types[2].count = 9;
+            }),
+            ("a component no node owns", |it| it.type_components.push(0)),
+            ("a component that is its node", |it| {
+                it.type_components[0] = 1;
+            }),
+            ("a component that follows its node", |it| {
+                it.type_components[0] = 2;
+            }),
+            ("a component past the table", |it| {
+                it.type_components[2] = 9;
+            }),
+            ("two equal nodes", |it| {
+                it.types.push(node(form::I32, 0, 3, 0))
+            }),
+            ("a list of two components", |it| {
+                it.types = vec![I32_NODE, node(form::LIST, 0, 0, 2)];
+                it.type_components = vec![0, 0];
+            }),
+            ("a tuple whose head is not its count", |it| {
+                it.types[2].head = 3;
+            }),
+            ("a scalar with a head", |it| it.types[0].head = 1),
+            ("a parameter past the frame bound", |it| {
+                it.types.push(node(form::PARAM, 65_536, 3, 0));
+            }),
+            ("one head row at two counts", |it| {
+                it.types.push(node(form::RECORD, 0, 3, 1));
+                it.types.push(node(form::RECORD, 0, 4, 2));
+                it.type_components.extend([0, 0, 1]);
+            }),
+            ("one head row at two forms", |it| {
+                it.types.push(node(form::ATOM_SINGLETON, 0, 3, 0));
+                it.types.push(node(form::DECLARED, 0, 3, 0));
+            }),
+            ("65 levels", |it| {
+                (it.types, it.type_components) = chain(MAX_TYPE_DEPTH);
+            }),
         ],
         Fact::Target => vec![
             ("another triple", |it| {
@@ -863,6 +933,206 @@ fn an_admitted_program_owns_what_its_descriptor_carried() {
     );
 }
 
+// -- the type table ------------------------------------------------------------
+
+/// The refusal of [`whole`] with the type table `nodes` over `components`.
+fn refused_types(nodes: Vec<VibraType>, components: Vec<u32>) -> Mismatch {
+    let mut fixture = whole();
+    fixture.types = nodes;
+    fixture.type_components = components;
+    match refused(&fixture) {
+        Refusal::Types(mismatch) => mismatch,
+        other => panic!("expected a refused type table, got {other:?}"),
+    }
+}
+
+/// A type table that breaks a canonical rule is refused as the type table,
+/// and the refusal names the node, the value found and the value wanted.
+/// [`refused`] holds that no step ran, that no driver was built or called and
+/// that nothing was written but the one line.
+#[test]
+fn a_type_table_that_is_not_canonical_is_refused_by_its_node() {
+    let list = |first, count| node(form::LIST, 0, first, count);
+    for (nodes, components, what, found, wanted) in [
+        (
+            vec![node(25, 0, 0, 0)],
+            vec![],
+            "the form of type 0",
+            "25",
+            "a code below 25",
+        ),
+        (
+            vec![I32_NODE, list(1, 1)],
+            vec![0, 0],
+            "the first component of type 1",
+            "1, which leaves a gap",
+            "0",
+        ),
+        (
+            vec![I32_NODE, list(0, 1), node(form::TUPLE, 1, 0, 1)],
+            vec![0, 1],
+            "the first component of type 2",
+            "0, which overlaps the type before it",
+            "1",
+        ),
+        (
+            vec![I32_NODE, node(form::TUPLE, 3, 0, 3)],
+            vec![0],
+            "the component count of type 1",
+            "3 from 0",
+            "an end within the 1 components",
+        ),
+        (
+            vec![I32_NODE],
+            vec![0],
+            "the component table",
+            "1 components",
+            "the 0 of its types",
+        ),
+        (
+            vec![list(0, 1)],
+            vec![0],
+            "a component of type 0",
+            "type 0",
+            "a type below 0",
+        ),
+        (
+            vec![list(0, 1), node(form::I32, 0, 1, 0)],
+            vec![1],
+            "a component of type 0",
+            "type 1",
+            "a type below 0",
+        ),
+        (
+            vec![I32_NODE, list(0, 1)],
+            vec![5],
+            "a component of type 1",
+            "type 5",
+            "a type below 1",
+        ),
+        (
+            vec![I32_NODE, list(0, 2)],
+            vec![0, 0],
+            "the component count of type 1",
+            "2",
+            "1",
+        ),
+        (
+            vec![I32_NODE, node(form::TUPLE, 3, 0, 1)],
+            vec![0],
+            "the head of type 1",
+            "3",
+            "1",
+        ),
+        (
+            vec![node(form::I32, 1, 0, 0)],
+            vec![],
+            "the head of type 0",
+            "1",
+            "0",
+        ),
+        (
+            vec![node(form::PARAM, 65_536, 0, 0)],
+            vec![],
+            "the head of type 0",
+            "65536",
+            "a position below 65536",
+        ),
+        (
+            vec![
+                I32_NODE,
+                node(form::RECORD, 7, 0, 2),
+                node(form::RECORD, 7, 2, 1),
+            ],
+            vec![0, 0, 0],
+            "head row 7 at type 2",
+            "form 18 with 1 components",
+            "form 18 with 2 components, as at type 1",
+        ),
+        (
+            vec![I32_NODE, list(0, 1), node(form::I32, 0, 1, 0)],
+            vec![0],
+            "type 2",
+            "a type equal to an earlier one",
+            "a type of its own",
+        ),
+    ] {
+        assert_eq!(
+            refused_types(nodes, components),
+            Mismatch::new(what, found, wanted),
+            "{what}"
+        );
+    }
+    let (nodes, components) = chain(MAX_TYPE_DEPTH);
+    assert_eq!(
+        refused_types(nodes, components),
+        Mismatch::new("the nesting of type 64", "65 levels", "at most 64")
+    );
+}
+
+/// What admission keeps of a type table is the table the object carried, node
+/// for node, after the object's tables are gone. A program without a type
+/// carries two empty tables and is admitted, and 64 levels are the limit.
+#[test]
+fn an_admitted_type_table_is_the_objects_node_for_node() {
+    let rows = |fixture: &Fixture| -> Vec<TypeNode> {
+        fixture
+            .types
+            .iter()
+            .map(|row| TypeNode {
+                form: row.form,
+                head: row.head,
+                first: row.first,
+                count: row.count,
+            })
+            .collect()
+    };
+    let (owned, nodes, components) = {
+        let fixture = whole();
+        (
+            admitted(&fixture),
+            rows(&fixture),
+            fixture.type_components.clone(),
+        )
+    };
+    assert_eq!(owned.types().nodes(), nodes);
+    assert_eq!(owned.types().component_table(), components);
+    assert_eq!(owned.types().components(2), [0, 1]);
+
+    let none = demo();
+    assert!(none.types.is_empty() && none.type_components.is_empty());
+    let descriptor = none.descriptor();
+    assert_eq!(
+        (descriptor.types.len, descriptor.type_components.len),
+        (0, 0)
+    );
+    assert!(admitted(&none).types().is_empty());
+
+    let mut deep = whole();
+    (deep.types, deep.type_components) = chain(MAX_TYPE_DEPTH - 1);
+    assert_eq!(admitted(&deep).types().len(), 64);
+}
+
+/// The run of an admitted program has the program's type table, and the
+/// context it is entered in holds that table: `Run` installs it before the
+/// first step.
+#[test]
+fn the_context_of_an_admitted_program_holds_its_type_table() {
+    let mut fixture = fixture::entry_code(7);
+    fixture.types = whole().types;
+    fixture.type_components = whole().type_components;
+    let table = admitted(&fixture).types().clone();
+    assert_eq!(table.len(), 3);
+    let code = Generated::new(admitted(&fixture));
+    let run = code.entry(vibra_nexus::UNBOUNDED, fixture::LIMIT);
+    assert_eq!(run.types, &table);
+    let mut host = fixture::Refusing::default();
+    let mut ctx = vibra_nexus::Context::new(run.limit, code.globals(), &mut host);
+    assert!(ctx.types().is_empty());
+    assert_eq!(run.enter_in(&mut ctx, &[]), Entered::Returned(7));
+    assert_eq!(ctx.types(), &table);
+}
+
 /// A descriptor of the layout before this one, 96 bytes: the version, the
 /// minor, the entry, the word that named a variant, and five tables.
 #[repr(C, align(8))]
@@ -891,7 +1161,7 @@ fn a_descriptor_of_the_old_layout_is_refused_by_its_version() {
         assert_eq!(size_of_val(&old), 96);
         assert_eq!(
             refused_descriptor(std::ptr::from_ref(&old).cast()),
-            Refusal::Abi(Mismatch::new("the version", 2, 5)),
+            Refusal::Abi(Mismatch::new("the version", 2, 8)),
             "the flag {flag}"
         );
     }
@@ -928,7 +1198,19 @@ fn a_length_is_checked_before_its_address_is_read() {
     const ORIGINS: u64 = 1 << 24;
     const RECORD: u64 = 1 << 20;
     const LEAVES: u64 = 1024;
-    let positions: [(Fact, u64, Change, Change); 10] = [
+    let positions: [(Fact, u64, Change, Change); 12] = [
+        (
+            Fact::Types,
+            ROWS,
+            |it| it.types = nowhere(ROWS + 1),
+            |it| it.types = null(),
+        ),
+        (
+            Fact::Types,
+            ROWS,
+            |it| it.type_components = nowhere(ROWS + 1),
+            |it| it.type_components = null(),
+        ),
         (
             Fact::Registry,
             ROWS,
@@ -1117,7 +1399,7 @@ fn mutate(fixture: &mut Fixture, random: &mut Random) {
     const SYMBOLS: [&[u8]; 4] = [b"io.stdinText", b"fs.readText", b"io.stdin", b""];
     const LEAVES: [&[u8]; 4] = [b"@dir", b"@log", b"@di", b""];
     let word = random.word();
-    match random.below(24) {
+    match random.below(26) {
         0 => fixture.abi = word,
         1 => fixture.registry_major = word,
         2 => fixture.registry_minor = word,
@@ -1150,6 +1432,12 @@ fn mutate(fixture: &mut Fixture, random: &mut Random) {
             ];
             *fields.into_iter().nth(random.below(4)).unwrap() = word;
         }
+        24 => {
+            let row = &mut fixture.types[random.below(3)];
+            let fields = [&mut row.form, &mut row.head, &mut row.first, &mut row.count];
+            *fields.into_iter().nth(random.below(4)).unwrap() = word;
+        }
+        25 => fixture.type_components[random.below(3)] = word,
         field => {
             let row = &mut fixture.functions[random.below(3)];
             match field {
@@ -1170,6 +1458,66 @@ fn text_of(table: &VibraTable<u8>) -> &str {
     // are static or owned by the fixture.
     let bytes = unsafe { std::slice::from_raw_parts(table.ptr, len) };
     std::str::from_utf8(bytes).unwrap()
+}
+
+/// Whether `nodes` over `components` is a type table, stated over the rows:
+/// the lists tile the component table, every component is an earlier node,
+/// each form has the count and the head it fixes, a head row has one form and
+/// one count, no node nests past the limit, and no two nodes are equal.
+fn types_hold(nodes: &[VibraType], components: &[u32]) -> bool {
+    let mut next = 0_usize;
+    let mut depths: Vec<u32> = Vec::new();
+    let mut rows: Vec<(u32, u32, u32)> = Vec::new();
+    let mut seen: Vec<(u32, u32, &[u32])> = Vec::new();
+    for row in nodes {
+        let (Ok(first), Ok(count)) =
+            (usize::try_from(row.first), usize::try_from(row.count))
+        else {
+            return false;
+        };
+        let Some(list) = first
+            .checked_add(count)
+            .and_then(|end| components.get(first..end))
+        else {
+            return false;
+        };
+        if row.form > 24 || first != next {
+            return false;
+        }
+        next += count;
+        let mut depth = 1;
+        for component in list {
+            let below = usize::try_from(*component).ok();
+            let Some(below) = below.and_then(|index| depths.get(index)) else {
+                return false;
+            };
+            depth = depth.max(below + 1);
+        }
+        let headed = matches!(row.form, 15 | 18..=23);
+        let count_holds = match row.form {
+            16 | 21 => row.count == 1,
+            17..=20 | 22 | 23 => true,
+            _ => row.count == 0,
+        };
+        let head_holds = match row.form {
+            17 => row.head == row.count,
+            24 => row.head < 65_536,
+            _ if headed => rows.iter().all(|(head, form, count)| {
+                *head != row.head || (*form, *count) == (row.form, row.count)
+            }),
+            _ => row.head == 0,
+        };
+        let key = (row.form, row.head, list);
+        if !count_holds || !head_holds || depth > 64 || seen.contains(&key) {
+            return false;
+        }
+        if headed {
+            rows.push((row.head, row.form, row.count));
+        }
+        seen.push(key);
+        depths.push(depth);
+    }
+    next == components.len()
 }
 
 /// Whether every fact holds of `fixture`, stated over its fields.
@@ -1238,9 +1586,10 @@ fn every_fact_holds(fixture: &Fixture) -> bool {
         .iter()
         .map(|leaf| (leaf.name.as_str(), leaf.optional));
     let entry = row(fixture.entry).is_some_and(|row| row.params == 2 && row.env == 0);
-    fixture.abi == 5
+    fixture.abi == 8
         && registry
         && counts
+        && types_hold(&fixture.types, &fixture.type_components)
         && target
         && origins
         && performed

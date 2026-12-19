@@ -1,0 +1,156 @@
+   Compiling vibra-exec v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-23\crates\vibra-exec)
+   Compiling vibra-nexus v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-23\crates\vibra-nexus)
+    Finished `test` profile [optimized + debuginfo] target(s) in 9.20s
+     Running unittests src\lib.rs (target\debug\deps\vibra_exec-291ba38f9febedcc.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\it\main.rs (target\debug\deps\it-bdb3baa6b5cc0df6.exe)
+
+running 55 tests
+test classes::a_plan_has_no_parts_to_read ... ok
+test classes::a_plan_keeps_the_class_of_its_answer_on_its_way_to_the_await ... ok
+test classes::a_tail_call_answers_what_its_callee_returns ... ok
+test inst_kinds::every_instruction_and_terminator_has_one_kind ... ok
+test inst_kinds::every_kind_has_its_example ... ok
+test classes::a_parameter_keeps_its_class_at_a_join ... ok
+test classes::a_parameter_that_joins_in_a_loop_is_held_to_its_use ... ok
+test a_frame_larger_than_the_bound_is_rejected_without_allocating_it ... ok
+test classes::an_option_of_the_entry_has_the_two_indices_of_an_option ... ok
+test classes::every_parameter_that_reaches_a_join_is_held_to_its_use ... ok
+test grants::an_entry_with_parameters_and_a_grant_in_any_transfer_verify ... ok
+test grants::atk_native_verify_grant ... ok
+test inst_kinds::a_program_holds_the_kinds_of_its_instructions_and_terminators ... ok
+test inst_kinds::atk_native_verify_host ... ok
+test inst_kinds::atk_native_verify_plan ... ok
+test intrinsic::a_registered_row_without_a_rule_is_checked_for_occupancy_only ... ok
+test inst_kinds::only_the_granted_host_form_is_declared_and_there_is_no_union ... ok
+test intrinsic::an_operand_class_is_owed_by_the_caller_of_a_function_that_passes_its_parameter ... ok
+test classes::an_answered_parameter_has_the_class_of_its_argument ... ok
+test intrinsic::atk_native_verify_intrinsic ... ok
+test inst_kinds::the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule ... ok
+test intrinsic::the_example_of_the_intrinsic_kind_uses_a_row_with_a_rule ... ok
+test text::an_entry_without_parameters_prints_no_params_section ... ok
+test intrinsic::a_value_that_names_no_row_is_rejected ... ok
+test text::every_scalar_operation_prints_its_own_line ... ok
+test types::a_form_has_the_code_of_the_design ... ok
+test types::the_limits_of_the_table_are_accepted_at_the_bound ... ok
+test types::a_repeated_type_is_one_index_and_distinct_types_differ ... ok
+test types::the_table_is_held_before_any_function ... ok
+test types::a_tuple_of_one_list_twice_adds_three_nodes ... ok
+test types::the_head_rows_stand_once_and_hold_what_names_a_type ... ok
+test classes::a_chain_of_plans_that_answer_plans_reaches_a_fixed_point ... ok
+test a_well_formed_program_verifies ... ok
+test types::every_interned_type_resolves_to_the_type_it_came_from ... ok
+test types::the_interner_builds_no_table_the_verifier_refuses ... ok
+test v1_roots_exist_and_take_only_the_entry_parameters ... ok
+test types::the_verifier_refuses_each_rejection_vector_by_its_own_rule ... ok
+test classes::a_function_that_answers_its_parameter_serves_every_class ... ok
+test intrinsic::the_result_of_a_row_has_the_class_of_its_rule ... ok
+test v2_a_function_has_reachable_blocks_and_a_frame_for_its_operands ... ok
+test v3_every_name_exists ... ok
+test text::text_form_is_deterministic ... ok
+test v4_scalar_classes_are_checked_through_transfers_and_joins ... ok
+test v4_operand_counts_and_environments_agree ... ok
+test v5_a_consumed_operand_is_named_once ... ok
+test verified_wraps_exactly_the_programs_that_verify ... ok
+test intrinsic::the_rows_with_a_rule_are_the_two_of_the_slice ... ok
+test kinds::every_verify_error_kind_has_a_rejected_program ... ok
+test v6_a_loop_reaches_a_fixed_point ... ok
+test v6_a_slot_is_full_where_read_and_empty_where_written ... ok
+test v6_paths_that_disagree_leave_a_slot_unusable_until_it_is_dropped ... ok
+test fuzz::verify_never_panics_on_a_mutated_intrinsic ... ok
+test types::resolving_refuses_what_is_no_table ... ok
+test fuzz::verify_never_panics_on_mutated_programs ... ok
+test fuzz::verify_never_panics_on_a_mutated_type_table ... ok
+
+test result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.42s
+
+     Running unittests src\lib.rs (target\debug\deps\vibra_nexus-ae7d704039e87717.exe)
+
+running 68 tests
+test arith::tests::the_exceptional_inputs_follow_the_specification ... ok
+test arith::tests::what_has_no_answer_is_none ... ok
+test entry::tests::a_build_of_the_sealed_kind_and_a_read_of_its_cell_are_defects ... ok
+test entry::tests::a_completed_run_answers_the_code_in_the_wrapper_and_releases_it ... ok
+test entry::tests::a_tail_await_keeps_captured_references_after_releasing_the_plan ... ok
+test entry::tests::a_grant_the_entry_returns_is_no_exit_code_and_stays_the_result ... ok
+test entry::tests::exhaustion_does_not_leak_a_copy_of_a_capture ... ok
+test entry::tests::a_non_plan_traps_at_the_await_without_changing_the_frame ... ok
+test entry::tests::a_module_value_is_what_a_root_leaves_live ... ok
+test entry::tests::a_root_steps_at_any_quota_to_the_same_ending ... ok
+test entry::tests::a_root_that_stops_answers_the_ending_and_releases_its_frames ... ok
+test entry::tests::a_run_steps_code_that_is_no_execution_ir_and_keeps_nothing_between_calls ... ok
+test entry::tests::a_zero_entry_ordinal_is_an_invalid_host_value_before_any_step ... ok
+test arith::tests::shrinking_to_one_vector_per_pair_fails_the_size_safeguard ... ok
+test entry::tests::a_value_that_is_no_grant_is_an_invalid_host_value ... ok
+test entry::tests::an_installed_grant_answers_its_token_and_only_a_sealed_object_does ... ok
+test entry::tests::a_leaf_startup_did_not_bind_is_the_trap_of_an_invalid_host_value ... ok
+test entry::tests::atk_native_plan_immutable ... ok
+test entry::tests::no_byte_of_a_token_is_written_into_the_arena ... ok
+test entry::tests::ordinary_transfers_inherit_the_await_including_its_origin ... ok
+test entry::tests::a_root_hands_back_a_result_that_is_no_exit_code_and_the_entry_still_traps ... ok
+test entry::tests::the_store_neither_builds_nor_writes_nor_reads_the_sealed_kind ... ok
+test entry::tests::the_type_table_is_installed_before_the_first_step ... ok
+test intrinsic::tests::a_slot_outside_the_frame_is_a_toolchain_defect ... ok
+test intrinsic::tests::a_row_runs_over_exactly_its_operand_count ... ok
+test intrinsic::tests::an_operand_that_is_no_value_of_the_row_is_a_toolchain_defect ... ok
+test intrinsic::tests::u8_equal_compares_two_bytes ... ok
+test intrinsic::tests::valid_names_charges_a_unit_for_each_name_and_each_character ... ok
+test intrinsic::tests::valid_names_answers_the_profile_of_every_name ... ok
+test reply::tests::a_case_absent_from_the_shape_is_a_defect ... ok
+test reply::tests::a_bad_or_unaffordable_reply_never_advances_or_commits ... ok
+test intrinsic::tests::a_row_outside_the_list_is_a_toolchain_defect ... ok
+test reply::tests::atk_native_grant_stale_index ... ok
+test reply::tests::atk_native_commit_after_advance ... ok
+test reply::tests::exhaustion_returns_every_part_of_a_list_or_result ... ok
+test store::tests::a_freed_block_serves_the_next_request_of_its_class ... ok
+test store::tests::a_block_that_exactly_fills_the_limit_runs_and_one_byte_under_does_not ... ok
+test store::tests::a_released_handle_is_a_fault_and_never_a_value ... ok
+test store::tests::blocks_are_the_smallest_power_of_two_class_from_32_bytes ... ok
+test store::tests::dup_and_drop_balance_to_a_live_size_equal_to_the_start ... ok
+test store::tests::dup_and_release_balance_to_an_empty_store ... ok
+test store::tests::a_wide_value_releases_every_child ... ok
+test store::tests::payload_sizes_follow_the_stride ... ok
+test store::tests::every_object_kind_is_built_and_read_back_through_the_native_arena ... ok
+test store::tests::the_free_list_serves_its_own_class_and_only_partly_satisfies_a_larger_request ... ok
+test store::tests::the_limit_is_the_host_event_and_a_freed_byte_is_usable_again ... ok
+test store::tests::the_native_arena_reads_a_store_value ... ok
+test store::tests::a_store_that_ran_out_of_memory_recovers_when_values_are_released ... ok
+test store::tests::the_peak_is_monotone_and_at_least_the_live_size ... ok
+test tree::tests::a_function_a_plan_and_a_grant_are_their_kind_alone ... ok
+test tree::tests::a_scalar_is_its_class_and_its_bits ... ok
+test tree::tests::a_tree_past_the_limit_is_no_tree_and_a_shared_value_counts_for_each_cell ... ok
+test tree::tests::a_shared_value_is_walked_once_for_each_cell_that_holds_it ... ok
+test tree::tests::an_object_is_its_kind_its_variant_and_its_cells_in_order ... ok
+test tree::tests::text_and_bytes_are_their_content ... ok
+test tree::tests::what_the_arena_does_not_have_is_a_fault_and_never_a_node ... ok
+test types::tests::a_canonical_table_is_taken_and_read_back ... ok
+test store::tests::running_out_of_memory_is_the_host_event_and_never_a_defect ... ok
+test types::tests::a_fault_names_the_node_and_both_values ... ok
+test types::tests::each_rule_refuses_its_vector ... ok
+test store::tests::a_worklist_that_grows_past_a_page_releases_and_returns_every_byte ... ok
+test store::tests::an_allocating_loop_has_a_live_size_that_does_not_grow_with_its_iterations ... ok
+test intrinsic::tests::u8_equal_agrees_with_the_vectors_of_the_registry ... ok
+test store::tests::a_value_nested_deep_releases_with_bounded_stack ... ok
+test store::tests::a_value_nested_a_hundred_thousand_deep_releases_without_stack ... ok
+test store::tests::the_largest_size_class_is_allocated_or_exhausts_and_nothing_above_it_exists ... ok
+test arith::tests::every_vector_of_the_plain_integer_operations_matches ... ok
+test tree::tests::a_value_nested_to_any_depth_is_walked_compared_and_dropped_with_no_stack ... ok
+
+test result: ok. 68 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+   Doc-tests vibra_exec
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests vibra_nexus
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

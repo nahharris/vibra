@@ -17,6 +17,7 @@ vibra-exec.workspace = true
 vibra-fmt.workspace = true
 vibra-host.workspace = true
 vibra-interp.workspace = true
+vibra-ir.workspace = true
 vibra-lower.workspace = true
 vibra-nexus.workspace = true
 vibra-nexus-eval.workspace = true
@@ -24,9 +25,6 @@ vibra-resolve.workspace = true
 vibra-syntax.workspace = true
 vibra-types.workspace = true
 vibra-workspace.workspace = true
-
-[dev-dependencies]
-vibra-ir.workspace = true
 
 [[bin]]
 name = "vibra-conformance"

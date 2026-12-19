@@ -8,7 +8,8 @@ use std::collections::BTreeSet;
 use vibra_exec::{
     Block, BlockId, Callee, ConstId, Constant, EntryParam, ExpectedClass, FuncId,
     Function, GlobalId, Inst, InstKind, IntOp, ObjectKind, OriginId, Program, RULES,
-    ScalarClass, ScalarOp, Slot, Terminator, ValueClass, VerifyErrorKind, verify,
+    ScalarClass, ScalarOp, Slot, Terminator, TypeForm, TypeNode, TypeRef, ValueClass,
+    VerifyErrorKind, verify,
 };
 use vibra_ir::Trap;
 use vibra_ir::external::host::HostOp;
@@ -100,17 +101,22 @@ fn names(kinds: &[InstKind]) -> Vec<String> {
 #[test]
 fn every_instruction_and_terminator_has_one_kind() {
     let mut declared = variants(IR_SOURCE, "Inst");
-    assert_eq!(declared.len(), 12, "the instructions: {declared:?}");
+    assert_eq!(declared.len(), 13, "the instructions: {declared:?}");
     let terminators = variants(IR_SOURCE, "Terminator");
     assert_eq!(terminators.len(), 9, "the terminators: {terminators:?}");
     declared.extend(terminators);
     // One kind per variant, under the variant's own name, in declaration
-    // order, then the entry parameters and a plan callee under either call.
+    // order, then the entry parameters, a plan callee under either call, and
+    // the type table.
     assert_eq!(
         variants(IR_SOURCE, "Callee"),
         ["Direct", "Indirect", "Plan"]
     );
-    declared.extend(["EntryParams".to_owned(), "Await".to_owned()]);
+    declared.extend([
+        "EntryParams".to_owned(),
+        "Await".to_owned(),
+        "Types".to_owned(),
+    ]);
     assert_eq!(names(InstKind::ALL), declared);
     assert_eq!(variants(KINDS_SOURCE, "InstKind"), declared);
     assert_eq!(listed(KINDS_SOURCE), declared);
@@ -470,8 +476,33 @@ fn instruction_cases() -> Vec<Case> {
             VerifyErrorKind::SealedKindBuilt(ObjectKind::Grant),
         ),
         inst_case(
+            2,
+            Inst::Build {
+                dst: Slot(3),
+                kind: ObjectKind::Wrapper,
+                variant: 0,
+                cells: vec![Slot(0), Slot(1)],
+            },
+            VerifyErrorKind::Arity {
+                expected: 1,
+                found: 2,
+            },
+        ),
+        inst_case(
             1,
             build(3, &[0, 0]),
+            VerifyErrorKind::ConsumedTwice(Slot(0)),
+        ),
+        // A record no more than a tuple: no cell of a product is a slot that
+        // another cell of it already took.
+        inst_case(
+            1,
+            Inst::Build {
+                dst: Slot(3),
+                kind: ObjectKind::Record,
+                variant: 0,
+                cells: vec![Slot(0), Slot(0)],
+            },
             VerifyErrorKind::ConsumedTwice(Slot(0)),
         ),
         inst_case(1, build(3, &[9]), unknown_slot()),
@@ -527,7 +558,57 @@ fn instruction_cases() -> Vec<Case> {
         inst_case(1, function(3, 2, &[9]), unknown_slot()),
         inst_case(1, function(3, 2, &[2]), read_of_empty()),
         inst_case(2, function(1, 2, &[0]), write_of_full()),
+        typed(inst_case(
+            0,
+            descriptor(0, 4),
+            VerifyErrorKind::UnknownType(TypeRef(4)),
+        )),
+        typed(inst_case(
+            0,
+            descriptor(0, 2),
+            VerifyErrorKind::OpenType {
+                node: TypeRef(2),
+                arity: 1,
+            },
+        )),
+        typed(inst_case(
+            0,
+            descriptor(0, 3),
+            VerifyErrorKind::OpenType {
+                node: TypeRef(3),
+                arity: 1,
+            },
+        )),
+        typed(inst_case(0, descriptor(9, 1), unknown_slot())),
+        typed(inst_case(2, descriptor(1, 1), write_of_full())),
     ]
+}
+
+fn descriptor(dst: u32, ty: u32) -> Inst {
+    Inst::Type {
+        dst: Slot(dst),
+        ty: TypeRef(ty),
+    }
+}
+
+/// `case` over the table of `I32` (0), `List(I32)` (1), the first type
+/// parameter (2) and a list of it (3): two closed nodes and two open ones.
+fn typed(mut case: Case) -> Case {
+    let node = |form, components: &[u32]| TypeNode {
+        form,
+        head: 0,
+        components: components.iter().copied().map(TypeRef).collect(),
+    };
+    case.program = case.program.with_types(
+        vec![
+            node(TypeForm::I32, &[]),
+            node(TypeForm::List, &[0]),
+            node(TypeForm::Param, &[]),
+            node(TypeForm::List, &[2]),
+        ],
+        Vec::new(),
+    );
+    case
 }
 
 fn terminator_cases() -> Vec<Case> {
@@ -1114,6 +1195,19 @@ fn atk_native_verify_host() {
     }
 }
 
+/// The violations of the type table's rule, which is no part of a function.
+fn type_cases() -> Vec<Case> {
+    super::types::refused_tables()
+        .into_iter()
+        .map(|(_, nodes, heads, rejection)| Case {
+            kind: InstKind::Types,
+            rejection,
+            program: super::types::with_table(nodes, heads),
+            at: (None, None),
+        })
+        .collect()
+}
+
 #[test]
 fn the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule() {
     // One row per kind, and every name is a rejection the verifier has.
@@ -1143,7 +1237,8 @@ fn the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule()
         .chain(terminator_cases())
         .chain(entry_param_cases())
         .chain(plan_cases())
-        .chain(host_cases());
+        .chain(host_cases())
+        .chain(type_cases());
     for case in cases {
         let Case {
             kind,
@@ -1154,7 +1249,7 @@ fn the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule()
         let error = verify(&program).expect_err("the case is invalid");
         assert_eq!(error.kind, rejection, "{kind:?}:\n{program}");
         assert_eq!((error.function, error.block), at, "{kind:?}:\n{program}");
-        if kind != InstKind::EntryParams {
+        if !matches!(kind, InstKind::EntryParams | InstKind::Types) {
             assert_eq!(at, FIRST_BLOCK, "{kind:?}:\n{program}");
         }
         assert!(program.kinds().contains(&kind));

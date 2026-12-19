@@ -1,0 +1,14 @@
+1-system-archive exit=0 (log not kept)
+2-harness-archive exit=0 (log not kept)
+3-build exit=0 (43 passed)
+4-differential exit=101 (39 passed, 1 failed: differential::the_whole_corpus_is_classified, stale stepper cells V2-TYPE-GENERIC-depth-associated-within and V2-TYPE-GENERIC-depth-written-bound-within, which the stepper matches and native-parity.tsv marks pending; not touched by step 71)
+5-coverage exit=0 (26 passed)
+6-workspace exit=101 with --no-fail-fast (3669 passed, 1 failed: the same test, 6 ignored)
+7-corpus exit=0 (1764 passed; interpreter 371 matched; stepper 26 matched, 2 pending, 343 unavailable; native 19 matched, 352 unavailable)
+8-fmt exit=0
+9-clippy exit=0
+10-clippy-linux exit=0
+11-doc exit=0
+12-boundary exit=0 (46 passed)
+tested SHA 93a1de4c (the next commit adds only this evidence and README text)
+git-diff-check exit=0 against 0c9dc41f

@@ -94,8 +94,9 @@ pub use snapshot::{
 };
 pub use source_graph::{GRAPH_FORMAT, GraphDependency, SourceGraph};
 pub use test_runner::{
-    InvalidSelection, SuiteResult, TEST_RUN_FORMAT, TestItem, TestOutcome, TestRun,
-    TestSelector, WORK_BUDGET, observation_type, run_tests, run_tests_in,
+    Executed, InvalidSelection, Planned, PlannedTest, Suite, SuiteResult,
+    TEST_RUN_FORMAT, TestItem, TestOutcome, TestRun, TestSelector, WORK_BUDGET,
+    observation_type, run_tests, run_tests_in, run_tests_with,
 };
 pub use tree::{FileTree, RealTree};
 // The types the runner's outcomes are made of, so that a consumer of

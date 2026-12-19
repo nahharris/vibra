@@ -4,9 +4,61 @@ use vibra_diagnostics::ByteSpan;
 use vibra_exec::{
     Block, BlockId, Callee, ConstId, Constant, EntryParam, FuncId, Function, GlobalId,
     Inst, ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
+    TypeForm, TypeHead, TypeNode, TypeRef,
 };
 use vibra_ir::external::CompilerIntrinsic;
 use vibra_ir::{SourceOrigin, Trap};
+
+fn node(form: TypeForm, head: u32, components: &[u32]) -> TypeNode {
+    TypeNode {
+        form,
+        head,
+        components: components.iter().copied().map(TypeRef).collect(),
+    }
+}
+
+fn names(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| (*name).to_owned()).collect()
+}
+
+/// Every form of head row, and nodes that name a row, a count and a position.
+fn types() -> (Vec<TypeNode>, Vec<TypeHead>) {
+    let io = || super::types::entity("std.io.Io", '0');
+    (
+        vec![
+            node(TypeForm::I32, 0, &[]),
+            node(TypeForm::List, 0, &[0]),
+            node(TypeForm::Record, 0, &[0, 1]),
+            node(TypeForm::Tuple, 2, &[1, 1]),
+            node(TypeForm::Param, 1, &[]),
+        ],
+        vec![
+            TypeHead::Record(names(&["a", "b"])),
+            TypeHead::AtomSingleton("ok".to_owned()),
+            TypeHead::Fn {
+                positional: 1,
+                labels: names(&["x"]),
+            },
+            TypeHead::Proc {
+                positional: 0,
+                labels: Vec::new(),
+                effects: vec![io()],
+            },
+            TypeHead::Intent {
+                effects: vec![io()],
+            },
+            TypeHead::Declared {
+                entity: super::types::entity("std.option.Option", '1'),
+                arguments: 1,
+            },
+            TypeHead::Interface {
+                entity: super::types::entity("std.iter.Iter", '2'),
+                positional: 0,
+                associated: names(&["Item"]),
+            },
+        ],
+    )
+}
 
 /// A program that uses every instruction, every terminator, and every table.
 /// It is not meant to verify; the text form must print it all the same.
@@ -67,6 +119,10 @@ fn everything() -> Program {
                         dst: Slot(1),
                         function: FuncId(1),
                         captures: vec![Slot(0)],
+                    },
+                    Inst::Type {
+                        dst: Slot(5),
+                        ty: TypeRef(1),
                     },
                 ],
                 term: Terminator::Branch {
@@ -155,9 +211,12 @@ fn everything() -> Program {
             SourceOrigin::new("a.vib", ByteSpan::new(0, 4)),
             SourceOrigin::new("dir/b.vib", ByteSpan::new(10, 12)),
         ])
+        .with_types(types().0, types().1)
 }
 
-const EXPECTED: &str = r#"program entry=f0 globals=[f0]
+/// The text of [`everything`], with `<0>`, `<1>` and `<2>` where an
+/// identity of that digit stands.
+const TEMPLATE: &str = r#"program entry=f0 globals=[f0]
   params
     p0 "@dir" required
     p1 "@log" optional some=1 none=0
@@ -168,6 +227,20 @@ const EXPECTED: &str = r#"program entry=f0 globals=[f0]
   origins
     o1 "a.vib" 0..4
     o2 "dir/b.vib" 10..12
+  heads
+    h0 record ["a", "b"]
+    h1 atomSingleton "ok"
+    h2 fn positional=1 ["x"]
+    h3 proc positional=0 [] ["std.io.Io" "<0>"]
+    h4 intent ["std.io.Io" "<0>"]
+    h5 declared "std.option.Option" "<1>" arguments=1
+    h6 interface "std.iter.Iter" "<2>" positional=0 ["Item"]
+  types
+    t0 i32 0 []
+    t1 list 0 [t0]
+    t2 record h0 [t0, t1]
+    t3 tuple 2 [t1, t1]
+    t4 param 1 []
 fn f0 "main" params=0 env=false slots=6
   b0:
     s0 = scalar I64 7
@@ -181,6 +254,7 @@ fn f0 "main" params=0 env=false slots=6
     s5 = cell s4 .0
     s3 = variant s4
     s1 = function f1 [s0]
+    s5 = type t1
     branch s0 then b1 else b2
   b1:
     switch s0 [b2, b3] default b3
@@ -200,6 +274,15 @@ fn f1 "closure" params=1 env=true slots=3
   b0:
     return s1
 "#;
+
+fn expected() -> String {
+    let mut text = TEMPLATE.to_owned();
+    for digit in ['0', '1', '2'] {
+        let seed = format!("sha256:{}", digit.to_string().repeat(64));
+        text = text.replace(&format!("<{digit}>"), &seed);
+    }
+    text
+}
 
 type Change = fn(&mut Program);
 
@@ -371,6 +454,16 @@ fn changes() -> Vec<(&'static str, Change)> {
                 captures.push(Slot(2));
             }
         }),
+        ("descriptor destination", |p| {
+            if let Inst::Type { dst, .. } = first_inst(p, 11) {
+                *dst = Slot(4);
+            }
+        }),
+        ("descriptor node", |p| {
+            if let Inst::Type { ty, .. } = first_inst(p, 11) {
+                *ty = TypeRef(0);
+            }
+        }),
         ("branch else", |p| {
             if let Terminator::Branch { else_block, .. } = term(p, 0) {
                 *else_block = BlockId(3);
@@ -431,6 +524,77 @@ fn changes() -> Vec<(&'static str, Change)> {
                 *value = Slot(1);
             }
         }),
+        ("type form", |p| p.types[0].form = TypeForm::I64),
+        ("type head", |p| p.types[3].head = 3),
+        ("type head row", |p| p.types[2].head = 1),
+        ("type head row becomes a number", |p| {
+            p.types[2].form = TypeForm::Tuple;
+        }),
+        ("type component", |p| p.types[3].components[1] = TypeRef(0)),
+        ("type component count", |p| {
+            p.types[3].components.pop();
+        }),
+        ("type count", |p| {
+            p.types.pop();
+        }),
+        ("types", |p| p.types.clear()),
+        ("head row count", |p| {
+            p.type_heads.pop();
+        }),
+        ("head rows", |p| p.type_heads.clear()),
+        ("field name", |p| {
+            p.type_heads[0] = TypeHead::Record(names(&["a", "c"]));
+        }),
+        ("atom text", |p| {
+            p.type_heads[1] = TypeHead::AtomSingleton("no".to_owned());
+        }),
+        ("positional count", |p| {
+            if let TypeHead::Fn { positional, .. } = &mut p.type_heads[2] {
+                *positional = 2;
+            }
+        }),
+        ("label", |p| {
+            if let TypeHead::Fn { labels, .. } = &mut p.type_heads[2] {
+                labels.push("y".to_owned());
+            }
+        }),
+        ("fn becomes proc", |p| {
+            p.type_heads[2] = TypeHead::Proc {
+                positional: 1,
+                labels: names(&["x"]),
+                effects: Vec::new(),
+            };
+        }),
+        ("row", |p| {
+            if let TypeHead::Proc { effects, .. } = &mut p.type_heads[3] {
+                effects.clear();
+            }
+        }),
+        ("row identity", |p| {
+            p.type_heads[4] = TypeHead::Intent {
+                effects: vec![super::types::entity("std.io.Io", '9')],
+            };
+        }),
+        ("entity path", |p| {
+            if let TypeHead::Declared { entity, .. } = &mut p.type_heads[5] {
+                *entity = super::types::entity("std.result.Result", '1');
+            }
+        }),
+        ("entity identity", |p| {
+            if let TypeHead::Declared { entity, .. } = &mut p.type_heads[5] {
+                *entity = super::types::entity("std.option.Option", '8');
+            }
+        }),
+        ("argument count", |p| {
+            if let TypeHead::Declared { arguments, .. } = &mut p.type_heads[5] {
+                *arguments = 2;
+            }
+        }),
+        ("associated name", |p| {
+            if let TypeHead::Interface { associated, .. } = &mut p.type_heads[6] {
+                associated.clear();
+            }
+        }),
         ("jump target", |p| {
             if let Terminator::Jump(target) = term(p, 7) {
                 *target = BlockId(0);
@@ -476,7 +640,7 @@ fn an_entry_without_parameters_prints_no_params_section() {
     let text = program.to_string();
     assert_eq!(
         text,
-        EXPECTED.replace(
+        expected().replace(
             "  params\n    p0 \"@dir\" required\n    p1 \"@log\" optional some=1 none=0\n",
             ""
         )
@@ -488,7 +652,7 @@ fn an_entry_without_parameters_prints_no_params_section() {
 fn text_form_is_deterministic() {
     let program = everything();
     let text = program.to_string();
-    assert_eq!(text, EXPECTED);
+    assert_eq!(text, expected());
 
     // The same program built again, and a clone, print the same text.
     assert_eq!(everything().to_string(), text);

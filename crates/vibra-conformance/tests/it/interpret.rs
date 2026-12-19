@@ -8,11 +8,19 @@
 //! `docs/spec/06-runtime.md`, "Tail calls", requires a call in tail position
 //! to replace its caller's activation, so the tail case runs at depth one.
 
-use vibra_conformance::{
-    Case, ConformanceOperation, Corpus, INTERPRET_BUDGET, corpus_root,
+use vibra_conformance::differential::{
+    Executor, Observation, Quota, compare_observation,
 };
-use vibra_interp::Execution;
+use vibra_conformance::{
+    Case, ConformanceOperation, Corpus, INTERPRET_BUDGET, InterpretHandler,
+    ProfileHandler, Verdict, corpus_root, observe_interpretation,
+};
+use vibra_diagnostics::Level;
+use vibra_interp::{Execution, RuntimeError};
+use vibra_ir::{SourceOrigin, Trap};
 use vibra_types::{check_source, interpret};
+
+use crate::support::{rules, scratch_directory, write};
 
 fn interpret_cases() -> Vec<Case> {
     let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
@@ -145,4 +153,140 @@ fn a_value_through_an_interface_value_is_not_checked_again() {
         unguarded.instrumentation.reduction_count
     );
     assert_eq!(guarded.canonical, unguarded.canonical);
+}
+
+/// 07 "Case operations and inputs": an `interpret` run that ends in a trap
+/// is `unknown`, and the case observes the trap's diagnostic by its code,
+/// its level and its origin, and no result. Supported source does not trap,
+/// so the ending is the interpreter's `RuntimeError::Trap` of a checked
+/// source.
+#[test]
+fn an_interpret_run_that_traps_is_unknown_with_the_trap_diagnostic() {
+    let source = "fn main returns r: U8 do return 7u8 endfn\n";
+    let outcome = interpret("main.vib", source, INTERPRET_BUDGET);
+    assert!(
+        matches!(outcome.run, Some(Ok(_))),
+        "the source returns: {:?}",
+        outcome.run
+    );
+    let origin = outcome
+        .check
+        .module_set()
+        .zip(outcome.check.entry())
+        .and_then(|(set, entry)| set.functions().get(entry))
+        .map(|function| function.origin.clone())
+        .expect("the root");
+    for (trap, origin) in [
+        (Trap::InvalidHostValue, Some(origin.clone())),
+        (Trap::InvalidCheckedProgram, None),
+    ] {
+        let mut trapped = outcome.clone();
+        trapped.run = Some(Err(RuntimeError::Trap {
+            trap,
+            origin: origin.clone(),
+            message: "the run trapped".to_owned(),
+        }));
+        let observation = observe_interpretation(&trapped).expect("a trap is observed");
+        assert_eq!(observation.verdict, Verdict::Unknown, "{trap:?}");
+        assert_eq!(observation.host_event, None, "{trap:?}");
+        assert_eq!(observation.result, None, "{trap:?}");
+        let diagnostic = observation
+            .diagnostics
+            .last()
+            .unwrap_or_else(|| panic!("{trap:?}: a trap diagnostic"));
+        assert_eq!(diagnostic.code(), trap_code(trap), "{trap:?}");
+        assert_eq!(diagnostic.level(), Level::Error, "{trap:?}");
+        assert_eq!(
+            diagnostic.source_id(),
+            origin.as_ref().map(SourceOrigin::source_id),
+            "{trap:?}"
+        );
+        assert_eq!(
+            diagnostic.primary_span(),
+            origin
+                .as_ref()
+                .map_or(vibra_diagnostics::ByteSpan::empty_at(0), SourceOrigin::span),
+            "{trap:?}"
+        );
+
+        let corpus = scratch_interpret(
+            "V2-RUNTIME-interpret-trap-expects-result",
+            source,
+            "verdict = \"accepted\"\nresult = \"result.vibon\"\n",
+            Some("{format: @value.v2 typeInfo: @u8 value: 7u8}\n"),
+        );
+        let compared = Observation {
+            verdict: observation.verdict,
+            host_event: observation.host_event,
+            diagnostics: Some(observation.diagnostics.clone()),
+            document: observation.result.clone(),
+            dispatches: None,
+            process: None,
+        };
+        let mismatch = compare_observation(
+            only_case(&corpus),
+            Executor::Interpreter,
+            Quota::Unbounded,
+            &compared,
+        )
+        .expect("the run compares")
+        .expect("the run differs");
+        assert_eq!(mismatch.difference.path, "verdict", "{trap:?}");
+    }
+
+    let corpus = scratch_interpret(
+        "V2-RUNTIME-interpret-trap-handler",
+        source,
+        "verdict = \"accepted\"\nresult = \"result.vibon\"\n",
+        Some("{format: @value.v2 typeInfo: @u8 value: 7u8}\n"),
+    );
+    let case = only_case(&corpus);
+    let observed = InterpretHandler
+        .run(case)
+        .expect("the returning source is observed");
+    assert_eq!(observed.verdict, Verdict::Accepted);
+}
+
+fn trap_code(trap: Trap) -> vibra_diagnostics::DiagnosticCode {
+    trap.code()
+}
+
+fn scratch_interpret(
+    id: &str,
+    source: &str,
+    expect: &str,
+    result: Option<&str>,
+) -> Corpus {
+    let base = scratch_directory(id);
+    write(&base, "rules.tsv", &rules(&[(id, "active")]));
+    let directory = format!("cases/RUNTIME/{id}");
+    write(
+        &base,
+        &format!("{directory}/case.toml"),
+        &format!(
+            "id = \"{id}\"\n\
+             rule = \"{id}\"\n\
+             profile = \"interpreterV2\"\n\
+             operation = \"interpret\"\n\
+             description = \"07-diagnostics-and-conformance.md#case-operations-and-inputs\"\n\
+             \n\
+             [inputs]\n\
+             source = \"main.vib\"\n\
+             \n\
+             [expect]\n\
+             {expect}"
+        ),
+    );
+    write(&base, &format!("{directory}/main.vib"), source);
+    if let Some(result) = result {
+        write(&base, &format!("{directory}/result.vibon"), result);
+    }
+    Corpus::discover(base.join("cases")).expect("the scratch corpus loads")
+}
+
+fn only_case(corpus: &Corpus) -> &Case {
+    let [case] = corpus.cases() else {
+        panic!("the corpus has one case")
+    };
+    case
 }

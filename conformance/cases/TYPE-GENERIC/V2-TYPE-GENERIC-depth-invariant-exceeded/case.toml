@@ -1,0 +1,18 @@
+id = "V2-TYPE-GENERIC-depth-invariant-exceeded"
+rule = "V2-TYPE-GENERIC-depth-invariant-exceeded"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "02-type-system.md#structural-types: a construction instantiates the type invariant: one that wraps the representation and passes it on makes, from a type 62 levels deep, a type 65 deep; the construction is rejected, and the following construction within the limit is still checked"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@type.depthExceeded"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 428, end = 462 }

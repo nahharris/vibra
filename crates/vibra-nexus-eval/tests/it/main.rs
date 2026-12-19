@@ -22,6 +22,7 @@ use vibra_nexus::{
 };
 use vibra_nexus_eval::{EvalError, Evaluator, STEPPED, runtime_op};
 
+mod globals;
 mod grants;
 mod host;
 mod intrinsic;
@@ -29,6 +30,7 @@ mod methods;
 mod plans;
 #[path = "../support/stepper.rs"]
 mod stepper;
+mod types;
 
 use stepper::{LIMIT, MIB, Refusing, block, drop, function, origin, ret};
 

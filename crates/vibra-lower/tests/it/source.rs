@@ -19,6 +19,11 @@ fn compare(ctx: &mut Context<'_>, expected: &Value) {
         match value {
             Value::U8(n) => assert_eq!(cell, Cell::i32(u32::from(*n))),
             Value::Void => assert_eq!(cell, Cell::i32(0)),
+            Value::Atom(text) => {
+                let object = cell.as_ref().unwrap();
+                assert_eq!(ctx.store().kind(object).unwrap(), kind::ATOM);
+                assert_eq!(&ctx.store().text(object).unwrap(), text);
+            }
             Value::Str(text) => {
                 assert_eq!(&ctx.store().text(cell.as_ref().unwrap()).unwrap(), text)
             }
@@ -120,6 +125,111 @@ pub(super) fn agrees(source: &str, expected: Value) -> Program {
 }
 
 #[test]
+fn propagation_rejects_unknown_tags_and_missing_payloads() {
+    use vibra_exec::{Inst, ObjectKind};
+    use vibra_nexus::entry::{Root, Rooted};
+    for (ty, constructor, malformed) in [
+        ("Option(U8)", "Option.none()", 2),
+        ("Option(U8)", "Option.none()", 1),
+        ("Result(U8 U8)", "Result.err(error: 7u8)", 1),
+    ] {
+        let source = format!(
+            "fn sample returns r: {ty} do let x: {ty} be {constructor} endlet
+             let _ be try x endlet return x endfn"
+        );
+        let (_, checked) = checked(&source);
+        let mut program = lower(&checked).unwrap();
+        let build = program.functions[0]
+            .blocks
+            .iter_mut()
+            .flat_map(|b| &mut b.insts)
+            .find(|i| {
+                matches!(
+                    i,
+                    Inst::Build {
+                        kind: ObjectKind::Enum,
+                        ..
+                    }
+                )
+            })
+            .unwrap();
+        let Inst::Build { variant, cells, .. } = build else {
+            unreachable!()
+        };
+        *variant = malformed;
+        // A missing error must not leave its former input live. Preserve
+        // instruction ordinals while removing the scalar producer too.
+        if let Some(slot) = cells.pop() {
+            let producer = program.functions[0].blocks[0]
+                .insts
+                .iter_mut()
+                .find(|i| matches!(i, Inst::Scalar { dst, .. } if *dst == slot))
+                .unwrap();
+            *producer = Inst::Drop { slot };
+        }
+        let code = Evaluator::from_verified(verified(&program).unwrap()).unwrap();
+        for quota in [1, UNBOUNDED] {
+            let mut host = Refusing;
+            let mut ctx = Context::new(LIMIT, code.globals(), &mut host);
+            let root = Root {
+                code: &code,
+                function: 0,
+                slots: program.functions[0].slots,
+                quota,
+                globals: 0,
+                origins: &program.origins,
+                types: vibra_nexus::TypeTable::empty(),
+            };
+            assert!(matches!(
+                root.enter_in(&mut ctx),
+                Rooted::Trap {
+                    trap: vibra_ir::Trap::InvalidCheckedProgram,
+                    ..
+                }
+            ));
+            assert_eq!(ctx.live_size(), 0);
+        }
+    }
+}
+
+#[test]
+fn propagation_inspects_a_final_call_and_unwraps_pattern_subjects() {
+    let source = "
+        fn nested returns r: Option(Option(U8)) do
+          return Option.some(value: Option.some(value: 8u8))
+        endfn
+        fn sample returns r: Option(U8) do
+          let Option.some(value: _) be try nested() else return Option.none() endlet
+          return try nested()
+        endfn";
+    agrees(
+        source,
+        Value::Variant {
+            case: "some".into(),
+            fields: vec![("value".into(), Value::U8(8))],
+        },
+    );
+}
+
+#[test]
+fn atom_constants_keep_the_checked_value_part() {
+    for (literal, expected) in [
+        (r#"@a."\u{41}""#, r#"a."A""#),
+        (r#"@a."A""#, r#"a."A""#),
+        (r#"@a."B""#, r#"a."B""#),
+    ] {
+        let source = format!(
+            "fn sample returns r: Atom do let x be {literal} endlet return x endfn"
+        );
+        let code = agrees(&source, Value::Atom(expected.into()));
+        assert_eq!(
+            code.constants,
+            [vibra_exec::Constant::Atom(expected.into())]
+        );
+    }
+}
+
+#[test]
 fn values_alone_and_nested() {
     for (ty, expr, expected) in [
         ("Bool", "Bool.true()", Value::bool(true)),
@@ -167,10 +277,28 @@ fn values_alone_and_nested() {
         agrees(&source, Value::List(vec![expected.clone(), expected]));
         let negative = source.replace(
             "do return [x x]",
-            "do if Bool.true() then void endif return [x x]",
+            "do if Bool.false() then match true case true void case _ void endmatch endif return [x x]",
         );
-        assert_eq!(super::refusal(&checked(&negative).1), form::IF);
+        assert_eq!(super::refusal(&checked(&negative).1), form::MATCH);
     }
+}
+
+#[test]
+fn an_if_checks_both_edges_but_runs_only_one() {
+    agrees(
+        "fn sample returns r: Str do
+        if false then return \"wrong\" endif
+        return if true then do let x be \"yes\" endlet x enddo else \"no\" endif endfn",
+        Value::Str("yes".into()),
+    );
+    agrees(
+        "fn sample returns r: U8 do
+        if false then return 1u8 else return 2u8 endif endfn",
+        Value::U8(2),
+    );
+    let source = "fn sample returns r: U8 do return if true then 1u8 else
+        match false case true 2u8 case _ 3u8 endmatch endif endfn";
+    assert_eq!(super::refusal(&checked(source).1), form::MATCH);
 }
 
 #[test]
@@ -236,12 +364,12 @@ fn both(source: &str, expected: Value) -> Program {
     let program = agrees(&positive, expected);
     let negative = positive.replacen(
         "return 19u8",
-        "return if Bool.true() then 19u8 else 20u8 endif",
+        "return if true then 19u8 else match false case true 20u8 case _ 21u8 endmatch endif",
         1,
     );
     assert_eq!(
         super::refusal(&checked(&negative).1),
-        form::IF,
+        form::MATCH,
         "{negative}"
     );
     program
@@ -325,6 +453,37 @@ fn call_positions_and_fallback() {
             .collect::<String>();
         assert_eq!(transfers, forms, "{body}");
     }
+}
+
+#[test]
+fn a_nested_variant_literal_keeps_its_discriminants() {
+    use crate::fixtures::{node, option};
+    use crate::programs::{main_function, parts, program};
+    use vibra_ir::{Constant, Expr};
+    let ty = option(Type::list(option(Type::U8)));
+    let expected = Value::Variant {
+        case: "some".into(),
+        fields: vec![(
+            "value".into(),
+            Value::List(vec![Value::Variant {
+                case: "none".into(),
+                fields: vec![],
+            }]),
+        )],
+    };
+    let body = node(Expr::Literal(
+        Constant::new(ty.clone(), expected.clone()).unwrap(),
+    ));
+    let output = lower(&program(parts(), main_function(ty, body, 0))).unwrap();
+    let code = Evaluator::new(&output).unwrap();
+    let mut host = Refusing;
+    let mut ctx = Context::new(LIMIT, 0, &mut host);
+    code.start(&mut ctx).unwrap();
+    assert_eq!(run(&mut ctx, &code, UNBOUNDED), Outcome::Completed);
+    compare(&mut ctx, &expected);
+    let result = ctx.result();
+    ctx.store().drop_cell(result).unwrap();
+    assert_eq!(ctx.live_size(), 0);
 }
 
 #[test]

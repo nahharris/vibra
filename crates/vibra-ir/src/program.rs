@@ -16,6 +16,7 @@ use crate::{
 pub struct CheckedProgram {
     module_set: Arc<CheckedModuleSet>,
     entry: usize,
+    roots: Vec<usize>,
     reached: Vec<Body>,
     widened: BTreeSet<TypeId>,
 }
@@ -122,6 +123,54 @@ impl CheckedProgram {
         module_set: Arc<CheckedModuleSet>,
         entry: usize,
     ) -> Result<Self, IrError> {
+        Self::for_roots(module_set, &[entry])
+    }
+
+    /// The program of `module_set` whose roots are the functions `roots`, in
+    /// order, each of which a run starts in: the entry of a binary, or the
+    /// table of the tests of a workspace. Its entry is the first root, and
+    /// each root is held to what [`CheckedProgram::for_entry`] holds an entry
+    /// to.
+    ///
+    /// # Errors
+    ///
+    /// As [`CheckedProgram::for_entry`] for each root, and
+    /// [`IrError::InvalidEntry`] for no root or one named twice.
+    pub fn for_roots(
+        module_set: Arc<CheckedModuleSet>,
+        roots: &[usize],
+    ) -> Result<Self, IrError> {
+        let Some(&entry) = roots.first() else {
+            return Err(IrError::InvalidEntry("a program has no root".to_owned()));
+        };
+        if roots.iter().collect::<BTreeSet<_>>().len() != roots.len() {
+            return Err(IrError::InvalidEntry(
+                "a function is a root of a program twice".to_owned(),
+            ));
+        }
+        for root in roots {
+            Self::check_root(&module_set, *root)?;
+        }
+        for (index, global) in module_set.globals().iter().enumerate() {
+            if reaches_itself(&module_set, index) {
+                return Err(IrError::InitializerCycle {
+                    global: index,
+                    name: global.name.clone(),
+                });
+            }
+        }
+        let (reached, widened) = Self::resolve(&module_set, roots);
+        Ok(Self {
+            module_set,
+            entry,
+            roots: roots.to_vec(),
+            reached,
+            widened,
+        })
+    }
+
+    /// Holds the function `entry` of `module_set` to what a root is.
+    fn check_root(module_set: &CheckedModuleSet, entry: usize) -> Result<(), IrError> {
         let function = module_set
             .functions()
             .get(entry)
@@ -156,21 +205,7 @@ impl CheckedProgram {
                 function.name
             )));
         }
-        for (index, global) in module_set.globals().iter().enumerate() {
-            if reaches_itself(&module_set, index) {
-                return Err(IrError::InitializerCycle {
-                    global: index,
-                    name: global.name.clone(),
-                });
-            }
-        }
-        let (reached, widened) = Self::resolve(&module_set, entry);
-        Ok(Self {
-            module_set,
-            entry,
-            reached,
-            widened,
-        })
+        Ok(())
     }
 
     /// The module set.
@@ -179,13 +214,27 @@ impl CheckedProgram {
         &self.module_set
     }
 
-    /// The entry function's index.
+    /// The entry function's index: the first root.
     #[must_use]
     pub const fn entry(&self) -> usize {
         self.entry
     }
 
-    /// The bodies the entry reaches, each once: the entry function first;
+    /// The root functions, in order: the entry alone for the program of a
+    /// binary or an expression.
+    #[must_use]
+    pub fn roots(&self) -> &[usize] {
+        &self.roots
+    }
+
+    /// Whether the function `function` is a root of the program.
+    #[must_use]
+    pub fn is_root(&self, function: usize) -> bool {
+        self.roots.contains(&function)
+    }
+
+    /// The bodies the roots reach, each once: the root functions first, in
+    /// their order;
     /// then, body by body in the order of this list, the module values a
     /// body reads, the functions it enters, and the callables it creates as
     /// values, functions before closures, each by ascending index.
@@ -211,12 +260,18 @@ impl CheckedProgram {
     // value cannot widen again. Keep a deferred edge until both the call
     // and a widening are reached, in either order. Released targets can
     // themselves expose more calls and widenings.
-    fn resolve(set: &CheckedModuleSet, entry: usize) -> (Vec<Body>, BTreeSet<TypeId>) {
+    fn resolve(
+        set: &CheckedModuleSet,
+        roots: &[usize],
+    ) -> (Vec<Body>, BTreeSet<TypeId>) {
         let mut widened = BTreeSet::new();
         let mut deferred: BTreeMap<TypeId, BTreeSet<usize>> = BTreeMap::new();
         let mut reached = Vec::new();
         let mut listed = BTreeSet::new();
-        let mut pending = VecDeque::from([Body::Function(entry)]);
+        let mut pending = roots
+            .iter()
+            .map(|root| Body::Function(*root))
+            .collect::<VecDeque<_>>();
         while let Some(body) = pending.pop_front() {
             if !listed.insert(body) {
                 continue;

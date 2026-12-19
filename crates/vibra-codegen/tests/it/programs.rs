@@ -6,11 +6,13 @@ use vibra_diagnostics::ByteSpan;
 use vibra_exec::{
     Block, BlockId, Callee, ConstId, Constant, EntryParam, FuncId, Function, GlobalId,
     Inst, ObjectKind, OriginId, Program, ReplyShape, ScalarClass, ScalarOp, Slot,
-    Terminator,
+    Terminator, TypeInterner,
 };
 use vibra_ir::external::host::HostOp;
 use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
-use vibra_ir::{SourceOrigin, Trap};
+use vibra_ir::{
+    EntityRef, FnType, IntentType, NamedTypes, Row, SourceOrigin, Trap, Type, TypeId,
+};
 
 pub fn scalar(dst: u32, bits: u64) -> Inst {
     Inst::Scalar {
@@ -772,8 +774,48 @@ pub fn host_transfers() -> Program {
 }
 
 /// The programs the determinism and object-shape tests use.
+/// The demo with a type table: a node of every kind of head, a parameter,
+/// and a type named twice, which is one node.
+pub fn typed() -> Program {
+    let entity = |path: &str, digit: char| {
+        let seed = format!("sha256:{}", digit.to_string().repeat(64));
+        EntityRef::new(path, seed).expect("an entity")
+    };
+    let text = Type::Declared(TypeId::from(entity("std.str.Str", '1')), Vec::new());
+    let option = |of: Type| {
+        Type::Declared(TypeId::from(entity("std.option.Option", '2')), vec![of])
+    };
+    let lists = Type::list(Type::I32);
+    let types = [
+        Type::Tuple(vec![lists.clone(), lists]),
+        Type::record([("a".to_owned(), Type::U8), ("b".to_owned(), text.clone())])
+            .expect("a record"),
+        option(Type::I32),
+        option(Type::list(Type::Binder(1))),
+        Type::Interface(
+            TypeId::from(entity("std.iter.Iter", '3')),
+            Vec::new(),
+            NamedTypes::new([("Item".to_owned(), text)]).expect("one name"),
+        ),
+        Type::function(FnType::new(vec![Type::I32], Type::F64)),
+        Type::Intent(Box::new(IntentType {
+            result: Type::Void,
+            effects: Row::new([entity("std.io.Io", '4')]).expect("a row"),
+        })),
+        Type::AtomSingleton("a".to_owned()),
+        Type::Tuple(Vec::new()),
+    ];
+    let mut interner = TypeInterner::new();
+    for ty in &types {
+        interner.intern(ty).expect("a type of the table");
+    }
+    let (nodes, heads) = interner.finish();
+    demo(3, false).with_types(nodes, heads)
+}
+
 pub fn all() -> Vec<(&'static str, Program)> {
     vec![
+        ("typed", typed()),
         ("demo", demo(1000, false)),
         ("demo-trap", demo(3, true)),
         ("deep", deep(100)),

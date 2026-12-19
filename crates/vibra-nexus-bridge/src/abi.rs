@@ -36,6 +36,9 @@ pub const STATUS_WAIT: u32 = 4;
 /// initialized and is now in `dst`. No frame was pushed, so the step carries
 /// on at its `resume` block instead of returning.
 pub const STATUS_PROCEED: u32 = 5;
+/// Status: an assertion did not hold and its failure is recorded in the
+/// context. Only [`crate::nexus_intrinsic`] answers it, for an assertion row.
+pub const STATUS_FAILED: u32 = 6;
 
 /// `nexus_scalar` class: `char`, `void`, and integers up to 32 bits.
 pub const CLASS_I32: u32 = 0;
@@ -338,6 +341,24 @@ pub struct VibraParam {
     pub reserved: u32,
 }
 
+/// A node of the program's type table. 16 bytes, 4-aligned. The object holds
+/// no head row and no name of a type: `head` is a number two nodes share or
+/// do not.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VibraType {
+    /// The form: a code of [`vibra_nexus::types::form`].
+    pub form: u32,
+    /// The head: a head row, the component count of a tuple, the position of
+    /// a parameter, or zero.
+    pub head: u32,
+    /// The position of the node's first component in
+    /// [`VibraProgram::type_components`].
+    pub first: u32,
+    /// The number of components.
+    pub count: u32,
+}
+
 /// The name of the CPU baseline of every x86-64 target: the instructions the
 /// architecture guarantees, and no feature a machine has beside them.
 pub const X86_64_BASELINE: &str = "x86-64";
@@ -373,7 +394,7 @@ pub const ARCHIVE_BASELINE: &str = if cfg!(target_arch = "x86_64") {
 };
 
 /// The descriptor of a native program: the one thing the launcher reads, found
-/// under the symbol [`PROGRAM_SYMBOL`]. 192 bytes, 8-aligned, on a 64-bit
+/// under the symbol [`PROGRAM_SYMBOL`]. 224 bytes, 8-aligned, on a 64-bit
 /// target.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -413,6 +434,10 @@ pub struct VibraProgram {
     pub launch_record: VibraTable<u8>,
     /// The entry's parameters, in order.
     pub params: VibraTable<VibraParam>,
+    /// The type table: the nodes, in index order.
+    pub types: VibraTable<VibraType>,
+    /// The component lists of all nodes of `types`, end to end.
+    pub type_components: VibraTable<u32>,
 }
 
 // The descriptor is laid out for 64-bit targets: pointers are 8 bytes.
@@ -421,5 +446,7 @@ const _: () = assert!(size_of::<VibraTable<u8>>() == 16);
 const _: () = assert!(size_of::<VibraFunction>() == 24);
 const _: () = assert!(size_of::<VibraConstant>() == 24);
 const _: () = assert!(size_of::<VibraParam>() == 32);
-const _: () = assert!(size_of::<VibraProgram>() == 192);
+const _: () = assert!(size_of::<VibraType>() == 16);
+const _: () = assert!(align_of::<VibraType>() == 4);
+const _: () = assert!(size_of::<VibraProgram>() == 224);
 const _: () = assert!(align_of::<VibraProgram>() == 8);

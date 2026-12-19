@@ -19,6 +19,11 @@
 #[allow(dead_code)]
 #[path = "../../../vibra-lower/tests/support/targets.rs"]
 mod targets;
+// Bounded runs of a child process, shared with `vibra-conformance`, which
+// depends on this crate.
+#[allow(dead_code, unreachable_pub)]
+#[path = "../../../vibra-conformance/src/process.rs"]
+mod process;
 
 mod command;
 mod discovery;
@@ -27,4 +32,5 @@ mod image;
 mod linked;
 mod object;
 mod refusal;
+mod root;
 mod unsupported;

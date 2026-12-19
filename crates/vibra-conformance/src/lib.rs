@@ -39,15 +39,18 @@ mod interpret;
 mod manifest;
 mod observation;
 pub mod parity;
+pub mod process;
 mod profile;
 mod project;
 pub mod projection;
 mod query;
 mod reader;
 mod resolve;
+pub mod root;
 mod rules;
 pub mod runner;
 mod standard;
+pub mod test_root;
 mod workspace_check;
 mod workspace_run;
 mod workspace_test;
@@ -56,7 +59,7 @@ pub use corpus::{Case, Corpus, CorpusError, corpus_root, workspace_root};
 pub use edit::EditHandler;
 pub use eval::EvalHandler;
 pub use format::FormatHandler;
-pub use interpret::{INTERPRET_BUDGET, InterpretHandler};
+pub use interpret::{INTERPRET_BUDGET, InterpretHandler, observe_interpretation};
 pub use manifest::{
     CaseExpectations, CaseInputs, CaseManifest, ExpectedDiagnostic, ExpectedFix,
     ExpectedRelatedSpan, MANIFEST_FILE_NAME, ManifestError, Verdict,

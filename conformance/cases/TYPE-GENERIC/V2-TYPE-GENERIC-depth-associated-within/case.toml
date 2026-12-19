@@ -1,0 +1,12 @@
+id = "V2-TYPE-GENERIC-depth-associated-within"
+rule = "V2-TYPE-GENERIC-depth-associated-within"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#structural-types: a default member holds a list of lists of its associated type; an implementation that chooses a type 62 levels deep makes one 64 deep at the call that selects it, within the limit"
+
+[inputs]
+source = "main.vib"
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

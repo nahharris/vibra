@@ -19,10 +19,24 @@
 //!   names a function with an environment; a
 //!   scalar operation passes exactly its operands, and so does an intrinsic
 //!   of a row of [`crate::INTRINSIC_ROWS`]; no build names a sealed kind;
+//!   a wrapper build takes exactly one cell;
 //!   every parameter of the entry holds a reference; and every operand,
 //!   branch or switch selector, object read, indirect callee, and direct call
 //!   argument agrees with the cell class required of it across copies, moves,
-//!   transfers, and control-flow joins;
+//!   transfers, and control-flow joins. A type descriptor is a class of its
+//!   own: it is no scalar, no integer, no reference, no object, no plan, and
+//!   no value that is compared;
+//! - **VT1** the type table satisfies the canonical rules of
+//!   `docs/roadmap/v0.0.3/m1/design/descriptors.md`: every component and
+//!   head row a node names exists, each head row is canonical and stands
+//!   once, every component precedes its node, each node has the component
+//!   count and the head its form or its head row fixes, a parameter's
+//!   position is below [`crate::MAX_TYPE_PARAMS`], no node nests more than
+//!   [`crate::MAX_TYPE_DEPTH`] levels, and no two nodes are equal. It is
+//!   checked from the table alone, before any state is allocated for a
+//!   function;
+//! - **VT2** an [`Inst::Type`] names a node of the type table that exists and
+//!   is closed: no parameter is reachable from it;
 //! - **V5** no operand list that is consumed names a slot twice; and
 //! - **V6** on every path, a slot is full where it is read and empty where it
 //!   is written.
@@ -57,9 +71,11 @@ use std::rc::Rc;
 use vibra_ir::external::CompilerIntrinsic;
 use vibra_ir::external::host::{HostOp, HostType};
 
+use crate::types::{TableFault, check_table};
 use crate::{
     Block, BlockId, Callee, FuncId, Function, HOST_ROWS, Inst, MAX_SLOTS, ObjectKind,
-    OriginId, Program, ReplyShape, ScalarClass, Slot, Terminator, intrinsic_rule,
+    OriginId, Program, ReplyShape, ScalarClass, Slot, Terminator, TypeRef,
+    intrinsic_rule,
 };
 
 /// The cell class of a value in execution IR.
@@ -69,6 +85,8 @@ pub enum ValueClass {
     Scalar(ScalarClass),
     /// A reference to an arena object.
     Ref,
+    /// A type descriptor: the index of a closed node of the type table.
+    Type,
 }
 
 impl ValueClass {
@@ -76,6 +94,7 @@ impl ValueClass {
         match self {
             Self::Scalar(class) => ClassMask::from_scalar(class),
             Self::Ref => ClassMask::REF,
+            Self::Type => ClassMask::TYPE,
         }
     }
 }
@@ -93,16 +112,23 @@ pub enum ExpectedClass {
     Object,
     /// A reference to a plan. Unknown references are checked on transfer.
     Plan,
+    /// A value that can be compared: a scalar of any class, or a reference to
+    /// an object that is no plan.
+    Value,
+    /// A type descriptor.
+    Type,
 }
 
 impl ExpectedClass {
     const fn mask(self) -> ClassMask {
         match self {
+            Self::Value => ClassMask::VALUE,
             Self::Scalar(class) => ClassMask::from_scalar(class),
             Self::IntScalar => ClassMask::INT_SCALAR,
             Self::Object => ClassMask::OBJECT,
             Self::Plan => ClassMask::PLAN,
             Self::Ref => ClassMask::REF,
+            Self::Type => ClassMask::TYPE,
         }
     }
 }
@@ -174,7 +200,7 @@ pub enum VerifyErrorKind {
     /// V4: the result or its error cases do not have a one-to-one
     /// assignment of declared indices.
     InvalidReplyShape(HostOp),
-    /// V4: an operand count that differs from what the callee takes.
+    /// V4: an operand count that differs from what the operation takes.
     Arity {
         /// The count the callee or the operation takes.
         expected: usize,
@@ -203,6 +229,144 @@ pub enum VerifyErrorKind {
     ReadOfEmpty(Slot),
     /// V6: a write of a slot that is not empty on every path.
     WriteOfFull(Slot),
+    /// VT1: a component past the type table.
+    UnknownTypeComponent {
+        /// The node.
+        node: TypeRef,
+        /// The component it names.
+        component: TypeRef,
+    },
+    /// VT1: a head row past the table of head rows.
+    UnknownTypeHead {
+        /// The node.
+        node: TypeRef,
+        /// The head row it names.
+        head: u32,
+    },
+    /// VT1: a head row that is not canonical: an atom that is not spelled as
+    /// one, a record without a field, names that are no identifiers, repeat,
+    /// or are out of canonical order, or a row out of canonical order.
+    InvalidTypeHead {
+        /// The head row.
+        head: u32,
+    },
+    /// VT1: a head row equal to an earlier one.
+    DuplicateTypeHead {
+        /// The head row.
+        head: u32,
+        /// The earlier row it equals.
+        first: u32,
+    },
+    /// VT1: a component that is its node or follows it.
+    ForwardTypeComponent {
+        /// The node.
+        node: TypeRef,
+        /// The component, which is not below the node.
+        component: TypeRef,
+    },
+    /// VT1: a node whose form fixes another component count.
+    TypeComponentCount {
+        /// The node.
+        node: TypeRef,
+        /// The count its form takes.
+        expected: usize,
+        /// The count it has.
+        found: usize,
+    },
+    /// VT1: a head that is not the number the form requires: the component
+    /// count of a tuple, and zero for a scalar form and a list.
+    TypeHeadNumber {
+        /// The node.
+        node: TypeRef,
+        /// The head its form requires.
+        expected: u32,
+        /// The head it has.
+        found: u32,
+    },
+    /// VT1: a node whose form or component count is not that of its head row.
+    TypeHeadMismatch {
+        /// The node.
+        node: TypeRef,
+        /// The head row it names.
+        head: u32,
+    },
+    /// VT1: a parameter at or past [`crate::MAX_TYPE_PARAMS`].
+    TypeParamPosition {
+        /// The node.
+        node: TypeRef,
+        /// The position it names.
+        position: u32,
+    },
+    /// VT1: a node nested more than [`crate::MAX_TYPE_DEPTH`] levels.
+    TypeTooDeep {
+        /// The node.
+        node: TypeRef,
+    },
+    /// VT1: a node equal to an earlier one.
+    DuplicateType {
+        /// The node.
+        node: TypeRef,
+        /// The earlier node it equals.
+        first: TypeRef,
+    },
+    /// VT2: a descriptor of a node the type table does not hold.
+    UnknownType(TypeRef),
+    /// VT2: a descriptor of a node that is not closed.
+    OpenType {
+        /// The node.
+        node: TypeRef,
+        /// Its arity: one more than the highest parameter position reachable
+        /// from it.
+        arity: u32,
+    },
+}
+
+impl From<TableFault> for VerifyErrorKind {
+    fn from(fault: TableFault) -> Self {
+        match fault {
+            TableFault::UnknownComponent { node, component } => {
+                Self::UnknownTypeComponent { node, component }
+            }
+            TableFault::UnknownHead { node, head } => {
+                Self::UnknownTypeHead { node, head }
+            }
+            TableFault::InvalidHead { head } => Self::InvalidTypeHead { head },
+            TableFault::DuplicateHead { head, first } => {
+                Self::DuplicateTypeHead { head, first }
+            }
+            TableFault::ForwardComponent { node, component } => {
+                Self::ForwardTypeComponent { node, component }
+            }
+            TableFault::ComponentCount {
+                node,
+                expected,
+                found,
+            } => Self::TypeComponentCount {
+                node,
+                expected,
+                found,
+            },
+            TableFault::HeadNumber {
+                node,
+                expected,
+                found,
+            } => Self::TypeHeadNumber {
+                node,
+                expected,
+                found,
+            },
+            TableFault::HeadMismatch { node, head } => {
+                Self::TypeHeadMismatch { node, head }
+            }
+            TableFault::ParamPosition { node, position } => {
+                Self::TypeParamPosition { node, position }
+            }
+            TableFault::TooDeep { node } => Self::TypeTooDeep { node },
+            TableFault::Duplicate { node, first } => {
+                Self::DuplicateType { node, first }
+            }
+        }
+    }
 }
 
 impl VerifyErrorKind {
@@ -239,6 +403,19 @@ impl VerifyErrorKind {
             Self::ConsumedTwice(_) => "ConsumedTwice",
             Self::ReadOfEmpty(_) => "ReadOfEmpty",
             Self::WriteOfFull(_) => "WriteOfFull",
+            Self::UnknownTypeComponent { .. } => "UnknownTypeComponent",
+            Self::UnknownTypeHead { .. } => "UnknownTypeHead",
+            Self::InvalidTypeHead { .. } => "InvalidTypeHead",
+            Self::DuplicateTypeHead { .. } => "DuplicateTypeHead",
+            Self::ForwardTypeComponent { .. } => "ForwardTypeComponent",
+            Self::TypeComponentCount { .. } => "TypeComponentCount",
+            Self::TypeHeadNumber { .. } => "TypeHeadNumber",
+            Self::TypeHeadMismatch { .. } => "TypeHeadMismatch",
+            Self::TypeParamPosition { .. } => "TypeParamPosition",
+            Self::TypeTooDeep { .. } => "TypeTooDeep",
+            Self::DuplicateType { .. } => "DuplicateType",
+            Self::UnknownType(_) => "UnknownType",
+            Self::OpenType { .. } => "OpenType",
         }
     }
 }
@@ -278,9 +455,19 @@ impl ClassMask {
     const OBJECT: Self = Self(1 << 4);
     const PLAN: Self = Self(1 << 5);
     const REF: Self = Self(Self::OBJECT.0 | Self::PLAN.0);
+    /// A type descriptor, which is none of the classes above.
+    const TYPE: Self = Self(1 << 6);
     const INT_SCALAR: Self = Self(Self::I32.0 | Self::I64.0);
-    const ALL: Self =
-        Self(Self::I32.0 | Self::I64.0 | Self::F32.0 | Self::F64.0 | Self::REF.0);
+    const VALUE: Self =
+        Self(Self::I32.0 | Self::I64.0 | Self::F32.0 | Self::F64.0 | Self::OBJECT.0);
+    const ALL: Self = Self(
+        Self::I32.0
+            | Self::I64.0
+            | Self::F32.0
+            | Self::F64.0
+            | Self::REF.0
+            | Self::TYPE.0,
+    );
 
     const fn from_scalar(class: ScalarClass) -> Self {
         match class {
@@ -320,6 +507,8 @@ impl ClassMask {
             Some(ValueClass::Scalar(ScalarClass::F64))
         } else if (self.0 & Self::REF.0) != 0 {
             Some(ValueClass::Ref)
+        } else if (self.0 & Self::TYPE.0) != 0 {
+            Some(ValueClass::Type)
         } else {
             None
         }
@@ -556,7 +745,7 @@ impl FunctionSummary {
     }
 }
 
-/// Verifies `program` against V1 to V6.
+/// Verifies `program` against V1 to V6, VT1 and VT2.
 ///
 /// # Errors
 ///
@@ -602,6 +791,9 @@ pub fn verify(program: &Program) -> Result<(), VerifyError> {
             }));
         }
     }
+    // VT1 reads the two tables alone, and comes before any state of a function.
+    check_table(&program.types, &program.type_heads)
+        .map_err(|fault| root(fault.into()))?;
     // Check frame bounds before allocating per-parameter summaries so V2 stays
     // bounded on untrusted inputs.
     for (index, function) in program.functions.iter().enumerate() {
@@ -631,6 +823,8 @@ pub fn verify(program: &Program) -> Result<(), VerifyError> {
     // because what is observed of a value only grows.
     let mut summaries: Vec<FunctionSummary> =
         program.functions.iter().map(FunctionSummary::new).collect();
+    // VT2 asks of a node only whether a parameter is reachable from it.
+    let arities = program.type_arities();
     loop {
         let mut changed = false;
         for (index, function) in program.functions.iter().enumerate() {
@@ -643,6 +837,7 @@ pub fn verify(program: &Program) -> Result<(), VerifyError> {
                 function,
                 id,
                 summaries: &summaries,
+                arities: &arities,
                 own_summary: &mut next_summary,
                 infos: Infos::default(),
             }
@@ -692,6 +887,8 @@ struct Checker<'p> {
     function: &'p Function,
     id: FuncId,
     summaries: &'p [FunctionSummary],
+    /// The arity of each node of the type table.
+    arities: &'p [u32],
     own_summary: &'p mut FunctionSummary,
     infos: Infos,
 }
@@ -991,6 +1188,12 @@ impl Checker<'_> {
                 if kind.is_sealed() {
                     return Err(VerifyErrorKind::SealedKindBuilt(*kind));
                 }
+                if *kind == ObjectKind::Wrapper && cells.len() != 1 {
+                    return Err(VerifyErrorKind::Arity {
+                        expected: 1,
+                        found: cells.len(),
+                    });
+                }
                 consume(state, cells)?;
                 write(state, *dst, self.known(ClassMask::OBJECT))
             }
@@ -1033,6 +1236,16 @@ impl Checker<'_> {
                 }
                 consume(state, captures)?;
                 write(state, *dst, self.known(ClassMask::OBJECT))
+            }
+            Inst::Type { dst, ty } => {
+                match self.arities.get(ty.index()).copied() {
+                    None => return Err(VerifyErrorKind::UnknownType(*ty)),
+                    Some(0) => {}
+                    Some(arity) => {
+                        return Err(VerifyErrorKind::OpenType { node: *ty, arity });
+                    }
+                }
+                write(state, *dst, self.known(ClassMask::TYPE))
             }
         }
     }

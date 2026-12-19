@@ -27,7 +27,7 @@
 //! as a grant and is none is [`vibra_ir::Trap::InvalidHostValue`].
 
 use vibra_ir::SourceOrigin;
-use vibra_ir::arena::{STRIDE_CELLS, kind};
+use vibra_ir::arena::{STRIDE_CELLS, class, kind};
 use vibra_ir::authority::{GrantToken, HostContext, HostFault, HostRequest};
 use vibra_ir::external::IntegerType;
 use vibra_ir::external::host::HostOp;
@@ -35,6 +35,7 @@ use vibra_ir::external::host::HostOp;
 use crate::arith::{self, IntOp};
 use crate::reply::{self, ReplyShape};
 use crate::store::{Cell, FUNCTION_HEADER, Store, StoreError};
+use crate::types::TypeTable;
 
 /// The bytes one frame and one of its slots count against the memory limit.
 const FRAME_BYTES: u64 = std::mem::size_of::<Frame>() as u64;
@@ -111,6 +112,20 @@ pub struct Trap {
     pub origin: u32,
 }
 
+/// An assertion that did not hold, as the context records it: the row, the
+/// ordinal of its origin, and, for `assert.equal`, the structural trees of its
+/// two operands, expected first, as [`crate::tree::walk`] reads them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Failure {
+    /// The assertion row.
+    pub row: vibra_ir::external::CompilerIntrinsic,
+    /// The origin ordinal in the program's origin table, `0` for no origin.
+    pub origin: u32,
+    /// The trees of the two operands of `assert.equal`; `None` for the other
+    /// two rows, which have one operand and no value to show.
+    pub operands: Option<(crate::tree::Tree, crate::tree::Tree)>,
+}
+
 /// Why a transfer did not complete. The detail is recorded in the context.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Halt {
@@ -118,6 +133,9 @@ pub enum Halt {
     Trap,
     /// The memory limit was reached: the host event.
     Exhausted,
+    /// An assertion did not hold: the failure was recorded. Only the body of
+    /// a test holds an assertion, and the failure ends that test alone.
+    Failed,
 }
 
 /// Counters a test or a baseline reads. They have no effect on a run.
@@ -164,10 +182,14 @@ pub struct Context<'h> {
     grants: Vec<GrantToken>,
     result: Cell,
     trap: Option<Trap>,
+    failure: Option<Failure>,
     /// The authority a host operation of this context passes.
     broker: &'h mut dyn HostContext,
     /// An await's ordinal names the source span sent to the broker.
     origins: Vec<SourceOrigin>,
+    /// The type descriptions of the program. Like the origin table, they are
+    /// program structure and are not charged to the memory limit.
+    types: TypeTable,
     #[cfg(test)]
     pub(crate) resume_probe: Option<&'h std::cell::Cell<u32>>,
     /// Quota charged by the step in progress, beyond the checkpoint itself.
@@ -202,8 +224,10 @@ impl<'h> Context<'h> {
             grants: Vec::new(),
             result: Cell::EMPTY,
             trap: None,
+            failure: None,
             broker: host,
             origins: Vec::new(),
+            types: TypeTable::default(),
             #[cfg(test)]
             resume_probe: None,
             charge: 0,
@@ -223,6 +247,25 @@ impl<'h> Context<'h> {
             .map_err(|_| Halt::Exhausted)?;
         self.origins.extend_from_slice(origins);
         Ok(())
+    }
+
+    /// Installs the type table of a run: the nodes of the program, which the
+    /// stepper takes from its verified program and the bridge from the object
+    /// it admitted. It is installed once, before the first step, and is not
+    /// charged to the memory limit.
+    ///
+    /// # Errors
+    ///
+    /// Exhaustion if the host cannot hold the table.
+    pub fn set_types(&mut self, types: &TypeTable) -> Done<()> {
+        self.types = types.try_clone().ok_or(Halt::Exhausted)?;
+        Ok(())
+    }
+
+    /// The type table of the run.
+    #[must_use]
+    pub const fn types(&self) -> &TypeTable {
+        &self.types
     }
 
     /// The value store, for the instructions that build and read values.
@@ -260,6 +303,38 @@ impl<'h> Context<'h> {
         std::mem::replace(&mut self.result, Cell::EMPTY)
     }
 
+    /// Releases every frame, innermost first, with what its slots still own:
+    /// what a run that stopped before its end leaves. A module value whose
+    /// initializer was running is unread again.
+    pub(crate) fn unwind(&mut self) -> Done<()> {
+        while !self.frames.is_empty() {
+            let frame = self.pop_frame()?;
+            let index = frame
+                .global
+                .map(|global| usize::try_from(global).unwrap_or(usize::MAX));
+            if let Some(state) = index.and_then(|index| self.globals.get_mut(index)) {
+                *state = Global::Unread;
+            }
+        }
+        Ok(())
+    }
+
+    /// The bytes the module values keep: the blocks the initialized ones
+    /// reach, each once. With no frame, no grant and no result held, it is
+    /// [`Context::live_size`].
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Fault`] for a module value that names no live value.
+    pub fn retained(&self) -> Result<u64, StoreError> {
+        self.store.reachable_size(self.globals.iter().filter_map(
+            |global| match global {
+                Global::Ready(cell) => Some(*cell),
+                Global::Unread | Global::Evaluating => None,
+            },
+        ))
+    }
+
     /// The trap that stopped the program, if one did.
     #[must_use]
     pub const fn trap_record(&self) -> Option<Trap> {
@@ -284,6 +359,21 @@ impl<'h> Context<'h> {
 
     pub(crate) const fn note_yield(&mut self) {
         self.stats.yields = self.stats.yields.saturating_add(1);
+    }
+
+    /// The assertion that stopped the program, if one did.
+    #[must_use]
+    pub const fn failure(&self) -> Option<&Failure> {
+        self.failure.as_ref()
+    }
+
+    /// Records the failure of an assertion and answers the halt that reports
+    /// it. Nothing runs after it, so a context records one at most.
+    pub fn fail(&mut self, failure: Failure) -> Halt {
+        if self.failure.is_none() && self.trap.is_none() {
+            self.failure = Some(failure);
+        }
+        Halt::Failed
     }
 
     /// Records a trap and answers the halt that reports it.
@@ -857,13 +947,35 @@ impl<'h> Context<'h> {
         }
     }
 
-    /// Writes a scalar of arena class `class` to `dst`.
+    /// Writes a scalar of arena class `class` to `dst`: one of the four
+    /// scalar classes of a value.
     ///
     /// # Errors
     ///
-    /// A trap for a slot outside the frame.
+    /// A trap for a slot outside the frame, and the trap of a toolchain
+    /// defect for any other class: a reference is made by what builds its
+    /// value, and a type descriptor by [`Context::type_descriptor`] alone.
     pub fn scalar(&mut self, dst: u32, class: u8, bits: u64) -> Done<()> {
+        if !matches!(class, class::I32 | class::I64 | class::F32 | class::F64) {
+            return Err(self.defect());
+        }
         self.set_slot(dst, Cell { class, bits })
+    }
+
+    /// Writes to `dst` the descriptor of node `index` of the type table of
+    /// the run: a cell of the class `TYPE` that holds the index. Every such
+    /// cell of a context therefore names a closed node of its table.
+    ///
+    /// # Errors
+    ///
+    /// A trap for a slot outside the frame, and the trap of a toolchain
+    /// defect for an index the table does not hold and for a node that is
+    /// not closed, which verification rules out.
+    pub fn type_descriptor(&mut self, dst: u32, index: u32) -> Done<()> {
+        if !self.types.is_closed(index) {
+            return Err(self.defect());
+        }
+        self.set_slot(dst, Cell::descriptor(index))
     }
 
     /// Builds a text object of arena kind `kind` (`STR` or `ATOM`) and writes a

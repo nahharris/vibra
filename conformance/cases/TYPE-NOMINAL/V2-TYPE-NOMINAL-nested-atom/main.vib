@@ -1,0 +1,7 @@
+type Rank of Atom endtype
+type Box of Rank endtype
+
+fn main returns r: Box do
+  let a be @rank."\u{41}" endlet
+  return Box(Rank(a))
+endfn

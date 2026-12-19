@@ -15,6 +15,7 @@ mod launch;
 mod launch_data;
 mod policy;
 mod recipe;
+mod root_data;
 mod scripted;
 mod startup;
 mod support;

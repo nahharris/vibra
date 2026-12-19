@@ -44,7 +44,8 @@
 //! of a module value), and returns a status: [`STATUS_CONTINUE`] `0` (the
 //! context has a frame to continue), [`STATUS_DONE`] `1` (the entry returned),
 //! [`STATUS_TRAP`] `2` (a trap is recorded), [`STATUS_EXHAUSTED`] `3` (the host
-//! event), and `4`, [`STATUS_WAIT`], reserved for v0.0.4 and never answered
+//! event), [`STATUS_FAILED`] `6` (an assertion did not hold and its failure is
+//! recorded), and `4`, [`STATUS_WAIT`], reserved for v0.0.4 and never answered
 //! today. An `await` is a call or a tail call whose callee is a plan, through
 //! [`nexus_await`] or [`nexus_tail_await`]. A step keeps nothing outside the context. Quota is a runtime control
 //! that generated code never sees.
@@ -65,7 +66,7 @@
 //! refused. `T[len @ ptr]` is a [`VibraTable`]: `ptr` (8 bytes) then `len`
 //! (8 bytes, a count of elements); `ptr` may be null only when `len` is zero.
 //!
-//! `VibraProgram`, 192 bytes, alignment 8, found under the symbol
+//! `VibraProgram`, 224 bytes, alignment 8, found under the symbol
 //! `vibra_program`:
 //!
 //! | Offset | Size | Field | Meaning |
@@ -86,6 +87,8 @@
 //! | 144 | 16 | `origins` | `u8[len @ ptr]`: the origin table, as [`launch_data::encode_origins`] writes it; ordinal *n* is row *n - 1*, ordinal 0 is no origin |
 //! | 160 | 16 | `launch_record` | `u8[len @ ptr]`: the launch record, as [`launch_data::encode`] writes it |
 //! | 176 | 16 | `params` | `VibraParam[len @ ptr]`: the entry's parameters, in order |
+//! | 192 | 16 | `types` | `VibraType[len @ ptr]`: the nodes of the type table, in index order, at most 2^24 |
+//! | 208 | 16 | `type_components` | `u32[len @ ptr]`: the component lists of all nodes, end to end, at most 2^24 |
 //!
 //! `VibraFunction`, 24 bytes, alignment 8: offset 0, 8 bytes, `step` (a
 //! non-null [`VibraStep`]); 8, 4, `slots` (at most [`MAX_FRAME_SLOTS`], 65 536);
@@ -102,6 +105,15 @@
 //! `some` and 24, 4, `none` (the two variant indices of an optional leaf's
 //! `Option`, `0` and `1` in either order; zero for a required leaf); 28, 4,
 //! `reserved`.
+//!
+//! `VibraType`, 16 bytes, alignment 4: offset 0, 4, `form` (a code of
+//! [`vibra_nexus::types::form`], `0` to `24`); 4, 4, `head` (a head row for
+//! the forms `15` and `18` to `23`, the component count of a tuple, the
+//! position of a parameter, zero for every other form); 8, 4, `first` (the
+//! position of the node's first component in `type_components`); 12, 4,
+//! `count` (the number of components). A component is the index of an earlier
+//! node. A program without a type has two empty tables. The object holds no
+//! head row and no name of a type.
 //!
 //! A frame is `[parameters][environment][everything else]`; slot indices are
 //! within `slots`. Operand lists cross as a pointer to `u32` slot indices and a
@@ -125,6 +137,7 @@
 //! | [`Fact::Abi`] | `abi` is [`ABI_VERSION`] |
 //! | [`Fact::Registry`] | `registry_major` is the runtime's, `registry_minor` is not above it, and every symbol is a registry row |
 //! | [`Fact::Counts`] | the two counts are those of the tables, and the function, module value, and constant tables are well formed: a step and at least one block for each function, an `env` of `0` or `1`, a frame that holds the operands and at most [`MAX_FRAME_SLOTS`] slots, an entry and initializers that are functions, initializers that take no operand, and constants of a defined kind |
+//! | [`Fact::Types`] | `types` and `type_components` have at most 2^24 elements each, checked before either address is read; every `form` is a code of the table of forms; the component lists tile `type_components` (the first node starts at 0, each starts where the one before it ends, the last ends at the table's length); and the canonical rules hold: every component is below its node, a form without components has none, a list and an intent have one, a tuple's head is its count, a scalar form and a list have head 0, a parameter's position is below [`MAX_FRAME_SLOTS`], two nodes with one head row have one form and one count, no node nests more than 64 levels, and no two nodes are equal |
 //! | [`Fact::Target`] | `triple` and `baseline` are those the archive was built for |
 //! | [`Fact::Origins`] | `origins_digest` is the digest of `origins`, which decodes |
 //! | [`Fact::LaunchRecord`] | `launch_record` decodes, and each recipe identity is that of its recipe |
@@ -147,6 +160,65 @@
 //! one `@targetRun.v2` document, and the counters of the context go to standard
 //! error: see the documentation of the `harness` module. The shipped `system`
 //! launcher does not contain any of it.
+//!
+//! ## The root record and the frame
+//!
+//! The harness also runs the object of a *harness root*: an object whose
+//! `launch_record` field holds a root record where a binary's holds its launch
+//! record. Both layouts are private to the toolchain's own tests. They are
+//! written here once, and [`vibra_host::root_data`] is their one codec. Each is
+//! one VIBON record in its canonical spelling, and a reader refuses any other
+//! spelling, any other version, and any field it does not know.
+//!
+//! The root record, at most as long as a launch record:
+//!
+//! ```text
+//! {format: @rootRecord.v1 root: @expression}
+//! {format: @rootRecord.v1 root: @test tests: [3u32 0u32 7u32]}
+//! ```
+//!
+//! `root` is the kind of the root. An `@expression` root runs the entry. A
+//! `@test` root is a table of tests: `tests`, present exactly for it, lists the
+//! function of each test in discovery order, at least one, at most 65536, and
+//! none twice. Each root takes no operand and no environment, `params` and
+//! `symbols` are empty, and every other field of the descriptor is as for a
+//! binary. No argument and no input selects a root or a test. To [`admit`], and
+//! so to the `system` profile, the record is no launch record: the object is
+//! refused at [`Fact::LaunchRecord`], before any step.
+//!
+//! The frame, one line of standard output ended by one line feed:
+//!
+//! | Field | Value |
+//! | --- | --- |
+//! | `format` | `@rootFrame.v1` |
+//! | `root` | the `root` of the record |
+//! | `ending` | `@returned`, status 0; `@trap`, 1001; `@memoryExhausted`, 1002 |
+//! | `diagnostics` | a list of `{code level origin}`: the code and its level, and the origin `{sourceId start end}` when the ending has one. Empty for `@returned`; the one of the trap for `@trap`; the one of the host event, without origin, for `@memoryExhausted` |
+//! | `counters` | `{yields peakFrames tailTransfers peakLive live retained}`, each a `u64`: of the context when the run ended and its result was released; `retained` is what the module values keep |
+//! | `dispatches` | a list of `{op invocation room}`: the host operations the run submitted. A root has no host, so the list is empty |
+//! | `payload` | present exactly for `@returned` of an expression root: the structural tree of the result, a list of nodes whose first is the result |
+//! | `table` | present exactly for a test table: its `tests`, as the record lists them |
+//! | `reports` | present exactly for a test table: one report for each test of `table`, in its order |
+//!
+//! The frame of a test table ends `@returned`, status 0, whatever its tests
+//! did, with no diagnostic, zero counters and no dispatch: each test runs in a
+//! context of its own, and what it did is in its report, `{ending diagnostics
+//! counters dispatches failure}`. `ending` is `@passed`, `@failed` (an
+//! assertion did not hold), `@trap` or `@memoryExhausted`; `diagnostics`,
+//! `counters` and `dispatches` are those of the test, as for an expression
+//! root. `failure` is present exactly for `@failed`: `{row origin expected
+//! actual}`, the assertion row's symbol, the origin of its call when it has
+//! one, and for `assert.equal` alone the trees of both operands, expected
+//! first.
+//!
+//! A node is `{node: @scalar class bits}`, `{node: @object kind variant first
+//! count}` (its cells are the `count` nodes from `first`), `{node: @text kind
+//! text}`, `{node: @bytes kind bytes}` (lowercase hexadecimal), `{node:
+//! @opaque kind}` or `{node: @type index}`, the leaf of a type descriptor:
+//! the index of a node of the program's type table, which the reader holds to
+//! the table of the program it built. Every node but the first is a cell of
+//! exactly one object, and a value that several cells hold is written once
+//! for each.
 //!
 //! # Safety argument
 //!

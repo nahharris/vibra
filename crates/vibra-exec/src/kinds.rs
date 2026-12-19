@@ -16,7 +16,7 @@ use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
 use crate::{
     Block, BlockId, Callee, ConstId, Constant, EntryParam, FuncId, Function, GlobalId,
     Inst, ObjectKind, OriginId, Program, ReplyShape, ScalarClass, ScalarOp, Slot,
-    Terminator,
+    Terminator, TypeForm, TypeNode, TypeRef,
 };
 
 /// A kind of instruction or terminator, or a property of a program that an
@@ -48,6 +48,8 @@ pub enum InstKind {
     Function,
     /// [`Inst::Plan`].
     Plan,
+    /// [`Inst::Type`].
+    Type,
     /// [`Terminator::Jump`].
     Jump,
     /// [`Terminator::Branch`].
@@ -70,6 +72,9 @@ pub enum InstKind {
     EntryParams,
     /// A [`Callee::Plan`] under a Call or TailCall.
     Await,
+    /// A type table: a non-empty [`Program::types`] or
+    /// [`Program::type_heads`].
+    Types,
 }
 
 impl Inst {
@@ -89,6 +94,7 @@ impl Inst {
             Self::Variant { .. } => InstKind::Variant,
             Self::Function { .. } => InstKind::Function,
             Self::Plan { .. } => InstKind::Plan,
+            Self::Type { .. } => InstKind::Type,
         }
     }
 }
@@ -150,6 +156,22 @@ fn entry(slots: u32, blocks: Vec<Block>) -> Program {
     )
 }
 
+/// The table of `List(I32)`: the element, then the list.
+fn list_of_i32() -> Vec<TypeNode> {
+    vec![
+        TypeNode {
+            form: TypeForm::I32,
+            head: 0,
+            components: Vec::new(),
+        },
+        TypeNode {
+            form: TypeForm::List,
+            head: 0,
+            components: vec![TypeRef(0)],
+        },
+    ]
+}
+
 /// A function of one operand that returns it.
 fn identity() -> Function {
     Function::new("identity", 1, false, 1, vec![block(Vec::new(), ret(0))])
@@ -171,6 +193,7 @@ impl InstKind {
         Self::Variant,
         Self::Function,
         Self::Plan,
+        Self::Type,
         Self::Jump,
         Self::Branch,
         Self::Switch,
@@ -182,6 +205,7 @@ impl InstKind {
         Self::Trap,
         Self::EntryParams,
         Self::Await,
+        Self::Types,
     ];
 
     /// The kind's name, as an executor that does not support it reports it:
@@ -201,6 +225,7 @@ impl InstKind {
             Self::Variant => "Variant",
             Self::Function => "Function",
             Self::Plan => "Plan",
+            Self::Type => "Type",
             Self::Jump => "Jump",
             Self::Branch => "Branch",
             Self::Switch => "Switch",
@@ -212,6 +237,7 @@ impl InstKind {
             Self::Trap => "Trap",
             Self::EntryParams => "EntryParams",
             Self::Await => "Await",
+            Self::Types => "Types",
         }
     }
 
@@ -603,6 +629,21 @@ impl InstKind {
                     },
                 )],
             ),
+            // The table of `List(I32)`: the element, then the list.
+            Self::Types => entry(1, vec![block(vec![i64_scalar(0)], ret(0))])
+                .with_types(list_of_i32(), Vec::new()),
+            // The descriptor of `List(I32)`.
+            Self::Type => entry(
+                1,
+                vec![block(
+                    vec![Inst::Type {
+                        dst: Slot(0),
+                        ty: TypeRef(1),
+                    }],
+                    ret(0),
+                )],
+            )
+            .with_types(list_of_i32(), Vec::new()),
             // An entry with one required leaf, which it returns.
             Self::EntryParams => Program::new(
                 vec![Function::new(
@@ -668,6 +709,7 @@ pub const RULES: &[(InstKind, &[&str])] = &[
         InstKind::Build,
         &[
             "SealedKindBuilt",
+            "Arity",
             "ConsumedTwice",
             "UnknownSlot",
             "ReadOfEmpty",
@@ -705,6 +747,10 @@ pub const RULES: &[(InstKind, &[&str])] = &[
             "ReadOfEmpty",
             "WriteOfFull",
         ],
+    ),
+    (
+        InstKind::Type,
+        &["UnknownType", "OpenType", "UnknownSlot", "WriteOfFull"],
     ),
     (InstKind::Jump, &["UnknownBlock"]),
     (
@@ -790,6 +836,22 @@ pub const RULES: &[(InstKind, &[&str])] = &[
             "ReadOfEmpty",
             "WriteOfFull",
             "UnknownBlock",
+        ],
+    ),
+    (
+        InstKind::Types,
+        &[
+            "UnknownTypeComponent",
+            "UnknownTypeHead",
+            "InvalidTypeHead",
+            "DuplicateTypeHead",
+            "ForwardTypeComponent",
+            "TypeComponentCount",
+            "TypeHeadNumber",
+            "TypeHeadMismatch",
+            "TypeParamPosition",
+            "TypeTooDeep",
+            "DuplicateType",
         ],
     ),
 ];

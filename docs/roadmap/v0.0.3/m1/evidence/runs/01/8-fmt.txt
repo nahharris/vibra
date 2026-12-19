@@ -1,0 +1,37 @@
+$ cargo fmt --all --check
+Diff in <repo>\crates\vibra-conformance\tests\it\coverage\gaps.rs:1120:
+     let gaps = parse(&text);
+     assert_eq!(misowned(&gaps), []);
+     for &(kind, name) in WINDOWS_GAPS_OF_M2 {
+[31m-        assert!(gaps.get(kind, name).is_some(), "a row for the {kind} `{name}`");
+[0m[32m+        assert!(
+[0m[32m+            gaps.get(kind, name).is_some(),
+[0m[32m+            "a row for the {kind} `{name}`"
+[0m[32m+        );
+[0m     }
+     for (constructor, intrinsic) in [
+         (form::BYTES_CONSTRUCTOR, "bytes.fromList"),
+Diff in <repo>\crates\vibra-conformance\tests\it\coverage\gaps.rs:1252:
+             refusal(&copy),
+             (
+                 line,
+[31m-                format!("form `{name}` has no gap, so it names no owner, not `{owner}`")
+[0m[32m+                format!(
+[0m[32m+                    "form `{name}` has no gap, so it names no owner, not `{owner}`"
+[0m[32m+                )
+[0m             )
+         );
+     }
+Diff in <repo>\crates\vibra-nexus-bridge\tests\it\launch.rs:553:
+             for (line, leaf) in failures.iter().zip(["@out", "@args"]) {
+                 assert!(line.contains(leaf), "{line}");
+                 assert!(line.ends_with("the handle is stuck"), "{line}");
+[31m-                assert!(!line.starts_with('@'), "a failed release has no code: {line}");
+[0m[32m+                assert!(
+[0m[32m+                    !line.starts_with('@'),
+[0m[32m+                    "a failed release has no code: {line}"
+[0m[32m+                );
+[0m             }
+         }
+     }
+exit code: 1; wall: 7s

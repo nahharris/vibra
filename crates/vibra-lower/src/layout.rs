@@ -4,21 +4,15 @@
 use vibra_exec::{HOST_ROWS, ObjectKind, ReplyShape};
 use vibra_ir::external::host::HostOp;
 use vibra_ir::{
-    CallTarget, Case, CheckedModuleSet, CheckedProgram, Constant, Expr, HostBinding,
-    IntentType, Library, NamedTypes, Node, Pattern, Substitution, Type, TypeBody,
-    TypeDefinition, Value,
+    CallTarget, Case, CheckedModuleSet, CheckedProgram, Constant, Construction, Expr,
+    HostBinding, IntentType, Library, NamedTypes, Node, Pattern, Substitution, Type,
+    TypeBody, TypeDefinition, Value,
 };
 
 pub(super) enum Literal<'a> {
     Scalar(u32),
     Text(&'a str),
-}
-
-pub(super) fn literal<'a>(
-    set: &CheckedModuleSet,
-    constant: &'a Constant,
-) -> Option<Literal<'a>> {
-    scalar_or_text(set, constant.value_type(), constant.value())
+    Atom(&'a str),
 }
 
 fn scalar_or_text<'a>(
@@ -29,6 +23,7 @@ fn scalar_or_text<'a>(
     match value {
         Value::U8(value) => Some(Literal::Scalar(u32::from(*value))),
         Value::Void => Some(Literal::Scalar(0)),
+        Value::Atom(name) => Some(Literal::Atom(name)),
         Value::Str(text) => Some(Literal::Text(text)),
         Value::Variant { case, .. } if is_bool(set, ty) => {
             Some(Literal::Scalar(self::case(set, ty, case)?.0))
@@ -39,6 +34,20 @@ fn scalar_or_text<'a>(
 
 pub(super) fn is_bool(set: &CheckedModuleSet, ty: &Type) -> bool {
     set.library().arguments_of(Library::Bool, ty).is_some()
+}
+
+/// Whether the process compares two values of `ty` kind by kind, as the
+/// value walk reads them, and so as their canonical encodings compare: `U8`,
+/// `Void`, and the library's `Bool` and `Str`.
+pub(super) fn observed(set: &CheckedModuleSet, ty: &Type) -> bool {
+    match ty {
+        Type::U8 | Type::Void => true,
+        Type::Declared(id, arguments) if arguments.is_empty() => matches!(
+            set.library().library_of(id),
+            Some(Library::Bool | Library::Str)
+        ),
+        _ => false,
+    }
 }
 
 pub(super) fn definition<'a>(
@@ -63,14 +72,145 @@ pub(super) fn case<'a>(
     Some((u32::try_from(index).ok()?, case))
 }
 
-/// A consequence is already a checked constant. Walk its value in layout
-/// order, including any nested cases, lists or wrappers of the slice.
+/// A product type as the store holds it: its kind and its components in
+/// storage order. A tuple is stored by index, a structural record in the
+/// canonical order of its names, and a declared record in the order of its
+/// declaration.
+pub(super) struct Product {
+    pub(super) kind: ObjectKind,
+    /// The name of each cell of a record, in storage order.
+    names: Option<Vec<String>>,
+    /// The instantiated type of each cell, in storage order.
+    types: Vec<Type>,
+}
+
+pub(super) fn product(set: &CheckedModuleSet, ty: &Type) -> Option<Product> {
+    let record = |fields: &[(String, Type)], args: &[Type]| Product {
+        kind: ObjectKind::Record,
+        names: Some(fields.iter().map(|(name, _)| name.clone()).collect()),
+        types: fields.iter().map(|(_, ty)| ty.instantiate(args)).collect(),
+    };
+    let tuple = |types: &[Type], args: &[Type]| Product {
+        kind: ObjectKind::Tuple,
+        names: None,
+        types: types.iter().map(|ty| ty.instantiate(args)).collect(),
+    };
+    match ty {
+        Type::Tuple(types) => Some(tuple(types, &[])),
+        Type::Record(fields) => Some(record(fields.entries(), &[])),
+        Type::Declared(_, args) => match definition(set, ty)?.body() {
+            TypeBody::Tuple(types) => Some(tuple(types, args)),
+            TypeBody::Record(fields) => Some(record(fields, args)),
+            TypeBody::Wrapper(_) | TypeBody::Variant(_) => None,
+        },
+        _ => None,
+    }
+}
+
+impl Product {
+    /// The cell of each operand of `construction`, in written order, when the
+    /// operands are the cells of the product one for one: every component of
+    /// a tuple in order, and every field of a record once by its name.
+    pub(super) fn operands<'n>(
+        &self,
+        construction: &'n Construction,
+    ) -> Option<Vec<(usize, &'n Node)>> {
+        let operands: Vec<(usize, &Node)> = match (construction, &self.names) {
+            (Construction::Tuple(operands), None) => {
+                operands.iter().enumerate().collect()
+            }
+            (Construction::Record(fields), Some(names)) => fields
+                .iter()
+                .map(|(name, node)| {
+                    Some((names.iter().position(|cell| cell == name)?, node))
+                })
+                .collect::<Option<_>>()?,
+            _ => return None,
+        };
+        let mut filled = vec![false; self.types.len()];
+        for (cell, _) in &operands {
+            if std::mem::replace(filled.get_mut(*cell)?, true) {
+                return None;
+            }
+        }
+        filled.iter().all(|filled| *filled).then_some(operands)
+    }
+
+    /// The value and the type of each cell of the constant `value`, in
+    /// storage order, when the value is one of the product.
+    fn cells<'v>(&self, value: &'v Value) -> Option<Vec<(Type, &'v Value)>> {
+        let values: Vec<&Value> = match (value, &self.names) {
+            (Value::Tuple(values), None) => values.iter().collect(),
+            (Value::Record(fields), Some(names)) if fields.len() == names.len() => {
+                names
+                    .iter()
+                    .map(|name| {
+                        let (_, value) = fields.iter().find(|(key, _)| key == name)?;
+                        Some(value)
+                    })
+                    .collect::<Option<_>>()?
+            }
+            _ => return None,
+        };
+        (values.len() == self.types.len())
+            .then(|| self.types.iter().cloned().zip(values).collect())
+    }
+}
+
+/// Whether a value of `ty` can hold a plan in a cell: the type, a component
+/// of it, or the representation of a declared type it names is an `Intent`.
+/// An interface value says nothing of what it holds, and a callable holds no
+/// plan before it is applied.
+pub(super) fn holds_plan(set: &CheckedModuleSet, ty: &Type) -> bool {
+    let mut seen = Vec::new();
+    let mut pending = vec![ty.clone()];
+    while let Some(ty) = pending.pop() {
+        match &ty {
+            Type::Intent(_) => return true,
+            Type::List(element) => pending.push(element.as_ref().clone()),
+            Type::Tuple(types) => pending.extend(types.iter().cloned()),
+            Type::Record(fields) => {
+                pending.extend(fields.entries().iter().map(|(_, ty)| ty.clone()));
+            }
+            Type::Declared(id, args) => {
+                pending.extend(args.iter().cloned());
+                if seen.contains(id) {
+                    continue;
+                }
+                seen.push(id.clone());
+                match set.types().definition(id).map(TypeDefinition::body) {
+                    Some(TypeBody::Tuple(types)) => {
+                        pending.extend(types.iter().cloned());
+                    }
+                    Some(TypeBody::Record(fields)) => {
+                        pending.extend(fields.iter().map(|(_, ty)| ty.clone()));
+                    }
+                    Some(TypeBody::Wrapper(inner)) => pending.push(inner.clone()),
+                    Some(TypeBody::Variant(cases)) => pending.extend(
+                        cases
+                            .iter()
+                            .flat_map(|case| &case.fields)
+                            .map(|(_, ty)| ty.clone()),
+                    ),
+                    None => {}
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Literals and guard consequences are checked constants. Walk each value in
+/// layout order, including any nested tuples, records, cases, lists or
+/// wrappers of the slice. A product whose type states an invariant has no
+/// layout here.
 pub(super) enum Piece<'a> {
     Leaf(Literal<'a>),
     Object(ObjectKind, u32, usize),
 }
 
-pub(super) fn consequence<'a>(
+pub(super) fn constant_pieces<'a>(
     set: &CheckedModuleSet,
     error: &'a Constant,
 ) -> Option<Vec<Piece<'a>>> {
@@ -96,6 +236,15 @@ pub(super) fn consequence<'a>(
                 };
                 pieces.push(Piece::Object(ObjectKind::Wrapper, 0, 1));
                 pending.push((repr.instantiate(args), inner));
+            }
+            (_, Value::Tuple(_) | Value::Record(_)) => {
+                if definition(set, &ty).is_some_and(|d| d.invariant().is_some()) {
+                    return None;
+                }
+                let product = product(set, &ty)?;
+                let cells = product.cells(value)?;
+                pieces.push(Piece::Object(product.kind, 0, cells.len()));
+                pending.extend(cells.into_iter().rev());
             }
             (Type::List(element), Value::List(values)) => {
                 pieces.push(Piece::Object(ObjectKind::List, 0, values.len()));
@@ -272,16 +421,43 @@ pub(super) fn entry_leaves(
 /// operands have their own refusal in the walk.
 fn subject_type(program: &CheckedProgram, mut node: &Node) -> Option<Type> {
     let set = program.module_set();
-    // The awaits passed on the way: the type is the result of that many
-    // plans, one inside the other.
-    let mut awaits = 0_usize;
+    // Unwrap plans and carriers from the inside out. An alternative
+    // restores the enclosing projections before following its own branch.
+    enum Projection {
+        Await,
+        Try,
+    }
+    let mut projections = Vec::new();
+    // A nested sequence can leave the activation before it supplies
+    // a subject. Keep the other arm and its enclosing projection depth.
+    let mut alternatives = Vec::new();
     let mut ty = loop {
         match &node.expr {
+            Expr::If {
+                then_branch,
+                else_branch,
+                ..
+            } => {
+                let Some(other) = else_branch else {
+                    break Type::Void;
+                };
+                alternatives.push((other.as_ref(), projections.len()));
+                node = then_branch;
+            }
+            Expr::Return(_) | Expr::TailCall { .. } => {
+                let (other, depth) = alternatives.pop()?;
+                projections.truncate(depth);
+                node = other;
+            }
             Expr::Sequence(nodes) => node = nodes.last()?,
             Expr::Let { body, .. } | Expr::LetElse { body, .. } => node = body,
             Expr::Await { plan } => {
-                awaits += 1;
+                projections.push(Projection::Await);
                 node = plan;
+            }
+            Expr::Try(value) => {
+                projections.push(Projection::Try);
+                node = value;
             }
             Expr::Construct { value_type, .. } => {
                 break match fallible(set, value_type) {
@@ -303,6 +479,7 @@ fn subject_type(program: &CheckedProgram, mut node: &Node) -> Option<Type> {
             Expr::Match { value_type, .. } | Expr::Variable { value_type, .. } => {
                 break value_type.clone();
             }
+            Expr::WidenAtom(_) => break Type::Atom,
             Expr::Global(id) => break set.globals().get(*id)?.value_type.clone(),
             Expr::Literal(value) => break value.value_type().clone(),
             Expr::Call { target, .. } => match callee(program, target)?.1 {
@@ -318,13 +495,51 @@ fn subject_type(program: &CheckedProgram, mut node: &Node) -> Option<Type> {
             _ => return None,
         }
     };
-    for _ in 0..awaits {
-        let Type::Intent(ref intent) = ty else {
-            return None;
+    for projection in projections.into_iter().rev() {
+        ty = match projection {
+            Projection::Await => {
+                let Type::Intent(ref intent) = ty else {
+                    return None;
+                };
+                intent.result.clone()
+            }
+            Projection::Try => set
+                .library()
+                .arguments_of(Library::Option, &ty)
+                .or_else(|| set.library().arguments_of(Library::Result, &ty))?
+                .first()?
+                .clone(),
         };
-        ty = intent.result.clone();
     }
     Some(ty)
+}
+
+/// The checker requires the operand and the enclosing result to use the
+/// same declaration. The success type can differ without changing the tags.
+pub(super) fn carrier(
+    set: &CheckedModuleSet,
+    callable: &Type,
+) -> Option<(u32, u32, bool)> {
+    let result = match callable {
+        Type::Fn(sig) => &sig.result,
+        Type::Proc(sig) => &sig.result,
+        _ => return None,
+    };
+    let (success, failure, has_error) = if set
+        .library()
+        .arguments_of(Library::Option, result)
+        .is_some()
+    {
+        ("some", "none", false)
+    } else {
+        set.library().arguments_of(Library::Result, result)?;
+        ("ok", "err", true)
+    };
+    Some((
+        case(set, result, success)?.0,
+        case(set, result, failure)?.0,
+        has_error,
+    ))
 }
 
 /// A parent is the subject (cell zero) or the result of an earlier read.

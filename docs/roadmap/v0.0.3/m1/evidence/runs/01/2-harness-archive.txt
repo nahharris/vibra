@@ -1,0 +1,5 @@
+$ cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
+   Compiling vibra-host v0.0.1 (<repo>\crates\vibra-host)
+   Compiling vibra-nexus-bridge v0.0.1 (<repo>\crates\vibra-nexus-bridge)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.26s
+exit code: 0; wall: 3s

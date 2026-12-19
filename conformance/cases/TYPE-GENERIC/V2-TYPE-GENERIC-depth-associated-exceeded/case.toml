@@ -1,0 +1,18 @@
+id = "V2-TYPE-GENERIC-depth-associated-exceeded"
+rule = "V2-TYPE-GENERIC-depth-associated-exceeded"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "02-type-system.md#structural-types: an associated type is replaced by the choice of the implementation a call selects: a default member that holds a list of lists of it makes, from a choice 63 levels deep, a type 65 deep; the call is rejected"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@type.depthExceeded"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 36, end = 55 }

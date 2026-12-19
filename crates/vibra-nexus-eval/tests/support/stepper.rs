@@ -245,7 +245,7 @@ pub(super) fn visits(position: Position, quota: u64, first: u64) -> Vec<Visit> {
     let program = program(position);
     let evaluator = Evaluator::new(&program).unwrap();
     let probe = Probe {
-        evaluator,
+        evaluator: evaluator.clone(),
         visits: RefCell::default(),
     };
     let mut entry = evaluator.entry(&[], quota, LIMIT);

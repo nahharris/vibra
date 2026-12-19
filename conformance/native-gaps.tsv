@@ -5,14 +5,18 @@
 # A cell is `supported` or `gap`. The owner is the milestone of v0.0.3 that owes
 # the earliest gap of the row: the Windows gap when there is one, else the gap on
 # Linux and macOS, which is v0.0.3-m2's in every row. Where the owner is
-# v0.0.3-m3, Linux and macOS wait for it too.
+# v0.0.3-m3, Linux and macOS wait for it too. A row supported on every platform
+# has no owner: its last field is empty, after the tab.
 #
 # - The form rows `Expr::WidenToInterface` and `non-static contract call`
 #   include a receiver that holds either a grant or a value of a package's own
 #   type (X3-15), and the plans built from one (X3-29).
-# - The form row `Construction::Record` includes a plan held in a record,
-#   `Expr::Closure` a closure over a plan, and `Expr::Function` a procedure used
-#   as a value.
+# - The form rows `Construction::Tuple` and `Construction::Record` say that a
+#   tuple or a record of values is built. One whose type states an invariant is
+#   the row `product with invariant`, and one that can hold a plan is the row
+#   `plan held in a product`.
+# - The form row `Expr::Closure` includes a closure over a plan, and
+#   `Expr::Function` a procedure used as a value.
 # - The form rows `Bytes constructor` and `Str constructor` have the owner of
 #   the intrinsics that pack them, `bytes.fromList` and `str.fromChars`.
 # - A nativeRow is a routine of the library; its intrinsic row says whether the
@@ -23,8 +27,9 @@
 #   operation: the execution IR has it, and the program can make a value of each
 #   of its argument types. The three that take a `U64` are gaps because no such
 #   program has one (the form row `other literal`).
-# - The operations of the test-world registry have no row: only a test body
-#   reaches them, so they are part of the operation `workspaceTest`.
+# - The six operations of the test-world registry are hostOperation rows: the
+#   lowering refuses a call of one by its row, and step 46 of v0.0.3-m1 lifts
+#   them with the test world's members.
 # - SYSTEM_MEMORY_LIMIT, the 256 MiB a built executable may hold
 #   (crates/vibra-nexus-bridge/src/launcher.rs), is the toolchain's choice. No
 #   chapter states it, so it is no gap and has no row.
@@ -41,6 +46,8 @@ form	Expr::Call	supported	gap	gap	v0.0.3-m2
 form	Expr::TailCall	supported	gap	gap	v0.0.3-m2
 form	Expr::Await	supported	gap	gap	v0.0.3-m2
 form	Expr::Return	supported	gap	gap	v0.0.3-m2
+form	Construction::Tuple	supported	gap	gap	v0.0.3-m2
+form	Construction::Record	supported	gap	gap	v0.0.3-m2
 form	Construction::Wrapper	supported	gap	gap	v0.0.3-m2
 form	Construction::Case	supported	gap	gap	v0.0.3-m2
 form	Construction::List	supported	gap	gap	v0.0.3-m2
@@ -60,28 +67,30 @@ form	Expr::Function	gap	gap	gap	v0.0.3-m1
 form	Expr::Closure	gap	gap	gap	v0.0.3-m1
 form	Expr::Captured	gap	gap	gap	v0.0.3-m1
 form	Expr::Match	gap	gap	gap	v0.0.3-m1
-form	Expr::If	gap	gap	gap	v0.0.3-m1
+form	Expr::If	supported	gap	gap	v0.0.3-m2
 form	Expr::Field	gap	gap	gap	v0.0.3-m1
 form	Expr::Lookup	gap	gap	gap	v0.0.3-m1
-form	Expr::Try	gap	gap	gap	v0.0.3-m1
+form	Expr::Try	supported	gap	gap	v0.0.3-m2
 form	Expr::WidenToInterface	gap	gap	gap	v0.0.3-m1
-form	Expr::WidenAtom	gap	gap	gap	v0.0.3-m1
+form	Expr::WidenAtom	supported	gap	gap	v0.0.3-m2
 form	Expr::Default	gap	gap	gap	v0.0.3-m1
-form	Construction::Tuple	gap	gap	gap	v0.0.3-m1
-form	Construction::Record	gap	gap	gap	v0.0.3-m1
 form	Construction::Dict	gap	gap	gap	v0.0.3-m1
 form	CallTarget::Value	gap	gap	gap	v0.0.3-m1
 form	other literal	gap	gap	gap	v0.0.3-m1
 form	other pattern	gap	gap	gap	v0.0.3-m1
+form	product with invariant	gap	gap	gap	v0.0.3-m1
+form	plan held in a product	gap	gap	gap	v0.0.3-m1
 form	non-static contract call	gap	gap	gap	v0.0.3-m1
 form	unsupported intrinsic	gap	gap	gap	v0.0.3-m1
 form	unsupported host operation	gap	gap	gap	v0.0.3-m1
 form	entry parameter that is a record	gap	gap	gap	v0.0.3-m1
+form	assert.equal of another type	gap	gap	gap	v0.0.3-m1
+form	test that takes its world	gap	gap	gap	v0.0.3-m1
 form	Bytes constructor	gap	gap	gap	v0.0.3-m1
 form	Str constructor	gap	gap	gap	v0.0.3-m1
-intrinsic	assert.equal	gap	gap	gap	v0.0.3-m1
-intrinsic	assert.false	gap	gap	gap	v0.0.3-m1
-intrinsic	assert.true	gap	gap	gap	v0.0.3-m1
+intrinsic	assert.equal	supported	gap	gap	v0.0.3-m2
+intrinsic	assert.false	supported	gap	gap	v0.0.3-m2
+intrinsic	assert.true	supported	gap	gap	v0.0.3-m2
 intrinsic	bytes.concat	gap	gap	gap	v0.0.3-m1
 intrinsic	bytes.equal	gap	gap	gap	v0.0.3-m1
 intrinsic	bytes.fromList	gap	gap	gap	v0.0.3-m1
@@ -376,6 +385,12 @@ hostOperation	env.readArgs	supported	gap	gap	v0.0.3-m2
 hostOperation	time.nowWall	gap	gap	gap	v0.0.3-m1
 hostOperation	time.nowMonotonic	gap	gap	gap	v0.0.3-m1
 hostOperation	random.generateBytes	gap	gap	gap	v0.0.3-m1
+hostOperation	testWorld.directory	gap	gap	gap	v0.0.3-m1
+hostOperation	testWorld.streams	gap	gap	gap	v0.0.3-m1
+hostOperation	testWorld.environment	gap	gap	gap	v0.0.3-m1
+hostOperation	testWorld.clocks	gap	gap	gap	v0.0.3-m1
+hostOperation	testWorld.random	gap	gap	gap	v0.0.3-m1
+hostOperation	testWorld.output	gap	gap	gap	v0.0.3-m1
 interface	@std.io.StdinText	supported	gap	gap	v0.0.3-m2
 interface	@std.io.StdinBytes	supported	gap	gap	v0.0.3-m2
 interface	@std.io.StdoutText	supported	gap	gap	v0.0.3-m2
@@ -429,14 +444,11 @@ coverage	invocationOrdinals	supported	gap	gap	v0.0.3-m2
 coverage	sourceOrigins	supported	gap	gap	v0.0.3-m2
 coverage	interfaceValueRoundTrip	gap	gap	gap	v0.0.3-m1
 coverage	callableObservationError	gap	gap	gap	v0.0.3-m1
-operation	interpret	gap	gap	gap	v0.0.3-m1
+operation	interpret	supported	gap	gap	v0.0.3-m2
 operation	workspaceRun	supported	gap	gap	v0.0.3-m2
-operation	workspaceTest	gap	gap	gap	v0.0.3-m1
+operation	workspaceTest	supported	gap	gap	v0.0.3-m2
 command	build	gap	gap	gap	v0.0.3-m3
-suite	the_two_sources_read_the_same_value	gap	gap	gap	v0.0.3-m1
-suite	linked_hand_built_programs_agree_with_the_stepper	gap	gap	gap	v0.0.3-m1
 suite	the_output_path_may_contain_spaces_and_non_ascii	gap	gap	gap	v0.0.3-m2
-suite	an_if_evaluates_only_the_selected_arm	gap	gap	gap	v0.0.3-m1
 suite	an_indirect_call_evaluates_its_callee_once_before_its_operands	gap	gap	gap	v0.0.3-m1
 suite	a_module_function_used_as_a_value_is_called_through_its_wrapper	gap	gap	gap	v0.0.3-m1
 suite	a_closure_reads_its_captures_and_its_parameters	gap	gap	gap	v0.0.3-m1
@@ -452,4 +464,3 @@ suite	each_operation_lowers_balanced_and_answers_in_both_executors	gap	gap	gap	v
 suite	division_and_remainder_test_the_divisor_and_trap_with_no_origin	gap	gap	gap	v0.0.3-m1
 suite	a_zero_divisor_traps_in_every_executor_for_every_type	gap	gap	gap	v0.0.3-m1
 suite	the_checker_still_rejects_what_has_no_such_operation	gap	gap	gap	v0.0.3-m1
-suite	the_world_path_is_a_relative_vibon_file_of_the_case	gap	gap	gap	v0.0.3-m1

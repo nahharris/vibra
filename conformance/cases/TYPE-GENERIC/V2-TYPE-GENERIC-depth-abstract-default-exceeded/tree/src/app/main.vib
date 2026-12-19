@@ -1,0 +1,19 @@
+fn main returns r: U8 do
+  let v: List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(I32))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) be [] endlet
+  let a be Pick.pick(Box(item: v)) endlet
+  return Pick.pick(Box(item: 1i32))
+endfn
+interface Pick
+  fn pick takes {x: Self} labelled {f: Fn({Self} U8) be wrap} returns r: U8 endfn
+endinterface
+
+fn wrap(T) takes {x: T} returns r: U8 do
+  let y be [[x]] endlet
+  return 0u8
+endfn
+
+type Box(T) of {item: T}
+  impl Pick
+    fn pick takes {x: Self} labelled {f: Fn({Self} U8) be wrap} returns r: U8 do return 0u8 endfn
+  endimpl
+endtype

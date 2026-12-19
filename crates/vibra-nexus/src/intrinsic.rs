@@ -7,12 +7,28 @@
 //! row and the broker call, and `u8.equal` is the comparison of
 //! [`crate::arith::apply`], the one a scalar operation at `U8` computes.
 //!
+//! # Assertions
+//!
+//! `assert.true` and `assert.false` hold when their `Bool` is the one they
+//! name, and `assert.equal` when its two operands have the same structural
+//! tree ([`crate::tree::walk`]). An assertion that holds answers `Void`. One
+//! that does not records a [`Failure`] at the origin of its call and halts
+//! with [`Halt::Failed`], which ends the running test and nothing else: the
+//! failure of `assert.equal` keeps the trees of both operands, which whoever
+//! reads it renders at the checked type of the operands.
+//!
+//! Two values of a type the walk renders have the same canonical encoding
+//! exactly when they have the same tree: a `Bool`, a `U8` or a `Void` is one
+//! scalar, and a `Str` one text node. The lowering refuses `assert.equal` at
+//! every other type, so no other kind is compared here yet: a later kind comes
+//! with its comparison.
+//!
 //! # Representation
 //!
 //! A `List` is a reference to an object of kind `LIST` whose cells are its
 //! elements, a `str` a reference to an object of kind `STR`, a `U8` an `I32`
-//! cell holding the value zero-extended, and a `Bool` an `I32` cell holding
-//! `0` for `false` and `1` for `true`.
+//! cell holding the value zero-extended, a `Bool` an `I32` cell holding `0`
+//! for `false` and `1` for `true`, and a `Void` the `I32` zero.
 
 use vibra_ir::Trap;
 use vibra_ir::arena::kind;
@@ -20,20 +36,27 @@ use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
 use vibra_ir::names;
 
 use crate::arith::{self, IntOp};
-use crate::context::{Context, Halt};
+use crate::context::{Context, Failure, Halt};
 use crate::store::{Cell, Store, StoreError};
+use crate::tree::{NODE_LIMIT, walk};
 
-/// The rows [`Context::intrinsic`] executes: `fs.validNames` and `u8.equal`.
-/// An executor rejects a program that holds any other row, by the row's name,
-/// before it runs any of it.
+/// The rows [`Context::intrinsic`] executes: `fs.validNames`, `u8.equal` and
+/// the three assertions. An executor rejects a program that holds any other
+/// row, by the row's name, before it runs any of it. Generated code names a
+/// row by its position here, so a row is added at the end.
 pub const INTRINSICS: &[CompilerIntrinsic] = &[
     CompilerIntrinsic::FsValidNames,
     CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Equal),
+    CompilerIntrinsic::AssertTrue,
+    CompilerIntrinsic::AssertFalse,
+    CompilerIntrinsic::AssertEqual,
 ];
 
 impl Context<'_> {
     /// Runs the compiler row `row` over the borrowed slots `operands` of the
     /// top frame and writes its result to `dst`. The operands stay full.
+    /// `origin` is the ordinal of the call in the program's origin table, `0`
+    /// for none: an assertion that does not hold records it.
     ///
     /// A row whose work grows with its operands charges that work as quota,
     /// once it has completed: `fs.validNames` charges one unit for each name
@@ -41,17 +64,58 @@ impl Context<'_> {
     ///
     /// # Errors
     ///
-    /// A trap for a slot outside the frame, and the trap of a toolchain defect
-    /// for what verification and the checker rule out: a row outside
-    /// [`INTRINSICS`], an operand count that is not the row's, and an operand
-    /// that is not a value of the row's parameter type.
+    /// [`Halt::Failed`] for an assertion that does not hold. A trap for a slot
+    /// outside the frame, and the trap of a toolchain defect for what
+    /// verification and the checker rule out: a row outside [`INTRINSICS`], an
+    /// operand count that is not the row's, an operand that is not a value of
+    /// the row's parameter type, and an operand of `assert.equal` the walk
+    /// cannot read.
     pub fn intrinsic(
         &mut self,
         row: CompilerIntrinsic,
         operands: &[u32],
         dst: u32,
+        origin: u32,
     ) -> Result<(), Halt> {
         let result = match (row, operands) {
+            (
+                CompilerIntrinsic::AssertTrue | CompilerIntrinsic::AssertFalse,
+                [condition],
+            ) => {
+                let condition = self.slot(*condition)?;
+                let wanted = u64::from(row == CompilerIntrinsic::AssertTrue);
+                if condition.class != vibra_ir::arena::class::I32 || condition.bits > 1
+                {
+                    return Err(self.trap(Trap::InvalidCheckedProgram, 0));
+                }
+                if condition.bits != wanted {
+                    return Err(self.fail(Failure {
+                        row,
+                        origin,
+                        operands: None,
+                    }));
+                }
+                Cell::i32(0)
+            }
+            (CompilerIntrinsic::AssertEqual, [expected, actual]) => {
+                let expected = self.slot(*expected)?;
+                let actual = self.slot(*actual)?;
+                let trees =
+                    walk(self.store(), expected, NODE_LIMIT).and_then(|expected| {
+                        Ok((expected, walk(self.store(), actual, NODE_LIMIT)?))
+                    });
+                let Ok((expected, actual)) = trees else {
+                    return Err(self.trap(Trap::InvalidCheckedProgram, 0));
+                };
+                if expected != actual {
+                    return Err(self.fail(Failure {
+                        row,
+                        origin,
+                        operands: Some((expected, actual)),
+                    }));
+                }
+                Cell::i32(0)
+            }
             (CompilerIntrinsic::FsValidNames, [list]) => {
                 let list = self.slot(*list)?;
                 let read = names_of(self.store(), list);
@@ -201,7 +265,7 @@ mod tests {
         in_frame(|ctx| {
             list(ctx, names);
             let before = ctx.slot(0).unwrap();
-            ctx.intrinsic(VALID_NAMES, &[0], DST).unwrap();
+            ctx.intrinsic(VALID_NAMES, &[0], DST, 0).unwrap();
             assert_eq!(ctx.slot(0).unwrap(), before, "the operand is borrowed");
             assert_eq!(ctx.trap_record(), None);
             (ctx.slot(DST).unwrap(), ctx.take_charge())
@@ -213,7 +277,7 @@ mod tests {
         in_frame(|ctx| {
             ctx.scalar(0, class::I32, u64::from(left)).unwrap();
             ctx.scalar(1, class::I32, u64::from(right)).unwrap();
-            ctx.intrinsic(U8_EQUAL, &[0, 1], DST).unwrap();
+            ctx.intrinsic(U8_EQUAL, &[0, 1], DST, 0).unwrap();
             assert_eq!(ctx.slot(0).unwrap(), Cell::i32(u32::from(left)));
             assert_eq!(ctx.slot(1).unwrap(), Cell::i32(u32::from(right)));
             assert_eq!(ctx.take_charge(), 0, "a comparison is not long work");
@@ -304,7 +368,11 @@ mod tests {
     ) {
         in_frame(|ctx| {
             prepare(ctx);
-            assert_eq!(ctx.intrinsic(row, operands, DST), Err(Halt::Trap), "{what}");
+            assert_eq!(
+                ctx.intrinsic(row, operands, DST, 0),
+                Err(Halt::Trap),
+                "{what}"
+            );
             assert_eq!(ctx.trap_record(), Some(DEFECT), "{what}");
             assert_eq!(ctx.slot(DST).unwrap(), Cell::EMPTY, "{what}");
             assert_eq!(ctx.take_charge(), 0, "{what}");
@@ -379,15 +447,189 @@ mod tests {
             U8_EQUAL,
             &[0, 1],
         );
+        for row in [ASSERT_TRUE, ASSERT_FALSE] {
+            defect(
+                "a scalar past `true` for a `Bool`",
+                |ctx| ctx.scalar(0, class::I32, 2).unwrap(),
+                row,
+                &[0],
+            );
+            defect(
+                "a 64-bit cell for a `Bool`",
+                |ctx| ctx.scalar(0, class::I64, 1).unwrap(),
+                row,
+                &[0],
+            );
+            defect(
+                "a reference for a `Bool`",
+                |ctx| ctx.constant_text(0, kind::STR, "a").unwrap(),
+                row,
+                &[0],
+            );
+        }
     }
 
     /// The operand counts each row of [`INTRINSICS`] is run with.
     fn operand_count(row: CompilerIntrinsic) -> usize {
         match row {
-            VALID_NAMES => 1,
-            U8_EQUAL => 2,
+            VALID_NAMES | ASSERT_TRUE | ASSERT_FALSE => 1,
+            U8_EQUAL | ASSERT_EQUAL => 2,
             other => panic!("`{}` has no test of its own", other.symbol()),
         }
+    }
+
+    /// What a row answers over operands that are all the byte `0`, the empty
+    /// list for `fs.validNames` and the byte `1` for `assert.true`: `true` for
+    /// the two rows with a `Bool`, and `Void` for the three assertions, which
+    /// all hold.
+    fn holding_answer(row: CompilerIntrinsic) -> Cell {
+        match row {
+            VALID_NAMES | U8_EQUAL => TRUE,
+            _ => VOID,
+        }
+    }
+
+    const ASSERT_TRUE: CompilerIntrinsic = CompilerIntrinsic::AssertTrue;
+    const ASSERT_FALSE: CompilerIntrinsic = CompilerIntrinsic::AssertFalse;
+    const ASSERT_EQUAL: CompilerIntrinsic = CompilerIntrinsic::AssertEqual;
+    const VOID: Cell = Cell::i32(0);
+    /// The origin ordinal the assertion tests pass.
+    const AT: u32 = 7;
+
+    /// Runs `row` over `operands` in a frame `prepare` filled, at the origin
+    /// [`AT`], and answers its result and the failure it recorded.
+    fn assertion(
+        prepare: impl FnOnce(&mut Context<'_>),
+        row: CompilerIntrinsic,
+        operands: &[u32],
+    ) -> (Result<Cell, Halt>, Option<Failure>) {
+        in_frame(|ctx| {
+            prepare(ctx);
+            let before: Vec<Cell> = operands
+                .iter()
+                .map(|slot| ctx.slot(*slot).unwrap())
+                .collect();
+            let answer = ctx
+                .intrinsic(row, operands, DST, AT)
+                .map(|()| ctx.slot(DST).unwrap());
+            let after: Vec<Cell> = operands
+                .iter()
+                .map(|slot| ctx.slot(*slot).unwrap())
+                .collect();
+            assert_eq!(before, after, "the operands are borrowed");
+            assert_eq!(ctx.trap_record(), None, "an assertion is no trap");
+            (answer, ctx.failure().cloned())
+        })
+    }
+
+    fn bool_in(slot: u32, value: bool) -> impl FnOnce(&mut Context<'_>) {
+        move |ctx| ctx.scalar(slot, class::I32, u64::from(value)).unwrap()
+    }
+
+    /// `docs/spec/04-programs-and-packages.md`, "Assertions": `assert.true`
+    /// holds for `true` and `assert.false` for `false`, and each answers
+    /// `Void`; the other `Bool` ends the test with the failure of the row at
+    /// the origin of its call, which has no operand to show.
+    #[test]
+    fn a_bool_assertion_holds_or_records_its_row_and_its_origin() {
+        for (row, holds) in [(ASSERT_TRUE, true), (ASSERT_FALSE, false)] {
+            assert_eq!(assertion(bool_in(0, holds), row, &[0]), (Ok(VOID), None));
+            assert_eq!(
+                assertion(bool_in(0, !holds), row, &[0]),
+                (
+                    Err(Halt::Failed),
+                    Some(Failure {
+                        row,
+                        origin: AT,
+                        operands: None
+                    })
+                ),
+                "{}",
+                row.symbol()
+            );
+        }
+    }
+
+    /// `assert.equal` holds when its two operands have one tree, and keeps
+    /// both trees, expected first, when they do not: two bytes, two `Bool`s,
+    /// two strings.
+    #[test]
+    fn assert_equal_compares_the_trees_of_its_operands() {
+        let scalars = |left: u64, right: u64| {
+            move |ctx: &mut Context<'_>| {
+                ctx.scalar(0, class::I32, left).unwrap();
+                ctx.scalar(1, class::I32, right).unwrap();
+            }
+        };
+        let texts = |left: &'static str, right: &'static str| {
+            move |ctx: &mut Context<'_>| {
+                ctx.constant_text(0, kind::STR, left).unwrap();
+                ctx.constant_text(1, kind::STR, right).unwrap();
+            }
+        };
+        assert_eq!(
+            assertion(scalars(7, 7), ASSERT_EQUAL, &[0, 1]),
+            (Ok(VOID), None)
+        );
+        assert_eq!(
+            assertion(scalars(1, 1), ASSERT_EQUAL, &[0, 1]),
+            (Ok(VOID), None)
+        );
+        assert_eq!(
+            assertion(texts("ab", "ab"), ASSERT_EQUAL, &[0, 1]),
+            (Ok(VOID), None)
+        );
+        assert_eq!(
+            assertion(texts("", ""), ASSERT_EQUAL, &[0, 1]),
+            (Ok(VOID), None)
+        );
+        let scalar = |bits| {
+            crate::tree::Tree::new(vec![crate::tree::Node::Scalar {
+                class: class::I32,
+                bits,
+            }])
+            .unwrap()
+        };
+        let text = |text: &str| {
+            crate::tree::Tree::new(vec![crate::tree::Node::Text {
+                kind: kind::STR,
+                text: text.to_owned(),
+            }])
+            .unwrap()
+        };
+        for (prepare, expected, actual) in [
+            (
+                Box::new(scalars(4, 3)) as Box<dyn FnOnce(&mut Context<'_>)>,
+                scalar(4),
+                scalar(3),
+            ),
+            (Box::new(scalars(0, 1)), scalar(0), scalar(1)),
+            (Box::new(texts("a", "b")), text("a"), text("b")),
+            (Box::new(texts("a", "")), text("a"), text("")),
+        ] {
+            assert_eq!(
+                assertion(prepare, ASSERT_EQUAL, &[0, 1]),
+                (
+                    Err(Halt::Failed),
+                    Some(Failure {
+                        row: ASSERT_EQUAL,
+                        origin: AT,
+                        operands: Some((expected, actual)),
+                    })
+                )
+            );
+        }
+    }
+
+    /// A failure is recorded once: a later halt keeps the first.
+    #[test]
+    fn the_first_failure_is_the_one_recorded() {
+        in_frame(|ctx| {
+            ctx.scalar(0, class::I32, 0).unwrap();
+            assert_eq!(ctx.intrinsic(ASSERT_TRUE, &[0], DST, 3), Err(Halt::Failed));
+            assert_eq!(ctx.intrinsic(ASSERT_TRUE, &[0], DST, 4), Err(Halt::Failed));
+            assert_eq!(ctx.failure().map(|failure| failure.origin), Some(3));
+        });
     }
 
     #[test]
@@ -398,21 +640,22 @@ mod tests {
                     .map(|slot| u32::try_from(slot).unwrap())
                     .collect();
                 // Bytes in every slot but the first of `fs.validNames`, which
-                // holds an empty list.
+                // holds an empty list, and of `assert.true`, which holds `1`.
                 let prepare = |ctx: &mut Context<'_>| {
                     for slot in 0..3 {
                         if *row == VALID_NAMES && slot == 0 {
                             ctx.build(0, kind::LIST, 0, &[]).unwrap();
                         } else {
-                            ctx.scalar(slot, class::I32, 0).unwrap();
+                            let bits = u64::from(*row == ASSERT_TRUE && slot == 0);
+                            ctx.scalar(slot, class::I32, bits).unwrap();
                         }
                     }
                 };
                 if count == operand_count(*row) {
                     in_frame(|ctx| {
                         prepare(ctx);
-                        assert_eq!(ctx.intrinsic(*row, &operands, DST), Ok(()));
-                        assert_eq!(ctx.slot(DST).unwrap(), TRUE);
+                        assert_eq!(ctx.intrinsic(*row, &operands, DST, 0), Ok(()));
+                        assert_eq!(ctx.slot(DST).unwrap(), holding_answer(*row));
                     });
                 } else {
                     let what = format!("{} over {count} operands", row.symbol());
@@ -428,7 +671,16 @@ mod tests {
     #[test]
     fn a_row_outside_the_list_is_a_toolchain_defect() {
         let symbols: Vec<String> = INTRINSICS.iter().map(|row| row.symbol()).collect();
-        assert_eq!(symbols, ["fs.validNames", "u8.equal"]);
+        assert_eq!(
+            symbols,
+            [
+                "fs.validNames",
+                "u8.equal",
+                "assert.true",
+                "assert.false",
+                "assert.equal"
+            ]
+        );
         let mut others = CompilerIntrinsic::all();
         others.push(CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Neg));
         others.push(CompilerIntrinsic::Convert(IntegerType::U8, IntegerType::U8));
@@ -460,7 +712,7 @@ mod tests {
         in_frame(|ctx| {
             ctx.scalar(0, class::I32, 1).unwrap();
             ctx.scalar(1, class::I32, 1).unwrap();
-            assert_eq!(ctx.intrinsic(U8_EQUAL, &[0, 1], SLOTS), Err(Halt::Trap));
+            assert_eq!(ctx.intrinsic(U8_EQUAL, &[0, 1], SLOTS, 0), Err(Halt::Trap));
             assert_eq!(ctx.trap_record(), Some(DEFECT));
         });
     }

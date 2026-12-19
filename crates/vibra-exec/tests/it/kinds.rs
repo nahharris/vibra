@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 
 use vibra_exec::{
     BlockId, Callee, ConstId, EntryParam, ExpectedClass, FuncId, GlobalId, Inst, IntOp,
-    ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator, ValueClass,
-    VerifyErrorKind, verify,
+    ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator, TypeForm,
+    TypeNode, TypeRef, ValueClass, VerifyErrorKind, verify,
 };
 use vibra_ir::Trap;
 use vibra_ir::external::host::HostOp;
@@ -46,11 +46,24 @@ fn name(kind: &VerifyErrorKind) -> &'static str {
         VerifyErrorKind::ConsumedTwice(_) => "ConsumedTwice",
         VerifyErrorKind::ReadOfEmpty(_) => "ReadOfEmpty",
         VerifyErrorKind::WriteOfFull(_) => "WriteOfFull",
+        VerifyErrorKind::UnknownTypeComponent { .. } => "UnknownTypeComponent",
+        VerifyErrorKind::UnknownTypeHead { .. } => "UnknownTypeHead",
+        VerifyErrorKind::InvalidTypeHead { .. } => "InvalidTypeHead",
+        VerifyErrorKind::DuplicateTypeHead { .. } => "DuplicateTypeHead",
+        VerifyErrorKind::ForwardTypeComponent { .. } => "ForwardTypeComponent",
+        VerifyErrorKind::TypeComponentCount { .. } => "TypeComponentCount",
+        VerifyErrorKind::TypeHeadNumber { .. } => "TypeHeadNumber",
+        VerifyErrorKind::TypeHeadMismatch { .. } => "TypeHeadMismatch",
+        VerifyErrorKind::TypeParamPosition { .. } => "TypeParamPosition",
+        VerifyErrorKind::TypeTooDeep { .. } => "TypeTooDeep",
+        VerifyErrorKind::DuplicateType { .. } => "DuplicateType",
+        VerifyErrorKind::UnknownType(_) => "UnknownType",
+        VerifyErrorKind::OpenType { .. } => "OpenType",
     }
 }
 
 /// Every name [`name`] can answer: one per variant.
-pub(crate) const NAMES: [&str; 26] = [
+pub(crate) const NAMES: [&str; 39] = [
     "NoFunctions",
     "MissingRoot",
     "RootTakesOperands",
@@ -77,6 +90,19 @@ pub(crate) const NAMES: [&str; 26] = [
     "ConsumedTwice",
     "ReadOfEmpty",
     "WriteOfFull",
+    "UnknownTypeComponent",
+    "UnknownTypeHead",
+    "InvalidTypeHead",
+    "DuplicateTypeHead",
+    "ForwardTypeComponent",
+    "TypeComponentCount",
+    "TypeHeadNumber",
+    "TypeHeadMismatch",
+    "TypeParamPosition",
+    "TypeTooDeep",
+    "DuplicateType",
+    "UnknownType",
+    "OpenType",
 ];
 
 fn tail_call(callee: FuncId, args: Vec<Slot>) -> Terminator {
@@ -253,7 +279,15 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
         function(2, false, 2, vec![block(Vec::new(), ret(0))]),
     ]);
 
-    vec![
+    // The violations of VT1, each on a program that verifies but for its
+    // type table.
+    let tables = super::types::refused_tables().into_iter().map(
+        |(_, nodes, heads, rejection)| {
+            (super::types::with_table(nodes, heads), rejection)
+        },
+    );
+
+    let mut rejected = vec![
         (program(Vec::new()), VerifyErrorKind::NoFunctions),
         (missing_root, VerifyErrorKind::MissingRoot(FuncId(9))),
         (
@@ -360,7 +394,45 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
             entry(1, vec![block(vec![scalar(0, 0), scalar(0, 1)], ret(0))]),
             VerifyErrorKind::WriteOfFull(Slot(0)),
         ),
-    ]
+    ];
+    rejected.extend(tables);
+    // A descriptor of a node the table does not hold, and of an open one.
+    let descriptor = |ty: u32| {
+        entry(
+            1,
+            vec![block(
+                vec![Inst::Type {
+                    dst: Slot(0),
+                    ty: TypeRef(ty),
+                }],
+                ret(0),
+            )],
+        )
+        .with_types(
+            vec![
+                TypeNode {
+                    form: TypeForm::Param,
+                    head: 1,
+                    components: Vec::new(),
+                },
+                TypeNode {
+                    form: TypeForm::List,
+                    head: 0,
+                    components: vec![TypeRef(0)],
+                },
+            ],
+            Vec::new(),
+        )
+    };
+    rejected.push((descriptor(2), VerifyErrorKind::UnknownType(TypeRef(2))));
+    rejected.push((
+        descriptor(1),
+        VerifyErrorKind::OpenType {
+            node: TypeRef(1),
+            arity: 2,
+        },
+    ));
+    rejected
 }
 
 #[test]

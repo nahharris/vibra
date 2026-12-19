@@ -531,7 +531,8 @@ fn atk_native_release_every_ending() {
 }
 
 /// 06 Entry outcome: "A release that the operating system reports as failed
-/// does not fail the run". Its line comes after that of the ending.
+/// does not fail the run". Its line comes after that of the ending and, by
+/// M4's Q6, has no code.
 #[test]
 fn a_failed_release_is_a_line_after_the_endings_and_changes_no_status() {
     for profile in profiles() {
@@ -552,6 +553,10 @@ fn a_failed_release_is_a_line_after_the_endings_and_changes_no_status() {
             for (line, leaf) in failures.iter().zip(["@out", "@args"]) {
                 assert!(line.contains(leaf), "{line}");
                 assert!(line.ends_with("the handle is stuck"), "{line}");
+                assert!(
+                    !line.starts_with('@'),
+                    "a failed release has no code: {line}"
+                );
             }
         }
     }

@@ -1,0 +1,962 @@
+//! The expression root: the function of an `interpret` case, run by an
+//! executor other than the interpreter and observed as `@value.v2`.
+//!
+//! Every such executor says what the run did in one frame
+//! ([`vibra_host::root_data::Frame`]): the stepper makes its own here
+//! ([`stepper_frame`]), and the linked process writes one, which
+//! [`crate::differential::run_native_root`] reads. [`frame_observation`] is
+//! the one reading of a frame, whoever made it.
+//!
+//! `docs/roadmap/v0.0.3/m1/README.md`, "Harness roots and private
+//! observation". The root is the checked program of the case, the one the
+//! interpreter runs. It lowers and verifies as any program, and Nexus hands
+//! its result cell back ([`vibra_nexus::entry::Root`]). A stored value carries
+//! no nominal identity, so the result is read in two steps:
+//!
+//! 1. [`vibra_nexus::tree::walk`] gives the structural tree of the cell, which
+//!    says what the store holds; and
+//! 2. a [`Rendering`] converts the tree at the checked result type of the root
+//!    to the neutral value, and writes the `@value.v2` document with the
+//!    encoder the interpreter uses.
+//!
+//! The types a [`Rendering`] converts are decided before anything runs, so a
+//! root of another type is unavailable whole, by the name of its type, and no
+//! value is ever guessed. A tree that does not fit its type is a failure of
+//! the harness and no observation, and so is a result of more nodes than a
+//! frame holds ([`NODE_LIMIT`]), which is no error of the language.
+//!
+//! The root has no host: it is given one that refuses every request.
+
+use std::collections::HashMap;
+use std::fmt;
+
+use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
+use vibra_exec::{FuncId, TypeHead, TypeNode, TypeRef, verified};
+use vibra_host::root_data::{
+    Frame, FrameDiagnostic, FrameFailure, NoHost, RootCounters, RootEnding, RootKind,
+    TestEnding, TestReport, TestTable,
+};
+use vibra_interp::MemoryBudget;
+use vibra_ir::arena::{class, kind};
+use vibra_ir::{
+    CheckedModuleSet, CheckedProgram, Library, ObservedValue, Trap, Type, TypeBody,
+    Value,
+};
+use vibra_lower::{LowerError, Refusal, lower_root};
+use vibra_nexus::Context;
+use vibra_nexus::entry::{Root, Rooted};
+use vibra_nexus::tree::{NODE_LIMIT, Node, Tree, WalkError, walk};
+use vibra_nexus_eval::Evaluator;
+
+use crate::differential::Observation;
+use crate::interpret::check_verdict;
+use crate::manifest::Verdict;
+
+/// Why a root has no observation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RootError {
+    /// The lowering refused the program; the refusal names the form. The root
+    /// is unavailable.
+    Refused(Refusal),
+    /// The checked result type of the root is one no [`Rendering`] converts
+    /// yet. The root is unavailable, and nothing of it ran.
+    NotObserved(Type),
+    /// A test of a test table is unavailable by the check of its selection,
+    /// which the text names: the case is unavailable whole, and nothing of it
+    /// ran.
+    Unavailable(String),
+    /// The result has more nodes than a frame holds ([`NODE_LIMIT`]): a
+    /// failure of the harness and no error of the language.
+    Limit,
+    /// The frame of the run is not one of this root, or says what no run of
+    /// an expression root does; the text says what.
+    Frame(String),
+    /// The tree of the result does not fit the checked result type: a failure
+    /// of the harness.
+    Misfit {
+        /// The checked result type.
+        expected: Type,
+        /// What the store held instead.
+        found: String,
+    },
+    /// The lowering accepted the program and what it produced cannot be
+    /// stepped, or the run left the store in a state it must not: a defect of
+    /// the toolchain, which the text describes.
+    Defect(String),
+}
+
+impl RootError {
+    /// Whether the executor refused the root whole, before any of it ran: the
+    /// answer is unavailable, and every other is a failure.
+    #[must_use]
+    pub const fn is_unavailable(&self) -> bool {
+        matches!(
+            self,
+            Self::Refused(_) | Self::NotObserved(_) | Self::Unavailable(_)
+        )
+    }
+}
+
+impl fmt::Display for RootError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Refused(refusal) => refusal.fmt(formatter),
+            Self::NotObserved(ty) => {
+                write!(formatter, "not observed: a result of type {ty}")
+            }
+            Self::Unavailable(reason) => formatter.write_str(reason),
+            Self::Limit => write!(
+                formatter,
+                "the result has more than {NODE_LIMIT} nodes, which no frame holds"
+            ),
+            Self::Frame(reason) => {
+                write!(formatter, "the frame is not the root's: {reason}")
+            }
+            Self::Misfit { expected, found } => write!(
+                formatter,
+                "the result does not fit its checked type: expected a value of \
+                 {expected}, and the store holds {found}"
+            ),
+            Self::Defect(reason) => formatter.write_str(reason),
+        }
+    }
+}
+
+impl std::error::Error for RootError {}
+
+/// How a tree is read at one checked type.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Shape {
+    /// A scalar of the 32-bit slot that is no more than 255.
+    U8,
+    /// The scalar zero.
+    Void,
+    /// A scalar of the 32-bit slot: the index of the case, whose names these
+    /// are in declared order.
+    Bool(Vec<String>),
+    Variant(Vec<vibra_ir::Case>),
+    List(Type),
+    Wrapper(Type),
+    Atom,
+    /// Text of the kind `STR`.
+    Str,
+    /// An object of the kind `TUPLE` with one cell for each component, in
+    /// order: a structural tuple or a declared one.
+    Tuple(Vec<Type>),
+    /// An object of the kind `RECORD` with one cell for each field, in the
+    /// order the store keeps them: the canonical order of the names for a
+    /// structural record, and the order of its declaration for a declared one.
+    Record(Vec<(String, Type)>),
+}
+
+/// The conversion of a structural tree at one checked type, which is closed
+/// and fixed before the value exists.
+#[derive(Clone, Debug)]
+pub struct Rendering<'s> {
+    set: &'s CheckedModuleSet,
+    value_type: Type,
+    shapes: HashMap<Type, Shape>,
+    /// The type table of the lowered program whose results are converted,
+    /// and its head rows: what a descriptor leaf of a tree names a node of.
+    /// Empty until [`Rendering::over`].
+    types: Vec<TypeNode>,
+    heads: Vec<TypeHead>,
+}
+
+impl<'s> Rendering<'s> {
+    /// The conversion at `value_type`, whose declared types are those of
+    /// `set`.
+    ///
+    /// # Errors
+    ///
+    /// [`RootError::NotObserved`] if any reachable field type lacks a rendering.
+    pub fn at(set: &'s CheckedModuleSet, value_type: &Type) -> Result<Self, RootError> {
+        // Index closed types once. A list can refer back to a variant
+        // already visited, even though the stored result is finite.
+        let mut shapes = HashMap::new();
+        let mut pending = vec![value_type.clone()];
+        while let Some(ty) = pending.pop() {
+            if shapes.contains_key(&ty) {
+                continue;
+            }
+            let unsupported = || RootError::NotObserved(value_type.clone());
+            ty.check_depth().map_err(|_| unsupported())?;
+            let shape = match &ty {
+                Type::U8 => Shape::U8,
+                Type::Void => Shape::Void,
+                Type::Atom | Type::AtomSingleton(_) => Shape::Atom,
+                Type::List(element) => {
+                    pending.push(element.as_ref().clone());
+                    Shape::List(element.as_ref().clone())
+                }
+                Type::Declared(id, args) => match set.library().library_of(id) {
+                    Some(Library::Str) => Shape::Str,
+                    // These library wrappers have dedicated storage layouts.
+                    Some(Library::Bytes | Library::Dict) => return Err(unsupported()),
+                    Some(Library::Bool) => {
+                        Shape::Bool(bool_cases(set, &ty).ok_or_else(unsupported)?)
+                    }
+                    _ => {
+                        let definition =
+                            set.types().definition(id).ok_or_else(unsupported)?;
+                        if args.len() != definition.parameters().len()
+                            || definition.invariant().is_some()
+                        {
+                            return Err(unsupported());
+                        }
+                        match definition.body() {
+                            TypeBody::Variant(cases) => {
+                                let mut cases = cases.clone();
+                                for case in &mut cases {
+                                    for (_, field) in &mut case.fields {
+                                        *field = field.instantiate(args);
+                                        pending.push(field.clone());
+                                    }
+                                }
+                                Shape::Variant(cases)
+                            }
+                            TypeBody::Tuple(types) => {
+                                let types: Vec<Type> = types
+                                    .iter()
+                                    .map(|ty| ty.instantiate(args))
+                                    .collect();
+                                pending.extend(types.iter().cloned());
+                                Shape::Tuple(types)
+                            }
+                            TypeBody::Record(fields) => {
+                                let fields: Vec<(String, Type)> = fields
+                                    .iter()
+                                    .map(|(name, ty)| {
+                                        (name.clone(), ty.instantiate(args))
+                                    })
+                                    .collect();
+                                pending.extend(fields.iter().map(|(_, ty)| ty.clone()));
+                                Shape::Record(fields)
+                            }
+                            TypeBody::Wrapper(inner) => {
+                                let inner = inner.instantiate(args);
+                                pending.push(inner.clone());
+                                Shape::Wrapper(inner)
+                            }
+                        }
+                    }
+                },
+                Type::Tuple(types) => {
+                    pending.extend(types.iter().cloned());
+                    Shape::Tuple(types.clone())
+                }
+                Type::Record(fields) => {
+                    pending.extend(fields.entries().iter().map(|(_, ty)| ty.clone()));
+                    Shape::Record(fields.entries().to_vec())
+                }
+                _ => return Err(unsupported()),
+            };
+            shapes.insert(ty, shape);
+        }
+        Ok(Self {
+            set,
+            value_type: value_type.clone(),
+            shapes,
+            types: Vec::new(),
+            heads: Vec::new(),
+        })
+    }
+
+    /// This conversion, of the results of `lowered`: a descriptor leaf of a
+    /// tree names a node of the type table of `lowered`.
+    #[must_use]
+    pub fn over(mut self, lowered: &vibra_exec::Program) -> Self {
+        self.types.clone_from(&lowered.types);
+        self.heads.clone_from(&lowered.type_heads);
+        self
+    }
+
+    /// The type each descriptor leaf of `tree` names, in the order of the
+    /// nodes of `tree`, by the table of the program this conversion is
+    /// [over](Rendering::over).
+    ///
+    /// # Errors
+    ///
+    /// As [`leaves`].
+    pub fn leaves(&self, tree: &Tree) -> Result<Vec<(u32, Type)>, RootError> {
+        leaves(tree, &self.types, &self.heads)
+    }
+
+    /// The conversion at the result type of the entry of `program`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Rendering::at`], and [`RootError::Defect`] for an entry that is no
+    /// function with a result.
+    pub fn of_entry(program: &'s CheckedProgram) -> Result<Self, RootError> {
+        Self::at(program.module_set(), result_type(program)?)
+    }
+
+    /// The type the conversion is at.
+    #[must_use]
+    pub const fn value_type(&self) -> &Type {
+        &self.value_type
+    }
+
+    /// The neutral value `tree` is at the type of this conversion.
+    ///
+    /// # Errors
+    ///
+    /// [`RootError::Misfit`] for a tree that is no value of the type. A
+    /// descriptor leaf is no value of any type that is converted: no value of
+    /// the language holds a descriptor yet.
+    pub fn value(&self, tree: &Tree) -> Result<Value, RootError> {
+        enum Read<'a> {
+            At(usize, &'a Type),
+            Variant(&'a vibra_ir::Case),
+            List(usize),
+            Wrapper,
+            Tuple(usize),
+            Record(&'a [(String, Type)]),
+        }
+        let mut pending = vec![Read::At(Tree::ROOT, &self.value_type)];
+        let mut values = Vec::new();
+        while let Some(task) = pending.pop() {
+            let (place, ty) = match task {
+                Read::At(place, ty) => (place, ty),
+                Read::Variant(case) => {
+                    let start = values.len() - case.fields.len();
+                    let fields = case
+                        .fields
+                        .iter()
+                        .zip(values.drain(start..))
+                        .map(|((name, _), value)| (name.clone(), value))
+                        .collect();
+                    values.push(Value::Variant {
+                        case: case.name.clone(),
+                        fields,
+                    });
+                    continue;
+                }
+                Read::Wrapper => {
+                    let inner = values
+                        .pop()
+                        .ok_or_else(|| RootError::Defect("empty wrapper".into()))?;
+                    values.push(Value::Wrapper(Box::new(inner)));
+                    continue;
+                }
+                Read::List(count) => {
+                    let items = values.split_off(values.len() - count);
+                    values.push(Value::List(items));
+                    continue;
+                }
+                Read::Tuple(count) => {
+                    let items = values.split_off(values.len() - count);
+                    values.push(Value::Tuple(items));
+                    continue;
+                }
+                Read::Record(fields) => {
+                    let start = values.len() - fields.len();
+                    let fields = fields
+                        .iter()
+                        .zip(values.drain(start..))
+                        .map(|((name, _), value)| (name.clone(), value))
+                        .collect();
+                    values.push(Value::Record(fields));
+                    continue;
+                }
+            };
+            let node = tree.node(place);
+            let misfit = || RootError::Misfit {
+                expected: ty.clone(),
+                found: node.map_or_else(|| "nothing".to_owned(), described),
+            };
+            let small = |limit: u64| match node {
+                Some(Node::Scalar { class, bits })
+                    if *class == class::I32 && *bits <= limit =>
+                {
+                    Some(*bits)
+                }
+                _ => None,
+            };
+            let value = match self.shapes.get(ty).ok_or_else(misfit)? {
+                Shape::Variant(cases) => {
+                    let Some(Node::Object {
+                        kind: kind::VARIANT,
+                        variant,
+                        cells,
+                    }) = node
+                    else {
+                        return Err(misfit());
+                    };
+                    let case = cases
+                        .get(*variant as usize)
+                        .filter(|case| case.fields.len() == cells.len())
+                        .ok_or_else(misfit)?;
+                    pending.push(Read::Variant(case));
+                    pending.extend(
+                        cells
+                            .clone()
+                            .zip(&case.fields)
+                            .rev()
+                            .map(|(index, (_, field))| Read::At(index, field)),
+                    );
+                    continue;
+                }
+                Shape::Atom => match node {
+                    Some(Node::Text {
+                        kind: kind::ATOM,
+                        text,
+                    }) if !matches!(ty, Type::AtomSingleton(name) if name != text) => {
+                        Some(Value::Atom(text.clone()))
+                    }
+                    _ => None,
+                },
+                Shape::Wrapper(inner) => {
+                    let Some(Node::Object {
+                        kind: kind::WRAPPER,
+                        variant: 0,
+                        cells,
+                    }) = node
+                    else {
+                        return Err(misfit());
+                    };
+                    if cells.len() != 1 {
+                        return Err(misfit());
+                    }
+                    pending.push(Read::Wrapper);
+                    pending.push(Read::At(cells.start, inner));
+                    continue;
+                }
+                Shape::List(element) => {
+                    let Some(Node::Object {
+                        kind: kind::LIST,
+                        variant: 0,
+                        cells,
+                    }) = node
+                    else {
+                        return Err(misfit());
+                    };
+                    pending.push(Read::List(cells.len()));
+                    pending.extend(
+                        cells.clone().rev().map(|index| Read::At(index, element)),
+                    );
+                    continue;
+                }
+                // A product is an object of its kind with one cell for each
+                // component, in the order the store keeps them.
+                Shape::Tuple(types) => {
+                    let Some(Node::Object {
+                        kind: kind::TUPLE,
+                        variant: 0,
+                        cells,
+                    }) = node
+                    else {
+                        return Err(misfit());
+                    };
+                    if cells.len() != types.len() {
+                        return Err(misfit());
+                    }
+                    pending.push(Read::Tuple(types.len()));
+                    pending.extend(
+                        cells
+                            .clone()
+                            .zip(types)
+                            .rev()
+                            .map(|(index, ty)| Read::At(index, ty)),
+                    );
+                    continue;
+                }
+                Shape::Record(fields) => {
+                    let Some(Node::Object {
+                        kind: kind::RECORD,
+                        variant: 0,
+                        cells,
+                    }) = node
+                    else {
+                        return Err(misfit());
+                    };
+                    if cells.len() != fields.len() {
+                        return Err(misfit());
+                    }
+                    pending.push(Read::Record(fields));
+                    pending.extend(
+                        cells
+                            .clone()
+                            .zip(fields)
+                            .rev()
+                            .map(|(index, (_, ty))| Read::At(index, ty)),
+                    );
+                    continue;
+                }
+                Shape::U8 => small(u64::from(u8::MAX))
+                    .and_then(|bits| u8::try_from(bits).ok())
+                    .map(Value::U8),
+                Shape::Void => small(0).map(|_| Value::Void),
+                Shape::Bool(cases) => small(u64::from(u32::MAX))
+                    .and_then(|index| cases.get(usize::try_from(index).ok()?))
+                    .map(|case| Value::Variant {
+                        case: case.clone(),
+                        fields: Vec::new(),
+                    }),
+                Shape::Str => match node {
+                    Some(Node::Text { kind, text }) if *kind == kind::STR => {
+                        Some(Value::Str(text.clone()))
+                    }
+                    _ => None,
+                },
+            };
+            values.push(value.ok_or_else(misfit)?);
+        }
+        values
+            .pop()
+            .ok_or_else(|| RootError::Defect("empty rendering".into()))
+    }
+
+    /// The canonical bytes of the `@value.v2` document of `tree` at the type
+    /// of this conversion, written by the encoder the interpreter uses.
+    ///
+    /// # Errors
+    ///
+    /// As [`Rendering::value`].
+    pub fn document(&self, tree: &Tree) -> Result<String, RootError> {
+        let value = self.value(tree)?;
+        ObservedValue::new(self.value_type.clone(), value)
+            .encode(self.set.types())
+            .map_err(|error| RootError::Misfit {
+                expected: self.value_type.clone(),
+                found: error.to_string(),
+            })
+    }
+}
+
+/// The checked result type of the entry of `program`, the root of an
+/// expression.
+///
+/// # Errors
+///
+/// [`RootError::Defect`] for an entry that is no function with a result.
+pub fn result_type(program: &CheckedProgram) -> Result<&Type, RootError> {
+    let signature = program
+        .module_set()
+        .functions()
+        .get(program.entry())
+        .map(|function| function.signature.type_info());
+    match signature {
+        Some(Type::Fn(signature)) => Ok(&signature.result),
+        _ => Err(RootError::Defect(
+            "the root is no function with a result".to_owned(),
+        )),
+    }
+}
+
+/// The names of the cases of the type playing `@bool`, in declared order, when
+/// none of them has a field.
+fn bool_cases(set: &CheckedModuleSet, ty: &Type) -> Option<Vec<String>> {
+    let Type::Declared(id, _) = ty else {
+        return None;
+    };
+    let TypeBody::Variant(cases) = set.types().definition(id)?.body() else {
+        return None;
+    };
+    cases
+        .iter()
+        .map(|case| case.fields.is_empty().then(|| case.name.clone()))
+        .collect()
+}
+
+/// What a node is, for a person: its layout, and no more of its content than
+/// tells it from another.
+fn described(node: &Node) -> String {
+    match node {
+        Node::Scalar { class, bits } => {
+            format!("a scalar of class {class} with the bits {bits:#x}")
+        }
+        Node::Object {
+            kind,
+            variant,
+            cells,
+        } => format!(
+            "an object of kind {kind}, variant {variant}, with {} cells",
+            cells.len()
+        ),
+        Node::Text { kind, text } => {
+            format!("text of kind {kind} of {} scalars", text.chars().count())
+        }
+        Node::Bytes { kind, bytes } => {
+            format!("bytes of kind {kind}, {} of them", bytes.len())
+        }
+        Node::Opaque { kind } => format!("a sealed value of kind {kind}"),
+        Node::Type { index } => format!("the descriptor of the type {index}"),
+    }
+}
+
+/// The type each descriptor leaf of `tree` names, in the order of the nodes
+/// of `tree`: the node of its index in `types`, the type table of the program
+/// that ran, resolved with the head rows `heads`.
+///
+/// # Errors
+///
+/// [`RootError::Frame`] for a leaf whose index `types` does not hold, whose
+/// node is open, or whose node does not resolve: the frame of another
+/// program, or of a runtime that wrote a descriptor it never checked.
+pub fn leaves(
+    tree: &Tree,
+    types: &[TypeNode],
+    heads: &[TypeHead],
+) -> Result<Vec<(u32, Type)>, RootError> {
+    let mut found = Vec::new();
+    for node in tree.nodes() {
+        let Node::Type { index } = node else {
+            continue;
+        };
+        let id = TypeRef(*index);
+        if types.get(id.index()).is_none() {
+            return Err(RootError::Frame(format!(
+                "a leaf names the type {index}, and the program holds {} types",
+                types.len()
+            )));
+        }
+        let ty = vibra_exec::resolve_type(id, |node| types.get(node.index()), heads)
+            .map_err(|error| {
+                RootError::Frame(format!(
+                    "a leaf names the type {index}, which does not resolve: {error:?}"
+                ))
+            })?;
+        if !ty.is_closed() {
+            return Err(RootError::Frame(format!(
+                "a leaf names the type {index}, which is open"
+            )));
+        }
+        found.push((*index, ty));
+    }
+    Ok(found)
+}
+
+/// Holds node `index` of the type table of `lowered` to `expected`, the
+/// checked result type of the root `lowered` was lowered from: the node
+/// resolves, and to that type.
+///
+/// # Errors
+///
+/// [`RootError::Defect`] otherwise: the table is not the program's.
+pub fn held_to(
+    lowered: &vibra_exec::Program,
+    index: TypeRef,
+    expected: &Type,
+) -> Result<(), RootError> {
+    match lowered.resolve_type(index) {
+        Ok(found) if found == *expected => Ok(()),
+        Ok(found) => Err(RootError::Defect(format!(
+            "the root's interned result type resolves to `{found}`, and its checked result type is `{expected}`"
+        ))),
+        Err(error) => Err(RootError::Defect(format!(
+            "the root's interned result type does not resolve: {error:?}"
+        ))),
+    }
+}
+
+/// How the run of one root function ended, as a frame reports it.
+enum Ending {
+    Returned(Tree),
+    Failed(FrameFailure),
+    Trap(FrameDiagnostic),
+    MemoryExhausted,
+}
+
+/// Runs `root` in a fresh context that admits the bytes of `budget`, on a host
+/// that refuses every request, and answers how it ended and what its context
+/// counted, as the harness archive runs one.
+fn run_root(
+    root: &Root<'_>,
+    budget: MemoryBudget,
+) -> Result<(Ending, RootCounters), RootError> {
+    let mut host = NoHost;
+    let globals = usize::try_from(root.globals).unwrap_or(usize::MAX);
+    let mut ctx = Context::new(budget.bytes, globals, &mut host);
+    let ending = match root.enter_in(&mut ctx) {
+        Rooted::Returned(cell) => {
+            let tree = walk(ctx.store(), cell, NODE_LIMIT);
+            let dropped = ctx.store().drop_cell(cell);
+            match (tree, dropped) {
+                (Ok(tree), Ok(())) => Ending::Returned(tree),
+                (Err(WalkError::Limit), _) => return Err(RootError::Limit),
+                _ => {
+                    return Err(RootError::Defect(
+                        "the result is no value of the store".to_owned(),
+                    ));
+                }
+            }
+        }
+        Rooted::Failed {
+            row,
+            origin,
+            operands,
+        } => Ending::Failed(FrameFailure {
+            row,
+            origin,
+            operands,
+        }),
+        Rooted::Trap { trap, origin, .. } => {
+            Ending::Trap(FrameDiagnostic::trap(trap, origin))
+        }
+        Rooted::MemoryExhausted => Ending::MemoryExhausted,
+    };
+    let stats = ctx.stats();
+    let retained = ctx.retained().map_err(|_| {
+        RootError::Defect("the module values of the run cannot be measured".to_owned())
+    })?;
+    let counters = RootCounters {
+        yields: stats.yields,
+        peak_frames: u64::try_from(stats.max_depth).unwrap_or(u64::MAX),
+        tail_transfers: stats.tail_transfers,
+        peak_live: ctx.peak_size(),
+        live: ctx.live_size(),
+        retained,
+    };
+    Ok((ending, counters))
+}
+
+/// What the run of a root did, as the frame of a harness process says it:
+/// `root` entered in a fresh context that admits the bytes of `budget`, on a
+/// host that refuses every request. The stepper has no process, so its frame
+/// is made here, of the same parts and by the same walk as the one the
+/// harness archive writes. An assertion runs only in the body of a test: in an
+/// expression root it is a defect, as the interpreter decides.
+///
+/// # Errors
+///
+/// [`RootError::Limit`] for a result of more nodes than
+/// [`NODE_LIMIT`], and [`RootError::Defect`] for a result the store does not
+/// hold and for module values that cannot be measured.
+pub fn stepper_frame(
+    root: &Root<'_>,
+    budget: MemoryBudget,
+) -> Result<Frame, RootError> {
+    let (ending, counters) = run_root(root, budget)?;
+    let (ending, diagnostics, payload) = match ending {
+        Ending::Returned(tree) => (RootEnding::Returned, Vec::new(), Some(tree)),
+        Ending::Failed(FrameFailure { origin, .. }) => (
+            RootEnding::Trap,
+            vec![FrameDiagnostic::trap(Trap::InvalidCheckedProgram, origin)],
+            None,
+        ),
+        Ending::Trap(diagnostic) => (RootEnding::Trap, vec![diagnostic], None),
+        Ending::MemoryExhausted => (
+            RootEnding::MemoryExhausted,
+            vec![FrameDiagnostic::memory_exhausted()],
+            None,
+        ),
+    };
+    Ok(Frame {
+        root: RootKind::Expression,
+        ending,
+        diagnostics,
+        counters,
+        dispatches: Vec::new(),
+        payload,
+        tests: None,
+    })
+}
+
+/// The frame of the test table `code` holds, run on the stepper as the
+/// harness archive runs one: each of the tests `table` names, in its order,
+/// in a fresh context of its own that admits the bytes of `budget`, with
+/// `quota` checkpoints for one call of the dispatcher, whatever the test
+/// before it did.
+///
+/// # Errors
+///
+/// [`RootError::Defect`] for a test the program does not have or that takes
+/// a parameter, and as [`stepper_frame`] for each test.
+pub fn stepper_test_frame(
+    code: &Evaluator,
+    table: &[u32],
+    quota: u64,
+    budget: MemoryBudget,
+) -> Result<Frame, RootError> {
+    let mut reports = Vec::with_capacity(table.len());
+    for test in table {
+        let root = code.root_at(FuncId(*test), quota).ok_or_else(|| {
+            RootError::Defect(format!("the test function {test} is no root"))
+        })?;
+        let (ending, counters) = run_root(&root, budget)?;
+        let (ending, diagnostics, failure) = match ending {
+            Ending::Returned(_) => (TestEnding::Passed, Vec::new(), None),
+            Ending::Failed(failure) => (TestEnding::Failed, Vec::new(), Some(failure)),
+            Ending::Trap(diagnostic) => (TestEnding::Trap, vec![diagnostic], None),
+            Ending::MemoryExhausted => (
+                TestEnding::MemoryExhausted,
+                vec![FrameDiagnostic::memory_exhausted()],
+                None,
+            ),
+        };
+        reports.push(TestReport {
+            ending,
+            diagnostics,
+            counters,
+            dispatches: Vec::new(),
+            failure,
+        });
+    }
+    Ok(Frame {
+        root: RootKind::Test,
+        ending: RootEnding::Returned,
+        diagnostics: Vec::new(),
+        counters: RootCounters::default(),
+        dispatches: Vec::new(),
+        payload: None,
+        tests: Some(TestTable {
+            table: table.to_vec(),
+            reports,
+        }),
+    })
+}
+/// The diagnostic of the conformance harness for one of a frame: its code at
+/// its origin, or at no location for one without. A frame carries no message,
+/// and no comparison reads one.
+fn frame_diagnostic(diagnostic: &FrameDiagnostic) -> Diagnostic {
+    let message = "the run of the root ended here";
+    match &diagnostic.origin {
+        Some(origin) => Diagnostic::new(diagnostic.code, origin.span(), message)
+            .with_source_id(origin.source_id()),
+        None => Diagnostic::new(diagnostic.code, ByteSpan::empty_at(0), message),
+    }
+}
+
+/// Reads the frame of an expression root as the `interpret` handler reads the
+/// interpreter's run, for every executor that has a frame:
+///
+/// - a root that returned observes the `@value.v2` document of its tree,
+///   rendered by `rendering`, with the verdict of the check;
+/// - memory exhaustion is the host event, with verdict `unknown`, its
+///   diagnostic after `diagnostics`, and no document; and
+/// - a trap is a failure without a value: verdict `unknown`, the diagnostic
+///   of the trap after `diagnostics`, no host event, and no document.
+///
+/// `diagnostics` are those of the check, which the observation reports first.
+///
+/// # Errors
+///
+/// [`RootError::Frame`] for a frame of another root, one that holds a
+/// dispatch, and one whose run left more live than its module values keep;
+/// [`RootError::Misfit`] for a tree that is no value of the type of
+/// `rendering`.
+pub fn frame_observation(
+    frame: &Frame,
+    rendering: &Rendering<'_>,
+    mut diagnostics: Vec<Diagnostic>,
+) -> Result<Observation, RootError> {
+    if frame.root != RootKind::Expression {
+        return Err(RootError::Frame(format!(
+            "it is the frame of the root `{}`, and the case has an expression root",
+            frame.root.as_atom()
+        )));
+    }
+    if let Some(dispatch) = frame.dispatches.first() {
+        return Err(RootError::Frame(format!(
+            "it holds a dispatch of `{}`, and an expression root has no host",
+            dispatch.symbol
+        )));
+    }
+    // A run that did not return abandons the frames it held, so only one that
+    // returned is held to releasing all but its module values.
+    let RootCounters { live, retained, .. } = frame.counters;
+    if frame.ending == RootEnding::Returned && live != retained {
+        return Err(RootError::Frame(format!(
+            "the run left {live} bytes live, and its module values keep {retained}"
+        )));
+    }
+    let document = match (&frame.ending, &frame.payload) {
+        (RootEnding::Returned, Some(tree)) => {
+            // The index of a leaf is checked before the tree is converted.
+            rendering.leaves(tree)?;
+            Some(rendering.document(tree)?)
+        }
+        _ => None,
+    };
+    let (verdict, host_event) = match frame.ending {
+        RootEnding::Returned => (check_verdict(&diagnostics), None),
+        RootEnding::Trap => (Verdict::Unknown, None),
+        RootEnding::MemoryExhausted => (
+            Verdict::Unknown,
+            Some(DiagnosticCode::RuntimeMemoryExhausted),
+        ),
+    };
+    diagnostics.extend(frame.diagnostics.iter().map(frame_diagnostic));
+    Ok(Observation {
+        verdict,
+        host_event,
+        diagnostics: Some(diagnostics),
+        document,
+        dispatches: None,
+        process: None,
+    })
+}
+
+/// [`stepper_frame`], then [`frame_observation`].
+///
+/// # Errors
+///
+/// As the two.
+pub fn observe_root(
+    root: &Root<'_>,
+    rendering: &Rendering<'_>,
+    budget: MemoryBudget,
+    diagnostics: Vec<Diagnostic>,
+) -> Result<Observation, RootError> {
+    frame_observation(&stepper_frame(root, budget)?, rendering, diagnostics)
+}
+
+/// Lowers `program`, the checked program of an `interpret` case, for an
+/// executor, after the decision that every such executor makes first and in
+/// this order: a lowering that refuses the program, then a result type that is
+/// not converted. Nothing runs. The type table of the lowered program holds
+/// the checked result type of the root, and the index the lowering answers
+/// for it is held to that type ([`held_to`]) before any tree is converted.
+///
+/// # Errors
+///
+/// [`RootError::Refused`] and [`RootError::NotObserved`], and
+/// [`RootError::Defect`] for a lowering that fails otherwise and for an
+/// interned result type that is not the checked one.
+pub fn lowered_root(
+    program: &CheckedProgram,
+) -> Result<(vibra_exec::Program, Rendering<'_>), RootError> {
+    let (lowered, index) = lower_root(program).map_err(|error| match error {
+        LowerError::Refused(refusal, _) => RootError::Refused(refusal),
+        LowerError::LeafCount { .. } | LowerError::Malformed(_) => {
+            RootError::Defect(format!("the lowering failed: {error}"))
+        }
+    })?;
+    held_to(&lowered, index, result_type(program)?)?;
+    let rendering = Rendering::of_entry(program)?.over(&lowered);
+    Ok((lowered, rendering))
+}
+
+/// Lowers and verifies `program`, the checked program of an `interpret` case,
+/// and runs its entry as a root on the stepper, with `quota` checkpoints for
+/// one call of the dispatcher and under `budget`. `diagnostics` are those of
+/// the check, which the observation reports first.
+///
+/// # Errors
+///
+/// [`RootError::Refused`] when the lowering refuses the program and
+/// [`RootError::NotObserved`] when its result type is not converted: nothing
+/// ran. Otherwise as [`observe_root`], and [`RootError::Defect`] for a lowered
+/// program that cannot be stepped.
+pub fn run_stepper_root(
+    program: &CheckedProgram,
+    quota: u64,
+    budget: MemoryBudget,
+    diagnostics: Vec<Diagnostic>,
+) -> Result<Observation, RootError> {
+    let (lowered, rendering) = lowered_root(program)?;
+    let lowered = verified(&lowered).map_err(|error| {
+        RootError::Defect(format!("the lowered program does not verify: {error:?}"))
+    })?;
+    let code = Evaluator::from_verified(lowered).map_err(|error| {
+        RootError::Defect(format!("the stepper rejects the program: {error:?}"))
+    })?;
+    let root = code.root(quota).ok_or_else(|| {
+        RootError::Defect(
+            "the root takes a parameter, which only a launch fills".into(),
+        )
+    })?;
+    observe_root(&root, &rendering, budget, diagnostics)
+}

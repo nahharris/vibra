@@ -23,6 +23,7 @@ mod contract;
 mod ctfe;
 mod cycle;
 mod declare;
+mod depth;
 mod effects;
 mod expr;
 mod facts;
@@ -550,6 +551,23 @@ pub fn interpret(
     source: &str,
     budget: MemoryBudget,
 ) -> Interpretation {
+    let (check, program) = interpret_program(source_id, source);
+    Interpretation {
+        check,
+        run: program.map(|program| vibra_interp::run(&program, budget)),
+    }
+}
+
+/// Checks one source as [`check_source`] does and answers, with the check, the
+/// program [`interpret`] runs: the one that starts in the first function
+/// without parameters. `None` when the source is not accepted, declares no
+/// such function, or has no valid program, which the check's diagnostics then
+/// say, as they do for [`interpret`]. Nothing is run.
+#[must_use]
+pub fn interpret_program(
+    source_id: &str,
+    source: &str,
+) -> (CheckResult, Option<CheckedProgram>) {
     let mut check = check_source(source_id, source);
     let (Some(set), Some(entry)) = (check.module_set.clone(), check.entry) else {
         if !check.has_errors() {
@@ -564,13 +582,10 @@ pub fn interpret(
             check.exact.push(diagnostic.clone());
             check.diagnostics.push(diagnostic);
         }
-        return Interpretation { check, run: None };
+        return (check, None);
     };
     match CheckedProgram::for_entry(set, entry) {
-        Ok(program) => Interpretation {
-            check,
-            run: Some(vibra_interp::run(&program, budget)),
-        },
+        Ok(program) => (check, Some(program)),
         Err(error) => {
             check.diagnostics.push(
                 Diagnostic::new(
@@ -580,7 +595,7 @@ pub fn interpret(
                 )
                 .with_source_id(source_id),
             );
-            Interpretation { check, run: None }
+            (check, None)
         }
     }
 }

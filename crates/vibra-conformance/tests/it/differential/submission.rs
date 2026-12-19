@@ -11,9 +11,9 @@
 
 use std::cell::{Cell as Flag, RefCell};
 use std::convert::Infallible;
-use std::fs::File;
 
 use vibra_conformance::differential::counters;
+use vibra_conformance::process::{self, Limits};
 use vibra_exec::{FuncId, Program, verified};
 use vibra_host::launch::Watched;
 use vibra_host::trace::Phase;
@@ -204,14 +204,19 @@ fn process(
     limit: Option<u64>,
 ) -> (Ran, i32) {
     let name = format!("{name} on the executable at {quota}");
-    let ran = Command::new(executable)
-        .arg(quota.as_str())
-        .args(limit.map(|limit| limit.to_string()))
-        .stdin(File::open(world).expect("the world opens"))
-        .output()
-        .expect("the executable runs");
-    let stderr = String::from_utf8(ran.stderr).expect("the standard error is text");
-    let stdout = String::from_utf8(ran.stdout).expect("the document is text");
+    let world = std::fs::read(world).expect("the world reads");
+    let ran = process::run(
+        Command::new(executable)
+            .arg(quota.as_str())
+            .args(limit.map(|limit| limit.to_string())),
+        &world,
+        Limits::default(),
+    )
+    .unwrap_or_else(|error| panic!("{name}: {error}"));
+    assert!(ran.stdout.is_whole() && ran.stderr.is_whole(), "{name}");
+    let stderr =
+        String::from_utf8(ran.stderr.bytes).expect("the standard error is text");
+    let stdout = String::from_utf8(ran.stdout.bytes).expect("the document is text");
     let document = stdout
         .strip_suffix('\n')
         .filter(|document| !document.contains('\n') && !document.is_empty())
@@ -253,16 +258,25 @@ fn a_malformed_line_of_counters_is_no_list() {
         Ok((Some(3), vec![read(4, 100), read(6, 90)]))
     );
     assert_eq!(
-        counters("counters: the entry did not run; dispatches: []"),
+        counters("counters: the entry did not run; dispatches: []\n"),
         Ok((None, Vec::new()))
     );
+    assert_eq!(
+        counters("counters: the entry did not run; dispatches: []\r\n"),
+        Ok((None, Vec::new()))
+    );
+    // A line the process did not end is an incomplete frame, however whole its
+    // text looks.
+    let cut = counters(&format!("a diagnostic\n{line}"));
+    assert!(cut.is_err_and(|reason| reason.contains("is cut")));
     for malformed in [
         String::new(),
-        format!("{line}\n{line}"),
-        line.replace(']', ""),
-        line.replace(" 90", ""),
-        line.replace("fs.readText 6", "fs.readNothing 6"),
-        line.replace("yields 3", "yields"),
+        line.to_owned(),
+        format!("{line}\n{line}\n"),
+        format!("{}\n", line.replace(']', "")),
+        format!("{}\n", line.replace(" 90", "")),
+        format!("{}\n", line.replace("fs.readText 6", "fs.readNothing 6")),
+        format!("{}\n", line.replace("yields 3", "yields")),
     ] {
         assert!(counters(&malformed).is_err(), "{malformed}");
     }
@@ -284,7 +298,7 @@ fn a_native_run_is_held_to_its_quota() {
     let world = case.read_bytes("world.vibon").expect("the world");
     let judged = |program: &Path| {
         judge(case, Executor::Native, |_, _, quota| {
-            run_native(program, &world, quota)
+            run_native(program, &world, quota, DEFAULT_DEADLINE)
                 .map(|observation| Observed::Observation(Box::new(observation)))
         })
     };

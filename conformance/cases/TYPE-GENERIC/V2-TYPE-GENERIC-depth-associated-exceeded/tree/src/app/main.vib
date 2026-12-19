@@ -1,0 +1,17 @@
+fn main returns r: U8 do
+  let a be Hold.hold(Box(0u8)) endlet
+  return 0u8
+endfn
+interface Hold
+  type Item endtype
+  fn hold takes {x: Self} returns r: U8 do
+    let y: List(List(Item)) be [] endlet
+    return 0u8
+  endfn
+endinterface
+
+type Box of U8
+  impl Hold
+    type Item of List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(I32)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) endtype
+  endimpl
+endtype

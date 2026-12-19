@@ -1,0 +1,83 @@
+   Compiling cranelift-assembler-x64 v0.136.2
+   Compiling cranelift-codegen v0.136.2
+    Checking vibra-lower v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-lower)
+   Compiling synstructure v0.13.2
+   Compiling serde_derive v1.0.229
+   Compiling zerovec-derive v0.11.6
+    Checking cranelift-entity v0.136.2
+   Compiling displaydoc v0.2.7
+   Compiling ref-cast v1.0.27
+   Compiling ref-cast-impl v1.0.27
+   Compiling ahash v0.8.12
+    Checking regex-automata v0.4.18
+    Checking num-integer v0.1.47
+    Checking zerocopy v0.8.56
+    Checking num-complex v0.4.6
+   Compiling unicode-general-category v1.1.0
+    Checking outref v0.5.2
+    Checking vibra-host v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-host)
+    Checking vibra-resolve v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-resolve)
+    Checking parking_lot v0.12.5
+    Checking vsimd v0.8.0
+    Checking lazy_static v1.5.0
+    Checking num-cmp v0.1.0
+    Checking base64 v0.22.1
+    Checking cranelift-bforest v0.136.2
+    Checking bytecount v0.6.9
+    Checking winnow v1.0.4
+    Checking serde_spanned v1.1.1
+    Checking num-bigint v0.4.8
+    Checking num-iter v0.1.46
+    Checking toml_datetime v1.1.1+spec-1.1.0
+    Checking uuid-simd v0.8.0
+    Checking toml_writer v1.1.2+spec-1.1.0
+    Checking vibra-actors v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-actors)
+    Checking vibra-fs-scope v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-fs-scope)
+    Checking toml_parser v1.1.3+spec-1.1.0
+    Checking vibra-interp v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-interp)
+    Checking vibra-exec v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-exec)
+    Checking vibra-fmt v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-fmt)
+    Checking vibra-native v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-native)
+    Checking vibra-nexus v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-nexus)
+    Checking vibra-types v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-types)
+    Checking toml v1.1.4+spec-1.1.0
+    Checking vibra-syntax v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-syntax)
+    Checking num-rational v0.4.2
+    Checking vibra-ir v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-ir)
+    Checking vibra-nexus-bridge v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-nexus-bridge)
+    Checking vibra-nexus-eval v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-nexus-eval)
+    Checking regex v1.13.1
+    Checking num v0.4.3
+    Checking fancy-regex v0.16.2
+    Checking vibra-diagnostics v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-diagnostics)
+    Checking fraction v0.15.4
+   Compiling zerofrom-derive v0.1.7
+   Compiling yoke-derive v0.8.2
+    Checking vibra-workspace v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-workspace)
+    Checking serde v1.0.229
+    Checking fluent-uri v0.4.1
+    Checking email_address v0.2.9
+    Checking zerofrom v0.1.8
+    Checking yoke v0.8.3
+    Checking zerovec v0.11.8
+    Checking zerotrie v0.2.5
+    Checking referencing v0.35.0
+    Checking tinystr v0.8.4
+    Checking potential_utf v0.1.6
+    Checking icu_collections v2.3.0
+    Checking icu_locale_core v2.3.0
+    Checking icu_provider v2.3.1
+    Checking icu_normalizer v2.3.0
+    Checking icu_properties v2.3.0
+    Checking idna_adapter v1.2.2
+    Checking idna v1.1.0
+    Checking jsonschema v0.35.0
+    Checking vibra-schema v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-schema)
+    Checking vibra-cli v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-cli)
+    Checking cranelift-module v0.136.2
+    Checking cranelift-frontend v0.136.2
+    Checking cranelift-object v0.136.2
+    Checking vibra-codegen v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-codegen)
+    Checking vibra-build v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-build)
+    Checking vibra-conformance v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-conformance)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 57.54s

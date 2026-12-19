@@ -33,7 +33,7 @@ use crate::generated::Generated;
 /// The diagnostic of a descriptor the runtime refuses at admission
 /// (`docs/spec/07-diagnostics-and-conformance.md`: "an artifact whose ABI,
 /// registry, or identities the runtime cannot admit").
-const INCOMPATIBLE_ARTIFACT: &str = "@tool.incompatibleArtifact";
+pub(crate) const INCOMPATIBLE_ARTIFACT: &str = "@tool.incompatibleArtifact";
 
 /// The memory a native program's context may hold: the budget the `vibra`
 /// binary gives the interpreter (`MEMORY_BUDGET` of `vibra-cli`). The limit

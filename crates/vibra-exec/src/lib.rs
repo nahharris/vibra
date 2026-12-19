@@ -44,10 +44,12 @@
 //! it compares [`Program::kinds`] with its own list of kinds first.
 //!
 //! This crate knows no value layout, no runtime, and no target. It depends on
-//! `vibra-ir` for source origins, the traps, and the closed registries only.
+//! `vibra-ir` for source origins, the traps, the closed registries, and the
+//! checked types and entity references a [`Program`]'s type table describes.
 
 mod kinds;
 mod text;
+mod types;
 mod verify;
 
 use std::collections::BTreeSet;
@@ -57,6 +59,10 @@ use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
 use vibra_ir::{SourceOrigin, Trap};
 
 pub use kinds::{InstKind, RULES};
+pub use types::{
+    MAX_RESOLVED_NODES, MAX_TYPE_DEPTH, MAX_TYPE_PARAMS, ResolveError, TypeForm,
+    TypeHead, TypeInterner, TypeNode, TypeRef, resolve_type,
+};
 pub use verify::{
     ExpectedClass, ValueClass, Verified, VerifyError, VerifyErrorKind, verified, verify,
 };
@@ -73,6 +79,9 @@ pub use verify::{
 pub const INTRINSIC_ROWS: &[CompilerIntrinsic] = &[
     CompilerIntrinsic::FsValidNames,
     CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Equal),
+    CompilerIntrinsic::AssertTrue,
+    CompilerIntrinsic::AssertFalse,
+    CompilerIntrinsic::AssertEqual,
 ];
 
 /// What [`verify`] requires of an [`Inst::Intrinsic`] over one row of
@@ -89,12 +98,27 @@ pub struct IntrinsicRule {
 /// The rule of `row`, and `None` for a row outside [`INTRINSIC_ROWS`].
 ///
 /// A `Bool` is an `I32` cell holding `0` or `1`, a `U8` an `I32` cell holding
-/// the value zero-extended, and a `List` a reference.
+/// the value zero-extended, a `Void` the `I32` zero, and a `List` a reference.
+///
+/// The three assertion rows end the running test when they do not hold, and
+/// answer `Void` when they do. `assert.equal` compares two values of one
+/// checked type, which may be of any class but a plan.
 #[must_use]
 pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
     const BYTE: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I32);
     const BOOL: ValueClass = ValueClass::Scalar(ScalarClass::I32);
+    const VOID: ValueClass = ValueClass::Scalar(ScalarClass::I32);
     match row {
+        CompilerIntrinsic::AssertTrue | CompilerIntrinsic::AssertFalse => {
+            Some(IntrinsicRule {
+                operands: &[BYTE],
+                result: VOID,
+            })
+        }
+        CompilerIntrinsic::AssertEqual => Some(IntrinsicRule {
+            operands: &[ExpectedClass::Value, ExpectedClass::Value],
+            result: VOID,
+        }),
         CompilerIntrinsic::FsValidNames => Some(IntrinsicRule {
             operands: &[ExpectedClass::Ref],
             result: BOOL,
@@ -460,6 +484,15 @@ pub enum Inst {
         /// Consumed operands, in parameter order.
         captures: Vec<Slot>,
     },
+    /// Writes the descriptor of a closed type: a cell of its own class that
+    /// holds the index of the node, which only this instruction writes.
+    Type {
+        /// The slot written.
+        dst: Slot,
+        /// The node of [`Program::types`], from which no parameter is
+        /// reachable.
+        ty: TypeRef,
+    },
 }
 
 /// What a call invokes.
@@ -682,6 +715,11 @@ pub struct Program {
     pub constants: Vec<Constant>,
     /// The origin table: ordinal `n` is `origins[n - 1]`.
     pub origins: Vec<SourceOrigin>,
+    /// The type table: the nodes, in index order. Rule VT1 of [`verify`]
+    /// holds it to the canonical rules.
+    pub types: Vec<TypeNode>,
+    /// The head rows the nodes of [`Program::types`] name, in index order.
+    pub type_heads: Vec<TypeHead>,
 }
 
 impl Program {
@@ -696,6 +734,8 @@ impl Program {
             globals: Vec::new(),
             constants: Vec::new(),
             origins: Vec::new(),
+            types: Vec::new(),
+            type_heads: Vec::new(),
         }
     }
 
@@ -727,6 +767,40 @@ impl Program {
         self
     }
 
+    /// This program with `types` as its type table and `heads` as the head
+    /// rows its nodes name: what [`TypeInterner::finish`] answers.
+    #[must_use]
+    pub fn with_types(mut self, types: Vec<TypeNode>, heads: Vec<TypeHead>) -> Self {
+        self.types = types;
+        self.type_heads = heads;
+        self
+    }
+
+    /// The node a type index names.
+    #[must_use]
+    pub fn type_node(&self, id: TypeRef) -> Option<&TypeNode> {
+        self.types.get(id.index())
+    }
+
+    /// For each node of the type table, in index order, its arity: one more
+    /// than the highest parameter position reachable from it, and zero for a
+    /// closed node. A component that does not precede its node, which rule
+    /// VT1 of [`verify`] refuses, counts as closed.
+    #[must_use]
+    pub fn type_arities(&self) -> Vec<u32> {
+        types::arities(&self.types)
+    }
+
+    /// The type the node `id` of the type table describes.
+    ///
+    /// # Errors
+    ///
+    /// As [`resolve_type`]. None for a node of a verified program whose type
+    /// has at most [`MAX_RESOLVED_NODES`] nodes.
+    pub fn resolve_type(&self, id: TypeRef) -> Result<vibra_ir::Type, ResolveError> {
+        resolve_type(id, |node| self.type_node(node), &self.type_heads)
+    }
+
     /// The function an ID names.
     #[must_use]
     pub fn function(&self, id: FuncId) -> Option<&Function> {
@@ -741,13 +815,16 @@ impl Program {
     }
 
     /// The kinds the program holds: the kind of each instruction and of each
-    /// terminator, [`InstKind::Await`] for plan callees, and
-    /// [`InstKind::EntryParams`] for entry parameters, in the order of
+    /// terminator, [`InstKind::Await`] for plan callees,
+    /// [`InstKind::EntryParams`] for entry parameters, and
+    /// [`InstKind::Types`] for a type table, in the order of
     /// [`InstKind::ALL`].
     #[must_use]
     pub fn kinds(&self) -> BTreeSet<InstKind> {
         let entry_params =
             (!self.entry_params.is_empty()).then_some(InstKind::EntryParams);
+        let types = (!self.types.is_empty() || !self.type_heads.is_empty())
+            .then_some(InstKind::Types);
         self.functions
             .iter()
             .flat_map(|function| &function.blocks)
@@ -760,6 +837,7 @@ impl Program {
                     .chain(block.term.is_await().then_some(InstKind::Await))
             })
             .chain(entry_params)
+            .chain(types)
             .collect()
     }
 

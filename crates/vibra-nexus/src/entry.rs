@@ -10,6 +10,10 @@
 //! The entry's result is `ExitCode`, a wrapper over `U8`, and the entry
 //! returns it as any function does: a wrapper object whose one cell is the
 //! code. [`Run`] reads the code and releases the wrapper.
+//!
+//! A [`Root`] is what a harness runs instead: a function without parameters
+//! whose result, of any type, is handed back as the cell it is. The system
+//! entry is unchanged by it.
 
 use std::convert::Infallible;
 
@@ -17,7 +21,7 @@ use vibra_ir::arena::{class, kind};
 use vibra_ir::authority::{Entered, Entry, GrantToken, HostContext};
 use vibra_ir::{SourceOrigin, Trap};
 
-use crate::{Code, Context, Halt, Outcome, run};
+use crate::{Cell, Code, Context, Halt, Outcome, TypeTable, run};
 
 /// One parameter of a program's entry: the leaf of the launch plan it is
 /// bound to, spelled as a binding spells it.
@@ -55,6 +59,9 @@ pub struct Run<'c> {
     pub params: &'c [EntryParam],
     /// The origin table: a trap's origin ordinal `n` names `origins[n - 1]`.
     pub origins: &'c [SourceOrigin],
+    /// The type table of the program, installed in the context before the
+    /// first step.
+    pub types: &'c TypeTable,
 }
 
 impl std::fmt::Debug for Run<'_> {
@@ -106,27 +113,54 @@ impl Run<'_> {
         bindings: &[(String, Option<GrantToken>)],
         first_invocation: u64,
     ) -> Entered {
+        match self.complete(ctx, bindings, first_invocation) {
+            Ok(()) => returned(ctx),
+            Err(stopped) => stopped,
+        }
+    }
+
+    /// Fills the frame and steps the code to its end, which leaves the result
+    /// in the context. The error is the ending of a run that did not complete:
+    /// a trap or memory exhaustion.
+    fn complete(
+        &self,
+        ctx: &mut Context<'_>,
+        bindings: &[(String, Option<GrantToken>)],
+        first_invocation: u64,
+    ) -> Result<(), Entered> {
         let outcome = match self.fill(ctx, bindings, first_invocation) {
             Ok(()) => self.dispatch(ctx),
             Err(Unfilled::Unbound(leaf)) => {
-                return Entered::Trap {
+                return Err(Entered::Trap {
                     trap: Trap::InvalidHostValue,
                     origin: None,
                     message: format!("startup bound no grant for the leaf `{leaf}`"),
-                };
+                });
             }
             Err(Unfilled::Halt(Halt::Exhausted)) => Outcome::MemoryExhausted,
             Err(Unfilled::Halt(Halt::Trap)) => Outcome::Trapped(recorded(ctx)),
+            Err(Unfilled::Halt(Halt::Failed)) => Outcome::Failed,
         };
         match outcome {
-            Outcome::Completed => returned(ctx),
-            Outcome::Trapped(trap) => Entered::Trap {
+            Outcome::Completed => Ok(()),
+            // Only a test holds an assertion, and the checker admits no test
+            // as the entry of a program. A [`Root`] reads the failure itself.
+            Outcome::Failed => Err(Entered::Trap {
+                trap: Trap::InvalidCheckedProgram,
+                origin: ctx
+                    .failure()
+                    .and_then(|failure| self.origin(failure.origin)),
+                message: "an assertion ran outside the body of a test".to_owned(),
+            }),
+            Outcome::Trapped(trap) => Err(Entered::Trap {
                 trap: trap.trap,
                 origin: self.origin(trap.origin),
                 message: format!("the program stopped with `{}`", trap.trap.atom()),
-            },
+            }),
             // The dispatch loop answers no yield.
-            Outcome::MemoryExhausted | Outcome::Yielded => Entered::MemoryExhausted,
+            Outcome::MemoryExhausted | Outcome::Yielded => {
+                Err(Entered::MemoryExhausted)
+            }
         }
     }
 
@@ -141,6 +175,7 @@ impl Run<'_> {
     ) -> Result<(), Unfilled> {
         ctx.record_startup_reads(first_invocation)?;
         ctx.set_origins(self.origins)?;
+        ctx.set_types(self.types)?;
         ctx.enter(self.entry, self.slots)?;
         for (slot, param) in (0_u32..).zip(self.params) {
             let bound = bindings
@@ -227,6 +262,133 @@ fn returned(ctx: &mut Context<'_>) -> Entered {
     }
 }
 
+/// A root of a harness: a function without parameters whose result is handed
+/// to whoever ran it, at whatever type it has.
+///
+/// It is beside [`Run`] and no part of it: the entry of a program keeps
+/// `ExitCode` as its only result, and a root is never entered through
+/// [`Entry`]. The two share the frame, the dispatch loop, the origin table and
+/// the endings of a run that did not complete.
+#[derive(Clone, Copy)]
+pub struct Root<'c> {
+    /// What executes the program's blocks.
+    pub code: &'c dyn Code,
+    /// The root function, which takes no parameter.
+    pub function: u32,
+    /// The slots of its frame.
+    pub slots: u32,
+    /// The checkpoints of one call of the dispatcher, as for [`Run::quota`].
+    pub quota: u64,
+    /// The module values of the program.
+    pub globals: u32,
+    /// The origin table, as for [`Run::origins`].
+    pub origins: &'c [SourceOrigin],
+    /// The type table, as for [`Run::types`].
+    pub types: &'c TypeTable,
+}
+
+impl std::fmt::Debug for Root<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Root")
+            .field("function", &self.function)
+            .field("slots", &self.slots)
+            .field("quota", &self.quota)
+            .field("globals", &self.globals)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The four endings of a [`Root`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Rooted {
+    /// The root returned this cell, which its caller now owns: it reads the
+    /// value in the store of the context and then drops the cell there.
+    Returned(Cell),
+    /// An assertion did not hold, which ends the root of a test: the row, the
+    /// origin of its call, and the trees of the two operands of `assert.equal`,
+    /// expected first.
+    Failed {
+        /// The assertion row.
+        row: vibra_ir::external::CompilerIntrinsic,
+        /// Where the assertion was called, when known.
+        origin: Option<SourceOrigin>,
+        /// The operands of `assert.equal`; `None` for the other two rows.
+        operands: Option<(crate::tree::Tree, crate::tree::Tree)>,
+    },
+    /// A trap.
+    Trap {
+        /// The trap.
+        trap: Trap,
+        /// The failing operation, when known.
+        origin: Option<SourceOrigin>,
+        /// What the run found, for a person.
+        message: String,
+    },
+    /// Memory exhaustion, a host event.
+    MemoryExhausted,
+}
+
+impl Root<'_> {
+    /// Runs the root in `ctx`, a fresh context of [`Root::globals`] module
+    /// values, as the invocation one.
+    ///
+    /// Whatever the ending, the context then holds no frame: a run that
+    /// stopped releases the frames it left, so that
+    /// [`Context::live_size`] is [`Context::retained`] once the caller has
+    /// dropped a returned cell.
+    pub fn enter_in(&self, ctx: &mut Context<'_>) -> Rooted {
+        let run = Run {
+            code: self.code,
+            entry: self.function,
+            slots: self.slots,
+            quota: self.quota,
+            // The limit is the context's, which the caller made.
+            limit: 0,
+            globals: self.globals,
+            params: &[],
+            origins: self.origins,
+            types: self.types,
+        };
+        let stopped = match run.complete(ctx, &[], 1) {
+            Ok(()) => return Rooted::Returned(ctx.take_result()),
+            Err(stopped) => stopped,
+        };
+        let unwound = ctx.unwind();
+        // A failure halts at once, so a recorded one is what stopped the root.
+        if let (Some(failure), Ok(())) = (ctx.failure().cloned(), &unwound) {
+            return Rooted::Failed {
+                row: failure.row,
+                origin: run.origin(failure.origin),
+                operands: failure.operands,
+            };
+        }
+        match (stopped, unwound) {
+            (
+                Entered::Trap {
+                    trap,
+                    origin,
+                    message,
+                },
+                _,
+            ) => Rooted::Trap {
+                trap,
+                origin,
+                message,
+            },
+            (Entered::MemoryExhausted, Ok(())) => Rooted::MemoryExhausted,
+            // A run that did not complete answers no code, and releasing a
+            // frame reserves nothing.
+            (Entered::MemoryExhausted | Entered::Returned(_), _) => Rooted::Trap {
+                trap: Trap::InvalidCheckedProgram,
+                origin: None,
+                message: "the frames of a root that stopped were not released"
+                    .to_owned(),
+            },
+        }
+    }
+}
+
 impl Entry for Run<'_> {
     type Other = Infallible;
 
@@ -254,7 +416,7 @@ mod tests {
     use vibra_ir::external::host::TestWorldOp;
 
     use super::*;
-    use crate::{Cell, Step, UNBOUNDED};
+    use crate::{Step, UNBOUNDED};
 
     /// A host that grants nothing and counts what it is asked.
     #[derive(Default)]
@@ -314,6 +476,7 @@ mod tests {
                 Ok(false) => Step::Continue,
                 Err(Halt::Trap) => Step::Trap,
                 Err(Halt::Exhausted) => Step::Exhausted,
+                Err(Halt::Failed) => Step::Failed,
             }
         }
     }
@@ -328,6 +491,7 @@ mod tests {
             globals: 0,
             params,
             origins: &[],
+            types: TypeTable::empty(),
         }
     }
 
@@ -380,6 +544,141 @@ mod tests {
 
     const fn recorded(trap: Trap) -> Option<crate::Trap> {
         Some(crate::Trap { trap, origin: 0 })
+    }
+
+    /// The context of a run holds the run's type table before the first
+    /// step, and a root's does too.
+    #[test]
+    fn the_type_table_is_installed_before_the_first_step() {
+        use std::cell::Cell as Seen;
+
+        use crate::types::{TypeNode, form};
+
+        let node = |form, first, count| TypeNode {
+            form,
+            head: 0,
+            first,
+            count,
+        };
+        let nodes = vec![node(form::I32, 0, 0), node(form::LIST, 0, 1)];
+        let table = TypeTable::new(nodes, vec![0]).unwrap();
+        let steps = Seen::new(0_u32);
+        let code = Hand {
+            end: |ctx: &mut Context<'_>| {
+                assert_eq!(ctx.types(), &table, "at step {}", steps.get());
+                steps.set(steps.get() + 1);
+                exit_code_of(ctx, 0)
+            },
+        };
+        let mut run = run_of(&code, &[]);
+        run.types = &table;
+        let mut host = Refusing::default();
+        let mut ctx = Context::new(LIMIT, 0, &mut host);
+        assert!(ctx.types().is_empty(), "a new context holds no type");
+        assert_eq!(run.enter_in(&mut ctx, &[]), Entered::Returned(0));
+        assert_eq!(steps.get(), 1);
+        assert_eq!(ctx.types(), &table);
+    }
+
+    /// The table of `I32`, `List(I32)`, a parameter and a list of it.
+    fn descriptor_table() -> TypeTable {
+        use crate::types::form;
+        let node = |form, first, count| crate::TypeNode {
+            form,
+            head: 0,
+            first,
+            count,
+        };
+        TypeTable::new(
+            vec![
+                node(form::I32, 0, 0),
+                node(form::LIST, 0, 1),
+                node(form::PARAM, 1, 0),
+                node(form::LIST, 1, 1),
+            ],
+            vec![0, 2],
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_descriptor_names_a_closed_node_and_is_a_scalar_for_every_transfer() {
+        let table = descriptor_table();
+        assert!(table.is_closed(0) && table.is_closed(1));
+        assert!(!table.is_closed(2) && !table.is_closed(3) && !table.is_closed(4));
+        let mut host = Refusing::default();
+        let mut ctx = Context::new(LIMIT, 0, &mut host);
+        ctx.set_types(&table).unwrap();
+        ctx.enter(0, 4).unwrap();
+        let frames = ctx.live_size();
+        ctx.type_descriptor(0, 1).unwrap();
+        let descriptor = ctx.slot(0).unwrap();
+        assert_eq!((descriptor.class, descriptor.bits), (class::TYPE, 1));
+        assert_eq!(descriptor.as_type(), Some(1));
+        assert_eq!(descriptor.as_ref(), None);
+        // It copies, moves and drops as a scalar: nothing is counted.
+        ctx.copy(1, 0).unwrap();
+        ctx.move_slot(2, 1).unwrap();
+        assert_eq!(ctx.slot(1), Ok(Cell::EMPTY));
+        assert_eq!(ctx.slot(2), Ok(descriptor));
+        ctx.drop_slot(2).unwrap();
+        assert_eq!(ctx.live_size(), frames);
+        // An object holds one in a cell and reads it back.
+        ctx.copy(1, 0).unwrap();
+        ctx.build(2, kind::TUPLE, 0, &[1]).unwrap();
+        ctx.cell(3, 2, 0).unwrap();
+        assert_eq!(ctx.slot(3), Ok(descriptor));
+        ctx.drop_slot(3).unwrap();
+        ctx.drop_slot(2).unwrap();
+        assert_eq!(ctx.live_size(), frames);
+        assert_eq!(ctx.ret(0), Ok(true));
+        assert_eq!(ctx.result(), descriptor);
+        assert_eq!(ctx.live_size(), 0);
+        assert_eq!(ctx.trap_record(), None);
+    }
+
+    #[test]
+    fn a_descriptor_past_the_table_or_of_an_open_node_is_the_defect_trap() {
+        let defect = recorded(Trap::InvalidCheckedProgram);
+        // Past the table, a parameter, a node that reaches one, and any
+        // index of a context without a table.
+        for (table, index) in [
+            (Some(descriptor_table()), 4),
+            (Some(descriptor_table()), u32::MAX),
+            (Some(descriptor_table()), 2),
+            (Some(descriptor_table()), 3),
+            (None, 0),
+        ] {
+            let mut host = Refusing::default();
+            let mut ctx = Context::new(LIMIT, 0, &mut host);
+            if let Some(table) = &table {
+                ctx.set_types(table).unwrap();
+            }
+            ctx.enter(0, 1).unwrap();
+            assert_eq!(ctx.type_descriptor(0, index), Err(Halt::Trap), "{index}");
+            assert_eq!(ctx.trap_record(), defect);
+            assert_eq!(ctx.slot(0), Ok(Cell::EMPTY), "nothing was written");
+        }
+    }
+
+    #[test]
+    fn a_scalar_is_of_a_scalar_class_and_never_a_descriptor_or_a_reference() {
+        for refused in [class::TYPE, class::REF, 6, u8::MAX] {
+            let mut host = Refusing::default();
+            let mut ctx = Context::new(LIMIT, 0, &mut host);
+            ctx.set_types(&descriptor_table()).unwrap();
+            ctx.enter(0, 1).unwrap();
+            assert_eq!(ctx.scalar(0, refused, 0), Err(Halt::Trap), "{refused}");
+            assert_eq!(ctx.trap_record(), recorded(Trap::InvalidCheckedProgram));
+            assert_eq!(ctx.slot(0), Ok(Cell::EMPTY));
+        }
+        let mut host = Refusing::default();
+        let mut ctx = Context::new(LIMIT, 0, &mut host);
+        ctx.enter(0, 1).unwrap();
+        for accepted in [class::I32, class::I64, class::F32, class::F64] {
+            ctx.scalar(0, accepted, 3).unwrap();
+            ctx.drop_slot(0).unwrap();
+        }
     }
 
     #[test]
@@ -736,6 +1035,276 @@ mod tests {
                 Ok(2)
             });
             assert_eq!(trap_of(&entered), defect, "an object of kind {other}");
+        }
+    }
+
+    fn root_of(code: &dyn Code) -> Root<'_> {
+        Root {
+            code,
+            function: 0,
+            slots: 4,
+            quota: UNBOUNDED,
+            globals: 0,
+            origins: &[],
+            types: TypeTable::empty(),
+        }
+    }
+
+    /// The ending of a root whose one step is `end` under `limit`, what the
+    /// store says of a returned cell, and the bytes left live once that cell
+    /// is dropped.
+    fn rooted(
+        limit: u64,
+        end: impl Fn(&mut Context<'_>) -> Result<u32, Halt>,
+    ) -> (Rooted, Option<crate::tree::Tree>, u64) {
+        let code = Hand { end };
+        let mut host = Refusing::default();
+        let mut ctx = Context::new(limit, 0, &mut host);
+        let ended = root_of(&code).enter_in(&mut ctx);
+        let tree = match &ended {
+            Rooted::Returned(cell) => {
+                let tree =
+                    crate::tree::walk(ctx.store(), *cell, crate::tree::NODE_LIMIT)
+                        .unwrap();
+                ctx.store().drop_cell(*cell).unwrap();
+                Some(tree)
+            }
+            _ => None,
+        };
+        assert_eq!(ctx.depth(), 0, "a root leaves no frame");
+        assert_eq!(ctx.result(), Cell::EMPTY, "the context keeps no result");
+        assert_eq!(Ok(ctx.live_size()), ctx.retained());
+        (ended, tree, ctx.live_size())
+    }
+
+    #[test]
+    fn a_root_hands_back_a_result_that_is_no_exit_code_and_the_entry_still_traps() {
+        use crate::tree::Node;
+
+        type End = fn(&mut Context<'_>) -> Result<u32, Halt>;
+        let scalar: End = |ctx| {
+            ctx.scalar(1, class::I32, 7)?;
+            Ok(1)
+        };
+        let text: End = |ctx| {
+            ctx.constant_text(1, kind::STR, "seven")?;
+            Ok(1)
+        };
+        let void: End = |_| Ok(3);
+        let wrapped: End = |ctx| exit_code_of(ctx, 7);
+        let defect = Some((Trap::InvalidCheckedProgram, None));
+        for (end, node, is_code) in [
+            (
+                scalar,
+                Node::Scalar {
+                    class: class::I32,
+                    bits: 7,
+                },
+                false,
+            ),
+            (
+                text,
+                Node::Text {
+                    kind: kind::STR,
+                    text: "seven".to_owned(),
+                },
+                false,
+            ),
+            (
+                void,
+                Node::Scalar {
+                    class: class::I32,
+                    bits: 0,
+                },
+                false,
+            ),
+            // An `ExitCode` is to a root a wrapper like any other.
+            (
+                wrapped,
+                Node::Object {
+                    kind: kind::WRAPPER,
+                    variant: 0,
+                    cells: 1..2,
+                },
+                true,
+            ),
+        ] {
+            let (ended, tree, live) = rooted(LIMIT, end);
+            assert!(matches!(ended, Rooted::Returned(_)), "{ended:?}");
+            assert_eq!(tree.unwrap().node(0), Some(&node));
+            assert_eq!(live, 0);
+            let (entered, _) = ending(end);
+            if is_code {
+                assert_eq!(entered, Entered::Returned(7));
+            } else {
+                assert_eq!(trap_of(&entered), defect, "{node:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_root_that_stops_answers_the_ending_and_releases_its_frames() {
+        // A trap, with what the frame held.
+        let (trapped, _, live) = rooted(LIMIT, |ctx| {
+            ctx.constant_text(1, kind::STR, "held")?;
+            Err(ctx.trap(Trap::InvalidHostValue, 0))
+        });
+        assert_eq!(
+            trapped,
+            Rooted::Trap {
+                trap: Trap::InvalidHostValue,
+                origin: None,
+                message: format!(
+                    "the program stopped with `{}`",
+                    Trap::InvalidHostValue.atom()
+                ),
+            }
+        );
+        assert_eq!(live, 0);
+        // A limit that admits the frame and not the value built in it.
+        let (exhausted, _, live) = rooted(256, |ctx| {
+            ctx.constant_text(1, kind::STR, "held")?;
+            ctx.constant_text(2, kind::STR, &"x".repeat(1024))?;
+            Ok(2)
+        });
+        assert_eq!(exhausted, Rooted::MemoryExhausted);
+        assert_eq!(live, 0);
+        // A limit that does not admit the frame.
+        let (unentered, _, live) = rooted(0, |_| Ok(0));
+        assert_eq!(unentered, Rooted::MemoryExhausted);
+        assert_eq!(live, 0);
+    }
+
+    #[test]
+    fn a_root_steps_at_any_quota_to_the_same_ending() {
+        use std::cell::Cell as Counter;
+
+        /// Three checkpoints, then the result or a trap.
+        struct Stepped<'a> {
+            steps: &'a Counter<u32>,
+            trap: bool,
+        }
+
+        impl Code for Stepped<'_> {
+            fn step(&self, ctx: &mut Context<'_>) -> Step {
+                self.steps.set(self.steps.get() + 1);
+                if self.steps.get() < 4 {
+                    return Step::Continue;
+                }
+                if self.trap {
+                    let _ = ctx.trap(Trap::InvalidCheckedProgram, 0);
+                    return Step::Trap;
+                }
+                let done = ctx.scalar(0, class::I32, 9).and_then(|()| ctx.ret(0));
+                assert_eq!(done, Ok(true));
+                Step::Done
+            }
+        }
+
+        for quota in [0, 1, 2, UNBOUNDED] {
+            for trap in [false, true] {
+                let steps = Counter::new(0);
+                let code = Stepped {
+                    steps: &steps,
+                    trap,
+                };
+                let root = Root {
+                    quota,
+                    ..root_of(&code)
+                };
+                let mut host = Refusing::default();
+                let mut ctx = Context::new(LIMIT, 0, &mut host);
+                let ended = root.enter_in(&mut ctx);
+                assert_eq!(steps.get(), 4, "quota {quota}");
+                let yields = match quota {
+                    UNBOUNDED => 0,
+                    2 => 1,
+                    _ => 3,
+                };
+                assert_eq!(ctx.stats().yields, yields, "quota {quota}");
+                if trap {
+                    assert_eq!(
+                        ended,
+                        Rooted::Trap {
+                            trap: Trap::InvalidCheckedProgram,
+                            origin: None,
+                            message: format!(
+                                "the program stopped with `{}`",
+                                Trap::InvalidCheckedProgram.atom()
+                            ),
+                        }
+                    );
+                } else {
+                    assert_eq!(ended, Rooted::Returned(Cell::i32(9)));
+                }
+                assert_eq!(ctx.live_size(), 0);
+                assert_eq!(host.requests, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn a_module_value_is_what_a_root_leaves_live() {
+        /// Reads module value 0, whose initializer is function 1, and returns
+        /// it. With `stop`, traps inside the initializer.
+        struct Reading {
+            stop: bool,
+        }
+
+        impl Code for Reading {
+            fn step(&self, ctx: &mut Context<'_>) -> Step {
+                let done = match (ctx.function(), ctx.resume()) {
+                    (Ok(0), Ok(0)) => ctx.global(0, 1, 2, 1, 1).map(|_| false),
+                    (Ok(0), Ok(1)) => ctx.ret(1),
+                    (Ok(1), _) if self.stop => {
+                        Err(ctx.trap(Trap::InvalidCheckedProgram, 0))
+                    }
+                    (Ok(1), _) => ctx
+                        .constant_text(0, kind::STR, "kept")
+                        .and_then(|()| ctx.ret(0)),
+                    _ => Err(Halt::Trap),
+                };
+                match done {
+                    Ok(true) => Step::Done,
+                    Ok(false) => Step::Continue,
+                    Err(Halt::Trap) => Step::Trap,
+                    Err(Halt::Exhausted) => Step::Exhausted,
+                    Err(Halt::Failed) => Step::Failed,
+                }
+            }
+        }
+
+        let kept = {
+            let mut store = crate::Store::new(LIMIT);
+            store.new_text(kind::STR, "kept").unwrap();
+            store.live_size()
+        };
+        assert!(kept > 0);
+        for stop in [false, true] {
+            let code = Reading { stop };
+            let root = Root {
+                globals: 1,
+                ..root_of(&code)
+            };
+            let mut host = Refusing::default();
+            let mut ctx = Context::new(LIMIT, 1, &mut host);
+            let ended = root.enter_in(&mut ctx);
+            if stop {
+                assert!(matches!(ended, Rooted::Trap { .. }), "{ended:?}");
+                assert_eq!(ctx.retained(), Ok(0));
+                assert_eq!(ctx.live_size(), 0);
+                continue;
+            }
+            assert!(matches!(ended, Rooted::Returned(_)), "{ended:?}");
+            let Rooted::Returned(cell) = ended else {
+                continue;
+            };
+            // The module value and the result are one block, held twice.
+            assert_eq!(ctx.retained(), Ok(kept));
+            assert_eq!(ctx.live_size(), kept);
+            ctx.store().drop_cell(cell).unwrap();
+            assert_eq!(ctx.retained(), Ok(kept));
+            assert_eq!(ctx.live_size(), kept);
         }
     }
 

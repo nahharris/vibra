@@ -1,0 +1,3 @@
+let message: Str visibility @public be greetingText endlet
+
+let greetingText: Str be "hello\n" endlet

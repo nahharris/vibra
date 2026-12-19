@@ -5,7 +5,7 @@
 
 use crate::abi::{
     NexusContext, STATUS_WAIT, VibraConstant, VibraFunction, VibraParam, VibraProgram,
-    VibraTable,
+    VibraTable, VibraType,
 };
 use crate::admission::{Admitted, Refusal, admit};
 
@@ -36,6 +36,10 @@ pub struct OwnedProgram {
     pub launch_record: Vec<u8>,
     /// The entry's parameters, each with its leaf in place of its table.
     pub params: Vec<(VibraParam, Vec<u8>)>,
+    /// The nodes of the type table.
+    pub types: Vec<VibraType>,
+    /// The component lists of the nodes, end to end.
+    pub type_components: Vec<u32>,
 }
 
 /// The step of every function of an admitted [`OwnedProgram`]: it does
@@ -93,6 +97,8 @@ impl OwnedProgram {
             origins: VibraTable::new(&self.origins),
             launch_record: VibraTable::new(&self.launch_record),
             params: VibraTable::new(&params),
+            types: VibraTable::new(&self.types),
+            type_components: VibraTable::new(&self.type_components),
             ..self.head
         };
         // SAFETY: every table of `program`, and every string a row of one

@@ -27,6 +27,7 @@ mod inst_kinds;
 mod intrinsic;
 mod kinds;
 mod text;
+mod types;
 
 fn scalar(dst: u32, bits: u64) -> Inst {
     Inst::Scalar {

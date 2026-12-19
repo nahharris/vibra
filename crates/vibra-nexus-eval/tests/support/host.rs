@@ -287,7 +287,7 @@ impl Scenario {
         let eval = Evaluator::new(&program).unwrap();
         assert_eq!(eval.requirements().host_symbols, ["fs.readText"]);
         let observer = Observe {
-            eval,
+            eval: eval.clone(),
             value: RefCell::new(None),
         };
         let params = eval.entry_params();

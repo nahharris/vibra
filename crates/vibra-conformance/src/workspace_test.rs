@@ -16,7 +16,7 @@
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 use vibra_interp::{Limit, Limits, MemoryBudget};
-use vibra_workspace::{SuiteResult, TestOutcome, WORK_BUDGET, run_tests_in};
+use vibra_workspace::{SuiteResult, TestOutcome, TestRun, WORK_BUDGET, run_tests_in};
 
 use crate::corpus::Case;
 use crate::manifest::Verdict;
@@ -50,6 +50,15 @@ impl ProfileHandler for WorkspaceTestHandler {
             },
             &vibra_workspace::Expectations::default(),
         )?;
+        Ok(test_run_observation(&run))
+    }
+}
+
+/// What a run of the tests of a case observed, whoever executed them: the
+/// verdict of the suite result, the diagnostics of the run and of its invalid
+/// items, its host event, and its `@testRun.v2` document.
+pub(crate) fn test_run_observation(run: &TestRun) -> CaseObservation {
+    {
         let mut observation = CaseObservation::new(verdict(run.result()));
         observation.diagnostics = run.diagnostics().to_vec();
         observation
@@ -81,7 +90,7 @@ impl ProfileHandler for WorkspaceTestHandler {
                 "a test reached its reduction limit",
             ));
         }
-        Ok(observation)
+        observation
     }
 }
 

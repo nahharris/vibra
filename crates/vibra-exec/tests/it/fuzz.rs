@@ -14,8 +14,9 @@ use vibra_diagnostics::ByteSpan;
 use vibra_exec::{
     Block, BlockId, Callee, ConstId, Constant, ExpectedClass, FuncId, Function,
     GlobalId, INTRINSIC_ROWS, Inst, InstKind, ObjectKind, OriginId, Program, RULES,
-    ScalarClass, ScalarOp, Slot, Terminator, ValueClass, VerifyErrorKind,
-    intrinsic_rule, verify,
+    ScalarClass, ScalarOp, Slot, Terminator, TypeForm, TypeHead, TypeInterner,
+    TypeNode, TypeRef, ValueClass, VerifyErrorKind, intrinsic_rule, resolve_type,
+    verify,
 };
 use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
 use vibra_ir::{SourceOrigin, Trap};
@@ -322,7 +323,13 @@ fn operand(body: &mut Body, rng: &mut Rng, class: ExpectedClass) -> Option<Slot>
             }
         }
         ExpectedClass::IntScalar => body.some_int(rng),
-        ExpectedClass::Plan => None, // No intrinsic takes a plan.
+        // No intrinsic takes a plan or a descriptor.
+        ExpectedClass::Plan | ExpectedClass::Type => None,
+        // The model holds no plan, so every full slot holds a value.
+        ExpectedClass::Value => match body.pick_matching(rng, |_| true) {
+            Some(slot) => Some(slot),
+            None => body.write_scalar_class(rng, ScalarClass::I32),
+        },
         // The model holds no plan, so each of its references is an object.
         ExpectedClass::Ref | ExpectedClass::Object => {
             match body.pick_matching(rng, FuzzClass::matches_ref) {
@@ -366,6 +373,8 @@ fn ruled_intrinsic(body: &mut Body, context: &Context, rng: &mut Rng) {
         let class = match rule.result {
             ValueClass::Scalar(class) => FuzzClass::Scalar(class),
             ValueClass::Ref => FuzzClass::Ref,
+            // No row answers a descriptor, and the model writes none.
+            ValueClass::Type => return,
         };
         body.set(dst, Some(class));
     }
@@ -1251,4 +1260,239 @@ fn verify_never_panics_on_mutated_programs() {
         "mutations reached only {} kinds of rejection: {kinds:?}",
         kinds.len()
     );
+}
+
+/// A random closed or open type of at most `depth` levels.
+fn random_type(rng: &mut Rng, depth: usize) -> vibra_ir::Type {
+    use vibra_ir::{FnType, IntentType, NamedTypes, Row, Type, TypeId};
+
+    let entity = |rng: &mut Rng| {
+        super::types::entity(
+            ["app.A", "app.B", "std.io.Io"][rng.below(3)],
+            ['0', '1'][rng.below(2)],
+        )
+    };
+    let leaf = depth == 0 || rng.one_in(3);
+    if leaf {
+        return match rng.below(6) {
+            0 => Type::I32,
+            1 => Type::U8,
+            2 => Type::Any,
+            3 => Type::AtomSingleton(format!("a{}", rng.below(3))),
+            4 => Type::Binder(rng.below(3)),
+            _ => Type::Declared(TypeId::from(entity(rng)), Vec::new()),
+        };
+    }
+    let inner = |rng: &mut Rng| random_type(rng, depth - 1);
+    match rng.below(7) {
+        0 => Type::list(inner(rng)),
+        1 => Type::Tuple((0..rng.below(3)).map(|_| inner(rng)).collect()),
+        2 => {
+            let fields = (0..1 + rng.below(2))
+                .map(|index| (format!("f{index}"), inner(rng)))
+                .collect::<Vec<_>>();
+            Type::record(fields).unwrap()
+        }
+        3 => {
+            let labels = (0..rng.below(2))
+                .map(|index| (format!("l{index}"), inner(rng)))
+                .collect::<Vec<_>>();
+            Type::function(FnType {
+                parameters: (0..rng.below(2)).map(|_| inner(rng)).collect(),
+                labels: NamedTypes::new(labels).unwrap(),
+                result: inner(rng),
+            })
+        }
+        4 => Type::Intent(Box::new(IntentType {
+            result: inner(rng),
+            effects: Row::new((0..rng.below(2)).map(|_| entity(rng))).unwrap(),
+        })),
+        5 => Type::Declared(
+            TypeId::from(entity(rng)),
+            (0..rng.below(3)).map(|_| inner(rng)).collect(),
+        ),
+        _ => Type::Interface(
+            TypeId::from(entity(rng)),
+            (0..rng.below(2)).map(|_| inner(rng)).collect(),
+            NamedTypes::new([("Item".to_owned(), inner(rng))]).unwrap(),
+        ),
+    }
+}
+
+/// Changes one field of the type table of `program`.
+fn mutate_table(program: &mut Program, rng: &mut Rng) {
+    let nodes = count(&program.types);
+    let heads = count(&program.type_heads);
+    let at = rng.below(program.types.len());
+    let head_at = rng.below(program.type_heads.len());
+    match rng.below(14) {
+        0 => {
+            if let Some(node) = program.types.get_mut(at) {
+                let which = rng.below(node.components.len());
+                if let Some(component) = node.components.get_mut(which) {
+                    *component = TypeRef(rng.wild(nodes));
+                }
+            }
+        }
+        1 => {
+            if let Some(node) = program.types.get_mut(at) {
+                node.head = rng.wild(heads);
+            }
+        }
+        2 => {
+            if let Some(node) = program.types.get_mut(at) {
+                node.form = TypeForm::ALL[rng.below(TypeForm::ALL.len())];
+            }
+        }
+        3 => {
+            if let Some(node) = program.types.get_mut(at) {
+                node.components.push(TypeRef(rng.wild(nodes)));
+            }
+        }
+        4 => {
+            if let Some(node) = program.types.get_mut(at) {
+                node.components.pop();
+            }
+        }
+        5 => {
+            if let Some(node) = program.types.get(at).cloned() {
+                program.types.push(node);
+            }
+        }
+        6 => {
+            let with = rng.below(program.types.len());
+            if at < program.types.len() && with < program.types.len() {
+                program.types.swap(at, with);
+            }
+        }
+        7 => {
+            if let Some(head) = program.type_heads.get(head_at).cloned() {
+                program.type_heads.push(head);
+            }
+        }
+        8 => {
+            program.type_heads.pop();
+        }
+        9 => {
+            if let Some(head) = program.type_heads.get_mut(head_at) {
+                *head = match rng.below(3) {
+                    0 => TypeHead::Record(vec!["b".to_owned(), "a".to_owned()]),
+                    1 => TypeHead::Record(Vec::new()),
+                    _ => TypeHead::AtomSingleton("a0".to_owned()),
+                };
+            }
+        }
+        10 => program.types.push(TypeNode {
+            form: TypeForm::Param,
+            head: rng.wild(vibra_exec::MAX_TYPE_PARAMS),
+            components: Vec::new(),
+        }),
+        11 => {
+            // A chain of lists over the last node, about as deep as the limit.
+            let lists = vibra_exec::MAX_TYPE_DEPTH - 2 + rng.below32(4);
+            for _ in 0..lists {
+                let below = count(&program.types).saturating_sub(1);
+                program.types.push(TypeNode {
+                    form: TypeForm::List,
+                    head: 0,
+                    components: vec![TypeRef(below)],
+                });
+            }
+        }
+        12 => {
+            program.types.pop();
+        }
+        _ => {
+            if at < program.types.len() {
+                program.types.remove(at);
+            }
+        }
+    }
+}
+
+/// Rule VT1 under the fuzzer: valid programs with a table the interner
+/// built, and one field of the table changed. The verifier answers every one
+/// without a panic, a table it accepts resolves at every node, and the
+/// changes reach every rejection of the rule.
+#[test]
+fn verify_never_panics_on_a_mutated_type_table() {
+    let mut seeds = Rng(SEED ^ 0x7AB1E);
+    let (mut held, mut accepted, mut rejected) = (0_u64, 0_u64, 0_u64);
+    let mut kinds = BTreeSet::new();
+    for _ in 0..MUTATIONS {
+        let seed = seeds.draw();
+        let mut rng = Rng(seed);
+        let mut interner = TypeInterner::new();
+        for _ in 0..1 + rng.below(4) {
+            let ty = random_type(&mut rng, 3);
+            let id = interner
+                .intern(&ty)
+                .expect("the type is one of the checked IR");
+            let found = resolve_type(
+                id,
+                |node| interner.nodes().get(node.index()),
+                interner.heads(),
+            );
+            assert_eq!(found, Ok(ty), "seed {seed:#x}");
+        }
+        let (nodes, heads) = interner.finish();
+        let original = generate(&mut rng).with_types(nodes, heads);
+        if verify(&original).is_err() {
+            continue;
+        }
+        held += 1;
+        let mut mutated = original.clone();
+        mutate_table(&mut mutated, &mut rng);
+        let verdict = catch_unwind(AssertUnwindSafe(|| verify(&mutated)));
+        assert!(
+            verdict.is_ok(),
+            "verify panicked: seed {seed:#x}\n{mutated}"
+        );
+        match verdict.unwrap() {
+            Ok(()) => {
+                accepted += 1;
+                for index in 0..count(&mutated.types) {
+                    let resolved = catch_unwind(AssertUnwindSafe(|| {
+                        mutated.resolve_type(TypeRef(index))
+                    }));
+                    assert!(
+                        matches!(resolved, Ok(Ok(_))),
+                        "seed {seed:#x}: node {index} of a verified table does not resolve\n{mutated}"
+                    );
+                }
+            }
+            Err(error) => {
+                rejected += 1;
+                assert_eq!((error.function, error.block), (None, None));
+                kinds.insert(variant_name(&error));
+            }
+        }
+        if mutated != original {
+            assert_ne!(
+                mutated.to_string(),
+                original.to_string(),
+                "seed {seed:#x}: a changed table printed the same text"
+            );
+        }
+    }
+    println!(
+        "{held} valid programs hold a table; mutated: {accepted} accepted, {rejected} rejected, kinds: {kinds:?}"
+    );
+    assert!(
+        held * 10 >= MUTATIONS * 9,
+        "only {held} of {MUTATIONS} programs with a table verify"
+    );
+    assert!(accepted > 0, "no mutation was accepted");
+    let rule = RULES
+        .iter()
+        .find(|(kind, _)| *kind == InstKind::Types)
+        .map(|(_, rejections)| *rejections)
+        .expect("the type table has a row of rules");
+    for rejection in rule {
+        assert!(
+            kinds.contains(*rejection),
+            "no mutation of the table was rejected as {rejection}: {kinds:?}"
+        );
+    }
+    assert_eq!(kinds.len(), rule.len(), "{kinds:?}");
 }

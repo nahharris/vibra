@@ -1,0 +1,24 @@
+fn main returns r: U8 do
+  let v: List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(I32)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) be [] endlet
+  let a be Check.check(Box(item: v)) endlet
+  return Check.check(Box(item: 1i32))
+endfn
+interface Check
+  fn check takes {x: Self} returns r: U8 requires deep(x) endfn
+endinterface
+
+fn deep(T) takes {x: T} returns ok: Bool do
+  return keep(Wrap(inner: Wrap(inner: x)))
+endfn
+
+type Wrap(U) of {inner: U} endtype
+
+fn keep(K) takes {x: K} returns ok: Bool do
+  return true
+endfn
+
+type Box(T) of {item: T}
+  impl Check
+    fn check takes {x: Self} returns r: U8 do return 0u8 endfn
+  endimpl
+endtype

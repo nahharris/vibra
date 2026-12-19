@@ -5,8 +5,9 @@
 use vibra_exec::{
     BlockId, Callee, ConstId, Constant, EntryParam, ExpectedClass, FuncId, Function,
     Inst, ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
-    ValueClass, VerifyError, VerifyErrorKind, verify,
+    TypeForm, TypeNode, TypeRef, ValueClass, VerifyError, VerifyErrorKind, verify,
 };
+use vibra_ir::external::CompilerIntrinsic;
 
 use super::{block, function, program, ret, scalar};
 
@@ -664,6 +665,233 @@ fn an_option_of_the_entry_has_the_two_indices_of_an_option() {
                     none
                 },
             })
+        );
+    }
+}
+
+/// `program` over the table of `I32` (0) and `List(I32)` (1).
+fn typed(program: Program) -> Program {
+    program.with_types(
+        vec![
+            TypeNode {
+                form: TypeForm::I32,
+                head: 0,
+                components: Vec::new(),
+            },
+            TypeNode {
+                form: TypeForm::List,
+                head: 0,
+                components: vec![TypeRef(0)],
+            },
+        ],
+        Vec::new(),
+    )
+}
+
+fn descriptor(dst: u32) -> Inst {
+    Inst::Type {
+        dst: Slot(dst),
+        ty: TypeRef(1),
+    }
+}
+
+/// What a use of the descriptor in `slot` of block 0 of the entry answers.
+fn descriptor_refused(slot: u32, expected: ExpectedClass) -> Result<(), VerifyError> {
+    Err(VerifyError {
+        function: Some(FuncId(0)),
+        block: Some(BlockId(0)),
+        kind: VerifyErrorKind::ClassMismatch {
+            slot: Slot(slot),
+            expected,
+            found: ValueClass::Type,
+        },
+    })
+}
+
+fn intrinsic(dst: u32, symbol: &str, args: &[u32]) -> Inst {
+    let row = vibra_exec::INTRINSIC_ROWS
+        .iter()
+        .copied()
+        .find(|row: &CompilerIntrinsic| row.symbol() == symbol)
+        .unwrap();
+    Inst::Intrinsic {
+        dst: Slot(dst),
+        intrinsic: row,
+        args: args.iter().copied().map(Slot).collect(),
+        origin: OriginId::NONE,
+    }
+}
+
+/// `docs/roadmap/v0.0.3/m1/design/descriptors.md`, "The value": a descriptor
+/// is a scalar for every transfer, and no operation but the ones that take a
+/// descriptor reads one.
+#[test]
+fn a_descriptor_is_copied_moved_dropped_stored_passed_and_returned() {
+    let identity = function(1, false, 1, vec![block(Vec::new(), ret(0))]);
+    let main = function(
+        0,
+        false,
+        5,
+        vec![
+            block(
+                vec![
+                    descriptor(0),
+                    copy(1, 0),
+                    Inst::Move {
+                        dst: Slot(2),
+                        src: Slot(1),
+                    },
+                    Inst::Drop { slot: Slot(2) },
+                    copy(3, 0),
+                    Inst::Build {
+                        dst: Slot(4),
+                        kind: ObjectKind::Tuple,
+                        variant: 0,
+                        cells: vec![Slot(3)],
+                    },
+                    Inst::Cell {
+                        dst: Slot(1),
+                        object: Slot(4),
+                        index: 0,
+                    },
+                    Inst::Drop { slot: Slot(1) },
+                    Inst::Drop { slot: Slot(4) },
+                ],
+                call(direct(1), &[0], 0, 1),
+            ),
+            block(Vec::new(), ret(0)),
+        ],
+    );
+    assert_eq!(verify(&typed(program(vec![main, identity]))), Ok(()));
+}
+
+#[test]
+fn a_descriptor_is_no_operand_of_a_scalar_operation_a_branch_or_an_object_read() {
+    let add = |slot: u32| Inst::Op {
+        dst: Slot(3),
+        op: ScalarOp::I64Add,
+        args: vec![Slot(slot), Slot(slot)],
+    };
+    let ends = |insts: Vec<Inst>, term: Terminator| {
+        typed(program(vec![
+            function(
+                0,
+                false,
+                4,
+                vec![
+                    block(insts, term),
+                    block(vec![scalar(3, 0)], ret(3)),
+                    block(Vec::new(), ret(3)),
+                ],
+            ),
+            function(0, false, 1, vec![block(vec![scalar(0, 1)], ret(0))]),
+        ]))
+    };
+    let jump = || Terminator::Jump(BlockId(2));
+
+    // A scalar operation, directly and through a copy and a move.
+    assert_eq!(
+        verify(&ends(vec![descriptor(0), add(0)], jump())),
+        descriptor_refused(0, INT64)
+    );
+    assert_eq!(
+        verify(&ends(vec![descriptor(0), copy(1, 0), add(1)], jump())),
+        descriptor_refused(1, INT64)
+    );
+    let moved = Inst::Move {
+        dst: Slot(2),
+        src: Slot(0),
+    };
+    assert_eq!(
+        verify(&ends(vec![descriptor(0), moved, add(2)], jump())),
+        descriptor_refused(2, INT64)
+    );
+
+    // A branch and a switch.
+    assert_eq!(
+        verify(&ends(vec![descriptor(0)], branch(0, 1, 1))),
+        descriptor_refused(0, ExpectedClass::IntScalar)
+    );
+    let switch = Terminator::Switch {
+        value: Slot(0),
+        targets: vec![BlockId(1)],
+        default: BlockId(1),
+    };
+    assert_eq!(
+        verify(&ends(vec![descriptor(0)], switch)),
+        descriptor_refused(0, ExpectedClass::IntScalar)
+    );
+
+    // The two reads of an object.
+    for read in reads() {
+        assert_eq!(
+            verify(&ends(
+                vec![descriptor(1), read.clone()],
+                Terminator::Jump(BlockId(1))
+            )),
+            descriptor_refused(1, ExpectedClass::Object),
+            "{read:?}"
+        );
+    }
+
+    // A function value that is called and a plan that is awaited.
+    assert_eq!(
+        verify(&ends(
+            vec![descriptor(0)],
+            call(Callee::Indirect(Slot(0)), &[], 3, 2)
+        )),
+        descriptor_refused(0, ExpectedClass::Ref)
+    );
+    assert_eq!(
+        verify(&ends(vec![descriptor(0)], call(awaits(0), &[], 3, 2))),
+        descriptor_refused(0, ExpectedClass::Ref)
+    );
+
+    // The rows of the registry that state a class: a byte, a list, and a
+    // value that can be encoded.
+    assert_eq!(
+        verify(&ends(
+            vec![descriptor(0), copy(1, 0), intrinsic(3, "u8.equal", &[0, 1])],
+            jump()
+        )),
+        descriptor_refused(0, ExpectedClass::Scalar(ScalarClass::I32))
+    );
+    assert_eq!(
+        verify(&ends(
+            vec![descriptor(0), intrinsic(3, "fs.validNames", &[0])],
+            jump()
+        )),
+        descriptor_refused(0, ExpectedClass::Ref)
+    );
+    assert_eq!(
+        verify(&ends(
+            vec![
+                descriptor(0),
+                copy(1, 0),
+                intrinsic(3, "assert.equal", &[0, 1])
+            ],
+            jump()
+        )),
+        descriptor_refused(0, ExpectedClass::Value)
+    );
+}
+
+/// A parameter that a caller answers with a descriptor is held to the use the
+/// callee makes of it, as a parameter of any other class is.
+#[test]
+fn a_descriptor_passed_to_a_function_is_held_to_the_use_of_its_parameter() {
+    for use_ in Use::ALL {
+        let callee = function(1, false, 2, use_.blocks(0, 0, 1));
+        let caller = function(
+            0,
+            false,
+            1,
+            vec![block(vec![descriptor(0)], tail(direct(1), &[0]))],
+        );
+        assert_eq!(
+            verify(&typed(program(vec![caller, callee]))),
+            descriptor_refused(0, use_.expected()),
+            "{use_:?}"
         );
     }
 }

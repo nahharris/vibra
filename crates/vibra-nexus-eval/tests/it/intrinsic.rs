@@ -251,7 +251,9 @@ fn every_row_is_stepped_or_refused_by_name() {
         );
         refused += 1;
     }
-    assert_eq!(refused, CompilerIntrinsic::all().len() - 2);
+    // `u8.equal`, `fs.validNames` and the three assertion rows are stepped.
+    assert_eq!(INTRINSICS.len(), 5);
+    assert_eq!(refused, CompilerIntrinsic::all().len() - INTRINSICS.len());
     assert!(Evaluator::new(&valid_names(&["a"])).is_ok());
     assert!(Evaluator::new(&u8_equal(1, 1)).is_ok());
 }
@@ -682,6 +684,9 @@ fn random_programs_over_the_rows_step_to_their_results() {
             }
             Err(EvalError::Unsupported(kind)) => {
                 panic!("seed {seed:#x}: `{kind}` is a stepped kind")
+            }
+            Err(EvalError::Types(fault)) => {
+                panic!("seed {seed:#x}: the runtime refuses a verified table: {fault}")
             }
             Ok(_) => {
                 let ran = catch_unwind(AssertUnwindSafe(|| {
