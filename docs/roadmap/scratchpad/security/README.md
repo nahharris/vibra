@@ -203,6 +203,9 @@ A source package cannot declare a new host binding today.
 
 ### Secrets and observations come first
 
+See [Can refinements carry security labels?](labels.md) for the earlier
+blue-sky proposal, the D5 deferral and a concrete two-run test.
+
 Two existing rules interact badly with credentials.
 
 1. [Private representation](../../../spec/02-type-system.md#representation-visibility)
