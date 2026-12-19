@@ -82,6 +82,8 @@ forms! {
         LET = "Expr::Let";
         /// A refutable `let … else`.
         LET_ELSE = "Expr::LetElse";
+        /// An `if`.
+        IF = "Expr::If";
         /// A construction.
         CONSTRUCT = "Expr::Construct";
         /// A call that is not in tail position.
@@ -133,8 +135,6 @@ forms! {
         CAPTURED = "Expr::Captured";
         /// A `match` of two or more arms, or one whose pattern can fail.
         MATCH = "Expr::Match";
-        /// An `if`.
-        IF = "Expr::If";
         /// A field read of a record.
         FIELD = "Expr::Field";
         /// A lookup by application.
@@ -155,7 +155,7 @@ forms! {
         CONSTRUCTION_DICT = "Construction::Dict";
         /// A call of a callable value.
         CALL_TARGET_VALUE = "CallTarget::Value";
-        /// A constant other than a Bool, U8, Str or Void.
+        /// A constant with a value outside the supported layouts.
         OTHER_LITERAL = "other literal";
         /// A pattern outside the case and wrapper fragment.
         OTHER_PATTERN = "other pattern";
@@ -475,7 +475,7 @@ impl<'p> Walk<'p> {
         match &node.expr {
             Expr::Literal(constant) => {
                 items.push(form(form::LITERAL));
-                if layout::literal(self.set, constant).is_none() {
+                if layout::constant_pieces(self.set, constant).is_none() {
                     items.push(form(form::OTHER_LITERAL));
                 }
             }
@@ -578,7 +578,7 @@ impl<'p> Walk<'p> {
                 {
                     items.insert(2, form(form::INVARIANT));
                     if let Some((_, error)) = layout::fallible(self.set, value_type)
-                        && layout::consequence(self.set, error).is_none()
+                        && layout::constant_pieces(self.set, error).is_none()
                     {
                         items.insert(3, form(form::OTHER_LITERAL));
                     }

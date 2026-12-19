@@ -255,13 +255,95 @@ fn a_refused_form_and_an_unsupported_result_type_are_named() {
         refused(&option),
         "not observed: a result of type Option(I32)"
     );
-    let tree = committed(&corpus, "V2-TYPE-NOMINAL-recursive-list");
-    let reason = refused(&tree);
-    assert!(
-        reason.starts_with("not observed: a result of type ")
-            && reason.ends_with("Tree"),
-        "{reason}"
+}
+
+#[test]
+fn variant_tags_and_fields_follow_the_checked_declaration() {
+    let checked = program(
+        "type Pair case left {z: U8 a: U8} case right {z: U8 a: U8} endtype
+        fn main returns r: Pair do return Pair.right(a: 1u8 z: 2u8) endfn",
     );
+    let rendering = Rendering::of_entry(&checked).expect("renderable");
+    let tree = |variant, kind| {
+        Tree::new(vec![
+            Node::Object {
+                kind,
+                variant,
+                cells: 1..3,
+            },
+            Node::Scalar {
+                class: class::I32,
+                bits: 2,
+            },
+            Node::Scalar {
+                class: class::I32,
+                bits: 1,
+            },
+        ])
+        .expect("tree")
+    };
+    for (tag, case) in [(0, "left"), (1, "right")] {
+        assert_eq!(
+            rendering.value(&tree(tag, kind::VARIANT)),
+            Ok(Value::Variant {
+                case: case.into(),
+                fields: vec![("z".into(), Value::U8(2)), ("a".into(), Value::U8(1))],
+            })
+        );
+    }
+    for bad in [
+        tree(2, kind::VARIANT),
+        tree(0, kind::LIST),
+        Tree::new(vec![Node::Object {
+            kind: kind::VARIANT,
+            variant: 0,
+            cells: 1..1,
+        }])
+        .expect("tree"),
+    ] {
+        assert!(matches!(
+            rendering.value(&bad),
+            Err(RootError::Misfit { .. })
+        ));
+    }
+}
+
+#[test]
+fn selected_variants_match_on_both_executors() {
+    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let directory = scratch_directory("variant-roots");
+    let mut executables = Executables::new(directory.clone());
+    for id in [
+        "V2-TYPE-CONTROL-if-selected-variant",
+        "V2-TYPE-NOMINAL-recursive-list",
+    ] {
+        let case = committed(&corpus, id);
+        let format = |source: &str| {
+            let parsed = vibra_syntax::parse(
+                vibra_syntax::DocumentMode::Source,
+                None,
+                source.as_bytes(),
+            );
+            vibra_fmt::format_document(&parsed).expect("source formats")
+        };
+        let once = format(&case.read_file("main.vib").expect("source reads"));
+        assert_eq!(format(&once), once);
+        program(&once);
+        for executor in [Executor::Interpreter, Executor::Stepper] {
+            let judged = judge(&case, executor, observe);
+            assert!(
+                matches!(judged, Judged::Matched),
+                "{id}: {executor}: {judged:?}"
+            );
+        }
+        if native_target().is_ok() {
+            let judged =
+                judge(&case, Executor::Native, observe_native(&mut executables));
+            assert!(matches!(judged, Judged::Matched), "{id}: {judged:?}");
+        }
+    }
+    drop(executables);
+    std::fs::remove_dir_all(directory).expect("clean up");
 }
 
 // --- Roots written by hand ---------------------------------------------------
@@ -875,11 +957,7 @@ fn native_code_refuses_a_root_as_the_stepper_does_and_builds_nothing() {
     let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
     let directory = scratch_directory("native-refused");
     let mut executables = Executables::new(directory.clone());
-    for id in [
-        "V2-TYPE-GENERIC-fn-inferred-result",
-        "V2-TYPE-NOMINAL-recursive-list",
-        EXHAUSTED,
-    ] {
+    for id in ["V2-TYPE-GENERIC-fn-inferred-result", EXHAUSTED] {
         let case = committed(&corpus, id);
         let stepper = refused(&case);
         for &quota in Quota::ALL {

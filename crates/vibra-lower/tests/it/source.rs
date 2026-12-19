@@ -167,10 +167,28 @@ fn values_alone_and_nested() {
         agrees(&source, Value::List(vec![expected.clone(), expected]));
         let negative = source.replace(
             "do return [x x]",
-            "do if Bool.true() then void endif return [x x]",
+            "do if Bool.false() then match true case true void case _ void endmatch endif return [x x]",
         );
-        assert_eq!(super::refusal(&checked(&negative).1), form::IF);
+        assert_eq!(super::refusal(&checked(&negative).1), form::MATCH);
     }
+}
+
+#[test]
+fn an_if_checks_both_edges_but_runs_only_one() {
+    agrees(
+        "fn sample returns r: Str do
+        if false then return \"wrong\" endif
+        return if true then do let x be \"yes\" endlet x enddo else \"no\" endif endfn",
+        Value::Str("yes".into()),
+    );
+    agrees(
+        "fn sample returns r: U8 do
+        if false then return 1u8 else return 2u8 endif endfn",
+        Value::U8(2),
+    );
+    let source = "fn sample returns r: U8 do return if true then 1u8 else
+        match false case true 2u8 case _ 3u8 endmatch endif endfn";
+    assert_eq!(super::refusal(&checked(source).1), form::MATCH);
 }
 
 #[test]
@@ -236,12 +254,12 @@ fn both(source: &str, expected: Value) -> Program {
     let program = agrees(&positive, expected);
     let negative = positive.replacen(
         "return 19u8",
-        "return if Bool.true() then 19u8 else 20u8 endif",
+        "return if true then 19u8 else match false case true 20u8 case _ 21u8 endmatch endif",
         1,
     );
     assert_eq!(
         super::refusal(&checked(&negative).1),
-        form::IF,
+        form::MATCH,
         "{negative}"
     );
     program
@@ -325,6 +343,37 @@ fn call_positions_and_fallback() {
             .collect::<String>();
         assert_eq!(transfers, forms, "{body}");
     }
+}
+
+#[test]
+fn a_nested_variant_literal_keeps_its_discriminants() {
+    use crate::fixtures::{node, option};
+    use crate::programs::{main_function, parts, program};
+    use vibra_ir::{Constant, Expr};
+    let ty = option(Type::list(option(Type::U8)));
+    let expected = Value::Variant {
+        case: "some".into(),
+        fields: vec![(
+            "value".into(),
+            Value::List(vec![Value::Variant {
+                case: "none".into(),
+                fields: vec![],
+            }]),
+        )],
+    };
+    let body = node(Expr::Literal(
+        Constant::new(ty.clone(), expected.clone()).unwrap(),
+    ));
+    let output = lower(&program(parts(), main_function(ty, body, 0))).unwrap();
+    let code = Evaluator::new(&output).unwrap();
+    let mut host = Refusing;
+    let mut ctx = Context::new(LIMIT, 0, &mut host);
+    code.start(&mut ctx).unwrap();
+    assert_eq!(run(&mut ctx, &code, UNBOUNDED), Outcome::Completed);
+    compare(&mut ctx, &expected);
+    let result = ctx.result();
+    ctx.store().drop_cell(result).unwrap();
+    assert_eq!(ctx.live_size(), 0);
 }
 
 #[test]

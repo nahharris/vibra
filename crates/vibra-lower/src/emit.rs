@@ -119,6 +119,9 @@ enum Task<'a> {
         Option<&'a Node>,
         &'a Node,
     ),
+    Branch(&'a Node, Slot, &'a Node, Option<&'a Node>),
+    Else(&'a Node, Slot, BlockId, Option<&'a Node>),
+    Join(&'a Node, BlockId),
     Success(BlockId, Open),
     Matched(&'a Node, Slot, Vec<Slot>, Vec<(usize, Slot)>, &'a Node),
     Restore(&'a Node, usize, Option<Slot>, Slot),
@@ -370,7 +373,45 @@ impl Frame<'_> {
                 self.current = Some(id);
                 self.open = open;
             }
+            // A terminating arm has no edge to the continuation. Allocate
+            // the join only if the first arm actually falls through.
+            Task::Else(node, dst, block, alternative) => {
+                if self.current.is_some() {
+                    let join = self.block()?;
+                    self.end(&node.origin, Terminator::Jump(join))?;
+                    work.push(Task::Join(node, join));
+                }
+                self.current = Some(block);
+                self.emit(node, Inst::Drop { slot: dst });
+                if let Some(other) = alternative {
+                    work.push(Task::Eval(other, dst));
+                } else {
+                    self.scalar(node, dst, 0);
+                }
+            }
+            Task::Join(node, join) => {
+                if self.current.is_some() {
+                    self.end(&node.origin, Terminator::Jump(join))?;
+                }
+                self.current = Some(join);
+            }
             _ if self.current.is_none() => {}
+            Task::Branch(node, dst, then_branch, alternative) => {
+                let then_block = self.block()?;
+                let else_block = self.block()?;
+                self.end(
+                    &node.origin,
+                    Terminator::Branch {
+                        cond: dst,
+                        then_block,
+                        else_block,
+                    },
+                )?;
+                self.current = Some(then_block);
+                self.emit(node, Inst::Drop { slot: dst });
+                work.push(Task::Else(node, dst, else_block, alternative));
+                work.push(Task::Eval(then_branch, dst));
+            }
             Task::Matched(node, dst, cells, bindings, body) => {
                 for (index, src) in bindings {
                     let slot = self.slot()?;
@@ -466,12 +507,15 @@ impl Frame<'_> {
                     Task::Intrinsic(node, dst, *intrinsic, args)
                 })?;
             }
-            Expr::Literal(constant) => self.literal(
-                node,
-                dst,
-                layout::literal(self.set, constant)
-                    .ok_or(Malformed("unsupported constant"))?,
-            )?,
+            Expr::Literal(constant) => self.constant(node, dst, constant)?,
+            Expr::If {
+                condition,
+                then_branch,
+                else_branch,
+            } => {
+                work.push(Task::Branch(node, dst, then_branch, else_branch.as_deref()));
+                work.push(Task::Eval(condition, dst));
+            }
             Expr::Global(id) => {
                 let global = *self
                     .ids
@@ -718,7 +762,7 @@ impl Frame<'_> {
 
         self.current = Some(else_block);
         self.emit(node, Inst::Drop { slot: raw });
-        self.consequence(node, arg, error)?;
+        self.constant(node, arg, error)?;
         self.emit(
             node,
             Inst::Build {
@@ -738,14 +782,14 @@ impl Frame<'_> {
 
     /// Reverse layout order puts operands before their parent. Pop them in
     /// declaration order when building the object.
-    fn consequence(
+    fn constant(
         &mut self,
         node: &Node,
         dst: Slot,
         error: &vibra_ir::Constant,
     ) -> Result<()> {
-        let pieces = layout::consequence(self.set, error)
-            .ok_or(Malformed("unsupported consequence"))?;
+        let pieces = layout::constant_pieces(self.set, error)
+            .ok_or(Malformed("unsupported constant"))?;
         let mut values = Vec::new();
         for (i, piece) in pieces.into_iter().enumerate().rev() {
             let slot = if i == 0 { dst } else { self.slot()? };

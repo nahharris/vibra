@@ -227,6 +227,7 @@ V2-TOOL-selector-atom-accepted	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.
 V2-TOOL-sequence-lets	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-CONTROL-do-ends-in-let	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-CONTROL-do-value	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-CONTROL-if-selected-variant	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-CONTROL-if-statement-void	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-CONTROL-let-else	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-CONTROL-let-record-pattern	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
@@ -367,7 +368,7 @@ V2-TYPE-NOMINAL-fn-type-distinct-labels	pending v0.0.3-m1	pending v0.0.3-m1	pend
 V2-TYPE-NOMINAL-list	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-record-construct	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-record-distinct-fields	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-TYPE-NOMINAL-recursive-list	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-NOMINAL-recursive-list	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-structural-record-order	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-variant-fields	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-wrapper	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2

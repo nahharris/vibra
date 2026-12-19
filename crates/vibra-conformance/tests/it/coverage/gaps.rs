@@ -176,6 +176,13 @@ const REMAINDER: &str = "docs/roadmap/nexus/x2-01-remainder.md";
 /// assert the same of the current code. Every other test of the list is a row.
 const HOMES: &[(&str, &[&str])] = &[
     (
+        "an_if_evaluates_only_the_selected_arm",
+        &[
+            "selected_variants_match_on_both_executors",
+            "an_if_checks_both_edges_but_runs_only_one",
+        ],
+    ),
+    (
         "a_completed_run_is_read_from_its_dump",
         &["the_status_of_a_native_run_is_the_one_of_its_ending"],
     ),
@@ -912,6 +919,7 @@ fn a_form_is_supported_exactly_when_the_slice_has_it() {
     let gaps = parse(&text);
     for (name, cell) in [
         (form::LITERAL, Support::Supported),
+        (form::IF, Support::Supported),
         (form::MATCH, Support::Gap),
     ] {
         assert_eq!(

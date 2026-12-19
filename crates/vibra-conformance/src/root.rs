@@ -27,6 +27,7 @@
 //!
 //! The root has no host: it is given one that refuses every request.
 
+use std::collections::HashMap;
 use std::fmt;
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
@@ -123,6 +124,8 @@ enum Shape {
     /// A scalar of the 32-bit slot: the index of the case, whose names these
     /// are in declared order.
     Bool(Vec<String>),
+    Variant(Vec<vibra_ir::Case>),
+    List(Type),
     /// Text of the kind `STR`.
     Str,
 }
@@ -133,7 +136,7 @@ enum Shape {
 pub struct Rendering<'s> {
     set: &'s CheckedModuleSet,
     value_type: Type,
-    shape: Shape,
+    shapes: HashMap<Type, Shape>,
 }
 
 impl<'s> Rendering<'s> {
@@ -142,29 +145,60 @@ impl<'s> Rendering<'s> {
     ///
     /// # Errors
     ///
-    /// [`RootError::NotObserved`] for every type but `Bool`, `U8`, `Str` and
-    /// `Void`.
+    /// [`RootError::NotObserved`] if any reachable field type lacks a rendering.
     pub fn at(set: &'s CheckedModuleSet, value_type: &Type) -> Result<Self, RootError> {
-        let shape = match value_type {
-            Type::U8 => Some(Shape::U8),
-            Type::Void => Some(Shape::Void),
-            Type::Declared(id, arguments) if arguments.is_empty() => {
-                match set.library().library_of(id) {
-                    Some(Library::Str) => Some(Shape::Str),
-                    Some(Library::Bool) => bool_cases(set, value_type).map(Shape::Bool),
-                    _ => None,
-                }
+        // Index closed types once. A list can refer back to a variant
+        // already visited, even though the stored result is finite.
+        let mut shapes = HashMap::new();
+        let mut pending = vec![value_type.clone()];
+        while let Some(ty) = pending.pop() {
+            if shapes.contains_key(&ty) {
+                continue;
             }
-            _ => None,
-        };
-        match shape {
-            Some(shape) => Ok(Self {
-                set,
-                value_type: value_type.clone(),
-                shape,
-            }),
-            None => Err(RootError::NotObserved(value_type.clone())),
+            let unsupported = || RootError::NotObserved(value_type.clone());
+            ty.check_depth().map_err(|_| unsupported())?;
+            let shape = match &ty {
+                Type::U8 => Shape::U8,
+                Type::Void => Shape::Void,
+                Type::List(element) => {
+                    pending.push(element.as_ref().clone());
+                    Shape::List(element.as_ref().clone())
+                }
+                Type::Declared(id, args) => match set.library().library_of(id) {
+                    Some(Library::Str) => Shape::Str,
+                    Some(Library::Bool) => {
+                        Shape::Bool(bool_cases(set, &ty).ok_or_else(unsupported)?)
+                    }
+                    _ => {
+                        let definition =
+                            set.types().definition(id).ok_or_else(unsupported)?;
+                        if args.len() != definition.parameters().len()
+                            || definition.invariant().is_some()
+                        {
+                            return Err(unsupported());
+                        }
+                        let TypeBody::Variant(cases) = definition.body() else {
+                            return Err(unsupported());
+                        };
+                        let mut cases = cases.clone();
+                        for case in &mut cases {
+                            for (_, field) in &mut case.fields {
+                                *field = field.instantiate(args);
+                                pending.push(field.clone());
+                            }
+                        }
+                        Shape::Variant(cases)
+                    }
+                },
+                _ => return Err(unsupported()),
+            };
+            shapes.insert(ty, shape);
         }
+        Ok(Self {
+            set,
+            value_type: value_type.clone(),
+            shapes,
+        })
     }
 
     /// The conversion at the result type of the entry of `program`.
@@ -199,37 +233,110 @@ impl<'s> Rendering<'s> {
     ///
     /// [`RootError::Misfit`] for a tree that is no value of the type.
     pub fn value(&self, tree: &Tree) -> Result<Value, RootError> {
-        let node = tree.node(Tree::ROOT);
-        let small = |limit: u64| match node {
-            Some(Node::Scalar { class, bits })
-                if *class == class::I32 && *bits <= limit =>
-            {
-                Some(*bits)
-            }
-            _ => None,
-        };
-        let value = match &self.shape {
-            Shape::U8 => small(u64::from(u8::MAX))
-                .and_then(|bits| u8::try_from(bits).ok())
-                .map(Value::U8),
-            Shape::Void => small(0).map(|_| Value::Void),
-            Shape::Bool(cases) => small(u64::from(u32::MAX))
-                .and_then(|index| cases.get(usize::try_from(index).ok()?))
-                .map(|case| Value::Variant {
-                    case: case.clone(),
-                    fields: Vec::new(),
-                }),
-            Shape::Str => match node {
-                Some(Node::Text { kind, text }) if *kind == kind::STR => {
-                    Some(Value::Str(text.clone()))
+        enum Read<'a> {
+            At(usize, &'a Type),
+            Variant(&'a vibra_ir::Case),
+            List(usize),
+        }
+        let mut pending = vec![Read::At(Tree::ROOT, &self.value_type)];
+        let mut values = Vec::new();
+        while let Some(task) = pending.pop() {
+            let (place, ty) = match task {
+                Read::At(place, ty) => (place, ty),
+                Read::Variant(case) => {
+                    let start = values.len() - case.fields.len();
+                    let fields = case
+                        .fields
+                        .iter()
+                        .zip(values.drain(start..))
+                        .map(|((name, _), value)| (name.clone(), value))
+                        .collect();
+                    values.push(Value::Variant {
+                        case: case.name.clone(),
+                        fields,
+                    });
+                    continue;
+                }
+                Read::List(count) => {
+                    let items = values.split_off(values.len() - count);
+                    values.push(Value::List(items));
+                    continue;
+                }
+            };
+            let node = tree.node(place);
+            let misfit = || RootError::Misfit {
+                expected: ty.clone(),
+                found: node.map_or_else(|| "nothing".to_owned(), described),
+            };
+            let small = |limit: u64| match node {
+                Some(Node::Scalar { class, bits })
+                    if *class == class::I32 && *bits <= limit =>
+                {
+                    Some(*bits)
                 }
                 _ => None,
-            },
-        };
-        value.ok_or_else(|| RootError::Misfit {
-            expected: self.value_type.clone(),
-            found: node.map_or_else(|| "nothing".to_owned(), described),
-        })
+            };
+            let value = match self.shapes.get(ty).ok_or_else(misfit)? {
+                Shape::Variant(cases) => {
+                    let Some(Node::Object {
+                        kind: kind::VARIANT,
+                        variant,
+                        cells,
+                    }) = node
+                    else {
+                        return Err(misfit());
+                    };
+                    let case = cases
+                        .get(*variant as usize)
+                        .filter(|case| case.fields.len() == cells.len())
+                        .ok_or_else(misfit)?;
+                    pending.push(Read::Variant(case));
+                    pending.extend(
+                        cells
+                            .clone()
+                            .zip(&case.fields)
+                            .rev()
+                            .map(|(index, (_, field))| Read::At(index, field)),
+                    );
+                    continue;
+                }
+                Shape::List(element) => {
+                    let Some(Node::Object {
+                        kind: kind::LIST,
+                        variant: 0,
+                        cells,
+                    }) = node
+                    else {
+                        return Err(misfit());
+                    };
+                    pending.push(Read::List(cells.len()));
+                    pending.extend(
+                        cells.clone().rev().map(|index| Read::At(index, element)),
+                    );
+                    continue;
+                }
+                Shape::U8 => small(u64::from(u8::MAX))
+                    .and_then(|bits| u8::try_from(bits).ok())
+                    .map(Value::U8),
+                Shape::Void => small(0).map(|_| Value::Void),
+                Shape::Bool(cases) => small(u64::from(u32::MAX))
+                    .and_then(|index| cases.get(usize::try_from(index).ok()?))
+                    .map(|case| Value::Variant {
+                        case: case.clone(),
+                        fields: Vec::new(),
+                    }),
+                Shape::Str => match node {
+                    Some(Node::Text { kind, text }) if *kind == kind::STR => {
+                        Some(Value::Str(text.clone()))
+                    }
+                    _ => None,
+                },
+            };
+            values.push(value.ok_or_else(misfit)?);
+        }
+        values
+            .pop()
+            .ok_or_else(|| RootError::Defect("empty rendering".into()))
     }
 
     /// The canonical bytes of the `@value.v2` document of `tree` at the type

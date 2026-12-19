@@ -14,13 +14,6 @@ pub(super) enum Literal<'a> {
     Text(&'a str),
 }
 
-pub(super) fn literal<'a>(
-    set: &CheckedModuleSet,
-    constant: &'a Constant,
-) -> Option<Literal<'a>> {
-    scalar_or_text(set, constant.value_type(), constant.value())
-}
-
 fn scalar_or_text<'a>(
     set: &CheckedModuleSet,
     ty: &Type,
@@ -63,14 +56,14 @@ pub(super) fn case<'a>(
     Some((u32::try_from(index).ok()?, case))
 }
 
-/// A consequence is already a checked constant. Walk its value in layout
+/// Literals and guard consequences are checked constants. Walk each value in layout
 /// order, including any nested cases, lists or wrappers of the slice.
 pub(super) enum Piece<'a> {
     Leaf(Literal<'a>),
     Object(ObjectKind, u32, usize),
 }
 
-pub(super) fn consequence<'a>(
+pub(super) fn constant_pieces<'a>(
     set: &CheckedModuleSet,
     error: &'a Constant,
 ) -> Option<Vec<Piece<'a>>> {
@@ -275,8 +268,25 @@ fn subject_type(program: &CheckedProgram, mut node: &Node) -> Option<Type> {
     // The awaits passed on the way: the type is the result of that many
     // plans, one inside the other.
     let mut awaits = 0_usize;
+    // A nested sequence can leave the activation before it supplies
+    // a subject. Keep the other arm and its enclosing await depth.
+    let mut alternatives = Vec::new();
     let mut ty = loop {
         match &node.expr {
+            Expr::If {
+                then_branch,
+                else_branch,
+                ..
+            } => {
+                let Some(other) = else_branch else {
+                    break Type::Void;
+                };
+                alternatives.push((other.as_ref(), awaits));
+                node = then_branch;
+            }
+            Expr::Return(_) | Expr::TailCall { .. } => {
+                (node, awaits) = alternatives.pop()?;
+            }
             Expr::Sequence(nodes) => node = nodes.last()?,
             Expr::Let { body, .. } | Expr::LetElse { body, .. } => node = body,
             Expr::Await { plan } => {
