@@ -1,0 +1,1 @@
+warning: in the working copy of 'docs/roadmap/v0.0.3/m1/evidence/runs/27/summary.txt', CRLF will be replaced by LF the next time Git touches it

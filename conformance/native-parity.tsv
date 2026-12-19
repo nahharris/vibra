@@ -207,10 +207,13 @@ V2-SRC-CALLS-default-fn-option-none	pending v0.0.3-m1	pending v0.0.3-m1	pending 
 V2-SRC-CALLS-default-fn-option-some	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-default-generic	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-default-proc-option-none	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-SRC-CALLS-default-u8-omitted	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-SRC-CALLS-default-u8-supplied	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-evaluation-order	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-function-value	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-labelled-any-position	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-labelled-default	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-SRC-CALLS-labelled-u8	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-literal-argument-fits	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-lookup-dict	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-lookup-list	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2

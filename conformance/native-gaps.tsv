@@ -73,7 +73,7 @@ form	Expr::Lookup	gap	gap	gap	v0.0.3-m1
 form	Expr::Try	supported	gap	gap	v0.0.3-m2
 form	Expr::WidenToInterface	gap	gap	gap	v0.0.3-m1
 form	Expr::WidenAtom	supported	gap	gap	v0.0.3-m2
-form	Expr::Default	gap	gap	gap	v0.0.3-m1
+form	Expr::Default	supported	gap	gap	v0.0.3-m2
 form	Construction::Dict	gap	gap	gap	v0.0.3-m1
 form	CallTarget::Value	gap	gap	gap	v0.0.3-m1
 form	other literal	gap	gap	gap	v0.0.3-m1

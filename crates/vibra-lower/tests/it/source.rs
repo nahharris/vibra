@@ -3,6 +3,7 @@
 use vibra_exec::{Program, Terminator, verified};
 use vibra_ir::{Type, Value, arena::kind, value_document};
 use vibra_lower::{form, lower};
+use vibra_nexus::entry::Rooted;
 use vibra_nexus::{Cell, Context, Outcome, UNBOUNDED, run};
 use vibra_nexus_eval::Evaluator;
 use vibra_workspace::{
@@ -728,13 +729,144 @@ fn dynamic_contract_reaches_implementations_and_default() {
 }
 
 #[test]
+fn omitted_and_supplied_labelled_defaults() {
+    agrees(
+        "fn pick labelled {n: U8 be 7u8} returns r: U8 do return n endfn
+         fn sample returns r: U8 do return pick() endfn",
+        Value::U8(7),
+    );
+    agrees(
+        "fn pick labelled {n: U8 be 7u8} returns r: U8 do return n endfn
+         fn sample returns r: U8 do return pick(n: 3u8) endfn",
+        Value::U8(3),
+    );
+    agrees(
+        "fn pad takes {s: U8} labelled {width: U8 be 4u8} returns r: U8 do return width endfn
+         fn sample returns r: U8 do return pad(width: 2u8 1u8) endfn",
+        Value::U8(2),
+    );
+}
+
+#[test]
+fn omitted_defaults_fill_in_canonical_label_order() {
+    use vibra_exec::Inst;
+    let source = "
+fn pick labelled {z: U8 be 1u8 a: U8 be 2u8} returns r: U8 do return a endfn
+fn sample returns r: U8 do return pick() endfn";
+    let program = agrees(source, Value::U8(2));
+    let scalars: Vec<u64> = program.functions[0]
+        .blocks
+        .iter()
+        .flat_map(|block| &block.insts)
+        .filter_map(|inst| match inst {
+            Inst::Scalar { bits, .. } => Some(*bits),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(scalars, [2, 1]);
+}
+
+#[test]
+fn a_supplied_label_does_not_emit_its_default() {
+    use vibra_exec::Inst;
+    let source = "
+fn pick labelled {n: U8 be 7u8} returns r: U8 do return n endfn
+fn sample returns r: U8 do return pick(n: 3u8) endfn";
+    let program = agrees(source, Value::U8(3));
+    let scalars: Vec<u64> = program.functions[0]
+        .blocks
+        .iter()
+        .flat_map(|block| &block.insts)
+        .filter_map(|inst| match inst {
+            Inst::Scalar { bits, .. } => Some(*bits),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(scalars, [3]);
+}
+
+#[test]
+fn a_supplied_label_skips_a_default_that_reads_a_module_value() {
+    agrees(
+        "let held: U8 be 9u8 endlet
+         fn pick labelled {n: U8 be held} returns r: U8 do return n endfn
+         fn sample returns r: U8 do return pick(n: 3u8) endfn",
+        Value::U8(3),
+    );
+    agrees(
+        "let held: U8 be 9u8 endlet
+         fn pick labelled {n: U8 be held} returns r: U8 do return n endfn
+         fn sample returns r: U8 do return pick() endfn",
+        Value::U8(9),
+    );
+}
+
+#[test]
+fn exhausting_memory_while_materializing_a_default_releases_staged_values() {
+    let (_, checked) = checked(
+        "fn pick labelled {s: Str be \"hello\"} returns r: Str do return s endfn
+         fn sample returns r: Str do return pick() endfn",
+    );
+    let program = lower(&checked).unwrap();
+    let code = Evaluator::new(&program).unwrap();
+    let mut host = Refusing;
+    let mut exhausted = false;
+    for limit in (1..4096).rev() {
+        let mut ctx = Context::new(limit, code.globals(), &mut host);
+        let Some(root) = code.root(UNBOUNDED) else {
+            panic!("the entry takes no parameter");
+        };
+        match root.enter_in(&mut ctx) {
+            Rooted::Returned(cell) => {
+                ctx.store().drop_cell(cell).unwrap();
+            }
+            Rooted::MemoryExhausted => {
+                exhausted = true;
+                assert_eq!(ctx.retained(), Ok(ctx.live_size()));
+                break;
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    assert!(exhausted, "no budget exhausted the default");
+}
+
+#[test]
+fn an_omitted_list_default_is_the_checked_constant() {
+    agrees(
+        "fn pick labelled {xs: List(U8) be []} returns r: List(U8) do return xs endfn
+         fn sample returns r: List(U8) do return pick() endfn",
+        Value::List(Vec::new()),
+    );
+}
+
+#[test]
+fn residual_default_shapes_keep_their_own_refusal() {
+    for (source, reason) in [
+        (
+            "fn pick labelled {xs: Dict(U8 U8) be [:]} returns r: U8 do return 1u8 endfn
+             fn sample returns r: U8 do return pick() endfn",
+            form::OTHER_LITERAL,
+        ),
+        (
+            "fn id takes {n: U8} returns r: U8 do return n endfn
+             fn pick labelled {f: Fn({U8} U8) be id} returns r: U8 do return 1u8 endfn
+             fn sample returns r: U8 do return pick() endfn",
+            form::FUNCTION,
+        ),
+    ] {
+        let (_, program) = checked(source);
+        assert_eq!(super::refusal(&program), reason, "{source}");
+    }
+}
+
+#[test]
 fn refuses_unsupported_subforms() {
     for (source, reason) in [
         ("fn sample returns r: I32 do return 0i32 endfn", form::OTHER_LITERAL),
         ("fn sample returns r: U8 do let [n] be [1u8] else return 3u8 endlet return n endfn", form::OTHER_PATTERN),
         ("type Good of U8 where fn takes {n: U8} returns b: Bool do return Bool.true() endfn else 0i32 endtype
           fn sample returns r: Result(Good I32) do return Good(1u8) endfn", form::OTHER_LITERAL),
-        ("fn pick labelled {a: U8 be 7u8} returns r: U8 do return a endfn fn sample returns r: U8 do return pick() endfn", form::DEFAULT),
         ("fn generic(T) takes {x: T} returns r: U8 given {T: Read} do return Read.get(x) endfn
           fn sample returns r: U8 do return generic(Box(4u8)) endfn", form::DYNAMIC_CONTRACT),
     ] {

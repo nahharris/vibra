@@ -1,0 +1,17 @@
+tested SHA e873c142cce8bc08a914a55119f5a60ba0898ac6
+origin/v0.0.3/m1 5acb4be0a758f99c47a613ca5a472380c23fdc5c
+started 2026-12-19T13:03:01.2233404-03:00
+1-system-archive exit=0
+2-harness-archive exit=0
+3-build exit=0 (3 + 45 passed)
+4-differential exit=0 (41 passed)
+5-coverage exit=0 (27 passed)
+6-workspace exit=0 (3798 passed, 0 failed, 6 ignored)
+7-corpus exit=0 (1777 passed; interpreter 383 matched; stepper 64 matched, 319 unavailable; native 64 matched, 319 unavailable)
+8-fmt exit=0
+9-clippy exit=0
+10-clippy-linux exit=0
+11-doc exit=0
+12-boundary exit=0 (46 passed)
+13-diff-check exit=0
+finished 2026-12-19T13:40:42.5898669-03:00

@@ -1,0 +1,178 @@
+---
+pid: 46528
+cwd: "C:\\Users\\jorge\\Documents\\dev\\vibra\\.worktrees\\m1-27"
+command: "Get-Item docs/roadmap/v0.0.3/m1/evidence/runs/27/*.txt | Format-Table Name,Length,LastWriteTime\n$env:RUSTFLAGS = '-D warnings'\n$env:RUSTDOCFLAGS = '-D warnings'\ncargo fmt --all --check; Write-Output \"fmt $LASTEXITCODE\"\ncargo clippy --locked --offline --workspace --all-targets --all-features -- -D warnings; Write-Output \"clippy $LASTEXITCODE\"\ncargo clippy --locked --offline --workspace --all-targets --all-features --target x86_64-unknown-linux-gnu --target-dir target/linux-lint -- -D warnings; Write-Output \"linux $LASTEXITCODE\"\ncargo doc --locked --offline --workspace --no-deps --all-features; Write-Output \"doc $LASTEXITCODE\"\ncargo test --locked --offline -p vibra-conformance --test it -- architecture_boundary:: diagnostic_registry:: evidence:: ambient_reads::; Write-Output \"boundary $LASTEXITCODE\"\ngit diff --check; Write-Output \"diffcheck $LASTEXITCODE\""
+title: "Run remaining lint, docs, and boundary gates"
+status: succeeded
+started_at: 2026-12-19T13:51:23.558Z
+running_for_ms: 340662   
+---
+[ERROR] - (starship::print): Under a 'dumb' terminal (TERM=dumb).
+
+
+Name               Length LastWriteTime
+----               ------ -------------
+12-boundary.txt      3872 19/12/2026 09:27:31
+3-build.txt          3807 19/12/2026 09:32:04
+4-differential.txt   4334 19/12/2026 09:39:43
+5-coverage.txt       2212 19/12/2026 09:42:08
+6-workspace.txt    251755 19/12/2026 10:14:00
+7-corpus.txt        70814 19/12/2026 10:50:57
+
+fmt 0
+    Checking vibra-diagnostics v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-diagnostics)
+    Checking vibra-ir v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-ir)
+    Checking vibra-syntax v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-syntax)
+    Checking vibra-fs-scope v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-fs-scope)
+    Checking vibra-actors v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-actors)
+    Checking vibra-schema v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-schema)
+    Checking vibra-resolve v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-resolve)
+    Checking vibra-fmt v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-fmt)
+    Checking vibra-host v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-host)
+    Checking vibra-native v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-native)
+    Checking vibra-interp v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-interp)
+    Checking vibra-exec v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-exec)
+    Checking vibra-nexus v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-nexus)
+    Checking vibra-lower v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-lower)
+    Checking vibra-nexus-eval v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-nexus-eval)
+    Checking vibra-types v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-types)
+    Checking vibra-nexus-bridge v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-nexus-bridge)
+    Checking vibra-codegen v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-codegen)
+    Checking vibra-workspace v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-workspace)
+    Checking vibra-build v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-build)
+    Checking vibra-cli v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-cli)
+    Checking vibra-conformance v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-conformance)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 1m 33s
+clippy 0
+    Checking vibra-diagnostics v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-diagnostics)
+    Checking vibra-ir v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-ir)
+    Checking vibra-syntax v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-syntax)
+    Checking vibra-fs-scope v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-fs-scope)
+    Checking vibra-actors v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-actors)
+    Checking vibra-schema v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-schema)
+    Checking vibra-resolve v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-resolve)
+    Checking vibra-fmt v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-fmt)
+    Checking vibra-host v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-host)
+    Checking vibra-native v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-native)
+    Checking vibra-interp v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-interp)
+    Checking vibra-exec v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-exec)
+    Checking vibra-nexus v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-nexus)
+    Checking vibra-lower v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-lower)
+    Checking vibra-types v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-types)
+    Checking vibra-nexus-eval v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-nexus-eval)
+    Checking vibra-nexus-bridge v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-nexus-bridge)
+    Checking vibra-codegen v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-codegen)
+    Checking vibra-workspace v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-workspace)
+    Checking vibra-build v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-build)
+    Checking vibra-cli v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-cli)
+    Checking vibra-conformance v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-conformance)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 1m 10s
+linux 0
+    Checking vibra-diagnostics v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-diagnostics)
+    Checking vibra-fs-scope v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-fs-scope)
+ Documenting vibra-fs-scope v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-fs-scope)
+ Documenting vibra-actors v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-actors)
+ Documenting vibra-diagnostics v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-diagnostics)
+    Checking vibra-ir v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-ir)
+    Checking vibra-syntax v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-syntax)
+    Checking vibra-schema v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-schema)
+ Documenting vibra-schema v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-schema)
+ Documenting vibra-ir v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-ir)
+ Documenting vibra-syntax v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-syntax)
+    Checking vibra-resolve v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-resolve)
+    Checking vibra-fmt v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-fmt)
+ Documenting vibra-fmt v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-fmt)
+ Documenting vibra-resolve v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-resolve)
+    Checking vibra-host v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-host)
+    Checking vibra-native v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-native)
+    Checking vibra-interp v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-interp)
+    Checking vibra-exec v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-exec)
+ Documenting vibra-host v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-host)
+ Documenting vibra-exec v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-exec)
+ Documenting vibra-interp v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-interp)
+ Documenting vibra-native v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-native)
+    Checking vibra-nexus v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-nexus)
+ Documenting vibra-nexus v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-nexus)
+    Checking vibra-lower v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-lower)
+ Documenting vibra-lower v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-lower)
+    Checking vibra-nexus-eval v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-nexus-eval)
+ Documenting vibra-nexus-eval v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-nexus-eval)
+    Checking vibra-types v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-types)
+ Documenting vibra-types v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-types)
+    Checking vibra-nexus-bridge v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-nexus-bridge)
+ Documenting vibra-nexus-bridge v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-nexus-bridge)
+    Checking vibra-codegen v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-codegen)
+ Documenting vibra-codegen v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-codegen)
+    Checking vibra-workspace v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-workspace)
+ Documenting vibra-workspace v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-workspace)
+    Checking vibra-build v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-build)
+ Documenting vibra-cli v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-cli)
+    Checking vibra-cli v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-cli)
+ Documenting vibra-build v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-build)
+ Documenting vibra-conformance v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-conformance)
+    Checking vibra-conformance v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-conformance)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 2m 05s
+   Generated C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\target\doc\vibra_actors\index.html and 23 other files
+doc 0
+   Compiling vibra-conformance v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-conformance)
+    Finished `test` profile [optimized + debuginfo] target(s) in 19.16s
+     Running tests\it\main.rs (target\debug\deps\it-55943e0f7773d62e.exe)
+
+running 46 tests
+test ambient_reads::atk_ambient_read_outside_system ... ok
+test ambient_reads::an_ambient_read_is_reported_and_comments_and_test_modules_are_not ... ok
+test ambient_reads::atk_read_after_a_test_only_item ... ok
+test architecture_boundary::a_thread_or_clock_reference_in_the_actor_kernel_is_reported ... ok
+test architecture_boundary::a_disallowed_vibra_ir_module_in_the_bridge_is_reported ... ok
+test architecture_boundary::a_forbidden_arrow_is_reported ... ok
+test architecture_boundary::a_filesystem_reference_is_reported ... ok
+test architecture_boundary::a_missing_crate_is_reported ... ok
+test architecture_boundary::a_v1_reference_is_found_in_manifest_source_and_lock ... ok
+test architecture_boundary::a_host_context_impl_outside_tests_is_reported ... ok
+test architecture_boundary::a_test_edge_that_becomes_a_production_edge_is_seen ... ok
+test architecture_boundary::an_undescribed_crate_is_reported ... ok
+test architecture_boundary::an_unused_permitted_arrow_is_reported ... ok
+test ambient_reads::the_emitter_the_checker_and_the_interpreter_are_scanned ... ok
+test ambient_reads::the_build_driver_reads_the_machine_in_one_module ... ok
+test architecture_boundary::a_test_edge_is_no_production_edge ... ok
+test ambient_reads::the_host_system_drivers_read_the_process ... ok
+test architecture_boundary::the_actor_kernel_has_no_unsafe_no_thread_and_no_clock ... ok
+test architecture_boundary::disguised_dependency_and_alias_violations_are_reported ... ok
+test ambient_reads::the_runner_starts_only_the_executable_of_a_case ... ok
+test architecture_boundary::the_interpreter_and_the_checker_do_not_reach_the_host ... ok
+test architecture_boundary::every_crate_directory_has_exactly_one_row ... ok
+test architecture_boundary::the_lock_file_holds_one_cranelift_and_the_generator_pins_it ... ok
+test architecture_boundary::the_unsafe_crates_restate_the_workspace_lints ... ok
+test architecture_boundary::a_hostless_crate_depending_on_the_host_is_reported ... ok
+test architecture_boundary::the_unsafe_scan_reads_code_only ... ok
+test architecture_boundary::the_workspace_excludes_the_archived_tree ... ok
+test ambient_reads::the_host_reads_ambient_state_only_in_its_system_drivers ... ok
+test diagnostic_registry::no_code_is_spelled_with_a_hyphen ... ok
+test architecture_boundary::only_codegen_depends_on_cranelift ... ok
+test diagnostic_registry::the_registry_is_in_specification_table_order ... ok
+test diagnostic_registry::two_codes_have_fix_capability_safe_and_every_other_none ... ok
+test diagnostic_registry::the_registry_and_the_specification_table_have_the_same_codes ... ok
+test ambient_reads::the_tooling_exceptions_and_the_provider_crate_exist_and_the_provider_does_read ... ok
+test diagnostic_registry::every_domain_is_the_first_component_of_its_code_with_the_specified_counts ... ok
+test architecture_boundary::the_dependency_graph_is_acyclic_and_cli_and_workspace_reach_no_native_crate ... ok
+test architecture_boundary::workspace_matches_the_declared_architecture ... ok
+test architecture_boundary::no_crate_depends_on_the_archived_tree ... ok
+test architecture_boundary::the_bridge_carries_no_compiler_ir ... ok
+test architecture_boundary::semantic_crates_do_not_touch_the_filesystem ... ok
+test architecture_boundary::shipped_crates_do_not_depend_on_their_build_checkout ... ok
+test architecture_boundary::atk_native_authority_single_path ... ok
+test architecture_boundary::every_platform_decision_of_a_test_reads_the_capability ... ok
+test ambient_reads::no_crate_that_checks_lowers_or_executes_a_program_reads_ambient_state ... ok
+test architecture_boundary::no_v1_crates_remain ... ok
+test architecture_boundary::only_the_bridge_and_the_file_scope_adapter_contain_unsafe ... ok
+
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 218 filtered out; finished in 0.33s
+
+boundary 0
+diffcheck 0
+
+---
+exit_code: 0
+elapsed_ms: 340662
+ended_at: 2026-12-19T13:57:04.634Z
+---

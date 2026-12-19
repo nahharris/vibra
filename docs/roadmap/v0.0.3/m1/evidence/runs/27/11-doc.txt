@@ -1,0 +1,8 @@
+    Checking vibra-lower v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-lower)
+ Documenting vibra-lower v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-lower)
+    Checking vibra-build v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-build)
+ Documenting vibra-build v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-build)
+ Documenting vibra-conformance v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-conformance)
+    Checking vibra-conformance v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\crates\vibra-conformance)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 27.60s
+   Generated C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-27\target\doc\vibra_actors\index.html and 23 other files

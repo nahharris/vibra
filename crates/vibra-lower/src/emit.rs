@@ -179,7 +179,7 @@ fn returned(work: &[Task<'_>]) -> bool {
         })
 }
 
-impl Frame<'_> {
+impl<'a> Frame<'a> {
     fn lower(
         program: &CheckedProgram,
         ids: &Ids,
@@ -337,7 +337,10 @@ impl Frame<'_> {
         }
     }
 
-    fn run(&mut self, mut work: Vec<Task<'_>>) -> Result<()> {
+    fn run<'n>(&mut self, mut work: Vec<Task<'n>>) -> Result<()>
+    where
+        'a: 'n,
+    {
         while let Some(task) = work.pop() {
             self.step(task, &mut work)?;
         }
@@ -404,7 +407,10 @@ impl Frame<'_> {
         Ok(())
     }
 
-    fn step<'n>(&mut self, task: Task<'n>, work: &mut Vec<Task<'n>>) -> Result<()> {
+    fn step<'n>(&mut self, task: Task<'n>, work: &mut Vec<Task<'n>>) -> Result<()>
+    where
+        'a: 'n,
+    {
         match task {
             // A return skips pending expressions, but still unwinds the
             // lowering's lexical environment, including shadowed slots.
@@ -592,7 +598,10 @@ impl Frame<'_> {
         node: &'n Node,
         dst: Slot,
         work: &mut Vec<Task<'n>>,
-    ) -> Result<()> {
+    ) -> Result<()>
+    where
+        'a: 'n,
+    {
         match &node.expr {
             Expr::Intrinsic {
                 intrinsic,
@@ -752,11 +761,20 @@ impl Frame<'_> {
                     .ok_or(Malformed("unreachable callee"))?;
                 let mut operands =
                     arguments.positional.iter().enumerate().collect::<Vec<_>>();
+                let mut omitted = Vec::new();
                 for (name, arg) in &arguments.labelled {
                     let position =
                         inputs.position(name).ok_or(Malformed("unknown label"))?;
-                    operands.push((position, arg));
+                    if matches!(arg.expr, Expr::Default(_)) {
+                        let default = layout::default_of(self.program, target, name)
+                            .ok_or(Malformed("missing default"))?;
+                        omitted.push((position, default));
+                    } else {
+                        operands.push((position, arg));
+                    }
                 }
+                omitted.sort_by_key(|(position, _)| *position);
+                operands.extend(omitted);
                 // Applying a procedure enters nothing, in any position.
                 let builds_plan = matches!(ty, Type::Proc(_));
                 self.operands(operands, work, |args| {
@@ -827,6 +845,9 @@ impl Frame<'_> {
                     &arm.body,
                 ));
                 work.push(Task::Eval(subject, dst));
+            }
+            Expr::Default(_) => {
+                return Err(Malformed("a default outside a labelled argument"));
             }
             _ => return Err(Malformed("unexpected expression after preflight")),
         }
@@ -1138,7 +1159,10 @@ impl Frame<'_> {
         operands: Vec<(usize, &'n Node)>,
         work: &mut Vec<Task<'n>>,
         consume: impl FnOnce(Vec<Slot>) -> Task<'n>,
-    ) -> Result<()> {
+    ) -> Result<()>
+    where
+        'a: 'n,
+    {
         let slots = (0..operands.len())
             .map(|_| self.slot())
             .collect::<Result<Vec<_>>>()?;

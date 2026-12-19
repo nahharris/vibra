@@ -241,7 +241,7 @@ proc leaf takes {n: U8} returns r: U8 do let _ be probe() endlet return n endpro
 
 /// The numbers are those of `docs/spec/06-runtime.md`, "Audit trace",
 /// "Invocations", counted by hand.
-pub(super) const POSITIONS: [Position; 19] = [
+pub(super) const POSITIONS: [Position; 20] = [
     Position {
         name: "awaited once",
         declarations: "",
@@ -388,6 +388,15 @@ pub(super) const POSITIONS: [Position; 19] = [
             do let _ be probe() endlet return [n z a] endproc",
         body: "return await pick(3u8 z: 4u8 a: 5u8)",
         result: &[3, 4, 5],
+        invocations: &[(2, 1)],
+    },
+    Position {
+        name: "built over omitted labelled defaults",
+        declarations: "proc pick takes {n: U8} labelled {z: U8 be 9u8 a: U8 be 8u8}
+            returns r: List(U8)
+            do let _ be probe() endlet return [n z a] endproc",
+        body: "return await pick(3u8)",
+        result: &[3, 9, 8],
         invocations: &[(2, 1)],
     },
     Position {

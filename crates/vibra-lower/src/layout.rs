@@ -312,6 +312,23 @@ pub(super) fn callee(
     }
 }
 
+/// The checked default of `label` on the function a direct or static
+/// contract call selects. A call of a value has no static declaration here.
+pub(super) fn default_of<'a>(
+    program: &'a CheckedProgram,
+    target: &CallTarget,
+    label: &str,
+) -> Option<&'a Node> {
+    let (index, _) = callee(program, target)?;
+    program
+        .module_set()
+        .functions()
+        .get(index)?
+        .defaults
+        .iter()
+        .find_map(|(name, node)| (name == label).then_some(node))
+}
+
 /// The operands of a callable: one slot for each parameter, then one for
 /// each label in canonical order.
 pub(super) struct Inputs<'a> {

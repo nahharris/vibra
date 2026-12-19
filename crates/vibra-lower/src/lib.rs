@@ -101,6 +101,8 @@ forms! {
         TRY = "Expr::Try";
         /// An atom-singleton value widened to `Atom`.
         WIDEN_ATOM = "Expr::WidenAtom";
+        /// The callee's default for a labelled argument not written.
+        DEFAULT = "Expr::Default";
         /// The construction of a tuple.
         CONSTRUCTION_TUPLE = "Construction::Tuple";
         /// The construction of a record.
@@ -150,8 +152,6 @@ forms! {
         LOOKUP = "Expr::Lookup";
         /// A value widened to an interface value type.
         WIDEN_TO_INTERFACE = "Expr::WidenToInterface";
-        /// The callee's default for a labelled argument not written.
-        DEFAULT = "Expr::Default";
         /// The construction of a dict.
         CONSTRUCTION_DICT = "Construction::Dict";
         /// A call of a callable value.
