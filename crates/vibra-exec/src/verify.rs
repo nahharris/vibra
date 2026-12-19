@@ -19,6 +19,7 @@
 //!   names a function with an environment; a
 //!   scalar operation passes exactly its operands, and so does an intrinsic
 //!   of a row of [`crate::INTRINSIC_ROWS`]; no build names a sealed kind;
+//!   a wrapper build takes exactly one cell;
 //!   every parameter of the entry holds a reference; and every operand,
 //!   branch or switch selector, object read, indirect callee, and direct call
 //!   argument agrees with the cell class required of it across copies, moves,
@@ -189,7 +190,7 @@ pub enum VerifyErrorKind {
     /// V4: the result or its error cases do not have a one-to-one
     /// assignment of declared indices.
     InvalidReplyShape(HostOp),
-    /// V4: an operand count that differs from what the callee takes.
+    /// V4: an operand count that differs from what the operation takes.
     Arity {
         /// The count the callee or the operation takes.
         expected: usize,
@@ -1149,6 +1150,12 @@ impl Checker<'_> {
             } => {
                 if kind.is_sealed() {
                     return Err(VerifyErrorKind::SealedKindBuilt(*kind));
+                }
+                if *kind == ObjectKind::Wrapper && cells.len() != 1 {
+                    return Err(VerifyErrorKind::Arity {
+                        expected: 1,
+                        found: cells.len(),
+                    });
                 }
                 consume(state, cells)?;
                 write(state, *dst, self.known(ClassMask::OBJECT))

@@ -19,6 +19,11 @@ fn compare(ctx: &mut Context<'_>, expected: &Value) {
         match value {
             Value::U8(n) => assert_eq!(cell, Cell::i32(u32::from(*n))),
             Value::Void => assert_eq!(cell, Cell::i32(0)),
+            Value::Atom(text) => {
+                let object = cell.as_ref().unwrap();
+                assert_eq!(ctx.store().kind(object).unwrap(), kind::ATOM);
+                assert_eq!(&ctx.store().text(object).unwrap(), text);
+            }
             Value::Str(text) => {
                 assert_eq!(&ctx.store().text(cell.as_ref().unwrap()).unwrap(), text)
             }
@@ -117,6 +122,24 @@ pub(super) fn agrees(source: &str, expected: Value) -> Program {
         assert!(!origin.span().text(text).unwrap().is_empty());
     }
     program
+}
+
+#[test]
+fn atom_constants_keep_the_checked_value_part() {
+    for (literal, expected) in [
+        (r#"@a."\u{41}""#, r#"a."A""#),
+        (r#"@a."A""#, r#"a."A""#),
+        (r#"@a."B""#, r#"a."B""#),
+    ] {
+        let source = format!(
+            "fn sample returns r: Atom do let x be {literal} endlet return x endfn"
+        );
+        let code = agrees(&source, Value::Atom(expected.into()));
+        assert_eq!(
+            code.constants,
+            [vibra_exec::Constant::Atom(expected.into())]
+        );
+    }
 }
 
 #[test]

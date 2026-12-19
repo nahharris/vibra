@@ -475,6 +475,19 @@ fn instruction_cases() -> Vec<Case> {
             VerifyErrorKind::SealedKindBuilt(ObjectKind::Grant),
         ),
         inst_case(
+            2,
+            Inst::Build {
+                dst: Slot(3),
+                kind: ObjectKind::Wrapper,
+                variant: 0,
+                cells: vec![Slot(0), Slot(1)],
+            },
+            VerifyErrorKind::Arity {
+                expected: 1,
+                found: 2,
+            },
+        ),
+        inst_case(
             1,
             build(3, &[0, 0]),
             VerifyErrorKind::ConsumedTwice(Slot(0)),

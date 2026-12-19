@@ -136,6 +136,8 @@ enum Shape {
     Bool(Vec<String>),
     Variant(Vec<vibra_ir::Case>),
     List(Type),
+    Wrapper(Type),
+    Atom,
     /// Text of the kind `STR`.
     Str,
     /// An object of the kind `TUPLE` with one cell for each component, in
@@ -177,12 +179,15 @@ impl<'s> Rendering<'s> {
             let shape = match &ty {
                 Type::U8 => Shape::U8,
                 Type::Void => Shape::Void,
+                Type::Atom | Type::AtomSingleton(_) => Shape::Atom,
                 Type::List(element) => {
                     pending.push(element.as_ref().clone());
                     Shape::List(element.as_ref().clone())
                 }
                 Type::Declared(id, args) => match set.library().library_of(id) {
                     Some(Library::Str) => Shape::Str,
+                    // These library wrappers have dedicated storage layouts.
+                    Some(Library::Bytes | Library::Dict) => return Err(unsupported()),
                     Some(Library::Bool) => {
                         Shape::Bool(bool_cases(set, &ty).ok_or_else(unsupported)?)
                     }
@@ -223,7 +228,11 @@ impl<'s> Rendering<'s> {
                                 pending.extend(fields.iter().map(|(_, ty)| ty.clone()));
                                 Shape::Record(fields)
                             }
-                            TypeBody::Wrapper(_) => return Err(unsupported()),
+                            TypeBody::Wrapper(inner) => {
+                                let inner = inner.instantiate(args);
+                                pending.push(inner.clone());
+                                Shape::Wrapper(inner)
+                            }
                         }
                     }
                 },
@@ -282,6 +291,7 @@ impl<'s> Rendering<'s> {
             At(usize, &'a Type),
             Variant(&'a vibra_ir::Case),
             List(usize),
+            Wrapper,
             Tuple(usize),
             Record(&'a [(String, Type)]),
         }
@@ -302,6 +312,13 @@ impl<'s> Rendering<'s> {
                         case: case.name.clone(),
                         fields,
                     });
+                    continue;
+                }
+                Read::Wrapper => {
+                    let inner = values
+                        .pop()
+                        .ok_or_else(|| RootError::Defect("empty wrapper".into()))?;
+                    values.push(Value::Wrapper(Box::new(inner)));
                     continue;
                 }
                 Read::List(count) => {
@@ -360,6 +377,31 @@ impl<'s> Rendering<'s> {
                             .rev()
                             .map(|(index, (_, field))| Read::At(index, field)),
                     );
+                    continue;
+                }
+                Shape::Atom => match node {
+                    Some(Node::Text {
+                        kind: kind::ATOM,
+                        text,
+                    }) if !matches!(ty, Type::AtomSingleton(name) if name != text) => {
+                        Some(Value::Atom(text.clone()))
+                    }
+                    _ => None,
+                },
+                Shape::Wrapper(inner) => {
+                    let Some(Node::Object {
+                        kind: kind::WRAPPER,
+                        variant: 0,
+                        cells,
+                    }) = node
+                    else {
+                        return Err(misfit());
+                    };
+                    if cells.len() != 1 {
+                        return Err(misfit());
+                    }
+                    pending.push(Read::Wrapper);
+                    pending.push(Read::At(cells.start, inner));
                     continue;
                 }
                 Shape::List(element) => {

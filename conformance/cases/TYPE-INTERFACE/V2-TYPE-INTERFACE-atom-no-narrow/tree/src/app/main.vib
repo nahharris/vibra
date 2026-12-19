@@ -1,0 +1,2 @@
+fn narrow takes {a: Atom} returns r: @ok do return a endfn
+fn main returns r: @ok do return @ok endfn

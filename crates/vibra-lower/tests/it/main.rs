@@ -92,6 +92,12 @@ const NEVER_FIRST: [(&str, &str); 9] = [
 fn first_forms_and_refusals() {
     let programs = programs::first_forms();
     for (name, program) in &programs {
+        if *name == form::WIDEN_ATOM {
+            let code = lower(program).expect("widening preserves the singleton");
+            assert_eq!(code.constants, [vibra_exec::Constant::Atom("a".into())]);
+            vibra_exec::verified(&code).expect("verified widening");
+            continue;
+        }
         if *name == form::INTRINSIC {
             use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
             assert_eq!(

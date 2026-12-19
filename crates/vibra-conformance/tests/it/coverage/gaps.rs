@@ -1926,6 +1926,19 @@ fn parity_agrees_with_the_gaps() {
     let conflicts = inventory.conflicts_with(&parse(&unlowered), &index);
     let expected = conflict(ROOT_CASE, Column::Windows, GapKind::Form, form::LITERAL);
     assert!(conflicts.contains(&expected), "{expected}: {conflicts:?}");
+    // The singleton is inferred before it reaches Rank's written Atom slot.
+    // Both the wrapper and the widening are necessary to claim this result.
+    for name in [form::CONSTRUCTION_WRAPPER, form::WIDEN_ATOM] {
+        let missing = inverted(&text(), GapKind::Form, name, Column::Windows);
+        let conflicts = inventory.conflicts_with(&parse(&missing), &index);
+        let expected = conflict(
+            "V2-TYPE-NOMINAL-nested-atom",
+            Column::Windows,
+            GapKind::Form,
+            name,
+        );
+        assert!(conflicts.contains(&expected), "{expected}: {conflicts:?}");
+    }
     // On a platform where all is a gap, both are named.
     let conflicts = marked(ROOT_CASE, &[Column::Linux]).conflicts_with(&gaps, &index);
     for (kind, name) in [

@@ -507,6 +507,8 @@ impl Frame<'_> {
                     Task::Intrinsic(node, dst, *intrinsic, args)
                 })?;
             }
+            // Widening changes only the checked view of the same atom.
+            Expr::WidenAtom(value) => work.push(Task::Eval(value, dst)),
             Expr::Literal(constant) => self.constant(node, dst, constant)?,
             Expr::If {
                 condition,
@@ -711,14 +713,17 @@ impl Frame<'_> {
     }
 
     fn literal(&mut self, node: &Node, dst: Slot, literal: Literal<'_>) -> Result<()> {
-        match literal {
-            Literal::Scalar(bits) => self.scalar(node, dst, bits),
-            Literal::Text(text) => {
-                let constant = ConstId(index(self.constants.len())?);
-                self.constants.push(Constant::Str(text.to_owned()));
-                self.emit(node, Inst::Constant { dst, constant });
+        let value = match literal {
+            Literal::Scalar(bits) => {
+                self.scalar(node, dst, bits);
+                return Ok(());
             }
-        }
+            Literal::Text(text) => Constant::Str(text.to_owned()),
+            Literal::Atom(name) => Constant::Atom(name.to_owned()),
+        };
+        let constant = ConstId(index(self.constants.len())?);
+        self.constants.push(value);
+        self.emit(node, Inst::Constant { dst, constant });
         Ok(())
     }
 

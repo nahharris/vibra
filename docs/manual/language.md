@@ -18,6 +18,8 @@ Give empty lists `[]` and dictionaries `[:]` an expected type, for example throu
 
 Declare a nominal type with `type`. A wrapper such as `type Celsius of I32 endtype` is built with `Celsius(21i32)`. A named record uses field labels at construction. A variant type uses constructors named after the type and case, such as `Greeting.named(name: "Ada")`. Cases with no fields still use parentheses. Keep representation visibility in mind when publishing types across modules. Recursive declarations must have a finite representation according to the type checker. [Type system](../spec/02-type-system.md)
 
+When you pass an atom singleton to a wrapper whose representation is `Atom`, the constructor widens it without changing its value. In the [nested wrapper example](../../conformance/cases/TYPE-NOMINAL/V2-TYPE-NOMINAL-nested-atom/main.vib), the native test harness returns a `Box` containing a `Rank` containing `@rank."A"`. It can show these wrappers when their contents are supported and they have no `where` clause.
+
 ## Binding and branching
 
 A local `let pattern be expression endlet` evaluates its expression once and introduces immutable names. Write a type after the pattern when the binding needs an expected type. Names may not shadow visible names. A module-level `let` has a written type and a pure initializer. The first read initializes the value once per run. Every module that imports it shares that value. You can refer to a later declaration as long as the dependencies form no cycle.

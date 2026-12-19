@@ -690,6 +690,7 @@ pub const RULES: &[(InstKind, &[&str])] = &[
         InstKind::Build,
         &[
             "SealedKindBuilt",
+            "Arity",
             "ConsumedTwice",
             "UnknownSlot",
             "ReadOfEmpty",

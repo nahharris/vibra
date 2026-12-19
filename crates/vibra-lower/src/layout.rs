@@ -12,6 +12,7 @@ use vibra_ir::{
 pub(super) enum Literal<'a> {
     Scalar(u32),
     Text(&'a str),
+    Atom(&'a str),
 }
 
 fn scalar_or_text<'a>(
@@ -22,6 +23,7 @@ fn scalar_or_text<'a>(
     match value {
         Value::U8(value) => Some(Literal::Scalar(u32::from(*value))),
         Value::Void => Some(Literal::Scalar(0)),
+        Value::Atom(name) => Some(Literal::Atom(name)),
         Value::Str(text) => Some(Literal::Text(text)),
         Value::Variant { case, .. } if is_bool(set, ty) => {
             Some(Literal::Scalar(self::case(set, ty, case)?.0))
@@ -467,6 +469,7 @@ fn subject_type(program: &CheckedProgram, mut node: &Node) -> Option<Type> {
             Expr::Match { value_type, .. } | Expr::Variable { value_type, .. } => {
                 break value_type.clone();
             }
+            Expr::WidenAtom(_) => break Type::Atom,
             Expr::Global(id) => break set.globals().get(*id)?.value_type.clone(),
             Expr::Literal(value) => break value.value_type().clone(),
             Expr::Call { target, .. } => match callee(program, target)?.1 {

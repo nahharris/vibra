@@ -310,13 +310,78 @@ fn variant_tags_and_fields_follow_the_checked_declaration() {
 
 #[test]
 fn selected_variants_match_on_both_executors() {
+    check_roots(
+        "variant-roots",
+        &[
+            "V2-TYPE-CONTROL-if-selected-variant",
+            "V2-TYPE-NOMINAL-recursive-list",
+        ],
+    );
+}
+
+#[test]
+fn nested_wrappers_and_widening_match_on_both_executors() {
+    check_roots(
+        "wrapper-roots",
+        &[
+            "V2-TYPE-NOMINAL-nested-atom",
+            "V2-TYPE-INTERFACE-widen-atom",
+        ],
+    );
+}
+
+#[test]
+fn wrappers_require_one_cell_and_the_checked_representation() {
+    let tree = |kind, variant, text: &[&str]| {
+        let mut nodes = vec![Node::Object {
+            kind,
+            variant,
+            cells: 1..1 + text.len(),
+        }];
+        nodes.extend(text.iter().map(|s| Node::Text {
+            kind: kind::ATOM,
+            text: (*s).into(),
+        }));
+        Tree::new(nodes).expect("tree")
+    };
+    let good = tree(kind::WRAPPER, 0, &["ok"]);
+    for name in ["First", "Second"] {
+        let checked = program(&format!(
+            "type {name} of @ok endtype fn main returns r: {name} do return {name}(@ok) endfn"
+        ));
+        let rendering = Rendering::of_entry(&checked).expect("wrapper");
+        let document = rendering.document(&good).expect("encoded");
+        assert_eq!(
+            document
+                .matches(&format!("path: @app.main.{name} "))
+                .count(),
+            2
+        );
+        for bad in [
+            tree(kind::WRAPPER, 0, &[]),
+            tree(kind::WRAPPER, 0, &["ok", "ok"]),
+            tree(kind::WRAPPER, 1, &["ok"]),
+            tree(kind::LIST, 0, &["ok"]),
+            tree(kind::WRAPPER, 0, &["other"]),
+        ] {
+            assert!(matches!(
+                rendering.value(&bad),
+                Err(RootError::Misfit { .. })
+            ));
+        }
+    }
+    let checked = program("type Good of U8 where fn takes {n: U8} returns b: Bool do return Bool.true() endfn endtype
+        fn main returns r: Good do return Good(1u8) endfn");
+    assert!(
+        matches!(Rendering::of_entry(&checked), Err(RootError::NotObserved(ty)) if ty.to_string() == "Good")
+    );
+}
+
+fn check_roots(label: &str, ids: &[&str]) {
     let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
-    let directory = scratch_directory("variant-roots");
+    let directory = scratch_directory(label);
     let mut executables = Executables::new(directory.clone());
-    for id in [
-        "V2-TYPE-CONTROL-if-selected-variant",
-        "V2-TYPE-NOMINAL-recursive-list",
-    ] {
+    for &id in ids {
         let case = committed(&corpus, id);
         let format = |source: &str| {
             let parsed = vibra_syntax::parse(
