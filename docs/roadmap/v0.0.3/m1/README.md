@@ -115,8 +115,11 @@ Linux and macOS, `vibra build`, an optimizer, and concurrency.
 
 ### Harness roots and private observation
 
-Proposed for owner review with [03](steps/03.md). Names in backticks that
-the code does not have yet are proposals.
+Accepted by the owner on 2026-12-19 (decisions O1 to O7 of the plan check),
+built by [61](steps/61.md), [03](steps/03.md) and [62](steps/62.md). Names in
+backticks that the code does not have yet are proposals.
+The expectation shape of an `interpret` case whose value cannot be shown
+(O8) is settled in chapter 07 before [44](steps/44.md).
 
 - **Three roots.** The entry of a binary, a checked expression, and the
   selected tests of a workspace. An expression root is the
