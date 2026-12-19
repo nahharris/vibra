@@ -295,5 +295,6 @@ The final row requires every branch of this graph.
 | 70 | X3-13 | [Depth closure](steps/70.md) | 69 | landed | [evidence](evidence/runs/70/summary.txt) |
 | 71 | X3-18 | [Unshowable expectation](steps/71.md) | 01 | landed | [evidence](evidence/runs/71/summary.txt) |
 | 72 | X3-18 | [Interpret endings](steps/72.md) | 03, 71 | landed | [evidence](evidence/runs/72/summary.txt) |
+| 73 | X3-18 | [Reduction limits](steps/73.md) | 05, 19, 46, 48 | not started | — |
 | 74 | X3-11 | [Product proofs by branch](steps/74.md) | 15 | not started | — |
-| 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67, 74 | not started | — |
+| 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67, 73, 74 | not started | — |
