@@ -16,7 +16,7 @@
 #   its activation is the row `widening of an open held type`, and a call
 #   through the value is the row `non-static contract call`.
 # - The form rows `Construction::Tuple` and `Construction::Record` say that a
-#   tuple or a record of values is built. One whose type states an invariant is
+#   tuple or a record of values is built. One whose type states a bare invariant is
 #   the row `product with invariant`, and one that can hold a plan is the row
 #   `plan held in a product`.
 # - The form row `Expr::Closure` includes a closure over a plan, and

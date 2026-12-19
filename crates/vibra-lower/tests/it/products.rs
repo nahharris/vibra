@@ -389,8 +389,31 @@ fn an_operand_that_returns_ends_the_product_early() {
     assert_eq!(entered, ["sample", "text", "three", "absent", "two"]);
 }
 
+/// Both exits release retained cells. The argument calls and predicate
+/// each run once, including under quota one.
+#[test]
+fn fallible_invariants_run_once_in_written_order() {
+    let source = "type Range of {z: Str a: Bool} where valid else 7u8 endtype
+        fn valid takes {r: {a: Bool z: Str}} returns b: Bool do
+          let {a: flag} be r endlet return flag endfn
+        fn yes returns b: Bool do return Bool.true() endfn
+        fn no returns b: Bool do return Bool.false() endfn
+        fn text returns s: Str do return \"held\" endfn
+        fn sample returns r: U8 do
+          let _ be Range(a: yes() z: text()) endlet
+          let _ be Range(z: text() a: no()) endlet
+          return 1u8 endfn";
+    let program = lower(&checked(source).1).unwrap();
+    let (result, calls) = stepped(&program);
+    assert_eq!(result, Scalar(1));
+    assert_eq!(
+        calls,
+        ["sample", "yes", "text", "valid", "text", "no", "valid"]
+    );
+}
+
 /// A product whose type states an invariant is refused by a name of its own,
-/// bare or with a consequence, record or tuple: no executor builds one
+/// when bare, record or tuple: no executor builds one
 /// without its check. The same type without the invariant lowers.
 #[test]
 fn a_product_with_an_invariant_is_refused_by_name() {
@@ -421,6 +444,10 @@ fn a_product_with_an_invariant_is_refused_by_name() {
             )
         };
         let refused = checked(&source(declaration)).1;
+        if declaration.contains(" else ") {
+            assert_eq!(stepped(&lower(&refused).unwrap()).0, Scalar(1));
+            continue;
+        }
         assert_eq!(
             super::refusal(&refused),
             form::PRODUCT_INVARIANT,

@@ -110,6 +110,15 @@ pub(super) fn product(set: &CheckedModuleSet, ty: &Type) -> Option<Product> {
 }
 
 impl Product {
+    /// Storage indices in the order of the structural representation.
+    pub(super) fn structural_order(&self) -> Vec<usize> {
+        let mut indices: Vec<_> = (0..self.types.len()).collect();
+        if let Some(names) = &self.names {
+            indices.sort_unstable_by_key(|&i| names.get(i));
+        }
+        indices
+    }
+
     /// The cell of each operand of `construction`, in written order, when the
     /// operands are the cells of the product one for one: every component of
     /// a tuple in order, and every field of a record once by its name.

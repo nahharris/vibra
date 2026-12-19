@@ -37,7 +37,7 @@ endfn
 
 ## Choose a failure value
 
-When an invalid input is part of normal program behavior, give the guard an `else`. A false `requires` returns its consequence before the body runs. A false `ensures` replaces the body’s result. A `where … else …` constructor returns a `Result` with the declared constant error on failure. Match or propagate that error like any other `Result`.
+When an invalid input is part of normal program behavior, give the guard an `else`. A false `requires` returns its consequence before the body runs. A false `ensures` replaces the body’s result. A `where … else …` constructor returns a `Result` with the declared constant error on failure. Match or propagate that error like any other `Result`. For wrappers, tuples and records, the predicate sees the raw representation once. Only the success arm can bind the constructed value. See the [three constructor examples](../../conformance/cases/CONTRACT/V2-CONTRACT-where-else-products/main.vib).
 
 With `Item` from the language chapter, this function returns a typed
 error when the threshold is zero.

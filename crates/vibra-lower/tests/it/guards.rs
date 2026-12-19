@@ -496,6 +496,24 @@ fn nested_entry_guards_stop_at_first_failure() {
 }
 
 #[test]
+fn fallible_record_exposes_only_the_declared_error() {
+    let program = agrees(
+        "type Entry of {z: Str a: U8} where allowed else [4u8 3u8] endtype
+        fn allowed takes {raw: {a: U8 z: Str}} returns b: Bool do return Bool.false() endfn
+        fn sample returns r: Result(Entry List(U8)) do
+          return Entry(a: 1u8 z: \"private\") endfn",
+        Value::Variant {
+            case: "err".into(),
+            fields: vec![(
+                "error".into(),
+                Value::List(vec![Value::U8(4), Value::U8(3)]),
+            )],
+        },
+    );
+    calls(&program, &["sample", "allowed"]);
+}
+
+#[test]
 fn nested_consequence_preserves_order() {
     agrees(
         "type Problem of List(U8) endtype

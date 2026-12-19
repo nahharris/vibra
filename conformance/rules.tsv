@@ -714,6 +714,7 @@ V2-CONTRACT-ensures-else-once	active	02-type-system.md#guards-with-else
 V2-CONTRACT-ensures-result-name	active	02-type-system.md#guards-with-else
 V2-CONTRACT-ensures-through-try	active	02-type-system.md#guards-with-else
 V2-CONTRACT-where-else	active	02-type-system.md#type-invariants
+V2-CONTRACT-where-else-products	active	02-type-system.md#type-invariants
 V2-CONTRACT-where-else-type	active	02-type-system.md#guards-with-else
 V2-CONTRACT-where-else-plain-type	active	02-type-system.md#guards-with-else
 V2-CONTRACT-where-else-nonconstant	active	02-type-system.md#predicates

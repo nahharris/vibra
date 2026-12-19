@@ -959,7 +959,7 @@ fn a_form_is_supported_exactly_when_the_slice_has_it() {
 /// one of values is in the slice, and the rest keeps a refused name of its
 /// own with a row. Each is probed here with the program that is its
 /// predicate: a product of values lowers, one whose type states an invariant
-/// is refused by `product with invariant`, bare or with a consequence, and one
+/// is refused by `product with invariant` only when bare, and one
 /// that can hold a plan by `plan held in a product`, directly or through a
 /// type it names. Each of the four cells inverted is untrue.
 #[test]
@@ -998,7 +998,11 @@ fn a_product_is_supported_and_its_residue_is_refused_by_name() {
             format!("type Range of {{low: U8 high: U8}} {invariant} endtype");
         assert_eq!(
             lowered(&declared, "let _ be Range(high: 2u8 low: 1u8) endlet"),
-            refused(form::PRODUCT_INVARIANT),
+            if invariant.contains(" else ") {
+                Ok(())
+            } else {
+                refused(form::PRODUCT_INVARIANT)
+            },
             "{invariant}"
         );
     }

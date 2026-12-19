@@ -327,6 +327,11 @@ fn divergence_matches_on_both_executors() {
 }
 
 #[test]
+fn fallible_invariants_match_on_both_executors() {
+    check_roots("fallible-roots", &["V2-CONTRACT-where-else-products"]);
+}
+
+#[test]
 fn propagation_matches_on_both_executors() {
     check_roots("try-roots", &["V2-TYPE-CONTROL-try-call"]);
 }

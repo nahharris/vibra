@@ -127,7 +127,7 @@ enum Task<'a> {
     /// Packs the held value in the second slot with the descriptor of its
     /// closed type into an interface value.
     Widen(&'a Node, Slot, Slot, TypeRef),
-    Validate(&'a Node, Slot, Slot, &'a Type),
+    Validate(&'a Node, Slot, Vec<Slot>, &'a Type),
     Intrinsic(&'a Node, Slot, CompilerIntrinsic, Vec<Slot>),
     Pattern(
         &'a Node,
@@ -577,7 +577,9 @@ impl<'a> Frame<'a> {
                     self.free.push(slot);
                 }
             }
-            Task::Validate(node, dst, raw, ty) => self.validate(node, dst, raw, ty)?,
+            Task::Validate(node, dst, cells, ty) => {
+                self.validate(node, dst, cells, ty)?
+            }
             Task::Call(node, dst, function, args, next) => {
                 self.free.extend(&args);
                 self.transfer(node, dst, Callee::Direct(function), args, next)?;
@@ -738,12 +740,6 @@ impl<'a> Frame<'a> {
             } => {
                 let (kind, variant, operands) = match construction {
                     Construction::Wrapper(inner) => {
-                        if layout::fallible(self.set, value_type).is_some() {
-                            let raw = self.slot()?;
-                            work.push(Task::Validate(node, dst, raw, value_type));
-                            work.push(Task::Eval(inner, raw));
-                            return Ok(());
-                        }
                         (ObjectKind::Wrapper, 0, vec![(0, inner.as_ref())])
                     }
                     Construction::List(elements) => {
@@ -775,13 +771,6 @@ impl<'a> Frame<'a> {
                         (ObjectKind::Enum, variant, operands)
                     }
                     Construction::Tuple(_) | Construction::Record(_) => {
-                        // The preflight refuses a product that states an
-                        // invariant: none is built without its check.
-                        if layout::definition(self.set, value_type)
-                            .is_some_and(|d| d.invariant().is_some())
-                        {
-                            return Err(Malformed("unchecked product with invariant"));
-                        }
                         let product = layout::product(self.set, value_type)
                             .ok_or(Malformed("expected a product type"))?;
                         let operands = product.operands(construction).ok_or(
@@ -793,8 +782,13 @@ impl<'a> Frame<'a> {
                         return Err(Malformed("unexpected construction"));
                     }
                 };
+                let fallible = layout::fallible(self.set, value_type).is_some();
                 self.operands(operands, work, |cells| {
-                    Task::Build(node, dst, kind, variant, cells)
+                    if fallible {
+                        Task::Validate(node, dst, cells, value_type)
+                    } else {
+                        Task::Build(node, dst, kind, variant, cells)
+                    }
                 })?;
             }
             Expr::Call { target, arguments } | Expr::TailCall { target, arguments } => {
@@ -1000,9 +994,15 @@ impl<'a> Frame<'a> {
         Ok(())
     }
 
-    /// Keep the raw value while the predicate consumes a copy. Both paths
+    /// Keep the original cells while the predicate consumes a structural copy. Both paths
     /// leave only the Result in dst, so any enclosing expression can resume.
-    fn validate(&mut self, node: &Node, dst: Slot, raw: Slot, ty: &Type) -> Result<()> {
+    fn validate(
+        &mut self,
+        node: &Node,
+        dst: Slot,
+        cells: Vec<Slot>,
+        ty: &Type,
+    ) -> Result<()> {
         let (predicate, error) =
             layout::fallible(self.set, ty).ok_or(Malformed("missing invariant"))?;
         let function = *self
@@ -1020,7 +1020,47 @@ impl<'a> Frame<'a> {
         let (ok, err) = (variant("ok")?, variant("err")?);
         let arg = self.slot()?;
         let cond = self.slot()?;
-        self.emit(node, Inst::Copy { dst: arg, src: raw });
+        let kind = if let Some(product) = layout::product(self.set, ty) {
+            // The predicate sees canonical record order. Keep declaration
+            // order for the nominal value, built only on the true edge.
+            let mut copies = Vec::with_capacity(cells.len());
+            for index in product.structural_order() {
+                let dst = self.slot()?;
+                self.emit(
+                    node,
+                    Inst::Copy {
+                        dst,
+                        src: *cells
+                            .get(index)
+                            .ok_or(Malformed("missing invariant field"))?,
+                    },
+                );
+                copies.push(dst);
+            }
+            self.free.extend(&copies);
+            self.emit(
+                node,
+                Inst::Build {
+                    dst: arg,
+                    kind: product.kind,
+                    variant: 0,
+                    cells: copies,
+                },
+            );
+            product.kind
+        } else {
+            let [src] = cells.as_slice() else {
+                return Err(Malformed("expected a wrapper cell"));
+            };
+            self.emit(
+                node,
+                Inst::Copy {
+                    dst: arg,
+                    src: *src,
+                },
+            );
+            ObjectKind::Wrapper
+        };
         let resume = self.block()?;
         self.end(
             &node.origin,
@@ -1050,9 +1090,9 @@ impl<'a> Frame<'a> {
             node,
             Inst::Build {
                 dst: arg,
-                kind: ObjectKind::Wrapper,
+                kind,
                 variant: 0,
-                cells: vec![raw],
+                cells: cells.clone(),
             },
         );
         self.emit(
@@ -1067,7 +1107,9 @@ impl<'a> Frame<'a> {
         self.end(&node.origin, Terminator::Jump(join))?;
 
         self.current = Some(else_block);
-        self.emit(node, Inst::Drop { slot: raw });
+        for &slot in &cells {
+            self.emit(node, Inst::Drop { slot });
+        }
         self.constant(node, arg, error)?;
         self.emit(
             node,
@@ -1082,7 +1124,8 @@ impl<'a> Frame<'a> {
 
         self.current = Some(join);
         self.emit(node, Inst::Drop { slot: cond });
-        self.free.extend([raw, arg, cond]);
+        self.free.extend(cells);
+        self.free.extend([arg, cond]);
         Ok(())
     }
 

@@ -162,8 +162,8 @@ forms! {
         /// wrapper fragment: a literal or constant, a list, or a packed
         /// `Str` or `Bytes` wrapper.
         OTHER_PATTERN = "other pattern";
-        /// The construction of a tuple or a record whose type states an
-        /// invariant.
+        /// The construction of a tuple or a record whose type states a
+        /// bare invariant.
         PRODUCT_INVARIANT = "product with invariant";
         /// The construction of a tuple or a record that can hold a plan.
         PRODUCT_PLAN = "plan held in a product";
@@ -768,16 +768,14 @@ impl<'p> Walk<'p> {
                     construction,
                     Construction::Tuple(_) | Construction::Record(_)
                 ) {
-                    // A product lowers without a check, so one that states an
-                    // invariant is refused whole, and so is one that can hold
-                    // a plan, which no executor has stored in a product.
                     if layout::holds_plan(self.set, value_type) {
                         items.insert(2, form(form::PRODUCT_PLAN));
                     }
-                    if invariant {
+                    if invariant && layout::fallible(self.set, value_type).is_none() {
                         items.insert(2, form(form::PRODUCT_INVARIANT));
                     }
-                } else if invariant {
+                }
+                if invariant {
                     items.insert(2, form(form::INVARIANT));
                     if let Some((_, error)) = layout::fallible(self.set, value_type)
                         && layout::constant_pieces(self.set, error).is_none()
