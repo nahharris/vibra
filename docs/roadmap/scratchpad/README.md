@@ -9,6 +9,7 @@ illustrative.
 | Topic | What it explores |
 | --- | --- |
 | [Foundations](foundations/README.md) | Shared effect extensions, resources, budgets, host operations, and reproducible dependencies |
+| [Security](security/README.md) | Language and application responsibilities for identity, authorization, cryptography, opaque secrets, information flow and grant budgets |
 | [Type system](type-system/README.md) | Agent-facing type guarantees, generic implementations, associated types, interface narrowing, and type-scoped constants |
 | [Verification](verification/README.md) | Executable contracts, property tests, static verification, and proofs |
 | [Concurrency and distribution](concurrency/README.md) | Isolated processes, supervision, simulation, parallelism, and clusters |
