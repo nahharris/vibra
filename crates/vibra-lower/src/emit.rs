@@ -46,6 +46,9 @@ enum Unit {
     /// of each of the function's type arguments, and tail-calls the function
     /// with the descriptors in front.
     Wrapper(usize),
+    /// A zero-argument function over the creator's descriptors. A label's
+    /// constant is evaluated only when that label was omitted.
+    Default(Box<Node>, Scope, String),
     /// The body of an anonymous callable, under the positions of its
     /// creator, with the name of the body that creates it.
     Closure(Arc<ClosureBody>, Scope, String),
@@ -62,6 +65,8 @@ struct Extra {
     next: u32,
     pending: VecDeque<Unit>,
     wrappers: BTreeMap<usize, FuncId>,
+    // Reusing a named function in its own default must not enqueue it again.
+    defaults: BTreeMap<(usize, usize), FuncId>,
     applies: BTreeMap<usize, FuncId>,
 }
 
@@ -140,6 +145,7 @@ pub(super) fn program(
         next: count,
         pending: VecDeque::new(),
         wrappers: BTreeMap::new(),
+        defaults: BTreeMap::new(),
         applies: BTreeMap::new(),
     };
     for body in bodies {
@@ -167,6 +173,20 @@ pub(super) fn program(
             types,
         };
         functions.push(match unit {
+            Unit::Default(node, scope, name) => {
+                let env = Env {
+                    slot: Slot(0),
+                    labels: 0,
+                    captures: 0,
+                };
+                Frame::new(shared, name, scope, Some(env), 1, None)?.body(
+                    &mut origins,
+                    Input::Source(&node),
+                    None,
+                    None,
+                    0..0,
+                )?
+            }
             Unit::Wrapper(function) => Frame::wrapper(shared, function, &mut origins)?,
             Unit::Closure(closure, scope, name) => {
                 Frame::closure(shared, &closure, scope, name, &mut origins)?
@@ -296,6 +316,8 @@ struct Shared<'a> {
 #[derive(Clone, Copy)]
 struct Env {
     slot: Slot,
+    /// One default function per label in canonical order, before captures.
+    labels: u32,
     /// The value captures. The descriptors of the creator follow them.
     captures: u32,
 }
@@ -351,6 +373,7 @@ enum Continuation {
 
 enum Task<'a> {
     Eval(&'a Node, Slot),
+    Fill(&'a Node, Slot, Slot, u32),
     Drop(&'a Node, Slot),
     Bind(&'a Node, usize, Slot, &'a Node, Slot),
     Build(&'a Node, Slot, ObjectKind, u32, Vec<Slot>),
@@ -516,6 +539,7 @@ impl<'a> Frame<'a> {
         let descriptors = index(Scope::of(callee).count())?;
         let env = Env {
             slot: Slot(params),
+            labels: index(callee.defaults.len())?,
             captures: descriptors,
         };
         let taken = params
@@ -532,7 +556,8 @@ impl<'a> Frame<'a> {
                 dst,
                 object: env.slot,
                 index: FUNCTION_HEADER
-                    .checked_add(position)
+                    .checked_add(env.labels)
+                    .and_then(|first| first.checked_add(position))
                     .ok_or(Malformed("index exceeds the execution IR range"))?,
             });
             args.push(dst);
@@ -590,6 +615,7 @@ impl<'a> Frame<'a> {
         )?;
         let env = Env {
             slot: Slot(params),
+            labels: index(closure.defaults.len())?,
             captures: index(closure.captures.len())?,
         };
         let taken = params
@@ -962,6 +988,26 @@ impl<'a> Frame<'a> {
                 self.contexts.pop();
             }
             _ if self.current.is_none() => {}
+            Task::Fill(node, dst, held, index) => {
+                let thunk = self.slot()?;
+                self.emit(
+                    node,
+                    Inst::Cell {
+                        dst: thunk,
+                        object: held,
+                        index,
+                    },
+                );
+                self.transfer(
+                    node,
+                    dst,
+                    Callee::Indirect(thunk),
+                    vec![],
+                    Continuation::Resume,
+                )?;
+                self.emit(node, Inst::Drop { slot: thunk });
+                self.free.push(thunk);
+            }
             Task::Default(node, dst, scope, types) => {
                 self.contexts.push((scope, types));
                 work.push(Task::Leave);
@@ -1005,6 +1051,17 @@ impl<'a> Frame<'a> {
                     self.descriptor(node, slot, &Type::Binder(position))?;
                     captures.push(slot);
                 }
+                let mut defaults = self.default_functions(
+                    node,
+                    None,
+                    &closure.defaults,
+                    &scope,
+                    captures
+                        .get(closure.captures.len()..)
+                        .ok_or(Malformed("missing closure descriptors"))?,
+                )?;
+                defaults.append(&mut captures);
+                let captures = defaults;
                 let name = format!("{} closure", self.name);
                 let function =
                     self.extra
@@ -1206,7 +1263,8 @@ impl<'a> Frame<'a> {
                     return Err(Malformed("invalid capture slot"));
                 }
                 let index = FUNCTION_HEADER
-                    .checked_add(position)
+                    .checked_add(env.labels)
+                    .and_then(|first| first.checked_add(position))
                     .ok_or(Malformed("invalid capture slot"))?;
                 self.emit(
                     node,
@@ -1233,9 +1291,23 @@ impl<'a> Frame<'a> {
                         "the type arguments of a function value are not its function's",
                     ));
                 }
-                let function = self.extra.wrapper(*function)?;
-                let captures =
+                let owner = *function;
+                let function = self.extra.wrapper(owner)?;
+                let callee = self
+                    .set
+                    .functions()
+                    .get(owner)
+                    .ok_or(Malformed("unknown function value"))?;
+                let descriptors =
                     self.with_descriptors(node, type_arguments, Vec::new())?;
+                let mut captures = self.default_functions(
+                    node,
+                    Some(owner),
+                    &callee.defaults,
+                    &Scope::of(callee),
+                    &descriptors,
+                )?;
+                captures.extend(descriptors);
                 self.free.extend(&captures);
                 self.emit(
                     node,
@@ -1508,16 +1580,19 @@ impl<'a> Frame<'a> {
             .ok_or(Malformed("a callee without a type"))?;
         let inputs = layout::inputs(&ty).ok_or(Malformed("expected a callable"))?;
         let mut operands = arguments.positional.iter().enumerate().collect::<Vec<_>>();
+        let mut omitted = Vec::new();
         for (name, arg) in &arguments.labelled {
-            // The value carries its defaults, and which value is called is
-            // known only at the call.
-            if matches!(arg.expr, Expr::Default(_)) {
-                return Err(Malformed("an omitted default of a callable value"));
-            }
             let position = inputs.position(name).ok_or(Malformed("unknown label"))?;
-            operands.push((position, arg));
+            if matches!(arg.expr, Expr::Default(_)) {
+                omitted.push((position, arg));
+            } else {
+                operands.push((position, arg));
+            }
         }
-        if operands.len() != inputs.count() {
+        omitted.sort_by_key(|(position, _)| *position);
+        if arguments.positional.len() != inputs.parameters
+            || operands.len() + omitted.len() != inputs.count()
+        {
             return Err(Malformed("the operands of a call are not its callee's"));
         }
         // Applying a procedure enters nothing, in any position.
@@ -1530,11 +1605,79 @@ impl<'a> Frame<'a> {
             _ => return Err(Malformed("expected a callable")),
         };
         let held = self.slot()?;
-        self.operands(operands, work, |args| {
-            Task::Apply(node, dst, held, args, next)
-        })?;
+        let slots = (0..inputs.count())
+            .map(|_| self.slot())
+            .collect::<Result<Vec<_>>>()?;
+        let mut destinations = slots.iter().copied().map(Some).collect::<Vec<_>>();
+        let mut take = |position: usize| {
+            destinations
+                .get_mut(position)
+                .and_then(Option::take)
+                .ok_or(Malformed("invalid or repeated operand position"))
+        };
+        work.push(Task::Apply(node, dst, held, slots, next));
+        for (position, arg) in omitted.into_iter().rev() {
+            let cell = FUNCTION_HEADER
+                .checked_add(index(position - inputs.parameters)?)
+                .ok_or(Malformed("invalid default position"))?;
+            work.push(Task::Fill(arg, take(position)?, held, cell));
+        }
+        for (position, arg) in operands.into_iter().rev() {
+            work.push(Task::Eval(arg, take(position)?));
+        }
         work.push(Task::Eval(callee, held));
         Ok(())
+    }
+
+    /// Prefix the environment with a function for each label in canonical
+    /// order. Defaults see no locals, only the creator's type descriptors.
+    fn default_functions(
+        &mut self,
+        node: &Node,
+        owner: Option<usize>,
+        defaults: &[(String, Node)],
+        scope: &Scope,
+        descriptors: &[Slot],
+    ) -> Result<Vec<Slot>> {
+        let mut ordered = defaults.iter().collect::<Vec<_>>();
+        ordered.sort_by_key(|(label, _)| label);
+        let mut functions = Vec::new();
+        for (position, (label, value)) in ordered.into_iter().enumerate() {
+            let key = owner.map(|id| (id, position));
+            let function = match key.and_then(|k| self.extra.defaults.get(&k)) {
+                Some(id) => *id,
+                None => {
+                    let name = format!("{} default {label}", self.name);
+                    let id = self.extra.push(Unit::Default(
+                        Box::new(value.clone()),
+                        scope.clone(),
+                        name,
+                    ))?;
+                    if let Some(k) = key {
+                        self.extra.defaults.insert(k, id);
+                    }
+                    id
+                }
+            };
+            let mut captures = Vec::new();
+            for &src in descriptors {
+                let dst = self.slot()?;
+                self.emit(node, Inst::Copy { dst, src });
+                captures.push(dst);
+            }
+            let dst = self.slot()?;
+            self.free.extend(&captures);
+            self.emit(
+                node,
+                Inst::Function {
+                    dst,
+                    function,
+                    captures,
+                },
+            );
+            functions.push(dst);
+        }
+        Ok(functions)
     }
 
     fn propagate(&mut self, node: &Node, dst: Slot, operand: Slot) -> Result<()> {
@@ -1914,7 +2057,8 @@ impl<'a> Frame<'a> {
                 dst,
                 object: env.slot,
                 index: FUNCTION_HEADER
-                    .checked_add(env.captures)
+                    .checked_add(env.labels)
+                    .and_then(|first| first.checked_add(env.captures))
                     .and_then(|first| first.checked_add(position))
                     .ok_or(Malformed("index exceeds the execution IR range"))?,
             },

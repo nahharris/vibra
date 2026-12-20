@@ -1,0 +1,13 @@
+id = "V2-SRC-CALLS-indirect-default"
+rule = "V2-SRC-CALLS-indirect-default"
+profile = "interpreterV2"
+operation = "interpret"
+description = "01 Calls and 02 Functions as values. Two values of the same type carry different defaults. A written label overrides the selected default."
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

@@ -281,7 +281,10 @@ Step 25. All three keep descriptors as captures, so the function object
 keeps its header `[function][slots][params][captures…]`.
 
 Capture `i` is cell `FUNCTION_HEADER + i` of the object, and the
-environment of a body is the slot after its parameters.
+environment of a body is the slot after its parameters. From step 28 the
+first `labels` captures are zero-argument functions in canonical label order.
+Each holds the creator's descriptors. Ordinary value captures start at
+`FUNCTION_HEADER + labels`, followed by the body's descriptors.
 
 - **A module function as a value.** One wrapper body exists for each module
   function used as a value. It takes the function's operands and an
@@ -291,7 +294,7 @@ environment of a body is the slot after its parameters.
   open in the activation that names the function are instantiated there.
 - **A closure.** Its body is lowered under its creator's positions. The
   closure captures the creator's descriptors after its value captures, so
-  the descriptor at position `p` is cell `FUNCTION_HEADER + captures + p`.
+  the descriptor at position `p` is cell `FUNCTION_HEADER + labels + captures + p`.
   The body reads one from the environment where it needs it, and reads the
   ones a node mentions before it instantiates. A closure made in a closure
   passes on the descriptors of the first creator the same way.
@@ -306,15 +309,18 @@ environment of a body is the slot after its parameters.
 - **A call through a value.** The callee is evaluated once, before the
   operands, into a slot the call borrows and the caller drops when the call
   returns. In tail position the transfer takes the value with it.
-- **An omitted default that is not a literal** is evaluated in the caller's
+- **A nonliteral default on a direct call** is evaluated in the caller's
   frame, at the type arguments of the call: a type of the callee's
   positions is instantiated with them. A default that names a generic
   function, or that is an anonymous callable, so captures descriptors the
-  caller built. A call through a value that leaves a label to a default
-  the value carries is refused by name
-  (`omitted default of a callable value`) until step 28.
+  caller built.
+- **An omitted label on a call through a value** uses the corresponding
+  function in the held environment. After the written operands finish,
+  the caller invokes just the omitted defaults in canonical label order
+  and transfers the complete argument vector in parameter order. A
+  procedure application fills the vector before creating the plan.
 
-The bodies of closures, wrappers and plans over values are numbered after
+The bodies of closures, wrappers, defaults and plans over values are numbered after
 every function and module value of the program, in the order the lowering
 first needs them.
 - **A generic anonymous callable** (26) takes its own binders as leading

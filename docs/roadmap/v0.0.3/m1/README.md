@@ -255,7 +255,7 @@ The final row requires every branch of this graph.
 | 25 | X3-13 | [Captured values](steps/25.md) | 24 | landed | [evidence](evidence/25-captured-values.md) |
 | 26 | X3-13 | [Generic callables](steps/26.md) | 25 | not started | — |
 | 27 | X3-14 | [Labels and defaults](steps/27.md) | 03 | landed | [evidence](evidence/27-labels-defaults.md) |
-| 28 | X3-14 | [Operand order](steps/28.md) | 25, 27 | not started | — |
+| 28 | X3-14 | [Operand order](steps/28.md) | 25, 27 | landed | [evidence](evidence/28-operand-order.md) |
 | 29 | X3-14 | [Callable header](steps/29.md) | 26, 28 | not started | — |
 | 30 | X3-15 | [Static members](steps/30.md) | 24 | not started | — |
 | 31 | X3-15 | [Dynamic members](steps/31.md) | 12, 30 | not started | — |

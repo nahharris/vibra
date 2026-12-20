@@ -545,7 +545,7 @@ pub(super) fn default_of<'a>(
 /// The operands of a callable: one slot for each parameter, then one for
 /// each label in canonical order.
 pub(super) struct Inputs<'a> {
-    parameters: usize,
+    pub(super) parameters: usize,
     labels: &'a NamedTypes,
 }
 

@@ -1,0 +1,12 @@
+fn main returns r: {I32 I32} do
+  return {pick(true)(1i32) I32.add(pick(false)(2i32) pick(false)(2i32 n: 8i32))}
+endfn
+fn pick takes {first: Bool} returns f: Fn({I32 n: I32} I32) do
+  if first then return add else return other endif
+endfn
+fn add takes {x: I32} labelled {n: I32 be 3i32} returns r: I32 do
+  return I32.add(x n)
+endfn
+fn other takes {x: I32} labelled {n: I32 be 7i32} returns r: I32 do
+  return I32.add(x n)
+endfn

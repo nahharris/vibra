@@ -706,7 +706,11 @@ fn atk_native_submit_once_quota_one() {
         .then(|| Native::new("submit-once"));
     let limit = MemoryBudget::DEFAULT.bytes;
     let mut total = 0;
-    for case in slice_cases(&corpus) {
+    let mut cases = slice_cases(&corpus);
+    // Count actual broker dispatches for the callee and each interleaved
+    // operand independently of the four writes in the expected trace.
+    cases.push(corpus_case(&corpus, "V2-SRC-CALLS-indirect-order"));
+    for case in cases {
         let id = &case.manifest().id;
         let (target, world) = (prepared(case), world(case));
         let mut runs = vec![interpreted(id, &target, &world, limit)];
@@ -726,7 +730,7 @@ fn atk_native_submit_once_quota_one() {
         let events = submitted_in(&expected);
         for ran in &runs {
             uncaptured(&format!("submissions: {}: {:?}", ran.name, ran.dispatches));
-            // The broker refuses no dispatch of the nine cases.
+            // The broker refuses no dispatch of these cases.
             assert_eq!(submitted_once(ran, &[]), Ok(()));
             assert_eq!(same_submissions(&runs[0], ran), Ok(()));
             assert_eq!(compare(&expected, &ran.document), Ok(None), "{}", ran.name);

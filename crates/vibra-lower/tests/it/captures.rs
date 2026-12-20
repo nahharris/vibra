@@ -7,7 +7,6 @@
 use vibra_exec::{Callee, FuncId, Function, Inst, Program, Slot, Terminator, verified};
 use vibra_ir::arena::FUNCTION_HEADER;
 use vibra_ir::{Type, Value};
-use vibra_lower::form;
 use vibra_nexus::types::interned_bytes;
 use vibra_nexus::{Context, Outcome, UNBOUNDED, run};
 use vibra_nexus_eval::Evaluator;
@@ -579,11 +578,8 @@ fn a_default_that_is_an_anonymous_callable_captures_the_type_arguments_of_the_ca
     assert_eq!(interned(&program), interned_bytes(1));
 }
 
-/// A call of a value that writes each label is lowered; one that leaves a
-/// label to the value's default is refused by its own name, since which
-/// value is called, and so which default, is known only at the call.
 #[test]
-fn a_call_of_a_value_that_omits_a_label_is_refused_by_name() {
+fn a_call_of_a_value_fills_only_omitted_labels() {
     let source = |call: &str| {
         format!(
             "fn sample returns r: U8 do
@@ -595,6 +591,77 @@ fn a_call_of_a_value_that_omits_a_label_is_refused_by_name() {
         )
     };
     agrees(&source("f(2u8 s: 3u8)"), Value::U8(3));
-    let (_, program) = checked(&source("f(2u8)"));
-    assert_eq!(super::refusal(&program), form::VALUE_DEFAULT);
+    agrees(&source("f(2u8)"), Value::U8(1));
+}
+
+#[test]
+fn indirect_defaults_run_once_in_label_order_after_written_operands() {
+    let source =
+        "fn gather takes {x: U8} labelled {z: U8 be 7u8 a: U8 be 2u8 b: U8 be 3u8}
+          returns r: List(U8) do return [x a b z] endfn
+        fn pick returns f: Fn({U8 a: U8 b: U8 z: U8} List(U8)) do return gather endfn
+        fn last returns r: U8 do return 9u8 endfn
+        fn first returns r: U8 do return 1u8 endfn
+        fn sample returns r: List(U8) do return pick()(z: last() first()) endfn";
+    let program = agrees(source, bytes(&[1, 2, 3, 9]));
+    for quota in [1, UNBOUNDED] {
+        let ran = crate::support::stepped(&program, quota);
+        let visits = ran
+            .visits
+            .iter()
+            .map(|v| v.name.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            visits,
+            [
+                "sample",
+                "pick",
+                "last",
+                "first",
+                "pick default a",
+                "pick default b",
+                "gather as a value",
+                "gather"
+            ]
+        );
+    }
+}
+
+#[test]
+fn an_indirect_default_uses_the_selected_generic_descriptors() {
+    agrees(
+        &format!(
+            "{ID}
+        fn pick(T) takes {{x: T}} labelled {{f: Fn({{T}} T) be id}} returns r: T do
+          return f(x)
+        endfn
+        fn outer(U) takes {{x: U}} returns r: List(U) do
+          let g: Fn({{List(U) f: Fn({{List(U)}} List(U))}} List(U)) be pick endlet
+          return g([x])
+        endfn
+        fn sample returns r: List(U8) do return outer(7u8) endfn"
+        ),
+        bytes(&[7]),
+    );
+}
+
+#[test]
+fn an_early_return_drops_the_held_callee_and_skips_later_arguments() {
+    let source = "fn stop returns r: Option(U8) do return Option.none() endfn
+        fn spin returns r: U8 do return spin() endfn
+        fn sample returns r: Option(U8) do
+          let k be [3u8] endlet
+          let f be fn takes {x: U8 y: U8} labelled {z: U8 be 4u8} returns r: Option(U8) do
+            let _ be k endlet
+            return Option.some(value: x)
+          endfn endlet
+          return f(z: 9u8 try stop() spin())
+        endfn";
+    agrees(
+        source,
+        Value::Variant {
+            case: "none".to_owned(),
+            fields: vec![],
+        },
+    );
 }

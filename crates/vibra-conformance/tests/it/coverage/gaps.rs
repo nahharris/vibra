@@ -182,6 +182,16 @@ const REMAINDER: &str = "docs/roadmap/nexus/x2-01-remainder.md";
 /// assert the same of the current code. Every other test of the list is a row.
 const HOMES: &[(&str, &[&str])] = &[
     (
+        "an_indirect_call_evaluates_its_callee_once_before_its_operands",
+        &[
+            "the_callee_of_an_indirect_call_is_evaluated_once_before_its_operands",
+            "a_call_of_a_value_fills_only_omitted_labels",
+            "indirect_defaults_run_once_in_label_order_after_written_operands",
+            "an_early_return_drops_the_held_callee_and_skips_later_arguments",
+            "atk_native_submit_once_quota_one",
+        ],
+    ),
+    (
         "every_operation_of_every_integer_type_agrees_across_the_executors",
         &[
             "every_vector_of_every_integer_row_matches_through_the_context",

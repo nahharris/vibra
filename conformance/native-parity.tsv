@@ -247,6 +247,8 @@ V2-SRC-CALLS-default-u8-supplied	matched	matched	pending v0.0.3-m2	pending v0.0.
 V2-SRC-CALLS-evaluation-order	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-function-value	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-labelled-any-position	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-SRC-CALLS-indirect-default	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-SRC-CALLS-indirect-order	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-labelled-default	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-labelled-u8	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-literal-argument-fits	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
@@ -358,7 +360,7 @@ V2-TYPE-INFER-case-applied-value	matched	matched	pending v0.0.3-m2	pending v0.0.
 V2-TYPE-INFER-consequence-open-assoc	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INFER-consequence-open-result	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INFER-constructor-wrapped	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-TYPE-INFER-default-open-anonymous	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-INFER-default-open-anonymous	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INFER-default-open-assoc	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INFER-default-open-assoc-abstract	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INFER-default-open-self	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
@@ -426,7 +428,7 @@ V2-TYPE-NOMINAL-dict-user-key	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3
 V2-TYPE-NOMINAL-empty-tuple	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-field-read	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-field-read-str	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-TYPE-NOMINAL-fn-type-distinct-labels	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-NOMINAL-fn-type-distinct-labels	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-list	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-nested-atom	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-record-construct	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2

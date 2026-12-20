@@ -152,6 +152,8 @@ forms! {
         /// checker and leaves no code; the operands are evaluated once, in
         /// written order, as for a type without one.
         INVARIANT = "construction with invariant";
+        /// The default selected by the callable held at an indirect call.
+        VALUE_DEFAULT = "omitted default of a callable value";
         /// A widening to an interface value type of a value whose type is open
         /// in a type parameter of its activation: the descriptor it holds is
         /// instantiated over the descriptors of the activation.
@@ -181,10 +183,6 @@ forms! {
         PRODUCT_PLAN = "plan held in a product";
         /// A contract call that cannot name a single member statically.
         DYNAMIC_CONTRACT = "non-static contract call";
-        /// A call of a callable value that leaves a label to its default: the
-        /// value carries its defaults, and which value is called is known only
-        /// at the call.
-        VALUE_DEFAULT = "omitted default of a callable value";
         /// An intrinsic application or body outside the execution rows.
         OTHER_INTRINSIC = "unsupported intrinsic";
         /// A host member outside the execution rows, or whose checked error type
