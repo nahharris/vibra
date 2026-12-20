@@ -153,10 +153,10 @@ forms! {
         /// checker and leaves no code; the operands are evaluated once, in
         /// written order, as for a type without one.
         INVARIANT = "construction with invariant";
-        /// The default selected by the callable held at an indirect call.
-        VALUE_DEFAULT = "omitted default of a callable value";
         /// The construction of a tuple or a record that can hold a plan.
         PRODUCT_PLAN = "plan held in a product";
+        /// The default selected by the callable held at an indirect call.
+        VALUE_DEFAULT = "omitted default of a callable value";
         /// A widening to an interface value type of a value whose type is open
         /// in a type parameter of its activation: the descriptor it holds is
         /// instantiated over the descriptors of the activation.
