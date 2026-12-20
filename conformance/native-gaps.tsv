@@ -240,7 +240,7 @@ intrinsic	list.length	supported	gap	gap	v0.0.3-m2
 intrinsic	list.next	gap	gap	gap	v0.0.3-m1
 intrinsic	list.slice	supported	gap	gap	v0.0.3-m2
 intrinsic	str.concat	gap	gap	gap	v0.0.3-m1
-intrinsic	str.equal	gap	gap	gap	v0.0.3-m1
+intrinsic	str.equal	supported	gap	gap	v0.0.3-m2
 intrinsic	str.fromChars	gap	gap	gap	v0.0.3-m1
 intrinsic	str.fromUtf8	gap	gap	gap	v0.0.3-m1
 intrinsic	str.length	gap	gap	gap	v0.0.3-m1
@@ -361,7 +361,7 @@ nativeRow	f64.toStr	gap	gap	gap	v0.0.3-m1
 nativeRow	f64.parse	gap	gap	gap	v0.0.3-m1
 nativeRow	str.concat	gap	gap	gap	v0.0.3-m1
 nativeRow	str.length	gap	gap	gap	v0.0.3-m1
-nativeRow	str.equal	gap	gap	gap	v0.0.3-m1
+nativeRow	str.equal	supported	gap	gap	v0.0.3-m2
 nativeRow	str.slice	gap	gap	gap	v0.0.3-m1
 nativeRow	str.toChars	gap	gap	gap	v0.0.3-m1
 nativeRow	str.fromChars	gap	gap	gap	v0.0.3-m1

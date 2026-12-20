@@ -1,0 +1,11 @@
+fn main returns r: {I32 I32 I32 I32 I32} do
+  return {f([]) f([1i32]) f([1i32 2i32]) f([1i32 2i32 3i32]) g([[5i32 1i32] [6i32]])}
+endfn
+
+fn f takes {items: List(I32)} returns r: I32 do
+  return match items case [] 0i32 case [a] a case [a b] I32.add(a b) case _ 9i32 endmatch
+endfn
+
+fn g takes {items: List(List(I32))} returns r: I32 do
+  return match items case [[a 2i32] _] a case [[_ b] [c]] I32.add(b c) case _ 0i32 endmatch
+endfn

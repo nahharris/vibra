@@ -2475,24 +2475,73 @@ impl<'a> Frame<'a> {
                         },
                     );
                     scratch.extend([expected, cond]);
-                    let then_block = self.block()?;
-                    let else_block = match failure {
-                        Some(id) => id,
-                        None => {
-                            let id = self.block()?;
-                            failure = Some(id);
-                            id
+                    self.test(node, cond, &mut failure)?;
+                }
+                Part::Equal { parent, literal } => {
+                    let actual = cell(parent)?;
+                    let expected = self.slot()?;
+                    let cond = self.slot()?;
+                    let compare = match literal {
+                        // An integer of at most 32 bits, a `Bool` and the
+                        // narrow carriers are `I32` cells of one encoding.
+                        Literal::Scalar(ScalarClass::I32, _) => {
+                            Some(ScalarOp::Int(IntOp::Equal, IntegerType::U32))
                         }
+                        Literal::Scalar(_, _) => Some(ScalarOp::I64Eq),
+                        // A `Str` and an atom compare their text: an atom is
+                        // its one canonical text.
+                        Literal::Text(_) | Literal::Atom(_) => None,
                     };
-                    self.end(
-                        &node.origin,
-                        Terminator::Branch {
+                    self.literal(node, expected, literal)?;
+                    match compare {
+                        Some(op) => self.emit(
+                            node,
+                            Inst::Op {
+                                dst: cond,
+                                op,
+                                args: vec![actual, expected],
+                            },
+                        ),
+                        None => self.intrinsic(
+                            &node.origin,
                             cond,
-                            then_block,
-                            else_block,
+                            CompilerIntrinsic::StrEqual,
+                            vec![actual, expected],
+                        ),
+                    }
+                    scratch.extend([expected, cond]);
+                    self.test(node, cond, &mut failure)?;
+                }
+                Part::Length { parent, length } => {
+                    // The length is tested before any element is read.
+                    let list = cell(parent)?;
+                    let actual = self.slot()?;
+                    self.intrinsic(
+                        &node.origin,
+                        actual,
+                        CompilerIntrinsic::ListLength,
+                        vec![list],
+                    );
+                    let expected = self.slot()?;
+                    self.emit(
+                        node,
+                        Inst::Scalar {
+                            dst: expected,
+                            class: ScalarClass::I64,
+                            bits: length,
                         },
-                    )?;
-                    self.current = Some(then_block);
+                    );
+                    let cond = self.slot()?;
+                    self.emit(
+                        node,
+                        Inst::Op {
+                            dst: cond,
+                            op: ScalarOp::I64Eq,
+                            args: vec![actual, expected],
+                        },
+                    );
+                    scratch.extend([actual, expected, cond]);
+                    self.test(node, cond, &mut failure)?;
                 }
             }
         }
@@ -2502,6 +2551,38 @@ impl<'a> Frame<'a> {
             failure,
             scratch,
         })
+    }
+}
+
+impl Frame<'_> {
+    /// Ends the current block on `cond`: the held edge continues in a new
+    /// block, which becomes current, and the failed edge goes to the arm's one
+    /// failure block, allocated by its first test.
+    fn test(
+        &mut self,
+        node: &Node,
+        cond: Slot,
+        failure: &mut Option<BlockId>,
+    ) -> Result<()> {
+        let then_block = self.block()?;
+        let else_block = match *failure {
+            Some(id) => id,
+            None => {
+                let id = self.block()?;
+                *failure = Some(id);
+                id
+            }
+        };
+        self.end(
+            &node.origin,
+            Terminator::Branch {
+                cond,
+                then_block,
+                else_block,
+            },
+        )?;
+        self.current = Some(then_block);
+        Ok(())
     }
 }
 

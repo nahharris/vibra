@@ -491,6 +491,8 @@ V2-TYPE-CONTROL-param-tuple	active	01-source-language.md#fn-and-proc
 V2-TYPE-CONTROL-match-record-omitted	active	02-type-system.md#coverage
 V2-TYPE-CONTROL-match-list-length	active	02-type-system.md#coverage
 V2-TYPE-CONTROL-match-list-exact	active	02-type-system.md#coverage
+V2-TYPE-CONTROL-match-list-lengths	active	02-type-system.md#coverage
+V2-TYPE-CONTROL-match-int-literal-wide	active	01-source-language.md#patterns
 V2-TYPE-CONTROL-match-literal-open	active	02-type-system.md#coverage
 V2-TYPE-CONTROL-match-str-literal	active	02-type-system.md#coverage
 V2-TYPE-CONTROL-match-atom-singleton	active	02-type-system.md#coverage

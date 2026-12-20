@@ -238,7 +238,7 @@ V2-SRC-CALLS-callee-expression	matched	matched	pending v0.0.3-m2	pending v0.0.3-
 V2-SRC-CALLS-default-dict	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-default-fn-anonymous	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-default-fn-generic	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-SRC-CALLS-default-fn-list	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-SRC-CALLS-default-fn-list	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-default-fn-module-value	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-default-fn-named	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-default-fn-option-none	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
@@ -261,9 +261,9 @@ V2-SRC-CALLS-order	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-order-observed	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-EXPR-anon-fn-capture	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-EXPR-anon-fn-generic-let	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-TOOL-atom-constant-pattern-value-part	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-TOOL-atom-escape-equal	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-TOOL-atom-singleton-inferred	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TOOL-atom-constant-pattern-value-part	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TOOL-atom-escape-equal	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TOOL-atom-singleton-inferred	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TOOL-interpret-entry-calls-later	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TOOL-interpret-entry-first	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TOOL-interpret-unshowable	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
@@ -286,14 +286,16 @@ V2-TYPE-CONTROL-let-record-pattern	matched	matched	pending v0.0.3-m2	pending v0.
 V2-TYPE-CONTROL-let-tuple-pattern	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-CONTROL-let-wrapper-pattern	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-CONTROL-let-written-type	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-TYPE-CONTROL-match-atom-singleton	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-TYPE-CONTROL-match-bool	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-TYPE-CONTROL-match-constant-covers	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-TYPE-CONTROL-match-constant-expanded	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-TYPE-CONTROL-match-constant-pattern	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-TYPE-CONTROL-match-list-exact	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-CONTROL-match-atom-singleton	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-CONTROL-match-bool	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-CONTROL-match-constant-covers	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-CONTROL-match-constant-expanded	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-CONTROL-match-constant-pattern	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-CONTROL-match-list-exact	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-CONTROL-match-list-lengths	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-CONTROL-match-int-literal-wide	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-CONTROL-match-record-omitted	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-TYPE-CONTROL-match-str-literal	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-CONTROL-match-str-literal	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-CONTROL-module-value	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-CONTROL-module-value-forward	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-CONTROL-never-branch-skipped	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2

@@ -1679,7 +1679,7 @@ mod tests {
 
     #[test]
     fn unsupported_intrinsic_refused_before_emission() {
-        let row = CompilerIntrinsic::StrEqual;
+        let row = CompilerIntrinsic::StrLength;
         let string = fixtures::library_type(vibra_ir::Library::Str, vec![]);
         let literal = || {
             node(Expr::Literal(
@@ -1688,13 +1688,13 @@ mod tests {
         };
         let entry = function(
             "main",
-            signature(vec![], fixtures::bool_type()),
-            call(1, vec![literal(), literal()]),
+            signature(vec![], Type::U64),
+            call(1, vec![literal()]),
             0,
         );
         let member = CheckedFunction::external(
-            "same",
-            signature(vec![string.clone(), string], fixtures::bool_type()),
+            "length",
+            signature(vec![string], Type::U64),
             row,
             vec![],
             fixtures::origin(),

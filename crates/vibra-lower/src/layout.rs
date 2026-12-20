@@ -1039,11 +1039,23 @@ pub(super) fn carrier(
 
 /// A parent is the subject (cell zero) or the result of an earlier read.
 /// Tests precede reads so a missing payload is never inspected.
-pub(super) enum Part {
+pub(super) enum Part<'a> {
     Test {
         parent: usize,
         variant: u32,
         scalar: bool,
+    },
+    /// The parent equals a leaf of a constant: an integer, a `Bool`, a `Str`
+    /// or an atom, compared at its own type.
+    Equal {
+        parent: usize,
+        literal: Literal<'a>,
+    },
+    /// The parent, a list, has exactly `length` elements. It precedes every
+    /// read of an element.
+    Length {
+        parent: usize,
+        length: u64,
     },
     Read {
         parent: usize,
@@ -1055,12 +1067,111 @@ pub(super) enum Part {
     },
 }
 
-pub(super) fn pattern_parts(
-    program: &CheckedProgram,
+/// The leaf of a constant pattern: the value of an integer type, a `Bool`, a
+/// `Str` or an atom. Any other leaf (a `Char`, `Bytes`, a float, `void`) has
+/// no comparison here and is refused.
+fn pattern_leaf<'a>(
+    set: &CheckedModuleSet,
+    ty: &Type,
+    value: &'a Value,
+) -> Option<Literal<'a>> {
+    if matches!(value, Value::Void) {
+        return None;
+    }
+    scalar_or_text(set, ty, value)
+}
+
+/// The parts of the constant `value` of type `ty` as a pattern over the cell
+/// `parent`: the pattern of its value (02, "Constant expressions and constant
+/// patterns"). A leaf is one equality; a case tests its variant, then reads
+/// and expands each field; a product, a user wrapper and a list read and
+/// expand each component, a list after testing its length. `reads` counts
+/// the cells read so far.
+fn constant_parts<'a>(
+    set: &CheckedModuleSet,
+    ty: Type,
+    value: &'a Value,
+    parent: usize,
+    reads: &mut usize,
+) -> Option<Vec<Part<'a>>> {
+    let mut parts = Vec::new();
+    let mut pending = vec![(ty, value, parent)];
+    while let Some((ty, value, parent)) = pending.pop() {
+        if let Some(literal) = pattern_leaf(set, &ty, value) {
+            parts.push(Part::Equal { parent, literal });
+            continue;
+        }
+        let mut read = |index: usize, parts: &mut Vec<Part<'a>>| -> Option<usize> {
+            parts.push(Part::Read {
+                parent,
+                index: u32::try_from(index).ok()?,
+            });
+            *reads += 1;
+            Some(*reads)
+        };
+        match (&ty, value) {
+            (Type::Declared(_, args), Value::Variant { case: name, fields }) => {
+                let (variant, declared) = case(set, &ty, name)?;
+                parts.push(Part::Test {
+                    parent,
+                    variant,
+                    scalar: false,
+                });
+                let mut children = Vec::new();
+                for (index, (name, field)) in declared.fields.iter().enumerate() {
+                    let (_, value) = fields.iter().find(|(key, _)| key == name)?;
+                    let cell = read(index, &mut parts)?;
+                    children.push((field.instantiate(args), value, cell));
+                }
+                pending.extend(children.into_iter().rev());
+            }
+            (Type::Declared(_, args), Value::Wrapper(inner)) => {
+                // A library wrapper (`Str`, `Bytes`) is packed, not a cell.
+                if let Type::Declared(id, _) = &ty
+                    && set.library().library_of(id).is_some()
+                {
+                    return None;
+                }
+                let TypeBody::Wrapper(repr) = definition(set, &ty)?.body() else {
+                    return None;
+                };
+                let cell = read(0, &mut parts)?;
+                pending.push((repr.instantiate(args), inner, cell));
+            }
+            (_, Value::Tuple(_) | Value::Record(_)) => {
+                let product = product(set, &ty)?;
+                let cells = product.cells(value)?;
+                let mut children = Vec::new();
+                for (index, (cell_ty, value)) in cells.into_iter().enumerate() {
+                    let cell = read(index, &mut parts)?;
+                    children.push((cell_ty, value, cell));
+                }
+                pending.extend(children.into_iter().rev());
+            }
+            (Type::List(element), Value::List(values)) => {
+                parts.push(Part::Length {
+                    parent,
+                    length: u64::try_from(values.len()).ok()?,
+                });
+                let mut children = Vec::new();
+                for (index, value) in values.iter().enumerate() {
+                    let cell = read(index, &mut parts)?;
+                    children.push((element.as_ref().clone(), value, cell));
+                }
+                pending.extend(children.into_iter().rev());
+            }
+            _ => return None,
+        }
+    }
+    Some(parts)
+}
+
+pub(super) fn pattern_parts<'p>(
+    program: &'p CheckedProgram,
     subject: &Node,
-    pattern: &Pattern,
+    pattern: &'p Pattern,
     refutable: bool,
-) -> Option<Vec<Part>> {
+) -> Option<Vec<Part<'p>>> {
     let set = program.module_set();
     let mut parts = Vec::new();
     let mut reads = 0;
@@ -1141,7 +1252,45 @@ pub(super) fn pattern_parts(
                     pending.push((sub, product.types.get(index)?.clone(), reads));
                 }
             }
-            Pattern::Literal(_) | Pattern::List(_) => return None,
+            Pattern::Literal(constant) => {
+                // Expanded and checked in every context. Where the pattern
+                // cannot fail (the checker proved it covers, as an atom
+                // covers its singleton type) it tests and reads nothing.
+                let mut counted = reads;
+                let expanded = constant_parts(
+                    set,
+                    constant.value_type().clone(),
+                    constant.value(),
+                    parent,
+                    &mut counted,
+                )?;
+                if refutable {
+                    reads = counted;
+                    parts.extend(expanded);
+                }
+            }
+            Pattern::List(elements) => {
+                let Type::List(element) = &ty else {
+                    return None;
+                };
+                if refutable {
+                    parts.push(Part::Length {
+                        parent,
+                        length: u64::try_from(elements.len()).ok()?,
+                    });
+                }
+                // Elements are read in order, and expanded in order.
+                let mut children = Vec::new();
+                for (index, sub) in elements.iter().enumerate() {
+                    parts.push(Part::Read {
+                        parent,
+                        index: u32::try_from(index).ok()?,
+                    });
+                    reads += 1;
+                    children.push((sub, element.as_ref().clone(), reads));
+                }
+                pending.extend(children.into_iter().rev());
+            }
         }
     }
     Some(parts)

@@ -6,7 +6,8 @@
 //! no other body runs. The expected values and the functions each run enters
 //! are written from those rules, never taken from a run.
 
-use vibra_exec::{Program, Terminator};
+use vibra_exec::{Inst, Program, Terminator};
+use vibra_ir::external::CompilerIntrinsic;
 use vibra_ir::{Trap, Value};
 use vibra_lower::{form, lower};
 use vibra_nexus::UNBOUNDED;
@@ -245,35 +246,269 @@ fn a_non_exhaustive_match_is_refused_by_the_checker() {
     );
 }
 
-/// A literal, a constant and a list pattern are each refused by name, in any
-/// arm: the first, a later one, or one whose body no value reaches.
+/// Integer literals compare at their type, a `Bool` constant as its scalar,
+/// in any arm: the first, a later one, nested in a case, or in a `match` no
+/// value reaches.
 #[test]
-fn literal_constant_and_list_patterns_are_refused_by_name() {
-    for source in [
-        // A literal.
-        "fn sample returns r: U8 do
-          return match first(1u8) case 1u8 second(1u8) case _ third(0u8) endmatch endfn",
-        // A constant.
-        "fn flag returns r: Bool do return Bool.false() endfn
-         fn sample returns r: U8 do
-          return match flag() case true first(1u8) case false second(2u8) endmatch endfn",
-        // A list.
-        "fn sample returns r: U8 do
-          return match [1u8] case [x] first(x) case _ third(0u8) endmatch endfn",
-        // A literal in a later arm.
-        "fn sample returns r: U8 do
+fn integer_and_bool_literals_select_their_arm() {
+    let pick = |subject: &str| {
+        format!(
+            "fn pick takes {{n: U8}} returns r: U8 do
+              return match n case 1u8 first(1u8) case 200u8 second(200u8) case v third(v) endmatch
+            endfn
+            fn sample returns r: U8 do return pick({subject}) endfn"
+        )
+    };
+    assert_eq!(selects(&pick("1u8"), 1), ["sample", "pick", "first"]);
+    assert_eq!(selects(&pick("200u8"), 200), ["sample", "pick", "second"]);
+    assert_eq!(selects(&pick("7u8"), 7), ["sample", "pick", "third"]);
+    // A 64-bit literal, at its extremes.
+    let wide = |subject: &str| {
+        format!(
+            "fn pick takes {{n: I64}} returns r: U8 do
+              return match n case -9223372036854775808i64 first(1u8) case 9223372036854775807i64 second(2u8) case _ third(3u8) endmatch
+            endfn
+            fn sample returns r: U8 do return pick({subject}) endfn"
+        )
+    };
+    assert_eq!(
+        selects(&wide("-9223372036854775808i64"), 1),
+        ["sample", "pick", "first"]
+    );
+    assert_eq!(
+        selects(&wide("9223372036854775807i64"), 2),
+        ["sample", "pick", "second"]
+    );
+    assert_eq!(selects(&wide("0i64"), 3), ["sample", "pick", "third"]);
+    let flag = "fn flag returns r: Bool do return Bool.false() endfn
+        fn sample returns r: U8 do
+          return match flag() case true first(1u8) case false second(2u8) endmatch endfn";
+    assert_eq!(selects(flag, 2), ["sample", "flag", "second"]);
+    let nested = "fn sample returns r: U8 do
           return match Option.some(value: 1u8)
             case Option.none() first(0u8)
             case Option.some(value: 1u8) second(1u8)
             case Option.some(value: v) third(v)
-          endmatch endfn",
-        // A literal in a `match` no value reaches.
-        "fn sample returns r: U8 do
+          endmatch endfn";
+    assert_eq!(selects(nested, 1), ["sample", "second"]);
+    let cold = "fn sample returns r: U8 do
           if Bool.false() then
             return match first(1u8) case 1u8 second(1u8) case _ third(0u8) endmatch
           endif
-          return first(2u8) endfn",
+          return first(2u8) endfn";
+    assert_eq!(selects(cold, 2), ["sample", "first"]);
+}
+
+/// A `Str` literal compares the text, and an atom literal its one canonical
+/// text: a part written two ways is one atom, and a different part another.
+#[test]
+fn str_and_atom_literals_compare_their_text() {
+    let text = |subject: &str| {
+        format!(
+            "fn pick takes {{s: Str}} returns r: U8 do
+              return match s case \"a\" first(1u8) case \"ab\" second(2u8) case _ third(3u8) endmatch
+            endfn
+            fn sample returns r: U8 do return pick({subject}) endfn"
+        )
+    };
+    assert_eq!(selects(&text("\"a\""), 1), ["sample", "pick", "first"]);
+    assert_eq!(selects(&text("\"ab\""), 2), ["sample", "pick", "second"]);
+    assert_eq!(selects(&text("\"b\""), 3), ["sample", "pick", "third"]);
+    assert_eq!(selects(&text("\"\""), 3), ["sample", "pick", "third"]);
+    let atom = |subject: &str| {
+        format!(
+            "fn pick takes {{x: Atom}} returns r: U8 do
+              return match x case @k.(1) first(1u8) case @k.\"A\" second(2u8) case _ third(3u8) endmatch
+            endfn
+            fn sample returns r: U8 do return pick({subject}) endfn"
+        )
+    };
+    assert_eq!(selects(&atom("@k.(1)"), 1), ["sample", "pick", "first"]);
+    assert_eq!(
+        selects(&atom("@k.\"\\u{41}\""), 2),
+        ["sample", "pick", "second"]
+    );
+    assert_eq!(selects(&atom("@k.(2)"), 3), ["sample", "pick", "third"]);
+    assert_eq!(selects(&atom("@k"), 3), ["sample", "pick", "third"]);
+    // The one atom of a singleton type is tested, and covers it.
+    let singleton = "fn pick takes {x: @ok} returns r: U8 do
+          return match x case @ok first(4u8) endmatch endfn
+        fn sample returns r: U8 do return pick(@ok) endfn";
+    assert_eq!(selects(singleton, 4), ["sample", "pick", "first"]);
+}
+
+const CONSTANTS: &str = "
+type Shape case circle {r: U8} case dot endtype
+let zero: U8 be 0u8 endlet
+let origin: {U8 U8} be {0u8 0u8} endlet
+let corner: {x: U8 y: Bool} be {x: 1u8 y: Bool.true()} endlet
+let unit: Shape be Shape.circle(r: 1u8) endlet
+let pair: List(U8) be [1u8 2u8] endlet
+fn empty returns r: List(U8) do return [] endfn";
+
+/// A constant pattern is the pattern of its value: its leaves compare, its
+/// cases are tested, its products and lists are read after their tests. It
+/// binds nothing, and a binding of another name beside it does.
+#[test]
+fn a_constant_pattern_is_the_pattern_of_its_value() {
+    let sample =
+        |body: &str| format!("{CONSTANTS}\nfn sample returns r: U8 do {body} endfn");
+    let beside = |subject: &str| {
+        sample(&format!(
+            "return match {subject} case {{zero n}} first(n) case {{n _}} second(n) endmatch"
+        ))
+    };
+    assert_eq!(selects(&beside("{0u8 5u8}"), 5), ["sample", "first"]);
+    assert_eq!(selects(&beside("{4u8 5u8}"), 4), ["sample", "second"]);
+    let tuple = |subject: &str| {
+        sample(&format!(
+            "return match {subject} case origin first(1u8) case _ second(2u8) endmatch"
+        ))
+    };
+    assert_eq!(selects(&tuple("{0u8 0u8}"), 1), ["sample", "first"]);
+    assert_eq!(selects(&tuple("{0u8 1u8}"), 2), ["sample", "second"]);
+    let record = |subject: &str| {
+        sample(&format!(
+            "return match {subject} case corner first(1u8) case _ second(2u8) endmatch"
+        ))
+    };
+    assert_eq!(
+        selects(&record("{x: 1u8 y: Bool.true()}"), 1),
+        ["sample", "first"]
+    );
+    assert_eq!(
+        selects(&record("{x: 1u8 y: Bool.false()}"), 2),
+        ["sample", "second"]
+    );
+    let case = |subject: &str| {
+        sample(&format!(
+            "return match {subject} case unit first(1u8) case _ second(2u8) endmatch"
+        ))
+    };
+    assert_eq!(
+        selects(&case("Shape.circle(r: 1u8)"), 1),
+        ["sample", "first"]
+    );
+    assert_eq!(
+        selects(&case("Shape.circle(r: 2u8)"), 2),
+        ["sample", "second"]
+    );
+    assert_eq!(selects(&case("Shape.dot()"), 2), ["sample", "second"]);
+    let list = |subject: &str| {
+        sample(&format!(
+            "return match {subject} case pair first(1u8) case _ second(2u8) endmatch"
+        ))
+    };
+    assert_eq!(selects(&list("[1u8 2u8]"), 1), ["sample", "first"]);
+    for other in ["[1u8]", "[1u8 2u8 3u8]", "[1u8 3u8]", "empty()"] {
+        let visits = selects(&list(other), 2);
+        assert_eq!(visits.last().map(String::as_str), Some("second"), "{other}");
+    }
+}
+
+/// A list pattern matches a list of exactly its length. A short and a long
+/// list fail on the length, before any element is read; an equal length with
+/// a late mismatch releases what the arm bound before it; a nested list
+/// pattern that fails after a binding releases it too.
+#[test]
+fn a_list_pattern_matches_exactly_its_length() {
+    let pick = |subject: &str| {
+        format!(
+            "fn pick takes {{items: List(U8)}} returns r: U8 do
+              return match items
+                case [a 9u8] first(a)
+                case [a b] second(b)
+                case [] third(0u8)
+                case _ third(1u8)
+              endmatch
+            endfn
+            fn sample returns r: U8 do return pick({subject}) endfn"
+        )
+    };
+    assert_eq!(selects(&pick("[4u8 9u8]"), 4), ["sample", "pick", "first"]);
+    assert_eq!(selects(&pick("[4u8 8u8]"), 8), ["sample", "pick", "second"]);
+    assert_eq!(selects(&pick("[]"), 0), ["sample", "pick", "third"]);
+    assert_eq!(selects(&pick("[4u8]"), 1), ["sample", "pick", "third"]);
+    assert_eq!(
+        selects(&pick("[4u8 9u8 9u8]"), 1),
+        ["sample", "pick", "third"]
+    );
+    // Elements that are objects: the bound `Str` of a failed arm is released.
+    let nested = |subject: &str| {
+        format!(
+            "fn pick takes {{items: List(List(Str))}} returns r: Str do
+              return match items
+                case [[name \"x\"] _] name
+                case [[_ name] [other]] other
+                case _ \"none\"
+              endmatch
+            endfn
+            fn sample returns r: Str do return pick({subject}) endfn"
+        )
+    };
+    agrees(&nested("[[\"a\" \"x\"] []]"), Value::Str("a".into()));
+    agrees(&nested("[[\"a\" \"y\"] [\"b\"]]"), Value::Str("b".into()));
+    agrees(
+        &nested("[[\"a\" \"y\"] [\"b\" \"c\"]]"),
+        Value::Str("none".into()),
+    );
+    agrees(&nested("[[\"a\"] [\"b\"]]"), Value::Str("none".into()));
+}
+
+/// The length of a list is tested in the block that ends on that test, and
+/// no cell of the list is read before it.
+#[test]
+fn no_element_is_read_before_the_length() {
+    let source = format!(
+        "{MARKS}\nfn pick takes {{items: List(U8)}} returns r: U8 do
+          return match items case [a b c] first(c) case _ second(0u8) endmatch
+        endfn
+        fn sample returns r: U8 do return pick([1u8 2u8]) endfn"
+    );
+    let program = lower(&checked(&source).1).unwrap();
+    let pick = program
+        .functions
+        .iter()
+        .find(|function| function.name.ends_with("pick"))
+        .unwrap();
+    let mut tested = false;
+    for block in &pick.blocks {
+        for inst in &block.insts {
+            match inst {
+                Inst::Intrinsic {
+                    intrinsic: CompilerIntrinsic::ListLength,
+                    ..
+                } => tested = true,
+                Inst::Cell { .. } => assert!(tested, "{program}"),
+                _ => {}
+            }
+        }
+    }
+    assert!(tested, "{program}");
+}
+
+/// A literal of a kind with no comparison yet, a `Char`, stays refused by
+/// name, in any arm.
+#[test]
+fn a_char_literal_pattern_is_refused_by_name() {
+    for source in [
+        "fn sample returns r: U8 do
+          return match 'a' case 'a' first(1u8) case _ third(0u8) endmatch endfn",
+        "fn sample returns r: U8 do
+          return match {'a' 1u8} case {_ 2u8} first(1u8) case {'b' _} second(2u8) case _ third(0u8) endmatch endfn",
     ] {
         assert_eq!(refused(source), form::OTHER_PATTERN, "{source}");
     }
+}
+
+/// A float has no pattern form: the checker refuses it, and nothing reaches
+/// the lowering.
+#[test]
+fn a_float_literal_pattern_is_refused_by_the_checker() {
+    let diagnostics = refused_by_checker(
+        "fn sample returns r: U8 do
+          return match 1.0f64 case 1.0f64 1u8 case _ 0u8 endmatch
+        endfn",
+    );
+    assert!(!diagnostics.is_empty());
 }

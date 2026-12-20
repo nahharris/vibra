@@ -970,7 +970,7 @@ fn each_row_answers_over_valid_operands() {
 fn a_misused_row_is_a_defect_that_leaves_the_store_unchanged() {
     let (valid_names, u8_equal) = (row("fs.validNames"), row("u8.equal"));
     let rows = u32::try_from(vibra_nexus_bridge::INTRINSICS.len()).unwrap();
-    assert_eq!((valid_names, u8_equal, rows), (0, 1, 184));
+    assert_eq!((valid_names, u8_equal, rows), (0, 1, 185));
     let null = |row: u32, count: u32| Probe {
         row,
         operands: None,

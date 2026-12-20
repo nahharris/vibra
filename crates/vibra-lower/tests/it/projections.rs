@@ -178,8 +178,8 @@ fn field_reads_are_in_the_slice_and_the_residue_stays_refused() {
 
     let pattern = "
         fn sample returns r: U8 do
-          return match 1u8
-            case 1u8 1u8
+          return match 'a'
+            case 'b' 1u8
             case _ 0u8
           endmatch
         endfn";

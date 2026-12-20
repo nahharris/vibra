@@ -1,0 +1,13 @@
+id = "V2-TYPE-CONTROL-match-list-lengths"
+rule = "V2-TYPE-CONTROL-match-list-lengths"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#coverage: a list pattern matches a list of exactly its length, so a shorter and a longer list fall through; a nested list pattern that fails after a binding falls through to the next arm"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

@@ -42,6 +42,8 @@ const LIST: ExpectedClass = ExpectedClass::Object;
 /// `Option` are objects that are no plan, a `U64` an `I64` cell, and an element
 /// of a list any cell but a type descriptor, a plan included.
 ///
+/// `str.equal` is `Fn({Str Str} Bool)`, and a `Str` an object that is no plan.
+///
 /// A row of `INTRINSIC_ROWS` this table does not name stops every test of
 /// this file, so a row cannot gain a rule without its programs.
 fn owed(row: CompilerIntrinsic) -> (Vec<ExpectedClass>, ExpectedClass) {
@@ -56,6 +58,9 @@ fn owed(row: CompilerIntrinsic) -> (Vec<ExpectedClass>, ExpectedClass) {
         "list.append" => return (vec![LIST, ExpectedClass::Element], LIST),
         "list.concat" => return (vec![LIST, LIST], LIST),
         "list.slice" => return (vec![LIST, W64, W64], ExpectedClass::Object),
+        "str.equal" => {
+            return (vec![ExpectedClass::Object, ExpectedClass::Object], BOOL);
+        }
         _ => {}
     }
     let (owner, member) = symbol.split_once('.').expect("a dotted symbol");
@@ -599,7 +604,9 @@ fn the_rows_with_a_rule_are_those_of_the_slice() {
             }
         }
     }
-    assert_eq!(symbols[128..], conversions[..]);
+    assert_eq!(symbols[128..184], conversions[..]);
+    // Then `str.equal`, which literal patterns of a `Str` or an atom compare with.
+    assert_eq!(symbols[184..], ["str.equal"]);
     for row in CompilerIntrinsic::all() {
         assert_eq!(
             intrinsic_rule(row).is_some(),

@@ -59,6 +59,15 @@
 //! values before anything is narrowed and before any element is read. A row
 //! that copies charges each copied element as quota once it completed, as a
 //! long primitive does (06, "Scheduling").
+//!
+//! # Text equality
+//!
+//! `str.equal` answers whether two text objects of one kind hold the same
+//! characters, through the native routine of the row, without normalization.
+//! A literal pattern of an atom compares with it too: an atom is its one
+//! canonical text (01, "Atoms"), so two atoms are one atom exactly when their
+//! texts are equal. Two objects of different kinds are a toolchain defect. It
+//! charges one unit for each character of the shorter text.
 
 use vibra_ir::Trap;
 use vibra_ir::arena::{STRIDE_CELLS, kind};
@@ -86,6 +95,7 @@ macro_rules! integer_rows {
             CompilerIntrinsic::ListConcat,
             CompilerIntrinsic::ListSlice,
             $($(CompilerIntrinsic::Convert(IntegerType::$source, IntegerType::$target),)*)*
+            CompilerIntrinsic::StrEqual,
         ]
     };
 }
@@ -259,6 +269,22 @@ impl Context<'_> {
                 // Validate the destination before allocating an owned result.
                 self.slot(dst)?;
                 self.list(row, operands)?
+            }
+            (CompilerIntrinsic::StrEqual, [left, right]) => {
+                let (left, right) = (self.slot(*left)?, self.slot(*right)?);
+                let read = text_pair(self.store(), left, right);
+                let (parameters, units) = self.check(read)?;
+                let native = row
+                    .native_import()
+                    .ok_or_else(|| self.trap(Trap::InvalidCheckedProgram, 0))?;
+                let same = self.native(&native, &parameters, None)?;
+                // A long primitive charges its work once it completed: one
+                // unit for each character the shorter text holds.
+                self.add_charge(u64::from(units));
+                match same {
+                    0 | 1 => Cell::i32(u32::from(same == 1)),
+                    _ => return Err(self.trap(Trap::InvalidCheckedProgram, 0)),
+                }
             }
             _ => return Err(self.trap(Trap::InvalidCheckedProgram, 0)),
         };
@@ -446,6 +472,28 @@ impl Context<'_> {
             vibra_native::arena::call(row, self.store().native_memory(), &scalars);
         answer.map_err(|_| self.trap(Trap::InvalidCheckedProgram, 0))
     }
+}
+
+/// The offsets of the two text objects `left` and `right` refer to, which are
+/// of one kind: two `Str`, or two atoms, whose identity is their one
+/// canonical text.
+/// With them, the length of the shorter.
+fn text_pair(
+    store: &Store,
+    left: Cell,
+    right: Cell,
+) -> Result<(Vec<i64>, u32), StoreError> {
+    let left = left.as_ref().ok_or(StoreError::Fault)?;
+    let right = right.as_ref().ok_or(StoreError::Fault)?;
+    let kind = store.kind(left)?;
+    if !matches!(kind, kind::STR | kind::ATOM) || store.kind(right)? != kind {
+        return Err(StoreError::Fault);
+    }
+    let units = store.len(left)?.min(store.len(right)?);
+    Ok((
+        vec![i64::from(left.offset()), i64::from(right.offset())],
+        units,
+    ))
 }
 
 /// The list a cell refers to.
@@ -700,6 +748,127 @@ mod tests {
         assert!(compared > 0, "the registry has no vector of `u8.equal`");
     }
 
+    const STR_EQUAL: CompilerIntrinsic = CompilerIntrinsic::StrEqual;
+
+    /// The answer of `str.equal` over two text objects of `kind`, and the
+    /// quota it charged. Both operands stay borrowed.
+    fn text_equal(kind: u8, left: &str, right: &str) -> (Cell, u64) {
+        in_frame(|ctx| {
+            ctx.constant_text(0, kind, left).unwrap();
+            ctx.constant_text(1, kind, right).unwrap();
+            let before = (ctx.slot(0).unwrap(), ctx.slot(1).unwrap());
+            ctx.intrinsic(STR_EQUAL, &[0, 1], DST, 0).unwrap();
+            assert_eq!((ctx.slot(0).unwrap(), ctx.slot(1).unwrap()), before);
+            assert_eq!(ctx.trap_record(), None);
+            (ctx.slot(DST).unwrap(), ctx.take_charge())
+        })
+    }
+
+    /// `docs/spec/06-runtime.md`, "Character, sequence and dictionary
+    /// operations": two `Str` are equal when they hold the same scalar values,
+    /// with no normalization. An atom is its one canonical text, so a literal
+    /// pattern of an atom compares the same way.
+    #[test]
+    fn str_equal_compares_the_characters() {
+        for kind in [kind::STR, kind::ATOM] {
+            for (left, right, same) in [
+                ("", "", true),
+                ("a", "a", true),
+                ("a", "b", false),
+                ("a", "ab", false),
+                ("ab", "a", false),
+                ("", "a", false),
+                ("\u{e9}", "\u{e9}", true),
+                // A precomposed and a combining spelling are different texts.
+                ("\u{e9}", "e\u{301}", false),
+                ("\u{1f600}x", "\u{1f600}x", true),
+                ("k.(1)", "k.(2)", false),
+            ] {
+                let expected = if same { TRUE } else { FALSE };
+                assert_eq!(
+                    text_equal(kind, left, right).0,
+                    expected,
+                    "{left:?} {right:?}"
+                );
+            }
+        }
+    }
+
+    /// The work is one unit for each character of the shorter text, whatever
+    /// the answer.
+    #[test]
+    fn str_equal_charges_the_shorter_text() {
+        assert_eq!(text_equal(kind::STR, "", "abc").1, 0);
+        assert_eq!(text_equal(kind::STR, "abc", "abd"), (FALSE, 3));
+        assert_eq!(text_equal(kind::STR, "abcd", "ab"), (FALSE, 2));
+        assert_eq!(text_equal(kind::ATOM, "\u{1f600}", "\u{1f600}"), (TRUE, 1));
+    }
+
+    /// The registry's own vectors of `str.equal` agree.
+    #[test]
+    fn str_equal_agrees_with_the_vectors_of_the_registry() {
+        let mut compared = 0;
+        for vector in STR_EQUAL.vectors() {
+            let [Value::Str(left), Value::Str(right)] = &vector.operands[..] else {
+                panic!("a vector of `str.equal` has two `Str` operands");
+            };
+            let Outcome::Value(Value::Variant { case, .. }) = &vector.outcome else {
+                panic!("a vector of `str.equal` answers a `Bool`");
+            };
+            let expected = if case == "true" { TRUE } else { FALSE };
+            assert_eq!(text_equal(kind::STR, left, right).0, expected);
+            compared += 1;
+        }
+        assert!(compared > 0, "the registry has no vector of `str.equal`");
+    }
+
+    /// A `Str` beside an atom, a list, a scalar or an empty slot is no pair of
+    /// one text type: the checker and the verifier rule it out.
+    #[test]
+    fn str_equal_over_other_values_is_a_toolchain_defect() {
+        defect(
+            "a `Str` and an atom",
+            |ctx| {
+                ctx.constant_text(0, kind::STR, "a").unwrap();
+                ctx.constant_text(1, kind::ATOM, "a").unwrap();
+            },
+            STR_EQUAL,
+            &[0, 1],
+        );
+        defect(
+            "an atom and a `Str`",
+            |ctx| {
+                ctx.constant_text(0, kind::ATOM, "a").unwrap();
+                ctx.constant_text(1, kind::STR, "a").unwrap();
+            },
+            STR_EQUAL,
+            &[0, 1],
+        );
+        defect(
+            "a list",
+            |ctx| {
+                ctx.constant_text(0, kind::STR, "a").unwrap();
+                ctx.build(1, kind::LIST, 0, &[]).unwrap();
+            },
+            STR_EQUAL,
+            &[0, 1],
+        );
+        defect(
+            "a scalar",
+            |ctx| {
+                ctx.scalar(0, class::I32, 0).unwrap();
+                ctx.constant_text(1, kind::STR, "a").unwrap();
+            },
+            STR_EQUAL,
+            &[0, 1],
+        );
+        defect(
+            "one operand",
+            |ctx| ctx.constant_text(0, kind::STR, "a").unwrap(),
+            STR_EQUAL,
+            &[0],
+        );
+    }
     /// Runs `row` over `operands` in a frame `prepare` filled, and expects the
     /// trap of a toolchain defect, an empty destination, and no charge.
     fn defect(
@@ -820,7 +989,7 @@ mod tests {
             | ASSERT_FALSE
             | LENGTH
             | CompilerIntrinsic::Convert(_, _) => 1,
-            ASSERT_EQUAL | APPEND | CONCAT => 2,
+            ASSERT_EQUAL | APPEND | CONCAT | STR_EQUAL => 2,
             SLICE => 3,
             CompilerIntrinsic::Integer(_, IntegerOp::Neg | IntegerOp::NegChecked) => 1,
             CompilerIntrinsic::Integer(
@@ -1087,8 +1256,8 @@ mod tests {
                 // Zeros of the row's type in every slot, but an empty list in
                 // the first of `fs.validNames` and of a list row and in the
                 // second of `list.concat`, a `U32` amount in the second of a
-                // shift, `U64` bounds of `list.slice`, and `1` in the first of
-                // `assert.true`.
+                // shift, `U64` bounds of `list.slice`, `1` in the first of
+                // `assert.true`, and empty `Str` in every slot of `str.equal`.
                 let prepare = |ctx: &mut Context<'_>| {
                     for slot in 0..3 {
                         let class = match row {
@@ -1112,6 +1281,8 @@ mod tests {
                                 || (*row == CONCAT && slot < 2);
                         if list {
                             ctx.build(slot, kind::LIST, 0, &[]).unwrap();
+                        } else if *row == STR_EQUAL {
+                            ctx.constant_text(slot, kind::STR, "").unwrap();
                         } else {
                             let bits = u64::from(*row == ASSERT_TRUE && slot == 0);
                             ctx.scalar(slot, class, bits).unwrap();
@@ -1124,6 +1295,7 @@ mod tests {
                         assert_eq!(ctx.intrinsic(*row, &operands, DST, 0), Ok(()));
                         match *row {
                             VALID_NAMES
+                            | STR_EQUAL
                             | CompilerIntrinsic::Integer(_, IntegerOp::Equal) => {
                                 assert_eq!(ctx.slot(DST).unwrap(), TRUE);
                             }
@@ -1562,7 +1734,7 @@ mod tests {
                 "assert.equal"
             ]
         );
-        assert_eq!(symbols.len(), 5 + 59 + 60 + 4 + 56);
+        assert_eq!(symbols.len(), 5 + 59 + 60 + 4 + 56 + 1);
         assert!(symbols.contains(&"i32.addChecked".to_owned()));
         assert_eq!(
             symbols[124..128],
@@ -1572,6 +1744,7 @@ mod tests {
             (symbols[128].as_str(), symbols[183].as_str()),
             ("i8.toI16", "u64.toU32")
         );
+        assert_eq!(symbols[184], "str.equal");
         assert!(!symbols.contains(&"list.next".to_owned()));
         let mut others = CompilerIntrinsic::all();
         others.push(CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Neg));

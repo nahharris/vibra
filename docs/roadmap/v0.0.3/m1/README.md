@@ -244,7 +244,7 @@ The final row requires every branch of this graph.
 | 16 | X3-11 | [Fallible invariants](steps/16.md) | 09, 10, 11 | landed | [evidence](evidence/16-fallible.md) |
 | 17 | X3-11 | [Ingress validation](steps/17.md) | 14, 15, 16 | landed | [evidence](evidence/17-ingress.md) |
 | 18 | X3-12 | [Match](steps/18.md) | 09, 10 | landed | [evidence](evidence/18-match.md) |
-| 63 | X3-12 | [Literal and list patterns](steps/63.md) | 18, 34 | not started | — |
+| 63 | X3-12 | [Literal and list patterns](steps/63.md) | 18, 34 | landed | [evidence](evidence/63-literal-list-patterns.md) |
 | 19 | X3-12 | [Destructuring](steps/19.md) | 13, 18 | landed | [evidence](evidence/19-destructuring.md) |
 | 20 | X3-12 | [Fallback](steps/20.md) | 19 | landed | [evidence](evidence/20-fallback.md) |
 | 21 | X3-12 | [Propagation](steps/21.md) | 10 | landed | [evidence](evidence/21-propagation.md) |
@@ -270,7 +270,7 @@ The final row requires every branch of this graph.
 | 40 | X3-16 | [Adapters](steps/40.md) | 20, 25, 31, 33, 39 | not started | — |
 | 41 | X3-16 | [Left fold](steps/41.md) | 18, 25, 33, 39 | not started | — |
 | 42 | X3-17 | [Lazy globals](steps/42.md) | 03 | landed | [evidence](evidence/42-lazy-globals.md) |
-| 43 | X3-17 | [Indirect initialization](steps/43.md) | 25, 42 | landed (conditional on merge) | [evidence](evidence/43-indirect-initialization.md) |
+| 43 | X3-17 | [Indirect initialization](steps/43.md) | 25, 42 | landed | [evidence](evidence/43-indirect-initialization.md) |
 | 44 | X3-18 | [Observation closure](steps/44.md) | 31, 35, 55, 71 | not started | — |
 | 45 | X3-18 | [Assertions](steps/45.md) | 44, 62 | not started | — |
 | 46 | X3-18 | [Test execution](steps/46.md) | 13, 27, 35, 62 | not started | — |
@@ -285,7 +285,7 @@ The final row requires every branch of this graph.
 | 55 | X3-29 | [Stored plans](steps/55.md) | 09, 25 | landed | [evidence](evidence/55-stored-plans.md) |
 | 56 | X3-29 | [Interface plans](steps/56.md) | 31, 55 | not started | — |
 | 57 | X3-29 | [Invocation guards](steps/57.md) | 53, 55 | not started | — |
-| 58 | X3-29 | [Grant shapes](steps/58.md) | 13 | landed (conditional on merge) | [evidence](evidence/58-grant-shapes.md) |
+| 58 | X3-29 | [Grant shapes](steps/58.md) | 13 | landed | [evidence](evidence/58-grant-shapes.md) |
 | 59 | X3-29 | [Startup matrix](steps/59.md) | 51, 58 | not started | — |
 | 64 | exit | [Demo fixture](steps/64.md) | 54, 57, 59 | not started | — |
 | 65 | exit | [Admission rejections](steps/65.md) | 46, 59 | not started | — |

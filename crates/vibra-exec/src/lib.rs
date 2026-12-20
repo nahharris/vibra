@@ -68,7 +68,8 @@ pub use verify::{
 };
 
 /// The rows of [`INTRINSIC_ROWS`]: the two of the slice, the three assertion
-/// rows, the integer rows listed by type, then the four list rows.
+/// rows, the integer rows listed by type, the four list rows, the integer
+/// conversions, then `str.equal`.
 macro_rules! integer_rows {
     ($($integer:ident: $($op:ident)*;)* | $($source:ident => $($target:ident)*;)*) => {
         &[
@@ -83,6 +84,7 @@ macro_rules! integer_rows {
             CompilerIntrinsic::ListConcat,
             CompilerIntrinsic::ListSlice,
             $($(CompilerIntrinsic::Convert(IntegerType::$source, IntegerType::$target),)*)*
+            CompilerIntrinsic::StrEqual,
         ]
     };
 }
@@ -162,6 +164,9 @@ pub struct IntrinsicRule {
 /// one: a `List`, or the `Option` of `list.slice`. Its bounds and the length
 /// of `list.length` are `U64`, so `I64` cells. The item `list.append` adds is
 /// any element a list may hold ([`ExpectedClass::Element`]), a plan included.
+///
+/// `str.equal` takes two text objects, two `Str` or two atoms, and answers a
+/// `Bool`.
 #[must_use]
 pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
     const W32: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I32);
@@ -198,6 +203,10 @@ pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
         }),
         CompilerIntrinsic::FsValidNames => Some(IntrinsicRule {
             operands: &[ExpectedClass::Ref],
+            result: BOOL,
+        }),
+        CompilerIntrinsic::StrEqual => Some(IntrinsicRule {
+            operands: &[ExpectedClass::Object, ExpectedClass::Object],
             result: BOOL,
         }),
         CompilerIntrinsic::Convert(source, target) if row.is_row() => {

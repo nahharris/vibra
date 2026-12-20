@@ -1,0 +1,13 @@
+id = "V2-TYPE-CONTROL-match-int-literal-wide"
+rule = "V2-TYPE-CONTROL-match-int-literal-wide"
+profile = "interpreterV2"
+operation = "interpret"
+description = "01-source-language.md#patterns: an integer literal pattern matches that value, at the extremes of a 64-bit type too, and a binder covers the rest"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

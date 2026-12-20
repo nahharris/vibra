@@ -291,7 +291,7 @@ fn unruled(rng: &mut Rng) -> CompilerIntrinsic {
         0 => CompilerIntrinsic::StrLength,
         1 => CompilerIntrinsic::StrConcat,
         2 => CompilerIntrinsic::CharToU32,
-        _ => CompilerIntrinsic::StrEqual,
+        _ => CompilerIntrinsic::BytesEqual,
     }
 }
 

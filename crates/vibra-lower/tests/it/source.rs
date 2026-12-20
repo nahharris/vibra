@@ -348,7 +348,7 @@ fn divergence_skips_the_never_arm_when_projecting_a_pattern() {
 fn divergence_preflight_visits_a_cold_callee() {
     let (_, program) = checked(
         "fn spin returns r: Never do
-           let [n] be [1u8] else return spin() endlet
+           let 'a' be 'b' else return spin() endlet
            return spin()
          endfn
          fn sample returns r: U8 do if true then return 2u8 else spin() endif endfn",
@@ -510,7 +510,7 @@ fn values_alone_and_nested() {
         agrees(&source, Value::List(vec![expected.clone(), expected]));
         let negative = source.replace(
             "do return [x x]",
-            "do if Bool.false() then match true case true void case _ void endmatch endif return [x x]",
+            "do if Bool.false() then match 'a' case 'a' void case _ void endmatch endif return [x x]",
         );
         assert_eq!(super::refusal(&checked(&negative).1), form::OTHER_PATTERN);
     }
@@ -530,7 +530,7 @@ fn an_if_checks_both_edges_but_runs_only_one() {
         Value::U8(2),
     );
     let source = "fn sample returns r: U8 do return if true then 1u8 else
-        match false case true 2u8 case _ 3u8 endmatch endif endfn";
+        match 'a' case 'b' 2u8 case _ 3u8 endmatch endif endfn";
     assert_eq!(super::refusal(&checked(source).1), form::OTHER_PATTERN);
 }
 
@@ -568,9 +568,9 @@ fn tail_transfer_has_constant_space() {
 }
 
 #[test]
-fn a_constant_pattern_in_a_callee_is_refused() {
-    let (_, checked) = checked("fn select takes {x: Bool} returns r: U8 do return match x case true 1u8 case false 2u8 endmatch endfn
-        fn sample returns r: U8 do return select(Bool.true()) endfn");
+fn a_packed_wrapper_pattern_in_a_callee_is_refused() {
+    let (_, checked) = checked("fn select takes {x: Str} returns r: U8 do return match x case Str(_) 1u8 endmatch endfn
+        fn sample returns r: U8 do return select(\"a\") endfn");
     assert_eq!(super::refusal(&checked), form::OTHER_PATTERN);
 }
 
@@ -597,7 +597,7 @@ fn both(source: &str, expected: Value) -> Program {
     let program = agrees(&positive, expected);
     let negative = positive.replacen(
         "return 19u8",
-        "return if true then 19u8 else match false case true 20u8 case _ 21u8 endmatch endif",
+        "return if true then 19u8 else match 'a' case 'b' 20u8 case _ 21u8 endmatch endif",
         1,
     );
     assert_eq!(
@@ -1085,7 +1085,7 @@ fn residual_default_shapes_keep_their_own_refusal() {
 fn refuses_unsupported_subforms() {
     for (source, reason) in [
         ("fn sample returns r: Char do return 'a' endfn", form::OTHER_LITERAL),
-        ("fn sample returns r: U8 do let [n] be [1u8] else return 3u8 endlet return n endfn", form::OTHER_PATTERN),
+        ("fn sample returns r: U8 do let 'a' be 'b' else return 3u8 endlet return 4u8 endfn", form::OTHER_PATTERN),
         ("type Good of U8 where fn takes {n: U8} returns b: Bool do return Bool.true() endfn else 'a' endtype
           fn sample returns r: Result(Good Char) do return Good(1u8) endfn", form::OTHER_LITERAL),
         ("fn generic(T) takes {x: T} returns r: Ordering given {T: Ordered} do return Ordered.compare(x x) endfn

@@ -1100,6 +1100,40 @@ fn the_list_rows_are_supported_and_their_neighbours_stay_gaps() {
     assert_eq!(construction.windows, Support::Supported);
 }
 
+/// `str.equal` is in the slice as an intrinsic and as a native row (step 63:
+/// literal patterns of a `Str` or an atom compare with it): each cell
+/// inverted is untrue. The other text rows stay gaps for step 36, and
+/// `other pattern` stays a gap: a `Char` literal and a `Str` or `Bytes`
+/// wrapper pattern are still refused by that name.
+#[test]
+fn str_equal_is_supported_and_the_other_text_rows_stay_gaps() {
+    let text = text();
+    let lists = lists();
+    let truth = Truth::asking(Executor::Stepper);
+    let gaps = parse(&text);
+    for kind in [GapKind::Intrinsic, GapKind::NativeRow] {
+        let row = gaps.get(kind, "str.equal").expect("a row");
+        assert_eq!(row.windows, Support::Supported, "{kind}");
+        assert_eq!(row.owner, Some(NATIVE_POSIX_OWNER), "{kind}");
+        let untrue = inverted(&text, kind, "str.equal", Column::Windows);
+        assert_eq!(
+            faults(&parse(&untrue), &lists, &truth),
+            [Fault::Untrue(kind, "str.equal".to_owned(), Column::Windows)],
+            "{kind}"
+        );
+    }
+    for (kind, name) in [
+        (GapKind::Intrinsic, "str.length"),
+        (GapKind::Intrinsic, "str.concat"),
+        (GapKind::Intrinsic, "bytes.equal"),
+        (GapKind::NativeRow, "str.length"),
+        (GapKind::NativeRow, "bytes.equal"),
+        (GapKind::Form, form::OTHER_PATTERN),
+    ] {
+        let row = gaps.get(kind, name).expect("a row");
+        assert_eq!(row.windows, Support::Gap, "{kind} {name}");
+    }
+}
 /// Probe each product capability independently, including indirect plan storage.
 #[test]
 fn products_with_invariants_and_stored_plans_are_supported() {
@@ -1349,13 +1383,13 @@ fn what_is_no_answer_for_an_operation_is_an_error() {
             || Err(String::new()),
         )
     };
-    // Its entry reads standard input through `io.readAllText`, which has a
-    // literal pattern.
+    // Its entry reads standard input through `io.readAllText`, which calls
+    // `Str.concat`.
     let refused = case("V2-RUNTIME-run-stdin");
     let error = runs(refused, Executor::Stepper, &mut no_tools())
         .expect_err("a refused form is no answer");
     assert!(
-        error.contains(&format!("not lowered: {}", form::OTHER_PATTERN)),
+        error.contains("not lowered: unsupported intrinsic str.concat"),
         "{error}"
     );
 
@@ -2004,12 +2038,11 @@ fn parity_agrees_with_the_gaps() {
     );
     // Every refused form is named, not the first alone: the case calls
     // `io.readAllText`, whose body reads standard input and has a `try`, a
-    // literal pattern and `Str.concat`.
+    // literal pattern, which lowers, and `Str.concat`.
     let several = "V2-RUNTIME-run-stdin";
     assert_eq!(
         marked(several, &[Column::Windows]).conflicts_with(&gaps, &index),
         [
-            (GapKind::Form, form::OTHER_PATTERN),
             (GapKind::Form, form::OTHER_INTRINSIC),
             (GapKind::Intrinsic, "str.concat"),
         ]
