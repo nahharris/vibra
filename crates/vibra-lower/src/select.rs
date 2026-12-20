@@ -217,37 +217,38 @@ fn choice_selectable(set: &CheckedModuleSet, interface: &TypeId, label: &str) ->
     any
 }
 
-/// The function of `member` in `row`, and its scope, when the row supplies it
-/// with a body that takes the binders of the row and then `own` binders of
-/// its own: a default member takes other descriptors.
-fn supplied<'s>(
-    set: &'s CheckedModuleSet,
-    row: &Implementation,
-    member: &str,
-    own: usize,
-) -> Option<(usize, &'s CheckedFunction)> {
-    let id = row.member(member)?;
-    let function = set.functions().get(id)?;
-    let scope = Scope::of(function);
-    (!scope.is_default() && scope.count() == row.binders().len().checked_add(own)?)
-        .then_some((id, function))
+/// The checked source never replaces a declared default. A host-bound
+/// declaration may still have a supplied implementation on a model.
+fn target(set: &CheckedModuleSet, row: &Implementation, member: &str) -> Option<usize> {
+    row.member(member).or_else(|| {
+        set.interfaces()
+            .get(&row.contract().interface)?
+            .member(member)?
+            .default
+    })
 }
 
-/// Whether the contract call `call`, which names no member statically, is
-/// lowered as a selection: its receiver is no interface value, the interface
-/// has a row and none without a declaration, its member is a function, and
-/// every row supplies the member, fixes each of its binders and can give
-/// every choice its entry selects.
+/// The prefix of the signature belongs to the interface for an inherited
+/// body and to the implementation otherwise. The rest belongs to the member.
+fn own_binders(row: &Implementation, function: &CheckedFunction) -> Option<usize> {
+    let prefix = if Scope::of(function).is_default() {
+        row.contract().arguments.len()
+    } else {
+        row.binders().len()
+    };
+    function.signature.binders().len().checked_sub(prefix)
+}
+
+/// Every possible entry must be able to construct the selected activation.
 pub(super) fn selectable(set: &CheckedModuleSet, call: &ContractCall) -> bool {
     if call.receiver.is_interface_value() || structural(set, &call.interface) {
         return false;
     }
-    let declared = set
+    if set
         .interfaces()
         .get(&call.interface)
-        .and_then(|interface| interface.member(&call.member));
-    if !declared
-        .is_some_and(|member| matches!(member.signature.type_info(), Type::Fn(_)))
+        .and_then(|interface| interface.member(&call.member))
+        .is_none()
     {
         return false;
     }
@@ -257,7 +258,10 @@ pub(super) fn selectable(set: &CheckedModuleSet, call: &ContractCall) -> bool {
         let Some(plan) = plan(row) else {
             return false;
         };
-        if supplied(set, row, &call.member, call.member_arguments.len()).is_none()
+        if target(set, row, &call.member)
+            .and_then(|id| set.functions().get(id))
+            .and_then(|function| own_binders(row, function))
+            != Some(call.member_arguments.len())
             || !plan.derived.iter().all(|derived| {
                 choice_selectable(set, &derived.interface, &derived.label)
             })
@@ -268,12 +272,22 @@ pub(super) fn selectable(set: &CheckedModuleSet, call: &ContractCall) -> bool {
     any
 }
 
+/// An omitted label gets a separate entry with the same dispatch key and
+/// member descriptors, but no value operands. Each distinct body supplies
+/// its checked constant under its own scope.
+#[derive(Clone, Debug)]
+struct Member {
+    name: String,
+    label: Option<String>,
+    defaults: BTreeMap<usize, FuncId>,
+}
+
 /// An interface the program selects from.
 #[derive(Debug)]
 struct Named {
     interface: TypeId,
     /// The members its calls select, by member number.
-    members: Vec<String>,
+    members: Vec<Member>,
     /// Whether an entry selects one of its choices.
     choices: bool,
 }
@@ -307,19 +321,44 @@ impl Table {
     /// The numbers of the interface `interface` and of its member `member`.
     pub(super) fn member(
         &mut self,
-        interface: &TypeId,
-        member: &str,
+        set: &CheckedModuleSet,
+        call: &ContractCall,
+        label: Option<&str>,
+        mut constant: impl FnMut(&CheckedFunction, &str) -> Result<FuncId>,
     ) -> Result<(u32, u32)> {
-        let at = self.interface(interface)?;
+        let at = self.interface(&call.interface)?;
         let members = &mut self
             .named
             .get_mut(at)
             .ok_or(Malformed("unknown interface"))?
             .members;
-        let number = match members.iter().position(|name| name == member) {
+        let number = match members
+            .iter()
+            .position(|m| m.name == call.member && m.label.as_deref() == label)
+        {
             Some(number) => number,
             None => {
-                members.push(member.to_owned());
+                let mut defaults = BTreeMap::new();
+                if let Some(label) = label {
+                    for row in rows(set, &call.interface) {
+                        let id = target(set, row, &call.member)
+                            .ok_or(Malformed("missing member"))?;
+                        if let std::collections::btree_map::Entry::Vacant(entry) =
+                            defaults.entry(id)
+                        {
+                            let function = set
+                                .functions()
+                                .get(id)
+                                .ok_or(Malformed("unknown member"))?;
+                            entry.insert(constant(function, label)?);
+                        }
+                    }
+                }
+                members.push(Member {
+                    name: call.member.clone(),
+                    label: label.map(str::to_owned),
+                    defaults,
+                });
                 members.len() - 1
             }
         };
@@ -438,30 +477,35 @@ impl Table {
         ids: &BTreeMap<usize, FuncId>,
         row: &Implementation,
         plan: &Plan,
-        member: &str,
+        member: &Member,
         origins: &mut Vec<SourceOrigin>,
         types: &mut TypeInterner,
     ) -> Result<Function> {
         let binders = row.binders().len();
-        let id = row
-            .member(member)
+        let id = target(set, row, &member.name)
             .ok_or(Malformed("a row without the member"))?;
         let function = set
             .functions()
             .get(id)
             .ok_or(Malformed("unknown function"))?;
-        let callee = *ids.get(&id).ok_or(Malformed("unreachable member"))?;
-        let scope = Scope::of(function);
-        let own = scope
-            .count()
-            .checked_sub(binders)
-            .filter(|_| !scope.is_default())
-            .ok_or(Malformed(
-                "a member that does not take the binders of its row",
-            ))?;
-        let operands = layout::inputs(function.signature.type_info())
-            .ok_or(Malformed("expected a callable"))?
-            .count();
+        let own =
+            own_binders(row, function).ok_or(Malformed("wrong member binders"))?;
+        let (callee, operands) = if member.label.is_some() {
+            (
+                *member
+                    .defaults
+                    .get(&id)
+                    .ok_or(Malformed("missing label entry"))?,
+                0,
+            )
+        } else {
+            (
+                *ids.get(&id).ok_or(Malformed("unreachable member"))?,
+                layout::inputs(function.signature.type_info())
+                    .ok_or(Malformed("expected a callable"))?
+                    .count(),
+            )
+        };
         // The operands, the environment, a slot for each binder, then the
         // temporaries.
         let params = own + operands;
@@ -496,8 +540,30 @@ impl Table {
             });
             insts.extend(arguments.into_iter().map(|slot| Inst::Drop { slot }));
         }
-        let mut args = (0..binders).map(binder).collect::<Result<Vec<_>>>()?;
-        args.extend((0..index(params)?).map(Slot));
+        let mut args = Vec::new();
+        if Scope::of(function).is_default() {
+            // Construct each descriptor over the full row, including any
+            // binders derived above. Member arguments are already slots.
+            let mut append = |args: &mut Vec<Slot>, ty: &Type| -> Result<()> {
+                let dst = Slot(index(next)?);
+                next += 1;
+                insts.push(descriptor(ty, dst, &binder, types)?);
+                args.push(dst);
+                Ok(())
+            };
+            for ty in &row.contract().arguments {
+                append(&mut args, ty)?;
+            }
+            args.extend((0..index(own)?).map(Slot));
+            append(&mut args, row.receiver())?;
+            for (_, ty) in row.choices().entries() {
+                append(&mut args, ty)?;
+            }
+        } else {
+            args = (0..binders).map(binder).collect::<Result<Vec<_>>>()?;
+            args.extend((0..index(own)?).map(Slot));
+        }
+        args.extend((index(own)?..index(params)?).map(Slot));
         origins.extend(std::iter::repeat_n(
             function.origin.clone(),
             insts.len() + 1,

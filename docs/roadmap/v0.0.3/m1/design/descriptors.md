@@ -374,6 +374,17 @@ Steps 30 and 31 own the instruction. This note fixes what it reads.
   label of a bound names, by selecting that choice from the row of the
   bound, and then tail-calls the member's function with every binder in
   front. A row's binders in the table are those its key fixes, in order.
+- For an inherited body (33), the entry builds the interface arguments,
+  receiver and choices over the completed row binders. It passes the
+  interface arguments, the member's own arguments, the receiver and the
+  choices in UTF-8 name order before the operands. A supplied body takes
+  the row binders followed by the member's own arguments instead. Both
+  transfers enter the checked function with its guards.
+- A selected call fills each omitted label in canonical order after written
+  operands. A separate entry under the same selection key passes the same
+  descriptors and no value operands to the label's checked constant.
+  Applying a selected procedure saves the selected function and completed
+  arguments in a plan. Awaiting it again reuses those arguments.
 - A call through an interface value (31) reads the held value and the held
   descriptor from the object and selects with the interface of the call's
   static type. Reboxing builds each new interface value with a copy of the

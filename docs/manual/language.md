@@ -83,6 +83,14 @@ endfn
 The receiver dispatch example defines `Printable.render` with a `Self`
 parameter. Both `User` and `Celsius` implement it, so a call to
 `Printable.render(value)` selects the implementation for the input type.
+An interface can give a member a body. Every implementation inherits that
+body and must supply the members that lack one. Defining an inherited
+member again produces `@type.defaultOverride`. In the [scoring example](../../conformance/cases/TYPE-INTERFACE/V2-TYPE-INTERFACE-default-selected/main.vib),
+`Holder.score` calls `Holder.first` and `Holder.weigh`. Its `Item` is
+`I32` for a `Box` and `Bool` for a `Flag`. The second argument has its
+own type parameter, so it can use the other implementation in the same call.
+Omitting `bonus` adds two in either case.
+
 Interfaces can also declare associated types. The standard library's
 `Iter` declares `Item`, and its `next` returns an optional pair of that
 item and the remaining iterator. The generic constraint

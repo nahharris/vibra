@@ -51,6 +51,8 @@ enum Unit {
     /// A zero-argument function over the creator's descriptors. A label's
     /// constant is evaluated only when that label was omitted.
     Default(Box<Node>, Scope, String),
+    /// A selected label takes the same leading descriptors as its member.
+    SelectedDefault(Box<Node>, Scope, String),
     /// The body of an anonymous callable, under the positions of its
     /// creator, with the name of the body that creates it.
     Closure(Arc<ClosureBody>, Scope, String),
@@ -177,6 +179,16 @@ pub(super) fn program(
             table: &mut table,
         };
         functions.push(match unit {
+            Unit::SelectedDefault(node, scope, name) => {
+                let taken = index(scope.count())?;
+                Frame::new(shared, name, scope, None, taken, None)?.body(
+                    &mut origins,
+                    Input::Source(&node),
+                    None,
+                    None,
+                    0..0,
+                )?
+            }
             Unit::Default(node, scope, name) => {
                 let env = Env {
                     slot: Slot(0),
@@ -406,7 +418,7 @@ enum Task<'a> {
         &'a ContractCall,
         (u32, u32),
         Vec<Slot>,
-        Continuation,
+        Option<Continuation>,
     ),
     /// A call through the function value in the second slot, which is
     /// borrowed, or without a continuation a plan over it, which takes it.
@@ -1160,7 +1172,9 @@ impl<'a> Frame<'a> {
                 self.transfer(node, dst, Callee::Direct(function), args, next)?;
             }
             Task::Selected(node, dst, call, (interface, member), args, next) => {
-                self.selected(node, dst, call, (interface, member), args, next)?;
+                let (held, args) =
+                    self.selected(node, call, (interface, member), args)?;
+                work.push(Task::Apply(node, dst, held, args, next));
             }
             Task::Plan(node, dst, function, captures, types) => {
                 let captures = self.with_descriptors(node, &types, captures)?;
@@ -2127,25 +2141,70 @@ impl<'a> Frame<'a> {
         let ty = layout::callee_type(self.set, &target)
             .ok_or(Malformed("unknown callee"))?;
         let inputs = layout::inputs(&ty).ok_or(Malformed("expected a callable"))?;
-        let Type::Fn(signature) = &ty else {
-            return Err(Malformed("a selected member that is no function"));
+        let next = match &ty {
+            Type::Proc(_) => None,
+            Type::Fn(signature) => Some(self.continuation(
+                matches!(node.expr, Expr::TailCall { .. }),
+                signature.result == Type::Never,
+            )),
+            _ => return Err(Malformed("expected a callable")),
         };
-        let mut operands = arguments.positional.iter().enumerate().collect::<Vec<_>>();
-        for (name, arg) in &arguments.labelled {
-            if matches!(arg.expr, Expr::Default(_)) {
-                return Err(Malformed("a default of a selected member"));
-            }
-            let position = inputs.position(name).ok_or(Malformed("unknown label"))?;
-            operands.push((position, arg));
+        let slots = (0..inputs.count())
+            .map(|_| self.slot())
+            .collect::<Result<Vec<_>>>()?;
+        let mut destinations = slots.iter().copied().map(Some).collect::<Vec<_>>();
+        let mut take = |position: usize| {
+            destinations
+                .get_mut(position)
+                .and_then(Option::take)
+                .ok_or(Malformed("invalid or repeated operand position"))
+        };
+        let mut member = |label| {
+            self.table.member(self.set, call, label, |function, label| {
+                let value = function
+                    .defaults
+                    .iter()
+                    .find(|(name, _)| name == label)
+                    .ok_or(Malformed("missing selected default"))?;
+                self.extra.push(Unit::SelectedDefault(
+                    Box::new(value.1.clone()),
+                    Scope::of(function),
+                    format!("{} default {label}", function.name),
+                ))
+            })
+        };
+        let numbers = member(None)?;
+        let mut written = Vec::new();
+        let mut omitted = Vec::new();
+        for (position, arg) in arguments.positional.iter().enumerate() {
+            written.push(Task::Eval(arg, take(position)?));
         }
-        let next = self.continuation(
-            matches!(node.expr, Expr::TailCall { .. }),
-            signature.result == Type::Never,
-        );
-        let numbers = self.table.member(&call.interface, &call.member)?;
-        self.operands(operands, work, |args| {
-            Task::Selected(node, dst, call, numbers, args, next)
-        })
+        for (name, arg) in &arguments.labelled {
+            let position = inputs.position(name).ok_or(Malformed("unknown label"))?;
+            let slot = take(position)?;
+            if matches!(arg.expr, Expr::Default(_)) {
+                omitted.push((position, name, arg, slot));
+            } else {
+                written.push(Task::Eval(arg, slot));
+            }
+        }
+        if destinations.iter().any(Option::is_some) {
+            return Err(Malformed("missing selected operand"));
+        }
+        work.push(Task::Selected(node, dst, call, numbers, slots, next));
+        omitted.sort_by_key(|(position, ..)| *position);
+        for (_, name, arg, slot) in omitted.into_iter().rev() {
+            work.push(Task::Selected(
+                arg,
+                slot,
+                call,
+                member(Some(name))?,
+                Vec::new(),
+                Some(Continuation::Resume),
+            ));
+        }
+        work.extend(written.into_iter().rev());
+        Ok(())
     }
 
     /// Selects the member of `call` from the descriptors of its receiver and
@@ -2155,12 +2214,10 @@ impl<'a> Frame<'a> {
     fn selected(
         &mut self,
         node: &Node,
-        dst: Slot,
         call: &ContractCall,
         (interface, member): (u32, u32),
         args: Vec<Slot>,
-        next: Continuation,
-    ) -> Result<()> {
+    ) -> Result<(Slot, Vec<Slot>)> {
         let receiver = self.slot()?;
         self.descriptor(node, receiver, &call.receiver)?;
         let mut keys = Vec::with_capacity(call.arguments.len());
@@ -2185,13 +2242,7 @@ impl<'a> Frame<'a> {
             self.free.push(slot);
         }
         let args = self.with_descriptors(node, &call.member_arguments, args)?;
-        self.free.extend(&args);
-        self.transfer(node, dst, Callee::Indirect(callee), args, next)?;
-        if self.current.is_some() {
-            self.emit(node, Inst::Drop { slot: callee });
-        }
-        self.free.push(callee);
-        Ok(())
+        Ok((callee, args))
     }
 
     // A checked tail marker alone says nothing about the result type.

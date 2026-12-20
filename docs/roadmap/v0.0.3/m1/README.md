@@ -260,7 +260,7 @@ The final row requires every branch of this graph.
 | 30 | X3-15 | [Static members](steps/30.md) | 24 | landed | [evidence](evidence/30-static-members.md) |
 | 31 | X3-15 | [Dynamic members](steps/31.md) | 12, 30 | not started | — |
 | 32 | X3-15 | [Destination dispatch](steps/32.md) | 06, 30 | not started | — |
-| 33 | X3-15 | [Default members](steps/33.md) | 30 | not started | — |
+| 33 | X3-15 | [Default members](steps/33.md) | 30 | landed | [evidence](evidence/33-default-members.md) |
 | 34 | X3-16 | [Lists](steps/34.md) | 04 | landed | [evidence](evidence/34-lists.md) |
 | 35 | X3-16 | [Dictionaries](steps/35.md) | 09, 34, 30 | not started | — |
 | 36 | X3-16 | [Strings](steps/36.md) | 08, 34 | not started | — |

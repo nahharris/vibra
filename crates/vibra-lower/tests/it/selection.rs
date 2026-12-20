@@ -164,3 +164,91 @@ fn a_structural_interface_keeps_its_refusal() {
     let (_, program) = checked(source);
     assert_eq!(crate::refusal(&program), form::DYNAMIC_CONTRACT);
 }
+
+#[test]
+fn inherited_member_keeps_self_and_its_own_bound_separate() {
+    let source = include_str!("../../../../conformance/cases/TYPE-INTERFACE/V2-TYPE-INTERFACE-default-selected/main.vib").replace("fn main", "fn sample");
+    let program = agrees(&source, Value::I32(46));
+    assert_eq!(program.implementations.len(), 2);
+}
+
+#[test]
+fn preflight_visits_an_inherited_body_even_in_a_dead_branch() {
+    let source = "
+interface Read
+  fn get takes {x: Self} returns r: Char do return 'a' endfn
+endinterface
+type Box of U8 impl Read endimpl endtype
+fn read(T) takes {x: T} returns r: Char given {T: Read} do return Read.get(x) endfn
+fn sample returns r: U8 do if Bool.false() then let c be read(Box(1u8)) endlet return 2u8 else return 1u8 endif endfn";
+    let (_, program) = checked(source);
+    assert_eq!(crate::refusal(&program), form::OTHER_LITERAL);
+}
+
+#[test]
+fn inherited_procedure_fills_once_and_runs_on_each_await() {
+    let source = "
+interface Read
+  type Item endtype
+  proc get takes {x: Self} labelled {items: List(Item) be []} returns r: U8 do return 7u8 endproc
+endinterface
+type Box(T) of T impl Read type Item of T endtype endimpl endtype
+proc read(T) takes {x: T} returns r: U8 performs {Read} given {T: Read} do
+  let p be Read.get(x) endlet
+  let a be await p endlet
+  return U8.add(a await p)
+endproc
+proc sample returns r: U8 performs {Read} do return await read(Box(1u8)) endproc";
+    let program = crate::support::lowered(&checked(source).1);
+    for quota in [1, vibra_nexus::UNBOUNDED] {
+        let run = crate::support::stepped(&program, quota);
+        assert_eq!(run.bytes, [14]);
+        assert_eq!(
+            run.visits
+                .iter()
+                .filter(|visit| visit.name.ends_with(" default items"))
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
+fn rejected_members_do_not_hide_a_following_valid_definition() {
+    for (members, expected) in [
+        ("", "TypeMissingAbstractMember"),
+        (
+            "fn read takes {x: Self} returns r: U8 do return 0u8 endfn fn extra takes {x: Self} returns r: U8 do return 1u8 endfn",
+            "TypeDefaultOverride",
+        ),
+    ] {
+        let source = format!(
+            "
+interface Read
+  fn read takes {{x: Self}} returns r: U8 endfn
+  fn extra takes {{x: Self}} returns r: U8 do return Read.read(x) endfn
+endinterface
+type Box of U8 impl Read {members} endimpl endtype
+fn sample returns r: U8 do return 1u8 endfn"
+        );
+        let diagnostics = crate::support::refused_by_checker(&source);
+        assert!(diagnostics.contains(expected), "{diagnostics}");
+        assert_eq!(
+            diagnostics.matches("Diagnostic {").count(),
+            1,
+            "{diagnostics}"
+        );
+    }
+}
+
+#[test]
+fn inherited_guard_runs_under_the_selected_interface_arguments() {
+    let source = "
+interface Feed(S)
+  fn feed takes {x: Self item: S ok: Bool} returns r: I32 requires ok else 3i32 do return 9i32 endfn
+endinterface
+type Box(T) of T impl Feed(T) endimpl endtype
+fn check(T S) takes {x: T item: S ok: Bool} returns r: I32 given {T: Feed(S)} do return Feed.feed(x item ok) endfn
+fn sample returns r: I32 do return I32.add(check(Box(1u8) 2u8 Bool.false()) check(Box(1i32) 2i32 Bool.true())) endfn";
+    agrees(source, Value::I32(12));
+}

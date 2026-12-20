@@ -1166,10 +1166,18 @@ fn call_items<'p>(
                     items.push(Item::Form(form::PROCEDURE_CALL));
                 }
             }
-            // A member a selection gives, unless the call omits a labelled
-            // argument: the default would be the selected row's.
+            // Selected labels and the body use the same implementation key.
+            // The checked reachability walk includes every possible body.
             None if matches!(target, CallTarget::Contract(call)
-                if select::selectable(program.module_set(), call) && !defaulted) => {}
+                if select::selectable(program.module_set(), call)) =>
+            {
+                if matches!(
+                    layout::callee_type(program.module_set(), target),
+                    Some(Type::Proc(_))
+                ) {
+                    items.push(Item::Form(form::PROCEDURE_CALL));
+                }
+            }
             None => items.push(Item::Form(form::DYNAMIC_CONTRACT)),
         }
     }
