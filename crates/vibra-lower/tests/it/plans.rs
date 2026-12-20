@@ -2,10 +2,8 @@
 //! of each position at each scheduler quota.
 
 use vibra_exec::{Callee, Function, Inst, Program, Terminator};
-use vibra_lower::form;
 use vibra_nexus::UNBOUNDED;
 
-use super::refusal;
 use crate::support::{
     COMMON, DEEP, POSITIONS, Position, Visit, checked, deep, invocations, lowered,
     stepped,
@@ -331,25 +329,48 @@ fn a_pending_exit_guard_prevents_the_tail_transfer() {
     assert_eq!(transfers(named(&program, "outer")), "CR");
 }
 
-/// `docs/spec/06-runtime.md`, "Native execution": an unsupported program is
-/// refused before it runs. The plan itself is in the slice.
+/// The creator and record are gone before either await. Only evaluation of
+/// the callee and argument belongs to invocation 1.
 #[test]
-fn a_stored_plan_is_refused() {
-    let program = |statements: &str| {
-        checked(&format!(
-            "{COMMON}
-            type Held of {{plan: Intent(U8)}} endtype
-            proc sample returns r: U8 do {statements} return 1u8 endproc"
-        ))
-        .1
-    };
-    for stored in [
-        "let _ be {plan: leaf(1u8)} endlet",
-        "let plan be leaf(1u8) endlet let _ be Held(plan: plan) endlet",
-    ] {
-        assert_eq!(refusal(&program(stored)), form::PRODUCT_PLAN);
+fn a_stored_plan_keeps_its_callee_and_operand() {
+    let program = lower_source(
+        "
+        proc echo takes {x: U8} returns r: U8 do return x endproc
+        fn choose returns f: Proc({U8} U8) do return echo endfn
+        fn operand returns r: U8 do return 7u8 endfn
+        type Held of {plan: Intent(U8)} endtype
+        fn prepare returns r: Held do
+          return Held(plan: choose()(operand()))
+        endfn
+        proc sample returns r: List(U8) do
+          let plan be prepare().plan endlet
+          let first be await plan endlet
+          let second be await plan endlet
+          return [first second]
+        endproc",
+    );
+    for quota in [1, UNBOUNDED] {
+        let run = stepped(&program, quota);
+        assert_eq!(run.bytes, [7, 7]);
+        let visits = run
+            .visits
+            .iter()
+            .map(|v| (v.name.as_str(), v.ordinal, v.parent))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            visits,
+            [
+                ("sample", 1, None),
+                ("prepare", 1, None),
+                ("choose", 1, None),
+                ("operand", 1, None),
+                ("echo as a value", 2, Some(1)),
+                ("echo", 2, Some(1)),
+                ("echo as a value", 3, Some(1)),
+                ("echo", 3, Some(1)),
+            ]
+        );
     }
-    lowered(&program("let _ be leaf(1u8) endlet"));
 }
 
 /// The entry is entered by the launch, so its own guards and body are those of

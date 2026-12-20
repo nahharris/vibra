@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-plan-stored-in-record"
+rule = "V2-RUNTIME-plan-stored-in-record"
+profile = "interpreterV2"
+operation = "workspaceTest"
+description = "03-effects.md#cold-plans-and-performed-rows: a returned record preserves a generic plan for two awaits and dropping its unused sibling never enters the divergent procedure"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"
+testRun = "test-run.vibon"

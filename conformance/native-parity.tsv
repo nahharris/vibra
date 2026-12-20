@@ -195,6 +195,8 @@ V2-RUNTIME-non-tail-depth	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-plan-awaited-twice	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-plan-awaited-twice-generic	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-plan-built-not-run	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-plan-returned-through-closure	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-plan-stored-in-record	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-relative-path-invalid-path	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-relative-path-names	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-requires-else-on-await	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2

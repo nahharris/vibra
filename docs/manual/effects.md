@@ -2,6 +2,8 @@
 
 Use a `proc` for code that can perform operations. Its `performs` section lists the nominal operation interfaces it may use. Applying a procedure creates a plan, typed `Intent(R {Operations})`. A procedure value has type `Proc({Parameters} R {Operations})`. A pure `fn` can construct and pass a plan. A `proc` or `test` can run it with `await`. Awaiting the same plan again runs it again. [Checked await examples](../../crates/vibra-cli/reference/examples/awaits.vib)
 
+You can keep a plan in a record or tuple, return it from a helper, or capture it in a closure. Vibra evaluates the callee and arguments once when you build the plan. Each `await` starts a fresh invocation with those values. Dropping an unused plan skips the body entirely. See the [record](../../conformance/cases/RUNTIME/V2-RUNTIME-plan-stored-in-record/tree/tests/run.vib) and [closure](../../conformance/cases/RUNTIME/V2-RUNTIME-plan-returned-through-closure/tree/tests/run.vib) examples.
+
 When composing procedures, the caller’s ceiling has to admit the effects of the plans it awaits. A callback’s effect row must fit the row promised by its parameter type. Use a narrow row to make a callback’s permitted operations clear at the call site.
 
 ## Pass authority explicitly

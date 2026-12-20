@@ -86,7 +86,7 @@ form	Construction::Dict	gap	gap	gap	v0.0.3-m1
 form	CallTarget::Value	supported	gap	gap	v0.0.3-m2
 form	other literal	gap	gap	gap	v0.0.3-m1
 form	other pattern	gap	gap	gap	v0.0.3-m1
-form	plan held in a product	gap	gap	gap	v0.0.3-m1
+form	plan held in a product	supported	gap	gap	v0.0.3-m2
 form	non-static contract call	gap	gap	gap	v0.0.3-m1
 form	widening of an open held type	supported	gap	gap	v0.0.3-m2
 form	omitted default of a callable value	supported	gap	gap	v0.0.3-m2

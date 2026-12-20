@@ -1022,6 +1022,38 @@ mod tests {
     }
 
     #[test]
+    fn stored_plan_aliases_release_independently_of_their_results() {
+        let mut host = Refusing::default();
+        let mut ctx = Context::new(LIMIT, 0, &mut host);
+        ctx.enter(0, 5).unwrap();
+        let baseline = ctx.live_size();
+        ctx.constant_text(0, kind::STR, "kept").unwrap();
+        let text = ctx.slot(0).unwrap();
+        ctx.plan(1, 1, 2, &[0]).unwrap();
+        ctx.copy(2, 1).unwrap();
+        for (alias, dst) in [(1, 3), (2, 4)] {
+            ctx.await_plan(alias, 9, dst, 4).unwrap();
+            assert_eq!(ctx.slot(0), Ok(text));
+            ctx.build(1, kind::TUPLE, 0, &[0]).unwrap();
+            assert_eq!(ctx.ret(1), Ok(false));
+            ctx.drop_slot(alias).unwrap();
+        }
+        let first = ctx.slot(3).unwrap().as_ref().unwrap();
+        let second = ctx.slot(4).unwrap().as_ref().unwrap();
+        assert_ne!(first, second);
+        ctx.drop_slot(3).unwrap();
+        assert_eq!(ctx.store().cell(second, 0), Ok(text));
+        assert_eq!(
+            ctx.store().text(text.as_ref().unwrap()).as_deref(),
+            Ok("kept")
+        );
+        ctx.drop_slot(4).unwrap();
+        assert_eq!(ctx.live_size(), baseline);
+        assert_eq!(ctx.ret(0), Ok(true));
+        assert_eq!(ctx.live_size(), 0);
+    }
+
+    #[test]
     fn a_non_plan_traps_at_the_await_without_changing_the_frame() {
         for tail in [false, true] {
             let mut host = Refusing::default();

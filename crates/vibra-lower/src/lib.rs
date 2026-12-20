@@ -154,6 +154,8 @@ forms! {
         INVARIANT = "construction with invariant";
         /// The default selected by the callable held at an indirect call.
         VALUE_DEFAULT = "omitted default of a callable value";
+        /// The construction of a tuple or a record that can hold a plan.
+        PRODUCT_PLAN = "plan held in a product";
         /// A widening to an interface value type of a value whose type is open
         /// in a type parameter of its activation: the descriptor it holds is
         /// instantiated over the descriptors of the activation.
@@ -179,8 +181,6 @@ forms! {
         /// wrapper fragment: a literal or constant, a list, or a packed
         /// `Str` or `Bytes` wrapper.
         OTHER_PATTERN = "other pattern";
-        /// The construction of a tuple or a record that can hold a plan.
-        PRODUCT_PLAN = "plan held in a product";
         /// A contract call that cannot name a single member statically.
         DYNAMIC_CONTRACT = "non-static contract call";
         /// An intrinsic application or body outside the execution rows.
@@ -855,7 +855,7 @@ impl<'p> Walk<'p> {
                         extra.push(form::OTHER_LITERAL);
                     }
                 }
-                // No executor has stored a plan in a product.
+                // Track plan-bearing products separately in the parity audit.
                 if product && layout::holds_plan(self.set, value_type) {
                     extra.push(form::PRODUCT_PLAN);
                 }
@@ -1777,13 +1777,10 @@ fn atk_native_refused_before_lowering() {
     );
 }
 
-/// A plan is in the slice and so is a record, and a record that holds a plan is
-/// not: it is refused by its own name before an execution function exists, and
-/// the plan alone is lowered.
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 #[test]
-fn a_plan_in_a_record_is_refused_before_lowering() {
+fn a_plan_in_a_record_lowers_both_reachable_functions() {
     use fixtures::{call, function, library_definitions, node, signature, void};
     use vibra_ir::{
         IntentType, Library, ModuleSetParts, NamedTypes, ProcType, Row, SignatureRecord,
@@ -1809,10 +1806,7 @@ fn a_plan_in_a_record_is_refused_before_lowering() {
             call(0, Vec::new()),
         )]),
     });
-    for (value, functions, expected) in [
-        (record, 0, Some(Refusal::NotLowered(form::PRODUCT_PLAN))),
-        (call(0, Vec::new()), 2, None),
-    ] {
+    for value in [record, call(0, Vec::new())] {
         let body = node(Expr::Let {
             slot: None,
             value: Box::new(value),
@@ -1836,7 +1830,7 @@ fn a_plan_in_a_record_is_refused_before_lowering() {
         let program = CheckedProgram::for_entry(set, 1).unwrap();
         let mut count = 0;
         let result = lower_counted(&program, &[], || count += 1);
-        assert_eq!(count, functions);
-        assert_eq!(result.err().map(reason), expected);
+        result.unwrap();
+        assert_eq!(count, 2);
     }
 }

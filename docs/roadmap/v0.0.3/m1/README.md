@@ -282,7 +282,7 @@ The final row requires every branch of this graph.
 | 52 | X3-28 | [Callable guards](steps/52.md) | 25, 31 | not started | — |
 | 53 | X3-28 | [Conversion and proof](steps/53.md) | 52 | not started | — |
 | 54 | X3-28 | [Tail matrix](steps/54.md) | 20, 22, 29, 31, 38, 53, 56 | not started | — |
-| 55 | X3-29 | [Stored plans](steps/55.md) | 09, 25 | not started | — |
+| 55 | X3-29 | [Stored plans](steps/55.md) | 09, 25 | landed | [evidence](evidence/55-stored-plans.md) |
 | 56 | X3-29 | [Interface plans](steps/56.md) | 31, 55 | not started | — |
 | 57 | X3-29 | [Invocation guards](steps/57.md) | 53, 55 | not started | — |
 | 58 | X3-29 | [Grant shapes](steps/58.md) | 13 | landed (conditional on merge) | [evidence](evidence/58-grant-shapes.md) |

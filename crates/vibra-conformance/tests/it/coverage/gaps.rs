@@ -1100,15 +1100,9 @@ fn the_list_rows_are_supported_and_their_neighbours_stay_gaps() {
     assert_eq!(construction.windows, Support::Supported);
 }
 
-/// A tuple and a record lower in part (`handoff.md`, "Partial capabilities"):
-/// one of values is in the slice, and the rest keeps a refused name of its
-/// own with a row. Each is probed here with the program that is its
-/// predicate: a product of values lowers, and so does one whose type states an
-/// invariant, bare or with an `else` (`construction with invariant`), and one
-/// that can hold a plan is refused by `plan held in a product`, directly or
-/// through a type it names. Each of the four cells inverted is untrue.
+/// Probe each product capability independently, including indirect plan storage.
 #[test]
-fn a_product_is_supported_and_its_residue_is_refused_by_name() {
+fn products_with_invariants_and_stored_plans_are_supported() {
     let lowered = |declarations: &str, body: &str| {
         let target = target(
             &project("", "[:]"),
@@ -1126,7 +1120,6 @@ fn a_product_is_supported_and_its_residue_is_refused_by_name() {
             .map(|_| ())
             .map_err(|error| error.to_string())
     };
-    let refused = |name: &str| Err(format!("not lowered: {name}"));
     let plain = "type Range of {low: U8 high: U8} endtype";
     for body in [
         "let _ be {1u8 \"a\"} endlet",
@@ -1156,27 +1149,22 @@ fn a_product_is_supported_and_its_residue_is_refused_by_name() {
         "let _ be {job: Job(work())} endlet",
         "let _ be {jobs: [work()]} endlet",
     ] {
-        assert_eq!(lowered(held, body), refused(form::PRODUCT_PLAN), "{body}");
+        assert_eq!(lowered(held, body), Ok(()), "{body}");
     }
 
     let text = text();
     let lists = lists();
     let truth = Truth::asking(Executor::Stepper);
     let gaps = parse(&text);
-    for (name, cell) in [
-        (form::CONSTRUCTION_TUPLE, Support::Supported),
-        (form::CONSTRUCTION_RECORD, Support::Supported),
-        (form::INVARIANT, Support::Supported),
-        (form::PRODUCT_PLAN, Support::Gap),
+    for name in [
+        form::CONSTRUCTION_TUPLE,
+        form::CONSTRUCTION_RECORD,
+        form::INVARIANT,
+        form::PRODUCT_PLAN,
     ] {
         let row = gaps.get(GapKind::Form, name).expect("a row");
-        assert_eq!(row.windows, cell, "{name}");
-        let owner = if cell == Support::Gap {
-            NATIVE_WINDOWS_OWNER
-        } else {
-            NATIVE_POSIX_OWNER
-        };
-        assert_eq!(row.owner, Some(owner), "{name}");
+        assert_eq!(row.windows, Support::Supported, "{name}");
+        assert_eq!(row.owner, Some(NATIVE_POSIX_OWNER), "{name}");
         let untrue = inverted(&text, GapKind::Form, name, Column::Windows);
         assert_eq!(
             faults(&parse(&untrue), &lists, &truth),

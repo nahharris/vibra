@@ -1813,3 +1813,5 @@ V2-TYPE-CONTROL-let-else-nested	active	01-source-language.md#let
 V2-RUNTIME-function-value-generic	active	02-type-system.md#functions-as-values
 V2-RUNTIME-closure-outlives-generic-creator	active	02-type-system.md#functions-as-values
 V2-RUNTIME-plan-awaited-twice-generic	active	03-effects.md#cold-plans-and-performed-rows
+V2-RUNTIME-plan-returned-through-closure	active	03-effects.md#cold-plans-and-performed-rows
+V2-RUNTIME-plan-stored-in-record	active	03-effects.md#cold-plans-and-performed-rows

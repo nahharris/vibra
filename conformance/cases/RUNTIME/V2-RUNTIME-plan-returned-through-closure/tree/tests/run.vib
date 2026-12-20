@@ -1,0 +1,23 @@
+use @std.assert enduse
+
+proc echo takes {x: List(U8)} returns r: List(U8) do
+  return x
+endproc
+
+fn prepare takes {f: Proc({List(U8)} List(U8)) x: List(U8)} returns r: Intent(List(U8)) do
+  return f(x)
+endfn
+
+fn save takes {x: List(U8)} returns r: Fn({} Intent(List(U8))) do
+  let plan be prepare(echo x) endlet
+  return fn returns r: Intent(List(U8)) do return plan endfn
+endfn
+
+test "stored" do
+  let getPlan be save([9u8]) endlet
+  let plan be getPlan() endlet
+  let first be await plan endlet
+  let second be await plan endlet
+  assert.equal([9u8] first)
+  assert.equal([9u8] second)
+endtest
