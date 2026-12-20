@@ -1,0 +1,13 @@
+id = "V2-CONTRACT-where-bare-tuple-branch"
+rule = "V2-CONTRACT-where-bare-tuple-branch"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#bare-guards: GUARD-3 and GUARD-4 prove the declared tuple from its predicate on the structural tuple of the same operands"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

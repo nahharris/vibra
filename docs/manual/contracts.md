@@ -4,6 +4,8 @@ Use `requires` for a condition on inputs, `ensures` for a condition on the retur
 
 A guard without `else` must be discharged by the checker. A call establishes the callee’s `requires`, a return establishes `ensures`, and construction establishes `where`. If a condition is refuted or unproved, the checker reports a diagnostic. The executable has no fallback check for a bare guard. A construction under a proved bare `where` runs as one of the same type without it: each argument is evaluated once, in written order, and the predicate is never called.
 
+For a declared record or tuple, test the predicate on the structural value made from the same operands. For example, if `Range` declares `where ordered`, the true branch of `if ordered({high: hi low: lo})` can construct `Range(low: lo high: hi)`. Record fields match by name and tuple items by position. The branch calls the predicate once. Construction adds no second call.
+
 The proof rules cover a small fragment. They include constant facts, a type’s invariant, a matching branch fact, substitution, conjunction, simple integer comparisons, and an established postcondition. In the inventory example, the `Percent` wrapper requires `inBounds`. The function `toPercent` tests that predicate on the same input before constructing the wrapper. Reuse the condition in the branch when it supplies the fact the checker needs. [Inventory example](../../crates/vibra-cli/reference/examples/inventory.vib)
 
 In the true branch, `inBounds(raw)` establishes the condition needed to

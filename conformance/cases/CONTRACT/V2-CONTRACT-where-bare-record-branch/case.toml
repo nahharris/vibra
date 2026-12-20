@@ -1,0 +1,13 @@
+id = "V2-CONTRACT-where-bare-record-branch"
+rule = "V2-CONTRACT-where-bare-record-branch"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#bare-guards: GUARD-3 and GUARD-4 prove the declared record from its predicate on the structural record of the same operands"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

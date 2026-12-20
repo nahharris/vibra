@@ -1363,7 +1363,12 @@ lists when the rule is used:
 4. **Substitution (`GUARD-4`).** Renaming, immutable `let` aliases, literal
    equality, and substitution of actual arguments. Two predicates match
    only when their resolved callee, type arguments, and operands are the
-   same; equal source text is not enough.
+   same; equal source text is not enough. For this substitution the checker
+   MUST represent a wrapper construction by its operand and a declared
+   tuple or record construction by the structural tuple or record of its
+   operands. Tuple positions are preserved. Record fields are paired with
+   their operands by name and placed in canonical structural order,
+   regardless of declaration or argument order.
 5. **Boolean structure (`GUARD-5`).** Introduction and projection of
    `Bool.and`, and the branch rules of the fixed `Bool` operations.
 6. **Listed integer facts (`GUARD-6`).** The exact-width comparison facts

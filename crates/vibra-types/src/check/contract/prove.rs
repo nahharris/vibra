@@ -127,7 +127,8 @@ struct Invariant<'v> {
     bare: bool,
     certified: bool,
     span: ByteSpan,
-    representation: Option<Type>,
+    /// Structural type of a declared product. A wrapper uses its operand directly.
+    product: Option<Type>,
 }
 
 /// What a guarded site guards.
@@ -1224,12 +1225,12 @@ impl<'v> Prover<'v> {
             .map(|(body, name)| (instantiated(body, arguments), name.clone()));
         let named = invariant.named.clone();
         let representation = invariant
-            .representation
+            .product
             .as_ref()
             .map(|representation| representation.instantiate(arguments));
         let (term, substituted, globals) =
             facts::build_reading(&mut self.terms, &self.vocabulary, env, node);
-        let repr = self.terms.intern(Data::Repr(term));
+        let repr = self.terms.representation(term, representation.as_ref());
         let constant = match (construction, &representation) {
             (Construction::Wrapper(_), _) => self.terms.constant(repr).cloned(),
             (Construction::Record(fields), Some(ty)) => {
@@ -1585,7 +1586,11 @@ impl<'v> Prover<'v> {
             .body
             .as_ref()
             .map(|(body, _)| instantiated(body, &arguments));
-        let repr = self.terms.intern(Data::Repr(term));
+        let representation = invariant
+            .product
+            .as_ref()
+            .map(|ty| ty.instantiate(&arguments));
+        let repr = self.terms.representation(term, representation.as_ref());
         if let Some(entry) = entry {
             let call = self
                 .terms
@@ -2821,8 +2826,7 @@ fn invariants<'v>(
                 )
             }
         };
-        let representation = match &data.kind {
-            TypeKind::Wrapper(representation) => Some(representation.clone()),
+        let product = match &data.kind {
             TypeKind::Tuple(components) => Some(Type::Tuple(components.clone())),
             TypeKind::Record(fields) => Type::record(fields.clone()).ok(),
             _ => None,
@@ -2845,7 +2849,7 @@ fn invariants<'v>(
                     bare: invariant.consequence.is_none(),
                     certified: context.certified_predicate(*ty),
                     span: invariant.span,
-                    representation,
+                    product,
                 },
             ),
         );

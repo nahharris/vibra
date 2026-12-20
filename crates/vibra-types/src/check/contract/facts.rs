@@ -236,7 +236,35 @@ impl Terms {
         term
     }
 
+    /// GUARD-4 uses the same structural input for a construction obligation
+    /// and for the invariant fact of an existing value. A slot still needs
+    /// a symbolic projection, and a wrapper projects its single operand.
+    pub(crate) fn representation(
+        &mut self,
+        term: Term,
+        product: Option<&Type>,
+    ) -> Term {
+        if let Some(ty) = product
+            && let Some(Data::Construct(_, shape, operands)) = self.get(term)
+        {
+            return self.intern(Data::Construct(
+                ty.clone(),
+                shape.clone(),
+                operands.clone(),
+            ));
+        }
+        self.intern(Data::Repr(term))
+    }
+
     fn normalize(&self, data: Data) -> Data {
+        // Both a structural literal and a declared record's representation
+        // reach this point after their operands have been read in source order.
+        if let Data::Construct(ty @ Type::Record(_), names, operands) = data {
+            let mut fields = names.into_iter().zip(operands).collect::<Vec<_>>();
+            fields.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+            let (names, operands) = fields.into_iter().unzip();
+            return Data::Construct(ty, names, operands);
+        }
         let operand =
             |term: Term, wanted: &dyn Fn(&[String]) -> Option<usize>| match self
                 .get(term)

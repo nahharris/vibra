@@ -335,6 +335,17 @@ fn divergence_matches_on_both_executors() {
 }
 
 #[test]
+fn product_branch_proofs_match_on_both_executors() {
+    check_roots(
+        "product-branch-roots",
+        &[
+            "V2-CONTRACT-where-bare-record-branch",
+            "V2-CONTRACT-where-bare-tuple-branch",
+        ],
+    );
+}
+
+#[test]
 fn fallible_invariants_match_on_both_executors() {
     check_roots(
         "fallible-roots",

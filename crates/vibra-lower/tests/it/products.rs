@@ -653,3 +653,46 @@ fn a_constant_of_a_product_with_a_bare_invariant_is_built() {
     let (_, held, _) = entered(&source);
     assert_eq!(held, record(vec![Scalar(7), Scalar(3)]));
 }
+
+#[test]
+fn product_branch_proofs_leave_only_the_written_test() {
+    let source = "type Range of {low: U8 high: U8} where ordered endtype
+        fn ordered takes {r: {high: U8 low: U8}} returns ok: Bool do
+          return Ordered.lessOrEqual(r.low r.high)
+        endfn
+        fn make takes {lo: U8 hi: U8} returns r: Range do
+          if ordered({high: hi low: lo}) then
+            return Range(low: lo high: hi)
+          else
+            return Range(low: 0u8 high: 0u8)
+          endif
+        endfn
+        fn sample returns r: Range do return make(1u8 2u8) endfn";
+    for condition in [
+        "ordered({high: hi low: lo})",
+        "ordered({low: lo high: hi})",
+        "Ordered.lessOrEqual(lo hi)",
+    ] {
+        let guarded = source.replace("ordered({high: hi low: lo})", condition);
+        checked(&guarded);
+        // The default member itself still needs non-static contract calls.
+        // Exercise native lowering with the equivalent primitive comparison.
+        if condition.starts_with("Ordered.") {
+            continue;
+        }
+        let guarded = guarded.replace(
+            "return Ordered.lessOrEqual(r.low r.high)",
+            "match Ordered.compare(r.low r.high)
+               case Ordering.greater() return Bool.false()
+               case _ return Bool.true()
+             endmatch",
+        );
+        let (program, held, calls) = entered(&guarded);
+        assert_eq!(held, record(vec![Scalar(1), Scalar(2)]));
+        let (plain, _, written) = entered(&guarded.replace("where ordered", ""));
+        assert_eq!(calls, written);
+        assert_eq!(code(&program), code(&plain));
+    }
+    let swapped = source.replace("low: lo high: hi", "low: hi high: lo");
+    assert!(crate::support::refused_by_checker(&swapped).contains("ContractUnproved"));
+}

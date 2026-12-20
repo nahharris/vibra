@@ -37,7 +37,9 @@ V2-CONTRACT-unused-effect-test	matched	matched	pending v0.0.3-m2	pending v0.0.3-
 V2-CONTRACT-where-anonymous-guards-ok	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-where-bare-branch	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-where-bare-construction	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-CONTRACT-where-bare-record-branch	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-where-bare-record-proved	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-CONTRACT-where-bare-tuple-branch	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-where-bare-tuple-operands	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-where-else	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-where-else-record-boundary	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
