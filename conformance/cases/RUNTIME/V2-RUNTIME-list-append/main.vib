@@ -1,0 +1,5 @@
+fn grow takes {xs: List(Str)} returns r: List(Str) do return List.append(xs "c") endfn
+fn main returns r: {List(Str) List(Str) List(Str)} do
+  let xs be ["a" "b"] endlet
+  return {grow(["x"]) grow(xs) xs}
+endfn

@@ -128,18 +128,19 @@ fn every_row_is_generated_or_refused_by_name() {
         }
         refused += 1;
     }
-    // `u8.equal`, `fs.validNames`, the three assertion rows and the 59 plain and 60 checked
-    // integer rows run.
+    // `u8.equal`, `fs.validNames`, the three assertion rows, the 59 plain and 60 checked
+    // integer rows and the four list rows run.
     assert_eq!(refused, rows.len() - vibra_nexus_bridge::INTRINSICS.len());
-    assert_eq!(vibra_nexus_bridge::INTRINSICS.len(), 5 + 59 + 60);
+    assert_eq!(vibra_nexus_bridge::INTRINSICS.len(), 5 + 59 + 60 + 4);
     let both = crate::programs::compiler_rows();
     let proof = verified(&both).expect("verified");
     for target in TARGETS {
         let result = emit(proof, &target, &inputs(&both));
         assert!(result.is_ok(), "{:?}", result.err());
     }
-    // Every integer row the bridge runs, each over scalars of the classes its
-    // rule owes, in one program.
+    // Every integer and list row the bridge runs, each over operands of the
+    // classes its rule owes (a scalar, or an empty list for an object), in
+    // one program.
     let mut functions = vec![function(
         "main",
         0,
@@ -148,20 +149,38 @@ fn every_row_is_generated_or_refused_by_name() {
         vec![block(vec![scalar(0, 0)], ret(0))],
     )];
     for row in vibra_nexus_bridge::INTRINSICS {
-        if !matches!(row, CompilerIntrinsic::Integer(..)) {
+        let list = matches!(
+            row,
+            CompilerIntrinsic::ListLength
+                | CompilerIntrinsic::ListAppend
+                | CompilerIntrinsic::ListConcat
+                | CompilerIntrinsic::ListSlice
+        );
+        if !matches!(row, CompilerIntrinsic::Integer(..)) && !list {
             continue;
         }
         let rule = intrinsic_rule(*row).expect("a row the bridge runs has a rule");
         let mut insts = Vec::new();
         let mut operands = Vec::new();
         for (slot, class) in (0_u32..).zip(rule.operands) {
-            let ExpectedClass::Scalar(class) = class else {
-                panic!("{}: an integer row takes scalars", row.symbol());
-            };
-            insts.push(Inst::Scalar {
-                dst: Slot(slot),
-                class: *class,
-                bits: 1,
+            insts.push(match class {
+                ExpectedClass::Scalar(class) => Inst::Scalar {
+                    dst: Slot(slot),
+                    class: *class,
+                    bits: 1,
+                },
+                ExpectedClass::Element => Inst::Scalar {
+                    dst: Slot(slot),
+                    class: ScalarClass::I32,
+                    bits: 1,
+                },
+                ExpectedClass::Object if list => Inst::Build {
+                    dst: Slot(slot),
+                    kind: vibra_exec::ObjectKind::List,
+                    variant: 0,
+                    cells: Vec::new(),
+                },
+                other => panic!("{}: no operand of {other:?}", row.symbol()),
             });
             operands.push(slot);
         }
@@ -176,7 +195,7 @@ fn every_row_is_generated_or_refused_by_name() {
         ));
     }
     let every = program(functions);
-    let proof = verified(&every).expect("every integer row verifies");
+    let proof = verified(&every).expect("every integer and list row verifies");
     for target in TARGETS {
         let result = emit(proof, &target, &inputs(&every));
         assert!(result.is_ok(), "{:?}", result.err());

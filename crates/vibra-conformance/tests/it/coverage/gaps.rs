@@ -1028,6 +1028,52 @@ fn a_record_entry_parameter_is_supported() {
     );
 }
 
+/// `list.length`, `list.append`, `list.concat` and `list.slice` are in the
+/// slice, as intrinsics and, for the three that copy, as native rows: each
+/// cell inverted is untrue. `list.next` and `list.fold` (steps 39 and 41) stay
+/// gaps, and a native routine the execution IR has no rule for proves
+/// nothing: `str.concat` and `dict.entries` stay gaps as native rows.
+#[test]
+fn the_list_rows_are_supported_and_their_neighbours_stay_gaps() {
+    let text = text();
+    let lists = lists();
+    let truth = Truth::asking(Executor::Stepper);
+    let gaps = parse(&text);
+    let supported = [
+        (GapKind::Intrinsic, "list.length"),
+        (GapKind::Intrinsic, "list.append"),
+        (GapKind::Intrinsic, "list.concat"),
+        (GapKind::Intrinsic, "list.slice"),
+        (GapKind::NativeRow, "list.append"),
+        (GapKind::NativeRow, "list.concat"),
+        (GapKind::NativeRow, "list.slice"),
+    ];
+    for (kind, name) in supported {
+        let row = gaps.get(kind, name).expect("a row");
+        assert_eq!(row.windows, Support::Supported, "{kind} {name}");
+        assert_eq!(row.owner, Some(NATIVE_POSIX_OWNER), "{kind} {name}");
+        let untrue = inverted(&text, kind, name, Column::Windows);
+        assert_eq!(
+            faults(&parse(&untrue), &lists, &truth),
+            [Fault::Untrue(kind, name.to_owned(), Column::Windows)],
+            "{kind} {name}"
+        );
+    }
+    for (kind, name) in [
+        (GapKind::Intrinsic, "list.next"),
+        (GapKind::Intrinsic, "list.fold"),
+        (GapKind::NativeRow, "str.concat"),
+        (GapKind::NativeRow, "dict.entries"),
+    ] {
+        let row = gaps.get(kind, name).expect("a row");
+        assert_eq!(row.windows, Support::Gap, "{kind} {name}");
+    }
+    let construction = gaps
+        .get(GapKind::Form, "Construction::List")
+        .expect("a row");
+    assert_eq!(construction.windows, Support::Supported);
+}
+
 /// A tuple and a record lower in part (`handoff.md`, "Partial capabilities"):
 /// one of values is in the slice, and the rest keeps a refused name of its
 /// own with a row. Each is probed here with the program that is its

@@ -111,12 +111,17 @@ pub enum ExpectedClass {
     Value,
     /// A type descriptor.
     Type,
+    /// What a component of an object may hold: a scalar of any class, or a
+    /// reference to any object, a plan included. Only a type descriptor is
+    /// no component.
+    Element,
 }
 
 impl ExpectedClass {
     const fn mask(self) -> ClassMask {
         match self {
             Self::Value => ClassMask::VALUE,
+            Self::Element => ClassMask::ELEMENT,
             Self::Scalar(class) => ClassMask::from_scalar(class),
             Self::IntScalar => ClassMask::INT_SCALAR,
             Self::Object => ClassMask::OBJECT,
@@ -465,6 +470,7 @@ impl ClassMask {
     const INT_SCALAR: Self = Self(Self::I32.0 | Self::I64.0);
     const VALUE: Self =
         Self(Self::I32.0 | Self::I64.0 | Self::F32.0 | Self::F64.0 | Self::OBJECT.0);
+    const ELEMENT: Self = Self(Self::VALUE.0 | Self::PLAN.0);
     const ALL: Self = Self(
         Self::I32.0
             | Self::I64.0

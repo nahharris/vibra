@@ -68,7 +68,7 @@ pub use verify::{
 };
 
 /// The rows of [`INTRINSIC_ROWS`]: the two of the slice, the three assertion
-/// rows, then the integer rows listed by type.
+/// rows, the integer rows listed by type, then the four list rows.
 macro_rules! integer_rows {
     ($($integer:ident: $($op:ident)*;)*) => {
         &[
@@ -78,6 +78,10 @@ macro_rules! integer_rows {
             CompilerIntrinsic::AssertFalse,
             CompilerIntrinsic::AssertEqual,
             $($(CompilerIntrinsic::Integer(IntegerType::$integer, IntegerOp::$op),)*)*
+            CompilerIntrinsic::ListLength,
+            CompilerIntrinsic::ListAppend,
+            CompilerIntrinsic::ListConcat,
+            CompilerIntrinsic::ListSlice,
         ]
     };
 }
@@ -98,7 +102,9 @@ macro_rules! integer_rows {
 /// integer rows of `docs/spec/06-runtime.md`, "Integer operations", for each
 /// type of [`IntegerType::ALL`] in order: `add`, `sub`, `mul`, `neg` for a signed
 /// type, `shiftLeft`, `shiftRight`, `equal` (but for `U8`, listed already) and
-/// `compare`, followed by the checked integer rows in ABI order.
+/// `compare`, followed by the checked integer rows in ABI order. Then
+/// `list.length`, `list.append`, `list.concat` and `list.slice` of
+/// `docs/spec/02-type-system.md`, "Dict keys, equality, and order".
 pub const INTRINSIC_ROWS: &[CompilerIntrinsic] = integer_rows! {
     I8: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
     I16: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
@@ -140,13 +146,35 @@ pub struct IntrinsicRule {
 /// The three assertion rows end the running test when they do not hold, and
 /// answer `Void` when they do. `assert.equal` compares two values of one
 /// checked type, which may be of any class but a plan.
+///
+/// A list row takes its lists as objects, which are no plans, and answers
+/// one: a `List`, or the `Option` of `list.slice`. Its bounds and the length
+/// of `list.length` are `U64`, so `I64` cells. The item `list.append` adds is
+/// any element a list may hold ([`ExpectedClass::Element`]), a plan included.
 #[must_use]
 pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
     const W32: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I32);
     const W64: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I64);
     const BOOL: ExpectedClass = W32;
     const VOID: ExpectedClass = W32;
+    const LIST: ExpectedClass = ExpectedClass::Object;
     match row {
+        CompilerIntrinsic::ListLength => Some(IntrinsicRule {
+            operands: &[LIST],
+            result: W64,
+        }),
+        CompilerIntrinsic::ListAppend => Some(IntrinsicRule {
+            operands: &[LIST, ExpectedClass::Element],
+            result: LIST,
+        }),
+        CompilerIntrinsic::ListConcat => Some(IntrinsicRule {
+            operands: &[LIST, LIST],
+            result: LIST,
+        }),
+        CompilerIntrinsic::ListSlice => Some(IntrinsicRule {
+            operands: &[LIST, W64, W64],
+            result: ExpectedClass::Object,
+        }),
         CompilerIntrinsic::AssertTrue | CompilerIntrinsic::AssertFalse => {
             Some(IntrinsicRule {
                 operands: &[W32],

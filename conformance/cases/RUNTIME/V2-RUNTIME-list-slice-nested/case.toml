@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-list-slice-nested"
+rule = "V2-RUNTIME-list-slice-nested"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#character-sequence-and-dictionary-operations: a slice of a list of lists holds the inner lists after the list it was taken from is released"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

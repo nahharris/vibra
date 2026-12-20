@@ -1467,17 +1467,17 @@ mod tests {
                 labelled: vec![("step".to_owned(), node(Expr::Default(Type::I32)))],
             },
         });
-        let items = Type::list(Type::I32);
+        let text = fixtures::library_type(vibra_ir::Library::Str, vec![]);
         let length = node(Expr::TailCall {
             target: CallTarget::Direct {
                 function: 0,
                 type_arguments: Vec::new(),
             },
             arguments: fixtures::positional(vec![node(Expr::Literal(
-                Constant::new(items.clone(), Value::List(vec![Value::I32(1)])).unwrap(),
+                Constant::new(text.clone(), Value::Str("a".into())).unwrap(),
             ))]),
         });
-        // 0: `length`, bound to the row `list.length`; 1: the entry, which
+        // 0: `length`, bound to the row `str.length`; 1: the entry, which
         // builds a pair, calls the closure, and ends in a tail call of 0.
         let entry = function(
             "main",
@@ -1507,9 +1507,9 @@ mod tests {
             functions: vec![
                 CheckedFunction::external(
                     "length",
-                    signature(vec![items], Type::U64),
-                    CompilerIntrinsic::ListLength,
-                    vec![Type::I32],
+                    signature(vec![text], Type::U64),
+                    CompilerIntrinsic::StrLength,
+                    Vec::new(),
                     fixtures::origin(),
                 ),
                 entry,
@@ -1524,7 +1524,7 @@ mod tests {
         assert_eq!(
             walk.pop(),
             Some(Err(super::Refusal::UnsupportedIntrinsic(
-                CompilerIntrinsic::ListLength
+                CompilerIntrinsic::StrLength
             )))
         );
         let forms: Vec<&str> = walk.into_iter().map(Result::unwrap).collect();
@@ -1549,7 +1549,7 @@ mod tests {
                 form::DEFAULT,
                 form::CALL_TARGET_DIRECT,
                 form::TAIL_CALL,
-                // A list constant of integers is a literal of the slice.
+                // A string constant is a literal of the slice.
                 form::LITERAL,
                 form::BODY_EXPR,
                 // The function the entry enters.

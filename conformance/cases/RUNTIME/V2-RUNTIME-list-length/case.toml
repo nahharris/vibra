@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-list-length"
+rule = "V2-RUNTIME-list-length"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#character-sequence-and-dictionary-operations: List.length is the element count, a U64"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

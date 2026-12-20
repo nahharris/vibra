@@ -20,6 +20,7 @@ const W32: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I32);
 const W64: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I64);
 const BOOL: ExpectedClass = W32;
 const VOID: ExpectedClass = W32;
+const LIST: ExpectedClass = ExpectedClass::Object;
 
 /// What the registry and the cell layout say of each row with a rule, written
 /// here by hand and not read from the crate.
@@ -34,6 +35,13 @@ const VOID: ExpectedClass = W32;
 /// encodable value any cell that is no plan, an integer of 8, 16 or 32 bits an `I32` cell, one of 64 bits an
 /// `I64` cell, and an `Ordering` a reference to the object of its case.
 ///
+/// `docs/spec/02-type-system.md`, "Dict keys, equality, and order":
+/// `list.length` is `Fn({List(T)} U64)`, `list.append`
+/// `Fn({List(T) T} List(T))`, `list.concat` `Fn({List(T) List(T)} List(T))`
+/// and `list.slice` `Fn({List(T) U64 U64} Option(List(T)))`. A list and an
+/// `Option` are objects that are no plan, a `U64` an `I64` cell, and an element
+/// of a list any cell but a type descriptor, a plan included.
+///
 /// A row of `INTRINSIC_ROWS` this table does not name stops every test of
 /// this file, so a row cannot gain a rule without its programs.
 fn owed(row: CompilerIntrinsic) -> (Vec<ExpectedClass>, ExpectedClass) {
@@ -44,6 +52,10 @@ fn owed(row: CompilerIntrinsic) -> (Vec<ExpectedClass>, ExpectedClass) {
         "assert.equal" => {
             return (vec![ExpectedClass::Value, ExpectedClass::Value], VOID);
         }
+        "list.length" => return (vec![LIST], W64),
+        "list.append" => return (vec![LIST, ExpectedClass::Element], LIST),
+        "list.concat" => return (vec![LIST, LIST], LIST),
+        "list.slice" => return (vec![LIST, W64, W64], ExpectedClass::Object),
         _ => {}
     }
     let (owner, member) = symbol.split_once('.').expect("a dotted symbol");
@@ -94,7 +106,7 @@ fn value(slot: u32, class: ValueClass) -> Inst {
 fn fitting(class: ExpectedClass) -> ValueClass {
     match class {
         ExpectedClass::Scalar(class) => ValueClass::Scalar(class),
-        ExpectedClass::IntScalar | ExpectedClass::Value => {
+        ExpectedClass::IntScalar | ExpectedClass::Value | ExpectedClass::Element => {
             ValueClass::Scalar(ScalarClass::I32)
         }
         ExpectedClass::Ref | ExpectedClass::Object | ExpectedClass::Plan => {
@@ -107,9 +119,10 @@ fn fitting(class: ExpectedClass) -> ValueClass {
 /// The value classes that violate `class`: every class but the one owed. A
 /// value of any class but a plan fits [`ExpectedClass::Value`], and `value`
 /// makes no plan, so none of them violates it: see
-/// [`a_plan_is_no_operand_of_assert_equal`].
+/// [`a_plan_is_no_operand_of_assert_equal`]. Every value fits
+/// [`ExpectedClass::Element`]: see [`a_plan_is_an_item_of_a_list_and_no_list`].
 fn unfitting(class: ExpectedClass) -> Vec<ValueClass> {
-    if class == ExpectedClass::Value {
+    if matches!(class, ExpectedClass::Value | ExpectedClass::Element) {
         return Vec::new();
     }
     [
@@ -443,7 +456,11 @@ fn the_result_of_a_row_has_the_class_of_its_rule() {
             other => panic!("{}: no result is {other:?}", row.symbol()),
         }
     }
-    assert_eq!(objects, 8 + 60, "eight orderings and sixty checked results");
+    assert_eq!(
+        objects,
+        8 + 60 + 3,
+        "eight orderings, sixty checked results, and the three list rows that build"
+    );
 }
 
 /// The class of an operand is checked through a call: a function that passes
@@ -538,6 +555,7 @@ fn the_rows_with_a_rule_are_those_of_the_slice() {
         }
     }
     assert_eq!(integers.len(), 59);
+
     for owner in ["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64"] {
         for member in [
             "add",
@@ -554,7 +572,12 @@ fn the_rows_with_a_rule_are_those_of_the_slice() {
             }
         }
     }
-    assert_eq!(symbols[5..], integers[..]);
+    assert_eq!(symbols[5..124], integers[..]);
+    // The list rows of 02 "Dict keys, equality, and order" follow.
+    assert_eq!(
+        symbols[124..],
+        ["list.length", "list.append", "list.concat", "list.slice"]
+    );
     for row in CompilerIntrinsic::all() {
         assert_eq!(
             intrinsic_rule(row).is_some(),
@@ -726,4 +749,60 @@ fn a_plan_is_no_operand_of_assert_equal() {
             &format!("a plan at operand {position}"),
         );
     }
+}
+
+/// A list may hold a plan (`docs/spec/03-effects.md`: "A plan can be stored"),
+/// so the item `list.append` adds may be one, while the list it adds to is an
+/// object that is no plan: a plan in place of the list is rejected as a
+/// reference where an object is owed.
+#[test]
+fn a_plan_is_an_item_of_a_list_and_no_list() {
+    let plan = |slot: u32| Inst::Plan {
+        dst: Slot(slot),
+        function: FuncId(1),
+        captures: Vec::new(),
+    };
+    let with = |item_is_plan: bool, list_is_plan: bool| {
+        let insts = vec![
+            if list_is_plan {
+                plan(0)
+            } else {
+                value(0, ValueClass::Ref)
+            },
+            if item_is_plan {
+                plan(1)
+            } else {
+                value(1, ValueClass::Scalar(ScalarClass::F64))
+            },
+            Inst::Intrinsic {
+                dst: Slot(2),
+                intrinsic: CompilerIntrinsic::ListAppend,
+                args: vec![Slot(0), Slot(1)],
+                origin: OriginId::NONE,
+            },
+        ];
+        program(vec![
+            function(0, false, 3, vec![block(insts, ret(2))]),
+            function(
+                0,
+                false,
+                1,
+                vec![block(
+                    vec![value(0, ValueClass::Scalar(ScalarClass::I32))],
+                    ret(0),
+                )],
+            ),
+        ])
+    };
+    assert_accepted(&with(false, false), "a float item");
+    assert_accepted(&with(true, false), "a plan item");
+    assert_rejected(
+        &with(false, true),
+        &VerifyErrorKind::ClassMismatch {
+            slot: Slot(0),
+            expected: ExpectedClass::Object,
+            found: ValueClass::Ref,
+        },
+        "a plan for the list",
+    );
 }

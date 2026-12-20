@@ -325,10 +325,12 @@ fn operand(body: &mut Body, rng: &mut Rng, class: ExpectedClass) -> Option<Slot>
         // No intrinsic takes a plan or a descriptor.
         ExpectedClass::Plan | ExpectedClass::Type => None,
         // The model holds no plan, so every full slot holds a value.
-        ExpectedClass::Value => match body.pick_matching(rng, |_| true) {
-            Some(slot) => Some(slot),
-            None => body.write_scalar_class(rng, ScalarClass::I32),
-        },
+        ExpectedClass::Value | ExpectedClass::Element => {
+            match body.pick_matching(rng, |_| true) {
+                Some(slot) => Some(slot),
+                None => body.write_scalar_class(rng, ScalarClass::I32),
+            }
+        }
         // The model holds no plan, so each of its references is an object.
         ExpectedClass::Ref | ExpectedClass::Object => {
             match body.pick_matching(rng, FuzzClass::matches_ref) {

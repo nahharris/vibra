@@ -1,0 +1,5 @@
+fn part takes {xs: List(Str) start: U64 end: U64} returns r: Option(List(Str)) do return List.slice(xs start end) endfn
+fn main returns r: {Option(List(Str)) Option(List(Str)) Option(List(Str)) Option(List(Str)) Option(List(Str)) Option(List(Str))} do
+  let xs be ["a" "b" "c"] endlet
+  return {part(xs 1u64 3u64) part(xs 3u64 3u64) part(xs 0u64 3u64) part(xs 2u64 1u64) part(xs 0u64 4u64) part(xs 4u64 4u64)}
+endfn

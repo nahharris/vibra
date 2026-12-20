@@ -1782,6 +1782,11 @@ V2-TYPE-CONTROL-let-nested-discard	active	01-source-language.md#let
 V2-TYPE-NOMINAL-nested-atom	active	02-type-system.md#declared-types
 V2-TYPE-INTERFACE-atom-no-narrow	active	02-type-system.md#widening
 V2-TOOL-interpret-entry	active	07-diagnostics-and-conformance.md#case-operations-and-inputs
+V2-RUNTIME-list-append	active	06-runtime.md#character-sequence-and-dictionary-operations
+V2-RUNTIME-list-concat	active	06-runtime.md#character-sequence-and-dictionary-operations
+V2-RUNTIME-list-length	active	06-runtime.md#character-sequence-and-dictionary-operations
+V2-RUNTIME-list-slice-bounds	active	06-runtime.md#character-sequence-and-dictionary-operations
+V2-RUNTIME-list-slice-nested	active	06-runtime.md#character-sequence-and-dictionary-operations
 V2-CONTRACT-where-bare-record-proved	active	02-type-system.md#bare-guards
 V2-CONTRACT-where-bare-tuple-operands	active	02-type-system.md#type-invariants
 V2-CONTRACT-where-bare-tuple-refuted	active	02-type-system.md#bare-guards

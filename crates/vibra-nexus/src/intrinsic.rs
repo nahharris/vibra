@@ -38,6 +38,27 @@
 //! whose variant is the index of its case in the declaration the checked
 //! module set holds for the type, which is `less`, `equal`, `greater`
 //! (`vibra_ir`'s check of the library types), so `0`, `1` and `2`.
+//!
+//! # Lists
+//!
+//! `list.length` reads the component count of its list, a `U64` in an `I64`
+//! cell. `list.append`, `list.concat` and `list.slice` are the native routines
+//! of `vibra-native` over the store's bytes, by the protocol of a building
+//! row: the routine measures what it would build, the store allocates a list
+//! of that length, and the routine fills it. Filling takes one reference to
+//! each value a copied cell names, once for every copy, so an element held
+//! twice, or a list concatenated with itself, is counted for each place it
+//! holds. Nothing is filled before every allocation of the row succeeded: a
+//! row that cannot allocate is the memory host event and leaves every count
+//! as it was. The operands stay borrowed.
+//!
+//! `list.slice` answers an `Option`, an object of kind `VARIANT` whose
+//! variant is the index of its case in the declaration of the library's
+//! `Option`: `none` (`0`, no cell) or `some` (`1`, one cell). A bound past the
+//! length, or a start past the end, is `none`, decided on the two `U64`
+//! values before anything is narrowed and before any element is read. A row
+//! that copies charges each copied element as quota once it completed, as a
+//! long primitive does (06, "Scheduling").
 
 use vibra_ir::Trap;
 use vibra_ir::arena::{STRIDE_CELLS, kind};
@@ -46,11 +67,11 @@ use vibra_ir::names;
 
 use crate::arith::{self, IntOp};
 use crate::context::{Context, Failure, Halt};
-use crate::store::{Cell, Store, StoreError};
+use crate::store::{Cell, Ref, Store, StoreError};
 use crate::tree::{NODE_LIMIT, walk};
 
 /// The rows of [`INTRINSICS`]: the two of the slice, the three assertion
-/// rows, then the integer rows listed by type.
+/// rows, the integer rows listed by type, then the four list rows.
 macro_rules! integer_rows {
     ($($integer:ident: $($op:ident)*;)*) => {
         &[
@@ -60,13 +81,18 @@ macro_rules! integer_rows {
             CompilerIntrinsic::AssertFalse,
             CompilerIntrinsic::AssertEqual,
             $($(CompilerIntrinsic::Integer(IntegerType::$integer, IntegerOp::$op),)*)*
+            CompilerIntrinsic::ListLength,
+            CompilerIntrinsic::ListAppend,
+            CompilerIntrinsic::ListConcat,
+            CompilerIntrinsic::ListSlice,
         ]
     };
 }
 
 /// The rows [`Context::intrinsic`] executes: `fs.validNames`, the three
-/// assertions, and the plain and checked integer operations of `docs/spec/06-runtime.md`, "Integer operations", with
-/// `equal` and `compare`, for every integer type. An executor rejects a
+/// assertions, the plain and checked integer operations of docs/spec/06-runtime.md, "Integer operations", with
+/// qual and compare, for every integer type, and list.length,
+/// list.append, list.concat and list.slice. An executor rejects a
 /// program that holds any other row, by the row's name, before it runs any of
 /// it.
 ///
@@ -95,6 +121,10 @@ pub const INTRINSICS: &[CompilerIntrinsic] = integer_rows! {
 const LESS: u32 = 0;
 const EQUAL: u32 = 1;
 const GREATER: u32 = 2;
+
+/// The index of each case of `Option` in its declaration.
+const NONE: u32 = 0;
+const SOME: u32 = 1;
 
 impl Context<'_> {
     /// Runs the compiler row `row` over the borrowed slots `operands` of the
@@ -176,6 +206,22 @@ impl Context<'_> {
                 self.slot(dst)?;
                 self.integer(integer, op, operands)?
             }
+            (CompilerIntrinsic::ListLength, [list]) => {
+                let list = self.slot(*list)?;
+                let read =
+                    list_of(self.store(), list).and_then(|list| self.store().len(list));
+                Cell::i64(u64::from(self.check(read)?))
+            }
+            (
+                CompilerIntrinsic::ListAppend
+                | CompilerIntrinsic::ListConcat
+                | CompilerIntrinsic::ListSlice,
+                operands,
+            ) => {
+                // Validate the destination before allocating an owned result.
+                self.slot(dst)?;
+                self.list(row, operands)?
+            }
             _ => return Err(self.trap(Trap::InvalidCheckedProgram, 0)),
         };
         self.set_slot(dst, result)
@@ -253,6 +299,121 @@ impl Context<'_> {
             None => Err(self.trap(Trap::InvalidCheckedProgram, 0)),
         }
     }
+
+    /// `list.append`, `list.concat` or `list.slice` over the borrowed slots
+    /// `operands`, through the native routine of `row`: measured, allocated,
+    /// then filled.
+    fn list(&mut self, row: CompilerIntrinsic, operands: &[u32]) -> Result<Cell, Halt> {
+        let Some(native) = row.native_import() else {
+            return Err(self.trap(Trap::InvalidCheckedProgram, 0));
+        };
+        let mut cells = Vec::with_capacity(operands.len());
+        for slot in operands {
+            cells.push(self.slot(*slot)?);
+        }
+        let parameters = self.list_parameters(row, &cells);
+        let parameters = self.check(parameters)?;
+        let measured = self.native(&native, &parameters, None)?;
+        // Only `list.slice` has no object to build, and only for bounds that
+        // name no range of its list.
+        let built = match (row, measured) {
+            (CompilerIntrinsic::ListSlice, -1) => {
+                let none = self.store().alloc(kind::VARIANT, STRIDE_CELLS, 0, NONE);
+                return Ok(Cell::reference(self.check(none)?));
+            }
+            (_, measured) => u32::try_from(measured).map_err(|_| StoreError::Exhausted),
+        };
+        let len = self.check(built)?;
+        let list = self.store().alloc(kind::LIST, STRIDE_CELLS, len, 0);
+        let list = self.check(list)?;
+        // The `some` that holds the slice is allocated before anything is
+        // filled: a store that cannot hold it leaves every count as it was.
+        let some = if row == CompilerIntrinsic::ListSlice {
+            match self.store().alloc(kind::VARIANT, STRIDE_CELLS, 1, SOME) {
+                Ok(some) => Some(some),
+                Err(error) => {
+                    let released = self.store().release(list);
+                    self.check(released)?;
+                    return self.check(Err(error));
+                }
+            }
+        } else {
+            None
+        };
+        let filled = self.native(&native, &parameters, Some(list))?;
+        if filled != measured {
+            return Err(self.trap(Trap::InvalidCheckedProgram, 0));
+        }
+        self.add_charge(u64::from(len));
+        let Some(some) = some else {
+            return Ok(Cell::reference(list));
+        };
+        let held = self.store().set_cell(some, 0, Cell::reference(list));
+        self.check(held)?;
+        Ok(Cell::reference(some))
+    }
+
+    /// The parameters of the native routine of the list row `row` over the
+    /// operand cells `cells`, each widened to an `i64`, without the
+    /// destination.
+    fn list_parameters(
+        &mut self,
+        row: CompilerIntrinsic,
+        cells: &[Cell],
+    ) -> Result<Vec<i64>, StoreError> {
+        let store = self.store();
+        let at = |cell: Cell| list_of(store, cell).map(|list| i64::from(list.offset()));
+        let bound = |cell: Cell| {
+            if cell.class == vibra_ir::arena::class::I64 {
+                Ok(cell.bits.cast_signed())
+            } else {
+                Err(StoreError::Fault)
+            }
+        };
+        match (row, cells) {
+            (CompilerIntrinsic::ListAppend, [list, item]) => {
+                if item.class == vibra_ir::arena::class::TYPE {
+                    return Err(StoreError::Fault);
+                }
+                Ok(vec![
+                    at(*list)?,
+                    item.bits.cast_signed(),
+                    i64::from(item.class),
+                ])
+            }
+            (CompilerIntrinsic::ListConcat, [first, second]) => {
+                Ok(vec![at(*first)?, at(*second)?])
+            }
+            (CompilerIntrinsic::ListSlice, [list, start, end]) => {
+                Ok(vec![at(*list)?, bound(*start)?, bound(*end)?])
+            }
+            _ => Err(StoreError::Fault),
+        }
+    }
+
+    /// Runs the native routine `row` over the store's bytes with
+    /// `parameters`, and `into` as its destination, or none to measure.
+    fn native(
+        &mut self,
+        row: &vibra_ir::external::NativeRow,
+        parameters: &[i64],
+        into: Option<Ref>,
+    ) -> Result<i64, Halt> {
+        let mut scalars = parameters.to_vec();
+        scalars.push(into.map_or(0, |list| i64::from(list.offset())));
+        let answer =
+            vibra_native::arena::call(row, self.store().native_memory(), &scalars);
+        answer.map_err(|_| self.trap(Trap::InvalidCheckedProgram, 0))
+    }
+}
+
+/// The list a cell refers to.
+fn list_of(store: &Store, list: Cell) -> Result<Ref, StoreError> {
+    let list = list.as_ref().ok_or(StoreError::Fault)?;
+    if store.kind(list)? != kind::LIST {
+        return Err(StoreError::Fault);
+    }
+    Ok(list)
 }
 
 /// Result.ok(value) or Result.err(error), in library declaration order.
@@ -613,8 +774,9 @@ mod tests {
     /// the signatures of 06 "Integer operations".
     fn operand_count(row: CompilerIntrinsic) -> usize {
         match row {
-            VALID_NAMES | ASSERT_TRUE | ASSERT_FALSE => 1,
-            ASSERT_EQUAL => 2,
+            VALID_NAMES | ASSERT_TRUE | ASSERT_FALSE | LENGTH => 1,
+            ASSERT_EQUAL | APPEND | CONCAT => 2,
+            SLICE => 3,
             CompilerIntrinsic::Integer(_, IntegerOp::Neg | IntegerOp::NegChecked) => 1,
             CompilerIntrinsic::Integer(
                 _,
@@ -654,6 +816,40 @@ mod tests {
         store.kind(value).unwrap() == kind::VARIANT
             && store.len(value).unwrap() == 0
             && store.variant(value).unwrap() == case
+    }
+
+    const LENGTH: CompilerIntrinsic = CompilerIntrinsic::ListLength;
+    const APPEND: CompilerIntrinsic = CompilerIntrinsic::ListAppend;
+    const CONCAT: CompilerIntrinsic = CompilerIntrinsic::ListConcat;
+    const SLICE: CompilerIntrinsic = CompilerIntrinsic::ListSlice;
+
+    /// The cells of the list in slot `slot`.
+    fn elements(ctx: &mut Context<'_>, slot: u32) -> Vec<Cell> {
+        let list = ctx.slot(slot).unwrap().as_ref().expect("a reference");
+        let store = ctx.store();
+        assert_eq!(store.kind(list).unwrap(), kind::LIST);
+        (0..store.len(list).unwrap())
+            .map(|index| store.cell(list, index).unwrap())
+            .collect()
+    }
+
+    /// The `Option` in slot `slot`: `None` for `none`, and the cell `some`
+    /// holds.
+    fn some(ctx: &mut Context<'_>, slot: u32) -> Option<Cell> {
+        let option = ctx.slot(slot).unwrap().as_ref().expect("a reference");
+        let store = ctx.store();
+        assert_eq!(store.kind(option).unwrap(), kind::VARIANT);
+        match store.variant(option).unwrap() {
+            NONE => {
+                assert_eq!(store.len(option).unwrap(), 0, "`none` has no cell");
+                None
+            }
+            SOME => {
+                assert_eq!(store.len(option).unwrap(), 1, "`some` has one cell");
+                Some(store.cell(option, 0).unwrap())
+            }
+            other => panic!("no case {other} of `Option`"),
+        }
     }
 
     const ASSERT_TRUE: CompilerIntrinsic = CompilerIntrinsic::AssertTrue;
@@ -807,8 +1003,10 @@ mod tests {
                     .map(|slot| u32::try_from(slot).unwrap())
                     .collect();
                 // Zeros of the row's type in every slot, but an empty list in
-                // the first of `fs.validNames`, a `U32` amount in the second of a
-                // shift, and `1` in the first of `assert.true`.
+                // the first of `fs.validNames` and of a list row and in the
+                // second of `list.concat`, a `U32` amount in the second of a
+                // shift, `U64` bounds of `list.slice`, and `1` in the first of
+                // `assert.true`.
                 let prepare = |ctx: &mut Context<'_>| {
                     for slot in 0..3 {
                         let class = match row {
@@ -822,10 +1020,15 @@ mod tests {
                             CompilerIntrinsic::Integer(integer, _) => {
                                 class_of(*integer)
                             }
+                            &SLICE => class::I64,
                             _ => class::I32,
                         };
-                        if *row == VALID_NAMES && slot == 0 {
-                            ctx.build(0, kind::LIST, 0, &[]).unwrap();
+                        let list =
+                            (matches!(*row, VALID_NAMES | LENGTH | APPEND | SLICE)
+                                && slot == 0)
+                                || (*row == CONCAT && slot < 2);
+                        if list {
+                            ctx.build(slot, kind::LIST, 0, &[]).unwrap();
                         } else {
                             let bits = u64::from(*row == ASSERT_TRUE && slot == 0);
                             ctx.scalar(slot, class, bits).unwrap();
@@ -870,6 +1073,12 @@ mod tests {
                             ASSERT_TRUE | ASSERT_FALSE | ASSERT_EQUAL => {
                                 assert_eq!(ctx.slot(DST).unwrap(), VOID);
                             }
+                            LENGTH => assert_eq!(ctx.slot(DST).unwrap(), Cell::i64(0)),
+                            APPEND => {
+                                assert_eq!(elements(ctx, DST), [Cell::i32(0)]);
+                            }
+                            CONCAT => assert_eq!(elements(ctx, DST), []),
+                            SLICE => assert_eq!(some(ctx, DST).map(|_| ()), Some(())),
                             other => panic!("{other:?}"),
                         }
                     });
@@ -1201,7 +1410,8 @@ mod tests {
     #[test]
     fn a_row_outside_the_list_is_a_toolchain_defect() {
         let symbols: Vec<String> = INTRINSICS.iter().map(|row| row.symbol()).collect();
-        // The rows held before keep their positions; 59 integer rows follow.
+        // The rows held before keep their positions; 59 integer rows and the
+        // four list rows follow.
         assert_eq!(
             symbols[..5],
             [
@@ -1212,8 +1422,13 @@ mod tests {
                 "assert.equal"
             ]
         );
-        assert_eq!(symbols.len(), 5 + 59 + 60);
+        assert_eq!(symbols.len(), 5 + 59 + 60 + 4);
         assert!(symbols.contains(&"i32.addChecked".to_owned()));
+        assert_eq!(
+            symbols[124..],
+            ["list.length", "list.append", "list.concat", "list.slice"]
+        );
+        assert!(!symbols.contains(&"list.next".to_owned()));
         let mut others = CompilerIntrinsic::all();
         others.push(CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Neg));
         others.push(CompilerIntrinsic::Convert(IntegerType::U8, IntegerType::U8));
@@ -1258,5 +1473,313 @@ mod tests {
             assert_eq!(ctx.store().live_size(), before);
             assert_eq!(ctx.trap_record(), Some(DEFECT));
         });
+    }
+
+    /// Builds in slot `slot` the list of the strings `texts`, through the
+    /// slots from `scratch`.
+    fn texts(ctx: &mut Context<'_>, slot: u32, scratch: u32, texts: &[&str]) {
+        let mut cells = Vec::new();
+        for (at, text) in (scratch..).zip(texts) {
+            ctx.constant_text(at, kind::STR, text).unwrap();
+            cells.push(at);
+        }
+        ctx.build(slot, kind::LIST, 0, &cells).unwrap();
+    }
+
+    /// The strings of the list `cells` holds.
+    fn strings(ctx: &mut Context<'_>, cells: &[Cell]) -> Vec<String> {
+        cells
+            .iter()
+            .map(|cell| {
+                let text = cell.as_ref().expect("a string");
+                ctx.store().text(text).unwrap()
+            })
+            .collect()
+    }
+
+    /// Writes the `U64` `value` to slot `slot`.
+    fn bound(ctx: &mut Context<'_>, slot: u32, value: u64) {
+        ctx.scalar(slot, class::I64, value).unwrap();
+    }
+
+    /// Runs `row` over `operands` and checks they were borrowed.
+    fn run_list(ctx: &mut Context<'_>, row: CompilerIntrinsic, operands: &[u32]) {
+        let before: Vec<Cell> =
+            operands.iter().map(|s| ctx.slot(*s).unwrap()).collect();
+        ctx.intrinsic(row, operands, DST, 0).unwrap();
+        let after: Vec<Cell> = operands.iter().map(|s| ctx.slot(*s).unwrap()).collect();
+        assert_eq!(before, after, "the operands are borrowed");
+        assert_eq!(ctx.trap_record(), None);
+    }
+
+    /// Releases every slot of the frame, then answers the bytes still live:
+    /// the frame alone when every count was balanced.
+    fn released(ctx: &mut Context<'_>) -> u64 {
+        for slot in 0..SLOTS {
+            let cell = ctx.take_slot(slot).unwrap();
+            ctx.store().drop_cell(cell).unwrap();
+        }
+        ctx.live_size()
+    }
+
+    /// The bytes of the frame [`in_frame`] enters, with nothing in it.
+    fn frame_only() -> u64 {
+        in_frame(|ctx| ctx.live_size())
+    }
+
+    /// 02 "Dict keys, equality, and order": `list.length` is the number of
+    /// elements, a `U64`.
+    #[test]
+    fn length_counts_the_elements() {
+        for names in [&[][..], &["a"], &["a", "b", "a"]] {
+            let length = in_frame(|ctx| {
+                texts(ctx, 0, 1, names);
+                run_list(ctx, LENGTH, &[0]);
+                assert_eq!(ctx.take_charge(), 0, "a length is not long work");
+                ctx.slot(DST).unwrap()
+            });
+            assert_eq!(length, Cell::i64(names.len() as u64), "{names:?}");
+        }
+    }
+
+    /// `list.append` is a new list of the elements and then the item, and
+    /// `list.concat` the elements of the left list and then the right one,
+    /// each charging the elements it copied. The sources are unchanged.
+    #[test]
+    fn append_and_concat_keep_the_order_of_their_elements() {
+        in_frame(|ctx| {
+            texts(ctx, 0, 10, &["a", "b"]);
+            ctx.constant_text(1, kind::STR, "c").unwrap();
+            run_list(ctx, APPEND, &[0, 1]);
+            assert_eq!(ctx.take_charge(), 3);
+            let appended = elements(ctx, DST);
+            assert_eq!(strings(ctx, &appended), ["a", "b", "c"]);
+            let source = elements(ctx, 0);
+            assert_eq!(strings(ctx, &source), ["a", "b"]);
+        });
+        in_frame(|ctx| {
+            texts(ctx, 0, 10, &["a"]);
+            texts(ctx, 1, 20, &["b", "c"]);
+            run_list(ctx, CONCAT, &[0, 1]);
+            assert_eq!(ctx.take_charge(), 3);
+            let joined = elements(ctx, DST);
+            assert_eq!(strings(ctx, &joined), ["a", "b", "c"]);
+        });
+        // A scalar item, and two empty lists.
+        in_frame(|ctx| {
+            ctx.build(0, kind::LIST, 0, &[]).unwrap();
+            ctx.scalar(1, class::F64, 0x4000_0000_0000_0000).unwrap();
+            run_list(ctx, APPEND, &[0, 1]);
+            assert_eq!(
+                elements(ctx, DST),
+                [Cell {
+                    class: class::F64,
+                    bits: 0x4000_0000_0000_0000
+                }]
+            );
+            ctx.build(2, kind::LIST, 0, &[]).unwrap();
+            ctx.intrinsic(CONCAT, &[0, 2], 3, 0).unwrap();
+            assert_eq!(elements(ctx, 3), []);
+        });
+    }
+
+    /// 02 "Dict keys, equality, and order": `list.slice` is the half-open
+    /// range `start..end` in `some`, or `none` when `start` exceeds `end` or
+    /// `end` exceeds the length. An empty range at the end is `some` of the
+    /// empty list. A bound that does not fit 32 bits is compared as the `U64`
+    /// it is, so `2^32 + 1` is past the end, never `1`.
+    #[test]
+    fn slice_answers_the_half_open_range_or_none() {
+        let slice = |start: u64, end: u64| {
+            in_frame(|ctx| {
+                texts(ctx, 0, 10, &["a", "b", "c"]);
+                bound(ctx, 1, start);
+                bound(ctx, 2, end);
+                run_list(ctx, SLICE, &[0, 1, 2]);
+                let charge = ctx.take_charge();
+                let part = some(ctx, DST).map(|list| {
+                    let list = list.as_ref().expect("a list");
+                    let store = ctx.store();
+                    assert_eq!(store.kind(list).unwrap(), kind::LIST);
+                    let cells: Vec<Cell> = (0..store.len(list).unwrap())
+                        .map(|index| store.cell(list, index).unwrap())
+                        .collect();
+                    strings(ctx, &cells)
+                });
+                (part, charge)
+            })
+        };
+        let some = |items: &[&str]| {
+            Some(
+                items
+                    .iter()
+                    .map(|item| (*item).to_owned())
+                    .collect::<Vec<_>>(),
+            )
+        };
+        assert_eq!(slice(1, 3), (some(&["b", "c"]), 2));
+        assert_eq!(slice(0, 3), (some(&["a", "b", "c"]), 3));
+        assert_eq!(slice(0, 0), (some(&[]), 0));
+        assert_eq!(slice(3, 3), (some(&[]), 0), "an empty range at the end");
+        assert_eq!(slice(1, 1), (some(&[]), 0));
+        for (start, end) in [
+            (2, 1),
+            (0, 4),
+            (4, 4),
+            (3, 2),
+            (0, u64::MAX),
+            (u64::MAX, u64::MAX),
+            (u64::MAX, 0),
+            ((1 << 32) + 1, (1 << 32) + 2),
+            (0, (1 << 32) + 1),
+        ] {
+            assert_eq!(slice(start, end), (None, 0), "{start}..{end}");
+        }
+    }
+
+    /// A slice and a concatenation hold their own references: after every
+    /// source is released, the result still reads its elements, and once it
+    /// is released too, nothing but the frame is live. An element held twice,
+    /// and a list concatenated with itself, are counted for each place.
+    #[test]
+    fn a_result_keeps_its_elements_after_the_sources_are_released() {
+        let frame = frame_only();
+        in_frame(|ctx| {
+            texts(ctx, 0, 10, &["a", "b", "c"]);
+            bound(ctx, 1, 1);
+            bound(ctx, 2, 3);
+            run_list(ctx, SLICE, &[0, 1, 2]);
+            for slot in [0, 10, 11, 12] {
+                let cell = ctx.take_slot(slot).unwrap();
+                ctx.store().drop_cell(cell).unwrap();
+            }
+            let part = some(ctx, DST).expect("some");
+            let held = ctx.store().len(part.as_ref().unwrap()).unwrap();
+            assert_eq!(held, 2);
+            let cells: Vec<Cell> = (0..held)
+                .map(|index| ctx.store().cell(part.as_ref().unwrap(), index).unwrap())
+                .collect();
+            assert_eq!(strings(ctx, &cells), ["b", "c"]);
+            assert_eq!(released(ctx), frame);
+        });
+        in_frame(|ctx| {
+            // `[s s]` concatenated with itself holds `s` four times.
+            ctx.constant_text(10, kind::STR, "s").unwrap();
+            let s = ctx.slot(10).unwrap();
+            ctx.store().dup_cell(s).unwrap();
+            ctx.set_slot(11, s).unwrap();
+            ctx.build(0, kind::LIST, 0, &[10, 11]).unwrap();
+            run_list(ctx, CONCAT, &[0, 0]);
+            let source = ctx.take_slot(0).unwrap();
+            ctx.store().drop_cell(source).unwrap();
+            let joined = elements(ctx, DST);
+            assert_eq!(strings(ctx, &joined), ["s", "s", "s", "s"]);
+            // Each of the four places releases one reference.
+            assert_eq!(released(ctx), frame);
+        });
+        in_frame(|ctx| {
+            texts(ctx, 0, 10, &["x"]);
+            ctx.constant_text(1, kind::STR, "y").unwrap();
+            run_list(ctx, APPEND, &[0, 1]);
+            for slot in [0, 1] {
+                let cell = ctx.take_slot(slot).unwrap();
+                ctx.store().drop_cell(cell).unwrap();
+            }
+            let appended = elements(ctx, DST);
+            assert_eq!(strings(ctx, &appended), ["x", "y"]);
+            assert_eq!(released(ctx), frame);
+        });
+    }
+
+    /// The memory host event at every allocation a list row makes: the
+    /// destination stays empty, no quota is charged, and every count is as
+    /// it was, so releasing the frame leaves nothing live.
+    #[test]
+    fn a_list_row_that_cannot_allocate_is_the_host_event_and_balanced() {
+        let frame = frame_only();
+        // The row over a list of three strings, at the store limit `limit`,
+        // or `None` when the operands themselves do not fit.
+        let at = |limit: u64, row: CompilerIntrinsic| {
+            let mut host = Refusing::default();
+            let mut ctx = Context::new(limit, 0, &mut host);
+            ctx.enter(0, SLOTS).ok()?;
+            let mut cells = Vec::new();
+            for (slot, text) in (10_u32..).zip(["a", "b", "c"]) {
+                ctx.constant_text(slot, kind::STR, text).ok()?;
+                cells.push(slot);
+            }
+            ctx.build(0, kind::LIST, 0, &cells).ok()?;
+            ctx.scalar(1, class::I64, 0).unwrap();
+            ctx.scalar(2, class::I64, 3).unwrap();
+            let operands: &[u32] = match row {
+                APPEND => &[0, 1],
+                CONCAT => &[0, 0],
+                _ => &[0, 1, 2],
+            };
+            let answer = ctx.intrinsic(row, operands, DST, 0);
+            let dst = ctx.slot(DST).unwrap();
+            let charge = ctx.take_charge();
+            let trap = ctx.trap_record();
+            Some((answer, dst, charge, trap, released(&mut ctx)))
+        };
+        for row in [APPEND, CONCAT, SLICE] {
+            let fits = (0..1_000_000_u64)
+                .find(|limit| matches!(at(*limit, row), Some((Ok(()), ..))))
+                .expect("the row fits some limit");
+            let mut refused = 0;
+            for limit in (0..fits).rev() {
+                let Some((answer, dst, charge, trap, live)) = at(limit, row) else {
+                    break;
+                };
+                assert_eq!(answer, Err(Halt::Exhausted), "{} at {limit}", row.symbol());
+                assert_eq!(dst, Cell::EMPTY);
+                assert_eq!(charge, 0);
+                assert_eq!(trap, None);
+                assert_eq!(live, frame, "{} at {limit}: balanced", row.symbol());
+                refused += 1;
+            }
+            assert!(refused > 0, "{}: no limit refused it", row.symbol());
+        }
+    }
+
+    /// A list row over an operand that is no value of its parameter is a
+    /// toolchain defect: a scalar or a string for a list, a 32-bit bound, or a
+    /// descriptor for an item.
+    #[test]
+    fn a_list_row_over_a_wrong_operand_is_a_toolchain_defect() {
+        defect(
+            "a scalar for the list of `list.length`",
+            |ctx| ctx.scalar(0, class::I32, 0).unwrap(),
+            LENGTH,
+            &[0],
+        );
+        defect(
+            "a string for the list of `list.concat`",
+            |ctx| {
+                ctx.constant_text(0, kind::STR, "a").unwrap();
+                ctx.build(1, kind::LIST, 0, &[]).unwrap();
+            },
+            CONCAT,
+            &[1, 0],
+        );
+        defect(
+            "a 32-bit bound",
+            |ctx| {
+                ctx.build(0, kind::LIST, 0, &[]).unwrap();
+                ctx.scalar(1, class::I32, 0).unwrap();
+                ctx.scalar(2, class::I64, 0).unwrap();
+            },
+            SLICE,
+            &[0, 1, 2],
+        );
+        defect(
+            "a tuple for a list",
+            |ctx| {
+                ctx.build(0, kind::TUPLE, 0, &[]).unwrap();
+                ctx.scalar(1, class::I32, 0).unwrap();
+            },
+            APPEND,
+            &[0, 1],
+        );
     }
 }

@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-list-concat"
+rule = "V2-RUNTIME-list-concat"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#character-sequence-and-dictionary-operations: List.concat is the first list's elements, then the second's, a list concatenated with itself included"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

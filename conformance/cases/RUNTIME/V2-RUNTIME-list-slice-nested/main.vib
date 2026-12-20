@@ -1,0 +1,2 @@
+fn rest takes {xs: List(List(Str))} returns r: Option(List(List(Str))) do return List.slice(xs 1u64 2u64) endfn
+fn main returns r: Option(List(List(Str))) do return rest([["a"] ["b" "c"]]) endfn

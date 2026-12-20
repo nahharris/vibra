@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-list-slice-bounds"
+rule = "V2-RUNTIME-list-slice-bounds"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#character-sequence-and-dictionary-operations: List.slice is the half-open range of elements, start then end; an empty range at the end is some, and none when the start exceeds the end or the end exceeds the length"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"
